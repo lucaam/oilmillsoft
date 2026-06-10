@@ -21,7 +21,7 @@ from .serializers import (
     WeighingSerializer,
     UserProfileSerializer,
 )
-from .istat_data import ITALIAN_PROVINCES, COUNTRY_CODES, get_province_info, get_country_name
+from .istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES, get_country_name, get_province_info
 
 
 User = get_user_model()
@@ -343,6 +343,36 @@ class ISTATCountryListView(APIView):
         # Sort by name
         results.sort(key=lambda x: x["name"])
         return Response(results)
+
+
+class ISTATCommuneListView(APIView):
+    """
+    List ISTAT communes (municipalities).
+    Supports filtering by ISTAT code, name, or province code.
+    """
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        search = request.query_params.get("search", "").upper()
+        province = request.query_params.get("province", "").upper()
+        results = []
+
+        for code, info in ISTAT_COMMUNES.items():
+            name = info.get("name", "")
+            prov = info.get("province", "")
+            if province and prov != province:
+                continue
+            if search and not (code.startswith(search) or name.upper().startswith(search) or search in name.upper()):
+                continue
+            results.append({
+                "code": code,
+                "name": name,
+                "province": prov,
+            })
+
+        results.sort(key=lambda x: (x["name"], x["code"]))
+        return Response(results[:50])
 
 
 class ISTATProvinceDetailView(APIView):
