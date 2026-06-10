@@ -137,7 +137,7 @@ export default function App() {
     }
   }
 
-  const fullscreenMode = FULLSCREEN_PAGES.has(currentPage)
+  const fullscreenMode = FULLSCREEN_PAGES.has(currentPage) && user?.role !== 'admin'
   const allowedInFullscreen = canAccessPage(currentPage)
 
   if (fullscreenMode) {
