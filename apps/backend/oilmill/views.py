@@ -5,15 +5,19 @@ from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.decorators import api_view, permission_classes
+from django.contrib.auth.models import User
+from datetime import datetime
+from decimal import Decimal
 
-from .models import Customer, MillingBatch, QueueTicket, Weighing
+from .models import Customer, MillingBatch, QueueTicket, Weighing, UserProfile
 from .serializers import (
     CustomerSerializer,
     MillingBatchSerializer,
     QueueTicketSerializer,
     WeighingIngestSerializer,
     WeighingSerializer,
-)
+, UserProfileSerializer)
 from .istat_data import ITALIAN_PROVINCES, COUNTRY_CODES, get_province_info, get_country_name
 
 
@@ -229,3 +233,102 @@ class ISTATProvinceDetailView(APIView):
             "name": province["name"],
             "region": province["region"],
         })
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def current_user(request):
+    """Get current user profile with role information"""
+    try:
+        profile = request.user.userprofile
+    except UserProfile.DoesNotExist:
+        profile = UserProfile.objects.create(user=request.user, role=UserProfile.ROLE_VIEWER)
+    
+    serializer = UserProfileSerializer(profile)
+    return Response(serializer.data)
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def debug_reset_and_seed(request):
+    """ADMIN ONLY: Reset database and create test data"""
+    try:
+        profile = request.user.userprofile
+        if profile.role != UserProfile.ROLE_ADMIN:
+            return Response(
+                {"detail": "Admin access required"},
+                status=status.HTTP_403_FORBIDDEN
+            )
+    except UserProfile.DoesNotExist:
+        return Response(
+            {"detail": "User profile not found"},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    # Delete all data
+    QueueTicket.objects.all().delete()
+    MillingBatch.objects.all().delete()
+    Weighing.objects.all().delete()
+    Customer.objects.all().delete()
+    
+    # Create test customers
+    customers = [
+        Customer.objects.create(
+            customer_number="C001",
+            full_name="Mario Rossi",
+            tax_code="RSSMRA80A01H501U",
+        ),
+        Customer.objects.create(
+            customer_number="C002",
+            full_name="Azienda Agricola Bianchi",
+            vat_number="01234567890",
+        ),
+        Customer.objects.create(
+            customer_number="C003",
+            full_name="Lucia Verdi",
+            tax_code="VRDLCU85M41H501H",
+        ),
+    ]
+    
+    # Create test weighings
+    now = datetime.now()
+    weighings = []
+    for i, customer in enumerate(customers):
+        weighing = Weighing.objects.create(
+            customer=customer,
+            source="scale",
+            source_ref=f"weighing_{i}",
+            occurred_at=now.replace(hour=8 + i, minute=i*30, second=0, microsecond=0),
+            net_kg=Decimal(str(120 + i*10)),
+            tare_kg=Decimal("5.5"),
+            movement_type=1,
+        )
+        weighings.append(weighing)
+    
+    # Create test queue tickets
+    for i, weighing in enumerate(weighings):
+        ticket = QueueTicket.objects.create(
+            customer=weighing.customer,
+            weighing=weighing,
+            queue_number=i + 1,
+            status=QueueTicket.STATUS_QUEUED if i < 2 else QueueTicket.STATUS_MILLING,
+            olives_kg=weighing.net_kg,
+        )
+        
+        # Create milling batch for the one in milling status
+        if ticket.status == QueueTicket.STATUS_MILLING:
+            MillingBatch.objects.create(
+                ticket=ticket,
+                customer=ticket.customer,
+                input_kg=weighing.net_kg,
+                yield_percentage=Decimal("25.5"),
+                oil_produced_kg=Decimal(str(float(weighing.net_kg) * 0.255)),
+            )
+    
+    return Response({
+        "status": "reset_complete",
+        "customers_created": len(customers),
+        "weighings_created": len(weighings),
+        "queue_tickets_created": 3,
+        "milling_batches_created": 1,
+    })
