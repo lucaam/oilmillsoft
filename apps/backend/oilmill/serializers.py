@@ -112,6 +112,8 @@ class CustomerSerializer(serializers.ModelSerializer):
         data["extra"] = extra
 
         return data
+
+    class Meta:
         model = Customer
         fields = [
             "id",
