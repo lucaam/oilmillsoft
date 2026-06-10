@@ -38,6 +38,13 @@ class CustomerSerializer(serializers.ModelSerializer):
 
         return super().to_internal_value(mutable)
 
+    def validate_customer_number(self, value):
+        if not value:
+            return value
+        if not value.isdigit():
+            raise serializers.ValidationError("Numero cliente deve contenere solo cifre.")
+        return value
+
     def validate_tax_code(self, value):
         if not value:
             return value
@@ -295,3 +302,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "is_active",
             "created_at",
         ]
+
+
+class CreateUserSerializer(serializers.Serializer):
+    username = serializers.CharField(max_length=150)
+    password = serializers.CharField(min_length=8, write_only=True)
+    first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
+    role = serializers.ChoiceField(choices=UserProfile.ROLE_CHOICES, default=UserProfile.ROLE_VIEWER)

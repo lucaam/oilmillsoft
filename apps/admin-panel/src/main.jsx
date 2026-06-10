@@ -11,6 +11,7 @@ import QueuePage from './pages/QueuePage'
 import TabletCustomersViewPage from './pages/TabletCustomersViewPage'
 import PublicQueueViewPage from './pages/PublicQueueViewPage'
 import DebugPage from './pages/DebugPage'
+import UsersPage from './pages/UsersPage'
 import { Menu, X, LogOut } from 'lucide-react'
 import { getApiConfig, getJsonHeaders } from './config'
 import './styles/app.css'
@@ -120,6 +121,12 @@ export default function App() {
       case 'debug':
         return canAccessPage('debug') ? (
           <DebugPage user={user} />
+        ) : (
+          <div>Non hai permesso di accedere a questa pagina</div>
+        )
+      case 'users':
+        return user?.role === 'admin' ? (
+          <UsersPage user={user} />
         ) : (
           <div>Non hai permesso di accedere a questa pagina</div>
         )

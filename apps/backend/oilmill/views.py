@@ -13,6 +13,7 @@ import re
 
 from .models import Customer, MillingBatch, QueueTicket, StorageTank, TankMovement, Weighing, UserProfile
 from .serializers import (
+    CreateUserSerializer,
     CustomerSerializer,
     MillingBatchSerializer,
     QueueTicketSerializer,
@@ -283,6 +284,50 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             batch.delete()
         ticket.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=False, methods=["post"], url_path="advance-queue")
+    def advance_queue(self, request):
+        """Complete the current milling ticket (if any) and start milling the next queued one."""
+        milling_ticket = (
+            QueueTicket.objects.filter(status=QueueTicket.STATUS_MILLING)
+            .order_by("queue_number")
+            .first()
+        )
+        if milling_ticket:
+            milling_ticket.status = QueueTicket.STATUS_COMPLETED
+            milling_ticket.save(update_fields=["status", "updated_at"])
+            batch = getattr(milling_ticket, "batch", None)
+            if batch and not batch.completed_at:
+                batch.completed_at = timezone.now()
+                batch.save(update_fields=["completed_at"])
+
+        next_ticket = (
+            QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED)
+            .order_by("queue_number")
+            .first()
+        )
+        if not next_ticket:
+            return Response(
+                {"detail": "Nessun ticket in coda da avanzare.", "completed_id": milling_ticket.id if milling_ticket else None},
+                status=status.HTTP_200_OK,
+            )
+
+        next_ticket.status = QueueTicket.STATUS_MILLING
+        next_ticket.save(update_fields=["status", "updated_at"])
+        MillingBatch.objects.get_or_create(
+            ticket=next_ticket,
+            defaults={"started_at": timezone.now(), "oil_liters": 0},
+        )
+
+        return Response(
+            {
+                "completed_id": milling_ticket.id if milling_ticket else None,
+                "started_id": next_ticket.id,
+                "started_queue_number": next_ticket.queue_number,
+                "customer_name": next_ticket.customer.full_name,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class MillingBatchViewSet(viewsets.ModelViewSet):
@@ -782,3 +827,111 @@ def debug_reset_and_seed(request):
         "storage_tanks_created": len(tanks),
         "tank_movements_created": 2,
     })
+
+
+class UserManagementViewSet(viewsets.ViewSet):
+    """
+    Admin-only viewset for listing, creating, updating role/status, and deleting users.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _require_admin(self, request):
+        try:
+            if request.user.profile.role != UserProfile.ROLE_ADMIN:
+                return Response({"detail": "Solo gli amministratori possono gestire gli utenti."}, status=status.HTTP_403_FORBIDDEN)
+        except UserProfile.DoesNotExist:
+            return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+        return None
+
+    def list(self, request):
+        err = self._require_admin(request)
+        if err:
+            return err
+        profiles = UserProfile.objects.select_related("user").all().order_by("user__username")
+        serializer = UserProfileSerializer(profiles, many=True)
+        return Response(serializer.data)
+
+    def create(self, request):
+        err = self._require_admin(request)
+        if err:
+            return err
+
+        serializer = CreateUserSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        if User.objects.filter(username=data["username"]).exists():
+            return Response({"detail": "Username già in uso."}, status=status.HTTP_400_BAD_REQUEST)
+
+        new_user = User.objects.create_user(
+            username=data["username"],
+            password=data["password"],
+            first_name=data.get("first_name", ""),
+            last_name=data.get("last_name", ""),
+            email=data.get("email", ""),
+        )
+        profile = UserProfile.objects.create(user=new_user, role=data.get("role", UserProfile.ROLE_VIEWER))
+        return Response(UserProfileSerializer(profile).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["patch"], url_path="update-role")
+    def update_role(self, request, pk=None):
+        err = self._require_admin(request)
+        if err:
+            return err
+
+        try:
+            profile = UserProfile.objects.select_related("user").get(pk=pk)
+        except UserProfile.DoesNotExist:
+            return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+
+        allowed_roles = {choice[0] for choice in UserProfile.ROLE_CHOICES}
+        new_role = request.data.get("role", "").strip()
+        if new_role and new_role not in allowed_roles:
+            return Response({"detail": f"Ruolo non valido. Valori ammessi: {', '.join(sorted(allowed_roles))}"}, status=status.HTTP_400_BAD_REQUEST)
+
+        if new_role:
+            profile.role = new_role
+
+        is_active = request.data.get("is_active")
+        if is_active is not None:
+            profile.is_active = bool(is_active)
+
+        profile.save(update_fields=["role", "is_active", "updated_at"])
+        return Response(UserProfileSerializer(profile).data)
+
+    @action(detail=True, methods=["delete"], url_path="delete")
+    def delete_user(self, request, pk=None):
+        err = self._require_admin(request)
+        if err:
+            return err
+
+        try:
+            profile = UserProfile.objects.select_related("user").get(pk=pk)
+        except UserProfile.DoesNotExist:
+            return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+
+        if profile.user == request.user:
+            return Response({"detail": "Non puoi eliminare te stesso."}, status=status.HTTP_400_BAD_REQUEST)
+
+        profile.user.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post"], url_path="reset-password")
+    def reset_password(self, request, pk=None):
+        err = self._require_admin(request)
+        if err:
+            return err
+
+        try:
+            profile = UserProfile.objects.select_related("user").get(pk=pk)
+        except UserProfile.DoesNotExist:
+            return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+
+        new_password = request.data.get("password", "").strip()
+        if len(new_password) < 8:
+            return Response({"detail": "La nuova password deve avere almeno 8 caratteri."}, status=status.HTTP_400_BAD_REQUEST)
+
+        profile.user.set_password(new_password)
+        profile.user.save(update_fields=["password"])
+        return Response({"detail": "Password aggiornata."})
+
