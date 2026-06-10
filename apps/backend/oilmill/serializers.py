@@ -140,6 +140,9 @@ class CustomerSerializer(serializers.ModelSerializer):
             "extra",
             "created_at",
         ]
+        extra_kwargs = {
+            "customer_number": {"required": False, "allow_blank": True},
+        }
 
 
 class QueueTicketSerializer(serializers.ModelSerializer):
