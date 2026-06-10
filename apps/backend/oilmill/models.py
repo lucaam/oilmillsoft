@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 
 User = get_user_model()
@@ -97,6 +98,78 @@ class MillingBatch(models.Model):
     completed_at = models.DateTimeField(null=True, blank=True)
     oil_liters = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     notes = models.TextField(blank=True)
+
+
+class StorageTank(models.Model):
+    STATUS_AVAILABLE = "available"
+    STATUS_IN_USE = "in_use"
+    STATUS_MAINTENANCE = "maintenance"
+    STATUS_FULL = "full"
+
+    STATUS_CHOICES = [
+        (STATUS_AVAILABLE, "Available"),
+        (STATUS_IN_USE, "In Use"),
+        (STATUS_MAINTENANCE, "Maintenance"),
+        (STATUS_FULL, "Full"),
+    ]
+
+    code = models.CharField(max_length=32, unique=True)
+    name = models.CharField(max_length=120)
+    capacity_liters = models.DecimalField(max_digits=10, decimal_places=2)
+    material = models.CharField(max_length=80, blank=True)
+    location = models.CharField(max_length=120, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_AVAILABLE)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["code"]
+
+    def __str__(self) -> str:
+        return f"{self.code} - {self.name}"
+
+    @property
+    def current_liters(self):
+        total = 0
+        for movement in self.movements.all():
+            if movement.movement_type == TankMovement.TYPE_LOAD:
+                total += movement.liters
+            elif movement.movement_type == TankMovement.TYPE_UNLOAD:
+                total -= movement.liters
+            else:
+                total += movement.liters
+        return total
+
+    @property
+    def fill_percentage(self):
+        if not self.capacity_liters:
+            return 0
+        return (self.current_liters / self.capacity_liters) * 100
+
+
+class TankMovement(models.Model):
+    TYPE_LOAD = "load"
+    TYPE_UNLOAD = "unload"
+    TYPE_ADJUSTMENT = "adjustment"
+
+    MOVEMENT_CHOICES = [
+        (TYPE_LOAD, "Load"),
+        (TYPE_UNLOAD, "Unload"),
+        (TYPE_ADJUSTMENT, "Adjustment"),
+    ]
+
+    storage_tank = models.ForeignKey(StorageTank, on_delete=models.CASCADE, related_name="movements")
+    milling_batch = models.ForeignKey(MillingBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="tank_movements")
+    movement_type = models.CharField(max_length=20, choices=MOVEMENT_CHOICES)
+    liters = models.DecimalField(max_digits=10, decimal_places=2)
+    moved_at = models.DateTimeField(default=timezone.now)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-moved_at"]
+
+    def __str__(self) -> str:
+        return f"{self.storage_tank.code} {self.movement_type} {self.liters}L"
 
 
 class UserProfile(models.Model):

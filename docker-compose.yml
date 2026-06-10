@@ -72,9 +72,10 @@ services:
     image: node:20-alpine
     container_name: oilmill-admin-panel
     working_dir: /app
-    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    command: sh -c "npm install --registry=https://registry.npmjs.org && npm run dev -- --host 0.0.0.0"
     volumes:
       - ./apps/admin-panel:/app
+      - /app/node_modules
     ports:
       - "5176:5176"
     depends_on:
@@ -84,9 +85,10 @@ services:
     image: node:20-alpine
     container_name: oilmill-office-web
     working_dir: /app
-    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    command: sh -c "npm install --registry=https://registry.npmjs.org && npm run dev -- --host 0.0.0.0"
     volumes:
       - ./apps/office-web:/app
+      - /app/node_modules
     ports:
       - "5173:5173"
     depends_on:
@@ -96,9 +98,10 @@ services:
     image: node:20-alpine
     container_name: oilmill-tablet-web
     working_dir: /app
-    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    command: sh -c "npm install --registry=https://registry.npmjs.org && npm run dev -- --host 0.0.0.0"
     volumes:
       - ./apps/tablet-web:/app
+      - /app/node_modules
     ports:
       - "5174:5174"
     depends_on:
@@ -108,9 +111,10 @@ services:
     image: node:20-alpine
     container_name: oilmill-public-queue-web
     working_dir: /app
-    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    command: sh -c "npm install --registry=https://registry.npmjs.org && npm run dev -- --host 0.0.0.0"
     volumes:
       - ./apps/public-queue-web:/app
+      - /app/node_modules
     ports:
       - "5175:5175"
     depends_on:

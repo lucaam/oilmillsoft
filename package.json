@@ -2,15 +2,21 @@
   "name": "oilmillsoft",
   "private": true,
   "workspaces": [
+    "apps/admin-panel",
     "apps/office-web",
     "apps/tablet-web",
     "apps/public-queue-web"
   ],
   "scripts": {
     "dev:backend": "cd apps/backend && python manage.py runserver 0.0.0.0:8000",
+    "dev:admin": "npm --workspace apps/admin-panel run dev",
     "dev:office": "npm --workspace apps/office-web run dev",
     "dev:tablet": "npm --workspace apps/tablet-web run dev",
     "dev:public": "npm --workspace apps/public-queue-web run dev",
-    "build": "npm --workspace apps/office-web run build && npm --workspace apps/tablet-web run build && npm --workspace apps/public-queue-web run build"
+    "build": "npm --workspace apps/admin-panel run build && npm --workspace apps/office-web run build && npm --workspace apps/tablet-web run build && npm --workspace apps/public-queue-web run build",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.54.2"
   }
 }
