@@ -14,6 +14,7 @@ from .serializers import (
     WeighingIngestSerializer,
     WeighingSerializer,
 )
+from .istat_data import ITALIAN_PROVINCES, COUNTRY_CODES, get_province_info, get_country_name
 
 
 def health(request):
@@ -159,3 +160,72 @@ class WeighingIngestView(APIView):
             {"created": created_count, "ignored": ignored_count},
             status=status.HTTP_201_CREATED,
         )
+
+
+class ISTATProvinceListView(APIView):
+    """
+    List all Italian provinces with their region and autocomplete support.
+    Supports filtering by code prefix.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        search = request.query_params.get("search", "").upper()
+        results = []
+
+        for code, info in ITALIAN_PROVINCES.items():
+            if search and not (code.startswith(search) or info["name"].upper().startswith(search)):
+                continue
+            results.append({
+                "code": code,
+                "name": info["name"],
+                "region": info["region"],
+            })
+
+        # Sort by code
+        results.sort(key=lambda x: x["code"])
+        return Response(results)
+
+
+class ISTATCountryListView(APIView):
+    """
+    List all countries with ISO 3166-1 alpha-2 codes.
+    Supports filtering by code prefix or country name.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        search = request.query_params.get("search", "").upper()
+        results = []
+
+        for code, name in COUNTRY_CODES.items():
+            if search and not (code.startswith(search) or name.upper().startswith(search)):
+                continue
+            results.append({
+                "code": code,
+                "name": name,
+            })
+
+        # Sort by name
+        results.sort(key=lambda x: x["name"])
+        return Response(results)
+
+
+class ISTATProvinceDetailView(APIView):
+    """
+    Get detailed information about a specific Italian province.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, code):
+        province = get_province_info(code)
+        if not province:
+            return Response(
+                {"detail": "Provincia non trovata"},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        return Response({
+            "code": code.upper(),
+            "name": province["name"],
+            "region": province["region"],
+        })
