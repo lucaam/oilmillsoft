@@ -12,6 +12,7 @@ from oilmill.views import (
     QueueTicketViewSet,
     StorageTankViewSet,
     TankMovementViewSet,
+    UserManagementViewSet,
     WeighingIngestView,
     WeighingViewSet,
     auth_login,
@@ -33,6 +34,7 @@ router.register("milling-batches", MillingBatchViewSet, basename="milling-batch"
 router.register("storage-tanks", StorageTankViewSet, basename="storage-tank")
 router.register("tank-movements", TankMovementViewSet, basename="tank-movement")
 router.register("weighings", WeighingViewSet, basename="weighing")
+router.register("users", UserManagementViewSet, basename="user-management")
 
 urlpatterns = [
     path("", home),

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Home, Users, Droplets, ListChecks, Bug, FlaskConical, MonitorSmartphone, Presentation } from 'lucide-react'
+import { Home, Users, Droplets, ListChecks, Bug, FlaskConical, MonitorSmartphone, Presentation, UserCog } from 'lucide-react'
 
 const navItems = [
   { id: 'dashboard', label: 'Dashboard', icon: Home, requiredRole: null },
@@ -9,6 +9,7 @@ const navItems = [
   { id: 'queue', label: 'Coda Attiva', icon: ListChecks, requiredRole: 'tablet' },
   { id: 'tablet_customers', label: 'Vista Tablet', icon: MonitorSmartphone, requiredRole: 'tablet' },
   { id: 'public_queue', label: 'Vista Pubblica', icon: Presentation, requiredRole: 'tablet' },
+  { id: 'users', label: 'Utenti', icon: UserCog, requiredRole: 'admin' },
   { id: 'debug', label: 'Debug', icon: Bug, requiredRole: 'admin' },
 ]
 

@@ -12,6 +12,8 @@ export default function QueuePage({ user }) {
   const [actionError, setActionError] = useState('')
   const [actionBusyId, setActionBusyId] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [advancingQueue, setAdvancingQueue] = useState(false)
+  const [advanceResult, setAdvanceResult] = useState(null)
   const canManageQueue = user?.role === 'admin' || user?.role === 'tablet'
 
   useEffect(() => {
@@ -117,8 +119,7 @@ export default function QueuePage({ user }) {
     }
   }
 
-  const removeTicket = async (ticketId) => {
-    if (!confirm('Rimuovere questo ticket dalla coda/molitura?')) return
+  const removeTicket = async (ticketId) => {    if (!confirm('Rimuovere questo ticket dalla coda/molitura?')) return
     try {
       setActionBusyId(ticketId)
       setActionError('')
@@ -141,6 +142,31 @@ export default function QueuePage({ user }) {
     }
   }
 
+  const advanceQueue = async () => {
+    setAdvancingQueue(true)
+    setAdvanceResult(null)
+    setActionError('')
+    try {
+      const config = getApiConfig()
+      const response = await fetch(`${config.api.base}/queue-tickets/advance-queue/`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        setActionError(data?.detail || 'Avanzamento coda non riuscito.')
+        return
+      }
+      setAdvanceResult(data)
+      await fetchQueueAndSupportData()
+    } catch (err) {
+      setActionError(err.message)
+    } finally {
+      setAdvancingQueue(false)
+    }
+  }
+
   const predictionByQueue = new Map((insights?.predictions || []).map((item) => [item.queue_number, item]))
 
   const statusColors = {
@@ -154,7 +180,38 @@ export default function QueuePage({ user }) {
 
   return (
     <div>
-      <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold', marginBottom: '1.5rem' }}>Coda Attiva</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Coda Attiva</h1>
+        {canManageQueue && (
+          <button
+            type='button'
+            onClick={advanceQueue}
+            disabled={advancingQueue}
+            style={{
+              display: 'flex', alignItems: 'center', gap: '0.5rem',
+              backgroundColor: advancingQueue ? '#8c7760' : 'var(--color-verde-oliva)',
+              color: '#fff', padding: '0.55rem 1.15rem',
+              borderRadius: '8px', border: 'none',
+              cursor: advancingQueue ? 'wait' : 'pointer',
+              fontWeight: 700, fontSize: '0.95rem',
+            }}
+          >
+            {advancingQueue ? 'Avanzamento...' : 'Avanza molitura'}
+          </button>
+        )}
+      </div>
+
+      {advanceResult && (
+        <div style={{
+          backgroundColor: '#d4edda', border: '1px solid #c3e6cb',
+          borderRadius: '8px', padding: '0.65rem 0.9rem', marginBottom: '1rem',
+          color: '#155724', fontWeight: 600,
+        }}>
+          {advanceResult.started_id
+            ? `Avanzato: #{advanceResult.started_queue_number} - ${advanceResult.customer_name} ora in molitura.`
+            : advanceResult.detail || 'Nessun ticket successivo in coda.'}
+        </div>
+      )}
 
       {loading ? (
         <div style={{ textAlign: 'center', paddingTop: '3rem' }}>Caricamento...</div>
