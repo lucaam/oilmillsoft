@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { getApiConfig } from '../config'
+import { getApiConfig, getJsonHeaders } from '../config'
 import { Plus, Trash2 } from 'lucide-react'
 
 export default function CustomersPage({ user }) {
@@ -36,7 +36,7 @@ export default function CustomersPage({ user }) {
       const response = await fetch(`${config.api.base}/customers/`, {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getJsonHeaders({ includeCsrf: true }),
         body: JSON.stringify(formData),
       })
       if (response.ok) {
@@ -56,6 +56,7 @@ export default function CustomersPage({ user }) {
       await fetch(`${config.api.base}/customers/${id}/`, {
         method: 'DELETE',
         credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
       })
       await fetchCustomers()
     } catch (err) {

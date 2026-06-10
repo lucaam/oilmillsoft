@@ -1,18 +1,20 @@
 from django.http import JsonResponse
 from django.utils import timezone
-from django.db.models import Max
+from django.db.models import Max, Sum
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
-from .models import Customer, MillingBatch, QueueTicket, Weighing, UserProfile
+from .models import Customer, MillingBatch, QueueTicket, StorageTank, TankMovement, Weighing, UserProfile
 from .serializers import (
     CustomerSerializer,
     MillingBatchSerializer,
     QueueTicketSerializer,
+    StorageTankSerializer,
+    TankMovementSerializer,
     WeighingIngestSerializer,
     WeighingSerializer,
     UserProfileSerializer,
@@ -85,6 +87,19 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
     queryset = MillingBatch.objects.select_related("ticket", "ticket__customer").all()
     serializer_class = MillingBatchSerializer
     permission_classes = [permissions.AllowAny]
+
+
+class StorageTankViewSet(viewsets.ModelViewSet):
+    queryset = StorageTank.objects.prefetch_related("movements").all()
+    serializer_class = StorageTankSerializer
+    permission_classes = [permissions.AllowAny]
+
+
+class TankMovementViewSet(viewsets.ModelViewSet):
+    queryset = TankMovement.objects.select_related("storage_tank", "milling_batch", "milling_batch__ticket", "milling_batch__ticket__customer").all()
+    serializer_class = TankMovementSerializer
+    permission_classes = [permissions.AllowAny]
+    filterset_fields = ["storage_tank", "movement_type"]
 
 
 class WeighingViewSet(viewsets.ModelViewSet):
@@ -246,6 +261,65 @@ def current_user(request):
     return Response(serializer.data)
 
 
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def dashboard_summary(request):
+    today = timezone.localdate()
+    start_day = timezone.now() - timedelta(days=6)
+
+    queue_counts = {
+        status_code: QueueTicket.objects.filter(status=status_code).count()
+        for status_code, _label in QueueTicket.STATUS_CHOICES
+    }
+
+    weighings_window = Weighing.objects.filter(occurred_at__date__gte=start_day.date()).order_by("occurred_at")
+    daily_weights = []
+    for offset in range(7):
+        day = today - timedelta(days=6 - offset)
+        total_kg = weighings_window.filter(occurred_at__date=day).aggregate(total=Sum("net_kg"))["total"] or Decimal("0")
+        daily_weights.append({
+            "date": day.isoformat(),
+            "label": day.strftime("%d/%m"),
+            "kg": float(total_kg),
+        })
+
+    tanks = StorageTank.objects.prefetch_related("movements").all()
+    oil_by_tank = [
+        {
+            "tank": tank.name,
+            "code": tank.code,
+            "liters": round(float(tank.current_liters or 0), 2),
+            "capacity_liters": float(tank.capacity_liters),
+            "fill_percentage": round(float(tank.fill_percentage or 0), 1),
+            "status": tank.status,
+        }
+        for tank in tanks
+    ]
+
+    oil_in_tanks_total = sum(item["liters"] for item in oil_by_tank)
+
+    return Response({
+        "totals": {
+            "customers": Customer.objects.count(),
+            "weighings": Weighing.objects.count(),
+            "queued_tickets": QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED).count(),
+            "olive_kg_today": float(Weighing.objects.filter(occurred_at__date=today).aggregate(total=Sum("net_kg"))["total"] or 0),
+            "oil_liters_total": float(MillingBatch.objects.aggregate(total=Sum("oil_liters"))["total"] or 0),
+            "storage_tanks": StorageTank.objects.count(),
+            "active_tanks": sum(1 for tank in oil_by_tank if tank["liters"] > 0),
+            "oil_in_tanks_total": round(oil_in_tanks_total, 2),
+        },
+        "charts": {
+            "daily_weights": daily_weights,
+            "queue_by_status": [
+                {"status": status_code, "label": label, "count": queue_counts[status_code]}
+                for status_code, label in QueueTicket.STATUS_CHOICES
+            ],
+            "oil_by_tank": oil_by_tank,
+        },
+    })
+
+
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def debug_reset_and_seed(request):
@@ -262,8 +336,10 @@ def debug_reset_and_seed(request):
             status=status.HTTP_403_FORBIDDEN
         )
 
-    QueueTicket.objects.all().delete()
+    TankMovement.objects.all().delete()
+    StorageTank.objects.all().delete()
     MillingBatch.objects.all().delete()
+    QueueTicket.objects.all().delete()
     Weighing.objects.all().delete()
     Customer.objects.all().delete()
 
@@ -299,6 +375,7 @@ def debug_reset_and_seed(request):
         )
         weighings.append(weighing)
 
+    seeded_batches = []
     for i, weighing in enumerate(weighings):
         ticket = QueueTicket.objects.create(
             customer=weighing.customer,
@@ -309,12 +386,49 @@ def debug_reset_and_seed(request):
         )
 
         if ticket.status == QueueTicket.STATUS_MILLING:
-            MillingBatch.objects.create(
+            seeded_batches.append(MillingBatch.objects.create(
                 ticket=ticket,
                 started_at=now,
                 oil_liters=Decimal("30.60"),
                 notes="Seed debug batch",
-            )
+            ))
+
+    tanks = [
+        StorageTank.objects.create(
+            code="B001",
+            name="Botte Acciaio 1",
+            capacity_liters=Decimal("500.00"),
+            material="Acciaio inox",
+            location="Magazzino nord",
+            status=StorageTank.STATUS_IN_USE,
+        ),
+        StorageTank.objects.create(
+            code="B002",
+            name="Botte Acciaio 2",
+            capacity_liters=Decimal("350.00"),
+            material="Acciaio inox",
+            location="Magazzino sud",
+            status=StorageTank.STATUS_AVAILABLE,
+        ),
+    ]
+
+    if seeded_batches:
+        TankMovement.objects.create(
+            storage_tank=tanks[0],
+            milling_batch=seeded_batches[0],
+            movement_type=TankMovement.TYPE_LOAD,
+            liters=Decimal("30.60"),
+            moved_at=now,
+            notes="Carico iniziale da batch seed",
+        )
+
+    TankMovement.objects.create(
+        storage_tank=tanks[1],
+        movement_type=TankMovement.TYPE_ADJUSTMENT,
+        liters=Decimal("120.00"),
+        moved_at=now - timedelta(hours=1),
+        notes="Giacenza iniziale inventario",
+    )
 
     return Response({
         "status": "reset_complete",
@@ -322,4 +436,6 @@ def debug_reset_and_seed(request):
         "weighings_created": len(weighings),
         "queue_tickets_created": 3,
         "milling_batches_created": 1,
+        "storage_tanks_created": len(tanks),
+        "tank_movements_created": 2,
     })

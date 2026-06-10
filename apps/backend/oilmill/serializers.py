@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Customer, MillingBatch, QueueTicket, UserProfile, Weighing
+from .models import Customer, MillingBatch, QueueTicket, StorageTank, TankMovement, UserProfile, Weighing
 from .istat_data import is_italian_person, is_italian_company
 
 
@@ -181,6 +181,57 @@ class MillingBatchSerializer(serializers.ModelSerializer):
             "started_at",
             "completed_at",
             "oil_liters",
+            "notes",
+        ]
+
+
+class StorageTankSerializer(serializers.ModelSerializer):
+    current_liters = serializers.SerializerMethodField()
+    fill_percentage = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StorageTank
+        fields = [
+            "id",
+            "code",
+            "name",
+            "capacity_liters",
+            "current_liters",
+            "fill_percentage",
+            "material",
+            "location",
+            "status",
+            "notes",
+            "created_at",
+        ]
+
+    def get_current_liters(self, obj):
+        return round(float(obj.current_liters or 0), 2)
+
+    def get_fill_percentage(self, obj):
+        return round(float(obj.fill_percentage or 0), 1)
+
+
+class TankMovementSerializer(serializers.ModelSerializer):
+    storage_tank = StorageTankSerializer(read_only=True)
+    storage_tank_id = serializers.PrimaryKeyRelatedField(
+        source="storage_tank", queryset=StorageTank.objects.all(), write_only=True
+    )
+    milling_batch_id = serializers.PrimaryKeyRelatedField(
+        source="milling_batch", queryset=MillingBatch.objects.all(), write_only=True, required=False, allow_null=True
+    )
+
+    class Meta:
+        model = TankMovement
+        fields = [
+            "id",
+            "storage_tank",
+            "storage_tank_id",
+            "milling_batch",
+            "milling_batch_id",
+            "movement_type",
+            "liters",
+            "moved_at",
             "notes",
         ]
 

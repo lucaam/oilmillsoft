@@ -4,13 +4,18 @@ from rest_framework.routers import DefaultRouter
 
 from oilmill.views import (
     CustomerViewSet,
-    QueueTicketViewSet,
-    MillingBatchViewSet,
-    WeighingViewSet,
-    WeighingIngestView,
-    ISTATProvinceListView,
     ISTATCountryListView,
     ISTATProvinceDetailView,
+    ISTATProvinceListView,
+    MillingBatchViewSet,
+    QueueTicketViewSet,
+    StorageTankViewSet,
+    TankMovementViewSet,
+    WeighingIngestView,
+    WeighingViewSet,
+    current_user,
+    dashboard_summary,
+    debug_reset_and_seed,
     health,
     home,
 )
@@ -19,12 +24,17 @@ router = DefaultRouter()
 router.register("customers", CustomerViewSet, basename="customer")
 router.register("queue-tickets", QueueTicketViewSet, basename="queue-ticket")
 router.register("milling-batches", MillingBatchViewSet, basename="milling-batch")
+router.register("storage-tanks", StorageTankViewSet, basename="storage-tank")
+router.register("tank-movements", TankMovementViewSet, basename="tank-movement")
 router.register("weighings", WeighingViewSet, basename="weighing")
 
 urlpatterns = [
     path("", home),
     path("admin/", admin.site.urls),
     path("healthz", health),
+    path("api/v1/me/", current_user, name="current-user"),
+    path("api/v1/dashboard/summary/", dashboard_summary, name="dashboard-summary"),
+    path("api/v1/debug/reset-and-seed/", debug_reset_and_seed, name="debug-reset-seed"),
     path("api/v1/weighings/ingest/", WeighingIngestView.as_view()),
     path("api/v1/istat/provinces/", ISTATProvinceListView.as_view(), name="istat-provinces"),
     path("api/v1/istat/provinces/<str:code>/", ISTATProvinceDetailView.as_view(), name="istat-province-detail"),

@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react'
+import { createRoot } from 'react-dom/client'
 import useCurrentUser from './hooks/useCurrentUser'
 import Navigation from './components/Navigation'
 import LoginPage from './pages/LoginPage'
 import Dashboard from './pages/Dashboard'
 import CustomersPage from './pages/CustomersPage'
 import WeighingsPage from './pages/WeighingsPage'
+import TanksPage from './pages/TanksPage'
 import QueuePage from './pages/QueuePage'
 import DebugPage from './pages/DebugPage'
 import { Menu, X, LogOut } from 'lucide-react'
@@ -43,6 +45,12 @@ export default function App() {
       case 'weighings':
         return user?.role === 'admin' || user?.role === 'office' ? (
           <WeighingsPage user={user} />
+        ) : (
+          <div>Non hai permesso di accedere a questa pagina</div>
+        )
+      case 'tanks':
+        return user?.role === 'admin' || user?.role === 'office' ? (
+          <TanksPage user={user} />
         ) : (
           <div>Non hai permesso di accedere a questa pagina</div>
         )
@@ -166,3 +174,9 @@ export default function App() {
     </div>
   )
 }
+
+createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+)

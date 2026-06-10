@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { getApiConfig } from '../config'
+import { getApiConfig, getJsonHeaders } from '../config'
 
 export default function DebugPage({ user }) {
   const [result, setResult] = useState(null)
@@ -19,7 +19,7 @@ export default function DebugPage({ user }) {
       const response = await fetch(`${config.api.base}/debug/reset-and-seed/`, {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getJsonHeaders({ includeCsrf: true }),
       })
 
       if (response.ok) {
@@ -54,6 +54,7 @@ export default function DebugPage({ user }) {
             <li>3 clienti di test</li>
             <li>3 pesate odierne</li>
             <li>Coda con un ticket in elaborazione</li>
+            <li>2 botti con movimenti di esempio</li>
           </ul>
         </p>
         <button

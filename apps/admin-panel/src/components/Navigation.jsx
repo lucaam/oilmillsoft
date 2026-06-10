@@ -1,10 +1,11 @@
 import React from 'react'
-import { Home, Users, Droplets, ListChecks, Bug } from 'lucide-react'
+import { Home, Users, Droplets, ListChecks, Bug, FlaskConical } from 'lucide-react'
 
 const navItems = [
   { id: 'dashboard', label: 'Dashboard', icon: Home, requiredRole: null },
   { id: 'customers', label: 'Clienti', icon: Users, requiredRole: 'office' },
   { id: 'weighings', label: 'Pesate', icon: Droplets, requiredRole: 'office' },
+  { id: 'tanks', label: 'Botti', icon: FlaskConical, requiredRole: 'office' },
   { id: 'queue', label: 'Coda Attiva', icon: ListChecks, requiredRole: 'tablet' },
   { id: 'debug', label: 'Debug', icon: Bug, requiredRole: 'admin' },
 ]
