@@ -3,26 +3,60 @@ from channels.layers import get_channel_layer
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
-from .models import AuditEvent, Customer
+from .models import AuditEvent, Customer, QueueTicket, Weighing
+
+
+def _publish(group: str, payload: dict) -> None:
+    layer = get_channel_layer()
+    async_to_sync(layer.group_send)(
+        group,
+        {"type": "event_message", "payload": payload},
+    )
 
 
 @receiver(post_save, sender=Customer)
 def broadcast_customer_created(sender, instance: Customer, created: bool, **kwargs):
-    if not created:
-        return
-
     payload = {
-        "event": "customer.created",
+        "event": "customer.created" if created else "customer.updated",
         "id": instance.id,
         "customer_number": instance.customer_number,
         "full_name": instance.full_name,
+        "tax_code": instance.tax_code,
+        "vat_number": instance.vat_number,
+        "phone": instance.phone,
+        "address": instance.address,
         "created_at": instance.created_at.isoformat(),
     }
 
-    AuditEvent.objects.create(event_type="customer.created", payload=payload)
+    AuditEvent.objects.create(event_type=payload["event"], payload=payload)
 
-    layer = get_channel_layer()
-    async_to_sync(layer.group_send)(
-        "customers",
-        {"type": "customer_event", "payload": payload},
-    )
+    _publish("customers", payload)
+    _publish("operations", payload)
+
+
+@receiver(post_save, sender=Weighing)
+def broadcast_weighing_event(sender, instance: Weighing, created: bool, **kwargs):
+    payload = {
+        "event": "weighing.created" if created else "weighing.updated",
+        "id": instance.id,
+        "customer_number": instance.customer.customer_number if instance.customer else None,
+        "occurred_at": instance.occurred_at.isoformat(),
+        "net_kg": float(instance.net_kg),
+        "movement_type": instance.movement_type,
+    }
+    AuditEvent.objects.create(event_type=payload["event"], payload=payload)
+    _publish("operations", payload)
+
+
+@receiver(post_save, sender=QueueTicket)
+def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs):
+    payload = {
+        "event": "queue.created" if created else "queue.updated",
+        "id": instance.id,
+        "customer_number": instance.customer.customer_number,
+        "queue_number": instance.queue_number,
+        "status": instance.status,
+        "updated_at": instance.updated_at.isoformat(),
+    }
+    AuditEvent.objects.create(event_type=payload["event"], payload=payload)
+    _publish("operations", payload)

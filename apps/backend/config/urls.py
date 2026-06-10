@@ -9,6 +9,7 @@ from oilmill.views import (
     WeighingViewSet,
     WeighingIngestView,
     health,
+    home,
 )
 
 router = DefaultRouter()
@@ -18,6 +19,7 @@ router.register("milling-batches", MillingBatchViewSet, basename="milling-batch"
 router.register("weighings", WeighingViewSet, basename="weighing")
 
 urlpatterns = [
+    path("", home),
     path("admin/", admin.site.urls),
     path("healthz", health),
     path("api/v1/weighings/ingest/", WeighingIngestView.as_view()),
