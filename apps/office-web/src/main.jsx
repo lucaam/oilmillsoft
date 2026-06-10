@@ -1,16 +1,31 @@
 import { StrictMode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import "./styles.css";
 
 const API_BASE = "http://localhost:8010/api/v1";
 
 function App() {
   const [customerForm, setCustomerForm] = useState({
     customer_number: "",
+    legacy_id: "",
+    legacy_code: "",
     full_name: "",
     tax_code: "",
     vat_number: "",
     phone: "",
+    mobile: "",
+    residence: "",
+    city: "",
+    province: "",
+    comune_code: "",
+    country_code: "IT",
+    birth_date: "",
+    customer_type: "",
+    customer_flag: "",
+    is_member: false,
+    conferitore: "",
+    badge: "",
     address: "",
   });
   const [message, setMessage] = useState("Ready");
@@ -66,10 +81,37 @@ function App() {
   async function submitCustomer(event) {
     event.preventDefault();
 
+    if (customerForm.tax_code && customerForm.tax_code.length !== 16) {
+      setMessage("Codice fiscale non valido (16 caratteri)");
+      return;
+    }
+
+    if (customerForm.vat_number && !/^\d{11}$/.test(customerForm.vat_number)) {
+      setMessage("Partita IVA non valida (11 cifre)");
+      return;
+    }
+
+    if (customerForm.conferitore && !["S", "N", "Y"].includes(customerForm.conferitore.toUpperCase())) {
+      setMessage("Conferitore deve essere S, N o Y");
+      return;
+    }
+
+    const payload = {
+      ...customerForm,
+      legacy_id: customerForm.legacy_id ? Number(customerForm.legacy_id) : null,
+      legacy_code: customerForm.legacy_code ? Number(customerForm.legacy_code) : null,
+      customer_type: customerForm.customer_type ? Number(customerForm.customer_type) : null,
+      customer_flag: customerForm.customer_flag ? Number(customerForm.customer_flag) : null,
+      conferitore: customerForm.conferitore ? customerForm.conferitore.toUpperCase() : "",
+      tax_code: customerForm.tax_code ? customerForm.tax_code.toUpperCase() : "",
+      province: customerForm.province ? customerForm.province.toUpperCase() : "",
+      country_code: customerForm.country_code ? customerForm.country_code.toUpperCase() : "IT",
+    };
+
     const response = await fetch("http://localhost:8010/api/v1/customers/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(customerForm),
+      body: JSON.stringify(payload),
     });
 
     if (!response.ok) {
@@ -80,10 +122,24 @@ function App() {
     setMessage("Customer saved to full registry");
     setCustomerForm({
       customer_number: "",
+      legacy_id: "",
+      legacy_code: "",
       full_name: "",
       tax_code: "",
       vat_number: "",
       phone: "",
+      mobile: "",
+      residence: "",
+      city: "",
+      province: "",
+      comune_code: "",
+      country_code: "IT",
+      birth_date: "",
+      customer_type: "",
+      customer_flag: "",
+      is_member: false,
+      conferitore: "",
+      badge: "",
       address: "",
     });
     fetchCustomers();
@@ -133,131 +189,306 @@ function App() {
   }
 
   return (
-    <main style={{ fontFamily: "sans-serif", padding: 24, display: "grid", gap: 22 }}>
-      <h1>Office Console</h1>
-      <p>Anagrafica completa clienti, pesate giornaliere e avanzamento coda-molitura.</p>
+    <main className="app-shell">
+      <header className="page-header">
+        <h1>Frantoio - Console Ufficio</h1>
+        <p>Anagrafica conferitori, pesate giornaliere e avanzamento coda-molitura.</p>
+      </header>
 
-      <section>
+      <section className="panel">
         <h2>Nuovo Cliente</h2>
-        <form onSubmit={submitCustomer} style={{ display: "grid", gap: 8, maxWidth: 460 }}>
-          <input
-            placeholder="Codice cliente"
-            value={customerForm.customer_number}
-            onChange={(e) => updateForm("customer_number", e.target.value)}
-            required
-          />
-          <input
-            placeholder="Ragione sociale / nome completo"
-            value={customerForm.full_name}
-            onChange={(e) => updateForm("full_name", e.target.value)}
-            required
-          />
-          <input
-            placeholder="Codice fiscale"
-            value={customerForm.tax_code}
-            onChange={(e) => updateForm("tax_code", e.target.value)}
-          />
-          <input
-            placeholder="Partita IVA"
-            value={customerForm.vat_number}
-            onChange={(e) => updateForm("vat_number", e.target.value)}
-          />
-          <input
-            placeholder="Telefono"
-            value={customerForm.phone}
-            onChange={(e) => updateForm("phone", e.target.value)}
-          />
-          <input
-            placeholder="Indirizzo"
-            value={customerForm.address}
-            onChange={(e) => updateForm("address", e.target.value)}
-          />
-          <button type="submit">Salva cliente</button>
+        <form className="grid" onSubmit={submitCustomer}>
+          <div className="grid two">
+            <label>
+              Codice cliente *
+              <input
+                placeholder="es. C1023"
+                value={customerForm.customer_number}
+                onChange={(e) => updateForm("customer_number", e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              Nome / Ragione sociale *
+              <input
+                placeholder="Nome cliente"
+                value={customerForm.full_name}
+                onChange={(e) => updateForm("full_name", e.target.value)}
+                required
+              />
+            </label>
+          </div>
+
+          <div className="grid two">
+            <label>
+              ID legacy TB1
+              <input
+                type="number"
+                placeholder="ID"
+                value={customerForm.legacy_id}
+                onChange={(e) => updateForm("legacy_id", e.target.value)}
+              />
+            </label>
+            <label>
+              Codice legacy TB1
+              <input
+                type="number"
+                placeholder="CODICE"
+                value={customerForm.legacy_code}
+                onChange={(e) => updateForm("legacy_code", e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="grid two">
+            <label>
+              Codice fiscale
+              <input
+                maxLength={16}
+                placeholder="16 caratteri"
+                value={customerForm.tax_code}
+                onChange={(e) => updateForm("tax_code", e.target.value)}
+              />
+            </label>
+            <label>
+              Partita IVA
+              <input
+                maxLength={11}
+                placeholder="11 cifre"
+                value={customerForm.vat_number}
+                onChange={(e) => updateForm("vat_number", e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="grid two">
+            <label>
+              Telefono
+              <input
+                placeholder="Telefono fisso"
+                value={customerForm.phone}
+                onChange={(e) => updateForm("phone", e.target.value)}
+              />
+            </label>
+            <label>
+              Cellulare
+              <input
+                placeholder="Cellulare"
+                value={customerForm.mobile}
+                onChange={(e) => updateForm("mobile", e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="grid two">
+            <label>
+              Residenza
+              <input
+                placeholder="Via/Piazza"
+                value={customerForm.residence}
+                onChange={(e) => updateForm("residence", e.target.value)}
+              />
+            </label>
+            <label>
+              Citta
+              <input
+                placeholder="Comune"
+                value={customerForm.city}
+                onChange={(e) => updateForm("city", e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="grid two">
+            <label>
+              Provincia
+              <input
+                maxLength={3}
+                placeholder="es. BR"
+                value={customerForm.province}
+                onChange={(e) => updateForm("province", e.target.value)}
+              />
+            </label>
+            <label>
+              Codice comune ISTAT
+              <input
+                maxLength={3}
+                placeholder="es. 123"
+                value={customerForm.comune_code}
+                onChange={(e) => updateForm("comune_code", e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="grid two">
+            <label>
+              Stato
+              <input
+                maxLength={2}
+                value={customerForm.country_code}
+                onChange={(e) => updateForm("country_code", e.target.value)}
+              />
+            </label>
+            <label>
+              Data nascita
+              <input
+                type="date"
+                value={customerForm.birth_date}
+                onChange={(e) => updateForm("birth_date", e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="grid two">
+            <label>
+              Tipologia (TB1.TIPOLOGIA)
+              <input
+                type="number"
+                value={customerForm.customer_type}
+                onChange={(e) => updateForm("customer_type", e.target.value)}
+              />
+            </label>
+            <label>
+              Flag (TB1.FLAG)
+              <input
+                type="number"
+                value={customerForm.customer_flag}
+                onChange={(e) => updateForm("customer_flag", e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="grid two">
+            <label>
+              Conferitore (S/N/Y)
+              <input
+                maxLength={1}
+                placeholder="S"
+                value={customerForm.conferitore}
+                onChange={(e) => updateForm("conferitore", e.target.value)}
+              />
+            </label>
+            <label>
+              Badge
+              <input
+                value={customerForm.badge}
+                onChange={(e) => updateForm("badge", e.target.value)}
+              />
+            </label>
+          </div>
+
+          <label>
+            Indirizzo esteso / note recapito
+            <textarea
+              rows={2}
+              value={customerForm.address}
+              onChange={(e) => updateForm("address", e.target.value)}
+            />
+          </label>
+
+          <label>
+            <input
+              type="checkbox"
+              checked={customerForm.is_member}
+              onChange={(e) => updateForm("is_member", e.target.checked)}
+            />
+            Cliente socio frantoio
+          </label>
+
+          <div className="btn-row">
+            <button type="submit" className="primary">Salva cliente</button>
+          </div>
         </form>
       </section>
 
-      <section>
+      <section className="panel">
         <h2>Archivio Clienti ({customers.length})</h2>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr>
-              <th style={{ textAlign: "left" }}>Codice</th>
-              <th style={{ textAlign: "left" }}>Nome</th>
-              <th style={{ textAlign: "left" }}>CF</th>
-              <th style={{ textAlign: "left" }}>P.IVA</th>
-              <th style={{ textAlign: "left" }}>Telefono</th>
-            </tr>
-          </thead>
-          <tbody>
-            {customers.map((customer) => (
-              <tr key={customer.id}>
-                <td>{customer.customer_number}</td>
-                <td>{customer.full_name}</td>
-                <td>{customer.tax_code || "-"}</td>
-                <td>{customer.vat_number || "-"}</td>
-                <td>{customer.phone || "-"}</td>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Codice</th>
+                <th>Cliente</th>
+                <th>CF / P.IVA</th>
+                <th>Contatti</th>
+                <th>Area</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {customers.map((customer) => (
+                <tr key={customer.id}>
+                  <td>{customer.customer_number}</td>
+                  <td>{customer.full_name}</td>
+                  <td>{customer.tax_code || customer.vat_number || "-"}</td>
+                  <td>{customer.phone || customer.mobile || "-"}</td>
+                  <td>{[customer.city, customer.province].filter(Boolean).join(" ") || "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
 
-      <section>
+      <section className="panel">
         <h2>Pesate di Oggi ({dailyWeighings.length})</h2>
         {loadingOps && <p>Aggiornamento in corso...</p>}
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr>
-              <th style={{ textAlign: "left" }}>Ora</th>
-              <th style={{ textAlign: "left" }}>Cliente</th>
-              <th style={{ textAlign: "left" }}>Kg netti</th>
-              <th style={{ textAlign: "left" }}>Stato</th>
-              <th style={{ textAlign: "left" }}>Azione</th>
-            </tr>
-          </thead>
-          <tbody>
-            {dailyWeighings.map((weighing) => {
-              const ticket = queueByWeighing.get(weighing.id);
-              return (
-                <tr key={weighing.id}>
-                  <td>{new Date(weighing.occurred_at).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}</td>
-                  <td>{weighing.customer?.full_name || weighing.customer?.customer_number || "Cliente non associato"}</td>
-                  <td>{weighing.net_kg}</td>
-                  <td>{ticket ? ticket.status : "non in coda"}</td>
-                  <td>
-                    {ticket ? (
-                      ticket.status === "queued" ? (
-                        <button type="button" onClick={() => startMilling(ticket.id)}>
-                          Avvia molitura
-                        </button>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ora</th>
+                <th>Cliente</th>
+                <th>Kg netti</th>
+                <th>Stato</th>
+                <th>Azione</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dailyWeighings.map((weighing) => {
+                const ticket = queueByWeighing.get(weighing.id);
+                return (
+                  <tr key={weighing.id}>
+                    <td>{new Date(weighing.occurred_at).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}</td>
+                    <td>{weighing.customer?.full_name || weighing.customer?.customer_number || "Cliente non associato"}</td>
+                    <td>{weighing.net_kg}</td>
+                    <td>
+                      <span className={`badge ${ticket?.status || "registered"}`}>{ticket ? ticket.status : "non in coda"}</span>
+                    </td>
+                    <td>
+                      {ticket ? (
+                        ticket.status === "queued" ? (
+                          <button type="button" className="warning" onClick={() => startMilling(ticket.id)}>
+                            Avvia molitura
+                          </button>
+                        ) : (
+                          "-"
+                        )
                       ) : (
-                        "-"
-                      )
-                    ) : (
-                      <button type="button" onClick={() => enqueueWeighing(weighing.id)}>
-                        Metti in coda
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                        <button type="button" className="primary" onClick={() => enqueueWeighing(weighing.id)}>
+                          Metti in coda
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </section>
 
-      <section>
+      <section className="panel">
         <h2>Coda Attiva ({activeQueue.length})</h2>
-        <ul>
+        <ul className="grid" style={{ margin: 0, paddingLeft: 18 }}>
           {activeQueue.map((ticket) => (
             <li key={ticket.id}>
-              #{ticket.queue_number} - {ticket.customer?.full_name || ticket.customer?.customer_number} - {ticket.status}
+              #{ticket.queue_number} - {ticket.customer?.full_name || ticket.customer?.customer_number} - <span className={`badge ${ticket.status}`}>{ticket.status}</span>
             </li>
           ))}
         </ul>
       </section>
 
-      <p>{message}</p>
+      <p className="message">{message}</p>
     </main>
   );
 }

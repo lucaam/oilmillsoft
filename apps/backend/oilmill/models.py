@@ -1,14 +1,51 @@
+from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import Q
 
 
+tax_code_validator = RegexValidator(
+    regex=r"^[A-Z0-9]{16}$",
+    message="Tax code must be 16 alphanumeric characters.",
+)
+
+vat_number_validator = RegexValidator(
+    regex=r"^[0-9]{11}$",
+    message="VAT number must be 11 digits.",
+)
+
+province_validator = RegexValidator(
+    regex=r"^[A-Z]{2,3}$",
+    message="Province must contain 2-3 uppercase letters.",
+)
+
+country_validator = RegexValidator(
+    regex=r"^[A-Z]{2}$",
+    message="Country code must contain 2 uppercase letters.",
+)
+
+
 class Customer(models.Model):
     customer_number = models.CharField(max_length=32, unique=True)
+    legacy_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
+    legacy_code = models.PositiveIntegerField(null=True, blank=True)
     full_name = models.CharField(max_length=200)
-    tax_code = models.CharField(max_length=32, blank=True)
-    vat_number = models.CharField(max_length=32, blank=True)
+    tax_code = models.CharField(max_length=16, blank=True, validators=[tax_code_validator])
+    vat_number = models.CharField(max_length=11, blank=True, validators=[vat_number_validator])
     phone = models.CharField(max_length=30, blank=True)
+    mobile = models.CharField(max_length=30, blank=True)
+    residence = models.CharField(max_length=50, blank=True)
+    city = models.CharField(max_length=50, blank=True)
+    province = models.CharField(max_length=3, blank=True, validators=[province_validator])
+    comune_code = models.CharField(max_length=3, blank=True)
+    country_code = models.CharField(max_length=2, default="IT", validators=[country_validator])
+    birth_date = models.DateField(null=True, blank=True)
+    customer_type = models.IntegerField(null=True, blank=True)
+    customer_flag = models.IntegerField(null=True, blank=True)
+    is_member = models.BooleanField(default=False)
+    conferitore = models.CharField(max_length=1, blank=True)
+    badge = models.CharField(max_length=255, blank=True)
     address = models.CharField(max_length=255, blank=True)
+    extra = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

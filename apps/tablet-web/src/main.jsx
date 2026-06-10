@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import "./styles.css";
 
 const API_BASE = "http://localhost:8010/api/v1";
 
@@ -37,8 +38,7 @@ function App() {
       setCustomers((prev) => {
         const idx = prev.findIndex((c) => c.id === payload.id);
         if (idx === -1) {
-          const next = [payload, ...prev];
-          return next;
+          return [payload, ...prev];
         }
         const next = [...prev];
         next[idx] = { ...next[idx], ...payload };
@@ -55,7 +55,7 @@ function App() {
 
     if (normalized) {
       data = data.filter((c) => {
-        const haystack = [c.customer_number, c.full_name, c.phone, c.tax_code, c.vat_number]
+        const haystack = [c.customer_number, c.full_name, c.phone, c.mobile, c.tax_code, c.vat_number]
           .filter(Boolean)
           .join(" ")
           .toLowerCase();
@@ -73,46 +73,60 @@ function App() {
   }, [customers, query, order]);
 
   return (
-    <main style={{ fontFamily: "sans-serif", padding: 24, display: "grid", gap: 12 }}>
-      <h1>Tablet View</h1>
-      <p>Elenco completo clienti con aggiornamento realtime.</p>
-      <p>Socket status: {status}</p>
+    <main className="app-shell">
+      <header className="page-header">
+        <h1>Frantoio - Tablet Sala Attesa</h1>
+        <p>Anagrafica clienti sincronizzata in tempo reale con la console ufficio.</p>
+      </header>
 
-      <div style={{ display: "flex", gap: 8 }}>
-        <input
-          placeholder="Cerca per codice, nome, telefono..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          style={{ flex: 1 }}
-        />
-        <select value={order} onChange={(e) => setOrder(e.target.value)}>
-          <option value="number">Ordina per codice</option>
-          <option value="name">Ordina per nome</option>
-        </select>
-      </div>
+      <section className="panel grid">
+        <p className="message">Stato websocket: {status}</p>
 
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead>
-          <tr>
-            <th style={{ textAlign: "left" }}>Codice</th>
-            <th style={{ textAlign: "left" }}>Cliente</th>
-            <th style={{ textAlign: "left" }}>Telefono</th>
-            <th style={{ textAlign: "left" }}>CF / P.IVA</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filtered.map((customer) => (
-            <tr key={customer.id}>
-              <td>{customer.customer_number}</td>
-              <td>{customer.full_name}</td>
-              <td>{customer.phone || "-"}</td>
-              <td>{customer.tax_code || customer.vat_number || "-"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        <div className="grid two">
+          <label>
+            Cerca cliente
+            <input
+              placeholder="Codice, nome, telefono, CF, P.IVA"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <label>
+            Ordinamento
+            <select value={order} onChange={(e) => setOrder(e.target.value)}>
+              <option value="number">Per codice cliente</option>
+              <option value="name">Per nome</option>
+            </select>
+          </label>
+        </div>
 
-      {filtered.length === 0 && <p>Nessun cliente trovato.</p>}
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Codice</th>
+                <th>Cliente</th>
+                <th>Contatti</th>
+                <th>Dati fiscali</th>
+                <th>Area</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((customer) => (
+                <tr key={customer.id}>
+                  <td>{customer.customer_number}</td>
+                  <td>{customer.full_name}</td>
+                  <td>{customer.phone || customer.mobile || "-"}</td>
+                  <td>{customer.tax_code || customer.vat_number || "-"}</td>
+                  <td>{[customer.city, customer.province].filter(Boolean).join(" ") || "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {filtered.length === 0 && <p>Nessun cliente trovato.</p>}
+      </section>
     </main>
   );
 }

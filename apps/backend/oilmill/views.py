@@ -35,8 +35,32 @@ class CustomerViewSet(viewsets.ModelViewSet):
     queryset = Customer.objects.all()
     serializer_class = CustomerSerializer
     permission_classes = [permissions.AllowAny]
-    filterset_fields = ["customer_number", "tax_code", "vat_number", "phone"]
-    search_fields = ["customer_number", "full_name", "phone", "tax_code", "vat_number", "address"]
+    filterset_fields = [
+        "customer_number",
+        "legacy_id",
+        "legacy_code",
+        "tax_code",
+        "vat_number",
+        "phone",
+        "mobile",
+        "is_member",
+        "conferitore",
+        "city",
+        "province",
+        "country_code",
+    ]
+    search_fields = [
+        "customer_number",
+        "full_name",
+        "phone",
+        "mobile",
+        "tax_code",
+        "vat_number",
+        "address",
+        "residence",
+        "city",
+        "badge",
+    ]
 
 
 class QueueTicketViewSet(viewsets.ModelViewSet):
