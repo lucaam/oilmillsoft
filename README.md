@@ -27,38 +27,25 @@ docs/
 
 ## Day-1 Runbook
 
-1. Start local infrastructure:
+1. Start everything (one command, no manual configuration):
 
 ```bash
-docker compose up -d postgres redis
+docker compose up --build
 ```
 
-2. Run backend API:
+This starts:
+
+- Backend API on `http://localhost:8000`
+- Office web on `http://localhost:5173`
+- Tablet web on `http://localhost:5174`
+- Public queue web on `http://localhost:5175`
+- PostgreSQL, Redis, Celery worker and ingestion service
+
+2. Optional helper commands:
 
 ```bash
-cd apps/backend
-python -m venv .venv && source .venv/bin/activate
-pip install -e .[dev]
-python manage.py migrate
-python manage.py runserver 0.0.0.0:8000
-```
-
-3. Run frontend apps:
-
-```bash
-npm install
-npm run dev:office
-npm run dev:tablet
-npm run dev:public
-```
-
-4. Run ingestion service:
-
-```bash
-cd services/ingestion
-python -m venv .venv && source .venv/bin/activate
-pip install -e .[dev]
-python -m ingestion.main
+docker compose down
+docker compose logs -f backend
 ```
 
 ## Next Steps

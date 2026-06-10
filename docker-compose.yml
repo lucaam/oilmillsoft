@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   backend:
     build:
@@ -13,6 +11,7 @@ services:
       OILMILL_REDIS_URL: redis://redis:6379/0
     volumes:
       - ./apps/backend:/app
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
     ports:
       - "8000:8000"
     depends_on:
@@ -35,6 +34,52 @@ services:
     depends_on:
       - postgres
       - redis
+
+  ingestion:
+    image: python:3.12-slim
+    container_name: oilmill-ingestion
+    working_dir: /app
+    command: sh -c "pip install --upgrade pip && pip install -e . && python -m ingestion.main"
+    volumes:
+      - ./services/ingestion:/app
+    depends_on:
+      - backend
+
+  office-web:
+    image: node:20-alpine
+    container_name: oilmill-office-web
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    volumes:
+      - ./apps/office-web:/app
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+  tablet-web:
+    image: node:20-alpine
+    container_name: oilmill-tablet-web
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    volumes:
+      - ./apps/tablet-web:/app
+    ports:
+      - "5174:5174"
+    depends_on:
+      - backend
+
+  public-queue-web:
+    image: node:20-alpine
+    container_name: oilmill-public-queue-web
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    volumes:
+      - ./apps/public-queue-web:/app
+    ports:
+      - "5175:5175"
+    depends_on:
+      - backend
 
   postgres:
     image: postgres:16
