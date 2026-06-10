@@ -1,5 +1,6 @@
 from django.http import JsonResponse
 from django.utils import timezone
+from django.db import models as django_models
 from django.db.models import Max, Sum
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -676,33 +677,80 @@ def auth_logout(request):
 @permission_classes([permissions.AllowAny])
 def dashboard_summary(request):
     today = timezone.localdate()
-    start_day = timezone.now() - timedelta(days=6)
+    now   = timezone.now()
 
+    # ─── period parameter ─────────────────────────────────────────
+    period = request.query_params.get("period", "week")   # day | week | month
+    if period == "day":
+        period_days = 1
+        bucket_fmt  = "%H:%M"      # hourly label
+        bucket_td   = timedelta(hours=1)
+        buckets     = [today.strftime("%Y-%m-%d") + f"T{h:02d}:00" for h in range(24)]
+    elif period == "month":
+        period_days = 30
+        bucket_fmt  = "%d/%m"
+        bucket_td   = timedelta(days=1)
+    else:   # week default
+        period_days = 7
+        bucket_fmt  = "%d/%m"
+        bucket_td   = timedelta(days=1)
+
+    period_start = today - timedelta(days=period_days - 1)
+
+    # ─── daily weights in chosen period ───────────────────────────
+    weighings_window = Weighing.objects.filter(occurred_at__date__gte=period_start)
+    period_weights   = []
+
+    if period == "day":
+        for h in range(24):
+            total_kg = (
+                weighings_window
+                .filter(occurred_at__date=today, occurred_at__hour=h)
+                .aggregate(total=Sum("net_kg"))["total"] or Decimal("0")
+            )
+            period_weights.append({
+                "date":  f"{today.isoformat()}T{h:02d}:00",
+                "label": f"{h:02d}:00",
+                "kg":    float(total_kg),
+            })
+    else:
+        for offset in range(period_days):
+            day = today - timedelta(days=period_days - 1 - offset)
+            total_kg = (
+                weighings_window
+                .filter(occurred_at__date=day)
+                .aggregate(total=Sum("net_kg"))["total"] or Decimal("0")
+            )
+            period_weights.append({
+                "date":  day.isoformat(),
+                "label": day.strftime(bucket_fmt),
+                "kg":    float(total_kg),
+            })
+
+    # ─── totals for the period ────────────────────────────────────
+    period_totals = weighings_window.aggregate(
+        total_kg=Sum("net_kg"),
+        count=django_models.Count("id"),
+        max_kg=django_models.Max("net_kg"),
+        min_kg=django_models.Min("net_kg"),
+    )
+
+    # ─── queue counts ─────────────────────────────────────────────
     queue_counts = {
         status_code: QueueTicket.objects.filter(status=status_code).count()
         for status_code, _label in QueueTicket.STATUS_CHOICES
     }
 
-    weighings_window = Weighing.objects.filter(occurred_at__date__gte=start_day.date()).order_by("occurred_at")
-    daily_weights = []
-    for offset in range(7):
-        day = today - timedelta(days=6 - offset)
-        total_kg = weighings_window.filter(occurred_at__date=day).aggregate(total=Sum("net_kg"))["total"] or Decimal("0")
-        daily_weights.append({
-            "date": day.isoformat(),
-            "label": day.strftime("%d/%m"),
-            "kg": float(total_kg),
-        })
-
+    # ─── tanks ────────────────────────────────────────────────────
     tanks = StorageTank.objects.prefetch_related("movements").all()
     oil_by_tank = [
         {
-            "tank": tank.name,
-            "code": tank.code,
-            "liters": round(float(tank.current_liters or 0), 2),
-            "capacity_liters": float(tank.capacity_liters),
-            "fill_percentage": round(float(tank.fill_percentage or 0), 1),
-            "status": tank.status,
+            "tank":             tank.name,
+            "code":             tank.code,
+            "liters":           round(float(tank.current_liters or 0), 2),
+            "capacity_liters":  float(tank.capacity_liters),
+            "fill_percentage":  round(float(tank.fill_percentage or 0), 1),
+            "status":           tank.status,
         }
         for tank in tanks
     ]
@@ -711,19 +759,28 @@ def dashboard_summary(request):
     operations = build_operations_insights()
 
     return Response({
+        "period": period,
         "totals": {
-            "customers": Customer.objects.count(),
-            "weighings": Weighing.objects.count(),
-            "queued_tickets": QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED).count(),
-            "olive_kg_today": float(Weighing.objects.filter(occurred_at__date=today).aggregate(total=Sum("net_kg"))["total"] or 0),
-            "oil_liters_total": float(MillingBatch.objects.aggregate(total=Sum("oil_liters"))["total"] or 0),
-            "storage_tanks": StorageTank.objects.count(),
-            "active_tanks": sum(1 for tank in oil_by_tank if tank["liters"] > 0),
+            "customers":         Customer.objects.count(),
+            "weighings":         Weighing.objects.count(),
+            "queued_tickets":    QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED).count(),
+            "olive_kg_today":    float(Weighing.objects.filter(occurred_at__date=today).aggregate(total=Sum("net_kg"))["total"] or 0),
+            "oil_liters_total":  float(MillingBatch.objects.aggregate(total=Sum("oil_liters"))["total"] or 0),
+            "storage_tanks":     StorageTank.objects.count(),
+            "active_tanks":      sum(1 for tank in oil_by_tank if tank["liters"] > 0),
             "oil_in_tanks_total": round(oil_in_tanks_total, 2),
+        },
+        "period_stats": {
+            "total_kg":  float(period_totals["total_kg"] or 0),
+            "count":     period_totals["count"] or 0,
+            "max_kg":    float(period_totals["max_kg"] or 0),
+            "min_kg":    float(period_totals["min_kg"] or 0),
         },
         "operations": operations,
         "charts": {
-            "daily_weights": daily_weights,
+            "period_weights": period_weights,
+            # legacy key kept for backwards compat
+            "daily_weights":  period_weights,
             "queue_by_status": [
                 {"status": status_code, "label": label, "count": queue_counts[status_code]}
                 for status_code, label in QueueTicket.STATUS_CHOICES
