@@ -50,6 +50,7 @@ class Customer(models.Model):
     conferitore = models.CharField(max_length=1, blank=True)
     badge = models.CharField(max_length=255, blank=True)
     address = models.CharField(max_length=255, blank=True)
+    email = models.EmailField(blank=True)
     extra = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -225,6 +226,15 @@ class Weighing(models.Model):
     tare_kg = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
     movement_type = models.PositiveSmallIntegerField(default=1)
     raw = models.JSONField(default=dict)
+    is_validated = models.BooleanField(default=False)
+    validated_at = models.DateTimeField(null=True, blank=True)
+    validated_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="validated_weighings",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

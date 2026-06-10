@@ -20,6 +20,7 @@ from .serializers import (
     StorageTankSerializer,
     TankMovementSerializer,
     WeighingIngestSerializer,
+    WeighingManualCreateSerializer,
     WeighingSerializer,
     UserProfileSerializer,
 )
@@ -350,10 +351,40 @@ class TankMovementViewSet(viewsets.ModelViewSet):
 
 
 class WeighingViewSet(viewsets.ModelViewSet):
-    queryset = Weighing.objects.select_related("customer").all()
+    queryset = Weighing.objects.select_related("customer", "validated_by").all()
     serializer_class = WeighingSerializer
     permission_classes = [permissions.AllowAny]
-    filterset_fields = ["source", "customer__customer_number", "movement_type"]
+    filterset_fields = ["source", "customer__customer_number", "movement_type", "is_validated"]
+
+    @action(detail=False, methods=["post"], url_path="manual")
+    def manual_create(self, request):
+        serializer = WeighingManualCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        weighing = serializer.save()
+        return Response(WeighingSerializer(weighing).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="validate")
+    def validate_weighing(self, request, pk=None):
+        weighing = self.get_object()
+        if weighing.customer is None:
+            return Response(
+                {"detail": "Impossibile validare: la pesata non ha un cliente associato."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        weighing.is_validated = True
+        weighing.validated_at = timezone.now()
+        weighing.validated_by = request.user if request.user.is_authenticated else None
+        weighing.save(update_fields=["is_validated", "validated_at", "validated_by"])
+        return Response(WeighingSerializer(weighing).data)
+
+    @action(detail=True, methods=["post"], url_path="invalidate")
+    def invalidate_weighing(self, request, pk=None):
+        weighing = self.get_object()
+        weighing.is_validated = False
+        weighing.validated_at = None
+        weighing.validated_by = None
+        weighing.save(update_fields=["is_validated", "validated_at", "validated_by"])
+        return Response(WeighingSerializer(weighing).data)
 
     @action(detail=True, methods=["post"], url_path="enqueue")
     def enqueue(self, request, pk=None):

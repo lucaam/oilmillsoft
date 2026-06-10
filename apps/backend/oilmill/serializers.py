@@ -144,6 +144,7 @@ class CustomerSerializer(serializers.ModelSerializer):
             "conferitore",
             "badge",
             "address",
+            "email",
             "extra",
             "created_at",
         ]
@@ -251,6 +252,7 @@ class WeighingSerializer(serializers.ModelSerializer):
     customer_id = serializers.PrimaryKeyRelatedField(
         source="customer", queryset=Customer.objects.all(), write_only=True, required=False, allow_null=True
     )
+    validated_by_username = serializers.CharField(source="validated_by.username", read_only=True, default=None)
 
     class Meta:
         model = Weighing
@@ -265,8 +267,44 @@ class WeighingSerializer(serializers.ModelSerializer):
             "tare_kg",
             "movement_type",
             "raw",
+            "is_validated",
+            "validated_at",
+            "validated_by_username",
             "created_at",
         ]
+
+
+class WeighingManualCreateSerializer(serializers.ModelSerializer):
+    """Serializer for manually creating weighings — customer is required."""
+    customer_id = serializers.PrimaryKeyRelatedField(
+        source="customer", queryset=Customer.objects.all()
+    )
+
+    class Meta:
+        model = Weighing
+        fields = [
+            "customer_id",
+            "occurred_at",
+            "net_kg",
+            "tare_kg",
+            "movement_type",
+            "notes",
+        ]
+        extra_kwargs = {
+            "tare_kg": {"required": False, "allow_null": True},
+            "movement_type": {"default": 1},
+        }
+
+    def validate_net_kg(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Il peso netto deve essere maggiore di zero.")
+        return value
+
+    def create(self, validated_data):
+        validated_data.setdefault("source", "manual")
+        validated_data.setdefault("source_ref", "")
+        validated_data.setdefault("raw", {})
+        return super().create(validated_data)
 
 
 class WeighingIngestItemSerializer(serializers.Serializer):
