@@ -1,6 +1,10 @@
+from django.contrib.auth import get_user_model
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import Q
+
+
+User = get_user_model()
 
 
 tax_code_validator = RegexValidator(
@@ -93,6 +97,41 @@ class MillingBatch(models.Model):
     completed_at = models.DateTimeField(null=True, blank=True)
     oil_liters = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     notes = models.TextField(blank=True)
+
+
+class UserProfile(models.Model):
+    ROLE_ADMIN = "admin"
+    ROLE_OFFICE = "office"
+    ROLE_TABLET = "tablet"
+    ROLE_VIEWER = "viewer"
+
+    ROLE_CHOICES = [
+        (ROLE_ADMIN, "Administrator"),
+        (ROLE_OFFICE, "Office Staff"),
+        (ROLE_TABLET, "Tablet Operator"),
+        (ROLE_VIEWER, "Viewer"),
+    ]
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_VIEWER)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["user__username"]
+
+    def __str__(self) -> str:
+        return f"{self.user.username} ({self.role})"
+
+    def can_manage_customers(self) -> bool:
+        return self.role in {self.ROLE_ADMIN, self.ROLE_OFFICE}
+
+    def can_manage_queue(self) -> bool:
+        return self.role in {self.ROLE_ADMIN, self.ROLE_TABLET}
+
+    def can_view_all(self) -> bool:
+        return self.role == self.ROLE_ADMIN
 
 
 class AuditEvent(models.Model):
