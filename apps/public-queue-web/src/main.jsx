@@ -2,8 +2,11 @@ import { StrictMode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
+import { getApiConfig } from "./config.js";
 
-const API_BASE = "http://localhost:8010/api/v1";
+const config = getApiConfig();
+const API_BASE = config.api.base;
+const WS_URL = config.websocket.operations;
 
 function maskCustomerName(customer) {
   const raw = customer?.full_name || customer?.customer_number || "Cliente";
@@ -31,7 +34,7 @@ function App() {
 
   useEffect(() => {
     loadQueue();
-    const socket = new WebSocket("ws://localhost:8010/ws/operations/");
+    const socket = new WebSocket(WS_URL);
     socket.onmessage = () => loadQueue();
     return () => socket.close();
   }, []);
