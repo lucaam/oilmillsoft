@@ -52,6 +52,22 @@ services:
     depends_on:
       - backend
 
+  socket-reader:
+    build:
+      context: ./apps/backend
+    container_name: oilmill-socket-reader
+    command: python -c "from oilmill.socket_reader_service import main; main()"
+    environment:
+      SCALE_HOST: 0.0.0.0
+      SCALE_PORT: 9001
+      BACKEND_URL: http://backend:8000/api/v1
+    ports:
+      - "9001:9001"
+    volumes:
+      - ./apps/backend:/app
+    depends_on:
+      - backend
+
   office-web:
     image: node:20-alpine
     container_name: oilmill-office-web

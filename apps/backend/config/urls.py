@@ -8,6 +8,9 @@ from oilmill.views import (
     MillingBatchViewSet,
     WeighingViewSet,
     WeighingIngestView,
+    ISTATProvinceListView,
+    ISTATCountryListView,
+    ISTATProvinceDetailView,
     health,
     home,
 )
@@ -23,5 +26,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("healthz", health),
     path("api/v1/weighings/ingest/", WeighingIngestView.as_view()),
+    path("api/v1/istat/provinces/", ISTATProvinceListView.as_view(), name="istat-provinces"),
+    path("api/v1/istat/provinces/<str:code>/", ISTATProvinceDetailView.as_view(), name="istat-province-detail"),
+    path("api/v1/istat/countries/", ISTATCountryListView.as_view(), name="istat-countries"),
     path("api/v1/", include(router.urls)),
 ]

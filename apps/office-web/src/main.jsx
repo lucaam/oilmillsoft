@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 import { getApiConfig } from "./config.js";
+import { fetchProvinces, fetchCountries } from "./istat.js";
 
 const config = getApiConfig();
 const API_BASE = config.api.base;
@@ -36,6 +37,17 @@ function App() {
   const [weighings, setWeighings] = useState([]);
   const [queueTickets, setQueueTickets] = useState([]);
   const [loadingOps, setLoadingOps] = useState(false);
+  const [provinces, setProvinces] = useState([]);
+  const [countries, setCountries] = useState([]);
+
+  async function loadISTATData() {
+    const [provs, ctries] = await Promise.all([
+      fetchProvinces(),
+      fetchCountries(),
+    ]);
+    setProvinces(provs);
+    setCountries(ctries);
+  }
 
   async function fetchCustomers() {
     const response = await fetch(`${API_BASE}/customers/`);
@@ -71,6 +83,7 @@ function App() {
   useEffect(() => {
     fetchCustomers();
     fetchOperations();
+    loadISTATData();
 
     const socket = new WebSocket(WS_URL);
     socket.onmessage = () => {
@@ -308,9 +321,17 @@ function App() {
               <input
                 maxLength={3}
                 placeholder="es. BR"
+                list="province-list"
                 value={customerForm.province}
                 onChange={(e) => updateForm("province", e.target.value)}
               />
+              <datalist id="province-list">
+                {provinces.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name}
+                  </option>
+                ))}
+              </datalist>
             </label>
             <label>
               Codice comune ISTAT
@@ -328,9 +349,17 @@ function App() {
               Stato
               <input
                 maxLength={2}
+                list="country-list"
                 value={customerForm.country_code}
                 onChange={(e) => updateForm("country_code", e.target.value)}
               />
+              <datalist id="country-list">
+                {countries.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name}
+                  </option>
+                ))}
+              </datalist>
             </label>
             <label>
               Data nascita

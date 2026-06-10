@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from .models import Customer, MillingBatch, QueueTicket, Weighing
+from .istat_data import is_italian_person, is_italian_company
 
 
 class CustomerSerializer(serializers.ModelSerializer):
@@ -65,7 +66,52 @@ class CustomerSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Conferitore deve essere S, N o Y.")
         return value
 
-    class Meta:
+    def validate(self, data):
+        """
+        Cross-validation: CF/P.IVA consistency check (person vs company).
+        Rules:
+        - If CF (codice fiscale) is present: indicates persona fisica (individual)
+        - If P.IVA (partita IVA) is present: indicates azienda (company)
+        - Both can be present (dual business model) but should be validated for consistency
+        """
+        tax_code = data.get("tax_code", "").strip()
+        vat_number = data.get("vat_number", "").strip()
+
+        # If both are provided, they should be logically consistent
+        if tax_code and vat_number:
+            # Check that at least one is formatted correctly
+            is_person = is_italian_person(tax_code)
+            is_company = is_italian_company(vat_number)
+
+            if not is_person or not is_company:
+                raise serializers.ValidationError(
+                    "CF e P.IVA forniti: CF deve essere 16 caratteri (persona fisica), "
+                    "P.IVA deve essere 11 cifre (azienda)."
+                )
+
+            # Auto-populate customer_type based on tax classification if not set
+            if "customer_type" not in data or data["customer_type"] is None:
+                # 1 = persona fisica, 2 = azienda
+                data["customer_type"] = 2 if is_company else 1
+
+        # Populate extra fields with legacy information for automatic import
+        extra = data.get("extra", {}) or {}
+        if not isinstance(extra, dict):
+            extra = {}
+
+        # Store legacy info in extra for ingestion importer
+        if data.get("legacy_id"):
+            extra["legacy_id"] = data["legacy_id"]
+        if data.get("legacy_code"):
+            extra["legacy_code"] = data["legacy_code"]
+        if data.get("customer_type"):
+            extra["customer_type"] = data["customer_type"]
+        if data.get("customer_flag"):
+            extra["customer_flag"] = data["customer_flag"]
+
+        data["extra"] = extra
+
+        return data
         model = Customer
         fields = [
             "id",
