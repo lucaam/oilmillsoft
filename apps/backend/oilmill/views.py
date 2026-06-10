@@ -17,7 +17,7 @@ from .serializers import (
     QueueTicketSerializer,
     WeighingIngestSerializer,
     WeighingSerializer,
-, UserProfileSerializer)
+UserProfileSerializer)
 from .istat_data import ITALIAN_PROVINCES, COUNTRY_CODES, get_province_info, get_country_name
 
 
