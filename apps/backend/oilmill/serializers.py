@@ -11,6 +11,7 @@ class CustomerSerializer(serializers.ModelSerializer):
             "customer_number",
             "full_name",
             "tax_code",
+            "vat_number",
             "phone",
             "address",
             "created_at",
@@ -19,8 +20,16 @@ class CustomerSerializer(serializers.ModelSerializer):
 
 class QueueTicketSerializer(serializers.ModelSerializer):
     customer = CustomerSerializer(read_only=True)
+    weighing = serializers.PrimaryKeyRelatedField(read_only=True)
     customer_id = serializers.PrimaryKeyRelatedField(
         source="customer", queryset=Customer.objects.all(), write_only=True
+    )
+    weighing_id = serializers.PrimaryKeyRelatedField(
+        source="weighing",
+        queryset=Weighing.objects.all(),
+        write_only=True,
+        required=False,
+        allow_null=True,
     )
 
     class Meta:
@@ -28,7 +37,9 @@ class QueueTicketSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "customer",
+            "weighing",
             "customer_id",
+            "weighing_id",
             "status",
             "queue_number",
             "olives_kg",

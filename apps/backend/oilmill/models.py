@@ -6,6 +6,7 @@ class Customer(models.Model):
     customer_number = models.CharField(max_length=32, unique=True)
     full_name = models.CharField(max_length=200)
     tax_code = models.CharField(max_length=32, blank=True)
+    vat_number = models.CharField(max_length=32, blank=True)
     phone = models.CharField(max_length=30, blank=True)
     address = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -35,6 +36,7 @@ class QueueTicket(models.Model):
     ]
 
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="queue_tickets")
+    weighing = models.OneToOneField("Weighing", on_delete=models.SET_NULL, null=True, blank=True, related_name="queue_ticket")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_REGISTERED)
     queue_number = models.PositiveIntegerField()
     olives_kg = models.DecimalField(max_digits=10, decimal_places=2, default=0)

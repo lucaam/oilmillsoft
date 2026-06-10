@@ -1,6 +1,8 @@
 from django.http import JsonResponse
 from django.utils import timezone
+from django.db.models import Max
 from rest_framework import permissions, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -18,19 +20,37 @@ def health(request):
     return JsonResponse({"status": "ok", "timestamp": timezone.now().isoformat()})
 
 
+def home(request):
+    return JsonResponse(
+        {
+            "name": "Oil Mill Backend",
+            "health": "/healthz",
+            "api": "/api/v1/",
+            "admin": "/admin/",
+        }
+    )
+
+
 class CustomerViewSet(viewsets.ModelViewSet):
     queryset = Customer.objects.all()
     serializer_class = CustomerSerializer
     permission_classes = [permissions.AllowAny]
-    filterset_fields = ["customer_number", "tax_code", "phone"]
-    search_fields = ["customer_number", "full_name", "phone"]
+    filterset_fields = ["customer_number", "tax_code", "vat_number", "phone"]
+    search_fields = ["customer_number", "full_name", "phone", "tax_code", "vat_number", "address"]
 
 
 class QueueTicketViewSet(viewsets.ModelViewSet):
     queryset = QueueTicket.objects.select_related("customer").all()
     serializer_class = QueueTicketSerializer
     permission_classes = [permissions.AllowAny]
-    filterset_fields = ["status", "queue_number"]
+    filterset_fields = ["status", "queue_number", "customer__customer_number"]
+
+    @action(detail=True, methods=["post"], url_path="start-milling")
+    def start_milling(self, request, pk=None):
+        ticket = self.get_object()
+        ticket.status = QueueTicket.STATUS_MILLING
+        ticket.save(update_fields=["status", "updated_at"])
+        return Response({"status": "milling", "ticket_id": ticket.id})
 
 
 class MillingBatchViewSet(viewsets.ModelViewSet):
@@ -44,6 +64,28 @@ class WeighingViewSet(viewsets.ModelViewSet):
     serializer_class = WeighingSerializer
     permission_classes = [permissions.AllowAny]
     filterset_fields = ["source", "customer__customer_number", "movement_type"]
+
+    @action(detail=True, methods=["post"], url_path="enqueue")
+    def enqueue(self, request, pk=None):
+        weighing = self.get_object()
+        if hasattr(weighing, "queue_ticket") and weighing.queue_ticket is not None:
+            return Response(
+                {"detail": "Weighing already enqueued", "queue_ticket_id": weighing.queue_ticket.id},
+                status=status.HTTP_200_OK,
+            )
+
+        if weighing.customer is None:
+            return Response({"detail": "Cannot enqueue weighing without customer"}, status=status.HTTP_400_BAD_REQUEST)
+
+        max_queue = QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0
+        ticket = QueueTicket.objects.create(
+            customer=weighing.customer,
+            weighing=weighing,
+            queue_number=max_queue + 1,
+            status=QueueTicket.STATUS_QUEUED,
+            olives_kg=weighing.net_kg,
+        )
+        return Response({"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number}, status=status.HTTP_201_CREATED)
 
 
 class WeighingIngestView(APIView):
