@@ -1,6 +1,6 @@
 # Oil Mill Platform MVP
 
-Monorepo for an on-prem oil mill platform:
+Monorepo for an on-prem oil mill platform rebuilt with a Django-first backend.
 
 - Office management and customer registry
 - Realtime tablet view for newly registered customers
@@ -13,12 +13,12 @@ Monorepo for an on-prem oil mill platform:
 
 ```
 apps/
-  api/               # FastAPI backend
+  backend/           # Django + DRF + Channels + Celery backend
   office-web/        # Office UI (React + Vite)
   tablet-web/        # Always-on tablet UI (React + Vite)
   public-queue-web/  # Public queue UI (React + Vite)
 services/
-  ingestion/         # Legacy import + forklift ingestion service
+  ingestion/         # Legacy import + forklift log parsers
 infra/
   reverse-proxy/     # Nginx templates for LAN/public exposure
 docs/
@@ -36,10 +36,11 @@ docker compose up -d postgres redis
 2. Run backend API:
 
 ```bash
-cd apps/api
+cd apps/backend
 python -m venv .venv && source .venv/bin/activate
 pip install -e .[dev]
-uvicorn app.main:app --reload --port 8000
+python manage.py migrate
+python manage.py runserver 0.0.0.0:8000
 ```
 
 3. Run frontend apps:
@@ -62,8 +63,7 @@ python -m ingestion.main
 
 ## Next Steps
 
-- Add SQLAlchemy models + Alembic migrations for core entities
-- Add auth and RBAC
-- Add WebSocket events for realtime tablet/public queue propagation
-- Add Excel and ACCDB import pipelines with dedupe review queue
-- Stabilize forklift parser state machine and diagnostics
+- Finalize dedupe policy and manual merge workflow
+- Build import jobs for ACCDB + Excel with confidence scoring
+- Harden role permissions and audit trails
+- Implement public queue masking rules and SIAN outbox worker

@@ -7,6 +7,7 @@
     "apps/public-queue-web"
   ],
   "scripts": {
+    "dev:backend": "cd apps/backend && python manage.py runserver 0.0.0.0:8000",
     "dev:office": "npm --workspace apps/office-web run dev",
     "dev:tablet": "npm --workspace apps/tablet-web run dev",
     "dev:public": "npm --workspace apps/public-queue-web run dev",

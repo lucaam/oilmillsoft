@@ -1,0 +1,64 @@
+from django.db import models
+
+
+class Customer(models.Model):
+    customer_number = models.CharField(max_length=32, unique=True)
+    full_name = models.CharField(max_length=200)
+    tax_code = models.CharField(max_length=32, blank=True)
+    phone = models.CharField(max_length=30, blank=True)
+    address = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.customer_number} - {self.full_name}"
+
+
+class QueueTicket(models.Model):
+    STATUS_REGISTERED = "registered"
+    STATUS_ACCEPTED = "accepted"
+    STATUS_QUEUED = "queued"
+    STATUS_MILLING = "milling"
+    STATUS_COMPLETED = "completed"
+    STATUS_COLLECTED = "collected"
+
+    STATUS_CHOICES = [
+        (STATUS_REGISTERED, "Registered"),
+        (STATUS_ACCEPTED, "Accepted"),
+        (STATUS_QUEUED, "Queued"),
+        (STATUS_MILLING, "Milling"),
+        (STATUS_COMPLETED, "Completed"),
+        (STATUS_COLLECTED, "Collected"),
+    ]
+
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="queue_tickets")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_REGISTERED)
+    queue_number = models.PositiveIntegerField()
+    olives_kg = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["queue_number"]
+        constraints = [
+            models.UniqueConstraint(fields=["queue_number"], name="uq_queue_number")
+        ]
+
+
+class MillingBatch(models.Model):
+    ticket = models.OneToOneField(QueueTicket, on_delete=models.PROTECT, related_name="batch")
+    started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    oil_liters = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    notes = models.TextField(blank=True)
+
+
+class AuditEvent(models.Model):
+    event_type = models.CharField(max_length=64)
+    payload = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
