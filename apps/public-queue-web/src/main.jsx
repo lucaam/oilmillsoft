@@ -5,7 +5,7 @@ function App() {
   return (
     <main style={{ fontFamily: "sans-serif", padding: 24 }}>
       <h1>Public Queue</h1>
-      <p>Internet-exposed queue view with limited and masked data.</p>
+      <p>Public internet view (masked data only) for active queue tickets.</p>
     </main>
   );
 }

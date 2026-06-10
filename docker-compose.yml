@@ -1,6 +1,41 @@
 version: "3.9"
 
 services:
+  backend:
+    build:
+      context: ./apps/backend
+    container_name: oilmill-backend
+    environment:
+      OILMILL_SECRET_KEY: dev-secret-key
+      OILMILL_DEBUG: "true"
+      OILMILL_ALLOWED_HOSTS: "*"
+      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
+      OILMILL_REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./apps/backend:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+      - redis
+
+  worker:
+    build:
+      context: ./apps/backend
+    container_name: oilmill-worker
+    command: celery -A config worker -l info
+    environment:
+      OILMILL_SECRET_KEY: dev-secret-key
+      OILMILL_DEBUG: "true"
+      OILMILL_ALLOWED_HOSTS: "*"
+      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
+      OILMILL_REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./apps/backend:/app
+    depends_on:
+      - postgres
+      - redis
+
   postgres:
     image: postgres:16
     container_name: oilmill-postgres

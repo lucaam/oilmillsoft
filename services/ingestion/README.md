@@ -1,9 +1,9 @@
 # Ingestion Service
 
-This service imports and sanitizes legacy sources:
+Service responsibilities:
 
-- Excel files for customer and delivery data
-- Access ACCDB exports (Linux-first strategy)
-- Forklift Extrim K54 logs (raw + parsed)
+- Read legacy Excel and ACCDB exports
+- Parse Extrim K54 logs in resilient mode
+- Emit normalized records for Django ingestion APIs
 
-Initial implementation includes runnable placeholders to be expanded in the next sprint.
+This sprint contains stable placeholders and parser contract files.

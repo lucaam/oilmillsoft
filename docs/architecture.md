@@ -1,37 +1,34 @@
-# Architecture (MVP)
+# Architecture (Django-First MVP)
 
 ## Stack
 
-- Backend: FastAPI + SQLAlchemy + PostgreSQL + Redis
-- Frontend: React + Vite (office, tablet, public queue)
-- Ingestion: Python worker for Excel, ACCDB, forklift logs
-- Infra: On-prem Docker Compose + reverse proxy allowlist rules
+- Backend: Django 5 + Django REST Framework + Channels + Celery
+- Database: PostgreSQL
+- Realtime bus: Redis (channels layer + celery broker)
+- Frontend: React + Vite (office/tablet/public)
+- Ingestion: Python service for ACCDB, Excel, Extrim K54 logs
 
-## Core Domain (first increment)
+## Core Domain (Sprint 1)
 
-- Customer
-- OliveDelivery
-- QueueTicket
-- MillingBatch
-- OilLot
-- Inventory
-- EconomicEntry
-- ForkliftEvent
-- ImportJob
-- AuditEvent
+- Customer: canonical registry after dedupe
+- QueueTicket: customer arrival and queue position
+- MillingBatch: active milling lifecycle and operator status
+- AuditEvent: immutable operational history
 
-## Realtime Model
+## Realtime
 
-- Internal/tablet: WebSocket channel for queue and registration events
-- Public queue: SSE or WebSocket in read-only mode with masked fields
+- Event `customer.created` is pushed via WebSocket channel `customers`.
+- Tablet subscribes for new arrivals without polling.
+- Public view consumes only masked queue payloads.
 
 ## Security Baseline
 
-- Role-based access: Admin, Office, Mill Operator, Public (anonymous)
-- Strict public route allowlist via reverse proxy
-- Audit trail on state transitions and data merges
+- Roles: Admin, Office, Mill Operator, Public
+- Strict separation between internal API and public read-only API
+- Mandatory audit writes on queue and milling transitions
 
-## Future Extension Point
+## Integration Roadmap
 
-- SIAN outbox table + worker with retry policy
-- Transport adapter starts as stub and can later be swapped to real transport
+- Extrim K54 parser worker + dead-letter queue
+- Legacy ACCDB/Excel bootstrap with reconciliation dashboard
+- SIAN adapter through outbox + retry worker (stub transport in MVP)
