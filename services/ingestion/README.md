@@ -6,4 +6,31 @@ Service responsibilities:
 - Parse Extrim K54 logs in resilient mode
 - Emit normalized records for Django ingestion APIs
 
-This sprint contains stable placeholders and parser contract files.
+## Run
+
+```bash
+cd services/ingestion
+python -m venv .venv
+source .venv/bin/activate
+pip install -e .[dev]
+python -m ingestion.main \
+	--forklift-log /path/to/logtest.Txt \
+	--forklift-backup /path/to/backup_file.txt \
+	--excel /path/to/conferimenti.xlsx \
+	--pesate-csv /path/to/pesate.csv \
+	--accdb /path/to/Olificio.accdb \
+	--out-dir ./data/ingestion
+```
+
+## Output
+
+- `customers.jsonl`: customer registry rows normalized from ACCDB
+- `weighings.jsonl`: weighing rows normalized from log/backup/excel/csv
+- `issues.jsonl`: malformed lines and parser warnings
+
+## Source Mapping
+
+- `connettorefrantoio`: Extrim log/backup parsing and legacy LAVORO column mapping (B,C,G,J)
+- `databaseviewer`: ACCDB customer table `TB1` mapping (`CODICE`, `COGNOME`, `RESIDENZA`, `CODFISCALE`, `PARTITAIVA`)
+- `py-aggiorna-pesate`: CSV fields (`Data`, `Dato 1`, `Dato 3`) and movement semantics
+- `sianfilegen`: downstream compatibility for customer/operation records
