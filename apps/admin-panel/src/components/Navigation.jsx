@@ -29,7 +29,10 @@ export default function Navigation({ sidebarOpen, currentPage, setCurrentPage, u
         return (
           <button
             key={item.id}
-            onClick={() => setCurrentPage(item.id)}
+            onClick={() => {
+              window.history.replaceState(null, '', `#/${item.id}`)
+              setCurrentPage(item.id)
+            }}
             style={{
               width: '100%',
               display: 'flex',

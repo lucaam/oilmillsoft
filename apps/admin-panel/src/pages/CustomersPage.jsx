@@ -21,6 +21,17 @@ const emptyForm = {
   is_member: false,
 }
 
+const FIELD_RULES = [
+  { key: 'customer_number', label: 'Numero cliente', required: true, note: 'Autogenerato dal sistema se lasciato vuoto (intero incrementale).' },
+  { key: 'full_name', label: 'Nome completo / Ragione sociale', required: true, note: 'Massimo 200 caratteri.' },
+  { key: 'tax_code', label: 'Codice fiscale', required: false, note: '16 caratteri alfanumerici (A-Z, 0-9).' },
+  { key: 'vat_number', label: 'Partita IVA', required: false, note: '11 cifre numeriche.' },
+  { key: 'province', label: 'Provincia ISTAT', required: false, note: 'Codice 2-3 lettere maiuscole, es. MI.' },
+  { key: 'comune_code', label: 'Codice comune', required: false, note: '3 caratteri (codice ISTAT comune).' },
+  { key: 'country_code', label: 'Paese ISO2', required: false, note: '2 lettere, default IT.' },
+  { key: 'conferitore', label: 'Conferitore', required: false, note: 'Valori ammessi: S, N, Y.' },
+]
+
 function normalizeTaxCode(value) {
   return (value || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
@@ -31,24 +42,73 @@ function normalizeVat(value) {
 
 export default function CustomersPage({ user }) {
   const [customers, setCustomers] = useState([])
+  const [selectedCustomers, setSelectedCustomers] = useState([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [formData, setFormData] = useState(emptyForm)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [nextCustomerNumber, setNextCustomerNumber] = useState('')
   const [communeOptions, setCommuneOptions] = useState([])
   const [provinceOptions, setProvinceOptions] = useState([])
   const [countryOptions, setCountryOptions] = useState([])
+  const [searchText, setSearchText] = useState('')
+  const [filterProvince, setFilterProvince] = useState('')
+  const [filterMember, setFilterMember] = useState('all')
 
   const canManage = user?.role === 'admin' || user?.role === 'office'
 
   useEffect(() => {
     fetchCustomers()
+    fetchNextCustomerNumber()
   }, [])
 
   const citySuggestions = useMemo(() => {
     return Array.from(new Set(customers.map((c) => c.city).filter(Boolean))).slice(0, 200)
   }, [customers])
+
+  const filteredCustomers = useMemo(() => {
+    const text = searchText.trim().toLowerCase()
+    return customers.filter((customer) => {
+      const matchText = !text || [
+        customer.customer_number,
+        customer.full_name,
+        customer.tax_code,
+        customer.vat_number,
+        customer.phone,
+        customer.mobile,
+        customer.city,
+        customer.province,
+        customer.badge,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(text)
+
+      const matchProvince = !filterProvince || (customer.province || '').toUpperCase() === filterProvince.toUpperCase()
+      const matchMember =
+        filterMember === 'all' ||
+        (filterMember === 'member' && customer.is_member) ||
+        (filterMember === 'non_member' && !customer.is_member)
+
+      return matchText && matchProvince && matchMember
+    })
+  }, [customers, searchText, filterProvince, filterMember])
+
+  const fetchNextCustomerNumber = async () => {
+    try {
+      const config = getApiConfig()
+      const response = await fetch(`${config.api.base}/customers/next-number/`, {
+        credentials: 'include',
+      })
+      if (!response.ok) return
+      const data = await response.json()
+      setNextCustomerNumber(String(data?.next_customer_number || ''))
+    } catch (err) {
+      console.error('Failed to load next customer number:', err)
+    }
+  }
 
   const loadCommuneOptions = async (search = '') => {
     const query = (search || '').trim()
@@ -107,7 +167,6 @@ export default function CustomersPage({ user }) {
   }
 
   const validateForm = () => {
-    if (!formData.customer_number.trim()) return 'Numero cliente obbligatorio.'
     if (!formData.full_name.trim()) return 'Nome cliente obbligatorio.'
 
     const tax = normalizeTaxCode(formData.tax_code)
@@ -140,12 +199,17 @@ export default function CustomersPage({ user }) {
       const config = getApiConfig()
       const payload = {
         ...formData,
+        customer_number: formData.customer_number.trim(),
         tax_code: normalizeTaxCode(formData.tax_code),
         vat_number: normalizeVat(formData.vat_number),
         province: (formData.province || '').trim().toUpperCase(),
         country_code: (formData.country_code || '').trim().toUpperCase(),
         comune_code: (formData.comune_code || '').trim().toUpperCase(),
         conferitore: (formData.conferitore || '').trim().toUpperCase(),
+      }
+
+      if (!payload.customer_number) {
+        delete payload.customer_number
       }
 
       const response = await fetch(`${config.api.base}/customers/`, {
@@ -163,7 +227,9 @@ export default function CustomersPage({ user }) {
 
       setFormData(emptyForm)
       setShowForm(false)
+      setSelectedCustomers([])
       await fetchCustomers()
+      await fetchNextCustomerNumber()
     } catch (err) {
       setFormError(err.message)
     } finally {
@@ -181,9 +247,55 @@ export default function CustomersPage({ user }) {
         headers: getJsonHeaders({ includeCsrf: true }),
       })
       await fetchCustomers()
+      await fetchNextCustomerNumber()
     } catch (err) {
       console.error('Failed to delete customer:', err)
     }
+  }
+
+  const toggleSelected = (id) => {
+    setSelectedCustomers((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    )
+  }
+
+  const toggleSelectAllVisible = () => {
+    const visibleIds = filteredCustomers.map((c) => c.id)
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedCustomers.includes(id))
+    if (allSelected) {
+      setSelectedCustomers((prev) => prev.filter((id) => !visibleIds.includes(id)))
+      return
+    }
+    setSelectedCustomers((prev) => Array.from(new Set([...prev, ...visibleIds])))
+  }
+
+  const deleteSelectedCustomers = async () => {
+    if (selectedCustomers.length === 0) return
+    if (!confirm(`Eliminare ${selectedCustomers.length} clienti selezionati?`)) return
+
+    try {
+      const config = getApiConfig()
+      await Promise.all(
+        selectedCustomers.map((id) =>
+          fetch(`${config.api.base}/customers/${id}/`, {
+            method: 'DELETE',
+            credentials: 'include',
+            headers: getJsonHeaders({ includeCsrf: true }),
+          })
+        )
+      )
+      setSelectedCustomers([])
+      await fetchCustomers()
+      await fetchNextCustomerNumber()
+    } catch (err) {
+      console.error('Failed to delete selected customers:', err)
+    }
+  }
+
+  const clearFilters = () => {
+    setSearchText('')
+    setFilterProvince('')
+    setFilterMember('all')
   }
 
   return (
@@ -213,6 +325,104 @@ export default function CustomersPage({ user }) {
         )}
       </div>
 
+      <div style={{
+        backgroundColor: 'var(--surface-panel)',
+        border: '1px solid var(--border-soft)',
+        borderRadius: '10px',
+        padding: '0.9rem 1rem',
+        marginBottom: '1rem',
+      }}>
+        <h2 style={{ fontSize: '1rem', marginBottom: '0.65rem' }}>Regole campi e obbligatorieta'</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.55rem 0.9rem', fontSize: '0.88rem' }}>
+          {FIELD_RULES.map((rule) => (
+            <div key={rule.key}>
+              <strong>{rule.label}</strong> {rule.required ? '(Obbligatorio)' : '(Opzionale)'} - {rule.note}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div style={{
+        backgroundColor: 'var(--surface-panel)',
+        border: '1px solid var(--border-soft)',
+        borderRadius: '10px',
+        padding: '0.9rem 1rem',
+        marginBottom: '1rem',
+        display: 'grid',
+        gap: '0.75rem',
+      }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: '0.75rem' }}>
+          <input
+            placeholder='Filtro libero: codice, nome, CF, P.IVA, telefono, citta, badge'
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+          />
+          <input
+            placeholder='Filtro provincia (es. MI)'
+            value={filterProvince}
+            onChange={(e) => setFilterProvince(e.target.value.toUpperCase())}
+            maxLength={3}
+          />
+          <select value={filterMember} onChange={(e) => setFilterMember(e.target.value)}>
+            <option value='all'>Soci e non soci</option>
+            <option value='member'>Solo soci</option>
+            <option value='non_member'>Solo non soci</option>
+          </select>
+          <button
+            type='button'
+            onClick={clearFilters}
+            style={{
+              border: '1px solid var(--border-soft)',
+              borderRadius: '8px',
+              backgroundColor: 'var(--surface-bg)',
+              cursor: 'pointer',
+              padding: '0.5rem 0.75rem',
+            }}
+          >
+            Reset filtri
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+          <div>
+            Totale filtrati: <strong style={{ color: 'var(--text-primary)' }}>{filteredCustomers.length}</strong>
+            {' '}su {customers.length} clienti
+          </div>
+          {canManage && (
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button
+                type='button'
+                onClick={toggleSelectAllVisible}
+                style={{
+                  border: '1px solid var(--border-soft)',
+                  borderRadius: '8px',
+                  backgroundColor: 'var(--surface-bg)',
+                  cursor: 'pointer',
+                  padding: '0.45rem 0.75rem',
+                }}
+              >
+                Seleziona visibili
+              </button>
+              <button
+                type='button'
+                onClick={deleteSelectedCustomers}
+                disabled={selectedCustomers.length === 0}
+                style={{
+                  border: '1px solid #c0572c',
+                  borderRadius: '8px',
+                  backgroundColor: selectedCustomers.length === 0 ? '#efd8c1' : '#c0572c',
+                  color: '#fff',
+                  cursor: selectedCustomers.length === 0 ? 'not-allowed' : 'pointer',
+                  padding: '0.45rem 0.75rem',
+                }}
+              >
+                Elimina selezionati ({selectedCustomers.length})
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
       {showForm && canManage && (
         <form onSubmit={handleAddCustomer} style={{
           backgroundColor: 'var(--surface-panel)',
@@ -224,12 +434,20 @@ export default function CustomersPage({ user }) {
           gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
           gap: '0.65rem',
         }}>
-          <input placeholder='Numero cliente *' value={formData.customer_number} onChange={(e) => setFormData({ ...formData, customer_number: e.target.value })} required />
+          <div style={{ display: 'grid', gap: '0.35rem' }}>
+            <input
+              placeholder={`Numero cliente (auto: ${nextCustomerNumber || '...'} )`}
+              value={formData.customer_number}
+              onChange={(e) => setFormData({ ...formData, customer_number: e.target.value.replace(/\D/g, '') })}
+              inputMode='numeric'
+            />
+            <small style={{ color: 'var(--text-secondary)' }}>Lascia vuoto per autoassegnazione incrementale.</small>
+          </div>
           <input placeholder='Nome completo *' value={formData.full_name} onChange={(e) => setFormData({ ...formData, full_name: e.target.value })} required style={{ gridColumn: 'span 2' }} />
           <input type='date' value={formData.birth_date} onChange={(e) => setFormData({ ...formData, birth_date: e.target.value })} />
 
-          <input placeholder='Codice fiscale' value={formData.tax_code} onChange={(e) => setFormData({ ...formData, tax_code: normalizeTaxCode(e.target.value) })} maxLength={16} />
-          <input placeholder='Partita IVA' value={formData.vat_number} onChange={(e) => setFormData({ ...formData, vat_number: normalizeVat(e.target.value) })} maxLength={11} />
+          <input placeholder='Codice fiscale (16 char)' value={formData.tax_code} onChange={(e) => setFormData({ ...formData, tax_code: normalizeTaxCode(e.target.value) })} maxLength={16} />
+          <input placeholder='Partita IVA (11 cifre)' value={formData.vat_number} onChange={(e) => setFormData({ ...formData, vat_number: normalizeVat(e.target.value) })} maxLength={11} />
           <input placeholder='Telefono' value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} />
           <input placeholder='Cellulare' value={formData.mobile} onChange={(e) => setFormData({ ...formData, mobile: e.target.value })} />
 
@@ -362,6 +580,7 @@ export default function CustomersPage({ user }) {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead style={{ backgroundColor: 'var(--surface-strong)', borderBottom: '1px solid var(--border-soft)' }}>
               <tr>
+                {canManage && <th style={{ padding: '0.75rem 1rem', textAlign: 'left', width: '42px' }}>Sel.</th>}
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Numero</th>
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Nome</th>
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>CF/P.IVA</th>
@@ -371,8 +590,17 @@ export default function CustomersPage({ user }) {
               </tr>
             </thead>
             <tbody>
-              {customers.map((customer) => (
+              {filteredCustomers.map((customer) => (
                 <tr key={customer.id} style={{ borderTop: '1px solid var(--border-soft)' }}>
+                  {canManage && (
+                    <td style={{ padding: '0.75rem 1rem' }}>
+                      <input
+                        type='checkbox'
+                        checked={selectedCustomers.includes(customer.id)}
+                        onChange={() => toggleSelected(customer.id)}
+                      />
+                    </td>
+                  )}
                   <td style={{ padding: '0.75rem 1rem' }}>{customer.customer_number}</td>
                   <td style={{ padding: '0.75rem 1rem' }}>{customer.full_name}</td>
                   <td style={{ padding: '0.75rem 1rem' }}>{customer.tax_code || customer.vat_number || '-'}</td>
@@ -387,6 +615,14 @@ export default function CustomersPage({ user }) {
                   )}
                 </tr>
               ))}
+
+              {filteredCustomers.length === 0 && (
+                <tr>
+                  <td colSpan={canManage ? 7 : 5} style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-secondary)' }}>
+                    Nessun cliente trovato con i filtri correnti.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

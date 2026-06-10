@@ -15,11 +15,34 @@ import { Menu, X, LogOut } from 'lucide-react'
 import { getApiConfig, getJsonHeaders } from './config'
 import './styles/app.css'
 
+const FULLSCREEN_PAGES = new Set(['tablet_customers', 'public_queue'])
+
+function getInitialPage() {
+  const raw = window.location.hash.replace(/^#\/?/, '').trim()
+  return raw || 'dashboard'
+}
+
 export default function App() {
   const config = getApiConfig()
   const { user, hasUsers, loading, error, refreshUser } = useCurrentUser()
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [currentPage, setCurrentPage] = useState('dashboard')
+  const [currentPage, setCurrentPage] = useState(getInitialPage)
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const nextPage = getInitialPage()
+      setCurrentPage(nextPage || 'dashboard')
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
+
+  useEffect(() => {
+    const targetHash = `#/${currentPage}`
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, '', targetHash)
+    }
+  }, [currentPage])
 
   if (loading) {
     return (
@@ -36,55 +59,109 @@ export default function App() {
     return <LoginPage hasUsers={hasUsers} onAuthSuccess={refreshUser} />
   }
 
+  const canAccessPage = (page) => {
+    switch (page) {
+      case 'customers':
+      case 'weighings':
+      case 'tanks':
+        return user?.role === 'admin' || user?.role === 'office'
+      case 'queue':
+        return user?.role === 'admin' || user?.role === 'tablet'
+      case 'tablet_customers':
+      case 'public_queue':
+        return user?.role === 'admin' || user?.role === 'office' || user?.role === 'tablet'
+      case 'debug':
+        return user?.role === 'admin'
+      default:
+        return true
+    }
+  }
+
   const renderPage = () => {
     switch (currentPage) {
       case 'dashboard':
         return <Dashboard user={user} />
       case 'customers':
-        return user?.role === 'admin' || user?.role === 'office' ? (
+        return canAccessPage('customers') ? (
           <CustomersPage user={user} />
         ) : (
           <div>Non hai permesso di accedere a questa pagina</div>
         )
       case 'weighings':
-        return user?.role === 'admin' || user?.role === 'office' ? (
+        return canAccessPage('weighings') ? (
           <WeighingsPage user={user} />
         ) : (
           <div>Non hai permesso di accedere a questa pagina</div>
         )
       case 'tanks':
-        return user?.role === 'admin' || user?.role === 'office' ? (
+        return canAccessPage('tanks') ? (
           <TanksPage user={user} />
         ) : (
           <div>Non hai permesso di accedere a questa pagina</div>
         )
       case 'queue':
-        return user?.role === 'admin' || user?.role === 'tablet' ? (
+        return canAccessPage('queue') ? (
           <QueuePage user={user} />
         ) : (
           <div>Non hai permesso di accedere a questa pagina</div>
         )
       case 'tablet_customers':
-        return user?.role === 'admin' || user?.role === 'office' || user?.role === 'tablet' ? (
+        return canAccessPage('tablet_customers') ? (
           <TabletCustomersViewPage user={user} />
         ) : (
           <div>Non hai permesso di accedere a questa pagina</div>
         )
       case 'public_queue':
-        return user?.role === 'admin' || user?.role === 'office' || user?.role === 'tablet' ? (
+        return canAccessPage('public_queue') ? (
           <PublicQueueViewPage user={user} />
         ) : (
           <div>Non hai permesso di accedere a questa pagina</div>
         )
       case 'debug':
-        return user?.role === 'admin' ? (
+        return canAccessPage('debug') ? (
           <DebugPage user={user} />
         ) : (
           <div>Non hai permesso di accedere a questa pagina</div>
         )
       default:
-        return <Dashboard user={user} />
+        return canAccessPage(currentPage)
+          ? <Dashboard user={user} />
+          : <div>Non hai permesso di accedere a questa pagina</div>
     }
+  }
+
+  const fullscreenMode = FULLSCREEN_PAGES.has(currentPage)
+  const allowedInFullscreen = canAccessPage(currentPage)
+
+  if (fullscreenMode) {
+    return (
+      <main
+        style={{
+          minHeight: '100vh',
+          backgroundColor: 'var(--surface-bg)',
+          padding: '1.25rem',
+        }}
+      >
+        {allowedInFullscreen ? (
+          renderPage()
+        ) : (
+          <div style={{
+            minHeight: 'calc(100vh - 2.5rem)',
+            display: 'grid',
+            placeItems: 'center',
+            textAlign: 'center',
+            background: 'var(--surface-panel)',
+            border: '1px solid var(--border-soft)',
+            borderRadius: '12px',
+          }}>
+            <div>
+              <h1 style={{ fontSize: '2rem', marginBottom: '0.6rem' }}>Accesso non autorizzato</h1>
+              <p style={{ color: 'var(--text-secondary)' }}>Questa vista a schermo intero richiede permessi specifici.</p>
+            </div>
+          </div>
+        )}
+      </main>
+    )
   }
 
   return (

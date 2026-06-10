@@ -1,21 +1,30 @@
 import React, { useState, useEffect } from 'react'
-import { getApiConfig } from '../config'
+import { getApiConfig, getJsonHeaders } from '../config'
 
 export default function QueuePage({ user }) {
   const [queue, setQueue] = useState([])
   const [insights, setInsights] = useState(null)
+  const [customers, setCustomers] = useState([])
+  const [filterStatus, setFilterStatus] = useState('all')
+  const [searchText, setSearchText] = useState('')
+  const [enqueueCustomerId, setEnqueueCustomerId] = useState('')
+  const [enqueueKg, setEnqueueKg] = useState('0')
+  const [actionError, setActionError] = useState('')
+  const [actionBusyId, setActionBusyId] = useState(null)
   const [loading, setLoading] = useState(true)
+  const canManageQueue = user?.role === 'admin' || user?.role === 'tablet'
 
   useEffect(() => {
-    fetchQueue()
+    fetchQueueAndSupportData()
   }, [])
 
-  const fetchQueue = async () => {
+  const fetchQueueAndSupportData = async () => {
     try {
       const config = getApiConfig()
-      const [queueRes, insightsRes] = await Promise.all([
+      const [queueRes, insightsRes, customersRes] = await Promise.all([
         fetch(`${config.api.base}/queue-tickets/`, { credentials: 'include' }),
         fetch(`${config.api.base}/operations/insights/`, { credentials: 'include' }),
+        fetch(`${config.api.base}/customers/`, { credentials: 'include' }),
       ])
 
       const queueData = await queueRes.json()
@@ -25,10 +34,110 @@ export default function QueuePage({ user }) {
         const insightsData = await insightsRes.json()
         setInsights(insightsData)
       }
+
+      if (customersRes.ok) {
+        const customersData = await customersRes.json()
+        const normalized = Array.isArray(customersData) ? customersData : customersData.results || []
+        setCustomers(normalized)
+      }
     } catch (err) {
       console.error('Failed to load queue:', err)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const filteredQueue = queue.filter((ticket) => {
+    const matchesStatus = filterStatus === 'all' || ticket.status === filterStatus
+    const txt = searchText.trim().toLowerCase()
+    const composed = [
+      ticket.queue_number,
+      ticket.customer?.customer_number,
+      ticket.customer?.full_name,
+      ticket.status,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+    const matchesText = !txt || composed.includes(txt)
+    return matchesStatus && matchesText
+  })
+
+  const enqueueCustomer = async (event) => {
+    event.preventDefault()
+    if (!enqueueCustomerId) {
+      setActionError('Seleziona un cliente da inserire in coda.')
+      return
+    }
+
+    try {
+      setActionError('')
+      const config = getApiConfig()
+      const response = await fetch(`${config.api.base}/queue-tickets/enqueue-customer/`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
+        body: JSON.stringify({
+          customer_id: Number(enqueueCustomerId),
+          olives_kg: Number(enqueueKg || 0),
+        }),
+      })
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        setActionError(data?.detail || 'Inserimento in coda non riuscito.')
+        return
+      }
+      await fetchQueueAndSupportData()
+    } catch (err) {
+      setActionError(err.message)
+    }
+  }
+
+  const setTicketStatus = async (ticketId, nextStatus) => {
+    try {
+      setActionBusyId(ticketId)
+      setActionError('')
+      const config = getApiConfig()
+      const response = await fetch(`${config.api.base}/queue-tickets/${ticketId}/set-status/`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
+        body: JSON.stringify({ status: nextStatus }),
+      })
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        setActionError(data?.detail || 'Aggiornamento stato non riuscito.')
+        return
+      }
+      await fetchQueueAndSupportData()
+    } catch (err) {
+      setActionError(err.message)
+    } finally {
+      setActionBusyId(null)
+    }
+  }
+
+  const removeTicket = async (ticketId) => {
+    if (!confirm('Rimuovere questo ticket dalla coda/molitura?')) return
+    try {
+      setActionBusyId(ticketId)
+      setActionError('')
+      const config = getApiConfig()
+      const response = await fetch(`${config.api.base}/queue-tickets/${ticketId}/remove/`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
+      })
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        setActionError(data?.detail || 'Rimozione ticket non riuscita.')
+        return
+      }
+      await fetchQueueAndSupportData()
+    } catch (err) {
+      setActionError(err.message)
+    } finally {
+      setActionBusyId(null)
     }
   }
 
@@ -51,11 +160,96 @@ export default function QueuePage({ user }) {
         <div style={{ textAlign: 'center', paddingTop: '3rem' }}>Caricamento...</div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          {canManageQueue && (
+            <form
+              onSubmit={enqueueCustomer}
+              style={{
+                backgroundColor: 'var(--surface-panel)',
+                border: '1px solid var(--border-soft)',
+                borderRadius: '10px',
+                padding: '0.85rem 1rem',
+                display: 'grid',
+                gap: '0.75rem',
+              }}
+            >
+              <strong>Inserimento rapido in coda</strong>
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: '0.75rem' }}>
+                <select value={enqueueCustomerId} onChange={(e) => setEnqueueCustomerId(e.target.value)} required>
+                  <option value=''>Seleziona cliente</option>
+                  {customers.map((customer) => (
+                    <option key={customer.id} value={customer.id}>
+                      {customer.customer_number} - {customer.full_name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type='number'
+                  min='0'
+                  step='0.01'
+                  value={enqueueKg}
+                  onChange={(e) => setEnqueueKg(e.target.value)}
+                  placeholder='Kg olive'
+                />
+                <button
+                  type='submit'
+                  style={{
+                    border: '1px solid var(--color-terracotta)',
+                    borderRadius: '8px',
+                    backgroundColor: 'var(--color-terracotta)',
+                    color: '#fff',
+                    cursor: 'pointer',
+                    padding: '0.5rem 0.85rem',
+                  }}
+                >
+                  Inserisci
+                </button>
+              </div>
+              <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                Gestione completa: inserimento, avanzamento stato (queued a milling a completed a collected), rimozione ticket.
+              </div>
+            </form>
+          )}
+
           <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '10px', padding: '0.75rem 1rem', color: 'var(--text-primary)', fontWeight: 600 }}>
             Prossimo avvio molitura previsto tra {(insights?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1)} minuti
           </div>
 
-          {queue.map((ticket) => {
+          <div style={{
+            backgroundColor: 'var(--surface-panel)',
+            border: '1px solid var(--border-soft)',
+            borderRadius: '10px',
+            padding: '0.75rem 1rem',
+            display: 'grid',
+            gridTemplateColumns: '2fr 1fr',
+            gap: '0.75rem',
+          }}>
+            <input
+              placeholder='Filtro: numero coda, codice cliente, nome cliente'
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+            />
+            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+              <option value='all'>Tutti gli stati</option>
+              {Object.keys(statusColors).map((statusKey) => (
+                <option key={statusKey} value={statusKey}>{statusKey}</option>
+              ))}
+            </select>
+          </div>
+
+          {actionError && (
+            <div style={{
+              backgroundColor: '#f4d7b6',
+              border: '1px solid var(--color-terracotta)',
+              borderRadius: '8px',
+              padding: '0.65rem 0.75rem',
+              color: 'var(--color-marrone)',
+              fontWeight: 600,
+            }}>
+              {actionError}
+            </div>
+          )}
+
+          {filteredQueue.map((ticket) => {
             const status = statusColors[ticket.status] || statusColors.registered
             const prediction = predictionByQueue.get(ticket.queue_number)
             return (
@@ -90,10 +284,66 @@ export default function QueuePage({ user }) {
                   }}>
                     {ticket.status}
                   </span>
+
+                  {canManageQueue && (
+                    <div style={{ marginTop: '0.55rem', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '0.35rem' }}>
+                      {ticket.status !== 'milling' && (
+                        <button
+                          type='button'
+                          onClick={() => setTicketStatus(ticket.id, 'milling')}
+                          disabled={actionBusyId === ticket.id}
+                          style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.2rem 0.55rem', background: '#fff8eb', cursor: 'pointer' }}
+                        >
+                          In molitura
+                        </button>
+                      )}
+                      {ticket.status !== 'completed' && (
+                        <button
+                          type='button'
+                          onClick={() => setTicketStatus(ticket.id, 'completed')}
+                          disabled={actionBusyId === ticket.id}
+                          style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.2rem 0.55rem', background: '#fff8eb', cursor: 'pointer' }}
+                        >
+                          Completa
+                        </button>
+                      )}
+                      {ticket.status !== 'collected' && (
+                        <button
+                          type='button'
+                          onClick={() => setTicketStatus(ticket.id, 'collected')}
+                          disabled={actionBusyId === ticket.id}
+                          style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.2rem 0.55rem', background: '#fff8eb', cursor: 'pointer' }}
+                        >
+                          Ritirato
+                        </button>
+                      )}
+                      <button
+                        type='button'
+                        onClick={() => removeTicket(ticket.id)}
+                        disabled={actionBusyId === ticket.id}
+                        style={{ border: '1px solid #c0572c', borderRadius: '999px', padding: '0.2rem 0.55rem', background: '#c0572c', color: '#fff', cursor: 'pointer' }}
+                      >
+                        Rimuovi
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             )
           })}
+
+          {filteredQueue.length === 0 && (
+            <div style={{
+              textAlign: 'center',
+              padding: '1rem',
+              border: '1px solid var(--border-soft)',
+              borderRadius: '10px',
+              backgroundColor: 'var(--surface-panel)',
+              color: 'var(--text-secondary)',
+            }}>
+              Nessun ticket trovato con i filtri correnti.
+            </div>
+          )}
         </div>
       )}
     </div>

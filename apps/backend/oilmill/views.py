@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from datetime import datetime, timedelta
 from decimal import Decimal
+import re
 
 from .models import Customer, MillingBatch, QueueTicket, StorageTank, TankMovement, Weighing, UserProfile
 from .serializers import (
@@ -25,6 +26,26 @@ from .istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES, get_co
 
 
 User = get_user_model()
+
+
+def _extract_int(value):
+    if value is None:
+        return None
+    match = re.search(r"(\d+)", str(value))
+    if not match:
+        return None
+    return int(match.group(1))
+
+
+def next_customer_number_value():
+    max_value = 0
+    for value in Customer.objects.values_list("customer_number", flat=True):
+        parsed = _extract_int(value)
+        if parsed is not None:
+            max_value = max(max_value, parsed)
+
+    legacy_max = Customer.objects.aggregate(max_legacy=Max("legacy_id"))["max_legacy"] or 0
+    return str(max(max_value, int(legacy_max)) + 1)
 
 
 def _minutes_between(start_dt, end_dt):
@@ -184,6 +205,17 @@ class CustomerViewSet(viewsets.ModelViewSet):
         "badge",
     ]
 
+    def perform_create(self, serializer):
+        customer_number = (serializer.validated_data.get("customer_number") or "").strip()
+        if customer_number:
+            serializer.save()
+            return
+        serializer.save(customer_number=next_customer_number_value())
+
+    @action(detail=False, methods=["get"], url_path="next-number")
+    def next_number(self, request):
+        return Response({"next_customer_number": next_customer_number_value()})
+
 
 class QueueTicketViewSet(viewsets.ModelViewSet):
     queryset = QueueTicket.objects.select_related("customer").all()
@@ -197,6 +229,60 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         ticket.status = QueueTicket.STATUS_MILLING
         ticket.save(update_fields=["status", "updated_at"])
         return Response({"status": "milling", "ticket_id": ticket.id})
+
+    @action(detail=False, methods=["post"], url_path="enqueue-customer")
+    def enqueue_customer(self, request):
+        customer_id = request.data.get("customer_id")
+        olives_kg = request.data.get("olives_kg", 0)
+
+        if not customer_id:
+            return Response({"detail": "customer_id obbligatorio"}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            customer = Customer.objects.get(pk=customer_id)
+        except Customer.DoesNotExist:
+            return Response({"detail": "Cliente non trovato"}, status=status.HTTP_404_NOT_FOUND)
+
+        max_queue = QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0
+        ticket = QueueTicket.objects.create(
+            customer=customer,
+            queue_number=max_queue + 1,
+            status=QueueTicket.STATUS_QUEUED,
+            olives_kg=olives_kg,
+        )
+        serializer = self.get_serializer(ticket)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="set-status")
+    def set_status(self, request, pk=None):
+        ticket = self.get_object()
+        next_status = (request.data.get("status") or "").strip()
+
+        allowed = {value for value, _label in QueueTicket.STATUS_CHOICES}
+        if next_status not in allowed:
+            return Response({"detail": "Stato non valido"}, status=status.HTTP_400_BAD_REQUEST)
+
+        ticket.status = next_status
+        ticket.save(update_fields=["status", "updated_at"])
+
+        if next_status == QueueTicket.STATUS_MILLING and not hasattr(ticket, "batch"):
+            MillingBatch.objects.create(ticket=ticket, started_at=timezone.now(), oil_liters=0)
+        if next_status == QueueTicket.STATUS_COMPLETED and hasattr(ticket, "batch"):
+            batch = ticket.batch
+            if batch and not batch.completed_at:
+                batch.completed_at = timezone.now()
+                batch.save(update_fields=["completed_at"])
+
+        return Response({"status": ticket.status, "ticket_id": ticket.id})
+
+    @action(detail=True, methods=["post"], url_path="remove")
+    def remove(self, request, pk=None):
+        ticket = self.get_object()
+        batch = getattr(ticket, "batch", None)
+        if batch:
+            batch.delete()
+        ticket.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class MillingBatchViewSet(viewsets.ModelViewSet):
