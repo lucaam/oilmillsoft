@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AuditEvent, Customer, MillingBatch, QueueTicket
+from .models import AuditEvent, Customer, MillingBatch, QueueTicket, Weighing
 
 
 @admin.register(Customer)
@@ -25,3 +25,10 @@ class MillingBatchAdmin(admin.ModelAdmin):
 class AuditEventAdmin(admin.ModelAdmin):
     list_display = ("event_type", "created_at")
     readonly_fields = ("event_type", "payload", "created_at")
+
+
+@admin.register(Weighing)
+class WeighingAdmin(admin.ModelAdmin):
+    list_display = ("occurred_at", "customer", "net_kg", "tare_kg", "source", "movement_type")
+    list_filter = ("source", "movement_type")
+    search_fields = ("customer__customer_number", "source_ref")

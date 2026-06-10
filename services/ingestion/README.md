@@ -22,6 +22,20 @@ python -m ingestion.main \
 	--out-dir ./data/ingestion
 ```
 
+## Continuous Daemon Mode (production-like)
+
+The application can continuously capture data from the forklift log and push them to backend APIs.
+
+```bash
+python -m ingestion.main daemon \
+	--forklift-log /data/forklift/extrim.log \
+	--backend-url http://backend:8000 \
+	--state-file /data/forklift/state.json \
+	--poll-seconds 2
+```
+
+In Docker Compose this mode is already enabled by default for the `ingestion` service.
+
 ## Output
 
 - `customers.jsonl`: customer registry rows normalized from ACCDB

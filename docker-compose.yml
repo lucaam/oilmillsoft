@@ -39,9 +39,10 @@ services:
     image: python:3.12-slim
     container_name: oilmill-ingestion
     working_dir: /app
-    command: sh -c "pip install --upgrade pip && pip install -e . && python -m ingestion.main"
+    command: sh -c "pip install --upgrade pip && pip install -e . && python -m ingestion.main daemon --forklift-log /data/forklift/extrim.log --backend-url http://backend:8000 --state-file /data/forklift/state.json --poll-seconds 2"
     volumes:
       - ./services/ingestion:/app
+      - ./data/forklift:/data/forklift
     depends_on:
       - backend
 

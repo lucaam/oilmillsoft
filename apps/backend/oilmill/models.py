@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Q
 
 
 class Customer(models.Model):
@@ -62,3 +63,25 @@ class AuditEvent(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class Weighing(models.Model):
+    customer = models.ForeignKey(Customer, on_delete=models.SET_NULL, null=True, blank=True, related_name="weighings")
+    source = models.CharField(max_length=40)
+    source_ref = models.CharField(max_length=120, blank=True, default="")
+    occurred_at = models.DateTimeField()
+    net_kg = models.DecimalField(max_digits=10, decimal_places=3)
+    tare_kg = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    movement_type = models.PositiveSmallIntegerField(default=1)
+    raw = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-occurred_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source", "source_ref"],
+                condition=~Q(source_ref=""),
+                name="uq_weighing_source_ref_nonempty",
+            )
+        ]
