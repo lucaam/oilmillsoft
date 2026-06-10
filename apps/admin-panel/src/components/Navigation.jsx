@@ -35,13 +35,16 @@ export default function Navigation({ sidebarOpen, currentPage, setCurrentPage, u
               gap: '0.75rem',
               padding: '0.5rem 1rem',
               borderRadius: '8px',
-              border: 'none',
+              borderWidth: '1px',
+              borderStyle: 'solid',
+              borderColor: isActive ? 'var(--color-terracotta)' : 'transparent',
               cursor: 'pointer',
               transition: 'all 0.2s',
-              backgroundColor: isActive ? '#dbeafe' : 'transparent',
-              color: isActive ? '#2563eb' : '#4b5563',
-              borderLeft: isActive ? '4px solid #2563eb' : '4px solid transparent',
+              backgroundColor: isActive ? 'var(--color-pesca)' : 'transparent',
+              color: isActive ? 'var(--color-marrone)' : 'var(--text-secondary)',
+              borderLeft: isActive ? '4px solid var(--color-terracotta)' : '4px solid transparent',
               justifyContent: sidebarOpen ? 'flex-start' : 'center',
+              fontWeight: isActive ? 700 : 500,
             }}
           >
             <Icon size={20} />
