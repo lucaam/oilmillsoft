@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import { getApiConfig } from '../config'
 
+const PERIODS = [
+  { key: 'day',   label: 'Oggi (ore)' },
+  { key: 'week',  label: '7 giorni' },
+  { key: 'month', label: '30 giorni' },
+]
+
 function MetricCard({ title, value, accent, subtitle }) {
   return (
     <div style={{ backgroundColor: 'var(--surface-panel)', borderRadius: '18px', padding: '1.25rem', border: '1px solid var(--border-soft)', boxShadow: 'var(--shadow)' }}>
@@ -69,14 +75,16 @@ function TankChart({ items }) {
 }
 
 export default function Dashboard({ user }) {
-  const [stats, setStats] = useState(null)
+  const [stats, setStats]   = useState(null)
   const [loading, setLoading] = useState(true)
+  const [period, setPeriod] = useState('week')
 
   useEffect(() => {
     const fetchStats = async () => {
+      setLoading(true)
       try {
         const config = getApiConfig()
-        const response = await fetch(`${config.api.base}/dashboard/summary/`, { credentials: 'include' })
+        const response = await fetch(`${config.api.base}/dashboard/summary/?period=${period}`, { credentials: 'include' })
         const data = response.ok ? await response.json() : null
         setStats(data)
       } catch (err) {
@@ -85,15 +93,32 @@ export default function Dashboard({ user }) {
         setLoading(false)
       }
     }
-
     fetchStats()
-  }, [])
+  }, [period])
 
   return (
     <div>
       <div style={{ marginBottom: '2rem' }}>
-        <h1 style={{ fontSize: '2.2rem', fontWeight: '800', marginBottom: '0.75rem', color: 'var(--color-marrone)' }}>Dashboard Operativa</h1>
-        <p style={{ color: 'var(--text-secondary)' }}>Benvenuto, {user?.first_name || user?.username}. Qui trovi coda, produzione, stoccaggio e andamento settimanale.</p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
+          <div>
+            <h1 style={{ fontSize: '2.2rem', fontWeight: '800', marginBottom: '0.75rem', color: 'var(--color-marrone)' }}>Dashboard Operativa</h1>
+            <p style={{ color: 'var(--text-secondary)' }}>Benvenuto, {user?.first_name || user?.username}. Qui trovi coda, produzione, stoccaggio e andamento.</p>
+          </div>
+          <div style={{ display: 'flex', gap: '0.5rem', backgroundColor: 'var(--surface-panel)', borderRadius: '999px', padding: '0.3rem', border: '1px solid var(--border-soft)' }}>
+            {PERIODS.map((p) => (
+              <button key={p.key} onClick={() => setPeriod(p.key)}
+                style={{
+                  padding: '0.4rem 0.9rem', borderRadius: '999px', border: 'none',
+                  cursor: 'pointer', fontWeight: period === p.key ? 700 : 500,
+                  backgroundColor: period === p.key ? 'var(--color-terracotta)' : 'transparent',
+                  color: period === p.key ? '#fff' : 'var(--text-secondary)',
+                  fontSize: '0.88rem', transition: 'all 0.15s',
+                }}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {loading ? (
@@ -111,8 +136,18 @@ export default function Dashboard({ user }) {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '1rem' }}>
             <section style={{ background: 'var(--surface-panel)', borderRadius: '20px', padding: '1.5rem', boxShadow: 'var(--shadow)' }}>
-              <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '1rem' }}>Andamento pesate ultimi 7 giorni</h2>
-              <BarsChart items={stats?.charts?.daily_weights || []} />
+              <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.35rem' }}>
+                {period === 'day' ? 'Pesate per ora — oggi' : period === 'month' ? 'Pesate — ultimi 30 giorni' : 'Pesate — ultimi 7 giorni'}
+              </h2>
+              {stats?.period_stats && (
+                <div style={{ display: 'flex', gap: '1.5rem', marginBottom: '1rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+                  <span>Totale: <strong style={{ color: 'var(--text-primary)' }}>{stats.period_stats.total_kg.toFixed(0)} kg</strong></span>
+                  <span>Max: <strong style={{ color: 'var(--text-primary)' }}>{stats.period_stats.max_kg.toFixed(0)} kg</strong></span>
+                  <span>Min: <strong style={{ color: 'var(--text-primary)' }}>{stats.period_stats.min_kg.toFixed(0)} kg</strong></span>
+                  <span>N. pesate: <strong style={{ color: 'var(--text-primary)' }}>{stats.period_stats.count}</strong></span>
+                </div>
+              )}
+              <BarsChart items={stats?.charts?.period_weights || []} />
             </section>
 
             <section style={{ background: 'var(--surface-panel)', borderRadius: '20px', padding: '1.5rem', boxShadow: 'var(--shadow)' }}>

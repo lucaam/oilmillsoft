@@ -14,6 +14,7 @@ export default function QueuePage({ user }) {
   const [loading, setLoading] = useState(true)
   const [advancingQueue, setAdvancingQueue] = useState(false)
   const [advanceResult, setAdvanceResult] = useState(null)
+  const [viewMode, setViewMode] = useState('table')
   const canManageQueue = user?.role === 'admin' || user?.role === 'tablet'
 
   useEffect(() => {
@@ -180,9 +181,21 @@ export default function QueuePage({ user }) {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '0.75rem' }}>
         <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Coda Attiva</h1>
-        {canManageQueue && (
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <div style={{ display: 'flex', backgroundColor: 'var(--surface-panel)', borderRadius: '999px', padding: '0.25rem', border: '1px solid var(--border-soft)' }}>
+            {[['table', 'Tabellare'], ['tablet', 'Vista Tablet']].map(([key, label]) => (
+              <button key={key} type='button' onClick={() => setViewMode(key)}
+                style={{ padding: '0.35rem 0.85rem', borderRadius: '999px', border: 'none', cursor: 'pointer', fontSize: '0.84rem',
+                  fontWeight: viewMode === key ? 700 : 400,
+                  backgroundColor: viewMode === key ? 'var(--color-terracotta)' : 'transparent',
+                  color: viewMode === key ? '#fff' : 'var(--text-secondary)' }}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {canManageQueue && (
           <button
             type='button'
             onClick={advanceQueue}
@@ -198,7 +211,8 @@ export default function QueuePage({ user }) {
           >
             {advancingQueue ? 'Avanzamento...' : 'Avanza molitura'}
           </button>
-        )}
+          )}
+        </div>
       </div>
 
       {advanceResult && (
@@ -271,6 +285,7 @@ export default function QueuePage({ user }) {
             Prossimo avvio molitura previsto tra {(insights?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1)} minuti
           </div>
 
+          {viewMode === 'table' && (
           <div style={{
             backgroundColor: 'var(--surface-panel)',
             border: '1px solid var(--border-soft)',
@@ -292,6 +307,7 @@ export default function QueuePage({ user }) {
               ))}
             </select>
           </div>
+          )}
 
           {actionError && (
             <div style={{
@@ -306,7 +322,7 @@ export default function QueuePage({ user }) {
             </div>
           )}
 
-          {filteredQueue.map((ticket) => {
+          {viewMode === 'table' && filteredQueue.map((ticket) => {
             const status = statusColors[ticket.status] || statusColors.registered
             const prediction = predictionByQueue.get(ticket.queue_number)
             return (
@@ -389,16 +405,71 @@ export default function QueuePage({ user }) {
             )
           })}
 
-          {filteredQueue.length === 0 && (
-            <div style={{
-              textAlign: 'center',
-              padding: '1rem',
-              border: '1px solid var(--border-soft)',
-              borderRadius: '10px',
-              backgroundColor: 'var(--surface-panel)',
-              color: 'var(--text-secondary)',
-            }}>
+          {viewMode === 'table' && filteredQueue.length === 0 && (
+            <div style={{ textAlign: 'center', padding: '1rem', border: '1px solid var(--border-soft)', borderRadius: '10px', backgroundColor: 'var(--surface-panel)', color: 'var(--text-secondary)' }}>
               Nessun ticket trovato con i filtri correnti.
+            </div>
+          )}
+
+          {viewMode === 'tablet' && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem' }}>
+              {filteredQueue.map((ticket) => {
+                const st = statusColors[ticket.status] || statusColors.registered
+                const prediction = predictionByQueue.get(ticket.queue_number)
+                const busy = actionBusyId === ticket.id
+                return (
+                  <div key={ticket.id} style={{
+                    backgroundColor: st.bg, border: `2px solid ${st.text}22`,
+                    borderRadius: '18px', padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.6rem',
+                    opacity: busy ? 0.65 : 1,
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '2.5rem', fontWeight: 900, color: 'var(--color-marrone)', lineHeight: 1 }}>#{ticket.queue_number}</span>
+                      <span style={{ backgroundColor: st.bg, color: st.text, border: `1px solid ${st.text}44`, borderRadius: '999px', padding: '0.25rem 0.75rem', fontWeight: 700, fontSize: '0.82rem' }}>
+                        {ticket.status}
+                      </span>
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--color-marrone)' }}>{ticket.customer?.full_name}</div>
+                    <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>{ticket.customer?.customer_number} &bull; {ticket.olives_kg} kg</div>
+                    {prediction && (
+                      <div style={{ fontSize: '0.85rem', color: '#5a4633', fontWeight: 600 }}>
+                        ETA inizio: {new Date(prediction.estimated_start_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
+                      </div>
+                    )}
+                    {canManageQueue && (
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.25rem' }}>
+                        {ticket.status !== 'milling' && (
+                          <button type='button' disabled={busy} onClick={() => setTicketStatus(ticket.id, 'milling')}
+                            style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid var(--color-verde-oliva)', backgroundColor: 'var(--color-verde-oliva)', color: '#fff', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
+                            Avvia molitura
+                          </button>
+                        )}
+                        {ticket.status !== 'completed' && (
+                          <button type='button' disabled={busy} onClick={() => setTicketStatus(ticket.id, 'completed')}
+                            style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid var(--color-terracotta)', backgroundColor: 'var(--color-terracotta)', color: '#fff', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
+                            Completa
+                          </button>
+                        )}
+                        {ticket.status !== 'collected' && (
+                          <button type='button' disabled={busy} onClick={() => setTicketStatus(ticket.id, 'collected')}
+                            style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid var(--color-pesca)', backgroundColor: 'var(--color-pesca)', color: 'var(--color-marrone)', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
+                            Ritirato
+                          </button>
+                        )}
+                        <button type='button' disabled={busy} onClick={() => removeTicket(ticket.id)}
+                          style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid #c0572c', backgroundColor: 'transparent', color: '#c0572c', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
+                          Rimuovi
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+              {filteredQueue.length === 0 && (
+                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '1.5rem', color: 'var(--text-secondary)' }}>
+                  Nessun ticket trovato.
+                </div>
+              )}
             </div>
           )}
         </div>

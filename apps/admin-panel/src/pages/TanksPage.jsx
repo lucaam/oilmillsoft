@@ -18,7 +18,6 @@ const statusColors = {
 export default function TanksPage() {
   const [tanks, setTanks] = useState([])
   const [movements, setMovements] = useState([])
-  const [simulatedFill, setSimulatedFill] = useState({})
   const [loading, setLoading] = useState(true)
   const [showTankForm, setShowTankForm] = useState(false)
   const [showMovementForm, setShowMovementForm] = useState(false)
@@ -87,15 +86,7 @@ export default function TanksPage() {
     }
   }
 
-  const getDisplayFill = (tank) => {
-    const base = Number(tank.fill_percentage || 0)
-    if (simulatedFill[tank.id] === undefined) return base
-    return Math.max(0, Math.min(100, simulatedFill[tank.id]))
-  }
-
-  const setFillSimulation = (tankId, nextValue) => {
-    setSimulatedFill((prev) => ({ ...prev, [tankId]: Number(nextValue) }))
-  }
+  const getDisplayFill = (tank) => Number(tank.fill_percentage || 0)
 
   const renderTankSvg = (fillPercent) => {
     const safe = Math.max(0, Math.min(100, fillPercent))
@@ -120,11 +111,6 @@ export default function TanksPage() {
       </svg>
     )
   }
-
-  const totalSimulatedLiters = tanks.reduce((acc, tank) => {
-    const fill = getDisplayFill(tank) / 100
-    return acc + (Number(tank.capacity_liters || 0) * fill)
-  }, 0)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
@@ -177,19 +163,10 @@ export default function TanksPage() {
         <div style={{ textAlign: 'center', paddingTop: '3rem' }}>Caricamento...</div>
       ) : (
         <>
-          <section style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '16px', padding: '1rem 1.25rem' }}>
-            <h2 style={{ marginBottom: '0.4rem' }}>Simulatore riempimento botti</h2>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
-              Muovi i cursori per simulare scenario di riempimento generale senza alterare i dati reali.
-            </p>
-            <div style={{ fontWeight: 700, color: 'var(--color-marrone)' }}>Totale simulato: {totalSimulatedLiters.toFixed(1)} L</div>
-          </section>
-
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem' }}>
             {tanks.map((tank) => {
               const status = statusColors[tank.status] || statusColors.available
               const displayFill = getDisplayFill(tank)
-              const simulatedLiters = (Number(tank.capacity_liters || 0) * (displayFill / 100))
               return (
                 <div key={tank.id} style={{ backgroundColor: 'white', borderRadius: '18px', padding: '1.25rem', border: '1px solid #e5e7eb', boxShadow: '0 12px 30px rgba(15, 23, 42, 0.06)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
@@ -209,19 +186,7 @@ export default function TanksPage() {
                     {renderTankSvg(displayFill)}
                   </div>
                   <div style={{ height: '16px', backgroundColor: '#e5e7eb', borderRadius: '999px', overflow: 'hidden', marginBottom: '0.85rem' }}>
-                    <div style={{ width: `${displayFill}%`, height: '100%', background: 'linear-gradient(90deg, #2563eb 0%, #0ea5e9 100%)' }} />
-                  </div>
-                  <input
-                    type='range'
-                    min='0'
-                    max='100'
-                    step='1'
-                    value={displayFill}
-                    onChange={(e) => setFillSimulation(tank.id, e.target.value)}
-                    style={{ width: '100%', marginBottom: '0.6rem' }}
-                  />
-                  <div style={{ fontSize: '0.84rem', color: '#5a4633', marginBottom: '0.75rem' }}>
-                    Simulato: {simulatedLiters.toFixed(1)} L ({displayFill.toFixed(1)}%)
+                    <div style={{ width: `${displayFill}%`, height: '100%', background: 'linear-gradient(90deg, var(--color-verde-oliva) 0%, var(--color-terracotta) 100%)' }} />
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', fontSize: '0.9rem', color: '#4b5563' }}>
                     <div><strong>Materiale:</strong> {tank.material || '-'}</div>
