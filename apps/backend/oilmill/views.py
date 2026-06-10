@@ -27,6 +27,117 @@ from .istat_data import ITALIAN_PROVINCES, COUNTRY_CODES, get_province_info, get
 User = get_user_model()
 
 
+def _minutes_between(start_dt, end_dt):
+    if not start_dt or not end_dt:
+        return None
+    minutes = (end_dt - start_dt).total_seconds() / 60
+    if minutes < 0:
+        return None
+    return round(minutes, 1)
+
+
+def _avg_or_default(values, default_value):
+    cleaned = [v for v in values if v is not None]
+    if not cleaned:
+        return float(default_value)
+    return round(sum(cleaned) / len(cleaned), 1)
+
+
+def build_operations_insights(now=None):
+    now = now or timezone.now()
+
+    tickets = list(
+        QueueTicket.objects.select_related("customer", "weighing", "batch")
+        .all()
+        .order_by("queue_number")
+    )
+    batches = list(
+        MillingBatch.objects.select_related("ticket", "ticket__weighing", "ticket__customer")
+        .all()
+        .order_by("-started_at")
+    )
+
+    weighing_to_queue = [_minutes_between(t.weighing.occurred_at, t.created_at) for t in tickets if t.weighing]
+    queue_to_milling = [_minutes_between(b.ticket.created_at, b.started_at) for b in batches if b.ticket and b.started_at]
+    milling_duration = [_minutes_between(b.started_at, b.completed_at) for b in batches if b.started_at and b.completed_at]
+    total_cycle = [
+        _minutes_between(b.ticket.weighing.occurred_at, b.completed_at)
+        for b in batches
+        if b.ticket and b.ticket.weighing and b.completed_at
+    ]
+
+    avg_weighing_to_queue = _avg_or_default(weighing_to_queue, 15)
+    avg_queue_to_milling = _avg_or_default(queue_to_milling, 25)
+    avg_milling_minutes = _avg_or_default(milling_duration, 50)
+    avg_cycle_minutes = _avg_or_default(total_cycle, avg_weighing_to_queue + avg_queue_to_milling + avg_milling_minutes)
+
+    completed_with_duration = [
+        b for b in batches if b.started_at and b.completed_at and _minutes_between(b.started_at, b.completed_at)
+    ]
+    total_liters = sum(float(b.oil_liters or 0) for b in completed_with_duration)
+    total_milling_hours = sum(_minutes_between(b.started_at, b.completed_at) for b in completed_with_duration) / 60 if completed_with_duration else 0
+    throughput_lph = round(total_liters / total_milling_hours, 2) if total_milling_hours > 0 else 0
+
+    milling_now = sorted(
+        [t for t in tickets if t.status == QueueTicket.STATUS_MILLING],
+        key=lambda t: t.queue_number,
+    )
+    active_milling = milling_now[0] if milling_now else None
+
+    remaining_current_minutes = 0
+    if active_milling:
+        batch = getattr(active_milling, "batch", None)
+        if batch and batch.started_at:
+            elapsed = _minutes_between(batch.started_at, now) or 0
+            remaining_current_minutes = max(round(avg_milling_minutes - elapsed, 1), 0)
+        else:
+            remaining_current_minutes = avg_milling_minutes
+
+    queued_tickets = sorted(
+        [t for t in tickets if t.status == QueueTicket.STATUS_QUEUED],
+        key=lambda t: t.queue_number,
+    )
+
+    predictions = []
+    for index, ticket in enumerate(queued_tickets):
+        wait_minutes = remaining_current_minutes + (avg_milling_minutes * index)
+        eta_start = now + timedelta(minutes=wait_minutes)
+        eta_complete = eta_start + timedelta(minutes=avg_milling_minutes)
+
+        from_weighing_to_start = None
+        if ticket.weighing:
+            from_weighing_to_start = _minutes_between(ticket.weighing.occurred_at, eta_start)
+
+        predictions.append(
+            {
+                "ticket_id": ticket.id,
+                "queue_number": ticket.queue_number,
+                "customer_number": ticket.customer.customer_number,
+                "customer_name": ticket.customer.full_name,
+                "estimated_wait_minutes": round(wait_minutes, 1),
+                "estimated_start_at": eta_start.isoformat(),
+                "estimated_end_at": eta_complete.isoformat(),
+                "estimated_total_from_weighing_minutes": from_weighing_to_start,
+            }
+        )
+
+    return {
+        "kpis": {
+            "avg_weighing_to_queue_minutes": avg_weighing_to_queue,
+            "avg_queue_to_milling_minutes": avg_queue_to_milling,
+            "avg_milling_minutes": avg_milling_minutes,
+            "avg_total_cycle_minutes": avg_cycle_minutes,
+            "throughput_liters_per_hour": throughput_lph,
+        },
+        "queue_snapshot": {
+            "queued": len(queued_tickets),
+            "milling": len(milling_now),
+            "predicted_next_start_in_minutes": round(predictions[0]["estimated_wait_minutes"], 1) if predictions else 0,
+        },
+        "predictions": predictions,
+    }
+
+
 def health(request):
     return JsonResponse({"status": "ok", "timestamp": timezone.now().isoformat()})
 
@@ -405,6 +516,7 @@ def dashboard_summary(request):
     ]
 
     oil_in_tanks_total = sum(item["liters"] for item in oil_by_tank)
+    operations = build_operations_insights()
 
     return Response({
         "totals": {
@@ -417,6 +529,7 @@ def dashboard_summary(request):
             "active_tanks": sum(1 for tank in oil_by_tank if tank["liters"] > 0),
             "oil_in_tanks_total": round(oil_in_tanks_total, 2),
         },
+        "operations": operations,
         "charts": {
             "daily_weights": daily_weights,
             "queue_by_status": [
@@ -426,6 +539,12 @@ def dashboard_summary(request):
             "oil_by_tank": oil_by_tank,
         },
     })
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def operations_insights(request):
+    return Response(build_operations_insights())
 
 
 @api_view(['POST'])

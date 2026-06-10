@@ -20,6 +20,7 @@ from oilmill.views import (
     current_user,
     dashboard_summary,
     debug_reset_and_seed,
+    operations_insights,
     health,
     home,
 )
@@ -42,6 +43,7 @@ urlpatterns = [
     path("api/v1/auth/logout/", auth_logout, name="auth-logout"),
     path("api/v1/me/", current_user, name="current-user"),
     path("api/v1/dashboard/summary/", dashboard_summary, name="dashboard-summary"),
+    path("api/v1/operations/insights/", operations_insights, name="operations-insights"),
     path("api/v1/debug/reset-and-seed/", debug_reset_and_seed, name="debug-reset-seed"),
     path("api/v1/weighings/ingest/", WeighingIngestView.as_view()),
     path("api/v1/istat/provinces/", ISTATProvinceListView.as_view(), name="istat-provinces"),

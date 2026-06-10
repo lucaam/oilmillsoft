@@ -22,14 +22,23 @@ function maskCustomerName(customer) {
 
 function App() {
   const [tickets, setTickets] = useState([]);
+  const [insights, setInsights] = useState(null);
 
   async function loadQueue() {
-    const response = await fetch(`${API_BASE}/queue-tickets/`);
-    if (!response.ok) {
-      return;
+    const [queueRes, insightsRes] = await Promise.all([
+      fetch(`${API_BASE}/queue-tickets/`),
+      fetch(`${API_BASE}/operations/insights/`),
+    ]);
+
+    if (queueRes.ok) {
+      const queueData = await queueRes.json();
+      setTickets(queueData.results ?? queueData);
     }
-    const data = await response.json();
-    setTickets(data.results ?? data);
+
+    if (insightsRes.ok) {
+      const insightsData = await insightsRes.json();
+      setInsights(insightsData);
+    }
   }
 
   useEffect(() => {
@@ -44,6 +53,14 @@ function App() {
     [tickets],
   );
 
+  const predictionByQueueNumber = useMemo(() => {
+    const map = new Map();
+    (insights?.predictions || []).forEach((item) => {
+      map.set(item.queue_number, item);
+    });
+    return map;
+  }, [insights]);
+
   return (
     <main className="app-shell">
       <header className="page-header">
@@ -53,6 +70,9 @@ function App() {
 
       <section className="panel">
         <h2>Coda Attiva ({visible.length})</h2>
+        <p className="message" style={{ marginBottom: 12 }}>
+          Prossimo avvio molitura stimato tra {Number(insights?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1)} minuti
+        </p>
         <div className="table-wrap">
           <table>
             <thead>
@@ -60,6 +80,7 @@ function App() {
                 <th>N. coda</th>
                 <th>Cliente</th>
                 <th>Stato</th>
+                <th>ETA inizio</th>
               </tr>
             </thead>
             <tbody>
@@ -69,6 +90,14 @@ function App() {
                   <td>{maskCustomerName(ticket.customer)}</td>
                   <td>
                     <span className={`badge ${ticket.status}`}>{ticket.status}</span>
+                  </td>
+                  <td>
+                    {predictionByQueueNumber.get(ticket.queue_number)
+                      ? new Date(predictionByQueueNumber.get(ticket.queue_number).estimated_start_at).toLocaleTimeString("it-IT", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                      : "-"}
                   </td>
                 </tr>
               ))}

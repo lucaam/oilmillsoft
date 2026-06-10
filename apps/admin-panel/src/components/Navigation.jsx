@@ -42,7 +42,7 @@ export default function Navigation({ sidebarOpen, currentPage, setCurrentPage, u
               transition: 'all 0.2s',
               backgroundColor: isActive ? 'var(--color-pesca)' : 'transparent',
               color: isActive ? 'var(--color-marrone)' : 'var(--text-secondary)',
-              borderLeft: isActive ? '4px solid var(--color-terracotta)' : '4px solid transparent',
+              boxShadow: isActive ? 'inset 4px 0 0 var(--color-terracotta)' : 'none',
               justifyContent: sidebarOpen ? 'flex-start' : 'center',
               fontWeight: isActive ? 700 : 500,
             }}
