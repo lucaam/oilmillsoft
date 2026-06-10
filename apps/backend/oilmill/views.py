@@ -1,6 +1,8 @@
 from django.http import JsonResponse
 from django.utils import timezone
 from django.db.models import Max, Sum
+from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
@@ -20,6 +22,9 @@ from .serializers import (
     UserProfileSerializer,
 )
 from .istat_data import ITALIAN_PROVINCES, COUNTRY_CODES, get_province_info, get_country_name
+
+
+User = get_user_model()
 
 
 def health(request):
@@ -259,6 +264,109 @@ def current_user(request):
 
     serializer = UserProfileSerializer(profile)
     return Response(serializer.data)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+@ensure_csrf_cookie
+def auth_state(request):
+    has_users = User.objects.exists()
+
+    if not request.user.is_authenticated:
+        return Response(
+            {
+                "authenticated": False,
+                "has_users": has_users,
+            }
+        )
+
+    profile, _ = UserProfile.objects.get_or_create(
+        user=request.user,
+        defaults={"role": UserProfile.ROLE_VIEWER},
+    )
+
+    return Response(
+        {
+            "authenticated": True,
+            "has_users": has_users,
+            "user": UserProfileSerializer(profile).data,
+        }
+    )
+
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+def auth_login(request):
+    username = (request.data.get("username") or "").strip()
+    password = request.data.get("password") or ""
+
+    if not username or not password:
+        return Response(
+            {"detail": "Username e password sono obbligatori."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user = authenticate(request, username=username, password=password)
+    if user is None:
+        return Response(
+            {"detail": "Credenziali non valide."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    login(request, user)
+    profile, _ = UserProfile.objects.get_or_create(
+        user=user,
+        defaults={"role": UserProfile.ROLE_VIEWER},
+    )
+
+    return Response({"user": UserProfileSerializer(profile).data})
+
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+def bootstrap_first_user(request):
+    if User.objects.exists():
+        return Response(
+            {"detail": "Bootstrap disponibile solo quando non esistono utenti."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    username = (request.data.get("username") or "").strip()
+    password = request.data.get("password") or ""
+    first_name = (request.data.get("first_name") or "").strip()
+    last_name = (request.data.get("last_name") or "").strip()
+
+    if not username or not password:
+        return Response(
+            {"detail": "Username e password sono obbligatori."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if len(password) < 8:
+        return Response(
+            {"detail": "La password deve avere almeno 8 caratteri."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user = User.objects.create_user(
+        username=username,
+        password=password,
+        first_name=first_name,
+        last_name=last_name,
+        is_staff=True,
+        is_superuser=True,
+    )
+    profile = UserProfile.objects.create(user=user, role=UserProfile.ROLE_ADMIN, is_active=True)
+    login(request, user)
+
+    return Response({"user": UserProfileSerializer(profile).data}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+def auth_logout(request):
+    logout(request)
+    return Response({"status": "ok"})
 
 
 @api_view(["GET"])
