@@ -7,7 +7,7 @@ function App() {
   const [status, setStatus] = useState("connecting");
 
   useEffect(() => {
-    const socket = new WebSocket("ws://localhost:8000/ws/customers/");
+    const socket = new WebSocket("ws://localhost:8010/ws/customers/");
 
     socket.onopen = () => setStatus("connected");
     socket.onclose = () => setStatus("disconnected");
