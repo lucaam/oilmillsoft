@@ -4,16 +4,92 @@ from .models import Customer, MillingBatch, QueueTicket, Weighing
 
 
 class CustomerSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Customer
-        fields = [
-            "id",
+    def to_internal_value(self, data):
+        mutable = dict(data)
+        for key in [
             "customer_number",
             "full_name",
             "tax_code",
             "vat_number",
             "phone",
+            "mobile",
+            "residence",
+            "city",
+            "province",
+            "comune_code",
+            "country_code",
+            "conferitore",
+            "badge",
             "address",
+        ]:
+            value = mutable.get(key)
+            if isinstance(value, str):
+                mutable[key] = value.strip()
+
+        for key in ["tax_code", "province", "country_code", "conferitore"]:
+            value = mutable.get(key)
+            if isinstance(value, str):
+                mutable[key] = value.upper()
+
+        value = mutable.get("vat_number")
+        if isinstance(value, str):
+            mutable["vat_number"] = value.replace(" ", "")
+
+        return super().to_internal_value(mutable)
+
+    def validate_tax_code(self, value):
+        if not value:
+            return value
+        if len(value) != 16:
+            raise serializers.ValidationError("Codice fiscale non valido: servono 16 caratteri.")
+        return value
+
+    def validate_vat_number(self, value):
+        if not value:
+            return value
+        if len(value) != 11 or not value.isdigit():
+            raise serializers.ValidationError("Partita IVA non valida: servono 11 cifre.")
+        return value
+
+    def validate_comune_code(self, value):
+        if not value:
+            return value
+        if len(value) != 3:
+            raise serializers.ValidationError("Codice comune deve essere di 3 caratteri.")
+        return value
+
+    def validate_conferitore(self, value):
+        if not value:
+            return value
+        if value not in {"S", "N", "Y"}:
+            raise serializers.ValidationError("Conferitore deve essere S, N o Y.")
+        return value
+
+    class Meta:
+        model = Customer
+        fields = [
+            "id",
+            "customer_number",
+            "legacy_id",
+            "legacy_code",
+            "full_name",
+            "tax_code",
+            "vat_number",
+            "phone",
+            "mobile",
+            "residence",
+            "city",
+            "province",
+            "comune_code",
+            "country_code",
+            "birth_date",
+            "customer_type",
+            "customer_flag",
+            "is_member",
+            "conferitore",
+            "badge",
+            "address",
+            "extra",
             "created_at",
         ]
 
