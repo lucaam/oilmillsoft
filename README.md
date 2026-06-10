@@ -35,11 +35,13 @@ docker compose up --build
 
 This starts:
 
-- Backend API on `http://localhost:8000`
+- Backend API on `http://localhost:8010`
 - Office web on `http://localhost:5173`
 - Tablet web on `http://localhost:5174`
 - Public queue web on `http://localhost:5175`
 - PostgreSQL, Redis, Celery worker and ingestion service
+
+If another process is already using `8000`, this setup still works because backend is published on `8010`.
 
 2. Optional helper commands:
 
