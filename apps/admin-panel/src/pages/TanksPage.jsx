@@ -18,6 +18,7 @@ const statusColors = {
 export default function TanksPage() {
   const [tanks, setTanks] = useState([])
   const [movements, setMovements] = useState([])
+  const [simulatedFill, setSimulatedFill] = useState({})
   const [loading, setLoading] = useState(true)
   const [showTankForm, setShowTankForm] = useState(false)
   const [showMovementForm, setShowMovementForm] = useState(false)
@@ -86,6 +87,45 @@ export default function TanksPage() {
     }
   }
 
+  const getDisplayFill = (tank) => {
+    const base = Number(tank.fill_percentage || 0)
+    if (simulatedFill[tank.id] === undefined) return base
+    return Math.max(0, Math.min(100, simulatedFill[tank.id]))
+  }
+
+  const setFillSimulation = (tankId, nextValue) => {
+    setSimulatedFill((prev) => ({ ...prev, [tankId]: Number(nextValue) }))
+  }
+
+  const renderTankSvg = (fillPercent) => {
+    const safe = Math.max(0, Math.min(100, fillPercent))
+    const fillHeight = 110 * (safe / 100)
+    const y = 128 - fillHeight
+    return (
+      <svg width='120' height='150' viewBox='0 0 120 150' aria-label='tank-fill-visual'>
+        <defs>
+          <linearGradient id='tankBody' x1='0%' y1='0%' x2='100%' y2='100%'>
+            <stop offset='0%' stopColor='#d9bd8a' />
+            <stop offset='100%' stopColor='#a95a18' />
+          </linearGradient>
+          <linearGradient id='oilFill' x1='0%' y1='0%' x2='0%' y2='100%'>
+            <stop offset='0%' stopColor='#e0b873' />
+            <stop offset='100%' stopColor='#9e9c5c' />
+          </linearGradient>
+        </defs>
+        <rect x='24' y='12' width='72' height='122' rx='14' fill='url(#tankBody)' opacity='0.25' />
+        <rect x='29' y='17' width='62' height='112' rx='10' fill='#fffaf0' stroke='#362518' strokeWidth='2.2' />
+        <rect x='31' y={y} width='58' height={fillHeight} rx='8' fill='url(#oilFill)' />
+        <ellipse cx='60' cy='18' rx='18' ry='5' fill='#362518' opacity='0.4' />
+      </svg>
+    )
+  }
+
+  const totalSimulatedLiters = tanks.reduce((acc, tank) => {
+    const fill = getDisplayFill(tank) / 100
+    return acc + (Number(tank.capacity_liters || 0) * fill)
+  }, 0)
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
       <div>
@@ -137,9 +177,19 @@ export default function TanksPage() {
         <div style={{ textAlign: 'center', paddingTop: '3rem' }}>Caricamento...</div>
       ) : (
         <>
+          <section style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '16px', padding: '1rem 1.25rem' }}>
+            <h2 style={{ marginBottom: '0.4rem' }}>Simulatore riempimento botti</h2>
+            <p style={{ color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
+              Muovi i cursori per simulare scenario di riempimento generale senza alterare i dati reali.
+            </p>
+            <div style={{ fontWeight: 700, color: 'var(--color-marrone)' }}>Totale simulato: {totalSimulatedLiters.toFixed(1)} L</div>
+          </section>
+
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem' }}>
             {tanks.map((tank) => {
               const status = statusColors[tank.status] || statusColors.available
+              const displayFill = getDisplayFill(tank)
+              const simulatedLiters = (Number(tank.capacity_liters || 0) * (displayFill / 100))
               return (
                 <div key={tank.id} style={{ backgroundColor: 'white', borderRadius: '18px', padding: '1.25rem', border: '1px solid #e5e7eb', boxShadow: '0 12px 30px rgba(15, 23, 42, 0.06)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
@@ -155,8 +205,23 @@ export default function TanksPage() {
                   <div style={{ marginBottom: '0.75rem', color: '#374151' }}>
                     <strong>{tank.current_liters.toFixed(1)} L</strong> / {Number(tank.capacity_liters).toFixed(1)} L
                   </div>
+                  <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.65rem' }}>
+                    {renderTankSvg(displayFill)}
+                  </div>
                   <div style={{ height: '16px', backgroundColor: '#e5e7eb', borderRadius: '999px', overflow: 'hidden', marginBottom: '0.85rem' }}>
-                    <div style={{ width: `${Math.min(tank.fill_percentage, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #2563eb 0%, #0ea5e9 100%)' }} />
+                    <div style={{ width: `${displayFill}%`, height: '100%', background: 'linear-gradient(90deg, #2563eb 0%, #0ea5e9 100%)' }} />
+                  </div>
+                  <input
+                    type='range'
+                    min='0'
+                    max='100'
+                    step='1'
+                    value={displayFill}
+                    onChange={(e) => setFillSimulation(tank.id, e.target.value)}
+                    style={{ width: '100%', marginBottom: '0.6rem' }}
+                  />
+                  <div style={{ fontSize: '0.84rem', color: '#5a4633', marginBottom: '0.75rem' }}>
+                    Simulato: {simulatedLiters.toFixed(1)} L ({displayFill.toFixed(1)}%)
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', fontSize: '0.9rem', color: '#4b5563' }}>
                     <div><strong>Materiale:</strong> {tank.material || '-'}</div>

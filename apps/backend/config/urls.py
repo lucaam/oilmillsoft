@@ -5,6 +5,7 @@ from rest_framework.routers import DefaultRouter
 from oilmill.views import (
     CustomerViewSet,
     ISTATCountryListView,
+    ISTATCommuneListView,
     ISTATProvinceDetailView,
     ISTATProvinceListView,
     MillingBatchViewSet,
@@ -49,5 +50,6 @@ urlpatterns = [
     path("api/v1/istat/provinces/", ISTATProvinceListView.as_view(), name="istat-provinces"),
     path("api/v1/istat/provinces/<str:code>/", ISTATProvinceDetailView.as_view(), name="istat-province-detail"),
     path("api/v1/istat/countries/", ISTATCountryListView.as_view(), name="istat-countries"),
+    path("api/v1/istat/communes/", ISTATCommuneListView.as_view(), name="istat-communes"),
     path("api/v1/", include(router.urls)),
 ]

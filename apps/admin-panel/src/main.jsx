@@ -8,6 +8,8 @@ import CustomersPage from './pages/CustomersPage'
 import WeighingsPage from './pages/WeighingsPage'
 import TanksPage from './pages/TanksPage'
 import QueuePage from './pages/QueuePage'
+import TabletCustomersViewPage from './pages/TabletCustomersViewPage'
+import PublicQueueViewPage from './pages/PublicQueueViewPage'
 import DebugPage from './pages/DebugPage'
 import { Menu, X, LogOut } from 'lucide-react'
 import { getApiConfig, getJsonHeaders } from './config'
@@ -59,6 +61,18 @@ export default function App() {
       case 'queue':
         return user?.role === 'admin' || user?.role === 'tablet' ? (
           <QueuePage user={user} />
+        ) : (
+          <div>Non hai permesso di accedere a questa pagina</div>
+        )
+      case 'tablet_customers':
+        return user?.role === 'admin' || user?.role === 'office' || user?.role === 'tablet' ? (
+          <TabletCustomersViewPage user={user} />
+        ) : (
+          <div>Non hai permesso di accedere a questa pagina</div>
+        )
+      case 'public_queue':
+        return user?.role === 'admin' || user?.role === 'office' || user?.role === 'tablet' ? (
+          <PublicQueueViewPage user={user} />
         ) : (
           <div>Non hai permesso di accedere a questa pagina</div>
         )
