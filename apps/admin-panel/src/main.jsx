@@ -79,12 +79,13 @@ export default function App() {
       <aside
         style={{
           width: sidebarOpen ? '256px' : '80px',
-          backgroundColor: '#f3f4f6',
-          borderRight: '1px solid #e5e7eb',
+          backgroundColor: 'var(--surface-strong)',
+          borderRight: '1px solid var(--border-soft)',
           display: 'flex',
           flexDirection: 'column',
           transition: 'width 0.3s ease',
           overflow: 'hidden',
+          color: 'var(--text-primary)',
         }}
       >
         {/* Header */}
@@ -111,11 +112,11 @@ export default function App() {
         </nav>
 
         {/* Footer */}
-        <div style={{ padding: '1rem', borderTop: '1px solid #e5e7eb' }}>
+        <div style={{ padding: '1rem', borderTop: '1px solid var(--border-soft)' }}>
           {sidebarOpen && (
             <div style={{ fontSize: '0.875rem', marginBottom: '0.75rem' }}>
               <div style={{ fontWeight: '500' }}>{user?.first_name || user?.username}</div>
-              <div style={{ color: '#6b7280', fontSize: '0.75rem' }}>
+              <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
                 {user?.role === 'admin' && 'Amministratore'}
                 {user?.role === 'office' && 'Ufficio'}
                 {user?.role === 'tablet' && 'Tablet'}
@@ -140,10 +141,11 @@ export default function App() {
               width: '100%',
               padding: '0.5rem',
               fontSize: '0.875rem',
-              border: '1px solid #e5e7eb',
+              border: '1px solid var(--border-soft)',
               borderRadius: '6px',
               cursor: 'pointer',
-              backgroundColor: 'white',
+              backgroundColor: 'var(--surface-panel)',
+              color: 'var(--text-primary)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: sidebarOpen ? 'center' : 'flex-start',
@@ -162,14 +164,14 @@ export default function App() {
           flex: 1,
           overflow: 'auto',
           padding: '2rem',
-          backgroundColor: '#f9fafb',
+          backgroundColor: 'var(--surface-bg)',
         }}
       >
         {error && (
           <div style={{
-            backgroundColor: '#fee2e2',
-            border: '1px solid #fecaca',
-            color: '#991b1b',
+            backgroundColor: '#f4d7b6',
+            border: '1px solid var(--color-terracotta)',
+            color: 'var(--color-marrone)',
             padding: '1rem',
             borderRadius: '8px',
             marginBottom: '1rem',

@@ -1,9 +1,23 @@
 /* OilMill Admin Panel Styles */
 
 :root {
-  --primary: #14532d;
+  --color-beige-chiaro: #f8edd8;
+  --color-pesca: #e0b873;
+  --color-terracotta: #a95a18;
+  --color-verde-oliva: #9e9c5c;
+  --color-marrone: #362518;
+
+  --surface-bg: var(--color-beige-chiaro);
+  --surface-panel: #fffaf0;
+  --surface-strong: #f2e1c3;
+  --text-primary: var(--color-marrone);
+  --text-secondary: #5a4633;
+  --border-soft: #d9bd8a;
+  --accent-primary: var(--color-terracotta);
+  --accent-secondary: var(--color-verde-oliva);
+
   --radius: 12px;
-  --shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  --shadow: 0 8px 22px rgba(54, 37, 24, 0.12);
 }
 
 * {
@@ -18,6 +32,9 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  background: var(--surface-bg);
+  color: var(--text-primary);
+  line-height: 1.5;
 }
 
 html, body, #root {
