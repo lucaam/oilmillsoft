@@ -8,6 +8,42 @@ const config = getApiConfig();
 const API_BASE = config.api.base;
 const WS_URL = config.websocket.customers;
 
+function normalizeText(value) {
+  return (value || "")
+    .toString()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function scoreField(fieldValue, token, { exact = 0, starts = 0, includes = 0 } = {}) {
+  const field = normalizeText(fieldValue);
+  if (!field || !token) return 0;
+  if (field === token) return exact;
+  if (field.startsWith(token)) return starts;
+  if (field.includes(token)) return includes;
+  return 0;
+}
+
+function scoreCustomer(customer, tokens) {
+  if (tokens.length === 0) return 0;
+
+  let score = 0;
+  for (const token of tokens) {
+    score += scoreField(customer.customer_number, token, { exact: 140, starts: 110, includes: 85 });
+    score += scoreField(customer.full_name, token, { exact: 120, starts: 95, includes: 70 });
+    score += scoreField(customer.tax_code, token, { exact: 100, starts: 85, includes: 60 });
+    score += scoreField(customer.vat_number, token, { exact: 100, starts: 85, includes: 60 });
+    score += scoreField(customer.phone, token, { exact: 70, starts: 60, includes: 40 });
+    score += scoreField(customer.mobile, token, { exact: 70, starts: 60, includes: 40 });
+    score += scoreField(customer.city, token, { exact: 55, starts: 45, includes: 30 });
+    score += scoreField(customer.province, token, { exact: 45, starts: 40, includes: 25 });
+  }
+
+  return score;
+}
+
 function App() {
   const [customers, setCustomers] = useState([]);
   const [status, setStatus] = useState("connecting");
@@ -53,23 +89,22 @@ function App() {
   }, []);
 
   const filtered = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
+    const normalized = normalizeText(query);
+    const tokens = normalized.split(/\s+/).filter(Boolean);
     let data = customers;
 
     if (normalized) {
-      data = data.filter((c) => {
-        const haystack = [c.customer_number, c.full_name, c.phone, c.mobile, c.tax_code, c.vat_number]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase();
-        return haystack.includes(normalized);
-      });
+      data = data
+        .map((customer) => ({ customer, score: scoreCustomer(customer, tokens) }))
+        .filter((item) => item.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map((item) => item.customer);
     }
 
     const sorted = [...data];
-    if (order === "name") {
+    if (!normalized && order === "name") {
       sorted.sort((a, b) => (a.full_name || "").localeCompare(b.full_name || "", "it"));
-    } else {
+    } else if (!normalized) {
       sorted.sort((a, b) => (a.customer_number || "").localeCompare(b.customer_number || "", "it"));
     }
     return sorted;
@@ -102,6 +137,8 @@ function App() {
             </select>
           </label>
         </div>
+
+        {query.trim() && <p className="message">Ricerca intelligente attiva: risultati ordinati per rilevanza.</p>}
 
         <div className="table-wrap">
           <table>

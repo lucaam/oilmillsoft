@@ -131,6 +131,50 @@ export default function Dashboard({ user }) {
             </div>
             <TankChart items={stats?.charts?.oil_by_tank || []} />
           </section>
+
+          <section style={{ background: 'var(--surface-panel)', borderRadius: '20px', padding: '1.5rem', boxShadow: 'var(--shadow)' }}>
+            <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.35rem' }}>Predizione tempi coda e molitura</h2>
+            <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem' }}>
+              Stima calcolata su storico pesata-coda-molitura. Le ETA vengono aggiornate in base allo stato corrente.
+            </p>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.75rem', marginBottom: '1rem' }}>
+              <MetricCard title="Pesata -> Coda" value={`${(stats?.operations?.kpis?.avg_weighing_to_queue_minutes || 0).toFixed(1)} min`} accent="var(--color-terracotta)" />
+              <MetricCard title="Coda -> Inizio mol." value={`${(stats?.operations?.kpis?.avg_queue_to_milling_minutes || 0).toFixed(1)} min`} accent="var(--color-marrone)" />
+              <MetricCard title="Durata molitura" value={`${(stats?.operations?.kpis?.avg_milling_minutes || 0).toFixed(1)} min`} accent="var(--color-verde-oliva)" />
+              <MetricCard title="Ciclo completo medio" value={`${(stats?.operations?.kpis?.avg_total_cycle_minutes || 0).toFixed(1)} min`} accent="var(--color-terracotta)" />
+              <MetricCard title="Produttivita' media" value={`${(stats?.operations?.kpis?.throughput_liters_per_hour || 0).toFixed(2)} L/h`} accent="var(--color-marrone)" />
+            </div>
+
+            <div style={{ marginBottom: '0.75rem', color: 'var(--text-primary)', fontWeight: 600 }}>
+              Prossimo avvio previsto: {(stats?.operations?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1)} min
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.92rem' }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border-soft)' }}>
+                    <th style={{ padding: '0.5rem' }}>Coda</th>
+                    <th style={{ padding: '0.5rem' }}>Cliente</th>
+                    <th style={{ padding: '0.5rem' }}>Attesa stimata</th>
+                    <th style={{ padding: '0.5rem' }}>Inizio stimato</th>
+                    <th style={{ padding: '0.5rem' }}>Fine stimata</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(stats?.operations?.predictions || []).slice(0, 8).map((item) => (
+                    <tr key={item.ticket_id} style={{ borderBottom: '1px solid #ead7b4' }}>
+                      <td style={{ padding: '0.5rem' }}>#{item.queue_number}</td>
+                      <td style={{ padding: '0.5rem' }}>{item.customer_name}</td>
+                      <td style={{ padding: '0.5rem' }}>{item.estimated_wait_minutes.toFixed(1)} min</td>
+                      <td style={{ padding: '0.5rem' }}>{new Date(item.estimated_start_at).toLocaleString('it-IT')}</td>
+                      <td style={{ padding: '0.5rem' }}>{new Date(item.estimated_end_at).toLocaleString('it-IT')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
       )}
     </div>
