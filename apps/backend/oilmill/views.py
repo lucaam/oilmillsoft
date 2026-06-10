@@ -2,11 +2,9 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.db.models import Max
 from rest_framework import permissions, status, viewsets
-from rest_framework.decorators import action
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.decorators import api_view, permission_classes
-from django.contrib.auth.models import User
 from datetime import datetime
 from decimal import Decimal
 
@@ -17,7 +15,8 @@ from .serializers import (
     QueueTicketSerializer,
     WeighingIngestSerializer,
     WeighingSerializer,
-UserProfileSerializer)
+    UserProfileSerializer,
+)
 from .istat_data import ITALIAN_PROVINCES, COUNTRY_CODES, get_province_info, get_country_name
 
 
@@ -238,12 +237,11 @@ class ISTATProvinceDetailView(APIView):
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def current_user(request):
-    """Get current user profile with role information"""
     try:
-        profile = request.user.userprofile
+        profile = request.user.profile
     except UserProfile.DoesNotExist:
         profile = UserProfile.objects.create(user=request.user, role=UserProfile.ROLE_VIEWER)
-    
+
     serializer = UserProfileSerializer(profile)
     return Response(serializer.data)
 
@@ -251,9 +249,8 @@ def current_user(request):
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def debug_reset_and_seed(request):
-    """ADMIN ONLY: Reset database and create test data"""
     try:
-        profile = request.user.userprofile
+        profile = request.user.profile
         if profile.role != UserProfile.ROLE_ADMIN:
             return Response(
                 {"detail": "Admin access required"},
@@ -264,14 +261,12 @@ def debug_reset_and_seed(request):
             {"detail": "User profile not found"},
             status=status.HTTP_403_FORBIDDEN
         )
-    
-    # Delete all data
+
     QueueTicket.objects.all().delete()
     MillingBatch.objects.all().delete()
     Weighing.objects.all().delete()
     Customer.objects.all().delete()
-    
-    # Create test customers
+
     customers = [
         Customer.objects.create(
             customer_number="C001",
@@ -289,8 +284,7 @@ def debug_reset_and_seed(request):
             tax_code="VRDLCU85M41H501H",
         ),
     ]
-    
-    # Create test weighings
+
     now = datetime.now()
     weighings = []
     for i, customer in enumerate(customers):
@@ -304,8 +298,7 @@ def debug_reset_and_seed(request):
             movement_type=1,
         )
         weighings.append(weighing)
-    
-    # Create test queue tickets
+
     for i, weighing in enumerate(weighings):
         ticket = QueueTicket.objects.create(
             customer=weighing.customer,
@@ -314,17 +307,15 @@ def debug_reset_and_seed(request):
             status=QueueTicket.STATUS_QUEUED if i < 2 else QueueTicket.STATUS_MILLING,
             olives_kg=weighing.net_kg,
         )
-        
-        # Create milling batch for the one in milling status
+
         if ticket.status == QueueTicket.STATUS_MILLING:
             MillingBatch.objects.create(
                 ticket=ticket,
-                customer=ticket.customer,
-                input_kg=weighing.net_kg,
-                yield_percentage=Decimal("25.5"),
-                oil_produced_kg=Decimal(str(float(weighing.net_kg) * 0.255)),
+                started_at=now,
+                oil_liters=Decimal("30.60"),
+                notes="Seed debug batch",
             )
-    
+
     return Response({
         "status": "reset_complete",
         "customers_created": len(customers),

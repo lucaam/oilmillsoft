@@ -1,9 +1,13 @@
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from django.contrib.auth import get_user_model
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
-from .models import AuditEvent, Customer, QueueTicket, Weighing
+from .models import AuditEvent, Customer, QueueTicket, UserProfile, Weighing
+
+
+User = get_user_model()
 
 
 def _publish(group: str, payload: dict) -> None:
@@ -60,3 +64,9 @@ def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs
     }
     AuditEvent.objects.create(event_type=payload["event"], payload=payload)
     _publish("operations", payload)
+
+
+@receiver(post_save, sender=User)
+def create_user_profile(sender, instance, created: bool, **kwargs):
+    if created:
+        UserProfile.objects.get_or_create(user=instance, defaults={"role": UserProfile.ROLE_VIEWER})

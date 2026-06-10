@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Customer, MillingBatch, QueueTicket, Weighing
+from .models import Customer, MillingBatch, QueueTicket, UserProfile, Weighing
 from .istat_data import is_italian_person, is_italian_company
 
 
@@ -221,3 +221,23 @@ class WeighingIngestItemSerializer(serializers.Serializer):
 
 class WeighingIngestSerializer(serializers.Serializer):
     records = WeighingIngestItemSerializer(many=True)
+
+
+class UserProfileSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username", read_only=True)
+    email = serializers.EmailField(source="user.email", read_only=True)
+    first_name = serializers.CharField(source="user.first_name", read_only=True)
+    last_name = serializers.CharField(source="user.last_name", read_only=True)
+
+    class Meta:
+        model = UserProfile
+        fields = [
+            "id",
+            "username",
+            "email",
+            "first_name",
+            "last_name",
+            "role",
+            "is_active",
+            "created_at",
+        ]
