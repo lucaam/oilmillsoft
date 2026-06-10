@@ -10,10 +10,12 @@ import TanksPage from './pages/TanksPage'
 import QueuePage from './pages/QueuePage'
 import DebugPage from './pages/DebugPage'
 import { Menu, X, LogOut } from 'lucide-react'
+import { getApiConfig, getJsonHeaders } from './config'
 import './styles/app.css'
 
 export default function App() {
-  const { user, loading, error } = useCurrentUser()
+  const config = getApiConfig()
+  const { user, hasUsers, loading, error, refreshUser } = useCurrentUser()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [currentPage, setCurrentPage] = useState('dashboard')
 
@@ -29,7 +31,7 @@ export default function App() {
   }
 
   if (!user) {
-    return <LoginPage />
+    return <LoginPage hasUsers={hasUsers} onAuthSuccess={refreshUser} />
   }
 
   const renderPage = () => {
@@ -122,11 +124,17 @@ export default function App() {
             </div>
           )}
           <button
-            onClick={() => {
-              // Logout logic
-              fetch('/api/v1/logout/', { method: 'POST', credentials: 'include' })
-                .then(() => window.location.reload())
-                .catch(console.error)
+            onClick={async () => {
+              try {
+                await fetch(`${config.api.base}/auth/logout/`, {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: getJsonHeaders({ includeCsrf: true }),
+                })
+              } catch (logoutError) {
+                console.error(logoutError)
+              }
+              await refreshUser()
             }}
             style={{
               width: '100%',
