@@ -9,6 +9,7 @@ const navItems = [
   { id: 'queue', label: 'Coda Attiva', icon: ListChecks, requiredRole: 'tablet' },
   { id: 'tablet_customers', label: 'Vista Tablet', icon: MonitorSmartphone, requiredRole: 'tablet' },
   { id: 'public_queue', label: 'Vista Pubblica', icon: Presentation, requiredRole: 'tablet' },
+  { id: 'settings', label: 'Impostazioni', icon: UserCog, requiredRole: 'office' },
   { id: 'users', label: 'Utenti', icon: UserCog, requiredRole: 'admin' },
   { id: 'debug', label: 'Debug', icon: Bug, requiredRole: 'admin' },
 ]

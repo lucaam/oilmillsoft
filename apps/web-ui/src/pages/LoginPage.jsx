@@ -71,6 +71,27 @@ export default function LoginPage({ hasUsers, onAuthSuccess }) {
           </p>
         )}
 
+        {config.oidc.enabled && (
+          <button
+            onClick={() => {
+              window.location.href = `${config.api.base}/auth/oidc/login/`
+            }}
+            type="button"
+            style={{
+              width: '100%',
+              padding: '0.75rem',
+              borderRadius: '6px',
+              border: '1px solid var(--color-marrone)',
+              backgroundColor: 'var(--color-marrone)',
+              color: '#ffffff',
+              cursor: 'pointer',
+              marginBottom: '1rem',
+            }}
+          >
+            Accedi con provider esterno
+          </button>
+        )}
+
         <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '0.75rem' }}>
           {!hasUsers && (
             <>

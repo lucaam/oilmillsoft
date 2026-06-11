@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.validators import RegexValidator
 from django.db import models
@@ -83,6 +84,7 @@ class QueueTicket(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_REGISTERED)
     queue_number = models.PositiveIntegerField()
     olives_kg = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    milling_due_date = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -98,7 +100,24 @@ class MillingBatch(models.Model):
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     oil_liters = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    oil_yield_l_per_kg = models.DecimalField(max_digits=6, decimal_places=3, null=True, blank=True)
     notes = models.TextField(blank=True)
+
+    def apply_yield_data(self, oil_liters=None, oil_yield_l_per_kg=None):
+        from decimal import Decimal
+
+        if oil_liters is not None:
+            self.oil_liters = Decimal(str(oil_liters))
+
+        if oil_yield_l_per_kg is not None:
+            self.oil_yield_l_per_kg = Decimal(str(oil_yield_l_per_kg))
+
+        if self.ticket and self.ticket.olives_kg:
+            olives = Decimal(str(self.ticket.olives_kg))
+            if self.oil_liters and (oil_yield_l_per_kg is None):
+                self.oil_yield_l_per_kg = (self.oil_liters / olives).quantize(Decimal('0.001'))
+            elif self.oil_yield_l_per_kg is not None and (oil_liters is None or self.oil_liters == 0):
+                self.oil_liters = (self.oil_yield_l_per_kg * olives).quantize(Decimal('0.01'))
 
 
 class StorageTank(models.Model):
@@ -239,10 +258,85 @@ class Weighing(models.Model):
 
     class Meta:
         ordering = ["-occurred_at"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["source", "source_ref"],
-                condition=~Q(source_ref=""),
-                name="uq_weighing_source_ref_nonempty",
-            )
-        ]
+
+
+class WeighingConfiguration(models.Model):
+    box_tare_kg = models.DecimalField(max_digits=10, decimal_places=3, default="5.500")
+    single_box_weight_limit_kg = models.DecimalField(max_digits=10, decimal_places=3, default="150.000")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Weighing Configuration"
+        verbose_name_plural = "Weighing Configurations"
+
+    @classmethod
+    def get_current(cls):
+        config = cls.objects.first()
+        if config is None:
+            config = cls.objects.create()
+        return config
+
+    def calculate_tare(self, gross_kg, box_count=None):
+        from decimal import ROUND_UP
+
+        if gross_kg is None:
+            return self.box_tare_kg
+
+        gross = gross_kg if hasattr(gross_kg, 'quantize') else Decimal(str(gross_kg))
+        if box_count is not None:
+            if int(box_count) < 1:
+                box_count = 1
+            return self.box_tare_kg * Decimal(int(box_count))
+
+        if gross <= self.single_box_weight_limit_kg:
+            return self.box_tare_kg
+
+        box_count = (gross / self.single_box_weight_limit_kg).to_integral_value(rounding=ROUND_UP)
+        if box_count < 1:
+            box_count = Decimal(1)
+        return self.box_tare_kg * box_count
+
+
+class AppConfiguration(models.Model):
+    oidc_enabled = models.BooleanField(default=False)
+    oidc_provider_url = models.URLField(blank=True, default="")
+    oidc_client_id = models.CharField(max_length=255, blank=True, default="")
+    oidc_client_secret = models.CharField(max_length=255, blank=True, default="")
+    oidc_callback_url = models.URLField(blank=True, default="")
+    oidc_login_redirect_url = models.CharField(max_length=255, blank=True, default="/")
+    oidc_group_attribute = models.CharField(max_length=64, default="groups")
+    oidc_scopes = models.CharField(max_length=255, default="openid email profile groups")
+    oidc_role_map = models.JSONField(default=dict, blank=True)
+    oidc_sync_endpoint = models.URLField(blank=True, default="")
+    oidc_sync_auth_token = models.CharField(max_length=512, blank=True, default="")
+    milling_due_days = models.PositiveSmallIntegerField(default=4)
+    milling_capacity = models.PositiveSmallIntegerField(default=1)
+    expected_weighing_to_queue_minutes = models.DecimalField(max_digits=6, decimal_places=1, default=15)
+    expected_queue_to_milling_minutes = models.DecimalField(max_digits=6, decimal_places=1, default=25)
+    expected_milling_minutes = models.DecimalField(max_digits=6, decimal_places=1, default=50)
+    expected_kg_per_hour = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    expected_kg_per_day = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "App Configuration"
+        verbose_name_plural = "App Configurations"
+
+    @classmethod
+    def get_current(cls):
+        config = cls.objects.first()
+        if config is None:
+            config = cls.objects.create()
+        return config
+
+    def get_role_map(self):
+        if self.oidc_role_map:
+            return self.oidc_role_map
+        return {
+            "admin": ["admin", "administrator", "admins"],
+            "office": ["office", "office_staff", "staff"],
+            "tablet": ["tablet", "tablet_operator", "operator"],
+            "viewer": ["viewer", "read_only", "readonly"],
+        }

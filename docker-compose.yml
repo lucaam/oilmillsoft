@@ -68,13 +68,15 @@ services:
     depends_on:
       - backend
 
-  admin-panel:
-    image: node:20-alpine
-    container_name: oilmill-admin-panel
+  web-ui:
+    image: node:20-slim
+    container_name: oilmill-web-ui
     working_dir: /app
+    environment:
+      VITE_API_HOST: http://backend:8000
     command: sh -c "npm install --registry=https://registry.npmjs.org && npm run dev -- --host 0.0.0.0"
     volumes:
-      - ./apps/admin-panel:/app
+      - ./apps/web-ui:/app
       - /app/node_modules
     ports:
       - "5176:5176"

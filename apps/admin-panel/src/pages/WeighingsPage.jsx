@@ -15,7 +15,7 @@ function weighingStatus(w) {
 }
 
 const emptyManual = {
-  customer_id: '', occurred_at: '', net_kg: '', tare_kg: '', movement_type: '1',
+  customer_id: '', occurred_at: '', gross_kg: '', tare_kg: '', box_count: '1', tare_mode: 'default', tare_override_enabled: false, tare_confirmed: false, movement_type: '1',
 }
 
 export default function WeighingsPage({ user }) {
@@ -29,10 +29,16 @@ export default function WeighingsPage({ user }) {
   const [busyId, setBusyId]             = useState(null)
   const [filterStatus, setFilterStatus] = useState('all')
   const [searchText, setSearchText]     = useState('')
+  const [settings, setSettings]         = useState({ box_tare_kg: 5.5, single_box_weight_limit_kg: 150.0 })
+  const [settingsLoading, setSettingsLoading] = useState(true)
   const config    = getApiConfig()
   const canManage = user?.role === 'admin' || user?.role === 'office'
 
-  useEffect(() => { fetchWeighings(); fetchCustomers() }, [])
+  useEffect(() => {
+    fetchWeighings()
+    fetchCustomers()
+    fetchSettings()
+  }, [])
 
   const fetchWeighings = async () => {
     try {
@@ -50,18 +56,47 @@ export default function WeighingsPage({ user }) {
     } catch (e) { console.error(e) }
   }
 
+  const fetchSettings = async () => {
+    setSettingsLoading(true)
+    try {
+      const r = await fetch(`${config.api.base}/weighing-settings/`, { credentials: 'include' })
+      if (!r.ok) {
+        throw new Error('Impossibile caricare le impostazioni di tara.')
+      }
+      const d = await r.json()
+      setSettings({
+        box_tare_kg: Number(d.box_tare_kg) || 5.5,
+        single_box_weight_limit_kg: Number(d.single_box_weight_limit_kg) || 150.0,
+      })
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setSettingsLoading(false)
+    }
+  }
+
   const handleManualCreate = async (e) => {
     e.preventDefault(); setFormError('')
     if (!form.customer_id) { setFormError('Cliente obbligatorio.'); return }
     if (!form.occurred_at) { setFormError('Data/ora obbligatoria.'); return }
-    if (!form.net_kg || Number(form.net_kg) <= 0) { setFormError('Peso netto deve essere > 0.'); return }
+    if (!form.gross_kg || Number(form.gross_kg) <= 0) { setFormError('Peso lordo deve essere > 0.'); return }
+
     try {
       setSaving(true)
       const payload = {
-        customer_id: Number(form.customer_id), occurred_at: form.occurred_at,
-        net_kg: Number(form.net_kg), tare_kg: form.tare_kg ? Number(form.tare_kg) : null,
+        customer_id: Number(form.customer_id),
+        occurred_at: form.occurred_at,
+        gross_kg: Number(form.gross_kg),
         movement_type: Number(form.movement_type),
       }
+
+      if (form.tare_mode === 'manual') {
+        payload.tare_kg = Number(form.tare_kg) || Number(settings.box_tare_kg)
+        payload.tare_confirmed = Boolean(form.tare_confirmed)
+      } else {
+        payload.box_count = Number(form.box_count) || 1
+      }
+
       const r = await fetch(`${config.api.base}/weighings/manual/`, {
         method: 'POST', credentials: 'include',
         headers: getJsonHeaders({ includeCsrf: true }),
@@ -124,6 +159,18 @@ export default function WeighingsPage({ user }) {
     return c
   }, [weighings])
 
+  const grossWeight = Number(form.gross_kg)
+  const boxCount = Number(form.box_count) || 1
+  const computedBoxCount = grossWeight > 0
+    ? grossWeight <= settings.single_box_weight_limit_kg
+      ? 1
+      : Math.ceil(grossWeight / settings.single_box_weight_limit_kg)
+    : 1
+  const computedTare = form.tare_mode === 'manual'
+    ? Number(form.tare_kg || settings.box_tare_kg)
+    : boxCount * settings.box_tare_kg
+  const netPreview = grossWeight > 0 ? Math.max(grossWeight - computedTare, 0) : ''
+
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
@@ -174,15 +221,78 @@ export default function WeighingsPage({ user }) {
           </div>
           <div style={{ display: 'grid', gap: '0.25rem' }}>
             <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-              Peso netto (kg) <span style={{ color: 'var(--color-terracotta)' }}>*</span>
+              Peso lordo (kg) <span style={{ color: 'var(--color-terracotta)' }}>*</span>
             </label>
-            <input type="number" min="0.001" step="0.001" value={form.net_kg}
-              onChange={(e) => setForm({ ...form, net_kg: e.target.value })} placeholder="120.000" />
+            <input type="number" min="0.001" step="0.001" value={form.gross_kg}
+              onChange={(e) => setForm({ ...form, gross_kg: e.target.value })} placeholder="120.000" />
           </div>
+          <div style={{ display: 'grid', gap: '0.35rem', gridColumn: 'span 2' }}>
+            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+              Metodo di calcolo tara
+            </label>
+            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
+                <input type="radio" name="tare_mode" value="default" checked={form.tare_mode === 'default'}
+                  onChange={() => setForm({ ...form, tare_mode: 'default', tare_override_enabled: false, tare_confirmed: false })} />
+                Calcola tara per cassoni
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
+                <input type="radio" name="tare_mode" value="manual" checked={form.tare_mode === 'manual'}
+                  onChange={() => setForm({ ...form, tare_mode: 'manual' })} />
+                Inserisci tara manuale
+              </label>
+            </div>
+          </div>
+          {form.tare_mode === 'default' ? (
+            <>
+              <div style={{ display: 'grid', gap: '0.25rem' }}>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  Numero cassoni
+                </label>
+                <input type="number" min="1" step="1" value={form.box_count}
+                  onChange={(e) => setForm({ ...form, box_count: e.target.value })} placeholder="1" />
+              </div>
+              <div style={{ display: 'grid', gap: '0.25rem' }}>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  Tara calcolata (kg)
+                </label>
+                <input type="text" value={computedTare.toFixed(3)} disabled style={{ padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: 'var(--surface-bg)' }} />
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ display: 'grid', gap: '0.25rem' }}>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  Tara manuale (kg)
+                </label>
+                <input type="number" min="0" step="0.001" value={form.tare_kg}
+                  disabled={!form.tare_override_enabled}
+                  onChange={(e) => setForm({ ...form, tare_kg: e.target.value })}
+                  placeholder={settings.box_tare_kg.toFixed(3)} />
+              </div>
+              <div style={{ display: 'grid', gap: '0.25rem' }}>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>&nbsp;</label>
+                <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                  <button type="button"
+                    onClick={() => setForm({ ...form, tare_override_enabled: !form.tare_override_enabled })}
+                    style={{ padding: '0.65rem 0.95rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: form.tare_override_enabled ? '#f8fafc' : '#fff', cursor: 'pointer' }}>
+                    {form.tare_override_enabled ? 'Blocca modifica' : 'Sblocca tara manuale'}
+                  </button>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={form.tare_confirmed}
+                      onChange={(e) => setForm({ ...form, tare_confirmed: e.target.checked })} disabled={!form.tare_override_enabled} />
+                    Confermo la tara manuale
+                  </label>
+                </div>
+              </div>
+            </>
+          )}
           <div style={{ display: 'grid', gap: '0.25rem' }}>
-            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Tara (kg)</label>
-            <input type="number" min="0" step="0.001" value={form.tare_kg}
-              onChange={(e) => setForm({ ...form, tare_kg: e.target.value })} placeholder="5.500" />
+            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+              Peso netto stimato (kg)
+            </label>
+            <input type="text" value={netPreview !== '' ? netPreview.toFixed(3) : ''} disabled
+              style={{ padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: 'var(--surface-bg)' }} />
           </div>
           <div style={{ display: 'grid', gap: '0.25rem' }}>
             <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Tipo movimento</label>

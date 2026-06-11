@@ -9,3 +9,62 @@ def process_sian_outbox(record_id: int) -> None:
         event_type="sian.outbox.stub",
         payload={"record_id": record_id, "status": "queued"},
     )
+
+
+@shared_task
+def sync_oidc_groups() -> dict:
+    """Fetch group membership from configured sync endpoint and update UserProfile roles.
+
+    The sync endpoint is expected to accept POST JSON {"sub": "<subject>"}
+    and return JSON {"groups": ["group1", "group2"]}.
+    The endpoint should be protected; its token is stored in AppConfiguration.oidc_sync_auth_token.
+    """
+    from .models import AppConfiguration, UserProfile
+    from django.contrib.auth import get_user_model
+    import requests
+
+    User = get_user_model()
+    config = AppConfiguration.get_current()
+    if not config.oidc_sync_endpoint or not config.oidc_sync_auth_token:
+        return {"status": "skipped", "reason": "no sync endpoint configured"}
+
+    updated = 0
+    errors = []
+    users = User.objects.filter(username__startswith='oidc-')
+    for u in users:
+        try:
+            # extract sub from username: oidc-<provider>-<sub>
+            parts = u.username.split('-')
+            sub = '-'.join(parts[2:]) if len(parts) >= 3 else u.username
+            resp = requests.post(
+                config.oidc_sync_endpoint,
+                json={"sub": sub},
+                headers={"Authorization": f"Bearer {config.oidc_sync_auth_token}", "Accept": "application/json"},
+                timeout=10,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            groups = data.get('groups', []) or []
+            # map groups to role
+            role = None
+            role_map = config.get_role_map()
+            normalized = {g.strip().lower() for g in groups if isinstance(g, str)}
+            for candidate_role, candidate_groups in role_map.items():
+                cand_norm = {g.strip().lower() for g in (candidate_groups or [])}
+                if normalized & cand_norm:
+                    role = candidate_role
+                    break
+            if not role:
+                role = UserProfile.ROLE_VIEWER
+
+            profile, _ = UserProfile.objects.get_or_create(user=u)
+            if profile.role != role or not profile.is_active:
+                profile.role = role
+                profile.is_active = True
+                profile.save(update_fields=["role", "is_active", "updated_at"])
+                updated += 1
+        except Exception as exc:
+            errors.append({"user": u.username, "error": str(exc)})
+
+    AuditEvent.objects.create(event_type="oidc.sync", payload={"updated": updated, "errors": errors})
+    return {"status": "ok", "updated": updated, "errors_count": len(errors)}
