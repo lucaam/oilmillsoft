@@ -1,0 +1,464 @@
+import React, { useState, useEffect, useMemo } from 'react'
+import { getApiConfig, getJsonHeaders } from '../config'
+import { Plus, Trash2, CheckCircle, XCircle } from 'lucide-react'
+
+const STATUS_BADGE = {
+  validated:   { bg: '#d4edda', color: '#155724', label: 'Validata' },
+  unvalidated: { bg: '#fff3cd', color: '#856404', label: 'Da validare' },
+  no_customer: { bg: '#f8d7da', color: '#721c24', label: 'Senza cliente' },
+}
+
+function weighingStatus(w) {
+  if (!w.customer) return 'no_customer'
+  if (w.is_validated) return 'validated'
+  return 'unvalidated'
+}
+
+const emptyManual = {
+  customer_id: '', occurred_at: '', gross_kg: '', tare_kg: '', box_count: '1', tare_mode: 'default', tare_override_enabled: false, tare_confirmed: false, movement_type: '1',
+}
+
+export default function WeighingsPage({ user }) {
+  const [weighings, setWeighings]       = useState([])
+  const [customers, setCustomers]       = useState([])
+  const [loading, setLoading]           = useState(true)
+  const [lastUpdated, setLastUpdated]   = useState(null)
+  const [showForm, setShowForm]         = useState(false)
+  const [form, setForm]                 = useState(emptyManual)
+  const [formError, setFormError]       = useState('')
+  const [saving, setSaving]             = useState(false)
+  const [busyId, setBusyId]             = useState(null)
+  const [filterStatus, setFilterStatus] = useState('all')
+  const [searchText, setSearchText]     = useState('')
+  const [settings, setSettings]         = useState({ box_tare_kg: 5.5, single_box_weight_limit_kg: 150.0 })
+  const [settingsLoading, setSettingsLoading] = useState(true)
+  const config    = getApiConfig()
+  const canManage = user?.role === 'admin' || user?.role === 'office'
+
+  useEffect(() => {
+    fetchWeighings()
+    fetchCustomers()
+    fetchSettings()
+
+    const interval = setInterval(fetchWeighings, 8000)
+    return () => clearInterval(interval)
+  }, [])
+
+  const fetchWeighings = async () => {
+    try {
+      const r = await fetch(`${config.api.base}/weighings/`, { credentials: 'include' })
+      const d = await r.json()
+      setWeighings(Array.isArray(d) ? d : d.results || [])
+      setLastUpdated(new Date())
+    } catch (e) { console.error(e) } finally { setLoading(false) }
+  }
+
+  const fetchCustomers = async () => {
+    try {
+      const r = await fetch(`${config.api.base}/customers/`, { credentials: 'include' })
+      const d = await r.json()
+      setCustomers(Array.isArray(d) ? d : d.results || [])
+    } catch (e) { console.error(e) }
+  }
+
+  const fetchSettings = async () => {
+    setSettingsLoading(true)
+    try {
+      const r = await fetch(`${config.api.base}/weighing-settings/`, { credentials: 'include' })
+      if (!r.ok) {
+        throw new Error('Impossibile caricare le impostazioni di tara.')
+      }
+      const d = await r.json()
+      setSettings({
+        box_tare_kg: Number(d.box_tare_kg) || 5.5,
+        single_box_weight_limit_kg: Number(d.single_box_weight_limit_kg) || 150.0,
+      })
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setSettingsLoading(false)
+    }
+  }
+
+  const handleManualCreate = async (e) => {
+    e.preventDefault(); setFormError('')
+    if (!form.customer_id) { setFormError('Cliente obbligatorio.'); return }
+    if (!form.occurred_at) { setFormError('Data/ora obbligatoria.'); return }
+    if (!form.gross_kg || Number(form.gross_kg) <= 0) { setFormError('Peso lordo deve essere > 0.'); return }
+
+    try {
+      setSaving(true)
+      const payload = {
+        customer_id: Number(form.customer_id),
+        occurred_at: form.occurred_at,
+        gross_kg: Number(form.gross_kg),
+        movement_type: Number(form.movement_type),
+      }
+
+      if (form.tare_mode === 'manual') {
+        payload.tare_kg = Number(form.tare_kg) || Number(settings.box_tare_kg)
+        payload.tare_confirmed = Boolean(form.tare_confirmed)
+      } else {
+        payload.box_count = Number(form.box_count) || 1
+      }
+
+      const r = await fetch(`${config.api.base}/weighings/manual/`, {
+        method: 'POST', credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
+        body: JSON.stringify(payload),
+      })
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}))
+        setFormError(err?.detail || JSON.stringify(err) || 'Errore creazione pesata.')
+        return
+      }
+      setForm(emptyManual); setShowForm(false); await fetchWeighings()
+    } catch (e) { setFormError(e.message) } finally { setSaving(false) }
+  }
+
+  const handleValidate = async (id) => {
+    setBusyId(id)
+    try {
+      await fetch(`${config.api.base}/weighings/${id}/validate/`, {
+        method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+      })
+      await fetchWeighings()
+    } catch (e) { console.error(e) } finally { setBusyId(null) }
+  }
+
+  const handleInvalidate = async (id) => {
+    setBusyId(id)
+    try {
+      await fetch(`${config.api.base}/weighings/${id}/invalidate/`, {
+        method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+      })
+      await fetchWeighings()
+    } catch (e) { console.error(e) } finally { setBusyId(null) }
+  }
+
+  const handleDelete = async (id) => {
+    if (!confirm('Eliminare questa pesata?')) return
+    setBusyId(id)
+    try {
+      await fetch(`${config.api.base}/weighings/${id}/`, {
+        method: 'DELETE', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+      })
+      await fetchWeighings()
+    } catch (e) { console.error(e) } finally { setBusyId(null) }
+  }
+
+  const handleEnqueueWeighing = async (id) => {
+    setBusyId(id)
+    try {
+      const r = await fetch(`${config.api.base}/weighings/${id}/enqueue/`, {
+        method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+      })
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}))
+        console.error('Enqueue error', err)
+      }
+      await fetchWeighings()
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const filtered = useMemo(() => {
+    const txt = searchText.trim().toLowerCase()
+    return weighings.filter((w) => {
+      const st = weighingStatus(w)
+      const matchStatus = filterStatus === 'all' || st === filterStatus
+      const matchText = !txt || [w.customer?.customer_number, w.customer?.full_name, w.source, w.source_ref]
+        .filter(Boolean).join(' ').toLowerCase().includes(txt)
+      return matchStatus && matchText
+    })
+  }, [weighings, filterStatus, searchText])
+
+  const counts = useMemo(() => {
+    const c = { validated: 0, unvalidated: 0, no_customer: 0 }
+    weighings.forEach((w) => { c[weighingStatus(w)]++ })
+    return c
+  }, [weighings])
+
+  const grossWeight = Number(form.gross_kg)
+  const boxCount = Number(form.box_count) || 1
+  const computedBoxCount = grossWeight > 0
+    ? grossWeight <= settings.single_box_weight_limit_kg
+      ? 1
+      : Math.ceil(grossWeight / settings.single_box_weight_limit_kg)
+    : 1
+  const computedTare = form.tare_mode === 'manual'
+    ? Number(form.tare_kg || settings.box_tare_kg)
+    : boxCount * settings.box_tare_kg
+  const netPreview = grossWeight > 0 ? Math.max(grossWeight - computedTare, 0) : ''
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+        <div>
+          <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Pesate</h1>
+          <div style={{ marginTop: '0.35rem', color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
+            Ultimo aggiornamento: {lastUpdated ? lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '---'}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+          <button type="button" onClick={fetchWeighings} disabled={loading}
+            style={{ backgroundColor: 'var(--surface-bg)', color: 'var(--text-primary)', padding: '0.55rem 0.85rem', borderRadius: '8px', border: '1px solid var(--border-soft)', cursor: loading ? 'wait' : 'pointer' }}>
+            Aggiorna
+          </button>
+          {canManage && (
+            <button onClick={() => { setShowForm(!showForm); setFormError('') }}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: 'var(--color-terracotta)', color: '#fff', padding: '0.5rem 1rem', borderRadius: '8px', border: 'none', cursor: 'pointer' }}>
+              <Plus size={18} /> {showForm ? 'Chiudi form' : 'Pesata manuale'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+        {Object.entries(STATUS_BADGE).map(([key, s]) => (
+          <div key={key} style={{ backgroundColor: s.bg, color: s.color, borderRadius: '8px', padding: '0.45rem 0.85rem', fontWeight: 700, fontSize: '0.9rem' }}>
+            {s.label}: {counts[key]}
+          </div>
+        ))}
+        <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '8px', padding: '0.45rem 0.85rem', fontWeight: 700, fontSize: '0.9rem' }}>
+          Totale: {weighings.length}
+        </div>
+      </div>
+
+      {showForm && canManage && (
+        <form onSubmit={handleManualCreate} style={{
+          backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)',
+          borderRadius: '12px', padding: '1.1rem', marginBottom: '1.5rem',
+          display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.8rem 1rem',
+        }}>
+          <strong style={{ gridColumn: '1 / -1' }}>Inserimento pesata manuale</strong>
+          <div style={{ display: 'grid', gap: '0.25rem', gridColumn: 'span 2' }}>
+            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+              Cliente <span style={{ color: 'var(--color-terracotta)' }}>*</span>
+            </label>
+            <select value={form.customer_id} onChange={(e) => setForm({ ...form, customer_id: e.target.value })} required>
+              <option value="">Seleziona cliente</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>{c.customer_number} - {c.full_name}</option>
+              ))}
+            </select>
+          </div>
+          <div style={{ display: 'grid', gap: '0.25rem' }}>
+            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+              Data e ora <span style={{ color: 'var(--color-terracotta)' }}>*</span>
+            </label>
+            <input type="datetime-local" value={form.occurred_at} required
+              onChange={(e) => setForm({ ...form, occurred_at: e.target.value })} />
+          </div>
+          <div style={{ display: 'grid', gap: '0.25rem' }}>
+            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+              Peso lordo (kg) <span style={{ color: 'var(--color-terracotta)' }}>*</span>
+            </label>
+            <input type="number" min="0.001" step="0.001" value={form.gross_kg}
+              onChange={(e) => setForm({ ...form, gross_kg: e.target.value })} placeholder="120.000" />
+          </div>
+          <div style={{ display: 'grid', gap: '0.35rem', gridColumn: 'span 2' }}>
+            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+              Metodo di calcolo tara
+            </label>
+            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
+                <input type="radio" name="tare_mode" value="default" checked={form.tare_mode === 'default'}
+                  onChange={() => setForm({ ...form, tare_mode: 'default', tare_override_enabled: false, tare_confirmed: false })} />
+                Calcola tara per cassoni
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
+                <input type="radio" name="tare_mode" value="manual" checked={form.tare_mode === 'manual'}
+                  onChange={() => setForm({ ...form, tare_mode: 'manual' })} />
+                Inserisci tara manuale
+              </label>
+            </div>
+          </div>
+          {form.tare_mode === 'default' ? (
+            <>
+              <div style={{ display: 'grid', gap: '0.25rem' }}>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  Numero cassoni
+                </label>
+                <input type="number" min="1" step="1" value={form.box_count}
+                  onChange={(e) => setForm({ ...form, box_count: e.target.value })} placeholder="1" />
+              </div>
+              <div style={{ display: 'grid', gap: '0.25rem' }}>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  Tara calcolata (kg)
+                </label>
+                <input type="text" value={computedTare.toFixed(3)} disabled style={{ padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: 'var(--surface-bg)' }} />
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ display: 'grid', gap: '0.25rem' }}>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  Tara manuale (kg)
+                </label>
+                <input type="number" min="0" step="0.001" value={form.tare_kg}
+                  disabled={!form.tare_override_enabled}
+                  onChange={(e) => setForm({ ...form, tare_kg: e.target.value })}
+                  placeholder={settings.box_tare_kg.toFixed(3)} />
+              </div>
+              <div style={{ display: 'grid', gap: '0.25rem' }}>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>&nbsp;</label>
+                <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                  <button type="button"
+                    onClick={() => setForm({ ...form, tare_override_enabled: !form.tare_override_enabled })}
+                    style={{ padding: '0.65rem 0.95rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: form.tare_override_enabled ? '#f8fafc' : '#fff', cursor: 'pointer' }}>
+                    {form.tare_override_enabled ? 'Blocca modifica' : 'Sblocca tara manuale'}
+                  </button>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={form.tare_confirmed}
+                      onChange={(e) => setForm({ ...form, tare_confirmed: e.target.checked })} disabled={!form.tare_override_enabled} />
+                    Confermo la tara manuale
+                  </label>
+                </div>
+              </div>
+            </>
+          )}
+          <div style={{ display: 'grid', gap: '0.25rem' }}>
+            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+              Peso netto stimato (kg)
+            </label>
+            <input type="text" value={netPreview !== '' ? netPreview.toFixed(3) : ''} disabled
+              style={{ padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: 'var(--surface-bg)' }} />
+          </div>
+          <div style={{ display: 'grid', gap: '0.25rem' }}>
+            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Tipo movimento</label>
+            <select value={form.movement_type} onChange={(e) => setForm({ ...form, movement_type: e.target.value })}>
+              <option value="1">Entrata</option>
+              <option value="2">Uscita</option>
+            </select>
+          </div>
+          {formError && (
+            <div style={{ gridColumn: '1 / -1', color: 'var(--color-terracotta)', fontWeight: 600 }}>{formError}</div>
+          )}
+          <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '0.75rem' }}>
+            <button type="submit" disabled={saving}
+              style={{ backgroundColor: 'var(--color-terracotta)', color: '#fff', padding: '0.6rem 1.25rem', borderRadius: '8px', border: 'none', cursor: saving ? 'wait' : 'pointer', fontWeight: 700 }}>
+              {saving ? 'Salvataggio...' : 'Registra pesata'}
+            </button>
+            <button type="button" onClick={() => { setShowForm(false); setForm(emptyManual); setFormError('') }}
+              style={{ backgroundColor: 'var(--surface-bg)', padding: '0.6rem 1rem', borderRadius: '8px', border: '1px solid var(--border-soft)', cursor: 'pointer' }}>
+              Annulla
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '10px', padding: '0.75rem 1rem', marginBottom: '1rem', display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.75rem' }}>
+        <input placeholder="Filtro: codice cliente, nome, fonte"
+          value={searchText} onChange={(e) => setSearchText(e.target.value)} />
+        <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+          <option value="all">Tutti gli stati</option>
+          <option value="validated">Solo validate</option>
+          <option value="unvalidated">Da validare</option>
+          <option value="no_customer">Senza cliente</option>
+        </select>
+      </div>
+
+      {loading ? (
+        <div style={{ textAlign: 'center', paddingTop: '3rem' }}>Caricamento...</div>
+      ) : (
+        <div style={{ backgroundColor: 'var(--surface-panel)', borderRadius: '10px', border: '1px solid var(--border-soft)', overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead style={{ backgroundColor: 'var(--surface-strong)', borderBottom: '1px solid var(--border-soft)' }}>
+              <tr>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Cliente</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Data / Ora</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Netto (kg)</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Tara (kg)</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Fonte</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Stato</th>
+                {canManage && <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Azioni</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((w) => {
+                const st = weighingStatus(w)
+                const badge = STATUS_BADGE[st]
+                const busy = busyId === w.id
+                return (
+                  <tr key={w.id} style={{ borderTop: '1px solid var(--border-soft)', opacity: busy ? 0.6 : 1 }}>
+                    <td style={{ padding: '0.75rem 1rem' }}>
+                      {w.customer
+                        ? (
+                          <span>
+                            <strong>{w.customer.customer_number}</strong> {w.customer.full_name}
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>Pesata #{w.id}</div>
+                          </span>
+                        )
+                        : <span style={{ color: '#c0572c', fontWeight: 600 }}>Senza cliente</span>}
+                    </td>
+                    <td style={{ padding: '0.75rem 1rem', fontSize: '0.875rem' }}>
+                      {new Date(w.occurred_at).toLocaleString('it-IT')}
+                    </td>
+                    <td style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>{parseFloat(w.net_kg).toFixed(3)}</td>
+                    <td style={{ padding: '0.75rem 1rem' }}>{w.tare_kg ? parseFloat(w.tare_kg).toFixed(3) : '-'}</td>
+                    <td style={{ padding: '0.75rem 1rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{w.source}</td>
+                    <td style={{ padding: '0.75rem 1rem' }}>
+                      <span style={{ backgroundColor: badge.bg, color: badge.color, borderRadius: '999px', padding: '0.2rem 0.65rem', fontWeight: 600, fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
+                        {badge.label}
+                      </span>
+                      {w.is_validated && w.validated_by_username && (
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
+                          da {w.validated_by_username}
+                        </div>
+                      )}
+                    </td>
+                    {canManage && (
+                      <td style={{ padding: '0.75rem 1rem' }}>
+                        <div style={{ display: 'flex', gap: '0.35rem' }}>
+                          {st === 'unvalidated' && (
+                            <button type="button" title="Valida" disabled={busy} onClick={() => handleValidate(w.id)}
+                              style={{ border: '1px solid #c3e6cb', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#d4edda', cursor: busy ? 'wait' : 'pointer', color: '#155724' }}>
+                              <CheckCircle size={15} />
+                            </button>
+                          )}
+                          {st === 'validated' && !w.queue_ticket_id && (
+                            <button type="button" title="Inserisci in coda" disabled={busy} onClick={() => handleEnqueueWeighing(w.id)}
+                              style={{ border: '1px solid #38a169', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#d4edda', cursor: busy ? 'wait' : 'pointer', color: '#1f7a25' }}>
+                              Enqueue
+                            </button>
+                          )}
+                          {w.queue_ticket_id && (
+                            <button type="button" disabled
+                              style={{ border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#f8fafc', color: '#475569', cursor: 'default' }}>
+                              In coda #{w.queue_ticket_number || w.queue_ticket_id}
+                            </button>
+                          )}
+                          {st === 'validated' && (
+                            <button type="button" title="Annulla validazione" disabled={busy} onClick={() => handleInvalidate(w.id)}
+                              style={{ border: '1px solid #ffc107', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#fff3cd', cursor: busy ? 'wait' : 'pointer', color: '#856404' }}>
+                              <XCircle size={15} />
+                            </button>
+                          )}
+                          <button type="button" title="Elimina" disabled={busy} onClick={() => handleDelete(w.id)}
+                            style={{ border: '1px solid #c0572c', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#c0572c', color: '#fff', cursor: busy ? 'wait' : 'pointer' }}>
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                )
+              })}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={canManage ? 7 : 6} style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-secondary)' }}>
+                    Nessuna pesata trovata.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}

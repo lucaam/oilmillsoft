@@ -1,8 +1,8 @@
 export function getApiConfig() {
   const isLocalDevHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-  const apiProto = import.meta.env.VITE_API_PROTO || 
+  const apiProto = import.meta.env.VITE_API_PROTO ||
     (window.location.protocol === 'https:' ? 'https' : 'http')
-  const wsProto = import.meta.env.VITE_WS_PROTO || 
+  const wsProto = import.meta.env.VITE_WS_PROTO ||
     (apiProto === 'https' ? 'wss' : 'ws')
 
   if (isLocalDevHost) {
@@ -14,6 +14,10 @@ export function getApiConfig() {
       websocket: {
         customers: `${wsProto}://${window.location.hostname}:8010/ws/customers/`,
         operations: `${wsProto}://${window.location.hostname}:8010/ws/operations/`,
+      },
+      oidc: {
+        enabled: import.meta.env.VITE_OIDC_ENABLED === 'true',
+        loginPath: '/api/v1/auth/oidc/login/',
       },
     }
   }
@@ -28,6 +32,10 @@ export function getApiConfig() {
     websocket: {
       customers: `${wsProto}://${apiHost}/ws/customers/`,
       operations: `${wsProto}://${apiHost}/ws/operations/`,
+    },
+    oidc: {
+      enabled: import.meta.env.VITE_OIDC_ENABLED === 'true',
+      loginPath: '/api/v1/auth/oidc/login/',
     },
   }
 }

@@ -31,6 +31,7 @@ export default function PublicQueueViewPage() {
   const [insights, setInsights] = useState(null)
   const [loading, setLoading]   = useState(true)
   const [now, setNow]           = useState(new Date())
+  const [lastUpdated, setLastUpdated] = useState(null)
 
   const loadQueue = async () => {
     try {
@@ -41,6 +42,7 @@ export default function PublicQueueViewPage() {
       ])
       if (queueRes.ok)    { const d = await queueRes.json();    setTickets(Array.isArray(d) ? d : d.results || []) }
       if (insightsRes.ok) { const d = await insightsRes.json(); setInsights(d) }
+      setLastUpdated(new Date())
     } catch (e) { console.error(e) } finally { setLoading(false) }
   }
 
@@ -70,9 +72,15 @@ export default function PublicQueueViewPage() {
     <div style={{ maxWidth: "900px", margin: "0 auto", padding: "1.5rem 1rem", display: "grid", gap: "1.5rem" }}>
       <div style={{ textAlign: "center" }}>
         <h1 style={{ fontSize: "2rem", fontWeight: 800, color: "var(--color-marrone)", marginBottom: "0.25rem" }}>Coda Frantoio</h1>
-        <p style={{ color: "var(--text-secondary)", fontSize: "0.95rem" }}>
-          Aggiornamento automatico ogni 30 secondi &mdash; {now.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}
-        </p>
+        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "0.8rem", flexWrap: "wrap" }}>
+          <p style={{ color: "var(--text-secondary)", fontSize: "0.95rem", margin: 0 }}>
+            Ultimo aggiornamento: {lastUpdated ? lastUpdated.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : '---'}
+          </p>
+          <button type="button" onClick={() => { setLoading(true); loadQueue() }} disabled={loading}
+            style={{ backgroundColor: "var(--surface-bg)", color: "var(--text-primary)", padding: "0.55rem 0.85rem", borderRadius: "8px", border: "1px solid var(--border-soft)", cursor: loading ? 'wait' : 'pointer' }}>
+            Aggiorna
+          </button>
+        </div>
       </div>
 
       {millingNow && (() => {

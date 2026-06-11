@@ -40,25 +40,39 @@ function scoreCustomer(customer, tokens) {
 export default function TabletCustomersViewPage() {
   const [customers, setCustomers] = useState([])
   const [loading, setLoading] = useState(true)
+  const [lastUpdated, setLastUpdated] = useState(null)
   const [query, setQuery] = useState('')
   const [order, setOrder] = useState('number')
 
   useEffect(() => {
+    let isMounted = true
+    const refreshIntervalMs = 15000
+
     const load = async () => {
+      if (!isMounted) return
       try {
         const config = getApiConfig()
         const response = await fetch(`${config.api.base}/customers/`, { credentials: 'include' })
         if (!response.ok) return
         const data = await response.json()
+        if (!isMounted) return
         setCustomers(Array.isArray(data) ? data : data.results || [])
+        setLastUpdated(new Date())
       } catch (error) {
         console.error('Failed to load customers view:', error)
       } finally {
-        setLoading(false)
+        if (isMounted) {
+          setLoading(false)
+        }
       }
     }
 
     load()
+    const intervalId = setInterval(load, refreshIntervalMs)
+    return () => {
+      isMounted = false
+      clearInterval(intervalId)
+    }
   }, [])
 
   const filtered = useMemo(() => {
@@ -89,6 +103,11 @@ export default function TabletCustomersViewPage() {
       <div>
         <h1 style={{ fontSize: '1.875rem', fontWeight: 700, marginBottom: '0.35rem' }}>Vista Tablet Clienti</h1>
         <p style={{ color: 'var(--text-secondary)' }}>Vista unificata con ricerca intelligente per codice, nominativo, CF/P.IVA e contatti.</p>
+        <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
+          {lastUpdated
+            ? `Ultimo aggiornamento: ${lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+            : 'Caricamento iniziale in corso...'}
+        </p>
       </div>
 
       <div style={{ display: 'grid', gap: '0.75rem', backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', padding: '1rem' }}>

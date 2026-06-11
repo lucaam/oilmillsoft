@@ -8,7 +8,7 @@ The application now uses environment-driven configuration for API URLs instead o
 
 ### For Frontend Applications
 
-The frontend apps (office-web, tablet-web, public-queue-web) support these environment variables:
+The frontend app `web-ui` supports these environment variables:
 
 - **VITE_API_HOST**: API server host (default: `localhost:8010` in dev, or auto-detect in production)
 - **VITE_API_PROTO**: Protocol for API (`http` or `https`, default: `http` in dev, auto-detected in prod)
@@ -29,12 +29,10 @@ You can override these by creating `.env.local` or setting environment variables
 ### For Docker Compose
 
 When running `docker compose up`:
-- Frontend apps automatically detect the backend via DNS (service name `backend:8000`)
+- The frontend app automatically detects the backend via DNS (service name `backend:8000`)
 - From the host machine, services are accessible on:
   - Backend API: `http://localhost:8010`
-  - Office console: `http://localhost:5173`
-  - Tablet view: `http://localhost:5174`
-  - Public queue: `http://localhost:5175`
+  - Main web UI: `http://localhost:5176`
 
 ### Configuration at Runtime
 
@@ -54,6 +52,25 @@ The backend uses environment variables defined in `docker-compose.yml`:
 - `OILMILL_ALLOWED_HOSTS`: Comma-separated list of allowed hosts
 - `OILMILL_DATABASE_URL`: PostgreSQL connection string
 - `OILMILL_REDIS_URL`: Redis connection string
+
+### Optional OIDC / SSO configuration
+
+To enable generic OAuth/OIDC login with providers such as Authentik or Authelia, set:
+
+- `OILMILL_OIDC_ENABLED=true`
+- `OILMILL_OIDC_PROVIDER_URL`: OpenID Connect discovery endpoint, e.g. `https://auth.example.com/.well-known/openid-configuration`
+- `OILMILL_OIDC_CLIENT_ID`: OAuth client ID
+- `OILMILL_OIDC_CLIENT_SECRET`: OAuth client secret
+- `OILMILL_OIDC_CALLBACK_URL`: Redirect URI registered in the provider, e.g. `http://localhost:8010/api/v1/auth/oidc/callback/`
+- `OILMILL_OIDC_LOGIN_REDIRECT_URL`: frontend URL to return to after login, default `/`
+- `OILMILL_OIDC_GROUP_ATTRIBUTE`: claim name that contains group membership, default `groups`
+- `OILMILL_OIDC_ROLE_MAP`: JSON mapping of provider groups to internal roles, for example:
+
+```json
+{"admin": ["admin", "administrators"], "office": ["office", "staff"], "tablet": ["tablet", "operators"], "viewer": ["viewer"]}
+```
+
+The provider groups are mapped to internal app roles, and the backend keeps those roles in `UserProfile` so permissions are preserved.
 
 ## Health Checks
 

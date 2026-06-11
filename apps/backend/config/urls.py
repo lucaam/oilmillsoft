@@ -1,6 +1,10 @@
+from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
+
+if settings.OIDC_ENABLED:
+    from mozilla_django_oidc.views import OIDCAuthenticationCallbackView, OIDCAuthenticationRequestView
 
 from oilmill.views import (
     CustomerViewSet,
@@ -25,6 +29,11 @@ from oilmill.views import (
     operations_insights,
     health,
     home,
+    WeighingSettingsView,
+    AppSettingsView,
+    oidc_login,
+    oidc_callback,
+    app_settings_sync,
 )
 
 router = DefaultRouter()
@@ -44,8 +53,12 @@ urlpatterns = [
     path("api/v1/auth/login/", auth_login, name="auth-login"),
     path("api/v1/auth/bootstrap-first-user/", bootstrap_first_user, name="bootstrap-first-user"),
     path("api/v1/auth/logout/", auth_logout, name="auth-logout"),
+    path("api/v1/auth/oidc/login/", oidc_login, name="oidc-login"),
+    path("api/v1/auth/oidc/callback/", oidc_callback, name="oidc-callback"),
     path("api/v1/me/", current_user, name="current-user"),
     path("api/v1/dashboard/summary/", dashboard_summary, name="dashboard-summary"),
+    path("api/v1/app-settings/", AppSettingsView.as_view(), name="app-settings"),
+    path("api/v1/app-settings/sync/", app_settings_sync, name="app-settings-sync"),
     path("api/v1/operations/insights/", operations_insights, name="operations-insights"),
     path("api/v1/debug/reset-and-seed/", debug_reset_and_seed, name="debug-reset-seed"),
     path("api/v1/weighings/ingest/", WeighingIngestView.as_view()),
@@ -53,5 +66,12 @@ urlpatterns = [
     path("api/v1/istat/provinces/<str:code>/", ISTATProvinceDetailView.as_view(), name="istat-province-detail"),
     path("api/v1/istat/countries/", ISTATCountryListView.as_view(), name="istat-countries"),
     path("api/v1/istat/communes/", ISTATCommuneListView.as_view(), name="istat-communes"),
+    path("api/v1/weighing-settings/", WeighingSettingsView.as_view(), name="weighing-settings"),
     path("api/v1/", include(router.urls)),
 ]
+
+if settings.OIDC_ENABLED:
+    urlpatterns += [
+        path("api/v1/auth/oidc/login/", OIDCAuthenticationRequestView.as_view(), name="oidc-login"),
+        path("api/v1/auth/oidc/callback/", OIDCAuthenticationCallbackView.as_view(), name="oidc-callback"),
+    ]

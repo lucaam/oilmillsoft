@@ -360,6 +360,16 @@ export default function QueuePage({ user }) {
 
                   {canManageQueue && (
                     <div style={{ marginTop: '0.55rem', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '0.35rem' }}>
+                      {ticket.status === 'milling' && (
+                        <button
+                          type='button'
+                          onClick={() => setTicketStatus(ticket.id, 'queued')}
+                          disabled={actionBusyId === ticket.id}
+                          style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.2rem 0.55rem', background: '#fff8eb', cursor: 'pointer' }}
+                        >
+                          Riporta in coda
+                        </button>
+                      )}
                       {ticket.status !== 'milling' && (
                         <button
                           type='button'
@@ -438,6 +448,12 @@ export default function QueuePage({ user }) {
                     )}
                     {canManageQueue && (
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.25rem' }}>
+                        {ticket.status === 'milling' && (
+                          <button type='button' disabled={busy} onClick={() => setTicketStatus(ticket.id, 'queued')}
+                            style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid #a16207', backgroundColor: '#fde68a', color: '#92400e', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
+                            Riporta in coda
+                          </button>
+                        )}
                         {ticket.status !== 'milling' && (
                           <button type='button' disabled={busy} onClick={() => setTicketStatus(ticket.id, 'milling')}
                             style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid var(--color-verde-oliva)', backgroundColor: 'var(--color-verde-oliva)', color: '#fff', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>

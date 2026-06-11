@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import os
 
 import dj_database_url
@@ -65,8 +66,43 @@ TIME_ZONE = "Europe/Rome"
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+OIDC_ENABLED = os.getenv("OILMILL_OIDC_ENABLED", "false").lower() == "true"
+OIDC_RP_CLIENT_ID = os.getenv("OILMILL_OIDC_CLIENT_ID", "")
+OIDC_RP_CLIENT_SECRET = os.getenv("OILMILL_OIDC_CLIENT_SECRET", "")
+OIDC_OP_DISCOVERY_ENDPOINT = os.getenv("OILMILL_OIDC_PROVIDER_URL", "")
+OIDC_RP_SIGN_ALGO = os.getenv("OILMILL_OIDC_SIGN_ALGO", "RS256")
+OIDC_RP_CALLBACK_URL = os.getenv("OILMILL_OIDC_CALLBACK_URL", "")
+OIDC_RP_LOGIN_REDIRECT_URL = os.getenv("OILMILL_OIDC_LOGIN_REDIRECT_URL", "/")
+OIDC_GROUP_ATTRIBUTE = os.getenv("OILMILL_OIDC_GROUP_ATTRIBUTE", "groups")
+OIDC_ROLE_MAP = {}
+
+try:
+    raw_oidc_map = os.getenv("OILMILL_OIDC_ROLE_MAP", "")
+    if raw_oidc_map:
+        parsed = json.loads(raw_oidc_map)
+        if isinstance(parsed, dict):
+            OIDC_ROLE_MAP = parsed
+except json.JSONDecodeError:
+    OIDC_ROLE_MAP = {}
+
+if not OIDC_ROLE_MAP:
+    OIDC_ROLE_MAP = {
+        "admin": ["admin", "administrator", "admins"],
+        "office": ["office", "office_staff", "staff"],
+        "tablet": ["tablet", "tablet_operator", "operator"],
+        "viewer": ["viewer", "read_only", "readonly"],
+    }
+
+LOGIN_REDIRECT_URL = OIDC_RP_LOGIN_REDIRECT_URL
+LOGOUT_REDIRECT_URL = os.getenv("OILMILL_LOGOUT_REDIRECT_URL", "/")
 
 CORS_ALLOW_ALL_ORIGINS = True
 CSRF_TRUSTED_ORIGINS = [
@@ -89,6 +125,18 @@ CHANNEL_LAYERS = {
 
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
+
+# Periodic OIDC sync interval (seconds). Set to 0 to disable.
+OIDC_SYNC_INTERVAL_SECONDS = int(os.getenv('OILMILL_OIDC_SYNC_INTERVAL_SECONDS', '3600'))
+
+if OIDC_SYNC_INTERVAL_SECONDS and OIDC_SYNC_INTERVAL_SECONDS > 0:
+    from celery.schedules import crontab
+    CELERY_BEAT_SCHEDULE = {
+        'sync-oidc-groups': {
+            'task': 'oilmill.tasks.sync_oidc_groups',
+            'schedule': OIDC_SYNC_INTERVAL_SECONDS,
+        }
+    }
 
 REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": [

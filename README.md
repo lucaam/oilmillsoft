@@ -14,9 +14,7 @@ Monorepo for an on-prem oil mill platform rebuilt with a Django-first backend.
 ```
 apps/
   backend/           # Django + DRF + Channels + Celery backend
-  office-web/        # Office UI (React + Vite)
-  tablet-web/        # Always-on tablet UI (React + Vite)
-  public-queue-web/  # Public queue UI (React + Vite)
+  web-ui/            # Main web UI (React + Vite)
 services/
   ingestion/         # Legacy import + forklift log parsers
 infra/
@@ -36,9 +34,7 @@ docker compose up --build
 This starts:
 
 - Backend API on `http://localhost:8010`
-- Office web on `http://localhost:5173`
-- Tablet web on `http://localhost:5174`
-- Public queue web on `http://localhost:5175`
+- Main web UI on `http://localhost:5176`
 - PostgreSQL, Redis, Celery worker and ingestion service
 
 If another process is already using `8000`, this setup still works because backend is published on `8010`.

@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Customer, MillingBatch, QueueTicket, StorageTank, TankMovement, UserProfile, Weighing
+from .models import AppConfiguration, Customer, MillingBatch, QueueTicket, StorageTank, TankMovement, UserProfile, Weighing, WeighingConfiguration
 from .istat_data import is_italian_person, is_italian_company
 
 
@@ -178,6 +178,7 @@ class QueueTicketSerializer(serializers.ModelSerializer):
             "status",
             "queue_number",
             "olives_kg",
+            "milling_due_date",
             "created_at",
             "updated_at",
         ]
@@ -247,12 +248,52 @@ class TankMovementSerializer(serializers.ModelSerializer):
         ]
 
 
+class WeighingConfigurationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WeighingConfiguration
+        fields = [
+            "id",
+            "box_tare_kg",
+            "single_box_weight_limit_kg",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class AppConfigurationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AppConfiguration
+        fields = [
+            "id",
+            "oidc_enabled",
+            "oidc_provider_url",
+            "oidc_client_id",
+            "oidc_client_secret",
+            "oidc_sync_endpoint",
+            "oidc_sync_auth_token",
+            "oidc_callback_url",
+            "oidc_login_redirect_url",
+            "oidc_group_attribute",
+            "oidc_scopes",
+            "oidc_role_map",
+            "milling_due_days",
+            "milling_capacity",
+            "expected_weighing_to_queue_minutes",
+            "expected_queue_to_milling_minutes",
+            "expected_milling_minutes",
+            "expected_kg_per_hour",
+            "expected_kg_per_day",
+        ]
+
+
 class WeighingSerializer(serializers.ModelSerializer):
     customer = CustomerSerializer(read_only=True)
     customer_id = serializers.PrimaryKeyRelatedField(
         source="customer", queryset=Customer.objects.all(), write_only=True, required=False, allow_null=True
     )
     validated_by_username = serializers.CharField(source="validated_by.username", read_only=True, default=None)
+    queue_ticket_id = serializers.IntegerField(source="queue_ticket.id", read_only=True, default=None)
+    queue_ticket_number = serializers.IntegerField(source="queue_ticket.queue_number", read_only=True, default=None)
 
     class Meta:
         model = Weighing
@@ -270,6 +311,8 @@ class WeighingSerializer(serializers.ModelSerializer):
             "is_validated",
             "validated_at",
             "validated_by_username",
+            "queue_ticket_id",
+            "queue_ticket_number",
             "created_at",
         ]
 
@@ -279,14 +322,20 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
     customer_id = serializers.PrimaryKeyRelatedField(
         source="customer", queryset=Customer.objects.all()
     )
+    gross_kg = serializers.FloatField(required=False, allow_null=True)
+    box_count = serializers.IntegerField(required=False, min_value=1)
+    tare_confirmed = serializers.BooleanField(required=False, default=False)
 
     class Meta:
         model = Weighing
         fields = [
             "customer_id",
             "occurred_at",
+            "gross_kg",
             "net_kg",
             "tare_kg",
+            "box_count",
+            "tare_confirmed",
             "movement_type",
             "notes",
         ]
@@ -294,6 +343,44 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
             "tare_kg": {"required": False, "allow_null": True},
             "movement_type": {"default": 1},
         }
+
+    def validate(self, data):
+        gross_kg = data.pop("gross_kg", None)
+        box_count = data.pop("box_count", None)
+        tare_confirmed = data.pop("tare_confirmed", False)
+        provided_tare = data.get("tare_kg")
+
+        if gross_kg is None:
+            if data.get("net_kg") is None:
+                raise serializers.ValidationError("Inserisci il peso lordo o il peso netto della pesata.")
+            return data
+
+        gross = Decimal(str(gross_kg))
+        if gross <= 0:
+            raise serializers.ValidationError({"gross_kg": "Il peso lordo deve essere maggiore di zero."})
+
+        settings = WeighingConfiguration.get_current()
+        if provided_tare is not None:
+            tare = Decimal(str(provided_tare))
+            default_tare = settings.calculate_tare(gross)
+            if tare != default_tare and not tare_confirmed:
+                raise serializers.ValidationError(
+                    {"tare_confirmed": "Conferma la tara manuale per continuare."}
+                )
+        elif box_count is not None:
+            tare = settings.calculate_tare(gross, box_count=box_count)
+        else:
+            tare = settings.calculate_tare(gross)
+
+        net = gross - tare
+        if net <= 0:
+            raise serializers.ValidationError(
+                {"gross_kg": "Il peso netto dopo la tara deve essere maggiore di zero."}
+            )
+
+        data["tare_kg"] = float(tare)
+        data["net_kg"] = float(net)
+        return data
 
     def validate_net_kg(self, value):
         if value <= 0:

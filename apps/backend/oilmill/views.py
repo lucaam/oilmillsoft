@@ -1,6 +1,9 @@
+from django.conf import settings
 from django.http import JsonResponse
+from django.shortcuts import redirect
 from django.utils import timezone
 from django.db import models as django_models
+from django.db import transaction, IntegrityError
 from django.db.models import Max, Sum
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -10,10 +13,18 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from datetime import datetime, timedelta
 from decimal import Decimal
+import base64
+import json
+import math
 import re
+import secrets
+from urllib.parse import urlencode
 
-from .models import Customer, MillingBatch, QueueTicket, StorageTank, TankMovement, Weighing, UserProfile
+import requests
+
+from .models import AppConfiguration, Customer, MillingBatch, QueueTicket, StorageTank, TankMovement, Weighing, WeighingConfiguration, UserProfile
 from .serializers import (
+    AppConfigurationSerializer,
     CreateUserSerializer,
     CustomerSerializer,
     MillingBatchSerializer,
@@ -23,22 +34,176 @@ from .serializers import (
     WeighingIngestSerializer,
     WeighingManualCreateSerializer,
     WeighingSerializer,
+    WeighingConfigurationSerializer,
     UserProfileSerializer,
 )
 from .istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES, get_country_name, get_province_info
+from .tasks import sync_oidc_groups
 
 
 User = get_user_model()
 
 
-def _extract_int(value):
-    if value is None:
-        return None
-    match = re.search(r"(\d+)", str(value))
-    if not match:
-        return None
-    return int(match.group(1))
+def _get_app_config():
+    return AppConfiguration.get_current()
 
+
+def _discover_oidc_provider(provider_url):
+    response = requests.get(provider_url, timeout=10)
+    response.raise_for_status()
+    return response.json()
+
+
+def _build_oidc_authorization_url(request, config):
+    provider_info = _discover_oidc_provider(config.oidc_provider_url)
+    authorization_endpoint = provider_info.get("authorization_endpoint")
+    if not authorization_endpoint:
+        raise ValueError("Discovery document does not include authorization_endpoint")
+
+    state = secrets.token_urlsafe(32)
+    request.session["oidc_state"] = state
+
+    scope = config.oidc_scopes or "openid email profile groups"
+    params = {
+        "client_id": config.oidc_client_id,
+        "response_type": "code",
+        "scope": scope,
+        "redirect_uri": config.oidc_callback_url,
+        "state": state,
+    }
+    return f"{authorization_endpoint}?{urlencode(params)}"
+
+
+def _exchange_oidc_code(config, code):
+    provider_info = _discover_oidc_provider(config.oidc_provider_url)
+    token_endpoint = provider_info.get("token_endpoint")
+    if not token_endpoint:
+        raise ValueError("Discovery document does not include token_endpoint")
+
+    response = requests.post(
+        token_endpoint,
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": config.oidc_callback_url,
+            "client_id": config.oidc_client_id,
+            "client_secret": config.oidc_client_secret,
+        },
+        headers={"Accept": "application/json"},
+        timeout=10,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def _fetch_oidc_userinfo(config, access_token, provider_info=None):
+    if provider_info is None:
+        provider_info = _discover_oidc_provider(config.oidc_provider_url)
+    userinfo_endpoint = provider_info.get("userinfo_endpoint")
+    if not userinfo_endpoint:
+        raise ValueError("Discovery document does not include userinfo_endpoint")
+
+    response = requests.get(
+        userinfo_endpoint,
+        headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
+        timeout=10,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def _normalize_group_name(group_name):
+    if group_name is None:
+        return ""
+    return re.sub(r"[^a-z0-9]+", "", str(group_name).strip().lower())
+
+
+def _extract_groups(value):
+    if isinstance(value, str):
+        return [g.strip() for g in re.split(r"[;,\s]+", value) if g.strip()]
+    if isinstance(value, (list, tuple, set)):
+        return [str(g).strip() for g in value if g is not None]
+    return []
+
+
+def _build_role_map(config):
+    mapping = config.get_role_map()
+    normalized = {}
+    for role, group_names in mapping.items():
+        if isinstance(group_names, str):
+            group_names = [group_names]
+        normalized[role] = {_normalize_group_name(name) for name in group_names if name}
+    return normalized
+
+
+def _map_groups_to_role(groups, config):
+    normalized_groups = {_normalize_group_name(group) for group in groups}
+    role_map = _build_role_map(config)
+
+    ordered_roles = [
+        UserProfile.ROLE_ADMIN,
+        UserProfile.ROLE_OFFICE,
+        UserProfile.ROLE_TABLET,
+        UserProfile.ROLE_VIEWER,
+    ]
+
+    for role in ordered_roles:
+        allowed_groups = role_map.get(role, set())
+        if any(group in allowed_groups for group in normalized_groups):
+            return role
+
+    return UserProfile.ROLE_VIEWER
+
+
+def _get_oidc_username(claims):
+    sub = claims.get("sub") or ""
+    if sub:
+        issuer = claims.get("iss", "oidc")
+        provider = re.sub(r"[^a-z0-9]+", "-", issuer.lower()).strip("-")
+        sub_key = re.sub(r"[^a-z0-9]+", "-", str(sub).lower()).strip("-")[:64]
+        return f"oidc-{provider}-{sub_key}"
+    email = claims.get("email")
+    if email:
+        return f"oidc-{re.sub(r'[^a-z0-9]+', '-', email.lower())[:64]}"
+    return None
+
+
+def _get_oidc_claims(token_response, userinfo, config):
+    claims = {}
+    claims.update(userinfo or {})
+    if "id_token" in token_response:
+        claims["id_token"] = token_response["id_token"]
+    claims[config.oidc_group_attribute] = claims.get(config.oidc_group_attribute, [])
+    return claims
+
+
+def _create_or_update_oidc_user(claims, config):
+    username = _get_oidc_username(claims)
+    if not username:
+        raise ValueError("OIDC response does not contain a usable username claim.")
+
+    user, created = User.objects.get_or_create(username=username)
+    email = claims.get("email", "")
+    if email and user.email != email:
+        user.email = email
+    first_name = claims.get("given_name", "")
+    if first_name and user.first_name != first_name:
+        user.first_name = first_name
+    last_name = claims.get("family_name", "")
+    if last_name and user.last_name != last_name:
+        user.last_name = last_name
+    user.is_active = True
+    user.save()
+
+    groups = _extract_groups(claims.get(config.oidc_group_attribute, []))
+    role = _map_groups_to_role(groups, config)
+    profile, _ = UserProfile.objects.get_or_create(user=user, defaults={"role": role, "is_active": True})
+    if profile.role != role or not profile.is_active:
+        profile.role = role
+        profile.is_active = True
+        profile.save(update_fields=["role", "is_active", "updated_at"])
+
+    return user
 
 def next_customer_number_value():
     max_value = 0
@@ -49,6 +214,39 @@ def next_customer_number_value():
 
     legacy_max = Customer.objects.aggregate(max_legacy=Max("legacy_id"))["max_legacy"] or 0
     return str(max(max_value, int(legacy_max)) + 1)
+
+
+def _extract_int(value):
+    if value is None:
+        return None
+    match = re.search(r"(\d+)", str(value))
+    if not match:
+        return None
+    try:
+        return int(match.group(1))
+    except Exception:
+        return None
+
+
+def _compute_milling_due_date(customer, config):
+    if not getattr(config, 'milling_due_days', 0):
+        return None
+
+    oldest = (
+        Weighing.objects.filter(
+            customer=customer,
+            is_validated=True,
+            queue_ticket__isnull=True,
+            validated_at__isnull=False,
+        )
+        .order_by("validated_at")
+        .values_list("validated_at", flat=True)
+        .first()
+    )
+    if not oldest:
+        return None
+
+    return oldest + timedelta(days=config.milling_due_days)
 
 
 def _minutes_between(start_dt, end_dt):
@@ -90,9 +288,14 @@ def build_operations_insights(now=None):
         if b.ticket and b.ticket.weighing and b.completed_at
     ]
 
-    avg_weighing_to_queue = _avg_or_default(weighing_to_queue, 15)
-    avg_queue_to_milling = _avg_or_default(queue_to_milling, 25)
-    avg_milling_minutes = _avg_or_default(milling_duration, 50)
+    config = AppConfiguration.get_current()
+    avg_weighing_to_queue_actual = _avg_or_default(weighing_to_queue, 15)
+    avg_queue_to_milling_actual = _avg_or_default(queue_to_milling, 25)
+    avg_milling_minutes_actual = _avg_or_default(milling_duration, 50)
+
+    avg_weighing_to_queue = float(getattr(config, "expected_weighing_to_queue_minutes", avg_weighing_to_queue_actual) or avg_weighing_to_queue_actual)
+    avg_queue_to_milling = float(getattr(config, "expected_queue_to_milling_minutes", avg_queue_to_milling_actual) or avg_queue_to_milling_actual)
+    avg_milling_minutes = float(getattr(config, "expected_milling_minutes", avg_milling_minutes_actual) or avg_milling_minutes_actual)
     avg_cycle_minutes = _avg_or_default(total_cycle, avg_weighing_to_queue + avg_queue_to_milling + avg_milling_minutes)
 
     completed_with_duration = [
@@ -100,22 +303,30 @@ def build_operations_insights(now=None):
     ]
     total_liters = sum(float(b.oil_liters or 0) for b in completed_with_duration)
     total_milling_hours = sum(_minutes_between(b.started_at, b.completed_at) for b in completed_with_duration) / 60 if completed_with_duration else 0
-    throughput_lph = round(total_liters / total_milling_hours, 2) if total_milling_hours > 0 else 0
+    throughput_lph_actual = round(total_liters / total_milling_hours, 2) if total_milling_hours > 0 else 0
+
+    config = AppConfiguration.get_current()
+    milling_capacity = max(1, getattr(config, "milling_capacity", 1))
+    throughput_lph = throughput_lph_actual
 
     milling_now = sorted(
         [t for t in tickets if t.status == QueueTicket.STATUS_MILLING],
         key=lambda t: t.queue_number,
     )
-    active_milling = milling_now[0] if milling_now else None
+    active_milling_count = len(milling_now)
+    free_slots = max(milling_capacity - active_milling_count, 0)
 
-    remaining_current_minutes = 0
-    if active_milling:
-        batch = getattr(active_milling, "batch", None)
-        if batch and batch.started_at:
-            elapsed = _minutes_between(batch.started_at, now) or 0
-            remaining_current_minutes = max(round(avg_milling_minutes - elapsed, 1), 0)
-        else:
-            remaining_current_minutes = avg_milling_minutes
+    next_slot_minutes = 0
+    if milling_now:
+        remaining_times = []
+        for t in milling_now:
+            batch = getattr(t, "batch", None)
+            if batch and batch.started_at:
+                elapsed = _minutes_between(batch.started_at, now) or 0
+                remaining_times.append(max(round(avg_milling_minutes - elapsed, 1), 0))
+            else:
+                remaining_times.append(avg_milling_minutes)
+        next_slot_minutes = min(remaining_times) if remaining_times else 0
 
     queued_tickets = sorted(
         [t for t in tickets if t.status == QueueTicket.STATUS_QUEUED],
@@ -124,7 +335,12 @@ def build_operations_insights(now=None):
 
     predictions = []
     for index, ticket in enumerate(queued_tickets):
-        wait_minutes = remaining_current_minutes + (avg_milling_minutes * index)
+        if free_slots > 0 and index < free_slots:
+            wait_minutes = 0
+        elif free_slots > 0:
+            wait_minutes = next_slot_minutes + avg_milling_minutes * math.ceil((index - free_slots + 1) / milling_capacity)
+        else:
+            wait_minutes = next_slot_minutes + avg_milling_minutes * math.ceil((index + 1) / milling_capacity)
         eta_start = now + timedelta(minutes=wait_minutes)
         eta_complete = eta_start + timedelta(minutes=avg_milling_minutes)
 
@@ -152,11 +368,19 @@ def build_operations_insights(now=None):
             "avg_milling_minutes": avg_milling_minutes,
             "avg_total_cycle_minutes": avg_cycle_minutes,
             "throughput_liters_per_hour": throughput_lph,
+            "avg_weighing_to_queue_minutes_actual": avg_weighing_to_queue_actual,
+            "avg_queue_to_milling_minutes_actual": avg_queue_to_milling_actual,
+            "avg_milling_minutes_actual": avg_milling_minutes_actual,
+            "throughput_liters_per_hour_actual": throughput_lph_actual,
+            "expected_kg_per_hour": float(getattr(config, "expected_kg_per_hour", 0) or 0),
+            "expected_kg_per_day": float(getattr(config, "expected_kg_per_day", 0) or 0),
         },
         "queue_snapshot": {
             "queued": len(queued_tickets),
             "milling": len(milling_now),
-            "predicted_next_start_in_minutes": round(predictions[0]["estimated_wait_minutes"], 1) if predictions else 0,
+            "milling_capacity": milling_capacity,
+            "free_milling_slots": free_slots,
+            "predicted_next_start_in_minutes": 0 if free_slots > 0 and queued_tickets else round(predictions[0]["estimated_wait_minutes"], 1) if predictions else 0,
         },
         "predictions": predictions,
     }
@@ -226,11 +450,30 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.AllowAny]
     filterset_fields = ["status", "queue_number", "customer__customer_number"]
 
+    def perform_create(self, serializer):
+        customer = serializer.validated_data.get("customer")
+        if customer:
+            due_date = _compute_milling_due_date(customer, AppConfiguration.get_current())
+            serializer.save(milling_due_date=due_date)
+            return
+        serializer.save()
+
     @action(detail=True, methods=["post"], url_path="start-milling")
     def start_milling(self, request, pk=None):
+        config = AppConfiguration.get_current()
+        capacity = max(1, getattr(config, "milling_capacity", 1))
+        current_milling = QueueTicket.objects.filter(status=QueueTicket.STATUS_MILLING).exclude(pk=pk).count()
+        if current_milling >= capacity:
+            return Response(
+                {"detail": f"Capacità di molitura raggiunta ({capacity})."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         ticket = self.get_object()
         ticket.status = QueueTicket.STATUS_MILLING
         ticket.save(update_fields=["status", "updated_at"])
+        if not hasattr(ticket, "batch"):
+            MillingBatch.objects.create(ticket=ticket, started_at=timezone.now(), oil_liters=0)
         return Response({"status": "milling", "ticket_id": ticket.id})
 
     @action(detail=False, methods=["post"], url_path="enqueue-customer")
@@ -247,14 +490,61 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             return Response({"detail": "Cliente non trovato"}, status=status.HTTP_404_NOT_FOUND)
 
         max_queue = QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0
+        due_date = _compute_milling_due_date(customer, AppConfiguration.get_current())
         ticket = QueueTicket.objects.create(
             customer=customer,
             queue_number=max_queue + 1,
             status=QueueTicket.STATUS_QUEUED,
             olives_kg=olives_kg,
+            milling_due_date=due_date,
         )
         serializer = self.get_serializer(ticket)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=["get"], url_path="suggestions")
+    def suggestions(self, request):
+        """Return a FIFO-ordered list of customers with validated weighings
+        that are not yet in the queue. Aggregates total kg and earliest validated time.
+        """
+        from django.db.models import Sum, Min, Count
+
+        qs = Weighing.objects.filter(is_validated=True, queue_ticket__isnull=True, customer__isnull=False)
+        agg = (
+            qs.values("customer")
+            .annotate(total_kg=Sum("net_kg"), first_validated=Min("validated_at"), weighings_count=Count("id"))
+            .order_by("first_validated")[:20]
+        )
+
+        config = AppConfiguration.get_current()
+        customer_ids = [item["customer"] for item in agg]
+        customers = {c.id: c for c in Customer.objects.filter(id__in=customer_ids)}
+
+        results = []
+        for item in agg:
+            cid = item["customer"]
+            cust = customers.get(cid)
+            if not cust:
+                continue
+            first_validated = item.get("first_validated")
+            due_date = None
+            is_overdue = False
+            if first_validated is not None:
+                due_date = first_validated + timedelta(days=config.milling_due_days)
+                is_overdue = due_date <= timezone.now()
+            results.append(
+                {
+                    "customer_id": cid,
+                    "customer_number": cust.customer_number,
+                    "full_name": cust.full_name,
+                    "total_kg": float(item.get("total_kg") or 0),
+                    "first_validated": first_validated,
+                    "weighings_count": item.get("weighings_count", 0),
+                    "due_date": due_date,
+                    "is_overdue": is_overdue,
+                }
+            )
+
+        return Response(results)
 
     @action(detail=True, methods=["post"], url_path="set-status")
     def set_status(self, request, pk=None):
@@ -265,8 +555,31 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         if next_status not in allowed:
             return Response({"detail": "Stato non valido"}, status=status.HTTP_400_BAD_REQUEST)
 
+        current_status = ticket.status
+        if next_status == QueueTicket.STATUS_QUEUED:
+            batch = getattr(ticket, "batch", None)
+            if batch:
+                batch.delete()
+
+            if current_status != QueueTicket.STATUS_QUEUED:
+                max_queue = QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED).aggregate(max_num=Max("queue_number"))["max_num"] or 0
+                ticket.queue_number = max_queue + 1
+
+        if next_status == QueueTicket.STATUS_MILLING:
+            config = AppConfiguration.get_current()
+            capacity = max(1, getattr(config, "milling_capacity", 1))
+            current_milling = QueueTicket.objects.filter(status=QueueTicket.STATUS_MILLING).exclude(pk=ticket.pk).count()
+            if current_milling >= capacity:
+                return Response(
+                    {"detail": f"Capacità di molitura raggiunta ({capacity})."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         ticket.status = next_status
-        ticket.save(update_fields=["status", "updated_at"])
+        save_fields = ["status", "updated_at"]
+        if next_status == QueueTicket.STATUS_QUEUED and current_status != QueueTicket.STATUS_QUEUED:
+            save_fields.append("queue_number")
+        ticket.save(update_fields=save_fields)
 
         if next_status == QueueTicket.STATUS_MILLING and not hasattr(ticket, "batch"):
             MillingBatch.objects.create(ticket=ticket, started_at=timezone.now(), oil_liters=0)
@@ -274,7 +587,11 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             batch = ticket.batch
             if batch and not batch.completed_at:
                 batch.completed_at = timezone.now()
-                batch.save(update_fields=["completed_at"])
+                oil_liters = request.data.get("oil_liters")
+                oil_yield_l_per_kg = request.data.get("oil_yield_l_per_kg")
+                if oil_liters is not None or oil_yield_l_per_kg is not None:
+                    batch.apply_yield_data(oil_liters=oil_liters, oil_yield_l_per_kg=oil_yield_l_per_kg)
+                batch.save(update_fields=["completed_at", "oil_liters", "oil_yield_l_per_kg"])
 
         return Response({"status": ticket.status, "ticket_id": ticket.id})
 
@@ -289,44 +606,70 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["post"], url_path="advance-queue")
     def advance_queue(self, request):
-        """Complete the current milling ticket (if any) and start milling the next queued one."""
-        milling_ticket = (
+        """Complete the current milling ticket (if any) and start as many queued tickets as available capacity."""
+        config = AppConfiguration.get_current()
+        capacity = max(1, getattr(config, "milling_capacity", 1))
+
+        milling_tickets = list(
             QueueTicket.objects.filter(status=QueueTicket.STATUS_MILLING)
             .order_by("queue_number")
-            .first()
         )
-        if milling_ticket:
-            milling_ticket.status = QueueTicket.STATUS_COMPLETED
-            milling_ticket.save(update_fields=["status", "updated_at"])
-            batch = getattr(milling_ticket, "batch", None)
+        completed_ticket = None
+        if milling_tickets:
+            completed_ticket = milling_tickets[0]
+            completed_ticket.status = QueueTicket.STATUS_COMPLETED
+            completed_ticket.save(update_fields=["status", "updated_at"])
+            batch = getattr(completed_ticket, "batch", None)
             if batch and not batch.completed_at:
                 batch.completed_at = timezone.now()
                 batch.save(update_fields=["completed_at"])
 
-        next_ticket = (
-            QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED)
-            .order_by("queue_number")
-            .first()
-        )
-        if not next_ticket:
+        active_milling = milling_tickets[1:] if completed_ticket else milling_tickets
+        available_slots = max(capacity - len(active_milling), 0)
+        started = []
+
+        if available_slots > 0:
+            next_tickets = list(
+                QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED)
+                .order_by("queue_number")[:available_slots]
+            )
+            for ticket in next_tickets:
+                ticket.status = QueueTicket.STATUS_MILLING
+                ticket.save(update_fields=["status", "updated_at"])
+                MillingBatch.objects.get_or_create(
+                    ticket=ticket,
+                    defaults={"started_at": timezone.now(), "oil_liters": 0},
+                )
+                started.append(ticket)
+
+        if completed_ticket and hasattr(completed_ticket, "batch"):
+            batch = completed_ticket.batch
+            if batch and not batch.completed_at:
+                batch.completed_at = timezone.now()
+                oil_liters = request.data.get("oil_liters")
+                oil_yield_l_per_kg = request.data.get("oil_yield_l_per_kg")
+                if oil_liters is not None or oil_yield_l_per_kg is not None:
+                    batch.apply_yield_data(oil_liters=oil_liters, oil_yield_l_per_kg=oil_yield_l_per_kg)
+                batch.save(update_fields=["completed_at", "oil_liters", "oil_yield_l_per_kg"])
+
+        if not completed_ticket and not started:
             return Response(
-                {"detail": "Nessun ticket in coda da avanzare.", "completed_id": milling_ticket.id if milling_ticket else None},
+                {
+                    "detail": "Nessun ticket in coda da avanzare.",
+                    "completed_id": None,
+                    "started_ids": [],
+                },
                 status=status.HTTP_200_OK,
             )
 
-        next_ticket.status = QueueTicket.STATUS_MILLING
-        next_ticket.save(update_fields=["status", "updated_at"])
-        MillingBatch.objects.get_or_create(
-            ticket=next_ticket,
-            defaults={"started_at": timezone.now(), "oil_liters": 0},
-        )
-
         return Response(
             {
-                "completed_id": milling_ticket.id if milling_ticket else None,
-                "started_id": next_ticket.id,
-                "started_queue_number": next_ticket.queue_number,
-                "customer_name": next_ticket.customer.full_name,
+                "completed_id": completed_ticket.id if completed_ticket else None,
+                "started_ids": [ticket.id for ticket in started],
+                "started_queue_numbers": [ticket.queue_number for ticket in started],
+                "started_customers": [ticket.customer.full_name for ticket in started],
+                "milling_capacity": capacity,
+                "active_milling": len(active_milling) + len(started),
             },
             status=status.HTTP_200_OK,
         )
@@ -399,6 +742,12 @@ class WeighingViewSet(viewsets.ModelViewSet):
         if weighing.customer is None:
             return Response({"detail": "Cannot enqueue weighing without customer"}, status=status.HTTP_400_BAD_REQUEST)
 
+        if not weighing.is_validated and weighing.source != "manual":
+            return Response(
+                {"detail": "Solo pesate validate o inserite manualmente possono essere inserite in coda."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         max_queue = QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0
         ticket = QueueTicket.objects.create(
             customer=weighing.customer,
@@ -430,11 +779,27 @@ class WeighingIngestView(APIView):
                 )
 
             source_ref = item.get("source_ref", "")
+            gross_kg = Decimal(str(item["net_kg"]))
+            provided_tare = item.get("tare_kg")
+            weighting_config = WeighingConfiguration.get_current()
+
+            if provided_tare is not None:
+                tare_kg = Decimal(str(provided_tare))
+            else:
+                tare_kg = weighting_config.calculate_tare(gross_kg)
+
+            if tare_kg < 0:
+                tare_kg = Decimal("0")
+
+            net_kg = gross_kg - tare_kg
+            if net_kg < 0:
+                net_kg = Decimal("0")
+
             defaults = {
                 "customer": customer,
                 "occurred_at": item["occurred_at"],
-                "net_kg": item["net_kg"],
-                "tare_kg": item.get("tare_kg"),
+                "net_kg": net_kg,
+                "tare_kg": tare_kg,
                 "movement_type": item.get("movement_type", 1),
                 "raw": item.get("raw", {}),
             }
@@ -566,6 +931,10 @@ def current_user(request):
     except UserProfile.DoesNotExist:
         profile = UserProfile.objects.create(user=request.user, role=UserProfile.ROLE_VIEWER)
 
+    if request.user.is_superuser and profile.role != UserProfile.ROLE_ADMIN:
+        profile.role = UserProfile.ROLE_ADMIN
+        profile.save(update_fields=["role", "updated_at"])
+
     serializer = UserProfileSerializer(profile)
     return Response(serializer.data)
 
@@ -581,6 +950,7 @@ def auth_state(request):
             {
                 "authenticated": False,
                 "has_users": has_users,
+                "oidc_enabled": settings.OIDC_ENABLED,
             }
         )
 
@@ -589,10 +959,15 @@ def auth_state(request):
         defaults={"role": UserProfile.ROLE_VIEWER},
     )
 
+    if request.user.is_superuser and profile.role != UserProfile.ROLE_ADMIN:
+        profile.role = UserProfile.ROLE_ADMIN
+        profile.save(update_fields=["role", "updated_at"])
+
     return Response(
         {
             "authenticated": True,
             "has_users": has_users,
+            "oidc_enabled": settings.OIDC_ENABLED,
             "user": UserProfileSerializer(profile).data,
         }
     )
@@ -652,15 +1027,33 @@ def bootstrap_first_user(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    user = User.objects.create_user(
-        username=username,
-        password=password,
-        first_name=first_name,
-        last_name=last_name,
-        is_staff=True,
-        is_superuser=True,
-    )
-    profile = UserProfile.objects.create(user=user, role=UserProfile.ROLE_ADMIN, is_active=True)
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(
+                username=username,
+                password=password,
+                first_name=first_name,
+                last_name=last_name,
+                is_staff=True,
+                is_superuser=True,
+            )
+            profile, created = UserProfile.objects.get_or_create(
+                user=user,
+                defaults={
+                    "role": UserProfile.ROLE_ADMIN,
+                    "is_active": True,
+                },
+            )
+            if not created:
+                profile.role = UserProfile.ROLE_ADMIN
+                profile.is_active = True
+                profile.save(update_fields=["role", "is_active", "updated_at"])
+    except IntegrityError:
+        return Response(
+            {"detail": "Errore durante la creazione del profilo utente. Riprova."},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
     login(request, user)
 
     return Response({"user": UserProfileSerializer(profile).data}, status=status.HTTP_201_CREATED)
@@ -669,7 +1062,23 @@ def bootstrap_first_user(request):
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
 def auth_logout(request):
+    config = AppConfiguration.get_current()
+    # perform local logout
     logout(request)
+
+    if config.oidc_enabled and config.oidc_provider_url:
+        try:
+            provider_info = _discover_oidc_provider(config.oidc_provider_url)
+            end_session = provider_info.get('end_session_endpoint') or provider_info.get('logout_endpoint')
+            if end_session:
+                # try to redirect user to provider logout
+                post_logout = config.oidc_login_redirect_url or '/'
+                params = {'post_logout_redirect_uri': post_logout}
+                logout_url = f"{end_session}?{urlencode(params)}"
+                return JsonResponse({'redirect': logout_url})
+        except Exception:
+            pass
+
     return Response({"status": "ok"})
 
 
@@ -796,6 +1205,169 @@ def operations_insights(request):
     return Response(build_operations_insights())
 
 
+class WeighingSettingsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _require_office_or_admin(self, request):
+        try:
+            if request.user.profile.role not in {UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE}:
+                return Response({"detail": "Solo amministratori e staff d'ufficio possono accedere a questa pagina."}, status=status.HTTP_403_FORBIDDEN)
+        except UserProfile.DoesNotExist:
+            return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+        return None
+
+    def get(self, request):
+        err = self._require_office_or_admin(request)
+        if err:
+            return err
+        config = WeighingConfiguration.get_current()
+        return Response(WeighingConfigurationSerializer(config).data)
+
+    def patch(self, request):
+        err = self._require_office_or_admin(request)
+        if err:
+            return err
+        config = WeighingConfiguration.get_current()
+        serializer = WeighingConfigurationSerializer(config, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+class AppSettingsView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def _require_office_or_admin(self, request):
+        try:
+            if request.user.profile.role not in {UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE}:
+                return Response({"detail": "Solo amministratori e staff d'ufficio possono accedere a questa pagina."}, status=status.HTTP_403_FORBIDDEN)
+        except UserProfile.DoesNotExist:
+            return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+        return None
+
+    def _require_admin(self, request):
+        try:
+            if request.user.profile.role != UserProfile.ROLE_ADMIN:
+                return Response({"detail": "Solo gli amministratori possono modificare le impostazioni SSO/OAuth."}, status=status.HTTP_403_FORBIDDEN)
+        except UserProfile.DoesNotExist:
+            return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+        return None
+
+    def get(self, request):
+        config = AppConfiguration.get_current()
+        if request.user.is_authenticated:
+            try:
+                if request.user.profile.role == UserProfile.ROLE_ADMIN:
+                    return Response(AppConfigurationSerializer(config).data)
+                if request.user.profile.role == UserProfile.ROLE_OFFICE:
+                    data = AppConfigurationSerializer(config).data
+                    data.pop("oidc_client_secret", None)
+                    data.pop("oidc_sync_auth_token", None)
+                    return Response(data)
+            except UserProfile.DoesNotExist:
+                pass
+        public_data = {
+            "oidc_enabled": config.oidc_enabled,
+            "oidc_provider_url": config.oidc_provider_url,
+            "oidc_group_attribute": config.oidc_group_attribute,
+            "oidc_scopes": config.oidc_scopes,
+        }
+        return Response(public_data)
+
+    def patch(self, request):
+        err = self._require_office_or_admin(request)
+        if err:
+            return err
+
+        if any(field in request.data for field in [
+            "oidc_enabled",
+            "oidc_provider_url",
+            "oidc_client_id",
+            "oidc_client_secret",
+            "oidc_callback_url",
+            "oidc_login_redirect_url",
+            "oidc_group_attribute",
+            "oidc_scopes",
+            "oidc_role_map",
+            "oidc_sync_endpoint",
+            "oidc_sync_auth_token",
+        ]):
+            admin_err = self._require_admin(request)
+            if admin_err:
+                return admin_err
+
+        config = AppConfiguration.get_current()
+        serializer = AppConfigurationSerializer(config, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def oidc_login(request):
+    config = AppConfiguration.get_current()
+    if not config.oidc_enabled:
+        return Response({"detail": "SSO non è abilitato."}, status=status.HTTP_404_NOT_FOUND)
+
+    if not config.oidc_provider_url or not config.oidc_client_id or not config.oidc_client_secret or not config.oidc_callback_url:
+        return Response({"detail": "Configurazione SSO incompleta."}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        authorization_url = _build_oidc_authorization_url(request, config)
+    except Exception as exc:
+        return Response({"detail": f"Errore di configurazione OIDC: {exc}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    return redirect(authorization_url)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def oidc_callback(request):
+    config = AppConfiguration.get_current()
+    if not config.oidc_enabled:
+        return Response({"detail": "SSO non è abilitato."}, status=status.HTTP_404_NOT_FOUND)
+
+    state = request.GET.get("state")
+    if state != request.session.get("oidc_state"):
+        return Response({"detail": "Stato di autenticazione non valido."}, status=status.HTTP_400_BAD_REQUEST)
+
+    code = request.GET.get("code")
+    if not code:
+        return Response({"detail": "Codice di autorizzazione mancante."}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        token_data = _exchange_oidc_code(config, code)
+        access_token = token_data.get("access_token")
+        if not access_token:
+            raise ValueError("Nessun access token ricevuto dal provider.")
+
+        userinfo = _fetch_oidc_userinfo(config, access_token)
+        claims = _get_oidc_claims(token_data, userinfo, config)
+        user = _create_or_update_oidc_user(claims, config)
+        login(request, user)
+    except Exception as exc:
+        return Response({"detail": f"Errore OIDC: {exc}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    return redirect(config.oidc_login_redirect_url or "/")
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def app_settings_sync(request):
+    # only admins can trigger sync
+    try:
+        profile = request.user.profile
+        if profile.role != UserProfile.ROLE_ADMIN:
+            return Response({"detail": "Admin access required"}, status=status.HTTP_403_FORBIDDEN)
+    except UserProfile.DoesNotExist:
+        return Response({"detail": "User profile not found"}, status=status.HTTP_403_FORBIDDEN)
+
+    # trigger async task
+    task = sync_oidc_groups.delay()
+    return Response({"task_id": task.id, "status": "scheduled"})
+
+
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def debug_reset_and_seed(request):
@@ -840,11 +1412,13 @@ def debug_reset_and_seed(request):
     now = datetime.now()
     weighings = []
     for i, customer in enumerate(customers):
+        minute = (i * 30) % 60
+        hour = 8 + (i * 30) // 60
         weighing = Weighing.objects.create(
             customer=customer,
             source="scale",
             source_ref=f"weighing_{i}",
-            occurred_at=now.replace(hour=8 + i, minute=i*30, second=0, microsecond=0),
+            occurred_at=now.replace(hour=hour, minute=minute, second=0, microsecond=0),
             net_kg=Decimal(str(120 + i*10)),
             tare_kg=Decimal("5.5"),
             movement_type=1,
@@ -1022,4 +1596,3 @@ class UserManagementViewSet(viewsets.ViewSet):
         profile.user.set_password(new_password)
         profile.user.save(update_fields=["password"])
         return Response({"detail": "Password aggiornata."})
-
