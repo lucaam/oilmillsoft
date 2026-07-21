@@ -19,7 +19,7 @@ const navItems = [
   { id: 'debug', icon: Bug, allowedRoles: ['superuser'] },
 ]
 
-export default function Navigation({ sidebarOpen, currentPage, setCurrentPage, user }) {
+export default function Navigation({ sidebarOpen, currentPage, setCurrentPage, user, variant = 'stack' }) {
   const { t } = useTranslation()
   return (
     <>
@@ -39,7 +39,7 @@ export default function Navigation({ sidebarOpen, currentPage, setCurrentPage, u
               window.history.replaceState(null, '', `#/${item.id}`)
               setCurrentPage(item.id)
             }}
-            className={`nav-item${isActive ? ' active' : ''}${sidebarOpen ? '' : ' compact'}`}
+            className={`nav-item${isActive ? ' active' : ''}${sidebarOpen ? '' : ' compact'}${variant === 'inline' ? ' inline' : ''}`}
           >
             <Icon size={20} />
             {sidebarOpen && <span style={{ fontSize: '0.875rem' }}>{t(`nav.${item.id}`)}</span>}
