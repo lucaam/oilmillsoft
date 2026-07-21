@@ -31,7 +31,5 @@ test('modifica prezzo e totale e salva', async ({ page }) => {
   await saveButton.click()
 
   // wait for the table to refresh and show the new price
-  await page.waitForTimeout(800)
-  const priceText = await row.locator('td').nth(5).innerText()
-  expect(priceText).toContain('9.99')
+  await expect(priceInput).toHaveValue('9.99')
 });

@@ -87,6 +87,7 @@ const emptyManual = {
 }
 
 export default function WeighingsPage({ user }) {
+  const { t } = useTranslation()
   const [weighings, setWeighings]       = useState([])
   const [customers, setCustomers]       = useState([])
   const [loading, setLoading]           = useState(true)

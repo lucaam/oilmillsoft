@@ -11,9 +11,16 @@ test('lista clienti visibile', async ({ page }) => {
 });
 
 test('crea cliente via UI', async ({ page }) => {
-  await page.click('a[href*="/customers/new"]');
-  await page.fill('input[name="name"]', 'Playwright Demo Customer');
-  await page.click('button[type="submit"]');
-  await expect(page).toHaveURL(/\/customers\/[0-9]+/);
-  await expect(page.locator('main h1')).toContainText('Playwright Demo Customer');
+  const suffix = Date.now().toString().slice(-6)
+  const firstName = `PW${suffix}`
+  const lastName = 'Demo'
+
+  await page.getByRole('button', { name: /New customer|Nuovo cliente/i }).click()
+  await page.getByPlaceholder('Rossi', { exact: true }).fill(lastName)
+  await page.getByPlaceholder('Mario', { exact: true }).fill(firstName)
+  await page.getByPlaceholder('RSSMRA80A01H501U').fill('RSSMRA80A01H501U')
+  await page.getByPlaceholder('+39 02 1234567').fill('021234567')
+
+  await page.getByRole('button', { name: /Salva|Save/i }).first().click()
+  await expect(page.getByRole('cell', { name: `${firstName} ${lastName}` })).toBeVisible()
 });
