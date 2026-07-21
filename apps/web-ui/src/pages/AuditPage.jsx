@@ -43,6 +43,7 @@ const renderAuditDescription = (event) => {
 }
 
 export default function AuditPage({ user }) {
+  const { t } = useTranslation()
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
