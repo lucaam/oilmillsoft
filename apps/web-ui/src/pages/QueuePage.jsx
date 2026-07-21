@@ -28,7 +28,7 @@ export default function QueuePage({ user }) {
   const [advancingQueue, setAdvancingQueue] = useState(false)
   const [advanceResult, setAdvanceResult] = useState(null)
   const [viewMode, setViewMode] = useState('table')
-  const canManageQueue = user?.role === 'admin' || user?.role === 'tablet'
+  const canManageQueue = ['superuser', 'admin', 'tablet'].includes(user?.role)
 
   useEffect(() => {
     fetchQueueAndSupportData()

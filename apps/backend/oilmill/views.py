@@ -168,9 +168,11 @@ def _map_groups_to_role(groups, config):
     role_map = _build_role_map(config)
 
     ordered_roles = [
+        UserProfile.ROLE_SUPERUSER,
         UserProfile.ROLE_ADMIN,
         UserProfile.ROLE_OFFICE,
         UserProfile.ROLE_TABLET,
+        UserProfile.ROLE_FORKLIFT,
         UserProfile.ROLE_VIEWER,
     ]
 
@@ -215,14 +217,43 @@ NOTIFICATION_TYPES = [
 ]
 
 DEFAULT_PREFERENCES = {
+    UserProfile.ROLE_SUPERUSER: NOTIFICATION_TYPES,
     UserProfile.ROLE_ADMIN: NOTIFICATION_TYPES,
     UserProfile.ROLE_OFFICE: NOTIFICATION_TYPES,
     UserProfile.ROLE_TABLET: ['customer.created', 'weighing.created', 'weighing.updated'],
+    UserProfile.ROLE_FORKLIFT: ['weighing.created', 'weighing.updated'],
     UserProfile.ROLE_VIEWER: ['customer.created'],
 }
 
 def _get_default_preferences_for_role(role):
     return DEFAULT_PREFERENCES.get(role, NOTIFICATION_TYPES)
+
+
+def _get_or_create_profile(user):
+    profile, _ = UserProfile.objects.get_or_create(
+        user=user,
+        defaults={
+            "role": UserProfile.ROLE_SUPERUSER if getattr(user, "is_superuser", False) else UserProfile.ROLE_VIEWER,
+            "notification_preferences": _get_default_preferences_for_role(UserProfile.ROLE_SUPERUSER if getattr(user, "is_superuser", False) else UserProfile.ROLE_VIEWER),
+            "is_active": True,
+        },
+    )
+    desired_role = UserProfile.ROLE_SUPERUSER if getattr(user, "is_superuser", False) else profile.role
+    if desired_role != profile.role:
+        profile.role = desired_role
+        profile.save(update_fields=["role", "updated_at"])
+    return profile
+
+
+def _has_any_role(user, *roles):
+    if not getattr(user, "is_authenticated", False):
+        return False
+    profile = _get_or_create_profile(user)
+    return profile.role in set(roles)
+
+
+def _role_forbidden(detail):
+    return Response({"detail": detail}, status=status.HTTP_403_FORBIDDEN)
 
 
 def _create_or_update_oidc_user(claims, config):
@@ -525,6 +556,46 @@ class CustomerViewSet(viewsets.ModelViewSet):
     ]
     ordering = ["customer_number"]
 
+    def _require_customer_read(self, request):
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET, UserProfile.ROLE_FORKLIFT):
+            return _role_forbidden("Permessi insufficienti per visualizzare i clienti.")
+        return None
+
+    def _require_customer_manage(self, request):
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
+            return _role_forbidden("Solo superuser, amministratori e ufficio possono modificare i clienti.")
+        return None
+
+    def list(self, request, *args, **kwargs):
+        err = self._require_customer_read(request)
+        if err:
+            return err
+        return super().list(request, *args, **kwargs)
+
+    def retrieve(self, request, *args, **kwargs):
+        err = self._require_customer_read(request)
+        if err:
+            return err
+        return super().retrieve(request, *args, **kwargs)
+
+    def create(self, request, *args, **kwargs):
+        err = self._require_customer_manage(request)
+        if err:
+            return err
+        return super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        err = self._require_customer_manage(request)
+        if err:
+            return err
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        err = self._require_customer_manage(request)
+        if err:
+            return err
+        return super().partial_update(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         customer_number = (serializer.validated_data.get("customer_number") or "").strip()
         if customer_number:
@@ -533,6 +604,9 @@ class CustomerViewSet(viewsets.ModelViewSet):
         serializer.save(customer_number=next_customer_number_value())
 
     def destroy(self, request, *args, **kwargs):
+        err = self._require_customer_manage(request)
+        if err:
+            return err
         instance = self.get_object()
         try:
             self.perform_destroy(instance)
@@ -577,8 +651,47 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             return
         serializer.save()
 
+    def list(self, request, *args, **kwargs):
+        err = self._require_queue_manager(request)
+        if err:
+            return err
+        return super().list(request, *args, **kwargs)
+
+    def retrieve(self, request, *args, **kwargs):
+        err = self._require_queue_manager(request)
+        if err:
+            return err
+        return super().retrieve(request, *args, **kwargs)
+
+    def create(self, request, *args, **kwargs):
+        err = self._require_queue_manager(request)
+        if err:
+            return err
+        return super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        err = self._require_queue_manager(request)
+        if err:
+            return err
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        err = self._require_queue_manager(request)
+        if err:
+            return err
+        return super().partial_update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        err = self._require_queue_manager(request)
+        if err:
+            return err
+        return super().destroy(request, *args, **kwargs)
+
     @action(detail=True, methods=["post"], url_path="start-milling")
     def start_milling(self, request, pk=None):
+        err = self._require_queue_manager(request)
+        if err:
+            return err
         config = AppConfiguration.get_current()
         capacity = max(1, getattr(config, "milling_capacity", 1))
         current_milling = QueueTicket.objects.filter(status=QueueTicket.STATUS_MILLING).exclude(pk=pk).count()
@@ -596,11 +709,8 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         return Response({"status": "milling", "ticket_id": ticket.id})
 
     def _require_queue_manager(self, request):
-        try:
-            if request.user.profile.role not in {UserProfile.ROLE_ADMIN, UserProfile.ROLE_TABLET}:
-                return Response({"detail": "Solo amministratori e operatori coda possono eseguire questa azione."}, status=status.HTTP_403_FORBIDDEN)
-        except UserProfile.DoesNotExist:
-            return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_TABLET):
+            return _role_forbidden("Solo superuser, amministratori e operatori coda possono eseguire questa azione.")
         return None
 
     def _cleanup_old_audit_events(self):
@@ -1041,8 +1151,46 @@ class WeighingViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.AllowAny]
     filterset_fields = ["source", "customer__customer_number", "movement_type", "is_validated"]
 
+    def _require_weighings_access(self, request):
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_FORKLIFT):
+            return _role_forbidden("Permessi insufficienti per accedere alle pesate.")
+        return None
+
+    def list(self, request, *args, **kwargs):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        return super().list(request, *args, **kwargs)
+
+    def retrieve(self, request, *args, **kwargs):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        return super().retrieve(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        return super().partial_update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        return super().destroy(request, *args, **kwargs)
+
     @action(detail=False, methods=["post"], url_path="manual")
     def manual_create(self, request):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
         serializer = WeighingManualCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         weighing = serializer.save()
@@ -1059,6 +1207,9 @@ class WeighingViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"], url_path="validate")
     def validate_weighing(self, request, pk=None):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
         weighing = self.get_object()
         if weighing.customer is None:
             return Response(
@@ -1112,6 +1263,9 @@ class WeighingViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"], url_path="invalidate")
     def invalidate_weighing(self, request, pk=None):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
         weighing = self.get_object()
         weighing.is_validated = False
         weighing.validated_at = None
@@ -1121,6 +1275,9 @@ class WeighingViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"], url_path="enqueue")
     def enqueue(self, request, pk=None):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
         weighing = self.get_object()
         if hasattr(weighing, "queue_ticket") and weighing.queue_ticket is not None:
             return Response(
@@ -1162,6 +1319,8 @@ class AuditEventsView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
+            return _role_forbidden("Permessi insufficienti per accedere agli eventi di audit.")
         limit = min(int(request.query_params.get("limit", 100)), 200)
         event_type = request.query_params.get("event_type")
         config = AppConfiguration.get_current()
@@ -1356,18 +1515,7 @@ class ISTATProvinceDetailView(APIView):
 @api_view(['GET', 'PATCH'])
 @permission_classes([permissions.IsAuthenticated])
 def current_user(request):
-    try:
-        profile = request.user.profile
-    except UserProfile.DoesNotExist:
-        profile = UserProfile.objects.create(
-            user=request.user,
-            role=UserProfile.ROLE_VIEWER,
-            notification_preferences=_get_default_preferences_for_role(UserProfile.ROLE_VIEWER),
-        )
-
-    if request.user.is_superuser and profile.role != UserProfile.ROLE_ADMIN:
-        profile.role = UserProfile.ROLE_ADMIN
-        profile.save(update_fields=["role", "updated_at"])
+    profile = _get_or_create_profile(request.user)
 
     if request.method == 'PATCH':
         # update mutable fields (only notification_preferences for now)
@@ -1492,14 +1640,7 @@ def auth_state(request):
             }
         )
 
-    profile, _ = UserProfile.objects.get_or_create(
-        user=request.user,
-        defaults={"role": UserProfile.ROLE_VIEWER, "notification_preferences": _get_default_preferences_for_role(UserProfile.ROLE_VIEWER)},
-    )
-
-    if request.user.is_superuser and profile.role != UserProfile.ROLE_ADMIN:
-        profile.role = UserProfile.ROLE_ADMIN
-        profile.save(update_fields=["role", "updated_at"])
+    profile = _get_or_create_profile(request.user)
 
     return Response(
         {
@@ -1531,10 +1672,7 @@ def auth_login(request):
         )
 
     login(request, user)
-    profile, _ = UserProfile.objects.get_or_create(
-        user=user,
-        defaults={"role": UserProfile.ROLE_VIEWER, "notification_preferences": _get_default_preferences_for_role(UserProfile.ROLE_VIEWER)},
-    )
+    profile = _get_or_create_profile(user)
 
     return Response({"user": UserProfileSerializer(profile).data})
 
@@ -1578,13 +1716,13 @@ def bootstrap_first_user(request):
             profile, created = UserProfile.objects.get_or_create(
                 user=user,
                 defaults={
-                    "role": UserProfile.ROLE_ADMIN,
+                    "role": UserProfile.ROLE_SUPERUSER,
                     "is_active": True,
-                    "notification_preferences": _get_default_preferences_for_role(UserProfile.ROLE_ADMIN),
+                    "notification_preferences": _get_default_preferences_for_role(UserProfile.ROLE_SUPERUSER),
                 },
             )
             if not created:
-                profile.role = UserProfile.ROLE_ADMIN
+                profile.role = UserProfile.ROLE_SUPERUSER
                 profile.is_active = True
                 profile.save(update_fields=["role", "is_active", "updated_at"])
     except IntegrityError:
@@ -1753,14 +1891,8 @@ def operations_insights(request):
 @permission_classes([permissions.IsAuthenticated])
 def todays_customer_charges(request):
     # only office staff and admins can access revenue/charges
-    try:
-        profile = request.user.profile
-        if profile.role not in {UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE} and not request.user.is_superuser:
-            return Response({"detail": "Solo amministratori e staff d'ufficio possono accedere a questa pagina."}, status=status.HTTP_403_FORBIDDEN)
-    except UserProfile.DoesNotExist:
-        # allow access to Django superusers even if they lack a profile
-        if not request.user.is_superuser:
-            return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_OFFICE):
+        return Response({"detail": "Solo superuser e staff d'ufficio possono accedere a questa pagina."}, status=status.HTTP_403_FORBIDDEN)
 
     today = timezone.now().date()
     config = AppConfiguration.get_current()
@@ -1817,23 +1949,20 @@ def todays_customer_charges(request):
 class WeighingSettingsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
-    def _require_office_or_admin(self, request):
-        try:
-            if request.user.profile.role not in {UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE}:
-                return Response({"detail": "Solo amministratori e staff d'ufficio possono accedere a questa pagina."}, status=status.HTTP_403_FORBIDDEN)
-        except UserProfile.DoesNotExist:
-            return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+    def _require_settings_admin(self, request):
+        if not _has_any_role(request.user, UserProfile.ROLE_ADMIN):
+            return _role_forbidden("Solo gli amministratori possono gestire le impostazioni operative.")
         return None
 
     def get(self, request):
-        err = self._require_office_or_admin(request)
+        err = self._require_settings_admin(request)
         if err:
             return err
         config = WeighingConfiguration.get_current()
         return Response(WeighingConfigurationSerializer(config).data)
 
     def patch(self, request):
-        err = self._require_office_or_admin(request)
+        err = self._require_settings_admin(request)
         if err:
             return err
         config = WeighingConfiguration.get_current()
@@ -1847,35 +1976,27 @@ class AppSettingsView(APIView):
     permission_classes = [permissions.AllowAny]
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
-    def _require_office_or_admin(self, request):
-        try:
-            if request.user.profile.role not in {UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE}:
-                return Response({"detail": "Solo amministratori e staff d'ufficio possono accedere a questa pagina."}, status=status.HTTP_403_FORBIDDEN)
-        except UserProfile.DoesNotExist:
-            return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+    def _require_settings_admin(self, request):
+        if not _has_any_role(request.user, UserProfile.ROLE_ADMIN):
+            return _role_forbidden("Solo gli amministratori possono gestire le impostazioni operative.")
         return None
 
-    def _require_admin(self, request):
-        try:
-            if request.user.profile.role != UserProfile.ROLE_ADMIN:
-                return Response({"detail": "Solo gli amministratori possono modificare le impostazioni SSO/OAuth."}, status=status.HTTP_403_FORBIDDEN)
-        except UserProfile.DoesNotExist:
-            return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+    def _require_superuser(self, request):
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
+            return _role_forbidden("Solo i superuser possono gestire le impostazioni SSO/OAuth o di amministrazione avanzata.")
         return None
 
     def get(self, request):
         config = AppConfiguration.get_current()
         if request.user.is_authenticated:
-            try:
-                if request.user.profile.role == UserProfile.ROLE_ADMIN:
-                    return Response(AppConfigurationSerializer(config, context={"request": request}).data)
-                if request.user.profile.role == UserProfile.ROLE_OFFICE:
-                    data = AppConfigurationSerializer(config, context={"request": request}).data
-                    data.pop("oidc_client_secret", None)
-                    data.pop("oidc_sync_auth_token", None)
-                    return Response(data)
-            except UserProfile.DoesNotExist:
-                pass
+            profile = _get_or_create_profile(request.user)
+            if profile.role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}:
+                return Response(AppConfigurationSerializer(config, context={"request": request}).data)
+            if profile.role == UserProfile.ROLE_OFFICE:
+                data = AppConfigurationSerializer(config, context={"request": request}).data
+                data.pop("oidc_client_secret", None)
+                data.pop("oidc_sync_auth_token", None)
+                return Response(data)
         public_data = {
             "mill_name": config.mill_name,
             "mill_logo_url": request.build_absolute_uri(config.mill_logo.url) if config.mill_logo else "",
@@ -1887,10 +2008,6 @@ class AppSettingsView(APIView):
         return Response(public_data)
 
     def patch(self, request):
-        err = self._require_office_or_admin(request)
-        if err:
-            return err
-
         if any(field in request.data for field in [
             "oidc_enabled",
             "oidc_provider_url",
@@ -1904,9 +2021,13 @@ class AppSettingsView(APIView):
             "oidc_sync_endpoint",
             "oidc_sync_auth_token",
         ]):
-            admin_err = self._require_admin(request)
-            if admin_err:
-                return admin_err
+            err = self._require_superuser(request)
+            if err:
+                return err
+        else:
+            err = self._require_settings_admin(request)
+            if err:
+                return err
 
         config = AppConfiguration.get_current()
         clear_logo_raw = request.data.get("clear_mill_logo")
@@ -1937,23 +2058,23 @@ class ScaleConfigurationView(APIView):
     """
     permission_classes = [permissions.AllowAny]
 
-    def _require_admin(self, request):
+    def _require_superuser(self, request):
         if not request.user.is_authenticated:
             return Response({"detail": "Autenticazione richiesta."}, status=status.HTTP_401_UNAUTHORIZED)
-        try:
-            if request.user.profile.role != UserProfile.ROLE_ADMIN:
-                return Response({"detail": "Solo gli amministratori possono gestire la configurazione bilancia."}, status=status.HTTP_403_FORBIDDEN)
-        except UserProfile.DoesNotExist:
-            if not request.user.is_superuser:
-                return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
+            return _role_forbidden("Solo i superuser possono gestire la configurazione bilancia.")
         return None
 
     def get(self, request):
+        if request.user.is_authenticated:
+            err = self._require_superuser(request)
+            if err:
+                return err
         config = ScaleConfiguration.get_current()
         return Response(ScaleConfigurationSerializer(config).data)
 
     def patch(self, request):
-        err = self._require_admin(request)
+        err = self._require_superuser(request)
         if err:
             return err
         config = ScaleConfiguration.get_current()
@@ -2015,13 +2136,8 @@ def oidc_callback(request):
 @api_view(["POST"])
 @permission_classes([permissions.IsAuthenticated])
 def app_settings_sync(request):
-    # only admins can trigger sync
-    try:
-        profile = request.user.profile
-        if profile.role != UserProfile.ROLE_ADMIN:
-            return Response({"detail": "Admin access required"}, status=status.HTTP_403_FORBIDDEN)
-    except UserProfile.DoesNotExist:
-        return Response({"detail": "User profile not found"}, status=status.HTTP_403_FORBIDDEN)
+    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
+        return Response({"detail": "Superuser access required"}, status=status.HTTP_403_FORBIDDEN)
 
     # trigger async task
     task = sync_oidc_groups.delay()
@@ -2031,16 +2147,9 @@ def app_settings_sync(request):
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def debug_reset_and_seed(request):
-    try:
-        profile = request.user.profile
-        if profile.role != UserProfile.ROLE_ADMIN:
-            return Response(
-                {"detail": "Admin access required"},
-                status=status.HTTP_403_FORBIDDEN
-            )
-    except UserProfile.DoesNotExist:
+    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
         return Response(
-            {"detail": "User profile not found"},
+            {"detail": "Superuser access required"},
             status=status.HTTP_403_FORBIDDEN
         )
 
@@ -2180,20 +2289,17 @@ def debug_reset_and_seed(request):
 
 class UserManagementViewSet(viewsets.ViewSet):
     """
-    Admin-only viewset for listing, creating, updating role/status, and deleting users.
+    Superuser-only viewset for listing, creating, updating role/status, and deleting users.
     """
     permission_classes = [permissions.IsAuthenticated]
 
-    def _require_admin(self, request):
-        try:
-            if request.user.profile.role != UserProfile.ROLE_ADMIN:
-                return Response({"detail": "Solo gli amministratori possono gestire gli utenti."}, status=status.HTTP_403_FORBIDDEN)
-        except UserProfile.DoesNotExist:
-            return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+    def _require_superuser(self, request):
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
+            return _role_forbidden("Solo i superuser possono gestire gli utenti.")
         return None
 
     def list(self, request):
-        err = self._require_admin(request)
+        err = self._require_superuser(request)
         if err:
             return err
         profiles = UserProfile.objects.select_related("user").all().order_by("user__username")
@@ -2201,7 +2307,7 @@ class UserManagementViewSet(viewsets.ViewSet):
         return Response(serializer.data)
 
     def create(self, request):
-        err = self._require_admin(request)
+        err = self._require_superuser(request)
         if err:
             return err
 
@@ -2221,12 +2327,16 @@ class UserManagementViewSet(viewsets.ViewSet):
         )
         profile, _ = UserProfile.objects.get_or_create(user=new_user, defaults={"role": UserProfile.ROLE_VIEWER})
         profile.role = data.get("role", UserProfile.ROLE_VIEWER)
+        new_user.is_superuser = profile.role == UserProfile.ROLE_SUPERUSER
+        new_user.is_staff = profile.role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}
+        new_user.save(update_fields=["is_superuser", "is_staff"])
         profile.save(update_fields=["role", "updated_at"])
+        _record_audit_event("user.created", {"username": new_user.username, "role": profile.role, "performed_by": _get_request_username(request)})
         return Response(UserProfileSerializer(profile).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["patch"], url_path="update-role")
     def update_role(self, request, pk=None):
-        err = self._require_admin(request)
+        err = self._require_superuser(request)
         if err:
             return err
 
@@ -2241,18 +2351,25 @@ class UserManagementViewSet(viewsets.ViewSet):
             return Response({"detail": f"Ruolo non valido. Valori ammessi: {', '.join(sorted(allowed_roles))}"}, status=status.HTTP_400_BAD_REQUEST)
 
         if new_role:
+            previous_role = profile.role
             profile.role = new_role
+            profile.user.is_superuser = new_role == UserProfile.ROLE_SUPERUSER
+            profile.user.is_staff = new_role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}
+            profile.user.save(update_fields=["is_superuser", "is_staff"])
+            _record_audit_event("user.role_changed", {"username": profile.user.username, "previous_role": previous_role, "new_role": new_role, "performed_by": _get_request_username(request)})
 
         is_active = request.data.get("is_active")
         if is_active is not None:
+            previous_active = profile.is_active
             profile.is_active = bool(is_active)
+            _record_audit_event("user.active_changed", {"username": profile.user.username, "previous_is_active": previous_active, "new_is_active": profile.is_active, "performed_by": _get_request_username(request)})
 
         profile.save(update_fields=["role", "is_active", "updated_at"])
         return Response(UserProfileSerializer(profile).data)
 
     @action(detail=True, methods=["delete"], url_path="delete")
     def delete_user(self, request, pk=None):
-        err = self._require_admin(request)
+        err = self._require_superuser(request)
         if err:
             return err
 
@@ -2264,12 +2381,13 @@ class UserManagementViewSet(viewsets.ViewSet):
         if profile.user == request.user:
             return Response({"detail": "Non puoi eliminare te stesso."}, status=status.HTTP_400_BAD_REQUEST)
 
+        _record_audit_event("user.deleted", {"username": profile.user.username, "role": profile.role, "performed_by": _get_request_username(request)})
         profile.user.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"], url_path="reset-password")
     def reset_password(self, request, pk=None):
-        err = self._require_admin(request)
+        err = self._require_superuser(request)
         if err:
             return err
 
@@ -2284,4 +2402,5 @@ class UserManagementViewSet(viewsets.ViewSet):
 
         profile.user.set_password(new_password)
         profile.user.save(update_fields=["password"])
+        _record_audit_event("user.password_reset", {"username": profile.user.username, "performed_by": _get_request_username(request)})
         return Response({"detail": "Password aggiornata."})

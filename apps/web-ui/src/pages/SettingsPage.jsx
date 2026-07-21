@@ -24,9 +24,11 @@ const defaultAppSettings = {
   oidc_group_attribute: 'groups',
   oidc_scopes: 'openid email profile groups',
   oidc_role_map: JSON.stringify({
+    superuser: ['superuser', 'super_user', 'platform_admin'],
     admin: ['admin', 'administrator', 'admins'],
     office: ['office', 'office_staff', 'staff'],
     tablet: ['tablet', 'tablet_operator', 'operator'],
+    forklift: ['forklift', 'forklift_operator', 'mulettista'],
     viewer: ['viewer', 'read_only', 'readonly'],
   }, null, 2),
   milling_due_days: '4',
@@ -193,7 +195,7 @@ export default function SettingsPage({ user }) {
     setAppSaving(true)
 
     let parsedRoleMap = {}
-    if (user?.role === 'admin' || user?.is_superuser) {
+    if (user?.role === 'superuser') {
       try {
         parsedRoleMap = JSON.parse(appSettings.oidc_role_map || '{}')
       } catch (err) {
@@ -218,7 +220,7 @@ export default function SettingsPage({ user }) {
       auto_enqueue_validated_weighings: Boolean(appSettings.auto_enqueue_validated_weighings),
     }
 
-    if (user?.role === 'admin' || user?.is_superuser) {
+    if (user?.role === 'superuser') {
       Object.assign(payload, {
         oidc_enabled: appSettings.oidc_enabled,
         oidc_provider_url: appSettings.oidc_provider_url,
@@ -285,7 +287,7 @@ export default function SettingsPage({ user }) {
           audit_history_days: prev.audit_history_days,
           auto_enqueue_validated_weighings: prev.auto_enqueue_validated_weighings,
         }
-        if (user?.role === 'admin' || user?.is_superuser) {
+        if (user?.role === 'superuser') {
           undoBody.oidc_enabled = prev.oidc_enabled
           undoBody.oidc_provider_url = prev.oidc_provider_url
           undoBody.oidc_client_id = prev.oidc_client_id
@@ -447,7 +449,7 @@ export default function SettingsPage({ user }) {
           </div>
         </form>
       </div>
-      {(user?.role === 'admin' || user?.role === 'office') && (
+      {user?.role === 'admin' && (
         <div style={{ marginTop: '2rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
             <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Impostazioni operative</h1>

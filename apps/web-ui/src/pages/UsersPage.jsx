@@ -8,16 +8,20 @@ import TableShell from '../components/TableShell'
 import TableEmptyState from '../components/TableEmptyState'
 
 const ROLE_LABEL_KEYS = {
+  superuser: 'role_superuser',
   admin: 'role_admin',
   office: 'role_office',
   tablet: 'role_tablet',
+  forklift: 'role_forklift',
   viewer: 'role_viewer',
 }
 
 const ROLE_BADGE_STYLES = {
+  superuser: { background: '#6d28d9', color: '#fff' },
   admin: { background: '#a95a18', color: '#fff' },
   office: { background: '#6b7c2e', color: '#fff' },
   tablet: { background: '#4a6fa5', color: '#fff' },
+  forklift: { background: '#0f766e', color: '#fff' },
   viewer: { background: '#8c7760', color: '#fff' },
 }
 

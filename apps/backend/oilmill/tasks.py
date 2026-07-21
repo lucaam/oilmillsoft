@@ -62,6 +62,9 @@ def sync_oidc_groups() -> dict:
                 profile.role = role
                 profile.is_active = True
                 profile.save(update_fields=["role", "is_active", "updated_at"])
+                u.is_superuser = role == UserProfile.ROLE_SUPERUSER
+                u.is_staff = role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}
+                u.save(update_fields=["is_superuser", "is_staff"])
                 updated += 1
         except Exception as exc:
             errors.append({"user": u.username, "error": str(exc)})

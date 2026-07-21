@@ -111,7 +111,7 @@ export default function WeighingsPage({ user }) {
   const [settingsLoading, setSettingsLoading] = useState(true)
   const [qrMap, setQrMap] = useState({})
   const config    = getApiConfig()
-  const canManage = user?.role === 'admin' || user?.role === 'office'
+  const canManage = ['superuser', 'admin', 'office', 'forklift'].includes(user?.role)
   const { focusTarget, clearFocusTarget } = useNotificationContext()
   const [highlightedWeighingId, setHighlightedWeighingId] = useState(null)
 
