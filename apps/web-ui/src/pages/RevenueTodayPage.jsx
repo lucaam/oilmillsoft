@@ -195,4 +195,3 @@ export default function RevenueTodayPage() {
   </div>
   )
 }
-❌ ERRORE in ../apps/web-ui/src/pages/RevenueTodayPage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

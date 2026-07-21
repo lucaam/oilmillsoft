@@ -735,4 +735,3 @@ export default function SettingsPage({ user }) {
     </div>
   )
 }
-❌ ERRORE in ../apps/web-ui/src/pages/SettingsPage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

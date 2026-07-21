@@ -618,4 +618,3 @@ export default function WeighingsPage({ user }) {
     </div>
   )
 }
-❌ ERRORE in ../apps/web-ui/src/pages/WeighingsPage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

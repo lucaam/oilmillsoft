@@ -116,4 +116,3 @@ export default function DebugPage({ user }) {
     </div>
   )
 }
-❌ ERRORE in ../apps/web-ui/src/pages/DebugPage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.
