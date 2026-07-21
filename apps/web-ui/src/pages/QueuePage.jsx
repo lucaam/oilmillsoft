@@ -529,21 +529,21 @@ export default function QueuePage({ user }) {
   }
 
   const statusColors = {
-    registered: { bg: '#f3f4f6', text: '#1f2937' },
-    accepted: { bg: '#dbeafe', text: '#1e40af' },
-    queued: { bg: '#fef3c7', text: '#92400e' },
-    milling: { bg: '#fed7aa', text: '#92400e' },
-    completed: { bg: '#dcfce7', text: '#15803d' },
-    collected: { bg: '#e9d5ff', text: '#6b21a8' },
+    registered: { bg: '#f3f4f6', text: '#1f2937', label: t('queue.status.registered') },
+    accepted: { bg: '#dbeafe', text: '#1e40af', label: t('queue.status.accepted') },
+    queued: { bg: '#fef3c7', text: '#92400e', label: t('queue.status.queued') },
+    milling: { bg: '#fed7aa', text: '#92400e', label: t('queue.status.milling') },
+    completed: { bg: '#dcfce7', text: '#15803d', label: t('queue.status.completed') },
+    collected: { bg: '#e9d5ff', text: '#6b21a8', label: t('queue.status.collected') },
   }
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '0.75rem' }}>
-        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Coda Attiva</h1>
+        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>{t('queue.title')}</h1>
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
           <div style={{ display: 'flex', backgroundColor: 'var(--surface-panel)', borderRadius: '999px', padding: '0.25rem', border: '1px solid var(--border-soft)' }}>
-            {[['table', 'Tabellare'], ['tablet', 'Vista Tablet']].map(([key, label]) => (
+            {[['table', t('queue.view_table')], ['tablet', t('queue.view_tablet')]].map(([key, label]) => (
               <button key={key} type='button' onClick={() => setViewMode(key)}
                 style={{ padding: '0.35rem 0.85rem', borderRadius: '999px', border: 'none', cursor: 'pointer', fontSize: '0.84rem',
                   fontWeight: viewMode === key ? 700 : 400,
@@ -567,7 +567,7 @@ export default function QueuePage({ user }) {
               fontWeight: 700, fontSize: '0.95rem',
             }}
           >
-            {advancingQueue ? 'Avanzamento...' : 'Avanza molitura'}
+            {advancingQueue ? t('queue.advancing') : t('queue.advance')}
           </button>
           )}
           {canManageQueue && (
@@ -586,7 +586,7 @@ export default function QueuePage({ user }) {
                 fontWeight: 700,
               }}
             >
-              {undoBusyId ? 'Annullando...' : 'Annulla ultima azione'}
+              {undoBusyId ? t('queue.undoing') : t('queue.undo_last_action')}
             </button>
           )}
         </div>
@@ -599,13 +599,13 @@ export default function QueuePage({ user }) {
           color: '#155724', fontWeight: 600,
         }}>
           {advanceResult.started_id
-            ? `Avanzato: #{advanceResult.started_queue_number} - ${advanceResult.customer_name} ora in molitura.`
-            : advanceResult.detail || 'Nessun ticket successivo in coda.'}
+            ? t('queue.advance_success', { queue: advanceResult.started_queue_number, name: advanceResult.customer_name })
+            : advanceResult.detail || t('queue.advance_none')}
         </div>
       )}
 
       {loading ? (
-        <div style={{ textAlign: 'center', paddingTop: '3rem' }}>Caricamento...</div>
+        <div style={{ textAlign: 'center', paddingTop: '3rem' }}>{t('loading')}</div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
           {canManageQueue && (
@@ -636,7 +636,7 @@ export default function QueuePage({ user }) {
                   step='0.01'
                   value={enqueueKg}
                   onChange={(e) => setEnqueueKg(e.target.value)}
-                  placeholder='Kg olive'
+                  placeholder={t('queue.kg_placeholder')}
                 />
                 <button
                   type='submit'
@@ -649,11 +649,11 @@ export default function QueuePage({ user }) {
                     padding: '0.5rem 0.85rem',
                   }}
                 >
-                  Inserisci
+                  {t('queue.insert')}
                 </button>
               </div>
               <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                Gestione completa: inserimento, avanzamento stato (queued a milling a completed a collected), rimozione ticket.
+                {t('queue.management_help')}
               </div>
             </form>
           )}
@@ -670,7 +670,7 @@ export default function QueuePage({ user }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
                 <strong>{t('queue.suggestions')}</strong>
                 <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                  Clicca su una proposta per precompilare il form di inserimento.
+                  {t('queue.suggestions_hint')}
                 </span>
               </div>
               <div style={{ display: 'grid', gap: '0.5rem' }}>
@@ -694,7 +694,7 @@ export default function QueuePage({ user }) {
                       <div style={{ fontWeight: 700 }}>{s.customer_number} - {s.full_name}</div>
                       <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>{s.total_kg} kg da pesare</div>
                     </div>
-                    <span style={{ fontSize: '0.9rem', color: 'var(--color-terracotta)', fontWeight: 700 }}>Usa</span>
+                    <span style={{ fontSize: '0.9rem', color: 'var(--color-terracotta)', fontWeight: 700 }}>{t('queue.use')}</span>
                   </button>
                 ))}
               </div>
@@ -702,7 +702,7 @@ export default function QueuePage({ user }) {
           )}
 
           <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '10px', padding: '0.75rem 1rem', color: 'var(--text-primary)', fontWeight: 600 }}>
-            Prossimo avvio molitura previsto tra {(insights?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1)} minuti
+            {t('queue.next_start', { minutes: (insights?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1) })}
           </div>
 
 
@@ -718,14 +718,14 @@ export default function QueuePage({ user }) {
             gap: '0.75rem',
           }}>
             <input
-              placeholder='Filtro: numero coda, codice cliente, nome cliente'
+              placeholder={t('queue.search_placeholder')}
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
             />
             <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
               <option value='all'>{t('common.all_states')}</option>
               {Object.keys(statusColors).map((statusKey) => (
-                <option key={statusKey} value={statusKey}>{statusKey}</option>
+                <option key={statusKey} value={statusKey}>{statusColors[statusKey].label}</option>
               ))}
             </select>
           </div>
@@ -785,7 +785,7 @@ export default function QueuePage({ user }) {
                     color: status.text,
                     whiteSpace: 'nowrap',
                   }}>
-                    {ticket.status}
+                    {status.label}
                   </span>
                 </div>
 
@@ -794,36 +794,36 @@ export default function QueuePage({ user }) {
                     {ticket.status === 'milling' ? (
                       <button type='button' onClick={() => setTicketStatus(ticket.id, 'queued')} disabled={busy}
                         style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: busy ? 'wait' : 'pointer' }}>
-                        Riporta in coda
+                        {t('queue.back_to_queue')}
                       </button>
                     ) : (
                       <button type='button' onClick={() => setTicketStatus(ticket.id, 'milling')} disabled={busy}
                         style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: busy ? 'wait' : 'pointer' }}>
-                        In molitura
+                        {t('queue.start_milling')}
                       </button>
                     )}
 
                     {ticket.status !== 'completed' && (
                       <button type='button' onClick={() => startCompletionEditing(ticket)} disabled={busy}
                         style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: busy ? 'wait' : 'pointer' }}>
-                        Completa
+                        {t('queue.complete')}
                       </button>
                     )}
 
                     {ticket.status !== 'collected' && (
                       <button type='button' onClick={() => setTicketStatus(ticket.id, 'collected')} disabled={busy}
                         style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: busy ? 'wait' : 'pointer' }}>
-                        Ritirato
+                        {t('queue.collected')}
                       </button>
                     )}
 
                     <button type='button' onClick={() => removeTicket(ticket.id)} disabled={busy || undoBusyId === ticket.id}
                       style={{ border: '1px solid #c0572c', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#c0572c', color: '#fff', cursor: busy || undoBusyId === ticket.id ? 'wait' : 'pointer' }}>
-                      Rimuovi
+                      {t('queue.remove')}
                     </button>
                     <button type='button' onClick={() => undoTicket(ticket.id)} disabled={busy || undoBusyId === ticket.id}
                       style={{ border: '1px solid #f59e0b', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fef3c7', color: '#92400e', cursor: busy || undoBusyId === ticket.id ? 'wait' : 'pointer' }}>
-                      {undoBusyId === ticket.id ? 'Annullando...' : 'Annulla'}
+                      {undoBusyId === ticket.id ? t('queue.undoing') : t('queue.undo')}
                     </button>
                   </div>
                 )}
@@ -838,7 +838,7 @@ export default function QueuePage({ user }) {
 
           {viewMode === 'table' && filteredQueue.length === 0 && (
             <div style={{ textAlign: 'center', padding: '1rem', border: '1px solid var(--border-soft)', borderRadius: '10px', backgroundColor: 'var(--surface-panel)', color: 'var(--text-secondary)' }}>
-              Nessun ticket trovato con i filtri correnti.
+              {t('queue.no_results')}
             </div>
           )}
 
@@ -857,7 +857,7 @@ export default function QueuePage({ user }) {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontSize: '2.5rem', fontWeight: 900, color: 'var(--color-marrone)', lineHeight: 1 }}>#{ticket.queue_number}</span>
                       <span style={{ backgroundColor: st.bg, color: st.text, border: `1px solid ${st.text}44`, borderRadius: '999px', padding: '0.25rem 0.75rem', fontWeight: 700, fontSize: '0.82rem' }}>
-                        {ticket.status}
+                        {st.label}
                       </span>
                     </div>
                     <div style={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--color-marrone)' }}>{ticket.customer?.full_name}</div>
@@ -872,34 +872,34 @@ export default function QueuePage({ user }) {
                         {ticket.status === 'milling' && (
                           <button type='button' disabled={busy} onClick={() => setTicketStatus(ticket.id, 'queued')}
                             style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid #a16207', backgroundColor: '#fde68a', color: '#92400e', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
-                            Riporta in coda
+                            {t('queue.back_to_queue')}
                           </button>
                         )}
                         {ticket.status !== 'milling' && (
                           <button type='button' disabled={busy} onClick={() => setTicketStatus(ticket.id, 'milling')}
                             style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid var(--color-verde-oliva)', backgroundColor: 'var(--color-verde-oliva)', color: '#fff', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
-                            Avvia molitura
+                            {t('queue.start_milling')}
                           </button>
                         )}
                         {ticket.status !== 'completed' && (
                           <button type='button' disabled={busy} onClick={() => startCompletionEditing(ticket)}
                             style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid var(--color-terracotta)', backgroundColor: 'var(--color-terracotta)', color: '#fff', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
-                            Completa
+                            {t('queue.complete')}
                           </button>
                         )}
                         {ticket.status !== 'collected' && (
                           <button type='button' disabled={busy} onClick={() => setTicketStatus(ticket.id, 'collected')}
                             style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid var(--color-pesca)', backgroundColor: 'var(--color-pesca)', color: 'var(--color-marrone)', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
-                            Ritirato
+                            {t('queue.collected')}
                           </button>
                         )}
                         <button type='button' disabled={busy} onClick={() => removeTicket(ticket.id)}
                           style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid #c0572c', backgroundColor: 'transparent', color: '#c0572c', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
-                          Rimuovi
+                          {t('queue.remove')}
                         </button>
                         <button type='button' disabled={busy || undoBusyId === ticket.id} onClick={() => undoTicket(ticket.id)}
                           style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid #f59e0b', backgroundColor: '#fef3c7', color: '#92400e', fontWeight: 700, cursor: busy || undoBusyId === ticket.id ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
-                          {undoBusyId === ticket.id ? 'Annullando...' : 'Annulla'}
+                          {undoBusyId === ticket.id ? t('queue.undoing') : t('queue.undo')}
                         </button>
                       </div>
                     )}
@@ -909,7 +909,7 @@ export default function QueuePage({ user }) {
               })}
               {filteredQueue.length === 0 && (
                 <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '1.5rem', color: 'var(--text-secondary)' }}>
-                  Nessun ticket trovato.
+                  {t('queue.no_tickets')}
                 </div>
               )}
             </div>

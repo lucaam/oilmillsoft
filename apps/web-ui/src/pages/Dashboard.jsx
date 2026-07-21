@@ -164,7 +164,7 @@ export default function Dashboard({ user }) {
                 <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.2rem' }}>{t('dashboard.tanks_fill')}</h2>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>{t('dashboard.tanks_desc')}</p>
               </div>
-              <div style={{ color: 'var(--text-primary)', fontWeight: '600' }}>{stats?.totals?.storage_tanks || 0} botti</div>
+              <div style={{ color: 'var(--text-primary)', fontWeight: '600' }}>{t('dashboard.storage_tanks', { count: stats?.totals?.storage_tanks || 0 })}</div>
             </div>
             <TankChart items={stats?.charts?.oil_by_tank || []} />
           </section>
@@ -176,11 +176,11 @@ export default function Dashboard({ user }) {
             </p>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.75rem', marginBottom: '1rem' }}>
-              <MetricCard title="Pesata -> Coda" value={`${(stats?.operations?.kpis?.avg_weighing_to_queue_minutes || 0).toFixed(1)} min`} accent="var(--color-terracotta)" />
-              <MetricCard title="Coda -> Inizio mol." value={`${(stats?.operations?.kpis?.avg_queue_to_milling_minutes || 0).toFixed(1)} min`} accent="var(--color-marrone)" />
-              <MetricCard title="Durata molitura" value={`${(stats?.operations?.kpis?.avg_milling_minutes || 0).toFixed(1)} min`} accent="var(--color-verde-oliva)" />
-              <MetricCard title="Ciclo completo medio" value={`${(stats?.operations?.kpis?.avg_total_cycle_minutes || 0).toFixed(1)} min`} accent="var(--color-terracotta)" />
-              <MetricCard title="Produttivita' media" value={`${(stats?.operations?.kpis?.throughput_liters_per_hour || 0).toFixed(2)} L/h`} accent="var(--color-marrone)" />
+              <MetricCard title={t('dashboard.prediction_metrics.weighing_to_queue')} value={`${(stats?.operations?.kpis?.avg_weighing_to_queue_minutes || 0).toFixed(1)} min`} accent="var(--color-terracotta)" />
+              <MetricCard title={t('dashboard.prediction_metrics.queue_to_milling')} value={`${(stats?.operations?.kpis?.avg_queue_to_milling_minutes || 0).toFixed(1)} min`} accent="var(--color-marrone)" />
+              <MetricCard title={t('dashboard.prediction_metrics.milling_duration')} value={`${(stats?.operations?.kpis?.avg_milling_minutes || 0).toFixed(1)} min`} accent="var(--color-verde-oliva)" />
+              <MetricCard title={t('dashboard.prediction_metrics.total_cycle')} value={`${(stats?.operations?.kpis?.avg_total_cycle_minutes || 0).toFixed(1)} min`} accent="var(--color-terracotta)" />
+              <MetricCard title={t('dashboard.prediction_metrics.avg_throughput')} value={`${(stats?.operations?.kpis?.throughput_liters_per_hour || 0).toFixed(2)} L/h`} accent="var(--color-marrone)" />
             </div>
 
             <div style={{ marginBottom: '0.75rem', color: 'var(--text-primary)', fontWeight: 600 }}>
@@ -191,11 +191,11 @@ export default function Dashboard({ user }) {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.92rem' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border-soft)' }}>
-                    <th style={{ padding: '0.5rem' }}>Coda</th>
-                    <th style={{ padding: '0.5rem' }}>Cliente</th>
-                    <th style={{ padding: '0.5rem' }}>Attesa stimata</th>
-                    <th style={{ padding: '0.5rem' }}>Inizio stimato</th>
-                    <th style={{ padding: '0.5rem' }}>Fine stimata</th>
+                    <th style={{ padding: '0.5rem' }}>{t('dashboard.table.queue')}</th>
+                    <th style={{ padding: '0.5rem' }}>{t('dashboard.table.customer')}</th>
+                    <th style={{ padding: '0.5rem' }}>{t('dashboard.table.estimated_wait')}</th>
+                    <th style={{ padding: '0.5rem' }}>{t('dashboard.table.estimated_start')}</th>
+                    <th style={{ padding: '0.5rem' }}>{t('dashboard.table.estimated_end')}</th>
                   </tr>
                 </thead>
                 <tbody>

@@ -6,37 +6,37 @@ import { useTranslation } from 'react-i18next';
 
 const undoableEvents = ['queue.enqueued', 'queue.status_changed', 'queue.removed']
 
-const renderAuditDescription = (event) => {
+const renderAuditDescription = (event, t) => {
   const payload = event.payload || {}
   switch (event.event_type) {
     case 'customer.created':
-      return `Cliente creato ${payload.customer_number || ''} ${payload.full_name || ''}`
+      return t('audit.events.customer_created', { number: payload.customer_number || '', name: payload.full_name || '' })
     case 'customer.updated':
-      return `Cliente aggiornato ${payload.customer_number || ''} ${payload.full_name || ''}`
+      return t('audit.events.customer_updated', { number: payload.customer_number || '', name: payload.full_name || '' })
     case 'customer.deleted':
-      return `Cliente eliminato ${payload.customer_number || ''} ${payload.full_name || ''}`
+      return t('audit.events.customer_deleted', { number: payload.customer_number || '', name: payload.full_name || '' })
     case 'weighing.created':
-      return `Pesata registrata ${payload.customer_number || ''} ${payload.net_kg ?? ''} kg`
+      return t('audit.events.weighing_created', { number: payload.customer_number || '', kg: payload.net_kg ?? '' })
     case 'weighing.updated':
-      return `Pesata aggiornata ${payload.customer_number || ''}`
+      return t('audit.events.weighing_updated', { number: payload.customer_number || '' })
     case 'weighing.deleted':
-      return `Pesata eliminata ${payload.customer_number || ''}`
+      return t('audit.events.weighing_deleted', { number: payload.customer_number || '' })
     case 'weighing.validated':
-      return `Pesata validata ${payload.customer_number || ''} ${payload.net_kg ?? ''} kg`
+      return t('audit.events.weighing_validated', { number: payload.customer_number || '', kg: payload.net_kg ?? '' })
     case 'queue.enqueued':
-      return `Ticket in coda #${payload.queue_number || payload.ticket_id} (${payload.customer_number || ''})`
+      return t('audit.events.queue_enqueued', { queue: payload.queue_number || payload.ticket_id, number: payload.customer_number || '' })
     case 'queue.status_changed':
-      return `Stato ticket cambiato ${payload.previous_status || '??'} → ${payload.current_status || '??'}`
+      return t('audit.events.queue_status_changed', { from: payload.previous_status || '??', to: payload.current_status || '??' })
     case 'queue.removed':
-      return `Ticket rimosso #${payload.queue_number || payload.ticket_id} (${payload.customer_number || ''})`
+      return t('audit.events.queue_removed', { queue: payload.queue_number || payload.ticket_id, number: payload.customer_number || '' })
     case 'queue.advance':
-      return `Avanzamento coda: avviati ${payload.started_ids?.length || 0} ticket`
+      return t('audit.events.queue_advance', { count: payload.started_ids?.length || 0 })
     case 'queue.undo.enqueued':
-      return `Annullato inserimento in coda ticket #${payload.ticket_id}`
+      return t('audit.events.queue_undo_enqueued', { ticket: payload.ticket_id })
     case 'queue.undo.status_changed':
-      return `Ripristinato stato ticket #${payload.ticket_id} a ${payload.restored_status}`
+      return t('audit.events.queue_undo_status_changed', { ticket: payload.ticket_id, status: payload.restored_status })
     case 'queue.undo.removed':
-      return `Ripristinato ticket #${payload.ticket_id}`
+      return t('audit.events.queue_undo_removed', { ticket: payload.ticket_id })
     default:
       return event.event_type
   }
@@ -110,9 +110,9 @@ export default function AuditPage({ user }) {
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
         <div>
-          <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Movimenti</h1>
+          <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>{t('audit.title')}</h1>
           <p style={{ color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
-            Cronologia globale delle azioni registrate dall&apos;applicazione.
+            {t('audit.subtitle')}
           </p>
         </div>
         <button
@@ -121,7 +121,7 @@ export default function AuditPage({ user }) {
           disabled={loading}
           style={{ borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: '#fff', padding: '0.6rem 1rem', cursor: loading ? 'wait' : 'pointer' }}
         >
-          {loading ? 'Aggiornando...' : 'Aggiorna'}
+          {loading ? t('audit.refreshing') : t('audit.refresh')}
         </button>
       </div>
 
@@ -133,7 +133,7 @@ export default function AuditPage({ user }) {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '1rem', marginBottom: '1rem' }}>
         <div>
-          <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Filtra per tipo evento</label>
+          <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>{t('audit.filter_label')}</label>
           <select value={filterType} onChange={(e) => setFilterType(e.target.value)} style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}>
             <option value='all'>{t('audit.all_events')}</option>
             {types.filter((t) => t !== 'all').map((eventType) => (
@@ -142,25 +142,25 @@ export default function AuditPage({ user }) {
           </select>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
-          <div style={{ color: 'var(--text-secondary)' }}>Totale eventi: {events.length}</div>
+          <div style={{ color: 'var(--text-secondary)' }}>{t('audit.total_events', { count: events.length })}</div>
           <div style={{ color: undoableQueueEvents.length ? '#166534' : '#4b5563', fontWeight: 600, fontSize: '0.9rem' }}>
-            {undoableQueueEvents.length > 0 ? `${undoableQueueEvents.length} evento${undoableQueueEvents.length === 1 ? '' : 'i'} annullabile${undoableQueueEvents.length === 1 ? '' : 'i'}` : 'Nessun evento coda annullabile'}
+            {undoableQueueEvents.length > 0 ? t('audit.undoable_count', { count: undoableQueueEvents.length }) : t('audit.undoable_none')}
           </div>
         </div>
       </div>
 
       {events.length === 0 && !loading ? (
         <div style={{ padding: '1rem', borderRadius: '10px', backgroundColor: '#f8fafc', color: 'var(--text-secondary)' }}>
-          Nessun movimento trovato.
+          {t('audit.none_found')}
         </div>
       ) : (
         <div style={{ display: 'grid', gap: '0.85rem', flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
           {events.map((event) => (
             <div key={event.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.75rem', padding: '1rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }}>
               <div>
-                <div style={{ fontWeight: 700 }}>{renderAuditDescription(event)}</div>
+                <div style={{ fontWeight: 700 }}>{renderAuditDescription(event, t)}</div>
                 <div style={{ marginTop: '0.35rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                  {event.payload.performed_by ? `Operatore: ${event.payload.performed_by} · ` : ''}
+                  {event.payload.performed_by ? `${t('audit.operator')}: ${event.payload.performed_by} · ` : ''}
                   {new Date(event.created_at).toLocaleString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}
                 </div>
               </div>
@@ -172,7 +172,7 @@ export default function AuditPage({ user }) {
                     disabled={busyId === event.id}
                     style={{ borderRadius: '10px', border: '1px solid var(--color-terracotta)', backgroundColor: busyId === event.id ? '#8c7760' : 'var(--color-terracotta)', color: '#fff', padding: '0.45rem 0.85rem', cursor: busyId === event.id ? 'wait' : 'pointer', fontWeight: 700 }}
                   >
-                    {busyId === event.id ? 'Annullando...' : 'Annulla'}
+                    {busyId === event.id ? t('audit.undoing') : t('audit.undo')}
                   </button>
                 )}
               </div>

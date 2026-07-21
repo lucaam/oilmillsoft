@@ -1,6 +1,8 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 
 export default function NotificationToast({ notification, onClose }) {
+  const { t } = useTranslation()
   const { title, message, type, onClick } = notification
   const colors = {
     success: { background: '#ecfdf5', border: '#22c55e', text: '#166534' },
@@ -46,7 +48,7 @@ export default function NotificationToast({ notification, onClose }) {
             fontSize: '1rem',
             lineHeight: 1,
           }}
-          aria-label="Chiudi notifica"
+          aria-label={t('common.close_notification')}
         >
           ×
         </button>

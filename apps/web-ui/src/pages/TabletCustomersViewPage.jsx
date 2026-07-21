@@ -170,21 +170,21 @@ export default function TabletCustomersViewPage() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', height: '100%', minHeight: 0 }}>
       <div>
-        <h1 style={{ fontSize: '1.875rem', fontWeight: 700, marginBottom: '0.35rem' }}>Vista Tablet Clienti</h1>
-        <p style={{ color: 'var(--text-secondary)' }}>Vista unificata con ricerca intelligente per codice, nominativo, CF/P.IVA e contatti.</p>
+        <h1 style={{ fontSize: '1.875rem', fontWeight: 700, marginBottom: '0.35rem' }}>{t('tablet_customers.title')}</h1>
+        <p style={{ color: 'var(--text-secondary)' }}>{t('tablet_customers.subtitle')}</p>
         <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
           {lastUpdated
-            ? `Ultimo aggiornamento: ${lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
-            : 'Caricamento iniziale in corso...'}
+            ? t('tablet_customers.last_updated', { time: lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) })
+            : t('tablet_customers.initial_loading')}
         </p>
       </div>
 
       <div style={{ display: 'grid', gap: '0.75rem', backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', padding: '1rem' }}>
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.75rem' }}>
           <label style={{ display: 'grid', gap: '0.4rem' }}>
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Ricerca intelligente</span>
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{t('tablet_customers.search_label')}</span>
             <input
-              placeholder="Es. ROSSI C001, CF, telefono, citta'"
+              placeholder={t('tablet_customers.search_placeholder')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               style={{ padding: '0.65rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-soft)' }}
@@ -192,7 +192,7 @@ export default function TabletCustomersViewPage() {
           </label>
 
           <label style={{ display: 'grid', gap: '0.4rem' }}>
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Ordinamento</span>
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{t('tablet_customers.sort_label')}</span>
             <select value={order} onChange={(e) => setOrder(e.target.value)} style={{ padding: '0.65rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-soft)' }}>
               <option value='number'>{t('common.sort_by_code')}</option>
               <option value='name'>{t('common.sort_by_name')}</option>
@@ -200,21 +200,21 @@ export default function TabletCustomersViewPage() {
           </label>
         </div>
 
-        {query.trim() && <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Risultati ordinati per rilevanza semantica dei campi cliente.</p>}
+        {query.trim() && <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{t('tablet_customers.relevance_hint')}</p>}
       </div>
 
       {loading ? (
-        <div style={{ textAlign: 'center', paddingTop: '2rem' }}>Caricamento...</div>
+        <div style={{ textAlign: 'center', paddingTop: '2rem' }}>{t('loading')}</div>
       ) : (
         <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', overflowX: 'auto', display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead style={{ backgroundColor: 'var(--surface-strong)' }}>
               <tr>
-                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>Codice</th>
-                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>Cliente</th>
-                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>Contatti</th>
-                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>Fiscale</th>
-                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>Comune/Prov.</th>
+                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>{t('tablet_customers.headers.code')}</th>
+                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>{t('tablet_customers.headers.customer')}</th>
+                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>{t('tablet_customers.headers.contacts')}</th>
+                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>{t('tablet_customers.headers.tax')}</th>
+                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>{t('tablet_customers.headers.city_province')}</th>
               </tr>
             </thead>
             <tbody>
@@ -238,7 +238,7 @@ export default function TabletCustomersViewPage() {
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={5} style={{ padding: '0.9rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                    Nessun cliente trovato.
+                    {t('tablet_customers.none_found')}
                   </td>
                 </tr>
               )}
