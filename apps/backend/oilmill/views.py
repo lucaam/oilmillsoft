@@ -1577,6 +1577,7 @@ def public_queue(request):
                 "olives_kg": float(t.olives_kg or 0),
                 "weighing_id": t.weighing_id,
                 "public_unlock_url": request.build_absolute_uri(f"/public/unlock?ticket_id={t.id}"),
+                "public_weighing_url": request.build_absolute_uri(f"/public/weighing?weighing_id={t.weighing_id}") if t.weighing_id else None,
                 "estimated_start_at": pred.get("estimated_start_at") if pred else None,
                 "estimated_end_at": pred.get("estimated_end_at") if pred else None,
             }
@@ -1623,6 +1624,54 @@ def public_unlock(request):
         return Response({"unlocked_name": cust.full_name})
 
     return Response({"detail": "Anno di nascita non corrisponde"}, status=status.HTTP_403_FORBIDDEN)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def public_weighing(request, weighing_id):
+    weighing = Weighing.objects.select_related("customer", "queue_ticket").filter(pk=weighing_id).first()
+    if weighing is None:
+        return Response({"detail": "Pesata non trovata."}, status=status.HTTP_404_NOT_FOUND)
+
+    insights = build_operations_insights()
+    prediction = None
+    queue_ticket = getattr(weighing, "queue_ticket", None)
+    if queue_ticket is not None:
+        prediction = next((item for item in insights.get("predictions", []) if item.get("ticket_id") == queue_ticket.id), None)
+
+    app_config = AppConfiguration.get_current()
+    customer = weighing.customer
+    display_name = None
+    if customer is not None:
+        raw_name = customer.full_name or ((customer.first_name or "") + " " + (customer.last_name or "")).strip()
+        if raw_name:
+            parts = raw_name.split()
+            if len(parts) > 1:
+                display_name = f"{parts[0][:3]}*** {parts[-1][:3]}***"
+            else:
+                display_name = f"{raw_name[:3]}***"
+
+    return Response({
+        "branding": {
+            "mill_name": app_config.mill_name,
+            "mill_logo_url": request.build_absolute_uri(app_config.mill_logo.url) if app_config.mill_logo else "",
+        },
+        "weighing": {
+            "id": weighing.id,
+            "occurred_at": weighing.occurred_at.isoformat(),
+            "net_kg": float(weighing.net_kg or 0),
+            "tare_kg": float(weighing.tare_kg or 0),
+            "source": weighing.source,
+            "is_validated": weighing.is_validated,
+            "customer_number": customer.customer_number if customer else None,
+            "customer_masked": display_name,
+            "queue_ticket_id": queue_ticket.id if queue_ticket else None,
+            "queue_number": queue_ticket.queue_number if queue_ticket else None,
+            "queue_status": queue_ticket.status if queue_ticket else None,
+            "public_unlock_url": request.build_absolute_uri(f"/public/unlock?ticket_id={queue_ticket.id}") if queue_ticket else None,
+        },
+        "prediction": prediction,
+    })
 
 
 @api_view(["GET"])

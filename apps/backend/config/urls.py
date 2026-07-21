@@ -39,6 +39,7 @@ from oilmill.views import (
     app_settings_sync,
     todays_customer_charges,
     public_queue,
+    public_weighing,
     public_unlock,
 )
 
@@ -70,6 +71,7 @@ urlpatterns = [
     path("api/v1/debug/reset-and-seed/", debug_reset_and_seed, name="debug-reset-seed"),
     path("api/v1/weighings/ingest/", WeighingIngestView.as_view()),
     path("api/v1/public-queue/", public_queue),
+    path("api/v1/public-weighings/<int:weighing_id>/", public_weighing),
     path("api/v1/public-queue/unlock/", public_unlock),
     path("api/v1/audit-events/", AuditEventsView.as_view()),
     path("api/v1/istat/provinces/", ISTATProvinceListView.as_view(), name="istat-provinces"),
