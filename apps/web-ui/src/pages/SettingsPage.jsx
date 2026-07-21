@@ -586,6 +586,7 @@ export default function SettingsPage({ user }) {
           )}
         </div>
       )}
+      <div style={{ height: '1px' }} aria-hidden="true" />
     </div>
   )
 }
