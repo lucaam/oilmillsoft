@@ -69,6 +69,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   const [currentPage, setCurrentPage] = useState(getInitialPage)
   const [pageRefreshKey, setPageRefreshKey] = useState(0)
   const { t } = useTranslation()
+  const isPublicPage = currentPage === 'public_queue' || currentPage === 'public/unlock'
 
   useEffect(() => {
     const onHashChange = () => {
@@ -98,6 +99,35 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
     }
   }, [currentPage])
 
+  if (!loading && !user && isPublicPage) {
+    if (currentPage === 'public_queue') {
+      return (
+        <main
+          style={{
+            minHeight: '100vh',
+            backgroundColor: 'var(--surface-bg)',
+            padding: '1.25rem',
+          }}
+        >
+          <PublicQueueViewPage user={null} />
+        </main>
+      )
+    }
+
+    return (
+      <main
+        style={{
+          minHeight: '100vh',
+          backgroundColor: 'var(--surface-bg)',
+          padding: '1.25rem',
+          overflow: 'auto',
+        }}
+      >
+        <PublicUnlockPage />
+      </main>
+    )
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -109,7 +139,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
     )
   }
 
-  if (!user) {
+  if (!user && !isPublicPage) {
     return <LoginPage hasUsers={hasUsers} onAuthSuccess={refreshUser} />
   }
 
@@ -124,8 +154,10 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
       case 'queue':
         return user?.role === 'admin' || user?.role === 'tablet'
       case 'tablet_customers':
-      case 'public_queue':
         return user?.role === 'admin' || user?.role === 'office' || user?.role === 'tablet'
+      case 'public_queue':
+      case 'public/unlock':
+        return true
       case 'debug':
         return user?.role === 'admin'
       case 'stats':
@@ -178,11 +210,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
           <div>{t('access_denied')}</div>
         )
       case 'public_queue':
-        return canAccessPage('public_queue') ? (
-          <PublicQueueViewPage user={user} />
-        ) : (
-          <div>{t('access_denied')}</div>
-        )
+        return <PublicQueueViewPage user={user} />
       case 'public/unlock':
         return <PublicUnlockPage />
       case 'debug':
@@ -309,7 +337,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
                 borderRadius: '999px',
                 backgroundColor: 'var(--surface-panel)',
                 padding: sidebarOpen ? '0.45rem 0.75rem' : 0,
-                width: '40px',
+                width: sidebarOpen ? 'auto' : '40px',
                 minWidth: sidebarOpen ? 'auto' : '40px',
                 height: '40px',
                 cursor: 'pointer',
@@ -419,7 +447,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
         style={{
           flex: 1,
           minHeight: 0,
-          overflow: 'hidden',
+          overflow: 'auto',
           padding: '2rem',
           backgroundColor: 'var(--surface-bg)',
         }}
@@ -448,7 +476,7 @@ function AppRoot() {
   const { user, hasUsers, loading, error, refreshUser } = useCurrentUser()
 
   return (
-    <NotificationProvider user={user}>
+    <NotificationProvider user={user} enabled={Boolean(user)}>
       <React.StrictMode>
         <App user={user} hasUsers={hasUsers} loading={loading} error={error} refreshUser={refreshUser} />
       </React.StrictMode>
