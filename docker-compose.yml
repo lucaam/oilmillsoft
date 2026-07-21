@@ -85,13 +85,9 @@ services:
       network: host
     container_name: oilmill-web-ui
     working_dir: /app
+    network_mode: host
     environment:
-      VITE_API_HOST: http://backend:8000
-    volumes:
-      - ./apps/web-ui:/app
-      - web_ui_node_modules:/app/node_modules
-    ports:
-      - "5176:5176"
+      VITE_API_HOST: http://127.0.0.1:8010
     depends_on:
       - backend
 
@@ -125,4 +121,3 @@ services:
 volumes:
   postgres_data:
   redis_data:
-  web_ui_node_modules:
