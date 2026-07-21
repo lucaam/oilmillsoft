@@ -3,6 +3,7 @@ import { useNotificationContext } from '../notifications/NotificationProvider'
 import { getApiConfig, getJsonHeaders } from '../config'
 import { Plus, Trash2, CheckCircle, XCircle } from 'lucide-react'
 import undoStore from '../lib/undoStore'
+import PageSectionHeader from '../components/PageSectionHeader'
 
 import { useTranslation } from 'react-i18next';
 
@@ -338,44 +339,37 @@ export default function WeighingsPage({ user }) {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-        <div>
-          <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Pesate</h1>
-          <div style={{ marginTop: '0.35rem', color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-            Ultimo aggiornamento: {lastUpdated ? lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '---'}
-          </div>
-        </div>
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-          <button type="button" onClick={fetchWeighings} disabled={loading}
-            style={{ backgroundColor: 'var(--surface-bg)', color: 'var(--text-primary)', padding: '0.55rem 0.85rem', borderRadius: '8px', border: '1px solid var(--border-soft)', cursor: loading ? 'wait' : 'pointer' }}>
+      <PageSectionHeader
+        title='Pesate'
+        subtitle={`Ultimo aggiornamento: ${lastUpdated ? lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '---'}`}
+        actions={(
+          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+          <button type="button" onClick={fetchWeighings} disabled={loading} className='ui-btn'>
             Aggiorna
           </button>
           {canManage && (
             <button onClick={() => { setShowForm(!showForm); setFormError('') }}
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: 'var(--color-terracotta)', color: '#fff', padding: '0.5rem 1rem', borderRadius: '8px', border: 'none', cursor: 'pointer' }}>
+              className='ui-btn ui-btn-primary'>
               <Plus size={18} /> {showForm ? 'Chiudi form' : 'Pesata manuale'}
             </button>
           )}
         </div>
-      </div>
+        )}
+      />
 
-      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
+      <div className='ui-badge-row' style={{ marginBottom: '0.5rem' }}>
         {Object.entries(STATUS_BADGE).map(([key, s]) => (
-          <div key={key} style={{ backgroundColor: s.bg, color: s.color, borderRadius: '8px', padding: '0.45rem 0.85rem', fontWeight: 700, fontSize: '0.9rem' }}>
+          <div key={key} className='ui-badge-pill' style={{ backgroundColor: s.bg, color: s.color }}>
             {s.label}: {counts[key]}
           </div>
         ))}
-        <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '8px', padding: '0.45rem 0.85rem', fontWeight: 700, fontSize: '0.9rem' }}>
+        <div className='ui-badge-pill' style={{ backgroundColor: 'var(--surface-panel)', color: 'var(--text-primary)' }}>
           Totale: {weighings.length}
         </div>
       </div>
 
       {showForm && canManage && (
-        <form onSubmit={handleManualCreate} style={{
-          backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)',
-          borderRadius: '12px', padding: '1.1rem', marginBottom: '1.5rem',
-          display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.8rem 1rem',
-        }}>
+        <form onSubmit={handleManualCreate} className='ui-form-card ui-form-grid' style={{ marginBottom: '1.5rem', gap: '0.8rem 1rem' }}>
           <strong style={{ gridColumn: '1 / -1' }}>Inserimento pesata manuale</strong>
           <div style={{ display: 'grid', gap: '0.25rem', gridColumn: 'span 2' }}>
             <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
@@ -480,20 +474,18 @@ export default function WeighingsPage({ user }) {
           {formError && (
             <div style={{ gridColumn: '1 / -1', color: 'var(--color-terracotta)', fontWeight: 600 }}>{formError}</div>
           )}
-          <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '0.75rem' }}>
-            <button type="submit" disabled={saving}
-              style={{ backgroundColor: 'var(--color-terracotta)', color: '#fff', padding: '0.6rem 1.25rem', borderRadius: '8px', border: 'none', cursor: saving ? 'wait' : 'pointer', fontWeight: 700 }}>
+          <div className='ui-form-actions'>
+            <button type="submit" disabled={saving} className='ui-btn ui-btn-primary'>
               {saving ? 'Salvataggio...' : 'Registra pesata'}
             </button>
-            <button type="button" onClick={() => { setShowForm(false); setForm(emptyManual); setFormError('') }}
-              style={{ backgroundColor: 'var(--surface-bg)', padding: '0.6rem 1rem', borderRadius: '8px', border: '1px solid var(--border-soft)', cursor: 'pointer' }}>
+            <button type="button" onClick={() => { setShowForm(false); setForm(emptyManual); setFormError('') }} className='ui-btn'>
               Annulla
             </button>
           </div>
         </form>
       )}
 
-      <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '10px', padding: '0.5rem 0.75rem', marginBottom: '0.5rem', display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.5rem' }}>
+      <div className='ui-filter-bar' style={{ marginBottom: '0.5rem', gridTemplateColumns: '2fr 1fr' }}>
         <input placeholder="Filtro: codice cliente, nome, fonte"
           value={searchText} onChange={(e) => setSearchText(e.target.value)} />
         <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
@@ -505,7 +497,7 @@ export default function WeighingsPage({ user }) {
       </div>
 
       {actionError && (
-        <div style={{ marginBottom: '1rem', backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '10px', padding: '0.85rem', fontWeight: 600 }}>
+        <div className='ui-alert ui-alert-danger' style={{ marginBottom: '1rem' }}>
           {actionError}
         </div>
       )}

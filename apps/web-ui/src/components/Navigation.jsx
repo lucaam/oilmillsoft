@@ -41,24 +41,7 @@ export default function Navigation({ sidebarOpen, currentPage, setCurrentPage, u
               window.history.replaceState(null, '', `#/${item.id}`)
               setCurrentPage(item.id)
             }}
-            style={{
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.75rem',
-              padding: '0.5rem 1rem',
-              borderRadius: '8px',
-              borderWidth: '1px',
-              borderStyle: 'solid',
-              borderColor: isActive ? 'var(--color-terracotta)' : 'transparent',
-              cursor: 'pointer',
-              transition: 'all 0.2s',
-              backgroundColor: isActive ? 'var(--color-pesca)' : 'transparent',
-              color: isActive ? 'var(--color-marrone)' : 'var(--text-secondary)',
-              boxShadow: isActive ? 'inset 4px 0 0 var(--color-terracotta)' : 'none',
-              justifyContent: sidebarOpen ? 'flex-start' : 'center',
-              fontWeight: isActive ? 700 : 500,
-            }}
+            className={`nav-item${isActive ? ' active' : ''}${sidebarOpen ? '' : ' compact'}`}
           >
             <Icon size={20} />
             {sidebarOpen && <span style={{ fontSize: '0.875rem' }}>{t(`nav.${item.id}`)}</span>}

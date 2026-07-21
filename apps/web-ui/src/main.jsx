@@ -67,6 +67,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   const config = getApiConfig()
   const { notifications, openPanel } = useNotifications()
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [compactViewport, setCompactViewport] = useState(() => window.innerWidth < 1000)
   const [currentPage, setCurrentPage] = useState(getInitialPage)
   const [pageRefreshKey, setPageRefreshKey] = useState(0)
   const { t } = useTranslation()
@@ -88,6 +89,20 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
     window.addEventListener('oilmill:refresh-current-page', onRefreshCurrentPage)
     return () => window.removeEventListener('oilmill:refresh-current-page', onRefreshCurrentPage)
   }, [])
+
+  useEffect(() => {
+    const onResize = () => {
+      setCompactViewport(window.innerWidth < 1000)
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  useEffect(() => {
+    if (compactViewport) {
+      setSidebarOpen(false)
+    }
+  }, [compactViewport])
 
   useEffect(() => {
     const targetRoute = getRouteTarget(currentPage)
@@ -256,6 +271,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
 
   const fullscreenMode = FULLSCREEN_PAGES.has(currentPage) && user?.role !== 'admin'
   const allowedInFullscreen = canAccessPage(currentPage)
+  const effectiveSidebarOpen = compactViewport ? false : sidebarOpen
 
   if (fullscreenMode) {
     return (
@@ -289,89 +305,63 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   }
 
   return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+    <div className={`app-shell${compactViewport ? ' compact-viewport' : ''}`}>
       {/* Sidebar */}
       <aside
+        className='app-sidebar'
         style={{
-          width: sidebarOpen ? '256px' : '80px',
-          backgroundColor: 'var(--surface-strong)',
-          borderRight: '1px solid var(--border-soft)',
-          display: 'flex',
-          flexDirection: 'column',
-          transition: 'width 0.3s ease',
-          overflow: 'hidden',
-          color: 'var(--text-primary)',
+          width: effectiveSidebarOpen ? '256px' : '72px',
         }}
       >
         {/* Header */}
-        <div style={{ padding: sidebarOpen ? '1rem' : '0.75rem', display: 'grid', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', justifyContent: sidebarOpen ? 'space-between' : 'center' }}>
+        <div className='app-sidebar-header' style={{ padding: effectiveSidebarOpen ? '1rem' : '0.75rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', justifyContent: effectiveSidebarOpen ? 'space-between' : 'center' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: '1.25rem',
-                color: 'var(--text-primary)',
-                width: '40px',
-                height: '40px',
-                borderRadius: '10px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
+              className='app-icon-btn'
+              style={{ flexShrink: 0 }}
             >
               {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
-            {sidebarOpen && (
+            {effectiveSidebarOpen && (
               <h1 style={{ fontSize: '1.125rem', fontWeight: 'bold', margin: 0 }}>{t('brand')}</h1>
             )}
           </div>
           </div>
-          <div style={{ display: 'flex', flexDirection: sidebarOpen ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', flexWrap: 'nowrap' }}>
-            <UndoButton user={user} currentPage={currentPage} compact={!sidebarOpen} />
+          <div style={{ display: 'flex', flexDirection: effectiveSidebarOpen ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', flexWrap: 'nowrap' }}>
+            <UndoButton user={user} currentPage={currentPage} compact={!effectiveSidebarOpen} />
             <button
               type="button"
               onClick={openPanel}
+              className='app-notify-btn'
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: sidebarOpen ? '0.35rem' : 0,
-                border: '1px solid var(--border-soft)',
-                borderRadius: '999px',
-                backgroundColor: 'var(--surface-panel)',
-                padding: sidebarOpen ? '0.45rem 0.75rem' : 0,
-                width: sidebarOpen ? 'auto' : '40px',
-                minWidth: sidebarOpen ? 'auto' : '40px',
+                gap: effectiveSidebarOpen ? '0.35rem' : 0,
+                padding: effectiveSidebarOpen ? '0.45rem 0.75rem' : 0,
+                width: effectiveSidebarOpen ? 'auto' : '40px',
+                minWidth: effectiveSidebarOpen ? 'auto' : '40px',
                 height: '40px',
-                cursor: 'pointer',
                 flexShrink: 0,
-                color: 'var(--text-primary)',
-                position: 'relative',
               }}
               aria-label={t('notifications')}
             >
               <Bell size={18} />
-              {sidebarOpen && t('notifications')}
+              {effectiveSidebarOpen && t('notifications')}
               {notifications.length > 0 && (
                 <span style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  minWidth: sidebarOpen ? '1.5rem' : '1rem',
-                  height: sidebarOpen ? '1.5rem' : '1rem',
+                  minWidth: effectiveSidebarOpen ? '1.5rem' : '1rem',
+                  height: effectiveSidebarOpen ? '1.5rem' : '1rem',
                   borderRadius: '999px',
                   backgroundColor: 'var(--color-terracotta)',
                   color: '#fff',
-                  fontSize: sidebarOpen ? '0.82rem' : '0.7rem',
+                  fontSize: effectiveSidebarOpen ? '0.82rem' : '0.7rem',
                   fontWeight: 700,
-                  position: sidebarOpen ? 'static' : 'absolute',
-                  top: sidebarOpen ? 'auto' : '2px',
-                  right: sidebarOpen ? 'auto' : '2px',
+                  position: effectiveSidebarOpen ? 'static' : 'absolute',
+                  top: effectiveSidebarOpen ? 'auto' : '2px',
+                  right: effectiveSidebarOpen ? 'auto' : '2px',
                 }}>
                   {notifications.length}
                 </span>
@@ -381,13 +371,13 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
         </div>
 
         {/* Navigation */}
-        <nav style={{ flex: 1, padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-          <Navigation sidebarOpen={sidebarOpen} currentPage={currentPage} setCurrentPage={setCurrentPage} user={user} />
+        <nav className='app-nav'>
+          <Navigation sidebarOpen={effectiveSidebarOpen} currentPage={currentPage} setCurrentPage={setCurrentPage} user={user} />
         </nav>
 
         {/* Footer */}
-        <div style={{ padding: '1rem', borderTop: '1px solid var(--border-soft)' }}>
-          {sidebarOpen && (
+        <div className='app-sidebar-footer'>
+          {effectiveSidebarOpen && (
             <div>
               <div style={{ fontSize: '0.875rem', marginBottom: '0.75rem' }}>
                 <div style={{ fontWeight: '500' }}>{user?.first_name || user?.username}</div>
@@ -429,46 +419,19 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
               }
               await refreshUser()
             }}
-            style={{
-              width: '100%',
-              padding: '0.5rem',
-              fontSize: '0.875rem',
-              border: '1px solid var(--border-soft)',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              backgroundColor: 'var(--surface-panel)',
-              color: 'var(--text-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: sidebarOpen ? 'center' : 'flex-start',
-              gap: '0.5rem',
-            }}
+            className='ui-btn'
+            style={{ width: '100%', justifyContent: effectiveSidebarOpen ? 'center' : 'flex-start', fontSize: '0.875rem' }}
           >
             <LogOut size={16} />
-            {sidebarOpen && t('logout')}
+            {effectiveSidebarOpen && t('logout')}
           </button>
         </div>
       </aside>
 
       {/* Main Content */}
-      <main
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflow: 'auto',
-          padding: '2rem',
-          backgroundColor: 'var(--surface-bg)',
-        }}
-      >
+      <main className='app-main'>
         {error && (
-          <div style={{
-            backgroundColor: '#f4d7b6',
-            border: '1px solid var(--color-terracotta)',
-            color: 'var(--color-marrone)',
-            padding: '1rem',
-            borderRadius: '8px',
-            marginBottom: '1rem',
-          }}>
+          <div className='ui-alert ui-alert-danger' style={{ marginBottom: '1rem', backgroundColor: '#f4d7b6', borderColor: 'var(--color-terracotta)', color: 'var(--color-marrone)' }}>
             Errore: {error}
           </div>
         )}

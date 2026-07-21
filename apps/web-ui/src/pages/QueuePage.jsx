@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
+import PageSectionHeader from '../components/PageSectionHeader'
 
 import { useTranslation } from 'react-i18next';
 
@@ -539,16 +540,14 @@ export default function QueuePage({ user }) {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '0.75rem' }}>
-        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>{t('queue.title')}</h1>
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <div style={{ display: 'flex', backgroundColor: 'var(--surface-panel)', borderRadius: '999px', padding: '0.25rem', border: '1px solid var(--border-soft)' }}>
+      <PageSectionHeader
+        title={t('queue.title')}
+        actions={(
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <div className='ui-segmented'>
             {[['table', t('queue.view_table')], ['tablet', t('queue.view_tablet')]].map(([key, label]) => (
               <button key={key} type='button' onClick={() => setViewMode(key)}
-                style={{ padding: '0.35rem 0.85rem', borderRadius: '999px', border: 'none', cursor: 'pointer', fontSize: '0.84rem',
-                  fontWeight: viewMode === key ? 700 : 400,
-                  backgroundColor: viewMode === key ? 'var(--color-terracotta)' : 'transparent',
-                  color: viewMode === key ? '#fff' : 'var(--text-secondary)' }}>
+                className={`ui-segmented-btn${viewMode === key ? ' active' : ''}`}>
                 {label}
               </button>
             ))}
@@ -558,14 +557,8 @@ export default function QueuePage({ user }) {
             type='button'
             onClick={advanceQueue}
             disabled={advancingQueue}
-            style={{
-              display: 'flex', alignItems: 'center', gap: '0.5rem',
-              backgroundColor: advancingQueue ? '#8c7760' : 'var(--color-verde-oliva)',
-              color: '#fff', padding: '0.55rem 1.15rem',
-              borderRadius: '8px', border: 'none',
-              cursor: advancingQueue ? 'wait' : 'pointer',
-              fontWeight: 700, fontSize: '0.95rem',
-            }}
+            className='ui-btn'
+            style={{ backgroundColor: advancingQueue ? '#8c7760' : 'var(--color-verde-oliva)', borderColor: advancingQueue ? '#8c7760' : 'var(--color-verde-oliva)', color: '#fff' }}
           >
             {advancingQueue ? t('queue.advancing') : t('queue.advance')}
           </button>
@@ -575,29 +568,18 @@ export default function QueuePage({ user }) {
               type='button'
               onClick={performUndo}
               disabled={!lastAction || undoBusyId}
-              style={{
-                marginLeft: '0.5rem',
-                backgroundColor: undoBusyId ? '#8c7760' : 'var(--color-terracotta)',
-                color: '#fff',
-                padding: '0.45rem 0.9rem',
-                borderRadius: '8px',
-                border: 'none',
-                cursor: undoBusyId ? 'wait' : 'pointer',
-                fontWeight: 700,
-              }}
+              className='ui-btn ui-btn-primary'
+              style={{ marginLeft: '0.5rem', backgroundColor: undoBusyId ? '#8c7760' : 'var(--color-terracotta)', borderColor: undoBusyId ? '#8c7760' : 'var(--color-terracotta)' }}
             >
               {undoBusyId ? t('queue.undoing') : t('queue.undo_last_action')}
             </button>
           )}
         </div>
-      </div>
+        )}
+      />
 
       {advanceResult && (
-        <div style={{
-          backgroundColor: '#d4edda', border: '1px solid #c3e6cb',
-          borderRadius: '8px', padding: '0.65rem 0.9rem', marginBottom: '1rem',
-          color: '#155724', fontWeight: 600,
-        }}>
+        <div className='ui-alert ui-alert-success' style={{ marginBottom: '1rem' }}>
           {advanceResult.started_id
             ? t('queue.advance_success', { queue: advanceResult.started_queue_number, name: advanceResult.customer_name })
             : advanceResult.detail || t('queue.advance_none')}
@@ -611,14 +593,8 @@ export default function QueuePage({ user }) {
           {canManageQueue && (
             <form
               onSubmit={enqueueCustomer}
-              style={{
-                backgroundColor: 'var(--surface-panel)',
-                border: '1px solid var(--border-soft)',
-                borderRadius: '10px',
-                padding: '0.85rem 1rem',
-                display: 'grid',
-                gap: '0.75rem',
-              }}
+              className='ui-card ui-card-muted'
+              style={{ display: 'grid', gap: '0.75rem' }}
             >
               <strong>{t('queue.quick_insert')}</strong>
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: '0.75rem' }}>
@@ -640,14 +616,7 @@ export default function QueuePage({ user }) {
                 />
                 <button
                   type='submit'
-                  style={{
-                    border: '1px solid var(--color-terracotta)',
-                    borderRadius: '8px',
-                    backgroundColor: 'var(--color-terracotta)',
-                    color: '#fff',
-                    cursor: 'pointer',
-                    padding: '0.5rem 0.85rem',
-                  }}
+                  className='ui-btn ui-btn-primary'
                 >
                   {t('queue.insert')}
                 </button>
@@ -659,14 +628,7 @@ export default function QueuePage({ user }) {
           )}
 
           {canManageQueue && suggestions && suggestions.length > 0 && (
-            <section style={{
-              backgroundColor: 'var(--surface-panel)',
-              border: '1px solid var(--border-soft)',
-              borderRadius: '10px',
-              padding: '0.85rem 1rem',
-              display: 'grid',
-              gap: '0.75rem',
-            }}>
+            <section className='ui-card ui-card-muted' style={{ display: 'grid', gap: '0.75rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
                 <strong>{t('queue.suggestions')}</strong>
                 <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
@@ -677,18 +639,8 @@ export default function QueuePage({ user }) {
                 {suggestions.filter((s) => !dismissedSuggestions.includes(s.customer_id)).slice(0, 8).map((s) => (
                   <button type='button' key={s.customer_id}
                     onClick={() => s.weighing_id ? enqueueWeighing(s.weighing_id, s.customer_id) : enqueueCustomerDirect(s.customer_id, Math.round(s.total_kg * 100) / 100)}
-                    style={{
-                      width: '100%',
-                      textAlign: 'left',
-                      padding: '0.85rem 1rem',
-                      borderRadius: '10px',
-                      border: '1px solid var(--border-soft)',
-                      backgroundColor: 'var(--surface-bg)',
-                      cursor: 'pointer',
-                      display: 'grid',
-                      gridTemplateColumns: '1fr auto',
-                      gap: '1rem',
-                    }}
+                    className='ui-card'
+                    style={{ width: '100%', textAlign: 'left', padding: '0.85rem 1rem', display: 'grid', gridTemplateColumns: '1fr auto', gap: '1rem', boxShadow: 'none' }}
                   >
                     <div>
                       <div style={{ fontWeight: 700 }}>{s.customer_number} - {s.full_name}</div>
@@ -701,22 +653,14 @@ export default function QueuePage({ user }) {
             </section>
           )}
 
-          <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '10px', padding: '0.75rem 1rem', color: 'var(--text-primary)', fontWeight: 600 }}>
+          <div className='ui-card ui-card-muted' style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>
             {t('queue.next_start', { minutes: (insights?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1) })}
           </div>
 
 
 
           {viewMode === 'table' && (
-          <div style={{
-            backgroundColor: 'var(--surface-panel)',
-            border: '1px solid var(--border-soft)',
-            borderRadius: '10px',
-            padding: '0.75rem 1rem',
-            display: 'grid',
-            gridTemplateColumns: '2fr 1fr',
-            gap: '0.75rem',
-          }}>
+          <div className='ui-filter-bar' style={{ gridTemplateColumns: '2fr 1fr' }}>
             <input
               placeholder={t('queue.search_placeholder')}
               value={searchText}
@@ -734,14 +678,7 @@ export default function QueuePage({ user }) {
 
 
           {actionError && (
-            <div style={{
-              backgroundColor: '#f4d7b6',
-              border: '1px solid var(--color-terracotta)',
-              borderRadius: '8px',
-              padding: '0.65rem 0.75rem',
-              color: 'var(--color-marrone)',
-              fontWeight: 600,
-            }}>
+            <div className='ui-alert ui-alert-danger' style={{ backgroundColor: '#f4d7b6', borderColor: 'var(--color-terracotta)', color: 'var(--color-marrone)' }}>
               {actionError}
             </div>
           )}
@@ -752,10 +689,10 @@ export default function QueuePage({ user }) {
             const busy = actionBusyId === ticket.id
             return (
               <div key={ticket.id} style={{
-                backgroundColor: 'white',
+                backgroundColor: 'var(--surface-panel)',
                 padding: '0.75rem 1rem',
-                borderRadius: '8px',
-                border: '1px solid #e5e7eb',
+                borderRadius: '12px',
+                border: '1px solid var(--border-soft)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '1rem',

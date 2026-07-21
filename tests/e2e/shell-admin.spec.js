@@ -8,7 +8,7 @@ async function createCustomer(page, { firstName, lastName }) {
   await page.getByPlaceholder('RSSMRA80A01H501U').fill('RSSMRA80A01H501U')
   await page.getByPlaceholder('+39 02 1234567').fill('021234567')
   await page.getByRole('button', { name: /Salva|Save/i }).first().click()
-  await expect(page.locator('tbody tr', { hasText: `${firstName}${lastName}` })).toHaveCount(1)
+  await expect(page.locator('tbody tr').filter({ hasText: new RegExp(`${firstName}\\s*${lastName}`) })).toHaveCount(1)
 }
 
 test.describe('Shell and Admin Flows', () => {

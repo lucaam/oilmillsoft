@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { getApiConfig } from '../config'
 import { useTranslation } from 'react-i18next'
+import PageSectionHeader from '../components/PageSectionHeader'
 
 const PERIODS = [
   { key: 'day',   labelKey: 'dashboard.period_day' },
@@ -100,28 +101,24 @@ export default function Dashboard({ user }) {
 
   return (
     <div>
-      <div style={{ marginBottom: '2rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
-          <div>
-            <h1 style={{ fontSize: '2.2rem', fontWeight: '800', marginBottom: '0.75rem', color: 'var(--color-marrone)' }}>{t('dashboard.title')}</h1>
-            <p style={{ color: 'var(--text-secondary)' }}>{t('dashboard.welcome', { name: user?.first_name || user?.username })}</p>
-          </div>
-          <div style={{ display: 'flex', gap: '0.5rem', backgroundColor: 'var(--surface-panel)', borderRadius: '999px', padding: '0.3rem', border: '1px solid var(--border-soft)' }}>
+      <PageSectionHeader
+        title={t('dashboard.title')}
+        subtitle={t('dashboard.welcome', { name: user?.first_name || user?.username })}
+        actions={(
+          <div className='ui-segmented'>
             {PERIODS.map((p) => (
-              <button key={p.key} onClick={() => setPeriod(p.key)}
-                style={{
-                  padding: '0.4rem 0.9rem', borderRadius: '999px', border: 'none',
-                  cursor: 'pointer', fontWeight: period === p.key ? 700 : 500,
-                  backgroundColor: period === p.key ? 'var(--color-terracotta)' : 'transparent',
-                  color: period === p.key ? '#fff' : 'var(--text-secondary)',
-                  fontSize: '0.88rem', transition: 'all 0.15s',
-                }}>
+              <button
+                key={p.key}
+                type='button'
+                className={`ui-segmented-btn${period === p.key ? ' active' : ''}`}
+                onClick={() => setPeriod(p.key)}
+              >
                 {t(p.labelKey)}
               </button>
             ))}
           </div>
-        </div>
-      </div>
+        )}
+      />
 
       {loading ? (
         <div style={{ textAlign: 'center', paddingTop: '3rem' }}>{t('loading')}</div>
@@ -137,7 +134,7 @@ export default function Dashboard({ user }) {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '1rem' }}>
-            <section style={{ background: 'var(--surface-panel)', borderRadius: '20px', padding: '1.5rem', boxShadow: 'var(--shadow)' }}>
+            <section className='ui-card'>
               <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.35rem' }}>
                 {period === 'day' ? t('dashboard.weights_heading_day') : period === 'month' ? t('dashboard.weights_heading_month') : t('dashboard.weights_heading_week')}
               </h2>
@@ -152,7 +149,7 @@ export default function Dashboard({ user }) {
               <BarsChart items={stats?.charts?.period_weights || []} />
             </section>
 
-            <section style={{ background: 'var(--surface-panel)', borderRadius: '20px', padding: '1.5rem', boxShadow: 'var(--shadow)' }}>
+            <section className='ui-card'>
               <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '1rem' }}>{t('dashboard.queue_by_status')}</h2>
               <HorizontalBars items={stats?.charts?.queue_by_status || []} />
             </section>
@@ -169,7 +166,7 @@ export default function Dashboard({ user }) {
             <TankChart items={stats?.charts?.oil_by_tank || []} />
           </section>
 
-          <section style={{ background: 'var(--surface-panel)', borderRadius: '20px', padding: '1.5rem', boxShadow: 'var(--shadow)' }}>
+          <section className='ui-card'>
             <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.35rem' }}>{t('dashboard.prediction_title')}</h2>
             <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem' }}>
               {t('dashboard.prediction_desc')}
