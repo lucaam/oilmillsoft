@@ -326,6 +326,7 @@ export default function SettingsPage({ user }) {
         audit_history_days: data.audit_history_days?.toString() ?? '30',
         auto_enqueue_validated_weighings: !!data.auto_enqueue_validated_weighings,
       })
+      window.dispatchEvent(new CustomEvent('oilmill:refresh-branding'))
       setAppSuccess('Impostazioni app salvate.')
     } catch (err) {
       console.error(err)

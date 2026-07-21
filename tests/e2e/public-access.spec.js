@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test')
-const { login } = require('./authHelper')
+const { login, logout, createUser } = require('./authHelper')
 
 test.describe('Public Access And Layout', () => {
   test('public routes are accessible without login and login page hides notifications', async ({ page }) => {
@@ -18,7 +18,18 @@ test.describe('Public Access And Layout', () => {
 
   test('settings page can scroll vertically', async ({ page }) => {
     await login(page)
-    await page.goto('/settings')
+    const suffix = Date.now().toString().slice(-6)
+    await createUser(page, {
+      username: `settings.admin.${suffix}`,
+      password: 'Password123!',
+      first_name: 'Settings',
+      last_name: 'Admin',
+      email: `settings.admin.${suffix}@example.com`,
+      role: 'admin',
+    })
+    await logout(page)
+    await login(page, `settings.admin.${suffix}`, 'Password123!')
+    await page.goto('/#/settings')
     await expect(page.getByRole('heading', { name: /Impostazioni|Settings/i }).first()).toBeVisible()
 
     const scrollData = await page.evaluate(() => {
