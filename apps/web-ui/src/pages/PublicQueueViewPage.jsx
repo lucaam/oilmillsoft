@@ -1,11 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react"
 import { getApiConfig, getJsonHeaders } from "../config"
 
-function toQrDataUrl(value) {
-  if (!value) return ''
-  return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=1&data=${encodeURIComponent(value)}`
-}
-
 function maskCustomerName(customer) {
   const raw = customer?.full_name || customer?.customer_number || 'Cliente'
   const parts = raw.split(' ').filter(Boolean)
@@ -40,17 +35,16 @@ function ProgressBar({ pct }) {
 }
 
 export default function PublicQueueViewPage() {
+  const config = getApiConfig()
   const [tickets, setTickets]   = useState([])
   const [insights, setInsights] = useState(null)
   const [branding, setBranding] = useState({ mill_name: 'OilMill', mill_logo_url: '' })
-  const [qrMap, setQrMap] = useState({})
   const [loading, setLoading]   = useState(true)
   const [now, setNow]           = useState(new Date())
   const [lastUpdated, setLastUpdated] = useState(null)
 
   const loadQueue = async () => {
     try {
-      const config = getApiConfig()
       const [queueRes, insightsRes] = await Promise.all([
         fetch(config.api.base + '/public-queue/', { credentials: "include" }),
         fetch(config.api.base + '/operations/insights/', { credentials: "include" }),
@@ -87,30 +81,6 @@ export default function PublicQueueViewPage() {
     ;(insights?.predictions || []).forEach((item) => m.set(item.queue_number, item))
     return m
   }, [insights])
-
-  useEffect(() => {
-    let cancelled = false
-    const loadQr = async () => {
-      const nextEntries = await Promise.all(
-        visible.map(async (ticket) => {
-          const url = ticket.public_weighing_url || ticket.public_unlock_url || `${window.location.origin}/public/unlock?ticket_id=${ticket.id}`
-          const qr = toQrDataUrl(url)
-          return [ticket.id, qr]
-        })
-      )
-      if (!cancelled) {
-        setQrMap(Object.fromEntries(nextEntries))
-      }
-    }
-    if (visible.length > 0) {
-      loadQr()
-    } else {
-      setQrMap({})
-    }
-    return () => {
-      cancelled = true
-    }
-  }, [visible])
 
   const millingNow  = visible.filter((t) => t.status === "milling")
   const readyNow    = visible.filter((t) => t.status === "completed")
@@ -317,8 +287,8 @@ export default function PublicQueueViewPage() {
                     )}
                   </div>
                   <div style={{ textAlign: 'center' }}>
-                    {qrMap[ticket.id] ? (
-                      <img src={qrMap[ticket.id]} alt={`QR ticket ${ticket.queue_number}`} style={{ width: '82px', height: '82px', borderRadius: '8px', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }} />
+                    {ticket.weighing_id ? (
+                      <img src={`${config.api.base}/public-weighings/${ticket.weighing_id}/qr/`} alt={`QR ticket ${ticket.queue_number}`} style={{ width: '82px', height: '82px', borderRadius: '8px', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }} />
                     ) : (
                       <div style={{ width: '82px', height: '82px', borderRadius: '8px', border: '1px dashed var(--border-soft)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', color: 'var(--text-secondary)' }}>QR</div>
                     )}

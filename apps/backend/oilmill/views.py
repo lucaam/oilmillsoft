@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.utils import timezone
 from django.db import models as django_models
@@ -17,11 +17,14 @@ from rest_framework.views import APIView
 from datetime import datetime, timedelta
 from decimal import Decimal
 import math
+from io import BytesIO
 import re
 import secrets
 from urllib.parse import urlencode
 
 import requests
+import qrcode
+from qrcode.image.svg import SvgPathImage
 
 from .models import (
     AppConfiguration,
@@ -1672,6 +1675,20 @@ def public_weighing(request, weighing_id):
         },
         "prediction": prediction,
     })
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def public_weighing_qr(request, weighing_id):
+    weighing = Weighing.objects.filter(pk=weighing_id).first()
+    if weighing is None:
+        return Response({"detail": "Pesata non trovata."}, status=status.HTTP_404_NOT_FOUND)
+
+    target_url = request.build_absolute_uri(f"/public/weighing?weighing_id={weighing_id}")
+    image = qrcode.make(target_url, image_factory=SvgPathImage)
+    output = BytesIO()
+    image.save(output)
+    return HttpResponse(output.getvalue(), content_type="image/svg+xml")
 
 
 @api_view(["GET"])
