@@ -1,27 +1,35 @@
 import React, { useEffect, useMemo, useState } from "react"
-import { getApiConfig } from "../config"
+import { getApiConfig, getJsonHeaders } from "../config"
 
 function maskCustomerName(customer) {
-  const raw = customer?.full_name || customer?.customer_number || "Cliente"
-  const parts = raw.split(" ").filter(Boolean)
-  if (parts.length === 0) return "Cliente"
-  if (parts.length === 1) return `${parts[0][0]}***`
-  return `${parts[0][0]}*** ${parts[parts.length - 1][0]}***`
+  const raw = customer?.full_name || customer?.customer_number || 'Cliente'
+  const parts = raw.split(' ').filter(Boolean)
+  if (parts.length === 0) return 'Cliente'
+  const visible = (s, n = 3) => (s ? s.slice(0, Math.min(n, s.length)) : '')
+  if (parts.length === 1) {
+    const v = visible(parts[0], 3)
+    return v + '***'
+  }
+  const first = visible(parts[0], 3)
+  const last = visible(parts[parts.length - 1], 3)
+  return first + '*** ' + last + '***'
 }
 
 const STATUS_LABEL = {
   milling: "In molitura",
   queued:  "In attesa",
+  completed: "Pronto",
 }
 const STATUS_COLOR = {
   milling: { bg: "#fed7aa", text: "#92400e", border: "#f97316" },
   queued:  { bg: "#fef9c3", text: "#713f12", border: "#e0b873" },
+  completed: { bg: "#dcfce7", text: "#15803d", border: "#10b981" },
 }
 
 function ProgressBar({ pct }) {
   return (
     <div style={{ height: "8px", borderRadius: "999px", backgroundColor: "#ead7b4", overflow: "hidden", margin: "0.45rem 0" }}>
-      <div style={{ width: `${Math.min(100, pct)}%`, height: "100%", background: "linear-gradient(90deg, var(--color-pesca) 0%, var(--color-terracotta) 100%)", transition: "width 0.4s ease" }} />
+      <div style={{ width: Math.min(100, pct) + '%', height: "100%", background: "linear-gradient(90deg, var(--color-pesca) 0%, var(--color-terracotta) 100%)", transition: "width 0.4s ease" }} />
     </div>
   )
 }
@@ -37,10 +45,10 @@ export default function PublicQueueViewPage() {
     try {
       const config = getApiConfig()
       const [queueRes, insightsRes] = await Promise.all([
-        fetch(`${config.api.base}/queue-tickets/`, { credentials: "include" }),
-        fetch(`${config.api.base}/operations/insights/`, { credentials: "include" }),
+        fetch(config.api.base + '/public-queue/', { credentials: "include" }),
+        fetch(config.api.base + '/operations/insights/', { credentials: "include" }),
       ])
-      if (queueRes.ok)    { const d = await queueRes.json();    setTickets(Array.isArray(d) ? d : d.results || []) }
+      if (queueRes.ok)    { const d = await queueRes.json();    setTickets(Array.isArray(d?.queue) ? d.queue : d.results || []) }
       if (insightsRes.ok) { const d = await insightsRes.json(); setInsights(d) }
       setLastUpdated(new Date())
     } catch (e) { console.error(e) } finally { setLoading(false) }
@@ -53,7 +61,7 @@ export default function PublicQueueViewPage() {
   }, [])
 
   const visible = useMemo(() =>
-    tickets.filter((t) => ["queued", "milling"].includes(t.status))
+    tickets.filter((t) => ["queued", "milling", "completed"].includes(t.status))
       .sort((a, b) => a.queue_number - b.queue_number),
     [tickets]
   )
@@ -64,14 +72,49 @@ export default function PublicQueueViewPage() {
     return m
   }, [insights])
 
-  const millingNow  = visible.find((t) => t.status === "milling")
+  const millingNow  = visible.filter((t) => t.status === "milling")
+  const readyNow    = visible.filter((t) => t.status === "completed")
   const avgMilling  = insights?.kpis?.avg_milling_minutes || 50
   const nextMinutes = Number(insights?.queue_snapshot?.predicted_next_start_in_minutes || 0)
 
+  const unlockTicket = async (ticketId) => {
+    const year = window.prompt('Inserisci l\'anno di nascita del cliente (AAAA) per sbloccare il nome:')
+    if (!year) return
+    try {
+      const config = getApiConfig()
+      const res = await fetch(config.api.base + '/public-queue/unlock/', {
+        method: 'POST',
+        credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
+        body: JSON.stringify({ ticket_id: ticketId, birth_year: Number(year) }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        window.alert(data.detail || 'Anno non corretto')
+        return
+      }
+      const data = await res.json()
+      setTickets((prev) => prev.map((t) => (t.id === ticketId ? { ...t, customer: { ...t.customer, full_name: data.unlocked_name } } : t)))
+    } catch (e) {
+      console.error(e)
+      window.alert('Errore durante lo sblocco')
+    }
+  }
+
   return (
-    <div style={{ maxWidth: "900px", margin: "0 auto", padding: "1.5rem 1rem", display: "grid", gap: "1.5rem" }}>
+    <div style={{ maxWidth: "900px", margin: "0 auto", padding: "1.5rem 1rem", display: "flex", flexDirection: 'column', gap: "1.5rem", height: '100vh', minHeight: 0, boxSizing: 'border-box' }}>
+      <style>{`
+        .press-plate { animation: press 1.2s infinite ease-in-out; transform-origin: center; }
+        .olive-drop { animation: drop 1.2s infinite ease-in-out; }
+        .can-bounce { animation: bounce 1.6s infinite ease-in-out; transform-origin: center; }
+        .checkmark { position: absolute; right: -6px; top: -6px; width: 22px; height: 22px; opacity: 0; transform-origin: center; animation: checkFade 2.2s ease-in-out infinite; }
+        @keyframes press { 0%{ transform: translateY(-6px) } 50%{ transform: translateY(0) } 100%{ transform: translateY(-6px) } }
+        @keyframes drop { 0%{ opacity: 0; transform: translateY(-6px) } 40%{ opacity: 1 } 100%{ opacity: 1; transform: translateY(10px) } }
+        @keyframes bounce { 0%{ transform: translateY(0) } 50%{ transform: translateY(-6px) } 100%{ transform: translateY(0) } }
+        @keyframes checkFade { 0% { opacity: 0; transform: scale(0.6) } 30% { opacity: 1; transform: scale(1.05) } 70% { opacity: 1; transform: scale(1) } 100% { opacity: 0 } }
+      `}</style>
       <div style={{ textAlign: "center" }}>
-        <h1 style={{ fontSize: "2rem", fontWeight: 800, color: "var(--color-marrone)", marginBottom: "0.25rem" }}>Coda Frantoio</h1>
+        <h1 style={{ fontSize: "2rem", fontWeight: 800, color: "var(--color-marrone)", marginBottom: "0.25rem" }}>Avanzamento molitura</h1>
         <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "0.8rem", flexWrap: "wrap" }}>
           <p style={{ color: "var(--text-secondary)", fontSize: "0.95rem", margin: 0 }}>
             Ultimo aggiornamento: {lastUpdated ? lastUpdated.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : '---'}
@@ -83,103 +126,147 @@ export default function PublicQueueViewPage() {
         </div>
       </div>
 
-      {millingNow && (() => {
-        const pred  = predMap.get(millingNow.queue_number)
-        const start = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
-        const end   = pred?.estimated_end_at   ? new Date(pred.estimated_end_at)   : null
-        const elapsed  = start ? Math.max(0, (now - start) / 60000) : 0
-        const pct      = avgMilling > 0 ? Math.min(100, (elapsed / avgMilling) * 100) : 0
-        return (
-          <div style={{ backgroundColor: "#fff8eb", border: "2px solid var(--color-pesca)", borderRadius: "16px", padding: "1.25rem" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-              <div>
-                <span style={{ fontSize: "0.75rem", fontWeight: 700, textTransform: "uppercase", color: "#b45309", letterSpacing: "0.06em" }}>In molitura ora</span>
-                <div style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--color-marrone)" }}>#{millingNow.queue_number} &mdash; {maskCustomerName(millingNow.customer)}</div>
-                <div style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>{millingNow.olives_kg} kg olive</div>
-              </div>
-              <div style={{ textAlign: "right", fontSize: "0.9rem" }}>
-                {end && <div style={{ fontWeight: 700, color: "var(--color-terracotta)" }}>Fine prevista: {end.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}</div>}
-                <div style={{ color: "var(--text-secondary)" }}>{Math.round(elapsed)} / {Math.round(avgMilling)} min</div>
-              </div>
+      {( (millingNow && millingNow.length > 0) || (readyNow && readyNow.length > 0) ) && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem' }}>
+              <svg width='36' height='36' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg' className='press-plate'>
+                <rect x='3' y='3' width='18' height='6' rx='1.5' fill='#f97316' />
+                <rect x='7' y='10' width='10' height='2' rx='1' fill='#a16207' />
+                <circle cx='12' cy='17' r='3' fill='#10b981' />
+                <g className='olive-drop' fill='#065f46'>
+                  <path d='M12 13c.8 0 1.5.7 1.5 1.5S12.8 16 12 16s-1.5-.7-1.5-1.5S11.2 13 12 13z' />
+                </g>
+              </svg>
+              <div style={{ fontSize: '0.9rem', fontWeight: 800 }}>In molitura</div>
             </div>
-            <ProgressBar pct={pct} />
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-              <span>Avvio</span><span>Fine prevista</span>
+            <div style={{ display: 'grid', gap: '0.75rem' }}>
+              {millingNow.map((m) => {
+                const pred  = predMap.get(m.queue_number)
+                const start = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
+                const elapsed  = start ? Math.max(0, (now - start) / 60000) : 0
+                const pct      = avgMilling > 0 ? Math.min(100, (elapsed / avgMilling) * 100) : 0
+                const displayName = m.customer?.full_name || m.customer?.masked || maskCustomerName(m.customer)
+                return (
+                  <div key={`m-${m.id}`} style={{ backgroundColor: '#fff8eb', border: '1px solid #fcd9bc', borderRadius: '12px', padding: '0.9rem' }}>
+                    <div style={{ fontWeight: 800, fontSize: '1rem' }}>#{m.queue_number} — {displayName}</div>
+                    <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{m.olives_kg} kg</div>
+                    <ProgressBar pct={pct} />
+                  </div>
+                )
+              })}
             </div>
           </div>
-        )
-      })()}
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem', justifyContent: 'flex-end' }}>
+              <div style={{ fontSize: '0.9rem', fontWeight: 800 }}>Pronto</div>
+              <div style={{ position: 'relative', width: 36, height: 36 }}>
+                <svg width='36' height='36' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg' className='can-bounce'>
+                  <rect x='4' y='6' width='12' height='12' rx='1.5' fill='#10b981' />
+                  <rect x='16' y='8' width='3' height='6' rx='0.5' fill='#065f46' />
+                  <circle cx='7.5' cy='9.5' r='1.2' fill='#ecfdf5' />
+                </svg>
+                <svg className='checkmark' viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>
+                  <circle cx='12' cy='12' r='10' fill='#10b981' />
+                  <path d='M7 13l3 3 7-7' stroke='#ecfdf5' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' fill='none' />
+                </svg>
+              </div>
+            </div>
+            <div style={{ display: 'grid', gap: '0.75rem' }}>
+              {readyNow.map((m) => {
+                const displayName = m.customer?.full_name || m.customer?.masked || maskCustomerName(m.customer)
+                return (
+                  <div key={`r-${m.id}`} style={{ backgroundColor: '#ecfdf5', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '0.9rem' }}>
+                    <div style={{ fontWeight: 800, fontSize: '1rem' }}>#{m.queue_number} — {displayName}</div>
+                    <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{m.olives_kg} kg</div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div style={{ backgroundColor: "var(--surface-panel)", border: "1px solid var(--border-soft)", borderRadius: "12px", padding: "0.85rem 1rem" }}>
         <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>
           {nextMinutes > 0
-            ? `Prossimo avvio molitura stimato tra ${nextMinutes.toFixed(0)} minuti`
+            ? 'Prossimo avvio molitura stimato tra ' + nextMinutes.toFixed(0) + ' minuti'
             : "Nessun ticket in coda"}
         </div>
         {visible.length > 0 && (
-          <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "0.2rem" }}>
-            {visible.filter((t) => t.status === "queued").length} in attesa &bull; 1 in molitura
+          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
+            {visible.filter((t) => t.status === 'queued').length} in attesa • {millingNow.length} in molitura
           </div>
         )}
       </div>
 
-      {loading ? (
-        <div style={{ textAlign: "center", paddingTop: "2rem" }}>Caricamento...</div>
-      ) : visible.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "2.5rem", backgroundColor: "var(--surface-panel)", borderRadius: "16px", border: "1px solid var(--border-soft)", color: "var(--text-secondary)", fontSize: "1.1rem" }}>
-          Nessun cliente in coda al momento.
-        </div>
-      ) : (
-        <div style={{ display: "grid", gap: "0.85rem" }}>
-          {visible.map((ticket, idx) => {
-            const pred    = predMap.get(ticket.queue_number)
-            const sc      = STATUS_COLOR[ticket.status] || STATUS_COLOR.queued
-            const startAt = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
-            const endAt   = pred?.estimated_end_at   ? new Date(pred.estimated_end_at)   : null
-            return (
-              <div key={ticket.id} style={{
-                backgroundColor: "var(--surface-panel)",
-                border: `1.5px solid ${sc.border}`,
-                borderRadius: "14px",
-                padding: "1rem 1.25rem",
-                display: "grid",
-                gridTemplateColumns: "3.5rem 1fr auto",
-                gap: "0.75rem 1rem",
-                alignItems: "center",
-              }}>
-                <div style={{ textAlign: "center" }}>
-                  <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--color-marrone)", lineHeight: 1 }}>{ticket.queue_number}</div>
-                  <div style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}>N. coda</div>
-                </div>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: "1.05rem", color: "var(--color-marrone)" }}>{maskCustomerName(ticket.customer)}</div>
-                  <div style={{ fontSize: "0.88rem", color: "var(--text-secondary)" }}>{ticket.olives_kg} kg olive</div>
-                  {ticket.status === "queued" && (
-                    <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "0.2rem" }}>
-                      Posizione in coda: {idx + 1}
+      <div style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto' }}>
+        {loading && (
+          <div style={{ textAlign: "center", paddingTop: "2rem" }}>Caricamento...</div>
+        )}
+        {!loading && visible.length === 0 && (
+          <div style={{ textAlign: "center", padding: "2.5rem", backgroundColor: "var(--surface-panel)", borderRadius: "16px", border: "1px solid var(--border-soft)", color: "var(--text-secondary)", fontSize: "1.1rem" }}>
+            Nessun cliente in coda al momento.
+          </div>
+        )}
+        {!loading && visible.length > 0 && (
+          <div style={{ display: "grid", gap: "0.85rem" }}>
+            {visible.map((ticket, idx) => {
+              const pred    = predMap.get(ticket.queue_number)
+              const sc      = STATUS_COLOR[ticket.status] || STATUS_COLOR.queued
+              const startAt = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
+              const endAt   = pred?.estimated_end_at   ? new Date(pred.estimated_end_at)   : null
+              const displayName = ticket.customer?.full_name || ticket.customer?.masked || maskCustomerName(ticket.customer)
+              return (
+                <div key={ticket.id} style={{
+                  backgroundColor: "var(--surface-panel)",
+                  border: '1.5px solid ' + sc.border,
+                  borderRadius: "14px",
+                  padding: "1rem 1.25rem",
+                  display: "grid",
+                  gridTemplateColumns: "3.5rem 1fr auto",
+                  gap: "0.75rem 1rem",
+                  alignItems: "center",
+                }}>
+                  <div style={{ textAlign: "center" }}>
+                    <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--color-marrone)", lineHeight: 1 }}>{ticket.queue_number}</div>
+                    <div style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}>N. coda</div>
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: "1.05rem", color: "var(--color-marrone)" }}>{displayName}</div>
+                    <div style={{ fontSize: "0.88rem", color: "var(--text-secondary)" }}>{ticket.olives_kg} kg olive</div>
+                    {ticket.status === "queued" && (
+                      <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "0.2rem" }}>
+                        Posizione in coda: {idx + 1}
+                      </div>
+                    )}
+                    <div style={{ marginTop: '0.4rem' }}>
+                      <button type="button" onClick={() => unlockTicket(ticket.id)} style={{ marginRight: '0.5rem', padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Sblocca nome</button>
+                      <button type="button" onClick={() => { const url = window.location.origin + '/public/unlock?ticket_id=' + ticket.id; navigator.clipboard?.writeText(url); alert('Link copiato negli appunti'); }} style={{ padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Copia link</button>
+                      <button type="button" onClick={() => { const url = window.location.origin + '/public/unlock?ticket_id=' + ticket.id; window.open(url, '_blank') }} style={{ marginLeft: '0.5rem', padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Apri sblocco</button>
                     </div>
-                  )}
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <span style={{ backgroundColor: sc.bg, color: sc.text, borderRadius: "999px", padding: "0.25rem 0.75rem", fontWeight: 700, fontSize: "0.82rem", display: "block", marginBottom: "0.4rem" }}>
+                      {STATUS_LABEL[ticket.status] || ticket.status}
+                    </span>
+                    {startAt && (
+                      <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+                        {ticket.status === "queued" ? "Inizio stimato:" : "Fine prevista:"}
+                      </div>
+                    )}
+                    {(ticket.status === "queued" ? startAt : endAt) && (
+                      <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--color-terracotta)" }}>
+                        {(ticket.status === "queued" ? startAt : endAt).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <div style={{ textAlign: "right" }}>
-                  <span style={{ backgroundColor: sc.bg, color: sc.text, borderRadius: "999px", padding: "0.25rem 0.75rem", fontWeight: 700, fontSize: "0.82rem", display: "block", marginBottom: "0.4rem" }}>
-                    {STATUS_LABEL[ticket.status] || ticket.status}
-                  </span>
-                  {startAt && (
-                    <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
-                      {ticket.status === "queued" ? "Inizio stimato:" : "Fine prevista:"}
-                    </div>
-                  )}
-                  {(ticket.status === "queued" ? startAt : endAt) && (
-                    <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--color-terracotta)" }}>
-                      {(ticket.status === "queued" ? startAt : endAt).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
+              )
+            })}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

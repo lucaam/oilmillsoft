@@ -1,5 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
+import undoStore from '../lib/undoStore'
+
+import { useTranslation } from 'react-i18next';
+
 
 const statusLabels = {
   available: 'Disponibile',
@@ -57,6 +61,15 @@ export default function TanksPage() {
         body: JSON.stringify(tankForm),
       })
       if (response.ok) {
+        const data = await response.json().catch(() => null)
+        if (data?.id) {
+          undoStore.setLastAction({
+            type: 'tank_create',
+            page: 'tanks',
+            description: `Elimina botte ${data.id}`,
+            undo: { endpoint: `/storage-tanks/${data.id}/`, method: 'DELETE' },
+          })
+        }
         setTankForm({ code: '', name: '', capacity_liters: '', material: '', location: '', status: 'available', notes: '' })
         setShowTankForm(false)
         window.location.reload()
@@ -77,6 +90,15 @@ export default function TanksPage() {
         body: JSON.stringify(movementForm),
       })
       if (response.ok) {
+        const data = await response.json().catch(() => null)
+        if (data?.id) {
+          undoStore.setLastAction({
+            type: 'movement_create',
+            page: 'tanks',
+            description: `Elimina movimento ${data.id}`,
+            undo: { endpoint: `/tank-movements/${data.id}/`, method: 'DELETE' },
+          })
+        }
         setMovementForm({ storage_tank_id: '', movement_type: 'load', liters: '', notes: '' })
         setShowMovementForm(false)
         window.location.reload()
@@ -132,10 +154,10 @@ export default function TanksPage() {
           <input value={tankForm.material} onChange={(e) => setTankForm({ ...tankForm, material: e.target.value })} placeholder="Materiale" />
           <input value={tankForm.location} onChange={(e) => setTankForm({ ...tankForm, location: e.target.value })} placeholder="Posizione" />
           <select value={tankForm.status} onChange={(e) => setTankForm({ ...tankForm, status: e.target.value })}>
-            <option value="available">Disponibile</option>
-            <option value="in_use">In uso</option>
-            <option value="maintenance">Manutenzione</option>
-            <option value="full">Piena</option>
+            <option value="available">{t('tanks.status_available')}</option>
+            <option value="in_use">{t('tanks.status_in_use')}</option>
+            <option value="maintenance">{t('tanks.status_maintenance')}</option>
+            <option value="full">{t('tanks.status_full')}</option>
           </select>
           <input value={tankForm.notes} onChange={(e) => setTankForm({ ...tankForm, notes: e.target.value })} placeholder="Note" style={{ gridColumn: '1 / -1' }} />
           <button type="submit" style={{ gridColumn: '1 / -1', backgroundColor: '#1d4ed8', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem', cursor: 'pointer' }}>Salva botte</button>
@@ -145,13 +167,13 @@ export default function TanksPage() {
       {showMovementForm && (
         <form onSubmit={handleCreateMovement} style={{ backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '1rem', display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '0.75rem' }}>
           <select value={movementForm.storage_tank_id} onChange={(e) => setMovementForm({ ...movementForm, storage_tank_id: e.target.value })} required>
-            <option value="">Seleziona botte</option>
+            <option value="">{t('tanks.select_tank')}</option>
             {tanks.map((tank) => <option key={tank.id} value={tank.id}>{tank.code} - {tank.name}</option>)}
           </select>
           <select value={movementForm.movement_type} onChange={(e) => setMovementForm({ ...movementForm, movement_type: e.target.value })}>
-            <option value="load">Carico</option>
-            <option value="unload">Scarico</option>
-            <option value="adjustment">Rettifica</option>
+            <option value="load">{t('tanks.operation_load')}</option>
+            <option value="unload">{t('tanks.operation_unload')}</option>
+            <option value="adjustment">{t('tanks.operation_adjustment')}</option>
           </select>
           <input value={movementForm.liters} onChange={(e) => setMovementForm({ ...movementForm, liters: e.target.value })} placeholder="Litri" type="number" step="0.01" required />
           <input value={movementForm.notes} onChange={(e) => setMovementForm({ ...movementForm, notes: e.target.value })} placeholder="Note" />
@@ -199,11 +221,12 @@ export default function TanksPage() {
             })}
           </div>
 
-          <section style={{ backgroundColor: 'white', borderRadius: '18px', border: '1px solid #e5e7eb', overflow: 'hidden' }}>
+          <section className="panel-table compact" style={{ backgroundColor: 'white', borderRadius: '18px', border: '1px solid #e5e7eb' }}>
             <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid #e5e7eb' }}>
               <h2 style={{ fontSize: '1.1rem', fontWeight: '700' }}>Movimenti recenti</h2>
             </div>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <div className="panel-body" style={{ padding: 0 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead style={{ backgroundColor: '#f9fafb' }}>
                 <tr>
                   <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Botte</th>
@@ -224,10 +247,12 @@ export default function TanksPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+              </table>
+            </div>
           </section>
         </>
       )}
     </div>
   )
 }
+❌ ERRORE in ../apps/web-ui/src/pages/TanksPage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

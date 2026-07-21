@@ -1,0 +1,436 @@
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { getApiConfig, getJsonHeaders } from '../config'
+import NotificationPanel from '../components/NotificationPanel'
+import NotificationToast from '../components/NotificationToast'
+import { useTranslation } from 'react-i18next'
+
+const NotificationContext = createContext(null)
+
+const NOTIFICATION_TYPES = {
+  'customer.created': 'customer.created',
+  'customer.updated': 'customer.updated',
+  'weighing.created': 'weighing.created',
+  'weighing.updated': 'weighing.updated',
+  'queue.created': 'queue.created',
+  'queue.updated': 'queue.updated',
+}
+
+const DEFAULT_PREFERENCES = {
+  admin: Object.keys(NOTIFICATION_TYPES),
+  office: Object.keys(NOTIFICATION_TYPES),
+  tablet: ['customer.created', 'weighing.created', 'weighing.updated'],
+  viewer: ['customer.created'],
+}
+
+const PREFERENCES_STORAGE_KEY = 'oilmill_notification_preferences'
+
+function getDefaultPreferences(role) {
+  return DEFAULT_PREFERENCES[role] || Object.keys(NOTIFICATION_TYPES)
+}
+
+export function NotificationProvider({ children, user }) {
+  const [notifications, setNotifications] = useState([])
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [focusTarget, setFocusTarget] = useState(null)
+  const [permission, setPermission] = useState('default')
+  const [preferences, setPreferences] = useState(Object.keys(NOTIFICATION_TYPES))
+  const preferencesRef = useRef(preferences)
+  const timers = useRef({})
+  const { t } = useTranslation()
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setPermission(Notification.permission)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    // Prefer server-side per-user preferences when available
+    if (user?.notification_preferences && Array.isArray(user.notification_preferences)) {
+      setPreferences(user.notification_preferences.filter((type) => type in NOTIFICATION_TYPES))
+      return
+    }
+
+    const stored = window.localStorage.getItem(PREFERENCES_STORAGE_KEY)
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored)
+        if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
+          setPreferences(parsed.filter((type) => type in NOTIFICATION_TYPES))
+          return
+        }
+      } catch (error) {
+        console.warn('[NotificationProvider] invalid saved notification preferences', error)
+      }
+    }
+
+    if (user?.role) {
+      setPreferences(getDefaultPreferences(user.role))
+    }
+  }, [user?.notification_preferences, user?.role])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    preferencesRef.current = preferences
+    window.localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(preferences))
+
+    // Persist per-user preferences to backend when authenticated
+    if (user?.id) {
+      const cfg = getApiConfig()
+      ;(async () => {
+        try {
+          await fetch(`${cfg.api.base}/me/`, {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: getJsonHeaders({ includeCsrf: true }),
+            body: JSON.stringify({ notification_preferences: preferences }),
+          })
+        } catch (err) {
+          console.warn('[NotificationProvider] failed saving notification preferences', err)
+        }
+      })()
+    }
+  }, [preferences, user?.id])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    const config = getApiConfig()
+    const socketUrl = config?.websocket?.operations || `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws/operations/`
+    if (!socketUrl) {
+      console.warn('[NotificationProvider] no websocket URL available')
+      return
+    }
+
+    let socket = null
+    let retryCount = 0
+    let retryTimer = null
+
+    const isNotificationEnabled = (eventType) => preferencesRef.current.includes(eventType)
+
+    const handleIncomingEvent = (payload) => {
+      if (!payload || !payload.event) {
+        console.warn('[NotificationProvider] websocket payload missing event', payload)
+        return
+      }
+
+      if (!isNotificationEnabled(payload.event)) {
+        return
+      }
+
+      switch (payload.event) {
+        case 'customer.created': {
+          notify({
+            type: 'success',
+            title: t('notification_events.titles.customer_created'),
+            message: payload.full_name
+              ? t('notification_events.messages.customer_created_with_name', { name: payload.full_name })
+              : t('notification_events.messages.customer_created_generic', { number: payload.customer_number }),
+            payload,
+            eventType: payload.event,
+            onClick: () => setFocusTarget({ type: 'customer', id: payload.id, label: payload.full_name || payload.customer_number }),
+            openPanelOnClick: false,
+          })
+          break
+        }
+        case 'customer.updated': {
+          notify({
+            type: 'info',
+            title: t('notification_events.titles.customer_updated'),
+            message: payload.full_name
+              ? t('notification_events.messages.customer_updated_with_name', { name: payload.full_name })
+              : t('notification_events.messages.customer_updated_generic', { number: payload.customer_number }),
+            payload,
+            eventType: payload.event,
+            onClick: () => setFocusTarget({ type: 'customer', id: payload.id, label: payload.full_name || payload.customer_number }),
+            openPanelOnClick: false,
+          })
+          break
+        }
+        case 'weighing.created': {
+          notify({
+            type: 'info',
+            title: t('notification_events.titles.weighing_created'),
+            message: payload.customer_number
+              ? t('notification_events.messages.weighing_created_with_number', { number: payload.customer_number })
+              : t('notification_events.messages.weighing_created_generic'),
+            payload,
+            eventType: payload.event,
+            onClick: () => setFocusTarget({ type: 'weighing', id: payload.id, label: `${payload.customer_number || 'Customer'} • ${payload.net_kg} kg` }),
+            openPanelOnClick: false,
+          })
+          break
+        }
+        case 'weighing.updated': {
+          notify({
+            type: 'warning',
+            title: t('notification_events.titles.weighing_updated'),
+            message: payload.customer_number
+              ? t('notification_events.messages.weighing_updated_with_number', { id: payload.id, number: payload.customer_number })
+              : t('notification_events.messages.weighing_updated_generic', { id: payload.id }),
+            payload,
+            eventType: payload.event,
+            onClick: () => setFocusTarget({ type: 'weighing', id: payload.id, label: `${payload.customer_number || 'Customer'} • ${payload.net_kg} kg` }),
+            openPanelOnClick: false,
+          })
+          break
+        }
+        case 'queue.created': {
+          notify({
+            type: 'info',
+            title: t('notification_events.titles.queue_created'),
+            message: t('notification_events.messages.queue_created', { queue_number: payload.queue_number, number: payload.customer_number }),
+            payload,
+            eventType: payload.event,
+            onClick: () => setFocusTarget({ type: 'queue', id: payload.id, label: `Coda #${payload.queue_number}` }),
+            openPanelOnClick: false,
+          })
+          break
+        }
+        case 'queue.updated': {
+          notify({
+            type: 'warning',
+            title: t('notification_events.titles.queue_updated'),
+            message: t('notification_events.messages.queue_updated', { queue_number: payload.queue_number, status: payload.status }),
+            payload,
+            eventType: payload.event,
+            onClick: () => setFocusTarget({ type: 'queue', id: payload.id, label: `Coda #${payload.queue_number}` }),
+            openPanelOnClick: false,
+          })
+          break
+        }
+        default:
+          notify({
+            type: 'info',
+            title: payload.event,
+            message: payload.message || t('notification_events.messages.new_notification'),
+            payload,
+            eventType: payload.event,
+            onClick: () => openPanel(),
+          })
+          break
+      }
+    }
+
+    const connect = () => {
+      console.log('[NotificationProvider] connecting to websocket', socketUrl)
+      socket = new WebSocket(socketUrl)
+
+      socket.addEventListener('open', () => {
+        console.log('Notifications websocket connected')
+      })
+
+      socket.addEventListener('message', (event) => {
+        try {
+          const payload = JSON.parse(event.data)
+          handleIncomingEvent(payload)
+        } catch (error) {
+          console.warn('Invalid websocket payload', error)
+        }
+      })
+
+      socket.addEventListener('error', (event) => {
+        console.warn('Notifications websocket error', event)
+      })
+
+      socket.addEventListener('close', () => {
+        console.log('Notifications websocket disconnected')
+        if (retryTimer) {
+          clearTimeout(retryTimer)
+        }
+        retryTimer = window.setTimeout(() => {
+          retryCount += 1
+          console.log('[NotificationProvider] reconnecting websocket, attempt', retryCount)
+          connect()
+        }, Math.min(10000, 1000 * retryCount + 500))
+      })
+    }
+
+    connect()
+
+    return () => {
+      if (retryTimer) {
+        clearTimeout(retryTimer)
+      }
+      if (socket) {
+        socket.close()
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      Object.values(timers.current).forEach((timerId) => clearTimeout(timerId))
+    }
+  }, [])
+
+  const notify = ({ type = 'info', title, message, payload = null, onClick = null, eventType = null, openPanelOnClick = true }) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    const entry = {
+      id,
+      type,
+      title,
+      message,
+      payload,
+      eventType,
+      createdAt: new Date().toISOString(),
+      read: false,
+      toastVisible: true,
+      onClick: () => {
+        markAsRead(id)
+        if (typeof onClick === 'function') {
+          onClick()
+        } else if (openPanelOnClick) {
+          openPanel()
+        }
+      },
+    }
+
+    setNotifications((prev) => [entry, ...prev])
+
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification(title, {
+          body: message,
+          tag: id,
+          renotify: true,
+        })
+      } catch (error) {
+        console.error('Web Notification failed', error)
+      }
+    }
+
+    timers.current[id] = window.setTimeout(() => {
+      setNotifications((prev) => prev.map((item) => (item.id === id ? { ...item, toastVisible: false } : item)))
+      delete timers.current[id]
+    }, 10000)
+
+    return id
+  }
+
+  const hideToast = (id) => {
+    if (timers.current[id]) {
+      clearTimeout(timers.current[id])
+      delete timers.current[id]
+    }
+    setNotifications((prev) => prev.map((item) => (item.id === id ? { ...item, toastVisible: false } : item)))
+  }
+
+  const removeNotification = (id) => {
+    if (timers.current[id]) {
+      clearTimeout(timers.current[id])
+      delete timers.current[id]
+    }
+    setNotifications((prev) => prev.filter((item) => item.id !== id))
+  }
+
+  const markAsRead = (id) => {
+    setNotifications((prev) => prev.map((item) => (item.id === id ? { ...item, read: true } : item)))
+  }
+
+  const markAsUnread = (id) => {
+    setNotifications((prev) => prev.map((item) => (item.id === id ? { ...item, read: false } : item)))
+  }
+
+  const markAllRead = () => {
+    setNotifications((prev) => prev.map((item) => ({ ...item, read: true })))
+  }
+
+  const clearAllNotifications = () => {
+    Object.values(timers.current).forEach((timerId) => clearTimeout(timerId))
+    timers.current = {}
+    setNotifications([])
+  }
+
+  const requestPermission = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      return 'unsupported'
+    }
+    const result = await Notification.requestPermission()
+    setPermission(result)
+    return result
+  }
+
+  const openPanel = () => setPanelOpen(true)
+  const closePanel = () => setPanelOpen(false)
+  const clearFocusTarget = () => setFocusTarget(null)
+
+  const contextValue = useMemo(
+    () => ({
+      notifications,
+      preferences,
+      notificationTypes: NOTIFICATION_TYPES,
+      notify,
+      hideToast,
+      removeNotification,
+      markAsRead,
+      markAsUnread,
+      markAllRead,
+      clearAllNotifications,
+      togglePreference: (notificationType) => {
+        setPreferences((prev) => {
+          const next = prev.includes(notificationType)
+            ? prev.filter((type) => type !== notificationType)
+            : [...prev, notificationType]
+          return next
+        })
+      },
+      panelOpen,
+      openPanel,
+      closePanel,
+      focusTarget,
+      setFocusTarget,
+      clearFocusTarget,
+      notificationPermission: permission,
+      requestPermission,
+      unreadCount: notifications.filter((item) => !item.read).length,
+    }),
+    [notifications, preferences, panelOpen, focusTarget, permission]
+  )
+
+  return (
+    <NotificationContext.Provider value={contextValue}>
+      {children}
+      <div style={{ position: 'fixed', bottom: '1rem', right: '1rem', zIndex: 1000, display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'flex-end' }}>
+        {notifications.filter((item) => item.toastVisible).map((notification) => (
+          <NotificationToast
+            key={notification.id}
+            notification={notification}
+            onClose={() => hideToast(notification.id)}
+          />
+        ))}
+      </div>
+      <NotificationPanel
+        open={panelOpen}
+        notifications={notifications}
+        notificationTypes={NOTIFICATION_TYPES}
+        preferences={preferences}
+        onTogglePreference={(type) => setPreferences((prev) => prev.includes(type) ? prev.filter((item) => item !== type) : [...prev, type])}
+        onMarkAllRead={markAllRead}
+        onClearAll={clearAllNotifications}
+        onRemoveNotification={removeNotification}
+        onToggleRead={(id) => {
+          const notification = notifications.find((item) => item.id === id)
+          if (notification?.read) {
+            markAsUnread(id)
+          } else {
+            markAsRead(id)
+          }
+        }}
+        onClose={closePanel}
+        notificationPermission={permission}
+        onRequestPermission={requestPermission}
+      />
+    </NotificationContext.Provider>
+  )
+}
+
+export function useNotificationContext() {
+  const context = useContext(NotificationContext)
+  if (!context) {
+    throw new Error('useNotificationContext must be used within NotificationProvider')
+  }
+  return context
+}

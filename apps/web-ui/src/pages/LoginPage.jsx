@@ -113,6 +113,7 @@ export default function LoginPage({ hasUsers, onAuthSuccess }) {
           )}
 
           <input
+            name="username"
             type="text"
             placeholder="Username"
             autoComplete="username"
@@ -123,6 +124,7 @@ export default function LoginPage({ hasUsers, onAuthSuccess }) {
           />
 
           <input
+            name="password"
             type="password"
             placeholder={hasUsers ? 'Password' : 'Password (min 8 caratteri)'}
             autoComplete={hasUsers ? 'current-password' : 'new-password'}

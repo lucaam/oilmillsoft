@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { getApiConfig, getJsonHeaders } from '../config'
 import { Plus, Trash2, KeyRound, ShieldCheck } from 'lucide-react'
+import undoStore from '../lib/undoStore'
 
-const ROLE_LABELS = {
-  admin: 'Amministratore',
-  office: 'Ufficio',
-  tablet: 'Tablet',
-  viewer: 'Visualizzatore',
+const ROLE_LABEL_KEYS = {
+  admin: 'role_admin',
+  office: 'role_office',
+  tablet: 'role_tablet',
+  viewer: 'role_viewer',
 }
 
 const ROLE_BADGE_STYLES = {
@@ -26,6 +28,7 @@ const emptyCreate = {
 }
 
 export default function UsersPage({ user }) {
+  const { t } = useTranslation()
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
@@ -74,6 +77,10 @@ export default function UsersPage({ user }) {
         setCreateError(data?.detail || JSON.stringify(data) || 'Errore creazione utente.')
         return
       }
+      const data = await response.json().catch(() => null)
+      if (data?.id) {
+        undoStore.setLastAction({ type: 'user_create', page: 'users', description: `Elimina utente ${data.username}`, undo: { endpoint: `/users/${data.id}/delete/`, method: 'DELETE' } })
+      }
       setCreateForm(emptyCreate)
       setShowCreate(false)
       await fetchUsers()
@@ -93,6 +100,9 @@ export default function UsersPage({ user }) {
         headers: getJsonHeaders({ includeCsrf: true }),
         body: JSON.stringify({ role: newRole }),
       })
+      // record undo (restore previous role)
+      const prev = users.find((u) => u.id === profileId)
+      if (prev) undoStore.setLastAction({ type: 'user_role_change', page: 'users', description: `Ripristina ruolo ${prev.username}`, undo: { endpoint: `/users/${profileId}/update-role/`, method: 'PATCH', body: { role: prev.role } } })
       await fetchUsers()
     } catch (err) {
       console.error('Failed to update role:', err)
@@ -108,6 +118,8 @@ export default function UsersPage({ user }) {
         headers: getJsonHeaders({ includeCsrf: true }),
         body: JSON.stringify({ is_active: !isActive }),
       })
+      const prev = users.find((u) => u.id === profileId)
+      if (prev) undoStore.setLastAction({ type: 'user_toggle_active', page: 'users', description: `Ripristina attivo ${prev.username}`, undo: { endpoint: `/users/${profileId}/update-role/`, method: 'PATCH', body: { is_active: prev.is_active } } })
       await fetchUsers()
     } catch (err) {
       console.error('Failed to toggle active:', err)
@@ -115,9 +127,13 @@ export default function UsersPage({ user }) {
   }
 
   const handleDelete = async (profileId, username) => {
-    if (!confirm(`Eliminare l'utente "${username}"? Questa azione e' irreversibile.`)) return
+    if (!confirm(t('users.delete_confirm', { username }))) return
     try {
       const config = getApiConfig()
+      const prev = users.find((u) => u.id === profileId) || null
+      if (prev) {
+        undoStore.setLastAction({ type: 'user_delete', page: 'users', description: `Ricrea utente ${prev.username}`, undo: { endpoint: '/users/', method: 'POST', body: { username: prev.username, first_name: prev.first_name, last_name: prev.last_name, email: prev.email, role: prev.role } } })
+      }
       await fetch(`${config.api.base}/users/${profileId}/delete/`, {
         method: 'DELETE',
         credentials: 'include',
@@ -155,7 +171,7 @@ export default function UsersPage({ user }) {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Gestione Utenti</h1>
+        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>{t('users.title')}</h1>
         <button
           onClick={() => { setShowCreate(!showCreate); setCreateError('') }}
           style={{
@@ -164,7 +180,7 @@ export default function UsersPage({ user }) {
             padding: '0.5rem 1rem', borderRadius: '8px', border: 'none', cursor: 'pointer',
           }}
         >
-          <Plus size={18} /> Nuovo utente
+          <Plus size={18} /> {t('users.new_user')}
         </button>
       </div>
 
@@ -177,10 +193,10 @@ export default function UsersPage({ user }) {
             display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem',
           }}
         >
-          <strong style={{ gridColumn: '1 / -1' }}>Crea nuovo utente</strong>
+          <strong style={{ gridColumn: '1 / -1' }}>{t('users.create_new')}</strong>
 
           <div style={{ display: 'grid', gap: '0.3rem' }}>
-            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Username *</label>
+            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{t('users.username')} *</label>
             <input
               required
               value={createForm.username}
@@ -189,7 +205,7 @@ export default function UsersPage({ user }) {
             />
           </div>
           <div style={{ display: 'grid', gap: '0.3rem' }}>
-            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Password * (min 8)</label>
+            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{t('users.password')} * (min 8)</label>
             <input
               required
               type='password'
@@ -199,24 +215,24 @@ export default function UsersPage({ user }) {
             />
           </div>
           <div style={{ display: 'grid', gap: '0.3rem' }}>
-            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Ruolo</label>
+            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{t('users.role')}</label>
             <select value={createForm.role} onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}>
-              {Object.entries(ROLE_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
+              {Object.entries(ROLE_LABEL_KEYS).map(([value, key]) => (
+                <option key={value} value={value}>{t(key)}</option>
               ))}
             </select>
           </div>
 
           <div style={{ display: 'grid', gap: '0.3rem' }}>
-            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Nome</label>
+            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{t('users.first_name')}</label>
             <input value={createForm.first_name} onChange={(e) => setCreateForm({ ...createForm, first_name: e.target.value })} />
           </div>
           <div style={{ display: 'grid', gap: '0.3rem' }}>
-            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Cognome</label>
+            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{t('users.last_name')}</label>
             <input value={createForm.last_name} onChange={(e) => setCreateForm({ ...createForm, last_name: e.target.value })} />
           </div>
           <div style={{ display: 'grid', gap: '0.3rem' }}>
-            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Email</label>
+            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{t('users.email')}</label>
             <input type='email' value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} />
           </div>
 
@@ -233,7 +249,7 @@ export default function UsersPage({ user }) {
                 cursor: saving ? 'wait' : 'pointer',
               }}
             >
-              {saving ? 'Creazione...' : 'Crea utente'}
+              {saving ? t('users.creating') : t('users.create_user')}
             </button>
             <button
               type='button'
@@ -244,7 +260,7 @@ export default function UsersPage({ user }) {
                 border: '1px solid var(--border-soft)', cursor: 'pointer',
               }}
             >
-              Annulla
+              {t('users.cancel')}
             </button>
           </div>
         </form>
@@ -259,11 +275,11 @@ export default function UsersPage({ user }) {
             display: 'flex', flexDirection: 'column', gap: '0.75rem', maxWidth: '420px',
           }}
         >
-          <strong>Reset password per: {resetTarget.username}</strong>
+          <strong>{t('users.reset_password_for', { username: resetTarget.username })}</strong>
           <input
             required
             type='password'
-            placeholder='Nuova password (min 8 caratteri)'
+            placeholder={t('users.new_password_placeholder')}
             value={resetPassword}
             onChange={(e) => setResetPassword(e.target.value)}
             autoComplete='new-password'
@@ -277,7 +293,7 @@ export default function UsersPage({ user }) {
                 padding: '0.5rem 1rem', borderRadius: '8px', border: 'none', cursor: 'pointer',
               }}
             >
-              Aggiorna password
+              {t('users.update_password')}
             </button>
             <button
               type='button'
@@ -287,27 +303,25 @@ export default function UsersPage({ user }) {
                 borderRadius: '8px', border: '1px solid var(--border-soft)', cursor: 'pointer',
               }}
             >
-              Annulla
+              {t('users.cancel')}
             </button>
           </div>
         </form>
       )}
 
       {loading ? (
-        <div style={{ textAlign: 'center', paddingTop: '3rem' }}>Caricamento...</div>
+        <div style={{ textAlign: 'center', paddingTop: '3rem' }}>{t('loading')}</div>
       ) : (
-        <div style={{
-          backgroundColor: 'var(--surface-panel)', borderRadius: '10px',
-          border: '1px solid var(--border-soft)', overflow: 'hidden',
-        }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead style={{ backgroundColor: 'var(--surface-strong)', borderBottom: '1px solid var(--border-soft)' }}>
+        <div className="panel-table">
+          <div className="panel-body">
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead style={{ backgroundColor: 'var(--surface-strong)', borderBottom: '1px solid var(--border-soft)' }}>
               <tr>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Username</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Nome</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Ruolo</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Attivo</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Azioni</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>{t('users.username_col')}</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>{t('users.name_col')}</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>{t('users.role_col')}</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>{t('users.active_col')}</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>{t('users.actions_col')}</th>
               </tr>
             </thead>
             <tbody>
@@ -324,7 +338,7 @@ export default function UsersPage({ user }) {
                           backgroundColor: 'var(--color-pesca)', color: 'var(--color-marrone)',
                           borderRadius: '999px', padding: '0.1rem 0.5rem', fontWeight: 700,
                         }}>
-                          Tu
+                          {t('users.you')}
                         </span>
                       )}
                     </td>
@@ -341,8 +355,8 @@ export default function UsersPage({ user }) {
                           border: 'none', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer',
                         }}
                       >
-                        {Object.entries(ROLE_LABELS).map(([value, label]) => (
-                          <option key={value} value={value} style={{ color: '#000', background: '#fff' }}>{label}</option>
+                        {Object.entries(ROLE_LABEL_KEYS).map(([value, key]) => (
+                          <option key={value} value={value} style={{ color: '#000', background: '#fff' }}>{t(key)}</option>
                         ))}
                       </select>
                     </td>
@@ -359,7 +373,7 @@ export default function UsersPage({ user }) {
                           cursor: isMe ? 'not-allowed' : 'pointer',
                         }}
                       >
-                        {u.is_active ? 'Attivo' : 'Disabilitato'}
+                        {u.is_active ? t('users.active_label') : t('users.disabled_label')}
                       </button>
                     </td>
                     <td style={{ padding: '0.75rem 1rem' }}>
@@ -378,7 +392,7 @@ export default function UsersPage({ user }) {
                         </button>
                         <button
                           type='button'
-                          title='Elimina utente'
+                          title={t('users.delete_user_title')}
                           disabled={isMe}
                           onClick={() => handleDelete(u.id, u.username)}
                           style={{
@@ -403,7 +417,8 @@ export default function UsersPage({ user }) {
                 </tr>
               )}
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
       )}
     </div>

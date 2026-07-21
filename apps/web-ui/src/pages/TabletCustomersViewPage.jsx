@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { getApiConfig } from '../config'
+import { useNotificationContext } from '../notifications/NotificationProvider'
+
+import { useTranslation } from 'react-i18next';
+
 
 function normalizeText(value) {
   return (value || '')
@@ -43,10 +47,11 @@ export default function TabletCustomersViewPage() {
   const [lastUpdated, setLastUpdated] = useState(null)
   const [query, setQuery] = useState('')
   const [order, setOrder] = useState('number')
+  const [highlightedCustomerId, setHighlightedCustomerId] = useState(null)
+  const { focusTarget, clearFocusTarget } = useNotificationContext()
 
   useEffect(() => {
     let isMounted = true
-    const refreshIntervalMs = 15000
 
     const load = async () => {
       if (!isMounted) return
@@ -67,13 +72,76 @@ export default function TabletCustomersViewPage() {
       }
     }
 
+    // initial load
     load()
-    const intervalId = setInterval(load, refreshIntervalMs)
+
+    // websocket for realtime updates (preferred over polling)
+    const config = getApiConfig()
+    const wsUrl = config?.websocket?.customers || `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws/customers/`
+    let socket = null
+    try {
+      socket = new WebSocket(wsUrl)
+      socket.addEventListener('message', (ev) => {
+        try {
+          const payload = JSON.parse(ev.data)
+          // support messages where the real payload is nested under `payload` or `data`
+          const data = payload.payload || payload.data || payload
+          const eventType = payload.event || data.event
+          if (!data || !eventType) return
+          switch (eventType) {
+            case 'customer.created':
+              setCustomers((prev) => {
+                if (prev.some((c) => c.id === data.id)) return prev
+                return [data, ...prev]
+              })
+              setLastUpdated(new Date())
+              break
+            case 'customer.updated':
+              setCustomers((prev) => prev.map((c) => (c.id === data.id ? { ...c, ...data } : c)))
+              setLastUpdated(new Date())
+              break
+            default:
+              // ignore other events
+              break
+          }
+        } catch (e) {
+          console.warn('Invalid customers websocket payload', e)
+        }
+      })
+    } catch (e) {
+      // fallback to polling every 15s for environments without websockets
+      const intervalId = setInterval(load, 15000)
+      return () => {
+        isMounted = false
+        clearInterval(intervalId)
+      }
+    }
+
     return () => {
       isMounted = false
-      clearInterval(intervalId)
+      if (socket) socket.close()
     }
   }, [])
+
+  // react to notification focusTarget to highlight a customer
+  useEffect(() => {
+    if (!focusTarget || focusTarget.type !== 'customer') return
+    const targetId = focusTarget.id
+    setHighlightedCustomerId(targetId)
+    // try to scroll into view
+    setTimeout(() => {
+      const el = document.querySelector(`[data-customer-id="${targetId}"]`)
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }, 100)
+    // clear focus target after a short delay
+    const t = setTimeout(() => {
+      setHighlightedCustomerId(null)
+      clearFocusTarget()
+    }, 6000)
+    return () => clearTimeout(t)
+  }, [focusTarget, clearFocusTarget])
 
   const filtered = useMemo(() => {
     const normalized = normalizeText(query)
@@ -99,7 +167,7 @@ export default function TabletCustomersViewPage() {
   }, [customers, query, order])
 
   return (
-    <div style={{ display: 'grid', gap: '1rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', height: '100%', minHeight: 0 }}>
       <div>
         <h1 style={{ fontSize: '1.875rem', fontWeight: 700, marginBottom: '0.35rem' }}>Vista Tablet Clienti</h1>
         <p style={{ color: 'var(--text-secondary)' }}>Vista unificata con ricerca intelligente per codice, nominativo, CF/P.IVA e contatti.</p>
@@ -125,8 +193,8 @@ export default function TabletCustomersViewPage() {
           <label style={{ display: 'grid', gap: '0.4rem' }}>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Ordinamento</span>
             <select value={order} onChange={(e) => setOrder(e.target.value)} style={{ padding: '0.65rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-soft)' }}>
-              <option value='number'>Per codice cliente</option>
-              <option value='name'>Per nome</option>
+              <option value='number'>{t('common.sort_by_code')}</option>
+              <option value='name'>{t('common.sort_by_name')}</option>
             </select>
           </label>
         </div>
@@ -137,7 +205,7 @@ export default function TabletCustomersViewPage() {
       {loading ? (
         <div style={{ textAlign: 'center', paddingTop: '2rem' }}>Caricamento...</div>
       ) : (
-        <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', overflowX: 'auto' }}>
+        <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', overflowX: 'auto', display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead style={{ backgroundColor: 'var(--surface-strong)' }}>
               <tr>
@@ -150,7 +218,15 @@ export default function TabletCustomersViewPage() {
             </thead>
             <tbody>
               {filtered.map((customer) => (
-                <tr key={customer.id} style={{ borderTop: '1px solid var(--border-soft)' }}>
+                <tr
+                  key={customer.id}
+                  data-customer-id={customer.id}
+                  style={{
+                    borderTop: '1px solid var(--border-soft)',
+                    backgroundColor: highlightedCustomerId === customer.id ? '#fffbeb' : 'transparent',
+                    transition: 'background-color 0.25s ease',
+                  }}
+                >
                   <td style={{ padding: '0.65rem 0.75rem' }}>{customer.customer_number}</td>
                   <td style={{ padding: '0.65rem 0.75rem' }}>{customer.full_name}</td>
                   <td style={{ padding: '0.65rem 0.75rem' }}>{customer.phone || customer.mobile || '-'}</td>
@@ -172,3 +248,4 @@ export default function TabletCustomersViewPage() {
     </div>
   )
 }
+❌ ERRORE in ../apps/web-ui/src/pages/TabletCustomersViewPage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

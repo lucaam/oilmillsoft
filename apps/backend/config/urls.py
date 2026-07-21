@@ -17,6 +17,7 @@ from oilmill.views import (
     StorageTankViewSet,
     TankMovementViewSet,
     UserManagementViewSet,
+    AuditEventsView,
     WeighingIngestView,
     WeighingViewSet,
     auth_login,
@@ -34,6 +35,9 @@ from oilmill.views import (
     oidc_login,
     oidc_callback,
     app_settings_sync,
+    todays_customer_charges,
+    public_queue,
+    public_unlock,
 )
 
 router = DefaultRouter()
@@ -60,8 +64,12 @@ urlpatterns = [
     path("api/v1/app-settings/", AppSettingsView.as_view(), name="app-settings"),
     path("api/v1/app-settings/sync/", app_settings_sync, name="app-settings-sync"),
     path("api/v1/operations/insights/", operations_insights, name="operations-insights"),
+    path("api/v1/revenue/today-customers/", todays_customer_charges, name="revenue-today-customers"),
     path("api/v1/debug/reset-and-seed/", debug_reset_and_seed, name="debug-reset-seed"),
     path("api/v1/weighings/ingest/", WeighingIngestView.as_view()),
+    path("api/v1/public-queue/", public_queue),
+    path("api/v1/public-queue/unlock/", public_unlock),
+    path("api/v1/audit-events/", AuditEventsView.as_view()),
     path("api/v1/istat/provinces/", ISTATProvinceListView.as_view(), name="istat-provinces"),
     path("api/v1/istat/provinces/<str:code>/", ISTATProvinceDetailView.as_view(), name="istat-province-detail"),
     path("api/v1/istat/countries/", ISTATCountryListView.as_view(), name="istat-countries"),

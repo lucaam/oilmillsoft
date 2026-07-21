@@ -8,9 +8,20 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         for index in range(1, 6):
+            # Create demo customers with structured name and address to satisfy serializer rules
             customer, _ = Customer.objects.get_or_create(
                 customer_number=f"C{index:04d}",
-                defaults={"full_name": f"Customer {index}"},
+                defaults={
+                    "first_name": "Customer",
+                    "middle_name": "",
+                    "last_name": f"Demo{index}",
+                    "full_name": f"Customer Demo{index}",
+                    "street_type": "Via",
+                    "street_name": "Demo",
+                    "street_number": str(index),
+                    "street_snc": False,
+                    "address": f"Via Demo {index}",
+                },
             )
             QueueTicket.objects.get_or_create(
                 queue_number=index,

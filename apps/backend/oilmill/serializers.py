@@ -10,6 +10,9 @@ class CustomerSerializer(serializers.ModelSerializer):
         for key in [
             "customer_number",
             "full_name",
+            "first_name",
+            "middle_name",
+            "last_name",
             "tax_code",
             "vat_number",
             "phone",
@@ -22,6 +25,9 @@ class CustomerSerializer(serializers.ModelSerializer):
             "conferitore",
             "badge",
             "address",
+            "street_type",
+            "street_name",
+            "street_number",
         ]:
             value = mutable.get(key)
             if isinstance(value, str):
@@ -116,6 +122,56 @@ class CustomerSerializer(serializers.ModelSerializer):
         if data.get("customer_flag"):
             extra["customer_flag"] = data["customer_flag"]
 
+        if any(data.get(k) for k in ["first_name", "middle_name", "last_name"]):
+            data["full_name"] = " ".join(
+                [
+                    data.get("first_name", ""),
+                    data.get("middle_name", ""),
+                    data.get("last_name", ""),
+                ]
+            ).strip() or data.get("full_name", "")
+
+        if any(data.get(k) for k in ["street_type", "street_name", "street_number"]):
+            street_number = "SNC" if data.get("street_snc") else data.get("street_number", "")
+            data["address"] = " ".join(
+                [
+                    data.get("street_type", ""),
+                    data.get("street_name", ""),
+                    street_number,
+                ]
+            ).strip()
+
+        # Enforce presence of name for people or company name for businesses
+        is_company = bool(data.get("vat_number"))
+        # If VAT provided, expect a company name (ragione sociale) or at least full_name
+        if is_company:
+            if not data.get("full_name") or not str(data.get("full_name")).strip():
+                raise serializers.ValidationError({
+                    "full_name": "Ragione sociale richiesta quando è fornita la Partita IVA."
+                })
+        else:
+            # For individuals require both first_name and last_name
+            if not data.get("first_name") or not str(data.get("first_name")).strip() or not data.get("last_name") or not str(data.get("last_name")).strip():
+                raise serializers.ValidationError({
+                    "non_field_errors": "Per le persone fisiche sono obbligatori 'first_name' e 'last_name'."
+                })
+
+        # Enforce address components: either structured street data (street_name + (street_number or street_snc)) or a free-form address
+        street_name = (data.get("street_name") or "").strip()
+        street_number = (data.get("street_number") or "").strip()
+        street_snc = bool(data.get("street_snc"))
+        address_field = (data.get("address") or "").strip()
+
+        if not street_name and not address_field:
+            raise serializers.ValidationError({
+                "address": "Indirizzo mancante: fornire 'street_name' (e 'street_number' o 'street_snc') oppure 'address'."
+            })
+
+        if street_name and not (street_number or street_snc) and not address_field:
+            raise serializers.ValidationError({
+                "address": "Indirizzo incompleto: 'street_name' richiede 'street_number' oppure 'street_snc' (SNC)."
+            })
+
         data["extra"] = extra
 
         return data
@@ -127,6 +183,9 @@ class CustomerSerializer(serializers.ModelSerializer):
             "customer_number",
             "legacy_id",
             "legacy_code",
+            "first_name",
+            "middle_name",
+            "last_name",
             "full_name",
             "tax_code",
             "vat_number",
@@ -144,6 +203,10 @@ class CustomerSerializer(serializers.ModelSerializer):
             "conferitore",
             "badge",
             "address",
+            "street_type",
+            "street_name",
+            "street_number",
+            "street_snc",
             "email",
             "extra",
             "created_at",
@@ -156,6 +219,7 @@ class CustomerSerializer(serializers.ModelSerializer):
 class QueueTicketSerializer(serializers.ModelSerializer):
     customer = CustomerSerializer(read_only=True)
     weighing = serializers.PrimaryKeyRelatedField(read_only=True)
+    batch = serializers.SerializerMethodField()
     customer_id = serializers.PrimaryKeyRelatedField(
         source="customer", queryset=Customer.objects.all(), write_only=True
     )
@@ -167,12 +231,20 @@ class QueueTicketSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
 
+    def get_batch(self, obj):
+        try:
+            batch = obj.batch
+        except MillingBatch.DoesNotExist:
+            return None
+        return MillingBatchSerializer(batch).data
+
     class Meta:
         model = QueueTicket
         fields = [
             "id",
             "customer",
             "weighing",
+            "batch",
             "customer_id",
             "weighing_id",
             "status",
@@ -189,12 +261,27 @@ class MillingBatchSerializer(serializers.ModelSerializer):
         model = MillingBatch
         fields = [
             "id",
-            "ticket",
             "started_at",
             "completed_at",
             "oil_liters",
+            "oil_yield_l_per_kg",
             "notes",
         ]
+
+    def update(self, instance, validated_data):
+        oil_liters = validated_data.pop("oil_liters", None)
+        oil_yield_l_per_kg = validated_data.pop("oil_yield_l_per_kg", None)
+
+        if oil_liters is not None or oil_yield_l_per_kg is not None:
+            instance.apply_yield_data(
+                oil_liters=oil_liters,
+                oil_yield_l_per_kg=oil_yield_l_per_kg,
+            )
+
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        return instance
 
 
 class StorageTankSerializer(serializers.ModelSerializer):
@@ -283,6 +370,10 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "expected_milling_minutes",
             "expected_kg_per_hour",
             "expected_kg_per_day",
+            "member_price_per_kg",
+            "non_member_price_per_kg",
+            "audit_history_days",
+            "auto_enqueue_validated_weighings",
         ]
 
 
@@ -294,6 +385,8 @@ class WeighingSerializer(serializers.ModelSerializer):
     validated_by_username = serializers.CharField(source="validated_by.username", read_only=True, default=None)
     queue_ticket_id = serializers.IntegerField(source="queue_ticket.id", read_only=True, default=None)
     queue_ticket_number = serializers.IntegerField(source="queue_ticket.queue_number", read_only=True, default=None)
+    queue_ticket_status = serializers.CharField(source="queue_ticket.status", read_only=True, default=None)
+    applied_price_per_kg = serializers.DecimalField(max_digits=8, decimal_places=2, allow_null=True, required=False)
 
     class Meta:
         model = Weighing
@@ -305,6 +398,7 @@ class WeighingSerializer(serializers.ModelSerializer):
             "source_ref",
             "occurred_at",
             "net_kg",
+            "applied_price_per_kg",
             "tare_kg",
             "movement_type",
             "raw",
@@ -313,6 +407,7 @@ class WeighingSerializer(serializers.ModelSerializer):
             "validated_by_username",
             "queue_ticket_id",
             "queue_ticket_number",
+            "queue_ticket_status",
             "created_at",
         ]
 
@@ -325,6 +420,7 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
     gross_kg = serializers.FloatField(required=False, allow_null=True)
     box_count = serializers.IntegerField(required=False, min_value=1)
     tare_confirmed = serializers.BooleanField(required=False, default=False)
+    applied_price_per_kg = serializers.DecimalField(max_digits=8, decimal_places=2, required=False, allow_null=True)
 
     class Meta:
         model = Weighing
@@ -333,6 +429,7 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
             "occurred_at",
             "gross_kg",
             "net_kg",
+            "applied_price_per_kg",
             "tare_kg",
             "box_count",
             "tare_confirmed",
@@ -414,6 +511,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(source="user.email", read_only=True)
     first_name = serializers.CharField(source="user.first_name", read_only=True)
     last_name = serializers.CharField(source="user.last_name", read_only=True)
+    is_superuser = serializers.BooleanField(source="user.is_superuser", read_only=True)
 
     class Meta:
         model = UserProfile
@@ -423,6 +521,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "email",
             "first_name",
             "last_name",
+            "is_superuser",
+            "notification_preferences",
             "role",
             "is_active",
             "created_at",

@@ -1,0 +1,127 @@
+{
+  "loading": "Caricamento...",
+  "unauthorized_title": "Accesso non autorizzato",
+  "unauthorized_desc": "Questa vista a schermo intero richiede permessi specifici.",
+  "notifications": "Notifiche",
+  "role_admin": "Amministratore",
+  "role_office": "Ufficio",
+  "role_tablet": "Tablet",
+  "role_viewer": "Visualizzatore",
+  "logout": "Esci",
+  "brand": "OilMill",
+  "access_denied": "Non hai permesso di accedere a questa pagina",
+  "nav": {
+    "dashboard": "Dashboard",
+    "stats": "Statistiche",
+    "customers": "Clienti",
+    "weighings": "Pesate",
+    "tanks": "Botti",
+    "queue": "Coda Attiva",
+    "audit": "Movimenti",
+    "tablet_customers": "Vista Tablet",
+    "public_queue": "Vista Pubblica",
+    "settings": "Impostazioni",
+    "revenue_today": "Ricavi Odierni",
+    "users": "Utenti",
+    "debug": "Debug"
+  },
+  "dashboard": {
+    "title": "Dashboard Operativa"
+  },
+  "customers": {
+    "title": "Clienti",
+    "form": {
+      "new_customer": "Nuovo cliente",
+      "edit_customer": "Modifica cliente",
+      "number_label": "Numero cliente",
+      "number_hint": "Vuoto = auto (prossimo: {{next}})",
+      "last_name": "Cognome / Ragione sociale",
+      "first_name": "Nome",
+      "middle_name": "Secondo nome",
+      "phone": "Telefono",
+      "email": "Email",
+      "save": "Salva cliente",
+      "saving": "Salvataggio...",
+      "cancel": "Annulla",
+      "close_form": "Chiudi form",
+      "tax_code": "Codice fiscale"
+    }
+  },
+  "notifications_panel": {
+    "title": "Centro notifiche",
+    "description": "Le notifiche rimangono qui finché non le elimini o le segni come lette.",
+    "no_notifications": "Nessuna notifica. Le nuove notifiche appariranno qui."
+  },
+  "notification_events": {
+    "titles": {
+      "customer_created": "Nuovo cliente",
+      "customer_updated": "Cliente aggiornato",
+      "weighing_created": "Nuova pesata",
+      "weighing_updated": "Pesata aggiornata",
+      "queue_created": "Nuovo ticket coda",
+      "queue_updated": "Aggiornamento coda"
+    },
+    "messages": {
+      "customer_created_with_name": "{{name}} aggiunto alla rubrica",
+      "customer_created_generic": "Cliente #{{number}} aggiunto",
+      "new_notification": "Nuova notifica"
+    }
+  },
+  "users": {
+    "title": "Gestione Utenti",
+    "new_user": "Nuovo utente"
+  },
+  "common": {
+    "no_data": "No data",
+    "select_customer": "Seleziona cliente",
+    "all_states": "Tutti gli stati",
+    "sort_by_code": "Per codice cliente",
+    "sort_by_name": "Per nome",
+    "no_data_available": "Nessun dato disponibile"
+  },
+  "language": {
+    "it": "Italiano",
+    "en": "English"
+  },
+  "stats": {
+    "loading": "Caricamento statistiche...",
+    "title": "Statistiche Operative"
+  },
+  "weighings": {
+    "type_entry": "Entrata",
+    "type_exit": "Uscita",
+    "filter_validated": "Solo validate",
+    "filter_unvalidated": "Da validare",
+    "filter_no_customer": "Senza cliente"
+  },
+  "revenue_today": {
+    "loading": "Caricamento ricavi odierni...",
+    "no_data": "Nessun dato disponibile"
+  },
+  "settings": {
+    "loading": "Caricamento impostazioni...",
+    "op_loading": "Caricamento impostazioni operative...",
+    "sso_loading": "Caricamento impostazioni SSO..."
+  },
+  "queue": {
+    "quick_insert": "Inserimento rapido in coda",
+    "suggestions": "Suggerimenti pesate da aggiungere in coda"
+  },
+  "tanks": {
+    "select_tank": "Seleziona botte",
+    "status_available": "Disponibile",
+    "status_in_use": "In uso",
+    "status_maintenance": "Manutenzione",
+    "status_full": "Piena",
+    "operation_load": "Carico",
+    "operation_unload": "Scarico",
+    "operation_adjustment": "Rettifica"
+  },
+  "debug": {
+    "ticket_processing": "Coda con un ticket in elaborazione",
+    "reset_complete": "Reset completato!"
+  },
+  "audit": {
+    "all_events": "Tutti gli eventi"
+  }
+}

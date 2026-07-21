@@ -1,20 +1,25 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 import { Home, Users, Droplets, ListChecks, Bug, FlaskConical, MonitorSmartphone, Presentation, UserCog } from 'lucide-react'
 
 const navItems = [
   { id: 'dashboard', label: 'Dashboard', icon: Home, requiredRole: null },
+  { id: 'stats', label: 'Statistiche', icon: MonitorSmartphone, requiredRole: null },
   { id: 'customers', label: 'Clienti', icon: Users, requiredRole: 'office' },
   { id: 'weighings', label: 'Pesate', icon: Droplets, requiredRole: 'office' },
   { id: 'tanks', label: 'Botti', icon: FlaskConical, requiredRole: 'office' },
   { id: 'queue', label: 'Coda Attiva', icon: ListChecks, requiredRole: 'tablet' },
+  { id: 'audit', label: 'Movimenti', icon: MonitorSmartphone, requiredRole: 'office' },
   { id: 'tablet_customers', label: 'Vista Tablet', icon: MonitorSmartphone, requiredRole: 'tablet' },
   { id: 'public_queue', label: 'Vista Pubblica', icon: Presentation, requiredRole: 'tablet' },
   { id: 'settings', label: 'Impostazioni', icon: UserCog, requiredRole: 'office' },
+  { id: 'revenue_today', label: 'Ricavi Odierni', icon: Droplets, requiredRole: 'office' },
   { id: 'users', label: 'Utenti', icon: UserCog, requiredRole: 'admin' },
   { id: 'debug', label: 'Debug', icon: Bug, requiredRole: 'admin' },
 ]
 
 export default function Navigation({ sidebarOpen, currentPage, setCurrentPage, user }) {
+  const { t } = useTranslation()
   return (
     <>
       {navItems.map((item) => {
@@ -55,7 +60,7 @@ export default function Navigation({ sidebarOpen, currentPage, setCurrentPage, u
             }}
           >
             <Icon size={20} />
-            {sidebarOpen && <span style={{ fontSize: '0.875rem' }}>{item.label}</span>}
+            {sidebarOpen && <span style={{ fontSize: '0.875rem' }}>{t(`nav.${item.id}`, { defaultValue: item.label })}</span>}
           </button>
         )
       })}
