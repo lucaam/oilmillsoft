@@ -285,47 +285,23 @@ export default function AdminPage({ user }) {
 
               {/* Transport mode */}
               <SectionHeader title="Modalità connessione" />
-              <div style={{ display: 'grid', gap: '0.6rem' }}>
-                {TRANSPORT_OPTIONS.map((opt) => {
-                  const active = scale.transport_mode === opt.value
-                  return (
-                    <label
-                      key={opt.value}
-                      style={{
-                        display: 'flex',
-                        gap: '0.75rem',
-                        padding: '0.75rem 1rem',
-                        borderRadius: '10px',
-                        border: `2px solid ${active ? 'var(--color-terracotta)' : 'var(--border-soft)'}`,
-                        backgroundColor: active ? 'var(--color-pesca)' : 'transparent',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s',
-                      }}
-                    >
-                      <input
-                        type="radio"
-                        name="transport_mode"
-                        value={opt.value}
-                        checked={active}
-                        onChange={() => setScale({ ...scale, transport_mode: opt.value })}
-                        style={{ marginTop: '0.2rem', accentColor: 'var(--color-terracotta)' }}
-                      />
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.9rem', color: active ? 'var(--color-marrone)' : 'var(--text-primary)' }}>
-                          {opt.title}
-                        </div>
-                        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
-                          {opt.desc}
-                        </div>
-                        {active && (
-                          <div style={{ fontSize: '0.8rem', color: 'var(--color-marrone)', marginTop: '0.25rem', fontStyle: 'italic' }}>
-                            {opt.hint}
-                          </div>
-                        )}
-                      </div>
-                    </label>
-                  )
-                })}
+              <div style={{ display: 'grid', gap: '0.4rem' }}>
+                {TRANSPORT_OPTIONS.map((opt) => (
+                  <label key={opt.value} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', cursor: 'pointer' }}>
+                    <input
+                      type="radio"
+                      name="transport_mode"
+                      value={opt.value}
+                      checked={scale.transport_mode === opt.value}
+                      onChange={() => setScale({ ...scale, transport_mode: opt.value })}
+                      style={{ marginTop: '0.25rem' }}
+                    />
+                    <span>
+                      <span style={{ fontWeight: 700 }}>{opt.title}</span>
+                      <span style={{ color: 'var(--text-secondary)', marginLeft: '0.4rem' }}>— {opt.desc}</span>
+                    </span>
+                  </label>
+                ))}
               </div>
 
               {/* Connection parameters */}
