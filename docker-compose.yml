@@ -6,20 +6,19 @@ services:
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
     container_name: oilmill-backend
+    network_mode: host
     environment:
       OILMILL_SECRET_KEY: dev-secret-key
       OILMILL_DEBUG: "true"
       OILMILL_ALLOWED_HOSTS: "*"
       OILMILL_CSRF_TRUSTED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175,http://localhost:5176,http://127.0.0.1:5176,http://web-ui:5176
-      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
-      OILMILL_REDIS_URL: redis://redis:6379/0
+      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@127.0.0.1:5432/oilmill
+      OILMILL_REDIS_URL: redis://127.0.0.1:6379/0
     volumes:
       - ./apps/backend:/app
-    command: sh -c "python manage.py migrate && daphne -b 0.0.0.0 -p 8000 config.asgi:application"
-    ports:
-      - "8010:8000"
+    command: sh -c "python manage.py migrate && daphne -b 127.0.0.1 -p 8010 config.asgi:application"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz').read()"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/healthz').read()"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -34,13 +33,14 @@ services:
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
     container_name: oilmill-worker
+    network_mode: host
     command: celery -A config worker -l info --concurrency=2
     environment:
       OILMILL_SECRET_KEY: dev-secret-key
       OILMILL_DEBUG: "true"
       OILMILL_ALLOWED_HOSTS: "*"
-      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
-      OILMILL_REDIS_URL: redis://redis:6379/0
+      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@127.0.0.1:5432/oilmill
+      OILMILL_REDIS_URL: redis://127.0.0.1:6379/0
     depends_on:
       - postgres
       - redis
@@ -68,13 +68,12 @@ services:
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
     container_name: oilmill-socket-reader
+    network_mode: host
     command: python -c "from oilmill.socket_reader_service import main; main()"
     environment:
       SCALE_HOST: 0.0.0.0
       SCALE_PORT: 9001
-      BACKEND_URL: http://backend:8000/api/v1
-    ports:
-      - "9001:9001"
+      BACKEND_URL: http://127.0.0.1:8010/api/v1
     volumes:
       - ./apps/backend:/app
     depends_on:
@@ -86,10 +85,9 @@ services:
       network: host
     container_name: oilmill-web-ui
     working_dir: /app
-    ports:
-      - "5176:5176"
+    network_mode: host
     environment:
-      VITE_API_HOST: http://backend:8000
+      VITE_API_HOST: http://127.0.0.1:8010
     depends_on:
       - backend
 
@@ -97,20 +95,18 @@ services:
   postgres:
     image: postgres:16
     container_name: oilmill-postgres
+    network_mode: host
     environment:
       POSTGRES_USER: oilmill
       POSTGRES_PASSWORD: oilmill
       POSTGRES_DB: oilmill
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
   redis:
     image: redis:7
     container_name: oilmill-redis
-    ports:
-      - "6379:6379"
+    network_mode: host
     command: redis-server --appendonly yes --timeout 0 --maxmemory 512mb --maxmemory-policy allkeys-lru
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
