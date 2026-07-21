@@ -7,11 +7,16 @@ export default function useCurrentUser() {
   const [hasUsers, setHasUsers] = useState(true)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const AUTH_STATE_TIMEOUT_MS = 5000
 
   const refreshUser = async () => {
+    const abortController = new AbortController()
+    const timeoutId = window.setTimeout(() => abortController.abort(), AUTH_STATE_TIMEOUT_MS)
+
     try {
       const response = await fetch(`${config.api.base}/auth/state/`, {
         credentials: 'include',
+        signal: abortController.signal,
       })
 
       if (!response.ok) {
@@ -23,8 +28,9 @@ export default function useCurrentUser() {
       setUser(data.authenticated ? data.user : null)
       setError(null)
     } catch (err) {
-      setError(err.message)
+      setError(err.name === 'AbortError' ? 'Auth state request timed out' : err.message)
     } finally {
+      window.clearTimeout(timeoutId)
       setLoading(false)
     }
   }

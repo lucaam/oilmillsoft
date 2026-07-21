@@ -1,7 +1,7 @@
 const { expect } = require('@playwright/test')
 
 async function login(page, username = 'admin', password = 'admin123') {
-  await page.goto('/', { waitUntil: 'networkidle' })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('input[name="username"]', { timeout: 15000 }).catch(() => null)
 
   const loginForm = page.locator('input[name="username"]')
@@ -13,7 +13,7 @@ async function login(page, username = 'admin', password = 'admin123') {
   await page.fill('input[name="password"]', password)
 
   await Promise.all([
-    page.waitForResponse((resp) => resp.url().includes('/api/v1/auth/login/') && resp.status() === 200),
+    page.waitForResponse((resp) => resp.url().includes('/api/v1/auth/login/') && resp.status() === 200, { timeout: 15000 }),
     page.click('button[type="submit"]'),
   ])
 
@@ -25,7 +25,7 @@ async function login(page, username = 'admin', password = 'admin123') {
   ).catch(() => null)
 
   if (await page.locator('input[name="username"]').count() > 0) {
-    await page.reload({ waitUntil: 'networkidle' })
+    await page.reload({ waitUntil: 'domcontentloaded' })
   }
 }
 
