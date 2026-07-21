@@ -2155,7 +2155,9 @@ class UserManagementViewSet(viewsets.ViewSet):
             last_name=data.get("last_name", ""),
             email=data.get("email", ""),
         )
-        profile = UserProfile.objects.create(user=new_user, role=data.get("role", UserProfile.ROLE_VIEWER))
+        profile, _ = UserProfile.objects.get_or_create(user=new_user, defaults={"role": UserProfile.ROLE_VIEWER})
+        profile.role = data.get("role", UserProfile.ROLE_VIEWER)
+        profile.save(update_fields=["role", "updated_at"])
         return Response(UserProfileSerializer(profile).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["patch"], url_path="update-role")
