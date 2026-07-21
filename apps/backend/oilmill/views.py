@@ -11,6 +11,7 @@ from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from datetime import datetime, timedelta
@@ -1400,7 +1401,8 @@ def public_queue(request):
     preds_by_ticket = {p["ticket_id"]: p for p in insights.get("predictions", [])}
 
     # include completed (ready for pickup) in public view until collected
-    tickets = QueueTicket.objects.select_related("customer", "batch").filter(status__in=[QueueTicket.STATUS_QUEUED, QueueTicket.STATUS_MILLING, QueueTicket.STATUS_COMPLETED]).order_by("queue_number")
+    tickets = QueueTicket.objects.select_related("customer", "batch", "weighing").filter(status__in=[QueueTicket.STATUS_QUEUED, QueueTicket.STATUS_MILLING, QueueTicket.STATUS_COMPLETED]).order_by("queue_number")
+    app_config = AppConfiguration.get_current()
     out = []
     for t in tickets:
         pred = preds_by_ticket.get(t.id)
@@ -1425,11 +1427,20 @@ def public_queue(request):
                     "customer_number": t.customer.customer_number if t.customer else None,
                 },
                 "olives_kg": float(t.olives_kg or 0),
+                "weighing_id": t.weighing_id,
+                "public_unlock_url": request.build_absolute_uri(f"/public/unlock?ticket_id={t.id}"),
                 "estimated_start_at": pred.get("estimated_start_at") if pred else None,
                 "estimated_end_at": pred.get("estimated_end_at") if pred else None,
             }
         )
-    return Response({"queue": out, "insights": insights})
+    return Response({
+        "queue": out,
+        "insights": insights,
+        "branding": {
+            "mill_name": app_config.mill_name,
+            "mill_logo_url": request.build_absolute_uri(app_config.mill_logo.url) if app_config.mill_logo else "",
+        },
+    })
 
 
 @api_view(["POST"])
@@ -1630,7 +1641,7 @@ def dashboard_summary(request):
     period_start = today - timedelta(days=period_days - 1)
 
     # ─── daily weights in chosen period ───────────────────────────
-    weighings_window = Weighing.objects.filter(occurred_at__date__gte=period_start)
+    weighings_window = Weighing.objects.filter(occurred_at__date__gte=period_start, is_validated=True)
     period_weights   = []
 
     if period == "day":
@@ -1694,9 +1705,9 @@ def dashboard_summary(request):
         "period": period,
         "totals": {
             "customers":         Customer.objects.count(),
-            "weighings":         Weighing.objects.count(),
+            "weighings":         Weighing.objects.filter(is_validated=True).count(),
             "queued_tickets":    QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED).count(),
-            "olive_kg_today":    float(Weighing.objects.filter(occurred_at__date=today).aggregate(total=Sum("net_kg"))["total"] or 0),
+            "olive_kg_today":    float(Weighing.objects.filter(occurred_at__date=today, is_validated=True).aggregate(total=Sum("net_kg"))["total"] or 0),
             "oil_liters_total":  float(MillingBatch.objects.aggregate(total=Sum("oil_liters"))["total"] or 0),
             "storage_tanks":     StorageTank.objects.count(),
             "active_tanks":      sum(1 for tank in oil_by_tank if tank["liters"] > 0),
@@ -1759,7 +1770,7 @@ def todays_customer_charges(request):
     # aggregate totals per customer for today
     customers_summary = []
     aggregates = (
-        Weighing.objects.filter(occurred_at__date=today)
+        Weighing.objects.filter(occurred_at__date=today, is_validated=True)
         .values("customer")
         .annotate(total_kg=Sum("net_kg"))
     )
@@ -1773,7 +1784,7 @@ def todays_customer_charges(request):
         price_per_kg = member_price if (customer and getattr(customer, "is_member", False)) else non_member_price
 
         # list weighings for this customer today
-        weighings = Weighing.objects.filter(occurred_at__date=today, customer_id=cust_id).order_by("occurred_at")
+        weighings = Weighing.objects.filter(occurred_at__date=today, customer_id=cust_id, is_validated=True).order_by("occurred_at")
         weighings_list = [
             {
                 "id": w.id,
@@ -1834,6 +1845,7 @@ class WeighingSettingsView(APIView):
 
 class AppSettingsView(APIView):
     permission_classes = [permissions.AllowAny]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def _require_office_or_admin(self, request):
         try:
@@ -1856,15 +1868,17 @@ class AppSettingsView(APIView):
         if request.user.is_authenticated:
             try:
                 if request.user.profile.role == UserProfile.ROLE_ADMIN:
-                    return Response(AppConfigurationSerializer(config).data)
+                    return Response(AppConfigurationSerializer(config, context={"request": request}).data)
                 if request.user.profile.role == UserProfile.ROLE_OFFICE:
-                    data = AppConfigurationSerializer(config).data
+                    data = AppConfigurationSerializer(config, context={"request": request}).data
                     data.pop("oidc_client_secret", None)
                     data.pop("oidc_sync_auth_token", None)
                     return Response(data)
             except UserProfile.DoesNotExist:
                 pass
         public_data = {
+            "mill_name": config.mill_name,
+            "mill_logo_url": request.build_absolute_uri(config.mill_logo.url) if config.mill_logo else "",
             "oidc_enabled": config.oidc_enabled,
             "oidc_provider_url": config.oidc_provider_url,
             "oidc_group_attribute": config.oidc_group_attribute,
@@ -1895,10 +1909,24 @@ class AppSettingsView(APIView):
                 return admin_err
 
         config = AppConfiguration.get_current()
-        serializer = AppConfigurationSerializer(config, data=request.data, partial=True)
+        clear_logo_raw = request.data.get("clear_mill_logo")
+        clear_mill_logo = False
+        if clear_logo_raw is not None:
+            clear_mill_logo = str(clear_logo_raw).strip().lower() in {"1", "true", "yes", "on"}
+
+        payload = request.data.copy() if hasattr(request.data, "copy") else dict(request.data)
+        if hasattr(payload, "pop"):
+            payload.pop("clear_mill_logo", None)
+
+        serializer = AppConfigurationSerializer(config, data=payload, partial=True, context={"request": request})
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response(serializer.data)
+        if clear_mill_logo and config.mill_logo:
+            config.mill_logo.delete(save=False)
+            config.mill_logo = None
+            config.save(update_fields=["mill_logo", "updated_at"])
+
+        return Response(AppConfigurationSerializer(config, context={"request": request}).data)
 
 
 class ScaleConfigurationView(APIView):

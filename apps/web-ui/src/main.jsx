@@ -66,10 +66,10 @@ function getRouteTarget(page) {
 export function App({ user, hasUsers, loading, error, refreshUser }) {
   const config = getApiConfig()
   const { notifications, openPanel } = useNotifications()
-  const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [compactViewport, setCompactViewport] = useState(() => window.innerWidth < 1000)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [currentPage, setCurrentPage] = useState(getInitialPage)
   const [pageRefreshKey, setPageRefreshKey] = useState(0)
+  const [branding, setBranding] = useState({ mill_name: 'OilMill', mill_logo_url: '' })
   const { t } = useTranslation()
   const isPublicPage = currentPage === 'public_queue' || currentPage === 'public/unlock'
 
@@ -91,18 +91,26 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   }, [])
 
   useEffect(() => {
-    const onResize = () => {
-      setCompactViewport(window.innerWidth < 1000)
+    let cancelled = false
+    const loadBranding = async () => {
+      try {
+        const response = await fetch(`${config.api.base}/app-settings/`, { credentials: 'include' })
+        if (!response.ok) return
+        const data = await response.json()
+        if (cancelled) return
+        setBranding({
+          mill_name: data?.mill_name || 'OilMill',
+          mill_logo_url: data?.mill_logo_url || '',
+        })
+      } catch (loadError) {
+        console.error(loadError)
+      }
     }
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-
-  useEffect(() => {
-    if (compactViewport) {
-      setSidebarOpen(false)
+    loadBranding()
+    return () => {
+      cancelled = true
     }
-  }, [compactViewport])
+  }, [config.api.base])
 
   useEffect(() => {
     const targetRoute = getRouteTarget(currentPage)
@@ -271,7 +279,6 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
 
   const fullscreenMode = FULLSCREEN_PAGES.has(currentPage) && user?.role !== 'admin'
   const allowedInFullscreen = canAccessPage(currentPage)
-  const effectiveSidebarOpen = compactViewport ? false : sidebarOpen
 
   if (fullscreenMode) {
     return (
@@ -305,101 +312,69 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   }
 
   return (
-    <div className={`app-shell${compactViewport ? ' compact-viewport' : ''}`}>
-      {/* Sidebar */}
-      <aside
-        className='app-sidebar'
-        style={{
-          width: effectiveSidebarOpen ? '256px' : '72px',
-        }}
-      >
-        {/* Header */}
-        <div className='app-sidebar-header' style={{ padding: effectiveSidebarOpen ? '1rem' : '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', justifyContent: effectiveSidebarOpen ? 'space-between' : 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className='app-icon-btn'
-              style={{ flexShrink: 0 }}
-            >
-              {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
-            </button>
-            {effectiveSidebarOpen && (
-              <h1 style={{ fontSize: '1.125rem', fontWeight: 'bold', margin: 0 }}>{t('brand')}</h1>
-            )}
-          </div>
-          </div>
-          <div style={{ display: 'flex', flexDirection: effectiveSidebarOpen ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', flexWrap: 'nowrap' }}>
-            <UndoButton user={user} currentPage={currentPage} compact={!effectiveSidebarOpen} />
+    <div className='app-shell' style={{ flexDirection: 'column' }}>
+      <header style={{ background: 'linear-gradient(180deg, #f3ddb6 0%, #efcf97 100%)', borderBottom: '1px solid var(--border-soft)', padding: '0.7rem 1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.8rem' }}>
+        <div className='app-brand'>
+          {branding.mill_logo_url ? (
+            <img className='app-brand-logo' src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} />
+          ) : (
+            <span className='app-brand-fallback'>{(branding.mill_name || 'O').slice(0, 1).toUpperCase()}</span>
+          )}
+          <span className='app-brand-name'>{branding.mill_name || 'OilMill'}</span>
+        </div>
+        <button
+          type='button'
+          onClick={() => setMenuOpen((value) => !value)}
+          className='app-icon-btn'
+          aria-label='Toggle navigation menu'
+        >
+          {menuOpen ? <X size={24} /> : <Menu size={24} />}
+        </button>
+      </header>
+
+      {menuOpen && (
+        <div style={{ background: 'linear-gradient(180deg, #f3ddb6 0%, #efcf97 100%)', borderBottom: '1px solid var(--border-soft)', boxShadow: '0 8px 20px rgba(54, 37, 24, 0.12)', display: 'grid', gap: '0.85rem', padding: '0.95rem 1rem' }}>
+          <nav className='app-nav' style={{ padding: 0, overflow: 'visible' }}>
+            <Navigation sidebarOpen={true} currentPage={currentPage} setCurrentPage={(page) => { setCurrentPage(page); setMenuOpen(false) }} user={user} />
+          </nav>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <UndoButton user={user} currentPage={currentPage} compact={false} />
             <button
               type="button"
               onClick={openPanel}
               className='app-notify-btn'
               style={{
-                gap: effectiveSidebarOpen ? '0.35rem' : 0,
-                padding: effectiveSidebarOpen ? '0.45rem 0.75rem' : 0,
-                width: effectiveSidebarOpen ? 'auto' : '40px',
-                minWidth: effectiveSidebarOpen ? 'auto' : '40px',
+                gap: '0.35rem',
+                padding: '0.45rem 0.75rem',
+                width: 'auto',
+                minWidth: 'auto',
                 height: '40px',
                 flexShrink: 0,
               }}
               aria-label={t('notifications')}
             >
               <Bell size={18} />
-              {effectiveSidebarOpen && t('notifications')}
+              {t('notifications')}
               {notifications.length > 0 && (
                 <span style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  minWidth: effectiveSidebarOpen ? '1.5rem' : '1rem',
-                  height: effectiveSidebarOpen ? '1.5rem' : '1rem',
+                  minWidth: '1.5rem',
+                  height: '1.5rem',
                   borderRadius: '999px',
                   backgroundColor: 'var(--color-terracotta)',
                   color: '#fff',
-                  fontSize: effectiveSidebarOpen ? '0.82rem' : '0.7rem',
+                  fontSize: '0.82rem',
                   fontWeight: 700,
-                  position: effectiveSidebarOpen ? 'static' : 'absolute',
-                  top: effectiveSidebarOpen ? 'auto' : '2px',
-                  right: effectiveSidebarOpen ? 'auto' : '2px',
+                  position: 'static',
                 }}>
                   {notifications.length}
                 </span>
               )}
             </button>
-          </div>
-        </div>
 
-        {/* Navigation */}
-        <nav className='app-nav'>
-          <Navigation sidebarOpen={effectiveSidebarOpen} currentPage={currentPage} setCurrentPage={setCurrentPage} user={user} />
-        </nav>
-
-        {/* Footer */}
-        <div className='app-sidebar-footer'>
-          {effectiveSidebarOpen && (
-            <div>
-              <div style={{ fontSize: '0.875rem', marginBottom: '0.75rem' }}>
-                <div style={{ fontWeight: '500' }}>{user?.first_name || user?.username}</div>
-                <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
-                  {user?.role === 'admin' && t('role_admin')}
-                  {user?.role === 'office' && t('role_office')}
-                  {user?.role === 'tablet' && t('role_tablet')}
-                  {user?.role === 'viewer' && t('role_viewer')}
-                </div>
-              </div>
-              <div style={{ marginBottom: '0.75rem' }}>
-                <select
-                  value={i18n.language}
-                  onChange={(e) => i18n.changeLanguage(e.target.value)}
-                  style={{ width: '100%', padding: '0.35rem', borderRadius: '6px' }}
-                >
-                  <option value="it">{t('language.it')}</option>
-                  <option value="en">{t('language.en')}</option>
-                </select>
-              </div>
-            </div>
-          )}
           <button
             onClick={async () => {
               try {
@@ -420,16 +395,28 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
               await refreshUser()
             }}
             className='ui-btn'
-            style={{ width: '100%', justifyContent: effectiveSidebarOpen ? 'center' : 'flex-start', fontSize: '0.875rem' }}
+            style={{ width: 'auto', justifyContent: 'center', fontSize: '0.875rem' }}
           >
             <LogOut size={16} />
-            {effectiveSidebarOpen && t('logout')}
+            {t('logout')}
           </button>
+
+          <div style={{ marginLeft: 'auto', minWidth: '180px' }}>
+            <select
+              value={i18n.language}
+              onChange={(e) => i18n.changeLanguage(e.target.value)}
+              style={{ width: '100%', padding: '0.35rem', borderRadius: '6px' }}
+            >
+              <option value="it">{t('language.it')}</option>
+              <option value="en">{t('language.en')}</option>
+            </select>
+          </div>
         </div>
-      </aside>
+        </div>
+      )}
 
       {/* Main Content */}
-      <main className='app-main'>
+      <main className='app-main' style={{ paddingTop: '1.25rem' }}>
         {error && (
           <div className='ui-alert ui-alert-danger' style={{ marginBottom: '1rem', backgroundColor: '#f4d7b6', borderColor: 'var(--color-terracotta)', color: 'var(--color-marrone)' }}>
             Errore: {error}

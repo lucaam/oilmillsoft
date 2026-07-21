@@ -309,6 +309,8 @@ class WeighingConfiguration(models.Model):
 
 
 class AppConfiguration(models.Model):
+    mill_name = models.CharField(max_length=120, default="OilMill")
+    mill_logo = models.FileField(upload_to="branding/", blank=True, null=True)
     oidc_enabled = models.BooleanField(default=False)
     oidc_provider_url = models.URLField(blank=True, default="")
     oidc_client_id = models.CharField(max_length=255, blank=True, default="")

@@ -348,10 +348,23 @@ class WeighingConfigurationSerializer(serializers.ModelSerializer):
 
 
 class AppConfigurationSerializer(serializers.ModelSerializer):
+    mill_logo_url = serializers.SerializerMethodField(read_only=True)
+
+    def get_mill_logo_url(self, obj):
+        if not obj.mill_logo:
+            return ""
+        request = self.context.get("request")
+        if request is not None:
+            return request.build_absolute_uri(obj.mill_logo.url)
+        return obj.mill_logo.url
+
     class Meta:
         model = AppConfiguration
         fields = [
             "id",
+            "mill_name",
+            "mill_logo",
+            "mill_logo_url",
             "oidc_enabled",
             "oidc_provider_url",
             "oidc_client_id",
@@ -375,6 +388,9 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "audit_history_days",
             "auto_enqueue_validated_weighings",
         ]
+        extra_kwargs = {
+            "mill_logo": {"required": False, "allow_null": True},
+        }
 
 
 class WeighingSerializer(serializers.ModelSerializer):
@@ -386,7 +402,24 @@ class WeighingSerializer(serializers.ModelSerializer):
     queue_ticket_id = serializers.IntegerField(source="queue_ticket.id", read_only=True, default=None)
     queue_ticket_number = serializers.IntegerField(source="queue_ticket.queue_number", read_only=True, default=None)
     queue_ticket_status = serializers.CharField(source="queue_ticket.status", read_only=True, default=None)
+    public_view_url = serializers.SerializerMethodField(read_only=True)
     applied_price_per_kg = serializers.DecimalField(max_digits=8, decimal_places=2, allow_null=True, required=False)
+
+    def get_public_view_url(self, obj):
+        request = self.context.get("request")
+        queue_ticket = None
+        try:
+            queue_ticket = obj.queue_ticket
+        except Exception:
+            queue_ticket = None
+
+        if queue_ticket is not None:
+            path = f"/public/unlock?ticket_id={queue_ticket.id}"
+        else:
+            path = f"/#/public_queue?weighing_id={obj.id}"
+        if request is not None:
+            return request.build_absolute_uri(path)
+        return path
 
     class Meta:
         model = Weighing
@@ -408,6 +441,7 @@ class WeighingSerializer(serializers.ModelSerializer):
             "queue_ticket_id",
             "queue_ticket_number",
             "queue_ticket_status",
+            "public_view_url",
             "created_at",
         ]
 
