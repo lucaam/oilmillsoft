@@ -5,6 +5,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 
 from .models import AuditEvent, Customer, QueueTicket, UserProfile, Weighing
+from config.current_user import get_current_user
 
 
 User = get_user_model()
@@ -32,6 +33,10 @@ def broadcast_customer_created(sender, instance: Customer, created: bool, **kwar
         "created_at": instance.created_at.isoformat(),
     }
 
+    user = get_current_user()
+    if user and getattr(user, "is_authenticated", False):
+        payload["actor_id"] = user.id
+
     AuditEvent.objects.create(event_type=payload["event"], payload=payload)
 
     _publish("customers", payload)
@@ -48,6 +53,10 @@ def broadcast_weighing_event(sender, instance: Weighing, created: bool, **kwargs
         "net_kg": float(instance.net_kg),
         "movement_type": instance.movement_type,
     }
+    user = get_current_user()
+    if user and getattr(user, "is_authenticated", False):
+        payload["actor_id"] = user.id
+
     AuditEvent.objects.create(event_type=payload["event"], payload=payload)
     _publish("operations", payload)
 
@@ -62,6 +71,10 @@ def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs
         "status": instance.status,
         "updated_at": instance.updated_at.isoformat(),
     }
+    user = get_current_user()
+    if user and getattr(user, "is_authenticated", False):
+        payload["actor_id"] = user.id
+
     AuditEvent.objects.create(event_type=payload["event"], payload=payload)
     _publish("operations", payload)
 

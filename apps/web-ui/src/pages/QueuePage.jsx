@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
+import undoStore from '../lib/undoStore'
+
+import { useTranslation } from 'react-i18next';
+
 
 export default function QueuePage({ user }) {
   const [queue, setQueue] = useState([])
@@ -12,6 +16,12 @@ export default function QueuePage({ user }) {
   const [enqueueKg, setEnqueueKg] = useState('0')
   const [actionError, setActionError] = useState('')
   const [actionBusyId, setActionBusyId] = useState(null)
+  const [undoBusyId, setUndoBusyId] = useState(null)
+  const [dismissedSuggestions, setDismissedSuggestions] = useState([])
+  const [lastAction, setLastAction] = useState(null)
+  const [batchSavingId, setBatchSavingId] = useState(null)
+  const [completedBatchInputs, setCompletedBatchInputs] = useState({})
+  const [completedBatchErrors, setCompletedBatchErrors] = useState({})
   const [loading, setLoading] = useState(true)
   const [advancingQueue, setAdvancingQueue] = useState(false)
   const [advanceResult, setAdvanceResult] = useState(null)
@@ -20,9 +30,10 @@ export default function QueuePage({ user }) {
 
   useEffect(() => {
     fetchQueueAndSupportData()
-  }, [])
+  }, [canManageQueue])
 
   const fetchQueueAndSupportData = async () => {
+    let normalizedQueue = []
     try {
       const config = getApiConfig()
       const [queueRes, insightsRes, customersRes] = await Promise.all([
@@ -32,7 +43,8 @@ export default function QueuePage({ user }) {
       ])
 
       const queueData = await queueRes.json()
-      setQueue(Array.isArray(queueData) ? queueData : queueData.results || [])
+      normalizedQueue = Array.isArray(queueData) ? queueData : queueData.results || []
+      setQueue(normalizedQueue)
 
       if (insightsRes.ok) {
         const insightsData = await insightsRes.json()
@@ -57,6 +69,8 @@ export default function QueuePage({ user }) {
     } finally {
       setLoading(false)
     }
+    // return the normalized queue for callers that need immediate access
+    return normalizedQueue
   }
 
   const filteredQueue = queue.filter((ticket) => {
@@ -74,6 +88,7 @@ export default function QueuePage({ user }) {
     const matchesText = !txt || composed.includes(txt)
     return matchesStatus && matchesText
   })
+
 
   const enqueueCustomer = async (event) => {
     event.preventDefault()
@@ -105,10 +120,95 @@ export default function QueuePage({ user }) {
     }
   }
 
+  const enqueueCustomerDirect = async (customerId, olivesKg = 0) => {
+    try {
+      setActionError('')
+      const config = getApiConfig()
+      const response = await fetch(`${config.api.base}/queue-tickets/enqueue-customer/`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
+        body: JSON.stringify({
+          customer_id: Number(customerId),
+          olives_kg: Number(olivesKg || 0),
+        }),
+      })
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        setActionError(data?.detail || 'Inserimento in coda non riuscito.')
+        return
+      }
+      // read created ticket to allow undo
+      const data = await response.json().catch(() => null)
+      if (data?.id) {
+        undoStore.setLastAction({
+          type: 'enqueue',
+          ticketId: data.id,
+          page: 'queue',
+          description: `Inserito ticket ${data.id}`,
+          undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { ticket_id: data.id } },
+        })
+      }
+      // hide suggestion locally immediately
+      setDismissedSuggestions((prev) => (prev.includes(customerId) ? prev : [...prev, customerId]))
+      await fetchQueueAndSupportData()
+    } catch (err) {
+      setActionError(err.message)
+    }
+  }
+
+  const enqueueWeighing = async (weighingId, customerId) => {
+    try {
+      setActionError('')
+      const config = getApiConfig()
+      const response = await fetch(`${config.api.base}/weighings/${weighingId}/enqueue/`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
+      })
+      const data = await response.json().catch(() => null)
+      if (!response.ok) {
+        setActionError(data?.detail || 'Inserimento pesata in coda non riuscito.')
+        return
+      }
+      // If weighing already enqueued, backend returns 200 with detail/queue_ticket_id
+      if (response.status === 200 && data?.queue_ticket_id) {
+        setActionError('Pesata già in coda (ticket ' + data.queue_ticket_id + ')')
+        // still dismiss suggestion to avoid duplicate enqueue attempts
+        setDismissedSuggestions((prev) => (prev.includes(customerId) ? prev : [...prev, customerId]))
+        return
+      }
+      // created
+      if (response.status === 201 || data?.queue_ticket_id) {
+        undoStore.setLastAction({
+          type: 'enqueue',
+          ticketId: data?.queue_ticket_id,
+          page: 'queue',
+          description: `Inserito ticket ${data?.queue_ticket_id}`,
+          undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { ticket_id: data?.queue_ticket_id } },
+        })
+        setDismissedSuggestions((prev) => (prev.includes(customerId) ? prev : [...prev, customerId]))
+        await fetchQueueAndSupportData()
+      }
+    } catch (err) {
+      setActionError(err.message)
+    }
+  }
+
   const setTicketStatus = async (ticketId, nextStatus, body = {}) => {
     try {
       setActionBusyId(ticketId)
       setActionError('')
+      // capture previous status for undo
+      const prev = queue.find((t) => t.id === ticketId)
+      if (prev) undoStore.setLastAction({
+        type: 'status_change',
+        ticketId,
+        prevStatus: prev.status,
+        page: 'queue',
+        description: `Ripristina stato ticket ${ticketId} a ${prev.status}`,
+        undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { ticket_id: ticketId } },
+      })
       const config = getApiConfig()
       const response = await fetch(`${config.api.base}/queue-tickets/${ticketId}/set-status/`, {
         method: 'POST',
@@ -121,7 +221,16 @@ export default function QueuePage({ user }) {
         setActionError(data?.detail || 'Aggiornamento stato non riuscito.')
         return
       }
-      await fetchQueueAndSupportData()
+      // fetch fresh queue and preserve entered liters when marking completed
+      const newQueue = await fetchQueueAndSupportData()
+      if (nextStatus === 'completed' && body && Object.prototype.hasOwnProperty.call(body, 'oil_liters')) {
+        const updatedTicket = (newQueue || []).find((t) => t.id === ticketId)
+        const batchId = updatedTicket?.batch?.id
+        if (batchId != null) {
+          setCompletedBatchInputs((prev) => ({ ...prev, [batchId]: String(body.oil_liters) }))
+        }
+      }
+      return newQueue
     } catch (err) {
       setActionError(err.message)
     } finally {
@@ -129,45 +238,97 @@ export default function QueuePage({ user }) {
     }
   }
 
-  const promptCompletionYield = async (ticket) => {
-    if (ticket.status !== 'milling') {
-      return setTicketStatus(ticket.id, 'completed')
+  const startCompletionEditing = async (ticket) => {
+    // When user clicks 'Completa' we immediately mark completed and
+    // show only the post-completion batch editor. Compute a default
+    // liters string so the post-save form is prefilled for UX.
+    const batch = ticket.batch
+    let defaultLiters = ''
+    if (batch && batch.oil_liters != null) {
+      defaultLiters = String(batch.oil_liters)
+    } else if (batch && batch.oil_yield_l_per_kg != null) {
+      defaultLiters = String(Number(ticket.olives_kg || 0) * Number(batch.oil_yield_l_per_kg))
+    } else {
+      const pred = predictionByQueue.get(ticket.queue_number)
+      defaultLiters = pred?.predicted_liters ? String(pred.predicted_liters) : ''
     }
 
-    const rawLiters = window.prompt('Inserisci litri di olio prodotti (lascia vuoto se non vuoi registrare).')
-    if (rawLiters === null) {
-      return
+    const newQueue = await setTicketStatus(ticket.id, 'completed')
+    const updatedTicket = (newQueue || []).find((t) => t.id === ticket.id)
+    const batchId = updatedTicket?.batch?.id
+    if (batchId != null) {
+      setCompletedBatchInputs((prev) => ({ ...prev, [batchId]: defaultLiters }))
     }
-    const rawYield = window.prompt('Inserisci resa L/kg (lascia vuoto se non vuoi registrare).')
-    if (rawYield === null) {
-      return
-    }
-
-    const payload = {}
-    if (rawLiters.trim()) {
-      const liters = Number(rawLiters)
-      if (Number.isNaN(liters)) {
-        setActionError('Valore litri non valido.')
-        return
-      }
-      payload.oil_liters = liters
-    }
-    if (rawYield.trim()) {
-      const yieldValue = Number(rawYield)
-      if (Number.isNaN(yieldValue)) {
-        setActionError('Valore resa non valido.')
-        return
-      }
-      payload.oil_yield_l_per_kg = yieldValue
-    }
-
-    await setTicketStatus(ticket.id, 'completed', payload)
   }
 
-  const removeTicket = async (ticketId) => {    if (!confirm('Rimuovere questo ticket dalla coda/molitura?')) return
+  const saveBatchLiters = async (batchId, defaultValue = '') => {
+    const inputValue = completedBatchInputs[batchId] ?? defaultValue
+    if (inputValue === '' || inputValue === undefined) {
+      setCompletedBatchErrors((prev) => ({ ...prev, [batchId]: 'Inserisci i litri da salvare.' }))
+      return
+    }
+
+    const parsedValue = Number(inputValue)
+    if (Number.isNaN(parsedValue)) {
+      setCompletedBatchErrors((prev) => ({ ...prev, [batchId]: 'Valore litri non valido.' }))
+      return
+    }
+
+    try {
+      setBatchSavingId(batchId)
+      setActionError('')
+      // capture previous liters for undo
+      const prevBatch = insights?.milling_batches?.find((b) => b.id === batchId) || null
+      if (prevBatch) undoStore.setLastAction({
+        type: 'batch_patch',
+        batchId,
+        prevLiters: prevBatch.oil_liters ?? null,
+        page: 'queue',
+        description: `Ripristina litri batch ${batchId}`,
+      })
+      const config = getApiConfig()
+      const response = await fetch(`${config.api.base}/milling-batches/${batchId}/`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
+        body: JSON.stringify({ oil_liters: parsedValue }),
+      })
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        setCompletedBatchErrors((prev) => ({ ...prev, [batchId]: (data?.detail || 'Salvataggio litri non riuscito.') }))
+        return
+      }
+      // preserve the user-entered input exactly as string so the input doesn't jump
+      setCompletedBatchInputs((prev) => ({ ...prev, [batchId]: String(parsedValue) }))
+      // clear any batch-specific error on success
+      setCompletedBatchErrors((prev) => {
+        const copy = { ...prev }
+        delete copy[batchId]
+        return copy
+      })
+      await fetchQueueAndSupportData()
+    } catch (err) {
+      setCompletedBatchErrors((prev) => ({ ...prev, [batchId]: err.message }))
+    } finally {
+      setBatchSavingId(null)
+    }
+  }
+
+  const removeTicket = async (ticketId) => {
+    if (!confirm('Rimuovere questo ticket dalla coda/molitura?')) return
     try {
       setActionBusyId(ticketId)
       setActionError('')
+      // capture ticket for undo
+      const prev = queue.find((t) => t.id === ticketId)
+      if (prev) undoStore.setLastAction({
+        type: 'remove',
+        ticketId,
+        ticketData: prev,
+        page: 'queue',
+        description: `Ripristina ticket rimosso ${ticketId}`,
+        undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { ticket_id: ticketId } },
+      })
       const config = getApiConfig()
       const response = await fetch(`${config.api.base}/queue-tickets/${ticketId}/remove/`, {
         method: 'POST',
@@ -184,6 +345,63 @@ export default function QueuePage({ user }) {
       setActionError(err.message)
     } finally {
       setActionBusyId(null)
+    }
+  }
+
+  const undoTicket = async (ticketId) => {
+    if (!ticketId) return
+    setUndoBusyId(ticketId)
+    setActionError('')
+    try {
+      const config = getApiConfig()
+      const response = await fetch(`${config.api.base}/queue-tickets/undo/`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
+        body: JSON.stringify({ ticket_id: ticketId }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        setActionError(data?.detail || 'Errore annullamento ticket.')
+        return
+      }
+      await fetchQueueAndSupportData()
+    } catch (err) {
+      setActionError(err.message)
+    } finally {
+      setUndoBusyId(null)
+    }
+  }
+
+  const performUndo = async () => {
+    if (!lastAction) return
+    setActionError('')
+    try {
+      if (lastAction.type === 'batch_patch') {
+        const config = getApiConfig()
+        setUndoBusyId(lastAction.batchId)
+        const response = await fetch(`${config.api.base}/milling-batches/${lastAction.batchId}/`, {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: getJsonHeaders({ includeCsrf: true }),
+          body: JSON.stringify({ oil_liters: lastAction.prevLiters }),
+        })
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}))
+          setActionError(data?.detail || 'Errore annullamento modifica batch.')
+          return
+        }
+        setLastAction(null)
+        await fetchQueueAndSupportData()
+      } else if (lastAction.ticketId) {
+        // reuse existing undoTicket for ticket-related undo
+        await undoTicket(lastAction.ticketId)
+        setLastAction(null)
+      }
+    } catch (err) {
+      setActionError(err.message)
+    } finally {
+      setUndoBusyId(null)
     }
   }
 
@@ -214,6 +432,101 @@ export default function QueuePage({ user }) {
 
   const predictionByQueue = new Map((insights?.predictions || []).map((item) => [item.queue_number, item]))
 
+  const setBatchInput = (batchId, value) => {
+    setCompletedBatchInputs((prev) => ({
+      ...prev,
+      [batchId]: value,
+    }))
+    // clear error while user edits
+    setCompletedBatchErrors((prev) => {
+      if (!prev || !prev[batchId]) return prev
+      const copy = { ...prev }
+      delete copy[batchId]
+      return copy
+    })
+  }
+
+  const renderCompletedBatchEditor = (ticket) => {
+    const batch = ticket.batch
+    if (!batch || !(ticket.status === 'completed' || ticket.status === 'collected')) {
+      return null
+    }
+
+    const inputValue = completedBatchInputs[batch.id] ?? (batch.oil_liters != null ? String(batch.oil_liters) : '')
+    const saving = batchSavingId === batch.id
+
+    return (
+      <div style={{
+        marginTop: '0.85rem',
+        padding: '0.9rem',
+        borderRadius: '12px',
+        border: '1px solid var(--border-soft)',
+        backgroundColor: '#f8fafc',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <label htmlFor={`completed-batch-liters-${batch.id}`} style={{ fontWeight: 700, minWidth: '110px' }}>
+            Litri olio
+          </label>
+          <input
+            id={`completed-batch-liters-${batch.id}`}
+            type='text'
+            inputMode='decimal'
+            value={inputValue}
+            onChange={(e) => setBatchInput(batch.id, e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                saveBatchLiters(batch.id)
+              }
+            }}
+            style={{
+              width: '120px',
+              minWidth: '120px',
+              flex: 'none',
+              boxSizing: 'border-box',
+              padding: '0.45rem 0.6rem',
+              borderRadius: '8px',
+              border: '1px solid var(--border-soft)',
+              fontSize: '0.95rem',
+              appearance: 'textfield',
+              WebkitAppearance: 'none',
+              MozAppearance: 'textfield',
+              lineHeight: '1.2',
+            }}
+            placeholder='Inserisci litri'
+            autoFocus
+          />
+          <button
+            type='button'
+            onClick={() => saveBatchLiters(batch.id)}
+            disabled={saving}
+            style={{
+              padding: '0.65rem 1rem',
+              borderRadius: '10px',
+              border: 'none',
+              backgroundColor: saving ? '#8c7760' : 'var(--color-verde-oliva)',
+              color: '#fff',
+              cursor: saving ? 'wait' : 'pointer',
+              fontWeight: 700,
+            }}
+          >
+            {saving ? 'Salvataggio...' : 'Salva'}
+          </button>
+        </div>
+        {completedBatchErrors[batch.id] && (
+          <div style={{ marginTop: '0.5rem', color: 'var(--color-terracotta)', fontWeight: 600 }}>
+            {completedBatchErrors[batch.id]}
+          </div>
+        )}
+        {batch.oil_yield_l_per_kg != null && (
+          <div style={{ marginTop: '0.75rem', color: '#374151', fontSize: '0.9rem' }}>
+            Resa calcolata: {Number(batch.oil_yield_l_per_kg).toFixed(3)} L/kg
+          </div>
+        )}
+      </div>
+    )
+  }
+
   const statusColors = {
     registered: { bg: '#f3f4f6', text: '#1f2937' },
     accepted: { bg: '#dbeafe', text: '#1e40af' },
@@ -224,7 +537,7 @@ export default function QueuePage({ user }) {
   }
 
   return (
-    <div>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '0.75rem' }}>
         <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Coda Attiva</h1>
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -256,6 +569,25 @@ export default function QueuePage({ user }) {
             {advancingQueue ? 'Avanzamento...' : 'Avanza molitura'}
           </button>
           )}
+          {canManageQueue && (
+            <button
+              type='button'
+              onClick={performUndo}
+              disabled={!lastAction || undoBusyId}
+              style={{
+                marginLeft: '0.5rem',
+                backgroundColor: undoBusyId ? '#8c7760' : 'var(--color-terracotta)',
+                color: '#fff',
+                padding: '0.45rem 0.9rem',
+                borderRadius: '8px',
+                border: 'none',
+                cursor: undoBusyId ? 'wait' : 'pointer',
+                fontWeight: 700,
+              }}
+            >
+              {undoBusyId ? 'Annullando...' : 'Annulla ultima azione'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -274,7 +606,7 @@ export default function QueuePage({ user }) {
       {loading ? (
         <div style={{ textAlign: 'center', paddingTop: '3rem' }}>Caricamento...</div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
           {canManageQueue && (
             <form
               onSubmit={enqueueCustomer}
@@ -287,10 +619,10 @@ export default function QueuePage({ user }) {
                 gap: '0.75rem',
               }}
             >
-              <strong>Inserimento rapido in coda</strong>
+              <strong>{t('queue.quick_insert')}</strong>
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: '0.75rem' }}>
                 <select value={enqueueCustomerId} onChange={(e) => setEnqueueCustomerId(e.target.value)} required>
-                  <option value=''>Seleziona cliente</option>
+                  <option value=''>{t('common.select_customer')}</option>
                   {customers.map((customer) => (
                     <option key={customer.id} value={customer.id}>
                       {customer.customer_number} - {customer.full_name}
@@ -335,18 +667,15 @@ export default function QueuePage({ user }) {
               gap: '0.75rem',
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-                <strong>Suggerimenti pesate da aggiungere in coda</strong>
+                <strong>{t('queue.suggestions')}</strong>
                 <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
                   Clicca su una proposta per precompilare il form di inserimento.
                 </span>
               </div>
               <div style={{ display: 'grid', gap: '0.5rem' }}>
-                {suggestions.slice(0, 8).map((s) => (
+                {suggestions.filter((s) => !dismissedSuggestions.includes(s.customer_id)).slice(0, 8).map((s) => (
                   <button type='button' key={s.customer_id}
-                    onClick={() => {
-                      setEnqueueCustomerId(String(s.customer_id))
-                      setEnqueueKg(String(Math.round(s.total_kg * 100) / 100))
-                    }}
+                    onClick={() => s.weighing_id ? enqueueWeighing(s.weighing_id, s.customer_id) : enqueueCustomerDirect(s.customer_id, Math.round(s.total_kg * 100) / 100)}
                     style={{
                       width: '100%',
                       textAlign: 'left',
@@ -375,6 +704,8 @@ export default function QueuePage({ user }) {
             Prossimo avvio molitura previsto tra {(insights?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1)} minuti
           </div>
 
+
+
           {viewMode === 'table' && (
           <div style={{
             backgroundColor: 'var(--surface-panel)',
@@ -391,13 +722,15 @@ export default function QueuePage({ user }) {
               onChange={(e) => setSearchText(e.target.value)}
             />
             <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-              <option value='all'>Tutti gli stati</option>
+              <option value='all'>{t('common.all_states')}</option>
               {Object.keys(statusColors).map((statusKey) => (
                 <option key={statusKey} value={statusKey}>{statusKey}</option>
               ))}
             </select>
           </div>
           )}
+
+
 
           {actionError && (
             <div style={{
@@ -415,91 +748,88 @@ export default function QueuePage({ user }) {
           {viewMode === 'table' && filteredQueue.map((ticket) => {
             const status = statusColors[ticket.status] || statusColors.registered
             const prediction = predictionByQueue.get(ticket.queue_number)
+            const busy = actionBusyId === ticket.id
             return (
               <div key={ticket.id} style={{
                 backgroundColor: 'white',
-                padding: '1rem',
+                padding: '0.75rem 1rem',
                 borderRadius: '8px',
                 border: '1px solid #e5e7eb',
                 display: 'flex',
-                justifyContent: 'space-between',
                 alignItems: 'center',
+                gap: '1rem',
+                flexWrap: 'wrap',
               }}>
-                <div>
-                  <div style={{ fontWeight: '500', fontSize: '1.125rem' }}>#{ticket.queue_number}</div>
-                  <div style={{ color: '#4b5563' }}>{ticket.customer?.full_name}</div>
-                  <div style={{ fontSize: '0.875rem', color: '#9ca3af' }}>{ticket.customer?.customer_number}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: '220px', flex: '0 0 auto' }}>
+                  <div style={{ fontWeight: 900, fontSize: '1.375rem', color: 'var(--color-marrone)', minWidth: '56px' }}>#{ticket.queue_number}</div>
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{ticket.customer?.full_name}</div>
+                    <div style={{ fontSize: '0.875rem', color: '#9ca3af' }}>{ticket.customer?.customer_number}</div>
+                  </div>
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '0.875rem', color: '#4b5563', marginBottom: '0.5rem' }}>{ticket.olives_kg} kg</div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flex: '1 1 auto', minWidth: 0 }}>
+                  <div style={{ color: '#4b5563', fontWeight: 600 }}>{ticket.olives_kg} kg</div>
                   {prediction && (
-                    <div style={{ fontSize: '0.8rem', color: '#5a4633', marginBottom: '0.5rem' }}>
+                    <div style={{ fontSize: '0.85rem', color: '#5a4633' }}>
                       ETA {new Date(prediction.estimated_start_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
                     </div>
                   )}
                   <span style={{
-                    padding: '0.25rem 0.75rem',
+                    padding: '0.25rem 0.6rem',
                     borderRadius: '9999px',
                     fontSize: '0.875rem',
-                    fontWeight: '500',
+                    fontWeight: 600,
                     backgroundColor: status.bg,
                     color: status.text,
+                    whiteSpace: 'nowrap',
                   }}>
                     {ticket.status}
                   </span>
+                </div>
 
-                  {canManageQueue && (
-                    <div style={{ marginTop: '0.55rem', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '0.35rem' }}>
-                      {ticket.status === 'milling' && (
-                        <button
-                          type='button'
-                          onClick={() => setTicketStatus(ticket.id, 'queued')}
-                          disabled={actionBusyId === ticket.id}
-                          style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.2rem 0.55rem', background: '#fff8eb', cursor: 'pointer' }}
-                        >
-                          Riporta in coda
-                        </button>
-                      )}
-                      {ticket.status !== 'milling' && (
-                        <button
-                          type='button'
-                          onClick={() => setTicketStatus(ticket.id, 'milling')}
-                          disabled={actionBusyId === ticket.id}
-                          style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.2rem 0.55rem', background: '#fff8eb', cursor: 'pointer' }}
-                        >
-                          In molitura
-                        </button>
-                      )}
-                      {ticket.status !== 'completed' && (
-                        <button
-                          type='button'
-                          onClick={() => promptCompletionYield(ticket)}
-                          disabled={actionBusyId === ticket.id}
-                          style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.2rem 0.55rem', background: '#fff8eb', cursor: 'pointer' }}
-                        >
-                          Completa
-                        </button>
-                      )}
-                      {ticket.status !== 'collected' && (
-                        <button
-                          type='button'
-                          onClick={() => setTicketStatus(ticket.id, 'collected')}
-                          disabled={actionBusyId === ticket.id}
-                          style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.2rem 0.55rem', background: '#fff8eb', cursor: 'pointer' }}
-                        >
-                          Ritirato
-                        </button>
-                      )}
-                      <button
-                        type='button'
-                        onClick={() => removeTicket(ticket.id)}
-                        disabled={actionBusyId === ticket.id}
-                        style={{ border: '1px solid #c0572c', borderRadius: '999px', padding: '0.2rem 0.55rem', background: '#c0572c', color: '#fff', cursor: 'pointer' }}
-                      >
-                        Rimuovi
+                {canManageQueue && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: '0 0 auto' }}>
+                    {ticket.status === 'milling' ? (
+                      <button type='button' onClick={() => setTicketStatus(ticket.id, 'queued')} disabled={busy}
+                        style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: busy ? 'wait' : 'pointer' }}>
+                        Riporta in coda
                       </button>
-                    </div>
-                  )}
+                    ) : (
+                      <button type='button' onClick={() => setTicketStatus(ticket.id, 'milling')} disabled={busy}
+                        style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: busy ? 'wait' : 'pointer' }}>
+                        In molitura
+                      </button>
+                    )}
+
+                    {ticket.status !== 'completed' && (
+                      <button type='button' onClick={() => startCompletionEditing(ticket)} disabled={busy}
+                        style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: busy ? 'wait' : 'pointer' }}>
+                        Completa
+                      </button>
+                    )}
+
+                    {ticket.status !== 'collected' && (
+                      <button type='button' onClick={() => setTicketStatus(ticket.id, 'collected')} disabled={busy}
+                        style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: busy ? 'wait' : 'pointer' }}>
+                        Ritirato
+                      </button>
+                    )}
+
+                    <button type='button' onClick={() => removeTicket(ticket.id)} disabled={busy || undoBusyId === ticket.id}
+                      style={{ border: '1px solid #c0572c', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#c0572c', color: '#fff', cursor: busy || undoBusyId === ticket.id ? 'wait' : 'pointer' }}>
+                      Rimuovi
+                    </button>
+                    <button type='button' onClick={() => undoTicket(ticket.id)} disabled={busy || undoBusyId === ticket.id}
+                      style={{ border: '1px solid #f59e0b', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fef3c7', color: '#92400e', cursor: busy || undoBusyId === ticket.id ? 'wait' : 'pointer' }}>
+                      {undoBusyId === ticket.id ? 'Annullando...' : 'Annulla'}
+                    </button>
+                  </div>
+                )}
+
+                <div style={{ flexBasis: '100%', height: 0 }} />
+                <div style={{ flex: '1 1 320px' }}>
+                  {renderCompletedBatchEditor(ticket)}
                 </div>
               </div>
             )
@@ -551,7 +881,7 @@ export default function QueuePage({ user }) {
                           </button>
                         )}
                         {ticket.status !== 'completed' && (
-                          <button type='button' disabled={busy} onClick={() => promptCompletionYield(ticket)}
+                          <button type='button' disabled={busy} onClick={() => startCompletionEditing(ticket)}
                             style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid var(--color-terracotta)', backgroundColor: 'var(--color-terracotta)', color: '#fff', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
                             Completa
                           </button>
@@ -566,8 +896,13 @@ export default function QueuePage({ user }) {
                           style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid #c0572c', backgroundColor: 'transparent', color: '#c0572c', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
                           Rimuovi
                         </button>
+                        <button type='button' disabled={busy || undoBusyId === ticket.id} onClick={() => undoTicket(ticket.id)}
+                          style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid #f59e0b', backgroundColor: '#fef3c7', color: '#92400e', fontWeight: 700, cursor: busy || undoBusyId === ticket.id ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
+                          {undoBusyId === ticket.id ? 'Annullando...' : 'Annulla'}
+                        </button>
                       </div>
                     )}
+                    {renderCompletedBatchEditor(ticket)}
                   </div>
                 )
               })}
@@ -578,8 +913,10 @@ export default function QueuePage({ user }) {
               )}
             </div>
           )}
+
         </div>
       )}
     </div>
   )
 }
+❌ ERRORE in ../apps/web-ui/src/pages/QueuePage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

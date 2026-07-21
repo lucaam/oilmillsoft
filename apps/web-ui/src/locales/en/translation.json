@@ -1,0 +1,127 @@
+{
+  "loading": "Loading...",
+  "unauthorized_title": "Unauthorized",
+  "unauthorized_desc": "This fullscreen view requires specific permissions.",
+  "notifications": "Notifications",
+  "role_admin": "Administrator",
+  "role_office": "Office",
+  "role_tablet": "Tablet",
+  "role_viewer": "Viewer",
+  "logout": "Log out",
+  "brand": "OilMill",
+  "access_denied": "You do not have permission to access this page",
+  "nav": {
+    "dashboard": "Dashboard",
+    "stats": "Stats",
+    "customers": "Customers",
+    "weighings": "Weighings",
+    "tanks": "Tanks",
+    "queue": "Active Queue",
+    "audit": "Audit",
+    "tablet_customers": "Tablet View",
+    "public_queue": "Public View",
+    "settings": "Settings",
+    "revenue_today": "Revenue Today",
+    "users": "Users",
+    "debug": "Debug"
+  },
+  "dashboard": {
+    "title": "Operations Dashboard"
+  },
+  "customers": {
+    "title": "Customers",
+    "form": {
+      "new_customer": "New customer",
+      "edit_customer": "Edit customer",
+      "number_label": "Customer number",
+      "number_hint": "Empty = auto (next: {{next}})",
+      "last_name": "Last name / Company",
+      "first_name": "First name",
+      "middle_name": "Middle name",
+      "phone": "Phone",
+      "email": "Email",
+      "save": "Save customer",
+      "saving": "Saving...",
+      "cancel": "Cancel",
+      "close_form": "Close form",
+      "tax_code": "Tax code"
+    }
+  },
+  "notifications_panel": {
+    "title": "Notification Center",
+    "description": "Notifications stay here until you delete them or mark them read.",
+    "no_notifications": "No notifications. New notifications will appear here."
+  },
+  "notification_events": {
+    "titles": {
+      "customer_created": "New customer",
+      "customer_updated": "Customer updated",
+      "weighing_created": "New weighing",
+      "weighing_updated": "Weighing updated",
+      "queue_created": "New queue ticket",
+      "queue_updated": "Queue updated"
+    },
+    "messages": {
+      "customer_created_with_name": "{{name}} added to address book",
+      "customer_created_generic": "Customer #{{number}} added",
+      "new_notification": "New notification"
+    }
+  },
+  "users": {
+    "title": "User Management",
+    "new_user": "New user"
+  },
+  "common": {
+    "no_data": "No data",
+    "select_customer": "Select customer",
+    "all_states": "All states",
+    "sort_by_code": "By customer code",
+    "sort_by_name": "By name",
+    "no_data_available": "No data available"
+  },
+  "language": {
+    "it": "Italiano",
+    "en": "English"
+  },
+  "stats": {
+    "loading": "Loading statistics...",
+    "title": "Operational Statistics"
+  },
+  "weighings": {
+    "type_entry": "Entry",
+    "type_exit": "Exit",
+    "filter_validated": "Validated only",
+    "filter_unvalidated": "To validate",
+    "filter_no_customer": "Without customer"
+  },
+  "revenue_today": {
+    "loading": "Loading today's revenue...",
+    "no_data": "No data available"
+  },
+  "settings": {
+    "loading": "Loading settings...",
+    "op_loading": "Loading operational settings...",
+    "sso_loading": "Loading SSO settings..."
+  },
+  "queue": {
+    "quick_insert": "Quick queue insert",
+    "suggestions": "Weighing suggestions to add to queue"
+  },
+  "tanks": {
+    "select_tank": "Select tank",
+    "status_available": "Available",
+    "status_in_use": "In use",
+    "status_maintenance": "Maintenance",
+    "status_full": "Full",
+    "operation_load": "Load",
+    "operation_unload": "Unload",
+    "operation_adjustment": "Adjustment"
+  },
+  "debug": {
+    "ticket_processing": "Queue with a ticket being processed",
+    "reset_complete": "Reset completed!"
+  },
+  "audit": {
+    "all_events": "All events"
+  }
+}

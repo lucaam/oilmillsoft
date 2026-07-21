@@ -4,6 +4,8 @@ from django.shortcuts import redirect
 from django.utils import timezone
 from django.db import models as django_models
 from django.db import transaction, IntegrityError
+from django.db.models.deletion import ProtectedError
+from django.db.utils import ProgrammingError, OperationalError
 from django.db.models import Max, Sum
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -13,8 +15,6 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from datetime import datetime, timedelta
 from decimal import Decimal
-import base64
-import json
 import math
 import re
 import secrets
@@ -22,7 +22,18 @@ from urllib.parse import urlencode
 
 import requests
 
-from .models import AppConfiguration, Customer, MillingBatch, QueueTicket, StorageTank, TankMovement, Weighing, WeighingConfiguration, UserProfile
+from .models import (
+    AppConfiguration,
+    AuditEvent,
+    Customer,
+    MillingBatch,
+    QueueTicket,
+    StorageTank,
+    TankMovement,
+    Weighing,
+    WeighingConfiguration,
+    UserProfile,
+)
 from .serializers import (
     AppConfigurationSerializer,
     CreateUserSerializer,
@@ -37,7 +48,7 @@ from .serializers import (
     WeighingConfigurationSerializer,
     UserProfileSerializer,
 )
-from .istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES, get_country_name, get_province_info
+from .istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES, get_province_info
 from .tasks import sync_oidc_groups
 
 
@@ -46,6 +57,19 @@ User = get_user_model()
 
 def _get_app_config():
     return AppConfiguration.get_current()
+
+
+def _record_audit_event(event_type, payload):
+    try:
+        AuditEvent.objects.create(event_type=event_type, payload=payload)
+    except Exception:
+        pass
+
+
+def _get_request_username(request):
+    if request.user.is_authenticated:
+        return getattr(request.user, 'username', None)
+    return None
 
 
 def _discover_oidc_provider(provider_url):
@@ -177,6 +201,27 @@ def _get_oidc_claims(token_response, userinfo, config):
     return claims
 
 
+# Notification types and default per-role preferences
+NOTIFICATION_TYPES = [
+    'customer.created',
+    'customer.updated',
+    'weighing.created',
+    'weighing.updated',
+    'queue.created',
+    'queue.updated',
+]
+
+DEFAULT_PREFERENCES = {
+    UserProfile.ROLE_ADMIN: NOTIFICATION_TYPES,
+    UserProfile.ROLE_OFFICE: NOTIFICATION_TYPES,
+    UserProfile.ROLE_TABLET: ['customer.created', 'weighing.created', 'weighing.updated'],
+    UserProfile.ROLE_VIEWER: ['customer.created'],
+}
+
+def _get_default_preferences_for_role(role):
+    return DEFAULT_PREFERENCES.get(role, NOTIFICATION_TYPES)
+
+
 def _create_or_update_oidc_user(claims, config):
     username = _get_oidc_username(claims)
     if not username:
@@ -305,9 +350,35 @@ def build_operations_insights(now=None):
     total_milling_hours = sum(_minutes_between(b.started_at, b.completed_at) for b in completed_with_duration) / 60 if completed_with_duration else 0
     throughput_lph_actual = round(total_liters / total_milling_hours, 2) if total_milling_hours > 0 else 0
 
+    # compute kg throughput and estimated revenue for completed batches
+    total_kg_processed = 0
+    for b in completed_with_duration:
+        try:
+            olives = float(getattr(b.ticket, "olives_kg", 0) or 0)
+        except Exception:
+            olives = 0
+        total_kg_processed += olives
+
+    throughput_kgph_actual = round(total_kg_processed / total_milling_hours, 2) if total_milling_hours > 0 else 0
+
     config = AppConfiguration.get_current()
     milling_capacity = max(1, getattr(config, "milling_capacity", 1))
     throughput_lph = throughput_lph_actual
+
+    # estimated revenue based on configured prices per kg
+    try:
+        member_price = float(getattr(config, "member_price_per_kg", 0) or 0)
+        non_member_price = float(getattr(config, "non_member_price_per_kg", 0) or 0)
+    except Exception:
+        member_price = 0
+        non_member_price = 0
+
+    estimated_revenue_total = 0
+    for b in completed_with_duration:
+        customer = getattr(b.ticket, "customer", None)
+        olives = float(getattr(b.ticket, "olives_kg", 0) or 0)
+        price = member_price if (customer and getattr(customer, "is_member", False)) else non_member_price
+        estimated_revenue_total += olives * price
 
     milling_now = sorted(
         [t for t in tickets if t.status == QueueTicket.STATUS_MILLING],
@@ -368,6 +439,7 @@ def build_operations_insights(now=None):
             "avg_milling_minutes": avg_milling_minutes,
             "avg_total_cycle_minutes": avg_cycle_minutes,
             "throughput_liters_per_hour": throughput_lph,
+            "throughput_kg_per_hour_actual": throughput_kgph_actual,
             "avg_weighing_to_queue_minutes_actual": avg_weighing_to_queue_actual,
             "avg_queue_to_milling_minutes_actual": avg_queue_to_milling_actual,
             "avg_milling_minutes_actual": avg_milling_minutes_actual,
@@ -422,15 +494,33 @@ class CustomerViewSet(viewsets.ModelViewSet):
     search_fields = [
         "customer_number",
         "full_name",
+        "first_name",
+        "middle_name",
+        "last_name",
         "phone",
         "mobile",
         "tax_code",
         "vat_number",
         "address",
+        "street_type",
+        "street_name",
+        "street_number",
         "residence",
         "city",
         "badge",
     ]
+    ordering_fields = [
+        "customer_number",
+        "full_name",
+        "first_name",
+        "last_name",
+        "city",
+        "province",
+        "tax_code",
+        "vat_number",
+        "created_at",
+    ]
+    ordering = ["customer_number"]
 
     def perform_create(self, serializer):
         customer_number = (serializer.validated_data.get("customer_number") or "").strip()
@@ -439,13 +529,39 @@ class CustomerViewSet(viewsets.ModelViewSet):
             return
         serializer.save(customer_number=next_customer_number_value())
 
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        try:
+            self.perform_destroy(instance)
+        except ProtectedError as e:
+            # Build a user-friendly message without exposing Python exception reprs
+            protected = getattr(e, 'protected_objects', None)
+            related_names = set()
+            try:
+                if protected:
+                    for obj in protected:
+                        model = getattr(obj, '_meta', None)
+                        if model is not None:
+                            related_names.add(str(model.verbose_name).title())
+            except Exception:
+                related_names = set()
+
+            if related_names:
+                names_str = ', '.join(sorted(related_names))
+                msg = f"Impossibile cancellare il cliente perché è referenziato da altri record: {names_str}. Rimuovere o dissociare questi riferimenti e riprovare."
+            else:
+                msg = "Impossibile cancellare il cliente perché è referenziato da altri record. Rimuovere o dissociare i riferimenti e riprovare."
+
+            return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     @action(detail=False, methods=["get"], url_path="next-number")
     def next_number(self, request):
         return Response({"next_customer_number": next_customer_number_value()})
 
 
 class QueueTicketViewSet(viewsets.ModelViewSet):
-    queryset = QueueTicket.objects.select_related("customer").all()
+    queryset = QueueTicket.objects.select_related("customer", "batch").all()
     serializer_class = QueueTicketSerializer
     permission_classes = [permissions.AllowAny]
     filterset_fields = ["status", "queue_number", "customer__customer_number"]
@@ -476,8 +592,28 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             MillingBatch.objects.create(ticket=ticket, started_at=timezone.now(), oil_liters=0)
         return Response({"status": "milling", "ticket_id": ticket.id})
 
+    def _require_queue_manager(self, request):
+        try:
+            if request.user.profile.role not in {UserProfile.ROLE_ADMIN, UserProfile.ROLE_TABLET}:
+                return Response({"detail": "Solo amministratori e operatori coda possono eseguire questa azione."}, status=status.HTTP_403_FORBIDDEN)
+        except UserProfile.DoesNotExist:
+            return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+        return None
+
+    def _cleanup_old_audit_events(self):
+        config = AppConfiguration.get_current()
+        retention_days = getattr(config, "audit_history_days", 0)
+        if retention_days is None or retention_days < 0:
+            return
+        cutoff = timezone.now() - timedelta(days=retention_days)
+        AuditEvent.objects.filter(created_at__lt=cutoff).delete()
+
     @action(detail=False, methods=["post"], url_path="enqueue-customer")
     def enqueue_customer(self, request):
+        err = self._require_queue_manager(request)
+        if err:
+            return err
+
         customer_id = request.data.get("customer_id")
         olives_kg = request.data.get("olives_kg", 0)
 
@@ -498,8 +634,163 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             olives_kg=olives_kg,
             milling_due_date=due_date,
         )
-        serializer = self.get_serializer(ticket)
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+        _record_audit_event(
+            "queue.enqueued",
+            {
+                "ticket_id": ticket.id,
+                "customer_number": customer.customer_number,
+                "queue_number": ticket.queue_number,
+                "status": ticket.status,
+                "performed_by": _get_request_username(request),
+                "auto_enqueue": False,
+            },
+        )
+        # Return created ticket info so callers (UI) can consume id/queue_number
+        return Response({
+            "id": ticket.id,
+            "queue_ticket_id": ticket.id,
+            "queue_number": ticket.queue_number,
+            "status": ticket.status,
+        }, status=status.HTTP_201_CREATED)
+
+
+
+
+    @action(detail=False, methods=["get"], url_path="history")
+    def history(self, request):
+        err = self._require_queue_manager(request)
+        if err:
+            return err
+
+        self._cleanup_old_audit_events()
+
+        limit = min(int(request.query_params.get("limit", 40)), 100)
+        config = AppConfiguration.get_current()
+        cutoff = timezone.now() - timedelta(days=getattr(config, "audit_history_days", 0))
+        qs = AuditEvent.objects.filter(event_type__startswith="queue.")
+        if getattr(config, "audit_history_days", None) is not None:
+            qs = qs.filter(created_at__gte=cutoff)
+        events = qs.order_by("-created_at")[:limit]
+        return Response([
+            {
+                "id": event.id,
+                "event_type": event.event_type,
+                "payload": event.payload,
+                "created_at": event.created_at,
+            }
+            for event in events
+        ])
+
+    @action(detail=False, methods=["post"], url_path="undo")
+    def undo(self, request):
+        err = self._require_queue_manager(request)
+        if err:
+            return err
+
+        event_id = request.data.get("event_id")
+        ticket_id = request.data.get("ticket_id")
+
+        if not event_id and ticket_id is None:
+            return Response({"detail": "event_id o ticket_id obbligatorio."}, status=status.HTTP_400_BAD_REQUEST)
+
+        event = None
+        if event_id:
+            try:
+                event = AuditEvent.objects.get(pk=event_id)
+            except AuditEvent.DoesNotExist:
+                return Response({"detail": "Evento non trovato"}, status=status.HTTP_404_NOT_FOUND)
+        else:
+            try:
+                ticket_id = int(ticket_id)
+            except (TypeError, ValueError):
+                return Response({"detail": "ticket_id non valido."}, status=status.HTTP_400_BAD_REQUEST)
+            event = AuditEvent.objects.filter(
+                event_type__startswith="queue.",
+                payload__ticket_id=ticket_id,
+            ).order_by("-created_at").first()
+            if event is None:
+                return Response({"detail": "Nessun evento coda annullabile trovato per questo ticket."}, status=status.HTTP_404_NOT_FOUND)
+
+        if not event.event_type.startswith("queue."):
+            return Response({"detail": "Solo eventi coda possono essere annullati."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if event.event_type == "queue.enqueued":
+            ticket_id = event.payload.get("ticket_id")
+            if ticket_id is None:
+                return Response({"detail": "Evento mancante ticket_id."}, status=status.HTTP_400_BAD_REQUEST)
+            ticket = QueueTicket.objects.filter(pk=ticket_id).first()
+            if ticket is None:
+                return Response({"detail": "Ticket non trovato o già rimosso."}, status=status.HTTP_404_NOT_FOUND)
+            if ticket.status != QueueTicket.STATUS_QUEUED:
+                return Response({"detail": "Solo ticket in coda possono essere annullati."}, status=status.HTTP_400_BAD_REQUEST)
+            ticket.delete()
+            _record_audit_event(
+                "queue.undo.enqueued",
+                {
+                    "ticket_id": ticket_id,
+                    "performed_by": _get_request_username(request),
+                },
+            )
+            return Response({"detail": "Inserimento in coda annullato."})
+
+        if event.event_type == "queue.status_changed":
+            payload = event.payload or {}
+            ticket_id = payload.get("ticket_id")
+            previous_status = payload.get("previous_status")
+            previous_queue_number = payload.get("previous_queue_number")
+            if ticket_id is None or previous_status is None:
+                return Response({"detail": "Evento non valido per undo."}, status=status.HTTP_400_BAD_REQUEST)
+            ticket = QueueTicket.objects.filter(pk=ticket_id).first()
+            if ticket is None:
+                return Response({"detail": "Ticket non trovato."}, status=status.HTTP_404_NOT_FOUND)
+            current_status = ticket.status
+            ticket.status = previous_status
+            if previous_queue_number is not None:
+                ticket.queue_number = previous_queue_number
+            ticket.save(update_fields=["status", "queue_number", "updated_at"])
+            if previous_status == QueueTicket.STATUS_QUEUED and current_status == QueueTicket.STATUS_MILLING:
+                if hasattr(ticket, "batch"):
+                    ticket.batch.delete()
+            _record_audit_event(
+                "queue.undo.status_changed",
+                {
+                    "ticket_id": ticket.id,
+                    "performed_by": _get_request_username(request),
+                    "restored_status": previous_status,
+                    "restored_queue_number": previous_queue_number,
+                },
+            )
+            return Response({"detail": "Stato ticket ripristinato."})
+
+        if event.event_type == "queue.removed":
+            payload = event.payload or {}
+            ticket_id = payload.get("ticket_id")
+            if ticket_id is None:
+                return Response({"detail": "Evento non valido per undo."}, status=status.HTTP_400_BAD_REQUEST)
+            if QueueTicket.objects.filter(pk=ticket_id).exists():
+                return Response({"detail": "Il ticket esiste già."}, status=status.HTTP_400_BAD_REQUEST)
+            customer = Customer.objects.filter(customer_number=payload.get("customer_number")).first()
+            if customer is None:
+                return Response({"detail": "Cliente originale non trovato."}, status=status.HTTP_400_BAD_REQUEST)
+            queue_number = payload.get("queue_number") or (QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0) + 1
+            ticket = QueueTicket.objects.create(
+                id=ticket_id,
+                customer=customer,
+                queue_number=queue_number,
+                status=payload.get("status", QueueTicket.STATUS_QUEUED),
+                olives_kg=Decimal(str(payload.get("olives_kg", 0))),
+                milling_due_date=payload.get("milling_due_date"),
+            )
+            _record_audit_event(
+                "queue.undo.removed",
+                {
+                    "ticket_id": ticket.id,
+                    "performed_by": _get_request_username(request),
+                },
+            )
+            return Response({"detail": "Ticket rimosso ripristinato."})
+
+        return Response({"detail": "Questo tipo di evento non è annullabile."}, status=status.HTTP_400_BAD_REQUEST)
 
     @action(detail=False, methods=["get"], url_path="suggestions")
     def suggestions(self, request):
@@ -511,7 +802,12 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         qs = Weighing.objects.filter(is_validated=True, queue_ticket__isnull=True, customer__isnull=False)
         agg = (
             qs.values("customer")
-            .annotate(total_kg=Sum("net_kg"), first_validated=Min("validated_at"), weighings_count=Count("id"))
+            .annotate(
+                total_kg=Sum("net_kg"),
+                first_validated=Min("validated_at"),
+                first_weighing_id=Min("id"),
+                weighings_count=Count("id"),
+            )
             .order_by("first_validated")[:20]
         )
 
@@ -538,6 +834,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                     "full_name": cust.full_name,
                     "total_kg": float(item.get("total_kg") or 0),
                     "first_validated": first_validated,
+                    "weighing_id": item.get("first_weighing_id"),
                     "weighings_count": item.get("weighings_count", 0),
                     "due_date": due_date,
                     "is_overdue": is_overdue,
@@ -556,6 +853,8 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             return Response({"detail": "Stato non valido"}, status=status.HTTP_400_BAD_REQUEST)
 
         current_status = ticket.status
+        previous_status = ticket.status
+        previous_queue_number = ticket.queue_number
         if next_status == QueueTicket.STATUS_QUEUED:
             batch = getattr(ticket, "batch", None)
             if batch:
@@ -581,6 +880,19 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             save_fields.append("queue_number")
         ticket.save(update_fields=save_fields)
 
+        _record_audit_event(
+            "queue.status_changed",
+            {
+                "ticket_id": ticket.id,
+                "customer_number": ticket.customer.customer_number,
+                "previous_status": previous_status,
+                "current_status": ticket.status,
+                "previous_queue_number": previous_queue_number,
+                "current_queue_number": ticket.queue_number,
+                "performed_by": _get_request_username(request),
+            },
+        )
+
         if next_status == QueueTicket.STATUS_MILLING and not hasattr(ticket, "batch"):
             MillingBatch.objects.create(ticket=ticket, started_at=timezone.now(), oil_liters=0)
         if next_status == QueueTicket.STATUS_COMPLETED and hasattr(ticket, "batch"):
@@ -598,9 +910,25 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="remove")
     def remove(self, request, pk=None):
         ticket = self.get_object()
+        payload = {
+            "ticket_id": ticket.id,
+            "customer_number": ticket.customer.customer_number,
+            "queue_number": ticket.queue_number,
+            "status": ticket.status,
+            "olives_kg": float(ticket.olives_kg or 0),
+            "milling_due_date": ticket.milling_due_date.isoformat() if ticket.milling_due_date else None,
+            "performed_by": _get_request_username(request),
+        }
         batch = getattr(ticket, "batch", None)
         if batch:
+            payload["batch"] = {
+                "started_at": batch.started_at.isoformat() if batch.started_at else None,
+                "completed_at": batch.completed_at.isoformat() if batch.completed_at else None,
+                "oil_liters": float(batch.oil_liters or 0),
+                "oil_yield_l_per_kg": float(batch.oil_yield_l_per_kg) if batch.oil_yield_l_per_kg is not None else None,
+            }
             batch.delete()
+        _record_audit_event("queue.removed", payload)
         ticket.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -662,6 +990,16 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_200_OK,
             )
 
+        _record_audit_event(
+            "queue.advance",
+            {
+                "completed_id": completed_ticket.id if completed_ticket else None,
+                "started_ids": [ticket.id for ticket in started],
+                "started_queue_numbers": [ticket.queue_number for ticket in started],
+                "performed_by": _get_request_username(request),
+            },
+        )
+
         return Response(
             {
                 "completed_id": completed_ticket.id if completed_ticket else None,
@@ -705,6 +1043,15 @@ class WeighingViewSet(viewsets.ModelViewSet):
         serializer = WeighingManualCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         weighing = serializer.save()
+        # ensure applied price is set on manual creates if not provided
+        try:
+            if getattr(weighing, 'applied_price_per_kg', None) is None:
+                config = AppConfiguration.get_current()
+                default_price = float(getattr(config, 'member_price_per_kg', 0) or 0) if (weighing.customer and getattr(weighing.customer, 'is_member', False)) else float(getattr(config, 'non_member_price_per_kg', 0) or 0)
+                weighing.applied_price_per_kg = default_price
+                weighing.save(update_fields=['applied_price_per_kg'])
+        except Exception:
+            pass
         return Response(WeighingSerializer(weighing).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="validate")
@@ -718,7 +1065,46 @@ class WeighingViewSet(viewsets.ModelViewSet):
         weighing.is_validated = True
         weighing.validated_at = timezone.now()
         weighing.validated_by = request.user if request.user.is_authenticated else None
-        weighing.save(update_fields=["is_validated", "validated_at", "validated_by"])
+        # if weighing doesn't have an applied price, set default from app config
+        try:
+            config = AppConfiguration.get_current()
+            default_price = float(getattr(config, 'member_price_per_kg', 0) or 0) if (weighing.customer and getattr(weighing.customer, 'is_member', False)) else float(getattr(config, 'non_member_price_per_kg', 0) or 0)
+            if getattr(weighing, 'applied_price_per_kg', None) is None:
+                weighing.applied_price_per_kg = default_price
+        except Exception:
+            pass
+        weighing.save(update_fields=["is_validated", "validated_at", "validated_by", "applied_price_per_kg"])
+        _record_audit_event(
+            "weighing.validated",
+            {
+                "weighing_id": weighing.id,
+                "customer_number": weighing.customer.customer_number,
+                "net_kg": float(weighing.net_kg),
+                "performed_by": _get_request_username(request),
+            },
+        )
+
+        if AppConfiguration.get_current().auto_enqueue_validated_weighings:
+            if not hasattr(weighing, "queue_ticket") or weighing.queue_ticket is None:
+                max_queue = QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0
+                ticket = QueueTicket.objects.create(
+                    customer=weighing.customer,
+                    weighing=weighing,
+                    queue_number=max_queue + 1,
+                    status=QueueTicket.STATUS_QUEUED,
+                    olives_kg=weighing.net_kg,
+                )
+                _record_audit_event(
+                    "queue.enqueued",
+                    {
+                        "ticket_id": ticket.id,
+                        "customer_number": ticket.customer.customer_number,
+                        "queue_number": ticket.queue_number,
+                        "performed_by": _get_request_username(request),
+                        "auto_enqueue": True,
+                    },
+                )
+
         return Response(WeighingSerializer(weighing).data)
 
     @action(detail=True, methods=["post"], url_path="invalidate")
@@ -756,7 +1142,38 @@ class WeighingViewSet(viewsets.ModelViewSet):
             status=QueueTicket.STATUS_QUEUED,
             olives_kg=weighing.net_kg,
         )
+        _record_audit_event(
+            "queue.enqueued",
+            {
+                "ticket_id": ticket.id,
+                "customer_number": ticket.customer.customer_number,
+                "queue_number": ticket.queue_number,
+                "performed_by": _get_request_username(request),
+                "auto_enqueue": False,
+            },
+        )
         return Response({"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number}, status=status.HTTP_201_CREATED)
+
+
+class AuditEventsView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        limit = min(int(request.query_params.get("limit", 100)), 200)
+        event_type = request.query_params.get("event_type")
+        config = AppConfiguration.get_current()
+        qs = AuditEvent.objects.all()
+        if event_type:
+            qs = qs.filter(event_type=event_type)
+        retention_days = getattr(config, "audit_history_days", None)
+        if retention_days is not None:
+            cutoff = timezone.now() - timedelta(days=retention_days)
+            qs = qs.filter(created_at__gte=cutoff)
+        events = qs.order_by("-created_at")[:limit]
+        return Response([
+            {"id": event.id, "event_type": event.event_type, "payload": event.payload, "created_at": event.created_at}
+            for event in events
+        ])
 
 
 class WeighingIngestView(APIView):
@@ -803,6 +1220,16 @@ class WeighingIngestView(APIView):
                 "movement_type": item.get("movement_type", 1),
                 "raw": item.get("raw", {}),
             }
+
+            # ensure applied price is set on ingest if not provided by source
+            try:
+                config = AppConfiguration.get_current()
+                member_price = Decimal(str(getattr(config, "member_price_per_kg", 0) or 0))
+                non_member_price = Decimal(str(getattr(config, "non_member_price_per_kg", 0) or 0))
+                default_price = member_price if (customer and getattr(customer, "is_member", False)) else non_member_price
+                defaults["applied_price_per_kg"] = default_price
+            except Exception:
+                pass
 
             if source_ref:
                 _, created = Weighing.objects.get_or_create(
@@ -923,20 +1350,118 @@ class ISTATProvinceDetailView(APIView):
         })
 
 
-@api_view(['GET'])
+@api_view(['GET', 'PATCH'])
 @permission_classes([permissions.IsAuthenticated])
 def current_user(request):
     try:
         profile = request.user.profile
     except UserProfile.DoesNotExist:
-        profile = UserProfile.objects.create(user=request.user, role=UserProfile.ROLE_VIEWER)
+        profile = UserProfile.objects.create(
+            user=request.user,
+            role=UserProfile.ROLE_VIEWER,
+            notification_preferences=_get_default_preferences_for_role(UserProfile.ROLE_VIEWER),
+        )
 
     if request.user.is_superuser and profile.role != UserProfile.ROLE_ADMIN:
         profile.role = UserProfile.ROLE_ADMIN
         profile.save(update_fields=["role", "updated_at"])
 
+    if request.method == 'PATCH':
+        # update mutable fields (only notification_preferences for now)
+        prefs = request.data.get('notification_preferences')
+        if prefs is not None:
+            if not isinstance(prefs, (list, tuple)):
+                return Response({"detail": "notification_preferences must be a list."}, status=status.HTTP_400_BAD_REQUEST)
+            # sanitize prefs to allowed types
+            sanitized = [p for p in prefs if p in NOTIFICATION_TYPES]
+            profile.notification_preferences = sanitized
+            profile.save(update_fields=["notification_preferences", "updated_at"])
+        serializer = UserProfileSerializer(profile)
+        return Response(serializer.data)
+
+    # Ensure notification preferences exist for older profiles
+    if not profile.notification_preferences:
+        profile.notification_preferences = _get_default_preferences_for_role(profile.role)
+        profile.save(update_fields=["notification_preferences", "updated_at"])
+
     serializer = UserProfileSerializer(profile)
     return Response(serializer.data)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def public_queue(request):
+    """Public, masked view of current queue for display on public screens.
+    Returns minimal, anonymized customer info and timing estimates.
+    """
+    insights = build_operations_insights()
+    preds_by_ticket = {p["ticket_id"]: p for p in insights.get("predictions", [])}
+
+    # include completed (ready for pickup) in public view until collected
+    tickets = QueueTicket.objects.select_related("customer", "batch").filter(status__in=[QueueTicket.STATUS_QUEUED, QueueTicket.STATUS_MILLING, QueueTicket.STATUS_COMPLETED]).order_by("queue_number")
+    out = []
+    for t in tickets:
+        pred = preds_by_ticket.get(t.id)
+        out.append(
+            {
+                "id": t.id,
+                "queue_number": t.queue_number,
+                "status": t.status,
+                "customer": {
+                    # do not expose full name publicly by default
+                    "full_name": None,
+                    # masked: prefer full_name, fallback to first+last name, otherwise customer_number
+                    "masked": (lambda s, num: (
+                        (s.split(" ")[0][0] + "*** " + (s.split(" ")[-1][0] + "***")) if s and len(s.split(" ")) > 1
+                        else (s and (s[0] + "***"))
+                        or (num and (str(num)[0] + "***"))
+                        or "Cliente"
+                    ))(
+                        (t.customer.full_name if t.customer and t.customer.full_name else ((t.customer.first_name or "") + " " + (t.customer.last_name or "")).strip() if t.customer else None),
+                        (t.customer.customer_number if t.customer else None),
+                    ),
+                    "customer_number": t.customer.customer_number if t.customer else None,
+                },
+                "olives_kg": float(t.olives_kg or 0),
+                "estimated_start_at": pred.get("estimated_start_at") if pred else None,
+                "estimated_end_at": pred.get("estimated_end_at") if pred else None,
+            }
+        )
+    return Response({"queue": out, "insights": insights})
+
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+def public_unlock(request):
+    """Unlocks full customer name for a ticket when the caller provides the customer's birth year.
+    Body: { ticket_id: int, birth_year: 1980 }
+    """
+    ticket_id = request.data.get("ticket_id")
+    birth_year = request.data.get("birth_year")
+    try:
+        ticket_id = int(ticket_id)
+    except Exception:
+        return Response({"detail": "ticket_id non valido"}, status=status.HTTP_400_BAD_REQUEST)
+
+    ticket = QueueTicket.objects.select_related("customer").filter(pk=ticket_id).first()
+    if not ticket or not ticket.customer:
+        return Response({"detail": "Ticket o cliente non trovato"}, status=status.HTTP_404_NOT_FOUND)
+
+    cust = ticket.customer
+    if not cust.birth_date:
+        return Response({"detail": "Dati cliente non disponibili"}, status=status.HTTP_404_NOT_FOUND)
+
+    try:
+        year = int(birth_year)
+    except Exception:
+        return Response({"detail": "birth_year non valido"}, status=status.HTTP_400_BAD_REQUEST)
+
+    if cust.birth_date.year == year:
+        # record an audit event for public reveal
+        _record_audit_event("public.unlock", {"ticket_id": ticket.id, "customer_number": cust.customer_number})
+        return Response({"unlocked_name": cust.full_name})
+
+    return Response({"detail": "Anno di nascita non corrisponde"}, status=status.HTTP_403_FORBIDDEN)
 
 
 @api_view(["GET"])
@@ -956,7 +1481,7 @@ def auth_state(request):
 
     profile, _ = UserProfile.objects.get_or_create(
         user=request.user,
-        defaults={"role": UserProfile.ROLE_VIEWER},
+        defaults={"role": UserProfile.ROLE_VIEWER, "notification_preferences": _get_default_preferences_for_role(UserProfile.ROLE_VIEWER)},
     )
 
     if request.user.is_superuser and profile.role != UserProfile.ROLE_ADMIN:
@@ -995,7 +1520,7 @@ def auth_login(request):
     login(request, user)
     profile, _ = UserProfile.objects.get_or_create(
         user=user,
-        defaults={"role": UserProfile.ROLE_VIEWER},
+        defaults={"role": UserProfile.ROLE_VIEWER, "notification_preferences": _get_default_preferences_for_role(UserProfile.ROLE_VIEWER)},
     )
 
     return Response({"user": UserProfileSerializer(profile).data})
@@ -1042,6 +1567,7 @@ def bootstrap_first_user(request):
                 defaults={
                     "role": UserProfile.ROLE_ADMIN,
                     "is_active": True,
+                    "notification_preferences": _get_default_preferences_for_role(UserProfile.ROLE_ADMIN),
                 },
             )
             if not created:
@@ -1086,23 +1612,18 @@ def auth_logout(request):
 @permission_classes([permissions.AllowAny])
 def dashboard_summary(request):
     today = timezone.localdate()
-    now   = timezone.now()
 
     # ─── period parameter ─────────────────────────────────────────
     period = request.query_params.get("period", "week")   # day | week | month
     if period == "day":
         period_days = 1
         bucket_fmt  = "%H:%M"      # hourly label
-        bucket_td   = timedelta(hours=1)
-        buckets     = [today.strftime("%Y-%m-%d") + f"T{h:02d}:00" for h in range(24)]
     elif period == "month":
         period_days = 30
         bucket_fmt  = "%d/%m"
-        bucket_td   = timedelta(days=1)
     else:   # week default
         period_days = 7
         bucket_fmt  = "%d/%m"
-        bucket_td   = timedelta(days=1)
 
     period_start = today - timedelta(days=period_days - 1)
 
@@ -1202,7 +1723,82 @@ def dashboard_summary(request):
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
 def operations_insights(request):
-    return Response(build_operations_insights())
+    try:
+        data = build_operations_insights()
+    except (ProgrammingError, OperationalError):
+        # Database schema not ready (fresh instance without migrations)
+        # Return an empty but valid insights payload to avoid 500 errors.
+        return Response({
+            "kpis": {},
+            "queue_snapshot": {"queued": 0, "milling": 0, "milling_capacity": 0, "free_milling_slots": 0, "predicted_next_start_in_minutes": 0},
+            "predictions": [],
+        })
+    return Response(data)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.IsAuthenticated])
+def todays_customer_charges(request):
+    # only office staff and admins can access revenue/charges
+    try:
+        profile = request.user.profile
+        if profile.role not in {UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE} and not request.user.is_superuser:
+            return Response({"detail": "Solo amministratori e staff d'ufficio possono accedere a questa pagina."}, status=status.HTTP_403_FORBIDDEN)
+    except UserProfile.DoesNotExist:
+        # allow access to Django superusers even if they lack a profile
+        if not request.user.is_superuser:
+            return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+
+    today = timezone.now().date()
+    config = AppConfiguration.get_current()
+    member_price = float(getattr(config, "member_price_per_kg", 0) or 0)
+    non_member_price = float(getattr(config, "non_member_price_per_kg", 0) or 0)
+
+    # aggregate totals per customer for today
+    customers_summary = []
+    aggregates = (
+        Weighing.objects.filter(occurred_at__date=today)
+        .values("customer")
+        .annotate(total_kg=Sum("net_kg"))
+    )
+
+    customer_map = {c.id: c for c in Customer.objects.filter(id__in=[a["customer"] for a in aggregates if a.get("customer")])}
+
+    for agg in aggregates:
+        cust_id = agg.get("customer")
+        total_kg = float(agg.get("total_kg") or 0)
+        customer = customer_map.get(cust_id)
+        price_per_kg = member_price if (customer and getattr(customer, "is_member", False)) else non_member_price
+
+        # list weighings for this customer today
+        weighings = Weighing.objects.filter(occurred_at__date=today, customer_id=cust_id).order_by("occurred_at")
+        weighings_list = [
+            {
+                "id": w.id,
+                "occurred_at": w.occurred_at.isoformat(),
+                    "net_kg": float(w.net_kg),
+                    "price_per_kg": float(w.applied_price_per_kg) if getattr(w, 'applied_price_per_kg', None) is not None else price_per_kg,
+                    "estimated_price": round(float(w.net_kg) * (float(w.applied_price_per_kg) if getattr(w, 'applied_price_per_kg', None) is not None else price_per_kg), 2),
+            }
+            for w in weighings
+        ]
+        # compute amount due summing per-weighing estimated prices (honours per-weighing discounts)
+        amount_due = round(sum(w.get('estimated_price', 0) for w in weighings_list), 2)
+
+        customers_summary.append({
+            "customer_id": cust_id,
+            "customer_number": customer.customer_number if customer else None,
+            "customer_name": customer.full_name if customer else None,
+            "total_kg": total_kg,
+            "price_per_kg": price_per_kg,
+            "amount_due": amount_due,
+            "weighings": weighings_list,
+        })
+
+    return Response({
+        "date": today.isoformat(),
+        "customers": customers_summary,
+    })
 
 
 class WeighingSettingsView(APIView):
@@ -1394,18 +1990,45 @@ def debug_reset_and_seed(request):
     customers = [
         Customer.objects.create(
             customer_number="C001",
+            first_name="Mario",
+            last_name="Rossi",
             full_name="Mario Rossi",
             tax_code="RSSMRA80A01H501U",
+            street_type="Via",
+            street_name="Garibaldi",
+            street_number="1",
+            street_snc=False,
+            address="Via Garibaldi 1",
+            city="",
+            province="",
         ),
         Customer.objects.create(
             customer_number="C002",
+            first_name="",
+            last_name="",
             full_name="Azienda Agricola Bianchi",
             vat_number="01234567890",
+            street_type="Via",
+            street_name="Bianchi",
+            street_number="2",
+            street_snc=False,
+            address="Via Bianchi 2",
+            city="",
+            province="",
         ),
         Customer.objects.create(
             customer_number="C003",
+            first_name="Lucia",
+            last_name="Verdi",
             full_name="Lucia Verdi",
             tax_code="VRDLCU85M41H501H",
+            street_type="Via",
+            street_name="Roma",
+            street_number="3",
+            street_snc=False,
+            address="Via Roma 3",
+            city="",
+            province="",
         ),
     ]
 

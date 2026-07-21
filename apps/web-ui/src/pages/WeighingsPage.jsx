@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react'
+import { useNotificationContext } from '../notifications/NotificationProvider'
 import { getApiConfig, getJsonHeaders } from '../config'
 import { Plus, Trash2, CheckCircle, XCircle } from 'lucide-react'
+import undoStore from '../lib/undoStore'
+
+import { useTranslation } from 'react-i18next';
+
 
 const STATUS_BADGE = {
   validated:   { bg: '#d4edda', color: '#155724', label: 'Validata' },
@@ -12,6 +17,69 @@ function weighingStatus(w) {
   if (!w.customer) return 'no_customer'
   if (w.is_validated) return 'validated'
   return 'unvalidated'
+}
+
+function PriceEditor({ weighing, onSaved }) {
+  const netKg = Number(weighing.net_kg) || 0
+  const initialPrice = weighing.applied_price_per_kg != null ? String(weighing.applied_price_per_kg) : ''
+  const initialTotal = initialPrice !== '' && netKg > 0 ? String((Number(initialPrice) * netKg).toFixed(2)) : ''
+  const [price, setPrice] = useState(initialPrice)
+  const [total, setTotal] = useState(initialTotal)
+  const [saving, setSaving] = useState(false)
+  const config = getApiConfig()
+
+  // sync price -> total
+  const handlePriceChange = (v) => {
+    setPrice(v)
+    const p = Number(v)
+    if (!Number.isNaN(p) && netKg > 0) {
+      setTotal(String((p * netKg).toFixed(2)))
+    } else {
+      setTotal('')
+    }
+  }
+
+  // sync total -> price
+  const handleTotalChange = (v) => {
+    setTotal(v)
+    const t = Number(v)
+    if (!Number.isNaN(t) && netKg > 0) {
+      const computedPrice = t / netKg
+      setPrice(String(Number.isFinite(computedPrice) ? computedPrice.toFixed(2) : computedPrice))
+    } else {
+      setPrice('')
+    }
+  }
+
+  const save = async () => {
+    setSaving(true)
+    try {
+      const payload = {}
+      if (price !== '' && !Number.isNaN(Number(price))) payload.applied_price_per_kg = Number(price)
+      else if (total !== '' && !Number.isNaN(Number(total)) && netKg > 0) payload.applied_price_per_kg = Number((Number(total) / netKg).toFixed(2))
+
+      const r = await fetch(`${config.api.base}/weighings/${weighing.id}/`, {
+        method: 'PATCH', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }), body: JSON.stringify(payload),
+      })
+      if (r.ok) {
+        if (typeof onSaved === 'function') onSaved()
+      } else {
+        const d = await r.json().catch(() => ({}))
+        alert(d.detail || 'Errore salvando prezzo')
+      }
+    } catch (e) {
+      console.error(e)
+      alert(e.message)
+    } finally { setSaving(false) }
+  }
+
+  return (
+    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+      <input type="number" step="0.01" min="0" value={price} onChange={(e) => handlePriceChange(e.target.value)} style={{ width: '90px', padding: '0.35rem', borderRadius: '6px', border: '1px solid var(--border-soft)' }} />
+      <input type="number" step="0.01" min="0" value={total} onChange={(e) => handleTotalChange(e.target.value)} placeholder='Totale €' style={{ width: '100px', padding: '0.35rem', borderRadius: '6px', border: '1px solid var(--border-soft)' }} />
+      <button type="button" onClick={save} disabled={saving} style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid var(--border-soft)', backgroundColor: '#fff', cursor: saving ? 'wait' : 'pointer' }}>{saving ? '...' : 'Salva'}</button>
+    </div>
+  )
 }
 
 const emptyManual = {
@@ -26,14 +94,35 @@ export default function WeighingsPage({ user }) {
   const [showForm, setShowForm]         = useState(false)
   const [form, setForm]                 = useState(emptyManual)
   const [formError, setFormError]       = useState('')
+  const [actionError, setActionError]   = useState('')
   const [saving, setSaving]             = useState(false)
   const [busyId, setBusyId]             = useState(null)
+  const [undoBusyId, setUndoBusyId]     = useState(null)
   const [filterStatus, setFilterStatus] = useState('all')
   const [searchText, setSearchText]     = useState('')
   const [settings, setSettings]         = useState({ box_tare_kg: 5.5, single_box_weight_limit_kg: 150.0 })
   const [settingsLoading, setSettingsLoading] = useState(true)
   const config    = getApiConfig()
   const canManage = user?.role === 'admin' || user?.role === 'office'
+  const { focusTarget, clearFocusTarget } = useNotificationContext()
+  const [highlightedWeighingId, setHighlightedWeighingId] = useState(null)
+
+  useEffect(() => {
+    if (!focusTarget || focusTarget.type !== 'weighing') return
+    const id = focusTarget.id
+    setHighlightedWeighingId(id)
+    setTimeout(() => {
+      const el = document.querySelector(`[data-weighing-id="${id}"]`)
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }, 100)
+    const t = setTimeout(() => {
+      setHighlightedWeighingId(null)
+      clearFocusTarget()
+    }, 6000)
+    return () => clearTimeout(t)
+  }, [focusTarget, clearFocusTarget])
 
   useEffect(() => {
     fetchWeighings()
@@ -112,6 +201,16 @@ export default function WeighingsPage({ user }) {
         setFormError(err?.detail || JSON.stringify(err) || 'Errore creazione pesata.')
         return
       }
+      const data = await r.json().catch(() => null)
+      if (data?.id) {
+        undoStore.setLastAction({
+          type: 'weighing_create',
+          page: 'weighings',
+          weighingId: data.id,
+          description: `Elimina pesata ${data.id}`,
+          undo: { endpoint: `/weighings/${data.id}/`, method: 'DELETE' },
+        })
+      }
       setForm(emptyManual); setShowForm(false); await fetchWeighings()
     } catch (e) { setFormError(e.message) } finally { setSaving(false) }
   }
@@ -119,9 +218,12 @@ export default function WeighingsPage({ user }) {
   const handleValidate = async (id) => {
     setBusyId(id)
     try {
-      await fetch(`${config.api.base}/weighings/${id}/validate/`, {
+      const r = await fetch(`${config.api.base}/weighings/${id}/validate/`, {
         method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
       })
+      if (r.ok) {
+        undoStore.setLastAction({ type: 'weighing_validate', weighingId: id, page: 'weighings', description: `Annulla validazione pesata ${id}`, undo: { endpoint: `/weighings/${id}/invalidate/`, method: 'POST' } })
+      }
       await fetchWeighings()
     } catch (e) { console.error(e) } finally { setBusyId(null) }
   }
@@ -140,6 +242,21 @@ export default function WeighingsPage({ user }) {
     if (!confirm('Eliminare questa pesata?')) return
     setBusyId(id)
     try {
+      const prev = weighings.find((w) => w.id === id) || null
+      if (prev) {
+        undoStore.setLastAction({
+          type: 'weighing_delete',
+          page: 'weighings',
+          description: `Ricrea pesata ${id}`,
+          undo: { endpoint: '/weighings/manual/', method: 'POST', body: {
+            customer_id: prev.customer?.id || null,
+            occurred_at: prev.occurred_at,
+            gross_kg: prev.gross_kg,
+            tare_kg: prev.tare_kg,
+            movement_type: prev.movement_type,
+          } },
+        })
+      }
       await fetch(`${config.api.base}/weighings/${id}/`, {
         method: 'DELETE', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
       })
@@ -149,19 +266,43 @@ export default function WeighingsPage({ user }) {
 
   const handleEnqueueWeighing = async (id) => {
     setBusyId(id)
+    setActionError('')
     try {
       const r = await fetch(`${config.api.base}/weighings/${id}/enqueue/`, {
         method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
       })
       if (!r.ok) {
         const err = await r.json().catch(() => ({}))
-        console.error('Enqueue error', err)
+        setActionError(err?.detail || 'Errore inserimento in coda.')
       }
       await fetchWeighings()
     } catch (e) {
       console.error(e)
+      setActionError(e.message)
     } finally {
       setBusyId(null)
+    }
+  }
+
+  const handleUndoQueueTicket = async (queueTicketId) => {
+    if (!queueTicketId) return
+    setUndoBusyId(queueTicketId)
+    setActionError('')
+    try {
+      const r = await fetch(`${config.api.base}/queue-tickets/undo/`, {
+        method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+        body: JSON.stringify({ ticket_id: queueTicketId }),
+      })
+      const data = await r.json().catch(() => ({}))
+      if (!r.ok) {
+        setActionError(data?.detail || 'Errore annullamento coda.')
+      }
+      await fetchWeighings()
+    } catch (e) {
+      console.error(e)
+      setActionError(e.message)
+    } finally {
+      setUndoBusyId(null)
     }
   }
 
@@ -195,8 +336,8 @@ export default function WeighingsPage({ user }) {
   const netPreview = grossWeight > 0 ? Math.max(grossWeight - computedTare, 0) : ''
 
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
         <div>
           <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Pesate</h1>
           <div style={{ marginTop: '0.35rem', color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
@@ -217,7 +358,7 @@ export default function WeighingsPage({ user }) {
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
         {Object.entries(STATUS_BADGE).map(([key, s]) => (
           <div key={key} style={{ backgroundColor: s.bg, color: s.color, borderRadius: '8px', padding: '0.45rem 0.85rem', fontWeight: 700, fontSize: '0.9rem' }}>
             {s.label}: {counts[key]}
@@ -240,7 +381,7 @@ export default function WeighingsPage({ user }) {
               Cliente <span style={{ color: 'var(--color-terracotta)' }}>*</span>
             </label>
             <select value={form.customer_id} onChange={(e) => setForm({ ...form, customer_id: e.target.value })} required>
-              <option value="">Seleziona cliente</option>
+              <option value="">{t('common.select_customer')}</option>
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>{c.customer_number} - {c.full_name}</option>
               ))}
@@ -331,8 +472,8 @@ export default function WeighingsPage({ user }) {
           <div style={{ display: 'grid', gap: '0.25rem' }}>
             <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Tipo movimento</label>
             <select value={form.movement_type} onChange={(e) => setForm({ ...form, movement_type: e.target.value })}>
-              <option value="1">Entrata</option>
-              <option value="2">Uscita</option>
+              <option value="1">{t('weighings.type_entry')}</option>
+              <option value="2">{t('weighings.type_exit')}</option>
             </select>
           </div>
           {formError && (
@@ -351,29 +492,36 @@ export default function WeighingsPage({ user }) {
         </form>
       )}
 
-      <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '10px', padding: '0.75rem 1rem', marginBottom: '1rem', display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.75rem' }}>
+      <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '10px', padding: '0.5rem 0.75rem', marginBottom: '0.5rem', display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.5rem' }}>
         <input placeholder="Filtro: codice cliente, nome, fonte"
           value={searchText} onChange={(e) => setSearchText(e.target.value)} />
         <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-          <option value="all">Tutti gli stati</option>
-          <option value="validated">Solo validate</option>
-          <option value="unvalidated">Da validare</option>
-          <option value="no_customer">Senza cliente</option>
+          <option value="all">{t('common.all_states')}</option>
+          <option value="validated">{t('weighings.filter_validated')}</option>
+          <option value="unvalidated">{t('weighings.filter_unvalidated')}</option>
+          <option value="no_customer">{t('weighings.filter_no_customer')}</option>
         </select>
       </div>
 
+      {actionError && (
+        <div style={{ marginBottom: '1rem', backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '10px', padding: '0.85rem', fontWeight: 600 }}>
+          {actionError}
+        </div>
+      )}
       {loading ? (
         <div style={{ textAlign: 'center', paddingTop: '3rem' }}>Caricamento...</div>
       ) : (
-        <div style={{ backgroundColor: 'var(--surface-panel)', borderRadius: '10px', border: '1px solid var(--border-soft)', overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead style={{ backgroundColor: 'var(--surface-strong)', borderBottom: '1px solid var(--border-soft)' }}>
+        <div className="panel-table" style={{ marginTop: '0.5rem', flex: '1 1 auto', minHeight: 0 }}>
+          <div className="panel-body" style={{ flex: '1 1 auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead style={{ backgroundColor: 'var(--surface-strong)', borderBottom: '1px solid var(--border-soft)' }}>
               <tr>
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Cliente</th>
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Data / Ora</th>
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Netto (kg)</th>
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Tara (kg)</th>
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Fonte</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Prezzo/kg</th>
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Stato</th>
                 {canManage && <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Azioni</th>}
               </tr>
@@ -384,7 +532,7 @@ export default function WeighingsPage({ user }) {
                 const badge = STATUS_BADGE[st]
                 const busy = busyId === w.id
                 return (
-                  <tr key={w.id} style={{ borderTop: '1px solid var(--border-soft)', opacity: busy ? 0.6 : 1 }}>
+                  <tr key={w.id} data-weighing-id={w.id} style={{ borderTop: '1px solid var(--border-soft)', opacity: busy ? 0.6 : 1, backgroundColor: highlightedWeighingId === w.id ? '#fffbeb' : 'transparent', transition: 'background-color 0.25s ease' }}>
                     <td style={{ padding: '0.75rem 1rem' }}>
                       {w.customer
                         ? (
@@ -393,7 +541,7 @@ export default function WeighingsPage({ user }) {
                             <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>Pesata #{w.id}</div>
                           </span>
                         )
-                        : <span style={{ color: '#c0572c', fontWeight: 600 }}>Senza cliente</span>}
+                        : <span style={{ color: '#c0572c', fontWeight: 600 }}>{t('weighings.filter_no_customer')}</span>}
                     </td>
                     <td style={{ padding: '0.75rem 1rem', fontSize: '0.875rem' }}>
                       {new Date(w.occurred_at).toLocaleString('it-IT')}
@@ -401,6 +549,13 @@ export default function WeighingsPage({ user }) {
                     <td style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>{parseFloat(w.net_kg).toFixed(3)}</td>
                     <td style={{ padding: '0.75rem 1rem' }}>{w.tare_kg ? parseFloat(w.tare_kg).toFixed(3) : '-'}</td>
                     <td style={{ padding: '0.75rem 1rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{w.source}</td>
+                    <td style={{ padding: '0.75rem 1rem' }}>
+                      {canManage ? (
+                        <PriceEditor weighing={w} onSaved={fetchWeighings} />
+                      ) : (
+                        <div style={{ fontWeight: 600 }}>€ {w.applied_price_per_kg ? Number(w.applied_price_per_kg).toFixed(2) : '0.00'}</div>
+                      )}
+                    </td>
                     <td style={{ padding: '0.75rem 1rem' }}>
                       <span style={{ backgroundColor: badge.bg, color: badge.color, borderRadius: '999px', padding: '0.2rem 0.65rem', fontWeight: 600, fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
                         {badge.label}
@@ -420,16 +575,16 @@ export default function WeighingsPage({ user }) {
                               <CheckCircle size={15} />
                             </button>
                           )}
-                          {st === 'validated' && !w.queue_ticket_id && (
-                            <button type="button" title="Inserisci in coda" disabled={busy} onClick={() => handleEnqueueWeighing(w.id)}
-                              style={{ border: '1px solid #38a169', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#d4edda', cursor: busy ? 'wait' : 'pointer', color: '#1f7a25' }}>
+                          {st === 'validated' && (!w.queue_ticket_id || w.queue_ticket_status !== 'queued') && (
+                            <button type="button" title="Inserisci in coda" disabled={busy || (w.queue_ticket_status === 'queued' || (w.queue_ticket_id != null && undoBusyId === w.queue_ticket_id))} onClick={() => handleEnqueueWeighing(w.id)}
+                              style={{ border: '1px solid #38a169', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#d4edda', cursor: busy || (w.queue_ticket_id != null && undoBusyId === w.queue_ticket_id) ? 'wait' : 'pointer', color: '#1f7a25' }}>
                               Enqueue
                             </button>
                           )}
-                          {w.queue_ticket_id && (
-                            <button type="button" disabled
-                              style={{ border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#f8fafc', color: '#475569', cursor: 'default' }}>
-                              In coda #{w.queue_ticket_number || w.queue_ticket_id}
+                          {w.queue_ticket_id && w.queue_ticket_status === 'queued' && (
+                            <button type="button" title="Annulla inserimento in coda" disabled={busy || undoBusyId === w.queue_ticket_id} onClick={() => handleUndoQueueTicket(w.queue_ticket_id)}
+                              style={{ border: '1px solid #f59e0b', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#fef3c7', cursor: busy || undoBusyId === w.queue_ticket_id ? 'wait' : 'pointer', color: '#92400e' }}>
+                              {undoBusyId === w.queue_ticket_id ? 'Annullando...' : `Annulla coda #${w.queue_ticket_number || w.queue_ticket_id}`}
                             </button>
                           )}
                           {st === 'validated' && (
@@ -456,9 +611,11 @@ export default function WeighingsPage({ user }) {
                 </tr>
               )}
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
       )}
     </div>
   )
 }
+❌ ERRORE in ../apps/web-ui/src/pages/WeighingsPage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

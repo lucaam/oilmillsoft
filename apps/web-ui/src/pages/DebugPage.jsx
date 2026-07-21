@@ -1,6 +1,9 @@
 import React, { useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 
+import { useTranslation } from 'react-i18next';
+
+
 export default function DebugPage({ user }) {
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -53,7 +56,7 @@ export default function DebugPage({ user }) {
           <ul style={{ listStyleType: 'disc', paddingLeft: '1.5rem', marginTop: '0.5rem', fontSize: '0.875rem' }}>
             <li>3 clienti di test</li>
             <li>3 pesate odierne</li>
-            <li>Coda con un ticket in elaborazione</li>
+            <li>{t('debug.ticket_processing')}</li>
             <li>2 botti con movimenti di esempio</li>
           </ul>
         </p>
@@ -96,7 +99,7 @@ export default function DebugPage({ user }) {
           padding: '1rem',
           borderRadius: '8px',
         }}>
-          <strong>Reset completato!</strong>
+          <strong>{t('debug.reset_complete')}</strong>
           <pre style={{
             marginTop: '1rem',
             backgroundColor: 'white',
@@ -113,3 +116,4 @@ export default function DebugPage({ user }) {
     </div>
   )
 }
+❌ ERRORE in ../apps/web-ui/src/pages/DebugPage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { getApiConfig } from '../config'
+import { useTranslation } from 'react-i18next'
 
 const PERIODS = [
-  { key: 'day',   label: 'Oggi (ore)' },
-  { key: 'week',  label: '7 giorni' },
-  { key: 'month', label: '30 giorni' },
+  { key: 'day',   labelKey: 'dashboard.period_day' },
+  { key: 'week',  labelKey: 'dashboard.period_week' },
+  { key: 'month', labelKey: 'dashboard.period_month' },
 ]
 
 function MetricCard({ title, value, accent, subtitle }) {
@@ -78,6 +79,7 @@ export default function Dashboard({ user }) {
   const [stats, setStats]   = useState(null)
   const [loading, setLoading] = useState(true)
   const [period, setPeriod] = useState('week')
+  const { t, i18n } = useTranslation()
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -101,8 +103,8 @@ export default function Dashboard({ user }) {
       <div style={{ marginBottom: '2rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
-            <h1 style={{ fontSize: '2.2rem', fontWeight: '800', marginBottom: '0.75rem', color: 'var(--color-marrone)' }}>Dashboard Operativa</h1>
-            <p style={{ color: 'var(--text-secondary)' }}>Benvenuto, {user?.first_name || user?.username}. Qui trovi coda, produzione, stoccaggio e andamento.</p>
+            <h1 style={{ fontSize: '2.2rem', fontWeight: '800', marginBottom: '0.75rem', color: 'var(--color-marrone)' }}>{t('dashboard.title')}</h1>
+            <p style={{ color: 'var(--text-secondary)' }}>{t('dashboard.welcome', { name: user?.first_name || user?.username })}</p>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', backgroundColor: 'var(--surface-panel)', borderRadius: '999px', padding: '0.3rem', border: '1px solid var(--border-soft)' }}>
             {PERIODS.map((p) => (
@@ -114,7 +116,7 @@ export default function Dashboard({ user }) {
                   color: period === p.key ? '#fff' : 'var(--text-secondary)',
                   fontSize: '0.88rem', transition: 'all 0.15s',
                 }}>
-                {p.label}
+                {t(p.labelKey)}
               </button>
             ))}
           </div>
@@ -122,45 +124,45 @@ export default function Dashboard({ user }) {
       </div>
 
       {loading ? (
-        <div style={{ textAlign: 'center', paddingTop: '3rem' }}>Caricamento...</div>
+        <div style={{ textAlign: 'center', paddingTop: '3rem' }}>{t('loading')}</div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
-            <MetricCard title="Clienti" value={stats?.totals?.customers || 0} accent="var(--color-terracotta)" />
-            <MetricCard title="Pesate" value={stats?.totals?.weighings || 0} accent="var(--color-verde-oliva)" />
-            <MetricCard title="In coda" value={stats?.totals?.queued_tickets || 0} accent="var(--color-marrone)" />
-            <MetricCard title="Olive oggi" value={`${(stats?.totals?.olive_kg_today || 0).toFixed(0)} kg`} accent="var(--color-terracotta)" />
-            <MetricCard title="Olio prodotto" value={`${(stats?.totals?.oil_liters_total || 0).toFixed(1)} L`} accent="var(--color-verde-oliva)" />
-            <MetricCard title="Olio in botte" value={`${(stats?.totals?.oil_in_tanks_total || 0).toFixed(1)} L`} accent="var(--color-marrone)" subtitle={`${stats?.totals?.active_tanks || 0} botti attive`} />
+            <MetricCard title={t('dashboard.metrics.customers')} value={stats?.totals?.customers || 0} accent="var(--color-terracotta)" />
+            <MetricCard title={t('dashboard.metrics.weighings')} value={stats?.totals?.weighings || 0} accent="var(--color-verde-oliva)" />
+            <MetricCard title={t('dashboard.metrics.queued')} value={stats?.totals?.queued_tickets || 0} accent="var(--color-marrone)" />
+            <MetricCard title={t('dashboard.metrics.olive_today')} value={`${(stats?.totals?.olive_kg_today || 0).toFixed(0)} kg`} accent="var(--color-terracotta)" />
+            <MetricCard title={t('dashboard.metrics.oil_produced')} value={`${(stats?.totals?.oil_liters_total || 0).toFixed(1)} L`} accent="var(--color-verde-oliva)" />
+            <MetricCard title={t('dashboard.metrics.oil_in_tanks')} value={`${(stats?.totals?.oil_in_tanks_total || 0).toFixed(1)} L`} accent="var(--color-marrone)" subtitle={t('dashboard.metrics.active_tanks', { count: stats?.totals?.active_tanks || 0 })} />
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '1rem' }}>
             <section style={{ background: 'var(--surface-panel)', borderRadius: '20px', padding: '1.5rem', boxShadow: 'var(--shadow)' }}>
               <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.35rem' }}>
-                {period === 'day' ? 'Pesate per ora — oggi' : period === 'month' ? 'Pesate — ultimi 30 giorni' : 'Pesate — ultimi 7 giorni'}
+                {period === 'day' ? t('dashboard.weights_heading_day') : period === 'month' ? t('dashboard.weights_heading_month') : t('dashboard.weights_heading_week')}
               </h2>
               {stats?.period_stats && (
                 <div style={{ display: 'flex', gap: '1.5rem', marginBottom: '1rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-                  <span>Totale: <strong style={{ color: 'var(--text-primary)' }}>{stats.period_stats.total_kg.toFixed(0)} kg</strong></span>
-                  <span>Max: <strong style={{ color: 'var(--text-primary)' }}>{stats.period_stats.max_kg.toFixed(0)} kg</strong></span>
-                  <span>Min: <strong style={{ color: 'var(--text-primary)' }}>{stats.period_stats.min_kg.toFixed(0)} kg</strong></span>
-                  <span>N. pesate: <strong style={{ color: 'var(--text-primary)' }}>{stats.period_stats.count}</strong></span>
+                  <span>{t('dashboard.stats_total')}: <strong style={{ color: 'var(--text-primary)' }}>{stats.period_stats.total_kg.toFixed(0)} kg</strong></span>
+                  <span>{t('dashboard.stats_max')}: <strong style={{ color: 'var(--text-primary)' }}>{stats.period_stats.max_kg.toFixed(0)} kg</strong></span>
+                  <span>{t('dashboard.stats_min')}: <strong style={{ color: 'var(--text-primary)' }}>{stats.period_stats.min_kg.toFixed(0)} kg</strong></span>
+                  <span>{t('dashboard.stats_count')}: <strong style={{ color: 'var(--text-primary)' }}>{stats.period_stats.count}</strong></span>
                 </div>
               )}
               <BarsChart items={stats?.charts?.period_weights || []} />
             </section>
 
             <section style={{ background: 'var(--surface-panel)', borderRadius: '20px', padding: '1.5rem', boxShadow: 'var(--shadow)' }}>
-              <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '1rem' }}>Coda per stato</h2>
+              <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '1rem' }}>{t('dashboard.queue_by_status')}</h2>
               <HorizontalBars items={stats?.charts?.queue_by_status || []} />
             </section>
           </div>
 
-          <section style={{ background: 'var(--surface-panel)', borderRadius: '20px', padding: '1.5rem', boxShadow: 'var(--shadow)' }}>
+          <section className="panel-table compact" style={{ background: 'var(--surface-panel)', borderRadius: '20px', padding: '1.5rem', boxShadow: 'var(--shadow)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', alignItems: 'center' }}>
               <div>
-                <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.2rem' }}>Riempimento botti</h2>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Capienza e contenuto attuale delle botti di stoccaggio.</p>
+                <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.2rem' }}>{t('dashboard.tanks_fill')}</h2>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>{t('dashboard.tanks_desc')}</p>
               </div>
               <div style={{ color: 'var(--text-primary)', fontWeight: '600' }}>{stats?.totals?.storage_tanks || 0} botti</div>
             </div>
@@ -168,9 +170,9 @@ export default function Dashboard({ user }) {
           </section>
 
           <section style={{ background: 'var(--surface-panel)', borderRadius: '20px', padding: '1.5rem', boxShadow: 'var(--shadow)' }}>
-            <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.35rem' }}>Predizione tempi coda e molitura</h2>
+            <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.35rem' }}>{t('dashboard.prediction_title')}</h2>
             <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-              Stima calcolata su storico pesata-coda-molitura. Le ETA vengono aggiornate in base allo stato corrente.
+              {t('dashboard.prediction_desc')}
             </p>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.75rem', marginBottom: '1rem' }}>
@@ -182,10 +184,10 @@ export default function Dashboard({ user }) {
             </div>
 
             <div style={{ marginBottom: '0.75rem', color: 'var(--text-primary)', fontWeight: 600 }}>
-              Prossimo avvio previsto: {(stats?.operations?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1)} min
+              {t('dashboard.next_start', { minutes: (stats?.operations?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1) })}
             </div>
 
-            <div style={{ overflowX: 'auto' }}>
+            <div className="panel-body" style={{ overflowX: 'auto', padding: 0 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.92rem' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border-soft)' }}>
@@ -202,8 +204,8 @@ export default function Dashboard({ user }) {
                       <td style={{ padding: '0.5rem' }}>#{item.queue_number}</td>
                       <td style={{ padding: '0.5rem' }}>{item.customer_name}</td>
                       <td style={{ padding: '0.5rem' }}>{item.estimated_wait_minutes.toFixed(1)} min</td>
-                      <td style={{ padding: '0.5rem' }}>{new Date(item.estimated_start_at).toLocaleString('it-IT')}</td>
-                      <td style={{ padding: '0.5rem' }}>{new Date(item.estimated_end_at).toLocaleString('it-IT')}</td>
+                      <td style={{ padding: '0.5rem' }}>{new Date(item.estimated_start_at).toLocaleString(i18n.language === 'it' ? 'it-IT' : 'en-US')}</td>
+                      <td style={{ padding: '0.5rem' }}>{new Date(item.estimated_end_at).toLocaleString(i18n.language === 'it' ? 'it-IT' : 'en-US')}</td>
                     </tr>
                   ))}
                 </tbody>

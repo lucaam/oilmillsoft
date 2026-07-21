@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import useCurrentUser from './hooks/useCurrentUser'
+import useNotifications from './hooks/useNotifications'
 import Navigation from './components/Navigation'
 import LoginPage from './pages/LoginPage'
 import Dashboard from './pages/Dashboard'
@@ -8,27 +9,65 @@ import CustomersPage from './pages/CustomersPage'
 import WeighingsPage from './pages/WeighingsPage'
 import TanksPage from './pages/TanksPage'
 import QueuePage from './pages/QueuePage'
+import AuditPage from './pages/AuditPage'
 import TabletCustomersViewPage from './pages/TabletCustomersViewPage'
 import PublicQueueViewPage from './pages/PublicQueueViewPage'
+import PublicUnlockPage from './pages/PublicUnlockPage'
 import DebugPage from './pages/DebugPage'
 import UsersPage from './pages/UsersPage'
 import SettingsPage from './pages/SettingsPage'
-import { Menu, X, LogOut } from 'lucide-react'
+import StatsPage from './pages/StatsPage'
+import RevenueTodayPage from './pages/RevenueTodayPage'
+import { Menu, X, LogOut, Bell } from 'lucide-react'
+import UndoButton from './components/UndoButton'
 import { getApiConfig, getJsonHeaders } from './config'
+import { NotificationProvider } from './notifications/NotificationProvider'
+import { registerServiceWorker } from './serviceWorkerRegistration'
 import './styles/app.css'
+import './i18n'
+import { useTranslation } from 'react-i18next'
+import i18n from './i18n'
 
 const FULLSCREEN_PAGES = new Set(['tablet_customers', 'public_queue'])
 
-function getInitialPage() {
-  const raw = window.location.hash.replace(/^#\/?/, '').trim()
-  return raw || 'dashboard'
+const PAGE_ALIASES = {
+  queues: 'queue',
 }
 
-export default function App() {
+function normalizePage(page) {
+  if (!page) return page
+  return PAGE_ALIASES[page] || page
+}
+
+function getInitialPage() {
+  const hashValue = normalizePage(window.location.hash.replace(/^#\/?/, '').trim())
+  if (hashValue) {
+    return hashValue
+  }
+
+  const pathValue = normalizePage(window.location.pathname.replace(/^\/+|\/+$/g, ''))
+  if (pathValue) {
+    return pathValue
+  }
+
+  return 'dashboard'
+}
+
+function getRouteTarget(page) {
+  const hashValue = window.location.hash.replace(/^#\/?/, '').trim()
+  if (hashValue || window.location.pathname === '/' || window.location.pathname === '/index.html') {
+    return `#/${page}`
+  }
+
+  return `/${page}`
+}
+
+export function App({ user, hasUsers, loading, error, refreshUser }) {
   const config = getApiConfig()
-  const { user, hasUsers, loading, error, refreshUser } = useCurrentUser()
+  const { notifications, openPanel } = useNotifications()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [currentPage, setCurrentPage] = useState(getInitialPage)
+  const { t } = useTranslation()
 
   useEffect(() => {
     const onHashChange = () => {
@@ -40,9 +79,13 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    const targetHash = `#/${currentPage}`
-    if (window.location.hash !== targetHash) {
-      window.history.replaceState(null, '', targetHash)
+    const targetRoute = getRouteTarget(currentPage)
+    const currentRoute = window.location.hash.replace(/^#\/?/, '').trim()
+      ? `#/${window.location.hash.replace(/^#\/?/, '').trim()}`
+      : window.location.pathname
+
+    if (currentRoute !== targetRoute) {
+      window.history.replaceState(null, '', targetRoute)
     }
   }, [currentPage])
 
@@ -51,7 +94,7 @@ export default function App() {
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
           <div className="animate-spin inline-block mb-4">⟳</div>
-          <p>Caricamento...</p>
+          <p>{t('loading')}</p>
         </div>
       </div>
     )
@@ -67,6 +110,7 @@ export default function App() {
       case 'weighings':
       case 'tanks':
       case 'settings':
+      case 'audit':
         return user?.role === 'admin' || user?.role === 'office'
       case 'queue':
         return user?.role === 'admin' || user?.role === 'tablet'
@@ -75,6 +119,10 @@ export default function App() {
         return user?.role === 'admin' || user?.role === 'office' || user?.role === 'tablet'
       case 'debug':
         return user?.role === 'admin'
+      case 'stats':
+        return true
+      case 'revenue_today':
+        return user?.role === 'admin' || user?.role === 'office'
       default:
         return true
     }
@@ -88,60 +136,76 @@ export default function App() {
         return canAccessPage('customers') ? (
           <CustomersPage user={user} />
         ) : (
-          <div>Non hai permesso di accedere a questa pagina</div>
+          <div>{t('access_denied')}</div>
         )
       case 'weighings':
         return canAccessPage('weighings') ? (
           <WeighingsPage user={user} />
         ) : (
-          <div>Non hai permesso di accedere a questa pagina</div>
+          <div>{t('access_denied')}</div>
         )
       case 'tanks':
         return canAccessPage('tanks') ? (
           <TanksPage user={user} />
         ) : (
-          <div>Non hai permesso di accedere a questa pagina</div>
+          <div>{t('access_denied')}</div>
         )
       case 'queue':
         return canAccessPage('queue') ? (
           <QueuePage user={user} />
         ) : (
-          <div>Non hai permesso di accedere a questa pagina</div>
+          <div>{t('access_denied')}</div>
+        )
+      case 'audit':
+        return canAccessPage('audit') ? (
+          <AuditPage user={user} />
+        ) : (
+          <div>{t('access_denied')}</div>
         )
       case 'tablet_customers':
         return canAccessPage('tablet_customers') ? (
           <TabletCustomersViewPage user={user} />
         ) : (
-          <div>Non hai permesso di accedere a questa pagina</div>
+          <div>{t('access_denied')}</div>
         )
       case 'public_queue':
         return canAccessPage('public_queue') ? (
           <PublicQueueViewPage user={user} />
         ) : (
-          <div>Non hai permesso di accedere a questa pagina</div>
+          <div>{t('access_denied')}</div>
         )
+      case 'public/unlock':
+        return <PublicUnlockPage />
       case 'debug':
         return canAccessPage('debug') ? (
           <DebugPage user={user} />
         ) : (
-          <div>Non hai permesso di accedere a questa pagina</div>
+          <div>{t('access_denied')}</div>
         )
       case 'settings':
         return canAccessPage('settings') ? (
           <SettingsPage user={user} />
         ) : (
-          <div>Non hai permesso di accedere a questa pagina</div>
+          <div>{t('access_denied')}</div>
+        )
+      case 'stats':
+        return <StatsPage />
+      case 'revenue_today':
+        return canAccessPage('revenue_today') ? (
+          <RevenueTodayPage />
+        ) : (
+          <div>{t('access_denied')}</div>
         )
       case 'users':
         return user?.role === 'admin' ? (
           <UsersPage user={user} />
         ) : (
-          <div>Non hai permesso di accedere a questa pagina</div>
+          <div>{t('access_denied')}</div>
         )
       default:
         return canAccessPage(currentPage)
           ? <Dashboard user={user} />
-          : <div>Non hai permesso di accedere a questa pagina</div>
+          : <div>{t('access_denied')}</div>
     }
   }
 
@@ -170,8 +234,8 @@ export default function App() {
             borderRadius: '12px',
           }}>
             <div>
-              <h1 style={{ fontSize: '2rem', marginBottom: '0.6rem' }}>Accesso non autorizzato</h1>
-              <p style={{ color: 'var(--text-secondary)' }}>Questa vista a schermo intero richiede permessi specifici.</p>
+              <h1 style={{ fontSize: '2rem', marginBottom: '0.6rem' }}>{t('unauthorized_title')}</h1>
+              <p style={{ color: 'var(--text-secondary)' }}>{t('unauthorized_desc')}</p>
             </div>
           </div>
         )}
@@ -195,21 +259,60 @@ export default function App() {
         }}
       >
         {/* Header */}
-        <div style={{ padding: '1rem', display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <button
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            style={{
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              fontSize: '1.25rem',
-            }}
-          >
-            {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
-          </button>
-          {sidebarOpen && (
-            <h1 style={{ fontSize: '1.125rem', fontWeight: 'bold', margin: 0 }}>OilMill</h1>
-          )}
+        <div style={{ padding: '1rem', display: 'flex', alignItems: 'center', gap: '1rem', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+            <button
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              style={{
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: '1.25rem',
+              }}
+            >
+              {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
+            </button>
+            {sidebarOpen && (
+              <h1 style={{ fontSize: '1.125rem', fontWeight: 'bold', margin: 0 }}>{t('brand')}</h1>
+            )}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <UndoButton user={user} currentPage={currentPage} />
+            <button
+              type="button"
+              onClick={openPanel}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                border: '1px solid var(--border-soft)',
+                borderRadius: '999px',
+                backgroundColor: 'var(--surface-bg)',
+                padding: '0.45rem 0.75rem',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              <Bell size={18} />
+              {sidebarOpen && t('notifications')}
+              {notifications.length > 0 && (
+                <span style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  minWidth: '1.5rem',
+                  height: '1.5rem',
+                  borderRadius: '999px',
+                  backgroundColor: 'var(--color-terracotta)',
+                  color: '#fff',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                }}>
+                  {notifications.length}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Navigation */}
@@ -220,13 +323,25 @@ export default function App() {
         {/* Footer */}
         <div style={{ padding: '1rem', borderTop: '1px solid var(--border-soft)' }}>
           {sidebarOpen && (
-            <div style={{ fontSize: '0.875rem', marginBottom: '0.75rem' }}>
-              <div style={{ fontWeight: '500' }}>{user?.first_name || user?.username}</div>
-              <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
-                {user?.role === 'admin' && 'Amministratore'}
-                {user?.role === 'office' && 'Ufficio'}
-                {user?.role === 'tablet' && 'Tablet'}
-                {user?.role === 'viewer' && 'Visualizzatore'}
+            <div>
+              <div style={{ fontSize: '0.875rem', marginBottom: '0.75rem' }}>
+                <div style={{ fontWeight: '500' }}>{user?.first_name || user?.username}</div>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
+                  {user?.role === 'admin' && t('role_admin')}
+                  {user?.role === 'office' && t('role_office')}
+                  {user?.role === 'tablet' && t('role_tablet')}
+                  {user?.role === 'viewer' && t('role_viewer')}
+                </div>
+              </div>
+              <div style={{ marginBottom: '0.75rem' }}>
+                <select
+                  value={i18n.language}
+                  onChange={(e) => i18n.changeLanguage(e.target.value)}
+                  style={{ width: '100%', padding: '0.35rem', borderRadius: '6px' }}
+                >
+                  <option value="it">{t('language.it')}</option>
+                  <option value="en">{t('language.en')}</option>
+                </select>
               </div>
             </div>
           )}
@@ -265,7 +380,7 @@ export default function App() {
             }}
           >
             <LogOut size={16} />
-            {sidebarOpen && 'Esci'}
+            {sidebarOpen && t('logout')}
           </button>
         </div>
       </aside>
@@ -274,7 +389,8 @@ export default function App() {
       <main
         style={{
           flex: 1,
-          overflow: 'auto',
+          minHeight: 0,
+          overflow: 'hidden',
           padding: '2rem',
           backgroundColor: 'var(--surface-bg)',
         }}
@@ -297,8 +413,18 @@ export default function App() {
   )
 }
 
-createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-)
+function AppRoot() {
+  const { user, hasUsers, loading, error, refreshUser } = useCurrentUser()
+
+  return (
+    <NotificationProvider user={user}>
+      <React.StrictMode>
+        <App user={user} hasUsers={hasUsers} loading={loading} error={error} refreshUser={refreshUser} />
+      </React.StrictMode>
+    </NotificationProvider>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<AppRoot />)
+
+registerServiceWorker()

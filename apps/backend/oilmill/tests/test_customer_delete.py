@@ -1,0 +1,25 @@
+from rest_framework.test import APITestCase
+from oilmill.models import Customer, QueueTicket
+
+
+class CustomerDeleteTests(APITestCase):
+    def setUp(self):
+        # customer without references
+        self.c1 = Customer.objects.create(customer_number='900', full_name='Uno Solo', first_name='Uno', last_name='Solo')
+        # customer with a queue ticket (protected FK)
+        self.c2 = Customer.objects.create(customer_number='901', full_name='Due Con Ticket', first_name='Due', last_name='Ticket')
+        QueueTicket.objects.create(customer=self.c2, queue_number=1)
+
+    def test_delete_protected_customer_returns_400_and_not_deleted(self):
+        url = f'/api/v1/customers/{self.c2.id}/'
+        r = self.client.delete(url)
+        self.assertEqual(r.status_code, 400)
+        # customer should still exist
+        self.assertTrue(Customer.objects.filter(id=self.c2.id).exists())
+
+    def test_delete_unreferenced_customer_returns_204_and_deleted(self):
+        url = f'/api/v1/customers/{self.c1.id}/'
+        r = self.client.delete(url)
+        self.assertIn(r.status_code, (200, 202, 204))
+        # customer should be gone
+        self.assertFalse(Customer.objects.filter(id=self.c1.id).exists())

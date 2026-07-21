@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
+import undoStore from '../lib/undoStore'
+
+import { useTranslation } from 'react-i18next';
+
 
 const defaultSettings = {
   box_tare_kg: '5.500',
@@ -28,6 +32,10 @@ const defaultAppSettings = {
   expected_milling_minutes: '50.0',
   expected_kg_per_hour: '0.00',
   expected_kg_per_day: '0.00',
+  member_price_per_kg: '0.00',
+  non_member_price_per_kg: '0.00',
+  audit_history_days: '30',
+  auto_enqueue_validated_weighings: false,
 }
 
 export default function SettingsPage({ user }) {
@@ -43,9 +51,25 @@ export default function SettingsPage({ user }) {
   const [appSuccess, setAppSuccess] = useState('')
   const config = getApiConfig()
 
+  const NOTIFICATION_TYPES = {
+    'customer.created': 'Nuovo cliente',
+    'customer.updated': 'Aggiornamento cliente',
+    'weighing.created': 'Nuova pesata',
+    'weighing.updated': 'Pesata aggiornata',
+    'queue.created': 'Nuovo ticket in coda',
+    'queue.updated': 'Aggiornamento ticket coda',
+  }
+
+  const [userPrefs, setUserPrefs] = useState(user?.notification_preferences || Object.keys(NOTIFICATION_TYPES))
+  const [prefsSaving, setPrefsSaving] = useState(false)
+  const [prefsError, setPrefsError] = useState('')
+  const [prefsSuccess, setPrefsSuccess] = useState('')
+
   useEffect(() => {
     fetchSettings()
     fetchAppSettings()
+    // initialize user prefs from server-side user object
+    setUserPrefs(user?.notification_preferences || Object.keys(NOTIFICATION_TYPES))
   }, [])
 
   const fetchSettings = async () => {
@@ -98,7 +122,11 @@ export default function SettingsPage({ user }) {
         expected_queue_to_milling_minutes: data.expected_queue_to_milling_minutes?.toString() ?? '25.0',
         expected_milling_minutes: data.expected_milling_minutes?.toString() ?? '50.0',
         expected_kg_per_hour: data.expected_kg_per_hour?.toString() ?? '0.00',
+        member_price_per_kg: data.member_price_per_kg?.toString() ?? '0.00',
+        non_member_price_per_kg: data.non_member_price_per_kg?.toString() ?? '0.00',
         expected_kg_per_day: data.expected_kg_per_day?.toString() ?? '0.00',
+        audit_history_days: data.audit_history_days?.toString() ?? '30',
+        auto_enqueue_validated_weighings: !!data.auto_enqueue_validated_weighings,
       })
     } catch (err) {
       console.error(err)
@@ -115,6 +143,10 @@ export default function SettingsPage({ user }) {
     setSaving(true)
 
     try {
+      // capture previous settings for undo
+      const prevResp = await fetch(`${config.api.base}/weighing-settings/`, { credentials: 'include' })
+      const prev = prevResp.ok ? await prevResp.json().catch(() => null) : null
+
       const response = await fetch(`${config.api.base}/weighing-settings/`, {
         method: 'PATCH',
         credentials: 'include',
@@ -129,6 +161,9 @@ export default function SettingsPage({ user }) {
         throw new Error(errData.detail || 'Impossibile salvare le impostazioni.')
       }
       const data = await response.json()
+      if (prev) {
+        undoStore.setLastAction({ type: 'settings_patch', page: 'settings', description: 'Ripristina impostazioni pesate', undo: { endpoint: '/weighing-settings/', method: 'PATCH', body: { box_tare_kg: prev.box_tare_kg, single_box_weight_limit_kg: prev.single_box_weight_limit_kg } } })
+      }
       setSettings({
         box_tare_kg: data.box_tare_kg?.toString() ?? settings.box_tare_kg,
         single_box_weight_limit_kg: data.single_box_weight_limit_kg?.toString() ?? settings.single_box_weight_limit_kg,
@@ -149,7 +184,7 @@ export default function SettingsPage({ user }) {
     setAppSaving(true)
 
     let parsedRoleMap = {}
-    if (user?.role === 'admin') {
+    if (user?.role === 'admin' || user?.is_superuser) {
       try {
         parsedRoleMap = JSON.parse(appSettings.oidc_role_map || '{}')
       } catch (err) {
@@ -167,9 +202,13 @@ export default function SettingsPage({ user }) {
       expected_milling_minutes: Number(appSettings.expected_milling_minutes),
       expected_kg_per_hour: Number(appSettings.expected_kg_per_hour),
       expected_kg_per_day: Number(appSettings.expected_kg_per_day),
+      member_price_per_kg: Number(appSettings.member_price_per_kg),
+      non_member_price_per_kg: Number(appSettings.non_member_price_per_kg),
+      audit_history_days: Number(appSettings.audit_history_days),
+      auto_enqueue_validated_weighings: Boolean(appSettings.auto_enqueue_validated_weighings),
     }
 
-    if (user?.role === 'admin') {
+    if (user?.role === 'admin' || user?.is_superuser) {
       Object.assign(payload, {
         oidc_enabled: appSettings.oidc_enabled,
         oidc_provider_url: appSettings.oidc_provider_url,
@@ -184,6 +223,10 @@ export default function SettingsPage({ user }) {
     }
 
     try {
+      // capture previous app settings for undo
+      const prevResp = await fetch(`${config.api.base}/app-settings/`, { credentials: 'include' })
+      const prev = prevResp.ok ? await prevResp.json().catch(() => null) : null
+
       const response = await fetch(`${config.api.base}/app-settings/`, {
         method: 'PATCH',
         credentials: 'include',
@@ -195,6 +238,33 @@ export default function SettingsPage({ user }) {
         throw new Error(errData.detail || 'Impossibile salvare le impostazioni app.')
       }
       const data = await response.json()
+      if (prev) {
+        const undoBody = {
+          milling_due_days: prev.milling_due_days,
+          milling_capacity: prev.milling_capacity,
+          expected_weighing_to_queue_minutes: prev.expected_weighing_to_queue_minutes,
+          expected_queue_to_milling_minutes: prev.expected_queue_to_milling_minutes,
+          expected_milling_minutes: prev.expected_milling_minutes,
+          expected_kg_per_hour: prev.expected_kg_per_hour,
+          expected_kg_per_day: prev.expected_kg_per_day,
+          member_price_per_kg: prev.member_price_per_kg,
+          non_member_price_per_kg: prev.non_member_price_per_kg,
+          audit_history_days: prev.audit_history_days,
+          auto_enqueue_validated_weighings: prev.auto_enqueue_validated_weighings,
+        }
+        if (user?.role === 'admin' || user?.is_superuser) {
+          undoBody.oidc_enabled = prev.oidc_enabled
+          undoBody.oidc_provider_url = prev.oidc_provider_url
+          undoBody.oidc_client_id = prev.oidc_client_id
+          undoBody.oidc_client_secret = prev.oidc_client_secret
+          undoBody.oidc_callback_url = prev.oidc_callback_url
+          undoBody.oidc_login_redirect_url = prev.oidc_login_redirect_url
+          undoBody.oidc_group_attribute = prev.oidc_group_attribute
+          undoBody.oidc_scopes = prev.oidc_scopes
+          undoBody.oidc_role_map = prev.oidc_role_map
+        }
+        undoStore.setLastAction({ type: 'appsettings_patch', page: 'settings', description: 'Ripristina impostazioni app', undo: { endpoint: '/app-settings/', method: 'PATCH', body: undoBody } })
+      }
       setAppSettings({
         oidc_enabled: data.oidc_enabled,
         oidc_provider_url: data.oidc_provider_url || '',
@@ -211,7 +281,11 @@ export default function SettingsPage({ user }) {
         expected_queue_to_milling_minutes: data.expected_queue_to_milling_minutes?.toString() ?? '25.0',
         expected_milling_minutes: data.expected_milling_minutes?.toString() ?? '50.0',
         expected_kg_per_hour: data.expected_kg_per_hour?.toString() ?? '0.00',
+        member_price_per_kg: data.member_price_per_kg?.toString() ?? '0.00',
+        non_member_price_per_kg: data.non_member_price_per_kg?.toString() ?? '0.00',
         expected_kg_per_day: data.expected_kg_per_day?.toString() ?? '0.00',
+        audit_history_days: data.audit_history_days?.toString() ?? '30',
+        auto_enqueue_validated_weighings: !!data.auto_enqueue_validated_weighings,
       })
       setAppSuccess('Impostazioni app salvate.')
     } catch (err) {
@@ -222,6 +296,31 @@ export default function SettingsPage({ user }) {
     }
   }
 
+  const handleSaveUserPrefs = async (e) => {
+    e.preventDefault()
+    setPrefsError('')
+    setPrefsSuccess('')
+    setPrefsSaving(true)
+    try {
+      const resp = await fetch(`${config.api.base}/me/`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
+        body: JSON.stringify({ notification_preferences: userPrefs }),
+      })
+      if (!resp.ok) {
+        const d = await resp.json().catch(() => ({}))
+        throw new Error(d.detail || 'Errore salvando preferenze notifiche')
+      }
+      setPrefsSuccess('Preferenze salvate')
+    } catch (err) {
+      console.error(err)
+      setPrefsError(err.message || 'Errore durante il salvataggio')
+    } finally {
+      setPrefsSaving(false)
+    }
+  }
+
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
@@ -229,7 +328,7 @@ export default function SettingsPage({ user }) {
       </div>
 
       {loading ? (
-        <div>Caricamento impostazioni...</div>
+        <div>{t('settings.loading')}</div>
       ) : (
         <form onSubmit={handleSave} style={{ maxWidth: '600px', display: 'grid', gap: '1rem' }}>
           {error && (
@@ -285,6 +384,32 @@ export default function SettingsPage({ user }) {
           </button>
         </form>
       )}
+      <div style={{ marginTop: '2rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+          <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Impostazioni notifiche (per utente)</h1>
+        </div>
+        <form onSubmit={handleSaveUserPrefs} style={{ maxWidth: '700px' }}>
+          {prefsError && (
+            <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '10px', padding: '0.9rem' }}>{prefsError}</div>
+          )}
+          {prefsSuccess && (
+            <div style={{ backgroundColor: '#d1fae5', color: '#064e3b', borderRadius: '10px', padding: '0.9rem' }}>{prefsSuccess}</div>
+          )}
+          <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', padding: '1rem' }}>
+            <div style={{ display: 'grid', gap: '0.5rem' }}>
+              {Object.entries(NOTIFICATION_TYPES).map(([type, label]) => (
+                <label key={type} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                  <input type="checkbox" checked={userPrefs.includes(type)} onChange={() => setUserPrefs((prev) => prev.includes(type) ? prev.filter((p) => p !== type) : [...prev, type])} />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+          <div style={{ marginTop: '0.75rem' }}>
+            <button type="submit" disabled={prefsSaving} style={{ backgroundColor: 'var(--color-terracotta)', color: '#fff', border: 'none', borderRadius: '10px', padding: '0.6rem 1rem', cursor: prefsSaving ? 'wait' : 'pointer' }}>{prefsSaving ? 'Salvataggio...' : 'Salva preferenze'}</button>
+          </div>
+        </form>
+      </div>
       {(user?.role === 'admin' || user?.role === 'office') && (
         <div style={{ marginTop: '2rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
@@ -292,7 +417,7 @@ export default function SettingsPage({ user }) {
           </div>
 
           {appLoading ? (
-            <div>Caricamento impostazioni operative...</div>
+            <div>{t('settings.op_loading')}</div>
           ) : (
             <form onSubmit={handleAppSave} style={{ maxWidth: '700px', display: 'grid', gap: '1rem' }}>
               {appError && (
@@ -382,6 +507,31 @@ export default function SettingsPage({ user }) {
                     </div>
                   </div>
 
+                  <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
+                    <div>
+                      <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Prezzo membro (€ / kg)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={appSettings.member_price_per_kg}
+                        onChange={(e) => setAppSettings({ ...appSettings, member_price_per_kg: e.target.value })}
+                        style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Prezzo non socio (€ / kg)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={appSettings.non_member_price_per_kg}
+                        onChange={(e) => setAppSettings({ ...appSettings, non_member_price_per_kg: e.target.value })}
+                        style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
+                      />
+                    </div>
+                  </div>
+
                   <div>
                     <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Atteso: kg/giorno moliti</label>
                     <input
@@ -392,6 +542,33 @@ export default function SettingsPage({ user }) {
                       onChange={(e) => setAppSettings({ ...appSettings, expected_kg_per_day: e.target.value })}
                       style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
                     />
+                  </div>
+
+                  <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
+                    <div>
+                      <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Giorni di conservazione storico azioni</label>
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        value={appSettings.audit_history_days}
+                        onChange={(e) => setAppSettings({ ...appSettings, audit_history_days: e.target.value })}
+                        style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
+                      />
+                    </div>
+                    <div style={{ display: 'grid', gap: '0.4rem' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontWeight: 700, marginBottom: '0.35rem' }}>
+                        <input
+                          type="checkbox"
+                          checked={appSettings.auto_enqueue_validated_weighings}
+                          onChange={(e) => setAppSettings({ ...appSettings, auto_enqueue_validated_weighings: e.target.checked })}
+                        />
+                        Enqueue pesate validate automaticamente
+                      </label>
+                      <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                        Quando attivo, le pesate validate vengono inserite automaticamente in coda in ordine di validazione.
+                      </div>
+                    </div>
                   </div>
 
                   <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.6' }}>
@@ -409,14 +586,14 @@ export default function SettingsPage({ user }) {
         </div>
       )}
 
-      {user?.role === 'admin' && (
+      {(user?.role === 'admin' || user?.is_superuser) && (
         <div style={{ marginTop: '2rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
             <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Impostazioni SSO / OAuth</h1>
           </div>
 
           {appLoading ? (
-            <div>Caricamento impostazioni SSO...</div>
+            <div>{t('settings.sso_loading')}</div>
           ) : (
             <form onSubmit={handleAppSave} style={{ maxWidth: '700px', display: 'grid', gap: '1rem' }}>
               {appError && (
@@ -525,7 +702,7 @@ export default function SettingsPage({ user }) {
                 style={{ width: 'fit-content', backgroundColor: 'var(--color-marrone)', color: '#fff', border: 'none', borderRadius: '10px', padding: '0.85rem 1.4rem', cursor: appSaving ? 'wait' : 'pointer', fontWeight: 700 }}>
                 {appSaving ? 'Salvataggio...' : 'Salva impostazioni'}
               </button>
-              {user?.role === 'admin' && (
+              {(user?.role === 'admin' || user?.is_superuser) && (
                 <button
                   type="button"
                   onClick={async () => {
@@ -558,3 +735,4 @@ export default function SettingsPage({ user }) {
     </div>
   )
 }
+❌ ERRORE in ../apps/web-ui/src/pages/SettingsPage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

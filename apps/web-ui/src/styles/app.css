@@ -63,6 +63,15 @@ textarea {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+/* Styled checkboxes to match design system */
+input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent-primary);
+  border-radius: 4px;
+}
+
 input::placeholder,
 textarea::placeholder {
   color: #8c7760;
@@ -84,3 +93,39 @@ table th,
 table td {
   font-size: 0.92rem;
 }
+
+/* Panel table utility: fixed-height panel with internal scroll and sticky header */
+.panel-table {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: calc(100vh - 220px);
+  background-color: var(--surface-panel);
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  padding: 0.5rem;
+  max-width: 100%;
+}
+.panel-table .panel-controls {
+  flex: 0 0 auto;
+  margin-bottom: 0.5rem;
+}
+.panel-table .panel-body {
+  flex: 1 1 auto;
+  min-height: 0; /* allow proper flex overflow */
+  overflow-y: auto;
+}
+.panel-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.panel-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-strong);
+}
+
+/* small adjustments for compact tables (mobile/tablet) */
+.panel-table.compact { flex: 1 1 auto; min-height: 0; }
