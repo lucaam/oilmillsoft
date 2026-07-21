@@ -23,6 +23,7 @@
     "settings": "Settings",
     "revenue_today": "Revenue Today",
     "users": "Users",
+    "admin": "Administration",
     "debug": "Debug"
   },
   "dashboard": {

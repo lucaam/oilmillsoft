@@ -1,11 +1,26 @@
 import React, { useState, useEffect } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 
-const TRANSPORT_LABELS = {
-  tcp_listen: 'TCP Server — la bilancia si connette al software (push)',
-  tcp_connect: 'TCP Client — il software si connette alla bilancia (pull)',
-  serial: 'Porta seriale',
-}
+const TRANSPORT_OPTIONS = [
+  {
+    value: 'tcp_listen',
+    title: 'TCP Server (push)',
+    desc: 'Il software apre una porta e aspetta che la bilancia si connetta.',
+    hint: 'Modalità più comune. La bilancia deve essere configurata per connettersi all\'IP del server.',
+  },
+  {
+    value: 'tcp_connect',
+    title: 'TCP Client (pull)',
+    desc: 'Il software si connette all\'IP della bilancia.',
+    hint: 'Utile quando la bilancia ha un IP fisso WiFi o LAN e accetta connessioni in entrata.',
+  },
+  {
+    value: 'serial',
+    title: 'Porta seriale (RS-232)',
+    desc: 'Connessione via cavo seriale o adattatore USB-Serial.',
+    hint: 'Richiede che il device /dev/ttyUSB0 (Linux) o COM1 (Windows) sia accessibile nel container.',
+  },
+]
 
 const defaultScale = {
   transport_mode: 'tcp_listen',
@@ -39,30 +54,87 @@ const defaultOidc = {
   }, null, 2),
 }
 
-const card = {
-  backgroundColor: 'var(--surface-panel)',
-  border: '1px solid var(--border-soft)',
-  borderRadius: '12px',
-  padding: '1rem',
+const S = {
+  card: {
+    backgroundColor: 'var(--surface-panel)',
+    border: '1px solid var(--border-soft)',
+    borderRadius: '12px',
+    padding: '1.25rem',
+  },
+  label: { display: 'block', fontWeight: 700, marginBottom: '0.35rem', fontSize: '0.9rem' },
+  input: {
+    width: '100%',
+    padding: '0.65rem 0.75rem',
+    borderRadius: '10px',
+    border: '1px solid var(--border-soft)',
+    boxSizing: 'border-box',
+    fontSize: '0.9rem',
+    backgroundColor: 'var(--surface-bg)',
+    color: 'var(--text-primary)',
+  },
+  hint: { color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: '0.25rem' },
+  divider: { borderTop: '1px solid var(--border-soft)', marginTop: '1rem', paddingTop: '1rem' },
+  btnPrimary: {
+    backgroundColor: 'var(--color-terracotta)',
+    color: '#fff',
+    border: 'none',
+    borderRadius: '10px',
+    padding: '0.75rem 1.4rem',
+    cursor: 'pointer',
+    fontWeight: 700,
+    fontSize: '0.9rem',
+  },
+  btnSecondary: {
+    backgroundColor: 'transparent',
+    color: 'var(--text-primary)',
+    border: '1px solid var(--border-soft)',
+    borderRadius: '10px',
+    padding: '0.65rem 1rem',
+    cursor: 'pointer',
+    fontSize: '0.9rem',
+  },
+  sectionTitle: {
+    fontSize: '1.3rem',
+    fontWeight: 700,
+    marginBottom: '0.3rem',
+  },
+  sectionDesc: {
+    color: 'var(--text-secondary)',
+    fontSize: '0.9rem',
+    marginBottom: '1rem',
+  },
 }
 
-const labelStyle = { display: 'block', fontWeight: 700, marginBottom: '0.35rem' }
-const inputStyle = { width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)', boxSizing: 'border-box' }
-const btnPrimary = { backgroundColor: 'var(--color-terracotta)', color: '#fff', border: 'none', borderRadius: '10px', padding: '0.85rem 1.4rem', cursor: 'pointer', fontWeight: 700 }
-const btnSecondary = { backgroundColor: 'var(--surface-panel)', color: 'var(--text-primary)', border: '1px solid var(--border-soft)', borderRadius: '10px', padding: '0.6rem 1rem', cursor: 'pointer' }
+function SectionHeader({ title, desc }) {
+  return (
+    <div style={{ marginBottom: '1rem' }}>
+      <h2 style={S.sectionTitle}>{title}</h2>
+      {desc && <p style={S.sectionDesc}>{desc}</p>}
+    </div>
+  )
+}
+
+function Alert({ type, children }) {
+  const colors = type === 'error'
+    ? { bg: '#fee2e2', color: '#991b1b' }
+    : { bg: '#d1fae5', color: '#064e3b' }
+  return (
+    <div style={{ backgroundColor: colors.bg, color: colors.color, borderRadius: '10px', padding: '0.85rem 1rem', fontSize: '0.9rem' }}>
+      {children}
+    </div>
+  )
+}
 
 export default function AdminPage({ user }) {
   const config = getApiConfig()
   const isAdmin = user?.role === 'admin' || user?.is_superuser
 
-  // ── Scale config ──────────────────────────────────────────────────────────
   const [scale, setScale] = useState(defaultScale)
   const [scaleLoading, setScaleLoading] = useState(true)
   const [scaleSaving, setScaleSaving] = useState(false)
   const [scaleError, setScaleError] = useState('')
   const [scaleSuccess, setScaleSuccess] = useState('')
 
-  // ── OIDC config ───────────────────────────────────────────────────────────
   const [oidc, setOidc] = useState(defaultOidc)
   const [oidcLoading, setOidcLoading] = useState(true)
   const [oidcSaving, setOidcSaving] = useState(false)
@@ -143,11 +215,8 @@ export default function AdminPage({ user }) {
           duplicate_window_seconds: Number(scale.duplicate_window_seconds),
         }),
       })
-      if (!r.ok) {
-        const err = await r.json().catch(() => ({}))
-        throw new Error(err.detail || 'Errore salvando la configurazione bilancia.')
-      }
-      setScaleSuccess('Configurazione bilancia salvata. Riavvia il servizio scale-reader per applicare le modifiche.')
+      if (!r.ok) { const err = await r.json().catch(() => ({})); throw new Error(err.detail || 'Errore salvando la configurazione bilancia.') }
+      setScaleSuccess('Configurazione salvata. Per applicarla subito: docker compose restart socket-reader')
     } catch (e) { setScaleError(e.message) } finally { setScaleSaving(false) }
   }
 
@@ -181,264 +250,313 @@ export default function AdminPage({ user }) {
           oidc_role_map: parsedRoleMap,
         }),
       })
-      if (!r.ok) {
-        const err = await r.json().catch(() => ({}))
-        throw new Error(err.detail || 'Errore salvando le impostazioni SSO.')
-      }
+      if (!r.ok) { const err = await r.json().catch(() => ({})); throw new Error(err.detail || 'Errore salvando le impostazioni SSO.') }
       setOidcSuccess('Impostazioni SSO salvate.')
     } catch (e) { setOidcError(e.message) } finally { setOidcSaving(false) }
   }
 
   if (!isAdmin) {
     return (
-      <div style={{ padding: '2rem', color: 'var(--text-secondary)' }}>
+      <div style={{ padding: '2rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
         Questa pagina è riservata agli amministratori.
       </div>
     )
   }
 
   return (
-    <div style={{ maxWidth: '800px' }}>
+    <div style={{ maxWidth: '760px' }}>
 
-      {/* ── Scale Configuration ─────────────────────────────────────────── */}
-      <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold', marginBottom: '0.5rem' }}>
-        Configurazione Bilancia
-      </h1>
-      <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>
-        Impostazioni del servizio di lettura dati dalla bilancia EGT/Extrim.
-        Le modifiche sono applicate al prossimo avvio del container <code>scale-reader</code>.
-      </p>
+      {/* ══ Scale Configuration ═══════════════════════════════════════════ */}
+      <div style={{ marginBottom: '2.5rem' }}>
+        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold', marginBottom: '0.4rem' }}>
+          Configurazione Bilancia
+        </h1>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1.25rem' }}>
+          Connessione al servizio di lettura dati (EGT / Extrim).
+          Le modifiche si applicano al prossimo avvio del container <code>socket-reader</code>.
+        </p>
 
-      {scaleLoading ? (
-        <div>Caricamento...</div>
-      ) : (
-        <form onSubmit={handleScaleSave} style={{ display: 'grid', gap: '1rem' }}>
-          {scaleError && <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '10px', padding: '0.9rem' }}>{scaleError}</div>}
-          {scaleSuccess && <div style={{ backgroundColor: '#d1fae5', color: '#064e3b', borderRadius: '10px', padding: '0.9rem' }}>{scaleSuccess}</div>}
+        {scaleLoading ? <div style={{ color: 'var(--text-secondary)' }}>Caricamento...</div> : (
+          <form onSubmit={handleScaleSave} style={{ display: 'grid', gap: '1rem' }}>
+            {scaleError && <Alert type="error">{scaleError}</Alert>}
+            {scaleSuccess && <Alert type="success">{scaleSuccess}</Alert>}
 
-          <div style={card}>
-            <div style={{ display: 'grid', gap: '1rem' }}>
+            <div style={S.card}>
 
               {/* Transport mode */}
-              <div>
-                <label style={labelStyle}>Modalità connessione</label>
-                {Object.entries(TRANSPORT_LABELS).map(([val, label]) => (
-                  <label key={val} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', marginBottom: '0.4rem' }}>
+              <SectionHeader title="Modalità connessione" />
+              <div style={{ display: 'grid', gap: '0.6rem' }}>
+                {TRANSPORT_OPTIONS.map((opt) => {
+                  const active = scale.transport_mode === opt.value
+                  return (
+                    <label
+                      key={opt.value}
+                      style={{
+                        display: 'flex',
+                        gap: '0.75rem',
+                        padding: '0.75rem 1rem',
+                        borderRadius: '10px',
+                        border: `2px solid ${active ? 'var(--color-terracotta)' : 'var(--border-soft)'}`,
+                        backgroundColor: active ? 'var(--color-pesca)' : 'transparent',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s',
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="transport_mode"
+                        value={opt.value}
+                        checked={active}
+                        onChange={() => setScale({ ...scale, transport_mode: opt.value })}
+                        style={{ marginTop: '0.2rem', accentColor: 'var(--color-terracotta)' }}
+                      />
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: '0.9rem', color: active ? 'var(--color-marrone)' : 'var(--text-primary)' }}>
+                          {opt.title}
+                        </div>
+                        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
+                          {opt.desc}
+                        </div>
+                        {active && (
+                          <div style={{ fontSize: '0.8rem', color: 'var(--color-marrone)', marginTop: '0.25rem', fontStyle: 'italic' }}>
+                            {opt.hint}
+                          </div>
+                        )}
+                      </div>
+                    </label>
+                  )
+                })}
+              </div>
+
+              {/* Connection parameters */}
+              <div style={S.divider}>
+                <SectionHeader title="Parametri connessione" />
+
+                {scale.transport_mode === 'tcp_listen' && (
+                  <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '2fr 1fr' }}>
+                    <div>
+                      <label style={S.label}>Interfaccia di ascolto</label>
+                      <input style={S.input} value={scale.listen_host} onChange={(e) => setScale({ ...scale, listen_host: e.target.value })} placeholder="0.0.0.0" />
+                      <div style={S.hint}>0.0.0.0 = tutte le interfacce di rete</div>
+                    </div>
+                    <div>
+                      <label style={S.label}>Porta TCP</label>
+                      <input style={S.input} type="number" min="1" max="65535" value={scale.scale_port} onChange={(e) => setScale({ ...scale, scale_port: e.target.value })} />
+                    </div>
+                  </div>
+                )}
+
+                {scale.transport_mode === 'tcp_connect' && (
+                  <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '2fr 1fr' }}>
+                    <div>
+                      <label style={S.label}>Indirizzo IP bilancia</label>
+                      <input style={S.input} value={scale.scale_host} onChange={(e) => setScale({ ...scale, scale_host: e.target.value })} placeholder="192.168.1.100" />
+                      <div style={S.hint}>IP WiFi/LAN della bilancia</div>
+                    </div>
+                    <div>
+                      <label style={S.label}>Porta TCP</label>
+                      <input style={S.input} type="number" min="1" max="65535" value={scale.scale_port} onChange={(e) => setScale({ ...scale, scale_port: e.target.value })} />
+                    </div>
+                  </div>
+                )}
+
+                {scale.transport_mode === 'serial' && (
+                  <div style={{ display: 'grid', gap: '0.75rem' }}>
+                    <div>
+                      <label style={S.label}>Porta seriale</label>
+                      <input style={S.input} value={scale.serial_port} onChange={(e) => setScale({ ...scale, serial_port: e.target.value })} placeholder="/dev/ttyUSB0  oppure  COM1" />
+                    </div>
+                    <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr 1fr 1fr' }}>
+                      <div>
+                        <label style={S.label}>Baud rate</label>
+                        <select style={S.input} value={scale.baudrate} onChange={(e) => setScale({ ...scale, baudrate: e.target.value })}>
+                          {[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200].map(b => (
+                            <option key={b} value={b}>{b}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label style={S.label}>Parità</label>
+                        <select style={S.input} value={scale.parity} onChange={(e) => setScale({ ...scale, parity: e.target.value })}>
+                          <option value="N">N — None</option>
+                          <option value="E">E — Even</option>
+                          <option value="O">O — Odd</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label style={S.label}>Data bits</label>
+                        <select style={S.input} value={scale.data_bits} onChange={(e) => setScale({ ...scale, data_bits: e.target.value })}>
+                          <option value="7">7</option>
+                          <option value="8">8</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label style={S.label}>Stop bits</label>
+                        <select style={S.input} value={scale.stop_bits} onChange={(e) => setScale({ ...scale, stop_bits: e.target.value })}>
+                          <option value="1">1</option>
+                          <option value="1.5">1.5</option>
+                          <option value="2">2</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Parser options */}
+              <div style={S.divider}>
+                <SectionHeader title="Opzioni parser" desc="Impostazioni per il riconoscimento e il filtraggio dei frame ricevuti dalla bilancia." />
+                <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
+                  <div>
+                    <label style={S.label}>Formato frame</label>
+                    <select style={S.input} value={scale.scale_command} onChange={(e) => setScale({ ...scale, scale_command: e.target.value })}>
+                      <option value="RALL">RALL — 83 caratteri (lordo + tara)</option>
+                      <option value="READ">READ — 17 caratteri (peso netto)</option>
+                      <option value="PID">PID — 48 caratteri (lordo + tara)</option>
+                    </select>
+                    <div style={S.hint}>Dipende dal modello e dalla configurazione della bilancia.</div>
+                  </div>
+                  <div>
+                    <label style={S.label}>Finestra deduplicazione</label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <input
+                        style={{ ...S.input, width: '80px' }}
+                        type="number" min="0" max="60"
+                        value={scale.duplicate_window_seconds}
+                        onChange={(e) => setScale({ ...scale, duplicate_window_seconds: e.target.value })}
+                      />
+                      <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>secondi</span>
+                    </div>
+                    <div style={S.hint}>Ignora frame identici entro N secondi.</div>
+                  </div>
+                </div>
+                <div style={{ marginTop: '0.75rem' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer' }}>
                     <input
-                      type="radio"
-                      name="transport_mode"
-                      value={val}
-                      checked={scale.transport_mode === val}
-                      onChange={() => setScale({ ...scale, transport_mode: val })}
-                      style={{ marginTop: '0.2rem' }}
+                      type="checkbox"
+                      checked={scale.only_stable}
+                      onChange={(e) => setScale({ ...scale, only_stable: e.target.checked })}
+                      style={{ accentColor: 'var(--color-terracotta)', width: '16px', height: '16px' }}
                     />
-                    <span>
-                      <strong>{val}</strong> — {label}
-                    </span>
+                    <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Solo frame stabili (stability = ST)</span>
                   </label>
-                ))}
-              </div>
-
-              {/* TCP listen settings */}
-              {scale.transport_mode === 'tcp_listen' && (
-                <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
-                  <div>
-                    <label style={labelStyle}>Interfaccia di ascolto</label>
-                    <input style={inputStyle} value={scale.listen_host} onChange={(e) => setScale({ ...scale, listen_host: e.target.value })} placeholder="0.0.0.0" />
-                    <small style={{ color: 'var(--text-secondary)' }}>0.0.0.0 = tutte le interfacce</small>
-                  </div>
-                  <div>
-                    <label style={labelStyle}>Porta</label>
-                    <input style={inputStyle} type="number" min="1" max="65535" value={scale.scale_port} onChange={(e) => setScale({ ...scale, scale_port: e.target.value })} />
-                  </div>
+                  <div style={{ ...S.hint, marginLeft: '1.6rem' }}>Scarta le letture instabili o in sovrappeso.</div>
                 </div>
-              )}
-
-              {/* TCP connect settings */}
-              {scale.transport_mode === 'tcp_connect' && (
-                <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
-                  <div>
-                    <label style={labelStyle}>Indirizzo IP bilancia</label>
-                    <input style={inputStyle} value={scale.scale_host} onChange={(e) => setScale({ ...scale, scale_host: e.target.value })} placeholder="192.168.1.50" />
-                    <small style={{ color: 'var(--text-secondary)' }}>Indirizzo IP WiFi della bilancia</small>
-                  </div>
-                  <div>
-                    <label style={labelStyle}>Porta</label>
-                    <input style={inputStyle} type="number" min="1" max="65535" value={scale.scale_port} onChange={(e) => setScale({ ...scale, scale_port: e.target.value })} />
-                  </div>
-                </div>
-              )}
-
-              {/* Serial settings */}
-              {scale.transport_mode === 'serial' && (
-                <div style={{ display: 'grid', gap: '0.75rem' }}>
-                  <div>
-                    <label style={labelStyle}>Porta seriale</label>
-                    <input style={inputStyle} value={scale.serial_port} onChange={(e) => setScale({ ...scale, serial_port: e.target.value })} placeholder="/dev/ttyUSB0 oppure COM1" />
-                  </div>
-                  <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr 1fr 1fr' }}>
-                    <div>
-                      <label style={labelStyle}>Baud rate</label>
-                      <input style={inputStyle} type="number" value={scale.baudrate} onChange={(e) => setScale({ ...scale, baudrate: e.target.value })} />
-                    </div>
-                    <div>
-                      <label style={labelStyle}>Parità</label>
-                      <select style={inputStyle} value={scale.parity} onChange={(e) => setScale({ ...scale, parity: e.target.value })}>
-                        <option value="N">N (None)</option>
-                        <option value="E">E (Even)</option>
-                        <option value="O">O (Odd)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label style={labelStyle}>Data bits</label>
-                      <select style={inputStyle} value={scale.data_bits} onChange={(e) => setScale({ ...scale, data_bits: e.target.value })}>
-                        <option value="7">7</option>
-                        <option value="8">8</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label style={labelStyle}>Stop bits</label>
-                      <select style={inputStyle} value={scale.stop_bits} onChange={(e) => setScale({ ...scale, stop_bits: e.target.value })}>
-                        <option value="1">1</option>
-                        <option value="1.5">1.5</option>
-                        <option value="2">2</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Parsing */}
-              <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr 1fr' }}>
-                <div>
-                  <label style={labelStyle}>Comando bilancia</label>
-                  <select style={inputStyle} value={scale.scale_command} onChange={(e) => setScale({ ...scale, scale_command: e.target.value })}>
-                    <option value="RALL">RALL (83 char)</option>
-                    <option value="READ">READ (17 char)</option>
-                    <option value="PID">PID (48 char)</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={labelStyle}>Finestra deduplicazione (s)</label>
-                  <input style={inputStyle} type="number" min="0" max="60" value={scale.duplicate_window_seconds} onChange={(e) => setScale({ ...scale, duplicate_window_seconds: e.target.value })} />
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', paddingTop: '1.5rem' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={scale.only_stable} onChange={(e) => setScale({ ...scale, only_stable: e.target.checked })} />
-                    Solo frame stabili (ST)
-                  </label>
-                </div>
-              </div>
-
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-                Le modifiche verranno applicate al prossimo riavvio del container <code>socket-reader</code>.
-                Per applicarle subito: <code>docker compose restart socket-reader</code>
-              </p>
-            </div>
-          </div>
-
-          <button type="submit" disabled={scaleSaving} style={{ ...btnPrimary, width: 'fit-content', opacity: scaleSaving ? 0.7 : 1 }}>
-            {scaleSaving ? 'Salvataggio...' : 'Salva configurazione bilancia'}
-          </button>
-        </form>
-      )}
-
-      {/* ── SSO / OAuth ─────────────────────────────────────────────────── */}
-      <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold', marginTop: '2.5rem', marginBottom: '0.5rem' }}>
-        Impostazioni SSO / OAuth
-      </h1>
-      <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>
-        Configurazione del provider OpenID Connect per il login federato.
-      </p>
-
-      {oidcLoading ? (
-        <div>Caricamento...</div>
-      ) : (
-        <form onSubmit={handleOidcSave} style={{ display: 'grid', gap: '1rem' }}>
-          {oidcError && <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '10px', padding: '0.9rem' }}>{oidcError}</div>}
-          {oidcSuccess && <div style={{ backgroundColor: '#d1fae5', color: '#064e3b', borderRadius: '10px', padding: '0.9rem' }}>{oidcSuccess}</div>}
-
-          <div style={card}>
-            <div style={{ display: 'grid', gap: '1rem' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <input type="checkbox" checked={oidc.oidc_enabled} onChange={(e) => setOidc({ ...oidc, oidc_enabled: e.target.checked })} />
-                Abilita login SSO / OAuth
-              </label>
-
-              <div>
-                <label style={labelStyle}>Provider URL (discovery endpoint)</label>
-                <input type="url" style={inputStyle} value={oidc.oidc_provider_url} onChange={(e) => setOidc({ ...oidc, oidc_provider_url: e.target.value })} />
-              </div>
-
-              <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
-                <div>
-                  <label style={labelStyle}>Client ID</label>
-                  <input style={inputStyle} value={oidc.oidc_client_id} onChange={(e) => setOidc({ ...oidc, oidc_client_id: e.target.value })} />
-                </div>
-                <div>
-                  <label style={labelStyle}>Client Secret</label>
-                  <input type="password" style={inputStyle} value={oidc.oidc_client_secret} onChange={(e) => setOidc({ ...oidc, oidc_client_secret: e.target.value })} />
-                </div>
-              </div>
-
-              <div>
-                <label style={labelStyle}>Callback URL</label>
-                <input type="url" style={inputStyle} value={oidc.oidc_callback_url} onChange={(e) => setOidc({ ...oidc, oidc_callback_url: e.target.value })} />
-              </div>
-
-              <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
-                <div>
-                  <label style={labelStyle}>Redirect dopo login</label>
-                  <input style={inputStyle} value={oidc.oidc_login_redirect_url} onChange={(e) => setOidc({ ...oidc, oidc_login_redirect_url: e.target.value })} />
-                </div>
-                <div>
-                  <label style={labelStyle}>Claim gruppo</label>
-                  <input style={inputStyle} value={oidc.oidc_group_attribute} onChange={(e) => setOidc({ ...oidc, oidc_group_attribute: e.target.value })} />
-                </div>
-              </div>
-
-              <div>
-                <label style={labelStyle}>Scope</label>
-                <input style={inputStyle} value={oidc.oidc_scopes} onChange={(e) => setOidc({ ...oidc, oidc_scopes: e.target.value })} />
-              </div>
-
-              <div>
-                <label style={labelStyle}>Mappa gruppi → ruoli (JSON)</label>
-                <textarea
-                  value={oidc.oidc_role_map}
-                  rows={8}
-                  onChange={(e) => setOidc({ ...oidc, oidc_role_map: e.target.value })}
-                  style={{ ...inputStyle, fontFamily: 'monospace', resize: 'vertical' }}
-                />
               </div>
             </div>
-          </div>
 
-          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-            <button type="submit" disabled={oidcSaving} style={{ ...btnPrimary, opacity: oidcSaving ? 0.7 : 1 }}>
-              {oidcSaving ? 'Salvataggio...' : 'Salva impostazioni SSO'}
-            </button>
-            <button
-              type="button"
-              style={btnSecondary}
-              onClick={async () => {
-                try {
-                  const r = await fetch(`${config.api.base}/app-settings/sync/`, {
-                    method: 'POST',
-                    credentials: 'include',
-                    headers: getJsonHeaders({ includeCsrf: true }),
-                  })
-                  if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || 'Errore') }
-                  const d = await r.json()
-                  alert('Sincronizzazione avviata: ' + (d.task_id || JSON.stringify(d)))
-                } catch (e) { alert(e.message) }
-              }}
-            >
-              Sincronizza gruppi ora
-            </button>
-          </div>
-        </form>
-      )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+              <button type="submit" disabled={scaleSaving} style={{ ...S.btnPrimary, opacity: scaleSaving ? 0.7 : 1 }}>
+                {scaleSaving ? 'Salvataggio...' : 'Salva configurazione bilancia'}
+              </button>
+              <span style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
+                Riavvia il container per applicare: <code>docker compose restart socket-reader</code>
+              </span>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {/* ══ SSO / OAuth ══════════════════════════════════════════════════════ */}
+      <div>
+        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold', marginBottom: '0.4rem' }}>
+          Impostazioni SSO / OAuth
+        </h1>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1.25rem' }}>
+          Configurazione del provider OpenID Connect per il login federato.
+        </p>
+
+        {oidcLoading ? <div style={{ color: 'var(--text-secondary)' }}>Caricamento...</div> : (
+          <form onSubmit={handleOidcSave} style={{ display: 'grid', gap: '1rem' }}>
+            {oidcError && <Alert type="error">{oidcError}</Alert>}
+            {oidcSuccess && <Alert type="success">{oidcSuccess}</Alert>}
+
+            <div style={S.card}>
+              <div style={{ display: 'grid', gap: '1rem' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={oidc.oidc_enabled}
+                    onChange={(e) => setOidc({ ...oidc, oidc_enabled: e.target.checked })}
+                    style={{ accentColor: 'var(--color-terracotta)', width: '16px', height: '16px' }}
+                  />
+                  <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>Abilita login SSO / OAuth</span>
+                </label>
+
+                <div>
+                  <label style={S.label}>Provider URL (discovery endpoint)</label>
+                  <input type="url" style={S.input} value={oidc.oidc_provider_url} onChange={(e) => setOidc({ ...oidc, oidc_provider_url: e.target.value })} placeholder="https://sso.example.com/realms/oilmill" />
+                </div>
+
+                <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
+                  <div>
+                    <label style={S.label}>Client ID</label>
+                    <input style={S.input} value={oidc.oidc_client_id} onChange={(e) => setOidc({ ...oidc, oidc_client_id: e.target.value })} />
+                  </div>
+                  <div>
+                    <label style={S.label}>Client Secret</label>
+                    <input type="password" style={S.input} value={oidc.oidc_client_secret} onChange={(e) => setOidc({ ...oidc, oidc_client_secret: e.target.value })} />
+                  </div>
+                </div>
+
+                <div>
+                  <label style={S.label}>Callback URL</label>
+                  <input type="url" style={S.input} value={oidc.oidc_callback_url} onChange={(e) => setOidc({ ...oidc, oidc_callback_url: e.target.value })} />
+                </div>
+
+                <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
+                  <div>
+                    <label style={S.label}>Redirect dopo login</label>
+                    <input style={S.input} value={oidc.oidc_login_redirect_url} onChange={(e) => setOidc({ ...oidc, oidc_login_redirect_url: e.target.value })} />
+                  </div>
+                  <div>
+                    <label style={S.label}>Claim gruppo</label>
+                    <input style={S.input} value={oidc.oidc_group_attribute} onChange={(e) => setOidc({ ...oidc, oidc_group_attribute: e.target.value })} />
+                  </div>
+                </div>
+
+                <div>
+                  <label style={S.label}>Scope</label>
+                  <input style={S.input} value={oidc.oidc_scopes} onChange={(e) => setOidc({ ...oidc, oidc_scopes: e.target.value })} />
+                </div>
+
+                <div>
+                  <label style={S.label}>Mappa gruppi → ruoli (JSON)</label>
+                  <div style={S.hint}>Chiavi: admin, office, tablet, viewer. Valori: lista di nomi gruppo dal provider.</div>
+                  <textarea
+                    value={oidc.oidc_role_map}
+                    rows={8}
+                    onChange={(e) => setOidc({ ...oidc, oidc_role_map: e.target.value })}
+                    style={{ ...S.input, fontFamily: 'monospace', resize: 'vertical', marginTop: '0.3rem' }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button type="submit" disabled={oidcSaving} style={{ ...S.btnPrimary, opacity: oidcSaving ? 0.7 : 1 }}>
+                {oidcSaving ? 'Salvataggio...' : 'Salva impostazioni SSO'}
+              </button>
+              <button
+                type="button"
+                style={S.btnSecondary}
+                onClick={async () => {
+                  try {
+                    const r = await fetch(`${config.api.base}/app-settings/sync/`, {
+                      method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+                    })
+                    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || 'Errore') }
+                    const d = await r.json()
+                    alert('Sincronizzazione avviata: ' + (d.task_id || JSON.stringify(d)))
+                  } catch (e) { alert(e.message) }
+                }}
+              >
+                Sincronizza gruppi ora
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
     </div>
   )
 }
