@@ -2,6 +2,9 @@ services:
   backend:
     build:
       context: ./apps/backend
+      network: host
+      args:
+        PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
     container_name: oilmill-backend
     environment:
       OILMILL_SECRET_KEY: dev-secret-key
@@ -15,7 +18,7 @@ services:
     ports:
       - "8010:8000"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz').read()"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -26,8 +29,10 @@ services:
   worker:
     build:
       context: ./apps/backend
+      network: host
+      args:
+        PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
     container_name: oilmill-worker
-    user: "1000"
     command: celery -A config worker -l info --concurrency=2
     environment:
       OILMILL_SECRET_KEY: dev-secret-key
@@ -35,8 +40,6 @@ services:
       OILMILL_ALLOWED_HOSTS: "*"
       OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
       OILMILL_REDIS_URL: redis://redis:6379/0
-    volumes:
-      - ./apps/backend:/app
     depends_on:
       - postgres
       - redis
@@ -45,7 +48,12 @@ services:
     image: python:3.12-slim
     container_name: oilmill-ingestion
     working_dir: /app
-    command: sh -c "pip install --upgrade pip && pip install -e . && python -m ingestion.main daemon --forklift-log /data/forklift/extrim.log --backend-url http://backend:8000 --state-file /data/forklift/state.json --poll-seconds 2"
+    network_mode: host
+    environment:
+      PIP_CONFIG_FILE: /dev/null
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
+    command: sh -c "pip install setuptools wheel && pip install -e . && python -m ingestion.main daemon --forklift-log /data/forklift/extrim.log --backend-url http://127.0.0.1:8010 --state-file /data/forklift/state.json --poll-seconds 2"
     volumes:
       - ./services/ingestion:/app
       - ./data/forklift:/data/forklift
@@ -55,6 +63,9 @@ services:
   socket-reader:
     build:
       context: ./apps/backend
+      network: host
+      args:
+        PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
     container_name: oilmill-socket-reader
     command: python -c "from oilmill.socket_reader_service import main; main()"
     environment:
@@ -69,15 +80,16 @@ services:
       - backend
 
   web-ui:
-    image: node:20-slim
+    build:
+      context: ./apps/web-ui
+      network: host
     container_name: oilmill-web-ui
     working_dir: /app
     environment:
       VITE_API_HOST: http://backend:8000
-    command: sh -c "npm install --registry=https://registry.npmjs.org && npm run dev -- --host 0.0.0.0"
     volumes:
       - ./apps/web-ui:/app
-      - /app/node_modules
+      - web_ui_node_modules:/app/node_modules
     ports:
       - "5176:5176"
     depends_on:
@@ -113,3 +125,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  web_ui_node_modules:

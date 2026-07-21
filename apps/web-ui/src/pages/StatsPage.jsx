@@ -53,4 +53,3 @@ export default function StatsPage() {
     </div>
   )
 }
-❌ ERRORE in ../apps/web-ui/src/pages/StatsPage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

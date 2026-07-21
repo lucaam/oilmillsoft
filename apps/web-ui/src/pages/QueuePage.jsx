@@ -919,4 +919,3 @@ export default function QueuePage({ user }) {
     </div>
   )
 }
-❌ ERRORE in ../apps/web-ui/src/pages/QueuePage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

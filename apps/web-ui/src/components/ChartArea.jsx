@@ -1,10 +1,12 @@
 import React from 'react'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next'
 
 
 export default function ChartArea({ data = [], dataKey = 'kg', labelKey = 'label' }) {
+  const { t } = useTranslation()
+
   if (!data || data.length === 0) return <div>{t('common.no_data')}</div>
   return (
     <div style={{ width: '100%', height: 240 }}>
@@ -20,4 +22,3 @@ export default function ChartArea({ data = [], dataKey = 'kg', labelKey = 'label
     </div>
   )
 }
-❌ ERRORE in ../apps/web-ui/src/components/ChartArea.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

@@ -7,12 +7,17 @@ export default defineConfig({
     port: 5176,
     proxy: {
       '/api': {
-        target: process.env.VITE_API_HOST || 'http://localhost:8010',
+        target: process.env.VITE_API_HOST || 'http://backend:8000',
         changeOrigin: true,
       },
       '/healthz': {
-        target: process.env.VITE_API_HOST || 'http://localhost:8010',
+        target: process.env.VITE_API_HOST || 'http://backend:8000',
         changeOrigin: true,
+      },
+      '/ws': {
+        target: process.env.VITE_API_HOST || 'http://backend:8000',
+        changeOrigin: true,
+        ws: true,
       },
     },
   },

@@ -182,4 +182,3 @@ export default function AuditPage({ user }) {
     </div>
   )
 }
-❌ ERRORE in ../apps/web-ui/src/pages/AuditPage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

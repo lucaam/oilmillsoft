@@ -255,4 +255,3 @@ export default function TanksPage() {
     </div>
   )
 }
-❌ ERRORE in ../apps/web-ui/src/pages/TanksPage.jsx: impossibile inserire il hook automaticamente. Aggiungilo a mano.

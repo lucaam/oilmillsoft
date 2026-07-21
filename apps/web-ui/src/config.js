@@ -12,8 +12,8 @@ export function getApiConfig() {
         healthz: '/healthz',
       },
       websocket: {
-        customers: `${wsProto}://${window.location.hostname}:8010/ws/customers/`,
-        operations: `${wsProto}://${window.location.hostname}:8010/ws/operations/`,
+        customers: '/ws/customers/',
+        operations: '/ws/operations/',
       },
       oidc: {
         enabled: import.meta.env.VITE_OIDC_ENABLED === 'true',
