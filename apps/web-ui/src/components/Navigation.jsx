@@ -1,6 +1,6 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Home, Users, Droplets, ListChecks, Bug, FlaskConical, MonitorSmartphone, Presentation, UserCog } from 'lucide-react'
+import { Home, Users, Droplets, ListChecks, Bug, FlaskConical, MonitorSmartphone, Presentation, UserCog, Settings2 } from 'lucide-react'
 
 const navItems = [
   { id: 'dashboard', icon: Home, requiredRole: null },
@@ -15,6 +15,7 @@ const navItems = [
   { id: 'settings', icon: UserCog, requiredRole: 'office' },
   { id: 'revenue_today', icon: Droplets, requiredRole: 'office' },
   { id: 'users', icon: UserCog, requiredRole: 'admin' },
+  { id: 'admin', icon: Settings2, requiredRole: 'admin' },
   { id: 'debug', icon: Bug, requiredRole: 'admin' },
 ]
 

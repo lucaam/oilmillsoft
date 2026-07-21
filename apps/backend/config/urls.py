@@ -20,6 +20,7 @@ from oilmill.views import (
     AuditEventsView,
     WeighingIngestView,
     WeighingViewSet,
+    ScaleConfigurationView,
     auth_login,
     auth_logout,
     auth_state,
@@ -75,6 +76,7 @@ urlpatterns = [
     path("api/v1/istat/countries/", ISTATCountryListView.as_view(), name="istat-countries"),
     path("api/v1/istat/communes/", ISTATCommuneListView.as_view(), name="istat-communes"),
     path("api/v1/weighing-settings/", WeighingSettingsView.as_view(), name="weighing-settings"),
+    path("api/v1/admin/scale-config/", ScaleConfigurationView.as_view(), name="scale-config"),
     path("api/v1/", include(router.urls)),
 ]
 

@@ -355,3 +355,71 @@ class AppConfiguration(models.Model):
             "tablet": ["tablet", "tablet_operator", "operator"],
             "viewer": ["viewer", "read_only", "readonly"],
         }
+
+
+class ScaleConfiguration(models.Model):
+    TRANSPORT_TCP_LISTEN = "tcp_listen"
+    TRANSPORT_TCP_CONNECT = "tcp_connect"
+    TRANSPORT_SERIAL = "serial"
+
+    TRANSPORT_CHOICES = [
+        (TRANSPORT_TCP_LISTEN, "TCP Server (la bilancia si connette al software)"),
+        (TRANSPORT_TCP_CONNECT, "TCP Client (il software si connette alla bilancia)"),
+        (TRANSPORT_SERIAL, "Porta seriale"),
+    ]
+
+    transport_mode = models.CharField(
+        max_length=20, choices=TRANSPORT_CHOICES, default=TRANSPORT_TCP_LISTEN
+    )
+
+    # TCP settings
+    scale_host = models.CharField(
+        max_length=255, default="", blank=True,
+        help_text="Indirizzo IP bilancia (modalità TCP Client)"
+    )
+    scale_port = models.PositiveIntegerField(default=9001)
+    listen_host = models.CharField(
+        max_length=255, default="0.0.0.0", blank=True,
+        help_text="Interfaccia di ascolto (modalità TCP Server)"
+    )
+
+    # Serial settings
+    serial_port = models.CharField(
+        max_length=100, default="", blank=True,
+        help_text="Porta seriale, es. /dev/ttyUSB0 o COM1"
+    )
+    baudrate = models.PositiveIntegerField(default=9600)
+    parity = models.CharField(
+        max_length=1, default="N", blank=True,
+        help_text="N=None, E=Even, O=Odd"
+    )
+    data_bits = models.PositiveSmallIntegerField(default=8)
+    stop_bits = models.CharField(max_length=3, default="1", help_text="1, 1.5 o 2")
+
+    # Parsing / filtering
+    scale_command = models.CharField(
+        max_length=10, default="RALL",
+        help_text="Comando atteso dalla bilancia: RALL, READ o PID"
+    )
+    only_stable = models.BooleanField(
+        default=True,
+        help_text="Processa solo frame stabili (stability=ST)"
+    )
+    duplicate_window_seconds = models.PositiveSmallIntegerField(
+        default=3,
+        help_text="Ignora pesate duplicate entro N secondi"
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Scale Configuration"
+        verbose_name_plural = "Scale Configurations"
+
+    @classmethod
+    def get_current(cls):
+        config = cls.objects.first()
+        if config is None:
+            config = cls.objects.create()
+        return config

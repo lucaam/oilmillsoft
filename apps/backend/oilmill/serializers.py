@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import AppConfiguration, Customer, MillingBatch, QueueTicket, StorageTank, TankMovement, UserProfile, Weighing, WeighingConfiguration
+from .models import AppConfiguration, Customer, MillingBatch, QueueTicket, ScaleConfiguration, StorageTank, TankMovement, UserProfile, Weighing, WeighingConfiguration
 from .istat_data import is_italian_person, is_italian_company
 
 
@@ -536,3 +536,24 @@ class CreateUserSerializer(serializers.Serializer):
     last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
     email = serializers.EmailField(required=False, allow_blank=True)
     role = serializers.ChoiceField(choices=UserProfile.ROLE_CHOICES, default=UserProfile.ROLE_VIEWER)
+
+
+class ScaleConfigurationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ScaleConfiguration
+        fields = [
+            "id",
+            "transport_mode",
+            "scale_host",
+            "scale_port",
+            "listen_host",
+            "serial_port",
+            "baudrate",
+            "parity",
+            "data_bits",
+            "stop_bits",
+            "scale_command",
+            "only_stable",
+            "duplicate_window_seconds",
+            "updated_at",
+        ]
