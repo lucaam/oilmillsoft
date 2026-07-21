@@ -28,7 +28,7 @@ function getDefaultPreferences(role) {
   return DEFAULT_PREFERENCES[role] || Object.keys(NOTIFICATION_TYPES)
 }
 
-export function NotificationProvider({ children, user }) {
+export function NotificationProvider({ children, user, enabled = true }) {
   const [notifications, setNotifications] = useState([])
   const [panelOpen, setPanelOpen] = useState(false)
   const [focusTarget, setFocusTarget] = useState(null)
@@ -39,12 +39,19 @@ export function NotificationProvider({ children, user }) {
   const { t } = useTranslation()
 
   useEffect(() => {
+    if (!enabled) {
+      setNotifications([])
+      setPanelOpen(false)
+      setFocusTarget(null)
+      return
+    }
     if (typeof window !== 'undefined' && 'Notification' in window) {
       setPermission(Notification.permission)
     }
-  }, [])
+  }, [enabled])
 
   useEffect(() => {
+    if (!enabled) return
     if (typeof window === 'undefined') return
 
     // Prefer server-side per-user preferences when available
@@ -69,9 +76,10 @@ export function NotificationProvider({ children, user }) {
     if (user?.role) {
       setPreferences(getDefaultPreferences(user.role))
     }
-  }, [user?.notification_preferences, user?.role])
+  }, [enabled, user?.notification_preferences, user?.role])
 
   useEffect(() => {
+    if (!enabled) return
     if (typeof window === 'undefined') return
     preferencesRef.current = preferences
     window.localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(preferences))
@@ -92,9 +100,10 @@ export function NotificationProvider({ children, user }) {
         }
       })()
     }
-  }, [preferences, user?.id])
+  }, [enabled, preferences, user?.id])
 
   useEffect(() => {
+    if (!enabled) return
     if (typeof window === 'undefined') return
 
     const config = getApiConfig()
@@ -258,7 +267,7 @@ export function NotificationProvider({ children, user }) {
         socket.close()
       }
     }
-  }, [])
+  }, [enabled])
 
   useEffect(() => {
     return () => {
@@ -393,36 +402,40 @@ export function NotificationProvider({ children, user }) {
   return (
     <NotificationContext.Provider value={contextValue}>
       {children}
-      <div style={{ position: 'fixed', bottom: '1rem', right: '1rem', zIndex: 1000, display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'flex-end' }}>
-        {notifications.filter((item) => item.toastVisible).map((notification) => (
-          <NotificationToast
-            key={notification.id}
-            notification={notification}
-            onClose={() => hideToast(notification.id)}
+      {enabled && (
+        <>
+          <div style={{ position: 'fixed', bottom: '1rem', right: '1rem', zIndex: 1000, display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'flex-end' }}>
+            {notifications.filter((item) => item.toastVisible).map((notification) => (
+              <NotificationToast
+                key={notification.id}
+                notification={notification}
+                onClose={() => hideToast(notification.id)}
+              />
+            ))}
+          </div>
+          <NotificationPanel
+            open={panelOpen}
+            notifications={notifications}
+            notificationTypes={NOTIFICATION_TYPES}
+            preferences={preferences}
+            onTogglePreference={(type) => setPreferences((prev) => prev.includes(type) ? prev.filter((item) => item !== type) : [...prev, type])}
+            onMarkAllRead={markAllRead}
+            onClearAll={clearAllNotifications}
+            onRemoveNotification={removeNotification}
+            onToggleRead={(id) => {
+              const notification = notifications.find((item) => item.id === id)
+              if (notification?.read) {
+                markAsUnread(id)
+              } else {
+                markAsRead(id)
+              }
+            }}
+            onClose={closePanel}
+            notificationPermission={permission}
+            onRequestPermission={requestPermission}
           />
-        ))}
-      </div>
-      <NotificationPanel
-        open={panelOpen}
-        notifications={notifications}
-        notificationTypes={NOTIFICATION_TYPES}
-        preferences={preferences}
-        onTogglePreference={(type) => setPreferences((prev) => prev.includes(type) ? prev.filter((item) => item !== type) : [...prev, type])}
-        onMarkAllRead={markAllRead}
-        onClearAll={clearAllNotifications}
-        onRemoveNotification={removeNotification}
-        onToggleRead={(id) => {
-          const notification = notifications.find((item) => item.id === id)
-          if (notification?.read) {
-            markAsUnread(id)
-          } else {
-            markAsRead(id)
-          }
-        }}
-        onClose={closePanel}
-        notificationPermission={permission}
-        onRequestPermission={requestPermission}
-      />
+        </>
+      )}
     </NotificationContext.Provider>
   )
 }
