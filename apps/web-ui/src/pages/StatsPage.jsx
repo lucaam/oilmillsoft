@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 
 export default function StatsPage() {
+  const { t } = useTranslation()
   const [insights, setInsights] = useState(null)
   const config = getApiConfig()
 

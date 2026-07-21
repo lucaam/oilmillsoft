@@ -42,6 +42,7 @@ function scoreCustomer(customer, tokens) {
 }
 
 export default function TabletCustomersViewPage() {
+  const { t } = useTranslation()
   const [customers, setCustomers] = useState([])
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState(null)

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 
 export default function RevenueTodayPage() {
+  const { t } = useTranslation()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')

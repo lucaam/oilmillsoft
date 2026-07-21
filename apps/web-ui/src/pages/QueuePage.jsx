@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 
 export default function QueuePage({ user }) {
+  const { t } = useTranslation()
   const [queue, setQueue] = useState([])
   const [insights, setInsights] = useState(null)
   const [customers, setCustomers] = useState([])

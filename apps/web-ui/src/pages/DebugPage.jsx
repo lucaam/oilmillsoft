@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 
 export default function DebugPage({ user }) {
+  const { t } = useTranslation()
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
