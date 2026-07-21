@@ -407,16 +407,7 @@ class WeighingSerializer(serializers.ModelSerializer):
 
     def get_public_view_url(self, obj):
         request = self.context.get("request")
-        queue_ticket = None
-        try:
-            queue_ticket = obj.queue_ticket
-        except Exception:
-            queue_ticket = None
-
-        if queue_ticket is not None:
-            path = f"/public/unlock?ticket_id={queue_ticket.id}"
-        else:
-            path = f"/#/public_queue?weighing_id={obj.id}"
+        path = f"/public/weighing?weighing_id={obj.id}"
         if request is not None:
             return request.build_absolute_uri(path)
         return path

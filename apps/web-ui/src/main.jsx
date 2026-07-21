@@ -12,6 +12,7 @@ import QueuePage from './pages/QueuePage'
 import AuditPage from './pages/AuditPage'
 import TabletCustomersViewPage from './pages/TabletCustomersViewPage'
 import PublicQueueViewPage from './pages/PublicQueueViewPage'
+import PublicWeighingPage from './pages/PublicWeighingPage'
 import PublicUnlockPage from './pages/PublicUnlockPage'
 import DebugPage from './pages/DebugPage'
 import UsersPage from './pages/UsersPage'
@@ -29,7 +30,7 @@ import './i18n'
 import { useTranslation } from 'react-i18next'
 import i18n from './i18n'
 
-const FULLSCREEN_PAGES = new Set(['tablet_customers', 'public_queue'])
+const FULLSCREEN_PAGES = new Set(['tablet_customers', 'public_queue', 'public/weighing'])
 
 const PAGE_ALIASES = {
   queues: 'queue',
@@ -71,7 +72,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   const [pageRefreshKey, setPageRefreshKey] = useState(0)
   const [branding, setBranding] = useState({ mill_name: 'OilMill', mill_logo_url: '' })
   const { t } = useTranslation()
-  const isPublicPage = currentPage === 'public_queue' || currentPage === 'public/unlock'
+  const isPublicPage = currentPage === 'public_queue' || currentPage === 'public/unlock' || currentPage === 'public/weighing'
 
   useEffect(() => {
     const onHashChange = () => {
@@ -134,6 +135,20 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
           }}
         >
           <PublicQueueViewPage user={null} />
+        </main>
+      )
+    }
+
+    if (currentPage === 'public/weighing') {
+      return (
+        <main
+          style={{
+            minHeight: '100vh',
+            backgroundColor: 'var(--surface-bg)',
+            padding: '1.25rem',
+          }}
+        >
+          <PublicWeighingPage user={null} />
         </main>
       )
     }
@@ -240,6 +255,8 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
         )
       case 'public_queue':
         return <PublicQueueViewPage user={user} />
+      case 'public/weighing':
+        return <PublicWeighingPage user={user} />
       case 'public/unlock':
         return <PublicUnlockPage />
       case 'debug':

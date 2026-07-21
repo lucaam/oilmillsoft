@@ -93,7 +93,7 @@ export default function PublicQueueViewPage() {
     const loadQr = async () => {
       const nextEntries = await Promise.all(
         visible.map(async (ticket) => {
-          const url = ticket.public_unlock_url || `${window.location.origin}/public/unlock?ticket_id=${ticket.id}`
+          const url = ticket.public_weighing_url || ticket.public_unlock_url || `${window.location.origin}/public/unlock?ticket_id=${ticket.id}`
           const qr = toQrDataUrl(url)
           return [ticket.id, qr]
         })
