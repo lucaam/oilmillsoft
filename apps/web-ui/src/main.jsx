@@ -69,6 +69,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   const { notifications, openPanel } = useNotifications()
   const [menuOpen, setMenuOpen] = useState(false)
   const [desktopNav, setDesktopNav] = useState(() => window.innerWidth >= 1280)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
   const [currentPage, setCurrentPage] = useState(getInitialPage)
   const [pageRefreshKey, setPageRefreshKey] = useState(0)
   const [branding, setBranding] = useState({ mill_name: 'OilMill', mill_logo_url: '' })
@@ -318,6 +319,24 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   const fullscreenMode = FULLSCREEN_PAGES.has(currentPage) && !['superuser', 'admin'].includes(user?.role)
   const allowedInFullscreen = canAccessPage(currentPage)
 
+  const handleLogout = async () => {
+    try {
+      const resp = await fetch(`${config.api.base}/auth/logout/`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
+      })
+      const data = await resp.json().catch(() => ({}))
+      if (data && data.redirect) {
+        window.location.href = data.redirect
+        return
+      }
+    } catch (logoutError) {
+      console.error(logoutError)
+    }
+    await refreshUser()
+  }
+
   if (fullscreenMode) {
     return (
       <main
@@ -346,6 +365,129 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
           </div>
         )}
       </main>
+    )
+  }
+
+  if (desktopNav) {
+    return (
+      <div className='app-shell'>
+        <aside
+          className='app-sidebar'
+          style={{ width: sidebarOpen ? '256px' : '72px' }}
+        >
+          <div className='app-sidebar-header' style={{ padding: sidebarOpen ? '1rem' : '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', justifyContent: sidebarOpen ? 'space-between' : 'center' }}>
+              <div className='app-brand'>
+                {branding.mill_logo_url ? (
+                  <img className='app-brand-logo' src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} />
+                ) : (
+                  <span className='app-brand-fallback'>{(branding.mill_name || 'O').slice(0, 1).toUpperCase()}</span>
+                )}
+                {sidebarOpen && <span className='app-brand-name'>{branding.mill_name || 'OilMill'}</span>}
+              </div>
+              <button
+                type='button'
+                onClick={() => setSidebarOpen((value) => !value)}
+                className='app-icon-btn'
+                aria-label='Toggle sidebar'
+              >
+                {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: sidebarOpen ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', flexWrap: 'nowrap' }}>
+              <UndoButton user={user} currentPage={currentPage} compact={!sidebarOpen} />
+              <button
+                type='button'
+                onClick={openPanel}
+                className='app-notify-btn'
+                style={{
+                  gap: sidebarOpen ? '0.35rem' : 0,
+                  padding: sidebarOpen ? '0.45rem 0.75rem' : 0,
+                  width: sidebarOpen ? 'auto' : '40px',
+                  minWidth: sidebarOpen ? 'auto' : '40px',
+                  height: '40px',
+                  flexShrink: 0,
+                }}
+                aria-label={t('notifications')}
+              >
+                <Bell size={18} />
+                {sidebarOpen && t('notifications')}
+                {notifications.length > 0 && (
+                  <span style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    minWidth: sidebarOpen ? '1.5rem' : '1rem',
+                    height: sidebarOpen ? '1.5rem' : '1rem',
+                    borderRadius: '999px',
+                    backgroundColor: 'var(--color-terracotta)',
+                    color: '#fff',
+                    fontSize: sidebarOpen ? '0.82rem' : '0.7rem',
+                    fontWeight: 700,
+                    position: sidebarOpen ? 'static' : 'absolute',
+                    top: sidebarOpen ? 'auto' : '2px',
+                    right: sidebarOpen ? 'auto' : '2px',
+                  }}>
+                    {notifications.length}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <nav className='app-nav'>
+            <Navigation sidebarOpen={sidebarOpen} currentPage={currentPage} setCurrentPage={setCurrentPage} user={user} />
+          </nav>
+
+          <div className='app-sidebar-footer'>
+            {sidebarOpen && (
+              <div>
+                <div style={{ fontSize: '0.875rem', marginBottom: '0.75rem' }}>
+                  <div style={{ fontWeight: '500' }}>{user?.first_name || user?.username}</div>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
+                    {user?.role === 'superuser' && t('role_superuser')}
+                    {user?.role === 'admin' && t('role_admin')}
+                    {user?.role === 'office' && t('role_office')}
+                    {user?.role === 'tablet' && t('role_tablet')}
+                    {user?.role === 'forklift' && t('role_forklift')}
+                    {user?.role === 'viewer' && t('role_viewer')}
+                  </div>
+                </div>
+                <div style={{ marginBottom: '0.75rem' }}>
+                  <select
+                    value={i18n.language}
+                    onChange={(e) => i18n.changeLanguage(e.target.value)}
+                    style={{ width: '100%', padding: '0.35rem', borderRadius: '6px' }}
+                  >
+                    <option value='it'>{t('language.it')}</option>
+                    <option value='en'>{t('language.en')}</option>
+                  </select>
+                </div>
+              </div>
+            )}
+            <button
+              onClick={handleLogout}
+              className='ui-btn'
+              style={{ width: '100%', justifyContent: sidebarOpen ? 'center' : 'flex-start', fontSize: '0.875rem' }}
+            >
+              <LogOut size={16} />
+              {sidebarOpen && t('logout')}
+            </button>
+          </div>
+        </aside>
+
+        <main className='app-main'>
+          {error && (
+            <div className='ui-alert ui-alert-danger' style={{ marginBottom: '1rem', backgroundColor: '#f4d7b6', borderColor: 'var(--color-terracotta)', color: 'var(--color-marrone)' }}>
+              Errore: {error}
+            </div>
+          )}
+          <React.Fragment key={`${currentPage}:${pageRefreshKey}`}>
+            {renderPage()}
+          </React.Fragment>
+        </main>
+      </div>
     )
   }
 
@@ -393,23 +535,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
                 )}
               </button>
               <button
-                onClick={async () => {
-                  try {
-                    const resp = await fetch(`${config.api.base}/auth/logout/`, {
-                      method: 'POST',
-                      credentials: 'include',
-                      headers: getJsonHeaders({ includeCsrf: true }),
-                    })
-                    const data = await resp.json().catch(() => ({}))
-                    if (data && data.redirect) {
-                      window.location.href = data.redirect
-                      return
-                    }
-                  } catch (logoutError) {
-                    console.error(logoutError)
-                  }
-                  await refreshUser()
-                }}
+                onClick={handleLogout}
                 className='ui-btn'
                 style={{ width: 'auto', justifyContent: 'center', fontSize: '0.875rem' }}
               >
@@ -486,24 +612,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
             </button>
 
           <button
-            onClick={async () => {
-              try {
-                const resp = await fetch(`${config.api.base}/auth/logout/`, {
-                  method: 'POST',
-                  credentials: 'include',
-                  headers: getJsonHeaders({ includeCsrf: true }),
-                })
-                // backend may return a redirect for SSO logout
-                const data = await resp.json().catch(() => ({}))
-                if (data && data.redirect) {
-                  window.location.href = data.redirect
-                  return
-                }
-              } catch (logoutError) {
-                console.error(logoutError)
-              }
-              await refreshUser()
-            }}
+            onClick={handleLogout}
             className='ui-btn'
             style={{ width: 'auto', justifyContent: 'center', fontSize: '0.875rem' }}
           >
