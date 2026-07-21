@@ -3,6 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { getApiConfig, getJsonHeaders } from '../config'
 import { Plus, Trash2, KeyRound, ShieldCheck } from 'lucide-react'
 import undoStore from '../lib/undoStore'
+import PageSectionHeader from '../components/PageSectionHeader'
+import TableShell from '../components/TableShell'
+import TableEmptyState from '../components/TableEmptyState'
 
 const ROLE_LABEL_KEYS = {
   admin: 'role_admin',
@@ -170,33 +173,28 @@ export default function UsersPage({ user }) {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>{t('users.title')}</h1>
-        <button
-          onClick={() => { setShowCreate(!showCreate); setCreateError('') }}
-          style={{
-            display: 'flex', alignItems: 'center', gap: '0.5rem',
-            backgroundColor: 'var(--color-terracotta)', color: 'white',
-            padding: '0.5rem 1rem', borderRadius: '8px', border: 'none', cursor: 'pointer',
-          }}
-        >
-          <Plus size={18} /> {t('users.new_user')}
-        </button>
-      </div>
+      <PageSectionHeader
+        title={t('users.title')}
+        actions={(
+          <button
+            type='button'
+            className='ui-btn ui-btn-primary'
+            onClick={() => { setShowCreate(!showCreate); setCreateError('') }}
+          >
+            <Plus size={18} /> {t('users.new_user')}
+          </button>
+        )}
+      />
 
       {showCreate && (
         <form
           onSubmit={handleCreate}
-          style={{
-            backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)',
-            borderRadius: '10px', padding: '1rem', marginBottom: '1.5rem',
-            display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem',
-          }}
+          className='ui-form-card ui-form-grid'
         >
           <strong style={{ gridColumn: '1 / -1' }}>{t('users.create_new')}</strong>
 
-          <div style={{ display: 'grid', gap: '0.3rem' }}>
-            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{t('users.username')} *</label>
+          <div className='ui-form-field'>
+            <label className='ui-form-label'>{t('users.username')} *</label>
             <input
               required
               value={createForm.username}
@@ -204,8 +202,8 @@ export default function UsersPage({ user }) {
               placeholder='Es. mario.rossi'
             />
           </div>
-          <div style={{ display: 'grid', gap: '0.3rem' }}>
-            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{t('users.password')} * (min 8)</label>
+          <div className='ui-form-field'>
+            <label className='ui-form-label'>{t('users.password')} * (min 8)</label>
             <input
               required
               type='password'
@@ -214,8 +212,8 @@ export default function UsersPage({ user }) {
               autoComplete='new-password'
             />
           </div>
-          <div style={{ display: 'grid', gap: '0.3rem' }}>
-            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{t('users.role')}</label>
+          <div className='ui-form-field'>
+            <label className='ui-form-label'>{t('users.role')}</label>
             <select value={createForm.role} onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}>
               {Object.entries(ROLE_LABEL_KEYS).map(([value, key]) => (
                 <option key={value} value={value}>{t(key)}</option>
@@ -223,16 +221,16 @@ export default function UsersPage({ user }) {
             </select>
           </div>
 
-          <div style={{ display: 'grid', gap: '0.3rem' }}>
-            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{t('users.first_name')}</label>
+          <div className='ui-form-field'>
+            <label className='ui-form-label'>{t('users.first_name')}</label>
             <input value={createForm.first_name} onChange={(e) => setCreateForm({ ...createForm, first_name: e.target.value })} />
           </div>
-          <div style={{ display: 'grid', gap: '0.3rem' }}>
-            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{t('users.last_name')}</label>
+          <div className='ui-form-field'>
+            <label className='ui-form-label'>{t('users.last_name')}</label>
             <input value={createForm.last_name} onChange={(e) => setCreateForm({ ...createForm, last_name: e.target.value })} />
           </div>
-          <div style={{ display: 'grid', gap: '0.3rem' }}>
-            <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{t('users.email')}</label>
+          <div className='ui-form-field'>
+            <label className='ui-form-label'>{t('users.email')}</label>
             <input type='email' value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} />
           </div>
 
@@ -240,25 +238,17 @@ export default function UsersPage({ user }) {
             <div style={{ gridColumn: '1 / -1', color: 'var(--color-terracotta)', fontWeight: 600 }}>{createError}</div>
           )}
 
-          <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '0.5rem' }}>
+          <div className='ui-form-actions'>
             <button
               type='submit' disabled={saving}
-              style={{
-                backgroundColor: 'var(--color-terracotta)', color: '#fff',
-                padding: '0.55rem 1.25rem', borderRadius: '8px', border: 'none',
-                cursor: saving ? 'wait' : 'pointer',
-              }}
+              className='ui-btn ui-btn-primary'
             >
               {saving ? t('users.creating') : t('users.create_user')}
             </button>
             <button
               type='button'
               onClick={() => { setShowCreate(false); setCreateForm(emptyCreate); setCreateError('') }}
-              style={{
-                backgroundColor: 'var(--surface-bg)', color: 'var(--text-primary)',
-                padding: '0.55rem 1.25rem', borderRadius: '8px',
-                border: '1px solid var(--border-soft)', cursor: 'pointer',
-              }}
+              className='ui-btn'
             >
               {t('users.cancel')}
             </button>
@@ -269,11 +259,8 @@ export default function UsersPage({ user }) {
       {resetTarget && (
         <form
           onSubmit={handleResetPassword}
-          style={{
-            backgroundColor: '#fff8eb', border: '1px solid var(--color-pesca)',
-            borderRadius: '10px', padding: '1rem', marginBottom: '1.5rem',
-            display: 'flex', flexDirection: 'column', gap: '0.75rem', maxWidth: '420px',
-          }}
+          className='ui-form-card'
+          style={{ maxWidth: '420px', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
         >
           <strong>{t('users.reset_password_for', { username: resetTarget.username })}</strong>
           <input
@@ -288,20 +275,14 @@ export default function UsersPage({ user }) {
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button
               type='submit'
-              style={{
-                backgroundColor: 'var(--color-terracotta)', color: '#fff',
-                padding: '0.5rem 1rem', borderRadius: '8px', border: 'none', cursor: 'pointer',
-              }}
+              className='ui-btn ui-btn-primary'
             >
               {t('users.update_password')}
             </button>
             <button
               type='button'
               onClick={() => { setResetTarget(null); setResetPassword(''); setResetError('') }}
-              style={{
-                backgroundColor: 'var(--surface-bg)', padding: '0.5rem 1rem',
-                borderRadius: '8px', border: '1px solid var(--border-soft)', cursor: 'pointer',
-              }}
+              className='ui-btn'
             >
               {t('users.cancel')}
             </button>
@@ -312,16 +293,15 @@ export default function UsersPage({ user }) {
       {loading ? (
         <div style={{ textAlign: 'center', paddingTop: '3rem' }}>{t('loading')}</div>
       ) : (
-        <div className="panel-table">
-          <div className="panel-body">
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead style={{ backgroundColor: 'var(--surface-strong)', borderBottom: '1px solid var(--border-soft)' }}>
+        <TableShell>
+          <table className='ui-table'>
+            <thead>
               <tr>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>{t('users.username_col')}</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>{t('users.name_col')}</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>{t('users.role_col')}</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>{t('users.active_col')}</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>{t('users.actions_col')}</th>
+                <th>{t('users.username_col')}</th>
+                <th>{t('users.name_col')}</th>
+                <th>{t('users.role_col')}</th>
+                <th>{t('users.active_col')}</th>
+                <th>{t('users.actions_col')}</th>
               </tr>
             </thead>
             <tbody>
@@ -329,8 +309,8 @@ export default function UsersPage({ user }) {
                 const isMe = u.username === user?.username
                 const roleBadge = ROLE_BADGE_STYLES[u.role] || ROLE_BADGE_STYLES.viewer
                 return (
-                  <tr key={u.id} style={{ borderTop: '1px solid var(--border-soft)', opacity: u.is_active ? 1 : 0.55 }}>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>
+                  <tr key={u.id} className={u.is_active ? '' : 'ui-table-row-muted'}>
+                    <td style={{ fontWeight: 600 }}>
                       {u.username}
                       {isMe && (
                         <span style={{
@@ -342,10 +322,10 @@ export default function UsersPage({ user }) {
                         </span>
                       )}
                     </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
+                    <td>
                       {[u.first_name, u.last_name].filter(Boolean).join(' ') || u.email || '-'}
                     </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
+                    <td>
                       <select
                         value={u.role}
                         onChange={(e) => handleRoleChange(u.id, e.target.value)}
@@ -360,7 +340,7 @@ export default function UsersPage({ user }) {
                         ))}
                       </select>
                     </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
+                    <td>
                       <button
                         type='button'
                         onClick={() => !isMe && handleToggleActive(u.id, u.is_active)}
@@ -376,17 +356,14 @@ export default function UsersPage({ user }) {
                         {u.is_active ? t('users.active_label') : t('users.disabled_label')}
                       </button>
                     </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      <div style={{ display: 'flex', gap: '0.45rem' }}>
+                    <td>
+                      <div className='ui-row-actions'>
                         <button
                           type='button'
                           title='Reset password'
                           onClick={() => { setResetTarget(u); setResetPassword(''); setResetError('') }}
-                          style={{
-                            border: '1px solid var(--border-soft)', borderRadius: '6px',
-                            padding: '0.3rem 0.55rem', backgroundColor: 'var(--surface-bg)',
-                            cursor: 'pointer', color: 'var(--color-terracotta)',
-                          }}
+                          className='ui-btn ui-btn-subtle'
+                          style={{ padding: '0.3rem 0.55rem' }}
                         >
                           <KeyRound size={15} />
                         </button>
@@ -395,12 +372,8 @@ export default function UsersPage({ user }) {
                           title={t('users.delete_user_title')}
                           disabled={isMe}
                           onClick={() => handleDelete(u.id, u.username)}
-                          style={{
-                            border: '1px solid #c0572c', borderRadius: '6px',
-                            padding: '0.3rem 0.55rem',
-                            backgroundColor: isMe ? '#efd8c1' : '#c0572c',
-                            color: '#fff', cursor: isMe ? 'not-allowed' : 'pointer',
-                          }}
+                          className='ui-btn ui-btn-danger'
+                          style={{ padding: '0.3rem 0.55rem', backgroundColor: isMe ? '#efd8c1' : '#c0572c', borderColor: isMe ? '#efd8c1' : '#c0572c' }}
                         >
                           <Trash2 size={15} />
                         </button>
@@ -410,16 +383,11 @@ export default function UsersPage({ user }) {
                 )
               })}
               {users.length === 0 && (
-                <tr>
-                  <td colSpan={5} style={{ padding: '1rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                    Nessun utente trovato.
-                  </td>
-                </tr>
+                <TableEmptyState colSpan={5} message='Nessun utente trovato.' />
               )}
             </tbody>
-            </table>
-          </div>
-        </div>
+          </table>
+        </TableShell>
       )}
     </div>
   )
