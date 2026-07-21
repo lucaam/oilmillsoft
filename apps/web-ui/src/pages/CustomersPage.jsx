@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
 import { Plus, Trash2 } from 'lucide-react'
+import PageSectionHeader from '../components/PageSectionHeader'
 
 // ─── helpers ───────────────────────────────────────────────────────────────
 
@@ -636,24 +637,26 @@ export default function CustomersPage({ user }) {
 
   return (
     <div style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>{t('customers.title')}</h1>
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
-          <button type="button" onClick={() => setColumnPanelOpen((v) => !v)}
-            style={{ border: '1px solid var(--border-soft)', borderRadius: '8px', backgroundColor: 'var(--surface-bg)', padding: '0.5rem 0.9rem', cursor: 'pointer' }}>
+      <PageSectionHeader
+        title={t('customers.title')}
+        subtitle={`${totalItemsDisplay} elementi disponibili`}
+        actions={(
+          <div style={{ display: 'flex', gap: '0.75rem' }}>
+          <button type="button" onClick={() => setColumnPanelOpen((v) => !v)} className='ui-btn'>
             Colonne
           </button>
           {canManage && (
             <button onClick={() => { setShowForm(!showForm); setTouched({}); setFormSubmitError('') }}
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: 'var(--color-terracotta)', color: '#fff', padding: '0.5rem 1rem', borderRadius: '8px', border: 'none', cursor: 'pointer' }}>
+              className='ui-btn ui-btn-primary'>
               <Plus size={18} /> {showForm ? t('customers.form.close_form') : t('customers.form.new_customer')}
             </button>
           )}
         </div>
-      </div>
+        )}
+      />
 
       {columnPanelOpen && (
-        <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '10px', padding: '1rem', marginBottom: '1rem' }}>
+        <div className='ui-card' style={{ marginBottom: '1rem' }}>
           <strong style={{ display: 'block', marginBottom: '0.75rem' }}>Seleziona colonne visibili</strong>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
             {columnConfig.map((column) => (
@@ -810,7 +813,7 @@ export default function CustomersPage({ user }) {
 
 
       <div style={{ backgroundColor: 'var(--surface-panel)', borderRadius: '10px', border: '1px solid var(--border-soft)', padding: '0.5rem', maxWidth: '100%', display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', flex: '0 0 auto' }}>
+        <div className='ui-filter-bar' style={{ marginBottom: '0.5rem', flex: '0 0 auto' }}>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
               <input placeholder="Cerca..." value={localSearch} onChange={(e) => { setLocalSearch(e.target.value); setPage(1) }}
                 style={{ minWidth: 180, padding: '0.4rem 0.6rem', border: '1px solid var(--border-soft)', borderRadius: 8, fontSize: '0.95rem' }} />
@@ -823,10 +826,10 @@ export default function CustomersPage({ user }) {
                 ))}
               </div>
               <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                <button onClick={toggleSelectAll} style={{ border: '1px solid var(--border-soft)', borderRadius: 6, padding: '0.25rem 0.5rem' }}>{selectedCustomers.length ? 'Deseleziona tutti' : 'Seleziona tutti'}</button>
+                <button onClick={toggleSelectAll} className='ui-btn' style={{ padding: '0.25rem 0.5rem' }}>{selectedCustomers.length ? 'Deseleziona tutti' : 'Seleziona tutti'}</button>
                 <button type="button" onClick={() => setShowOnlySelected((s) => { setPage(1); return !s })}
-                  style={{ border: '1px solid var(--border-soft)', borderRadius: 6, padding: '0.25rem 0.5rem', background: showOnlySelected ? 'var(--surface-strong)' : 'var(--surface-bg)', cursor: 'pointer' }}>{showOnlySelected ? 'Mostra tutti' : 'Mostra selezionati'}</button>
-                {canManage && <button onClick={deleteSelectedCustomers} disabled={!selectedCustomers.length} style={{ border: '1px solid #c0572c', borderRadius: 6, padding: '0.25rem 0.5rem', backgroundColor: selectedCustomers.length ? '#c0572c' : 'var(--surface-bg)', color: selectedCustomers.length ? '#fff' : 'var(--text-primary)' }}>Elimina selezionati</button>}
+                  className='ui-btn' style={{ padding: '0.25rem 0.5rem', background: showOnlySelected ? 'var(--surface-strong)' : 'var(--surface-bg)' }}>{showOnlySelected ? 'Mostra tutti' : 'Mostra selezionati'}</button>
+                {canManage && <button onClick={deleteSelectedCustomers} disabled={!selectedCustomers.length} className='ui-btn ui-btn-danger' style={{ padding: '0.25rem 0.5rem', backgroundColor: selectedCustomers.length ? '#c0572c' : 'var(--surface-bg)', borderColor: selectedCustomers.length ? '#c0572c' : 'var(--border-soft)', color: selectedCustomers.length ? '#fff' : 'var(--text-primary)' }}>Elimina selezionati</button>}
                 <label style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
                   Mostra
                   <select value={pageSize} onChange={(e) => handlePageSizeChange(Number(e.target.value))} style={{ padding: '0.25rem 0.4rem', minWidth: 64, border: '1px solid var(--border-soft)', borderRadius: 6, background: 'white' }}>

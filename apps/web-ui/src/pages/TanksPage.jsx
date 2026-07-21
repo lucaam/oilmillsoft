@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
+import PageSectionHeader from '../components/PageSectionHeader'
+import TableShell from '../components/TableShell'
+import TableEmptyState from '../components/TableEmptyState'
 
 import { useTranslation } from 'react-i18next';
 
@@ -138,18 +141,18 @@ export default function TanksPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      <div>
-        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold', marginBottom: '0.5rem' }}>Botti e Serbatoi</h1>
-        <p style={{ color: '#4b5563' }}>Gestione della capacità, stato e movimenti di carico/scarico dell'olio.</p>
-      </div>
+      <PageSectionHeader
+        title='Botti e Serbatoi'
+        subtitle="Gestione della capacità, stato e movimenti di carico/scarico dell'olio."
+      />
 
-      <div style={{ display: 'flex', gap: '0.75rem' }}>
-        <button onClick={() => setShowMovementForm(!showMovementForm)} style={{ backgroundColor: '#14532d', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem 1rem', cursor: 'pointer' }}>Registra movimento</button>
-        <button onClick={() => setShowTankForm(!showTankForm)} style={{ backgroundColor: '#1d4ed8', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem 1rem', cursor: 'pointer' }}>Nuova botte</button>
+      <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <button onClick={() => setShowMovementForm(!showMovementForm)} className='ui-btn' style={{ backgroundColor: '#14532d', borderColor: '#14532d', color: '#fff' }}>Registra movimento</button>
+        <button onClick={() => setShowTankForm(!showTankForm)} className='ui-btn' style={{ backgroundColor: '#1d4ed8', borderColor: '#1d4ed8', color: '#fff' }}>Nuova botte</button>
       </div>
 
       {showTankForm && (
-        <form onSubmit={handleCreateTank} style={{ backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '1rem', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.75rem' }}>
+        <form onSubmit={handleCreateTank} className='ui-form-card ui-form-grid'>
           <input value={tankForm.code} onChange={(e) => setTankForm({ ...tankForm, code: e.target.value })} placeholder="Codice botte" required />
           <input value={tankForm.name} onChange={(e) => setTankForm({ ...tankForm, name: e.target.value })} placeholder="Nome" required />
           <input value={tankForm.capacity_liters} onChange={(e) => setTankForm({ ...tankForm, capacity_liters: e.target.value })} placeholder="Capacità litri" type="number" step="0.01" required />
@@ -162,12 +165,12 @@ export default function TanksPage() {
             <option value="full">{t('tanks.status_full')}</option>
           </select>
           <input value={tankForm.notes} onChange={(e) => setTankForm({ ...tankForm, notes: e.target.value })} placeholder="Note" style={{ gridColumn: '1 / -1' }} />
-          <button type="submit" style={{ gridColumn: '1 / -1', backgroundColor: '#1d4ed8', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem', cursor: 'pointer' }}>Salva botte</button>
+          <button type="submit" className='ui-btn' style={{ gridColumn: '1 / -1', backgroundColor: '#1d4ed8', borderColor: '#1d4ed8', color: '#fff' }}>Salva botte</button>
         </form>
       )}
 
       {showMovementForm && (
-        <form onSubmit={handleCreateMovement} style={{ backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '1rem', display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '0.75rem' }}>
+        <form onSubmit={handleCreateMovement} className='ui-form-card' style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '0.75rem' }}>
           <select value={movementForm.storage_tank_id} onChange={(e) => setMovementForm({ ...movementForm, storage_tank_id: e.target.value })} required>
             <option value="">{t('tanks.select_tank')}</option>
             {tanks.map((tank) => <option key={tank.id} value={tank.id}>{tank.code} - {tank.name}</option>)}
@@ -179,7 +182,7 @@ export default function TanksPage() {
           </select>
           <input value={movementForm.liters} onChange={(e) => setMovementForm({ ...movementForm, liters: e.target.value })} placeholder="Litri" type="number" step="0.01" required />
           <input value={movementForm.notes} onChange={(e) => setMovementForm({ ...movementForm, notes: e.target.value })} placeholder="Note" />
-          <button type="submit" style={{ gridColumn: '1 / -1', backgroundColor: '#14532d', color: 'white', border: 'none', borderRadius: '8px', padding: '0.75rem', cursor: 'pointer' }}>Registra movimento</button>
+          <button type="submit" className='ui-btn' style={{ gridColumn: '1 / -1', backgroundColor: '#14532d', borderColor: '#14532d', color: '#fff' }}>Registra movimento</button>
         </form>
       )}
 
@@ -192,7 +195,7 @@ export default function TanksPage() {
               const status = statusColors[tank.status] || statusColors.available
               const displayFill = getDisplayFill(tank)
               return (
-                <div key={tank.id} style={{ backgroundColor: 'white', borderRadius: '18px', padding: '1.25rem', border: '1px solid #e5e7eb', boxShadow: '0 12px 30px rgba(15, 23, 42, 0.06)' }}>
+                <div key={tank.id} className='ui-card' style={{ borderRadius: '18px', padding: '1.25rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
                     <div>
                       <div style={{ fontWeight: '700', fontSize: '1.05rem' }}>{tank.code}</div>
@@ -223,35 +226,36 @@ export default function TanksPage() {
             })}
           </div>
 
-          <section className="panel-table compact" style={{ backgroundColor: 'white', borderRadius: '18px', border: '1px solid #e5e7eb' }}>
-            <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid #e5e7eb' }}>
+          <TableShell compact className='compact' controls={(
+            <div style={{ padding: '0.5rem 0.5rem 0 0.5rem' }}>
               <h2 style={{ fontSize: '1.1rem', fontWeight: '700' }}>Movimenti recenti</h2>
             </div>
-            <div className="panel-body" style={{ padding: 0 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead style={{ backgroundColor: '#f9fafb' }}>
+          )}>
+              <table className='ui-table'>
+              <thead>
                 <tr>
-                  <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Botte</th>
-                  <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Tipo</th>
-                  <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Litri</th>
-                  <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Data</th>
-                  <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Note</th>
+                  <th>Botte</th>
+                  <th>Tipo</th>
+                  <th>Litri</th>
+                  <th>Data</th>
+                  <th>Note</th>
                 </tr>
               </thead>
               <tbody>
-                {movements.map((movement) => (
-                  <tr key={movement.id} style={{ borderTop: '1px solid #e5e7eb' }}>
-                    <td style={{ padding: '0.75rem 1rem' }}>{movement.storage_tank?.code} - {movement.storage_tank?.name}</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{movement.movement_type}</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{Number(movement.liters).toFixed(1)} L</td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{new Date(movement.moved_at).toLocaleString()}</td>
-                    <td style={{ padding: '0.75rem 1rem', color: '#4b5563' }}>{movement.notes || '-'}</td>
+                {movements.length === 0 ? (
+                  <TableEmptyState colSpan={5} message='Nessun movimento registrato.' />
+                ) : movements.map((movement) => (
+                  <tr key={movement.id}>
+                    <td>{movement.storage_tank?.code} - {movement.storage_tank?.name}</td>
+                    <td>{movement.movement_type}</td>
+                    <td>{Number(movement.liters).toFixed(1)} L</td>
+                    <td>{new Date(movement.moved_at).toLocaleString()}</td>
+                    <td style={{ color: '#4b5563' }}>{movement.notes || '-'}</td>
                   </tr>
                 ))}
               </tbody>
               </table>
-            </div>
-          </section>
+          </TableShell>
         </>
       )}
     </div>
