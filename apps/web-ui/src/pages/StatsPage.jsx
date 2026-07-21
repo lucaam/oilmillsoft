@@ -27,29 +27,29 @@ export default function StatsPage() {
       <h2>{t('stats.title')}</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
         <div style={{ padding: '1rem', background: 'var(--surface-panel)', borderRadius: 8 }}>
-          <div style={{ color: 'var(--text-secondary)' }}>Kg / ora (reale)</div>
+          <div style={{ color: 'var(--text-secondary)' }}>{t('stats.kpi_kg_hour_actual')}</div>
           <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{kpis.throughput_kg_per_hour_actual ?? '—'}</div>
         </div>
         <div style={{ padding: '1rem', background: 'var(--surface-panel)', borderRadius: 8 }}>
-          <div style={{ color: 'var(--text-secondary)' }}>Litri / ora (reale)</div>
+          <div style={{ color: 'var(--text-secondary)' }}>{t('stats.kpi_liters_hour_actual')}</div>
           <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{kpis.throughput_liters_per_hour_actual ?? '—'}</div>
         </div>
         <div style={{ padding: '1rem', background: 'var(--surface-panel)', borderRadius: 8 }}>
-          <div style={{ color: 'var(--text-secondary)' }}>Tempo medio molitura (min)</div>
+          <div style={{ color: 'var(--text-secondary)' }}>{t('stats.kpi_avg_milling_minutes')}</div>
           <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{kpis.avg_milling_minutes_actual ?? '—'}</div>
         </div>
       </div>
 
-      <h3 style={{ marginTop: '1.25rem' }}>Pesate recenti (trend)</h3>
+      <h3 style={{ marginTop: '1.25rem' }}>{t('stats.recent_weighings_trend')}</h3>
       <div style={{ padding: '1rem', background: 'var(--surface-panel)', borderRadius: 8 }}>
         <ChartArea data={insights.charts?.period_weights || []} dataKey="kg" labelKey="label" />
       </div>
 
-      <h3 style={{ marginTop: '1rem' }}>Coda e previsioni</h3>
+      <h3 style={{ marginTop: '1rem' }}>{t('stats.queue_predictions')}</h3>
       <div style={{ padding: '1rem', background: 'var(--surface-panel)', borderRadius: 8 }}>
-        <div>In coda: {insights.queue_snapshot?.queued}</div>
-        <div>In molitura: {insights.queue_snapshot?.milling}</div>
-        <div>Slot liberi: {insights.queue_snapshot?.free_milling_slots}</div>
+        <div>{t('stats.queued_now')}: {insights.queue_snapshot?.queued}</div>
+        <div>{t('stats.milling_now')}: {insights.queue_snapshot?.milling}</div>
+        <div>{t('stats.free_slots')}: {insights.queue_snapshot?.free_milling_slots}</div>
       </div>
     </div>
   )

@@ -26,10 +26,54 @@
     "debug": "Debug"
   },
   "dashboard": {
-    "title": "Operations Dashboard"
+    "title": "Operations Dashboard",
+    "welcome": "Welcome, {{name}}",
+    "period_day": "Day",
+    "period_week": "Week",
+    "period_month": "Month",
+    "weights_heading_day": "Today's weighings",
+    "weights_heading_week": "This week's weighings",
+    "weights_heading_month": "This month's weighings",
+    "stats_total": "Total",
+    "stats_max": "Max",
+    "stats_min": "Min",
+    "stats_count": "Count",
+    "queue_by_status": "Queue by status",
+    "tanks_fill": "Tank fill levels",
+    "tanks_desc": "Overview of oil storage and fill level.",
+    "storage_tanks": "{{count}} tanks",
+    "prediction_title": "Operational predictions",
+    "prediction_desc": "Average times and queue advancement predictions based on recent operations.",
+    "next_start": "Next milling start expected in {{minutes}} minutes",
+    "metrics": {
+      "customers": "Customers",
+      "weighings": "Weighings",
+      "queued": "Queued",
+      "olive_today": "Olives today",
+      "oil_produced": "Oil produced",
+      "oil_in_tanks": "Oil in tanks",
+      "active_tanks": "{{count}} active tanks"
+    },
+    "prediction_metrics": {
+      "weighing_to_queue": "Weighing → Queue",
+      "queue_to_milling": "Queue → Milling start",
+      "milling_duration": "Milling duration",
+      "total_cycle": "Average full cycle",
+      "avg_throughput": "Average throughput"
+    },
+    "table": {
+      "queue": "Queue",
+      "customer": "Customer",
+      "estimated_wait": "Estimated wait",
+      "estimated_start": "Estimated start",
+      "estimated_end": "Estimated end"
+    }
   },
   "customers": {
     "title": "Customers",
+    "columns": {
+      "last_name": "Last name / Company"
+    },
     "form": {
       "new_customer": "New customer",
       "edit_customer": "Edit customer",
@@ -38,19 +82,51 @@
       "last_name": "Last name / Company",
       "first_name": "First name",
       "middle_name": "Middle name",
+      "mobile": "Mobile",
       "phone": "Phone",
       "email": "Email",
       "save": "Save customer",
       "saving": "Saving...",
       "cancel": "Cancel",
       "close_form": "Close form",
-      "tax_code": "Tax code"
+      "tax_code": "Tax code",
+      "vat_number": "VAT number",
+      "tax_section": "Fiscal data (at least one)",
+      "contact_section": "Contacts (at least phone or mobile)",
+      "address_section": "Postal address",
+      "street_type": "Street type",
+      "street_name": "Street name",
+      "street_number": "Street number",
+      "commune_section": "City / ISTAT",
+      "city_label": "City / Town",
+      "commune_hint": "Type a city to auto-fill province and code.",
+      "province_label": "Province",
+      "province_hint": "Province code.",
+      "comune_code_label": "Municipality code",
+      "country_label": "Country ISO",
+      "country_hint": "2-letter country code.",
+      "additional_section": "Additional data",
+      "badge": "Badge",
+      "conferitore": "Contributor",
+      "is_member": "Member"
     }
   },
   "notifications_panel": {
     "title": "Notification Center",
     "description": "Notifications stay here until you delete them or mark them read.",
-    "no_notifications": "No notifications. New notifications will appear here."
+    "no_notifications": "No notifications. New notifications will appear here.",
+    "mark_all": "Mark all as read",
+    "clear_all": "Clear all",
+    "preferences_title": "Notification preferences",
+    "preferences_desc": "Choose which events to receive and how desktop notifications should behave.",
+    "permission_status": "Desktop notification permission",
+    "enable_desktop": "Enable desktop notifications",
+    "unread_count": "Unread: {{count}}",
+    "total_count": "Total: {{count}}",
+    "unread_tag": "UNREAD",
+    "mark_read": "Mark as read",
+    "mark_unread": "Mark as unread",
+    "delete": "Delete"
   },
   "notification_events": {
     "titles": {
@@ -64,12 +140,43 @@
     "messages": {
       "customer_created_with_name": "{{name}} added to address book",
       "customer_created_generic": "Customer #{{number}} added",
+      "customer_updated_with_name": "{{name}} updated",
+      "customer_updated_generic": "Customer #{{number}} updated",
+      "weighing_created_with_number": "New weighing for customer {{number}}",
+      "weighing_created_generic": "New weighing recorded",
+      "weighing_updated_with_number": "Weighing updated for customer {{number}} (#{{id}})",
+      "weighing_updated_generic": "Weighing #{{id}} updated",
+      "queue_created": "Queue ticket #{{queue_number}} created for customer {{number}}",
+      "queue_updated": "Queue ticket #{{queue_number}} updated: {{status}}",
       "new_notification": "New notification"
     }
   },
   "users": {
     "title": "User Management",
-    "new_user": "New user"
+    "new_user": "New user",
+    "create_new": "Create new user",
+    "username": "Username",
+    "password": "Password",
+    "role": "Role",
+    "first_name": "First name",
+    "last_name": "Last name",
+    "email": "Email",
+    "create_user": "Create user",
+    "creating": "Creating...",
+    "cancel": "Cancel",
+    "reset_password_for": "Reset password for {{username}}",
+    "new_password_placeholder": "New password",
+    "update_password": "Update password",
+    "username_col": "Username",
+    "name_col": "Name",
+    "role_col": "Role",
+    "active_col": "Active",
+    "actions_col": "Actions",
+    "you": "You",
+    "active_label": "Active",
+    "disabled_label": "Disabled",
+    "delete_confirm": "Delete user {{username}}?",
+    "delete_user_title": "Delete user"
   },
   "common": {
     "no_data": "No data",
@@ -77,7 +184,8 @@
     "all_states": "All states",
     "sort_by_code": "By customer code",
     "sort_by_name": "By name",
-    "no_data_available": "No data available"
+    "no_data_available": "No data available",
+    "close_notification": "Close notification"
   },
   "language": {
     "it": "Italiano",
@@ -85,7 +193,15 @@
   },
   "stats": {
     "loading": "Loading statistics...",
-    "title": "Operational Statistics"
+    "title": "Operational Statistics",
+    "kpi_kg_hour_actual": "Kg / hour (actual)",
+    "kpi_liters_hour_actual": "Liters / hour (actual)",
+    "kpi_avg_milling_minutes": "Average milling time (min)",
+    "recent_weighings_trend": "Recent weighings (trend)",
+    "queue_predictions": "Queue and predictions",
+    "queued_now": "Queued",
+    "milling_now": "Milling",
+    "free_slots": "Free slots"
   },
   "weighings": {
     "type_entry": "Entry",
@@ -96,7 +212,28 @@
   },
   "revenue_today": {
     "loading": "Loading today's revenue...",
-    "no_data": "No data available"
+    "no_data": "No data available",
+    "title": "Estimated revenue — {{date}}",
+    "group_weighings": "Group weighings",
+    "export_csv": "Export CSV",
+    "customer": "Customer",
+    "total_kg": "Total kg",
+    "price_per_kg": "Price/kg",
+    "amount": "Amount",
+    "actions": "Actions",
+    "none_today": "No revenue for today",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "open": "Open",
+    "close": "Close",
+    "details": "Details",
+    "weighings": "Weighings",
+    "quick_filters": {
+      "top10": "Top 10 amount",
+      "missing_price": "Missing price/kg",
+      "has_weighings": "Has weighings"
+    }
   },
   "settings": {
     "loading": "Loading settings...",
@@ -104,8 +241,40 @@
     "sso_loading": "Loading SSO settings..."
   },
   "queue": {
+    "title": "Active Queue",
+    "view_table": "Table",
+    "view_tablet": "Tablet View",
+    "advancing": "Advancing...",
+    "advance": "Advance milling",
+    "undoing": "Undoing...",
+    "undo_last_action": "Undo last action",
+    "advance_success": "Advanced: #{{queue}} - {{name}} is now milling.",
+    "advance_none": "No next queued ticket found.",
     "quick_insert": "Quick queue insert",
-    "suggestions": "Weighing suggestions to add to queue"
+    "suggestions": "Weighing suggestions to add to queue",
+    "kg_placeholder": "Olives kg",
+    "insert": "Insert",
+    "management_help": "Full management: insert, advance status, and remove tickets.",
+    "suggestions_hint": "Click a suggestion to prefill the insert form.",
+    "use": "Use",
+    "next_start": "Next milling start expected in {{minutes}} minutes",
+    "search_placeholder": "Filter: queue number, customer code, customer name",
+    "back_to_queue": "Back to queue",
+    "start_milling": "Start milling",
+    "complete": "Complete",
+    "collected": "Collected",
+    "remove": "Remove",
+    "undo": "Undo",
+    "no_results": "No tickets found with current filters.",
+    "no_tickets": "No tickets found.",
+    "status": {
+      "registered": "Registered",
+      "accepted": "Accepted",
+      "queued": "Queued",
+      "milling": "Milling",
+      "completed": "Completed",
+      "collected": "Collected"
+    }
   },
   "tanks": {
     "select_tank": "Select tank",
@@ -122,6 +291,52 @@
     "reset_complete": "Reset completed!"
   },
   "audit": {
-    "all_events": "All events"
+    "title": "Audit",
+    "subtitle": "Global history of actions recorded by the application.",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing...",
+    "filter_label": "Filter by event type",
+    "all_events": "All events",
+    "total_events": "Total events: {{count}}",
+    "undoable_count": "{{count}} undoable event",
+    "undoable_none": "No undoable queue event",
+    "none_found": "No events found.",
+    "operator": "Operator",
+    "undo": "Undo",
+    "undoing": "Undoing...",
+    "events": {
+      "customer_created": "Customer created {{number}} {{name}}",
+      "customer_updated": "Customer updated {{number}} {{name}}",
+      "customer_deleted": "Customer deleted {{number}} {{name}}",
+      "weighing_created": "Weighing recorded {{number}} {{kg}} kg",
+      "weighing_updated": "Weighing updated {{number}}",
+      "weighing_deleted": "Weighing deleted {{number}}",
+      "weighing_validated": "Weighing validated {{number}} {{kg}} kg",
+      "queue_enqueued": "Queued ticket #{{queue}} ({{number}})",
+      "queue_status_changed": "Ticket status changed {{from}} → {{to}}",
+      "queue_removed": "Removed ticket #{{queue}} ({{number}})",
+      "queue_advance": "Queue advanced: {{count}} ticket(s) started",
+      "queue_undo_enqueued": "Queue insert undone for ticket #{{ticket}}",
+      "queue_undo_status_changed": "Restored ticket #{{ticket}} to {{status}}",
+      "queue_undo_removed": "Restored ticket #{{ticket}}"
+    }
+  },
+  "tablet_customers": {
+    "title": "Tablet Customers View",
+    "subtitle": "Unified view with smart search by code, name, tax/VAT data, and contacts.",
+    "last_updated": "Last updated: {{time}}",
+    "initial_loading": "Initial loading in progress...",
+    "search_label": "Smart search",
+    "search_placeholder": "E.g. ROSSI C001, tax code, phone, city",
+    "sort_label": "Sorting",
+    "relevance_hint": "Results are ordered by semantic relevance of customer fields.",
+    "none_found": "No customer found.",
+    "headers": {
+      "code": "Code",
+      "customer": "Customer",
+      "contacts": "Contacts",
+      "tax": "Tax data",
+      "city_province": "City/Province"
+    }
   }
 }
