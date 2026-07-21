@@ -35,9 +35,11 @@ def _map_groups_to_role(groups):
     role_map = _build_role_map()
 
     ordered_roles = [
+        UserProfile.ROLE_SUPERUSER,
         UserProfile.ROLE_ADMIN,
         UserProfile.ROLE_OFFICE,
         UserProfile.ROLE_TABLET,
+        UserProfile.ROLE_FORKLIFT,
         UserProfile.ROLE_VIEWER,
     ]
 

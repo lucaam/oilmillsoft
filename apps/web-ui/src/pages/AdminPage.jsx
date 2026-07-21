@@ -48,9 +48,11 @@ const defaultOidc = {
   oidc_group_attribute: 'groups',
   oidc_scopes: 'openid email profile groups',
   oidc_role_map: JSON.stringify({
+    superuser: ['superuser', 'super_user', 'platform_admin'],
     admin: ['admin', 'administrator', 'admins'],
     office: ['office', 'office_staff', 'staff'],
     tablet: ['tablet', 'tablet_operator', 'operator'],
+    forklift: ['forklift', 'forklift_operator', 'mulettista'],
     viewer: ['viewer', 'read_only', 'readonly'],
   }, null, 2),
 }
@@ -128,7 +130,7 @@ function Alert({ type, children }) {
 
 export default function AdminPage({ user }) {
   const config = getApiConfig()
-  const isAdmin = user?.role === 'admin' || user?.is_superuser
+  const isAdmin = user?.role === 'superuser'
 
   const [scale, setScale] = useState(defaultScale)
   const [scaleLoading, setScaleLoading] = useState(true)

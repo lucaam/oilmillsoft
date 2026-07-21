@@ -200,15 +200,19 @@ class TankMovement(models.Model):
 
 
 class UserProfile(models.Model):
+    ROLE_SUPERUSER = "superuser"
     ROLE_ADMIN = "admin"
     ROLE_OFFICE = "office"
     ROLE_TABLET = "tablet"
+    ROLE_FORKLIFT = "forklift"
     ROLE_VIEWER = "viewer"
 
     ROLE_CHOICES = [
+        (ROLE_SUPERUSER, "Superuser"),
         (ROLE_ADMIN, "Administrator"),
         (ROLE_OFFICE, "Office Staff"),
         (ROLE_TABLET, "Tablet Operator"),
+        (ROLE_FORKLIFT, "Forklift Operator"),
         (ROLE_VIEWER, "Viewer"),
     ]
 
@@ -225,14 +229,32 @@ class UserProfile(models.Model):
     def __str__(self) -> str:
         return f"{self.user.username} ({self.role})"
 
+    def is_superuser_role(self) -> bool:
+        return self.role == self.ROLE_SUPERUSER
+
+    def is_admin_role(self) -> bool:
+        return self.role in {self.ROLE_SUPERUSER, self.ROLE_ADMIN}
+
     def can_manage_customers(self) -> bool:
-        return self.role in {self.ROLE_ADMIN, self.ROLE_OFFICE}
+        return self.role in {self.ROLE_SUPERUSER, self.ROLE_ADMIN, self.ROLE_OFFICE}
+
+    def can_manage_weighings(self) -> bool:
+        return self.role in {self.ROLE_SUPERUSER, self.ROLE_ADMIN, self.ROLE_OFFICE, self.ROLE_FORKLIFT}
 
     def can_manage_queue(self) -> bool:
-        return self.role in {self.ROLE_ADMIN, self.ROLE_TABLET}
+        return self.role in {self.ROLE_SUPERUSER, self.ROLE_ADMIN, self.ROLE_TABLET}
+
+    def can_view_stats(self) -> bool:
+        return self.role in {self.ROLE_SUPERUSER, self.ROLE_OFFICE}
+
+    def can_manage_settings(self) -> bool:
+        return self.role == self.ROLE_ADMIN
+
+    def can_access_administration(self) -> bool:
+        return self.role == self.ROLE_SUPERUSER
 
     def can_view_all(self) -> bool:
-        return self.role == self.ROLE_ADMIN
+        return self.role == self.ROLE_SUPERUSER
 
 
 class AuditEvent(models.Model):
@@ -352,9 +374,11 @@ class AppConfiguration(models.Model):
         if self.oidc_role_map:
             return self.oidc_role_map
         return {
+            "superuser": ["superuser", "super_user", "platform_admin"],
             "admin": ["admin", "administrator", "admins"],
             "office": ["office", "office_staff", "staff"],
             "tablet": ["tablet", "tablet_operator", "operator"],
+            "forklift": ["forklift", "forklift_operator", "mulettista"],
             "viewer": ["viewer", "read_only", "readonly"],
         }
 

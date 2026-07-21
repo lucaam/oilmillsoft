@@ -170,25 +170,29 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   const canAccessPage = (page) => {
     switch (page) {
       case 'customers':
+        return ['superuser', 'admin', 'office'].includes(user?.role)
       case 'weighings':
+        return ['superuser', 'admin', 'office', 'forklift'].includes(user?.role)
       case 'tanks':
+        return ['superuser', 'admin', 'office'].includes(user?.role)
       case 'settings':
+        return user?.role === 'admin'
       case 'audit':
-        return user?.role === 'admin' || user?.role === 'office'
+        return ['superuser', 'admin', 'office'].includes(user?.role)
       case 'queue':
-        return user?.role === 'admin' || user?.role === 'tablet'
+        return ['superuser', 'admin', 'tablet'].includes(user?.role)
       case 'tablet_customers':
-        return user?.role === 'admin' || user?.role === 'office' || user?.role === 'tablet'
+        return ['superuser', 'admin', 'office', 'tablet', 'forklift'].includes(user?.role)
       case 'public_queue':
       case 'public/unlock':
         return true
       case 'debug':
       case 'admin':
-        return user?.role === 'admin'
+        return user?.role === 'superuser'
       case 'stats':
-        return true
+        return ['superuser', 'office'].includes(user?.role)
       case 'revenue_today':
-        return user?.role === 'admin' || user?.role === 'office'
+        return ['superuser', 'office'].includes(user?.role)
       default:
         return true
     }
@@ -257,7 +261,11 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
           <div>{t('access_denied')}</div>
         )
       case 'stats':
-        return <StatsPage />
+        return canAccessPage('stats') ? (
+          <StatsPage />
+        ) : (
+          <div>{t('access_denied')}</div>
+        )
       case 'revenue_today':
         return canAccessPage('revenue_today') ? (
           <RevenueTodayPage />
@@ -265,7 +273,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
           <div>{t('access_denied')}</div>
         )
       case 'users':
-        return user?.role === 'admin' ? (
+        return user?.role === 'superuser' ? (
           <UsersPage user={user} />
         ) : (
           <div>{t('access_denied')}</div>
@@ -277,7 +285,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
     }
   }
 
-  const fullscreenMode = FULLSCREEN_PAGES.has(currentPage) && user?.role !== 'admin'
+  const fullscreenMode = FULLSCREEN_PAGES.has(currentPage) && !['superuser', 'admin'].includes(user?.role)
   const allowedInFullscreen = canAccessPage(currentPage)
 
   if (fullscreenMode) {

@@ -3,20 +3,20 @@ import { useTranslation } from 'react-i18next'
 import { Home, Users, Droplets, ListChecks, Bug, FlaskConical, MonitorSmartphone, Presentation, UserCog, Settings2 } from 'lucide-react'
 
 const navItems = [
-  { id: 'dashboard', icon: Home, requiredRole: null },
-  { id: 'stats', icon: MonitorSmartphone, requiredRole: null },
-  { id: 'customers', icon: Users, requiredRole: 'office' },
-  { id: 'weighings', icon: Droplets, requiredRole: 'office' },
-  { id: 'tanks', icon: FlaskConical, requiredRole: 'office' },
-  { id: 'queue', icon: ListChecks, requiredRole: 'tablet' },
-  { id: 'audit', icon: MonitorSmartphone, requiredRole: 'office' },
-  { id: 'tablet_customers', icon: MonitorSmartphone, requiredRole: 'tablet' },
-  { id: 'public_queue', icon: Presentation, requiredRole: 'tablet' },
-  { id: 'settings', icon: UserCog, requiredRole: 'office' },
-  { id: 'revenue_today', icon: Droplets, requiredRole: 'office' },
-  { id: 'users', icon: UserCog, requiredRole: 'admin' },
-  { id: 'admin', icon: Settings2, requiredRole: 'admin' },
-  { id: 'debug', icon: Bug, requiredRole: 'admin' },
+  { id: 'dashboard', icon: Home },
+  { id: 'stats', icon: MonitorSmartphone, allowedRoles: ['superuser', 'office'] },
+  { id: 'customers', icon: Users, allowedRoles: ['superuser', 'admin', 'office'] },
+  { id: 'weighings', icon: Droplets, allowedRoles: ['superuser', 'admin', 'office', 'forklift'] },
+  { id: 'tanks', icon: FlaskConical, allowedRoles: ['superuser', 'admin', 'office'] },
+  { id: 'queue', icon: ListChecks, allowedRoles: ['superuser', 'admin', 'tablet'] },
+  { id: 'audit', icon: MonitorSmartphone, allowedRoles: ['superuser', 'admin', 'office'] },
+  { id: 'tablet_customers', icon: MonitorSmartphone, allowedRoles: ['superuser', 'admin', 'office', 'tablet', 'forklift'] },
+  { id: 'public_queue', icon: Presentation, allowedRoles: ['superuser', 'admin', 'tablet'] },
+  { id: 'settings', icon: UserCog, allowedRoles: ['admin'] },
+  { id: 'revenue_today', icon: Droplets, allowedRoles: ['superuser', 'office'] },
+  { id: 'users', icon: UserCog, allowedRoles: ['superuser'] },
+  { id: 'admin', icon: Settings2, allowedRoles: ['superuser'] },
+  { id: 'debug', icon: Bug, allowedRoles: ['superuser'] },
 ]
 
 export default function Navigation({ sidebarOpen, currentPage, setCurrentPage, user }) {
@@ -25,9 +25,7 @@ export default function Navigation({ sidebarOpen, currentPage, setCurrentPage, u
     <>
       {navItems.map((item) => {
         const canAccess =
-          !item.requiredRole ||
-          user?.role === 'admin' ||
-          user?.role === item.requiredRole
+          !item.allowedRoles || item.allowedRoles.includes(user?.role)
 
         if (!canAccess) return null
 

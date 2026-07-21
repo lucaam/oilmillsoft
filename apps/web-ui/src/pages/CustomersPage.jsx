@@ -111,7 +111,7 @@ export default function CustomersPage({ user }) {
   const [isClientPaging, setIsClientPaging]       = useState(false)
 
   const config    = getApiConfig()
-  const canManage = user?.role === 'admin' || user?.role === 'office'
+  const canManage = ['superuser', 'admin', 'office'].includes(user?.role)
   const errors    = useMemo(() => fieldErrors(formData, t), [formData, t])
   const editErrors = useMemo(() => fieldErrors(editValues, t), [editValues, t])
 
