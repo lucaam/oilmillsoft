@@ -155,17 +155,6 @@ export default function Dashboard({ user }) {
             </section>
           </div>
 
-          <section className="panel-table compact" style={{ background: 'var(--surface-panel)', borderRadius: '20px', padding: '1.5rem', boxShadow: 'var(--shadow)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', alignItems: 'center' }}>
-              <div>
-                <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.2rem' }}>{t('dashboard.tanks_fill')}</h2>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>{t('dashboard.tanks_desc')}</p>
-              </div>
-              <div style={{ color: 'var(--text-primary)', fontWeight: '600' }}>{t('dashboard.storage_tanks', { count: stats?.totals?.storage_tanks || 0 })}</div>
-            </div>
-            <TankChart items={stats?.charts?.oil_by_tank || []} />
-          </section>
-
           <section className='ui-card'>
             <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.35rem' }}>{t('dashboard.prediction_title')}</h2>
             <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem' }}>
@@ -207,6 +196,19 @@ export default function Dashboard({ user }) {
                   ))}
                 </tbody>
               </table>
+            </div>
+          </section>
+
+          <section className='ui-card' style={{ padding: '1rem 1.1rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.55rem', alignItems: 'center' }}>
+              <div>
+                <h2 style={{ fontSize: '1.05rem', fontWeight: '700', marginBottom: '0.1rem' }}>{t('dashboard.tanks_fill')}</h2>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>{t('dashboard.tanks_desc')}</p>
+              </div>
+              <div style={{ color: 'var(--text-primary)', fontWeight: '600', fontSize: '0.86rem' }}>{t('dashboard.storage_tanks', { count: stats?.totals?.storage_tanks || 0 })}</div>
+            </div>
+            <div style={{ maxHeight: `${Math.min(420, Math.max(150, (stats?.charts?.oil_by_tank || []).length * 58))}px`, overflowY: 'auto', paddingRight: '0.2rem' }}>
+              <TankChart items={stats?.charts?.oil_by_tank || []} />
             </div>
           </section>
         </div>

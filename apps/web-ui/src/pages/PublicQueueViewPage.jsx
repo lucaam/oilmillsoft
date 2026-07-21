@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react"
 import { getApiConfig, getJsonHeaders } from "../config"
 
+function toQrDataUrl(value) {
+  if (!value) return ''
+  return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=1&data=${encodeURIComponent(value)}`
+}
+
 function maskCustomerName(customer) {
   const raw = customer?.full_name || customer?.customer_number || 'Cliente'
   const parts = raw.split(' ').filter(Boolean)
@@ -37,6 +42,8 @@ function ProgressBar({ pct }) {
 export default function PublicQueueViewPage() {
   const [tickets, setTickets]   = useState([])
   const [insights, setInsights] = useState(null)
+  const [branding, setBranding] = useState({ mill_name: 'OilMill', mill_logo_url: '' })
+  const [qrMap, setQrMap] = useState({})
   const [loading, setLoading]   = useState(true)
   const [now, setNow]           = useState(new Date())
   const [lastUpdated, setLastUpdated] = useState(null)
@@ -48,7 +55,16 @@ export default function PublicQueueViewPage() {
         fetch(config.api.base + '/public-queue/', { credentials: "include" }),
         fetch(config.api.base + '/operations/insights/', { credentials: "include" }),
       ])
-      if (queueRes.ok)    { const d = await queueRes.json();    setTickets(Array.isArray(d?.queue) ? d.queue : d.results || []) }
+      if (queueRes.ok) {
+        const d = await queueRes.json().catch(() => null)
+        setTickets(Array.isArray(d?.queue) ? d.queue : d?.results || [])
+        if (d?.branding) {
+          setBranding({
+            mill_name: d.branding.mill_name || 'OilMill',
+            mill_logo_url: d.branding.mill_logo_url || '',
+          })
+        }
+      }
       if (insightsRes.ok) { const d = await insightsRes.json(); setInsights(d) }
       setLastUpdated(new Date())
     } catch (e) { console.error(e) } finally { setLoading(false) }
@@ -71,6 +87,30 @@ export default function PublicQueueViewPage() {
     ;(insights?.predictions || []).forEach((item) => m.set(item.queue_number, item))
     return m
   }, [insights])
+
+  useEffect(() => {
+    let cancelled = false
+    const loadQr = async () => {
+      const nextEntries = await Promise.all(
+        visible.map(async (ticket) => {
+          const url = ticket.public_unlock_url || `${window.location.origin}/public/unlock?ticket_id=${ticket.id}`
+          const qr = toQrDataUrl(url)
+          return [ticket.id, qr]
+        })
+      )
+      if (!cancelled) {
+        setQrMap(Object.fromEntries(nextEntries))
+      }
+    }
+    if (visible.length > 0) {
+      loadQr()
+    } else {
+      setQrMap({})
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [visible])
 
   const millingNow  = visible.filter((t) => t.status === "milling")
   const readyNow    = visible.filter((t) => t.status === "completed")
@@ -102,14 +142,14 @@ export default function PublicQueueViewPage() {
   }
 
   return (
-    <div style={{ maxWidth: "900px", margin: "0 auto", padding: "1.5rem 1rem", display: "flex", flexDirection: 'column', gap: "1.5rem", height: '100vh', minHeight: 0, boxSizing: 'border-box' }}>
+    <div style={{ maxWidth: "1320px", margin: "0 auto", padding: "1.5rem 1rem", display: "flex", flexDirection: 'column', gap: "1.2rem", height: '100vh', minHeight: 0, boxSizing: 'border-box' }}>
       <style>{`
         .press-plate { animation: press 1.2s infinite ease-in-out; transform-origin: center; }
         .olive-drop { animation: drop 1.2s infinite ease-in-out; }
         .can-bounce { animation: bounce 1.6s infinite ease-in-out; transform-origin: center; }
         .checkmark { position: absolute; right: -6px; top: -6px; width: 22px; height: 22px; opacity: 0; transform-origin: center; animation: checkFade 2.2s ease-in-out infinite; }
         .public-stage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-        .public-ticket-card { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto; gap: 0.75rem 1rem; align-items: center; }
+        .public-ticket-card { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr) auto auto; gap: 0.75rem 1rem; align-items: center; }
         .public-ticket-actions { margin-top: 0.4rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
         @keyframes press { 0%{ transform: translateY(-6px) } 50%{ transform: translateY(0) } 100%{ transform: translateY(-6px) } }
         @keyframes drop { 0%{ opacity: 0; transform: translateY(-6px) } 40%{ opacity: 1 } 100%{ opacity: 1; transform: translateY(10px) } }
@@ -123,7 +163,13 @@ export default function PublicQueueViewPage() {
         }
       `}</style>
       <div style={{ textAlign: "center" }}>
-        <h1 style={{ fontSize: "2rem", fontWeight: 800, color: "var(--color-marrone)", marginBottom: "0.25rem" }}>Avanzamento molitura</h1>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.8rem', marginBottom: '0.2rem' }}>
+          {branding.mill_logo_url ? (
+            <img src={branding.mill_logo_url} alt={branding.mill_name} style={{ width: '52px', height: '52px', borderRadius: '10px', objectFit: 'cover', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }} />
+          ) : null}
+          <h1 style={{ fontSize: "2.25rem", fontWeight: 900, color: "var(--color-marrone)", marginBottom: "0.25rem" }}>{branding.mill_name || 'OilMill'}</h1>
+        </div>
+        <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>Avanzamento molitura</h2>
         <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "0.8rem", flexWrap: "wrap" }}>
           <p style={{ color: "var(--text-secondary)", fontSize: "0.95rem", margin: 0 }}>
             Ultimo aggiornamento: {lastUpdated ? lastUpdated.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : '---'}
@@ -243,7 +289,7 @@ export default function PublicQueueViewPage() {
                   <div>
                     <div style={{ fontWeight: 700, fontSize: "1.05rem", color: "var(--color-marrone)" }}>{displayName}</div>
                     {displayCode && <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.05rem' }}>Codice cliente: {displayCode}</div>}
-                    <div style={{ fontSize: "0.88rem", color: "var(--text-secondary)" }}>{ticket.olives_kg} kg olive</div>
+                    <div style={{ fontSize: "1.12rem", color: "var(--text-primary)", fontWeight: 800 }}>{ticket.olives_kg} kg olive</div>
                     {ticket.status === "queued" && (
                       <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "0.2rem" }}>
                         Posizione in coda: {idx + 1}
@@ -269,6 +315,14 @@ export default function PublicQueueViewPage() {
                         {(ticket.status === "queued" ? startAt : endAt).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}
                       </div>
                     )}
+                  </div>
+                  <div style={{ textAlign: 'center' }}>
+                    {qrMap[ticket.id] ? (
+                      <img src={qrMap[ticket.id]} alt={`QR ticket ${ticket.queue_number}`} style={{ width: '82px', height: '82px', borderRadius: '8px', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }} />
+                    ) : (
+                      <div style={{ width: '82px', height: '82px', borderRadius: '8px', border: '1px dashed var(--border-soft)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', color: 'var(--text-secondary)' }}>QR</div>
+                    )}
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>Scansione dettaglio</div>
                   </div>
                 </div>
               )

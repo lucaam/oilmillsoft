@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
+from django.views.static import serve
 from rest_framework.routers import DefaultRouter
 
 if settings.OIDC_ENABLED:
@@ -85,3 +86,7 @@ if settings.OIDC_ENABLED:
         path("api/v1/auth/oidc/login/", OIDCAuthenticationRequestView.as_view(), name="oidc-login"),
         path("api/v1/auth/oidc/callback/", OIDCAuthenticationCallbackView.as_view(), name="oidc-callback"),
     ]
+
+urlpatterns += [
+    re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+]

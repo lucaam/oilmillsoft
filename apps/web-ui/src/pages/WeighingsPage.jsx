@@ -5,6 +5,11 @@ import { Plus, Trash2, CheckCircle, XCircle } from 'lucide-react'
 import undoStore from '../lib/undoStore'
 import PageSectionHeader from '../components/PageSectionHeader'
 
+function toQrDataUrl(value) {
+  if (!value) return ''
+  return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=1&data=${encodeURIComponent(value)}`
+}
+
 import { useTranslation } from 'react-i18next';
 
 
@@ -104,6 +109,7 @@ export default function WeighingsPage({ user }) {
   const [searchText, setSearchText]     = useState('')
   const [settings, setSettings]         = useState({ box_tare_kg: 5.5, single_box_weight_limit_kg: 150.0 })
   const [settingsLoading, setSettingsLoading] = useState(true)
+  const [qrMap, setQrMap] = useState({})
   const config    = getApiConfig()
   const canManage = user?.role === 'admin' || user?.role === 'office'
   const { focusTarget, clearFocusTarget } = useNotificationContext()
@@ -325,6 +331,33 @@ export default function WeighingsPage({ user }) {
     return c
   }, [weighings])
 
+  useEffect(() => {
+    let cancelled = false
+    const generateQr = async () => {
+      const entries = await Promise.all(
+        weighings.map(async (w) => {
+          const base = window.location.origin
+          const url = w.public_view_url
+            ? (w.public_view_url.startsWith('http') ? w.public_view_url : `${base}${w.public_view_url}`)
+            : `${base}/#/public_queue?weighing_id=${w.id}`
+          const qr = toQrDataUrl(url)
+          return [w.id, qr]
+        })
+      )
+      if (!cancelled) {
+        setQrMap(Object.fromEntries(entries))
+      }
+    }
+    if (weighings.length > 0) {
+      generateQr()
+    } else {
+      setQrMap({})
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [weighings])
+
   const grossWeight = Number(form.gross_kg)
   const boxCount = Number(form.box_count) || 1
   const computedBoxCount = grossWeight > 0
@@ -516,6 +549,7 @@ export default function WeighingsPage({ user }) {
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Fonte</th>
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Prezzo/kg</th>
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Stato</th>
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>QR public</th>
                 {canManage && <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Azioni</th>}
               </tr>
             </thead>
@@ -559,6 +593,13 @@ export default function WeighingsPage({ user }) {
                         </div>
                       )}
                     </td>
+                    <td style={{ padding: '0.75rem 1rem' }}>
+                      {qrMap[w.id] ? (
+                        <img src={qrMap[w.id]} alt={`QR pesata ${w.id}`} style={{ width: '78px', height: '78px', borderRadius: '8px', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }} />
+                      ) : (
+                        <div style={{ width: '78px', height: '78px', borderRadius: '8px', border: '1px dashed var(--border-soft)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', fontSize: '0.72rem' }}>QR</div>
+                      )}
+                    </td>
                     {canManage && (
                       <td style={{ padding: '0.75rem 1rem' }}>
                         <div style={{ display: 'flex', gap: '0.35rem' }}>
@@ -598,7 +639,7 @@ export default function WeighingsPage({ user }) {
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={canManage ? 7 : 6} style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-secondary)' }}>
+                  <td colSpan={canManage ? 9 : 8} style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-secondary)' }}>
                     Nessuna pesata trovata.
                   </td>
                 </tr>

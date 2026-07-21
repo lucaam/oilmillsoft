@@ -11,6 +11,10 @@ const defaultSettings = {
 }
 
 const defaultAppSettings = {
+  mill_name: 'OilMill',
+  mill_logo_url: '',
+  mill_logo_file: null,
+  clear_mill_logo: false,
   oidc_enabled: false,
   oidc_provider_url: '',
   oidc_client_id: '',
@@ -108,6 +112,10 @@ export default function SettingsPage({ user }) {
       }
       const data = await response.json()
       setAppSettings({
+        mill_name: data.mill_name || 'OilMill',
+        mill_logo_url: data.mill_logo_url || '',
+        mill_logo_file: null,
+        clear_mill_logo: false,
         oidc_enabled: data.oidc_enabled,
         oidc_provider_url: data.oidc_provider_url || '',
         oidc_client_id: data.oidc_client_id || '',
@@ -196,6 +204,7 @@ export default function SettingsPage({ user }) {
     }
 
     const payload = {
+      mill_name: appSettings.mill_name || 'OilMill',
       milling_due_days: Number(appSettings.milling_due_days),
       milling_capacity: Number(appSettings.milling_capacity),
       expected_weighing_to_queue_minutes: Number(appSettings.expected_weighing_to_queue_minutes),
@@ -228,12 +237,35 @@ export default function SettingsPage({ user }) {
       const prevResp = await fetch(`${config.api.base}/app-settings/`, { credentials: 'include' })
       const prev = prevResp.ok ? await prevResp.json().catch(() => null) : null
 
-      const response = await fetch(`${config.api.base}/app-settings/`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify(payload),
-      })
+      let response
+      if (appSettings.mill_logo_file || appSettings.clear_mill_logo) {
+        const formData = new FormData()
+        Object.entries(payload).forEach(([key, value]) => {
+          if (value !== undefined && value !== null) {
+            formData.append(key, String(value))
+          }
+        })
+        if (appSettings.mill_logo_file) {
+          formData.append('mill_logo', appSettings.mill_logo_file)
+        }
+        if (appSettings.clear_mill_logo) {
+          formData.append('clear_mill_logo', 'true')
+        }
+        const csrfToken = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1]
+        response = await fetch(`${config.api.base}/app-settings/`, {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: csrfToken ? { 'X-CSRFToken': decodeURIComponent(csrfToken) } : undefined,
+          body: formData,
+        })
+      } else {
+        response = await fetch(`${config.api.base}/app-settings/`, {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: getJsonHeaders({ includeCsrf: true }),
+          body: JSON.stringify(payload),
+        })
+      }
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}))
         throw new Error(errData.detail || 'Impossibile salvare le impostazioni app.')
@@ -267,6 +299,10 @@ export default function SettingsPage({ user }) {
         undoStore.setLastAction({ type: 'appsettings_patch', page: 'settings', description: 'Ripristina impostazioni app', undo: { endpoint: '/app-settings/', method: 'PATCH', body: undoBody } })
       }
       setAppSettings({
+        mill_name: data.mill_name || 'OilMill',
+        mill_logo_url: data.mill_logo_url || '',
+        mill_logo_file: null,
+        clear_mill_logo: false,
         oidc_enabled: data.oidc_enabled,
         oidc_provider_url: data.oidc_provider_url || '',
         oidc_client_id: data.oidc_client_id || '',
@@ -435,6 +471,40 @@ export default function SettingsPage({ user }) {
 
               <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', padding: '1rem' }}>
                 <div style={{ display: 'grid', gap: '1rem' }}>
+                  <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
+                    <div>
+                      <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Nome frantoio</label>
+                      <input
+                        type="text"
+                        value={appSettings.mill_name}
+                        onChange={(e) => setAppSettings({ ...appSettings, mill_name: e.target.value })}
+                        style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
+                        placeholder='OilMill'
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Logo frantoio</label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => setAppSettings({ ...appSettings, mill_logo_file: e.target.files?.[0] || null, clear_mill_logo: false })}
+                        style={{ width: '100%', padding: '0.55rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }}
+                      />
+                      {appSettings.mill_logo_url && !appSettings.clear_mill_logo && (
+                        <div style={{ marginTop: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                          <img src={appSettings.mill_logo_url} alt='Logo frantoio' style={{ width: '44px', height: '44px', objectFit: 'cover', borderRadius: '8px', border: '1px solid var(--border-soft)' }} />
+                          <button
+                            type='button'
+                            onClick={() => setAppSettings({ ...appSettings, clear_mill_logo: true, mill_logo_file: null })}
+                            style={{ border: '1px solid var(--border-soft)', borderRadius: '8px', backgroundColor: '#fff', padding: '0.35rem 0.6rem', cursor: 'pointer' }}
+                          >
+                            Rimuovi logo
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
                   <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
                     <div>
                       <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Giorni di scadenza molitura</label>
