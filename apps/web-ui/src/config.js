@@ -1,5 +1,8 @@
 export function getApiConfig() {
-  const isLocalDevHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+  const isLocalDevHost =
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1' ||
+    window.location.hostname === 'web-ui'
   const apiProto = import.meta.env.VITE_API_PROTO ||
     (window.location.protocol === 'https:' ? 'https' : 'http')
   const wsProto = import.meta.env.VITE_WS_PROTO ||

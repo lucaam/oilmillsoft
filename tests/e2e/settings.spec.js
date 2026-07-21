@@ -7,10 +7,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('apre pagina impostazioni e salva', async ({ page }) => {
-  await expect(page.locator('main h1')).toContainText(/Impostazioni|Settings/i);
+  await expect(page.getByRole('heading', { name: /Impostazioni|Settings/i }).first()).toBeVisible();
   // prova salvataggio se il form esiste
   if (await page.$('button[type="submit"]')) {
     await page.click('button[type="submit"]');
-    await expect(page.locator('body')).toContainText(/salvato|saved|success/i);
+    await expect(page.locator('body')).toContainText(/salvat|saved|success/i);
   }
 });

@@ -39,6 +39,7 @@ const defaultAppSettings = {
 }
 
 export default function SettingsPage({ user }) {
+  const { t } = useTranslation()
   const [settings, setSettings] = useState(defaultSettings)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)

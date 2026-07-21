@@ -14,11 +14,13 @@ docker compose exec backend python manage.py migrate --noinput
 echo "Seeding demo data..."
 docker compose exec backend python manage.py seed_demo
 
-echo "Installing node deps and Playwright browsers..."
-npm ci
-npx playwright install --with-deps
-
-echo "Running Playwright tests..."
-npm run test:e2e
+echo "Running Playwright tests from container on compose network..."
+docker run --rm \
+	--network oilmillsoft_default \
+	-e PLAYWRIGHT_BASE_URL=http://web-ui:5176 \
+	-v "$ROOT_DIR:/work" \
+	-w /work \
+	mcr.microsoft.com/playwright:v1.60.0-jammy \
+	bash -lc "./node_modules/.bin/playwright test"
 
 echo "E2E finished."
