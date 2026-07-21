@@ -17,6 +17,7 @@ import DebugPage from './pages/DebugPage'
 import UsersPage from './pages/UsersPage'
 import SettingsPage from './pages/SettingsPage'
 import StatsPage from './pages/StatsPage'
+import AdminPage from './pages/AdminPage'
 import RevenueTodayPage from './pages/RevenueTodayPage'
 import { Menu, X, LogOut, Bell } from 'lucide-react'
 import UndoButton from './components/UndoButton'
@@ -159,6 +160,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
       case 'public/unlock':
         return true
       case 'debug':
+      case 'admin':
         return user?.role === 'admin'
       case 'stats':
         return true
@@ -216,6 +218,12 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
       case 'debug':
         return canAccessPage('debug') ? (
           <DebugPage user={user} />
+        ) : (
+          <div>{t('access_denied')}</div>
+        )
+      case 'admin':
+        return canAccessPage('admin') ? (
+          <AdminPage user={user} />
         ) : (
           <div>{t('access_denied')}</div>
         )

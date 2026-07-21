@@ -30,6 +30,7 @@ from .models import (
     QueueTicket,
     StorageTank,
     TankMovement,
+    ScaleConfiguration,
     Weighing,
     WeighingConfiguration,
     UserProfile,
@@ -45,6 +46,7 @@ from .serializers import (
     WeighingIngestSerializer,
     WeighingManualCreateSerializer,
     WeighingSerializer,
+    ScaleConfigurationSerializer,
     WeighingConfigurationSerializer,
     UserProfileSerializer,
 )
@@ -1894,6 +1896,40 @@ class AppSettingsView(APIView):
 
         config = AppConfiguration.get_current()
         serializer = AppConfigurationSerializer(config, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+class ScaleConfigurationView(APIView):
+    """
+    Admin-only endpoint to configure the hardware scale reader.
+    GET is open (used by the internal socket-reader service).
+    PATCH requires admin authentication.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def _require_admin(self, request):
+        if not request.user.is_authenticated:
+            return Response({"detail": "Autenticazione richiesta."}, status=status.HTTP_401_UNAUTHORIZED)
+        try:
+            if request.user.profile.role != UserProfile.ROLE_ADMIN:
+                return Response({"detail": "Solo gli amministratori possono gestire la configurazione bilancia."}, status=status.HTTP_403_FORBIDDEN)
+        except UserProfile.DoesNotExist:
+            if not request.user.is_superuser:
+                return Response({"detail": "Profilo utente mancante."}, status=status.HTTP_403_FORBIDDEN)
+        return None
+
+    def get(self, request):
+        config = ScaleConfiguration.get_current()
+        return Response(ScaleConfigurationSerializer(config).data)
+
+    def patch(self, request):
+        err = self._require_admin(request)
+        if err:
+            return err
+        config = ScaleConfiguration.get_current()
+        serializer = ScaleConfigurationSerializer(config, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
