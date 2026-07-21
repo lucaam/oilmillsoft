@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import undoStore from '../lib/undoStore'
 import { getApiConfig, getJsonHeaders } from '../config'
+import { RotateCcw } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 function getCurrentPage() {
   const hashValue = window.location.hash.replace(/^#\/?/, '').trim()
@@ -10,7 +12,8 @@ function getCurrentPage() {
   return 'dashboard'
 }
 
-export default function UndoButton({ user, currentPage }) {
+export default function UndoButton({ user, currentPage, compact = false }) {
+  const { t } = useTranslation()
   const [lastAction, setLastAction] = useState(undoStore.getLastAction())
   const [busy, setBusy] = useState(false)
   const [hover, setHover] = useState(false)
@@ -32,6 +35,7 @@ export default function UndoButton({ user, currentPage }) {
     setBusy(true)
     try {
       const config = getApiConfig()
+      let succeeded = false
       // If action contains explicit undo info, use it
       if (lastAction.undo && lastAction.undo.endpoint) {
         const { endpoint, method = 'POST', body } = lastAction.undo
@@ -45,23 +49,15 @@ export default function UndoButton({ user, currentPage }) {
           console.error('Undo failed', await response.text())
           return
         }
-        undoStore.clearLastAction()
-        window.location.reload()
-        return
-      }
-
-      // Fallback: try common types
-      if (lastAction.type === 'enqueue' && lastAction.ticketId) {
+        succeeded = true
+      } else if (lastAction.type === 'enqueue' && lastAction.ticketId) {
         const response = await fetch(`${config.api.base}/queue-tickets/undo/`, {
           method: 'POST',
           credentials: 'include',
           headers: getJsonHeaders({ includeCsrf: true }),
           body: JSON.stringify({ ticket_id: lastAction.ticketId }),
         })
-        if (response.ok) {
-          undoStore.clearLastAction()
-          window.location.reload()
-        }
+        succeeded = response.ok
       } else if (lastAction.type === 'batch_patch' && lastAction.batchId) {
         const response = await fetch(`${config.api.base}/milling-batches/${lastAction.batchId}/`, {
           method: 'PATCH',
@@ -69,22 +65,23 @@ export default function UndoButton({ user, currentPage }) {
           headers: getJsonHeaders({ includeCsrf: true }),
           body: JSON.stringify({ oil_liters: lastAction.prevLiters }),
         })
-        if (response.ok) {
-          undoStore.clearLastAction()
-          window.location.reload()
-        }
+        succeeded = response.ok
       } else if (lastAction.type === 'weighing_validate' && lastAction.weighingId) {
         const response = await fetch(`${config.api.base}/weighings/${lastAction.weighingId}/invalidate/`, {
           method: 'POST',
           credentials: 'include',
           headers: getJsonHeaders({ includeCsrf: true }),
         })
-        if (response.ok) {
-          undoStore.clearLastAction()
-          window.location.reload()
-        }
+        succeeded = response.ok
       } else {
         console.warn('Unknown undo action', lastAction)
+      }
+
+      if (succeeded) {
+        undoStore.clearLastAction()
+        window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', {
+          detail: { page: currentPage || getCurrentPage(), source: 'undo' },
+        }))
       }
     } catch (err) {
       console.error(err)
@@ -93,54 +90,59 @@ export default function UndoButton({ user, currentPage }) {
     }
   }
 
-  const title = lastAction?.description || (lastAction ? JSON.stringify(lastAction) : '')
+  const title = lastAction?.description || ''
+  const buttonLabel = busy ? t('queue.undoing') : t('queue.undo')
+  const disabled = !lastAction || !canUndoHere() || busy
 
   return (
     <div style={{ position: 'relative', display: 'inline-block' }}>
       <button
-      type='button'
-      onClick={handleClick}
-      disabled={!lastAction || !canUndoHere() || busy}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      title={canUndoHere() && lastAction ? `Ripristina: ${title}` : 'Nessuna azione annullabile qui'}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '0.35rem',
-        border: '1px solid var(--border-soft)',
-        borderRadius: '999px',
-        backgroundColor: lastAction && canUndoHere() ? 'var(--color-terracotta)' : 'var(--surface-bg)',
-        padding: '0.45rem 0.75rem',
-        cursor: lastAction && canUndoHere() && !busy ? 'pointer' : 'not-allowed',
-        color: lastAction && canUndoHere() ? '#fff' : 'var(--text-secondary)'
-      }}
-    >
-      {busy ? 'Annullando...' : 'Annulla'}
-    </button>
+        type='button'
+        onClick={handleClick}
+        disabled={disabled}
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+        aria-label={buttonLabel}
+        title={canUndoHere() && lastAction ? title : t('queue.undo_last_action')}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: compact ? 0 : '0.4rem',
+          width: compact ? '40px' : 'auto',
+          minWidth: compact ? '40px' : 'auto',
+          height: '40px',
+          border: '1px solid var(--border-soft)',
+          borderRadius: '999px',
+          backgroundColor: lastAction && canUndoHere() ? 'var(--color-terracotta)' : 'var(--surface-panel)',
+          padding: compact ? '0' : '0 0.8rem',
+          cursor: disabled ? 'not-allowed' : 'pointer',
+          color: lastAction && canUndoHere() ? '#fff' : 'var(--text-secondary)',
+          opacity: disabled ? 0.75 : 1,
+          flexShrink: 0,
+        }}
+      >
+        <RotateCcw size={18} />
+        {!compact && <span>{buttonLabel}</span>}
+      </button>
       {hover && lastAction && (
         <div style={{
           position: 'absolute',
           top: 'calc(100% + 8px)',
           right: 0,
           zIndex: 60,
-          minWidth: '200px',
-          maxWidth: '420px',
-          background: 'white',
+          minWidth: '220px',
+          maxWidth: '320px',
+          background: 'var(--surface-panel)',
           border: '1px solid var(--border-soft)',
-          borderRadius: '8px',
-          padding: '0.6rem',
-          boxShadow: '0 8px 24px rgba(15,23,42,0.12)',
+          borderRadius: '12px',
+          padding: '0.75rem',
+          boxShadow: 'var(--shadow)',
           color: 'var(--text-primary)',
-          fontSize: '0.9rem',
+          fontSize: '0.88rem',
         }}>
-          <div style={{ fontWeight: 700, marginBottom: '0.4rem' }}>{lastAction.description || 'Azione annullabile'}</div>
-          {lastAction.undo && lastAction.undo.body && (
-            <pre style={{ whiteSpace: 'pre-wrap', margin: 0, fontSize: '0.8rem', color: '#374151' }}>{JSON.stringify(lastAction.undo.body, null, 2)}</pre>
-          )}
-          {!lastAction.undo && (
-            <div style={{ color: '#6b7280', fontSize: '0.85rem' }}>{JSON.stringify(lastAction)}</div>
-          )}
+          <div style={{ fontWeight: 700, marginBottom: '0.3rem' }}>{lastAction.description || t('queue.undo_last_action')}</div>
+          <div style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>{t('audit.subtitle')}</div>
         </div>
       )}
     </div>

@@ -20,11 +20,11 @@ test('create customer then undo from header', async ({ page }) => {
 
   await expect(page.getByRole('cell', { name: `${firstName} ${lastName}` })).toBeVisible()
   // wait for the undo button to become enabled
-  const undoBtn = page.locator('button:has-text("Annulla")')
+  const undoBtn = page.getByRole('button', { name: /Annulla|Undo/i }).first()
   await expect(undoBtn).toBeVisible()
   await undoBtn.click()
 
-  // after undo the page reloads; go back to customers list and assert absent
-  await page.goto('/customers')
+  // after undo the page refreshes in-app; assert the created row disappears
+  await page.waitForTimeout(1000)
   await expect(page.locator('main')).not.toContainText(`${firstName} ${lastName}`)
 });

@@ -67,6 +67,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   const { notifications, openPanel } = useNotifications()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [currentPage, setCurrentPage] = useState(getInitialPage)
+  const [pageRefreshKey, setPageRefreshKey] = useState(0)
   const { t } = useTranslation()
 
   useEffect(() => {
@@ -76,6 +77,14 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
+
+  useEffect(() => {
+    const onRefreshCurrentPage = () => {
+      setPageRefreshKey((value) => value + 1)
+    }
+    window.addEventListener('oilmill:refresh-current-page', onRefreshCurrentPage)
+    return () => window.removeEventListener('oilmill:refresh-current-page', onRefreshCurrentPage)
   }, [])
 
   useEffect(() => {
@@ -259,8 +268,9 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
         }}
       >
         {/* Header */}
-        <div style={{ padding: '1rem', display: 'flex', alignItems: 'center', gap: '1rem', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+        <div style={{ padding: sidebarOpen ? '1rem' : '0.75rem', display: 'grid', gap: '0.75rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', justifyContent: sidebarOpen ? 'space-between' : 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
               style={{
@@ -268,6 +278,14 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
                 border: 'none',
                 cursor: 'pointer',
                 fontSize: '1.25rem',
+                color: 'var(--text-primary)',
+                width: '40px',
+                height: '40px',
+                borderRadius: '10px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
               {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
@@ -276,22 +294,30 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
               <h1 style={{ fontSize: '1.125rem', fontWeight: 'bold', margin: 0 }}>{t('brand')}</h1>
             )}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <UndoButton user={user} currentPage={currentPage} />
+          </div>
+          <div style={{ display: 'flex', flexDirection: sidebarOpen ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', flexWrap: 'nowrap' }}>
+            <UndoButton user={user} currentPage={currentPage} compact={!sidebarOpen} />
             <button
               type="button"
               onClick={openPanel}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.35rem',
+                justifyContent: 'center',
+                gap: sidebarOpen ? '0.35rem' : 0,
                 border: '1px solid var(--border-soft)',
                 borderRadius: '999px',
-                backgroundColor: 'var(--surface-bg)',
-                padding: '0.45rem 0.75rem',
+                backgroundColor: 'var(--surface-panel)',
+                padding: sidebarOpen ? '0.45rem 0.75rem' : 0,
+                width: '40px',
+                minWidth: sidebarOpen ? 'auto' : '40px',
+                height: '40px',
                 cursor: 'pointer',
                 flexShrink: 0,
+                color: 'var(--text-primary)',
+                position: 'relative',
               }}
+              aria-label={t('notifications')}
             >
               <Bell size={18} />
               {sidebarOpen && t('notifications')}
@@ -300,13 +326,16 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  minWidth: '1.5rem',
-                  height: '1.5rem',
+                  minWidth: sidebarOpen ? '1.5rem' : '1rem',
+                  height: sidebarOpen ? '1.5rem' : '1rem',
                   borderRadius: '999px',
                   backgroundColor: 'var(--color-terracotta)',
                   color: '#fff',
-                  fontSize: '0.82rem',
+                  fontSize: sidebarOpen ? '0.82rem' : '0.7rem',
                   fontWeight: 700,
+                  position: sidebarOpen ? 'static' : 'absolute',
+                  top: sidebarOpen ? 'auto' : '2px',
+                  right: sidebarOpen ? 'auto' : '2px',
                 }}>
                   {notifications.length}
                 </span>
@@ -407,7 +436,9 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
             Errore: {error}
           </div>
         )}
-        {renderPage()}
+        <React.Fragment key={`${currentPage}:${pageRefreshKey}`}>
+          {renderPage()}
+        </React.Fragment>
       </main>
     </div>
   )

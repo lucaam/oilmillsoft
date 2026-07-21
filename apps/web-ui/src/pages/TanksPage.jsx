@@ -28,25 +28,25 @@ export default function TanksPage() {
   const [tankForm, setTankForm] = useState({ code: '', name: '', capacity_liters: '', material: '', location: '', status: 'available', notes: '' })
   const [movementForm, setMovementForm] = useState({ storage_tank_id: '', movement_type: 'load', liters: '', notes: '' })
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const config = getApiConfig()
-        const [tanksRes, movementsRes] = await Promise.all([
-          fetch(`${config.api.base}/storage-tanks/`, { credentials: 'include' }),
-          fetch(`${config.api.base}/tank-movements/`, { credentials: 'include' }),
-        ])
-        const tanksData = tanksRes.ok ? await tanksRes.json() : []
-        const movementsData = movementsRes.ok ? await movementsRes.json() : []
-        setTanks(Array.isArray(tanksData) ? tanksData : tanksData.results || [])
-        setMovements(Array.isArray(movementsData) ? movementsData : movementsData.results || [])
-      } catch (error) {
-        console.error('Failed to load tanks data:', error)
-      } finally {
-        setLoading(false)
-      }
+  const load = async () => {
+    try {
+      const config = getApiConfig()
+      const [tanksRes, movementsRes] = await Promise.all([
+        fetch(`${config.api.base}/storage-tanks/`, { credentials: 'include' }),
+        fetch(`${config.api.base}/tank-movements/`, { credentials: 'include' }),
+      ])
+      const tanksData = tanksRes.ok ? await tanksRes.json() : []
+      const movementsData = movementsRes.ok ? await movementsRes.json() : []
+      setTanks(Array.isArray(tanksData) ? tanksData : tanksData.results || [])
+      setMovements(Array.isArray(movementsData) ? movementsData : movementsData.results || [])
+    } catch (error) {
+      console.error('Failed to load tanks data:', error)
+    } finally {
+      setLoading(false)
     }
+  }
 
+  useEffect(() => {
     load()
   }, [])
 
@@ -72,7 +72,8 @@ export default function TanksPage() {
         }
         setTankForm({ code: '', name: '', capacity_liters: '', material: '', location: '', status: 'available', notes: '' })
         setShowTankForm(false)
-        window.location.reload()
+        await load()
+        window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', { detail: { page: 'tanks', source: 'tank-create' } }))
       }
     } catch (error) {
       console.error('Failed to create tank:', error)
@@ -101,7 +102,8 @@ export default function TanksPage() {
         }
         setMovementForm({ storage_tank_id: '', movement_type: 'load', liters: '', notes: '' })
         setShowMovementForm(false)
-        window.location.reload()
+        await load()
+        window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', { detail: { page: 'tanks', source: 'movement-create' } }))
       }
     } catch (error) {
       console.error('Failed to create movement:', error)
