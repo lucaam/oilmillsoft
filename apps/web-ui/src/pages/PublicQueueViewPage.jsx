@@ -108,10 +108,19 @@ export default function PublicQueueViewPage() {
         .olive-drop { animation: drop 1.2s infinite ease-in-out; }
         .can-bounce { animation: bounce 1.6s infinite ease-in-out; transform-origin: center; }
         .checkmark { position: absolute; right: -6px; top: -6px; width: 22px; height: 22px; opacity: 0; transform-origin: center; animation: checkFade 2.2s ease-in-out infinite; }
+        .public-stage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+        .public-ticket-card { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto; gap: 0.75rem 1rem; align-items: center; }
+        .public-ticket-actions { margin-top: 0.4rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
         @keyframes press { 0%{ transform: translateY(-6px) } 50%{ transform: translateY(0) } 100%{ transform: translateY(-6px) } }
         @keyframes drop { 0%{ opacity: 0; transform: translateY(-6px) } 40%{ opacity: 1 } 100%{ opacity: 1; transform: translateY(10px) } }
         @keyframes bounce { 0%{ transform: translateY(0) } 50%{ transform: translateY(-6px) } 100%{ transform: translateY(0) } }
         @keyframes checkFade { 0% { opacity: 0; transform: scale(0.6) } 30% { opacity: 1; transform: scale(1.05) } 70% { opacity: 1; transform: scale(1) } 100% { opacity: 0 } }
+        @media (max-width: 720px) {
+          .public-stage-grid { grid-template-columns: 1fr; }
+          .public-ticket-card { grid-template-columns: 1fr; }
+          .public-ticket-card .public-ticket-number,
+          .public-ticket-card .public-ticket-meta { text-align: left !important; }
+        }
       `}</style>
       <div style={{ textAlign: "center" }}>
         <h1 style={{ fontSize: "2rem", fontWeight: 800, color: "var(--color-marrone)", marginBottom: "0.25rem" }}>Avanzamento molitura</h1>
@@ -127,7 +136,7 @@ export default function PublicQueueViewPage() {
       </div>
 
       {( (millingNow && millingNow.length > 0) || (readyNow && readyNow.length > 0) ) && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+        <div className='public-stage-grid'>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem' }}>
               <svg width='36' height='36' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg' className='press-plate'>
@@ -147,9 +156,10 @@ export default function PublicQueueViewPage() {
                 const elapsed  = start ? Math.max(0, (now - start) / 60000) : 0
                 const pct      = avgMilling > 0 ? Math.min(100, (elapsed / avgMilling) * 100) : 0
                 const displayName = m.customer?.full_name || m.customer?.masked || maskCustomerName(m.customer)
+                const displayCode = m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''
                 return (
                   <div key={`m-${m.id}`} style={{ backgroundColor: '#fff8eb', border: '1px solid #fcd9bc', borderRadius: '12px', padding: '0.9rem' }}>
-                    <div style={{ fontWeight: 800, fontSize: '1rem' }}>#{m.queue_number} — {displayName}</div>
+                    <div style={{ fontWeight: 800, fontSize: '1rem' }}>#{m.queue_number} — {displayName}{displayCode}</div>
                     <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{m.olives_kg} kg</div>
                     <ProgressBar pct={pct} />
                   </div>
@@ -175,9 +185,10 @@ export default function PublicQueueViewPage() {
             <div style={{ display: 'grid', gap: '0.75rem' }}>
               {readyNow.map((m) => {
                 const displayName = m.customer?.full_name || m.customer?.masked || maskCustomerName(m.customer)
+                const displayCode = m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''
                 return (
                   <div key={`r-${m.id}`} style={{ backgroundColor: '#ecfdf5', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '0.9rem' }}>
-                    <div style={{ fontWeight: 800, fontSize: '1rem' }}>#{m.queue_number} — {displayName}</div>
+                    <div style={{ fontWeight: 800, fontSize: '1rem' }}>#{m.queue_number} — {displayName}{displayCode}</div>
                     <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{m.olives_kg} kg</div>
                   </div>
                 )
@@ -217,36 +228,34 @@ export default function PublicQueueViewPage() {
               const startAt = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
               const endAt   = pred?.estimated_end_at   ? new Date(pred.estimated_end_at)   : null
               const displayName = ticket.customer?.full_name || ticket.customer?.masked || maskCustomerName(ticket.customer)
+              const displayCode = ticket.customer?.customer_number || ''
               return (
-                <div key={ticket.id} style={{
+                <div key={ticket.id} className='public-ticket-card' style={{
                   backgroundColor: "var(--surface-panel)",
                   border: '1.5px solid ' + sc.border,
                   borderRadius: "14px",
                   padding: "1rem 1.25rem",
-                  display: "grid",
-                  gridTemplateColumns: "3.5rem 1fr auto",
-                  gap: "0.75rem 1rem",
-                  alignItems: "center",
                 }}>
-                  <div style={{ textAlign: "center" }}>
+                  <div className='public-ticket-number' style={{ textAlign: "center" }}>
                     <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--color-marrone)", lineHeight: 1 }}>{ticket.queue_number}</div>
                     <div style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}>N. coda</div>
                   </div>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: "1.05rem", color: "var(--color-marrone)" }}>{displayName}</div>
+                    {displayCode && <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.05rem' }}>Codice cliente: {displayCode}</div>}
                     <div style={{ fontSize: "0.88rem", color: "var(--text-secondary)" }}>{ticket.olives_kg} kg olive</div>
                     {ticket.status === "queued" && (
                       <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "0.2rem" }}>
                         Posizione in coda: {idx + 1}
                       </div>
                     )}
-                    <div style={{ marginTop: '0.4rem' }}>
+                    <div className='public-ticket-actions'>
                       <button type="button" onClick={() => unlockTicket(ticket.id)} style={{ marginRight: '0.5rem', padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Sblocca nome</button>
                       <button type="button" onClick={() => { const url = window.location.origin + '/public/unlock?ticket_id=' + ticket.id; navigator.clipboard?.writeText(url); alert('Link copiato negli appunti'); }} style={{ padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Copia link</button>
                       <button type="button" onClick={() => { const url = window.location.origin + '/public/unlock?ticket_id=' + ticket.id; window.open(url, '_blank') }} style={{ marginLeft: '0.5rem', padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Apri sblocco</button>
                     </div>
                   </div>
-                  <div style={{ textAlign: "right" }}>
+                  <div className='public-ticket-meta' style={{ textAlign: "right" }}>
                     <span style={{ backgroundColor: sc.bg, color: sc.text, borderRadius: "999px", padding: "0.25rem 0.75rem", fontWeight: 700, fontSize: "0.82rem", display: "block", marginBottom: "0.4rem" }}>
                       {STATUS_LABEL[ticket.status] || ticket.status}
                     </span>

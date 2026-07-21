@@ -38,4 +38,10 @@ test.describe('Public Access And Layout', () => {
     expect(scrollData.scrollHeight).toBeGreaterThanOrEqual(scrollData.clientHeight)
     expect(scrollData.after).toBeGreaterThanOrEqual(scrollData.before)
   })
+
+  test('public queue shows customer code alongside visible customer details', async ({ page }) => {
+    await page.goto('/#/public_queue')
+    await expect(page.locator('body')).toContainText(/Avanzamento molitura|queue/i)
+    await expect(page.locator('body')).toContainText(/Codice cliente:/i)
+  })
 })

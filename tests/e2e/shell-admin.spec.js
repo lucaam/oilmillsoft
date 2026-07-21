@@ -135,4 +135,39 @@ test.describe('Shell and Admin Flows', () => {
 
     expect(runtimeErrors).toEqual([])
   })
+
+  test('dense pages expose the refreshed key UI sections', async ({ page }) => {
+    await page.goto('/#/stats')
+    await expect(page.locator('body')).toContainText(/Operational Statistics|Statistiche/i)
+    await expect(page.locator('body')).toContainText(/Queue and predictions|Queue predictions/i)
+
+    await page.goto('/#/revenue_today')
+    await expect(page.locator('body')).toContainText(/Estimated revenue|Ricavi stimati/i)
+    await expect(page.locator('body')).toContainText(/Totale stimato/i)
+
+    await page.goto('/#/admin')
+    await expect(page.locator('body')).toContainText(/Configurazione Bilancia/i)
+    await expect(page.locator('body')).toContainText(/Impostazioni SSO/i)
+
+    await page.goto('/#/tablet_customers')
+    await expect(page.locator('body')).toContainText(/Tablet Customers View|Vista Tablet Clienti/i)
+    await expect(page.locator('body')).toContainText(/Search|Cerca/i)
+
+    await page.goto('/#/tanks')
+    await expect(page.locator('body')).toContainText(/Botti e Serbatoi|Tanks/i)
+    await expect(page.locator('body')).toContainText(/Movimenti recenti|Recent movements/i)
+  })
+
+  test('sidebar navigation can scroll on short viewports', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 640 })
+    await page.goto('/#/dashboard')
+
+    const nav = page.locator('nav.app-nav')
+    await nav.evaluate((element) => {
+      element.scrollTop = element.scrollHeight
+    })
+
+    await expect(page.getByRole('button', { name: /Debug/i })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Administration|Amministrazione/i })).toBeVisible()
+  })
 })

@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { getApiConfig } from '../config'
 import { useNotificationContext } from '../notifications/NotificationProvider'
+import PageSectionHeader from '../components/PageSectionHeader'
+import TableShell from '../components/TableShell'
+import TableEmptyState from '../components/TableEmptyState'
 
 import { useTranslation } from 'react-i18next';
 
@@ -169,17 +172,14 @@ export default function TabletCustomersViewPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', height: '100%', minHeight: 0 }}>
-      <div>
-        <h1 style={{ fontSize: '1.875rem', fontWeight: 700, marginBottom: '0.35rem' }}>{t('tablet_customers.title')}</h1>
-        <p style={{ color: 'var(--text-secondary)' }}>{t('tablet_customers.subtitle')}</p>
-        <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-          {lastUpdated
-            ? t('tablet_customers.last_updated', { time: lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) })
-            : t('tablet_customers.initial_loading')}
-        </p>
-      </div>
+      <PageSectionHeader
+        title={t('tablet_customers.title')}
+        subtitle={lastUpdated
+          ? t('tablet_customers.last_updated', { time: lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) })
+          : t('tablet_customers.initial_loading')}
+      />
 
-      <div style={{ display: 'grid', gap: '0.75rem', backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', padding: '1rem' }}>
+      <div className='ui-filter-bar'>
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.75rem' }}>
           <label style={{ display: 'grid', gap: '0.4rem' }}>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{t('tablet_customers.search_label')}</span>
@@ -206,15 +206,15 @@ export default function TabletCustomersViewPage() {
       {loading ? (
         <div style={{ textAlign: 'center', paddingTop: '2rem' }}>{t('loading')}</div>
       ) : (
-        <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', overflowX: 'auto', display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead style={{ backgroundColor: 'var(--surface-strong)' }}>
+        <TableShell>
+          <table className='ui-table'>
+            <thead>
               <tr>
-                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>{t('tablet_customers.headers.code')}</th>
-                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>{t('tablet_customers.headers.customer')}</th>
-                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>{t('tablet_customers.headers.contacts')}</th>
-                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>{t('tablet_customers.headers.tax')}</th>
-                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem' }}>{t('tablet_customers.headers.city_province')}</th>
+                <th>{t('tablet_customers.headers.code')}</th>
+                <th>{t('tablet_customers.headers.customer')}</th>
+                <th>{t('tablet_customers.headers.contacts')}</th>
+                <th>{t('tablet_customers.headers.tax')}</th>
+                <th>{t('tablet_customers.headers.city_province')}</th>
               </tr>
             </thead>
             <tbody>
@@ -228,23 +228,19 @@ export default function TabletCustomersViewPage() {
                     transition: 'background-color 0.25s ease',
                   }}
                 >
-                  <td style={{ padding: '0.65rem 0.75rem' }}>{customer.customer_number}</td>
-                  <td style={{ padding: '0.65rem 0.75rem' }}>{customer.full_name}</td>
-                  <td style={{ padding: '0.65rem 0.75rem' }}>{customer.phone || customer.mobile || '-'}</td>
-                  <td style={{ padding: '0.65rem 0.75rem' }}>{customer.tax_code || customer.vat_number || '-'}</td>
-                  <td style={{ padding: '0.65rem 0.75rem' }}>{[customer.city, customer.province].filter(Boolean).join(' ') || '-'}</td>
+                  <td>{customer.customer_number}</td>
+                  <td>{customer.full_name}</td>
+                  <td>{customer.phone || customer.mobile || '-'}</td>
+                  <td>{customer.tax_code || customer.vat_number || '-'}</td>
+                  <td>{[customer.city, customer.province].filter(Boolean).join(' ') || '-'}</td>
                 </tr>
               ))}
               {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={5} style={{ padding: '0.9rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                    {t('tablet_customers.none_found')}
-                  </td>
-                </tr>
+                <TableEmptyState colSpan={5} message={t('tablet_customers.none_found')} />
               )}
             </tbody>
           </table>
-        </div>
+        </TableShell>
       )}
     </div>
   )

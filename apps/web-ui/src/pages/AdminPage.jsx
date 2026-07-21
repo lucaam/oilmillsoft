@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
+import PageSectionHeader from '../components/PageSectionHeader'
 
 const TRANSPORT_OPTIONS = [
   {
@@ -264,24 +265,21 @@ export default function AdminPage({ user }) {
   }
 
   return (
-    <div style={{ maxWidth: '760px' }}>
+    <div style={{ maxWidth: '980px', display: 'grid', gap: '2rem' }}>
 
       {/* ══ Scale Configuration ═══════════════════════════════════════════ */}
-      <div style={{ marginBottom: '2.5rem' }}>
-        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold', marginBottom: '0.4rem' }}>
-          Configurazione Bilancia
-        </h1>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1.25rem' }}>
-          Connessione al servizio di lettura dati (EGT / Extrim).
-          Le modifiche si applicano al prossimo avvio del container <code>socket-reader</code>.
-        </p>
+      <div>
+        <PageSectionHeader
+          title='Configurazione Bilancia'
+          subtitle='Connessione al servizio di lettura dati (EGT / Extrim). Le modifiche si applicano al prossimo avvio del container socket-reader.'
+        />
 
         {scaleLoading ? <div style={{ color: 'var(--text-secondary)' }}>Caricamento...</div> : (
           <form onSubmit={handleScaleSave} style={{ display: 'grid', gap: '1rem' }}>
             {scaleError && <Alert type="error">{scaleError}</Alert>}
             {scaleSuccess && <Alert type="success">{scaleSuccess}</Alert>}
 
-            <div style={S.card}>
+            <div className='ui-card' style={S.card}>
 
               {/* Transport mode */}
               <SectionHeader title="Modalità connessione" />
@@ -422,7 +420,7 @@ export default function AdminPage({ user }) {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-              <button type="submit" disabled={scaleSaving} style={{ ...S.btnPrimary, opacity: scaleSaving ? 0.7 : 1 }}>
+              <button type="submit" disabled={scaleSaving} className='ui-btn ui-btn-primary' style={{ ...S.btnPrimary, opacity: scaleSaving ? 0.7 : 1 }}>
                 {scaleSaving ? 'Salvataggio...' : 'Salva configurazione bilancia'}
               </button>
               <span style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
@@ -435,19 +433,17 @@ export default function AdminPage({ user }) {
 
       {/* ══ SSO / OAuth ══════════════════════════════════════════════════════ */}
       <div>
-        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold', marginBottom: '0.4rem' }}>
-          Impostazioni SSO / OAuth
-        </h1>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1.25rem' }}>
-          Configurazione del provider OpenID Connect per il login federato.
-        </p>
+        <PageSectionHeader
+          title='Impostazioni SSO / OAuth'
+          subtitle='Configurazione del provider OpenID Connect per il login federato.'
+        />
 
         {oidcLoading ? <div style={{ color: 'var(--text-secondary)' }}>Caricamento...</div> : (
           <form onSubmit={handleOidcSave} style={{ display: 'grid', gap: '1rem' }}>
             {oidcError && <Alert type="error">{oidcError}</Alert>}
             {oidcSuccess && <Alert type="success">{oidcSuccess}</Alert>}
 
-            <div style={S.card}>
+            <div className='ui-card' style={S.card}>
               <div style={{ display: 'grid', gap: '1rem' }}>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer' }}>
                   <input
@@ -510,11 +506,12 @@ export default function AdminPage({ user }) {
             </div>
 
             <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="submit" disabled={oidcSaving} style={{ ...S.btnPrimary, opacity: oidcSaving ? 0.7 : 1 }}>
+              <button type="submit" disabled={oidcSaving} className='ui-btn ui-btn-primary' style={{ ...S.btnPrimary, opacity: oidcSaving ? 0.7 : 1 }}>
                 {oidcSaving ? 'Salvataggio...' : 'Salva impostazioni SSO'}
               </button>
               <button
                 type="button"
+                className='ui-btn'
                 style={S.btnSecondary}
                 onClick={async () => {
                   try {
