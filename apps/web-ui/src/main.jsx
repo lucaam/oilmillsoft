@@ -68,6 +68,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   const config = getApiConfig()
   const { notifications, openPanel } = useNotifications()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [desktopNav, setDesktopNav] = useState(() => window.innerWidth >= 1280)
   const [currentPage, setCurrentPage] = useState(getInitialPage)
   const [pageRefreshKey, setPageRefreshKey] = useState(0)
   const [branding, setBranding] = useState({ mill_name: 'OilMill', mill_logo_url: '' })
@@ -112,6 +113,18 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
       cancelled = true
     }
   }, [config.api.base])
+
+  useEffect(() => {
+    const onResize = () => {
+      const nextDesktop = window.innerWidth >= 1280
+      setDesktopNav(nextDesktop)
+      if (nextDesktop) {
+        setMenuOpen(false)
+      }
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
 
   useEffect(() => {
     const targetRoute = getRouteTarget(currentPage)
@@ -338,7 +351,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
 
   return (
     <div className='app-shell' style={{ flexDirection: 'column' }}>
-      <header style={{ background: 'linear-gradient(180deg, #f3ddb6 0%, #efcf97 100%)', borderBottom: '1px solid var(--border-soft)', padding: '0.7rem 1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.8rem' }}>
+      <header className='app-topbar' style={{ background: 'linear-gradient(180deg, #f3ddb6 0%, #efcf97 100%)', borderBottom: '1px solid var(--border-soft)', padding: '0.7rem 1rem' }}>
         <div className='app-brand'>
           {branding.mill_logo_url ? (
             <img className='app-brand-logo' src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} />
@@ -347,17 +360,89 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
           )}
           <span className='app-brand-name'>{branding.mill_name || 'OilMill'}</span>
         </div>
-        <button
-          type='button'
-          onClick={() => setMenuOpen((value) => !value)}
-          className='app-icon-btn'
-          aria-label='Toggle navigation menu'
-        >
-          {menuOpen ? <X size={24} /> : <Menu size={24} />}
-        </button>
+
+        {desktopNav && (
+          <nav className='app-topbar-nav'>
+            <Navigation
+              sidebarOpen={true}
+              currentPage={currentPage}
+              setCurrentPage={setCurrentPage}
+              user={user}
+              variant='inline'
+            />
+          </nav>
+        )}
+
+        <div className='app-topbar-actions'>
+          {desktopNav && (
+            <>
+              <UndoButton user={user} currentPage={currentPage} compact={false} />
+              <button
+                type="button"
+                onClick={openPanel}
+                className='app-notify-btn'
+                style={{ gap: '0.35rem', padding: '0.45rem 0.75rem', width: 'auto', minWidth: 'auto', height: '40px', flexShrink: 0 }}
+                aria-label={t('notifications')}
+              >
+                <Bell size={18} />
+                {t('notifications')}
+                {notifications.length > 0 && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '1.5rem', height: '1.5rem', borderRadius: '999px', backgroundColor: 'var(--color-terracotta)', color: '#fff', fontSize: '0.82rem', fontWeight: 700, position: 'static' }}>
+                    {notifications.length}
+                  </span>
+                )}
+              </button>
+              <button
+                onClick={async () => {
+                  try {
+                    const resp = await fetch(`${config.api.base}/auth/logout/`, {
+                      method: 'POST',
+                      credentials: 'include',
+                      headers: getJsonHeaders({ includeCsrf: true }),
+                    })
+                    const data = await resp.json().catch(() => ({}))
+                    if (data && data.redirect) {
+                      window.location.href = data.redirect
+                      return
+                    }
+                  } catch (logoutError) {
+                    console.error(logoutError)
+                  }
+                  await refreshUser()
+                }}
+                className='ui-btn'
+                style={{ width: 'auto', justifyContent: 'center', fontSize: '0.875rem' }}
+              >
+                <LogOut size={16} />
+                {t('logout')}
+              </button>
+              <div style={{ minWidth: '130px' }}>
+                <select
+                  value={i18n.language}
+                  onChange={(e) => i18n.changeLanguage(e.target.value)}
+                  style={{ width: '100%', padding: '0.35rem', borderRadius: '6px' }}
+                >
+                  <option value="it">{t('language.it')}</option>
+                  <option value="en">{t('language.en')}</option>
+                </select>
+              </div>
+            </>
+          )}
+
+          {!desktopNav && (
+            <button
+              type='button'
+              onClick={() => setMenuOpen((value) => !value)}
+              className='app-icon-btn'
+              aria-label='Toggle navigation menu'
+            >
+              {menuOpen ? <X size={24} /> : <Menu size={24} />}
+            </button>
+          )}
+        </div>
       </header>
 
-      {menuOpen && (
+      {!desktopNav && menuOpen && (
         <div style={{ background: 'linear-gradient(180deg, #f3ddb6 0%, #efcf97 100%)', borderBottom: '1px solid var(--border-soft)', boxShadow: '0 8px 20px rgba(54, 37, 24, 0.12)', display: 'grid', gap: '0.85rem', padding: '0.95rem 1rem' }}>
           <nav className='app-nav' style={{ padding: 0, overflow: 'visible' }}>
             <Navigation sidebarOpen={true} currentPage={currentPage} setCurrentPage={(page) => { setCurrentPage(page); setMenuOpen(false) }} user={user} />
