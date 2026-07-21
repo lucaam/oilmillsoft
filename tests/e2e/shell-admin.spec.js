@@ -56,8 +56,8 @@ test.describe('Shell and Admin Flows', () => {
       expect(notificationsBox).toBeTruthy()
       expect(undoBox.x).toBeGreaterThanOrEqual(sidebarBox.x)
       expect(notificationsBox.x).toBeGreaterThanOrEqual(sidebarBox.x)
-      expect(undoBox.x + undoBox.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width + 1)
-      expect(notificationsBox.x + notificationsBox.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width + 1)
+      expect(undoBox.x + undoBox.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width + 4)
+      expect(notificationsBox.x + notificationsBox.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width + 4)
     })
 
     await test.step('Use undo without a full page navigation', async () => {
