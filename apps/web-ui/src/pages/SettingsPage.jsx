@@ -403,7 +403,7 @@ export default function SettingsPage({ user, refreshUser }) {
   }
 
   return (
-    <div>
+    <div style={{ width: '100%', maxWidth: '1280px', display: 'grid', gap: '2rem' }}>
       {isMillSettingsAdmin && (
         <>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
@@ -413,7 +413,7 @@ export default function SettingsPage({ user, refreshUser }) {
           {loading ? (
             <div>{t('settings.loading')}</div>
           ) : (
-            <form onSubmit={handleSave} style={{ maxWidth: '600px', display: 'grid', gap: '1rem' }}>
+            <form onSubmit={handleSave} style={{ width: '100%', display: 'grid', gap: '1rem' }}>
               {error && (
                 <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '10px', padding: '0.9rem' }}>
                   {error}
@@ -427,7 +427,7 @@ export default function SettingsPage({ user, refreshUser }) {
               )}
 
               <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', padding: '1rem' }}>
-                <div style={{ display: 'grid', gap: '0.75rem' }}>
+                <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
                   <div>
                     <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Tara per cassone (kg)</label>
                     <input
@@ -454,7 +454,7 @@ export default function SettingsPage({ user, refreshUser }) {
                     />
                   </div>
 
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.6' }}>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.6', gridColumn: '1 / -1' }}>
                     Queste impostazioni definiscono come calcolare la tara quando le pesate arrivano senza tara rimossa.
                     Se il peso lordo è inferiore al limite, viene usata una sola tara di cassone. Per pesi maggiori, viene calcolato il numero di cassoni necessari.
                   </p>
@@ -473,7 +473,7 @@ export default function SettingsPage({ user, refreshUser }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
           <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Impostazioni App (per utente)</h1>
         </div>
-        <form onSubmit={handleSaveUserPrefs} style={{ maxWidth: '700px' }}>
+        <form onSubmit={handleSaveUserPrefs} style={{ width: '100%' }}>
           {prefsError && (
             <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '10px', padding: '0.9rem' }}>{prefsError}</div>
           )}
@@ -481,7 +481,7 @@ export default function SettingsPage({ user, refreshUser }) {
             <div style={{ backgroundColor: '#d1fae5', color: '#064e3b', borderRadius: '10px', padding: '0.9rem' }}>{prefsSuccess}</div>
           )}
           <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', padding: '1rem' }}>
-            <div style={{ display: 'grid', gap: '1rem' }}>
+            <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
               <div style={{ display: 'grid', gap: '0.35rem' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontWeight: 700 }}>
                   <input
@@ -523,7 +523,7 @@ export default function SettingsPage({ user, refreshUser }) {
           {appLoading ? (
             <div>{t('settings.op_loading')}</div>
           ) : (
-            <form onSubmit={handleAppSave} style={{ maxWidth: '700px', display: 'grid', gap: '1rem' }}>
+            <form onSubmit={handleAppSave} style={{ width: '100%', display: 'grid', gap: '1rem' }}>
               {appError && (
                 <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '10px', padding: '0.9rem' }}>
                   {appError}
