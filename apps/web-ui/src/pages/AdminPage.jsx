@@ -57,6 +57,13 @@ const defaultOidc = {
   }, null, 2),
 }
 
+const defaultBranding = {
+  mill_name: 'OilMill',
+  mill_logo_url: '',
+  mill_logo_file: null,
+  clear_mill_logo: false,
+}
+
 const S = {
   card: {
     backgroundColor: 'var(--surface-panel)',
@@ -144,11 +151,37 @@ export default function AdminPage({ user }) {
   const [oidcError, setOidcError] = useState('')
   const [oidcSuccess, setOidcSuccess] = useState('')
 
+  const [branding, setBranding] = useState(defaultBranding)
+  const [brandingLoading, setBrandingLoading] = useState(true)
+  const [brandingSaving, setBrandingSaving] = useState(false)
+  const [brandingError, setBrandingError] = useState('')
+  const [brandingSuccess, setBrandingSuccess] = useState('')
+
   useEffect(() => {
     if (!isAdmin) return
     fetchScale()
+    fetchBranding()
     fetchOidc()
   }, [])
+
+  const fetchBranding = async () => {
+    setBrandingLoading(true)
+    try {
+      const r = await fetch(`${config.api.base}/app-settings/`, { credentials: 'include' })
+      if (!r.ok) throw new Error('Impossibile caricare il branding del frantoio.')
+      const d = await r.json()
+      setBranding({
+        mill_name: d.mill_name || 'OilMill',
+        mill_logo_url: d.mill_logo_url || '',
+        mill_logo_file: null,
+        clear_mill_logo: false,
+      })
+    } catch (e) {
+      setBrandingError(e.message)
+    } finally {
+      setBrandingLoading(false)
+    }
+  }
 
   const fetchScale = async () => {
     setScaleLoading(true)
@@ -258,6 +291,57 @@ export default function AdminPage({ user }) {
     } catch (e) { setOidcError(e.message) } finally { setOidcSaving(false) }
   }
 
+  const handleBrandingSave = async (e) => {
+    e.preventDefault()
+    setBrandingError('')
+    setBrandingSuccess('')
+    setBrandingSaving(true)
+    try {
+      let r
+      if (branding.mill_logo_file || branding.clear_mill_logo) {
+        const formData = new FormData()
+        formData.append('mill_name', branding.mill_name || 'OilMill')
+        if (branding.mill_logo_file) {
+          formData.append('mill_logo', branding.mill_logo_file)
+        }
+        if (branding.clear_mill_logo) {
+          formData.append('clear_mill_logo', 'true')
+        }
+        const csrfToken = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1]
+        r = await fetch(`${config.api.base}/app-settings/`, {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: csrfToken ? { 'X-CSRFToken': decodeURIComponent(csrfToken) } : undefined,
+          body: formData,
+        })
+      } else {
+        r = await fetch(`${config.api.base}/app-settings/`, {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: getJsonHeaders({ includeCsrf: true }),
+          body: JSON.stringify({ mill_name: branding.mill_name || 'OilMill' }),
+        })
+      }
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}))
+        throw new Error(err.detail || 'Errore salvando branding frantoio.')
+      }
+      const data = await r.json()
+      setBranding({
+        mill_name: data.mill_name || 'OilMill',
+        mill_logo_url: data.mill_logo_url || '',
+        mill_logo_file: null,
+        clear_mill_logo: false,
+      })
+      window.dispatchEvent(new CustomEvent('oilmill:refresh-branding'))
+      setBrandingSuccess('Branding frantoio aggiornato.')
+    } catch (e) {
+      setBrandingError(e.message)
+    } finally {
+      setBrandingSaving(false)
+    }
+  }
+
   if (!isAdmin) {
     return (
       <div style={{ padding: '2rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
@@ -268,6 +352,63 @@ export default function AdminPage({ user }) {
 
   return (
     <div style={{ maxWidth: '980px', display: 'grid', gap: '2rem' }}>
+
+      {/* ══ Branding Frantoio ═══════════════════════════════════════════ */}
+      <div>
+        <PageSectionHeader
+          title='Branding Frantoio'
+          subtitle='Imposta nome e logo usati nella navbar, nelle viste pubbliche e nel dashboard.'
+        />
+
+        {brandingLoading ? <div style={{ color: 'var(--text-secondary)' }}>Caricamento...</div> : (
+          <form onSubmit={handleBrandingSave} style={{ display: 'grid', gap: '1rem' }}>
+            {brandingError && <Alert type="error">{brandingError}</Alert>}
+            {brandingSuccess && <Alert type="success">{brandingSuccess}</Alert>}
+
+            <div className='ui-card' style={S.card}>
+              <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: '1.2fr 1fr' }}>
+                <div>
+                  <label style={S.label}>Nome frantoio</label>
+                  <input
+                    style={S.input}
+                    value={branding.mill_name}
+                    onChange={(e) => setBranding({ ...branding, mill_name: e.target.value })}
+                    placeholder='OilMill'
+                  />
+                </div>
+                <div>
+                  <label style={S.label}>Logo frantoio</label>
+                  <input
+                    type='file'
+                    accept='image/*'
+                    onChange={(e) => setBranding({ ...branding, mill_logo_file: e.target.files?.[0] || null, clear_mill_logo: false })}
+                    style={{ ...S.input, padding: '0.5rem', backgroundColor: '#fff' }}
+                  />
+                  {(branding.mill_logo_url && !branding.clear_mill_logo) && (
+                    <div style={{ marginTop: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                      <img src={branding.mill_logo_url} alt='Logo frantoio' style={{ width: '46px', height: '46px', objectFit: 'cover', borderRadius: '8px', border: '1px solid var(--border-soft)' }} />
+                      <button
+                        type='button'
+                        onClick={() => setBranding({ ...branding, clear_mill_logo: true, mill_logo_file: null })}
+                        className='ui-btn'
+                        style={S.btnSecondary}
+                      >
+                        Rimuovi logo
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <button type='submit' disabled={brandingSaving} className='ui-btn ui-btn-primary' style={{ ...S.btnPrimary, opacity: brandingSaving ? 0.7 : 1 }}>
+                {brandingSaving ? 'Salvataggio...' : 'Salva branding frantoio'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
 
       {/* ══ Scale Configuration ═══════════════════════════════════════════ */}
       <div>

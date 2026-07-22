@@ -450,7 +450,7 @@ export default function SettingsPage({ user }) {
           </div>
         </form>
       </div>
-      {user?.role === 'admin' && (
+      {['superuser', 'admin'].includes(user?.role) && (
         <div style={{ marginTop: '2rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
             <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Impostazioni operative</h1>
