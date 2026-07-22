@@ -113,6 +113,12 @@ const S = {
     fontSize: '0.9rem',
     marginBottom: '1rem',
   },
+  optionCard: {
+    border: '1px solid var(--border-soft)',
+    borderRadius: '10px',
+    padding: '0.65rem 0.75rem',
+    backgroundColor: 'rgba(255, 255, 255, 0.55)',
+  },
 }
 
 function SectionHeader({ title, desc }) {
@@ -351,7 +357,7 @@ export default function AdminPage({ user }) {
   }
 
   return (
-    <div style={{ maxWidth: '980px', display: 'grid', gap: '2rem' }}>
+    <div style={{ width: '100%', maxWidth: '1280px', display: 'grid', gap: '2rem' }}>
 
       {/* ══ Branding Frantoio ═══════════════════════════════════════════ */}
       <div>
@@ -426,20 +432,21 @@ export default function AdminPage({ user }) {
 
               {/* Transport mode */}
               <SectionHeader title="Modalità connessione" />
-              <div style={{ display: 'grid', gap: '0.4rem' }}>
+              <div style={{ display: 'grid', gap: '0.55rem', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
                 {TRANSPORT_OPTIONS.map((opt) => (
-                  <label key={opt.value} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', cursor: 'pointer' }}>
+                  <label key={opt.value} style={{ ...S.optionCard, display: 'flex', alignItems: 'flex-start', gap: '0.65rem', cursor: 'pointer' }}>
                     <input
                       type="radio"
                       name="transport_mode"
                       value={opt.value}
                       checked={scale.transport_mode === opt.value}
                       onChange={() => setScale({ ...scale, transport_mode: opt.value })}
-                      style={{ marginTop: '0.25rem' }}
+                      style={{ marginTop: '0.2rem', width: '18px', height: '18px' }}
                     />
                     <span>
                       <span style={{ fontWeight: 700 }}>{opt.title}</span>
                       <span style={{ color: 'var(--text-secondary)', marginLeft: '0.4rem' }}>— {opt.desc}</span>
+                      <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: '0.2rem' }}>{opt.hint}</div>
                     </span>
                   </label>
                 ))}
