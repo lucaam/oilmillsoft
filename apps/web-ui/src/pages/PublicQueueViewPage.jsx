@@ -5,14 +5,21 @@ function maskCustomerName(customer) {
   const raw = customer?.full_name || customer?.customer_number || 'Cliente'
   const parts = raw.split(' ').filter(Boolean)
   if (parts.length === 0) return 'Cliente'
-  const visible = (s, n = 3) => (s ? s.slice(0, Math.min(n, s.length)) : '')
-  if (parts.length === 1) {
-    const v = visible(parts[0], 3)
-    return v + '***'
+
+  const maskToken = (token) => {
+    if (!token) return ''
+    if (token.length <= 2) return token[0] + '*'
+
+    const visibleChars = Math.min(Math.max(2, Math.ceil(token.length * 0.45)), token.length - 1)
+    const maskedChars = Math.max(1, token.length - visibleChars)
+    return token.slice(0, visibleChars) + '*'.repeat(maskedChars)
   }
-  const first = visible(parts[0], 3)
-  const last = visible(parts[parts.length - 1], 3)
-  return first + '*** ' + last + '***'
+
+  if (parts.length === 1) return maskToken(parts[0])
+
+  const first = maskToken(parts[0])
+  const last = maskToken(parts[parts.length - 1])
+  return first + ' ' + last
 }
 
 const STATUS_LABEL = {
