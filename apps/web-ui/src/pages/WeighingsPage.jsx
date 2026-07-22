@@ -99,9 +99,11 @@ export default function WeighingsPage({ user }) {
   const [actionError, setActionError]   = useState('')
   const [saving, setSaving]             = useState(false)
   const [busyId, setBusyId]             = useState(null)
+  const [assignBusyId, setAssignBusyId] = useState(null)
   const [undoBusyId, setUndoBusyId]     = useState(null)
   const [filterStatus, setFilterStatus] = useState('all')
   const [searchText, setSearchText]     = useState('')
+  const [draftCustomerByWeighing, setDraftCustomerByWeighing] = useState({})
   const [settings, setSettings]         = useState({ box_tare_kg: 5.5, single_box_weight_limit_kg: 150.0 })
   const [settingsLoading, setSettingsLoading] = useState(true)
   const config    = getApiConfig()
@@ -283,6 +285,77 @@ export default function WeighingsPage({ user }) {
       setActionError(e.message)
     } finally {
       setBusyId(null)
+    }
+  }
+
+  const handleAssignCustomer = async (weighingId, customerId) => {
+    if (!customerId) {
+      setActionError('Seleziona un cliente da associare alla pesata.')
+      return
+    }
+    setAssignBusyId(weighingId)
+    setActionError('')
+    try {
+      const r = await fetch(`${config.api.base}/weighings/${weighingId}/assign-customer/`, {
+        method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+        body: JSON.stringify({ customer_id: Number(customerId) }),
+      })
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}))
+        setActionError(err?.detail || 'Associazione cliente non riuscita.')
+        return
+      }
+      await fetchWeighings()
+    } catch (e) {
+      console.error(e)
+      setActionError(e.message)
+    } finally {
+      setAssignBusyId(null)
+    }
+  }
+
+  const handleQuickCreateAndAssign = async (weighingId) => {
+    const firstName = (window.prompt('Nome cliente') || '').trim()
+    const lastName = (window.prompt('Cognome cliente') || '').trim()
+    if (!firstName || !lastName) {
+      setActionError('Nome e cognome sono obbligatori per creare un nuovo cliente.')
+      return
+    }
+
+    setAssignBusyId(weighingId)
+    setActionError('')
+    try {
+      const payload = {
+        create_customer: {
+          first_name: firstName,
+          last_name: lastName,
+          full_name: `${firstName} ${lastName}`.trim(),
+          mobile: '',
+          email: '',
+          street_type: 'Via',
+          street_name: 'Da completare',
+          street_number: 'SNC',
+          street_snc: true,
+          city: 'Roma',
+          province: 'RM',
+          country_code: 'IT',
+        },
+      }
+      const r = await fetch(`${config.api.base}/weighings/${weighingId}/assign-customer/`, {
+        method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+        body: JSON.stringify(payload),
+      })
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}))
+        setActionError(err?.detail || 'Creazione e associazione cliente non riuscita.')
+        return
+      }
+      await Promise.all([fetchCustomers(), fetchWeighings()])
+    } catch (e) {
+      console.error(e)
+      setActionError(e.message)
+    } finally {
+      setAssignBusyId(null)
     }
   }
 
@@ -533,9 +606,68 @@ export default function WeighingsPage({ user }) {
                           <span>
                             <strong>{w.customer.customer_number}</strong> {w.customer.full_name}
                             <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>Pesata #{w.id}</div>
+                            {!w.is_validated && (
+                              <div style={{ marginTop: '0.35rem', display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                <select
+                                  value={draftCustomerByWeighing[w.id] ?? w.customer?.id ?? ''}
+                                  onChange={(e) => setDraftCustomerByWeighing((prev) => ({ ...prev, [w.id]: e.target.value }))}
+                                  style={{ minWidth: 220 }}
+                                >
+                                  <option value="">Seleziona cliente</option>
+                                  {customers.map((c) => (
+                                    <option key={c.id} value={c.id}>{c.customer_number} - {c.full_name}</option>
+                                  ))}
+                                </select>
+                                <button
+                                  type='button'
+                                  disabled={assignBusyId === w.id}
+                                  onClick={() => handleAssignCustomer(w.id, draftCustomerByWeighing[w.id] ?? w.customer?.id)}
+                                  className='ui-btn'
+                                  style={{ padding: '0.3rem 0.55rem' }}
+                                >
+                                  {assignBusyId === w.id ? 'Salvataggio...' : 'Aggiorna cliente'}
+                                </button>
+                              </div>
+                            )}
                           </span>
                         )
-                        : <span style={{ color: '#c0572c', fontWeight: 600 }}>{t('weighings.filter_no_customer')}</span>}
+                        : (
+                          <div style={{ display: 'grid', gap: '0.35rem' }}>
+                            <span style={{ color: '#c0572c', fontWeight: 600 }}>{t('weighings.filter_no_customer')}</span>
+                            {!w.is_validated && (
+                              <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                <select
+                                  value={draftCustomerByWeighing[w.id] || ''}
+                                  onChange={(e) => setDraftCustomerByWeighing((prev) => ({ ...prev, [w.id]: e.target.value }))}
+                                  style={{ minWidth: 220 }}
+                                >
+                                  <option value="">Seleziona cliente</option>
+                                  {customers.map((c) => (
+                                    <option key={c.id} value={c.id}>{c.customer_number} - {c.full_name}</option>
+                                  ))}
+                                </select>
+                                <button
+                                  type='button'
+                                  disabled={assignBusyId === w.id}
+                                  onClick={() => handleAssignCustomer(w.id, draftCustomerByWeighing[w.id])}
+                                  className='ui-btn'
+                                  style={{ padding: '0.3rem 0.55rem' }}
+                                >
+                                  {assignBusyId === w.id ? 'Salvataggio...' : 'Associa cliente'}
+                                </button>
+                                <button
+                                  type='button'
+                                  disabled={assignBusyId === w.id}
+                                  onClick={() => handleQuickCreateAndAssign(w.id)}
+                                  className='ui-btn'
+                                  style={{ padding: '0.3rem 0.55rem' }}
+                                >
+                                  Nuovo cliente rapido
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                     </td>
                     <td style={{ padding: '0.75rem 1rem', fontSize: '0.875rem' }}>
                       {new Date(w.occurred_at).toLocaleString('it-IT')}

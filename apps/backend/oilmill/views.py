@@ -6,7 +6,7 @@ from django.db import models as django_models
 from django.db import transaction, IntegrityError
 from django.db.models.deletion import ProtectedError
 from django.db.utils import ProgrammingError, OperationalError
-from django.db.models import Max, Sum
+from django.db.models import Max, Q, Sum
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import permissions, status, viewsets
@@ -356,6 +356,125 @@ def _compute_milling_due_date(customer, config):
     return oldest + timedelta(days=config.milling_due_days)
 
 
+QUEUE_TRANSITIONS = {
+    QueueTicket.STATUS_REGISTERED: {
+        QueueTicket.STATUS_REGISTERED,
+        QueueTicket.STATUS_ACCEPTED,
+        QueueTicket.STATUS_QUEUED,
+    },
+    QueueTicket.STATUS_ACCEPTED: {
+        QueueTicket.STATUS_REGISTERED,
+        QueueTicket.STATUS_ACCEPTED,
+        QueueTicket.STATUS_QUEUED,
+        QueueTicket.STATUS_MILLING,
+    },
+    QueueTicket.STATUS_QUEUED: {
+        QueueTicket.STATUS_REGISTERED,
+        QueueTicket.STATUS_ACCEPTED,
+        QueueTicket.STATUS_QUEUED,
+        QueueTicket.STATUS_MILLING,
+    },
+    QueueTicket.STATUS_MILLING: {
+        QueueTicket.STATUS_ACCEPTED,
+        QueueTicket.STATUS_QUEUED,
+        QueueTicket.STATUS_MILLING,
+        QueueTicket.STATUS_COMPLETED,
+    },
+    QueueTicket.STATUS_COMPLETED: {
+        QueueTicket.STATUS_MILLING,
+        QueueTicket.STATUS_COMPLETED,
+        QueueTicket.STATUS_COLLECTED,
+    },
+    QueueTicket.STATUS_COLLECTED: {
+        QueueTicket.STATUS_COMPLETED,
+        QueueTicket.STATUS_COLLECTED,
+    },
+}
+
+
+def _is_valid_mobile(value):
+    if not value:
+        return False
+    digits = "".join([ch for ch in str(value) if ch.isdigit()])
+    return 8 <= len(digits) <= 15
+
+
+def _customer_quality_issues(customer):
+    issues = []
+
+    tax_code = (customer.tax_code or "").strip().upper()
+    vat_number = (customer.vat_number or "").strip()
+    mobile = (customer.mobile or "").strip()
+    email = (customer.email or "").strip()
+    first_name = (customer.first_name or "").strip()
+    last_name = (customer.last_name or "").strip()
+    full_name = (customer.full_name or "").strip()
+
+    if not tax_code and not vat_number:
+        issues.append("missing_fiscal")
+    if tax_code and len(tax_code) != 16:
+        issues.append("invalid_tax_code")
+    if vat_number and (len(vat_number) != 11 or not vat_number.isdigit()):
+        issues.append("invalid_vat_number")
+
+    if not mobile:
+        issues.append("missing_mobile")
+    elif not _is_valid_mobile(mobile):
+        issues.append("invalid_mobile")
+
+    if not email:
+        issues.append("missing_email")
+
+    if vat_number:
+        if not full_name:
+            issues.append("missing_company_name")
+    else:
+        if not first_name:
+            issues.append("missing_first_name")
+        if not last_name:
+            issues.append("missing_last_name")
+        if tax_code and (not first_name or not last_name):
+            issues.append("name_surname_mismatch")
+
+    return sorted(set(issues))
+
+
+def _filter_customers_by_quality(queryset, correction_code=None):
+    candidates = list(queryset.only(
+        "id",
+        "first_name",
+        "last_name",
+        "full_name",
+        "tax_code",
+        "vat_number",
+        "mobile",
+        "email",
+    ))
+    selected_ids = []
+    for customer in candidates:
+        issues = _customer_quality_issues(customer)
+        if not issues:
+            continue
+        if correction_code and correction_code not in issues:
+            continue
+        selected_ids.append(customer.id)
+    return queryset.filter(id__in=selected_ids)
+
+
+def _queue_transition_error(ticket, next_status):
+    current_status = ticket.status
+    allowed = QUEUE_TRANSITIONS.get(current_status, {current_status})
+    if next_status not in allowed:
+        return (
+            f"Transizione non consentita: {current_status} -> {next_status}. "
+            "Usare il flusso operativo coda -> molitura -> completato -> ritirato "
+            "(con ritorni solo agli stati precedenti consentiti)."
+        )
+    if next_status == QueueTicket.STATUS_COLLECTED and current_status != QueueTicket.STATUS_COMPLETED:
+        return "Un ticket puo essere ritirato solo dopo essere stato completato in molitura."
+    return None
+
+
 def _minutes_between(start_dt, end_dt):
     if not start_dt or not end_dt:
         return None
@@ -594,6 +713,36 @@ class CustomerViewSet(viewsets.ModelViewSet):
             return _role_forbidden("Solo superuser, amministratori e ufficio possono modificare i clienti.")
         return None
 
+    def get_queryset(self):
+        queryset = Customer.objects.all()
+        request = getattr(self, "request", None)
+        if request is None:
+            return queryset
+
+        quick_filter = (request.query_params.get("quick_filter") or "").strip().lower()
+        if quick_filter == "missing_fiscal":
+            queryset = queryset.filter(tax_code="", vat_number="")
+        elif quick_filter == "missing_mobile":
+            queryset = queryset.filter(mobile="")
+        elif quick_filter == "missing_email":
+            queryset = queryset.filter(email="")
+
+        needs_correction_raw = request.query_params.get("needs_correction")
+        correction_code = (request.query_params.get("correction_code") or "").strip().lower()
+        if needs_correction_raw is not None:
+            try:
+                needs_correction = _parse_bool(needs_correction_raw)
+            except ValueError:
+                needs_correction = False
+            if needs_correction:
+                queryset = _filter_customers_by_quality(queryset, correction_code=correction_code or None)
+            elif correction_code:
+                queryset = queryset.exclude(id__in=_filter_customers_by_quality(queryset, correction_code=correction_code).values_list("id", flat=True))
+        elif correction_code:
+            queryset = _filter_customers_by_quality(queryset, correction_code=correction_code)
+
+        return queryset
+
     def list(self, request, *args, **kwargs):
         err = self._require_customer_read(request)
         if err:
@@ -720,6 +869,10 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         err = self._require_queue_manager(request)
         if err:
             return err
+        ticket = self.get_object()
+        transition_error = _queue_transition_error(ticket, QueueTicket.STATUS_MILLING)
+        if transition_error:
+            return Response({"detail": transition_error}, status=status.HTTP_400_BAD_REQUEST)
         config = AppConfiguration.get_current()
         capacity = max(1, getattr(config, "milling_capacity", 1))
         current_milling = QueueTicket.objects.filter(status=QueueTicket.STATUS_MILLING).exclude(pk=pk).count()
@@ -729,7 +882,6 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        ticket = self.get_object()
         ticket.status = QueueTicket.STATUS_MILLING
         ticket.save(update_fields=["status", "updated_at"])
         if not hasattr(ticket, "batch"):
@@ -993,6 +1145,10 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         if next_status not in allowed:
             return Response({"detail": "Stato non valido"}, status=status.HTTP_400_BAD_REQUEST)
 
+        transition_error = _queue_transition_error(ticket, next_status)
+        if transition_error:
+            return Response({"detail": transition_error}, status=status.HTTP_400_BAD_REQUEST)
+
         current_status = ticket.status
         previous_status = ticket.status
         previous_queue_number = ticket.queue_number
@@ -1196,6 +1352,20 @@ class WeighingViewSet(viewsets.ModelViewSet):
             return err
         return super().retrieve(request, *args, **kwargs)
 
+    def create(self, request, *args, **kwargs):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+
+        source = (request.data.get("source") or "").strip().lower()
+        is_manual_source = source in {"", "manual"}
+        if is_manual_source and not request.data.get("customer_id"):
+            return Response(
+                {"detail": "Non e possibile creare manualmente una pesata senza cliente."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return super().create(request, *args, **kwargs)
+
     def update(self, request, *args, **kwargs):
         err = self._require_weighings_access(request)
         if err:
@@ -1207,6 +1377,54 @@ class WeighingViewSet(viewsets.ModelViewSet):
         if err:
             return err
         return super().partial_update(request, *args, **kwargs)
+
+    @action(detail=True, methods=["post"], url_path="assign-customer")
+    def assign_customer(self, request, pk=None):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+
+        weighing = self.get_object()
+        if weighing.is_validated:
+            return Response(
+                {"detail": "Non puoi modificare il cliente di una pesata validata."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        customer = None
+        customer_id = request.data.get("customer_id")
+        create_customer_payload = request.data.get("create_customer")
+
+        if customer_id is not None:
+            try:
+                customer = Customer.objects.get(pk=customer_id)
+            except Customer.DoesNotExist:
+                return Response({"detail": "Cliente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+        elif isinstance(create_customer_payload, dict):
+            customer_serializer = CustomerSerializer(data=create_customer_payload, context={"request": request})
+            customer_serializer.is_valid(raise_exception=True)
+            customer_number = (customer_serializer.validated_data.get("customer_number") or "").strip()
+            if customer_number:
+                customer = customer_serializer.save()
+            else:
+                customer = customer_serializer.save(customer_number=next_customer_number_value())
+        else:
+            return Response(
+                {"detail": "Fornire customer_id oppure create_customer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        weighing.customer = customer
+        weighing.save(update_fields=["customer"])
+        _record_audit_event(
+            "weighing.customer_assigned",
+            {
+                "weighing_id": weighing.id,
+                "customer_number": customer.customer_number,
+                "performed_by": _get_request_username(request),
+            },
+        )
+        return Response(WeighingSerializer(weighing).data)
 
     def destroy(self, request, *args, **kwargs):
         err = self._require_weighings_access(request)

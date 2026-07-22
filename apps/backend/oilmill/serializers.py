@@ -1,10 +1,13 @@
 from rest_framework import serializers
 
 from .models import AppConfiguration, Customer, MillingBatch, QueueTicket, ScaleConfiguration, StorageTank, TankMovement, UserProfile, Weighing, WeighingConfiguration
+from .address_lookup import enrich_customer_address
 from .istat_data import is_italian_person, is_italian_company
 
 
 class CustomerSerializer(serializers.ModelSerializer):
+    data_quality = serializers.SerializerMethodField(read_only=True)
+
     def to_internal_value(self, data):
         mutable = dict(data)
         for key in [
@@ -172,9 +175,74 @@ class CustomerSerializer(serializers.ModelSerializer):
                 "address": "Indirizzo incompleto: 'street_name' richiede 'street_number' oppure 'street_snc' (SNC)."
             })
 
+        # Canonicalize and validate address using a free-provider-first strategy.
+        # This is best-effort and must not block saves if providers are unavailable.
+        enriched = enrich_customer_address(data)
+        if enriched.get("address"):
+            data["address"] = enriched["address"]
+        if enriched.get("street_type"):
+            data["street_type"] = enriched["street_type"]
+        if enriched.get("street_name"):
+            data["street_name"] = enriched["street_name"]
+        if enriched.get("street_number"):
+            data["street_number"] = enriched["street_number"]
+        if enriched.get("city"):
+            data["city"] = enriched["city"]
+        if enriched.get("province"):
+            data["province"] = enriched["province"]
+
+        extra["address_validation"] = {
+            "status": enriched.get("status", "unknown"),
+            "provider": enriched.get("provider", "none"),
+            "warning": enriched.get("warning", ""),
+            "suggestions": enriched.get("suggestions", []),
+        }
+
         data["extra"] = extra
 
         return data
+
+    def get_data_quality(self, obj):
+        issues = []
+
+        tax_code = (obj.tax_code or "").strip().upper()
+        vat_number = (obj.vat_number or "").strip()
+        mobile = (obj.mobile or "").strip()
+        email = (obj.email or "").strip()
+        first_name = (obj.first_name or "").strip()
+        last_name = (obj.last_name or "").strip()
+        full_name = (obj.full_name or "").strip()
+
+        if not tax_code and not vat_number:
+            issues.append("missing_fiscal")
+        if tax_code and len(tax_code) != 16:
+            issues.append("invalid_tax_code")
+        if vat_number and (len(vat_number) != 11 or not vat_number.isdigit()):
+            issues.append("invalid_vat_number")
+
+        if not mobile:
+            issues.append("missing_mobile")
+        elif len("".join([ch for ch in mobile if ch.isdigit()])) < 8:
+            issues.append("invalid_mobile")
+
+        if not email:
+            issues.append("missing_email")
+
+        if vat_number:
+            if not full_name:
+                issues.append("missing_company_name")
+        else:
+            if not first_name:
+                issues.append("missing_first_name")
+            if not last_name:
+                issues.append("missing_last_name")
+            if tax_code and (not first_name or not last_name):
+                issues.append("name_surname_mismatch")
+
+        return {
+            "needs_correction": len(issues) > 0,
+            "issues": sorted(set(issues)),
+        }
 
     class Meta:
         model = Customer
@@ -209,6 +277,7 @@ class CustomerSerializer(serializers.ModelSerializer):
             "street_snc",
             "email",
             "extra",
+            "data_quality",
             "created_at",
         ]
         extra_kwargs = {
@@ -415,6 +484,16 @@ class WeighingSerializer(serializers.ModelSerializer):
             return request.build_absolute_uri(path)
         return path
 
+    def validate(self, attrs):
+        instance = getattr(self, "instance", None)
+        if instance is not None and instance.is_validated:
+            incoming_customer = attrs.get("customer", instance.customer)
+            if incoming_customer != instance.customer:
+                raise serializers.ValidationError({
+                    "customer_id": "Non puoi cambiare il cliente di una pesata gia validata."
+                })
+        return attrs
+
     class Meta:
         model = Weighing
         fields = [
@@ -462,7 +541,6 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
             "box_count",
             "tare_confirmed",
             "movement_type",
-            "notes",
         ]
         extra_kwargs = {
             "tare_kg": {"required": False, "allow_null": True},

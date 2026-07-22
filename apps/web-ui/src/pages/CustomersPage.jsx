@@ -553,8 +553,18 @@ export default function CustomersPage({ user }) {
 
   const QUICK_FILTERS = [
     { key: 'missing_tax', label: 'Senza CF/P.IVA', predicate: (r) => !(r.tax_code || r.vat_number) },
-    { key: 'missing_phone', label: 'Senza telefono', predicate: (r) => !(r.phone || r.mobile) },
+    { key: 'missing_mobile', label: 'Senza cellulare', predicate: (r) => !r.mobile },
     { key: 'missing_email', label: 'Senza email', predicate: (r) => !r.email },
+    {
+      key: 'needs_correction',
+      label: 'Da correggere',
+      predicate: (r) => {
+        if (r?.data_quality && typeof r.data_quality.needs_correction === 'boolean') {
+          return r.data_quality.needs_correction
+        }
+        return !(r.tax_code || r.vat_number) || !r.mobile || !r.email
+      },
+    },
   ]
 
   const applyClientSearch = (rows, q) => {
