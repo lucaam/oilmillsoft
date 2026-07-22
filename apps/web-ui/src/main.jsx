@@ -20,6 +20,7 @@ import SettingsPage from './pages/SettingsPage'
 import StatsPage from './pages/StatsPage'
 import AdminPage from './pages/AdminPage'
 import RevenueTodayPage from './pages/RevenueTodayPage'
+import SSOLinkConfirmPage from './pages/SSOLinkConfirmPage'
 import { Menu, X, LogOut, Bell } from 'lucide-react'
 import UndoButton from './components/UndoButton'
 import { getApiConfig, getJsonHeaders } from './config'
@@ -75,7 +76,7 @@ function resolveAutoCloseFullscreenViews(user) {
   return getDefaultAutoCloseFullscreenViews(user?.role)
 }
 
-export function App({ user, hasUsers, loading, error, refreshUser }) {
+export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled = false, oidcAllowLocalLogin = true }) {
   const config = getApiConfig()
   const { notifications, openPanel } = useNotifications()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -233,8 +234,12 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
     )
   }
 
+  if (currentPage === 'confirm-oidc-link') {
+    return <SSOLinkConfirmPage onAuthSuccess={refreshUser} />
+  }
+
   if (!user && !isPublicPage) {
-    return <LoginPage hasUsers={hasUsers} onAuthSuccess={refreshUser} />
+    return <LoginPage hasUsers={hasUsers} onAuthSuccess={refreshUser} oidcEnabled={oidcEnabled} oidcAllowLocalLogin={oidcAllowLocalLogin} />
   }
 
   const canAccessPage = (page) => {
@@ -719,12 +724,12 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
 }
 
 function AppRoot() {
-  const { user, hasUsers, loading, error, refreshUser } = useCurrentUser()
+  const { user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin } = useCurrentUser()
 
   return (
     <NotificationProvider user={user} enabled={Boolean(user)}>
       <React.StrictMode>
-        <App user={user} hasUsers={hasUsers} loading={loading} error={error} refreshUser={refreshUser} />
+        <App user={user} hasUsers={hasUsers} loading={loading} error={error} refreshUser={refreshUser} oidcEnabled={oidcEnabled} oidcAllowLocalLogin={oidcAllowLocalLogin} />
       </React.StrictMode>
     </NotificationProvider>
   )

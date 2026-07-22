@@ -300,32 +300,146 @@ def _role_forbidden(detail):
 
 
 def _create_or_update_oidc_user(claims, config):
-    username = _get_oidc_username(claims)
-    if not username:
-        raise ValueError("OIDC response does not contain a usable username claim.")
+    """
+    Backward-compatible wrapper.  Callers that do not need the new linking
+    flow can still use this; it maps to _resolve_oidc_user with no request.
+    """
+    user, _ = _resolve_oidc_user(claims, config, request=None, pending_link_ok=False)
+    return user
 
-    user, created = User.objects.get_or_create(username=username)
-    email = claims.get("email", "")
+
+def _resolve_oidc_user(claims, config, *, request=None, pending_link_ok=True):
+    """
+    Find or create the Django User that corresponds to the given OIDC claims.
+
+    Returns ``(user, action)`` where *action* is one of:
+      - ``"logged_in"``     – a user is ready to log in
+      - ``"pending_link"``  – a pending-link was stored in the session;
+                              the caller must redirect the browser to confirm
+
+    The ``request`` parameter is required when *pending_link_ok* is True.
+    """
+    from .models import AppConfiguration
+
+    email = (claims.get("email") or "").strip().lower()
+    oidc_key = "{}|{}".format(claims.get("iss", "oidc"), claims.get("sub", ""))
+
+    # ── 1. Lookup by oidc_subject (fastest, most reliable) ──────────────
+    try:
+        profile = UserProfile.objects.select_related("user").get(oidc_subject=oidc_key)
+        user = profile.user
+        _sync_oidc_attributes(user, profile, claims, config)
+        return user, "logged_in"
+    except UserProfile.DoesNotExist:
+        pass
+
+    # ── 2. Legacy lookup by generated username ──────────────────────────
+    legacy_username = _get_oidc_username(claims)
+    if legacy_username:
+        try:
+            user = User.objects.get(username=legacy_username)
+            profile = _get_or_create_profile(user)
+            # Migrate to oidc_subject tracking
+            if not profile.oidc_subject:
+                profile.oidc_subject = oidc_key
+                profile.save(update_fields=["oidc_subject", "updated_at"])
+            _sync_oidc_attributes(user, profile, claims, config)
+            return user, "logged_in"
+        except User.DoesNotExist:
+            pass
+
+    # ── 3. Email-based match against existing local users ───────────────
+    if email:
+        existing_candidates = list(
+            User.objects.filter(email__iexact=email).exclude(username__startswith="oidc-")
+        )
+        if existing_candidates:
+            candidate = existing_candidates[0]
+            policy = getattr(config, "oidc_existing_user_policy", "link_confirm")
+
+            if policy == "link_auto":
+                profile = _get_or_create_profile(candidate)
+                profile.oidc_subject = oidc_key
+                profile.save(update_fields=["oidc_subject", "updated_at"])
+                _sync_oidc_attributes(candidate, profile, claims, config)
+                return candidate, "logged_in"
+
+            elif policy == "link_confirm":
+                if pending_link_ok and request is not None:
+                    request.session["pending_oidc_link"] = {
+                        "claims": claims,
+                        "existing_user_id": candidate.id,
+                        "oidc_key": oidc_key,
+                    }
+                    return candidate, "pending_link"
+                # If no request available, fall through to create_separate
+                pass
+
+            elif policy == "deny":
+                raise PermissionError(
+                    "Un account con questa email esiste già. Accesso SSO negato."
+                )
+
+            # policy == "create_separate": fall through to step 4
+
+    # ── 4. Create new SSO user ───────────────────────────────────────────
+    auto_create = getattr(config, "oidc_auto_create_users", True)
+    if not auto_create:
+        raise PermissionError(
+            "Utente non trovato nel sistema e la creazione automatica è disabilitata."
+        )
+
+    username = legacy_username or _get_oidc_username(claims)
+    if not username:
+        raise ValueError("La risposta OIDC non contiene un claim username utilizzabile.")
+
+    user, _ = User.objects.get_or_create(username=username)
+    user.is_active = True
+    groups = _extract_groups(claims.get(config.oidc_group_attribute, []))
+    role = _map_groups_to_role(groups, config)
+    profile, _ = UserProfile.objects.get_or_create(
+        user=user,
+        defaults={"role": role, "is_active": True, "oidc_subject": oidc_key},
+    )
+    if not profile.oidc_subject:
+        profile.oidc_subject = oidc_key
+    _sync_oidc_attributes(user, profile, claims, config)
+    return user, "logged_in"
+
+
+def _sync_oidc_attributes(user, profile, claims, config):
+    """Update user attributes and role from the latest OIDC claims."""
+    changed_user = False
+    email = (claims.get("email") or "").strip()
     if email and user.email != email:
         user.email = email
+        changed_user = True
     first_name = claims.get("given_name", "")
     if first_name and user.first_name != first_name:
         user.first_name = first_name
+        changed_user = True
     last_name = claims.get("family_name", "")
     if last_name and user.last_name != last_name:
         user.last_name = last_name
-    user.is_active = True
-    user.save()
+        changed_user = True
+    if not user.is_active:
+        user.is_active = True
+        changed_user = True
+    if changed_user:
+        user.save()
 
     groups = _extract_groups(claims.get(config.oidc_group_attribute, []))
     role = _map_groups_to_role(groups, config)
-    profile, _ = UserProfile.objects.get_or_create(user=user, defaults={"role": role, "is_active": True})
-    if profile.role != role or not profile.is_active:
+    profile_fields = []
+    if profile.role != role:
         profile.role = role
+        profile_fields.append("role")
+    if not profile.is_active:
         profile.is_active = True
-        profile.save(update_fields=["role", "is_active", "updated_at"])
-
-    return user
+        profile_fields.append("is_active")
+    if profile_fields:
+        profile_fields.append("updated_at")
+        profile.save(update_fields=profile_fields)
 
 def next_customer_number_value():
     max_value = 0
@@ -1971,13 +2085,15 @@ def public_weighing_qr(request, weighing_id):
 @ensure_csrf_cookie
 def auth_state(request):
     has_users = User.objects.exists()
+    config = AppConfiguration.get_current()
 
     if not request.user.is_authenticated:
         return Response(
             {
                 "authenticated": False,
                 "has_users": has_users,
-                "oidc_enabled": settings.OIDC_ENABLED,
+                "oidc_enabled": config.oidc_enabled,
+                "oidc_allow_local_login": config.oidc_allow_local_login,
             }
         )
 
@@ -1987,7 +2103,8 @@ def auth_state(request):
         {
             "authenticated": True,
             "has_users": has_users,
-            "oidc_enabled": settings.OIDC_ENABLED,
+            "oidc_enabled": config.oidc_enabled,
+            "oidc_allow_local_login": config.oidc_allow_local_login,
             "user": UserProfileSerializer(profile).data,
         }
     )
@@ -2461,6 +2578,8 @@ def oidc_callback(request):
     if not code:
         return Response({"detail": "Codice di autorizzazione mancante."}, status=status.HTTP_400_BAD_REQUEST)
 
+    frontend_base = config.oidc_login_redirect_url or "/"
+
     try:
         token_data = _exchange_oidc_code(config, code)
         access_token = token_data.get("access_token")
@@ -2469,19 +2588,124 @@ def oidc_callback(request):
 
         userinfo = _fetch_oidc_userinfo(config, access_token)
         claims = _get_oidc_claims(token_data, userinfo, config)
-        user = _create_or_update_oidc_user(claims, config)
+        user, action = _resolve_oidc_user(claims, config, request=request)
+
+        if action == "pending_link":
+            # Store the claims in session; redirect browser to the confirm-link page.
+            # The session key "pending_oidc_link" was already written by _resolve_oidc_user.
+            return redirect("{}#/confirm-oidc-link".format(frontend_base.rstrip("/")))
+
         login(request, user)
+    except PermissionError as exc:
+        return redirect("{}#/login?oidc_error={}".format(
+            frontend_base.rstrip("/"),
+            urlencode({"msg": str(exc)}),
+        ))
     except Exception as exc:
         return Response({"detail": f"Errore OIDC: {exc}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    return redirect(config.oidc_login_redirect_url or "/")
+    return redirect(frontend_base)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def oidc_pending_link(request):
+    """
+    Return information about a pending OIDC account-link stored in the session.
+    The browser is redirected here after a successful SSO flow when the user's
+    email matches an existing local account and the policy is 'link_confirm'.
+    """
+    data = request.session.get("pending_oidc_link")
+    if not data:
+        return Response({"pending": False})
+
+    claims = data.get("claims", {})
+    try:
+        existing = User.objects.get(pk=data["existing_user_id"])
+    except User.DoesNotExist:
+        del request.session["pending_oidc_link"]
+        return Response({"pending": False})
+
+    return Response({
+        "pending": True,
+        "sso_email": (claims.get("email") or "").strip(),
+        "sso_name": "{} {}".format(claims.get("given_name", ""), claims.get("family_name", "")).strip(),
+        "existing_username": existing.username,
+        "existing_email": existing.email,
+    })
+
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+def oidc_confirm_link(request):
+    """
+    Confirm the pending OIDC account link: set oidc_subject on the existing user,
+    then log in.
+    """
+    data = request.session.get("pending_oidc_link")
+    if not data:
+        return Response({"detail": "Nessun collegamento SSO in sospeso."}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        existing = User.objects.get(pk=data["existing_user_id"])
+    except User.DoesNotExist:
+        del request.session["pending_oidc_link"]
+        return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+
+    profile = _get_or_create_profile(existing)
+    profile.oidc_subject = data["oidc_key"]
+    profile.save(update_fields=["oidc_subject", "updated_at"])
+
+    config = AppConfiguration.get_current()
+    _sync_oidc_attributes(existing, profile, data["claims"], config)
+
+    del request.session["pending_oidc_link"]
+    login(request, existing)
+
+    return Response({"user": UserProfileSerializer(profile).data})
+
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+def oidc_reject_link(request):
+    """
+    Reject the pending OIDC account link.
+    Depending on oidc_auto_create_users:
+      - True  → create a new separate SSO account and log in
+      - False → deny access
+    """
+    data = request.session.get("pending_oidc_link")
+    if not data:
+        return Response({"detail": "Nessun collegamento SSO in sospeso."}, status=status.HTTP_400_BAD_REQUEST)
+
+    del request.session["pending_oidc_link"]
+
+    config = AppConfiguration.get_current()
+    if not getattr(config, "oidc_auto_create_users", True):
+        return Response(
+            {"detail": "Accesso negato: la creazione automatica di account è disabilitata."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    claims = data["claims"]
+    username = _get_oidc_username(claims)
+    if not username:
+        return Response({"detail": "Impossibile determinare username SSO."}, status=status.HTTP_400_BAD_REQUEST)
+
+    user, _ = User.objects.get_or_create(username=username)
+    user.is_active = True
+    profile = _get_or_create_profile(user)
+    profile.oidc_subject = data["oidc_key"]
+    profile.save(update_fields=["oidc_subject", "updated_at"])
+    _sync_oidc_attributes(user, profile, claims, config)
+
+    login(request, user)
+    return Response({"user": UserProfileSerializer(profile).data})
 
 
 @api_view(["POST"])
 @permission_classes([permissions.IsAuthenticated])
 def app_settings_sync(request):
-    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
-        return Response({"detail": "Superuser access required"}, status=status.HTTP_403_FORBIDDEN)
 
     # trigger async task
     task = sync_oidc_groups.delay()

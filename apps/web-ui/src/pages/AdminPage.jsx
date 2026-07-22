@@ -47,6 +47,9 @@ const defaultOidc = {
   oidc_login_redirect_url: '/',
   oidc_group_attribute: 'groups',
   oidc_scopes: 'openid email profile groups',
+  oidc_allow_local_login: true,
+  oidc_auto_create_users: true,
+  oidc_existing_user_policy: 'link_confirm',
   oidc_role_map: JSON.stringify({
     superuser: ['superuser', 'super_user', 'platform_admin'],
     admin: ['admin', 'administrator', 'admins'],
@@ -229,6 +232,9 @@ export default function AdminPage({ user }) {
         oidc_login_redirect_url: d.oidc_login_redirect_url ?? '/',
         oidc_group_attribute: d.oidc_group_attribute ?? 'groups',
         oidc_scopes: d.oidc_scopes ?? 'openid email profile groups',
+        oidc_allow_local_login: d.oidc_allow_local_login !== false,
+        oidc_auto_create_users: d.oidc_auto_create_users !== false,
+        oidc_existing_user_policy: d.oidc_existing_user_policy ?? 'link_confirm',
         oidc_role_map: JSON.stringify(d.oidc_role_map ?? {}, null, 2),
       })
     } catch (e) { setOidcError(e.message) } finally { setOidcLoading(false) }
@@ -291,6 +297,9 @@ export default function AdminPage({ user }) {
           oidc_login_redirect_url: oidc.oidc_login_redirect_url,
           oidc_group_attribute: oidc.oidc_group_attribute,
           oidc_scopes: oidc.oidc_scopes,
+          oidc_allow_local_login: oidc.oidc_allow_local_login,
+          oidc_auto_create_users: oidc.oidc_auto_create_users,
+          oidc_existing_user_policy: oidc.oidc_existing_user_policy,
           oidc_role_map: parsedRoleMap,
         }),
       })
@@ -711,6 +720,51 @@ export default function AdminPage({ user }) {
                     onChange={(e) => setOidc({ ...oidc, oidc_role_map: e.target.value })}
                     style={{ ...S.input, fontFamily: 'monospace', resize: 'vertical', marginTop: '0.3rem' }}
                   />
+                </div>
+
+                <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: '1rem', display: 'grid', gap: '0.85rem' }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>Policy accesso SSO</div>
+
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={oidc.oidc_allow_local_login}
+                      onChange={(e) => setOidc({ ...oidc, oidc_allow_local_login: e.target.checked })}
+                      style={{ accentColor: 'var(--color-terracotta)', width: '16px', height: '16px' }}
+                    />
+                    <span style={{ fontSize: '0.9rem' }}>
+                      Consenti login locale (username/password) quando SSO è abilitato
+                    </span>
+                  </label>
+
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={oidc.oidc_auto_create_users}
+                      onChange={(e) => setOidc({ ...oidc, oidc_auto_create_users: e.target.checked })}
+                      style={{ accentColor: 'var(--color-terracotta)', width: '16px', height: '16px' }}
+                    />
+                    <span style={{ fontSize: '0.9rem' }}>
+                      Crea automaticamente nuovi utenti SSO (con ruolo <em>viewer</em>)
+                    </span>
+                  </label>
+
+                  <div>
+                    <label style={S.label}>Utente SSO con email corrispondente a un account locale</label>
+                    <select
+                      value={oidc.oidc_existing_user_policy}
+                      onChange={(e) => setOidc({ ...oidc, oidc_existing_user_policy: e.target.value })}
+                      style={{ ...S.input, cursor: 'pointer' }}
+                    >
+                      <option value="link_confirm">Chiedi conferma all'utente per collegare gli account</option>
+                      <option value="link_auto">Collega automaticamente per email (senza conferma)</option>
+                      <option value="deny">Nega l'accesso SSO</option>
+                      <option value="create_separate">Crea un account SSO separato</option>
+                    </select>
+                    <div style={S.hint}>
+                      Determina cosa succede quando l'email del provider SSO corrisponde a un utente locale esistente.
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
