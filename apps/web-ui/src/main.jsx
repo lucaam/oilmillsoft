@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import useCurrentUser from './hooks/useCurrentUser'
 import useNotifications from './hooks/useNotifications'
@@ -82,6 +82,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [compactViewport, setCompactViewport] = useState(() => window.innerWidth < 1000)
   const [currentPage, setCurrentPage] = useState(getInitialPage)
+  const lastStandardPageRef = useRef('dashboard')
   const [pageRefreshKey, setPageRefreshKey] = useState(0)
   const [branding, setBranding] = useState({ mill_name: 'OilMill', mill_logo_url: '' })
   const { t } = useTranslation()
@@ -160,6 +161,12 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
       setSidebarOpen(false)
     }
   }, [autoCloseFullscreenViews, compactViewport, currentPage])
+
+  useEffect(() => {
+    if (!FULLSCREEN_PAGES.has(currentPage)) {
+      lastStandardPageRef.current = currentPage
+    }
+  }, [currentPage])
 
   useEffect(() => {
     const targetRoute = getRouteTarget(currentPage)
@@ -363,11 +370,10 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   }
 
   const goBackFromFullscreen = () => {
-    if (window.history.length > 1) {
-      window.history.back()
-      return
-    }
-    goToPage('dashboard')
+    const fallbackPage = lastStandardPageRef.current && !FULLSCREEN_PAGES.has(lastStandardPageRef.current)
+      ? lastStandardPageRef.current
+      : 'dashboard'
+    goToPage(fallbackPage)
   }
 
   const handleLogout = async () => {
@@ -394,61 +400,70 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
         style={{
           minHeight: '100vh',
           backgroundColor: 'var(--surface-bg)',
-          padding: '1.25rem',
-          position: 'relative',
+          padding: '1rem',
+          display: 'grid',
+          gridTemplateRows: 'auto minmax(0, 1fr)',
+          gap: '0.75rem',
         }}
       >
         <div
           style={{
-            position: 'fixed',
-            top: '0.85rem',
-            left: '0.85rem',
-            zIndex: 40,
-            display: 'inline-flex',
+            display: 'flex',
             alignItems: 'center',
-            gap: '0.45rem',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+            flexWrap: 'wrap',
             backgroundColor: 'rgba(255, 250, 240, 0.94)',
             border: '1px solid var(--border-soft)',
-            borderRadius: '999px',
+            borderRadius: '16px',
             boxShadow: '0 8px 20px rgba(54, 37, 24, 0.18)',
-            padding: '0.35rem 0.45rem',
+            padding: '0.5rem 0.65rem',
           }}
         >
-          <button
-            type='button'
-            onClick={goBackFromFullscreen}
-            className='ui-btn ui-btn-subtle'
-            style={{ borderRadius: '999px', padding: '0.36rem 0.72rem' }}
-          >
-            Indietro
-          </button>
-          <button
-            type='button'
-            onClick={() => goToPage('dashboard')}
-            className='ui-btn'
-            style={{ borderRadius: '999px', padding: '0.36rem 0.72rem' }}
-          >
-            Dashboard
-          </button>
-        </div>
-        {allowedInFullscreen ? (
-          renderPage()
-        ) : (
-          <div style={{
-            minHeight: 'calc(100vh - 2.5rem)',
-            display: 'grid',
-            placeItems: 'center',
-            textAlign: 'center',
-            background: 'var(--surface-panel)',
-            border: '1px solid var(--border-soft)',
-            borderRadius: '12px',
-          }}>
-            <div>
-              <h1 style={{ fontSize: '2rem', marginBottom: '0.6rem' }}>{t('unauthorized_title')}</h1>
-              <p style={{ color: 'var(--text-secondary)' }}>{t('unauthorized_desc')}</p>
+          <div style={{ minWidth: 0, flex: '1 1 auto' }}>
+            <div style={{ fontWeight: 800, color: 'var(--color-marrone)', fontSize: '1rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {currentPage === 'tablet_customers' ? t('tablet_customers.title') : currentPage === 'public_queue' ? t('navigation.public_queue') : t('dashboard.title')}
             </div>
           </div>
-        )}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', flexShrink: 0 }}>
+            <button
+              type='button'
+              onClick={goBackFromFullscreen}
+              className='ui-btn ui-btn-subtle'
+              style={{ borderRadius: '999px', padding: '0.36rem 0.72rem' }}
+            >
+              Indietro
+            </button>
+            <button
+              type='button'
+              onClick={() => goToPage('dashboard')}
+              className='ui-btn'
+              style={{ borderRadius: '999px', padding: '0.36rem 0.72rem' }}
+            >
+              Dashboard
+            </button>
+          </div>
+        </div>
+        <div style={{ minHeight: 0, overflow: 'hidden' }}>
+          {allowedInFullscreen ? (
+            renderPage()
+          ) : (
+            <div style={{
+              minHeight: 'calc(100vh - 5rem)',
+              display: 'grid',
+              placeItems: 'center',
+              textAlign: 'center',
+              background: 'var(--surface-panel)',
+              border: '1px solid var(--border-soft)',
+              borderRadius: '12px',
+            }}>
+              <div>
+                <h1 style={{ fontSize: '2rem', marginBottom: '0.6rem' }}>{t('unauthorized_title')}</h1>
+                <p style={{ color: 'var(--text-secondary)' }}>{t('unauthorized_desc')}</p>
+              </div>
+            </div>
+          )}
+        </div>
       </main>
     )
   }

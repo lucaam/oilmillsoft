@@ -707,7 +707,7 @@ export default function SettingsPage({ user, refreshUser }) {
                   </div>
 
                   <div>
-                    <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Intervallo carousel (secondi)</label>
+                    <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Tempo di scorrimento automatico public view (secondi)</label>
                     <input
                       type="number"
                       step="1"
@@ -717,6 +717,9 @@ export default function SettingsPage({ user, refreshUser }) {
                       onChange={(e) => setAppSettings({ ...appSettings, public_queue_carousel_seconds: e.target.value })}
                       style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
                     />
+                    <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: '0.25rem' }}>
+                      Disponibile per administrator e superuser: controlla ogni quanti secondi la vista pubblica avanza automaticamente.
+                    </div>
                   </div>
 
                   <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.6' }}>

@@ -113,6 +113,7 @@ export default function PublicQueueViewPage() {
   const millingNow  = visible.filter((t) => t.status === "milling")
   const queuedNow   = visible.filter((t) => t.status === "queued")
   const readyNow    = visible.filter((t) => t.status === "completed")
+  const spotlightNow = [...millingNow, ...readyNow]
   const densityMode = visible.length > 14 ? 'compact' : visible.length > 8 ? 'balanced' : 'cozy'
   const showTicketActions = visible.length <= 5
   const avgMilling  = insights?.kpis?.avg_milling_minutes || 50
@@ -121,9 +122,9 @@ export default function PublicQueueViewPage() {
   const carouselSeconds = Math.max(1, Number(carouselConfig.carousel_seconds || 15))
   const carouselEnabled = Boolean(carouselConfig.carousel_enabled)
   const effectivePageSize = Math.max(1, Math.min(maxCardsPerPage, readyGrid.slots || maxCardsPerPage))
-  const readyPagesCount = Math.max(1, Math.ceil(readyNow.length / effectivePageSize))
+  const readyPagesCount = Math.max(1, Math.ceil(spotlightNow.length / effectivePageSize))
   const safeCarouselPage = carouselPage % readyPagesCount
-  const readyTicketsPage = readyNow.slice(safeCarouselPage * effectivePageSize, (safeCarouselPage + 1) * effectivePageSize)
+  const readyTicketsPage = spotlightNow.slice(safeCarouselPage * effectivePageSize, (safeCarouselPage + 1) * effectivePageSize)
   const readyLayout = useMemo(() => {
     const cardCount = Math.max(1, readyTicketsPage.length)
     const maxCols = Math.max(1, readyGrid.cols || 1)
@@ -150,7 +151,7 @@ export default function PublicQueueViewPage() {
 
   useEffect(() => {
     setCarouselPage(0)
-  }, [readyNow.length, effectivePageSize])
+  }, [spotlightNow.length, effectivePageSize])
 
   useEffect(() => {
     const element = readyGridRef.current
@@ -424,61 +425,6 @@ export default function PublicQueueViewPage() {
           align-content: center;
           justify-content: center;
           grid-auto-rows: minmax(0, 1fr);
-        }
-        .public-milling-strip {
-          margin: 0.42rem 0.55rem 0;
-          border: 1px solid var(--border-soft);
-          border-radius: 10px;
-          background: rgba(255, 255, 255, 0.5);
-          padding: 0.45rem;
-          display: grid;
-          gap: 0.35rem;
-          flex: 0 0 auto;
-        }
-        .public-milling-strip-head {
-          font-size: 0.8rem;
-          font-weight: 800;
-          color: var(--color-marrone);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 0.4rem;
-        }
-        .public-milling-cards {
-          display: grid;
-          grid-auto-flow: column;
-          grid-auto-columns: minmax(220px, 1fr);
-          gap: 0.45rem;
-          overflow-x: auto;
-          overflow-y: hidden;
-          padding-bottom: 0.12rem;
-        }
-        .public-milling-card {
-          border: 1px solid #fcd9bc;
-          border-radius: 9px;
-          background: #fff8eb;
-          padding: 0.42rem 0.5rem;
-          min-height: 66px;
-          display: grid;
-          gap: 0.14rem;
-          align-content: start;
-        }
-        .public-milling-card-title {
-          font-size: 0.86rem;
-          font-weight: 800;
-          color: var(--color-marrone);
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        .public-milling-card-meta {
-          font-size: 0.76rem;
-          color: var(--text-secondary);
-        }
-        .public-milling-card-eta {
-          font-size: 0.78rem;
-          font-weight: 700;
-          color: var(--color-terracotta);
         }
         .public-ticket-card {
           display: grid;
@@ -833,7 +779,7 @@ export default function PublicQueueViewPage() {
         <div className='public-main-grid'>
           <section className='public-main-panel'>
             <div className='public-main-panel-head'>
-              <h2 className='public-main-title'>Pronti al ritiro</h2>
+              <h2 className='public-main-title'>QR attivi: pronti e in molitura</h2>
               <div className='public-main-head-right'>
                 <button
                   type='button'
@@ -856,7 +802,7 @@ export default function PublicQueueViewPage() {
                   ›
                 </button>
                 <span className='public-main-badge'>
-                  Pagina {readyNow.length > 0 ? safeCarouselPage + 1 : 1}/{readyPagesCount}
+                  Pagina {spotlightNow.length > 0 ? safeCarouselPage + 1 : 1}/{readyPagesCount}
                   {carouselEnabled && readyPagesCount > 1 ? ` • cambio tra ${carouselCountdown}s` : ''}
                 </span>
               </div>
@@ -872,39 +818,6 @@ export default function PublicQueueViewPage() {
                 <div className='public-carousel-progress-bar' style={{ width: `${Math.max(3, carouselProgress * 100)}%` }} />
               </div>
             )}
-
-            <div className='public-milling-strip'>
-              <div className='public-milling-strip-head'>
-                <span>In molitura ora</span>
-                <span>{millingNow.length} in lavorazione</span>
-              </div>
-              <div className='public-milling-cards'>
-                {millingNow.length === 0 && (
-                  <div className='public-milling-card'>
-                    <div className='public-milling-card-title'>Nessuna molitura attiva</div>
-                    <div className='public-milling-card-meta'>La linea e libera in questo momento.</div>
-                  </div>
-                )}
-                {millingNow.map((m) => {
-                  const pred = predMap.get(m.queue_number)
-                  const endAt = pred?.estimated_end_at ? new Date(pred.estimated_end_at) : null
-                  const remainingMin = endAt ? Math.max(0, Math.ceil((endAt.getTime() - now.getTime()) / 60000)) : null
-                  const displayName = m.customer?.full_name || m.customer?.masked || maskCustomerName(m.customer)
-                  return (
-                    <div key={`mm-${m.id}`} className='public-milling-card'>
-                      <div className='public-milling-card-title'>#{m.queue_number} • {displayName}</div>
-                      <div className='public-milling-card-meta'>{m.olives_kg} kg olive</div>
-                      <div className='public-milling-card-eta'>
-                        {endAt
-                          ? `Fine stimata ${endAt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} (${remainingMin} min)`
-                          : 'Fine stimata in aggiornamento'}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-
             <div
               ref={readyGridRef}
               className='public-ticket-list'
@@ -916,12 +829,12 @@ export default function PublicQueueViewPage() {
               {loading && (
                 <div style={{ textAlign: 'center', paddingTop: '2rem' }}>Caricamento...</div>
               )}
-              {!loading && readyNow.length === 0 && (
+              {!loading && spotlightNow.length === 0 && (
                 <div style={{ textAlign: 'center', padding: '2.5rem', backgroundColor: 'var(--surface-panel)', borderRadius: '16px', border: '1px solid var(--border-soft)', color: 'var(--text-secondary)', fontSize: '1.1rem' }}>
-                  Nessun ordine pronto al ritiro al momento.
+                  Nessun ticket con QR attivo al momento.
                 </div>
               )}
-              {!loading && readyNow.length > 0 && readyTicketsPage.map((ticket, idx) => {
+              {!loading && spotlightNow.length > 0 && readyTicketsPage.map((ticket, idx) => {
                 const pred = predMap.get(ticket.queue_number)
                 const sc = STATUS_COLOR[ticket.status] || STATUS_COLOR.queued
                 const startAt = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
@@ -950,6 +863,11 @@ export default function PublicQueueViewPage() {
                           Posizione in coda: {idx + 1}
                         </div>
                       )}
+                      {ticket.status === 'milling' && (
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
+                          In lavorazione con QR disponibile
+                        </div>
+                      )}
                       {showTicketActions && (
                         <div className='public-ticket-actions'>
                           <button type='button' onClick={() => unlockTicket(ticket.id)} style={{ marginRight: '0.5rem', padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Sblocca nome</button>
@@ -959,7 +877,7 @@ export default function PublicQueueViewPage() {
                       )}
                     </div>
                     <div className='public-ticket-meta' style={{ textAlign: 'right' }}>
-                      {startAt && (
+                      {(ticket.status === 'queued' ? startAt : endAt) && (
                         <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
                           {ticket.status === 'queued' ? 'Inizio stimato:' : 'Fine prevista:'}
                         </div>
