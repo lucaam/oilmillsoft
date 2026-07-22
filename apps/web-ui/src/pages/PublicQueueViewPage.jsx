@@ -338,6 +338,7 @@ export default function PublicQueueViewPage() {
           grid-template-columns: minmax(0, 2.15fr) minmax(320px, 0.85fr);
           gap: 0.95rem;
           min-height: 0;
+          align-items: stretch;
         }
         .public-main-panel {
           border: 1px solid var(--border-soft);
@@ -399,6 +400,18 @@ export default function PublicQueueViewPage() {
           opacity: 0.45;
         }
         .public-stage-grid { display: grid; grid-template-columns: 1fr; gap: 0.7rem; padding: 0.65rem; min-height: 0; overflow: hidden; }
+        .public-stage-column {
+          min-height: 0;
+          display: grid;
+          grid-template-rows: auto minmax(0, 1fr);
+          gap: 0.25rem;
+        }
+        .public-stage-list-scroll {
+          min-height: 0;
+          overflow-y: auto;
+          overflow-x: hidden;
+          padding-right: 0.2rem;
+        }
         .public-ticket-list {
           flex: 1 1 auto;
           min-height: 0;
@@ -408,8 +421,64 @@ export default function PublicQueueViewPage() {
           display: grid;
           grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
           gap: 0.62rem;
-          align-content: stretch;
+          align-content: center;
+          justify-content: center;
           grid-auto-rows: minmax(0, 1fr);
+        }
+        .public-milling-strip {
+          margin: 0.42rem 0.55rem 0;
+          border: 1px solid var(--border-soft);
+          border-radius: 10px;
+          background: rgba(255, 255, 255, 0.5);
+          padding: 0.45rem;
+          display: grid;
+          gap: 0.35rem;
+          flex: 0 0 auto;
+        }
+        .public-milling-strip-head {
+          font-size: 0.8rem;
+          font-weight: 800;
+          color: var(--color-marrone);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 0.4rem;
+        }
+        .public-milling-cards {
+          display: grid;
+          grid-auto-flow: column;
+          grid-auto-columns: minmax(220px, 1fr);
+          gap: 0.45rem;
+          overflow-x: auto;
+          overflow-y: hidden;
+          padding-bottom: 0.12rem;
+        }
+        .public-milling-card {
+          border: 1px solid #fcd9bc;
+          border-radius: 9px;
+          background: #fff8eb;
+          padding: 0.42rem 0.5rem;
+          min-height: 66px;
+          display: grid;
+          gap: 0.14rem;
+          align-content: start;
+        }
+        .public-milling-card-title {
+          font-size: 0.86rem;
+          font-weight: 800;
+          color: var(--color-marrone);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .public-milling-card-meta {
+          font-size: 0.76rem;
+          color: var(--text-secondary);
+        }
+        .public-milling-card-eta {
+          font-size: 0.78rem;
+          font-weight: 700;
+          color: var(--color-terracotta);
         }
         .public-ticket-card {
           display: grid;
@@ -640,6 +709,29 @@ export default function PublicQueueViewPage() {
           gap: 0.48rem;
           padding: 0.46rem;
         }
+        .public-dashboard-shell.compact .public-milling-strip {
+          margin: 0.35rem 0.45rem 0;
+          padding: 0.34rem;
+          gap: 0.3rem;
+        }
+        .public-dashboard-shell.compact .public-milling-strip-head {
+          font-size: 0.7rem;
+        }
+        .public-dashboard-shell.compact .public-milling-cards {
+          grid-auto-columns: minmax(180px, 1fr);
+          gap: 0.34rem;
+        }
+        .public-dashboard-shell.compact .public-milling-card {
+          min-height: 56px;
+          padding: 0.3rem 0.38rem;
+        }
+        .public-dashboard-shell.compact .public-milling-card-title {
+          font-size: 0.74rem;
+        }
+        .public-dashboard-shell.compact .public-milling-card-meta,
+        .public-dashboard-shell.compact .public-milling-card-eta {
+          font-size: 0.66rem;
+        }
         .public-dashboard-shell.compact .public-stage-grid > div > div:first-child > div {
           font-size: 0.75rem !important;
         }
@@ -781,6 +873,38 @@ export default function PublicQueueViewPage() {
               </div>
             )}
 
+            <div className='public-milling-strip'>
+              <div className='public-milling-strip-head'>
+                <span>In molitura ora</span>
+                <span>{millingNow.length} in lavorazione</span>
+              </div>
+              <div className='public-milling-cards'>
+                {millingNow.length === 0 && (
+                  <div className='public-milling-card'>
+                    <div className='public-milling-card-title'>Nessuna molitura attiva</div>
+                    <div className='public-milling-card-meta'>La linea e libera in questo momento.</div>
+                  </div>
+                )}
+                {millingNow.map((m) => {
+                  const pred = predMap.get(m.queue_number)
+                  const endAt = pred?.estimated_end_at ? new Date(pred.estimated_end_at) : null
+                  const remainingMin = endAt ? Math.max(0, Math.ceil((endAt.getTime() - now.getTime()) / 60000)) : null
+                  const displayName = m.customer?.full_name || m.customer?.masked || maskCustomerName(m.customer)
+                  return (
+                    <div key={`mm-${m.id}`} className='public-milling-card'>
+                      <div className='public-milling-card-title'>#{m.queue_number} • {displayName}</div>
+                      <div className='public-milling-card-meta'>{m.olives_kg} kg olive</div>
+                      <div className='public-milling-card-eta'>
+                        {endAt
+                          ? `Fine stimata ${endAt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} (${remainingMin} min)`
+                          : 'Fine stimata in aggiornamento'}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
             <div
               ref={readyGridRef}
               className='public-ticket-list'
@@ -866,7 +990,7 @@ export default function PublicQueueViewPage() {
             </div>
 
             <div className='public-stage-grid'>
-              <div>
+              <div className='public-stage-column'>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem' }}>
                   <svg width='36' height='36' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg' className='press-plate'>
                     <rect x='3' y='3' width='18' height='6' rx='1.5' fill='#f97316' />
@@ -900,7 +1024,7 @@ export default function PublicQueueViewPage() {
                 </div>
               </div>
 
-              <div>
+              <div className='public-stage-column'>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem' }}>
                   <div style={{ fontSize: '0.9rem', fontWeight: 820 }}>Pronto</div>
                   <div style={{ position: 'relative', width: 36, height: 36 }}>
@@ -915,7 +1039,8 @@ export default function PublicQueueViewPage() {
                     </svg>
                   </div>
                 </div>
-                <div style={{ display: 'grid', gap: '0.62rem' }}>
+                <div className='public-stage-list-scroll'>
+                  <div style={{ display: 'grid', gap: '0.62rem' }}>
                   {readyNow.length === 0 && (
                     <div style={{ backgroundColor: '#ecfdf5', border: '1px dashed #bbf7d0', borderRadius: '10px', padding: '0.8rem', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Nessun ordine pronto</div>
                   )}
@@ -929,6 +1054,7 @@ export default function PublicQueueViewPage() {
                       </div>
                     )
                   })}
+                  </div>
                 </div>
               </div>
             </div>
