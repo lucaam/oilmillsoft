@@ -446,24 +446,46 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
           style={{ width: effectiveSidebarOpen ? '256px' : '72px' }}
         >
           <div className='app-sidebar-header' style={{ padding: effectiveSidebarOpen ? '1rem' : '0.75rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', justifyContent: effectiveSidebarOpen ? 'space-between' : 'center' }}>
-              <div className='app-brand'>
-                {branding.mill_logo_url ? (
-                  <img className='app-brand-logo' src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} />
-                ) : (
-                  <span className='app-brand-fallback'>{(branding.mill_name || 'O').slice(0, 1).toUpperCase()}</span>
-                )}
-                {effectiveSidebarOpen && <span className='app-brand-name'>{branding.mill_name || 'OilMill'}</span>}
+            {effectiveSidebarOpen ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', justifyContent: 'space-between' }}>
+                <div className='app-brand'>
+                  {branding.mill_logo_url ? (
+                    <img className='app-brand-logo' src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} />
+                  ) : (
+                    <span className='app-brand-fallback'>{(branding.mill_name || 'O').slice(0, 1).toUpperCase()}</span>
+                  )}
+                  <span className='app-brand-name'>{branding.mill_name || 'OilMill'}</span>
+                </div>
+                <button
+                  type='button'
+                  onClick={() => setSidebarOpen((value) => !value)}
+                  className='app-icon-btn'
+                  aria-label='Chiudi sidebar'
+                  style={{ flexShrink: 0 }}
+                >
+                  <X size={24} />
+                </button>
               </div>
-              <button
-                type='button'
-                onClick={() => setSidebarOpen((value) => !value)}
-                className='app-icon-btn'
-                aria-label='Toggle sidebar'
-              >
-                {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
-              </button>
-            </div>
+            ) : (
+              <div style={{ display: 'grid', justifyItems: 'center', gap: '0.35rem' }}>
+                <button
+                  type='button'
+                  onClick={() => setSidebarOpen(true)}
+                  className='app-icon-btn'
+                  aria-label='Apri sidebar'
+                  style={{ border: '1px solid var(--border-soft)', background: 'rgba(255, 250, 240, 0.92)' }}
+                >
+                  <Menu size={22} />
+                </button>
+                <div className='app-brand' style={{ justifyContent: 'center', flex: '0 0 auto' }}>
+                  {branding.mill_logo_url ? (
+                    <img className='app-brand-logo' src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} />
+                  ) : (
+                    <span className='app-brand-fallback'>{(branding.mill_name || 'O').slice(0, 1).toUpperCase()}</span>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div style={{ display: 'flex', flexDirection: effectiveSidebarOpen ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', flexWrap: 'nowrap' }}>
               <UndoButton user={user} currentPage={currentPage} compact={!effectiveSidebarOpen} />

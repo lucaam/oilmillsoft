@@ -2016,7 +2016,7 @@ class WeighingSettingsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def _require_settings_admin(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_ADMIN):
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN):
             return _role_forbidden("Solo gli amministratori possono gestire le impostazioni operative.")
         return None
 
@@ -2043,7 +2043,7 @@ class AppSettingsView(APIView):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def _require_settings_admin(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_ADMIN):
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN):
             return _role_forbidden("Solo gli amministratori possono gestire le impostazioni operative.")
         return None
 
