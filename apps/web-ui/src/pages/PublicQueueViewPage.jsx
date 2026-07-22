@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react"
+import React, { useEffect, useMemo, useRef, useState } from "react"
 import { getApiConfig, getJsonHeaders } from "../config"
 
 function maskCustomerName(customer) {
@@ -46,9 +46,16 @@ export default function PublicQueueViewPage() {
   const [branding, setBranding] = useState({ mill_name: 'OilMill', mill_logo_url: '' })
   const [carouselConfig, setCarouselConfig] = useState(DEFAULT_CAROUSEL)
   const [carouselPage, setCarouselPage] = useState(0)
+  const [carouselProgress, setCarouselProgress] = useState(0)
+  const [readyGrid, setReadyGrid] = useState({ cols: 1, rows: 1, slots: 1 })
   const [loading, setLoading]   = useState(true)
   const [now, setNow]           = useState(new Date())
   const [lastUpdated, setLastUpdated] = useState(null)
+  const readyGridRef = useRef(null)
+
+  const QR_MIN_PX = 156
+  const READY_CARD_MIN_WIDTH = 300
+  const READY_CARD_MIN_HEIGHT = 220
 
   const loadQueue = async () => {
     try {
@@ -106,21 +113,56 @@ export default function PublicQueueViewPage() {
   const maxCardsPerPage = Math.max(1, Number(carouselConfig.max_cards_per_page || 12))
   const carouselSeconds = Math.max(1, Number(carouselConfig.carousel_seconds || 15))
   const carouselEnabled = Boolean(carouselConfig.carousel_enabled)
-  const readyPagesCount = Math.max(1, Math.ceil(readyNow.length / maxCardsPerPage))
+  const effectivePageSize = Math.max(1, Math.min(maxCardsPerPage, readyGrid.slots || maxCardsPerPage))
+  const readyPagesCount = Math.max(1, Math.ceil(readyNow.length / effectivePageSize))
   const safeCarouselPage = carouselPage % readyPagesCount
-  const readyTicketsPage = readyNow.slice(safeCarouselPage * maxCardsPerPage, (safeCarouselPage + 1) * maxCardsPerPage)
+  const readyTicketsPage = readyNow.slice(safeCarouselPage * effectivePageSize, (safeCarouselPage + 1) * effectivePageSize)
+  const carouselCountdown = carouselEnabled && readyPagesCount > 1
+    ? Math.max(0, Math.ceil((1 - carouselProgress) * carouselSeconds))
+    : null
 
   useEffect(() => {
     setCarouselPage(0)
-  }, [readyNow.length, maxCardsPerPage])
+  }, [readyNow.length, effectivePageSize])
+
+  useEffect(() => {
+    const element = readyGridRef.current
+    if (!element) return undefined
+
+    const recompute = () => {
+      const rect = element.getBoundingClientRect()
+      const cols = Math.max(1, Math.floor(rect.width / READY_CARD_MIN_WIDTH))
+      const rows = Math.max(1, Math.floor(rect.height / READY_CARD_MIN_HEIGHT))
+      setReadyGrid({ cols, rows, slots: cols * rows })
+    }
+
+    recompute()
+    const observer = new ResizeObserver(recompute)
+    observer.observe(element)
+    window.addEventListener('resize', recompute)
+
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', recompute)
+    }
+  }, [loading])
 
   useEffect(() => {
     if (!carouselEnabled || readyPagesCount <= 1) {
+      setCarouselProgress(0)
       return undefined
     }
+    let startedAt = Date.now()
     const interval = window.setInterval(() => {
-      setCarouselPage((prev) => (prev + 1) % readyPagesCount)
-    }, carouselSeconds * 1000)
+      const elapsedSeconds = (Date.now() - startedAt) / 1000
+      const ratio = Math.min(1, elapsedSeconds / carouselSeconds)
+      setCarouselProgress(ratio)
+      if (ratio >= 1) {
+        setCarouselPage((prev) => (prev + 1) % readyPagesCount)
+        startedAt = Date.now()
+        setCarouselProgress(0)
+      }
+    }, 200)
     return () => window.clearInterval(interval)
   }, [carouselEnabled, carouselSeconds, readyPagesCount])
 
@@ -295,22 +337,82 @@ export default function PublicQueueViewPage() {
           grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
           gap: 0.48rem;
           align-content: start;
-          grid-auto-rows: max-content;
+          grid-auto-rows: minmax(0, 1fr);
         }
-        .public-ticket-card { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr) auto auto; gap: 0.45rem 0.68rem; align-items: center; }
+        .public-ticket-card {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 0.45rem 0.75rem;
+          align-items: stretch;
+          min-height: 0;
+        }
+        .public-ticket-main {
+          display: grid;
+          gap: 0.32rem;
+          align-content: start;
+          min-width: 0;
+        }
+        .public-ticket-topline {
+          display: flex;
+          align-items: baseline;
+          gap: 0.5rem;
+          flex-wrap: wrap;
+        }
+        .public-ticket-queue {
+          font-size: 1.65rem;
+          font-weight: 850;
+          color: var(--color-marrone);
+          line-height: 1;
+        }
+        .public-ticket-status-pill {
+          border-radius: 999px;
+          padding: 0.22rem 0.7rem;
+          font-weight: 800;
+          font-size: 0.77rem;
+          display: inline-flex;
+          width: fit-content;
+        }
+        .public-ticket-name {
+          font-weight: 780;
+          font-size: 0.96rem;
+          color: var(--color-marrone);
+          line-height: 1.15;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .public-ticket-code {
+          font-size: 0.76rem;
+          color: var(--text-secondary);
+        }
+        .public-ticket-weight {
+          font-size: 1.04rem;
+          color: var(--text-primary);
+          font-weight: 820;
+          line-height: 1.1;
+        }
         .public-ticket-actions { margin-top: 0.4rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
-        .public-qr-wrap { text-align: center; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.28rem; }
+        .public-qr-wrap {
+          text-align: center;
+          align-self: stretch;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 0.3rem;
+          min-width: ${QR_MIN_PX}px;
+        }
         .public-qr-img {
-          width: clamp(118px, 13vw, 168px);
-          height: clamp(118px, 13vw, 168px);
+          width: ${QR_MIN_PX}px;
+          height: ${QR_MIN_PX}px;
           border-radius: 10px;
           border: 1px solid var(--border-soft);
           background-color: #fff;
           box-shadow: 0 6px 14px rgba(54, 37, 24, 0.12);
         }
         .public-qr-placeholder {
-          width: clamp(118px, 13vw, 168px);
-          height: clamp(118px, 13vw, 168px);
+          width: ${QR_MIN_PX}px;
+          height: ${QR_MIN_PX}px;
           border-radius: 10px;
           border: 1px dashed var(--border-soft);
           display: inline-flex;
@@ -321,10 +423,24 @@ export default function PublicQueueViewPage() {
           background: rgba(255, 255, 255, 0.65);
         }
         .public-qr-label {
-          font-size: 0.74rem;
+          font-size: 0.71rem;
           color: var(--text-secondary);
           font-weight: 700;
           letter-spacing: 0.02em;
+          max-width: ${QR_MIN_PX}px;
+        }
+        .public-carousel-progress {
+          margin: 0.35rem 0.85rem 0;
+          height: 9px;
+          border-radius: 999px;
+          background: #ead7b4;
+          border: 1px solid var(--border-soft);
+          overflow: hidden;
+        }
+        .public-carousel-progress-bar {
+          height: 100%;
+          background: linear-gradient(90deg, #10b981 0%, #f59e0b 48%, #f97316 100%);
+          transition: width 0.2s linear;
         }
         .public-dashboard-shell.cozy .public-ticket-list {
           grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
@@ -414,10 +530,25 @@ export default function PublicQueueViewPage() {
           padding: 0.4rem;
         }
         .public-dashboard-shell.compact .public-ticket-card {
-          grid-template-columns: 2.7rem minmax(0, 1fr) auto;
+          grid-template-columns: minmax(0, 1fr) auto;
           gap: 0.24rem 0.33rem;
           padding: 0.32rem 0.4rem !important;
           border-radius: 10px;
+        }
+        .public-dashboard-shell.compact .public-ticket-main {
+          gap: 0.24rem;
+        }
+        .public-dashboard-shell.compact .public-ticket-queue {
+          font-size: 1.42rem;
+        }
+        .public-dashboard-shell.compact .public-ticket-name {
+          font-size: 0.84rem;
+        }
+        .public-dashboard-shell.compact .public-ticket-code {
+          font-size: 0.67rem;
+        }
+        .public-dashboard-shell.compact .public-ticket-weight {
+          font-size: 0.86rem;
         }
         .public-dashboard-shell.compact .public-ticket-meta {
           grid-column: 1 / -1;
@@ -448,12 +579,13 @@ export default function PublicQueueViewPage() {
         }
         .public-dashboard-shell.compact .public-qr-img,
         .public-dashboard-shell.compact .public-qr-placeholder {
-          width: clamp(68px, 6vw, 84px);
-          height: clamp(68px, 6vw, 84px);
+          width: ${Math.round(QR_MIN_PX * 0.84)}px;
+          height: ${Math.round(QR_MIN_PX * 0.84)}px;
           border-radius: 7px;
         }
         .public-dashboard-shell.compact .public-qr-label {
-          font-size: 0.58rem;
+          font-size: 0.56rem;
+          max-width: ${Math.round(QR_MIN_PX * 0.84)}px;
         }
         .public-dashboard-shell.compact .public-stage-grid {
           gap: 0.48rem;
@@ -563,7 +695,8 @@ export default function PublicQueueViewPage() {
             <div className='public-main-panel-head'>
               <h2 className='public-main-title'>Pronti al ritiro</h2>
               <span className='public-main-badge'>
-                Pagina {readyNow.length > 0 ? safeCarouselPage + 1 : 1}/{readyPagesCount} {carouselEnabled && readyPagesCount > 1 ? `• cambio ogni ${carouselSeconds}s` : ''}
+                Pagina {readyNow.length > 0 ? safeCarouselPage + 1 : 1}/{readyPagesCount}
+                {carouselEnabled && readyPagesCount > 1 ? ` • cambio tra ${carouselCountdown}s` : ''}
               </span>
             </div>
 
@@ -572,8 +705,24 @@ export default function PublicQueueViewPage() {
                 ? 'La schermata ruota automaticamente per mostrare tutti i clienti pronti al ritiro.'
                 : `Ultimo aggiornamento: ${lastUpdated ? lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--'}`}
             </div>
+            <div style={{ padding: '0.1rem 0.85rem 0', color: 'var(--text-secondary)', fontSize: '0.72rem' }}>
+              QR ottimizzato per lettura da TV 30-40\": minimo {QR_MIN_PX}px.
+            </div>
 
-            <div className='public-ticket-list'>
+            {carouselEnabled && readyPagesCount > 1 && (
+              <div className='public-carousel-progress' aria-label='Avanzamento rotazione pagina'>
+                <div className='public-carousel-progress-bar' style={{ width: `${Math.max(3, carouselProgress * 100)}%` }} />
+              </div>
+            )}
+
+            <div
+              ref={readyGridRef}
+              className='public-ticket-list'
+              style={{
+                gridTemplateColumns: `repeat(${readyGrid.cols}, minmax(0, 1fr))`,
+                gridTemplateRows: `repeat(${readyGrid.rows}, minmax(0, 1fr))`,
+              }}
+            >
               {loading && (
                 <div style={{ textAlign: 'center', paddingTop: '2rem' }}>Caricamento...</div>
               )}
@@ -596,16 +745,18 @@ export default function PublicQueueViewPage() {
                     borderRadius: '14px',
                     padding: '0.82rem 0.95rem',
                   }}>
-                    <div className='public-ticket-number' style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: '2rem', fontWeight: 850, color: 'var(--color-marrone)', lineHeight: 1 }}>{ticket.queue_number}</div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>N. coda</div>
-                    </div>
-                    <div>
-                      <div style={{ fontWeight: 780, fontSize: '1.06rem', color: 'var(--color-marrone)' }}>{displayName}</div>
-                      {displayCode && <div style={{ fontSize: '0.83rem', color: 'var(--text-secondary)', marginTop: '0.05rem' }}>Codice cliente: {displayCode}</div>}
-                      <div style={{ fontSize: '1.12rem', color: 'var(--text-primary)', fontWeight: 820 }}>{ticket.olives_kg} kg olive</div>
+                    <div className='public-ticket-main'>
+                      <div className='public-ticket-topline'>
+                        <div className='public-ticket-queue'>#{ticket.queue_number}</div>
+                        <span className='public-ticket-status-pill' style={{ backgroundColor: sc.bg, color: sc.text }}>
+                          {STATUS_LABEL[ticket.status] || ticket.status}
+                        </span>
+                      </div>
+                      <div className='public-ticket-name'>{displayName}</div>
+                      {displayCode && <div className='public-ticket-code'>Codice cliente: {displayCode}</div>}
+                      <div className='public-ticket-weight'>{ticket.olives_kg} kg olive</div>
                       {ticket.status === 'queued' && (
-                        <div style={{ fontSize: '0.83rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
                           Posizione in coda: {idx + 1}
                         </div>
                       )}
@@ -618,9 +769,6 @@ export default function PublicQueueViewPage() {
                       )}
                     </div>
                     <div className='public-ticket-meta' style={{ textAlign: 'right' }}>
-                      <span style={{ backgroundColor: sc.bg, color: sc.text, borderRadius: '999px', padding: '0.25rem 0.75rem', fontWeight: 700, fontSize: '0.83rem', display: 'block', marginBottom: '0.4rem' }}>
-                        {STATUS_LABEL[ticket.status] || ticket.status}
-                      </span>
                       {startAt && (
                         <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
                           {ticket.status === 'queued' ? 'Inizio stimato:' : 'Fine prevista:'}
