@@ -700,6 +700,9 @@ export default function SettingsPage({ user, refreshUser }) {
                         onChange={(e) => setAppSettings({ ...appSettings, public_queue_max_cards_per_page: e.target.value })}
                         style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
                       />
+                      <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: '0.25rem' }}>
+                        Il layout usa una griglia adattiva: il valore impostato e un massimo, rispettando dimensione minima QR per scansione da TV.
+                      </div>
                     </div>
                   </div>
 
