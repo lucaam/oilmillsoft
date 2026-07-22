@@ -120,7 +120,7 @@ test.describe('Public Access And Layout', () => {
     expect(metrics.minHeight).toBeGreaterThan(30)
     expect(metrics.maxHeight).toBeGreaterThanOrEqual(metrics.minHeight)
     expect(metrics.scrollHeight).toBeGreaterThanOrEqual(metrics.clientHeight)
-    expect(['auto', 'scroll']).toContain(metrics.overflowY)
+    expect(metrics.overflowY).toBe('hidden')
     await expect(page.locator('body')).toContainText(/Pagina 1\/\d+|cambio tra \d+s/i)
   })
 

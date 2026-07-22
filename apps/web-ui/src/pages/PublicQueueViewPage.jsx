@@ -55,7 +55,7 @@ export default function PublicQueueViewPage() {
 
   const QR_MIN_PX = 156
   const READY_CARD_MIN_WIDTH = 280
-  const READY_CARD_MIN_HEIGHT = 210
+  const READY_CARD_MIN_HEIGHT = 198
 
   const loadQueue = async () => {
     try {
@@ -410,15 +410,16 @@ export default function PublicQueueViewPage() {
           grid-template-areas:
             "main qr"
             "meta qr";
-          grid-template-rows: auto 1fr;
+          grid-template-rows: minmax(0, 1fr) auto;
           gap: 0.38rem 0.82rem;
           align-items: stretch;
           min-height: 0;
+          height: 100%;
         }
         .public-ticket-main {
           grid-area: main;
           display: grid;
-          gap: 0.3rem;
+          gap: 0.28rem;
           align-content: start;
           min-width: 0;
         }
@@ -465,6 +466,9 @@ export default function PublicQueueViewPage() {
           grid-area: meta;
           align-self: end;
         }
+        .public-ticket-meta:empty {
+          display: none;
+        }
         .public-ticket-actions { margin-top: 0.4rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
         .public-qr-wrap {
           grid-area: qr;
@@ -474,8 +478,8 @@ export default function PublicQueueViewPage() {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 0.3rem;
-          min-width: ${QR_MIN_PX}px;
+          gap: 0;
+          min-width: ${QR_MIN_PX + 4}px;
         }
         .public-qr-img {
           width: ${QR_MIN_PX}px;
@@ -496,13 +500,6 @@ export default function PublicQueueViewPage() {
           font-size: 0.78rem;
           color: var(--text-secondary);
           background: rgba(255, 255, 255, 0.65);
-        }
-        .public-qr-label {
-          font-size: 0.75rem;
-          color: var(--text-secondary);
-          font-weight: 700;
-          letter-spacing: 0.02em;
-          max-width: ${QR_MIN_PX}px;
         }
         .public-carousel-progress {
           margin: 0.35rem 0.85rem 0;
@@ -541,11 +538,8 @@ export default function PublicQueueViewPage() {
         }
         .public-dashboard-shell.balanced .public-qr-img,
         .public-dashboard-shell.balanced .public-qr-placeholder {
-          width: clamp(96px, 9.5vw, 128px);
-          height: clamp(96px, 9.5vw, 128px);
-        }
-        .public-dashboard-shell.balanced .public-qr-label {
-          font-size: 0.68rem;
+          width: clamp(132px, 10.2vw, 156px);
+          height: clamp(132px, 10.2vw, 156px);
         }
         .public-dashboard-shell.balanced .public-main-panel-head {
           padding: 0.5rem 0.65rem;
@@ -626,23 +620,14 @@ export default function PublicQueueViewPage() {
           font-size: 0.94rem;
         }
         .public-dashboard-shell.compact .public-ticket-meta {
-          grid-column: 1 / -1;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          text-align: left !important;
-          gap: 0.4rem;
-          margin-top: 0.1rem;
+          text-align: right !important;
+          margin-top: 0;
         }
         .public-dashboard-shell.compact .public-qr-img,
         .public-dashboard-shell.compact .public-qr-placeholder {
-          width: ${Math.round(QR_MIN_PX * 0.84)}px;
-          height: ${Math.round(QR_MIN_PX * 0.84)}px;
+          width: ${Math.round(QR_MIN_PX * 0.9)}px;
+          height: ${Math.round(QR_MIN_PX * 0.9)}px;
           border-radius: 7px;
-        }
-        .public-dashboard-shell.compact .public-qr-label {
-          font-size: 0.56rem;
-          max-width: ${Math.round(QR_MIN_PX * 0.84)}px;
         }
         .public-dashboard-shell.compact .public-stage-grid {
           gap: 0.48rem;
@@ -860,7 +845,6 @@ export default function PublicQueueViewPage() {
                       ) : (
                         <div className='public-qr-placeholder'>QR</div>
                       )}
-                      <div className='public-qr-label'>Scansiona per dettaglio</div>
                     </div>
                   </div>
                 )
