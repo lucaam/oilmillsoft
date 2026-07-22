@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 from datetime import datetime, timedelta
 from decimal import Decimal
 import math
+import random
 from io import BytesIO
 import re
 import secrets
@@ -2213,143 +2214,224 @@ def app_settings_sync(request):
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def debug_reset_and_seed(request):
-    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
-        return Response(
-            {"detail": "Superuser access required"},
-            status=status.HTTP_403_FORBIDDEN
-        )
+    # Legacy endpoint kept for compatibility; delegates to rich seed mode.
+    return debug_seed_test_data(request)
 
+
+def _debug_require_superuser(request):
+    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
+        return Response({"detail": "Superuser access required"}, status=status.HTTP_403_FORBIDDEN)
+    return None
+
+
+def _debug_wipe_operational_data():
     TankMovement.objects.all().delete()
     StorageTank.objects.all().delete()
     MillingBatch.objects.all().delete()
     QueueTicket.objects.all().delete()
     Weighing.objects.all().delete()
     Customer.objects.all().delete()
+    AuditEvent.objects.all().delete()
 
-    customers = [
-        Customer.objects.create(
-            customer_number="C001",
-            first_name="Mario",
-            last_name="Rossi",
-            full_name="Mario Rossi",
-            tax_code="RSSMRA80A01H501U",
-            street_type="Via",
-            street_name="Garibaldi",
-            street_number="1",
-            street_snc=False,
-            address="Via Garibaldi 1",
-            city="",
-            province="",
-        ),
-        Customer.objects.create(
-            customer_number="C002",
-            first_name="",
-            last_name="",
-            full_name="Azienda Agricola Bianchi",
-            vat_number="01234567890",
-            street_type="Via",
-            street_name="Bianchi",
-            street_number="2",
-            street_snc=False,
-            address="Via Bianchi 2",
-            city="",
-            province="",
-        ),
-        Customer.objects.create(
-            customer_number="C003",
-            first_name="Lucia",
-            last_name="Verdi",
-            full_name="Lucia Verdi",
-            tax_code="VRDLCU85M41H501H",
-            street_type="Via",
-            street_name="Roma",
-            street_number="3",
-            street_snc=False,
-            address="Via Roma 3",
-            city="",
-            province="",
-        ),
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def debug_reset_production_clean(request):
+    err = _debug_require_superuser(request)
+    if err:
+        return err
+
+    _debug_wipe_operational_data()
+
+    app_config = AppConfiguration.get_current()
+    app_config.expected_kg_per_hour = Decimal('0.00')
+    app_config.expected_kg_per_day = Decimal('0.00')
+    app_config.save(update_fields=['expected_kg_per_hour', 'expected_kg_per_day', 'updated_at'])
+
+    return Response({
+        "status": "production_reset_complete",
+        "message": "Database operativo pulito. Nessun dato di test presente.",
+        "customers_created": 0,
+        "weighings_created": 0,
+        "queue_tickets_created": 0,
+        "milling_batches_created": 0,
+        "storage_tanks_created": 0,
+        "tank_movements_created": 0,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def debug_seed_test_data(request):
+    err = _debug_require_superuser(request)
+    if err:
+        return err
+
+    _debug_wipe_operational_data()
+
+    rng = random.Random(42)
+    now = timezone.now()
+    app_config = AppConfiguration.get_current()
+    member_price = Decimal(str(getattr(app_config, 'member_price_per_kg', 0) or 0))
+    non_member_price = Decimal(str(getattr(app_config, 'non_member_price_per_kg', 0) or 0))
+
+    first_names = [
+        "Mario", "Lucia", "Anna", "Paolo", "Giulia", "Marco", "Sara", "Franco", "Elena", "Stefano",
+        "Lorenzo", "Chiara", "Davide", "Marta", "Giorgio", "Silvia", "Andrea", "Valeria", "Pietro", "Irene",
+    ]
+    last_names = [
+        "Rossi", "Bianchi", "Verdi", "Russo", "Gallo", "Costa", "Ferrari", "Greco", "Marino", "Esposito",
+        "Conti", "De Luca", "Longo", "Sala", "Pellegrini", "Moretti", "Barbieri", "Vitale", "Messina", "Orlando",
     ]
 
-    now = datetime.now()
+    customers = []
+    customer_count = 180
+    for i in range(customer_count):
+        first = first_names[i % len(first_names)]
+        last = last_names[(i * 3) % len(last_names)]
+        is_member = (i % 4) != 0
+        customer = Customer.objects.create(
+            customer_number=f"C{i + 1:04d}",
+            first_name=first,
+            last_name=last,
+            full_name=f"{first} {last}",
+            tax_code="" if i % 5 == 0 else f"TAX{i + 1:012d}"[:16],
+            vat_number="" if i % 5 != 0 else f"{(i + 1):011d}",
+            street_type="Via",
+            street_name=f"Frantoio {1 + (i % 35)}",
+            street_number=str((i % 120) + 1),
+            street_snc=False,
+            address=f"Via Frantoio {(i % 35) + 1}",
+            city="",
+            province="",
+            is_member=is_member,
+        )
+        customers.append(customer)
+
+    historical_days = 270
     weighings = []
-    for i, customer in enumerate(customers):
-        minute = (i * 30) % 60
-        hour = 8 + (i * 30) // 60
-        weighing = Weighing.objects.create(
-            customer=customer,
-            source="scale",
-            source_ref=f"weighing_{i}",
-            occurred_at=now.replace(hour=hour, minute=minute, second=0, microsecond=0),
-            net_kg=Decimal(str(120 + i*10)),
-            tare_kg=Decimal("5.5"),
-            movement_type=1,
-        )
-        weighings.append(weighing)
+    queue_tickets = []
+    milling_batches = []
+    today = timezone.localdate()
 
-    seeded_batches = []
-    for i, weighing in enumerate(weighings):
-        ticket = QueueTicket.objects.create(
-            customer=weighing.customer,
-            weighing=weighing,
-            queue_number=i + 1,
-            status=QueueTicket.STATUS_QUEUED if i < 2 else QueueTicket.STATUS_MILLING,
-            olives_kg=weighing.net_kg,
-        )
+    queue_number = 1
+    for offset in range(historical_days):
+        day = today - timedelta(days=(historical_days - 1 - offset))
+        day_base = datetime(day.year, day.month, day.day, 6, 0, 0, tzinfo=now.tzinfo)
+        daily_records = 6 + ((offset * 7) % 9)
 
-        if ticket.status == QueueTicket.STATUS_MILLING:
-            seeded_batches.append(MillingBatch.objects.create(
-                ticket=ticket,
-                started_at=now,
-                oil_liters=Decimal("30.60"),
-                notes="Seed debug batch",
-            ))
+        for slot in range(daily_records):
+            customer = customers[(offset * 13 + slot * 7) % customer_count]
+            net_kg = Decimal(str(round(rng.uniform(90, 420), 3)))
+            tare_kg = Decimal(str(round(rng.uniform(4.8, 7.5), 3)))
+            occurred_at = day_base + timedelta(minutes=slot * 48 + (offset % 9))
+            default_price = member_price if customer.is_member else non_member_price
+
+            weighing = Weighing.objects.create(
+                customer=customer,
+                source="scale",
+                source_ref=f"hist-{offset:03d}-{slot:02d}",
+                occurred_at=occurred_at,
+                net_kg=net_kg,
+                tare_kg=tare_kg,
+                movement_type=1,
+                applied_price_per_kg=default_price,
+                is_validated=True,
+                validated_at=occurred_at + timedelta(minutes=5),
+                validated_by=request.user,
+            )
+            weighings.append(weighing)
+
+            if offset >= (historical_days - 45):
+                if offset >= (historical_days - 1):
+                    status_code = QueueTicket.STATUS_QUEUED if slot < 6 else QueueTicket.STATUS_MILLING if slot < 8 else QueueTicket.STATUS_COMPLETED
+                else:
+                    status_code = QueueTicket.STATUS_COLLECTED if slot % 4 == 0 else QueueTicket.STATUS_COMPLETED
+
+                ticket = QueueTicket.objects.create(
+                    customer=customer,
+                    weighing=weighing,
+                    queue_number=queue_number,
+                    status=status_code,
+                    olives_kg=net_kg,
+                    milling_due_date=occurred_at + timedelta(days=int(app_config.milling_due_days or 4)),
+                )
+                queue_tickets.append(ticket)
+                queue_number += 1
+
+                if status_code in {QueueTicket.STATUS_MILLING, QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED}:
+                    liters = (net_kg * Decimal(str(round(rng.uniform(0.12, 0.19), 3)))).quantize(Decimal('0.01'))
+                    batch = MillingBatch.objects.create(
+                        ticket=ticket,
+                        started_at=occurred_at + timedelta(hours=2),
+                        completed_at=(occurred_at + timedelta(hours=4)) if status_code != QueueTicket.STATUS_MILLING else None,
+                        oil_liters=liters,
+                        oil_yield_l_per_kg=(liters / net_kg).quantize(Decimal('0.001')) if net_kg > 0 else None,
+                        notes="Seed storico validato",
+                    )
+                    milling_batches.append(batch)
 
     tanks = [
         StorageTank.objects.create(
-            code="B001",
-            name="Botte Acciaio 1",
-            capacity_liters=Decimal("500.00"),
+            code="T001",
+            name="Botte Nord",
+            capacity_liters=Decimal("1200.00"),
             material="Acciaio inox",
             location="Magazzino nord",
             status=StorageTank.STATUS_IN_USE,
         ),
         StorageTank.objects.create(
-            code="B002",
-            name="Botte Acciaio 2",
-            capacity_liters=Decimal("350.00"),
+            code="T002",
+            name="Botte Sud",
+            capacity_liters=Decimal("900.00"),
             material="Acciaio inox",
             location="Magazzino sud",
+            status=StorageTank.STATUS_IN_USE,
+        ),
+        StorageTank.objects.create(
+            code="T003",
+            name="Botte Riserva",
+            capacity_liters=Decimal("700.00"),
+            material="Acciaio inox",
+            location="Magazzino est",
             status=StorageTank.STATUS_AVAILABLE,
         ),
     ]
 
-    if seeded_batches:
+    tank_movements_created = 0
+    for idx, batch in enumerate(milling_batches[:140]):
+        tank = tanks[idx % len(tanks)]
         TankMovement.objects.create(
-            storage_tank=tanks[0],
-            milling_batch=seeded_batches[0],
+            storage_tank=tank,
+            milling_batch=batch,
             movement_type=TankMovement.TYPE_LOAD,
-            liters=Decimal("30.60"),
-            moved_at=now,
-            notes="Carico iniziale da batch seed",
+            liters=batch.oil_liters,
+            moved_at=batch.completed_at or batch.started_at or now,
+            notes="Carico da seed storico",
         )
+        tank_movements_created += 1
 
-    TankMovement.objects.create(
-        storage_tank=tanks[1],
-        movement_type=TankMovement.TYPE_ADJUSTMENT,
-        liters=Decimal("120.00"),
-        moved_at=now - timedelta(hours=1),
-        notes="Giacenza iniziale inventario",
-    )
+    if weighings:
+        recent_total_kg = sum(float(w.net_kg) for w in weighings[-60:])
+        app_config.expected_kg_per_day = Decimal(str(round(recent_total_kg / 60.0, 2)))
+        app_config.expected_kg_per_hour = (app_config.expected_kg_per_day / Decimal('12')).quantize(Decimal('0.01'))
+    else:
+        app_config.expected_kg_per_day = Decimal('0.00')
+        app_config.expected_kg_per_hour = Decimal('0.00')
+    app_config.save(update_fields=['expected_kg_per_day', 'expected_kg_per_hour', 'updated_at'])
 
     return Response({
-        "status": "reset_complete",
+        "status": "seed_complete",
+        "mode": "test_extended",
+        "message": "Dataset test esteso creato con storico validato.",
         "customers_created": len(customers),
         "weighings_created": len(weighings),
-        "queue_tickets_created": 3,
-        "milling_batches_created": 1,
+        "validated_weighings_created": len(weighings),
+        "queue_tickets_created": len(queue_tickets),
+        "milling_batches_created": len(milling_batches),
         "storage_tanks_created": len(tanks),
-        "tank_movements_created": 2,
+        "tank_movements_created": tank_movements_created,
+        "historical_days": historical_days,
     })
 
 
