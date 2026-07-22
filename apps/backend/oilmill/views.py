@@ -2077,7 +2077,11 @@ def public_weighing_qr(request, weighing_id):
     image = qrcode.make(target_url, image_factory=SvgPathImage)
     output = BytesIO()
     image.save(output)
-    return HttpResponse(output.getvalue(), content_type="image/svg+xml")
+    response = HttpResponse(output.getvalue(), content_type="image/svg+xml")
+    # QR content is determined solely by weighing_id; cache aggressively.
+    response["Cache-Control"] = "public, max-age=86400, immutable"
+    response["ETag"] = f'"qr-{weighing_id}"'
+    return response
 
 
 @api_view(["GET"])
