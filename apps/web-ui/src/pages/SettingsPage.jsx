@@ -42,6 +42,9 @@ const defaultAppSettings = {
   non_member_price_per_kg: '0.00',
   audit_history_days: '30',
   auto_enqueue_validated_weighings: false,
+  public_queue_carousel_enabled: true,
+  public_queue_max_cards_per_page: '12',
+  public_queue_carousel_seconds: '15',
 }
 
 function getDefaultAutoCloseFullscreenViewsForRole(role) {
@@ -158,6 +161,9 @@ export default function SettingsPage({ user, refreshUser }) {
         expected_kg_per_day: data.expected_kg_per_day?.toString() ?? '0.00',
         audit_history_days: data.audit_history_days?.toString() ?? '30',
         auto_enqueue_validated_weighings: !!data.auto_enqueue_validated_weighings,
+        public_queue_carousel_enabled: data.public_queue_carousel_enabled !== false,
+        public_queue_max_cards_per_page: data.public_queue_max_cards_per_page?.toString() ?? '12',
+        public_queue_carousel_seconds: data.public_queue_carousel_seconds?.toString() ?? '15',
       })
     } catch (err) {
       console.error(err)
@@ -238,6 +244,9 @@ export default function SettingsPage({ user, refreshUser }) {
       non_member_price_per_kg: Number(appSettings.non_member_price_per_kg),
       audit_history_days: Number(appSettings.audit_history_days),
       auto_enqueue_validated_weighings: Boolean(appSettings.auto_enqueue_validated_weighings),
+      public_queue_carousel_enabled: Boolean(appSettings.public_queue_carousel_enabled),
+      public_queue_max_cards_per_page: Number(appSettings.public_queue_max_cards_per_page),
+      public_queue_carousel_seconds: Number(appSettings.public_queue_carousel_seconds),
     }
 
     if (user?.role === 'superuser') {
@@ -306,6 +315,9 @@ export default function SettingsPage({ user, refreshUser }) {
           non_member_price_per_kg: prev.non_member_price_per_kg,
           audit_history_days: prev.audit_history_days,
           auto_enqueue_validated_weighings: prev.auto_enqueue_validated_weighings,
+          public_queue_carousel_enabled: prev.public_queue_carousel_enabled,
+          public_queue_max_cards_per_page: prev.public_queue_max_cards_per_page,
+          public_queue_carousel_seconds: prev.public_queue_carousel_seconds,
         }
         if (user?.role === 'superuser') {
           undoBody.oidc_enabled = prev.oidc_enabled
@@ -345,6 +357,9 @@ export default function SettingsPage({ user, refreshUser }) {
         expected_kg_per_day: data.expected_kg_per_day?.toString() ?? '0.00',
         audit_history_days: data.audit_history_days?.toString() ?? '30',
         auto_enqueue_validated_weighings: !!data.auto_enqueue_validated_weighings,
+        public_queue_carousel_enabled: data.public_queue_carousel_enabled !== false,
+        public_queue_max_cards_per_page: data.public_queue_max_cards_per_page?.toString() ?? '12',
+        public_queue_carousel_seconds: data.public_queue_carousel_seconds?.toString() ?? '15',
       })
       window.dispatchEvent(new CustomEvent('oilmill:refresh-branding'))
       setAppSuccess('Impostazioni app salvate.')
@@ -658,6 +673,47 @@ export default function SettingsPage({ user, refreshUser }) {
                         Quando attivo, le pesate validate vengono inserite automaticamente in coda in ordine di validazione.
                       </div>
                     </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
+                    <div style={{ display: 'grid', gap: '0.4rem' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontWeight: 700, marginBottom: '0.35rem' }}>
+                        <input
+                          type="checkbox"
+                          checked={appSettings.public_queue_carousel_enabled}
+                          onChange={(e) => setAppSettings({ ...appSettings, public_queue_carousel_enabled: e.target.checked })}
+                        />
+                        Carousel automatico ordini pronti (vista pubblica)
+                      </label>
+                      <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                        La schermata pubblica ruota automaticamente tra le pagine dei clienti pronti al ritiro.
+                      </div>
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Max clienti pronti per schermata</label>
+                      <input
+                        type="number"
+                        step="1"
+                        min="1"
+                        max="100"
+                        value={appSettings.public_queue_max_cards_per_page}
+                        onChange={(e) => setAppSettings({ ...appSettings, public_queue_max_cards_per_page: e.target.value })}
+                        style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Intervallo carousel (secondi)</label>
+                    <input
+                      type="number"
+                      step="1"
+                      min="1"
+                      max="300"
+                      value={appSettings.public_queue_carousel_seconds}
+                      onChange={(e) => setAppSettings({ ...appSettings, public_queue_carousel_seconds: e.target.value })}
+                      style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
+                    />
                   </div>
 
                   <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.6' }}>

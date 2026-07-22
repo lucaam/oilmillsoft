@@ -36,9 +36,16 @@ function ProgressBar({ pct }) {
 
 export default function PublicQueueViewPage() {
   const config = getApiConfig()
+  const DEFAULT_CAROUSEL = {
+    carousel_enabled: true,
+    max_cards_per_page: 12,
+    carousel_seconds: 15,
+  }
   const [tickets, setTickets]   = useState([])
   const [insights, setInsights] = useState(null)
   const [branding, setBranding] = useState({ mill_name: 'OilMill', mill_logo_url: '' })
+  const [carouselConfig, setCarouselConfig] = useState(DEFAULT_CAROUSEL)
+  const [carouselPage, setCarouselPage] = useState(0)
   const [loading, setLoading]   = useState(true)
   const [now, setNow]           = useState(new Date())
   const [lastUpdated, setLastUpdated] = useState(null)
@@ -56,6 +63,13 @@ export default function PublicQueueViewPage() {
           setBranding({
             mill_name: d.branding.mill_name || 'OilMill',
             mill_logo_url: d.branding.mill_logo_url || '',
+          })
+        }
+        if (d?.public_queue) {
+          setCarouselConfig({
+            carousel_enabled: d.public_queue.carousel_enabled !== false,
+            max_cards_per_page: Math.max(1, Number(d.public_queue.max_cards_per_page || DEFAULT_CAROUSEL.max_cards_per_page)),
+            carousel_seconds: Math.max(1, Number(d.public_queue.carousel_seconds || DEFAULT_CAROUSEL.carousel_seconds)),
           })
         }
       }
@@ -89,6 +103,26 @@ export default function PublicQueueViewPage() {
   const showTicketActions = visible.length <= 5
   const avgMilling  = insights?.kpis?.avg_milling_minutes || 50
   const nextMinutes = Number(insights?.queue_snapshot?.predicted_next_start_in_minutes || 0)
+  const maxCardsPerPage = Math.max(1, Number(carouselConfig.max_cards_per_page || 12))
+  const carouselSeconds = Math.max(1, Number(carouselConfig.carousel_seconds || 15))
+  const carouselEnabled = Boolean(carouselConfig.carousel_enabled)
+  const readyPagesCount = Math.max(1, Math.ceil(readyNow.length / maxCardsPerPage))
+  const safeCarouselPage = carouselPage % readyPagesCount
+  const readyTicketsPage = readyNow.slice(safeCarouselPage * maxCardsPerPage, (safeCarouselPage + 1) * maxCardsPerPage)
+
+  useEffect(() => {
+    setCarouselPage(0)
+  }, [readyNow.length, maxCardsPerPage])
+
+  useEffect(() => {
+    if (!carouselEnabled || readyPagesCount <= 1) {
+      return undefined
+    }
+    const interval = window.setInterval(() => {
+      setCarouselPage((prev) => (prev + 1) % readyPagesCount)
+    }, carouselSeconds * 1000)
+    return () => window.clearInterval(interval)
+  }, [carouselEnabled, carouselSeconds, readyPagesCount])
 
   const unlockTicket = async (ticketId) => {
     const year = window.prompt('Inserisci l\'anno di nascita del cliente (AAAA) per sbloccare il nome:')
@@ -258,6 +292,7 @@ export default function PublicQueueViewPage() {
           overflow-y: auto;
           padding: 0.55rem;
           display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
           gap: 0.48rem;
           align-content: start;
           grid-auto-rows: max-content;
@@ -292,11 +327,11 @@ export default function PublicQueueViewPage() {
           letter-spacing: 0.02em;
         }
         .public-dashboard-shell.cozy .public-ticket-list {
-          grid-template-columns: 1fr;
+          grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
         }
         .public-dashboard-shell.balanced .public-ticket-list,
         .public-dashboard-shell.compact .public-ticket-list {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
+          grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
         }
         .public-dashboard-shell.balanced .public-kpi-card {
           min-height: 3.85rem;
@@ -374,7 +409,7 @@ export default function PublicQueueViewPage() {
           padding: 0.1rem 0.36rem;
         }
         .public-dashboard-shell.compact .public-ticket-list {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
+          grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
           gap: 0.36rem;
           padding: 0.4rem;
         }
@@ -526,20 +561,28 @@ export default function PublicQueueViewPage() {
         <div className='public-main-grid'>
           <section className='public-main-panel'>
             <div className='public-main-panel-head'>
-              <h2 className='public-main-title'>Coda clienti</h2>
-              <span className='public-main-badge'>Ultimo aggiornamento: {lastUpdated ? lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--'}</span>
+              <h2 className='public-main-title'>Pronti al ritiro</h2>
+              <span className='public-main-badge'>
+                Pagina {readyNow.length > 0 ? safeCarouselPage + 1 : 1}/{readyPagesCount} {carouselEnabled && readyPagesCount > 1 ? `• cambio ogni ${carouselSeconds}s` : ''}
+              </span>
+            </div>
+
+            <div style={{ padding: '0.35rem 0.85rem 0', color: 'var(--text-secondary)', fontSize: '0.76rem', fontWeight: 700 }}>
+              {carouselEnabled && readyPagesCount > 1
+                ? 'La schermata ruota automaticamente per mostrare tutti i clienti pronti al ritiro.'
+                : `Ultimo aggiornamento: ${lastUpdated ? lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--'}`}
             </div>
 
             <div className='public-ticket-list'>
               {loading && (
                 <div style={{ textAlign: 'center', paddingTop: '2rem' }}>Caricamento...</div>
               )}
-              {!loading && visible.length === 0 && (
+              {!loading && readyNow.length === 0 && (
                 <div style={{ textAlign: 'center', padding: '2.5rem', backgroundColor: 'var(--surface-panel)', borderRadius: '16px', border: '1px solid var(--border-soft)', color: 'var(--text-secondary)', fontSize: '1.1rem' }}>
-                  Nessun cliente in coda al momento.
+                  Nessun ordine pronto al ritiro al momento.
                 </div>
               )}
-              {!loading && visible.length > 0 && visible.map((ticket, idx) => {
+              {!loading && readyNow.length > 0 && readyTicketsPage.map((ticket, idx) => {
                 const pred = predMap.get(ticket.queue_number)
                 const sc = STATUS_COLOR[ticket.status] || STATUS_COLOR.queued
                 const startAt = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
