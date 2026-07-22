@@ -233,12 +233,36 @@ def _get_default_preferences_for_role(role):
     return DEFAULT_PREFERENCES.get(role, NOTIFICATION_TYPES)
 
 
+def _get_default_auto_close_fullscreen_views_for_role(role):
+    return role not in {
+        UserProfile.ROLE_SUPERUSER,
+        UserProfile.ROLE_ADMIN,
+        UserProfile.ROLE_OFFICE,
+    }
+
+
+def _parse_bool(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"true", "1", "yes", "on"}:
+            return True
+        if normalized in {"false", "0", "no", "off"}:
+            return False
+    raise ValueError("boolean expected")
+
+
 def _get_or_create_profile(user):
+    initial_role = UserProfile.ROLE_SUPERUSER if getattr(user, "is_superuser", False) else UserProfile.ROLE_VIEWER
     profile, _ = UserProfile.objects.get_or_create(
         user=user,
         defaults={
-            "role": UserProfile.ROLE_SUPERUSER if getattr(user, "is_superuser", False) else UserProfile.ROLE_VIEWER,
-            "notification_preferences": _get_default_preferences_for_role(UserProfile.ROLE_SUPERUSER if getattr(user, "is_superuser", False) else UserProfile.ROLE_VIEWER),
+            "role": initial_role,
+            "notification_preferences": _get_default_preferences_for_role(initial_role),
+            "auto_close_fullscreen_views": _get_default_auto_close_fullscreen_views_for_role(initial_role),
             "is_active": True,
         },
     )
@@ -1522,7 +1546,8 @@ def current_user(request):
     profile = _get_or_create_profile(request.user)
 
     if request.method == 'PATCH':
-        # update mutable fields (only notification_preferences for now)
+        update_fields = []
+        # update mutable fields
         prefs = request.data.get('notification_preferences')
         if prefs is not None:
             if not isinstance(prefs, (list, tuple)):
@@ -1530,7 +1555,18 @@ def current_user(request):
             # sanitize prefs to allowed types
             sanitized = [p for p in prefs if p in NOTIFICATION_TYPES]
             profile.notification_preferences = sanitized
-            profile.save(update_fields=["notification_preferences", "updated_at"])
+            update_fields.append("notification_preferences")
+
+        auto_close_fullscreen_views = request.data.get('auto_close_fullscreen_views')
+        if auto_close_fullscreen_views is not None:
+            try:
+                profile.auto_close_fullscreen_views = _parse_bool(auto_close_fullscreen_views)
+            except ValueError:
+                return Response({"detail": "auto_close_fullscreen_views must be a boolean."}, status=status.HTTP_400_BAD_REQUEST)
+            update_fields.append("auto_close_fullscreen_views")
+
+        if update_fields:
+            profile.save(update_fields=update_fields + ["updated_at"])
         serializer = UserProfileSerializer(profile)
         return Response(serializer.data)
 

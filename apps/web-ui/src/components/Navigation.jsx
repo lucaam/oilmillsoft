@@ -12,7 +12,7 @@ const navItems = [
   { id: 'audit', icon: MonitorSmartphone, allowedRoles: ['superuser', 'admin', 'office'] },
   { id: 'tablet_customers', icon: MonitorSmartphone, allowedRoles: ['superuser', 'admin', 'office', 'tablet', 'forklift'] },
   { id: 'public_queue', icon: Presentation, allowedRoles: ['superuser', 'admin', 'tablet'] },
-  { id: 'settings', icon: UserCog, allowedRoles: ['superuser', 'admin'] },
+  { id: 'settings', icon: UserCog, allowedRoles: ['superuser', 'admin', 'office', 'tablet', 'forklift', 'viewer'] },
   { id: 'revenue_today', icon: Droplets, allowedRoles: ['superuser', 'office'] },
   { id: 'users', icon: UserCog, allowedRoles: ['superuser'] },
   { id: 'admin', icon: Settings2, allowedRoles: ['superuser'] },

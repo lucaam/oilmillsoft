@@ -537,6 +537,10 @@ class UserProfileSerializer(serializers.ModelSerializer):
     first_name = serializers.CharField(source="user.first_name", read_only=True)
     last_name = serializers.CharField(source="user.last_name", read_only=True)
     is_superuser = serializers.BooleanField(source="user.is_superuser", read_only=True)
+    auto_close_fullscreen_views = serializers.SerializerMethodField()
+
+    def get_auto_close_fullscreen_views(self, obj):
+        return obj.get_auto_close_fullscreen_views()
 
     class Meta:
         model = UserProfile
@@ -548,6 +552,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "last_name",
             "is_superuser",
             "notification_preferences",
+            "auto_close_fullscreen_views",
             "role",
             "is_active",
             "created_at",

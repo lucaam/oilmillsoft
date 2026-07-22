@@ -44,8 +44,13 @@ const defaultAppSettings = {
   auto_enqueue_validated_weighings: false,
 }
 
-export default function SettingsPage({ user }) {
+function getDefaultAutoCloseFullscreenViewsForRole(role) {
+  return !['superuser', 'admin', 'office'].includes(role)
+}
+
+export default function SettingsPage({ user, refreshUser }) {
   const { t } = useTranslation()
+  const isMillSettingsAdmin = ['superuser', 'admin'].includes(user?.role)
   const [settings, setSettings] = useState(defaultSettings)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -71,13 +76,28 @@ export default function SettingsPage({ user }) {
   const [prefsSaving, setPrefsSaving] = useState(false)
   const [prefsError, setPrefsError] = useState('')
   const [prefsSuccess, setPrefsSuccess] = useState('')
+  const [autoCloseFullscreenViews, setAutoCloseFullscreenViews] = useState(
+    typeof user?.auto_close_fullscreen_views === 'boolean'
+      ? user.auto_close_fullscreen_views
+      : getDefaultAutoCloseFullscreenViewsForRole(user?.role),
+  )
 
   useEffect(() => {
-    fetchSettings()
-    fetchAppSettings()
+    if (isMillSettingsAdmin) {
+      fetchSettings()
+      fetchAppSettings()
+    } else {
+      setLoading(false)
+      setAppLoading(false)
+    }
     // initialize user prefs from server-side user object
     setUserPrefs(user?.notification_preferences || Object.keys(NOTIFICATION_TYPES))
-  }, [])
+    setAutoCloseFullscreenViews(
+      typeof user?.auto_close_fullscreen_views === 'boolean'
+        ? user.auto_close_fullscreen_views
+        : getDefaultAutoCloseFullscreenViewsForRole(user?.role),
+    )
+  }, [isMillSettingsAdmin, user?.notification_preferences, user?.auto_close_fullscreen_views, user?.role])
 
   const fetchSettings = async () => {
     setLoading(true)
@@ -346,13 +366,19 @@ export default function SettingsPage({ user }) {
         method: 'PATCH',
         credentials: 'include',
         headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify({ notification_preferences: userPrefs }),
+        body: JSON.stringify({
+          notification_preferences: userPrefs,
+          auto_close_fullscreen_views: autoCloseFullscreenViews,
+        }),
       })
       if (!resp.ok) {
         const d = await resp.json().catch(() => ({}))
         throw new Error(d.detail || 'Errore salvando preferenze notifiche')
       }
       setPrefsSuccess('Preferenze salvate')
+      if (typeof refreshUser === 'function') {
+        await refreshUser()
+      }
     } catch (err) {
       console.error(err)
       setPrefsError(err.message || 'Errore durante il salvataggio')
@@ -363,70 +389,74 @@ export default function SettingsPage({ user }) {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-        <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Impostazioni pesate</h1>
-      </div>
-
-      {loading ? (
-        <div>{t('settings.loading')}</div>
-      ) : (
-        <form onSubmit={handleSave} style={{ maxWidth: '600px', display: 'grid', gap: '1rem' }}>
-          {error && (
-            <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '10px', padding: '0.9rem' }}>
-              {error}
-            </div>
-          )}
-
-          {success && (
-            <div style={{ backgroundColor: '#d1fae5', color: '#064e3b', borderRadius: '10px', padding: '0.9rem' }}>
-              {success}
-            </div>
-          )}
-
-          <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', padding: '1rem' }}>
-            <div style={{ display: 'grid', gap: '0.75rem' }}>
-              <div>
-                <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Tara per cassone (kg)</label>
-                <input
-                  type="number"
-                  step="0.001"
-                  min="0"
-                  value={settings.box_tare_kg}
-                  onChange={(e) => setSettings({ ...settings, box_tare_kg: e.target.value })}
-                  style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>
-                  Limite peso per valutare 1 solo cassone (kg)
-                </label>
-                <input
-                  type="number"
-                  step="0.001"
-                  min="0"
-                  value={settings.single_box_weight_limit_kg}
-                  onChange={(e) => setSettings({ ...settings, single_box_weight_limit_kg: e.target.value })}
-                  style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
-                />
-              </div>
-
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.6' }}>
-                Queste impostazioni definiscono come calcolare la tara quando le pesate arrivano senza tara rimossa.
-                Se il peso lordo è inferiore al limite, viene usata una sola tara di cassone. Per pesi maggiori, viene calcolato il numero di cassoni necessari.
-              </p>
-            </div>
+      {isMillSettingsAdmin && (
+        <>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+            <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Impostazioni frantoio (pesate)</h1>
           </div>
 
-          <button type="submit" disabled={saving}
-            style={{ width: 'fit-content', backgroundColor: 'var(--color-terracotta)', color: '#fff', border: 'none', borderRadius: '10px', padding: '0.85rem 1.4rem', cursor: saving ? 'wait' : 'pointer', fontWeight: 700 }}>
-            {saving ? 'Salvataggio...' : 'Salva impostazioni'}
-          </button>
-        </form>
+          {loading ? (
+            <div>{t('settings.loading')}</div>
+          ) : (
+            <form onSubmit={handleSave} style={{ maxWidth: '600px', display: 'grid', gap: '1rem' }}>
+              {error && (
+                <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '10px', padding: '0.9rem' }}>
+                  {error}
+                </div>
+              )}
+
+              {success && (
+                <div style={{ backgroundColor: '#d1fae5', color: '#064e3b', borderRadius: '10px', padding: '0.9rem' }}>
+                  {success}
+                </div>
+              )}
+
+              <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', padding: '1rem' }}>
+                <div style={{ display: 'grid', gap: '0.75rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Tara per cassone (kg)</label>
+                    <input
+                      type="number"
+                      step="0.001"
+                      min="0"
+                      value={settings.box_tare_kg}
+                      onChange={(e) => setSettings({ ...settings, box_tare_kg: e.target.value })}
+                      style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>
+                      Limite peso per valutare 1 solo cassone (kg)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.001"
+                      min="0"
+                      value={settings.single_box_weight_limit_kg}
+                      onChange={(e) => setSettings({ ...settings, single_box_weight_limit_kg: e.target.value })}
+                      style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
+                    />
+                  </div>
+
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.6' }}>
+                    Queste impostazioni definiscono come calcolare la tara quando le pesate arrivano senza tara rimossa.
+                    Se il peso lordo è inferiore al limite, viene usata una sola tara di cassone. Per pesi maggiori, viene calcolato il numero di cassoni necessari.
+                  </p>
+                </div>
+              </div>
+
+              <button type="submit" disabled={saving}
+                style={{ width: 'fit-content', backgroundColor: 'var(--color-terracotta)', color: '#fff', border: 'none', borderRadius: '10px', padding: '0.85rem 1.4rem', cursor: saving ? 'wait' : 'pointer', fontWeight: 700 }}>
+                {saving ? 'Salvataggio...' : 'Salva impostazioni'}
+              </button>
+            </form>
+          )}
+        </>
       )}
       <div style={{ marginTop: '2rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-          <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Impostazioni notifiche (per utente)</h1>
+          <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Impostazioni App (per utente)</h1>
         </div>
         <form onSubmit={handleSaveUserPrefs} style={{ maxWidth: '700px' }}>
           {prefsError && (
@@ -436,13 +466,32 @@ export default function SettingsPage({ user }) {
             <div style={{ backgroundColor: '#d1fae5', color: '#064e3b', borderRadius: '10px', padding: '0.9rem' }}>{prefsSuccess}</div>
           )}
           <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', padding: '1rem' }}>
-            <div style={{ display: 'grid', gap: '0.5rem' }}>
+            <div style={{ display: 'grid', gap: '1rem' }}>
+              <div style={{ display: 'grid', gap: '0.35rem' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontWeight: 700 }}>
+                  <input
+                    type='checkbox'
+                    checked={autoCloseFullscreenViews}
+                    onChange={(e) => setAutoCloseFullscreenViews(e.target.checked)}
+                  />
+                  Auto-close su viste tablet/pubbliche
+                </label>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                  Quando attivo, aprendo viste come tablet clienti o vista pubblica l'interfaccia passa automaticamente in modalità fullscreen.
+                </div>
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: '0.85rem' }}>
+                <div style={{ fontWeight: 700, marginBottom: '0.55rem' }}>Notifiche utente</div>
+                <div style={{ display: 'grid', gap: '0.5rem' }}>
               {Object.entries(NOTIFICATION_TYPES).map(([type, label]) => (
                 <label key={type} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                   <input type="checkbox" checked={userPrefs.includes(type)} onChange={() => setUserPrefs((prev) => prev.includes(type) ? prev.filter((p) => p !== type) : [...prev, type])} />
                   <span>{label}</span>
                 </label>
               ))}
+                </div>
+              </div>
             </div>
           </div>
           <div style={{ marginTop: '0.75rem' }}>
@@ -450,10 +499,10 @@ export default function SettingsPage({ user }) {
           </div>
         </form>
       </div>
-      {['superuser', 'admin'].includes(user?.role) && (
+      {isMillSettingsAdmin && (
         <div style={{ marginTop: '2rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-            <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Impostazioni operative</h1>
+            <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>Impostazioni frantoio operative</h1>
           </div>
 
           {appLoading ? (
@@ -474,40 +523,6 @@ export default function SettingsPage({ user }) {
 
               <div style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '12px', padding: '1rem' }}>
                 <div style={{ display: 'grid', gap: '1rem' }}>
-                  <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
-                    <div>
-                      <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Nome frantoio</label>
-                      <input
-                        type="text"
-                        value={appSettings.mill_name}
-                        onChange={(e) => setAppSettings({ ...appSettings, mill_name: e.target.value })}
-                        style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}
-                        placeholder='OilMill'
-                      />
-                    </div>
-                    <div>
-                      <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Logo frantoio</label>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => setAppSettings({ ...appSettings, mill_logo_file: e.target.files?.[0] || null, clear_mill_logo: false })}
-                        style={{ width: '100%', padding: '0.55rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }}
-                      />
-                      {appSettings.mill_logo_url && !appSettings.clear_mill_logo && (
-                        <div style={{ marginTop: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                          <img src={appSettings.mill_logo_url} alt='Logo frantoio' style={{ width: '44px', height: '44px', objectFit: 'cover', borderRadius: '8px', border: '1px solid var(--border-soft)' }} />
-                          <button
-                            type='button'
-                            onClick={() => setAppSettings({ ...appSettings, clear_mill_logo: true, mill_logo_file: null })}
-                            style={{ border: '1px solid var(--border-soft)', borderRadius: '8px', backgroundColor: '#fff', padding: '0.35rem 0.6rem', cursor: 'pointer' }}
-                          >
-                            Rimuovi logo
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
                   <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
                     <div>
                       <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>Giorni di scadenza molitura</label>
