@@ -83,6 +83,7 @@ export default function PublicQueueViewPage() {
   }, [insights])
 
   const millingNow  = visible.filter((t) => t.status === "milling")
+  const queuedNow   = visible.filter((t) => t.status === "queued")
   const readyNow    = visible.filter((t) => t.status === "completed")
   const avgMilling  = insights?.kpis?.avg_milling_minutes || 50
   const nextMinutes = Number(insights?.queue_snapshot?.predicted_next_start_in_minutes || 0)
@@ -112,193 +113,417 @@ export default function PublicQueueViewPage() {
   }
 
   return (
-    <div style={{ maxWidth: "1320px", margin: "0 auto", padding: "1.5rem 1rem", display: "flex", flexDirection: 'column', gap: "1.2rem", height: '100vh', minHeight: 0, boxSizing: 'border-box' }}>
+    <div style={{ width: "100%", margin: "0", padding: "clamp(0.7rem, 1.6vw, 1.3rem)", display: "flex", flexDirection: 'column', gap: "0.95rem", height: '100vh', minHeight: 0, boxSizing: 'border-box' }}>
       <style>{`
         .press-plate { animation: press 1.2s infinite ease-in-out; transform-origin: center; }
         .olive-drop { animation: drop 1.2s infinite ease-in-out; }
         .can-bounce { animation: bounce 1.6s infinite ease-in-out; transform-origin: center; }
         .checkmark { position: absolute; right: -6px; top: -6px; width: 22px; height: 22px; opacity: 0; transform-origin: center; animation: checkFade 2.2s ease-in-out infinite; }
-        .public-stage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-        .public-ticket-card { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr) auto auto; gap: 0.75rem 1rem; align-items: center; }
+        .public-dashboard-shell {
+          display: grid;
+          grid-template-rows: auto auto minmax(0, 1fr);
+          gap: 0.95rem;
+          min-height: 0;
+          height: 100%;
+          background:
+            linear-gradient(160deg, rgba(255, 255, 255, 0.38), rgba(255, 244, 225, 0.18)),
+            radial-gradient(circle at 4% 0%, rgba(169, 90, 24, 0.16), transparent 32%),
+            radial-gradient(circle at 98% 18%, rgba(158, 156, 92, 0.18), transparent 30%);
+          border: 1px solid var(--border-soft);
+          border-radius: 16px;
+          padding: clamp(0.75rem, 1.2vw, 1.15rem);
+          box-shadow: 0 10px 24px rgba(54, 37, 24, 0.14);
+        }
+        .public-header {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 0.8rem;
+          align-items: center;
+        }
+        .public-header-brand {
+          display: flex;
+          align-items: center;
+          gap: clamp(0.55rem, 1vw, 0.9rem);
+          min-width: 0;
+        }
+        .public-header-title {
+          font-size: clamp(1.35rem, 2.5vw, 2.25rem);
+          font-weight: 900;
+          color: var(--color-marrone);
+          line-height: 1.05;
+          margin: 0;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .public-header-subtitle {
+          margin-top: 0.15rem;
+          color: var(--text-secondary);
+          font-size: clamp(0.78rem, 1.2vw, 0.95rem);
+          font-weight: 650;
+        }
+        .public-header-clock {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.55rem;
+          border: 1px solid var(--border-soft);
+          border-radius: 12px;
+          padding: 0.45rem 0.7rem;
+          background: rgba(255, 255, 255, 0.75);
+          color: var(--text-primary);
+          font-weight: 700;
+          font-size: clamp(0.78rem, 1.1vw, 0.92rem);
+        }
+        .public-kpi-grid {
+          display: grid;
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+          gap: 0.65rem;
+        }
+        .public-kpi-card {
+          background: rgba(255, 250, 240, 0.88);
+          border: 1px solid var(--border-soft);
+          border-radius: 12px;
+          padding: 0.6rem 0.7rem;
+          min-height: 4.3rem;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+        }
+        .public-kpi-label {
+          font-size: 0.7rem;
+          letter-spacing: 0.05em;
+          text-transform: uppercase;
+          color: var(--text-secondary);
+          font-weight: 700;
+          margin-bottom: 0.2rem;
+        }
+        .public-kpi-value {
+          font-size: clamp(1.1rem, 2.1vw, 1.6rem);
+          font-weight: 850;
+          color: var(--color-marrone);
+          line-height: 1.1;
+        }
+        .public-kpi-foot {
+          margin-top: 0.16rem;
+          font-size: 0.73rem;
+          color: var(--text-secondary);
+        }
+        .public-main-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+          gap: 0.95rem;
+          min-height: 0;
+        }
+        .public-main-panel {
+          border: 1px solid var(--border-soft);
+          border-radius: 12px;
+          background: rgba(255, 250, 240, 0.92);
+          min-height: 0;
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+        }
+        .public-main-panel-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 0.65rem;
+          padding: 0.65rem 0.85rem;
+          border-bottom: 1px solid var(--border-soft);
+          background: linear-gradient(180deg, rgba(242, 225, 195, 0.82) 0%, rgba(255, 250, 240, 0.45) 100%);
+        }
+        .public-main-title {
+          margin: 0;
+          font-size: clamp(0.95rem, 1.3vw, 1.25rem);
+          font-weight: 850;
+          color: var(--color-marrone);
+        }
+        .public-main-badge {
+          border: 1px solid var(--border-soft);
+          border-radius: 999px;
+          padding: 0.2rem 0.55rem;
+          background: #fff;
+          color: var(--text-secondary);
+          font-size: 0.76rem;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+        .public-stage-grid { display: grid; grid-template-columns: 1fr; gap: 0.8rem; padding: 0.8rem; min-height: 0; overflow: auto; }
+        .public-ticket-list {
+          flex: 1 1 auto;
+          min-height: 0;
+          overflow: auto;
+          padding: 0.7rem;
+          display: grid;
+          gap: 0.6rem;
+        }
+        .public-ticket-card { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr) auto auto; gap: 0.65rem 0.85rem; align-items: center; }
         .public-ticket-actions { margin-top: 0.4rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+        .public-qr-wrap { text-align: center; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.28rem; }
+        .public-qr-img {
+          width: clamp(118px, 13vw, 168px);
+          height: clamp(118px, 13vw, 168px);
+          border-radius: 10px;
+          border: 1px solid var(--border-soft);
+          background-color: #fff;
+          box-shadow: 0 6px 14px rgba(54, 37, 24, 0.12);
+        }
+        .public-qr-placeholder {
+          width: clamp(118px, 13vw, 168px);
+          height: clamp(118px, 13vw, 168px);
+          border-radius: 10px;
+          border: 1px dashed var(--border-soft);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 0.78rem;
+          color: var(--text-secondary);
+          background: rgba(255, 255, 255, 0.65);
+        }
+        .public-qr-label {
+          font-size: 0.74rem;
+          color: var(--text-secondary);
+          font-weight: 700;
+          letter-spacing: 0.02em;
+        }
         @keyframes press { 0%{ transform: translateY(-6px) } 50%{ transform: translateY(0) } 100%{ transform: translateY(-6px) } }
         @keyframes drop { 0%{ opacity: 0; transform: translateY(-6px) } 40%{ opacity: 1 } 100%{ opacity: 1; transform: translateY(10px) } }
         @keyframes bounce { 0%{ transform: translateY(0) } 50%{ transform: translateY(-6px) } 100%{ transform: translateY(0) } }
         @keyframes checkFade { 0% { opacity: 0; transform: scale(0.6) } 30% { opacity: 1; transform: scale(1.05) } 70% { opacity: 1; transform: scale(1) } 100% { opacity: 0 } }
+        @media (max-width: 1380px) {
+          .public-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+          .public-main-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+          .public-ticket-card { grid-template-columns: 4.3rem minmax(0, 1fr) auto auto; }
+        }
+        @media (max-width: 1080px) {
+          .public-dashboard-shell { border-radius: 12px; }
+          .public-header { grid-template-columns: 1fr; }
+          .public-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .public-main-grid { grid-template-columns: 1fr; }
+          .public-stage-grid { grid-template-columns: 1fr 1fr; }
+        }
         @media (max-width: 720px) {
+          .public-kpi-grid { grid-template-columns: 1fr; }
           .public-stage-grid { grid-template-columns: 1fr; }
           .public-ticket-card { grid-template-columns: 1fr; }
           .public-ticket-card .public-ticket-number,
-          .public-ticket-card .public-ticket-meta { text-align: left !important; }
+          .public-ticket-card .public-ticket-meta,
+          .public-qr-wrap { text-align: left !important; align-items: flex-start; }
+          .public-qr-img,
+          .public-qr-placeholder { width: 132px; height: 132px; }
         }
       `}</style>
-      <div style={{ textAlign: "center" }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.8rem', marginBottom: '0.2rem' }}>
-          {branding.mill_logo_url ? (
-            <img src={branding.mill_logo_url} alt={branding.mill_name} style={{ width: '52px', height: '52px', borderRadius: '10px', objectFit: 'cover', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }} />
-          ) : null}
-          <h1 style={{ fontSize: "2.25rem", fontWeight: 900, color: "var(--color-marrone)", marginBottom: "0.25rem" }}>{branding.mill_name || 'OilMill'}</h1>
-        </div>
-        <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>Avanzamento molitura</h2>
-        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "0.8rem", flexWrap: "wrap" }}>
-          <p style={{ color: "var(--text-secondary)", fontSize: "0.95rem", margin: 0 }}>
-            Ultimo aggiornamento: {lastUpdated ? lastUpdated.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : '---'}
-          </p>
-          <button type="button" onClick={() => { setLoading(true); loadQueue() }} disabled={loading}
-            style={{ backgroundColor: "var(--surface-bg)", color: "var(--text-primary)", padding: "0.55rem 0.85rem", borderRadius: "8px", border: "1px solid var(--border-soft)", cursor: loading ? 'wait' : 'pointer' }}>
-            Aggiorna
-          </button>
-        </div>
-      </div>
-
-      {( (millingNow && millingNow.length > 0) || (readyNow && readyNow.length > 0) ) && (
-        <div className='public-stage-grid'>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem' }}>
-              <svg width='36' height='36' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg' className='press-plate'>
-                <rect x='3' y='3' width='18' height='6' rx='1.5' fill='#f97316' />
-                <rect x='7' y='10' width='10' height='2' rx='1' fill='#a16207' />
-                <circle cx='12' cy='17' r='3' fill='#10b981' />
-                <g className='olive-drop' fill='#065f46'>
-                  <path d='M12 13c.8 0 1.5.7 1.5 1.5S12.8 16 12 16s-1.5-.7-1.5-1.5S11.2 13 12 13z' />
-                </g>
-              </svg>
-              <div style={{ fontSize: '0.9rem', fontWeight: 800 }}>In molitura</div>
+      <div className='public-dashboard-shell'>
+        <div className='public-header'>
+          <div className='public-header-brand'>
+            {branding.mill_logo_url ? (
+              <img src={branding.mill_logo_url} alt={branding.mill_name} style={{ width: '62px', height: '62px', borderRadius: '12px', objectFit: 'cover', border: '1px solid var(--border-soft)', backgroundColor: '#fff', flexShrink: 0 }} />
+            ) : (
+              <div style={{ width: '62px', height: '62px', borderRadius: '12px', border: '1px solid var(--border-soft)', background: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, color: 'var(--color-terracotta)', flexShrink: 0 }}>OM</div>
+            )}
+            <div style={{ minWidth: 0 }}>
+              <h1 className='public-header-title'>{branding.mill_name || 'OilMill'}</h1>
+              <div className='public-header-subtitle'>Dashboard pubblica in tempo reale</div>
             </div>
-            <div style={{ display: 'grid', gap: '0.75rem' }}>
-              {millingNow.map((m) => {
-                const pred  = predMap.get(m.queue_number)
-                const start = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
-                const elapsed  = start ? Math.max(0, (now - start) / 60000) : 0
-                const pct      = avgMilling > 0 ? Math.min(100, (elapsed / avgMilling) * 100) : 0
-                const displayName = m.customer?.full_name || m.customer?.masked || maskCustomerName(m.customer)
-                const displayCode = m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''
+          </div>
+          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <div className='public-header-clock'>
+              <span>{now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+              <span style={{ opacity: 0.6 }}>•</span>
+              <span>{now.toLocaleDateString('it-IT', { weekday: 'short', day: '2-digit', month: 'short' })}</span>
+            </div>
+            <button
+              type='button'
+              onClick={() => { setLoading(true); loadQueue() }}
+              disabled={loading}
+              style={{ backgroundColor: 'var(--surface-bg)', color: 'var(--text-primary)', padding: '0.55rem 0.85rem', borderRadius: '8px', border: '1px solid var(--border-soft)', cursor: loading ? 'wait' : 'pointer', fontWeight: 700 }}
+            >
+              Aggiorna
+            </button>
+          </div>
+        </div>
+
+        <div className='public-kpi-grid'>
+          <div className='public-kpi-card'>
+            <div className='public-kpi-label'>Ticket totali</div>
+            <div className='public-kpi-value'>{visible.length}</div>
+            <div className='public-kpi-foot'>In monitoraggio</div>
+          </div>
+          <div className='public-kpi-card'>
+            <div className='public-kpi-label'>In attesa</div>
+            <div className='public-kpi-value'>{queuedNow.length}</div>
+            <div className='public-kpi-foot'>Coda attiva</div>
+          </div>
+          <div className='public-kpi-card'>
+            <div className='public-kpi-label'>In molitura</div>
+            <div className='public-kpi-value'>{millingNow.length}</div>
+            <div className='public-kpi-foot'>Linea in lavorazione</div>
+          </div>
+          <div className='public-kpi-card'>
+            <div className='public-kpi-label'>Pronti al ritiro</div>
+            <div className='public-kpi-value'>{readyNow.length}</div>
+            <div className='public-kpi-foot'>Confezione completata</div>
+          </div>
+          <div className='public-kpi-card'>
+            <div className='public-kpi-label'>Prossimo avvio</div>
+            <div className='public-kpi-value'>{nextMinutes > 0 ? `${nextMinutes.toFixed(0)} min` : '--'}</div>
+            <div className='public-kpi-foot'>{nextMinutes > 0 ? 'Stima in tempo reale' : 'Nessuna coda'} </div>
+          </div>
+        </div>
+
+        <div className='public-main-grid'>
+          <section className='public-main-panel'>
+            <div className='public-main-panel-head'>
+              <h2 className='public-main-title'>Coda clienti</h2>
+              <span className='public-main-badge'>Ultimo aggiornamento: {lastUpdated ? lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--'}</span>
+            </div>
+
+            <div className='public-ticket-list'>
+              {loading && (
+                <div style={{ textAlign: 'center', paddingTop: '2rem' }}>Caricamento...</div>
+              )}
+              {!loading && visible.length === 0 && (
+                <div style={{ textAlign: 'center', padding: '2.5rem', backgroundColor: 'var(--surface-panel)', borderRadius: '16px', border: '1px solid var(--border-soft)', color: 'var(--text-secondary)', fontSize: '1.1rem' }}>
+                  Nessun cliente in coda al momento.
+                </div>
+              )}
+              {!loading && visible.length > 0 && visible.map((ticket, idx) => {
+                const pred = predMap.get(ticket.queue_number)
+                const sc = STATUS_COLOR[ticket.status] || STATUS_COLOR.queued
+                const startAt = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
+                const endAt = pred?.estimated_end_at ? new Date(pred.estimated_end_at) : null
+                const displayName = ticket.customer?.full_name || ticket.customer?.masked || maskCustomerName(ticket.customer)
+                const displayCode = ticket.customer?.customer_number || ''
                 return (
-                  <div key={`m-${m.id}`} style={{ backgroundColor: '#fff8eb', border: '1px solid #fcd9bc', borderRadius: '12px', padding: '0.9rem' }}>
-                    <div style={{ fontWeight: 800, fontSize: '1rem' }}>#{m.queue_number} — {displayName}{displayCode}</div>
-                    <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{m.olives_kg} kg</div>
-                    <ProgressBar pct={pct} />
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem', justifyContent: 'flex-end' }}>
-              <div style={{ fontSize: '0.9rem', fontWeight: 800 }}>Pronto</div>
-              <div style={{ position: 'relative', width: 36, height: 36 }}>
-                <svg width='36' height='36' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg' className='can-bounce'>
-                  <rect x='4' y='6' width='12' height='12' rx='1.5' fill='#10b981' />
-                  <rect x='16' y='8' width='3' height='6' rx='0.5' fill='#065f46' />
-                  <circle cx='7.5' cy='9.5' r='1.2' fill='#ecfdf5' />
-                </svg>
-                <svg className='checkmark' viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>
-                  <circle cx='12' cy='12' r='10' fill='#10b981' />
-                  <path d='M7 13l3 3 7-7' stroke='#ecfdf5' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' fill='none' />
-                </svg>
-              </div>
-            </div>
-            <div style={{ display: 'grid', gap: '0.75rem' }}>
-              {readyNow.map((m) => {
-                const displayName = m.customer?.full_name || m.customer?.masked || maskCustomerName(m.customer)
-                const displayCode = m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''
-                return (
-                  <div key={`r-${m.id}`} style={{ backgroundColor: '#ecfdf5', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '0.9rem' }}>
-                    <div style={{ fontWeight: 800, fontSize: '1rem' }}>#{m.queue_number} — {displayName}{displayCode}</div>
-                    <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{m.olives_kg} kg</div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div style={{ backgroundColor: "var(--surface-panel)", border: "1px solid var(--border-soft)", borderRadius: "12px", padding: "0.85rem 1rem" }}>
-        <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>
-          {nextMinutes > 0
-            ? 'Prossimo avvio molitura stimato tra ' + nextMinutes.toFixed(0) + ' minuti'
-            : "Nessun ticket in coda"}
-        </div>
-        {visible.length > 0 && (
-          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-            {visible.filter((t) => t.status === 'queued').length} in attesa • {millingNow.length} in molitura
-          </div>
-        )}
-      </div>
-
-      <div style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto' }}>
-        {loading && (
-          <div style={{ textAlign: "center", paddingTop: "2rem" }}>Caricamento...</div>
-        )}
-        {!loading && visible.length === 0 && (
-          <div style={{ textAlign: "center", padding: "2.5rem", backgroundColor: "var(--surface-panel)", borderRadius: "16px", border: "1px solid var(--border-soft)", color: "var(--text-secondary)", fontSize: "1.1rem" }}>
-            Nessun cliente in coda al momento.
-          </div>
-        )}
-        {!loading && visible.length > 0 && (
-          <div style={{ display: "grid", gap: "0.85rem" }}>
-            {visible.map((ticket, idx) => {
-              const pred    = predMap.get(ticket.queue_number)
-              const sc      = STATUS_COLOR[ticket.status] || STATUS_COLOR.queued
-              const startAt = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
-              const endAt   = pred?.estimated_end_at   ? new Date(pred.estimated_end_at)   : null
-              const displayName = ticket.customer?.full_name || ticket.customer?.masked || maskCustomerName(ticket.customer)
-              const displayCode = ticket.customer?.customer_number || ''
-              return (
-                <div key={ticket.id} className='public-ticket-card' style={{
-                  backgroundColor: "var(--surface-panel)",
-                  border: '1.5px solid ' + sc.border,
-                  borderRadius: "14px",
-                  padding: "1rem 1.25rem",
-                }}>
-                  <div className='public-ticket-number' style={{ textAlign: "center" }}>
-                    <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--color-marrone)", lineHeight: 1 }}>{ticket.queue_number}</div>
-                    <div style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}>N. coda</div>
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: "1.05rem", color: "var(--color-marrone)" }}>{displayName}</div>
-                    {displayCode && <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.05rem' }}>Codice cliente: {displayCode}</div>}
-                    <div style={{ fontSize: "1.12rem", color: "var(--text-primary)", fontWeight: 800 }}>{ticket.olives_kg} kg olive</div>
-                    {ticket.status === "queued" && (
-                      <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: "0.2rem" }}>
-                        Posizione in coda: {idx + 1}
+                  <div key={ticket.id} className='public-ticket-card' style={{
+                    backgroundColor: 'var(--surface-panel)',
+                    border: '1.5px solid ' + sc.border,
+                    borderRadius: '14px',
+                    padding: '0.82rem 0.95rem',
+                  }}>
+                    <div className='public-ticket-number' style={{ textAlign: 'center' }}>
+                      <div style={{ fontSize: '2rem', fontWeight: 850, color: 'var(--color-marrone)', lineHeight: 1 }}>{ticket.queue_number}</div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>N. coda</div>
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 780, fontSize: '1.06rem', color: 'var(--color-marrone)' }}>{displayName}</div>
+                      {displayCode && <div style={{ fontSize: '0.83rem', color: 'var(--text-secondary)', marginTop: '0.05rem' }}>Codice cliente: {displayCode}</div>}
+                      <div style={{ fontSize: '1.12rem', color: 'var(--text-primary)', fontWeight: 820 }}>{ticket.olives_kg} kg olive</div>
+                      {ticket.status === 'queued' && (
+                        <div style={{ fontSize: '0.83rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
+                          Posizione in coda: {idx + 1}
+                        </div>
+                      )}
+                      <div className='public-ticket-actions'>
+                        <button type='button' onClick={() => unlockTicket(ticket.id)} style={{ marginRight: '0.5rem', padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Sblocca nome</button>
+                        <button type='button' onClick={() => { const url = window.location.origin + '/public/unlock?ticket_id=' + ticket.id; navigator.clipboard?.writeText(url); alert('Link copiato negli appunti'); }} style={{ padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Copia link</button>
+                        <button type='button' onClick={() => { const url = window.location.origin + '/public/unlock?ticket_id=' + ticket.id; window.open(url, '_blank') }} style={{ marginLeft: '0.5rem', padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Apri sblocco</button>
                       </div>
-                    )}
-                    <div className='public-ticket-actions'>
-                      <button type="button" onClick={() => unlockTicket(ticket.id)} style={{ marginRight: '0.5rem', padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Sblocca nome</button>
-                      <button type="button" onClick={() => { const url = window.location.origin + '/public/unlock?ticket_id=' + ticket.id; navigator.clipboard?.writeText(url); alert('Link copiato negli appunti'); }} style={{ padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Copia link</button>
-                      <button type="button" onClick={() => { const url = window.location.origin + '/public/unlock?ticket_id=' + ticket.id; window.open(url, '_blank') }} style={{ marginLeft: '0.5rem', padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Apri sblocco</button>
+                    </div>
+                    <div className='public-ticket-meta' style={{ textAlign: 'right' }}>
+                      <span style={{ backgroundColor: sc.bg, color: sc.text, borderRadius: '999px', padding: '0.25rem 0.75rem', fontWeight: 700, fontSize: '0.83rem', display: 'block', marginBottom: '0.4rem' }}>
+                        {STATUS_LABEL[ticket.status] || ticket.status}
+                      </span>
+                      {startAt && (
+                        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                          {ticket.status === 'queued' ? 'Inizio stimato:' : 'Fine prevista:'}
+                        </div>
+                      )}
+                      {(ticket.status === 'queued' ? startAt : endAt) && (
+                        <div style={{ fontWeight: 700, fontSize: '0.98rem', color: 'var(--color-terracotta)' }}>
+                          {(ticket.status === 'queued' ? startAt : endAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                      )}
+                    </div>
+                    <div className='public-qr-wrap'>
+                      {ticket.weighing_id ? (
+                        <img className='public-qr-img' src={`${config.api.base}/public-weighings/${ticket.weighing_id}/qr/`} alt={`QR ticket ${ticket.queue_number}`} />
+                      ) : (
+                        <div className='public-qr-placeholder'>QR</div>
+                      )}
+                      <div className='public-qr-label'>Scansiona per dettaglio</div>
                     </div>
                   </div>
-                  <div className='public-ticket-meta' style={{ textAlign: "right" }}>
-                    <span style={{ backgroundColor: sc.bg, color: sc.text, borderRadius: "999px", padding: "0.25rem 0.75rem", fontWeight: 700, fontSize: "0.82rem", display: "block", marginBottom: "0.4rem" }}>
-                      {STATUS_LABEL[ticket.status] || ticket.status}
-                    </span>
-                    {startAt && (
-                      <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
-                        {ticket.status === "queued" ? "Inizio stimato:" : "Fine prevista:"}
+                )
+              })}
+            </div>
+          </section>
+
+          <section className='public-main-panel'>
+            <div className='public-main-panel-head'>
+              <h2 className='public-main-title'>Stato lavorazione</h2>
+              <span className='public-main-badge'>{queuedNow.length} in attesa • {millingNow.length} in molitura</span>
+            </div>
+
+            <div className='public-stage-grid'>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem' }}>
+                  <svg width='36' height='36' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg' className='press-plate'>
+                    <rect x='3' y='3' width='18' height='6' rx='1.5' fill='#f97316' />
+                    <rect x='7' y='10' width='10' height='2' rx='1' fill='#a16207' />
+                    <circle cx='12' cy='17' r='3' fill='#10b981' />
+                    <g className='olive-drop' fill='#065f46'>
+                      <path d='M12 13c.8 0 1.5.7 1.5 1.5S12.8 16 12 16s-1.5-.7-1.5-1.5S11.2 13 12 13z' />
+                    </g>
+                  </svg>
+                  <div style={{ fontSize: '0.9rem', fontWeight: 820 }}>In molitura</div>
+                </div>
+                <div style={{ display: 'grid', gap: '0.62rem' }}>
+                  {millingNow.length === 0 && (
+                    <div style={{ backgroundColor: '#fff8eb', border: '1px dashed #fcd9bc', borderRadius: '10px', padding: '0.8rem', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Nessuna partita in lavorazione</div>
+                  )}
+                  {millingNow.map((m) => {
+                    const pred = predMap.get(m.queue_number)
+                    const start = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
+                    const elapsed = start ? Math.max(0, (now - start) / 60000) : 0
+                    const pct = avgMilling > 0 ? Math.min(100, (elapsed / avgMilling) * 100) : 0
+                    const displayName = m.customer?.full_name || m.customer?.masked || maskCustomerName(m.customer)
+                    const displayCode = m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''
+                    return (
+                      <div key={`m-${m.id}`} style={{ backgroundColor: '#fff8eb', border: '1px solid #fcd9bc', borderRadius: '10px', padding: '0.72rem' }}>
+                        <div style={{ fontWeight: 800, fontSize: '0.93rem' }}>#{m.queue_number} - {displayName}{displayCode}</div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{m.olives_kg} kg</div>
+                        <ProgressBar pct={pct} />
                       </div>
-                    )}
-                    {(ticket.status === "queued" ? startAt : endAt) && (
-                      <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--color-terracotta)" }}>
-                        {(ticket.status === "queued" ? startAt : endAt).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}
-                      </div>
-                    )}
-                  </div>
-                  <div style={{ textAlign: 'center' }}>
-                    {ticket.weighing_id ? (
-                      <img src={`${config.api.base}/public-weighings/${ticket.weighing_id}/qr/`} alt={`QR ticket ${ticket.queue_number}`} style={{ width: '82px', height: '82px', borderRadius: '8px', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }} />
-                    ) : (
-                      <div style={{ width: '82px', height: '82px', borderRadius: '8px', border: '1px dashed var(--border-soft)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', color: 'var(--text-secondary)' }}>QR</div>
-                    )}
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>Scansione dettaglio</div>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem' }}>
+                  <div style={{ fontSize: '0.9rem', fontWeight: 820 }}>Pronto</div>
+                  <div style={{ position: 'relative', width: 36, height: 36 }}>
+                    <svg width='36' height='36' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg' className='can-bounce'>
+                      <rect x='4' y='6' width='12' height='12' rx='1.5' fill='#10b981' />
+                      <rect x='16' y='8' width='3' height='6' rx='0.5' fill='#065f46' />
+                      <circle cx='7.5' cy='9.5' r='1.2' fill='#ecfdf5' />
+                    </svg>
+                    <svg className='checkmark' viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>
+                      <circle cx='12' cy='12' r='10' fill='#10b981' />
+                      <path d='M7 13l3 3 7-7' stroke='#ecfdf5' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' fill='none' />
+                    </svg>
                   </div>
                 </div>
-              )
-            })}
-          </div>
-        )}
+                <div style={{ display: 'grid', gap: '0.62rem' }}>
+                  {readyNow.length === 0 && (
+                    <div style={{ backgroundColor: '#ecfdf5', border: '1px dashed #bbf7d0', borderRadius: '10px', padding: '0.8rem', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Nessun ordine pronto</div>
+                  )}
+                  {readyNow.map((m) => {
+                    const displayName = m.customer?.full_name || m.customer?.masked || maskCustomerName(m.customer)
+                    const displayCode = m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''
+                    return (
+                      <div key={`r-${m.id}`} style={{ backgroundColor: '#ecfdf5', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '0.72rem' }}>
+                        <div style={{ fontWeight: 800, fontSize: '0.93rem' }}>#{m.queue_number} - {displayName}{displayCode}</div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{m.olives_kg} kg</div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
   )
