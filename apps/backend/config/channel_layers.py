@@ -32,9 +32,24 @@ class CustomRedisChannelLayer(BaseRedisChannelLayer):
                         host_cfg["socket_timeout"] = socket_timeout
                     if socket_connect_timeout is not None:
                         host_cfg["socket_connect_timeout"] = socket_connect_timeout
+                    # Improve resiliency on intermittent network/redis stalls.
+                    host_cfg.setdefault("retry_on_timeout", True)
+                    host_cfg.setdefault("health_check_interval", 30)
+                    host_cfg.setdefault("socket_keepalive", True)
                     new_hosts.append(host_cfg)
                 else:
-                    new_hosts.append(host)
+                    # Convert URL/string hosts to dict so socket options are applied.
+                    host_cfg = {
+                        "address": host,
+                        "retry_on_timeout": True,
+                        "health_check_interval": 30,
+                        "socket_keepalive": True,
+                    }
+                    if socket_timeout is not None:
+                        host_cfg["socket_timeout"] = socket_timeout
+                    if socket_connect_timeout is not None:
+                        host_cfg["socket_connect_timeout"] = socket_connect_timeout
+                    new_hosts.append(host_cfg)
             kwargs["hosts"] = new_hosts
 
         # Do not pass `brpop_timeout` to the base constructor (it doesn't
@@ -56,3 +71,6 @@ class CustomRedisChannelLayer(BaseRedisChannelLayer):
                     host_config["socket_timeout"] = socket_timeout
                 if socket_connect_timeout is not None:
                     host_config["socket_connect_timeout"] = socket_connect_timeout
+                host_config.setdefault("retry_on_timeout", True)
+                host_config.setdefault("health_check_interval", 30)
+                host_config.setdefault("socket_keepalive", True)
