@@ -254,11 +254,13 @@ export default function PublicQueueViewPage() {
         .public-ticket-list {
           flex: 1 1 auto;
           min-height: 0;
-          overflow: hidden;
+          overflow-x: hidden;
+          overflow-y: auto;
           padding: 0.55rem;
           display: grid;
           gap: 0.48rem;
-          grid-auto-rows: minmax(0, 1fr);
+          align-content: start;
+          grid-auto-rows: max-content;
         }
         .public-ticket-card { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr) auto auto; gap: 0.45rem 0.68rem; align-items: center; }
         .public-ticket-actions { margin-top: 0.4rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
