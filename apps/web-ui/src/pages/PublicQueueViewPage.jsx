@@ -47,7 +47,7 @@ export default function PublicQueueViewPage() {
   const [carouselConfig, setCarouselConfig] = useState(DEFAULT_CAROUSEL)
   const [carouselPage, setCarouselPage] = useState(0)
   const [carouselProgress, setCarouselProgress] = useState(0)
-  const [readyGrid, setReadyGrid] = useState({ cols: 1, rows: 1, slots: 1 })
+  const [readyGrid, setReadyGrid] = useState({ cols: 1, rows: 1, slots: 1, width: 0, height: 0 })
   const [loading, setLoading]   = useState(true)
   const [now, setNow]           = useState(new Date())
   const [lastUpdated, setLastUpdated] = useState(null)
@@ -106,7 +106,7 @@ export default function PublicQueueViewPage() {
   const millingNow  = visible.filter((t) => t.status === "milling")
   const queuedNow   = visible.filter((t) => t.status === "queued")
   const readyNow    = visible.filter((t) => t.status === "completed")
-  const densityMode = visible.length > 8 ? 'compact' : visible.length > 4 ? 'balanced' : 'cozy'
+  const densityMode = visible.length > 14 ? 'compact' : visible.length > 8 ? 'balanced' : 'cozy'
   const showTicketActions = visible.length <= 5
   const avgMilling  = insights?.kpis?.avg_milling_minutes || 50
   const nextMinutes = Number(insights?.queue_snapshot?.predicted_next_start_in_minutes || 0)
@@ -117,6 +117,26 @@ export default function PublicQueueViewPage() {
   const readyPagesCount = Math.max(1, Math.ceil(readyNow.length / effectivePageSize))
   const safeCarouselPage = carouselPage % readyPagesCount
   const readyTicketsPage = readyNow.slice(safeCarouselPage * effectivePageSize, (safeCarouselPage + 1) * effectivePageSize)
+  const readyLayout = useMemo(() => {
+    const cardCount = Math.max(1, readyTicketsPage.length)
+    const maxCols = Math.max(1, readyGrid.cols || 1)
+    const maxRows = Math.max(1, readyGrid.rows || 1)
+    let best = { cols: 1, rows: Math.min(cardCount, maxRows), score: -Infinity }
+
+    for (let cols = 1; cols <= maxCols; cols += 1) {
+      const rows = Math.ceil(cardCount / cols)
+      if (rows > maxRows) continue
+      const usedSlots = cols * rows
+      const fillRatio = cardCount / usedSlots
+      const cardArea = (readyGrid.width / cols) * (readyGrid.height / rows)
+      const score = fillRatio * 100000 + cardArea
+      if (score > best.score) {
+        best = { cols, rows, score }
+      }
+    }
+
+    return { cols: best.cols, rows: best.rows }
+  }, [readyGrid, readyTicketsPage.length])
   const carouselCountdown = carouselEnabled && readyPagesCount > 1
     ? Math.max(0, Math.ceil((1 - carouselProgress) * carouselSeconds))
     : null
@@ -133,7 +153,7 @@ export default function PublicQueueViewPage() {
       const rect = element.getBoundingClientRect()
       const cols = Math.max(1, Math.floor(rect.width / READY_CARD_MIN_WIDTH))
       const rows = Math.max(1, Math.floor(rect.height / READY_CARD_MIN_HEIGHT))
-      setReadyGrid({ cols, rows, slots: cols * rows })
+      setReadyGrid({ cols, rows, slots: cols * rows, width: rect.width, height: rect.height })
     }
 
     recompute()
@@ -225,7 +245,7 @@ export default function PublicQueueViewPage() {
           min-width: 0;
         }
         .public-header-title {
-          font-size: clamp(1.35rem, 2.5vw, 2.25rem);
+          font-size: clamp(1.45rem, 2.65vw, 2.4rem);
           font-weight: 900;
           color: var(--color-marrone);
           line-height: 1.05;
@@ -237,7 +257,7 @@ export default function PublicQueueViewPage() {
         .public-header-subtitle {
           margin-top: 0.15rem;
           color: var(--text-secondary);
-          font-size: clamp(0.78rem, 1.2vw, 0.95rem);
+          font-size: clamp(0.84rem, 1.3vw, 1.04rem);
           font-weight: 650;
         }
         .public-header-clock {
@@ -261,14 +281,14 @@ export default function PublicQueueViewPage() {
           background: rgba(255, 250, 240, 0.88);
           border: 1px solid var(--border-soft);
           border-radius: 12px;
-          padding: 0.6rem 0.7rem;
-          min-height: 4.3rem;
+          padding: 0.66rem 0.76rem;
+          min-height: 4.6rem;
           display: flex;
           flex-direction: column;
           justify-content: center;
         }
         .public-kpi-label {
-          font-size: 0.7rem;
+          font-size: 0.74rem;
           letter-spacing: 0.05em;
           text-transform: uppercase;
           color: var(--text-secondary);
@@ -276,14 +296,14 @@ export default function PublicQueueViewPage() {
           margin-bottom: 0.2rem;
         }
         .public-kpi-value {
-          font-size: clamp(1.1rem, 2.1vw, 1.6rem);
+          font-size: clamp(1.18rem, 2.25vw, 1.74rem);
           font-weight: 850;
           color: var(--color-marrone);
           line-height: 1.1;
         }
         .public-kpi-foot {
           margin-top: 0.16rem;
-          font-size: 0.73rem;
+          font-size: 0.77rem;
           color: var(--text-secondary);
         }
         .public-main-grid {
@@ -312,7 +332,7 @@ export default function PublicQueueViewPage() {
         }
         .public-main-title {
           margin: 0;
-          font-size: clamp(0.95rem, 1.3vw, 1.25rem);
+          font-size: clamp(1.02rem, 1.42vw, 1.35rem);
           font-weight: 850;
           color: var(--color-marrone);
         }
@@ -322,7 +342,7 @@ export default function PublicQueueViewPage() {
           padding: 0.2rem 0.55rem;
           background: #fff;
           color: var(--text-secondary);
-          font-size: 0.76rem;
+          font-size: 0.82rem;
           font-weight: 700;
           white-space: nowrap;
         }
@@ -331,12 +351,12 @@ export default function PublicQueueViewPage() {
           flex: 1 1 auto;
           min-height: 0;
           overflow-x: hidden;
-          overflow-y: auto;
+          overflow-y: hidden;
           padding: 0.55rem;
           display: grid;
           grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
           gap: 0.48rem;
-          align-content: start;
+          align-content: stretch;
           grid-auto-rows: minmax(0, 1fr);
         }
         .public-ticket-card {
@@ -359,22 +379,22 @@ export default function PublicQueueViewPage() {
           flex-wrap: wrap;
         }
         .public-ticket-queue {
-          font-size: 1.65rem;
+          font-size: 1.78rem;
           font-weight: 850;
           color: var(--color-marrone);
           line-height: 1;
         }
         .public-ticket-status-pill {
           border-radius: 999px;
-          padding: 0.22rem 0.7rem;
+          padding: 0.25rem 0.74rem;
           font-weight: 800;
-          font-size: 0.77rem;
+          font-size: 0.82rem;
           display: inline-flex;
           width: fit-content;
         }
         .public-ticket-name {
           font-weight: 780;
-          font-size: 0.96rem;
+          font-size: 1.03rem;
           color: var(--color-marrone);
           line-height: 1.15;
           overflow: hidden;
@@ -382,11 +402,11 @@ export default function PublicQueueViewPage() {
           white-space: nowrap;
         }
         .public-ticket-code {
-          font-size: 0.76rem;
+          font-size: 0.82rem;
           color: var(--text-secondary);
         }
         .public-ticket-weight {
-          font-size: 1.04rem;
+          font-size: 1.14rem;
           color: var(--text-primary);
           font-weight: 820;
           line-height: 1.1;
@@ -423,7 +443,7 @@ export default function PublicQueueViewPage() {
           background: rgba(255, 255, 255, 0.65);
         }
         .public-qr-label {
-          font-size: 0.71rem;
+          font-size: 0.75rem;
           color: var(--text-secondary);
           font-weight: 700;
           letter-spacing: 0.02em;
@@ -460,7 +480,7 @@ export default function PublicQueueViewPage() {
           font-size: clamp(1.2rem, 2.1vw, 1.8rem);
         }
         .public-dashboard-shell.balanced .public-ticket-card {
-          grid-template-columns: 3.55rem minmax(0, 1fr) auto auto;
+          grid-template-columns: minmax(0, 1fr) auto;
           gap: 0.4rem 0.5rem;
           padding: 0.56rem 0.62rem !important;
         }
@@ -526,29 +546,29 @@ export default function PublicQueueViewPage() {
         }
         .public-dashboard-shell.compact .public-ticket-list {
           grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-          gap: 0.36rem;
-          padding: 0.4rem;
+          gap: 0.4rem;
+          padding: 0.45rem;
         }
         .public-dashboard-shell.compact .public-ticket-card {
           grid-template-columns: minmax(0, 1fr) auto;
-          gap: 0.24rem 0.33rem;
-          padding: 0.32rem 0.4rem !important;
+          gap: 0.28rem 0.38rem;
+          padding: 0.4rem 0.48rem !important;
           border-radius: 10px;
         }
         .public-dashboard-shell.compact .public-ticket-main {
           gap: 0.24rem;
         }
         .public-dashboard-shell.compact .public-ticket-queue {
-          font-size: 1.42rem;
+          font-size: 1.52rem;
         }
         .public-dashboard-shell.compact .public-ticket-name {
-          font-size: 0.84rem;
+          font-size: 0.9rem;
         }
         .public-dashboard-shell.compact .public-ticket-code {
-          font-size: 0.67rem;
+          font-size: 0.72rem;
         }
         .public-dashboard-shell.compact .public-ticket-weight {
-          font-size: 0.86rem;
+          font-size: 0.94rem;
         }
         .public-dashboard-shell.compact .public-ticket-meta {
           grid-column: 1 / -1;
@@ -558,24 +578,6 @@ export default function PublicQueueViewPage() {
           text-align: left !important;
           gap: 0.4rem;
           margin-top: 0.1rem;
-        }
-        .public-dashboard-shell.compact .public-ticket-number > div:first-child {
-          font-size: 1.26rem !important;
-        }
-        .public-dashboard-shell.compact .public-ticket-number > div:last-child {
-          font-size: 0.58rem !important;
-        }
-        .public-dashboard-shell.compact .public-ticket-card > div:nth-child(2) > div:nth-child(1) {
-          font-size: 0.82rem !important;
-          line-height: 1.1;
-        }
-        .public-dashboard-shell.compact .public-ticket-card > div:nth-child(2) > div:nth-child(2),
-        .public-dashboard-shell.compact .public-ticket-card > div:nth-child(2) > div:nth-child(4) {
-          font-size: 0.66rem !important;
-          margin-top: 0.02rem !important;
-        }
-        .public-dashboard-shell.compact .public-ticket-card > div:nth-child(2) > div:nth-child(3) {
-          font-size: 0.88rem !important;
         }
         .public-dashboard-shell.compact .public-qr-img,
         .public-dashboard-shell.compact .public-qr-placeholder {
@@ -607,7 +609,6 @@ export default function PublicQueueViewPage() {
         @media (max-width: 1380px) {
           .public-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
           .public-main-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
-          .public-ticket-card { grid-template-columns: 4.3rem minmax(0, 1fr) auto auto; }
         }
         @media (max-width: 1080px) {
           .public-dashboard-shell { border-radius: 12px; }
@@ -705,10 +706,6 @@ export default function PublicQueueViewPage() {
                 ? 'La schermata ruota automaticamente per mostrare tutti i clienti pronti al ritiro.'
                 : `Ultimo aggiornamento: ${lastUpdated ? lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--'}`}
             </div>
-            <div style={{ padding: '0.1rem 0.85rem 0', color: 'var(--text-secondary)', fontSize: '0.72rem' }}>
-              QR ottimizzato per lettura da TV 30-40\": minimo {QR_MIN_PX}px.
-            </div>
-
             {carouselEnabled && readyPagesCount > 1 && (
               <div className='public-carousel-progress' aria-label='Avanzamento rotazione pagina'>
                 <div className='public-carousel-progress-bar' style={{ width: `${Math.max(3, carouselProgress * 100)}%` }} />
@@ -719,8 +716,8 @@ export default function PublicQueueViewPage() {
               ref={readyGridRef}
               className='public-ticket-list'
               style={{
-                gridTemplateColumns: `repeat(${readyGrid.cols}, minmax(0, 1fr))`,
-                gridTemplateRows: `repeat(${readyGrid.rows}, minmax(0, 1fr))`,
+                gridTemplateColumns: `repeat(${readyLayout.cols}, minmax(0, 1fr))`,
+                gridTemplateRows: `repeat(${readyLayout.rows}, minmax(0, 1fr))`,
               }}
             >
               {loading && (
