@@ -8,7 +8,7 @@ test.describe('Public Access And Layout', () => {
     await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toHaveCount(0)
 
     await page.goto('/#/public_queue')
-    await expect(page.locator('body')).toContainText(/Avanzamento molitura|queue/i)
+    await expect(page.locator('body')).toContainText(/Dashboard pubblica in tempo reale|Coda clienti|Stato lavorazione/i)
     await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toHaveCount(0)
 
     await page.goto('/')
@@ -52,7 +52,68 @@ test.describe('Public Access And Layout', () => {
 
   test('public queue shows customer code alongside visible customer details', async ({ page }) => {
     await page.goto('/#/public_queue')
-    await expect(page.locator('body')).toContainText(/Avanzamento molitura|queue/i)
+    await expect(page.locator('body')).toContainText(/Coda clienti|Stato lavorazione|Dashboard pubblica in tempo reale/i)
     await expect(page.locator('body')).toContainText(/Codice cliente:/i)
+  })
+
+  test('public queue keeps cards readable when many completed orders are present', async ({ page }) => {
+    const fakeQueue = Array.from({ length: 60 }).map((_, idx) => ({
+      id: idx + 1,
+      queue_number: idx + 1,
+      status: idx < 45 ? 'completed' : (idx < 52 ? 'queued' : 'milling'),
+      olives_kg: (120 + idx).toFixed(2),
+      weighing_id: null,
+      customer: {
+        full_name: null,
+        masked: `CLI*** TES*** ${idx + 1}`,
+        customer_number: `C${String(idx + 1).padStart(4, '0')}`,
+      },
+    }))
+
+    await page.route('**/api/v1/public-queue/', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          queue: fakeQueue,
+          branding: { mill_name: 'Terravecchia', mill_logo_url: '' },
+        }),
+      })
+    })
+
+    await page.route('**/api/v1/operations/insights/', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          kpis: { avg_milling_minutes: 50 },
+          queue_snapshot: { predicted_next_start_in_minutes: 10 },
+          predictions: [],
+        }),
+      })
+    })
+
+    await page.goto('/#/public_queue')
+    await expect(page.locator('.public-ticket-card').first()).toBeVisible()
+
+    const metrics = await page.evaluate(() => {
+      const list = document.querySelector('.public-ticket-list')
+      const cards = Array.from(document.querySelectorAll('.public-ticket-card'))
+      const heights = cards.map((card) => card.getBoundingClientRect().height)
+      return {
+        count: cards.length,
+        minHeight: heights.length ? Math.min(...heights) : 0,
+        maxHeight: heights.length ? Math.max(...heights) : 0,
+        scrollHeight: list ? list.scrollHeight : 0,
+        clientHeight: list ? list.clientHeight : 0,
+        overflowY: list ? window.getComputedStyle(list).overflowY : '',
+      }
+    })
+
+    expect(metrics.count).toBeGreaterThanOrEqual(40)
+    expect(metrics.minHeight).toBeGreaterThan(30)
+    expect(metrics.maxHeight).toBeGreaterThan(metrics.minHeight)
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight)
+    expect(['auto', 'scroll']).toContain(metrics.overflowY)
   })
 })
