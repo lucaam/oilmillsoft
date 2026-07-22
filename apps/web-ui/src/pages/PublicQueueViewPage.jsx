@@ -85,6 +85,8 @@ export default function PublicQueueViewPage() {
   const millingNow  = visible.filter((t) => t.status === "milling")
   const queuedNow   = visible.filter((t) => t.status === "queued")
   const readyNow    = visible.filter((t) => t.status === "completed")
+  const densityMode = visible.length > 8 ? 'compact' : visible.length > 4 ? 'balanced' : 'cozy'
+  const showTicketActions = visible.length <= 5
   const avgMilling  = insights?.kpis?.avg_milling_minutes || 50
   const nextMinutes = Number(insights?.queue_snapshot?.predicted_next_start_in_minutes || 0)
 
@@ -113,7 +115,7 @@ export default function PublicQueueViewPage() {
   }
 
   return (
-    <div style={{ width: "100%", margin: "0", padding: "clamp(0.7rem, 1.6vw, 1.3rem)", display: "flex", flexDirection: 'column', gap: "0.95rem", height: '100vh', minHeight: 0, boxSizing: 'border-box' }}>
+    <div style={{ width: "100%", margin: "0", padding: "clamp(0.7rem, 1.6vw, 1.3rem)", display: "flex", flexDirection: 'column', gap: "0.95rem", height: '100vh', minHeight: 0, boxSizing: 'border-box', overflow: 'hidden' }}>
       <style>{`
         .press-plate { animation: press 1.2s infinite ease-in-out; transform-origin: center; }
         .olive-drop { animation: drop 1.2s infinite ease-in-out; }
@@ -248,16 +250,17 @@ export default function PublicQueueViewPage() {
           font-weight: 700;
           white-space: nowrap;
         }
-        .public-stage-grid { display: grid; grid-template-columns: 1fr; gap: 0.8rem; padding: 0.8rem; min-height: 0; overflow: auto; }
+        .public-stage-grid { display: grid; grid-template-columns: 1fr; gap: 0.7rem; padding: 0.65rem; min-height: 0; overflow: hidden; }
         .public-ticket-list {
           flex: 1 1 auto;
           min-height: 0;
-          overflow: auto;
-          padding: 0.7rem;
+          overflow: hidden;
+          padding: 0.55rem;
           display: grid;
-          gap: 0.6rem;
+          gap: 0.48rem;
+          grid-auto-rows: minmax(0, 1fr);
         }
-        .public-ticket-card { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr) auto auto; gap: 0.65rem 0.85rem; align-items: center; }
+        .public-ticket-card { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr) auto auto; gap: 0.45rem 0.68rem; align-items: center; }
         .public-ticket-actions { margin-top: 0.4rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
         .public-qr-wrap { text-align: center; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.28rem; }
         .public-qr-img {
@@ -286,6 +289,148 @@ export default function PublicQueueViewPage() {
           font-weight: 700;
           letter-spacing: 0.02em;
         }
+        .public-dashboard-shell.cozy .public-ticket-list {
+          grid-template-columns: 1fr;
+        }
+        .public-dashboard-shell.balanced .public-ticket-list,
+        .public-dashboard-shell.compact .public-ticket-list {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .public-dashboard-shell.balanced .public-kpi-card {
+          min-height: 3.85rem;
+          padding: 0.5rem 0.58rem;
+        }
+        .public-dashboard-shell.balanced .public-kpi-value {
+          font-size: clamp(1rem, 1.7vw, 1.35rem);
+        }
+        .public-dashboard-shell.balanced .public-header-title {
+          font-size: clamp(1.2rem, 2.1vw, 1.8rem);
+        }
+        .public-dashboard-shell.balanced .public-ticket-card {
+          grid-template-columns: 3.55rem minmax(0, 1fr) auto auto;
+          gap: 0.4rem 0.5rem;
+          padding: 0.56rem 0.62rem !important;
+        }
+        .public-dashboard-shell.balanced .public-qr-img,
+        .public-dashboard-shell.balanced .public-qr-placeholder {
+          width: clamp(96px, 9.5vw, 128px);
+          height: clamp(96px, 9.5vw, 128px);
+        }
+        .public-dashboard-shell.balanced .public-qr-label {
+          font-size: 0.68rem;
+        }
+        .public-dashboard-shell.balanced .public-main-panel-head {
+          padding: 0.5rem 0.65rem;
+        }
+        .public-dashboard-shell.balanced .public-main-title {
+          font-size: clamp(0.86rem, 1.15vw, 1.02rem);
+        }
+        .public-dashboard-shell.balanced .public-main-badge {
+          font-size: 0.69rem;
+          padding: 0.14rem 0.43rem;
+        }
+        .public-dashboard-shell.compact {
+          gap: 0.6rem;
+          padding: 0.65rem;
+        }
+        .public-dashboard-shell.compact .public-header-title {
+          font-size: clamp(1.02rem, 1.72vw, 1.42rem);
+        }
+        .public-dashboard-shell.compact .public-header-subtitle,
+        .public-dashboard-shell.compact .public-header-clock {
+          font-size: 0.72rem;
+        }
+        .public-dashboard-shell.compact .public-kpi-grid {
+          gap: 0.45rem;
+        }
+        .public-dashboard-shell.compact .public-kpi-card {
+          min-height: 3.32rem;
+          padding: 0.38rem 0.48rem;
+        }
+        .public-dashboard-shell.compact .public-kpi-label {
+          font-size: 0.62rem;
+          margin-bottom: 0.08rem;
+        }
+        .public-dashboard-shell.compact .public-kpi-value {
+          font-size: clamp(0.88rem, 1.3vw, 1.1rem);
+        }
+        .public-dashboard-shell.compact .public-kpi-foot {
+          font-size: 0.61rem;
+        }
+        .public-dashboard-shell.compact .public-main-grid {
+          gap: 0.55rem;
+          grid-template-columns: minmax(0, 1.95fr) minmax(0, 1fr);
+        }
+        .public-dashboard-shell.compact .public-main-panel-head {
+          padding: 0.42rem 0.55rem;
+        }
+        .public-dashboard-shell.compact .public-main-title {
+          font-size: clamp(0.78rem, 0.92vw, 0.92rem);
+        }
+        .public-dashboard-shell.compact .public-main-badge {
+          font-size: 0.62rem;
+          padding: 0.1rem 0.36rem;
+        }
+        .public-dashboard-shell.compact .public-ticket-list {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0.36rem;
+          padding: 0.4rem;
+        }
+        .public-dashboard-shell.compact .public-ticket-card {
+          grid-template-columns: 2.7rem minmax(0, 1fr) auto;
+          gap: 0.24rem 0.33rem;
+          padding: 0.32rem 0.4rem !important;
+          border-radius: 10px;
+        }
+        .public-dashboard-shell.compact .public-ticket-meta {
+          grid-column: 1 / -1;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          text-align: left !important;
+          gap: 0.4rem;
+          margin-top: 0.1rem;
+        }
+        .public-dashboard-shell.compact .public-ticket-number > div:first-child {
+          font-size: 1.26rem !important;
+        }
+        .public-dashboard-shell.compact .public-ticket-number > div:last-child {
+          font-size: 0.58rem !important;
+        }
+        .public-dashboard-shell.compact .public-ticket-card > div:nth-child(2) > div:nth-child(1) {
+          font-size: 0.82rem !important;
+          line-height: 1.1;
+        }
+        .public-dashboard-shell.compact .public-ticket-card > div:nth-child(2) > div:nth-child(2),
+        .public-dashboard-shell.compact .public-ticket-card > div:nth-child(2) > div:nth-child(4) {
+          font-size: 0.66rem !important;
+          margin-top: 0.02rem !important;
+        }
+        .public-dashboard-shell.compact .public-ticket-card > div:nth-child(2) > div:nth-child(3) {
+          font-size: 0.88rem !important;
+        }
+        .public-dashboard-shell.compact .public-qr-img,
+        .public-dashboard-shell.compact .public-qr-placeholder {
+          width: clamp(68px, 6vw, 84px);
+          height: clamp(68px, 6vw, 84px);
+          border-radius: 7px;
+        }
+        .public-dashboard-shell.compact .public-qr-label {
+          font-size: 0.58rem;
+        }
+        .public-dashboard-shell.compact .public-stage-grid {
+          gap: 0.48rem;
+          padding: 0.46rem;
+        }
+        .public-dashboard-shell.compact .public-stage-grid > div > div:first-child > div {
+          font-size: 0.75rem !important;
+        }
+        .public-dashboard-shell.compact .public-stage-grid > div > div:nth-child(2) {
+          gap: 0.38rem !important;
+        }
+        .public-dashboard-shell.compact .public-stage-grid > div > div:nth-child(2) > div {
+          padding: 0.5rem !important;
+        }
         @keyframes press { 0%{ transform: translateY(-6px) } 50%{ transform: translateY(0) } 100%{ transform: translateY(-6px) } }
         @keyframes drop { 0%{ opacity: 0; transform: translateY(-6px) } 40%{ opacity: 1 } 100%{ opacity: 1; transform: translateY(10px) } }
         @keyframes bounce { 0%{ transform: translateY(0) } 50%{ transform: translateY(-6px) } 100%{ transform: translateY(0) } }
@@ -305,7 +450,12 @@ export default function PublicQueueViewPage() {
         @media (max-width: 720px) {
           .public-kpi-grid { grid-template-columns: 1fr; }
           .public-stage-grid { grid-template-columns: 1fr; }
-          .public-ticket-card { grid-template-columns: 1fr; }
+          .public-ticket-list,
+          .public-dashboard-shell.balanced .public-ticket-list,
+          .public-dashboard-shell.compact .public-ticket-list { grid-template-columns: 1fr; }
+          .public-ticket-card,
+          .public-dashboard-shell.balanced .public-ticket-card,
+          .public-dashboard-shell.compact .public-ticket-card { grid-template-columns: 1fr; }
           .public-ticket-card .public-ticket-number,
           .public-ticket-card .public-ticket-meta,
           .public-qr-wrap { text-align: left !important; align-items: flex-start; }
@@ -313,7 +463,7 @@ export default function PublicQueueViewPage() {
           .public-qr-placeholder { width: 132px; height: 132px; }
         }
       `}</style>
-      <div className='public-dashboard-shell'>
+      <div className={`public-dashboard-shell ${densityMode}`}>
         <div className='public-header'>
           <div className='public-header-brand'>
             {branding.mill_logo_url ? (
@@ -414,11 +564,13 @@ export default function PublicQueueViewPage() {
                           Posizione in coda: {idx + 1}
                         </div>
                       )}
-                      <div className='public-ticket-actions'>
-                        <button type='button' onClick={() => unlockTicket(ticket.id)} style={{ marginRight: '0.5rem', padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Sblocca nome</button>
-                        <button type='button' onClick={() => { const url = window.location.origin + '/public/unlock?ticket_id=' + ticket.id; navigator.clipboard?.writeText(url); alert('Link copiato negli appunti'); }} style={{ padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Copia link</button>
-                        <button type='button' onClick={() => { const url = window.location.origin + '/public/unlock?ticket_id=' + ticket.id; window.open(url, '_blank') }} style={{ marginLeft: '0.5rem', padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Apri sblocco</button>
-                      </div>
+                      {showTicketActions && (
+                        <div className='public-ticket-actions'>
+                          <button type='button' onClick={() => unlockTicket(ticket.id)} style={{ marginRight: '0.5rem', padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Sblocca nome</button>
+                          <button type='button' onClick={() => { const url = window.location.origin + '/public/unlock?ticket_id=' + ticket.id; navigator.clipboard?.writeText(url); alert('Link copiato negli appunti'); }} style={{ padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Copia link</button>
+                          <button type='button' onClick={() => { const url = window.location.origin + '/public/unlock?ticket_id=' + ticket.id; window.open(url, '_blank') }} style={{ marginLeft: '0.5rem', padding: '0.35rem 0.7rem', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff' }}>Apri sblocco</button>
+                        </div>
+                      )}
                     </div>
                     <div className='public-ticket-meta' style={{ textAlign: 'right' }}>
                       <span style={{ backgroundColor: sc.bg, color: sc.text, borderRadius: '999px', padding: '0.25rem 0.75rem', fontWeight: 700, fontSize: '0.83rem', display: 'block', marginBottom: '0.4rem' }}>
