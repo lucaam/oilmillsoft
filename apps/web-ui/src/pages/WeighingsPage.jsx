@@ -589,7 +589,6 @@ export default function WeighingsPage({ user }) {
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Fonte</th>
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Prezzo/kg</th>
                 <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Stato</th>
-                <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>QR public</th>
                 {canManage && <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Azioni</th>}
               </tr>
             </thead>
@@ -690,13 +689,6 @@ export default function WeighingsPage({ user }) {
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
                           da {w.validated_by_username}
                         </div>
-                      )}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      {w.id ? (
-                        <img src={`${config.api.base}/public-weighings/${w.id}/qr/`} alt={`QR pesata ${w.id}`} style={{ width: '78px', height: '78px', borderRadius: '8px', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }} />
-                      ) : (
-                        <div style={{ width: '78px', height: '78px', borderRadius: '8px', border: '1px dashed var(--border-soft)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', fontSize: '0.72rem' }}>QR</div>
                       )}
                     </td>
                     {canManage && (
