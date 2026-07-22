@@ -144,6 +144,12 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   }, [compactViewport])
 
   useEffect(() => {
+    if (!compactViewport && FULLSCREEN_PAGES.has(currentPage)) {
+      setSidebarOpen(false)
+    }
+  }, [compactViewport, currentPage])
+
+  useEffect(() => {
     const targetRoute = getRouteTarget(currentPage)
     const currentRoute = window.location.hash.replace(/^#\/?/, '').trim()
       ? `#/${window.location.hash.replace(/^#\/?/, '').trim()}`
@@ -336,6 +342,19 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   const allowedInFullscreen = canAccessPage(currentPage)
   const effectiveSidebarOpen = compactViewport ? false : sidebarOpen
 
+  const goToPage = (page) => {
+    window.history.replaceState(null, '', getRouteTarget(page))
+    setCurrentPage(page)
+  }
+
+  const goBackFromFullscreen = () => {
+    if (window.history.length > 1) {
+      window.history.back()
+      return
+    }
+    goToPage('dashboard')
+  }
+
   const handleLogout = async () => {
     try {
       const resp = await fetch(`${config.api.base}/auth/logout/`, {
@@ -361,8 +380,42 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
           minHeight: '100vh',
           backgroundColor: 'var(--surface-bg)',
           padding: '1.25rem',
+          position: 'relative',
         }}
       >
+        <div
+          style={{
+            position: 'fixed',
+            top: '0.85rem',
+            left: '0.85rem',
+            zIndex: 40,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.45rem',
+            backgroundColor: 'rgba(255, 250, 240, 0.94)',
+            border: '1px solid var(--border-soft)',
+            borderRadius: '999px',
+            boxShadow: '0 8px 20px rgba(54, 37, 24, 0.18)',
+            padding: '0.35rem 0.45rem',
+          }}
+        >
+          <button
+            type='button'
+            onClick={goBackFromFullscreen}
+            className='ui-btn ui-btn-subtle'
+            style={{ borderRadius: '999px', padding: '0.36rem 0.72rem' }}
+          >
+            Indietro
+          </button>
+          <button
+            type='button'
+            onClick={() => goToPage('dashboard')}
+            className='ui-btn'
+            style={{ borderRadius: '999px', padding: '0.36rem 0.72rem' }}
+          >
+            Dashboard
+          </button>
+        </div>
         {allowedInFullscreen ? (
           renderPage()
         ) : (
