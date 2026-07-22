@@ -257,6 +257,8 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
         return ['superuser', 'office'].includes(user?.role)
       case 'revenue_today':
         return ['superuser', 'office'].includes(user?.role)
+      case 'users':
+        return ['superuser', 'admin'].includes(user?.role)
       default:
         return true
     }
@@ -339,7 +341,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
           <div>{t('access_denied')}</div>
         )
       case 'users':
-        return user?.role === 'superuser' ? (
+        return canAccessPage('users') ? (
           <UsersPage user={user} />
         ) : (
           <div>{t('access_denied')}</div>

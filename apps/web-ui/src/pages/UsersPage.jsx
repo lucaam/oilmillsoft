@@ -36,6 +36,10 @@ const emptyCreate = {
 
 export default function UsersPage({ user }) {
   const { t } = useTranslation()
+  const isSuperuser = user?.role === 'superuser'
+  const manageableRoles = isSuperuser
+    ? Object.entries(ROLE_LABEL_KEYS)
+    : Object.entries(ROLE_LABEL_KEYS).filter(([value]) => value !== 'superuser')
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
@@ -219,7 +223,7 @@ export default function UsersPage({ user }) {
           <div className='ui-form-field'>
             <label className='ui-form-label'>{t('users.role')}</label>
             <select value={createForm.role} onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}>
-              {Object.entries(ROLE_LABEL_KEYS).map(([value, key]) => (
+              {manageableRoles.map(([value, key]) => (
                 <option key={value} value={value}>{t(key)}</option>
               ))}
             </select>
@@ -311,6 +315,8 @@ export default function UsersPage({ user }) {
             <tbody>
               {users.map((u) => {
                 const isMe = u.username === user?.username
+                const isTargetSuperuser = u.role === 'superuser'
+                const canManageTarget = isSuperuser || !isTargetSuperuser
                 const roleBadge = ROLE_BADGE_STYLES[u.role] || ROLE_BADGE_STYLES.viewer
                 return (
                   <tr key={u.id} className={u.is_active ? '' : 'ui-table-row-muted'}>
@@ -332,14 +338,16 @@ export default function UsersPage({ user }) {
                     <td>
                       <select
                         value={u.role}
+                        disabled={!canManageTarget}
                         onChange={(e) => handleRoleChange(u.id, e.target.value)}
                         style={{
                           borderRadius: '999px', padding: '0.2rem 0.6rem',
                           ...roleBadge,
-                          border: 'none', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer',
+                          border: 'none', fontSize: '0.85rem', fontWeight: 600, cursor: canManageTarget ? 'pointer' : 'not-allowed',
+                          opacity: canManageTarget ? 1 : 0.7,
                         }}
                       >
-                        {Object.entries(ROLE_LABEL_KEYS).map(([value, key]) => (
+                        {manageableRoles.map(([value, key]) => (
                           <option key={value} value={value} style={{ color: '#000', background: '#fff' }}>{t(key)}</option>
                         ))}
                       </select>
@@ -347,14 +355,15 @@ export default function UsersPage({ user }) {
                     <td>
                       <button
                         type='button'
-                        onClick={() => !isMe && handleToggleActive(u.id, u.is_active)}
-                        disabled={isMe}
+                        onClick={() => !isMe && canManageTarget && handleToggleActive(u.id, u.is_active)}
+                        disabled={isMe || !canManageTarget}
                         style={{
                           borderRadius: '999px', padding: '0.2rem 0.75rem',
                           backgroundColor: u.is_active ? '#d4edda' : '#f8d7da',
                           color: u.is_active ? '#155724' : '#721c24',
                           border: 'none', fontWeight: 600, fontSize: '0.82rem',
-                          cursor: isMe ? 'not-allowed' : 'pointer',
+                          cursor: (isMe || !canManageTarget) ? 'not-allowed' : 'pointer',
+                          opacity: canManageTarget ? 1 : 0.7,
                         }}
                       >
                         {u.is_active ? t('users.active_label') : t('users.disabled_label')}
@@ -365,19 +374,20 @@ export default function UsersPage({ user }) {
                         <button
                           type='button'
                           title='Reset password'
-                          onClick={() => { setResetTarget(u); setResetPassword(''); setResetError('') }}
+                          disabled={!canManageTarget}
+                          onClick={() => canManageTarget && setResetTarget(u)}
                           className='ui-btn ui-btn-subtle'
-                          style={{ padding: '0.3rem 0.55rem' }}
+                          style={{ padding: '0.3rem 0.55rem', opacity: canManageTarget ? 1 : 0.55 }}
                         >
                           <KeyRound size={15} />
                         </button>
                         <button
                           type='button'
                           title={t('users.delete_user_title')}
-                          disabled={isMe}
+                          disabled={isMe || !canManageTarget}
                           onClick={() => handleDelete(u.id, u.username)}
                           className='ui-btn ui-btn-danger'
-                          style={{ padding: '0.3rem 0.55rem', backgroundColor: isMe ? '#efd8c1' : '#c0572c', borderColor: isMe ? '#efd8c1' : '#c0572c' }}
+                          style={{ padding: '0.3rem 0.55rem', backgroundColor: (isMe || !canManageTarget) ? '#efd8c1' : '#c0572c', borderColor: (isMe || !canManageTarget) ? '#efd8c1' : '#c0572c' }}
                         >
                           <Trash2 size={15} />
                         </button>

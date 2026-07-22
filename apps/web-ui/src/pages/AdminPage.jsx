@@ -156,6 +156,8 @@ export default function AdminPage({ user }) {
   const [oidcSaving, setOidcSaving] = useState(false)
   const [oidcError, setOidcError] = useState('')
   const [oidcSuccess, setOidcSuccess] = useState('')
+  const [oidcDiscovering, setOidcDiscovering] = useState(false)
+  const [oidcDiscoveryMessage, setOidcDiscoveryMessage] = useState('')
 
   const [branding, setBranding] = useState(defaultBranding)
   const [brandingLoading, setBrandingLoading] = useState(true)
@@ -295,6 +297,45 @@ export default function AdminPage({ user }) {
       if (!r.ok) { const err = await r.json().catch(() => ({})); throw new Error(err.detail || 'Errore salvando le impostazioni SSO.') }
       setOidcSuccess('Impostazioni SSO salvate.')
     } catch (e) { setOidcError(e.message) } finally { setOidcSaving(false) }
+  }
+
+  const handleOidcDiscovery = async () => {
+    setOidcError('')
+    setOidcSuccess('')
+    setOidcDiscoveryMessage('')
+    if (!oidc.oidc_provider_url?.trim()) {
+      setOidcError('Inserisci prima il Provider URL per avviare l\'auto-discovery.')
+      return
+    }
+
+    setOidcDiscovering(true)
+    try {
+      const r = await fetch(`${config.api.base}/auth/oidc/discover/`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: getJsonHeaders({ includeCsrf: true }),
+        body: JSON.stringify({ provider_url: oidc.oidc_provider_url }),
+      })
+      const data = await r.json().catch(() => ({}))
+      if (!r.ok) {
+        throw new Error(data.detail || 'Auto-discovery OIDC fallita.')
+      }
+
+      const suggested = data.suggested || {}
+      setOidc((prev) => ({
+        ...prev,
+        oidc_provider_url: suggested.oidc_provider_url || prev.oidc_provider_url,
+        oidc_callback_url: suggested.oidc_callback_url || prev.oidc_callback_url,
+        oidc_group_attribute: suggested.oidc_group_attribute || prev.oidc_group_attribute,
+        oidc_scopes: suggested.oidc_scopes || prev.oidc_scopes,
+      }))
+
+      setOidcDiscoveryMessage(`Discovery completata (${data.issuer || data.resolved_discovery_url || 'provider'}). Verifica i campi e salva.`)
+    } catch (err) {
+      setOidcError(err.message || 'Errore durante auto-discovery OIDC.')
+    } finally {
+      setOidcDiscovering(false)
+    }
   }
 
   const handleBrandingSave = async (e) => {
@@ -608,6 +649,25 @@ export default function AdminPage({ user }) {
                 <div>
                   <label style={S.label}>Provider URL (discovery endpoint)</label>
                   <input type="url" style={S.input} value={oidc.oidc_provider_url} onChange={(e) => setOidc({ ...oidc, oidc_provider_url: e.target.value })} placeholder="https://sso.example.com/realms/oilmill" />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.45rem', flexWrap: 'wrap' }}>
+                    <button
+                      type='button'
+                      className='ui-btn'
+                      style={S.btnSecondary}
+                      onClick={handleOidcDiscovery}
+                      disabled={oidcDiscovering}
+                    >
+                      {oidcDiscovering ? 'Discovery in corso...' : 'Auto-discovery OIDC'}
+                    </button>
+                    <span style={{ ...S.hint, marginTop: 0 }}>
+                      Recupera automaticamente endpoint, callback consigliata, claim gruppi e scope.
+                    </span>
+                  </div>
+                  {oidcDiscoveryMessage && (
+                    <div style={{ marginTop: '0.45rem', color: '#065f46', backgroundColor: '#d1fae5', borderRadius: '8px', padding: '0.45rem 0.6rem', fontSize: '0.84rem' }}>
+                      {oidcDiscoveryMessage}
+                    </div>
+                  )}
                 </div>
 
                 <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
