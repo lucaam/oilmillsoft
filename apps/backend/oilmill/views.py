@@ -85,6 +85,21 @@ def _discover_oidc_provider(provider_url):
     return response.json()
 
 
+def _oidc_discovery_candidates(provider_url):
+    raw = (provider_url or "").strip()
+    if not raw:
+        return []
+
+    normalized = raw.rstrip("/")
+    if normalized.endswith("/.well-known/openid-configuration"):
+        return [normalized]
+
+    return [
+        normalized,
+        f"{normalized}/.well-known/openid-configuration",
+    ]
+
+
 def _build_oidc_authorization_url(request, config):
     provider_info = _discover_oidc_provider(config.oidc_provider_url)
     authorization_endpoint = provider_info.get("authorization_endpoint")
@@ -2473,6 +2488,71 @@ def app_settings_sync(request):
     return Response({"task_id": task.id, "status": "scheduled"})
 
 
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def oidc_discover(request):
+    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
+        return Response({"detail": "Superuser access required"}, status=status.HTTP_403_FORBIDDEN)
+
+    provider_url = (request.data.get("provider_url") or "").strip()
+    if not provider_url:
+        return Response({"detail": "provider_url obbligatorio"}, status=status.HTTP_400_BAD_REQUEST)
+
+    config = AppConfiguration.get_current()
+    last_error = None
+    provider_info = None
+    resolved_url = None
+
+    for candidate in _oidc_discovery_candidates(provider_url):
+        try:
+            provider_info = _discover_oidc_provider(candidate)
+            resolved_url = candidate
+            break
+        except Exception as exc:
+            last_error = exc
+
+    if provider_info is None:
+        return Response({"detail": f"Discovery OIDC fallita: {last_error}"}, status=status.HTTP_400_BAD_REQUEST)
+
+    claims_supported = provider_info.get("claims_supported") or []
+    scopes_supported = provider_info.get("scopes_supported") or []
+
+    preferred_group_attr = "groups"
+    if isinstance(claims_supported, list):
+        if "groups" in claims_supported:
+            preferred_group_attr = "groups"
+        elif "roles" in claims_supported:
+            preferred_group_attr = "roles"
+        elif config.oidc_group_attribute:
+            preferred_group_attr = config.oidc_group_attribute
+
+    preferred_scopes = ["openid", "email", "profile", preferred_group_attr]
+    if isinstance(scopes_supported, list) and scopes_supported:
+        preferred_scopes = [scope for scope in preferred_scopes if scope in scopes_supported]
+        if "openid" not in preferred_scopes and "openid" in scopes_supported:
+            preferred_scopes.insert(0, "openid")
+
+    callback_url = request.build_absolute_uri("/api/v1/auth/oidc/callback/")
+
+    return Response({
+        "resolved_discovery_url": resolved_url,
+        "issuer": provider_info.get("issuer", ""),
+        "authorization_endpoint": provider_info.get("authorization_endpoint", ""),
+        "token_endpoint": provider_info.get("token_endpoint", ""),
+        "userinfo_endpoint": provider_info.get("userinfo_endpoint", ""),
+        "end_session_endpoint": provider_info.get("end_session_endpoint", ""),
+        "jwks_uri": provider_info.get("jwks_uri", ""),
+        "scopes_supported": scopes_supported,
+        "claims_supported": claims_supported,
+        "suggested": {
+            "oidc_provider_url": resolved_url or provider_url,
+            "oidc_callback_url": callback_url,
+            "oidc_group_attribute": preferred_group_attr,
+            "oidc_scopes": " ".join(preferred_scopes) if preferred_scopes else (config.oidc_scopes or "openid email profile groups"),
+        },
+    })
+
+
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def debug_reset_and_seed(request):
@@ -2699,17 +2779,26 @@ def debug_seed_test_data(request):
 
 class UserManagementViewSet(viewsets.ViewSet):
     """
-    Superuser-only viewset for listing, creating, updating role/status, and deleting users.
+    Superuser/admin viewset for listing, creating, updating role/status, and deleting users.
+    Admin cannot manage superuser accounts and cannot grant superuser role.
     """
     permission_classes = [permissions.IsAuthenticated]
 
-    def _require_superuser(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
-            return _role_forbidden("Solo i superuser possono gestire gli utenti.")
+    def _require_user_manager(self, request):
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN):
+            return _role_forbidden("Solo superuser e administrator possono gestire gli utenti.")
         return None
 
+    def _is_superuser_actor(self, request):
+        return _has_any_role(request.user, UserProfile.ROLE_SUPERUSER)
+
+    def _can_manage_target(self, request, target_profile):
+        if self._is_superuser_actor(request):
+            return True
+        return target_profile.role != UserProfile.ROLE_SUPERUSER
+
     def list(self, request):
-        err = self._require_superuser(request)
+        err = self._require_user_manager(request)
         if err:
             return err
         profiles = UserProfile.objects.select_related("user").all().order_by("user__username")
@@ -2717,13 +2806,17 @@ class UserManagementViewSet(viewsets.ViewSet):
         return Response(serializer.data)
 
     def create(self, request):
-        err = self._require_superuser(request)
+        err = self._require_user_manager(request)
         if err:
             return err
 
         serializer = CreateUserSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+
+        requested_role = data.get("role", UserProfile.ROLE_VIEWER)
+        if (not self._is_superuser_actor(request)) and requested_role == UserProfile.ROLE_SUPERUSER:
+            return _role_forbidden("Gli administrator non possono creare superuser.")
 
         if User.objects.filter(username=data["username"]).exists():
             return Response({"detail": "Username già in uso."}, status=status.HTTP_400_BAD_REQUEST)
@@ -2736,7 +2829,7 @@ class UserManagementViewSet(viewsets.ViewSet):
             email=data.get("email", ""),
         )
         profile, _ = UserProfile.objects.get_or_create(user=new_user, defaults={"role": UserProfile.ROLE_VIEWER})
-        profile.role = data.get("role", UserProfile.ROLE_VIEWER)
+        profile.role = requested_role
         new_user.is_superuser = profile.role == UserProfile.ROLE_SUPERUSER
         new_user.is_staff = profile.role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}
         new_user.save(update_fields=["is_superuser", "is_staff"])
@@ -2746,7 +2839,7 @@ class UserManagementViewSet(viewsets.ViewSet):
 
     @action(detail=True, methods=["patch"], url_path="update-role")
     def update_role(self, request, pk=None):
-        err = self._require_superuser(request)
+        err = self._require_user_manager(request)
         if err:
             return err
 
@@ -2755,10 +2848,16 @@ class UserManagementViewSet(viewsets.ViewSet):
         except UserProfile.DoesNotExist:
             return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
 
+        if not self._can_manage_target(request, profile):
+            return _role_forbidden("Gli administrator non possono modificare account superuser.")
+
         allowed_roles = {choice[0] for choice in UserProfile.ROLE_CHOICES}
         new_role = request.data.get("role", "").strip()
         if new_role and new_role not in allowed_roles:
             return Response({"detail": f"Ruolo non valido. Valori ammessi: {', '.join(sorted(allowed_roles))}"}, status=status.HTTP_400_BAD_REQUEST)
+
+        if (not self._is_superuser_actor(request)) and new_role == UserProfile.ROLE_SUPERUSER:
+            return _role_forbidden("Gli administrator non possono assegnare il ruolo superuser.")
 
         if new_role:
             previous_role = profile.role
@@ -2779,7 +2878,7 @@ class UserManagementViewSet(viewsets.ViewSet):
 
     @action(detail=True, methods=["delete"], url_path="delete")
     def delete_user(self, request, pk=None):
-        err = self._require_superuser(request)
+        err = self._require_user_manager(request)
         if err:
             return err
 
@@ -2787,6 +2886,9 @@ class UserManagementViewSet(viewsets.ViewSet):
             profile = UserProfile.objects.select_related("user").get(pk=pk)
         except UserProfile.DoesNotExist:
             return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+
+        if not self._can_manage_target(request, profile):
+            return _role_forbidden("Gli administrator non possono eliminare account superuser.")
 
         if profile.user == request.user:
             return Response({"detail": "Non puoi eliminare te stesso."}, status=status.HTTP_400_BAD_REQUEST)
@@ -2797,7 +2899,7 @@ class UserManagementViewSet(viewsets.ViewSet):
 
     @action(detail=True, methods=["post"], url_path="reset-password")
     def reset_password(self, request, pk=None):
-        err = self._require_superuser(request)
+        err = self._require_user_manager(request)
         if err:
             return err
 
@@ -2805,6 +2907,9 @@ class UserManagementViewSet(viewsets.ViewSet):
             profile = UserProfile.objects.select_related("user").get(pk=pk)
         except UserProfile.DoesNotExist:
             return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+
+        if not self._can_manage_target(request, profile):
+            return _role_forbidden("Gli administrator non possono modificare account superuser.")
 
         new_password = request.data.get("password", "").strip()
         if len(new_password) < 8:
