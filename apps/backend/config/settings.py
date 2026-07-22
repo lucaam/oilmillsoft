@@ -123,10 +123,17 @@ CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "config.channel_layers.CustomRedisChannelLayer",
         "CONFIG": {
-            "hosts": [REDIS_URL],
-            "brpop_timeout": 30,  # Increased from default 5s to prevent WebSocket timeout errors
-            "socket_timeout": 30,  # Allow longer for Redis response
-            "socket_connect_timeout": 10,  # Connection establishment timeout
+            "hosts": [
+                {
+                    "address": REDIS_URL,
+                    "socket_timeout": 65,
+                    "socket_connect_timeout": 10,
+                    "retry_on_timeout": True,
+                    "health_check_interval": 30,
+                    "socket_keepalive": True,
+                }
+            ],
+            "brpop_timeout": 55,
             "capacity": 1500,  # Increase message capacity
             "expiry": 10,  # Message expiry time
         },
