@@ -54,8 +54,8 @@ export default function PublicQueueViewPage() {
   const readyGridRef = useRef(null)
 
   const QR_MIN_PX = 156
-  const READY_CARD_MIN_WIDTH = 300
-  const READY_CARD_MIN_HEIGHT = 220
+  const READY_CARD_MIN_WIDTH = 280
+  const READY_CARD_MIN_HEIGHT = 210
 
   const loadQueue = async () => {
     try {
@@ -186,6 +186,26 @@ export default function PublicQueueViewPage() {
     return () => window.clearInterval(interval)
   }, [carouselEnabled, carouselSeconds, readyPagesCount])
 
+  const goToCarouselPage = (direction) => {
+    if (readyPagesCount <= 1) return
+    setCarouselPage((prev) => (prev + direction + readyPagesCount) % readyPagesCount)
+    setCarouselProgress(0)
+  }
+
+  useEffect(() => {
+    if (readyPagesCount <= 1) return undefined
+    const onKeyDown = (event) => {
+      if (event.key === 'ArrowLeft') {
+        goToCarouselPage(-1)
+      }
+      if (event.key === 'ArrowRight') {
+        goToCarouselPage(1)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [readyPagesCount])
+
   const unlockTicket = async (ticketId) => {
     const year = window.prompt('Inserisci l\'anno di nascita del cliente (AAAA) per sbloccare il nome:')
     if (!year) return
@@ -308,7 +328,7 @@ export default function PublicQueueViewPage() {
         }
         .public-main-grid {
           display: grid;
-          grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+          grid-template-columns: minmax(0, 2.15fr) minmax(320px, 0.85fr);
           gap: 0.95rem;
           min-height: 0;
         }
@@ -346,6 +366,31 @@ export default function PublicQueueViewPage() {
           font-weight: 700;
           white-space: nowrap;
         }
+        .public-main-head-right {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.45rem;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+        }
+        .public-carousel-btn {
+          border: 1px solid var(--border-soft);
+          background: #fff;
+          color: var(--text-primary);
+          border-radius: 999px;
+          width: 31px;
+          height: 31px;
+          cursor: pointer;
+          font-weight: 800;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          line-height: 1;
+        }
+        .public-carousel-btn:disabled {
+          cursor: not-allowed;
+          opacity: 0.45;
+        }
         .public-stage-grid { display: grid; grid-template-columns: 1fr; gap: 0.7rem; padding: 0.65rem; min-height: 0; overflow: hidden; }
         .public-ticket-list {
           flex: 1 1 auto;
@@ -355,20 +400,25 @@ export default function PublicQueueViewPage() {
           padding: 0.55rem;
           display: grid;
           grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-          gap: 0.48rem;
+          gap: 0.62rem;
           align-content: stretch;
           grid-auto-rows: minmax(0, 1fr);
         }
         .public-ticket-card {
           display: grid;
           grid-template-columns: minmax(0, 1fr) auto;
-          gap: 0.45rem 0.75rem;
+          grid-template-areas:
+            "main qr"
+            "meta qr";
+          grid-template-rows: auto 1fr;
+          gap: 0.38rem 0.82rem;
           align-items: stretch;
           min-height: 0;
         }
         .public-ticket-main {
+          grid-area: main;
           display: grid;
-          gap: 0.32rem;
+          gap: 0.3rem;
           align-content: start;
           min-width: 0;
         }
@@ -411,8 +461,13 @@ export default function PublicQueueViewPage() {
           font-weight: 820;
           line-height: 1.1;
         }
+        .public-ticket-meta {
+          grid-area: meta;
+          align-self: end;
+        }
         .public-ticket-actions { margin-top: 0.4rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
         .public-qr-wrap {
+          grid-area: qr;
           text-align: center;
           align-self: stretch;
           display: flex;
@@ -695,15 +750,37 @@ export default function PublicQueueViewPage() {
           <section className='public-main-panel'>
             <div className='public-main-panel-head'>
               <h2 className='public-main-title'>Pronti al ritiro</h2>
-              <span className='public-main-badge'>
-                Pagina {readyNow.length > 0 ? safeCarouselPage + 1 : 1}/{readyPagesCount}
-                {carouselEnabled && readyPagesCount > 1 ? ` • cambio tra ${carouselCountdown}s` : ''}
-              </span>
+              <div className='public-main-head-right'>
+                <button
+                  type='button'
+                  className='public-carousel-btn'
+                  onClick={() => goToCarouselPage(-1)}
+                  disabled={readyPagesCount <= 1}
+                  aria-label='Pagina precedente'
+                  title='Pagina precedente'
+                >
+                  ‹
+                </button>
+                <button
+                  type='button'
+                  className='public-carousel-btn'
+                  onClick={() => goToCarouselPage(1)}
+                  disabled={readyPagesCount <= 1}
+                  aria-label='Pagina successiva'
+                  title='Pagina successiva'
+                >
+                  ›
+                </button>
+                <span className='public-main-badge'>
+                  Pagina {readyNow.length > 0 ? safeCarouselPage + 1 : 1}/{readyPagesCount}
+                  {carouselEnabled && readyPagesCount > 1 ? ` • cambio tra ${carouselCountdown}s` : ''}
+                </span>
+              </div>
             </div>
 
             <div style={{ padding: '0.35rem 0.85rem 0', color: 'var(--text-secondary)', fontSize: '0.76rem', fontWeight: 700 }}>
               {carouselEnabled && readyPagesCount > 1
-                ? 'La schermata ruota automaticamente per mostrare tutti i clienti pronti al ritiro.'
+                ? 'La schermata ruota automaticamente: usa anche i pulsanti o le frecce tastiera per avanzare manualmente.'
                 : `Ultimo aggiornamento: ${lastUpdated ? lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--'}`}
             </div>
             {carouselEnabled && readyPagesCount > 1 && (
