@@ -1629,6 +1629,11 @@ def public_queue(request):
             "mill_name": app_config.mill_name,
             "mill_logo_url": request.build_absolute_uri(app_config.mill_logo.url) if app_config.mill_logo else "",
         },
+        "public_queue": {
+            "carousel_enabled": bool(getattr(app_config, "public_queue_carousel_enabled", True)),
+            "max_cards_per_page": int(getattr(app_config, "public_queue_max_cards_per_page", 12) or 12),
+            "carousel_seconds": int(getattr(app_config, "public_queue_carousel_seconds", 15) or 15),
+        },
     })
 
 
@@ -2107,6 +2112,9 @@ class AppSettingsView(APIView):
             "oidc_provider_url": config.oidc_provider_url,
             "oidc_group_attribute": config.oidc_group_attribute,
             "oidc_scopes": config.oidc_scopes,
+            "public_queue_carousel_enabled": config.public_queue_carousel_enabled,
+            "public_queue_max_cards_per_page": config.public_queue_max_cards_per_page,
+            "public_queue_carousel_seconds": config.public_queue_carousel_seconds,
         }
         return Response(public_data)
 

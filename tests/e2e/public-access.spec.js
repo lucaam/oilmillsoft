@@ -8,7 +8,7 @@ test.describe('Public Access And Layout', () => {
     await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toHaveCount(0)
 
     await page.goto('/#/public_queue')
-    await expect(page.locator('body')).toContainText(/Dashboard pubblica in tempo reale|Coda clienti|Stato lavorazione/i)
+    await expect(page.locator('body')).toContainText(/Dashboard pubblica in tempo reale|Pronti al ritiro|Stato lavorazione/i)
     await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toHaveCount(0)
 
     await page.goto('/')
@@ -52,7 +52,7 @@ test.describe('Public Access And Layout', () => {
 
   test('public queue shows customer code alongside visible customer details', async ({ page }) => {
     await page.goto('/#/public_queue')
-    await expect(page.locator('body')).toContainText(/Coda clienti|Stato lavorazione|Dashboard pubblica in tempo reale/i)
+    await expect(page.locator('body')).toContainText(/Pronti al ritiro|Stato lavorazione|Dashboard pubblica in tempo reale/i)
     await expect(page.locator('body')).toContainText(/Codice cliente:/i)
   })
 
@@ -77,6 +77,11 @@ test.describe('Public Access And Layout', () => {
         body: JSON.stringify({
           queue: fakeQueue,
           branding: { mill_name: 'Terravecchia', mill_logo_url: '' },
+          public_queue: {
+            carousel_enabled: true,
+            max_cards_per_page: 8,
+            carousel_seconds: 2,
+          },
         }),
       })
     })
@@ -110,10 +115,62 @@ test.describe('Public Access And Layout', () => {
       }
     })
 
-    expect(metrics.count).toBeGreaterThanOrEqual(40)
+    expect(metrics.count).toBe(8)
     expect(metrics.minHeight).toBeGreaterThan(30)
-    expect(metrics.maxHeight).toBeGreaterThan(metrics.minHeight)
-    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight)
+    expect(metrics.maxHeight).toBeGreaterThanOrEqual(metrics.minHeight)
+    expect(metrics.scrollHeight).toBeGreaterThanOrEqual(metrics.clientHeight)
     expect(['auto', 'scroll']).toContain(metrics.overflowY)
+    await expect(page.locator('body')).toContainText(/Pagina 1\/6|cambio ogni 2s/i)
+  })
+
+  test('public queue carousel rotates ready pages automatically', async ({ page }) => {
+    const fakeQueue = Array.from({ length: 6 }).map((_, idx) => ({
+      id: idx + 1,
+      queue_number: idx + 1,
+      status: 'completed',
+      olives_kg: (220 + idx).toFixed(2),
+      weighing_id: null,
+      customer: {
+        full_name: null,
+        masked: `ROT*** ${idx + 1}`,
+        customer_number: `R${String(idx + 1).padStart(3, '0')}`,
+      },
+    }))
+
+    await page.route('**/api/v1/public-queue/', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          queue: fakeQueue,
+          branding: { mill_name: 'Terravecchia', mill_logo_url: '' },
+          public_queue: {
+            carousel_enabled: true,
+            max_cards_per_page: 2,
+            carousel_seconds: 1,
+          },
+        }),
+      })
+    })
+
+    await page.route('**/api/v1/operations/insights/', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          kpis: { avg_milling_minutes: 50 },
+          queue_snapshot: { predicted_next_start_in_minutes: 10 },
+          predictions: [],
+        }),
+      })
+    })
+
+    await page.goto('/#/public_queue')
+    await expect(page.locator('body')).toContainText(/Pagina 1\/3/i)
+    await expect(page.locator('.public-ticket-card').first()).toContainText(/ROT\*\*\* 1/i)
+
+    await expect.poll(async () => {
+      return await page.locator('.public-main-badge').first().innerText()
+    }, { timeout: 5000 }).toMatch(/Pagina 2\/3|Pagina 3\/3/i)
   })
 })

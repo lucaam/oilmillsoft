@@ -366,6 +366,9 @@ class AppConfiguration(models.Model):
     non_member_price_per_kg = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     audit_history_days = models.PositiveSmallIntegerField(default=30)
     auto_enqueue_validated_weighings = models.BooleanField(default=False)
+    public_queue_carousel_enabled = models.BooleanField(default=True)
+    public_queue_max_cards_per_page = models.PositiveSmallIntegerField(default=12)
+    public_queue_carousel_seconds = models.PositiveSmallIntegerField(default=15)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

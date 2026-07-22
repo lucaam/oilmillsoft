@@ -387,6 +387,9 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "non_member_price_per_kg",
             "audit_history_days",
             "auto_enqueue_validated_weighings",
+            "public_queue_carousel_enabled",
+            "public_queue_max_cards_per_page",
+            "public_queue_carousel_seconds",
         ]
         extra_kwargs = {
             "mill_logo": {"required": False, "allow_null": True},
