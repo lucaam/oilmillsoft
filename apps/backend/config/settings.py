@@ -62,6 +62,12 @@ DATABASES = {
     )
 }
 
+# Session persistence: sessions stored in DB survive Docker restarts.
+# Cookies are long-lived so users stay logged in across browser closes.
+SESSION_COOKIE_AGE = 60 * 60 * 24 * int(os.getenv('OILMILL_SESSION_DAYS', '30'))
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+SESSION_SAVE_EVERY_REQUEST = True
+
 LANGUAGE_CODE = "it-it"
 TIME_ZONE = "Europe/Rome"
 USE_I18N = True

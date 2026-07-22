@@ -7,6 +7,8 @@ export default function useCurrentUser() {
   const [hasUsers, setHasUsers] = useState(true)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [oidcEnabled, setOidcEnabled] = useState(false)
+  const [oidcAllowLocalLogin, setOidcAllowLocalLogin] = useState(true)
   const AUTH_STATE_TIMEOUT_MS = 5000
 
   const refreshUser = async () => {
@@ -25,6 +27,8 @@ export default function useCurrentUser() {
 
       const data = await response.json()
       setHasUsers(Boolean(data.has_users))
+      setOidcEnabled(Boolean(data.oidc_enabled))
+      setOidcAllowLocalLogin(data.oidc_allow_local_login !== false)
       setUser(data.authenticated ? data.user : null)
       setError(null)
     } catch (err) {
@@ -39,5 +43,5 @@ export default function useCurrentUser() {
     refreshUser()
   }, [])
 
-  return { user, hasUsers, loading, error, refreshUser }
+  return { user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin }
 }

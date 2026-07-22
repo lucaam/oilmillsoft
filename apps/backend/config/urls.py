@@ -4,9 +4,6 @@ from django.urls import include, path, re_path
 from django.views.static import serve
 from rest_framework.routers import DefaultRouter
 
-if settings.OIDC_ENABLED:
-    from mozilla_django_oidc.views import OIDCAuthenticationCallbackView, OIDCAuthenticationRequestView
-
 from oilmill.views import (
     CustomerViewSet,
     ISTATCountryListView,
@@ -39,6 +36,9 @@ from oilmill.views import (
     oidc_login,
     oidc_callback,
     oidc_discover,
+    oidc_pending_link,
+    oidc_confirm_link,
+    oidc_reject_link,
     app_settings_sync,
     todays_customer_charges,
     public_queue,
@@ -67,6 +67,9 @@ urlpatterns = [
     path("api/v1/auth/oidc/login/", oidc_login, name="oidc-login"),
     path("api/v1/auth/oidc/callback/", oidc_callback, name="oidc-callback"),
     path("api/v1/auth/oidc/discover/", oidc_discover, name="oidc-discover"),
+    path("api/v1/auth/oidc/pending-link/", oidc_pending_link, name="oidc-pending-link"),
+    path("api/v1/auth/oidc/confirm-link/", oidc_confirm_link, name="oidc-confirm-link"),
+    path("api/v1/auth/oidc/reject-link/", oidc_reject_link, name="oidc-reject-link"),
     path("api/v1/me/", current_user, name="current-user"),
     path("api/v1/dashboard/summary/", dashboard_summary, name="dashboard-summary"),
     path("api/v1/app-settings/", AppSettingsView.as_view(), name="app-settings"),
@@ -90,12 +93,6 @@ urlpatterns = [
     path("api/v1/admin/scale-config/", ScaleConfigurationView.as_view(), name="scale-config"),
     path("api/v1/", include(router.urls)),
 ]
-
-if settings.OIDC_ENABLED:
-    urlpatterns += [
-        path("api/v1/auth/oidc/login/", OIDCAuthenticationRequestView.as_view(), name="oidc-login"),
-        path("api/v1/auth/oidc/callback/", OIDCAuthenticationCallbackView.as_view(), name="oidc-callback"),
-    ]
 
 urlpatterns += [
     re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),

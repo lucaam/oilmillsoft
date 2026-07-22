@@ -221,6 +221,8 @@ class UserProfile(models.Model):
     is_active = models.BooleanField(default=True)
     notification_preferences = models.JSONField(default=list, blank=True)
     auto_close_fullscreen_views = models.BooleanField(null=True, blank=True, default=None)
+    # Identifies the OIDC identity as "<issuer>|<sub>" – used for reliable SSO user lookup and account linking.
+    oidc_subject = models.CharField(max_length=512, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -357,6 +359,31 @@ class AppConfiguration(models.Model):
     oidc_role_map = models.JSONField(default=dict, blank=True)
     oidc_sync_endpoint = models.URLField(blank=True, default="")
     oidc_sync_auth_token = models.CharField(max_length=512, blank=True, default="")
+    # SSO behaviour policies
+    oidc_allow_local_login = models.BooleanField(
+        default=True,
+        help_text="When SSO is enabled, also allow username/password login.",
+    )
+    oidc_auto_create_users = models.BooleanField(
+        default=True,
+        help_text="Automatically create new accounts for SSO users not yet in the system.",
+    )
+    OIDC_EXISTING_USER_POLICY_LINK_AUTO = "link_auto"
+    OIDC_EXISTING_USER_POLICY_LINK_CONFIRM = "link_confirm"
+    OIDC_EXISTING_USER_POLICY_DENY = "deny"
+    OIDC_EXISTING_USER_POLICY_CREATE_SEPARATE = "create_separate"
+    OIDC_EXISTING_USER_POLICY_CHOICES = [
+        (OIDC_EXISTING_USER_POLICY_LINK_AUTO, "Link automatico per email"),
+        (OIDC_EXISTING_USER_POLICY_LINK_CONFIRM, "Link con conferma utente"),
+        (OIDC_EXISTING_USER_POLICY_DENY, "Nega accesso se email corrisponde"),
+        (OIDC_EXISTING_USER_POLICY_CREATE_SEPARATE, "Crea account SSO separato"),
+    ]
+    oidc_existing_user_policy = models.CharField(
+        max_length=20,
+        choices=OIDC_EXISTING_USER_POLICY_CHOICES,
+        default=OIDC_EXISTING_USER_POLICY_LINK_CONFIRM,
+        help_text="What to do when an SSO user's email matches an existing local account.",
+    )
     milling_due_days = models.PositiveSmallIntegerField(default=4)
     milling_capacity = models.PositiveSmallIntegerField(default=1)
     expected_weighing_to_queue_minutes = models.DecimalField(max_digits=6, decimal_places=1, default=15)
