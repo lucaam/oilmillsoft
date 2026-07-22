@@ -322,22 +322,25 @@ class WeighingConfiguration(models.Model):
     def calculate_tare(self, gross_kg, box_count=None):
         from decimal import ROUND_UP
 
+        box_tare = self.box_tare_kg if hasattr(self.box_tare_kg, 'quantize') else Decimal(str(self.box_tare_kg))
+        single_box_limit = self.single_box_weight_limit_kg if hasattr(self.single_box_weight_limit_kg, 'quantize') else Decimal(str(self.single_box_weight_limit_kg))
+
         if gross_kg is None:
-            return self.box_tare_kg
+            return box_tare
 
         gross = gross_kg if hasattr(gross_kg, 'quantize') else Decimal(str(gross_kg))
         if box_count is not None:
             if int(box_count) < 1:
                 box_count = 1
-            return self.box_tare_kg * Decimal(int(box_count))
+            return box_tare * Decimal(int(box_count))
 
-        if gross <= self.single_box_weight_limit_kg:
-            return self.box_tare_kg
+        if gross <= single_box_limit:
+            return box_tare
 
-        box_count = (gross / self.single_box_weight_limit_kg).to_integral_value(rounding=ROUND_UP)
+        box_count = (gross / single_box_limit).to_integral_value(rounding=ROUND_UP)
         if box_count < 1:
             box_count = Decimal(1)
-        return self.box_tare_kg * box_count
+        return box_tare * box_count
 
 
 class AppConfiguration(models.Model):
