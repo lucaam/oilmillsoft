@@ -222,11 +222,13 @@ table td {
   align-items: center;
   gap: 0.6rem;
   min-width: 0;
+  flex: 1 1 auto;
+  max-width: 100%;
 }
 
 .app-brand-logo {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 8px;
   border: 1px solid var(--border-soft);
   background: #fff;
@@ -250,12 +252,16 @@ table td {
 }
 
 .app-brand-name {
-  font-size: 1.02rem;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.98rem;
   font-weight: 800;
   color: var(--color-marrone);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.2;
 }
 
 .app-topbar {

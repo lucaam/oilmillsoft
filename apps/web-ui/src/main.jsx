@@ -221,7 +221,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
       case 'tanks':
         return ['superuser', 'admin', 'office'].includes(user?.role)
       case 'settings':
-        return user?.role === 'admin'
+        return ['superuser', 'admin'].includes(user?.role)
       case 'audit':
         return ['superuser', 'admin', 'office'].includes(user?.role)
       case 'queue':
