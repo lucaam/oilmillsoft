@@ -9,18 +9,20 @@ export default function DebugPage({ user }) {
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [activeAction, setActiveAction] = useState('')
 
-  const handleResetDatabase = async () => {
-    if (!confirm('Sei SICURO? Questo cancellerà TUTTI i dati del database!')) return
-    if (!confirm('Confermazione finale? I dati verranno persi PERMANENTEMENTE!')) return
+  const runAction = async (endpoint, actionName) => {
+    if (!confirm('Sei SICURO? Questa operazione modificherà in modo massivo il database.')) return
+    if (!confirm('Conferma finale?')) return
 
     setLoading(true)
+    setActiveAction(actionName)
     setError(null)
     setResult(null)
 
     try {
       const config = getApiConfig()
-      const response = await fetch(`${config.api.base}/debug/reset-and-seed/`, {
+      const response = await fetch(`${config.api.base}${endpoint}`, {
         method: 'POST',
         credentials: 'include',
         headers: getJsonHeaders({ includeCsrf: true }),
@@ -30,19 +32,24 @@ export default function DebugPage({ user }) {
         const data = await response.json()
         setResult(data)
       } else {
-        setError(`Errore: ${response.status}`)
+        const payload = await response.json().catch(() => ({}))
+        setError(payload.detail || `Errore: ${response.status}`)
       }
     } catch (err) {
       setError(err.message)
     } finally {
       setLoading(false)
+      setActiveAction('')
     }
   }
+
+  const handleResetProduction = async () => runAction('/debug/reset-production-clean/', 'reset-production')
+  const handleSeedExtended = async () => runAction('/debug/seed-test-data/', 'seed-extended')
 
   return (
     <div>
       <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold', marginBottom: '1.5rem', color: '#dc2626' }}>Debug Panel</h1>
-      <p style={{ color: '#4b5563', marginBottom: '1.5rem' }}>Solo gli amministratori possono accedere a questa sezione.</p>
+      <p style={{ color: '#4b5563', marginBottom: '1.5rem' }}>Solo i superuser possono accedere a questa sezione.</p>
 
       <div style={{
         backgroundColor: '#fef2f2',
@@ -51,18 +58,13 @@ export default function DebugPage({ user }) {
         borderRadius: '8px',
         marginBottom: '1.5rem',
       }}>
-        <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#dc2626', marginBottom: '0.75rem' }}>Reset Database</h2>
+        <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#dc2626', marginBottom: '0.75rem' }}>Opzione 1: Pulisci DB production</h2>
         <p style={{ color: '#1f2937', marginBottom: '1rem' }}>
-          Cancella TUTTI i dati e ricrea il database con:
-          <ul style={{ listStyleType: 'disc', paddingLeft: '1.5rem', marginTop: '0.5rem', fontSize: '0.875rem' }}>
-            <li>3 clienti di test</li>
-            <li>3 pesate odierne</li>
-            <li>{t('debug.ticket_processing')}</li>
-            <li>2 botti con movimenti di esempio</li>
-          </ul>
+          Cancella tutti i dati operativi (clienti, pesate, coda, batch, botti, movimenti, audit).
+          Il sistema rimane vuoto e pronto per uso production.
         </p>
         <button
-          onClick={handleResetDatabase}
+          onClick={handleResetProduction}
           disabled={loading}
           style={{
             backgroundColor: '#dc2626',
@@ -75,7 +77,39 @@ export default function DebugPage({ user }) {
             opacity: loading ? 0.5 : 1,
           }}
         >
-          {loading ? 'Elaborazione...' : 'Reset Database'}
+          {loading && activeAction === 'reset-production' ? 'Elaborazione...' : 'Pulisci DB production'}
+        </button>
+      </div>
+
+      <div style={{
+        backgroundColor: '#eff6ff',
+        border: '2px solid #bfdbfe',
+        padding: '1.5rem',
+        borderRadius: '8px',
+        marginBottom: '1.5rem',
+      }}>
+        <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#1d4ed8', marginBottom: '0.75rem' }}>Opzione 2: Seed DB test esteso</h2>
+        <p style={{ color: '#1f2937', marginBottom: '0.7rem' }}>
+          Ricrea un dataset ricco per test funzionali e statistiche storiche, con pesate validate retroattive.
+        </p>
+        <div style={{ fontSize: '0.9rem', color: '#1f2937', marginBottom: '1rem' }}>
+          Include: molti clienti, molte pesate validate su mesi storici, ticket coda recenti, batch, botti e movimenti.
+        </div>
+        <button
+          onClick={handleSeedExtended}
+          disabled={loading}
+          style={{
+            backgroundColor: '#1d4ed8',
+            color: 'white',
+            padding: '0.75rem 1.5rem',
+            borderRadius: '8px',
+            border: 'none',
+            cursor: loading ? 'not-allowed' : 'pointer',
+            fontWeight: 'bold',
+            opacity: loading ? 0.5 : 1,
+          }}
+        >
+          {loading && activeAction === 'seed-extended' ? 'Elaborazione...' : 'Seed DB test esteso'}
         </button>
       </div>
 
