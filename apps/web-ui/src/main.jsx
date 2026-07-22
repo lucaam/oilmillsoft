@@ -64,6 +64,17 @@ function getRouteTarget(page) {
   return `/${page}`
 }
 
+function getDefaultAutoCloseFullscreenViews(role) {
+  return !['superuser', 'admin', 'office'].includes(role)
+}
+
+function resolveAutoCloseFullscreenViews(user) {
+  if (typeof user?.auto_close_fullscreen_views === 'boolean') {
+    return user.auto_close_fullscreen_views
+  }
+  return getDefaultAutoCloseFullscreenViews(user?.role)
+}
+
 export function App({ user, hasUsers, loading, error, refreshUser }) {
   const config = getApiConfig()
   const { notifications, openPanel } = useNotifications()
@@ -75,6 +86,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   const [branding, setBranding] = useState({ mill_name: 'OilMill', mill_logo_url: '' })
   const { t } = useTranslation()
   const isPublicPage = currentPage === 'public_queue' || currentPage === 'public/unlock' || currentPage === 'public/weighing'
+  const autoCloseFullscreenViews = resolveAutoCloseFullscreenViews(user)
 
   const loadBranding = async () => {
     try {
@@ -144,10 +156,10 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
   }, [compactViewport])
 
   useEffect(() => {
-    if (!compactViewport && FULLSCREEN_PAGES.has(currentPage)) {
+    if (!compactViewport && autoCloseFullscreenViews && FULLSCREEN_PAGES.has(currentPage)) {
       setSidebarOpen(false)
     }
-  }, [compactViewport, currentPage])
+  }, [autoCloseFullscreenViews, compactViewport, currentPage])
 
   useEffect(() => {
     const targetRoute = getRouteTarget(currentPage)
@@ -227,7 +239,8 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
       case 'tanks':
         return ['superuser', 'admin', 'office'].includes(user?.role)
       case 'settings':
-        return ['superuser', 'admin'].includes(user?.role)
+        return true
+        const fullscreenMode = autoCloseFullscreenViews && FULLSCREEN_PAGES.has(currentPage)
       case 'audit':
         return ['superuser', 'admin', 'office'].includes(user?.role)
       case 'queue':
@@ -309,7 +322,7 @@ export function App({ user, hasUsers, loading, error, refreshUser }) {
         )
       case 'settings':
         return canAccessPage('settings') ? (
-          <SettingsPage user={user} />
+          <SettingsPage user={user} refreshUser={refreshUser} />
         ) : (
           <div>{t('access_denied')}</div>
         )

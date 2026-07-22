@@ -220,6 +220,7 @@ class UserProfile(models.Model):
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_VIEWER)
     is_active = models.BooleanField(default=True)
     notification_preferences = models.JSONField(default=list, blank=True)
+    auto_close_fullscreen_views = models.BooleanField(null=True, blank=True, default=None)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -255,6 +256,15 @@ class UserProfile(models.Model):
 
     def can_view_all(self) -> bool:
         return self.role == self.ROLE_SUPERUSER
+
+    def get_default_auto_close_fullscreen_views(self) -> bool:
+        # Admin/superuser/office keep fullscreen auto-close disabled by default.
+        return self.role not in {self.ROLE_SUPERUSER, self.ROLE_ADMIN, self.ROLE_OFFICE}
+
+    def get_auto_close_fullscreen_views(self) -> bool:
+        if self.auto_close_fullscreen_views is None:
+            return self.get_default_auto_close_fullscreen_views()
+        return bool(self.auto_close_fullscreen_views)
 
 
 class AuditEvent(models.Model):
