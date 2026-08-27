@@ -1,11 +1,19 @@
 from django.urls import reverse
+from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase, APIClient
-from apps.backend.oilmill.models import AppConfiguration, Customer
+from oilmill.models import AppConfiguration, Customer
+from oilmill.models import UserProfile
 from decimal import Decimal
 
 class WeighingPriceTests(APITestCase):
     def setUp(self):
         self.client = APIClient()
+        user = get_user_model().objects.create_user(username='weighing_price_admin', password='pass12345')
+        profile = UserProfile.objects.get(user=user)
+        profile.role = UserProfile.ROLE_ADMIN
+        profile.is_active = True
+        profile.save(update_fields=['role', 'is_active', 'updated_at'])
+        self.client.force_authenticate(user=user)
         # ensure config present
         AppConfiguration.objects.all().delete()
         self.config = AppConfiguration.get_current()

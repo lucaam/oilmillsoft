@@ -1,0 +1,135 @@
+import re
+from datetime import date
+
+
+_CF_ODD_VALUES = {
+    **dict(zip("0123456789", [1, 0, 5, 7, 9, 13, 15, 17, 19, 21])),
+    **dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", [1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23])),
+}
+_CF_EVEN_VALUES = {str(index): index for index in range(10)}
+_CF_EVEN_VALUES.update({letter: index for index, letter in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ")})
+_CF_MONTHS = dict(zip("ABCDEHLMPRST", range(1, 13)))
+
+
+def normalize_tax_code(value):
+    return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
+
+
+def normalize_vat(value):
+    return re.sub(r"\D", "", str(value or ""))
+
+
+def is_valid_tax_code(value):
+    code = normalize_tax_code(value)
+    if len(code) != 16 or not re.fullmatch(r"[A-Z0-9]{16}", code):
+        return False
+    checksum = sum(
+        (_CF_ODD_VALUES if index % 2 == 0 else _CF_EVEN_VALUES)[character]
+        for index, character in enumerate(code[:15])
+    )
+    return chr((checksum % 26) + ord("A")) == code[-1]
+
+
+def is_valid_vat_number(value):
+    vat = normalize_vat(value)
+    if len(vat) != 11:
+        return False
+    checksum = 0
+    for index, character in enumerate(vat[:10]):
+        digit = int(character)
+        if index % 2 == 0:
+            doubled = digit * 2
+            checksum += doubled - 9 if doubled > 9 else doubled
+        else:
+            checksum += digit
+    return (10 - (checksum % 10)) % 10 == int(vat[-1])
+
+
+def is_valid_phone(value):
+    digits = re.sub(r"\D", "", str(value or ""))
+    return 8 <= len(digits) <= 15
+
+
+def is_valid_email(value):
+    return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", str(value or "").strip()))
+
+
+def _name_code(value, is_name=False):
+    letters = re.sub(r"[^A-Z]", "", str(value or "").upper())
+    consonants = "".join(character for character in letters if character not in "AEIOU")
+    vowels = "".join(character for character in letters if character in "AEIOU")
+    if is_name and len(consonants) > 3:
+        consonants = consonants[0] + consonants[2:]
+    return (consonants + vowels + "XXX")[:3]
+
+
+def tax_code_matches_person(value, first_name, last_name, birth_date=None):
+    code = normalize_tax_code(value)
+    if not is_valid_tax_code(code):
+        return False
+    if _name_code(last_name) != code[:3] or _name_code(first_name, is_name=True) != code[3:6]:
+        return False
+    if birth_date is None:
+        return True
+    if isinstance(birth_date, str):
+        try:
+            birth_date = date.fromisoformat(birth_date)
+        except ValueError:
+            return False
+    if not isinstance(birth_date, date):
+        return False
+    if code[6:8] != f"{birth_date.year % 100:02d}":
+        return False
+    if _CF_MONTHS.get(code[8]) != birth_date.month:
+        return False
+    expected_day = birth_date.day
+    try:
+        encoded_day = int(code[9:11])
+    except ValueError:
+        return False
+    return encoded_day in {expected_day, expected_day + 40}
+
+
+def customer_quality_issues(customer):
+    issues = []
+    tax_code = normalize_tax_code(getattr(customer, "tax_code", ""))
+    vat_number = normalize_vat(getattr(customer, "vat_number", ""))
+    mobile = str(getattr(customer, "mobile", "") or "").strip()
+    phone = str(getattr(customer, "phone", "") or "").strip()
+    email = str(getattr(customer, "email", "") or "").strip()
+    first_name = str(getattr(customer, "first_name", "") or "").strip()
+    last_name = str(getattr(customer, "last_name", "") or "").strip()
+    full_name = str(getattr(customer, "full_name", "") or "").strip()
+
+    if not tax_code and not vat_number:
+        issues.append("missing_fiscal")
+    if tax_code and not is_valid_tax_code(tax_code):
+        issues.append("invalid_tax_code")
+    if vat_number and not is_valid_vat_number(vat_number):
+        issues.append("invalid_vat_number")
+
+    if not mobile:
+        issues.append("missing_mobile")
+    elif not is_valid_phone(mobile):
+        issues.append("invalid_mobile")
+    if not email:
+        issues.append("missing_email")
+    elif not is_valid_email(email):
+        issues.append("invalid_email")
+
+    if vat_number:
+        if not full_name:
+            issues.append("missing_company_name")
+    else:
+        if not first_name:
+            issues.append("missing_first_name")
+        if not last_name:
+            issues.append("missing_last_name")
+        if tax_code and first_name and last_name and not tax_code_matches_person(
+            tax_code, first_name, last_name, getattr(customer, "birth_date", None)
+        ):
+            issues.append("name_surname_mismatch")
+
+    if phone and not is_valid_phone(phone):
+        issues.append("invalid_phone")
+    return sorted(set(issues))

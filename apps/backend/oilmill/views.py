@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.utils import timezone
@@ -6,8 +5,9 @@ from django.db import models as django_models
 from django.db import transaction, IntegrityError
 from django.db.models.deletion import ProtectedError
 from django.db.utils import ProgrammingError, OperationalError
-from django.db.models import Max, Q, Sum
+from django.db.models import Max, Sum
 from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.core.mail import EmailMessage, get_connection
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 import math
 import random
+import os
 from io import BytesIO
 import re
 import secrets
@@ -37,6 +38,7 @@ from .models import (
     TankMovement,
     ScaleConfiguration,
     Weighing,
+    PushSubscription,
     WeighingConfiguration,
     UserProfile,
 )
@@ -56,6 +58,7 @@ from .serializers import (
     UserProfileSerializer,
 )
 from .istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES, get_province_info
+from .customer_quality import customer_quality_issues
 from .tasks import sync_oidc_groups
 
 
@@ -319,8 +322,6 @@ def _resolve_oidc_user(claims, config, *, request=None, pending_link_ok=True):
 
     The ``request`` parameter is required when *pending_link_ok* is True.
     """
-    from .models import AppConfiguration
-
     email = (claims.get("email") or "").strip().lower()
     oidc_key = "{}|{}".format(claims.get("iss", "oidc"), claims.get("sub", ""))
 
@@ -529,43 +530,7 @@ def _is_valid_mobile(value):
 
 
 def _customer_quality_issues(customer):
-    issues = []
-
-    tax_code = (customer.tax_code or "").strip().upper()
-    vat_number = (customer.vat_number or "").strip()
-    mobile = (customer.mobile or "").strip()
-    email = (customer.email or "").strip()
-    first_name = (customer.first_name or "").strip()
-    last_name = (customer.last_name or "").strip()
-    full_name = (customer.full_name or "").strip()
-
-    if not tax_code and not vat_number:
-        issues.append("missing_fiscal")
-    if tax_code and len(tax_code) != 16:
-        issues.append("invalid_tax_code")
-    if vat_number and (len(vat_number) != 11 or not vat_number.isdigit()):
-        issues.append("invalid_vat_number")
-
-    if not mobile:
-        issues.append("missing_mobile")
-    elif not _is_valid_mobile(mobile):
-        issues.append("invalid_mobile")
-
-    if not email:
-        issues.append("missing_email")
-
-    if vat_number:
-        if not full_name:
-            issues.append("missing_company_name")
-    else:
-        if not first_name:
-            issues.append("missing_first_name")
-        if not last_name:
-            issues.append("missing_last_name")
-        if tax_code and (not first_name or not last_name):
-            issues.append("name_surname_mismatch")
-
-    return sorted(set(issues))
+    return customer_quality_issues(customer)
 
 
 def _filter_customers_by_quality(queryset, correction_code=None):
@@ -671,6 +636,28 @@ def build_operations_insights(now=None):
 
     throughput_kgph_actual = round(total_kg_processed / total_milling_hours, 2) if total_milling_hours > 0 else 0
 
+    period_start = timezone.localtime(now).date() - timedelta(days=13)
+    period_rows = []
+    for offset in range(14):
+        day = period_start + timedelta(days=offset)
+        day_weighings = [
+            ticket.weighing for ticket in tickets
+            if ticket.weighing and ticket.weighing.is_validated
+            and timezone.localtime(ticket.weighing.occurred_at).date() == day
+        ]
+        day_batches = [
+            batch for batch in completed_with_duration
+            if timezone.localtime(batch.completed_at).date() == day
+        ]
+        period_rows.append({
+            "date": day.isoformat(),
+            "label": day.strftime("%d/%m"),
+            "kg": round(sum(float(item.net_kg or 0) for item in day_weighings), 2),
+            "milling_kg": round(sum(float(item.ticket.olives_kg or 0) for item in day_batches), 2),
+            "oil_liters": round(sum(float(item.oil_liters or 0) for item in day_batches), 2),
+            "completed_count": len(day_batches),
+        })
+
     config = AppConfiguration.get_current()
     milling_capacity = max(1, getattr(config, "milling_capacity", 1))
     throughput_lph = throughput_lph_actual
@@ -765,6 +752,11 @@ def build_operations_insights(now=None):
             "predicted_next_start_in_minutes": 0 if free_slots > 0 and queued_tickets else round(predictions[0]["estimated_wait_minutes"], 1) if predictions else 0,
         },
         "predictions": predictions,
+        "charts": {
+            "period_weights": period_rows,
+            "period_milling": period_rows,
+            "period_oil": period_rows,
+        },
     }
 
 
@@ -1018,7 +1010,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         return Response({"status": "milling", "ticket_id": ticket.id})
 
     def _require_queue_manager(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_TABLET):
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET):
             return _role_forbidden("Solo superuser, amministratori e operatori coda possono eseguire questa azione.")
         return None
 
@@ -1439,22 +1431,62 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         )
 
 
-class MillingBatchViewSet(viewsets.ModelViewSet):
+class RoleProtectedModelViewSet(viewsets.ModelViewSet):
+    read_roles = ()
+    write_roles = ()
+
+    def _require_roles(self, request, roles, action_name):
+        if not _has_any_role(request.user, *roles):
+            return _role_forbidden(f"Permessi insufficienti per {action_name}.")
+        return None
+
+    def list(self, request, *args, **kwargs):
+        err = self._require_roles(request, self.read_roles, "visualizzare questi dati")
+        return err or super().list(request, *args, **kwargs)
+
+    def retrieve(self, request, *args, **kwargs):
+        err = self._require_roles(request, self.read_roles, "visualizzare questi dati")
+        return err or super().retrieve(request, *args, **kwargs)
+
+    def create(self, request, *args, **kwargs):
+        err = self._require_roles(request, self.write_roles, "creare questi dati")
+        return err or super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        err = self._require_roles(request, self.write_roles, "modificare questi dati")
+        return err or super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        err = self._require_roles(request, self.write_roles, "modificare questi dati")
+        return err or super().partial_update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        err = self._require_roles(request, self.write_roles, "eliminare questi dati")
+        return err or super().destroy(request, *args, **kwargs)
+
+
+class MillingBatchViewSet(RoleProtectedModelViewSet):
     queryset = MillingBatch.objects.select_related("ticket", "ticket__customer").all()
     serializer_class = MillingBatchSerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
+    read_roles = (UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET)
+    write_roles = (UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_TABLET)
 
 
-class StorageTankViewSet(viewsets.ModelViewSet):
+class StorageTankViewSet(RoleProtectedModelViewSet):
     queryset = StorageTank.objects.prefetch_related("movements").all()
     serializer_class = StorageTankSerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
+    read_roles = (UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE)
+    write_roles = read_roles
 
 
-class TankMovementViewSet(viewsets.ModelViewSet):
+class TankMovementViewSet(RoleProtectedModelViewSet):
     queryset = TankMovement.objects.select_related("storage_tank", "milling_batch", "milling_batch__ticket", "milling_batch__ticket__customer").all()
     serializer_class = TankMovementSerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
+    read_roles = (UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE)
+    write_roles = read_roles
     filterset_fields = ["storage_tank", "movement_type"]
 
 
@@ -1962,7 +1994,10 @@ def public_queue(request):
                     "customer_number": t.customer.customer_number if t.customer else None,
                 },
                 "olives_kg": float(t.olives_kg or 0),
+                "started_at": t.batch.started_at.isoformat() if t.batch and t.batch.started_at else None,
+                "oil_liters": float(t.batch.oil_liters or 0) if t.batch else 0,
                 "weighing_id": t.weighing_id,
+                "completed_at": t.batch.completed_at.isoformat() if t.batch and t.batch.completed_at else None,
                 "public_unlock_url": request.build_absolute_uri(f"/public/unlock?ticket_id={t.id}"),
                 "public_weighing_url": request.build_absolute_uri(f"/public/weighing?weighing_id={t.weighing_id}") if t.weighing_id else None,
                 "estimated_start_at": pred.get("estimated_start_at") if pred else None,
@@ -1982,6 +2017,94 @@ def public_queue(request):
             "carousel_seconds": int(getattr(app_config, "public_queue_carousel_seconds", 15) or 15),
         },
     })
+
+
+@api_view(["GET", "POST", "DELETE"])
+@permission_classes([permissions.IsAuthenticated])
+def push_subscription(request):
+    if request.method == "GET":
+        return Response({"public_key": os.getenv("OILMILL_VAPID_PUBLIC_KEY", "")})
+
+    if request.method == "DELETE":
+        endpoint = request.data.get("endpoint")
+        if endpoint:
+            PushSubscription.objects.filter(user=request.user, endpoint=endpoint).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    subscription = request.data.get("subscription") or request.data
+    endpoint = subscription.get("endpoint")
+    keys = subscription.get("keys") or {}
+    if not endpoint or not keys.get("p256dh") or not keys.get("auth"):
+        return Response({"detail": "Subscription push non valida."}, status=status.HTTP_400_BAD_REQUEST)
+    PushSubscription.objects.update_or_create(
+        endpoint=endpoint,
+        defaults={"user": request.user, "p256dh": keys["p256dh"], "auth": keys["auth"]},
+    )
+    return Response({"subscribed": True})
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def send_customer_notification(request):
+    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
+        return _role_forbidden("Solo ufficio, amministratori e superuser possono inviare notifiche ai clienti.")
+
+    ticket = QueueTicket.objects.select_related("customer", "batch").filter(pk=request.data.get("ticket_id")).first()
+    if not ticket or ticket.status not in {QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED}:
+        return Response({"detail": "La notifica è disponibile solo per moliture completate."}, status=status.HTTP_400_BAD_REQUEST)
+
+    channels = request.data.get("channels") or []
+    if not isinstance(channels, list) or not channels:
+        return Response({"detail": "Selezionare almeno un canale."}, status=status.HTTP_400_BAD_REQUEST)
+
+    customer = ticket.customer
+    customer_name = customer.full_name or f"{customer.first_name} {customer.last_name}".strip() or "cliente"
+    liters = float(ticket.batch.oil_liters or 0) if ticket.batch else 0
+    subject = request.data.get("subject") or "Olio pronto per il ritiro"
+    body = request.data.get("message") or f"Buongiorno {customer_name}, la molitura è completata. Olio disponibile: {liters:.2f} L."
+    result = {}
+
+    if "email" in channels:
+        if not customer.email:
+            result["email"] = {"ok": False, "detail": "Il cliente non ha un indirizzo email."}
+        elif not AppConfiguration.get_current().notification_email_enabled:
+            result["email"] = {"ok": False, "detail": "Invio email non configurato."}
+        else:
+            config = AppConfiguration.get_current()
+            try:
+                connection = get_connection(
+                    backend="django.core.mail.backends.smtp.EmailBackend",
+                    host=config.notification_smtp_host,
+                    port=config.notification_smtp_port,
+                    username=config.notification_smtp_username,
+                    password=config.notification_smtp_password,
+                    use_tls=config.notification_smtp_use_tls,
+                )
+                sent = EmailMessage(subject, body, config.notification_from_email, [customer.email], connection=connection).send()
+                result["email"] = {"ok": sent == 1}
+            except Exception as exc:
+                result["email"] = {"ok": False, "detail": str(exc)}
+
+    if "sms" in channels:
+        if not customer.mobile:
+            result["sms"] = {"ok": False, "detail": "Il cliente non ha un cellulare."}
+        elif not AppConfiguration.get_current().notification_sms_enabled:
+            result["sms"] = {"ok": False, "detail": "Invio SMS non configurato."}
+        else:
+            config = AppConfiguration.get_current()
+            try:
+                response = requests.post(
+                    config.notification_sms_webhook_url,
+                    json={"to": customer.mobile, "message": body, "sender": config.notification_sms_sender},
+                    headers={"Authorization": f"Bearer {config.notification_sms_auth_token}"} if config.notification_sms_auth_token else {},
+                    timeout=10,
+                )
+                result["sms"] = {"ok": response.ok, "detail": response.text[:300] if not response.ok else ""}
+            except Exception as exc:
+                result["sms"] = {"ok": False, "detail": str(exc)}
+
+    _record_audit_event("customer.notification_sent", {"ticket_id": ticket.id, "channels": channels, "result": result, "performed_by": _get_request_username(request)})
+    return Response({"ticket_id": ticket.id, "results": result})
 
 
 @api_view(["POST"])
@@ -2334,8 +2457,10 @@ def dashboard_summary(request):
 
 
 @api_view(["GET"])
-@permission_classes([permissions.AllowAny])
+@permission_classes([permissions.IsAuthenticated])
 def operations_insights(request):
+    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_OFFICE):
+        return _role_forbidden("Solo superuser e ufficio possono visualizzare le statistiche.")
     try:
         data = build_operations_insights()
     except (ProgrammingError, OperationalError):
@@ -2345,6 +2470,7 @@ def operations_insights(request):
             "kpis": {},
             "queue_snapshot": {"queued": 0, "milling": 0, "milling_capacity": 0, "free_milling_slots": 0, "predicted_next_start_in_minutes": 0},
             "predictions": [],
+            "charts": {"period_weights": [], "period_milling": [], "period_oil": []},
         })
     return Response(data)
 
@@ -2412,8 +2538,8 @@ class WeighingSettingsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def _require_settings_admin(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN):
-            return _role_forbidden("Solo gli amministratori possono gestire le impostazioni operative.")
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
+            return _role_forbidden("Solo superuser, amministratori e ufficio possono gestire le impostazioni operative.")
         return None
 
     def get(self, request):
@@ -2458,6 +2584,8 @@ class AppSettingsView(APIView):
                 data = AppConfigurationSerializer(config, context={"request": request}).data
                 data.pop("oidc_client_secret", None)
                 data.pop("oidc_sync_auth_token", None)
+                data.pop("notification_smtp_password", None)
+                data.pop("notification_sms_auth_token", None)
                 return Response(data)
         public_data = {
             "mill_name": config.mill_name,
@@ -2485,6 +2613,17 @@ class AppSettingsView(APIView):
             "oidc_role_map",
             "oidc_sync_endpoint",
             "oidc_sync_auth_token",
+            "notification_smtp_password",
+            "notification_sms_auth_token",
+            "notification_smtp_host",
+            "notification_smtp_port",
+            "notification_smtp_username",
+            "notification_smtp_use_tls",
+            "notification_from_email",
+            "notification_email_enabled",
+            "notification_sms_enabled",
+            "notification_sms_webhook_url",
+            "notification_sms_sender",
         ]):
             err = self._require_superuser(request)
             if err:

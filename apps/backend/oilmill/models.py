@@ -2,7 +2,6 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.validators import RegexValidator
 from django.db import models
-from django.db.models import Q
 from django.utils import timezone
 
 
@@ -399,6 +398,17 @@ class AppConfiguration(models.Model):
     public_queue_carousel_enabled = models.BooleanField(default=True)
     public_queue_max_cards_per_page = models.PositiveSmallIntegerField(default=12)
     public_queue_carousel_seconds = models.PositiveSmallIntegerField(default=15)
+    notification_email_enabled = models.BooleanField(default=False)
+    notification_smtp_host = models.CharField(max_length=255, blank=True, default="")
+    notification_smtp_port = models.PositiveIntegerField(default=587)
+    notification_smtp_username = models.CharField(max_length=255, blank=True, default="")
+    notification_smtp_password = models.CharField(max_length=255, blank=True, default="")
+    notification_smtp_use_tls = models.BooleanField(default=True)
+    notification_from_email = models.EmailField(blank=True, default="")
+    notification_sms_enabled = models.BooleanField(default=False)
+    notification_sms_webhook_url = models.URLField(blank=True, default="")
+    notification_sms_auth_token = models.CharField(max_length=512, blank=True, default="")
+    notification_sms_sender = models.CharField(max_length=64, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -424,6 +434,18 @@ class AppConfiguration(models.Model):
             "forklift": ["forklift", "forklift_operator", "mulettista"],
             "viewer": ["viewer", "read_only", "readonly"],
         }
+
+
+class PushSubscription(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="push_subscriptions")
+    endpoint = models.URLField(max_length=2048, unique=True)
+    p256dh = models.CharField(max_length=255)
+    auth = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
 
 
 class ScaleConfiguration(models.Model):

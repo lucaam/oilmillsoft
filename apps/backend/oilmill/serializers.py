@@ -1,7 +1,10 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from .models import AppConfiguration, Customer, MillingBatch, QueueTicket, ScaleConfiguration, StorageTank, TankMovement, UserProfile, Weighing, WeighingConfiguration
 from .address_lookup import enrich_customer_address
+from .customer_quality import customer_quality_issues
 from .istat_data import is_italian_person, is_italian_company
 
 
@@ -203,42 +206,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         return data
 
     def get_data_quality(self, obj):
-        issues = []
-
-        tax_code = (obj.tax_code or "").strip().upper()
-        vat_number = (obj.vat_number or "").strip()
-        mobile = (obj.mobile or "").strip()
-        email = (obj.email or "").strip()
-        first_name = (obj.first_name or "").strip()
-        last_name = (obj.last_name or "").strip()
-        full_name = (obj.full_name or "").strip()
-
-        if not tax_code and not vat_number:
-            issues.append("missing_fiscal")
-        if tax_code and len(tax_code) != 16:
-            issues.append("invalid_tax_code")
-        if vat_number and (len(vat_number) != 11 or not vat_number.isdigit()):
-            issues.append("invalid_vat_number")
-
-        if not mobile:
-            issues.append("missing_mobile")
-        elif len("".join([ch for ch in mobile if ch.isdigit()])) < 8:
-            issues.append("invalid_mobile")
-
-        if not email:
-            issues.append("missing_email")
-
-        if vat_number:
-            if not full_name:
-                issues.append("missing_company_name")
-        else:
-            if not first_name:
-                issues.append("missing_first_name")
-            if not last_name:
-                issues.append("missing_last_name")
-            if tax_code and (not first_name or not last_name):
-                issues.append("name_surname_mismatch")
-
+        issues = customer_quality_issues(obj)
         return {
             "needs_correction": len(issues) > 0,
             "issues": sorted(set(issues)),
@@ -462,6 +430,17 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "public_queue_carousel_enabled",
             "public_queue_max_cards_per_page",
             "public_queue_carousel_seconds",
+            "notification_email_enabled",
+            "notification_smtp_host",
+            "notification_smtp_port",
+            "notification_smtp_username",
+            "notification_smtp_password",
+            "notification_smtp_use_tls",
+            "notification_from_email",
+            "notification_sms_enabled",
+            "notification_sms_webhook_url",
+            "notification_sms_auth_token",
+            "notification_sms_sender",
         ]
         extra_kwargs = {
             "mill_logo": {"required": False, "allow_null": True},
@@ -546,6 +525,7 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
             "movement_type",
         ]
         extra_kwargs = {
+            "net_kg": {"required": False, "allow_null": True},
             "tare_kg": {"required": False, "allow_null": True},
             "movement_type": {"default": 1},
         }

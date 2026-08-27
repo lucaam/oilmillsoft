@@ -1,8 +1,10 @@
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APITestCase, APIClient
+from decimal import Decimal
 
-from oilmill.models import Customer, QueueTicket, UserProfile, Weighing
+from oilmill.models import Customer, MillingBatch, QueueTicket, UserProfile, Weighing
+from oilmill.customer_quality import customer_quality_issues
 
 
 User = get_user_model()
@@ -78,6 +80,30 @@ class RefactFlowTests(APITestCase):
 
         to_collected = self.client.post(url, {"status": QueueTicket.STATUS_COLLECTED}, format="json")
         self.assertEqual(to_collected.status_code, 200)
+
+    def test_completion_with_liters_calculates_yield(self):
+        ticket = QueueTicket.objects.create(
+            customer=self.customer_a,
+            queue_number=2,
+            status=QueueTicket.STATUS_QUEUED,
+            olives_kg=100,
+        )
+        url = f"/api/v1/queue-tickets/{ticket.id}/set-status/"
+
+        self.assertEqual(
+            self.client.post(url, {"status": QueueTicket.STATUS_MILLING}, format="json").status_code,
+            200,
+        )
+        response = self.client.post(
+            url,
+            {"status": QueueTicket.STATUS_COMPLETED, "oil_liters": "15.50"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        batch = MillingBatch.objects.get(ticket=ticket)
+        self.assertEqual(batch.oil_liters, Decimal("15.50"))
+        self.assertEqual(batch.oil_yield_l_per_kg, Decimal("0.155"))
 
     def test_weighing_manual_without_customer_is_rejected(self):
         payload = {
@@ -187,3 +213,41 @@ class RefactFlowTests(APITestCase):
         correction_rows = _list_payload(needs_correction.json())
         correction_ids = {row["id"] for row in correction_rows}
         self.assertIn(bad_customer.id, correction_ids)
+
+    def test_customer_quality_detects_checksums_and_name_mismatch(self):
+        invalid = Customer.objects.create(
+            customer_number="2002",
+            first_name="Mario",
+            last_name="Rossi",
+            full_name="Mario Rossi",
+            tax_code="RSSMRA80A01H501A",
+            vat_number="12345678901",
+            mobile="3331234567",
+            email="mario@example.com",
+        )
+        issues = customer_quality_issues(invalid)
+        self.assertIn("invalid_tax_code", issues)
+        self.assertIn("invalid_vat_number", issues)
+
+        mismatch = Customer.objects.create(
+            customer_number="2003",
+            first_name="Luigi",
+            last_name="Bianchi",
+            full_name="Luigi Bianchi",
+            tax_code="RSSMRA80A01H501U",
+            mobile="3331234567",
+            email="luigi@example.com",
+        )
+        self.assertIn("name_surname_mismatch", customer_quality_issues(mismatch))
+
+    def test_protected_operational_endpoints_require_roles(self):
+        self.client.force_authenticate(user=None)
+        self.assertEqual(self.client.get("/api/v1/operations/insights/").status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/storage-tanks/").status_code, 403)
+
+        self.client.force_authenticate(user=self.user)
+        profile = self.user.profile
+        profile.role = UserProfile.ROLE_VIEWER
+        profile.save(update_fields=["role", "updated_at"])
+        self.assertEqual(self.client.get("/api/v1/operations/insights/").status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/storage-tanks/").status_code, 403)

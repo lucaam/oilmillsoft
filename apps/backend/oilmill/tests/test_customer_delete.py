@@ -1,9 +1,19 @@
+from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
-from oilmill.models import Customer, QueueTicket
+from oilmill.models import Customer, QueueTicket, UserProfile
+
+
+User = get_user_model()
 
 
 class CustomerDeleteTests(APITestCase):
     def setUp(self):
+        user = User.objects.create_user(username='customer_delete_admin', password='pass12345')
+        profile = UserProfile.objects.get(user=user)
+        profile.role = UserProfile.ROLE_ADMIN
+        profile.is_active = True
+        profile.save(update_fields=['role', 'is_active', 'updated_at'])
+        self.client.force_authenticate(user=user)
         # customer without references
         self.c1 = Customer.objects.create(customer_number='900', full_name='Uno Solo', first_name='Uno', last_name='Solo')
         # customer with a queue ticket (protected FK)

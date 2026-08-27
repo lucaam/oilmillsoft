@@ -6,17 +6,21 @@ services:
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
     container_name: oilmill-backend
-    network_mode: host
     environment:
       OILMILL_SECRET_KEY: dev-secret-key
       OILMILL_DEBUG: "true"
       OILMILL_ALLOWED_HOSTS: "*"
+      OILMILL_VAPID_PUBLIC_KEY: ${OILMILL_VAPID_PUBLIC_KEY:-}
+      OILMILL_VAPID_PRIVATE_KEY: ${OILMILL_VAPID_PRIVATE_KEY:-}
+      OILMILL_VAPID_SUBJECT: ${OILMILL_VAPID_SUBJECT:-mailto:admin@example.com}
       OILMILL_CSRF_TRUSTED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175,http://localhost:5176,http://127.0.0.1:5176,http://web-ui:5176,http://192.168.64.4:5176
-      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@127.0.0.1:5432/oilmill
-      OILMILL_REDIS_URL: redis://127.0.0.1:6379/0
+      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
+      OILMILL_REDIS_URL: redis://redis:6379/0
     volumes:
       - ./apps/backend:/app
-    command: sh -c "python manage.py migrate && daphne -b 127.0.0.1 -p 8010 config.asgi:application"
+    command: sh -c "python manage.py migrate && daphne -b 0.0.0.0 -p 8010 config.asgi:application"
+    ports:
+      - "8010:8010"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/healthz').read()"]
       interval: 10s
@@ -33,14 +37,13 @@ services:
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
     container_name: oilmill-worker
-    network_mode: host
     command: celery -A config worker -l info --concurrency=2
     environment:
       OILMILL_SECRET_KEY: dev-secret-key
       OILMILL_DEBUG: "true"
       OILMILL_ALLOWED_HOSTS: "*"
-      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@127.0.0.1:5432/oilmill
-      OILMILL_REDIS_URL: redis://127.0.0.1:6379/0
+      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
+      OILMILL_REDIS_URL: redis://redis:6379/0
     depends_on:
       - postgres
       - redis
@@ -49,12 +52,11 @@ services:
     image: python:3.12-slim
     container_name: oilmill-ingestion
     working_dir: /app
-    network_mode: host
     environment:
       PIP_CONFIG_FILE: /dev/null
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
-    command: sh -c "pip install setuptools wheel && pip install -e . && python -m ingestion.main daemon --forklift-log /data/forklift/extrim.log --backend-url http://127.0.0.1:8010 --state-file /data/forklift/state.json --poll-seconds 2"
+    command: sh -c "pip install setuptools wheel && pip install -e . && python -m ingestion.main daemon --forklift-log /data/forklift/extrim.log --backend-url http://backend:8010 --state-file /data/forklift/state.json --poll-seconds 2"
     volumes:
       - ./services/ingestion:/app
       - ./data/forklift:/data/forklift
@@ -68,12 +70,11 @@ services:
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
     container_name: oilmill-socket-reader
-    network_mode: host
     command: python -c "from oilmill.socket_reader_service import main; main()"
     environment:
       SCALE_HOST: 0.0.0.0
       SCALE_PORT: 9001
-      BACKEND_URL: http://127.0.0.1:8010/api/v1
+      BACKEND_URL: http://backend:8010/api/v1
     volumes:
       - ./apps/backend:/app
     depends_on:
@@ -85,17 +86,15 @@ services:
       network: host
     container_name: oilmill-web-ui
     working_dir: /app
-    network_mode: host
-    environment:
-      VITE_API_HOST: http://127.0.0.1:8010
     depends_on:
       - backend
+    ports:
+      - "5176:5176"
 
 
   postgres:
     image: postgres:16
     container_name: oilmill-postgres
-    network_mode: host
     environment:
       POSTGRES_USER: oilmill
       POSTGRES_PASSWORD: oilmill
@@ -106,7 +105,6 @@ services:
   redis:
     image: redis:7
     container_name: oilmill-redis
-    network_mode: host
     command: redis-server --appendonly yes --timeout 0 --maxmemory 512mb --maxmemory-policy allkeys-lru
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]

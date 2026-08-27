@@ -5,6 +5,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 
 from .models import AuditEvent, Customer, QueueTicket, UserProfile, Weighing
+from .push_notifications import send_push_event
 from config.current_user import get_current_user
 
 
@@ -41,6 +42,7 @@ def broadcast_customer_created(sender, instance: Customer, created: bool, **kwar
 
     _publish("customers", payload)
     _publish("operations", payload)
+    send_push_event(payload)
 
 
 @receiver(post_save, sender=Weighing)
@@ -59,6 +61,7 @@ def broadcast_weighing_event(sender, instance: Weighing, created: bool, **kwargs
 
     AuditEvent.objects.create(event_type=payload["event"], payload=payload)
     _publish("operations", payload)
+    send_push_event(payload)
 
 
 @receiver(post_save, sender=QueueTicket)
@@ -77,6 +80,7 @@ def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs
 
     AuditEvent.objects.create(event_type=payload["event"], payload=payload)
     _publish("operations", payload)
+    send_push_event(payload)
 
 
 @receiver(post_save, sender=User)
