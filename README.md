@@ -25,10 +25,16 @@ docs/
 
 ## Day-1 Runbook
 
-1. Start everything (one command, no manual configuration):
+1. Start everything:
 
 ```bash
 docker compose up --build
+```
+
+On Linux hosts where a VPN routes or blocks Docker bridge traffic, use the Linux networking override:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.linux.yml up --build
 ```
 
 This starts:
