@@ -12,6 +12,7 @@ export default function NotificationPanel({
   onClearAll,
   onRemoveNotification,
   onToggleRead,
+  onActivateNotification,
   onClose,
   notificationPermission,
   onRequestPermission,
@@ -109,11 +110,13 @@ export default function NotificationPanel({
               return (
                 <div
                   key={notification.id}
+                  onClick={() => onActivateNotification?.(notification)}
                   style={{
                     borderRadius: '12px',
                     border: `1px solid ${isUnread ? 'var(--color-terracotta)' : 'var(--border-soft)'}`,
                     backgroundColor: isUnread ? 'var(--surface-strong)' : 'var(--surface-bg)',
                     padding: '1rem',
+                    cursor: onActivateNotification ? 'pointer' : 'default',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'flex-start' }}>
@@ -135,14 +138,20 @@ export default function NotificationPanel({
                   <div style={{ marginTop: '1rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      onClick={() => onToggleRead(notification.id)}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onToggleRead(notification.id)
+                      }}
                       style={{ border: '1px solid var(--border-soft)', borderRadius: '10px', backgroundColor: 'var(--surface-panel)', color: 'var(--text-primary)', padding: '0.55rem 0.9rem', cursor: 'pointer' }}
                     >
                       {notification.read ? t('notifications_panel.mark_unread') : t('notifications_panel.mark_read')}
                     </button>
                     <button
                       type="button"
-                      onClick={() => onRemoveNotification(notification.id)}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onRemoveNotification(notification.id)
+                      }}
                       style={{ border: '1px solid var(--color-terracotta)', borderRadius: '10px', backgroundColor: '#f4d7b6', color: 'var(--color-marrone)', padding: '0.55rem 0.9rem', cursor: 'pointer' }}
                     >
                       {t('notifications_panel.delete')}

@@ -45,8 +45,21 @@ export default function StatsPage() {
       </div>
 
       <section className='ui-card' style={{ marginTop: '1.25rem' }}>
-        <h3 className='ui-section-title' style={{ marginBottom: '0.75rem' }}>{t('stats.recent_weighings_trend')}</h3>
-        <ChartArea data={insights.charts?.period_weights || []} dataKey="kg" labelKey="label" />
+        <h3 className='ui-section-title' style={{ marginBottom: '0.75rem' }}>Trend ultimi 14 giorni</h3>
+        <div style={{ display: 'grid', gap: '1.25rem', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
+          <div>
+            <div style={{ fontWeight: 700, marginBottom: '0.35rem' }}>Kg pesati</div>
+            <ChartArea data={insights.charts?.period_weights || []} dataKey='kg' labelKey='label' />
+          </div>
+          <div>
+            <div style={{ fontWeight: 700, marginBottom: '0.35rem' }}>Kg moliti</div>
+            <ChartArea data={insights.charts?.period_milling || []} dataKey='milling_kg' labelKey='label' />
+          </div>
+          <div>
+            <div style={{ fontWeight: 700, marginBottom: '0.35rem' }}>Litri prodotti</div>
+            <ChartArea data={insights.charts?.period_oil || []} dataKey='oil_liters' labelKey='label' />
+          </div>
+        </div>
       </section>
 
       <section className='ui-card' style={{ marginTop: '1rem' }}>

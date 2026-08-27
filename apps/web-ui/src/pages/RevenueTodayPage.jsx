@@ -28,6 +28,8 @@ export default function RevenueTodayPage() {
   const [editPriceValue, setEditPriceValue] = useState('')
   const [groupWeighings, setGroupWeighings] = useState(true)
   const [collapsed, setCollapsed] = useState({})
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
   const config = getApiConfig()
 
   const QUICK_FILTERS = [
@@ -125,6 +127,8 @@ export default function RevenueTodayPage() {
 
   const customers = Array.isArray(data.customers) ? data.customers : []
   const displayed = sortRows(applyQuickFilter(customers.slice()))
+  const pageCount = Math.max(1, Math.ceil(displayed.length / pageSize))
+  const displayedPage = displayed.slice((page - 1) * pageSize, page * pageSize)
   const summary = getSummary(displayed)
 
   const exportCsv = () => {
@@ -181,7 +185,7 @@ export default function RevenueTodayPage() {
                   key={filter.key}
                   type='button'
                   className={`ui-segmented-btn${quickFilter === filter.key ? ' active' : ''}`}
-                  onClick={() => setQuickFilter((value) => value === filter.key ? null : filter.key)}
+                  onClick={() => { setQuickFilter((value) => value === filter.key ? null : filter.key); setPage(1) }}
                   style={{ borderRadius: '999px', border: '1px solid var(--border-soft)', background: quickFilter === filter.key ? 'var(--color-terracotta)' : 'var(--surface-bg)', color: quickFilter === filter.key ? '#fff' : 'var(--text-primary)' }}
                 >
                   {filter.label}
@@ -192,6 +196,10 @@ export default function RevenueTodayPage() {
               <input type='checkbox' checked={groupWeighings} onChange={(event) => setGroupWeighings(event.target.checked)} />
               {t('revenue_today.group_weighings')}
             </label>
+            <label>Mostra <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1) }}>{[25, 50, 100, 150].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+            <button type='button' className='ui-btn' onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1}>Prev</button>
+            <span>Pagina {page}/{pageCount}</span>
+            <button type='button' className='ui-btn' onClick={() => setPage((value) => Math.min(pageCount, value + 1))} disabled={page >= pageCount}>Next</button>
           </div>
         )}
       >
@@ -208,7 +216,7 @@ export default function RevenueTodayPage() {
           <tbody>
             {displayed.length === 0 ? (
               <TableEmptyState colSpan={5} message={t('revenue_today.none_today')} />
-            ) : displayed.map((customer) => (
+            ) : displayedPage.map((customer) => (
               <React.Fragment key={customer.customer_id}>
                 <tr className='ui-table-row-accent'>
                   <td>

@@ -45,6 +45,17 @@ const defaultAppSettings = {
   public_queue_carousel_enabled: true,
   public_queue_max_cards_per_page: '12',
   public_queue_carousel_seconds: '15',
+  notification_email_enabled: false,
+  notification_smtp_host: '',
+  notification_smtp_port: '587',
+  notification_smtp_username: '',
+  notification_smtp_password: '',
+  notification_smtp_use_tls: true,
+  notification_from_email: '',
+  notification_sms_enabled: false,
+  notification_sms_webhook_url: '',
+  notification_sms_auth_token: '',
+  notification_sms_sender: '',
 }
 
 function getDefaultAutoCloseFullscreenViewsForRole(role) {
@@ -53,7 +64,7 @@ function getDefaultAutoCloseFullscreenViewsForRole(role) {
 
 export default function SettingsPage({ user, refreshUser }) {
   const { t } = useTranslation()
-  const isMillSettingsAdmin = ['superuser', 'admin'].includes(user?.role)
+  const isMillSettingsAdmin = ['superuser', 'admin', 'office'].includes(user?.role)
   const [settings, setSettings] = useState(defaultSettings)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -164,6 +175,17 @@ export default function SettingsPage({ user, refreshUser }) {
         public_queue_carousel_enabled: data.public_queue_carousel_enabled !== false,
         public_queue_max_cards_per_page: data.public_queue_max_cards_per_page?.toString() ?? '12',
         public_queue_carousel_seconds: data.public_queue_carousel_seconds?.toString() ?? '15',
+        notification_email_enabled: !!data.notification_email_enabled,
+        notification_smtp_host: data.notification_smtp_host || '',
+        notification_smtp_port: data.notification_smtp_port?.toString() ?? '587',
+        notification_smtp_username: data.notification_smtp_username || '',
+        notification_smtp_password: data.notification_smtp_password || '',
+        notification_smtp_use_tls: data.notification_smtp_use_tls !== false,
+        notification_from_email: data.notification_from_email || '',
+        notification_sms_enabled: !!data.notification_sms_enabled,
+        notification_sms_webhook_url: data.notification_sms_webhook_url || '',
+        notification_sms_auth_token: data.notification_sms_auth_token || '',
+        notification_sms_sender: data.notification_sms_sender || '',
       })
     } catch (err) {
       console.error(err)
@@ -251,6 +273,17 @@ export default function SettingsPage({ user, refreshUser }) {
 
     if (user?.role === 'superuser') {
       Object.assign(payload, {
+        notification_email_enabled: appSettings.notification_email_enabled,
+        notification_smtp_host: appSettings.notification_smtp_host,
+        notification_smtp_port: Number(appSettings.notification_smtp_port),
+        notification_smtp_username: appSettings.notification_smtp_username,
+        notification_smtp_password: appSettings.notification_smtp_password,
+        notification_smtp_use_tls: appSettings.notification_smtp_use_tls,
+        notification_from_email: appSettings.notification_from_email,
+        notification_sms_enabled: appSettings.notification_sms_enabled,
+        notification_sms_webhook_url: appSettings.notification_sms_webhook_url,
+        notification_sms_auth_token: appSettings.notification_sms_auth_token,
+        notification_sms_sender: appSettings.notification_sms_sender,
         oidc_enabled: appSettings.oidc_enabled,
         oidc_provider_url: appSettings.oidc_provider_url,
         oidc_client_id: appSettings.oidc_client_id,
@@ -320,6 +353,17 @@ export default function SettingsPage({ user, refreshUser }) {
           public_queue_carousel_seconds: prev.public_queue_carousel_seconds,
         }
         if (user?.role === 'superuser') {
+          undoBody.notification_email_enabled = prev.notification_email_enabled
+          undoBody.notification_smtp_host = prev.notification_smtp_host
+          undoBody.notification_smtp_port = prev.notification_smtp_port
+          undoBody.notification_smtp_username = prev.notification_smtp_username
+          undoBody.notification_smtp_password = prev.notification_smtp_password
+          undoBody.notification_smtp_use_tls = prev.notification_smtp_use_tls
+          undoBody.notification_from_email = prev.notification_from_email
+          undoBody.notification_sms_enabled = prev.notification_sms_enabled
+          undoBody.notification_sms_webhook_url = prev.notification_sms_webhook_url
+          undoBody.notification_sms_auth_token = prev.notification_sms_auth_token
+          undoBody.notification_sms_sender = prev.notification_sms_sender
           undoBody.oidc_enabled = prev.oidc_enabled
           undoBody.oidc_provider_url = prev.oidc_provider_url
           undoBody.oidc_client_id = prev.oidc_client_id
@@ -360,6 +404,17 @@ export default function SettingsPage({ user, refreshUser }) {
         public_queue_carousel_enabled: data.public_queue_carousel_enabled !== false,
         public_queue_max_cards_per_page: data.public_queue_max_cards_per_page?.toString() ?? '12',
         public_queue_carousel_seconds: data.public_queue_carousel_seconds?.toString() ?? '15',
+        notification_email_enabled: !!data.notification_email_enabled,
+        notification_smtp_host: data.notification_smtp_host || '',
+        notification_smtp_port: data.notification_smtp_port?.toString() ?? '587',
+        notification_smtp_username: data.notification_smtp_username || '',
+        notification_smtp_password: data.notification_smtp_password || '',
+        notification_smtp_use_tls: data.notification_smtp_use_tls !== false,
+        notification_from_email: data.notification_from_email || '',
+        notification_sms_enabled: !!data.notification_sms_enabled,
+        notification_sms_webhook_url: data.notification_sms_webhook_url || '',
+        notification_sms_auth_token: data.notification_sms_auth_token || '',
+        notification_sms_sender: data.notification_sms_sender || '',
       })
       window.dispatchEvent(new CustomEvent('oilmill:refresh-branding'))
       setAppSuccess('Impostazioni app salvate.')
@@ -727,6 +782,63 @@ export default function SettingsPage({ user, refreshUser }) {
                   </p>
                 </div>
               </div>
+
+              {user?.role === 'superuser' && (
+                <section style={{ backgroundColor: '#fffaf0', border: '1px solid var(--border-soft)', borderRadius: '12px', padding: '1rem' }}>
+                  <h2 style={{ margin: '0 0 0.35rem', fontSize: '1.15rem' }}>OAuth / SSO</h2>
+                  <p style={{ margin: '0 0 1rem', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                    Configurazione riservata al superuser. Gli addetti all'ufficio gestiscono solo le impostazioni operative.
+                  </p>
+                  <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 700, gridColumn: '1 / -1' }}>
+                      <input type='checkbox' checked={appSettings.oidc_enabled} onChange={(e) => setAppSettings({ ...appSettings, oidc_enabled: e.target.checked })} />
+                      Abilita accesso OAuth / SSO
+                    </label>
+                    {[
+                      ['oidc_provider_url', 'URL provider'],
+                      ['oidc_client_id', 'Client ID'],
+                      ['oidc_client_secret', 'Client secret'],
+                      ['oidc_callback_url', 'URL callback'],
+                      ['oidc_login_redirect_url', 'Redirect dopo login'],
+                      ['oidc_group_attribute', 'Attributo gruppi'],
+                      ['oidc_scopes', 'Scopes'],
+                    ].map(([field, label]) => (
+                      <label key={field} style={{ display: 'grid', gap: '0.3rem', fontWeight: 700 }}>
+                        {label}
+                        <input type={field === 'oidc_client_secret' ? 'password' : 'text'} value={appSettings[field]} onChange={(e) => setAppSettings({ ...appSettings, [field]: e.target.value })} style={{ width: '100%', boxSizing: 'border-box', padding: '0.65rem', borderRadius: '8px', border: '1px solid var(--border-soft)' }} />
+                      </label>
+                    ))}
+                    <label style={{ display: 'grid', gap: '0.3rem', fontWeight: 700, gridColumn: '1 / -1' }}>
+                      Mappa ruoli (JSON)
+                      <textarea rows='7' value={appSettings.oidc_role_map} onChange={(e) => setAppSettings({ ...appSettings, oidc_role_map: e.target.value })} style={{ width: '100%', boxSizing: 'border-box', padding: '0.65rem', borderRadius: '8px', border: '1px solid var(--border-soft)', fontFamily: 'monospace' }} />
+                    </label>
+                  </div>
+                </section>
+              )}
+
+              {user?.role === 'superuser' && (
+                <section style={{ backgroundColor: '#f0fdf4', border: '1px solid var(--border-soft)', borderRadius: '12px', padding: '1rem' }}>
+                  <h2 style={{ margin: '0 0 0.35rem', fontSize: '1.15rem' }}>Notifiche cliente</h2>
+                  <p style={{ margin: '0 0 1rem', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Configura i canali usati per gli invii manuali dalla coda.</p>
+                  <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 700 }}><input type='checkbox' checked={appSettings.notification_email_enabled} onChange={(e) => setAppSettings({ ...appSettings, notification_email_enabled: e.target.checked })} /> Abilita email</label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 700 }}><input type='checkbox' checked={appSettings.notification_sms_enabled} onChange={(e) => setAppSettings({ ...appSettings, notification_sms_enabled: e.target.checked })} /> Abilita SMS</label>
+                    {[
+                      ['notification_smtp_host', 'SMTP host'],
+                      ['notification_smtp_port', 'SMTP porta'],
+                      ['notification_smtp_username', 'SMTP username'],
+                      ['notification_smtp_password', 'SMTP password'],
+                      ['notification_from_email', 'Email mittente'],
+                      ['notification_sms_webhook_url', 'SMS webhook URL'],
+                      ['notification_sms_auth_token', 'SMS auth token'],
+                      ['notification_sms_sender', 'SMS mittente'],
+                    ].map(([field, label]) => (
+                      <label key={field} style={{ display: 'grid', gap: '0.3rem', fontWeight: 700 }}>{label}<input type={field.includes('password') || field.includes('auth_token') ? 'password' : field.includes('port') ? 'number' : 'text'} value={appSettings[field]} onChange={(e) => setAppSettings({ ...appSettings, [field]: e.target.value })} style={{ width: '100%', boxSizing: 'border-box', padding: '0.65rem', borderRadius: '8px', border: '1px solid var(--border-soft)' }} /></label>
+                    ))}
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 700 }}><input type='checkbox' checked={appSettings.notification_smtp_use_tls} onChange={(e) => setAppSettings({ ...appSettings, notification_smtp_use_tls: e.target.checked })} /> SMTP TLS</label>
+                  </div>
+                </section>
+              )}
 
               <button type="submit" disabled={appSaving}
                 style={{ width: 'fit-content', backgroundColor: 'var(--color-marrone)', color: '#fff', border: 'none', borderRadius: '10px', padding: '0.85rem 1.4rem', cursor: appSaving ? 'wait' : 'pointer', fontWeight: 700 }}>

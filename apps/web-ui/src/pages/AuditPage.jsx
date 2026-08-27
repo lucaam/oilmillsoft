@@ -49,6 +49,8 @@ export default function AuditPage({ user }) {
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState(null)
   const [filterType, setFilterType] = useState('all')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
 
   useEffect(() => {
     fetchEvents()
@@ -71,6 +73,7 @@ export default function AuditPage({ user }) {
       }
       const data = await response.json()
       setEvents(Array.isArray(data) ? data : [])
+      setPage(1)
     } catch (err) {
       console.error('Audit fetch failed:', err)
       setError(err.message || 'Errore durante il caricamento.')
@@ -105,6 +108,8 @@ export default function AuditPage({ user }) {
 
   const undoableQueueEvents = events.filter((event) => undoableEvents.includes(event.event_type))
   const types = Array.from(new Set(['all', ...events.map((e) => e.event_type)])).sort()
+  const pageCount = Math.max(1, Math.ceil(events.length / pageSize))
+  const displayedEvents = events.slice((page - 1) * pageSize, page * pageSize)
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -154,8 +159,15 @@ export default function AuditPage({ user }) {
           {t('audit.none_found')}
         </div>
       ) : (
+        <>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', alignItems: 'center', marginBottom: '0.6rem' }}>
+          <label>Mostra <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }}>{[25, 50, 100, 150].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+          <button type='button' className='ui-btn' onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1}>Prev</button>
+          <span>Pagina {page}/{pageCount}</span>
+          <button type='button' className='ui-btn' onClick={() => setPage((value) => Math.min(pageCount, value + 1))} disabled={page >= pageCount}>Next</button>
+        </div>
         <div style={{ display: 'grid', gap: '0.85rem', flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
-          {events.map((event) => (
+          {displayedEvents.map((event) => (
             <div key={event.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.75rem', padding: '1rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }}>
               <div>
                 <div style={{ fontWeight: 700 }}>{renderAuditDescription(event, t)}</div>
@@ -179,6 +191,7 @@ export default function AuditPage({ user }) {
             </div>
           ))}
         </div>
+        </>
       )}
     </div>
   )

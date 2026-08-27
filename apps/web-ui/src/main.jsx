@@ -37,6 +37,12 @@ const PAGE_ALIASES = {
   queues: 'queue',
 }
 
+const LANDING_PAGE_BY_ROLE = {
+  forklift: 'tablet_customers',
+  tablet: 'queue',
+  viewer: 'settings',
+}
+
 function normalizePage(page) {
   if (!page) return page
   return PAGE_ALIASES[page] || page
@@ -78,7 +84,7 @@ function resolveAutoCloseFullscreenViews(user) {
 
 export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled = false, oidcAllowLocalLogin = true }) {
   const config = getApiConfig()
-  const { notifications, openPanel } = useNotifications()
+  const { notifications, unreadCount, openPanel, focusTarget } = useNotifications()
   const [menuOpen, setMenuOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [compactViewport, setCompactViewport] = useState(() => window.innerWidth < 1000)
@@ -89,6 +95,22 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
   const { t } = useTranslation()
   const isPublicPage = currentPage === 'public_queue' || currentPage === 'public/unlock' || currentPage === 'public/weighing'
   const autoCloseFullscreenViews = resolveAutoCloseFullscreenViews(user)
+
+  useEffect(() => {
+    if (!user || loading) return
+
+    const landingPage = LANDING_PAGE_BY_ROLE[user.role] || 'dashboard'
+    const pageIsRestricted = currentPage !== 'dashboard' && !canAccessPage(currentPage)
+    if ((currentPage === 'dashboard' && landingPage !== 'dashboard') || pageIsRestricted) {
+      window.history.replaceState(null, '', getRouteTarget(landingPage))
+      setCurrentPage(landingPage)
+    }
+  }, [user, loading, currentPage])
+
+  useEffect(() => {
+    if (!focusTarget?.page || focusTarget.page === currentPage) return
+    goToPage(focusTarget.page)
+  }, [focusTarget?.page, currentPage])
 
   const loadBranding = async () => {
     try {
@@ -540,7 +562,7 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
               >
                 <Bell size={18} />
                 {effectiveSidebarOpen && t('notifications')}
-                {notifications.length > 0 && (
+                {unreadCount > 0 && (
                   <span style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -556,7 +578,7 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
                     top: effectiveSidebarOpen ? 'auto' : '2px',
                     right: effectiveSidebarOpen ? 'auto' : '2px',
                   }}>
-                    {notifications.length}
+                    {unreadCount}
                   </span>
                 )}
               </button>
@@ -666,7 +688,7 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
             >
               <Bell size={18} />
               {t('notifications')}
-              {notifications.length > 0 && (
+              {unreadCount > 0 && (
                 <span style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -680,7 +702,7 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
                   fontWeight: 700,
                   position: 'static',
                 }}>
-                  {notifications.length}
+                  {unreadCount}
                 </span>
               )}
             </button>

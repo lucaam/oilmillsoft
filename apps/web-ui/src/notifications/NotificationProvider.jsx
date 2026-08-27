@@ -23,6 +23,14 @@ const DEFAULT_PREFERENCES = {
 }
 
 const PREFERENCES_STORAGE_KEY = 'oilmill_notification_preferences'
+const NOTIFICATIONS_STORAGE_KEY = 'oilmill_notifications'
+const MAX_STORED_NOTIFICATIONS = 100
+
+function decodeBase64Url(value) {
+  const padding = '='.repeat((4 - (value.length % 4)) % 4)
+  const base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/')
+  return Uint8Array.from(window.atob(base64), (character) => character.charCodeAt(0))
+}
 
 function getDefaultPreferences(role) {
   return DEFAULT_PREFERENCES[role] || Object.keys(NOTIFICATION_TYPES)
@@ -37,6 +45,35 @@ export function NotificationProvider({ children, user, enabled = true }) {
   const preferencesRef = useRef(preferences)
   const timers = useRef({})
   const { t } = useTranslation()
+
+  const notificationsStorageKey = user?.id
+    ? `${NOTIFICATIONS_STORAGE_KEY}:${user.id}`
+    : NOTIFICATIONS_STORAGE_KEY
+
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined' || !user?.id) {
+      setNotifications([])
+      return
+    }
+    try {
+      const stored = JSON.parse(window.localStorage.getItem(notificationsStorageKey) || '[]')
+      if (Array.isArray(stored)) {
+        setNotifications(stored.slice(0, MAX_STORED_NOTIFICATIONS).map((item) => ({
+          ...item,
+          toastVisible: false,
+          onClick: undefined,
+        })))
+      }
+    } catch (error) {
+      console.warn('[NotificationProvider] invalid saved notifications', error)
+    }
+  }, [enabled, user?.id, notificationsStorageKey])
+
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined' || !user?.id) return
+    const serializable = notifications.slice(0, MAX_STORED_NOTIFICATIONS).map(({ onClick, ...item }) => item)
+    window.localStorage.setItem(notificationsStorageKey, JSON.stringify(serializable))
+  }, [enabled, user?.id, notifications, notificationsStorageKey])
 
   useEffect(() => {
     if (!enabled) {
@@ -139,7 +176,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
               : t('notification_events.messages.customer_created_generic', { number: payload.customer_number }),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'customer', id: payload.id, label: payload.full_name || payload.customer_number }),
+            onClick: () => setFocusTarget({ type: 'customer', page: 'tablet_customers', id: payload.id, label: payload.full_name || payload.customer_number }),
             openPanelOnClick: false,
           })
           break
@@ -153,7 +190,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
               : t('notification_events.messages.customer_updated_generic', { number: payload.customer_number }),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'customer', id: payload.id, label: payload.full_name || payload.customer_number }),
+            onClick: () => setFocusTarget({ type: 'customer', page: 'tablet_customers', id: payload.id, label: payload.full_name || payload.customer_number }),
             openPanelOnClick: false,
           })
           break
@@ -167,7 +204,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
               : t('notification_events.messages.weighing_created_generic'),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'weighing', id: payload.id, label: `${payload.customer_number || 'Customer'} • ${payload.net_kg} kg` }),
+            onClick: () => setFocusTarget({ type: 'weighing', page: 'weighings', id: payload.id, label: `${payload.customer_number || 'Customer'} • ${payload.net_kg} kg` }),
             openPanelOnClick: false,
           })
           break
@@ -181,7 +218,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
               : t('notification_events.messages.weighing_updated_generic', { id: payload.id }),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'weighing', id: payload.id, label: `${payload.customer_number || 'Customer'} • ${payload.net_kg} kg` }),
+            onClick: () => setFocusTarget({ type: 'weighing', page: 'weighings', id: payload.id, label: `${payload.customer_number || 'Customer'} • ${payload.net_kg} kg` }),
             openPanelOnClick: false,
           })
           break
@@ -193,7 +230,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
             message: t('notification_events.messages.queue_created', { queue_number: payload.queue_number, number: payload.customer_number }),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'queue', id: payload.id, label: `Coda #${payload.queue_number}` }),
+            onClick: () => setFocusTarget({ type: 'queue', page: 'queue', id: payload.id, label: `Coda #${payload.queue_number}` }),
             openPanelOnClick: false,
           })
           break
@@ -205,7 +242,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
             message: t('notification_events.messages.queue_updated', { queue_number: payload.queue_number, status: payload.status }),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'queue', id: payload.id, label: `Coda #${payload.queue_number}` }),
+            onClick: () => setFocusTarget({ type: 'queue', page: 'queue', id: payload.id, label: `Coda #${payload.queue_number}` }),
             openPanelOnClick: false,
           })
           break
@@ -297,15 +334,16 @@ export function NotificationProvider({ children, user, enabled = true }) {
       },
     }
 
-    setNotifications((prev) => [entry, ...prev])
+    setNotifications((prev) => [entry, ...prev].slice(0, MAX_STORED_NOTIFICATIONS))
 
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
       try {
-        new Notification(title, {
+        navigator.serviceWorker?.ready.then((registration) => registration.showNotification(title, {
           body: message,
           tag: id,
           renotify: true,
-        })
+          data: { eventType, payload },
+        })).catch(() => new Notification(title, { body: message, tag: id, renotify: true }))
       } catch (error) {
         console.error('Web Notification failed', error)
       }
@@ -359,12 +397,48 @@ export function NotificationProvider({ children, user, enabled = true }) {
     }
     const result = await Notification.requestPermission()
     setPermission(result)
+    if (result === 'granted' && 'serviceWorker' in navigator && 'PushManager' in window && user?.id) {
+      try {
+        const cfg = getApiConfig()
+        const keyResponse = await fetch(`${cfg.api.base}/notifications/push/`, { credentials: 'include' })
+        const { public_key: publicKey } = await keyResponse.json()
+        if (publicKey) {
+          const registration = await navigator.serviceWorker.ready
+          const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeBase64Url(publicKey) })
+          await fetch(`${cfg.api.base}/notifications/push/`, {
+            method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+            body: JSON.stringify({ subscription: subscription.toJSON() }),
+          })
+        }
+      } catch (error) {
+        console.warn('[NotificationProvider] push subscription failed', error)
+      }
+    }
     return result
   }
 
   const openPanel = () => setPanelOpen(true)
   const closePanel = () => setPanelOpen(false)
   const clearFocusTarget = () => setFocusTarget(null)
+
+  const activateNotification = (notification) => {
+    if (!notification) return
+    markAsRead(notification.id)
+    const payload = notification.payload || {}
+    const targets = {
+      'customer.created': 'tablet_customers',
+      'customer.updated': 'tablet_customers',
+      'weighing.created': 'weighings',
+      'weighing.updated': 'weighings',
+      'queue.created': 'queue',
+      'queue.updated': 'queue',
+    }
+    const page = targets[notification.eventType]
+    if (page && payload.id) {
+      setFocusTarget({ type: notification.eventType.startsWith('customer') ? 'customer' : notification.eventType.startsWith('weighing') ? 'weighing' : 'queue', page, id: payload.id })
+    }
+    setPanelOpen(false)
+  }
 
   const contextValue = useMemo(
     () => ({
@@ -395,6 +469,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
       notificationPermission: permission,
       requestPermission,
       unreadCount: notifications.filter((item) => !item.read).length,
+      activateNotification,
     }),
     [notifications, preferences, panelOpen, focusTarget, permission]
   )
@@ -430,6 +505,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
                 markAsRead(id)
               }
             }}
+            onActivateNotification={activateNotification}
             onClose={closePanel}
             notificationPermission={permission}
             onRequestPermission={requestPermission}

@@ -66,13 +66,11 @@ export default function PublicQueueViewPage() {
 
   const loadQueue = async () => {
     try {
-      const [queueRes, insightsRes] = await Promise.all([
-        fetch(config.api.base + '/public-queue/', { credentials: "include" }),
-        fetch(config.api.base + '/operations/insights/', { credentials: "include" }),
-      ])
+      const queueRes = await fetch(config.api.base + '/public-queue/', { credentials: "include" })
       if (queueRes.ok) {
         const d = await queueRes.json().catch(() => null)
         setTickets(Array.isArray(d?.queue) ? d.queue : d?.results || [])
+        setInsights(d?.insights || null)
         if (d?.branding) {
           setBranding({
             mill_name: d.branding.mill_name || 'OilMill',
@@ -87,7 +85,6 @@ export default function PublicQueueViewPage() {
           })
         }
       }
-      if (insightsRes.ok) { const d = await insightsRes.json(); setInsights(d) }
       setLastUpdated(new Date())
     } catch (e) { console.error(e) } finally { setLoading(false) }
   }
@@ -779,7 +776,7 @@ export default function PublicQueueViewPage() {
         <div className='public-main-grid'>
           <section className='public-main-panel'>
             <div className='public-main-panel-head'>
-              <h2 className='public-main-title'>QR attivi: pronti e in molitura</h2>
+              <h2 className='public-main-title'>Molitura e ritiro</h2>
               <div className='public-main-head-right'>
                 <button
                   type='button'
@@ -839,6 +836,7 @@ export default function PublicQueueViewPage() {
                 const sc = STATUS_COLOR[ticket.status] || STATUS_COLOR.queued
                 const startAt = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
                 const endAt = pred?.estimated_end_at ? new Date(pred.estimated_end_at) : null
+                const completedAt = ticket.completed_at ? new Date(ticket.completed_at) : null
                 const displayName = ticket.customer?.full_name || ticket.customer?.masked || maskCustomerName(ticket.customer)
                 const displayCode = ticket.customer?.customer_number || ''
                 return (
@@ -877,14 +875,14 @@ export default function PublicQueueViewPage() {
                       )}
                     </div>
                     <div className='public-ticket-meta' style={{ textAlign: 'right' }}>
-                      {(ticket.status === 'queued' ? startAt : endAt) && (
+                      {(ticket.status === 'queued' ? startAt : ticket.status === 'completed' ? completedAt : endAt) && (
                         <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                          {ticket.status === 'queued' ? 'Inizio stimato:' : 'Fine prevista:'}
+                          {ticket.status === 'queued' ? 'Inizio stimato:' : ticket.status === 'completed' ? 'Terminato alle:' : 'Fine prevista:'}
                         </div>
                       )}
-                      {(ticket.status === 'queued' ? startAt : endAt) && (
+                      {(ticket.status === 'queued' ? startAt : ticket.status === 'completed' ? completedAt : endAt) && (
                         <div style={{ fontWeight: 700, fontSize: '0.98rem', color: 'var(--color-terracotta)' }}>
-                          {(ticket.status === 'queued' ? startAt : endAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
+                          {(ticket.status === 'queued' ? startAt : ticket.status === 'completed' ? completedAt : endAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
                         </div>
                       )}
                     </div>
@@ -926,7 +924,7 @@ export default function PublicQueueViewPage() {
                   )}
                   {millingNow.map((m) => {
                     const pred = predMap.get(m.queue_number)
-                    const start = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
+                    const start = m.started_at ? new Date(m.started_at) : null
                     const elapsed = start ? Math.max(0, (now - start) / 60000) : 0
                     const pct = avgMilling > 0 ? Math.min(100, (elapsed / avgMilling) * 100) : 0
                     const displayName = m.customer?.full_name || m.customer?.masked || maskCustomerName(m.customer)
@@ -934,8 +932,11 @@ export default function PublicQueueViewPage() {
                     return (
                       <div key={`m-${m.id}`} style={{ backgroundColor: '#fff8eb', border: '1px solid #fcd9bc', borderRadius: '10px', padding: '0.72rem' }}>
                         <div style={{ fontWeight: 800, fontSize: '0.93rem' }}>#{m.queue_number} - {displayName}{displayCode}</div>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{m.olives_kg} kg</div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{m.olives_kg} kg olive</div>
                         <ProgressBar pct={pct} />
+                        <div className='public-milling-card-meta' style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                          {start ? `Avviata alle ${start.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : 'Avvio in corso'}
+                        </div>
                       </div>
                     )
                   })}
@@ -969,6 +970,7 @@ export default function PublicQueueViewPage() {
                       <div key={`r-${m.id}`} style={{ backgroundColor: '#ecfdf5', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '0.72rem' }}>
                         <div style={{ fontWeight: 800, fontSize: '0.93rem' }}>#{m.queue_number} - {displayName}{displayCode}</div>
                         <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{m.olives_kg} kg</div>
+                        {m.oil_liters > 0 && <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{m.oil_liters} L olio da ritirare</div>}
                       </div>
                     )
                   })}

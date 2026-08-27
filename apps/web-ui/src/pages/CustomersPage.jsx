@@ -95,6 +95,7 @@ export default function CustomersPage({ user }) {
   const [touched, setTouched]                     = useState({})
   const [saving, setSaving]                       = useState(false)
   const [formSubmitError, setFormSubmitError]     = useState('')
+  const [addressValidation, setAddressValidation] = useState(null)
   const [nextCustomerNumber, setNextCustomerNumber] = useState('')
   const [communeOptions, setCommuneOptions]       = useState([])
   const [searchText, setSearchText]               = useState('')
@@ -271,6 +272,7 @@ export default function CustomersPage({ user }) {
         return
       }
       const data = await r.json().catch(() => null)
+      setAddressValidation(data?.extra?.address_validation || null)
       if (data?.id) {
         undoStore.setLastAction({
           type: 'customer_create',
@@ -408,6 +410,7 @@ export default function CustomersPage({ user }) {
   }
 
   const handleSaveEdit = async (id) => {
+    if (!window.confirm('Confermare il salvataggio delle modifiche al cliente?')) return
     const curErrors = fieldErrors(formData)
     if (Object.keys(curErrors).length) {
       setEditError('Correggi i campi evidenziati prima di salvare.')
@@ -452,6 +455,8 @@ export default function CustomersPage({ user }) {
         setEditError(errData?.detail || JSON.stringify(errData) || 'Errore salvataggio.')
         return
       }
+      const updatedCustomer = await r.json().catch(() => null)
+      setAddressValidation(updatedCustomer?.extra?.address_validation || null)
       // store undo information: previous customer snapshot
       const prev = customers.find((c) => c.id === id) || null
       if (prev) {
@@ -665,6 +670,15 @@ export default function CustomersPage({ user }) {
         )}
       />
 
+      {addressValidation?.warning && (
+        <div style={{ backgroundColor: '#fff7ed', color: '#9a3412', border: '1px solid #fdba74', borderRadius: '10px', padding: '0.85rem', marginBottom: '1rem' }}>
+          {addressValidation.warning}
+          {addressValidation.suggestions?.length > 0 && (
+            <div style={{ marginTop: '0.35rem' }}>Suggerimenti trovati: {addressValidation.suggestions.join(' | ')}</div>
+          )}
+        </div>
+      )}
+
       {columnPanelOpen && (
         <div className='ui-card' style={{ marginBottom: '1rem' }}>
           <strong style={{ display: 'block', marginBottom: '0.75rem' }}>Seleziona colonne visibili</strong>
@@ -825,7 +839,7 @@ export default function CustomersPage({ user }) {
       <div style={{ backgroundColor: 'var(--surface-panel)', borderRadius: '10px', border: '1px solid var(--border-soft)', padding: '0.5rem', maxWidth: '100%', display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 }}>
         <div className='ui-filter-bar' style={{ marginBottom: '0.5rem', flex: '0 0 auto' }}>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              <input placeholder="Cerca..." value={localSearch} onChange={(e) => { setLocalSearch(e.target.value); setPage(1) }}
+              <input placeholder="Cerca..." value={localSearch} onChange={(e) => { setLocalSearch(e.target.value); setSearchText(e.target.value); setPage(1) }}
                 style={{ minWidth: 180, padding: '0.4rem 0.6rem', border: '1px solid var(--border-soft)', borderRadius: 8, fontSize: '0.95rem' }} />
               <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
                 {QUICK_FILTERS.map((q) => (
@@ -843,7 +857,7 @@ export default function CustomersPage({ user }) {
                 <label style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
                   Mostra
                   <select value={pageSize} onChange={(e) => handlePageSizeChange(Number(e.target.value))} style={{ padding: '0.25rem 0.4rem', minWidth: 64, border: '1px solid var(--border-soft)', borderRadius: 6, background: 'white' }}>
-                    {[25,50,100].map((s) => <option key={s} value={s}>{s}</option>)}
+                    {[25,50,100,150].map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </label>
               </div>

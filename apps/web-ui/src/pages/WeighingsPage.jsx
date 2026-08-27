@@ -103,6 +103,8 @@ export default function WeighingsPage({ user }) {
   const [undoBusyId, setUndoBusyId]     = useState(null)
   const [filterStatus, setFilterStatus] = useState('all')
   const [searchText, setSearchText]     = useState('')
+  const [page, setPage]                 = useState(1)
+  const [pageSize, setPageSize]         = useState(25)
   const [draftCustomerByWeighing, setDraftCustomerByWeighing] = useState({})
   const [settings, setSettings]         = useState({ box_tare_kg: 5.5, single_box_weight_limit_kg: 150.0 })
   const [settingsLoading, setSettingsLoading] = useState(true)
@@ -392,6 +394,9 @@ export default function WeighingsPage({ user }) {
     })
   }, [weighings, filterStatus, searchText])
 
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const displayedWeighings = filtered.slice((page - 1) * pageSize, page * pageSize)
+
   const counts = useMemo(() => {
     const c = { validated: 0, unvalidated: 0, no_customer: 0 }
     weighings.forEach((w) => { c[weighingStatus(w)]++ })
@@ -560,13 +565,20 @@ export default function WeighingsPage({ user }) {
 
       <div className='ui-filter-bar' style={{ marginBottom: '0.5rem', gridTemplateColumns: '2fr 1fr' }}>
         <input placeholder="Filtro: codice cliente, nome, fonte"
-          value={searchText} onChange={(e) => setSearchText(e.target.value)} />
-        <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+          value={searchText} onChange={(e) => { setSearchText(e.target.value); setPage(1) }} />
+        <select value={filterStatus} onChange={(e) => { setFilterStatus(e.target.value); setPage(1) }}>
           <option value="all">{t('common.all_states')}</option>
           <option value="validated">{t('weighings.filter_validated')}</option>
           <option value="unvalidated">{t('weighings.filter_unvalidated')}</option>
           <option value="no_customer">{t('weighings.filter_no_customer')}</option>
         </select>
+      </div>
+
+      <div className='ui-filter-bar' style={{ justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
+        <label>Mostra <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }}>{[25, 50, 100, 150].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+        <button type='button' className='ui-btn' onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1}>Prev</button>
+        <span>Pagina {page}/{pageCount}</span>
+        <button type='button' className='ui-btn' onClick={() => setPage((value) => Math.min(pageCount, value + 1))} disabled={page >= pageCount}>Next</button>
       </div>
 
       {actionError && (
@@ -593,7 +605,7 @@ export default function WeighingsPage({ user }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((w) => {
+              {displayedWeighings.map((w) => {
                 const st = weighingStatus(w)
                 const badge = STATUS_BADGE[st]
                 const busy = busyId === w.id

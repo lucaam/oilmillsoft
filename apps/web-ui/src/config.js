@@ -8,7 +8,7 @@ export function getApiConfig() {
   const wsProto = import.meta.env.VITE_WS_PROTO ||
     (apiProto === 'https' ? 'wss' : 'ws')
 
-  if (isLocalDevHost) {
+  if (import.meta.env.DEV || isLocalDevHost) {
     return {
       api: {
         base: '/api/v1',
