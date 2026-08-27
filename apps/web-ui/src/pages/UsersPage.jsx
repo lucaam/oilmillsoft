@@ -180,7 +180,7 @@ export default function UsersPage({ user }) {
   }
 
   return (
-    <div>
+    <div className='users-page'>
       <PageSectionHeader
         title={t('users.title')}
         actions={(

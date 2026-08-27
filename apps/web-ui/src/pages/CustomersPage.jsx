@@ -651,7 +651,7 @@ export default function CustomersPage({ user }) {
   const currentPageCount = isClientPaging ? clientPageCount : pageCount
 
   return (
-    <div style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div className='customers-page' style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <PageSectionHeader
         title={t('customers.title')}
         subtitle={`${totalItemsDisplay} elementi disponibili`}
