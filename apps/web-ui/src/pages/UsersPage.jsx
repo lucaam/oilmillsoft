@@ -197,7 +197,7 @@ export default function UsersPage({ user }) {
       {showCreate && (
         <form
           onSubmit={handleCreate}
-          className='ui-form-card ui-form-grid'
+          className='ui-form-card ui-form-grid user-create-form'
         >
           <strong style={{ gridColumn: '1 / -1' }}>{t('users.create_new')}</strong>
 
