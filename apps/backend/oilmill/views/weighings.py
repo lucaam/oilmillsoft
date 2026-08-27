@@ -1,0 +1,403 @@
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import redirect
+from django.utils import timezone
+from django.db import models as django_models
+from django.db import transaction, IntegrityError
+from django.db.models.deletion import ProtectedError
+from django.db.utils import ProgrammingError, OperationalError
+from django.db.models import Max, Sum
+from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.core.mail import EmailMessage, get_connection
+from django.views.decorators.csrf import ensure_csrf_cookie
+from rest_framework import permissions, status, viewsets
+from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from datetime import datetime, timedelta
+from decimal import Decimal
+import math
+import random
+import os
+from io import BytesIO
+import re
+import secrets
+from urllib.parse import urlencode
+
+import requests
+import qrcode
+from qrcode.image.svg import SvgPathImage
+
+from ..models import (
+    AppConfiguration,
+    AuditEvent,
+    Customer,
+    MillingBatch,
+    QueueTicket,
+    StorageTank,
+    TankMovement,
+    ScaleConfiguration,
+    Weighing,
+    PushSubscription,
+    WeighingConfiguration,
+    UserProfile,
+)
+from ..serializers import (
+    AppConfigurationSerializer,
+    CreateUserSerializer,
+    CustomerSerializer,
+    MillingBatchSerializer,
+    QueueTicketSerializer,
+    StorageTankSerializer,
+    TankMovementSerializer,
+    WeighingIngestSerializer,
+    WeighingManualCreateSerializer,
+    WeighingSerializer,
+    ScaleConfigurationSerializer,
+    WeighingConfigurationSerializer,
+    UserProfileSerializer,
+)
+from ..istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES, get_province_info
+from ..customer_quality import customer_quality_issues
+from ..tasks import sync_oidc_groups
+
+User = get_user_model()
+from .common import (
+    _get_request_username,
+    _has_any_role,
+    _record_audit_event,
+    _role_forbidden,
+    next_customer_number_value,
+)
+
+
+class WeighingViewSet(viewsets.ModelViewSet):
+    queryset = Weighing.objects.select_related("customer", "validated_by").all()
+    serializer_class = WeighingSerializer
+    permission_classes = [permissions.AllowAny]
+    filterset_fields = ["source", "customer__customer_number", "movement_type", "is_validated"]
+
+    def _require_weighings_access(self, request):
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_FORKLIFT):
+            return _role_forbidden("Permessi insufficienti per accedere alle pesate.")
+        return None
+
+    def list(self, request, *args, **kwargs):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        return super().list(request, *args, **kwargs)
+
+    def retrieve(self, request, *args, **kwargs):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        return super().retrieve(request, *args, **kwargs)
+
+    def create(self, request, *args, **kwargs):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+
+        source = (request.data.get("source") or "").strip().lower()
+        is_manual_source = source in {"", "manual"}
+        if is_manual_source and not request.data.get("customer_id"):
+            return Response(
+                {"detail": "Non e possibile creare manualmente una pesata senza cliente."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        return super().partial_update(request, *args, **kwargs)
+
+    @action(detail=True, methods=["post"], url_path="assign-customer")
+    def assign_customer(self, request, pk=None):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+
+        weighing = self.get_object()
+        if weighing.is_validated:
+            return Response(
+                {"detail": "Non puoi modificare il cliente di una pesata validata."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        customer = None
+        customer_id = request.data.get("customer_id")
+        create_customer_payload = request.data.get("create_customer")
+
+        if customer_id is not None:
+            try:
+                customer = Customer.objects.get(pk=customer_id)
+            except Customer.DoesNotExist:
+                return Response({"detail": "Cliente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+        elif isinstance(create_customer_payload, dict):
+            customer_serializer = CustomerSerializer(data=create_customer_payload, context={"request": request})
+            customer_serializer.is_valid(raise_exception=True)
+            customer_number = (customer_serializer.validated_data.get("customer_number") or "").strip()
+            if customer_number:
+                customer = customer_serializer.save()
+            else:
+                customer = customer_serializer.save(customer_number=next_customer_number_value())
+        else:
+            return Response(
+                {"detail": "Fornire customer_id oppure create_customer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        weighing.customer = customer
+        weighing.save(update_fields=["customer"])
+        _record_audit_event(
+            "weighing.customer_assigned",
+            {
+                "weighing_id": weighing.id,
+                "customer_number": customer.customer_number,
+                "performed_by": _get_request_username(request),
+            },
+        )
+        return Response(WeighingSerializer(weighing).data)
+
+    def destroy(self, request, *args, **kwargs):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        return super().destroy(request, *args, **kwargs)
+
+    @action(detail=False, methods=["post"], url_path="manual")
+    def manual_create(self, request):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        serializer = WeighingManualCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        weighing = serializer.save()
+        # ensure applied price is set on manual creates if not provided
+        try:
+            if getattr(weighing, 'applied_price_per_kg', None) is None:
+                config = AppConfiguration.get_current()
+                default_price = float(getattr(config, 'member_price_per_kg', 0) or 0) if (weighing.customer and getattr(weighing.customer, 'is_member', False)) else float(getattr(config, 'non_member_price_per_kg', 0) or 0)
+                weighing.applied_price_per_kg = default_price
+                weighing.save(update_fields=['applied_price_per_kg'])
+        except Exception:
+            pass
+        return Response(WeighingSerializer(weighing).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="validate")
+    def validate_weighing(self, request, pk=None):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        weighing = self.get_object()
+        if weighing.customer is None:
+            return Response(
+                {"detail": "Impossibile validare: la pesata non ha un cliente associato."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        weighing.is_validated = True
+        weighing.validated_at = timezone.now()
+        weighing.validated_by = request.user if request.user.is_authenticated else None
+        # if weighing doesn't have an applied price, set default from app config
+        try:
+            config = AppConfiguration.get_current()
+            default_price = float(getattr(config, 'member_price_per_kg', 0) or 0) if (weighing.customer and getattr(weighing.customer, 'is_member', False)) else float(getattr(config, 'non_member_price_per_kg', 0) or 0)
+            if getattr(weighing, 'applied_price_per_kg', None) is None:
+                weighing.applied_price_per_kg = default_price
+        except Exception:
+            pass
+        weighing.save(update_fields=["is_validated", "validated_at", "validated_by", "applied_price_per_kg"])
+        _record_audit_event(
+            "weighing.validated",
+            {
+                "weighing_id": weighing.id,
+                "customer_number": weighing.customer.customer_number,
+                "net_kg": float(weighing.net_kg),
+                "performed_by": _get_request_username(request),
+            },
+        )
+
+        if AppConfiguration.get_current().auto_enqueue_validated_weighings:
+            if not hasattr(weighing, "queue_ticket") or weighing.queue_ticket is None:
+                max_queue = QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0
+                ticket = QueueTicket.objects.create(
+                    customer=weighing.customer,
+                    weighing=weighing,
+                    queue_number=max_queue + 1,
+                    status=QueueTicket.STATUS_QUEUED,
+                    olives_kg=weighing.net_kg,
+                )
+                _record_audit_event(
+                    "queue.enqueued",
+                    {
+                        "ticket_id": ticket.id,
+                        "customer_number": ticket.customer.customer_number,
+                        "queue_number": ticket.queue_number,
+                        "performed_by": _get_request_username(request),
+                        "auto_enqueue": True,
+                    },
+                )
+
+        return Response(WeighingSerializer(weighing).data)
+
+    @action(detail=True, methods=["post"], url_path="invalidate")
+    def invalidate_weighing(self, request, pk=None):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        weighing = self.get_object()
+        weighing.is_validated = False
+        weighing.validated_at = None
+        weighing.validated_by = None
+        weighing.save(update_fields=["is_validated", "validated_at", "validated_by"])
+        return Response(WeighingSerializer(weighing).data)
+
+    @action(detail=True, methods=["post"], url_path="enqueue")
+    def enqueue(self, request, pk=None):
+        err = self._require_weighings_access(request)
+        if err:
+            return err
+        weighing = self.get_object()
+        if hasattr(weighing, "queue_ticket") and weighing.queue_ticket is not None:
+            return Response(
+                {"detail": "Weighing already enqueued", "queue_ticket_id": weighing.queue_ticket.id},
+                status=status.HTTP_200_OK,
+            )
+
+        if weighing.customer is None:
+            return Response({"detail": "Cannot enqueue weighing without customer"}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not weighing.is_validated and weighing.source != "manual":
+            return Response(
+                {"detail": "Solo pesate validate o inserite manualmente possono essere inserite in coda."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        max_queue = QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0
+        ticket = QueueTicket.objects.create(
+            customer=weighing.customer,
+            weighing=weighing,
+            queue_number=max_queue + 1,
+            status=QueueTicket.STATUS_QUEUED,
+            olives_kg=weighing.net_kg,
+        )
+        _record_audit_event(
+            "queue.enqueued",
+            {
+                "ticket_id": ticket.id,
+                "customer_number": ticket.customer.customer_number,
+                "queue_number": ticket.queue_number,
+                "performed_by": _get_request_username(request),
+                "auto_enqueue": False,
+            },
+        )
+        return Response({"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number}, status=status.HTTP_201_CREATED)
+
+
+class AuditEventsView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
+            return _role_forbidden("Permessi insufficienti per accedere agli eventi di audit.")
+        limit = min(int(request.query_params.get("limit", 100)), 200)
+        event_type = request.query_params.get("event_type")
+        config = AppConfiguration.get_current()
+        qs = AuditEvent.objects.all()
+        if event_type:
+            qs = qs.filter(event_type=event_type)
+        retention_days = getattr(config, "audit_history_days", None)
+        if retention_days is not None:
+            cutoff = timezone.now() - timedelta(days=retention_days)
+            qs = qs.filter(created_at__gte=cutoff)
+        events = qs.order_by("-created_at")[:limit]
+        return Response([
+            {"id": event.id, "event_type": event.event_type, "payload": event.payload, "created_at": event.created_at}
+            for event in events
+        ])
+
+
+class WeighingIngestView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = WeighingIngestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        created_count = 0
+        ignored_count = 0
+
+        for item in serializer.validated_data["records"]:
+            customer = None
+            customer_code = item.get("customer_code")
+            if customer_code:
+                customer, _ = Customer.objects.get_or_create(
+                    customer_number=customer_code,
+                    defaults={"full_name": f"Cliente {customer_code}"},
+                )
+
+            source_ref = item.get("source_ref", "")
+            gross_kg = Decimal(str(item["net_kg"]))
+            provided_tare = item.get("tare_kg")
+            weighting_config = WeighingConfiguration.get_current()
+
+            if provided_tare is not None:
+                tare_kg = Decimal(str(provided_tare))
+            else:
+                tare_kg = weighting_config.calculate_tare(gross_kg)
+
+            if tare_kg < 0:
+                tare_kg = Decimal("0")
+
+            net_kg = gross_kg - tare_kg
+            if net_kg < 0:
+                net_kg = Decimal("0")
+
+            defaults = {
+                "customer": customer,
+                "occurred_at": item["occurred_at"],
+                "net_kg": net_kg,
+                "tare_kg": tare_kg,
+                "movement_type": item.get("movement_type", 1),
+                "raw": item.get("raw", {}),
+            }
+
+            # ensure applied price is set on ingest if not provided by source
+            try:
+                config = AppConfiguration.get_current()
+                member_price = Decimal(str(getattr(config, "member_price_per_kg", 0) or 0))
+                non_member_price = Decimal(str(getattr(config, "non_member_price_per_kg", 0) or 0))
+                default_price = member_price if (customer and getattr(customer, "is_member", False)) else non_member_price
+                defaults["applied_price_per_kg"] = default_price
+            except Exception:
+                pass
+
+            if source_ref:
+                _, created = Weighing.objects.get_or_create(
+                    source=item["source"],
+                    source_ref=source_ref,
+                    defaults=defaults,
+                )
+                if created:
+                    created_count += 1
+                else:
+                    ignored_count += 1
+            else:
+                Weighing.objects.create(source=item["source"], source_ref="", **defaults)
+                created_count += 1
+
+        return Response(
+            {"created": created_count, "ignored": ignored_count},
+            status=status.HTTP_201_CREATED,
+        )
+
+

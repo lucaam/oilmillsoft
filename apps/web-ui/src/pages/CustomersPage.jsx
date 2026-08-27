@@ -60,22 +60,22 @@ function fieldErrors(f, t) {
 
 function FieldRow({ label, required, error, hint, children, span = 1 }) {
   return (
-    <div style={{ gridColumn: `span ${span}`, display: 'grid', gap: '0.2rem' }}>
-      <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-        {label}{required && <span style={{ color: 'var(--color-terracotta)', marginLeft: '0.25rem' }}>*</span>}
+    <div className="ui-field" style={{ gridColumn: `span ${span}` }}>
+      <label className="ui-field-label">
+        {label}{required && <span className="ui-field-required">*</span>}
       </label>
       {children}
       {error
-        ? <span style={{ fontSize: '0.74rem', color: 'var(--color-terracotta)', fontWeight: 600 }}>{error}</span>
-        : hint && <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>{hint}</span>}
+        ? <span className="ui-field-error">{error}</span>
+        : hint && <span className="ui-field-hint">{hint}</span>}
     </div>
   )
 }
 
 function SectionTitle({ children }) {
   return (
-    <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--border-soft)', paddingTop: '0.6rem', marginTop: '0.1rem' }}>
-      <strong style={{ fontSize: '0.95rem', color: 'var(--text-secondary)' }}>{children}</strong>
+    <div className="ui-form-section-title">
+      <strong>{children}</strong>
     </div>
   )
 }
@@ -695,11 +695,9 @@ export default function CustomersPage({ user }) {
       )}
 
       {showForm && canManage && (
-        <form onSubmit={(e) => { e.preventDefault(); if (editingCustomerId) { handleSaveEdit(editingCustomerId) } else { handleAddCustomer(e) } }} style={{
-          backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)',
-          borderRadius: '12px', padding: '1.25rem', marginBottom: '1.5rem',
-          display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.85rem 1rem',
-        }}>
+        <form onSubmit={(e) => { e.preventDefault(); if (editingCustomerId) { handleSaveEdit(editingCustomerId) } else { handleAddCustomer(e) } }}
+          className="ui-form-card"
+          style={{ marginBottom: '1.5rem', maxHeight: '70vh', overflowY: 'auto', flexShrink: 0 }}>
           <strong style={{ gridColumn: '1 / -1', fontSize: '1.05rem' }}>{editingCustomerId ? t('customers.form.edit_customer') : t('customers.form.new_customer')}</strong>
 
           <FieldRow label={t('customers.form.number_label')} hint={t('customers.form.number_hint', { next: nextCustomerNumber || '...' })}>
