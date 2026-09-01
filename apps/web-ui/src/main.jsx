@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { EuiProvider, EuiSwitch } from '@elastic/eui'
+import { EuiProvider, EuiSwitch, EuiIcon, EuiNotificationBadge } from '@elastic/eui'
 import '@fontsource-variable/inter'
 import { oilmillEuiThemeOverrides } from './theme/oilmillEuiTheme'
 import useCurrentUser from './hooks/useCurrentUser'
@@ -24,7 +24,6 @@ import StatsPage from './pages/StatsPage'
 import AdminPage from './pages/AdminPage'
 import RevenueTodayPage from './pages/RevenueTodayPage'
 import SSOLinkConfirmPage from './pages/SSOLinkConfirmPage'
-import { Menu, X, LogOut, Bell } from 'lucide-react'
 import UndoButton from './components/UndoButton'
 import { getApiConfig, getJsonHeaders } from './config'
 import { NotificationProvider } from './notifications/NotificationProvider'
@@ -523,7 +522,7 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
                   aria-label='Chiudi sidebar'
                   style={{ flexShrink: 0 }}
                 >
-                  <X size={24} />
+                  <EuiIcon type="cross" size="l" />
                 </button>
               </div>
             ) : (
@@ -535,7 +534,7 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
                   aria-label='Apri sidebar'
                   style={{ border: '1px solid var(--border-soft)', background: 'rgba(255, 250, 240, 0.92)' }}
                 >
-                  <Menu size={22} />
+                  <EuiIcon type="menu" size="l" />
                 </button>
                 <div className='app-brand' style={{ justifyContent: 'center', flex: '0 0 auto' }}>
                   {branding.mill_logo_url ? (
@@ -563,26 +562,18 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
                 }}
                 aria-label={t('notifications')}
               >
-                <Bell size={18} />
+                <EuiIcon type="bell" size="m" />
                 {effectiveSidebarOpen && t('notifications')}
                 {unreadCount > 0 && (
-                  <span style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    minWidth: effectiveSidebarOpen ? '1.5rem' : '1rem',
-                    height: effectiveSidebarOpen ? '1.5rem' : '1rem',
-                    borderRadius: '999px',
-                    backgroundColor: 'var(--color-terracotta)',
-                    color: '#fff',
-                    fontSize: effectiveSidebarOpen ? '0.82rem' : '0.7rem',
-                    fontWeight: 700,
-                    position: effectiveSidebarOpen ? 'static' : 'absolute',
-                    top: effectiveSidebarOpen ? 'auto' : '2px',
-                    right: effectiveSidebarOpen ? 'auto' : '2px',
-                  }}>
+                  <EuiNotificationBadge
+                    css={{
+                      position: effectiveSidebarOpen ? 'static' : 'absolute',
+                      top: effectiveSidebarOpen ? 'auto' : '2px',
+                      right: effectiveSidebarOpen ? 'auto' : '2px',
+                    }}
+                  >
                     {unreadCount}
-                  </span>
+                  </EuiNotificationBadge>
                 )}
               </button>
             </div>
@@ -630,7 +621,7 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
               className='ui-btn'
               style={{ width: '100%', justifyContent: effectiveSidebarOpen ? 'center' : 'flex-start', fontSize: '0.875rem' }}
             >
-              <LogOut size={16} />
+              <EuiIcon type="logOut" size="s" />
               {effectiveSidebarOpen && t('logout')}
             </button>
           </div>
@@ -669,7 +660,7 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
             className='app-icon-btn'
             aria-label='Toggle navigation menu'
           >
-            {menuOpen ? <X size={24} /> : <Menu size={24} />}
+            {menuOpen ? <EuiIcon type="cross" size="l" /> : <EuiIcon type="menu" size="l" />}
           </button>
         </div>
       </header>
@@ -696,24 +687,10 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
               }}
               aria-label={t('notifications')}
             >
-              <Bell size={18} />
+              <EuiIcon type="bell" size="m" />
               {t('notifications')}
               {unreadCount > 0 && (
-                <span style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  minWidth: '1.5rem',
-                  height: '1.5rem',
-                  borderRadius: '999px',
-                  backgroundColor: 'var(--color-terracotta)',
-                  color: '#fff',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  position: 'static',
-                }}>
-                  {unreadCount}
-                </span>
+                <EuiNotificationBadge>{unreadCount}</EuiNotificationBadge>
               )}
             </button>
 
@@ -722,7 +699,7 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
             className='ui-btn'
             style={{ width: 'auto', justifyContent: 'center', fontSize: '0.875rem' }}
           >
-            <LogOut size={16} />
+            <EuiIcon type="logOut" size="s" />
             {t('logout')}
           </button>
 

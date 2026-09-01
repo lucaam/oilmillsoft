@@ -1,51 +1,59 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Home, Users, Droplets, ListChecks, Bug, FlaskConical, MonitorSmartphone, Presentation, UserCog, Settings2 } from 'lucide-react'
+import { EuiListGroup, EuiListGroupItem, EuiToolTip } from '@elastic/eui'
 
 const navItems = [
-  { id: 'dashboard', icon: Home },
-  { id: 'stats', icon: MonitorSmartphone, allowedRoles: ['superuser', 'office'] },
-  { id: 'customers', icon: Users, allowedRoles: ['superuser', 'admin', 'office'] },
-  { id: 'weighings', icon: Droplets, allowedRoles: ['superuser', 'admin', 'office', 'forklift'] },
-  { id: 'tanks', icon: FlaskConical, allowedRoles: ['superuser', 'admin', 'office'] },
-  { id: 'queue', icon: ListChecks, allowedRoles: ['superuser', 'admin', 'office', 'tablet'] },
-  { id: 'audit', icon: MonitorSmartphone, allowedRoles: ['superuser', 'admin', 'office'] },
-  { id: 'tablet_customers', icon: MonitorSmartphone, allowedRoles: ['superuser', 'admin', 'office', 'tablet', 'forklift'] },
-  { id: 'public_queue', icon: Presentation, allowedRoles: ['superuser', 'admin', 'office', 'tablet', 'forklift', 'viewer'] },
-  { id: 'settings', icon: UserCog, allowedRoles: ['superuser', 'admin', 'office', 'tablet', 'forklift', 'viewer'] },
-  { id: 'revenue_today', icon: Droplets, allowedRoles: ['superuser', 'office'] },
-  { id: 'users', icon: UserCog, allowedRoles: ['superuser', 'admin'] },
-  { id: 'admin', icon: Settings2, allowedRoles: ['superuser'] },
-  { id: 'debug', icon: Bug, allowedRoles: ['superuser'] },
+  { id: 'dashboard', icon: 'home' },
+  { id: 'stats', icon: 'chartGauge', allowedRoles: ['superuser', 'office'] },
+  { id: 'customers', icon: 'users', allowedRoles: ['superuser', 'admin', 'office'] },
+  { id: 'weighings', icon: 'scale', allowedRoles: ['superuser', 'admin', 'office', 'forklift'] },
+  { id: 'tanks', icon: 'flask', allowedRoles: ['superuser', 'admin', 'office'] },
+  { id: 'queue', icon: 'queue', allowedRoles: ['superuser', 'admin', 'office', 'tablet'] },
+  { id: 'audit', icon: 'listCheck', allowedRoles: ['superuser', 'admin', 'office'] },
+  { id: 'tablet_customers', icon: 'apps', allowedRoles: ['superuser', 'admin', 'office', 'tablet', 'forklift'] },
+  { id: 'public_queue', icon: 'presentation', allowedRoles: ['superuser', 'admin', 'office', 'tablet', 'forklift', 'viewer'] },
+  { id: 'settings', icon: 'gear', allowedRoles: ['superuser', 'admin', 'office', 'tablet', 'forklift', 'viewer'] },
+  { id: 'revenue_today', icon: 'money', allowedRoles: ['superuser', 'office'] },
+  { id: 'users', icon: 'usersRolesApp', allowedRoles: ['superuser', 'admin'] },
+  { id: 'admin', icon: 'advancedSettingsApp', allowedRoles: ['superuser'] },
+  { id: 'debug', icon: 'bug', allowedRoles: ['superuser'] },
 ]
 
 export default function Navigation({ sidebarOpen, currentPage, setCurrentPage, user, variant = 'stack' }) {
   const { t } = useTranslation()
-  return (
-    <>
-      {navItems.map((item) => {
-        const canAccess =
-          !item.allowedRoles || item.allowedRoles.includes(user?.role)
 
+  return (
+    <EuiListGroup flush gutterSize="none" maxWidth={false}>
+      {navItems.map((item) => {
+        const canAccess = !item.allowedRoles || item.allowedRoles.includes(user?.role)
         if (!canAccess) return null
 
-        const Icon = item.icon
+        const label = t(`nav.${item.id}`)
         const isActive = currentPage === item.id
 
-        return (
-          <button
+        const listItem = (
+          <EuiListGroupItem
             key={item.id}
+            label={sidebarOpen ? label : ''}
+            aria-label={label}
+            iconType={item.icon}
+            isActive={isActive}
+            size={variant === 'inline' ? 'm' : 's'}
             onClick={() => {
               window.history.replaceState(null, '', `#/${item.id}`)
               setCurrentPage(item.id)
             }}
-            className={`nav-item${isActive ? ' active' : ''}${sidebarOpen ? '' : ' compact'}${variant === 'inline' ? ' inline' : ''}`}
-          >
-            <Icon size={20} />
-            {sidebarOpen && <span style={{ fontSize: '0.875rem' }}>{t(`nav.${item.id}`)}</span>}
-          </button>
+          />
+        )
+
+        return sidebarOpen ? (
+          listItem
+        ) : (
+          <EuiToolTip key={item.id} position="right" content={label}>
+            {listItem}
+          </EuiToolTip>
         )
       })}
-    </>
+    </EuiListGroup>
   )
 }
