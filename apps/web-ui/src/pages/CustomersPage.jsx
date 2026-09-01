@@ -4,6 +4,20 @@ import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
 import { Plus, Trash2 } from 'lucide-react'
 import PageSectionHeader from '../components/PageSectionHeader'
+import {
+  EuiButton,
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiFormRow,
+  EuiTitle,
+  EuiSpacer,
+  EuiFieldSearch,
+  EuiSelect,
+  EuiCallOut,
+  EuiText,
+  EuiPanel,
+} from '@elastic/eui'
 
 // ─── helpers ───────────────────────────────────────────────────────────────
 
@@ -60,23 +74,25 @@ function fieldErrors(f, t) {
 
 function FieldRow({ label, required, error, hint, children, span = 1 }) {
   return (
-    <div className="ui-field" style={{ gridColumn: `span ${span}` }}>
-      <label className="ui-field-label">
-        {label}{required && <span className="ui-field-required">*</span>}
-      </label>
-      {children}
-      {error
-        ? <span className="ui-field-error">{error}</span>
-        : hint && <span className="ui-field-hint">{hint}</span>}
-    </div>
+    <EuiFlexItem css={{ gridColumn: `span ${span}`, minWidth: 220 }}>
+      <EuiFormRow
+        label={<>{label}{required && <EuiText color="danger" component="span"> *</EuiText>}</>}
+        isInvalid={Boolean(error)}
+        error={error}
+        helpText={!error ? hint : undefined}
+        fullWidth
+      >
+        {children}
+      </EuiFormRow>
+    </EuiFlexItem>
   )
 }
 
 function SectionTitle({ children }) {
   return (
-    <div className="ui-form-section-title">
-      <strong>{children}</strong>
-    </div>
+    <EuiFlexItem css={{ minWidth: '100%' }}>
+      <EuiTitle size="xs"><h3>{children}</h3></EuiTitle>
+    </EuiFlexItem>
   )
 }
 
@@ -692,54 +708,78 @@ export default function CustomersPage({ user }) {
   const currentPageCount = isClientPaging ? clientPageCount : pageCount
 
   return (
-    <div className='customers-page' style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <PageSectionHeader
         title={t('customers.title')}
         subtitle={`${totalItemsDisplay} elementi disponibili`}
         actions={(
-          <div style={{ display: 'flex', gap: '0.75rem' }}>
-          <button type="button" onClick={() => setColumnPanelOpen((v) => !v)} className='ui-btn'>
-            Colonne
-          </button>
-          {canManage && (
-            <button onClick={() => { setShowForm(!showForm); setTouched({}); setFormSubmitError('') }}
-              className='ui-btn ui-btn-primary'>
-              <Plus size={18} /> {showForm ? t('customers.form.close_form') : t('customers.form.new_customer')}
-            </button>
-          )}
-        </div>
+          <EuiFlexGroup gutterSize="s" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiButton size="s" onClick={() => setColumnPanelOpen((v) => !v)}>Colonne</EuiButton>
+            </EuiFlexItem>
+            {canManage && (
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  size="s"
+                  fill
+                  iconType="plus"
+                  onClick={() => { setShowForm(!showForm); setTouched({}); setFormSubmitError('') }}
+                >
+                  {showForm ? t('customers.form.close_form') : t('customers.form.new_customer')}
+                </EuiButton>
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
         )}
       />
 
+      <EuiSpacer size="s" />
+
       {addressValidation?.warning && (
-        <div style={{ backgroundColor: '#fff7ed', color: '#9a3412', border: '1px solid #fdba74', borderRadius: '10px', padding: '0.85rem', marginBottom: '1rem' }}>
-          {addressValidation.warning}
-          {addressValidation.suggestions?.length > 0 && (
-            <div style={{ marginTop: '0.35rem' }}>Suggerimenti trovati: {addressValidation.suggestions.join(' | ')}</div>
-          )}
-        </div>
+        <>
+          <EuiCallOut color="warning" title={addressValidation.warning}>
+            {addressValidation.suggestions?.length > 0 && (
+              <p>Suggerimenti trovati: {addressValidation.suggestions.join(' | ')}</p>
+            )}
+          </EuiCallOut>
+          <EuiSpacer size="m" />
+        </>
       )}
 
       {columnPanelOpen && (
-        <div className='ui-card' style={{ marginBottom: '1rem' }}>
-          <strong style={{ display: 'block', marginBottom: '0.75rem' }}>Seleziona colonne visibili</strong>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
-            {columnConfig.map((column) => (
-              <label key={column.id} style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center', cursor: 'pointer', fontSize: '0.88rem' }}>
-                <input type="checkbox" checked={visibleColumns[column.id]} onChange={() => handleColumnToggle(column.id)}
-                  style={{ width: '16px', height: '16px', margin: 0, accentColor: 'var(--color-terracotta)' }} />
-                <span>{column.label}</span>
-              </label>
-            ))}
-          </div>
-        </div>
+        <>
+          <EuiPanel paddingSize="m" hasBorder>
+            <EuiText size="s"><strong>Seleziona colonne visibili</strong></EuiText>
+            <EuiSpacer size="s" />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
+              {columnConfig.map((column) => (
+                <label key={column.id} style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center', cursor: 'pointer', fontSize: '0.88rem' }}>
+                  <input type="checkbox" checked={visibleColumns[column.id]} onChange={() => handleColumnToggle(column.id)}
+                    style={{ width: '16px', height: '16px', margin: 0, accentColor: 'var(--color-terracotta)' }} />
+                  <span>{column.label}</span>
+                </label>
+              ))}
+            </div>
+          </EuiPanel>
+          <EuiSpacer size="m" />
+        </>
       )}
 
       {showForm && canManage && (
-        <form onSubmit={(e) => { e.preventDefault(); if (editingCustomerId) { handleSaveEdit(editingCustomerId) } else { handleAddCustomer(e) } }}
-          className="ui-form-card"
-          style={{ marginBottom: '1.5rem', maxHeight: '70vh', overflowY: 'auto', flexShrink: 0 }}>
-          <strong style={{ gridColumn: '1 / -1', fontSize: '1.05rem' }}>{editingCustomerId ? t('customers.form.edit_customer') : t('customers.form.new_customer')}</strong>
+        <>
+        <EuiPanel
+          hasBorder
+          paddingSize="m"
+          css={{ marginBottom: '1.5rem', maxHeight: '70vh', overflowY: 'auto', flexShrink: 0 }}
+        >
+          <EuiTitle size="s"><h2>{editingCustomerId ? t('customers.form.edit_customer') : t('customers.form.new_customer')}</h2></EuiTitle>
+          <EuiSpacer size="m" />
+          <EuiFlexGroup
+            component="form"
+            wrap
+            gutterSize="m"
+            onSubmit={(e) => { e.preventDefault(); if (editingCustomerId) { handleSaveEdit(editingCustomerId) } else { handleAddCustomer(e) } }}
+          >
 
           <FieldRow label={t('customers.form.number_label')} hint={t('customers.form.number_hint', { next: nextCustomerNumber || '...' })}>
             <input value={formData.customer_number} inputMode="numeric"
@@ -873,52 +913,81 @@ export default function CustomersPage({ user }) {
           </FieldRow>
 
           {formSubmitError && (
-            <div style={{ gridColumn: '1 / -1', color: 'var(--color-terracotta)', fontWeight: 600, fontSize: '0.9rem' }}>{formSubmitError}</div>
+            <EuiFlexItem css={{ minWidth: '100%' }}>
+              <EuiCallOut color="danger" size="s" title={formSubmitError} />
+            </EuiFlexItem>
           )}
 
-          <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '0.75rem' }}>
-            <button type="submit" disabled={saving || editSaving}
-              style={{ backgroundColor: 'var(--color-terracotta)', color: '#fff', padding: '0.6rem 1.5rem', borderRadius: '8px', border: 'none', cursor: (saving || editSaving) ? 'wait' : 'pointer', fontWeight: 700 }}>
-              {(saving || editSaving) ? t('customers.form.saving') : (editingCustomerId ? t('customers.form.save') : t('customers.form.save'))}
-            </button>
-            <button type="button" onClick={() => { setShowForm(false); setFormData(emptyForm); setTouched({}); setEditingCustomerId(null); setEditValues({}); setEditError(''); setAddressQuery(''); setAddressSuggestions([]) }}
-              style={{ backgroundColor: 'var(--surface-bg)', padding: '0.6rem 1rem', borderRadius: '8px', border: '1px solid var(--border-soft)', cursor: 'pointer' }}>
-              {t('customers.form.cancel')}
-            </button>
-          </div>
-        </form>
+          <EuiFlexItem css={{ minWidth: '100%' }}>
+            <EuiFlexGroup gutterSize="s">
+              <EuiFlexItem grow={false}>
+                <EuiButton type="submit" fill isLoading={saving || editSaving}>
+                  {t('customers.form.save')}
+                </EuiButton>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  type="button"
+                  onClick={() => { setShowForm(false); setFormData(emptyForm); setTouched({}); setEditingCustomerId(null); setEditValues({}); setEditError(''); setAddressQuery(''); setAddressSuggestions([]) }}
+                >
+                  {t('customers.form.cancel')}
+                </EuiButton>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+        </EuiPanel>
+        <EuiSpacer size="m" />
+        </>
       )}
 
       {/* legacy filters removed in favor of UnifiedTable search/quick-filters */}
 
 
       <div style={{ backgroundColor: 'var(--surface-panel)', borderRadius: '10px', border: '1px solid var(--border-soft)', padding: '0.5rem', maxWidth: '100%', display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 }}>
-        <div className='ui-filter-bar' style={{ marginBottom: '0.5rem', flex: '0 0 auto' }}>
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              <input placeholder="Cerca..." value={localSearch} onChange={(e) => { setLocalSearch(e.target.value); setSearchText(e.target.value); setPage(1) }}
-                style={{ minWidth: 180, padding: '0.4rem 0.6rem', border: '1px solid var(--border-soft)', borderRadius: 8, fontSize: '0.95rem' }} />
-              <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                {QUICK_FILTERS.map((q) => (
-                  <button key={q.key} type="button" onClick={() => setQuickFilterKey((k) => k === q.key ? null : q.key)}
-                    style={{ border: 'none', borderRadius: 999, padding: '0.22rem 0.6rem', backgroundColor: quickFilterKey === q.key ? 'var(--color-terracotta)' : 'var(--surface-bg)', color: quickFilterKey === q.key ? '#fff' : 'var(--text-primary)', cursor: 'pointer', boxShadow: quickFilterKey === q.key ? '0 1px 0 rgba(0,0,0,0.06)' : 'none', fontSize: '0.9rem' }}>
+        <EuiFlexGroup gutterSize="s" alignItems="center" wrap css={{ marginBottom: '0.5rem', flex: '0 0 auto' }}>
+          <EuiFlexItem grow={false} css={{ minWidth: 180 }}>
+            <EuiFieldSearch placeholder="Cerca..." compressed value={localSearch} onChange={(e) => { setLocalSearch(e.target.value); setSearchText(e.target.value); setPage(1) }} />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiFlexGroup gutterSize="xs" wrap responsive={false}>
+              {QUICK_FILTERS.map((q) => (
+                <EuiFlexItem grow={false} key={q.key}>
+                  <EuiButton size="s" fill={quickFilterKey === q.key} onClick={() => setQuickFilterKey((k) => k === q.key ? null : q.key)}>
                     {q.label}
-                  </button>
-                ))}
-              </div>
-              <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                <button onClick={toggleSelectAll} className='ui-btn' style={{ padding: '0.25rem 0.5rem' }}>{selectedCustomers.length ? 'Deseleziona tutti' : 'Seleziona tutti'}</button>
-                <button type="button" onClick={() => setShowOnlySelected((s) => { setPage(1); return !s })}
-                  className='ui-btn' style={{ padding: '0.25rem 0.5rem', background: showOnlySelected ? 'var(--surface-strong)' : 'var(--surface-bg)' }}>{showOnlySelected ? 'Mostra tutti' : 'Mostra selezionati'}</button>
-                {canManage && <button onClick={deleteSelectedCustomers} disabled={!selectedCustomers.length} className='ui-btn ui-btn-danger' style={{ padding: '0.25rem 0.5rem', backgroundColor: selectedCustomers.length ? '#c0572c' : 'var(--surface-bg)', borderColor: selectedCustomers.length ? '#c0572c' : 'var(--border-soft)', color: selectedCustomers.length ? '#fff' : 'var(--text-primary)' }}>Elimina selezionati</button>}
-                <label style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-                  Mostra
-                  <select value={pageSize} onChange={(e) => handlePageSizeChange(Number(e.target.value))} style={{ padding: '0.25rem 0.4rem', minWidth: 64, border: '1px solid var(--border-soft)', borderRadius: 6, background: 'white' }}>
-                    {[25,50,100,150].map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </label>
-              </div>
-          </div>
-        </div>
+                  </EuiButton>
+                </EuiFlexItem>
+              ))}
+            </EuiFlexGroup>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false} css={{ marginLeft: 'auto' }}>
+            <EuiFlexGroup gutterSize="xs" wrap responsive={false} alignItems="center">
+              <EuiFlexItem grow={false}>
+                <EuiButton size="s" onClick={toggleSelectAll}>{selectedCustomers.length ? 'Deseleziona tutti' : 'Seleziona tutti'}</EuiButton>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiButton size="s" fill={showOnlySelected} onClick={() => setShowOnlySelected((s) => { setPage(1); return !s })}>
+                  {showOnlySelected ? 'Mostra tutti' : 'Mostra selezionati'}
+                </EuiButton>
+              </EuiFlexItem>
+              {canManage && (
+                <EuiFlexItem grow={false}>
+                  <EuiButton size="s" color="danger" fill isDisabled={!selectedCustomers.length} onClick={deleteSelectedCustomers}>
+                    Elimina selezionati
+                  </EuiButton>
+                </EuiFlexItem>
+              )}
+              <EuiFlexItem grow={false} css={{ width: 90 }}>
+                <EuiSelect
+                  compressed
+                  value={pageSize}
+                  onChange={(e) => handlePageSizeChange(Number(e.target.value))}
+                  options={[25, 50, 100, 150].map((s) => ({ value: s, text: String(s) }))}
+                />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiFlexItem>
+        </EuiFlexGroup>
 
         {/* Edit panel removed: unified create/edit form above is used for both modes */}
 
