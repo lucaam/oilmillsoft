@@ -1,17 +1,36 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { getApiConfig, getJsonHeaders } from '../config'
-import { Plus, Trash2, CheckCircle, XCircle } from 'lucide-react'
 import undoStore from '../lib/undoStore'
 import PageSectionHeader from '../components/PageSectionHeader'
+import TableShell from '../components/TableShell'
+import {
+  EuiButton,
+  EuiButtonEmpty,
+  EuiButtonIcon,
+  EuiFieldText,
+  EuiFieldNumber,
+  EuiFieldSearch,
+  EuiSelect,
+  EuiFormRow,
+  EuiForm,
+  EuiRadioGroup,
+  EuiCheckbox,
+  EuiBadge,
+  EuiCallOut,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiText,
+  EuiSpacer,
+} from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
 
 
 const STATUS_BADGE = {
-  validated:   { bg: '#d4edda', color: '#155724', label: 'Validata' },
-  unvalidated: { bg: '#fff3cd', color: '#856404', label: 'Da validare' },
-  no_customer: { bg: '#f8d7da', color: '#721c24', label: 'Senza cliente' },
+  validated:   { color: 'success', label: 'Validata' },
+  unvalidated: { color: 'warning', label: 'Da validare' },
+  no_customer: { color: 'danger', label: 'Senza cliente' },
 }
 
 function weighingStatus(w) {
@@ -75,11 +94,17 @@ function PriceEditor({ weighing, onSaved }) {
   }
 
   return (
-    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-      <input type="number" step="0.01" min="0" value={price} onChange={(e) => handlePriceChange(e.target.value)} style={{ width: '90px', padding: '0.35rem', borderRadius: '6px', border: '1px solid var(--border-soft)' }} />
-      <input type="number" step="0.01" min="0" value={total} onChange={(e) => handleTotalChange(e.target.value)} placeholder='Totale €' style={{ width: '100px', padding: '0.35rem', borderRadius: '6px', border: '1px solid var(--border-soft)' }} />
-      <button type="button" onClick={save} disabled={saving} style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid var(--border-soft)', backgroundColor: '#fff', cursor: saving ? 'wait' : 'pointer' }}>{saving ? '...' : 'Salva'}</button>
-    </div>
+    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+      <EuiFlexItem grow={false} css={{ width: 90 }}>
+        <EuiFieldNumber compressed step={0.01} min={0} value={price} onChange={(e) => handlePriceChange(e.target.value)} />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false} css={{ width: 100 }}>
+        <EuiFieldNumber compressed step={0.01} min={0} value={total} onChange={(e) => handleTotalChange(e.target.value)} placeholder='Totale €' />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiButton size="s" onClick={save} isLoading={saving}>Salva</EuiButton>
+      </EuiFlexItem>
+    </EuiFlexGroup>
   )
 }
 
@@ -421,176 +446,210 @@ export default function WeighingsPage({ user }) {
         title='Pesate'
         subtitle={`Ultimo aggiornamento: ${lastUpdated ? lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '---'}`}
         actions={(
-          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-          <button type="button" onClick={fetchWeighings} disabled={loading} className='ui-btn'>
-            Aggiorna
-          </button>
-          {canManage && (
-            <button onClick={() => { setShowForm(!showForm); setFormError('') }}
-              className='ui-btn ui-btn-primary'>
-              <Plus size={18} /> {showForm ? 'Chiudi form' : 'Pesata manuale'}
-            </button>
-          )}
-        </div>
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiButton size="s" onClick={fetchWeighings} isLoading={loading}>Aggiorna</EuiButton>
+            </EuiFlexItem>
+            {canManage && (
+              <EuiFlexItem grow={false}>
+                <EuiButton size="s" fill iconType="plus" onClick={() => { setShowForm(!showForm); setFormError('') }}>
+                  {showForm ? 'Chiudi form' : 'Pesata manuale'}
+                </EuiButton>
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
         )}
       />
 
-      <div className='ui-badge-row' style={{ marginBottom: '0.5rem' }}>
+      <EuiSpacer size="s" />
+
+      <EuiFlexGroup gutterSize="s" wrap responsive={false}>
         {Object.entries(STATUS_BADGE).map(([key, s]) => (
-          <div key={key} className='ui-badge-pill' style={{ backgroundColor: s.bg, color: s.color }}>
-            {s.label}: {counts[key]}
-          </div>
+          <EuiFlexItem grow={false} key={key}>
+            <EuiBadge color={s.color}>{s.label}: {counts[key]}</EuiBadge>
+          </EuiFlexItem>
         ))}
-        <div className='ui-badge-pill' style={{ backgroundColor: 'var(--surface-panel)', color: 'var(--text-primary)' }}>
-          Totale: {weighings.length}
-        </div>
-      </div>
+        <EuiFlexItem grow={false}>
+          <EuiBadge color="hollow">Totale: {weighings.length}</EuiBadge>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+
+      <EuiSpacer size="m" />
 
       {showForm && canManage && (
-        <form onSubmit={handleManualCreate} className='ui-form-card ui-form-grid' style={{ marginBottom: '1.5rem', gap: '0.8rem 1rem' }}>
-          <strong style={{ gridColumn: '1 / -1' }}>Inserimento pesata manuale</strong>
-          <div style={{ display: 'grid', gap: '0.25rem', gridColumn: 'span 2' }}>
-            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-              Cliente <span style={{ color: 'var(--color-terracotta)' }}>*</span>
-            </label>
-            <select value={form.customer_id} onChange={(e) => setForm({ ...form, customer_id: e.target.value })} required>
-              <option value="">{t('common.select_customer')}</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>{c.customer_number} - {c.full_name}</option>
-              ))}
-            </select>
-          </div>
-          <div style={{ display: 'grid', gap: '0.25rem' }}>
-            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-              Data e ora <span style={{ color: 'var(--color-terracotta)' }}>*</span>
-            </label>
-            <input type="datetime-local" value={form.occurred_at} required
-              onChange={(e) => setForm({ ...form, occurred_at: e.target.value })} />
-          </div>
-          <div style={{ display: 'grid', gap: '0.25rem' }}>
-            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-              Peso lordo (kg) <span style={{ color: 'var(--color-terracotta)' }}>*</span>
-            </label>
-            <input type="number" min="0.001" step="0.001" value={form.gross_kg}
-              onChange={(e) => setForm({ ...form, gross_kg: e.target.value })} placeholder="120.000" />
-          </div>
-          <div style={{ display: 'grid', gap: '0.35rem', gridColumn: 'span 2' }}>
-            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-              Metodo di calcolo tara
-            </label>
-            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
-                <input type="radio" name="tare_mode" value="default" checked={form.tare_mode === 'default'}
-                  onChange={() => setForm({ ...form, tare_mode: 'default', tare_override_enabled: false, tare_confirmed: false })} />
-                Calcola tara per cassoni
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
-                <input type="radio" name="tare_mode" value="manual" checked={form.tare_mode === 'manual'}
-                  onChange={() => setForm({ ...form, tare_mode: 'manual' })} />
-                Inserisci tara manuale
-              </label>
-            </div>
-          </div>
-          {form.tare_mode === 'default' ? (
-            <>
-              <div style={{ display: 'grid', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                  Numero cassoni
-                </label>
-                <input type="number" min="1" step="1" value={form.box_count}
-                  onChange={(e) => setForm({ ...form, box_count: e.target.value })} placeholder="1" />
-              </div>
-              <div style={{ display: 'grid', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                  Tara calcolata (kg)
-                </label>
-                <input type="text" value={computedTare.toFixed(3)} disabled style={{ padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: 'var(--surface-bg)' }} />
-              </div>
-            </>
-          ) : (
-            <>
-              <div style={{ display: 'grid', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                  Tara manuale (kg)
-                </label>
-                <input type="number" min="0" step="0.001" value={form.tare_kg}
-                  disabled={!form.tare_override_enabled}
-                  onChange={(e) => setForm({ ...form, tare_kg: e.target.value })}
-                  placeholder={settings.box_tare_kg.toFixed(3)} />
-              </div>
-              <div style={{ display: 'grid', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>&nbsp;</label>
-                <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-                  <button type="button"
-                    onClick={() => setForm({ ...form, tare_override_enabled: !form.tare_override_enabled })}
-                    style={{ padding: '0.65rem 0.95rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: form.tare_override_enabled ? '#f8fafc' : '#fff', cursor: 'pointer' }}>
-                    {form.tare_override_enabled ? 'Blocca modifica' : 'Sblocca tara manuale'}
-                  </button>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={form.tare_confirmed}
-                      onChange={(e) => setForm({ ...form, tare_confirmed: e.target.checked })} disabled={!form.tare_override_enabled} />
-                    Confermo la tara manuale
-                  </label>
-                </div>
-              </div>
-            </>
-          )}
-          <div style={{ display: 'grid', gap: '0.25rem' }}>
-            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-              Peso netto stimato (kg)
-            </label>
-            <input type="text" value={netPreview !== '' ? netPreview.toFixed(3) : ''} disabled
-              style={{ padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: 'var(--surface-bg)' }} />
-          </div>
-          <div style={{ display: 'grid', gap: '0.25rem' }}>
-            <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Tipo movimento</label>
-            <select value={form.movement_type} onChange={(e) => setForm({ ...form, movement_type: e.target.value })}>
-              <option value="1">{t('weighings.type_entry')}</option>
-              <option value="2">{t('weighings.type_exit')}</option>
-            </select>
-          </div>
-          {formError && (
-            <div style={{ gridColumn: '1 / -1', color: 'var(--color-terracotta)', fontWeight: 600 }}>{formError}</div>
-          )}
-          <div className='ui-form-actions'>
-            <button type="submit" disabled={saving} className='ui-btn ui-btn-primary'>
-              {saving ? 'Salvataggio...' : 'Registra pesata'}
-            </button>
-            <button type="button" onClick={() => { setShowForm(false); setForm(emptyManual); setFormError('') }} className='ui-btn'>
-              Annulla
-            </button>
-          </div>
-        </form>
+        <>
+          <EuiForm component="form" onSubmit={handleManualCreate}>
+            <EuiText size="s"><strong>Inserimento pesata manuale</strong></EuiText>
+            <EuiSpacer size="s" />
+            <EuiFlexGroup wrap gutterSize="m">
+              <EuiFlexItem css={{ minWidth: 320 }}>
+                <EuiFormRow label="Cliente *">
+                  <EuiSelect
+                    value={form.customer_id}
+                    onChange={(e) => setForm({ ...form, customer_id: e.target.value })}
+                    hasNoInitialSelection={!form.customer_id}
+                    options={customers.map((c) => ({ value: c.id, text: `${c.customer_number} - ${c.full_name}` }))}
+                    required
+                  />
+                </EuiFormRow>
+              </EuiFlexItem>
+              <EuiFlexItem css={{ minWidth: 220 }}>
+                <EuiFormRow label="Data e ora *">
+                  <input type="datetime-local" value={form.occurred_at} required
+                    onChange={(e) => setForm({ ...form, occurred_at: e.target.value })}
+                    style={{ width: '100%', height: 40, borderRadius: 6, border: '1px solid #d3dae6', padding: '0 0.5rem' }} />
+                </EuiFormRow>
+              </EuiFlexItem>
+              <EuiFlexItem css={{ minWidth: 220 }}>
+                <EuiFormRow label="Peso lordo (kg) *">
+                  <EuiFieldNumber min={0.001} step={0.001} value={form.gross_kg}
+                    onChange={(e) => setForm({ ...form, gross_kg: e.target.value })} placeholder="120.000" />
+                </EuiFormRow>
+              </EuiFlexItem>
+              <EuiFlexItem css={{ minWidth: '100%' }}>
+                <EuiFormRow label="Metodo di calcolo tara">
+                  <EuiRadioGroup
+                    options={[
+                      { id: 'default', label: 'Calcola tara per cassoni' },
+                      { id: 'manual', label: 'Inserisci tara manuale' },
+                    ]}
+                    idSelected={form.tare_mode}
+                    onChange={(id) => setForm(id === 'default' ? { ...form, tare_mode: 'default', tare_override_enabled: false, tare_confirmed: false } : { ...form, tare_mode: 'manual' })}
+                  />
+                </EuiFormRow>
+              </EuiFlexItem>
+              {form.tare_mode === 'default' ? (
+                <>
+                  <EuiFlexItem css={{ minWidth: 220 }}>
+                    <EuiFormRow label="Numero cassoni">
+                      <EuiFieldNumber min={1} step={1} value={form.box_count}
+                        onChange={(e) => setForm({ ...form, box_count: e.target.value })} placeholder="1" />
+                    </EuiFormRow>
+                  </EuiFlexItem>
+                  <EuiFlexItem css={{ minWidth: 220 }}>
+                    <EuiFormRow label="Tara calcolata (kg)">
+                      <EuiFieldText value={computedTare.toFixed(3)} disabled />
+                    </EuiFormRow>
+                  </EuiFlexItem>
+                </>
+              ) : (
+                <>
+                  <EuiFlexItem css={{ minWidth: 220 }}>
+                    <EuiFormRow label="Tara manuale (kg)">
+                      <EuiFieldNumber min={0} step={0.001} value={form.tare_kg}
+                        disabled={!form.tare_override_enabled}
+                        onChange={(e) => setForm({ ...form, tare_kg: e.target.value })}
+                        placeholder={settings.box_tare_kg.toFixed(3)} />
+                    </EuiFormRow>
+                  </EuiFlexItem>
+                  <EuiFlexItem css={{ minWidth: 320 }}>
+                    <EuiFormRow label="&nbsp;">
+                      <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
+                        <EuiFlexItem grow={false}>
+                          <EuiButton size="s" onClick={() => setForm({ ...form, tare_override_enabled: !form.tare_override_enabled })}>
+                            {form.tare_override_enabled ? 'Blocca modifica' : 'Sblocca tara manuale'}
+                          </EuiButton>
+                        </EuiFlexItem>
+                        <EuiFlexItem grow={false}>
+                          <EuiCheckbox
+                            id="tare_confirmed"
+                            checked={form.tare_confirmed}
+                            onChange={(e) => setForm({ ...form, tare_confirmed: e.target.checked })}
+                            disabled={!form.tare_override_enabled}
+                            label="Confermo la tara manuale"
+                          />
+                        </EuiFlexItem>
+                      </EuiFlexGroup>
+                    </EuiFormRow>
+                  </EuiFlexItem>
+                </>
+              )}
+              <EuiFlexItem css={{ minWidth: 220 }}>
+                <EuiFormRow label="Peso netto stimato (kg)">
+                  <EuiFieldText value={netPreview !== '' ? netPreview.toFixed(3) : ''} disabled />
+                </EuiFormRow>
+              </EuiFlexItem>
+              <EuiFlexItem css={{ minWidth: 220 }}>
+                <EuiFormRow label="Tipo movimento">
+                  <EuiSelect
+                    value={form.movement_type}
+                    onChange={(e) => setForm({ ...form, movement_type: e.target.value })}
+                    options={[
+                      { value: '1', text: t('weighings.type_entry') },
+                      { value: '2', text: t('weighings.type_exit') },
+                    ]}
+                  />
+                </EuiFormRow>
+              </EuiFlexItem>
+              {formError && (
+                <EuiFlexItem css={{ minWidth: '100%' }}>
+                  <EuiCallOut color="danger" size="s" title={formError} />
+                </EuiFlexItem>
+              )}
+              <EuiFlexItem css={{ minWidth: '100%' }}>
+                <EuiFlexGroup gutterSize="s">
+                  <EuiFlexItem grow={false}>
+                    <EuiButton type="submit" fill isLoading={saving}>Registra pesata</EuiButton>
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiButtonEmpty onClick={() => { setShowForm(false); setForm(emptyManual); setFormError('') }}>Annulla</EuiButtonEmpty>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiForm>
+          <EuiSpacer size="l" />
+        </>
       )}
 
-      <div className='ui-filter-bar' style={{ marginBottom: '0.5rem', gridTemplateColumns: '2fr 1fr' }}>
-        <input placeholder="Filtro: codice cliente, nome, fonte"
-          value={searchText} onChange={(e) => { setSearchText(e.target.value); setPage(1) }} />
-        <select value={filterStatus} onChange={(e) => { setFilterStatus(e.target.value); setPage(1) }}>
-          <option value="all">{t('common.all_states')}</option>
-          <option value="validated">{t('weighings.filter_validated')}</option>
-          <option value="unvalidated">{t('weighings.filter_unvalidated')}</option>
-          <option value="no_customer">{t('weighings.filter_no_customer')}</option>
-        </select>
-      </div>
+      <EuiFlexGroup gutterSize="s" css={{ marginBottom: '0.5rem' }}>
+        <EuiFlexItem grow={2}>
+          <EuiFieldSearch placeholder="Filtro: codice cliente, nome, fonte" compressed
+            value={searchText} onChange={(e) => { setSearchText(e.target.value); setPage(1) }} />
+        </EuiFlexItem>
+        <EuiFlexItem grow={1}>
+          <EuiSelect
+            compressed
+            value={filterStatus}
+            onChange={(e) => { setFilterStatus(e.target.value); setPage(1) }}
+            options={[
+              { value: 'all', text: t('common.all_states') },
+              { value: 'validated', text: t('weighings.filter_validated') },
+              { value: 'unvalidated', text: t('weighings.filter_unvalidated') },
+              { value: 'no_customer', text: t('weighings.filter_no_customer') },
+            ]}
+          />
+        </EuiFlexItem>
+      </EuiFlexGroup>
 
-      <div className='ui-filter-bar' style={{ justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
-        <label>Mostra <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }}>{[25, 50, 100, 150].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
-        <button type='button' className='ui-btn' onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1}>Prev</button>
-        <span>Pagina {page}/{pageCount}</span>
-        <button type='button' className='ui-btn' onClick={() => setPage((value) => Math.min(pageCount, value + 1))} disabled={page >= pageCount}>Next</button>
-      </div>
+      <EuiFlexGroup gutterSize="s" justifyContent="flexEnd" alignItems="center" css={{ marginBottom: '0.5rem' }}>
+        <EuiFlexItem grow={false}>
+          <EuiSelect
+            compressed
+            value={pageSize}
+            onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }}
+            options={[25, 50, 100, 150].map((size) => ({ value: size, text: String(size) }))}
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButtonEmpty size="s" onClick={() => setPage((value) => Math.max(1, value - 1))} isDisabled={page <= 1}>Prev</EuiButtonEmpty>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}><EuiText size="s">Pagina {page}/{pageCount}</EuiText></EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButtonEmpty size="s" onClick={() => setPage((value) => Math.min(pageCount, value + 1))} isDisabled={page >= pageCount}>Next</EuiButtonEmpty>
+        </EuiFlexItem>
+      </EuiFlexGroup>
 
       {actionError && (
-        <div className='ui-alert ui-alert-danger' style={{ marginBottom: '1rem' }}>
-          {actionError}
-        </div>
+        <>
+          <EuiCallOut color="danger" title={actionError} />
+          <EuiSpacer size="m" />
+        </>
       )}
       {loading ? (
-        <div style={{ textAlign: 'center', paddingTop: '3rem' }}>Caricamento...</div>
+        <EuiText textAlign="center"><p>Caricamento...</p></EuiText>
       ) : (
-        <div className="panel-table" style={{ marginTop: '0.5rem', flex: '1 1 auto', minHeight: 0 }}>
-          <div className="panel-body" style={{ flex: '1 1 auto' }}>
+        <TableShell>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead style={{ backgroundColor: 'var(--surface-strong)', borderBottom: '1px solid var(--border-soft)' }}>
               <tr>
@@ -618,64 +677,64 @@ export default function WeighingsPage({ user }) {
                             <strong>{w.customer.customer_number}</strong> {w.customer.full_name}
                             <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>Pesata #{w.id}</div>
                             {!w.is_validated && (
-                              <div style={{ marginTop: '0.35rem', display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                                <select
-                                  value={draftCustomerByWeighing[w.id] ?? w.customer?.id ?? ''}
-                                  onChange={(e) => setDraftCustomerByWeighing((prev) => ({ ...prev, [w.id]: e.target.value }))}
-                                  style={{ minWidth: 220 }}
-                                >
-                                  <option value="">Seleziona cliente</option>
-                                  {customers.map((c) => (
-                                    <option key={c.id} value={c.id}>{c.customer_number} - {c.full_name}</option>
-                                  ))}
-                                </select>
-                                <button
-                                  type='button'
-                                  disabled={assignBusyId === w.id}
-                                  onClick={() => handleAssignCustomer(w.id, draftCustomerByWeighing[w.id] ?? w.customer?.id)}
-                                  className='ui-btn'
-                                  style={{ padding: '0.3rem 0.55rem' }}
-                                >
-                                  {assignBusyId === w.id ? 'Salvataggio...' : 'Aggiorna cliente'}
-                                </button>
-                              </div>
+                              <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false} css={{ marginTop: '0.35rem' }}>
+                                <EuiFlexItem grow={false} css={{ minWidth: 220 }}>
+                                  <EuiSelect
+                                    compressed
+                                    value={draftCustomerByWeighing[w.id] ?? w.customer?.id ?? ''}
+                                    onChange={(e) => setDraftCustomerByWeighing((prev) => ({ ...prev, [w.id]: e.target.value }))}
+                                    hasNoInitialSelection={!(draftCustomerByWeighing[w.id] ?? w.customer?.id)}
+                                    options={customers.map((c) => ({ value: c.id, text: `${c.customer_number} - ${c.full_name}` }))}
+                                  />
+                                </EuiFlexItem>
+                                <EuiFlexItem grow={false}>
+                                  <EuiButton
+                                    size="s"
+                                    isDisabled={assignBusyId === w.id}
+                                    isLoading={assignBusyId === w.id}
+                                    onClick={() => handleAssignCustomer(w.id, draftCustomerByWeighing[w.id] ?? w.customer?.id)}
+                                  >
+                                    Aggiorna cliente
+                                  </EuiButton>
+                                </EuiFlexItem>
+                              </EuiFlexGroup>
                             )}
                           </span>
                         )
                         : (
                           <div style={{ display: 'grid', gap: '0.35rem' }}>
-                            <span style={{ color: '#c0572c', fontWeight: 600 }}>{t('weighings.filter_no_customer')}</span>
+                            <EuiText size="s" color="danger"><strong>{t('weighings.filter_no_customer')}</strong></EuiText>
                             {!w.is_validated && (
-                              <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                                <select
-                                  value={draftCustomerByWeighing[w.id] || ''}
-                                  onChange={(e) => setDraftCustomerByWeighing((prev) => ({ ...prev, [w.id]: e.target.value }))}
-                                  style={{ minWidth: 220 }}
-                                >
-                                  <option value="">Seleziona cliente</option>
-                                  {customers.map((c) => (
-                                    <option key={c.id} value={c.id}>{c.customer_number} - {c.full_name}</option>
-                                  ))}
-                                </select>
-                                <button
-                                  type='button'
-                                  disabled={assignBusyId === w.id}
-                                  onClick={() => handleAssignCustomer(w.id, draftCustomerByWeighing[w.id])}
-                                  className='ui-btn'
-                                  style={{ padding: '0.3rem 0.55rem' }}
-                                >
-                                  {assignBusyId === w.id ? 'Salvataggio...' : 'Associa cliente'}
-                                </button>
-                                <button
-                                  type='button'
-                                  disabled={assignBusyId === w.id}
-                                  onClick={() => handleQuickCreateAndAssign(w.id)}
-                                  className='ui-btn'
-                                  style={{ padding: '0.3rem 0.55rem' }}
-                                >
-                                  Nuovo cliente rapido
-                                </button>
-                              </div>
+                              <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
+                                <EuiFlexItem grow={false} css={{ minWidth: 220 }}>
+                                  <EuiSelect
+                                    compressed
+                                    value={draftCustomerByWeighing[w.id] || ''}
+                                    onChange={(e) => setDraftCustomerByWeighing((prev) => ({ ...prev, [w.id]: e.target.value }))}
+                                    hasNoInitialSelection={!draftCustomerByWeighing[w.id]}
+                                    options={customers.map((c) => ({ value: c.id, text: `${c.customer_number} - ${c.full_name}` }))}
+                                  />
+                                </EuiFlexItem>
+                                <EuiFlexItem grow={false}>
+                                  <EuiButton
+                                    size="s"
+                                    isDisabled={assignBusyId === w.id}
+                                    isLoading={assignBusyId === w.id}
+                                    onClick={() => handleAssignCustomer(w.id, draftCustomerByWeighing[w.id])}
+                                  >
+                                    Associa cliente
+                                  </EuiButton>
+                                </EuiFlexItem>
+                                <EuiFlexItem grow={false}>
+                                  <EuiButtonEmpty
+                                    size="s"
+                                    isDisabled={assignBusyId === w.id}
+                                    onClick={() => handleQuickCreateAndAssign(w.id)}
+                                  >
+                                    Nuovo cliente rapido
+                                  </EuiButtonEmpty>
+                                </EuiFlexItem>
+                              </EuiFlexGroup>
                             )}
                           </div>
                         )}
@@ -694,9 +753,7 @@ export default function WeighingsPage({ user }) {
                       )}
                     </td>
                     <td style={{ padding: '0.75rem 1rem' }}>
-                      <span style={{ backgroundColor: badge.bg, color: badge.color, borderRadius: '999px', padding: '0.2rem 0.65rem', fontWeight: 600, fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
-                        {badge.label}
-                      </span>
+                      <EuiBadge color={badge.color}>{badge.label}</EuiBadge>
                       {w.is_validated && w.validated_by_username && (
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
                           da {w.validated_by_username}
@@ -705,36 +762,48 @@ export default function WeighingsPage({ user }) {
                     </td>
                     {canManage && (
                       <td style={{ padding: '0.75rem 1rem' }}>
-                        <div style={{ display: 'flex', gap: '0.35rem' }}>
+                        <EuiFlexGroup gutterSize="xs" responsive={false}>
                           {st === 'unvalidated' && (
-                            <button type="button" title="Valida" disabled={busy} onClick={() => handleValidate(w.id)}
-                              style={{ border: '1px solid #c3e6cb', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#d4edda', cursor: busy ? 'wait' : 'pointer', color: '#155724' }}>
-                              <CheckCircle size={15} />
-                            </button>
+                            <EuiFlexItem grow={false}>
+                              <EuiButtonIcon iconType="check" color="success" display="fill" title="Valida" aria-label="Valida" isDisabled={busy} onClick={() => handleValidate(w.id)} />
+                            </EuiFlexItem>
                           )}
                           {st === 'validated' && (!w.queue_ticket_id || w.queue_ticket_status !== 'queued') && (
-                            <button type="button" title="Inserisci in coda" disabled={busy || (w.queue_ticket_status === 'queued' || (w.queue_ticket_id != null && undoBusyId === w.queue_ticket_id))} onClick={() => handleEnqueueWeighing(w.id)}
-                              style={{ border: '1px solid #38a169', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#d4edda', cursor: busy || (w.queue_ticket_id != null && undoBusyId === w.queue_ticket_id) ? 'wait' : 'pointer', color: '#1f7a25' }}>
-                              Enqueue
-                            </button>
+                            <EuiFlexItem grow={false}>
+                              <EuiButton
+                                size="s"
+                                color="success"
+                                title="Inserisci in coda"
+                                isDisabled={busy || (w.queue_ticket_status === 'queued' || (w.queue_ticket_id != null && undoBusyId === w.queue_ticket_id))}
+                                onClick={() => handleEnqueueWeighing(w.id)}
+                              >
+                                Enqueue
+                              </EuiButton>
+                            </EuiFlexItem>
                           )}
                           {w.queue_ticket_id && w.queue_ticket_status === 'queued' && (
-                            <button type="button" title="Annulla inserimento in coda" disabled={busy || undoBusyId === w.queue_ticket_id} onClick={() => handleUndoQueueTicket(w.queue_ticket_id)}
-                              style={{ border: '1px solid #f59e0b', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#fef3c7', cursor: busy || undoBusyId === w.queue_ticket_id ? 'wait' : 'pointer', color: '#92400e' }}>
-                              {undoBusyId === w.queue_ticket_id ? 'Annullando...' : `Annulla coda #${w.queue_ticket_number || w.queue_ticket_id}`}
-                            </button>
+                            <EuiFlexItem grow={false}>
+                              <EuiButton
+                                size="s"
+                                color="warning"
+                                title="Annulla inserimento in coda"
+                                isDisabled={busy || undoBusyId === w.queue_ticket_id}
+                                isLoading={undoBusyId === w.queue_ticket_id}
+                                onClick={() => handleUndoQueueTicket(w.queue_ticket_id)}
+                              >
+                                {`Annulla coda #${w.queue_ticket_number || w.queue_ticket_id}`}
+                              </EuiButton>
+                            </EuiFlexItem>
                           )}
                           {st === 'validated' && (
-                            <button type="button" title="Annulla validazione" disabled={busy} onClick={() => handleInvalidate(w.id)}
-                              style={{ border: '1px solid #ffc107', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#fff3cd', cursor: busy ? 'wait' : 'pointer', color: '#856404' }}>
-                              <XCircle size={15} />
-                            </button>
+                            <EuiFlexItem grow={false}>
+                              <EuiButtonIcon iconType="cross" color="warning" display="fill" title="Annulla validazione" aria-label="Annulla validazione" isDisabled={busy} onClick={() => handleInvalidate(w.id)} />
+                            </EuiFlexItem>
                           )}
-                          <button type="button" title="Elimina" disabled={busy} onClick={() => handleDelete(w.id)}
-                            style={{ border: '1px solid #c0572c', borderRadius: '6px', padding: '0.25rem 0.55rem', backgroundColor: '#c0572c', color: '#fff', cursor: busy ? 'wait' : 'pointer' }}>
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
+                          <EuiFlexItem grow={false}>
+                            <EuiButtonIcon iconType="trash" color="danger" display="fill" title="Elimina" aria-label="Elimina" isDisabled={busy} onClick={() => handleDelete(w.id)} />
+                          </EuiFlexItem>
+                        </EuiFlexGroup>
                       </td>
                     )}
                   </tr>
@@ -749,8 +818,7 @@ export default function WeighingsPage({ user }) {
               )}
             </tbody>
             </table>
-          </div>
-        </div>
+        </TableShell>
       )}
     </div>
   )
