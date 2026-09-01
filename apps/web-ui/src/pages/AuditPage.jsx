@@ -1,5 +1,17 @@
 import React, { useEffect, useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
+import PageSectionHeader from '../components/PageSectionHeader'
+import {
+  EuiButton,
+  EuiButtonEmpty,
+  EuiSelect,
+  EuiCallOut,
+  EuiPanel,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiText,
+  EuiSpacer,
+} from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
 
@@ -113,84 +125,79 @@ export default function AuditPage({ user }) {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-        <div>
-          <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold' }}>{t('audit.title')}</h1>
-          <p style={{ color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
-            {t('audit.subtitle')}
-          </p>
-        </div>
-        <button
-          type='button'
-          onClick={fetchEvents}
-          disabled={loading}
-          style={{ borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: '#fff', padding: '0.6rem 1rem', cursor: loading ? 'wait' : 'pointer' }}
-        >
-          {loading ? t('audit.refreshing') : t('audit.refresh')}
-        </button>
-      </div>
+      <PageSectionHeader
+        title={t('audit.title')}
+        subtitle={t('audit.subtitle')}
+        actions={<EuiButton size="s" onClick={fetchEvents} isLoading={loading}>{t('audit.refresh')}</EuiButton>}
+      />
+
+      <EuiSpacer size="m" />
 
       {error && (
-        <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '10px', padding: '0.9rem', marginBottom: '1rem' }}>
-          {error}
-        </div>
+        <>
+          <EuiCallOut color="danger" title={error} />
+          <EuiSpacer size="m" />
+        </>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '1rem', marginBottom: '1rem' }}>
-        <div>
-          <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.35rem' }}>{t('audit.filter_label')}</label>
-          <select value={filterType} onChange={(e) => setFilterType(e.target.value)} style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--border-soft)' }}>
-            <option value='all'>{t('audit.all_events')}</option>
-            {types.filter((t) => t !== 'all').map((eventType) => (
-              <option key={eventType} value={eventType}>{eventType}</option>
-            ))}
-          </select>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
-          <div style={{ color: 'var(--text-secondary)' }}>{t('audit.total_events', { count: events.length })}</div>
-          <div style={{ color: undoableQueueEvents.length ? '#166534' : '#4b5563', fontWeight: 600, fontSize: '0.9rem' }}>
-            {undoableQueueEvents.length > 0 ? t('audit.undoable_count', { count: undoableQueueEvents.length }) : t('audit.undoable_none')}
-          </div>
-        </div>
-      </div>
+      <EuiFlexGroup justifyContent="spaceBetween" alignItems="flexEnd" css={{ marginBottom: '1rem' }}>
+        <EuiFlexItem css={{ maxWidth: 320 }}>
+          <EuiText size="s"><strong>{t('audit.filter_label')}</strong></EuiText>
+          <EuiSpacer size="xs" />
+          <EuiSelect
+            value={filterType}
+            onChange={(e) => setFilterType(e.target.value)}
+            options={[{ value: 'all', text: t('audit.all_events') }, ...types.filter((type) => type !== 'all').map((eventType) => ({ value: eventType, text: eventType }))]}
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiText size="s" color="subdued" textAlign="right">{t('audit.total_events', { count: events.length })}</EuiText>
+          <EuiText size="s" color={undoableQueueEvents.length ? 'success' : 'subdued'} textAlign="right">
+            <strong>{undoableQueueEvents.length > 0 ? t('audit.undoable_count', { count: undoableQueueEvents.length }) : t('audit.undoable_none')}</strong>
+          </EuiText>
+        </EuiFlexItem>
+      </EuiFlexGroup>
 
       {events.length === 0 && !loading ? (
-        <div style={{ padding: '1rem', borderRadius: '10px', backgroundColor: '#f8fafc', color: 'var(--text-secondary)' }}>
-          {t('audit.none_found')}
-        </div>
+        <EuiText color="subdued"><p>{t('audit.none_found')}</p></EuiText>
       ) : (
         <>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', alignItems: 'center', marginBottom: '0.6rem' }}>
-          <label>Mostra <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }}>{[25, 50, 100, 150].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
-          <button type='button' className='ui-btn' onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1}>Prev</button>
-          <span>Pagina {page}/{pageCount}</span>
-          <button type='button' className='ui-btn' onClick={() => setPage((value) => Math.min(pageCount, value + 1))} disabled={page >= pageCount}>Next</button>
-        </div>
-        <div style={{ display: 'grid', gap: '0.85rem', flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
+        <EuiFlexGroup justifyContent="flexEnd" alignItems="center" gutterSize="s" css={{ marginBottom: '0.6rem' }}>
+          <EuiFlexItem grow={false} css={{ width: 90 }}>
+            <EuiSelect compressed value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }} options={[25, 50, 100, 150].map((size) => ({ value: size, text: String(size) }))} />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty size="s" onClick={() => setPage((value) => Math.max(1, value - 1))} isDisabled={page <= 1}>Prev</EuiButtonEmpty>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}><EuiText size="s">Pagina {page}/{pageCount}</EuiText></EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty size="s" onClick={() => setPage((value) => Math.min(pageCount, value + 1))} isDisabled={page >= pageCount}>Next</EuiButtonEmpty>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+        <EuiFlexGroup direction="column" gutterSize="s" css={{ flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
           {displayedEvents.map((event) => (
-            <div key={event.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.75rem', padding: '1rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }}>
-              <div>
-                <div style={{ fontWeight: 700 }}>{renderAuditDescription(event, t)}</div>
-                <div style={{ marginTop: '0.35rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                  {event.payload.performed_by ? `${t('audit.operator')}: ${event.payload.performed_by} · ` : ''}
-                  {new Date(event.created_at).toLocaleString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}
-                </div>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.5rem' }}>
-                {undoableEvents.includes(event.event_type) && (
-                  <button
-                    type='button'
-                    onClick={() => handleUndo(event.id)}
-                    disabled={busyId === event.id}
-                    style={{ borderRadius: '10px', border: '1px solid var(--color-terracotta)', backgroundColor: busyId === event.id ? '#8c7760' : 'var(--color-terracotta)', color: '#fff', padding: '0.45rem 0.85rem', cursor: busyId === event.id ? 'wait' : 'pointer', fontWeight: 700 }}
-                  >
-                    {busyId === event.id ? t('audit.undoing') : t('audit.undo')}
-                  </button>
-                )}
-              </div>
-            </div>
+            <EuiFlexItem key={event.id}>
+              <EuiPanel paddingSize="m" hasBorder>
+                <EuiFlexGroup justifyContent="spaceBetween" alignItems="center">
+                  <EuiFlexItem>
+                    <EuiText size="s"><strong>{renderAuditDescription(event, t)}</strong></EuiText>
+                    <EuiText size="xs" color="subdued">
+                      {event.payload.performed_by ? `${t('audit.operator')}: ${event.payload.performed_by} · ` : ''}
+                      {new Date(event.created_at).toLocaleString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}
+                    </EuiText>
+                  </EuiFlexItem>
+                  {undoableEvents.includes(event.event_type) && (
+                    <EuiFlexItem grow={false}>
+                      <EuiButton size="s" fill isLoading={busyId === event.id} onClick={() => handleUndo(event.id)}>
+                        {t('audit.undo')}
+                      </EuiButton>
+                    </EuiFlexItem>
+                  )}
+                </EuiFlexGroup>
+              </EuiPanel>
+            </EuiFlexItem>
           ))}
-        </div>
+        </EuiFlexGroup>
         </>
       )}
     </div>

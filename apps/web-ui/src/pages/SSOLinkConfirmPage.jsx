@@ -1,5 +1,17 @@
 import React, { useState, useEffect } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
+import {
+  EuiPage,
+  EuiPageBody,
+  EuiPageSection,
+  EuiPanel,
+  EuiTitle,
+  EuiText,
+  EuiButton,
+  EuiButtonEmpty,
+  EuiCallOut,
+  EuiSpacer,
+} from '@elastic/eui'
 
 /**
  * Shown at #/confirm-oidc-link after the SSO provider redirects back.
@@ -73,31 +85,17 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
     }
   }
 
-  const cardStyle = {
-    backgroundColor: 'var(--surface-panel)',
-    padding: '2rem',
-    borderRadius: '8px',
-    boxShadow: 'var(--shadow)',
-    border: '1px solid var(--border-soft)',
-    maxWidth: '32rem',
-    width: '100%',
-  }
-
-  const wrapStyle = {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: '100vh',
-    backgroundColor: 'var(--surface-bg)',
-  }
-
   if (loading) {
     return (
-      <div style={wrapStyle}>
-        <div style={cardStyle}>
-          <p style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>Caricamento…</p>
-        </div>
-      </div>
+      <EuiPage paddingSize="none" css={{ minHeight: '100vh', alignItems: 'center', justifyContent: 'center' }}>
+        <EuiPageBody component="main" css={{ maxWidth: '32rem', width: '100%' }}>
+          <EuiPageSection>
+            <EuiPanel paddingSize="l" hasShadow hasBorder>
+              <EuiText textAlign="center" color="subdued"><p>Caricamento…</p></EuiText>
+            </EuiPanel>
+          </EuiPageSection>
+        </EuiPageBody>
+      </EuiPage>
     )
   }
 
@@ -106,64 +104,44 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
   }
 
   return (
-    <div style={wrapStyle}>
-      <div style={cardStyle}>
-        <h1 style={{ fontSize: '1.4rem', fontWeight: 'bold', marginBottom: '1rem', color: 'var(--color-marrone)' }}>
-          Collega account SSO
-        </h1>
+    <EuiPage paddingSize="none" css={{ minHeight: '100vh', alignItems: 'center', justifyContent: 'center' }}>
+      <EuiPageBody component="main" css={{ maxWidth: '32rem', width: '100%' }}>
+        <EuiPageSection>
+          <EuiPanel paddingSize="l" hasShadow hasBorder>
+            <EuiTitle size="m"><h1>Collega account SSO</h1></EuiTitle>
+            <EuiSpacer size="m" />
 
-        <p style={{ color: 'var(--text-secondary)', marginBottom: '1.25rem', lineHeight: '1.6' }}>
-          L'identità SSO con email <strong>{info.sso_email}</strong>
-          {info.sso_name && <> ({info.sso_name})</>} corrisponde all'account locale esistente{' '}
-          <strong>{info.existing_username}</strong>.
-        </p>
+            <EuiText color="subdued">
+              <p>
+                L'identità SSO con email <strong>{info.sso_email}</strong>
+                {info.sso_name && <> ({info.sso_name})</>} corrisponde all'account locale esistente{' '}
+                <strong>{info.existing_username}</strong>.
+              </p>
+              <p>
+                Vuoi collegare questi due account? Dopo il collegamento, il login SSO utilizzerà
+                automaticamente l'account locale esistente.
+              </p>
+            </EuiText>
 
-        <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', lineHeight: '1.6' }}>
-          Vuoi collegare questi due account? Dopo il collegamento, il login SSO utilizzerà
-          automaticamente l'account locale esistente.
-        </p>
+            {error && (
+              <>
+                <EuiSpacer size="m" />
+                <EuiCallOut color="danger" size="s" title={error} />
+              </>
+            )}
 
-        {error && (
-          <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '8px', padding: '0.75rem', marginBottom: '1rem', fontSize: '0.9rem' }}>
-            {error}
-          </div>
-        )}
+            <EuiSpacer size="l" />
 
-        <div style={{ display: 'grid', gap: '0.75rem' }}>
-          <button
-            type="button"
-            onClick={handleConfirm}
-            disabled={submitting}
-            style={{
-              padding: '0.75rem',
-              borderRadius: '6px',
-              border: 'none',
-              backgroundColor: 'var(--color-marrone)',
-              color: '#fff',
-              cursor: submitting ? 'wait' : 'pointer',
-              fontWeight: 700,
-            }}
-          >
-            {submitting ? 'Attendere…' : 'Sì, collega gli account'}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleReject}
-            disabled={submitting}
-            style={{
-              padding: '0.75rem',
-              borderRadius: '6px',
-              border: '1px solid var(--border-soft)',
-              backgroundColor: 'transparent',
-              color: 'var(--text-primary)',
-              cursor: submitting ? 'wait' : 'pointer',
-            }}
-          >
-            No, usa un account SSO separato
-          </button>
-        </div>
-      </div>
-    </div>
+            <EuiButton fill fullWidth isLoading={submitting} onClick={handleConfirm}>
+              Sì, collega gli account
+            </EuiButton>
+            <EuiSpacer size="s" />
+            <EuiButtonEmpty fullWidth isDisabled={submitting} onClick={handleReject}>
+              No, usa un account SSO separato
+            </EuiButtonEmpty>
+          </EuiPanel>
+        </EuiPageSection>
+      </EuiPageBody>
+    </EuiPage>
   )
 }

@@ -1,5 +1,19 @@
 import React, { useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
+import {
+  EuiPanel,
+  EuiTitle,
+  EuiText,
+  EuiForm,
+  EuiFormRow,
+  EuiFieldNumber,
+  EuiButton,
+  EuiButtonEmpty,
+  EuiCallOut,
+  EuiSpacer,
+  EuiFlexGroup,
+  EuiFlexItem,
+} from '@elastic/eui'
 
 export default function PublicUnlockPage() {
   const params = new URLSearchParams(window.location.search)
@@ -45,24 +59,51 @@ export default function PublicUnlockPage() {
   }
 
   return (
-    <div style={{ maxWidth: '600px', margin: '2rem auto', padding: '1rem' }}>
-      <h1 style={{ fontSize: '1.5rem', fontWeight: 800 }}>Sblocco nome pubblico</h1>
-      <p style={{ color: 'var(--text-secondary)' }}>Inserisci l'anno di nascita associato al ticket per visualizzare il nome completo.</p>
+    <EuiPanel paddingSize="l" css={{ maxWidth: '600px', margin: '2rem auto' }} hasBorder>
+      <EuiTitle size="m"><h1>Sblocco nome pubblico</h1></EuiTitle>
+      <EuiSpacer size="s" />
+      <EuiText color="subdued"><p>Inserisci l'anno di nascita associato al ticket per visualizzare il nome completo.</p></EuiText>
       {!ticketIdParam && (
-        <div style={{ marginTop: '1rem', color: 'var(--color-terracotta)' }}>URL invalida: manca il parametro <strong>ticket_id</strong>.</div>
+        <>
+          <EuiSpacer size="m" />
+          <EuiCallOut color="danger" title="URL invalida" size="s">
+            <p>Manca il parametro <strong>ticket_id</strong>.</p>
+          </EuiCallOut>
+        </>
       )}
       {ticketIdParam && (
-        <form onSubmit={submit} style={{ display: 'grid', gap: '0.75rem', marginTop: '1rem' }}>
-          <div style={{ fontSize: '0.95rem' }}>Ticket: <strong>#{ticketIdParam}</strong></div>
-          <input type='number' placeholder='Anno di nascita (AAAA)' value={birthYear} onChange={(e) => setBirthYear(e.target.value)} />
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button type='submit' disabled={loading} style={{ padding: '0.6rem 1rem', backgroundColor: 'var(--color-terracotta)', color: '#fff', border: 'none', borderRadius: '8px' }}>{loading ? 'Verifica...' : 'Verifica e sblocca'}</button>
-            <button type='button' onClick={() => { const url = `${window.location.origin}/#/public_queue`; window.open(url, '_blank') }} style={{ padding: '0.6rem 1rem', borderRadius: '8px', backgroundColor: 'var(--surface-bg)', border: '1px solid var(--border-soft)', color: 'var(--text-primary)' }}>Apri coda pubblica</button>
-          </div>
-          {error && <div style={{ color: 'var(--color-marrone)', backgroundColor: '#fff4f1', padding: '0.6rem', borderRadius: '8px' }}>{error}</div>}
-          {result && <div style={{ color: '#0f5132', backgroundColor: '#d1e7dd', padding: '0.6rem', borderRadius: '8px' }}><strong>Nome:</strong> {result}</div>}
-        </form>
+        <EuiForm component="form" onSubmit={submit}>
+          <EuiSpacer size="m" />
+          <EuiText size="s">Ticket: <strong>#{ticketIdParam}</strong></EuiText>
+          <EuiSpacer size="s" />
+          <EuiFormRow label="Anno di nascita (AAAA)">
+            <EuiFieldNumber value={birthYear} onChange={(e) => setBirthYear(e.target.value)} />
+          </EuiFormRow>
+          <EuiSpacer size="m" />
+          <EuiFlexGroup gutterSize="s">
+            <EuiFlexItem grow={false}>
+              <EuiButton type="submit" fill isLoading={loading}>Verifica e sblocca</EuiButton>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty onClick={() => { const url = `${window.location.origin}/#/public_queue`; window.open(url, '_blank') }}>
+                Apri coda pubblica
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+          {error && (
+            <>
+              <EuiSpacer size="m" />
+              <EuiCallOut color="danger" size="s" title={error} />
+            </>
+          )}
+          {result && (
+            <>
+              <EuiSpacer size="m" />
+              <EuiCallOut color="success" size="s" title={<>Nome: <strong>{result}</strong></>} />
+            </>
+          )}
+        </EuiForm>
       )}
-    </div>
+    </EuiPanel>
   )
 }

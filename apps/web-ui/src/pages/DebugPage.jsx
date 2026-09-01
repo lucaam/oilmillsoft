@@ -1,5 +1,7 @@
 import React, { useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
+import PageSectionHeader from '../components/PageSectionHeader'
+import { EuiPanel, EuiTitle, EuiText, EuiButton, EuiCallOut, EuiSpacer, EuiCodeBlock } from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
 
@@ -48,105 +50,56 @@ export default function DebugPage({ user }) {
 
   return (
     <div>
-      <h1 style={{ fontSize: '1.875rem', fontWeight: 'bold', marginBottom: '1.5rem', color: '#dc2626' }}>Debug Panel</h1>
-      <p style={{ color: '#4b5563', marginBottom: '1.5rem' }}>Solo i superuser possono accedere a questa sezione.</p>
+      <PageSectionHeader title="Debug Panel" subtitle="Solo i superuser possono accedere a questa sezione." />
 
-      <div style={{
-        backgroundColor: '#fef2f2',
-        border: '2px solid #fecaca',
-        padding: '1.5rem',
-        borderRadius: '8px',
-        marginBottom: '1.5rem',
-      }}>
-        <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#dc2626', marginBottom: '0.75rem' }}>Opzione 1: Pulisci DB production</h2>
-        <p style={{ color: '#1f2937', marginBottom: '1rem' }}>
-          Cancella tutti i dati operativi (clienti, pesate, coda, batch, botti, movimenti, audit).
-          Il sistema rimane vuoto e pronto per uso production.
-        </p>
-        <button
-          onClick={handleResetProduction}
-          disabled={loading}
-          style={{
-            backgroundColor: '#dc2626',
-            color: 'white',
-            padding: '0.75rem 1.5rem',
-            borderRadius: '8px',
-            border: 'none',
-            cursor: loading ? 'not-allowed' : 'pointer',
-            fontWeight: 'bold',
-            opacity: loading ? 0.5 : 1,
-          }}
-        >
-          {loading && activeAction === 'reset-production' ? 'Elaborazione...' : 'Pulisci DB production'}
-        </button>
-      </div>
+      <EuiSpacer size="m" />
 
-      <div style={{
-        backgroundColor: '#eff6ff',
-        border: '2px solid #bfdbfe',
-        padding: '1.5rem',
-        borderRadius: '8px',
-        marginBottom: '1.5rem',
-      }}>
-        <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#1d4ed8', marginBottom: '0.75rem' }}>Opzione 2: Seed DB test esteso</h2>
-        <p style={{ color: '#1f2937', marginBottom: '0.7rem' }}>
-          Ricrea un dataset ricco per test funzionali e statistiche storiche, con pesate validate retroattive.
-        </p>
-        <div style={{ fontSize: '0.9rem', color: '#1f2937', marginBottom: '1rem' }}>
-          Include: molti clienti, molte pesate validate su mesi storici, ticket coda recenti, batch, botti e movimenti.
-        </div>
-        <button
-          onClick={handleSeedExtended}
-          disabled={loading}
-          style={{
-            backgroundColor: '#1d4ed8',
-            color: 'white',
-            padding: '0.75rem 1.5rem',
-            borderRadius: '8px',
-            border: 'none',
-            cursor: loading ? 'not-allowed' : 'pointer',
-            fontWeight: 'bold',
-            opacity: loading ? 0.5 : 1,
-          }}
-        >
-          {loading && activeAction === 'seed-extended' ? 'Elaborazione...' : 'Seed DB test esteso'}
-        </button>
-      </div>
+      <EuiPanel color="danger" paddingSize="m" hasBorder>
+        <EuiTitle size="s"><h2>Opzione 1: Pulisci DB production</h2></EuiTitle>
+        <EuiSpacer size="s" />
+        <EuiText size="s">
+          <p>
+            Cancella tutti i dati operativi (clienti, pesate, coda, batch, botti, movimenti, audit).
+            Il sistema rimane vuoto e pronto per uso production.
+          </p>
+        </EuiText>
+        <EuiSpacer size="m" />
+        <EuiButton color="danger" fill isLoading={loading && activeAction === 'reset-production'} onClick={handleResetProduction}>
+          Pulisci DB production
+        </EuiButton>
+      </EuiPanel>
+
+      <EuiSpacer size="m" />
+
+      <EuiPanel color="primary" paddingSize="m" hasBorder>
+        <EuiTitle size="s"><h2>Opzione 2: Seed DB test esteso</h2></EuiTitle>
+        <EuiSpacer size="s" />
+        <EuiText size="s">
+          <p>Ricrea un dataset ricco per test funzionali e statistiche storiche, con pesate validate retroattive.</p>
+          <p>Include: molti clienti, molte pesate validate su mesi storici, ticket coda recenti, batch, botti e movimenti.</p>
+        </EuiText>
+        <EuiSpacer size="m" />
+        <EuiButton fill isLoading={loading && activeAction === 'seed-extended'} onClick={handleSeedExtended}>
+          Seed DB test esteso
+        </EuiButton>
+      </EuiPanel>
 
       {error && (
-        <div style={{
-          backgroundColor: '#fee2e2',
-          border: '1px solid #fecaca',
-          color: '#991b1b',
-          padding: '1rem',
-          borderRadius: '8px',
-          marginBottom: '1rem',
-        }}>
-          <strong>Errore:</strong> {error}
-        </div>
+        <>
+          <EuiSpacer size="m" />
+          <EuiCallOut color="danger" title="Errore" iconType="alert">{error}</EuiCallOut>
+        </>
       )}
 
       {result && (
-        <div style={{
-          backgroundColor: '#f0fdf4',
-          border: '1px solid #bbf7d0',
-          color: '#166534',
-          padding: '1rem',
-          borderRadius: '8px',
-        }}>
-          <strong>{t('debug.reset_complete')}</strong>
-          <pre style={{
-            marginTop: '1rem',
-            backgroundColor: 'white',
-            padding: '1rem',
-            borderRadius: '8px',
-            border: '1px solid #e5e7eb',
-            overflow: 'auto',
-            fontSize: '0.875rem',
-          }}>
-            {JSON.stringify(result, null, 2)}
-          </pre>
-        </div>
+        <>
+          <EuiSpacer size="m" />
+          <EuiCallOut color="success" title={t('debug.reset_complete')} iconType="check">
+            <EuiCodeBlock language="json" isCopyable overflowHeight={300}>
+              {JSON.stringify(result, null, 2)}
+            </EuiCodeBlock>
+          </EuiCallOut>
+        </>
       )}
     </div>
   )
