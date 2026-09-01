@@ -4,6 +4,22 @@ import PageSectionHeader from '../components/PageSectionHeader'
 import TableShell from '../components/TableShell'
 import TableEmptyState from '../components/TableEmptyState'
 import { useTranslation } from 'react-i18next'
+import {
+  EuiPanel,
+  EuiStat,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiButton,
+  EuiButtonEmpty,
+  EuiButtonGroup,
+  EuiFieldText,
+  EuiSwitch,
+  EuiSelect,
+  EuiCallOut,
+  EuiSpacer,
+  EuiText,
+  useEuiTheme,
+} from '@elastic/eui'
 
 function getSummary(rows) {
   const totalAmount = rows.reduce((sum, row) => sum + Number(row.amount_due || 0), 0)
@@ -18,6 +34,7 @@ function getSummary(rows) {
 
 export default function RevenueTodayPage() {
   const { t } = useTranslation()
+  const { euiTheme } = useEuiTheme()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -117,9 +134,9 @@ export default function RevenueTodayPage() {
     }
   }
 
-  if (loading) return <div>{t('revenue_today.loading')}</div>
-  if (error) return <div className='ui-alert ui-alert-danger'>{error}</div>
-  if (!data) return <div>{t('common.no_data_available')}</div>
+  if (loading) return <EuiText><p>{t('revenue_today.loading')}</p></EuiText>
+  if (error) return <EuiCallOut color="danger" title={error} />
+  if (!data) return <EuiText><p>{t('common.no_data_available')}</p></EuiText>
 
   const customers = Array.isArray(data.customers) ? data.customers : []
   const displayed = sortRows(applyQuickFilter(customers.slice()))
@@ -150,65 +167,84 @@ export default function RevenueTodayPage() {
       <PageSectionHeader
         title={t('revenue_today.title', { date: data.date })}
         subtitle={`${displayed.length} clienti • ${summary.totalKg.toFixed(1)} kg complessivi`}
-        actions={<button type='button' className='ui-btn ui-btn-primary' onClick={exportCsv}>{t('revenue_today.export_csv')}</button>}
+        actions={<EuiButton fill size="s" onClick={exportCsv}>{t('revenue_today.export_csv')}</EuiButton>}
       />
 
-      <div className='ui-stat-grid' style={{ marginBottom: '1rem' }}>
-        <div className='ui-stat-card'>
-          <div className='ui-stat-label'>Totale stimato</div>
-          <div className='ui-stat-value'>€ {summary.totalAmount.toFixed(2)}</div>
-        </div>
-        <div className='ui-stat-card'>
-          <div className='ui-stat-label'>Olive processate</div>
-          <div className='ui-stat-value'>{summary.totalKg.toFixed(1)} kg</div>
-        </div>
-        <div className='ui-stat-card'>
-          <div className='ui-stat-label'>Clienti con prezzo</div>
-          <div className='ui-stat-value'>{summary.customersWithPrice}</div>
-        </div>
-        <div className='ui-stat-card'>
-          <div className='ui-stat-label'>Prezzo medio</div>
-          <div className='ui-stat-value'>€ {summary.avgPrice.toFixed(2)}</div>
-        </div>
-      </div>
+      <EuiSpacer size="m" />
 
-      {saveError ? <div className='ui-alert ui-alert-danger'>{saveError}</div> : null}
+      <EuiFlexGroup wrap gutterSize="m" css={{ marginBottom: '1rem' }}>
+        <EuiFlexItem css={{ minWidth: 180 }}>
+          <EuiPanel paddingSize="m" hasBorder>
+            <EuiStat title={`€ ${summary.totalAmount.toFixed(2)}`} description="Totale stimato" titleColor="primary" />
+          </EuiPanel>
+        </EuiFlexItem>
+        <EuiFlexItem css={{ minWidth: 180 }}>
+          <EuiPanel paddingSize="m" hasBorder>
+            <EuiStat title={`${summary.totalKg.toFixed(1)} kg`} description="Olive processate" titleColor="accent" />
+          </EuiPanel>
+        </EuiFlexItem>
+        <EuiFlexItem css={{ minWidth: 180 }}>
+          <EuiPanel paddingSize="m" hasBorder>
+            <EuiStat title={summary.customersWithPrice} description="Clienti con prezzo" titleColor="default" />
+          </EuiPanel>
+        </EuiFlexItem>
+        <EuiFlexItem css={{ minWidth: 180 }}>
+          <EuiPanel paddingSize="m" hasBorder>
+            <EuiStat title={`€ ${summary.avgPrice.toFixed(2)}`} description="Prezzo medio" titleColor="default" />
+          </EuiPanel>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+
+      {saveError ? <><EuiCallOut color="danger" title={saveError} /><EuiSpacer size="s" /></> : null}
 
       <TableShell
         controls={(
-          <div className='ui-row-wrap'>
-            <div className='ui-inline-actions'>
-              {QUICK_FILTERS.map((filter) => (
-                <button
-                  key={filter.key}
-                  type='button'
-                  className={`ui-segmented-btn${quickFilter === filter.key ? ' active' : ''}`}
-                  onClick={() => { setQuickFilter((value) => value === filter.key ? null : filter.key); setPage(1) }}
-                  style={{ borderRadius: '999px', border: '1px solid var(--border-soft)', background: quickFilter === filter.key ? 'var(--color-terracotta)' : 'var(--surface-bg)', color: quickFilter === filter.key ? '#fff' : 'var(--text-primary)' }}
-                >
-                  {filter.label}
-                </button>
-              ))}
-            </div>
-            <label className='ui-pill-toggle'>
-              <input type='checkbox' checked={groupWeighings} onChange={(event) => setGroupWeighings(event.target.checked)} />
-              {t('revenue_today.group_weighings')}
-            </label>
-            <label>Mostra <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1) }}>{[25, 50, 100, 150].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
-            <button type='button' className='ui-btn' onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1}>Prev</button>
-            <span>Pagina {page}/{pageCount}</span>
-            <button type='button' className='ui-btn' onClick={() => setPage((value) => Math.min(pageCount, value + 1))} disabled={page >= pageCount}>Next</button>
-          </div>
+          <EuiFlexGroup wrap gutterSize="s" alignItems="center">
+            <EuiFlexItem grow={false}>
+              <EuiButtonGroup
+                legend="Filtri rapidi"
+                type="multi"
+                idToSelectedMap={quickFilter ? { [quickFilter]: true } : {}}
+                options={QUICK_FILTERS.map((filter) => ({ id: filter.key, label: filter.label }))}
+                onChange={(id) => { setQuickFilter((value) => value === id ? null : id); setPage(1) }}
+              />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiSwitch
+                compressed
+                label={t('revenue_today.group_weighings')}
+                checked={groupWeighings}
+                onChange={(event) => setGroupWeighings(event.target.checked)}
+              />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiSelect
+                compressed
+                value={pageSize}
+                onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1) }}
+                options={[25, 50, 100, 150].map((size) => ({ value: size, text: String(size) }))}
+              />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty size="s" onClick={() => setPage((value) => Math.max(1, value - 1))} isDisabled={page <= 1}>Prev</EuiButtonEmpty>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiText size="s">Pagina {page}/{pageCount}</EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty size="s" onClick={() => setPage((value) => Math.min(pageCount, value + 1))} isDisabled={page >= pageCount}>Next</EuiButtonEmpty>
+            </EuiFlexItem>
+          </EuiFlexGroup>
         )}
       >
-        <table className='ui-table' style={{ minWidth: 840, fontSize: '0.95rem' }}>
+        <table style={{ width: '100%', minWidth: 840, fontSize: '0.95rem', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
-              <th>{t('revenue_today.customer')}</th>
-              <th className='ui-table-numeric' style={{ cursor: 'pointer' }} onClick={() => { setSortBy('total_kg'); setSortDir((value) => value === 'asc' ? 'desc' : 'asc') }}>{t('revenue_today.total_kg')} {sortBy === 'total_kg' ? (sortDir === 'asc' ? '▴' : '▾') : ''}</th>
-              <th className='ui-table-numeric' style={{ cursor: 'pointer' }} onClick={() => { setSortBy('price_per_kg'); setSortDir((value) => value === 'asc' ? 'desc' : 'asc') }}>{t('revenue_today.price_per_kg')} {sortBy === 'price_per_kg' ? (sortDir === 'asc' ? '▴' : '▾') : ''}</th>
-              <th className='ui-table-numeric' style={{ cursor: 'pointer' }} onClick={() => { setSortBy('amount_due'); setSortDir((value) => value === 'asc' ? 'desc' : 'asc') }}>{t('revenue_today.amount')} {sortBy === 'amount_due' ? (sortDir === 'asc' ? '▴' : '▾') : ''}</th>
-              <th className='ui-table-center'>{t('revenue_today.actions')}</th>
+              <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('revenue_today.customer')}</th>
+              <th style={{ textAlign: 'right', padding: '0.5rem', cursor: 'pointer' }} onClick={() => { setSortBy('total_kg'); setSortDir((value) => value === 'asc' ? 'desc' : 'asc') }}>{t('revenue_today.total_kg')} {sortBy === 'total_kg' ? (sortDir === 'asc' ? '▴' : '▾') : ''}</th>
+              <th style={{ textAlign: 'right', padding: '0.5rem', cursor: 'pointer' }} onClick={() => { setSortBy('price_per_kg'); setSortDir((value) => value === 'asc' ? 'desc' : 'asc') }}>{t('revenue_today.price_per_kg')} {sortBy === 'price_per_kg' ? (sortDir === 'asc' ? '▴' : '▾') : ''}</th>
+              <th style={{ textAlign: 'right', padding: '0.5rem', cursor: 'pointer' }} onClick={() => { setSortBy('amount_due'); setSortDir((value) => value === 'asc' ? 'desc' : 'asc') }}>{t('revenue_today.amount')} {sortBy === 'amount_due' ? (sortDir === 'asc' ? '▴' : '▾') : ''}</th>
+              <th style={{ textAlign: 'center', padding: '0.5rem' }}>{t('revenue_today.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -216,49 +252,59 @@ export default function RevenueTodayPage() {
               <TableEmptyState colSpan={5} message={t('revenue_today.none_today')} />
             ) : displayedPage.map((customer) => (
               <React.Fragment key={customer.customer_id}>
-                <tr className='ui-table-row-accent'>
-                  <td>
+                <tr style={{ backgroundColor: euiTheme.colors.backgroundBaseSubdued }}>
+                  <td style={{ padding: '0.5rem' }}>
                     <div style={{ display: 'grid', gap: '0.15rem' }}>
                       <div style={{ fontWeight: 800 }}>{customer.customer_name || 'Cliente senza nome'}</div>
-                      <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                      <EuiText size="xs" color="subdued">
                         {customer.customer_number ? `Codice ${customer.customer_number}` : 'Codice non disponibile'}
-                      </div>
+                      </EuiText>
                     </div>
                   </td>
-                  <td className='ui-table-numeric'><strong>{(customer.total_kg ?? 0).toFixed(2)}</strong></td>
-                  <td className='ui-table-numeric'>
+                  <td style={{ textAlign: 'right', padding: '0.5rem' }}><strong>{(customer.total_kg ?? 0).toFixed(2)}</strong></td>
+                  <td style={{ textAlign: 'right', padding: '0.5rem' }}>
                     {editingPriceId === customer.customer_id ? (
-                      <span className='ui-inline-actions' style={{ justifyContent: 'flex-end' }}>
-                        <input value={editPriceValue} onChange={(event) => setEditPriceValue(event.target.value)} style={{ width: 92, padding: '0.35rem 0.5rem' }} />
-                        <button type='button' onClick={() => saveEditPrice(customer)} className='ui-btn ui-btn-primary' style={{ padding: '0.35rem 0.6rem' }}>{t('revenue_today.save')}</button>
-                        <button type='button' onClick={cancelEditPrice} className='ui-btn' style={{ padding: '0.35rem 0.6rem' }}>{t('revenue_today.cancel')}</button>
-                      </span>
+                      <EuiFlexGroup gutterSize="xs" justifyContent="flexEnd" alignItems="center" responsive={false}>
+                        <EuiFlexItem grow={false} css={{ width: 92 }}>
+                          <EuiFieldText compressed value={editPriceValue} onChange={(event) => setEditPriceValue(event.target.value)} />
+                        </EuiFlexItem>
+                        <EuiFlexItem grow={false}>
+                          <EuiButton size="s" fill onClick={() => saveEditPrice(customer)}>{t('revenue_today.save')}</EuiButton>
+                        </EuiFlexItem>
+                        <EuiFlexItem grow={false}>
+                          <EuiButtonEmpty size="s" onClick={cancelEditPrice}>{t('revenue_today.cancel')}</EuiButtonEmpty>
+                        </EuiFlexItem>
+                      </EuiFlexGroup>
                     ) : (
-                      <span className='ui-inline-actions' style={{ justifyContent: 'flex-end' }}>
-                        <strong>€ {(customer.price_per_kg ?? 0).toFixed(2)}</strong>
-                        <button type='button' onClick={() => startEditPrice(customer)} className='ui-btn ui-btn-subtle' style={{ padding: '0.3rem 0.55rem' }}>{t('revenue_today.edit')}</button>
-                      </span>
+                      <EuiFlexGroup gutterSize="xs" justifyContent="flexEnd" alignItems="center" responsive={false}>
+                        <EuiFlexItem grow={false}><strong>€ {(customer.price_per_kg ?? 0).toFixed(2)}</strong></EuiFlexItem>
+                        <EuiFlexItem grow={false}>
+                          <EuiButtonEmpty size="xs" onClick={() => startEditPrice(customer)}>{t('revenue_today.edit')}</EuiButtonEmpty>
+                        </EuiFlexItem>
+                      </EuiFlexGroup>
                     )}
                   </td>
-                  <td className='ui-table-numeric'><strong>€ {(customer.amount_due ?? 0).toFixed(2)}</strong></td>
-                  <td className='ui-table-center'>
-                    <button type='button' onClick={() => toggleCollapsed(customer.customer_id)} className='ui-btn' style={{ padding: '0.35rem 0.65rem' }}>
+                  <td style={{ textAlign: 'right', padding: '0.5rem' }}><strong>€ {(customer.amount_due ?? 0).toFixed(2)}</strong></td>
+                  <td style={{ textAlign: 'center', padding: '0.5rem' }}>
+                    <EuiButtonEmpty size="xs" onClick={() => toggleCollapsed(customer.customer_id)}>
                       {groupWeighings ? (collapsed[customer.customer_id] ? t('revenue_today.open') : t('revenue_today.close')) : t('revenue_today.details')}
-                    </button>
+                    </EuiButtonEmpty>
                   </td>
                 </tr>
                 {groupWeighings && !collapsed[customer.customer_id] && (
                   <tr>
-                    <td colSpan={5} style={{ background: 'rgba(242, 225, 195, 0.28)' }}>
-                      <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-primary)' }}>{t('revenue_today.weighings')}</div>
-                      <div className='ui-list-compact'>
+                    <td colSpan={5} style={{ background: euiTheme.colors.backgroundBaseSubdued, padding: '0.5rem' }}>
+                      <EuiText size="xs"><strong>{t('revenue_today.weighings')}</strong></EuiText>
+                      <EuiFlexGroup direction="column" gutterSize="xs">
                         {(customer.weighings || []).map((weighing) => (
-                          <div key={weighing.id} className='ui-list-row'>
-                            <span>{new Date(weighing.occurred_at).toLocaleTimeString()}</span>
-                            <span><strong>{weighing.net_kg} kg</strong> • € {(weighing.estimated_price ?? 0).toFixed(2)}</span>
-                          </div>
+                          <EuiFlexItem key={weighing.id}>
+                            <EuiFlexGroup justifyContent="spaceBetween" gutterSize="s">
+                              <EuiFlexItem grow={false}>{new Date(weighing.occurred_at).toLocaleTimeString()}</EuiFlexItem>
+                              <EuiFlexItem grow={false}><strong>{weighing.net_kg} kg</strong> • € {(weighing.estimated_price ?? 0).toFixed(2)}</EuiFlexItem>
+                            </EuiFlexGroup>
+                          </EuiFlexItem>
                         ))}
-                      </div>
+                      </EuiFlexGroup>
                     </td>
                   </tr>
                 )}

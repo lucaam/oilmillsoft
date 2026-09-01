@@ -2,6 +2,15 @@ import React, { useEffect, useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import ChartArea from '../components/ChartArea'
 import PageSectionHeader from '../components/PageSectionHeader'
+import {
+  EuiPanel,
+  EuiStat,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiTitle,
+  EuiSpacer,
+  EuiText,
+} from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
 
@@ -20,7 +29,7 @@ export default function StatsPage() {
     return () => { mounted = false }
   }, [])
 
-  if (!insights) return <div>{t('stats.loading')}</div>
+  if (!insights) return <EuiText><p>{t('stats.loading')}</p></EuiText>
 
   const kpis = insights.kpis || {}
   return (
@@ -29,47 +38,62 @@ export default function StatsPage() {
         title={t('stats.title')}
         subtitle='Panoramica rapida sull’andamento operativo corrente e sulle capacità di molitura.'
       />
-      <div className='ui-stat-grid'>
-        <div className='ui-stat-card'>
-          <div className='ui-stat-label'>{t('stats.kpi_kg_hour_actual')}</div>
-          <div className='ui-stat-value'>{kpis.throughput_kg_per_hour_actual ?? '—'}</div>
-        </div>
-        <div className='ui-stat-card'>
-          <div className='ui-stat-label'>{t('stats.kpi_liters_hour_actual')}</div>
-          <div className='ui-stat-value'>{kpis.throughput_liters_per_hour_actual ?? '—'}</div>
-        </div>
-        <div className='ui-stat-card'>
-          <div className='ui-stat-label'>{t('stats.kpi_avg_milling_minutes')}</div>
-          <div className='ui-stat-value'>{kpis.avg_milling_minutes_actual ?? '—'}</div>
-        </div>
-      </div>
 
-      <section className='ui-card' style={{ marginTop: '1.25rem' }}>
-        <h3 className='ui-section-title' style={{ marginBottom: '0.75rem' }}>Trend ultimi 14 giorni</h3>
-        <div style={{ display: 'grid', gap: '1.25rem', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
-          <div>
-            <div style={{ fontWeight: 700, marginBottom: '0.35rem' }}>Kg pesati</div>
+      <EuiSpacer size="l" />
+
+      <EuiFlexGroup wrap gutterSize="m">
+        <EuiFlexItem css={{ minWidth: 220 }}>
+          <EuiPanel paddingSize="m" hasBorder>
+            <EuiStat title={kpis.throughput_kg_per_hour_actual ?? '—'} description={t('stats.kpi_kg_hour_actual')} titleColor="primary" />
+          </EuiPanel>
+        </EuiFlexItem>
+        <EuiFlexItem css={{ minWidth: 220 }}>
+          <EuiPanel paddingSize="m" hasBorder>
+            <EuiStat title={kpis.throughput_liters_per_hour_actual ?? '—'} description={t('stats.kpi_liters_hour_actual')} titleColor="accent" />
+          </EuiPanel>
+        </EuiFlexItem>
+        <EuiFlexItem css={{ minWidth: 220 }}>
+          <EuiPanel paddingSize="m" hasBorder>
+            <EuiStat title={kpis.avg_milling_minutes_actual ?? '—'} description={t('stats.kpi_avg_milling_minutes')} titleColor="default" />
+          </EuiPanel>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+
+      <EuiSpacer size="l" />
+
+      <EuiPanel paddingSize="m" hasBorder>
+        <EuiTitle size="s"><h3>Trend ultimi 14 giorni</h3></EuiTitle>
+        <EuiSpacer size="m" />
+        <EuiFlexGroup wrap gutterSize="l">
+          <EuiFlexItem css={{ minWidth: 280 }}>
+            <EuiText size="s"><strong>Kg pesati</strong></EuiText>
+            <EuiSpacer size="xs" />
             <ChartArea data={insights.charts?.period_weights || []} dataKey='kg' labelKey='label' />
-          </div>
-          <div>
-            <div style={{ fontWeight: 700, marginBottom: '0.35rem' }}>Kg moliti</div>
+          </EuiFlexItem>
+          <EuiFlexItem css={{ minWidth: 280 }}>
+            <EuiText size="s"><strong>Kg moliti</strong></EuiText>
+            <EuiSpacer size="xs" />
             <ChartArea data={insights.charts?.period_milling || []} dataKey='milling_kg' labelKey='label' />
-          </div>
-          <div>
-            <div style={{ fontWeight: 700, marginBottom: '0.35rem' }}>Litri prodotti</div>
+          </EuiFlexItem>
+          <EuiFlexItem css={{ minWidth: 280 }}>
+            <EuiText size="s"><strong>Litri prodotti</strong></EuiText>
+            <EuiSpacer size="xs" />
             <ChartArea data={insights.charts?.period_oil || []} dataKey='oil_liters' labelKey='label' />
-          </div>
-        </div>
-      </section>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </EuiPanel>
 
-      <section className='ui-card' style={{ marginTop: '1rem' }}>
-        <h3 className='ui-section-title' style={{ marginBottom: '0.75rem' }}>{t('stats.queue_predictions')}</h3>
-        <div className='ui-list-compact'>
-          <div className='ui-list-row'><span>{t('stats.queued_now')}</span><strong>{insights.queue_snapshot?.queued}</strong></div>
-          <div className='ui-list-row'><span>{t('stats.milling_now')}</span><strong>{insights.queue_snapshot?.milling}</strong></div>
-          <div className='ui-list-row'><span>{t('stats.free_slots')}</span><strong>{insights.queue_snapshot?.free_milling_slots}</strong></div>
-        </div>
-      </section>
+      <EuiSpacer size="m" />
+
+      <EuiPanel paddingSize="m" hasBorder>
+        <EuiTitle size="s"><h3>{t('stats.queue_predictions')}</h3></EuiTitle>
+        <EuiSpacer size="m" />
+        <EuiFlexGroup direction="column" gutterSize="s">
+          <EuiFlexItem><EuiFlexGroup justifyContent="spaceBetween"><EuiFlexItem grow={false}>{t('stats.queued_now')}</EuiFlexItem><EuiFlexItem grow={false}><strong>{insights.queue_snapshot?.queued}</strong></EuiFlexItem></EuiFlexGroup></EuiFlexItem>
+          <EuiFlexItem><EuiFlexGroup justifyContent="spaceBetween"><EuiFlexItem grow={false}>{t('stats.milling_now')}</EuiFlexItem><EuiFlexItem grow={false}><strong>{insights.queue_snapshot?.milling}</strong></EuiFlexItem></EuiFlexGroup></EuiFlexItem>
+          <EuiFlexItem><EuiFlexGroup justifyContent="spaceBetween"><EuiFlexItem grow={false}>{t('stats.free_slots')}</EuiFlexItem><EuiFlexItem grow={false}><strong>{insights.queue_snapshot?.free_milling_slots}</strong></EuiFlexItem></EuiFlexGroup></EuiFlexItem>
+        </EuiFlexGroup>
+      </EuiPanel>
     </div>
   )
 }
