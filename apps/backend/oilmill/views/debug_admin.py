@@ -258,16 +258,31 @@ def debug_seed_test_data(request):
     ]
 
     tank_movements_created = 0
+    tank_levels = {tank.id: Decimal("0.00") for tank in tanks}
     for idx, batch in enumerate(milling_batches[:140]):
         tank = tanks[idx % len(tanks)]
+        moved_at = batch.completed_at or batch.started_at or now
+        # never let a tank exceed its capacity: simulate a collection/unload first if needed
+        if tank_levels[tank.id] + batch.oil_liters > tank.capacity_liters:
+            TankMovement.objects.create(
+                storage_tank=tank,
+                movement_type=TankMovement.TYPE_UNLOAD,
+                liters=tank_levels[tank.id],
+                moved_at=moved_at,
+                notes="Scarico da seed storico",
+            )
+            tank_movements_created += 1
+            tank_levels[tank.id] = Decimal("0.00")
+
         TankMovement.objects.create(
             storage_tank=tank,
             milling_batch=batch,
             movement_type=TankMovement.TYPE_LOAD,
             liters=batch.oil_liters,
-            moved_at=batch.completed_at or batch.started_at or now,
+            moved_at=moved_at,
             notes="Carico da seed storico",
         )
+        tank_levels[tank.id] += batch.oil_liters
         tank_movements_created += 1
 
     if weighings:

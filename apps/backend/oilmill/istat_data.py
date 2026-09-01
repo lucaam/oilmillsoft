@@ -6,6 +6,9 @@ Source: ISTAT (Istituto Nazionale di Statistica)
 Last updated: 2025
 """
 
+import json
+import os
+
 ITALIAN_PROVINCES = {
     "AG": {"name": "Agrigento", "region": "Sicilia"},
     "AL": {"name": "Alessandria", "region": "Piemonte"},
@@ -149,48 +152,18 @@ COUNTRY_CODES = {
     "CH": "Svizzera",
 }
 
-# Sample ISTAT commune codes for common Italian municipalities
-# In production, this should be loaded from the ISTAT database
-ISTAT_COMMUNES = {
-    "001": {"name": "Agrigento", "province": "AG"},
-    "002": {"name": "Alessandria", "province": "AL"},
-    "003": {"name": "Ancona", "province": "AN"},
-    "004": {"name": "Arezzo", "province": "AR"},
-    "005": {"name": "Bari", "province": "BA"},
-    "006": {"name": "Bergamo", "province": "BG"},
-    "007": {"name": "Bologna", "province": "BO"},
-    "008": {"name": "Brescia", "province": "BS"},
-    "009": {"name": "Cagliari", "province": "CA"},
-    "010": {"name": "Catania", "province": "CT"},
-    "011": {"name": "Firenze", "province": "FI"},
-    "012": {"name": "Genova", "province": "GE"},
-    "013": {"name": "Lecce", "province": "LE"},
-    "014": {"name": "Livorno", "province": "LI"},
-    "015": {"name": "Messina", "province": "ME"},
-    "016": {"name": "Milano", "province": "MI"},
-    "017": {"name": "Modena", "province": "MO"},
-    "018": {"name": "Napoli", "province": "NA"},
-    "019": {"name": "Padova", "province": "PD"},
-    "020": {"name": "Palermo", "province": "PA"},
-    "021": {"name": "Parma", "province": "PR"},
-    "022": {"name": "Pisa", "province": "PI"},
-    "023": {"name": "Prato", "province": "PO"},
-    "024": {"name": "Ravenna", "province": "RA"},
-    "025": {"name": "Reggio Emilia", "province": "RE"},
-    "026": {"name": "Rimini", "province": "RN"},
-    "027": {"name": "Roma", "province": "RM"},
-    "028": {"name": "Salerno", "province": "SA"},
-    "029": {"name": "Siena", "province": "SI"},
-    "030": {"name": "Taranto", "province": "TA"},
-    "031": {"name": "Torino", "province": "TO"},
-    "032": {"name": "Trento", "province": "TN"},
-    "033": {"name": "Trieste", "province": "TS"},
-    "034": {"name": "Udine", "province": "UD"},
-    "035": {"name": "Venezia", "province": "VE"},
-    "036": {"name": "Verona", "province": "VR"},
-    "037": {"name": "Vicenza", "province": "VI"},
-    # In production this should be loaded from complete ISTAT datasets.
-}
+# Full ISTAT commune dataset (~7900 municipalities), bundled as JSON and loaded once at import time.
+def _load_communes() -> dict:
+    path = os.path.join(os.path.dirname(__file__), "data", "comuni_italiani.json")
+    with open(path, encoding="utf-8") as f:
+        entries = json.load(f)
+    return {
+        entry["code"]: {"name": entry["name"], "province": entry["province"]}
+        for entry in entries
+    }
+
+
+ISTAT_COMMUNES = _load_communes()
 
 
 def get_province_info(code: str) -> dict:

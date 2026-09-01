@@ -168,6 +168,6 @@ test.describe('Shell and Admin Flows', () => {
     })
 
     await expect(page.getByRole('button', { name: /Debug/i })).toBeVisible()
-    await expect(page.getByRole('button', { name: /Administration|Amministrazione/i })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Administration|Amministrazione|Configurazione/i })).toBeVisible()
   })
 })

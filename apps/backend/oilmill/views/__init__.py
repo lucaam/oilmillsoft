@@ -15,6 +15,7 @@ from .reference import (
     ISTATCountryListView,
     ISTATCommuneListView,
     ISTATProvinceDetailView,
+    address_suggestions,
 )
 from .profile_public import (
     current_user,
@@ -30,6 +31,7 @@ from .settings_dashboard import (
     dashboard_summary,
     operations_insights,
     todays_customer_charges,
+    TodaysCustomerChargeDetailView,
     WeighingSettingsView,
     AppSettingsView,
     ScaleConfigurationView,
@@ -64,6 +66,7 @@ __all__ = [
     "ISTATProvinceListView",
     "ISTATCountryListView",
     "ISTATCommuneListView",
+    "address_suggestions",
     "ISTATProvinceDetailView",
     "current_user",
     "public_queue",
@@ -79,6 +82,7 @@ __all__ = [
     "dashboard_summary",
     "operations_insights",
     "todays_customer_charges",
+    "TodaysCustomerChargeDetailView",
     "WeighingSettingsView",
     "AppSettingsView",
     "ScaleConfigurationView",

@@ -201,6 +201,35 @@ def operations_insights(request):
     return Response(data)
 
 
+def _build_customer_charge_row(cust_id, customer, today, default_price_per_kg, total_kg=None):
+    # list weighings for this customer today
+    weighings = Weighing.objects.filter(occurred_at__date=today, customer_id=cust_id, is_validated=True).order_by("occurred_at")
+    weighings_list = [
+        {
+            "id": w.id,
+            "occurred_at": w.occurred_at.isoformat(),
+            "net_kg": float(w.net_kg),
+            "price_per_kg": float(w.applied_price_per_kg) if getattr(w, 'applied_price_per_kg', None) is not None else default_price_per_kg,
+            "estimated_price": round(float(w.net_kg) * (float(w.applied_price_per_kg) if getattr(w, 'applied_price_per_kg', None) is not None else default_price_per_kg), 2),
+        }
+        for w in weighings
+    ]
+    if total_kg is None:
+        total_kg = sum(w['net_kg'] for w in weighings_list)
+    # compute amount due summing per-weighing estimated prices (honours per-weighing discounts)
+    amount_due = round(sum(w.get('estimated_price', 0) for w in weighings_list), 2)
+
+    return {
+        "customer_id": cust_id,
+        "customer_number": customer.customer_number if customer else None,
+        "customer_name": customer.full_name if customer else None,
+        "total_kg": total_kg,
+        "price_per_kg": default_price_per_kg,
+        "amount_due": amount_due,
+        "weighings": weighings_list,
+    }
+
+
 @api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated])
 def todays_customer_charges(request):
@@ -228,36 +257,48 @@ def todays_customer_charges(request):
         total_kg = float(agg.get("total_kg") or 0)
         customer = customer_map.get(cust_id)
         price_per_kg = member_price if (customer and getattr(customer, "is_member", False)) else non_member_price
-
-        # list weighings for this customer today
-        weighings = Weighing.objects.filter(occurred_at__date=today, customer_id=cust_id, is_validated=True).order_by("occurred_at")
-        weighings_list = [
-            {
-                "id": w.id,
-                "occurred_at": w.occurred_at.isoformat(),
-                    "net_kg": float(w.net_kg),
-                    "price_per_kg": float(w.applied_price_per_kg) if getattr(w, 'applied_price_per_kg', None) is not None else price_per_kg,
-                    "estimated_price": round(float(w.net_kg) * (float(w.applied_price_per_kg) if getattr(w, 'applied_price_per_kg', None) is not None else price_per_kg), 2),
-            }
-            for w in weighings
-        ]
-        # compute amount due summing per-weighing estimated prices (honours per-weighing discounts)
-        amount_due = round(sum(w.get('estimated_price', 0) for w in weighings_list), 2)
-
-        customers_summary.append({
-            "customer_id": cust_id,
-            "customer_number": customer.customer_number if customer else None,
-            "customer_name": customer.full_name if customer else None,
-            "total_kg": total_kg,
-            "price_per_kg": price_per_kg,
-            "amount_due": amount_due,
-            "weighings": weighings_list,
-        })
+        customers_summary.append(_build_customer_charge_row(cust_id, customer, today, price_per_kg, total_kg=total_kg))
 
     return Response({
         "date": today.isoformat(),
         "customers": customers_summary,
     })
+
+
+class TodaysCustomerChargeDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _require_revenue_access(self, request):
+        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_OFFICE):
+            return Response({"detail": "Solo superuser e staff d'ufficio possono accedere a questa pagina."}, status=status.HTTP_403_FORBIDDEN)
+        return None
+
+    def patch(self, request, customer_id):
+        err = self._require_revenue_access(request)
+        if err:
+            return err
+
+        try:
+            price_per_kg = Decimal(str(request.data.get("price_per_kg")))
+        except (TypeError, ValueError, ArithmeticError):
+            return Response({"detail": "price_per_kg non valido."}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            customer = Customer.objects.get(id=customer_id)
+        except Customer.DoesNotExist:
+            return Response({"detail": "Cliente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+
+        today = timezone.now().date()
+        todays_weighings = Weighing.objects.filter(occurred_at__date=today, customer_id=customer_id, is_validated=True)
+        if not todays_weighings.exists():
+            return Response({"detail": "Nessuna pesata odierna per questo cliente."}, status=status.HTTP_404_NOT_FOUND)
+
+        # applying the new price re-prices all of today's weighings for this customer,
+        # so the total (amount_due) reflects the change immediately.
+        todays_weighings.update(applied_price_per_kg=price_per_kg)
+
+        row = _build_customer_charge_row(customer_id, customer, today, float(price_per_kg))
+        return Response(row)
 
 
 class WeighingSettingsView(APIView):

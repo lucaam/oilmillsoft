@@ -21,6 +21,7 @@ export default function RevenueTodayPage() {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [saveError, setSaveError] = useState('')
   const [sortBy, setSortBy] = useState('amount_due')
   const [sortDir, setSortDir] = useState('desc')
   const [quickFilter, setQuickFilter] = useState(null)
@@ -97,27 +98,22 @@ export default function RevenueTodayPage() {
         body: JSON.stringify({ price_per_kg: nextValue }),
       })
 
+      setSaveError('')
       if (!response.ok) {
-        setData((prev) => ({
-          ...prev,
-          customers: (prev.customers || []).map((row) => row.customer_id === customer.customer_id ? { ...row, price_per_kg: nextValue } : row),
-        }))
-        setEditingPriceId(null)
+        const err = await response.json().catch(() => ({}))
+        setSaveError(err.detail || 'Impossibile aggiornare il prezzo')
         return
       }
 
+      // merge the full recomputed row (price_per_kg, amount_due, weighings) so the total updates immediately
       const updated = await response.json().catch(() => null)
       setData((prev) => ({
         ...prev,
-        customers: (prev.customers || []).map((row) => row.customer_id === customer.customer_id ? { ...row, price_per_kg: updated?.price_per_kg ?? nextValue } : row),
+        customers: (prev.customers || []).map((row) => row.customer_id === customer.customer_id ? { ...row, ...updated } : row),
       }))
       setEditingPriceId(null)
     } catch (requestError) {
-      setData((prev) => ({
-        ...prev,
-        customers: (prev.customers || []).map((row) => row.customer_id === customer.customer_id ? { ...row, price_per_kg: Number(editPriceValue) || 0 } : row),
-      }))
-      setEditingPriceId(null)
+      setSaveError(requestError.message || 'Errore durante la richiesta')
     }
   }
 
@@ -175,6 +171,8 @@ export default function RevenueTodayPage() {
           <div className='ui-stat-value'>€ {summary.avgPrice.toFixed(2)}</div>
         </div>
       </div>
+
+      {saveError ? <div className='ui-alert ui-alert-danger'>{saveError}</div> : null}
 
       <TableShell
         controls={(

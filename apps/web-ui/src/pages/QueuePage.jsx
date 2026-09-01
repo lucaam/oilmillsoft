@@ -635,12 +635,12 @@ export default function QueuePage({ user }) {
                   {t('queue.suggestions_hint')}
                 </span>
               </div>
-              <div style={{ display: 'grid', gap: '0.5rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.5rem' }}>
                 {suggestions.filter((s) => !dismissedSuggestions.includes(s.customer_id)).slice(0, 8).map((s) => (
                   <button type='button' key={s.customer_id}
                     onClick={() => s.weighing_id ? enqueueWeighing(s.weighing_id, s.customer_id) : enqueueCustomerDirect(s.customer_id, Math.round(s.total_kg * 100) / 100)}
                     className='ui-card'
-                    style={{ width: '100%', textAlign: 'left', padding: '0.85rem 1rem', display: 'grid', gridTemplateColumns: '1fr auto', gap: '1rem', boxShadow: 'none' }}
+                    style={{ width: '100%', textAlign: 'left', padding: '0.65rem 0.85rem', display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.75rem', boxShadow: 'none' }}
                   >
                     <div>
                       <div style={{ fontWeight: 700 }}>{s.customer_number} - {s.full_name}</div>
@@ -683,7 +683,9 @@ export default function QueuePage({ user }) {
             </div>
           )}
 
-          {viewMode === 'table' && filteredQueue.map((ticket) => {
+          {viewMode === 'table' && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: '0.75rem', alignItems: 'start' }}>
+          {filteredQueue.map((ticket) => {
             const status = statusColors[ticket.status] || statusColors.registered
             const prediction = predictionByQueue.get(ticket.queue_number)
             const busy = actionBusyId === ticket.id
@@ -695,7 +697,7 @@ export default function QueuePage({ user }) {
                 border: '1px solid var(--border-soft)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '1rem',
+                gap: '0.6rem',
                 flexWrap: 'wrap',
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: '220px', flex: '0 0 auto' }}>
@@ -727,15 +729,15 @@ export default function QueuePage({ user }) {
                 </div>
 
                 {canManageQueue && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: '0 0 auto' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', flex: '1 1 auto' }}>
                     {ticket.status === 'milling' ? (
                       <button type='button' onClick={() => setTicketStatus(ticket.id, 'queued')} disabled={busy}
                         style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: busy ? 'wait' : 'pointer' }}>
                         {t('queue.back_to_queue')}
                       </button>
                     ) : (
-                      <button type='button' onClick={() => setTicketStatus(ticket.id, 'milling')} disabled={busy}
-                        style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: busy ? 'wait' : 'pointer' }}>
+                      <button type='button' onClick={() => setTicketStatus(ticket.id, 'milling')} disabled={busy || ticket.status === 'completed' || ticket.status === 'collected'}
+                        style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: (busy || ticket.status === 'completed' || ticket.status === 'collected') ? 'not-allowed' : 'pointer', opacity: (ticket.status === 'completed' || ticket.status === 'collected') ? 0.5 : 1 }}>
                         {t('queue.start_milling')}
                       </button>
                     )}
@@ -772,6 +774,8 @@ export default function QueuePage({ user }) {
               </div>
             )
           })}
+          </div>
+          )}
 
           {viewMode === 'table' && filteredQueue.length === 0 && (
             <div style={{ textAlign: 'center', padding: '1rem', border: '1px solid var(--border-soft)', borderRadius: '10px', backgroundColor: 'var(--surface-panel)', color: 'var(--text-secondary)' }}>
@@ -813,8 +817,8 @@ export default function QueuePage({ user }) {
                           </button>
                         )}
                         {ticket.status !== 'milling' && (
-                          <button type='button' disabled={busy} onClick={() => setTicketStatus(ticket.id, 'milling')}
-                            style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid var(--color-verde-oliva)', backgroundColor: 'var(--color-verde-oliva)', color: '#fff', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
+                          <button type='button' disabled={busy || ticket.status === 'completed' || ticket.status === 'collected'} onClick={() => setTicketStatus(ticket.id, 'milling')}
+                            style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid var(--color-verde-oliva)', backgroundColor: 'var(--color-verde-oliva)', color: '#fff', fontWeight: 700, cursor: (busy || ticket.status === 'completed' || ticket.status === 'collected') ? 'not-allowed' : 'pointer', fontSize: '0.9rem', opacity: (ticket.status === 'completed' || ticket.status === 'collected') ? 0.5 : 1 }}>
                             {t('queue.start_milling')}
                           </button>
                         )}

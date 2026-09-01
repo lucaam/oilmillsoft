@@ -25,7 +25,7 @@
     "settings": "Impostazioni",
     "revenue_today": "Ricavi Odierni",
     "users": "Utenti",
-    "admin": "Amministrazione",
+    "admin": "Configurazione",
     "debug": "Debug"
   },
   "dashboard": {
@@ -97,6 +97,9 @@
       "tax_section": "Dati fiscali (almeno uno)",
       "contact_section": "Contatti (almeno uno tra telefono e cellulare)",
       "address_section": "Indirizzo postale",
+      "address_search_label": "Cerca indirizzo",
+      "address_search_hint": "Es. Via Roma 1, Collegno",
+      "address_search_loading": "Ricerca in corso...",
       "street_type": "Tipo via",
       "street_name": "Nome via",
       "street_number": "Numero civico",

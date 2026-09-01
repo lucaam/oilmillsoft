@@ -22,6 +22,7 @@ import os
 from io import BytesIO
 import re
 import secrets
+import unicodedata
 from urllib.parse import urlencode
 
 import requests
@@ -58,10 +59,89 @@ from ..serializers import (
     UserProfileSerializer,
 )
 from ..istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES, get_province_info
+from ..address_lookup import _clean, _city_fallback, _extract_street
 from ..customer_quality import customer_quality_issues
 from ..tasks import sync_oidc_groups
 
 User = get_user_model()
+
+
+def _fold_accents(value):
+    # accent-insensitive comparison (e.g. "ALI" also matches "Alì")
+    normalized = unicodedata.normalize("NFKD", value)
+    return "".join(ch for ch in normalized if not unicodedata.combining(ch)).upper()
+
+
+STREET_TYPE_PREFIXES = {
+    "VIA": "Via", "VIALE": "Viale", "PIAZZA": "Piazza", "CORSO": "Corso",
+    "LARGO": "Largo", "VICOLO": "Vicolo", "LUNGOMARE": "Lungomare",
+    "LOCALITA": "Localita", "CONTRADA": "Contrada", "FRAZIONE": "Frazione",
+    "STRADA": "Strada", "BORGO": "Borgo", "RIONE": "Rione",
+}
+
+
+def _split_street_type(street_name):
+    words = (street_name or "").split(" ", 1)
+    if not words or not words[0]:
+        return "", street_name or ""
+    matched = STREET_TYPE_PREFIXES.get(_fold_accents(words[0]))
+    if matched:
+        return matched, words[1] if len(words) > 1 else ""
+    return "", street_name or ""
+
+
+@api_view(["GET"])
+@permission_classes([permissions.IsAuthenticated])
+def address_suggestions(request):
+    """Nominatim-backed address autocomplete, pre-resolved server-side against ISTAT communes."""
+    query = (request.query_params.get("q") or "").strip()
+    if len(query) < 5:
+        return Response([])
+
+    try:
+        response = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={
+                "q": query,
+                "format": "jsonv2",
+                "addressdetails": 1,
+                "countrycodes": "it",
+                "limit": 5,
+            },
+            headers={"User-Agent": "oilmillsoft/1.0"},
+            timeout=3,
+        )
+        response.raise_for_status()
+        items = response.json() or []
+    except Exception:
+        return Response([])
+
+    suggestions = []
+    for item in items[:5]:
+        display = _clean(item.get("display_name"))
+        addr = item.get("address") if isinstance(item.get("address"), dict) else {}
+        city = _clean(addr.get("city") or addr.get("town") or addr.get("village") or addr.get("municipality"))
+        parsed = _extract_street(display)
+        street_type, street_name = _split_street_type(parsed.get("street_name", ""))
+
+        province = ""
+        comune_code = ""
+        if city:
+            fallback = _city_fallback({"city": city})
+            province = fallback.get("province", "")
+            comune_code = fallback.get("comune_code", "")
+
+        suggestions.append({
+            "display": display,
+            "street_type": street_type,
+            "street_name": street_name,
+            "street_number": parsed.get("street_number", ""),
+            "city": city,
+            "province": province,
+            "comune_code": comune_code,
+        })
+
+    return Response(suggestions)
 
 
 class ISTATProvinceListView(APIView):
@@ -123,6 +203,7 @@ class ISTATCommuneListView(APIView):
 
     def get(self, request):
         search = request.query_params.get("search", "").upper()
+        search_folded = _fold_accents(request.query_params.get("search", ""))
         province = request.query_params.get("province", "").upper()
         results = []
 
@@ -131,7 +212,8 @@ class ISTATCommuneListView(APIView):
             prov = info.get("province", "")
             if province and prov != province:
                 continue
-            if search and not (code.startswith(search) or name.upper().startswith(search) or search in name.upper()):
+            name_folded = _fold_accents(name)
+            if search and not (code.startswith(search) or name_folded.startswith(search_folded) or search_folded in name_folded):
                 continue
             results.append({
                 "code": code,

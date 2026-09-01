@@ -98,6 +98,9 @@ export default function CustomersPage({ user }) {
   const [addressValidation, setAddressValidation] = useState(null)
   const [nextCustomerNumber, setNextCustomerNumber] = useState('')
   const [communeOptions, setCommuneOptions]       = useState([])
+  const [addressQuery, setAddressQuery]           = useState('')
+  const [addressSuggestions, setAddressSuggestions] = useState([])
+  const [addressSearching, setAddressSearching]   = useState(false)
   const [searchText, setSearchText]               = useState('')
   const [filterProvince, setFilterProvince]       = useState('')
   const [filterMember, setFilterMember]           = useState('all')
@@ -140,6 +143,11 @@ export default function CustomersPage({ user }) {
   const touch = (key) => setTouched((t) => ({ ...t, [key]: true }))
   const err   = (key) => touched[key] ? errors[key] : undefined
   const set   = (key, val) => setFormData((d) => ({ ...d, [key]: val }))
+
+  useEffect(() => {
+    const handle = setTimeout(() => { loadAddressSuggestions(addressQuery) }, 400)
+    return () => clearTimeout(handle)
+  }, [addressQuery])
 
   useEffect(() => {
     const initialSize = window.innerHeight >= 900 ? 50 : 25
@@ -205,6 +213,22 @@ export default function CustomersPage({ user }) {
       const d = await r.json()
       setCommuneOptions(Array.isArray(d) ? d.slice(0, 10) : [])
     } catch (e) { console.error(e) }
+  }
+
+  const loadAddressSuggestions = async (query) => {
+    if ((query || '').trim().length < 5) { setAddressSuggestions([]); return }
+    try {
+      setAddressSearching(true)
+      const r = await fetch(`${config.api.base}/address/suggestions/?q=${encodeURIComponent(query)}`, { credentials: 'include' })
+      if (!r.ok) { setAddressSuggestions([]); return }
+      const d = await r.json()
+      setAddressSuggestions(Array.isArray(d) ? d : [])
+    } catch (e) {
+      console.error(e)
+      setAddressSuggestions([])
+    } finally {
+      setAddressSearching(false)
+    }
   }
 
   const handleSort = (field) => {
@@ -283,6 +307,7 @@ export default function CustomersPage({ user }) {
         })
       }
       setFormData(emptyForm); setTouched({}); setShowForm(false); setSelectedCustomers([])
+      setAddressQuery(''); setAddressSuggestions([])
       await fetchCustomers(); await fetchNextCustomerNumber()
       setReloadKey(k => k + 1)
     } catch (e) { setFormSubmitError(e.message) } finally { setSaving(false) }
@@ -368,6 +393,22 @@ export default function CustomersPage({ user }) {
     setFormData((d) => ({ ...d, city: item.name, province: item.province, comune_code: item.code }))
     setTouched((t) => ({ ...t, city: true, province: true, comune_code: true }))
     setCommuneOptions([])
+  }
+
+  const applyAddressSuggestion = (item) => {
+    setFormData((d) => ({
+      ...d,
+      street_type: item.street_type || d.street_type,
+      street_name: item.street_name || d.street_name,
+      street_number: item.street_number || d.street_number,
+      street_snc: item.street_number ? false : d.street_snc,
+      city: item.city || d.city,
+      province: item.province || d.province,
+      comune_code: item.comune_code || d.comune_code,
+    }))
+    setTouched((t) => ({ ...t, street_name: true, city: true, province: true, comune_code: true }))
+    setAddressQuery('')
+    setAddressSuggestions([])
   }
 
   const handleEditCustomer = (customer) => {
@@ -748,6 +789,23 @@ export default function CustomersPage({ user }) {
 
           <SectionTitle>{t('customers.form.address_section', 'Indirizzo postale')}</SectionTitle>
 
+          <FieldRow label={t('customers.form.address_search_label', 'Cerca indirizzo')} hint={t('customers.form.address_search_hint', 'Es. Via Roma 1, Collegno')} span={2}>
+            <input value={addressQuery}
+              onChange={(e) => setAddressQuery(e.target.value)}
+              placeholder="Via Roma 1, Collegno" />
+            {addressSearching && <div style={{ marginTop: '0.3rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>{t('customers.form.address_search_loading', 'Ricerca in corso...')}</div>}
+            {!addressSearching && addressSuggestions.length > 0 && (
+              <div style={{ marginTop: '0.3rem', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                {addressSuggestions.map((item, idx) => (
+                  <button type="button" key={idx} onClick={() => applyAddressSuggestion(item)}
+                    style={{ textAlign: 'left', border: '1px solid var(--border-soft)', borderRadius: '8px', padding: '0.4rem 0.6rem', backgroundColor: 'var(--surface-panel)', cursor: 'pointer', fontSize: '0.82rem' }}>
+                    {item.display}
+                  </button>
+                ))}
+              </div>
+            )}
+          </FieldRow>
+
           <FieldRow label={t('customers.form.street_type')}>
             <select value={formData.street_type} onChange={(e) => set('street_type', e.target.value)}>
               {STREET_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -823,7 +881,7 @@ export default function CustomersPage({ user }) {
               style={{ backgroundColor: 'var(--color-terracotta)', color: '#fff', padding: '0.6rem 1.5rem', borderRadius: '8px', border: 'none', cursor: (saving || editSaving) ? 'wait' : 'pointer', fontWeight: 700 }}>
               {(saving || editSaving) ? t('customers.form.saving') : (editingCustomerId ? t('customers.form.save') : t('customers.form.save'))}
             </button>
-            <button type="button" onClick={() => { setShowForm(false); setFormData(emptyForm); setTouched({}); setEditingCustomerId(null); setEditValues({}); setEditError('') }}
+            <button type="button" onClick={() => { setShowForm(false); setFormData(emptyForm); setTouched({}); setEditingCustomerId(null); setEditValues({}); setEditError(''); setAddressQuery(''); setAddressSuggestions([]) }}
               style={{ backgroundColor: 'var(--surface-bg)', padding: '0.6rem 1rem', borderRadius: '8px', border: '1px solid var(--border-soft)', cursor: 'pointer' }}>
               {t('customers.form.cancel')}
             </button>

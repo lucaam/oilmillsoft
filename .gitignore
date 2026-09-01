@@ -241,4 +241,6 @@ scripts/warnings.json
 scripts/errors.json
 node_modules/
 data/
+!apps/backend/oilmill/data/
+!apps/backend/oilmill/data/comuni_italiani.json
 test-results/
