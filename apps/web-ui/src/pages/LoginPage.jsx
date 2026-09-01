@@ -1,5 +1,21 @@
 import React, { useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
+import {
+  EuiPage,
+  EuiPageBody,
+  EuiPageSection,
+  EuiPanel,
+  EuiTitle,
+  EuiText,
+  EuiForm,
+  EuiFormRow,
+  EuiFieldText,
+  EuiFieldPassword,
+  EuiButton,
+  EuiButtonEmpty,
+  EuiCallOut,
+  EuiSpacer,
+} from '@elastic/eui'
 
 export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false, oidcAllowLocalLogin = true }) {
   const config = getApiConfig()
@@ -48,140 +64,108 @@ export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false
   }
 
   return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      minHeight: '100vh',
-      backgroundColor: 'var(--surface-bg)',
-    }}>
-      <div style={{
-        backgroundColor: 'var(--surface-panel)',
-        padding: '2rem',
-        borderRadius: '8px',
-        boxShadow: 'var(--shadow)',
-        border: '1px solid var(--border-soft)',
-        maxWidth: '30rem',
-        width: '100%',
-      }}>
-        <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold', marginBottom: '1.5rem', textAlign: 'center', color: 'var(--color-marrone)' }}>OilMill Admin Panel</h1>
+    <EuiPage paddingSize="none" css={{ minHeight: '100vh', alignItems: 'center', justifyContent: 'center' }}>
+      <EuiPageBody component="main" css={{ maxWidth: '30rem', width: '100%' }}>
+        <EuiPageSection>
+          <EuiPanel paddingSize="l" hasShadow hasBorder>
+            <EuiTitle size="m" css={{ textAlign: 'center' }}>
+              <h1>OilMill Admin Panel</h1>
+            </EuiTitle>
 
-        {!hasUsers ? (
-          <p style={{ color: 'var(--text-secondary)', textAlign: 'center', marginBottom: '1.5rem' }}>
-            Primo avvio: crea il primo utente. Diventerà superuser/amministratore.
-          </p>
-        ) : (
-          <p style={{ color: 'var(--text-secondary)', textAlign: 'center', marginBottom: '1.5rem' }}>
-            Accedi con le tue credenziali
-          </p>
-        )}
+            <EuiSpacer size="m" />
 
-        {oidcEnabled && (
-          <button
-            onClick={() => { window.location.href = `${config.api.base}/auth/oidc/login/` }}
-            type="button"
-            style={{
-              width: '100%',
-              padding: '0.75rem',
-              borderRadius: '6px',
-              border: '1px solid var(--color-marrone)',
-              backgroundColor: 'var(--color-marrone)',
-              color: '#ffffff',
-              cursor: 'pointer',
-              marginBottom: '1rem',
-            }}
-          >
-            Accedi con SSO / provider esterno
-          </button>
-        )}
+            <EuiText textAlign="center" color="subdued">
+              <p>
+                {!hasUsers
+                  ? 'Primo avvio: crea il primo utente. Diventerà superuser/amministratore.'
+                  : 'Accedi con le tue credenziali'}
+              </p>
+            </EuiText>
 
-        {localFormVisible ? (
-          <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '0.75rem' }}>
-            {!hasUsers && (
+            <EuiSpacer size="l" />
+
+            {oidcEnabled && (
               <>
-                <input
-                  type="text"
-                  placeholder="Nome"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  style={{ padding: '0.75rem', borderRadius: '6px', border: '1px solid var(--border-soft)', color: 'var(--text-primary)' }}
-                />
-                <input
-                  type="text"
-                  placeholder="Cognome"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  style={{ padding: '0.75rem', borderRadius: '6px', border: '1px solid var(--border-soft)', color: 'var(--text-primary)' }}
-                />
+                <EuiButton
+                  fill
+                  fullWidth
+                  onClick={() => { window.location.href = `${config.api.base}/auth/oidc/login/` }}
+                >
+                  Accedi con SSO / provider esterno
+                </EuiButton>
+                <EuiSpacer size="m" />
               </>
             )}
 
-            <input
-              name="username"
-              type="text"
-              placeholder="Username"
-              autoComplete="username"
-              required
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              style={{ padding: '0.75rem', borderRadius: '6px', border: '1px solid var(--border-soft)', color: 'var(--text-primary)' }}
-            />
+            {localFormVisible ? (
+              <EuiForm component="form" onSubmit={handleSubmit}>
+                {!hasUsers && (
+                  <>
+                    <EuiFormRow label="Nome">
+                      <EuiFieldText value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+                    </EuiFormRow>
+                    <EuiFormRow label="Cognome">
+                      <EuiFieldText value={lastName} onChange={(e) => setLastName(e.target.value)} />
+                    </EuiFormRow>
+                  </>
+                )}
 
-            <input
-              name="password"
-              type="password"
-              placeholder={hasUsers ? 'Password' : 'Password (min 8 caratteri)'}
-              autoComplete={hasUsers ? 'current-password' : 'new-password'}
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              style={{ padding: '0.75rem', borderRadius: '6px', border: '1px solid var(--border-soft)', color: 'var(--text-primary)' }}
-            />
+                <EuiFormRow label="Username">
+                  <EuiFieldText
+                    name="username"
+                    autoComplete="username"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                  />
+                </EuiFormRow>
 
-            {error && (
-              <div style={{ color: 'var(--color-terracotta)', fontSize: '0.875rem', fontWeight: 600 }}>{error}</div>
+                <EuiFormRow label={hasUsers ? 'Password' : 'Password (min 8 caratteri)'}>
+                  <EuiFieldPassword
+                    name="password"
+                    type="dual"
+                    autoComplete={hasUsers ? 'current-password' : 'new-password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </EuiFormRow>
+
+                {error && (
+                  <>
+                    <EuiSpacer size="s" />
+                    <EuiCallOut color="danger" size="s" title={error} />
+                  </>
+                )}
+
+                <EuiSpacer size="m" />
+
+                <EuiButton type="submit" fill fullWidth isLoading={submitting}>
+                  {submitting ? 'Attendere...' : hasUsers ? 'Accedi' : 'Crea primo utente'}
+                </EuiButton>
+
+                {oidcEnabled && !oidcAllowLocalLogin && (
+                  <>
+                    <EuiSpacer size="s" />
+                    <EuiButtonEmpty size="xs" onClick={() => setShowLocalForm(false)}>
+                      Torna al login SSO
+                    </EuiButtonEmpty>
+                  </>
+                )}
+              </EuiForm>
+            ) : (
+              oidcEnabled && !oidcAllowLocalLogin && (
+                <EuiText textAlign="center">
+                  <EuiButtonEmpty size="xs" onClick={() => setShowLocalForm(true)}>
+                    Accedi con credenziali locali
+                  </EuiButtonEmpty>
+                </EuiText>
+              )
             )}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              style={{
-                padding: '0.75rem',
-                borderRadius: '6px',
-                border: '1px solid var(--color-terracotta)',
-                backgroundColor: 'var(--color-terracotta)',
-                color: '#ffffff',
-                cursor: submitting ? 'wait' : 'pointer',
-              }}
-            >
-              {submitting ? 'Attendere...' : hasUsers ? 'Accedi' : 'Crea primo utente'}
-            </button>
-
-            {oidcEnabled && !oidcAllowLocalLogin && (
-              <button
-                type="button"
-                onClick={() => setShowLocalForm(false)}
-                style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: '0.8rem', cursor: 'pointer', textDecoration: 'underline' }}
-              >
-                Torna al login SSO
-              </button>
-            )}
-          </form>
-        ) : (
-          oidcEnabled && !oidcAllowLocalLogin && (
-            <div style={{ textAlign: 'center' }}>
-              <button
-                type="button"
-                onClick={() => setShowLocalForm(true)}
-                style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: '0.8rem', cursor: 'pointer', textDecoration: 'underline' }}
-              >
-                Accedi con credenziali locali
-              </button>
-            </div>
-          )
-        )}
-      </div>
-    </div>
+          </EuiPanel>
+        </EuiPageSection>
+      </EuiPageBody>
+    </EuiPage>
   )
 }
 
