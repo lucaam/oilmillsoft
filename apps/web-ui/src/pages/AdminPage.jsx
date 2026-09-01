@@ -1,6 +1,30 @@
 import React, { useState, useEffect } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import PageSectionHeader from '../components/PageSectionHeader'
+import {
+  EuiPanel,
+  EuiTitle,
+  EuiText,
+  EuiForm,
+  EuiFormRow,
+  EuiFieldText,
+  EuiFieldNumber,
+  EuiFieldPassword,
+  EuiFilePicker,
+  EuiTextArea,
+  EuiSelect,
+  EuiRadioGroup,
+  EuiSwitch,
+  EuiCheckbox,
+  EuiButton,
+  EuiButtonEmpty,
+  EuiCallOut,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiSpacer,
+  EuiHorizontalRule,
+  EuiCode,
+} from '@elastic/eui'
 
 const TRANSPORT_OPTIONS = [
   {
@@ -67,81 +91,18 @@ const defaultBranding = {
   clear_mill_logo: false,
 }
 
-const S = {
-  card: {
-    backgroundColor: 'var(--surface-panel)',
-    border: '1px solid var(--border-soft)',
-    borderRadius: '12px',
-    padding: '1.25rem',
-  },
-  label: { display: 'block', fontWeight: 700, marginBottom: '0.35rem', fontSize: '0.9rem' },
-  input: {
-    width: '100%',
-    padding: '0.65rem 0.75rem',
-    borderRadius: '10px',
-    border: '1px solid var(--border-soft)',
-    boxSizing: 'border-box',
-    fontSize: '0.9rem',
-    backgroundColor: 'var(--surface-bg)',
-    color: 'var(--text-primary)',
-  },
-  hint: { color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: '0.25rem' },
-  divider: { borderTop: '1px solid var(--border-soft)', marginTop: '1rem', paddingTop: '1rem' },
-  btnPrimary: {
-    backgroundColor: 'var(--color-terracotta)',
-    color: '#fff',
-    border: 'none',
-    borderRadius: '10px',
-    padding: '0.75rem 1.4rem',
-    cursor: 'pointer',
-    fontWeight: 700,
-    fontSize: '0.9rem',
-  },
-  btnSecondary: {
-    backgroundColor: 'transparent',
-    color: 'var(--text-primary)',
-    border: '1px solid var(--border-soft)',
-    borderRadius: '10px',
-    padding: '0.65rem 1rem',
-    cursor: 'pointer',
-    fontSize: '0.9rem',
-  },
-  sectionTitle: {
-    fontSize: '1.3rem',
-    fontWeight: 700,
-    marginBottom: '0.3rem',
-  },
-  sectionDesc: {
-    color: 'var(--text-secondary)',
-    fontSize: '0.9rem',
-    marginBottom: '1rem',
-  },
-  optionCard: {
-    border: '1px solid var(--border-soft)',
-    borderRadius: '10px',
-    padding: '0.65rem 0.75rem',
-    backgroundColor: 'rgba(255, 255, 255, 0.55)',
-  },
-}
 
 function SectionHeader({ title, desc }) {
   return (
     <div style={{ marginBottom: '1rem' }}>
-      <h2 style={S.sectionTitle}>{title}</h2>
-      {desc && <p style={S.sectionDesc}>{desc}</p>}
+      <EuiTitle size="s"><h2>{title}</h2></EuiTitle>
+      {desc && <EuiText size="s" color="subdued"><p>{desc}</p></EuiText>}
     </div>
   )
 }
 
 function Alert({ type, children }) {
-  const colors = type === 'error'
-    ? { bg: '#fee2e2', color: '#991b1b' }
-    : { bg: '#d1fae5', color: '#064e3b' }
-  return (
-    <div style={{ backgroundColor: colors.bg, color: colors.color, borderRadius: '10px', padding: '0.85rem 1rem', fontSize: '0.9rem' }}>
-      {children}
-    </div>
-  )
+  return <EuiCallOut color={type === 'error' ? 'danger' : 'success'} size="s" title={children} />
 }
 
 export default function AdminPage({ user }) {
@@ -400,9 +361,7 @@ export default function AdminPage({ user }) {
 
   if (!isAdmin) {
     return (
-      <div style={{ padding: '2rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
-        Questa pagina è riservata agli amministratori.
-      </div>
+      <EuiText color="subdued"><p><em>Questa pagina è riservata agli amministratori.</em></p></EuiText>
     )
   }
 
@@ -415,54 +374,56 @@ export default function AdminPage({ user }) {
           title='Branding Frantoio'
           subtitle='Imposta nome e logo usati nella navbar, nelle viste pubbliche e nel dashboard.'
         />
+        <EuiSpacer size="m" />
 
-        {brandingLoading ? <div style={{ color: 'var(--text-secondary)' }}>Caricamento...</div> : (
-          <form onSubmit={handleBrandingSave} style={{ display: 'grid', gap: '1rem' }}>
-            {brandingError && <Alert type="error">{brandingError}</Alert>}
-            {brandingSuccess && <Alert type="success">{brandingSuccess}</Alert>}
+        {brandingLoading ? <EuiText color="subdued"><p>Caricamento...</p></EuiText> : (
+          <EuiForm component="form" onSubmit={handleBrandingSave}>
+            {brandingError && <><Alert type="error">{brandingError}</Alert><EuiSpacer size="m" /></>}
+            {brandingSuccess && <><Alert type="success">{brandingSuccess}</Alert><EuiSpacer size="m" /></>}
 
-            <div className='ui-card' style={S.card}>
-              <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: '1.2fr 1fr' }}>
-                <div>
-                  <label style={S.label}>Nome frantoio</label>
-                  <input
-                    style={S.input}
-                    value={branding.mill_name}
-                    onChange={(e) => setBranding({ ...branding, mill_name: e.target.value })}
-                    placeholder='OilMill'
-                  />
-                </div>
-                <div>
-                  <label style={S.label}>Logo frantoio</label>
-                  <input
-                    type='file'
-                    accept='image/*'
-                    onChange={(e) => setBranding({ ...branding, mill_logo_file: e.target.files?.[0] || null, clear_mill_logo: false })}
-                    style={{ ...S.input, padding: '0.5rem', backgroundColor: '#fff' }}
-                  />
+            <EuiPanel paddingSize="m" hasBorder>
+              <EuiFlexGroup wrap gutterSize="m">
+                <EuiFlexItem css={{ minWidth: 280 }}>
+                  <EuiFormRow label="Nome frantoio">
+                    <EuiFieldText
+                      value={branding.mill_name}
+                      onChange={(e) => setBranding({ ...branding, mill_name: e.target.value })}
+                      placeholder='OilMill'
+                    />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem css={{ minWidth: 280 }}>
+                  <EuiFormRow label="Logo frantoio">
+                    <EuiFilePicker
+                      accept="image/*"
+                      display="default"
+                      onChange={(files) => setBranding({ ...branding, mill_logo_file: files?.[0] || null, clear_mill_logo: false })}
+                    />
+                  </EuiFormRow>
                   {(branding.mill_logo_url && !branding.clear_mill_logo) && (
-                    <div style={{ marginTop: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                      <img src={branding.mill_logo_url} alt='Logo frantoio' style={{ width: '46px', height: '46px', objectFit: 'cover', borderRadius: '8px', border: '1px solid var(--border-soft)' }} />
-                      <button
-                        type='button'
-                        onClick={() => setBranding({ ...branding, clear_mill_logo: true, mill_logo_file: null })}
-                        className='ui-btn'
-                        style={S.btnSecondary}
-                      >
-                        Rimuovi logo
-                      </button>
-                    </div>
+                    <>
+                      <EuiSpacer size="s" />
+                      <EuiFlexGroup alignItems="center" gutterSize="s">
+                        <EuiFlexItem grow={false}>
+                          <img src={branding.mill_logo_url} alt='Logo frantoio' style={{ width: '46px', height: '46px', objectFit: 'cover', borderRadius: '8px', border: '1px solid var(--border-soft)' }} />
+                        </EuiFlexItem>
+                        <EuiFlexItem grow={false}>
+                          <EuiButtonEmpty size="xs" onClick={() => setBranding({ ...branding, clear_mill_logo: true, mill_logo_file: null })}>
+                            Rimuovi logo
+                          </EuiButtonEmpty>
+                        </EuiFlexItem>
+                      </EuiFlexGroup>
+                    </>
                   )}
-                </div>
-              </div>
-            </div>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </EuiPanel>
 
-            <div>
-              <button type='submit' disabled={brandingSaving} className='ui-btn ui-btn-primary' style={{ ...S.btnPrimary, opacity: brandingSaving ? 0.7 : 1 }}>
-                {brandingSaving ? 'Salvataggio...' : 'Salva branding frantoio'}
-              </button>
-            </div>
-          </form>
+            <EuiSpacer size="m" />
+            <EuiButton type='submit' fill isLoading={brandingSaving}>
+              Salva branding frantoio
+            </EuiButton>
+          </EuiForm>
         )}
       </div>
 
@@ -472,162 +433,162 @@ export default function AdminPage({ user }) {
           title='Configurazione Bilancia'
           subtitle='Connessione al servizio di lettura dati (EGT / Extrim). Le modifiche si applicano al prossimo avvio del container socket-reader.'
         />
+        <EuiSpacer size="m" />
 
-        {scaleLoading ? <div style={{ color: 'var(--text-secondary)' }}>Caricamento...</div> : (
-          <form onSubmit={handleScaleSave} style={{ display: 'grid', gap: '1rem' }}>
-            {scaleError && <Alert type="error">{scaleError}</Alert>}
-            {scaleSuccess && <Alert type="success">{scaleSuccess}</Alert>}
+        {scaleLoading ? <EuiText color="subdued"><p>Caricamento...</p></EuiText> : (
+          <EuiForm component="form" onSubmit={handleScaleSave}>
+            {scaleError && <><Alert type="error">{scaleError}</Alert><EuiSpacer size="m" /></>}
+            {scaleSuccess && <><Alert type="success">{scaleSuccess}</Alert><EuiSpacer size="m" /></>}
 
-            <div className='ui-card' style={S.card}>
+            <EuiPanel paddingSize="m" hasBorder>
 
               {/* Transport mode */}
               <SectionHeader title="Modalità connessione" />
-              <div style={{ display: 'grid', gap: '0.55rem', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
-                {TRANSPORT_OPTIONS.map((opt) => (
-                  <label key={opt.value} style={{ ...S.optionCard, display: 'flex', alignItems: 'flex-start', gap: '0.65rem', cursor: 'pointer' }}>
-                    <input
-                      type="radio"
-                      name="transport_mode"
-                      value={opt.value}
-                      checked={scale.transport_mode === opt.value}
-                      onChange={() => setScale({ ...scale, transport_mode: opt.value })}
-                      style={{ marginTop: '0.2rem', width: '18px', height: '18px' }}
-                    />
+              <EuiRadioGroup
+                options={TRANSPORT_OPTIONS.map((opt) => ({
+                  id: opt.value,
+                  label: (
                     <span>
-                      <span style={{ fontWeight: 700 }}>{opt.title}</span>
-                      <span style={{ color: 'var(--text-secondary)', marginLeft: '0.4rem' }}>— {opt.desc}</span>
-                      <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: '0.2rem' }}>{opt.hint}</div>
+                      <strong>{opt.title}</strong>
+                      <span style={{ marginLeft: '0.4rem' }}>— {opt.desc}</span>
+                      <EuiText size="xs" color="subdued">{opt.hint}</EuiText>
                     </span>
-                  </label>
-                ))}
-              </div>
+                  ),
+                }))}
+                idSelected={scale.transport_mode}
+                onChange={(id) => setScale({ ...scale, transport_mode: id })}
+              />
 
               {/* Connection parameters */}
-              <div style={S.divider}>
-                <SectionHeader title="Parametri connessione" />
+              <EuiHorizontalRule />
+              <SectionHeader title="Parametri connessione" />
 
-                {scale.transport_mode === 'tcp_listen' && (
-                  <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '2fr 1fr' }}>
-                    <div>
-                      <label style={S.label}>Interfaccia di ascolto</label>
-                      <input style={S.input} value={scale.listen_host} onChange={(e) => setScale({ ...scale, listen_host: e.target.value })} placeholder="0.0.0.0" />
-                      <div style={S.hint}>0.0.0.0 = tutte le interfacce di rete</div>
-                    </div>
-                    <div>
-                      <label style={S.label}>Porta TCP</label>
-                      <input style={S.input} type="number" min="1" max="65535" value={scale.scale_port} onChange={(e) => setScale({ ...scale, scale_port: e.target.value })} />
-                    </div>
-                  </div>
-                )}
+              {scale.transport_mode === 'tcp_listen' && (
+                <EuiFlexGroup gutterSize="m">
+                  <EuiFlexItem grow={2}>
+                    <EuiFormRow label="Interfaccia di ascolto" helpText="0.0.0.0 = tutte le interfacce di rete">
+                      <EuiFieldText value={scale.listen_host} onChange={(e) => setScale({ ...scale, listen_host: e.target.value })} placeholder="0.0.0.0" />
+                    </EuiFormRow>
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={1}>
+                    <EuiFormRow label="Porta TCP">
+                      <EuiFieldNumber min={1} max={65535} value={scale.scale_port} onChange={(e) => setScale({ ...scale, scale_port: e.target.value })} />
+                    </EuiFormRow>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              )}
 
-                {scale.transport_mode === 'tcp_connect' && (
-                  <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '2fr 1fr' }}>
-                    <div>
-                      <label style={S.label}>Indirizzo IP bilancia</label>
-                      <input style={S.input} value={scale.scale_host} onChange={(e) => setScale({ ...scale, scale_host: e.target.value })} placeholder="192.168.1.100" />
-                      <div style={S.hint}>IP WiFi/LAN della bilancia</div>
-                    </div>
-                    <div>
-                      <label style={S.label}>Porta TCP</label>
-                      <input style={S.input} type="number" min="1" max="65535" value={scale.scale_port} onChange={(e) => setScale({ ...scale, scale_port: e.target.value })} />
-                    </div>
-                  </div>
-                )}
+              {scale.transport_mode === 'tcp_connect' && (
+                <EuiFlexGroup gutterSize="m">
+                  <EuiFlexItem grow={2}>
+                    <EuiFormRow label="Indirizzo IP bilancia" helpText="IP WiFi/LAN della bilancia">
+                      <EuiFieldText value={scale.scale_host} onChange={(e) => setScale({ ...scale, scale_host: e.target.value })} placeholder="192.168.1.100" />
+                    </EuiFormRow>
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={1}>
+                    <EuiFormRow label="Porta TCP">
+                      <EuiFieldNumber min={1} max={65535} value={scale.scale_port} onChange={(e) => setScale({ ...scale, scale_port: e.target.value })} />
+                    </EuiFormRow>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              )}
 
-                {scale.transport_mode === 'serial' && (
-                  <div style={{ display: 'grid', gap: '0.75rem' }}>
-                    <div>
-                      <label style={S.label}>Porta seriale</label>
-                      <input style={S.input} value={scale.serial_port} onChange={(e) => setScale({ ...scale, serial_port: e.target.value })} placeholder="/dev/ttyUSB0  oppure  COM1" />
-                    </div>
-                    <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr 1fr 1fr' }}>
-                      <div>
-                        <label style={S.label}>Baud rate</label>
-                        <select style={S.input} value={scale.baudrate} onChange={(e) => setScale({ ...scale, baudrate: e.target.value })}>
-                          {[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200].map(b => (
-                            <option key={b} value={b}>{b}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label style={S.label}>Parità</label>
-                        <select style={S.input} value={scale.parity} onChange={(e) => setScale({ ...scale, parity: e.target.value })}>
-                          <option value="N">N — None</option>
-                          <option value="E">E — Even</option>
-                          <option value="O">O — Odd</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label style={S.label}>Data bits</label>
-                        <select style={S.input} value={scale.data_bits} onChange={(e) => setScale({ ...scale, data_bits: e.target.value })}>
-                          <option value="7">7</option>
-                          <option value="8">8</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label style={S.label}>Stop bits</label>
-                        <select style={S.input} value={scale.stop_bits} onChange={(e) => setScale({ ...scale, stop_bits: e.target.value })}>
-                          <option value="1">1</option>
-                          <option value="1.5">1.5</option>
-                          <option value="2">2</option>
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
+              {scale.transport_mode === 'serial' && (
+                <EuiFlexGroup direction="column" gutterSize="m">
+                  <EuiFlexItem>
+                    <EuiFormRow label="Porta seriale">
+                      <EuiFieldText value={scale.serial_port} onChange={(e) => setScale({ ...scale, serial_port: e.target.value })} placeholder="/dev/ttyUSB0  oppure  COM1" />
+                    </EuiFormRow>
+                  </EuiFlexItem>
+                  <EuiFlexItem>
+                    <EuiFlexGroup gutterSize="m">
+                      <EuiFlexItem>
+                        <EuiFormRow label="Baud rate">
+                          <EuiSelect value={scale.baudrate} onChange={(e) => setScale({ ...scale, baudrate: e.target.value })} options={[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200].map((b) => ({ value: b, text: String(b) }))} />
+                        </EuiFormRow>
+                      </EuiFlexItem>
+                      <EuiFlexItem>
+                        <EuiFormRow label="Parità">
+                          <EuiSelect
+                            value={scale.parity}
+                            onChange={(e) => setScale({ ...scale, parity: e.target.value })}
+                            options={[
+                              { value: 'N', text: 'N — None' },
+                              { value: 'E', text: 'E — Even' },
+                              { value: 'O', text: 'O — Odd' },
+                            ]}
+                          />
+                        </EuiFormRow>
+                      </EuiFlexItem>
+                      <EuiFlexItem>
+                        <EuiFormRow label="Data bits">
+                          <EuiSelect value={scale.data_bits} onChange={(e) => setScale({ ...scale, data_bits: e.target.value })} options={[{ value: '7', text: '7' }, { value: '8', text: '8' }]} />
+                        </EuiFormRow>
+                      </EuiFlexItem>
+                      <EuiFlexItem>
+                        <EuiFormRow label="Stop bits">
+                          <EuiSelect
+                            value={scale.stop_bits}
+                            onChange={(e) => setScale({ ...scale, stop_bits: e.target.value })}
+                            options={[{ value: '1', text: '1' }, { value: '1.5', text: '1.5' }, { value: '2', text: '2' }]}
+                          />
+                        </EuiFormRow>
+                      </EuiFlexItem>
+                    </EuiFlexGroup>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              )}
 
               {/* Parser options */}
-              <div style={S.divider}>
-                <SectionHeader title="Opzioni parser" desc="Impostazioni per il riconoscimento e il filtraggio dei frame ricevuti dalla bilancia." />
-                <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
-                  <div>
-                    <label style={S.label}>Formato frame</label>
-                    <select style={S.input} value={scale.scale_command} onChange={(e) => setScale({ ...scale, scale_command: e.target.value })}>
-                      <option value="RALL">RALL — 83 caratteri (lordo + tara)</option>
-                      <option value="READ">READ — 17 caratteri (peso netto)</option>
-                      <option value="PID">PID — 48 caratteri (lordo + tara)</option>
-                    </select>
-                    <div style={S.hint}>Dipende dal modello e dalla configurazione della bilancia.</div>
-                  </div>
-                  <div>
-                    <label style={S.label}>Finestra deduplicazione</label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <input
-                        style={{ ...S.input, width: '80px' }}
-                        type="number" min="0" max="60"
-                        value={scale.duplicate_window_seconds}
-                        onChange={(e) => setScale({ ...scale, duplicate_window_seconds: e.target.value })}
-                      />
-                      <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>secondi</span>
-                    </div>
-                    <div style={S.hint}>Ignora frame identici entro N secondi.</div>
-                  </div>
-                </div>
-                <div style={{ marginTop: '0.75rem' }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={scale.only_stable}
-                      onChange={(e) => setScale({ ...scale, only_stable: e.target.checked })}
-                      style={{ accentColor: 'var(--color-terracotta)', width: '16px', height: '16px' }}
+              <EuiHorizontalRule />
+              <SectionHeader title="Opzioni parser" desc="Impostazioni per il riconoscimento e il filtraggio dei frame ricevuti dalla bilancia." />
+              <EuiFlexGroup gutterSize="m">
+                <EuiFlexItem>
+                  <EuiFormRow label="Formato frame" helpText="Dipende dal modello e dalla configurazione della bilancia.">
+                    <EuiSelect
+                      value={scale.scale_command}
+                      onChange={(e) => setScale({ ...scale, scale_command: e.target.value })}
+                      options={[
+                        { value: 'RALL', text: 'RALL — 83 caratteri (lordo + tara)' },
+                        { value: 'READ', text: 'READ — 17 caratteri (peso netto)' },
+                        { value: 'PID', text: 'PID — 48 caratteri (lordo + tara)' },
+                      ]}
                     />
-                    <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Solo frame stabili (stability = ST)</span>
-                  </label>
-                  <div style={{ ...S.hint, marginLeft: '1.6rem' }}>Scarta le letture instabili o in sovrappeso.</div>
-                </div>
-              </div>
-            </div>
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Finestra deduplicazione" helpText="Ignora frame identici entro N secondi.">
+                    <EuiFieldNumber
+                      min={0} max={60}
+                      append="secondi"
+                      value={scale.duplicate_window_seconds}
+                      onChange={(e) => setScale({ ...scale, duplicate_window_seconds: e.target.value })}
+                    />
+                  </EuiFormRow>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+              <EuiSpacer size="m" />
+              <EuiCheckbox
+                id="only_stable"
+                label="Solo frame stabili (stability = ST)"
+                checked={scale.only_stable}
+                onChange={(e) => setScale({ ...scale, only_stable: e.target.checked })}
+              />
+              <EuiText size="xs" color="subdued" css={{ marginLeft: '1.6rem' }}>Scarta le letture instabili o in sovrappeso.</EuiText>
+            </EuiPanel>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-              <button type="submit" disabled={scaleSaving} className='ui-btn ui-btn-primary' style={{ ...S.btnPrimary, opacity: scaleSaving ? 0.7 : 1 }}>
-                {scaleSaving ? 'Salvataggio...' : 'Salva configurazione bilancia'}
-              </button>
-              <span style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
-                Riavvia il container per applicare: <code>docker compose restart socket-reader</code>
-              </span>
-            </div>
-          </form>
+            <EuiSpacer size="m" />
+            <EuiFlexGroup alignItems="center" gutterSize="m" wrap>
+              <EuiFlexItem grow={false}>
+                <EuiButton type="submit" fill isLoading={scaleSaving}>Salva configurazione bilancia</EuiButton>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiText size="s" color="subdued">
+                  Riavvia il container per applicare: <EuiCode>docker compose restart socket-reader</EuiCode>
+                </EuiText>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiForm>
         )}
       </div>
 
@@ -637,161 +598,152 @@ export default function AdminPage({ user }) {
           title='Impostazioni SSO / OAuth'
           subtitle='Configurazione del provider OpenID Connect per il login federato.'
         />
+        <EuiSpacer size="m" />
 
-        {oidcLoading ? <div style={{ color: 'var(--text-secondary)' }}>Caricamento...</div> : (
-          <form onSubmit={handleOidcSave} style={{ display: 'grid', gap: '1rem' }}>
-            {oidcError && <Alert type="error">{oidcError}</Alert>}
-            {oidcSuccess && <Alert type="success">{oidcSuccess}</Alert>}
+        {oidcLoading ? <EuiText color="subdued"><p>Caricamento...</p></EuiText> : (
+          <EuiForm component="form" onSubmit={handleOidcSave}>
+            {oidcError && <><Alert type="error">{oidcError}</Alert><EuiSpacer size="m" /></>}
+            {oidcSuccess && <><Alert type="success">{oidcSuccess}</Alert><EuiSpacer size="m" /></>}
 
-            <div className='ui-card' style={S.card}>
-              <div style={{ display: 'grid', gap: '1rem' }}>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={oidc.oidc_enabled}
-                    onChange={(e) => setOidc({ ...oidc, oidc_enabled: e.target.checked })}
-                    style={{ accentColor: 'var(--color-terracotta)', width: '16px', height: '16px' }}
-                  />
-                  <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>Abilita login SSO / OAuth</span>
-                </label>
+            <EuiPanel paddingSize="m" hasBorder>
+              <EuiSwitch
+                label="Abilita login SSO / OAuth"
+                checked={oidc.oidc_enabled}
+                onChange={(e) => setOidc({ ...oidc, oidc_enabled: e.target.checked })}
+              />
 
-                <div>
-                  <label style={S.label}>Provider URL (discovery endpoint)</label>
-                  <input type="url" style={S.input} value={oidc.oidc_provider_url} onChange={(e) => setOidc({ ...oidc, oidc_provider_url: e.target.value })} placeholder="https://sso.example.com/realms/oilmill" />
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.45rem', flexWrap: 'wrap' }}>
-                    <button
-                      type='button'
-                      className='ui-btn'
-                      style={S.btnSecondary}
-                      onClick={handleOidcDiscovery}
-                      disabled={oidcDiscovering}
-                    >
-                      {oidcDiscovering ? 'Discovery in corso...' : 'Auto-discovery OIDC'}
-                    </button>
-                    <span style={{ ...S.hint, marginTop: 0 }}>
-                      Recupera automaticamente endpoint, callback consigliata, claim gruppi e scope.
-                    </span>
-                  </div>
-                  {oidcDiscoveryMessage && (
-                    <div style={{ marginTop: '0.45rem', color: '#065f46', backgroundColor: '#d1fae5', borderRadius: '8px', padding: '0.45rem 0.6rem', fontSize: '0.84rem' }}>
-                      {oidcDiscoveryMessage}
-                    </div>
-                  )}
-                </div>
+              <EuiSpacer size="m" />
 
-                <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
-                  <div>
-                    <label style={S.label}>Client ID</label>
-                    <input style={S.input} value={oidc.oidc_client_id} onChange={(e) => setOidc({ ...oidc, oidc_client_id: e.target.value })} />
-                  </div>
-                  <div>
-                    <label style={S.label}>Client Secret</label>
-                    <input type="password" style={S.input} value={oidc.oidc_client_secret} onChange={(e) => setOidc({ ...oidc, oidc_client_secret: e.target.value })} />
-                  </div>
-                </div>
+              <EuiFormRow label="Provider URL (discovery endpoint)">
+                <EuiFieldText type="url" value={oidc.oidc_provider_url} onChange={(e) => setOidc({ ...oidc, oidc_provider_url: e.target.value })} placeholder="https://sso.example.com/realms/oilmill" />
+              </EuiFormRow>
+              <EuiSpacer size="s" />
+              <EuiFlexGroup alignItems="center" gutterSize="s" wrap>
+                <EuiFlexItem grow={false}>
+                  <EuiButton size="s" onClick={handleOidcDiscovery} isLoading={oidcDiscovering}>
+                    Auto-discovery OIDC
+                  </EuiButton>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiText size="xs" color="subdued">
+                    Recupera automaticamente endpoint, callback consigliata, claim gruppi e scope.
+                  </EuiText>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+              {oidcDiscoveryMessage && (
+                <>
+                  <EuiSpacer size="s" />
+                  <EuiCallOut color="success" size="s" title={oidcDiscoveryMessage} />
+                </>
+              )}
 
-                <div>
-                  <label style={S.label}>Callback URL</label>
-                  <input type="url" style={S.input} value={oidc.oidc_callback_url} onChange={(e) => setOidc({ ...oidc, oidc_callback_url: e.target.value })} />
-                </div>
+              <EuiSpacer size="m" />
+              <EuiFlexGroup gutterSize="m">
+                <EuiFlexItem>
+                  <EuiFormRow label="Client ID">
+                    <EuiFieldText value={oidc.oidc_client_id} onChange={(e) => setOidc({ ...oidc, oidc_client_id: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Client Secret">
+                    <EuiFieldPassword type="dual" value={oidc.oidc_client_secret} onChange={(e) => setOidc({ ...oidc, oidc_client_secret: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+              </EuiFlexGroup>
 
-                <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: '1fr 1fr' }}>
-                  <div>
-                    <label style={S.label}>Redirect dopo login</label>
-                    <input style={S.input} value={oidc.oidc_login_redirect_url} onChange={(e) => setOidc({ ...oidc, oidc_login_redirect_url: e.target.value })} />
-                  </div>
-                  <div>
-                    <label style={S.label}>Claim gruppo</label>
-                    <input style={S.input} value={oidc.oidc_group_attribute} onChange={(e) => setOidc({ ...oidc, oidc_group_attribute: e.target.value })} />
-                  </div>
-                </div>
+              <EuiSpacer size="m" />
+              <EuiFormRow label="Callback URL">
+                <EuiFieldText type="url" value={oidc.oidc_callback_url} onChange={(e) => setOidc({ ...oidc, oidc_callback_url: e.target.value })} />
+              </EuiFormRow>
 
-                <div>
-                  <label style={S.label}>Scope</label>
-                  <input style={S.input} value={oidc.oidc_scopes} onChange={(e) => setOidc({ ...oidc, oidc_scopes: e.target.value })} />
-                </div>
+              <EuiSpacer size="m" />
+              <EuiFlexGroup gutterSize="m">
+                <EuiFlexItem>
+                  <EuiFormRow label="Redirect dopo login">
+                    <EuiFieldText value={oidc.oidc_login_redirect_url} onChange={(e) => setOidc({ ...oidc, oidc_login_redirect_url: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Claim gruppo">
+                    <EuiFieldText value={oidc.oidc_group_attribute} onChange={(e) => setOidc({ ...oidc, oidc_group_attribute: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+              </EuiFlexGroup>
 
-                <div>
-                  <label style={S.label}>Mappa gruppi → ruoli (JSON)</label>
-                  <div style={S.hint}>Chiavi: admin, office, tablet, viewer. Valori: lista di nomi gruppo dal provider.</div>
-                  <textarea
-                    value={oidc.oidc_role_map}
-                    rows={8}
-                    onChange={(e) => setOidc({ ...oidc, oidc_role_map: e.target.value })}
-                    style={{ ...S.input, fontFamily: 'monospace', resize: 'vertical', marginTop: '0.3rem' }}
-                  />
-                </div>
+              <EuiSpacer size="m" />
+              <EuiFormRow label="Scope">
+                <EuiFieldText value={oidc.oidc_scopes} onChange={(e) => setOidc({ ...oidc, oidc_scopes: e.target.value })} />
+              </EuiFormRow>
 
-                <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: '1rem', display: 'grid', gap: '0.85rem' }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>Policy accesso SSO</div>
+              <EuiSpacer size="m" />
+              <EuiFormRow label="Mappa gruppi → ruoli (JSON)" helpText="Chiavi: admin, office, tablet, viewer. Valori: lista di nomi gruppo dal provider.">
+                <EuiTextArea
+                  value={oidc.oidc_role_map}
+                  rows={8}
+                  onChange={(e) => setOidc({ ...oidc, oidc_role_map: e.target.value })}
+                  css={{ fontFamily: 'monospace' }}
+                />
+              </EuiFormRow>
 
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={oidc.oidc_allow_local_login}
-                      onChange={(e) => setOidc({ ...oidc, oidc_allow_local_login: e.target.checked })}
-                      style={{ accentColor: 'var(--color-terracotta)', width: '16px', height: '16px' }}
-                    />
-                    <span style={{ fontSize: '0.9rem' }}>
-                      Consenti login locale (username/password) quando SSO è abilitato
-                    </span>
-                  </label>
+              <EuiHorizontalRule />
+              <EuiText size="s"><strong>Policy accesso SSO</strong></EuiText>
+              <EuiSpacer size="s" />
 
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={oidc.oidc_auto_create_users}
-                      onChange={(e) => setOidc({ ...oidc, oidc_auto_create_users: e.target.checked })}
-                      style={{ accentColor: 'var(--color-terracotta)', width: '16px', height: '16px' }}
-                    />
-                    <span style={{ fontSize: '0.9rem' }}>
-                      Crea automaticamente nuovi utenti SSO (con ruolo <em>viewer</em>)
-                    </span>
-                  </label>
+              <EuiCheckbox
+                id="oidc_allow_local_login"
+                label="Consenti login locale (username/password) quando SSO è abilitato"
+                checked={oidc.oidc_allow_local_login}
+                onChange={(e) => setOidc({ ...oidc, oidc_allow_local_login: e.target.checked })}
+              />
+              <EuiSpacer size="s" />
+              <EuiCheckbox
+                id="oidc_auto_create_users"
+                label={<>Crea automaticamente nuovi utenti SSO (con ruolo <em>viewer</em>)</>}
+                checked={oidc.oidc_auto_create_users}
+                onChange={(e) => setOidc({ ...oidc, oidc_auto_create_users: e.target.checked })}
+              />
 
-                  <div>
-                    <label style={S.label}>Utente SSO con email corrispondente a un account locale</label>
-                    <select
-                      value={oidc.oidc_existing_user_policy}
-                      onChange={(e) => setOidc({ ...oidc, oidc_existing_user_policy: e.target.value })}
-                      style={{ ...S.input, cursor: 'pointer' }}
-                    >
-                      <option value="link_confirm">Chiedi conferma all'utente per collegare gli account</option>
-                      <option value="link_auto">Collega automaticamente per email (senza conferma)</option>
-                      <option value="deny">Nega l'accesso SSO</option>
-                      <option value="create_separate">Crea un account SSO separato</option>
-                    </select>
-                    <div style={S.hint}>
-                      Determina cosa succede quando l'email del provider SSO corrisponde a un utente locale esistente.
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="submit" disabled={oidcSaving} className='ui-btn ui-btn-primary' style={{ ...S.btnPrimary, opacity: oidcSaving ? 0.7 : 1 }}>
-                {oidcSaving ? 'Salvataggio...' : 'Salva impostazioni SSO'}
-              </button>
-              <button
-                type="button"
-                className='ui-btn'
-                style={S.btnSecondary}
-                onClick={async () => {
-                  try {
-                    const r = await fetch(`${config.api.base}/app-settings/sync/`, {
-                      method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
-                    })
-                    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || 'Errore') }
-                    const d = await r.json()
-                    alert('Sincronizzazione avviata: ' + (d.task_id || JSON.stringify(d)))
-                  } catch (e) { alert(e.message) }
-                }}
+              <EuiSpacer size="m" />
+              <EuiFormRow
+                label="Utente SSO con email corrispondente a un account locale"
+                helpText="Determina cosa succede quando l'email del provider SSO corrisponde a un utente locale esistente."
               >
-                Sincronizza gruppi ora
-              </button>
-            </div>
-          </form>
+                <EuiSelect
+                  value={oidc.oidc_existing_user_policy}
+                  onChange={(e) => setOidc({ ...oidc, oidc_existing_user_policy: e.target.value })}
+                  options={[
+                    { value: 'link_confirm', text: "Chiedi conferma all'utente per collegare gli account" },
+                    { value: 'link_auto', text: 'Collega automaticamente per email (senza conferma)' },
+                    { value: 'deny', text: "Nega l'accesso SSO" },
+                    { value: 'create_separate', text: 'Crea un account SSO separato' },
+                  ]}
+                />
+              </EuiFormRow>
+            </EuiPanel>
+
+            <EuiSpacer size="m" />
+            <EuiFlexGroup gutterSize="m" wrap>
+              <EuiFlexItem grow={false}>
+                <EuiButton type="submit" fill isLoading={oidcSaving}>Salva impostazioni SSO</EuiButton>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  onClick={async () => {
+                    try {
+                      const r = await fetch(`${config.api.base}/app-settings/sync/`, {
+                        method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+                      })
+                      if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || 'Errore') }
+                      const d = await r.json()
+                      alert('Sincronizzazione avviata: ' + (d.task_id || JSON.stringify(d)))
+                    } catch (e) { alert(e.message) }
+                  }}
+                >
+                  Sincronizza gruppi ora
+                </EuiButton>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiForm>
         )}
       </div>
     </div>
