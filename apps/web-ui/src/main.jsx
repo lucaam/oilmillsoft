@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { EuiProvider, EuiSwitch } from '@elastic/eui'
+import '@fontsource-variable/inter'
+import { oilmillEuiThemeOverrides } from './theme/oilmillEuiTheme'
 import useCurrentUser from './hooks/useCurrentUser'
 import useNotifications from './hooks/useNotifications'
 import Navigation from './components/Navigation'
@@ -82,7 +85,7 @@ function resolveAutoCloseFullscreenViews(user) {
   return getDefaultAutoCloseFullscreenViews(user?.role)
 }
 
-export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled = false, oidcAllowLocalLogin = true }) {
+export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled = false, oidcAllowLocalLogin = true, colorMode, toggleColorMode }) {
   const config = getApiConfig()
   const { notifications, unreadCount, openPanel, focusTarget } = useNotifications()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -613,6 +616,13 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
                     <option value='en'>{t('language.en')}</option>
                   </select>
                 </div>
+                <EuiSwitch
+                  compressed
+                  label={t('dark_mode', { defaultValue: 'Tema scuro' })}
+                  checked={colorMode === 'dark'}
+                  onChange={toggleColorMode}
+                  css={{ marginBottom: '0.75rem' }}
+                />
               </div>
             )}
             <button
@@ -726,6 +736,12 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
               <option value="en">{t('language.en')}</option>
             </select>
           </div>
+          <EuiSwitch
+            compressed
+            label={t('dark_mode', { defaultValue: 'Tema scuro' })}
+            checked={colorMode === 'dark'}
+            onChange={toggleColorMode}
+          />
         </div>
         </div>
       )}
@@ -747,13 +763,30 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
 
 function AppRoot() {
   const { user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin } = useCurrentUser()
+  const [colorMode, setColorMode] = useState(() => localStorage.getItem('oilmill-color-mode') || 'light')
+
+  useEffect(() => {
+    localStorage.setItem('oilmill-color-mode', colorMode)
+  }, [colorMode])
+
+  const toggleColorMode = () => setColorMode((mode) => (mode === 'dark' ? 'light' : 'dark'))
 
   return (
-    <NotificationProvider user={user} enabled={Boolean(user)}>
-      <React.StrictMode>
-        <App user={user} hasUsers={hasUsers} loading={loading} error={error} refreshUser={refreshUser} oidcEnabled={oidcEnabled} oidcAllowLocalLogin={oidcAllowLocalLogin} />
-      </React.StrictMode>
-    </NotificationProvider>
+    <EuiProvider colorMode={colorMode} modify={oilmillEuiThemeOverrides}>
+      <NotificationProvider user={user} enabled={Boolean(user)}>
+        <App
+          user={user}
+          hasUsers={hasUsers}
+          loading={loading}
+          error={error}
+          refreshUser={refreshUser}
+          oidcEnabled={oidcEnabled}
+          oidcAllowLocalLogin={oidcAllowLocalLogin}
+          colorMode={colorMode}
+          toggleColorMode={toggleColorMode}
+        />
+      </NotificationProvider>
+    </EuiProvider>
   )
 }
 
