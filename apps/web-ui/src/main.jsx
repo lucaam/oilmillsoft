@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { EuiProvider, EuiSwitch, EuiIcon, EuiNotificationBadge } from '@elastic/eui'
+import { EuiProvider, EuiSwitch, EuiIcon, EuiNotificationBadge, EuiButtonIcon, EuiButton, EuiButtonEmpty, EuiCallOut, EuiLoadingSpinner } from '@elastic/eui'
 import '@fontsource-variable/inter'
 import { oilmillEuiThemeOverrides } from './theme/oilmillEuiTheme'
 import useCurrentUser from './hooks/useCurrentUser'
@@ -249,9 +249,9 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-center">
-          <div className="animate-spin inline-block mb-4">⟳</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
+        <div style={{ textAlign: 'center' }}>
+          <EuiLoadingSpinner size="xl" css={{ marginBottom: '1rem' }} />
           <p>{t('loading')}</p>
         </div>
       </div>
@@ -455,22 +455,20 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
             </div>
           </div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', flexShrink: 0 }}>
-            <button
-              type='button'
+            <EuiButtonEmpty
+              size="s"
               onClick={goBackFromFullscreen}
-              className='ui-btn ui-btn-subtle'
-              style={{ borderRadius: '999px', padding: '0.36rem 0.72rem' }}
+              css={{ borderRadius: '999px' }}
             >
               Indietro
-            </button>
-            <button
-              type='button'
+            </EuiButtonEmpty>
+            <EuiButton
+              size="s"
               onClick={() => goToPage('dashboard')}
-              className='ui-btn'
-              style={{ borderRadius: '999px', padding: '0.36rem 0.72rem' }}
+              css={{ borderRadius: '999px' }}
             >
               Dashboard
-            </button>
+            </EuiButton>
           </div>
         </div>
         <div style={{ minHeight: 0, overflow: 'hidden' }}>
@@ -499,48 +497,57 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
 
   if (!compactViewport) {
     return (
-      <div className='app-shell'>
+      <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
         <aside
-          className='app-sidebar'
-          style={{ width: effectiveSidebarOpen ? '256px' : '72px' }}
+          style={{
+            width: effectiveSidebarOpen ? '256px' : '72px',
+            background: 'linear-gradient(180deg, #f3ddb6 0%, #efcf97 100%)',
+            borderRight: '1px solid var(--border-soft)',
+            display: 'flex',
+            flexDirection: 'column',
+            transition: 'width 0.28s ease',
+            overflowX: 'hidden',
+            overflowY: 'hidden',
+            minHeight: 0,
+            color: 'var(--text-primary)',
+            boxShadow: '10px 0 20px rgba(54, 37, 24, 0.08)',
+          }}
         >
-          <div className='app-sidebar-header' style={{ padding: effectiveSidebarOpen ? '1rem' : '0.75rem' }}>
+          <div style={{ display: 'grid', gap: '0.75rem', padding: effectiveSidebarOpen ? '1rem' : '0.75rem' }}>
             {effectiveSidebarOpen ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', justifyContent: 'space-between' }}>
-                <div className='app-brand'>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', minWidth: 0, flex: '1 1 auto', maxWidth: '100%' }}>
                   {branding.mill_logo_url ? (
-                    <img className='app-brand-logo' src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} />
+                    <img style={{ width: '36px', height: '36px', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff', objectFit: 'cover', flexShrink: 0 }} src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} />
                   ) : (
-                    <span className='app-brand-fallback'>{(branding.mill_name || 'O').slice(0, 1).toUpperCase()}</span>
+                    <span style={{ width: '34px', height: '34px', borderRadius: '8px', border: '1px solid var(--border-soft)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '0.9rem', background: '#fff', color: 'var(--color-terracotta)', flexShrink: 0 }}>{(branding.mill_name || 'O').slice(0, 1).toUpperCase()}</span>
                   )}
-                  <span className='app-brand-name'>{branding.mill_name || 'OilMill'}</span>
+                  <span style={{ display: 'block', minWidth: 0, maxWidth: '100%', fontSize: '0.98rem', fontWeight: 800, color: 'var(--color-marrone)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.2 }}>{branding.mill_name || 'OilMill'}</span>
                 </div>
-                <button
-                  type='button'
+                <EuiButtonIcon
+                  iconType="cross"
+                  size="m"
+                  color="text"
                   onClick={() => setSidebarOpen((value) => !value)}
-                  className='app-icon-btn'
                   aria-label='Chiudi sidebar'
-                  style={{ flexShrink: 0 }}
-                >
-                  <EuiIcon type="cross" size="l" />
-                </button>
+                  css={{ flexShrink: 0 }}
+                />
               </div>
             ) : (
               <div style={{ display: 'grid', justifyItems: 'center', gap: '0.35rem' }}>
-                <button
-                  type='button'
+                <EuiButtonIcon
+                  iconType="menu"
+                  size="m"
+                  color="text"
                   onClick={() => setSidebarOpen(true)}
-                  className='app-icon-btn'
                   aria-label='Apri sidebar'
-                  style={{ border: '1px solid var(--border-soft)', background: 'rgba(255, 250, 240, 0.92)' }}
-                >
-                  <EuiIcon type="menu" size="l" />
-                </button>
-                <div className='app-brand' style={{ justifyContent: 'center', flex: '0 0 auto' }}>
+                  css={{ border: '1px solid var(--border-soft)', background: 'rgba(255, 250, 240, 0.92)' }}
+                />
+                <div style={{ display: 'inline-flex', justifyContent: 'center', flex: '0 0 auto' }}>
                   {branding.mill_logo_url ? (
-                    <img className='app-brand-logo' src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} />
+                    <img style={{ width: '36px', height: '36px', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff', objectFit: 'cover', flexShrink: 0 }} src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} />
                   ) : (
-                    <span className='app-brand-fallback'>{(branding.mill_name || 'O').slice(0, 1).toUpperCase()}</span>
+                    <span style={{ width: '34px', height: '34px', borderRadius: '8px', border: '1px solid var(--border-soft)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '0.9rem', background: '#fff', color: 'var(--color-terracotta)', flexShrink: 0 }}>{(branding.mill_name || 'O').slice(0, 1).toUpperCase()}</span>
                   )}
                 </div>
               </div>
@@ -551,8 +558,16 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
               <button
                 type='button'
                 onClick={openPanel}
-                className='app-notify-btn'
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  border: '1px solid var(--border-soft)',
+                  borderRadius: '999px',
+                  backgroundColor: 'var(--surface-panel)',
+                  cursor: 'pointer',
+                  color: 'var(--text-primary)',
+                  position: 'relative',
                   gap: effectiveSidebarOpen ? '0.35rem' : 0,
                   padding: effectiveSidebarOpen ? '0.45rem 0.75rem' : 0,
                   width: effectiveSidebarOpen ? 'auto' : '40px',
@@ -579,11 +594,11 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
             </div>
           </div>
 
-          <nav className='app-nav'>
+          <nav style={{ flex: 1, minHeight: 0, padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem', overflowY: 'auto' }}>
             <Navigation sidebarOpen={effectiveSidebarOpen} currentPage={currentPage} setCurrentPage={setCurrentPage} user={user} />
           </nav>
 
-          <div className='app-sidebar-footer'>
+          <div style={{ padding: '1rem', borderTop: '1px solid var(--border-soft)', background: 'linear-gradient(180deg, rgba(243, 221, 182, 0.35) 0%, rgba(239, 207, 151, 0.95) 100%)' }}>
             {effectiveSidebarOpen && (
               <div>
                 <div style={{ fontSize: '0.875rem', marginBottom: '0.75rem' }}>
@@ -616,22 +631,23 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
                 />
               </div>
             )}
-            <button
+            <EuiButton
               onClick={handleLogout}
-              className='ui-btn'
-              style={{ width: '100%', justifyContent: effectiveSidebarOpen ? 'center' : 'flex-start', fontSize: '0.875rem' }}
+              fullWidth
+              iconType="logOut"
+              size="s"
+              css={{ justifyContent: effectiveSidebarOpen ? 'center' : 'flex-start' }}
             >
-              <EuiIcon type="logOut" size="s" />
               {effectiveSidebarOpen && t('logout')}
-            </button>
+            </EuiButton>
           </div>
         </aside>
 
-        <main className='app-main'>
+        <main style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '2rem' }}>
           {error && (
-            <div className='ui-alert ui-alert-danger' style={{ marginBottom: '1rem', backgroundColor: '#f4d7b6', borderColor: 'var(--color-terracotta)', color: 'var(--color-marrone)' }}>
-              Errore: {error}
-            </div>
+            <>
+              <EuiCallOut color="danger" title={`Errore: ${error}`} />
+            </>
           )}
           <React.Fragment key={`${currentPage}:${pageRefreshKey}`}>
             {renderPage()}
@@ -642,32 +658,31 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
   }
 
   return (
-    <div className='app-shell' style={{ flexDirection: 'column' }}>
-      <header className='app-topbar' style={{ background: 'linear-gradient(180deg, #f3ddb6 0%, #efcf97 100%)', borderBottom: '1px solid var(--border-soft)', padding: '0.7rem 1rem' }}>
-        <div className='app-brand'>
+    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', flexDirection: 'column' }}>
+      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.8rem', background: 'linear-gradient(180deg, #f3ddb6 0%, #efcf97 100%)', borderBottom: '1px solid var(--border-soft)', padding: '0.7rem 1rem' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', minWidth: 0, flex: '1 1 auto', maxWidth: '100%' }}>
           {branding.mill_logo_url ? (
-            <img className='app-brand-logo' src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} />
+            <img style={{ width: '36px', height: '36px', borderRadius: '8px', border: '1px solid var(--border-soft)', background: '#fff', objectFit: 'cover', flexShrink: 0 }} src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} />
           ) : (
-            <span className='app-brand-fallback'>{(branding.mill_name || 'O').slice(0, 1).toUpperCase()}</span>
+            <span style={{ width: '34px', height: '34px', borderRadius: '8px', border: '1px solid var(--border-soft)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '0.9rem', background: '#fff', color: 'var(--color-terracotta)', flexShrink: 0 }}>{(branding.mill_name || 'O').slice(0, 1).toUpperCase()}</span>
           )}
-          <span className='app-brand-name'>{branding.mill_name || 'OilMill'}</span>
+          <span style={{ display: 'block', minWidth: 0, maxWidth: '100%', fontSize: '0.98rem', fontWeight: 800, color: 'var(--color-marrone)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.2 }}>{branding.mill_name || 'OilMill'}</span>
         </div>
 
-        <div className='app-topbar-actions'>
-          <button
-            type='button'
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
+          <EuiButtonIcon
+            iconType={menuOpen ? 'cross' : 'menu'}
+            size="m"
+            color="text"
             onClick={() => setMenuOpen((value) => !value)}
-            className='app-icon-btn'
             aria-label='Toggle navigation menu'
-          >
-            {menuOpen ? <EuiIcon type="cross" size="l" /> : <EuiIcon type="menu" size="l" />}
-          </button>
+          />
         </div>
       </header>
 
       {menuOpen && (
         <div style={{ background: 'linear-gradient(180deg, #f3ddb6 0%, #efcf97 100%)', borderBottom: '1px solid var(--border-soft)', boxShadow: '0 8px 20px rgba(54, 37, 24, 0.12)', display: 'grid', gap: '0.85rem', padding: '0.95rem 1rem' }}>
-          <nav className='app-nav' style={{ padding: 0, overflow: 'visible' }}>
+          <nav style={{ padding: 0, overflow: 'visible' }}>
             <Navigation sidebarOpen={true} currentPage={currentPage} setCurrentPage={(page) => { setCurrentPage(page); setMenuOpen(false) }} user={user} />
           </nav>
 
@@ -676,8 +691,16 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
             <button
               type="button"
               onClick={openPanel}
-              className='app-notify-btn'
               style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: '1px solid var(--border-soft)',
+                borderRadius: '999px',
+                backgroundColor: 'var(--surface-panel)',
+                cursor: 'pointer',
+                color: 'var(--text-primary)',
+                position: 'relative',
                 gap: '0.35rem',
                 padding: '0.45rem 0.75rem',
                 width: 'auto',
@@ -694,14 +717,13 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
               )}
             </button>
 
-          <button
+          <EuiButton
             onClick={handleLogout}
-            className='ui-btn'
-            style={{ width: 'auto', justifyContent: 'center', fontSize: '0.875rem' }}
+            iconType="logOut"
+            size="s"
           >
-            <EuiIcon type="logOut" size="s" />
             {t('logout')}
-          </button>
+          </EuiButton>
 
           <div style={{ marginLeft: 'auto', minWidth: '180px' }}>
             <select
@@ -724,11 +746,9 @@ export function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled =
       )}
 
       {/* Main Content */}
-      <main className='app-main' style={{ paddingTop: '1.25rem' }}>
+      <main style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '2rem', paddingTop: '1.25rem' }}>
         {error && (
-          <div className='ui-alert ui-alert-danger' style={{ marginBottom: '1rem', backgroundColor: '#f4d7b6', borderColor: 'var(--color-terracotta)', color: 'var(--color-marrone)' }}>
-            Errore: {error}
-          </div>
+          <EuiCallOut color="danger" title={`Errore: ${error}`} />
         )}
         <React.Fragment key={`${currentPage}:${pageRefreshKey}`}>
           {renderPage()}
