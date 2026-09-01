@@ -1,11 +1,28 @@
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getApiConfig, getJsonHeaders } from '../config'
-import { Plus, Trash2, KeyRound, ShieldCheck } from 'lucide-react'
 import undoStore from '../lib/undoStore'
 import PageSectionHeader from '../components/PageSectionHeader'
 import TableShell from '../components/TableShell'
 import TableEmptyState from '../components/TableEmptyState'
+import {
+  EuiButton,
+  EuiButtonIcon,
+  EuiButtonEmpty,
+  EuiFieldText,
+  EuiFieldPassword,
+  EuiSelect,
+  EuiFormRow,
+  EuiForm,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiBadge,
+  EuiCallOut,
+  EuiPanel,
+  EuiTitle,
+  EuiText,
+  EuiSpacer,
+} from '@elastic/eui'
 
 const ROLE_LABEL_KEYS = {
   superuser: 'role_superuser',
@@ -16,13 +33,13 @@ const ROLE_LABEL_KEYS = {
   viewer: 'role_viewer',
 }
 
-const ROLE_BADGE_STYLES = {
-  superuser: { background: '#6d28d9', color: '#fff' },
-  admin: { background: '#a95a18', color: '#fff' },
-  office: { background: '#6b7c2e', color: '#fff' },
-  tablet: { background: '#4a6fa5', color: '#fff' },
-  forklift: { background: '#0f766e', color: '#fff' },
-  viewer: { background: '#8c7760', color: '#fff' },
+const ROLE_BADGE_COLORS = {
+  superuser: '#6d28d9',
+  admin: '#a95a18',
+  office: '#6b7c2e',
+  tablet: '#4a6fa5',
+  forklift: '#0f766e',
+  viewer: '#8c7760',
 }
 
 const emptyCreate = {
@@ -180,136 +197,154 @@ export default function UsersPage({ user }) {
   }
 
   return (
-    <div className='users-page'>
+    <div>
       <PageSectionHeader
         title={t('users.title')}
         actions={(
-          <button
-            type='button'
-            className='ui-btn ui-btn-primary'
+          <EuiButton
+            size="s"
+            fill
+            iconType="plus"
             onClick={() => { setShowCreate(!showCreate); setCreateError('') }}
           >
-            <Plus size={18} /> {t('users.new_user')}
-          </button>
+            {t('users.new_user')}
+          </EuiButton>
         )}
       />
 
+      <EuiSpacer size="m" />
+
       {showCreate && (
-        <form
-          onSubmit={handleCreate}
-          className='ui-form-card ui-form-grid user-create-form'
-        >
-          <strong style={{ gridColumn: '1 / -1' }}>{t('users.create_new')}</strong>
+        <>
+        <EuiPanel paddingSize="m" hasBorder>
+          <EuiTitle size="s"><h2>{t('users.create_new')}</h2></EuiTitle>
+          <EuiSpacer size="m" />
+          <EuiForm component="form" onSubmit={handleCreate}>
+            <EuiFlexGroup wrap gutterSize="m">
+              <EuiFlexItem css={{ minWidth: 220 }}>
+                <EuiFormRow label={`${t('users.username')} *`}>
+                  <EuiFieldText
+                    required
+                    value={createForm.username}
+                    onChange={(e) => setCreateForm({ ...createForm, username: e.target.value.trim() })}
+                    placeholder='Es. mario.rossi'
+                  />
+                </EuiFormRow>
+              </EuiFlexItem>
+              <EuiFlexItem css={{ minWidth: 220 }}>
+                <EuiFormRow label={`${t('users.password')} * (min 8)`}>
+                  <EuiFieldPassword
+                    required
+                    type="dual"
+                    value={createForm.password}
+                    onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+                    autoComplete='new-password'
+                  />
+                </EuiFormRow>
+              </EuiFlexItem>
+              <EuiFlexItem css={{ minWidth: 220 }}>
+                <EuiFormRow label={t('users.role')}>
+                  <EuiSelect
+                    value={createForm.role}
+                    onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
+                    options={manageableRoles.map(([value, key]) => ({ value, text: t(key) }))}
+                  />
+                </EuiFormRow>
+              </EuiFlexItem>
 
-          <div className='ui-form-field'>
-            <label className='ui-form-label'>{t('users.username')} *</label>
-            <input
-              required
-              value={createForm.username}
-              onChange={(e) => setCreateForm({ ...createForm, username: e.target.value.trim() })}
-              placeholder='Es. mario.rossi'
-            />
-          </div>
-          <div className='ui-form-field'>
-            <label className='ui-form-label'>{t('users.password')} * (min 8)</label>
-            <input
-              required
-              type='password'
-              value={createForm.password}
-              onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-              autoComplete='new-password'
-            />
-          </div>
-          <div className='ui-form-field'>
-            <label className='ui-form-label'>{t('users.role')}</label>
-            <select value={createForm.role} onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}>
-              {manageableRoles.map(([value, key]) => (
-                <option key={value} value={value}>{t(key)}</option>
-              ))}
-            </select>
-          </div>
+              <EuiFlexItem css={{ minWidth: 220 }}>
+                <EuiFormRow label={t('users.first_name')}>
+                  <EuiFieldText value={createForm.first_name} onChange={(e) => setCreateForm({ ...createForm, first_name: e.target.value })} />
+                </EuiFormRow>
+              </EuiFlexItem>
+              <EuiFlexItem css={{ minWidth: 220 }}>
+                <EuiFormRow label={t('users.last_name')}>
+                  <EuiFieldText value={createForm.last_name} onChange={(e) => setCreateForm({ ...createForm, last_name: e.target.value })} />
+                </EuiFormRow>
+              </EuiFlexItem>
+              <EuiFlexItem css={{ minWidth: 220 }}>
+                <EuiFormRow label={t('users.email')}>
+                  <EuiFieldText type='email' value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} />
+                </EuiFormRow>
+              </EuiFlexItem>
 
-          <div className='ui-form-field'>
-            <label className='ui-form-label'>{t('users.first_name')}</label>
-            <input value={createForm.first_name} onChange={(e) => setCreateForm({ ...createForm, first_name: e.target.value })} />
-          </div>
-          <div className='ui-form-field'>
-            <label className='ui-form-label'>{t('users.last_name')}</label>
-            <input value={createForm.last_name} onChange={(e) => setCreateForm({ ...createForm, last_name: e.target.value })} />
-          </div>
-          <div className='ui-form-field'>
-            <label className='ui-form-label'>{t('users.email')}</label>
-            <input type='email' value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} />
-          </div>
+              {createError && (
+                <EuiFlexItem css={{ minWidth: '100%' }}>
+                  <EuiCallOut color="danger" size="s" title={createError} />
+                </EuiFlexItem>
+              )}
 
-          {createError && (
-            <div style={{ gridColumn: '1 / -1', color: 'var(--color-terracotta)', fontWeight: 600 }}>{createError}</div>
-          )}
-
-          <div className='ui-form-actions'>
-            <button
-              type='submit' disabled={saving}
-              className='ui-btn ui-btn-primary'
-            >
-              {saving ? t('users.creating') : t('users.create_user')}
-            </button>
-            <button
-              type='button'
-              onClick={() => { setShowCreate(false); setCreateForm(emptyCreate); setCreateError('') }}
-              className='ui-btn'
-            >
-              {t('users.cancel')}
-            </button>
-          </div>
-        </form>
+              <EuiFlexItem css={{ minWidth: '100%' }}>
+                <EuiFlexGroup gutterSize="s">
+                  <EuiFlexItem grow={false}>
+                    <EuiButton type='submit' fill isLoading={saving}>
+                      {t('users.create_user')}
+                    </EuiButton>
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiButtonEmpty onClick={() => { setShowCreate(false); setCreateForm(emptyCreate); setCreateError('') }}>
+                      {t('users.cancel')}
+                    </EuiButtonEmpty>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiForm>
+        </EuiPanel>
+        <EuiSpacer size="m" />
+        </>
       )}
 
       {resetTarget && (
-        <form
-          onSubmit={handleResetPassword}
-          className='ui-form-card'
-          style={{ maxWidth: '420px', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
-        >
-          <strong>{t('users.reset_password_for', { username: resetTarget.username })}</strong>
-          <input
-            required
-            type='password'
-            placeholder={t('users.new_password_placeholder')}
-            value={resetPassword}
-            onChange={(e) => setResetPassword(e.target.value)}
-            autoComplete='new-password'
-          />
-          {resetError && <div style={{ color: 'var(--color-terracotta)', fontWeight: 600 }}>{resetError}</div>}
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button
-              type='submit'
-              className='ui-btn ui-btn-primary'
-            >
-              {t('users.update_password')}
-            </button>
-            <button
-              type='button'
-              onClick={() => { setResetTarget(null); setResetPassword(''); setResetError('') }}
-              className='ui-btn'
-            >
-              {t('users.cancel')}
-            </button>
-          </div>
-        </form>
+        <>
+        <EuiPanel paddingSize="m" hasBorder css={{ maxWidth: 420 }}>
+          <EuiForm component="form" onSubmit={handleResetPassword}>
+            <EuiTitle size="xs"><h3>{t('users.reset_password_for', { username: resetTarget.username })}</h3></EuiTitle>
+            <EuiSpacer size="m" />
+            <EuiFormRow label={t('users.new_password_placeholder')}>
+              <EuiFieldPassword
+                required
+                type="dual"
+                value={resetPassword}
+                onChange={(e) => setResetPassword(e.target.value)}
+                autoComplete='new-password'
+              />
+            </EuiFormRow>
+            {resetError && (
+              <>
+                <EuiSpacer size="s" />
+                <EuiCallOut color="danger" size="s" title={resetError} />
+              </>
+            )}
+            <EuiSpacer size="m" />
+            <EuiFlexGroup gutterSize="s">
+              <EuiFlexItem grow={false}>
+                <EuiButton type='submit' fill>{t('users.update_password')}</EuiButton>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiButtonEmpty onClick={() => { setResetTarget(null); setResetPassword(''); setResetError('') }}>
+                  {t('users.cancel')}
+                </EuiButtonEmpty>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiForm>
+        </EuiPanel>
+        <EuiSpacer size="m" />
+        </>
       )}
 
       {loading ? (
-        <div style={{ textAlign: 'center', paddingTop: '3rem' }}>{t('loading')}</div>
+        <EuiText textAlign="center"><p>{t('loading')}</p></EuiText>
       ) : (
         <TableShell>
-          <table className='ui-table'>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
-                <th>{t('users.username_col')}</th>
-                <th>{t('users.name_col')}</th>
-                <th>{t('users.role_col')}</th>
-                <th>{t('users.active_col')}</th>
-                <th>{t('users.actions_col')}</th>
+                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('users.username_col')}</th>
+                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('users.name_col')}</th>
+                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('users.role_col')}</th>
+                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('users.active_col')}</th>
+                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('users.actions_col')}</th>
               </tr>
             </thead>
             <tbody>
@@ -317,81 +352,58 @@ export default function UsersPage({ user }) {
                 const isMe = u.username === user?.username
                 const isTargetSuperuser = u.role === 'superuser'
                 const canManageTarget = isSuperuser || !isTargetSuperuser
-                const roleBadge = ROLE_BADGE_STYLES[u.role] || ROLE_BADGE_STYLES.viewer
                 return (
-                  <tr key={u.id} className={u.is_active ? '' : 'ui-table-row-muted'}>
-                    <td style={{ fontWeight: 600 }}>
+                  <tr key={u.id} style={{ opacity: u.is_active ? 1 : 0.6 }}>
+                    <td style={{ padding: '0.5rem', fontWeight: 600 }}>
                       {u.username}
                       {isMe && (
-                        <span style={{
-                          marginLeft: '0.5rem', fontSize: '0.75rem',
-                          backgroundColor: 'var(--color-pesca)', color: 'var(--color-marrone)',
-                          borderRadius: '999px', padding: '0.1rem 0.5rem', fontWeight: 700,
-                        }}>
-                          {t('users.you')}
-                        </span>
+                        <EuiBadge color="#e0b873" css={{ marginLeft: '0.5rem' }}>{t('users.you')}</EuiBadge>
                       )}
                     </td>
-                    <td>
+                    <td style={{ padding: '0.5rem' }}>
                       {[u.first_name, u.last_name].filter(Boolean).join(' ') || u.email || '-'}
                     </td>
-                    <td>
-                      <select
+                    <td style={{ padding: '0.5rem' }}>
+                      <EuiSelect
+                        compressed
                         value={u.role}
                         disabled={!canManageTarget}
                         onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                        style={{
-                          borderRadius: '999px', padding: '0.2rem 0.6rem',
-                          ...roleBadge,
-                          border: 'none', fontSize: '0.85rem', fontWeight: 600, cursor: canManageTarget ? 'pointer' : 'not-allowed',
-                          opacity: canManageTarget ? 1 : 0.7,
-                        }}
-                      >
-                        {manageableRoles.map(([value, key]) => (
-                          <option key={value} value={value} style={{ color: '#000', background: '#fff' }}>{t(key)}</option>
-                        ))}
-                      </select>
+                        options={manageableRoles.map(([value, key]) => ({ value, text: t(key) }))}
+                      />
                     </td>
-                    <td>
-                      <button
-                        type='button'
+                    <td style={{ padding: '0.5rem' }}>
+                      <EuiBadge
+                        color={u.is_active ? 'success' : 'danger'}
                         onClick={() => !isMe && canManageTarget && handleToggleActive(u.id, u.is_active)}
-                        disabled={isMe || !canManageTarget}
-                        style={{
-                          borderRadius: '999px', padding: '0.2rem 0.75rem',
-                          backgroundColor: u.is_active ? '#d4edda' : '#f8d7da',
-                          color: u.is_active ? '#155724' : '#721c24',
-                          border: 'none', fontWeight: 600, fontSize: '0.82rem',
-                          cursor: (isMe || !canManageTarget) ? 'not-allowed' : 'pointer',
-                          opacity: canManageTarget ? 1 : 0.7,
-                        }}
+                        onClickAriaLabel={u.is_active ? t('users.active_label') : t('users.disabled_label')}
+                        css={{ cursor: (isMe || !canManageTarget) ? 'not-allowed' : 'pointer', opacity: canManageTarget ? 1 : 0.7 }}
                       >
                         {u.is_active ? t('users.active_label') : t('users.disabled_label')}
-                      </button>
+                      </EuiBadge>
                     </td>
-                    <td>
-                      <div className='ui-row-actions'>
-                        <button
-                          type='button'
-                          title='Reset password'
-                          disabled={!canManageTarget}
-                          onClick={() => canManageTarget && setResetTarget(u)}
-                          className='ui-btn ui-btn-subtle'
-                          style={{ padding: '0.3rem 0.55rem', opacity: canManageTarget ? 1 : 0.55 }}
-                        >
-                          <KeyRound size={15} />
-                        </button>
-                        <button
-                          type='button'
-                          title={t('users.delete_user_title')}
-                          disabled={isMe || !canManageTarget}
-                          onClick={() => handleDelete(u.id, u.username)}
-                          className='ui-btn ui-btn-danger'
-                          style={{ padding: '0.3rem 0.55rem', backgroundColor: (isMe || !canManageTarget) ? '#efd8c1' : '#c0572c', borderColor: (isMe || !canManageTarget) ? '#efd8c1' : '#c0572c' }}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
+                    <td style={{ padding: '0.5rem' }}>
+                      <EuiFlexGroup gutterSize="xs" responsive={false}>
+                        <EuiFlexItem grow={false}>
+                          <EuiButtonIcon
+                            iconType="lock"
+                            aria-label="Reset password"
+                            title="Reset password"
+                            isDisabled={!canManageTarget}
+                            onClick={() => canManageTarget && setResetTarget(u)}
+                          />
+                        </EuiFlexItem>
+                        <EuiFlexItem grow={false}>
+                          <EuiButtonIcon
+                            iconType="trash"
+                            color="danger"
+                            aria-label={t('users.delete_user_title')}
+                            title={t('users.delete_user_title')}
+                            isDisabled={isMe || !canManageTarget}
+                            onClick={() => handleDelete(u.id, u.username)}
+                          />
+                        </EuiFlexItem>
+                      </EuiFlexGroup>
                     </td>
                   </tr>
                 )
