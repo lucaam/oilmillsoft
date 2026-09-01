@@ -1,13 +1,26 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
+import {
+  EuiFlyout,
+  EuiFlyoutHeader,
+  EuiFlyoutBody,
+  EuiTitle,
+  EuiText,
+  EuiSpacer,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiButton,
+  EuiButtonEmpty,
+  EuiButtonIcon,
+  EuiPanel,
+  EuiBadge,
+  EuiEmptyPrompt,
+} from '@elastic/eui'
 import i18n from '../i18n'
 
 export default function NotificationPanel({
   open,
   notifications,
-  notificationTypes,
-  preferences,
-  onTogglePreference,
   onMarkAllRead,
   onClearAll,
   onRemoveNotification,
@@ -32,137 +45,137 @@ export default function NotificationPanel({
   })
 
   return (
-    <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(54, 37, 24, 0.36)', zIndex: 999, padding: '1.5rem', overflowY: 'auto' }}>
-      <div style={{ maxWidth: '720px', margin: '0 auto', backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '16px', padding: '1.25rem', boxShadow: 'var(--shadow)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', marginBottom: '1rem' }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: '1.25rem' }}>{t('notifications_panel.title')}</h2>
-            <p style={{ margin: '0.35rem 0 0', color: 'var(--text-secondary)' }}>
-              {t('notifications_panel.description')}
-            </p>
-            <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap', color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
-              <span>{t('notifications_panel.unread_count', { count: unreadCount })}</span>
-              <span>{t('notifications_panel.total_count', { count: notifications.length })}</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close_notification')}
-            style={{ border: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: '1.4rem', cursor: 'pointer' }}
-          >
-            ×
-          </button>
-        </div>
+    <EuiFlyout onClose={onClose} size="m" aria-labelledby="notifications-panel-title">
+      <EuiFlyoutHeader hasBorder>
+        <EuiTitle size="m">
+          <h2 id="notifications-panel-title">{t('notifications_panel.title')}</h2>
+        </EuiTitle>
+        <EuiText size="s" color="subdued">
+          <p>{t('notifications_panel.description')}</p>
+        </EuiText>
+        <EuiSpacer size="s" />
+        <EuiFlexGroup gutterSize="s" wrap responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiBadge color="hollow">{t('notifications_panel.unread_count', { count: unreadCount })}</EuiBadge>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiBadge color="hollow">{t('notifications_panel.total_count', { count: notifications.length })}</EuiBadge>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </EuiFlyoutHeader>
 
-        <div style={{ display: 'grid', gap: '1rem', marginBottom: '1.25rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
-              <button
-              type="button"
-              onClick={onMarkAllRead}
-              style={{ border: '1px solid var(--color-terracotta)', borderRadius: '10px', backgroundColor: 'var(--color-terracotta)', color: '#fff', padding: '0.75rem 1rem', cursor: 'pointer', fontWeight: 700 }}
-            >
+      <EuiFlyoutBody>
+        <EuiFlexGroup gutterSize="s" wrap responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiButton size="s" fill onClick={onMarkAllRead}>
               {t('notifications_panel.mark_all')}
-            </button>
-              <button
-              type="button"
-              onClick={onClearAll}
-              style={{ border: '1px solid var(--border-soft)', borderRadius: '10px', backgroundColor: 'var(--surface-bg)', color: 'var(--text-primary)', padding: '0.75rem 1rem', cursor: 'pointer', fontWeight: 700 }}
-            >
+            </EuiButton>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty size="s" onClick={onClearAll}>
               {t('notifications_panel.clear_all')}
-            </button>
-          </div>
+            </EuiButtonEmpty>
+          </EuiFlexItem>
+        </EuiFlexGroup>
 
-          <div style={{ padding: '1rem', borderRadius: '14px', border: '1px solid var(--border-soft)', backgroundColor: 'var(--surface-bg)' }}>
-            <div style={{ fontWeight: 700, marginBottom: '0.75rem' }}>{t('notifications_panel.preferences_title')}</div>
-            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-              {t('notifications_panel.preferences_desc')}
-            </p>
-          </div>
+        <EuiSpacer size="m" />
 
-          <div style={{ display: 'grid', gap: '0.5rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              <div>
-                <strong style={{ fontSize: '1rem' }}>{t('notifications_panel.permission_status')}</strong>
-                <div style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>{notificationPermission}</div>
-              </div>
-              {notificationPermission !== 'granted' && notificationPermission !== 'unsupported' && (
-                <button
-                  type="button"
-                  onClick={onRequestPermission}
-                  style={{ border: '1px solid var(--color-verde-oliva)', borderRadius: '10px', backgroundColor: 'var(--color-verde-oliva)', color: '#fff', padding: '0.75rem 1rem', cursor: 'pointer', fontWeight: 700 }}
-                >
-                  {t('notifications_panel.enable_desktop')}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
+        <EuiPanel color="subdued" paddingSize="m">
+          <EuiText size="s">
+            <strong>{t('notifications_panel.preferences_title')}</strong>
+            <p>{t('notifications_panel.preferences_desc')}</p>
+          </EuiText>
+        </EuiPanel>
+
+        <EuiSpacer size="m" />
+
+        <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" wrap responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiText size="s">
+              <strong>{t('notifications_panel.permission_status')}</strong>
+              <p>{notificationPermission}</p>
+            </EuiText>
+          </EuiFlexItem>
+          {notificationPermission !== 'granted' && notificationPermission !== 'unsupported' && (
+            <EuiFlexItem grow={false}>
+              <EuiButton size="s" color="success" onClick={onRequestPermission}>
+                {t('notifications_panel.enable_desktop')}
+              </EuiButton>
+            </EuiFlexItem>
+          )}
+        </EuiFlexGroup>
+
+        <EuiSpacer size="l" />
 
         {sortedNotifications.length === 0 ? (
-          <div style={{ padding: '1rem', borderRadius: '12px', border: '1px solid var(--border-soft)', backgroundColor: 'var(--surface-bg)', color: 'var(--text-secondary)' }}>
-            {t('notifications_panel.no_notifications')}
-          </div>
+          <EuiEmptyPrompt titleSize="xs" body={<p>{t('notifications_panel.no_notifications')}</p>} />
         ) : (
-          <div style={{ display: 'grid', gap: '0.75rem' }}>
+          <EuiFlexGroup direction="column" gutterSize="s">
             {sortedNotifications.map((notification) => {
               const isUnread = !notification.read
               return (
-                <div
-                  key={notification.id}
-                  onClick={() => onActivateNotification?.(notification)}
-                  style={{
-                    borderRadius: '12px',
-                    border: `1px solid ${isUnread ? 'var(--color-terracotta)' : 'var(--border-soft)'}`,
-                    backgroundColor: isUnread ? 'var(--surface-strong)' : 'var(--surface-bg)',
-                    padding: '1rem',
-                    cursor: onActivateNotification ? 'pointer' : 'default',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'flex-start' }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                        <strong style={{ fontWeight: 700 }}>{notification.title}</strong>
-                        {isUnread && (
-                          <span style={{ fontSize: '0.78rem', padding: '0.15rem 0.6rem', borderRadius: '999px', backgroundColor: 'var(--color-terracotta)', color: '#fff' }}>
-                            {t('notifications_panel.unread_tag', 'UNREAD')}
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.6 }}>{notification.message}</div>
-                    </div>
-                    <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                      {new Date(notification.createdAt).toLocaleTimeString(i18n.language === 'it' ? 'it-IT' : 'en-US', { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
-                  <div style={{ marginTop: '1rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        onToggleRead(notification.id)
-                      }}
-                      style={{ border: '1px solid var(--border-soft)', borderRadius: '10px', backgroundColor: 'var(--surface-panel)', color: 'var(--text-primary)', padding: '0.55rem 0.9rem', cursor: 'pointer' }}
-                    >
-                      {notification.read ? t('notifications_panel.mark_unread') : t('notifications_panel.mark_read')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        onRemoveNotification(notification.id)
-                      }}
-                      style={{ border: '1px solid var(--color-terracotta)', borderRadius: '10px', backgroundColor: '#f4d7b6', color: 'var(--color-marrone)', padding: '0.55rem 0.9rem', cursor: 'pointer' }}
-                    >
-                      {t('notifications_panel.delete')}
-                    </button>
-                  </div>
-                </div>
+                <EuiFlexItem key={notification.id}>
+                  <EuiPanel
+                    paddingSize="m"
+                    hasBorder
+                    color={isUnread ? 'primary' : 'plain'}
+                    onClick={() => onActivateNotification?.(notification)}
+                    css={{ cursor: onActivateNotification ? 'pointer' : 'default' }}
+                  >
+                    <EuiFlexGroup justifyContent="spaceBetween" alignItems="flexStart" gutterSize="m">
+                      <EuiFlexItem>
+                        <EuiFlexGroup alignItems="center" gutterSize="s">
+                          <EuiFlexItem grow={false}>
+                            <strong>{notification.title}</strong>
+                          </EuiFlexItem>
+                          {isUnread && (
+                            <EuiFlexItem grow={false}>
+                              <EuiBadge color="accent">{t('notifications_panel.unread_tag', 'UNREAD')}</EuiBadge>
+                            </EuiFlexItem>
+                          )}
+                        </EuiFlexGroup>
+                        <EuiText size="s" color="subdued">
+                          <p>{notification.message}</p>
+                        </EuiText>
+                      </EuiFlexItem>
+                      <EuiFlexItem grow={false}>
+                        <EuiText size="xs" color="subdued">
+                          {new Date(notification.createdAt).toLocaleTimeString(i18n.language === 'it' ? 'it-IT' : 'en-US', { hour: '2-digit', minute: '2-digit' })}
+                        </EuiText>
+                      </EuiFlexItem>
+                    </EuiFlexGroup>
+                    <EuiSpacer size="s" />
+                    <EuiFlexGroup gutterSize="s" wrap responsive={false}>
+                      <EuiFlexItem grow={false}>
+                        <EuiButtonEmpty
+                          size="xs"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            onToggleRead(notification.id)
+                          }}
+                        >
+                          {notification.read ? t('notifications_panel.mark_unread') : t('notifications_panel.mark_read')}
+                        </EuiButtonEmpty>
+                      </EuiFlexItem>
+                      <EuiFlexItem grow={false}>
+                        <EuiButtonIcon
+                          iconType="trash"
+                          color="danger"
+                          aria-label={t('notifications_panel.delete')}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            onRemoveNotification(notification.id)
+                          }}
+                        />
+                      </EuiFlexItem>
+                    </EuiFlexGroup>
+                  </EuiPanel>
+                </EuiFlexItem>
               )
             })}
-          </div>
+          </EuiFlexGroup>
         )}
-      </div>
-    </div>
+      </EuiFlyoutBody>
+    </EuiFlyout>
   )
 }

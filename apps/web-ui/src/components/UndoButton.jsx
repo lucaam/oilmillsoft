@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import undoStore from '../lib/undoStore'
 import { getApiConfig, getJsonHeaders } from '../config'
-import { RotateCcw } from 'lucide-react'
+import { EuiButton, EuiButtonIcon, EuiToolTip } from '@elastic/eui'
 import { useTranslation } from 'react-i18next'
 
 function getCurrentPage() {
@@ -16,7 +16,6 @@ export default function UndoButton({ user, currentPage, compact = false }) {
   const { t } = useTranslation()
   const [lastAction, setLastAction] = useState(undoStore.getLastAction())
   const [busy, setBusy] = useState(false)
-  const [hover, setHover] = useState(false)
 
   useEffect(() => {
     const unsub = undoStore.subscribe((a) => setLastAction(a))
@@ -93,58 +92,32 @@ export default function UndoButton({ user, currentPage, compact = false }) {
   const title = lastAction?.description || ''
   const buttonLabel = busy ? t('queue.undoing') : t('queue.undo')
   const disabled = !lastAction || !canUndoHere() || busy
+  const tooltipContent = canUndoHere() && lastAction ? title : t('queue.undo_last_action')
 
   return (
-    <div style={{ position: 'relative', display: 'inline-block' }}>
-      <button
-        type='button'
-        onClick={handleClick}
-        disabled={disabled}
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-        aria-label={buttonLabel}
-        title={canUndoHere() && lastAction ? title : t('queue.undo_last_action')}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: compact ? 0 : '0.4rem',
-          width: compact ? '40px' : 'auto',
-          minWidth: compact ? '40px' : 'auto',
-          height: '40px',
-          border: '1px solid var(--border-soft)',
-          borderRadius: '999px',
-          backgroundColor: lastAction && canUndoHere() ? 'var(--color-terracotta)' : 'var(--surface-panel)',
-          padding: compact ? '0' : '0 0.8rem',
-          cursor: disabled ? 'not-allowed' : 'pointer',
-          color: lastAction && canUndoHere() ? '#fff' : 'var(--text-secondary)',
-          opacity: disabled ? 0.75 : 1,
-          flexShrink: 0,
-        }}
-      >
-        <RotateCcw size={18} />
-        {!compact && <span>{buttonLabel}</span>}
-      </button>
-      {hover && lastAction && (
-        <div style={{
-          position: 'absolute',
-          top: 'calc(100% + 8px)',
-          right: 0,
-          zIndex: 60,
-          minWidth: '220px',
-          maxWidth: '320px',
-          background: 'var(--surface-panel)',
-          border: '1px solid var(--border-soft)',
-          borderRadius: '12px',
-          padding: '0.75rem',
-          boxShadow: 'var(--shadow)',
-          color: 'var(--text-primary)',
-          fontSize: '0.88rem',
-        }}>
-          <div style={{ fontWeight: 700, marginBottom: '0.3rem' }}>{lastAction.description || t('queue.undo_last_action')}</div>
-          <div style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>{t('audit.subtitle')}</div>
-        </div>
+    <EuiToolTip position="bottom" content={tooltipContent}>
+      {compact ? (
+        <EuiButtonIcon
+          iconType="undo"
+          aria-label={buttonLabel}
+          onClick={handleClick}
+          isDisabled={disabled}
+          isLoading={busy}
+          display="fill"
+          color={lastAction && canUndoHere() ? 'warning' : 'text'}
+        />
+      ) : (
+        <EuiButton
+          iconType="undo"
+          size="s"
+          onClick={handleClick}
+          isDisabled={disabled}
+          isLoading={busy}
+          fill={Boolean(lastAction && canUndoHere())}
+        >
+          {buttonLabel}
+        </EuiButton>
       )}
-    </div>
+    </EuiToolTip>
   )
 }

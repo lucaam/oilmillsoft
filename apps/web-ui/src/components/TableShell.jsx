@@ -1,13 +1,38 @@
 import React from 'react'
+import { EuiPanel } from '@elastic/eui'
+import { css } from '@emotion/react'
 
-export default function TableShell({ controls, children, compact = false, className = '' }) {
-  const compactClass = compact ? ' compact' : ''
-  const extraClass = className ? ` ${className}` : ''
+const shellCss = (compact) => css`
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: ${compact ? 'auto' : 'calc(100vh - 220px)'};
+  max-width: 100%;
+`
 
+const bodyCss = css`
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+`
+
+export default function TableShell({ controls, children, compact = false }) {
   return (
-    <section className={`panel-table${compactClass} ui-table-shell${extraClass}`}>
-      {controls ? <div className="panel-controls ui-table-controls">{controls}</div> : null}
-      <div className="panel-body">{children}</div>
-    </section>
+    <EuiPanel paddingSize="s" hasBorder css={shellCss(compact)}>
+      {controls ? <div css={css`flex: 0 0 auto; margin-bottom: 0.5rem;`}>{controls}</div> : null}
+      <div css={bodyCss}>{children}</div>
+    </EuiPanel>
   )
 }
