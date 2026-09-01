@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { getApiConfig } from '../config'
+import { EuiPanel, EuiFlexGroup, EuiFlexItem, EuiStat, EuiText, EuiButton, EuiCallOut, EuiSpacer, EuiTitle } from '@elastic/eui'
 
 const STATUS_LABEL = {
   queued: 'In attesa',
@@ -42,11 +43,13 @@ export default function PublicWeighingPage() {
   }, [weighingId])
 
   if (loading) {
-    return <div style={{ textAlign: 'center', paddingTop: '4rem' }}>Caricamento...</div>
+    return <EuiText textAlign="center"><p>Caricamento...</p></EuiText>
   }
 
   if (error) {
-    return <div style={{ maxWidth: '760px', margin: '2rem auto', padding: '1rem', color: 'var(--color-marrone)', backgroundColor: '#fff4f1', border: '1px solid var(--border-soft)', borderRadius: '16px' }}>{error}</div>
+    return (
+      <EuiCallOut color="danger" title={error} css={{ maxWidth: '760px', margin: '2rem auto' }} />
+    )
   }
 
   const branding = data?.branding || {}
@@ -54,64 +57,80 @@ export default function PublicWeighingPage() {
   const prediction = data?.prediction || null
 
   return (
-    <div style={{ maxWidth: '960px', margin: '0 auto', display: 'grid', gap: '1rem' }}>
-      <section style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '18px', padding: '1.25rem 1.4rem', display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
-        {branding.mill_logo_url ? <img src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} style={{ width: '56px', height: '56px', objectFit: 'cover', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }} /> : null}
-        <div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 900, color: 'var(--color-marrone)' }}>{branding.mill_name || 'OilMill'}</div>
-          <div style={{ color: 'var(--text-secondary)' }}>Scheda pubblica pesata</div>
-        </div>
-      </section>
+    <EuiFlexGroup direction="column" gutterSize="m" css={{ maxWidth: '960px', margin: '0 auto' }}>
+      <EuiFlexItem>
+        <EuiPanel paddingSize="m" hasBorder>
+          <EuiFlexGroup alignItems="center" gutterSize="m">
+            {branding.mill_logo_url && (
+              <EuiFlexItem grow={false}>
+                <img src={branding.mill_logo_url} alt={branding.mill_name || 'OilMill'} style={{ width: '56px', height: '56px', objectFit: 'cover', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: '#fff' }} />
+              </EuiFlexItem>
+            )}
+            <EuiFlexItem>
+              <EuiTitle size="m"><h1>{branding.mill_name || 'OilMill'}</h1></EuiTitle>
+              <EuiText color="subdued">Scheda pubblica pesata</EuiText>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiPanel>
+      </EuiFlexItem>
 
-      <section style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '18px', padding: '1.4rem', display: 'grid', gap: '1rem' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-secondary)' }}>Pesata</div>
-            <div style={{ fontSize: '2rem', fontWeight: 900, color: 'var(--color-marrone)' }}>#{weighing.id}</div>
-          </div>
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-secondary)' }}>Stato</div>
-            <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--color-terracotta)' }}>{weighing.queue_status ? (STATUS_LABEL[weighing.queue_status] || weighing.queue_status) : (weighing.is_validated ? 'Validata' : 'Da validare')}</div>
-          </div>
-        </div>
+      <EuiFlexItem>
+        <EuiPanel paddingSize="m" hasBorder>
+          <EuiFlexGroup justifyContent="spaceBetween" wrap>
+            <EuiFlexItem grow={false}>
+              <EuiStat titleSize="l" title={`#${weighing.id}`} description="Pesata" />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiStat
+                titleSize="m"
+                titleColor="primary"
+                textAlign="right"
+                title={weighing.queue_status ? (STATUS_LABEL[weighing.queue_status] || weighing.queue_status) : (weighing.is_validated ? 'Validata' : 'Da validare')}
+                description="Stato"
+              />
+            </EuiFlexItem>
+          </EuiFlexGroup>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.9rem' }}>
-          <div style={{ backgroundColor: '#fffaf0', border: '1px solid var(--border-soft)', borderRadius: '14px', padding: '1rem' }}>
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Netto</div>
-            <div style={{ fontSize: '1.9rem', fontWeight: 900 }}>{Number(weighing.net_kg || 0).toFixed(3)} kg</div>
-          </div>
-          <div style={{ backgroundColor: '#fffaf0', border: '1px solid var(--border-soft)', borderRadius: '14px', padding: '1rem' }}>
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Tara</div>
-            <div style={{ fontSize: '1.9rem', fontWeight: 900 }}>{Number(weighing.tare_kg || 0).toFixed(3)} kg</div>
-          </div>
-          <div style={{ backgroundColor: '#fffaf0', border: '1px solid var(--border-soft)', borderRadius: '14px', padding: '1rem' }}>
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Cliente</div>
-            <div style={{ fontSize: '1.2rem', fontWeight: 800 }}>{weighing.customer_masked || weighing.customer_number || 'Non associato'}</div>
-          </div>
-          <div style={{ backgroundColor: '#fffaf0', border: '1px solid var(--border-soft)', borderRadius: '14px', padding: '1rem' }}>
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Numero coda</div>
-            <div style={{ fontSize: '1.9rem', fontWeight: 900 }}>{weighing.queue_number ? `#${weighing.queue_number}` : '-'}</div>
-          </div>
-        </div>
-      </section>
+          <EuiSpacer size="m" />
 
-      <section style={{ backgroundColor: 'var(--surface-panel)', border: '1px solid var(--border-soft)', borderRadius: '18px', padding: '1.25rem 1.4rem' }}>
-        <div style={{ fontSize: '1rem', fontWeight: 800, marginBottom: '0.75rem' }}>Dettagli</div>
-        <div style={{ display: 'grid', gap: '0.55rem' }}>
-          <div><strong>Data/Ora:</strong> {weighing.occurred_at ? new Date(weighing.occurred_at).toLocaleString('it-IT') : '-'}</div>
-          <div><strong>Fonte:</strong> {weighing.source || '-'}</div>
-          <div><strong>Codice cliente:</strong> {weighing.customer_number || '-'}</div>
-          {prediction?.estimated_start_at ? <div><strong>Inizio stimato:</strong> {new Date(prediction.estimated_start_at).toLocaleString('it-IT')}</div> : null}
-          {prediction?.estimated_end_at ? <div><strong>Fine stimata:</strong> {new Date(prediction.estimated_end_at).toLocaleString('it-IT')}</div> : null}
-        </div>
-        {weighing.public_unlock_url ? (
-          <div style={{ marginTop: '1rem' }}>
-            <button type='button' onClick={() => window.open(weighing.public_unlock_url, '_blank')} style={{ padding: '0.7rem 1rem', borderRadius: '10px', border: '1px solid var(--border-soft)', backgroundColor: '#fff', cursor: 'pointer' }}>
-              Apri sblocco nome cliente
-            </button>
-          </div>
-        ) : null}
-      </section>
-    </div>
+          <EuiFlexGroup wrap gutterSize="m">
+            <EuiFlexItem css={{ minWidth: 180 }}>
+              <EuiPanel color="subdued" paddingSize="m"><EuiStat title={`${Number(weighing.net_kg || 0).toFixed(3)} kg`} description="Netto" /></EuiPanel>
+            </EuiFlexItem>
+            <EuiFlexItem css={{ minWidth: 180 }}>
+              <EuiPanel color="subdued" paddingSize="m"><EuiStat title={`${Number(weighing.tare_kg || 0).toFixed(3)} kg`} description="Tara" /></EuiPanel>
+            </EuiFlexItem>
+            <EuiFlexItem css={{ minWidth: 180 }}>
+              <EuiPanel color="subdued" paddingSize="m"><EuiStat titleSize="s" title={weighing.customer_masked || weighing.customer_number || 'Non associato'} description="Cliente" /></EuiPanel>
+            </EuiFlexItem>
+            <EuiFlexItem css={{ minWidth: 180 }}>
+              <EuiPanel color="subdued" paddingSize="m"><EuiStat title={weighing.queue_number ? `#${weighing.queue_number}` : '-'} description="Numero coda" /></EuiPanel>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiPanel>
+      </EuiFlexItem>
+
+      <EuiFlexItem>
+        <EuiPanel paddingSize="m" hasBorder>
+          <EuiTitle size="s"><h2>Dettagli</h2></EuiTitle>
+          <EuiSpacer size="s" />
+          <EuiText size="s">
+            <p><strong>Data/Ora:</strong> {weighing.occurred_at ? new Date(weighing.occurred_at).toLocaleString('it-IT') : '-'}</p>
+            <p><strong>Fonte:</strong> {weighing.source || '-'}</p>
+            <p><strong>Codice cliente:</strong> {weighing.customer_number || '-'}</p>
+            {prediction?.estimated_start_at ? <p><strong>Inizio stimato:</strong> {new Date(prediction.estimated_start_at).toLocaleString('it-IT')}</p> : null}
+            {prediction?.estimated_end_at ? <p><strong>Fine stimata:</strong> {new Date(prediction.estimated_end_at).toLocaleString('it-IT')}</p> : null}
+          </EuiText>
+          {weighing.public_unlock_url ? (
+            <>
+              <EuiSpacer size="m" />
+              <EuiButton onClick={() => window.open(weighing.public_unlock_url, '_blank')}>
+                Apri sblocco nome cliente
+              </EuiButton>
+            </>
+          ) : null}
+        </EuiPanel>
+      </EuiFlexItem>
+    </EuiFlexGroup>
   )
 }

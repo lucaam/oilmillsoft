@@ -4,6 +4,7 @@ import { useNotificationContext } from '../notifications/NotificationProvider'
 import PageSectionHeader from '../components/PageSectionHeader'
 import TableShell from '../components/TableShell'
 import TableEmptyState from '../components/TableEmptyState'
+import { EuiFlexGroup, EuiFlexItem, EuiFieldSearch, EuiSelect, EuiText, EuiSpacer } from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
 
@@ -179,42 +180,49 @@ export default function TabletCustomersViewPage() {
           : t('tablet_customers.initial_loading')}
       />
 
-      <div className='ui-filter-bar'>
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.75rem' }}>
-          <label style={{ display: 'grid', gap: '0.4rem' }}>
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{t('tablet_customers.search_label')}</span>
-            <input
-              placeholder={t('tablet_customers.search_placeholder')}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              style={{ padding: '0.65rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-soft)' }}
-            />
-          </label>
+      <EuiFlexGroup wrap gutterSize="m" alignItems="flexEnd">
+        <EuiFlexItem css={{ minWidth: 320 }}>
+          <EuiText size="s" color="subdued">{t('tablet_customers.search_label')}</EuiText>
+          <EuiFieldSearch
+            placeholder={t('tablet_customers.search_placeholder')}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </EuiFlexItem>
 
-          <label style={{ display: 'grid', gap: '0.4rem' }}>
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{t('tablet_customers.sort_label')}</span>
-            <select value={order} onChange={(e) => setOrder(e.target.value)} style={{ padding: '0.65rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-soft)' }}>
-              <option value='number'>{t('common.sort_by_code')}</option>
-              <option value='name'>{t('common.sort_by_name')}</option>
-            </select>
-          </label>
-        </div>
+        <EuiFlexItem css={{ minWidth: 220 }}>
+          <EuiText size="s" color="subdued">{t('tablet_customers.sort_label')}</EuiText>
+          <EuiSelect
+            value={order}
+            onChange={(e) => setOrder(e.target.value)}
+            options={[
+              { value: 'number', text: t('common.sort_by_code') },
+              { value: 'name', text: t('common.sort_by_name') },
+            ]}
+          />
+        </EuiFlexItem>
 
-        {query.trim() && <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{t('tablet_customers.relevance_hint')}</p>}
-      </div>
+        {query.trim() && (
+          <EuiFlexItem css={{ minWidth: '100%' }}>
+            <EuiText size="xs" color="subdued"><p>{t('tablet_customers.relevance_hint')}</p></EuiText>
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
+
+      <EuiSpacer size="s" />
 
       {loading ? (
-        <div style={{ textAlign: 'center', paddingTop: '2rem' }}>{t('loading')}</div>
+        <EuiText textAlign="center"><p>{t('loading')}</p></EuiText>
       ) : (
         <TableShell>
-          <table className='ui-table'>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
-                <th>{t('tablet_customers.headers.code')}</th>
-                <th>{t('tablet_customers.headers.customer')}</th>
-                <th>{t('tablet_customers.headers.contacts')}</th>
-                <th>{t('tablet_customers.headers.tax')}</th>
-                <th>{t('tablet_customers.headers.city_province')}</th>
+                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('tablet_customers.headers.code')}</th>
+                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('tablet_customers.headers.customer')}</th>
+                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('tablet_customers.headers.contacts')}</th>
+                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('tablet_customers.headers.tax')}</th>
+                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('tablet_customers.headers.city_province')}</th>
               </tr>
             </thead>
             <tbody>
@@ -228,11 +236,11 @@ export default function TabletCustomersViewPage() {
                     transition: 'background-color 0.25s ease',
                   }}
                 >
-                  <td>{customer.customer_number}</td>
-                  <td>{customer.full_name}</td>
-                  <td>{customer.phone || customer.mobile || '-'}</td>
-                  <td>{customer.tax_code || customer.vat_number || '-'}</td>
-                  <td>{[customer.city, customer.province].filter(Boolean).join(' ') || '-'}</td>
+                  <td style={{ padding: '0.5rem' }}>{customer.customer_number}</td>
+                  <td style={{ padding: '0.5rem' }}>{customer.full_name}</td>
+                  <td style={{ padding: '0.5rem' }}>{customer.phone || customer.mobile || '-'}</td>
+                  <td style={{ padding: '0.5rem' }}>{customer.tax_code || customer.vat_number || '-'}</td>
+                  <td style={{ padding: '0.5rem' }}>{[customer.city, customer.province].filter(Boolean).join(' ') || '-'}</td>
                 </tr>
               ))}
               {filtered.length === 0 && (
