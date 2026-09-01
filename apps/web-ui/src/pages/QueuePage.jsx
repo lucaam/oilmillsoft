@@ -2,6 +2,23 @@ import React, { useState, useEffect } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
 import PageSectionHeader from '../components/PageSectionHeader'
+import {
+  EuiButton,
+  EuiButtonEmpty,
+  EuiButtonGroup,
+  EuiPanel,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiFieldSearch,
+  EuiFieldText,
+  EuiFieldNumber,
+  EuiSelect,
+  EuiForm,
+  EuiBadge,
+  EuiCallOut,
+  EuiText,
+  EuiSpacer,
+} from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
 
@@ -458,84 +475,54 @@ export default function QueuePage({ user }) {
     const saving = batchSavingId === batch.id
 
     return (
-      <div style={{
-        marginTop: '0.85rem',
-        padding: '0.9rem',
-        borderRadius: '12px',
-        border: '1px solid var(--border-soft)',
-        backgroundColor: '#f8fafc',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-          <label htmlFor={`completed-batch-liters-${batch.id}`} style={{ fontWeight: 700, minWidth: '110px' }}>
-            Litri olio
-          </label>
-          <input
-            id={`completed-batch-liters-${batch.id}`}
-            type='text'
-            inputMode='decimal'
-            value={inputValue}
-            onChange={(e) => setBatchInput(batch.id, e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                saveBatchLiters(batch.id)
-              }
-            }}
-            style={{
-              width: '120px',
-              minWidth: '120px',
-              flex: 'none',
-              boxSizing: 'border-box',
-              padding: '0.45rem 0.6rem',
-              borderRadius: '8px',
-              border: '1px solid var(--border-soft)',
-              fontSize: '0.95rem',
-              appearance: 'textfield',
-              WebkitAppearance: 'none',
-              MozAppearance: 'textfield',
-              lineHeight: '1.2',
-            }}
-            placeholder='Inserisci litri'
-            autoFocus
-          />
-          <button
-            type='button'
-            onClick={() => saveBatchLiters(batch.id)}
-            disabled={saving}
-            style={{
-              padding: '0.65rem 1rem',
-              borderRadius: '10px',
-              border: 'none',
-              backgroundColor: saving ? '#8c7760' : 'var(--color-verde-oliva)',
-              color: '#fff',
-              cursor: saving ? 'wait' : 'pointer',
-              fontWeight: 700,
-            }}
-          >
-            {saving ? 'Salvataggio...' : 'Salva'}
-          </button>
-        </div>
+      <EuiPanel color="subdued" paddingSize="s" css={{ marginTop: '0.85rem' }}>
+        <EuiFlexGroup alignItems="center" gutterSize="m" wrap responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiText size="s"><strong>Litri olio</strong></EuiText>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false} css={{ width: 140 }}>
+            <EuiFieldText
+              id={`completed-batch-liters-${batch.id}`}
+              value={inputValue}
+              onChange={(e) => setBatchInput(batch.id, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  saveBatchLiters(batch.id)
+                }
+              }}
+              placeholder='Inserisci litri'
+              autoFocus
+            />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiButton size="s" color="accent" fill onClick={() => saveBatchLiters(batch.id)} isLoading={saving}>
+              Salva
+            </EuiButton>
+          </EuiFlexItem>
+        </EuiFlexGroup>
         {completedBatchErrors[batch.id] && (
-          <div style={{ marginTop: '0.5rem', color: 'var(--color-terracotta)', fontWeight: 600 }}>
-            {completedBatchErrors[batch.id]}
-          </div>
+          <>
+            <EuiSpacer size="xs" />
+            <EuiText size="s" color="danger">{completedBatchErrors[batch.id]}</EuiText>
+          </>
         )}
         {batch.oil_yield_l_per_kg != null && (
           <div style={{ marginTop: '0.75rem', color: '#374151', fontSize: '0.9rem' }}>
             Resa calcolata: {Number(batch.oil_yield_l_per_kg).toFixed(3)} L/kg
           </div>
         )}
-      </div>
+      </EuiPanel>
     )
   }
 
   const statusColors = {
-    registered: { bg: '#f3f4f6', text: '#1f2937', label: t('queue.status.registered') },
-    accepted: { bg: '#dbeafe', text: '#1e40af', label: t('queue.status.accepted') },
-    queued: { bg: '#fef3c7', text: '#92400e', label: t('queue.status.queued') },
-    milling: { bg: '#fed7aa', text: '#92400e', label: t('queue.status.milling') },
-    completed: { bg: '#dcfce7', text: '#15803d', label: t('queue.status.completed') },
-    collected: { bg: '#e9d5ff', text: '#6b21a8', label: t('queue.status.collected') },
+    registered: { badgeColor: 'default', label: t('queue.status.registered') },
+    accepted: { badgeColor: 'primary', label: t('queue.status.accepted') },
+    queued: { badgeColor: 'warning', label: t('queue.status.queued') },
+    milling: { badgeColor: 'accent', label: t('queue.status.milling') },
+    completed: { badgeColor: 'success', label: t('queue.status.completed') },
+    collected: { badgeColor: 'hollow', label: t('queue.status.collected') },
   }
 
   return (
@@ -543,317 +530,288 @@ export default function QueuePage({ user }) {
       <PageSectionHeader
         title={t('queue.title')}
         actions={(
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <div className='ui-segmented'>
-            {[['table', t('queue.view_table')], ['tablet', t('queue.view_tablet')]].map(([key, label]) => (
-              <button key={key} type='button' onClick={() => setViewMode(key)}
-                className={`ui-segmented-btn${viewMode === key ? ' active' : ''}`}>
-                {label}
-              </button>
-            ))}
-          </div>
-          {canManageQueue && (
-          <button
-            type='button'
-            onClick={advanceQueue}
-            disabled={advancingQueue}
-            className='ui-btn'
-            style={{ backgroundColor: advancingQueue ? '#8c7760' : 'var(--color-verde-oliva)', borderColor: advancingQueue ? '#8c7760' : 'var(--color-verde-oliva)', color: '#fff' }}
-          >
-            {advancingQueue ? t('queue.advancing') : t('queue.advance')}
-          </button>
-          )}
-          {canManageQueue && (
-            <button
-              type='button'
-              onClick={performUndo}
-              disabled={!lastAction || undoBusyId}
-              className='ui-btn ui-btn-primary'
-              style={{ marginLeft: '0.5rem', backgroundColor: undoBusyId ? '#8c7760' : 'var(--color-terracotta)', borderColor: undoBusyId ? '#8c7760' : 'var(--color-terracotta)' }}
-            >
-              {undoBusyId ? t('queue.undoing') : t('queue.undo_last_action')}
-            </button>
-          )}
-        </div>
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiButtonGroup
+                legend={t('queue.title')}
+                options={[
+                  { id: 'table', label: t('queue.view_table') },
+                  { id: 'tablet', label: t('queue.view_tablet') },
+                ]}
+                idSelected={viewMode}
+                onChange={(id) => setViewMode(id)}
+              />
+            </EuiFlexItem>
+            {canManageQueue && (
+              <EuiFlexItem grow={false}>
+                <EuiButton size="s" color="accent" fill onClick={advanceQueue} isLoading={advancingQueue}>
+                  {advancingQueue ? t('queue.advancing') : t('queue.advance')}
+                </EuiButton>
+              </EuiFlexItem>
+            )}
+            {canManageQueue && (
+              <EuiFlexItem grow={false}>
+                <EuiButton size="s" fill isDisabled={!lastAction || Boolean(undoBusyId)} isLoading={Boolean(undoBusyId)} onClick={performUndo}>
+                  {undoBusyId ? t('queue.undoing') : t('queue.undo_last_action')}
+                </EuiButton>
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
         )}
       />
 
+      <EuiSpacer size="s" />
+
       {advanceResult && (
-        <div className='ui-alert ui-alert-success' style={{ marginBottom: '1rem' }}>
-          {advanceResult.started_id
-            ? t('queue.advance_success', { queue: advanceResult.started_queue_number, name: advanceResult.customer_name })
-            : advanceResult.detail || t('queue.advance_none')}
-        </div>
+        <>
+          <EuiCallOut
+            color="success"
+            title={advanceResult.started_id
+              ? t('queue.advance_success', { queue: advanceResult.started_queue_number, name: advanceResult.customer_name })
+              : advanceResult.detail || t('queue.advance_none')}
+          />
+          <EuiSpacer size="m" />
+        </>
       )}
 
       {loading ? (
-        <div style={{ textAlign: 'center', paddingTop: '3rem' }}>{t('loading')}</div>
+        <EuiText textAlign="center"><p>{t('loading')}</p></EuiText>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
           {canManageQueue && (
-            <form
-              onSubmit={enqueueCustomer}
-              className='ui-card ui-card-muted'
-              style={{ display: 'grid', gap: '0.75rem' }}
-            >
-              <strong>{t('queue.quick_insert')}</strong>
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: '0.75rem' }}>
-                <select value={enqueueCustomerId} onChange={(e) => setEnqueueCustomerId(e.target.value)} required>
-                  <option value=''>{t('common.select_customer')}</option>
-                  {customers.map((customer) => (
-                    <option key={customer.id} value={customer.id}>
-                      {customer.customer_number} - {customer.full_name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type='number'
-                  min='0'
-                  step='0.01'
-                  value={enqueueKg}
-                  onChange={(e) => setEnqueueKg(e.target.value)}
-                  placeholder={t('queue.kg_placeholder')}
-                />
-                <button
-                  type='submit'
-                  className='ui-btn ui-btn-primary'
-                >
-                  {t('queue.insert')}
-                </button>
-              </div>
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                {t('queue.management_help')}
-              </div>
-            </form>
+            <EuiPanel color="subdued" paddingSize="m" hasBorder>
+              <EuiForm component="form" onSubmit={enqueueCustomer}>
+                <EuiText size="s"><strong>{t('queue.quick_insert')}</strong></EuiText>
+                <EuiSpacer size="s" />
+                <EuiFlexGroup gutterSize="s" wrap responsive={false}>
+                  <EuiFlexItem css={{ minWidth: 260 }}>
+                    <EuiSelect
+                      value={enqueueCustomerId}
+                      onChange={(e) => setEnqueueCustomerId(e.target.value)}
+                      hasNoInitialSelection={!enqueueCustomerId}
+                      options={customers.map((customer) => ({ value: customer.id, text: `${customer.customer_number} - ${customer.full_name}` }))}
+                      required
+                    />
+                  </EuiFlexItem>
+                  <EuiFlexItem css={{ minWidth: 140 }}>
+                    <EuiFieldNumber min={0} step={0.01} value={enqueueKg} onChange={(e) => setEnqueueKg(e.target.value)} placeholder={t('queue.kg_placeholder')} />
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiButton type="submit" fill>{t('queue.insert')}</EuiButton>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+                <EuiSpacer size="xs" />
+                <EuiText size="xs" color="subdued"><p>{t('queue.management_help')}</p></EuiText>
+              </EuiForm>
+            </EuiPanel>
           )}
 
           {canManageQueue && suggestions && suggestions.length > 0 && (
-            <section className='ui-card ui-card-muted' style={{ display: 'grid', gap: '0.75rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-                <strong>{t('queue.suggestions')}</strong>
-                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                  {t('queue.suggestions_hint')}
-                </span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.5rem' }}>
+            <EuiPanel color="subdued" paddingSize="m" hasBorder>
+              <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" wrap>
+                <EuiFlexItem grow={false}><EuiText size="s"><strong>{t('queue.suggestions')}</strong></EuiText></EuiFlexItem>
+                <EuiFlexItem grow={false}><EuiText size="s" color="subdued">{t('queue.suggestions_hint')}</EuiText></EuiFlexItem>
+              </EuiFlexGroup>
+              <EuiSpacer size="s" />
+              <EuiFlexGroup wrap gutterSize="s">
                 {suggestions.filter((s) => !dismissedSuggestions.includes(s.customer_id)).slice(0, 8).map((s) => (
-                  <button type='button' key={s.customer_id}
-                    onClick={() => s.weighing_id ? enqueueWeighing(s.weighing_id, s.customer_id) : enqueueCustomerDirect(s.customer_id, Math.round(s.total_kg * 100) / 100)}
-                    className='ui-card'
-                    style={{ width: '100%', textAlign: 'left', padding: '0.65rem 0.85rem', display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.75rem', boxShadow: 'none' }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 700 }}>{s.customer_number} - {s.full_name}</div>
-                      <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>{s.total_kg} kg da pesare</div>
-                    </div>
-                    <span style={{ fontSize: '0.9rem', color: 'var(--color-terracotta)', fontWeight: 700 }}>{t('queue.use')}</span>
-                  </button>
+                  <EuiFlexItem key={s.customer_id} css={{ minWidth: 260 }}>
+                    <EuiPanel
+                      hasBorder
+                      paddingSize="s"
+                      onClick={() => s.weighing_id ? enqueueWeighing(s.weighing_id, s.customer_id) : enqueueCustomerDirect(s.customer_id, Math.round(s.total_kg * 100) / 100)}
+                      css={{ cursor: 'pointer' }}
+                    >
+                      <EuiFlexGroup justifyContent="spaceBetween" alignItems="center">
+                        <EuiFlexItem>
+                          <EuiText size="s"><strong>{s.customer_number} - {s.full_name}</strong></EuiText>
+                          <EuiText size="xs" color="subdued">{s.total_kg} kg da pesare</EuiText>
+                        </EuiFlexItem>
+                        <EuiFlexItem grow={false}>
+                          <EuiText size="s" color="primary"><strong>{t('queue.use')}</strong></EuiText>
+                        </EuiFlexItem>
+                      </EuiFlexGroup>
+                    </EuiPanel>
+                  </EuiFlexItem>
                 ))}
-              </div>
-            </section>
+              </EuiFlexGroup>
+            </EuiPanel>
           )}
 
-          <div className='ui-card ui-card-muted' style={{ padding: '0.75rem 1rem', fontWeight: 600 }}>
-            {t('queue.next_start', { minutes: (insights?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1) })}
-          </div>
-
-
+          <EuiPanel color="subdued" paddingSize="s">
+            <EuiText size="s"><strong>{t('queue.next_start', { minutes: (insights?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1) })}</strong></EuiText>
+          </EuiPanel>
 
           {viewMode === 'table' && (
-          <div className='ui-filter-bar' style={{ gridTemplateColumns: '2fr 1fr' }}>
-            <input
-              placeholder={t('queue.search_placeholder')}
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-            />
-            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-              <option value='all'>{t('common.all_states')}</option>
-              {Object.keys(statusColors).map((statusKey) => (
-                <option key={statusKey} value={statusKey}>{statusColors[statusKey].label}</option>
-              ))}
-            </select>
-          </div>
+            <EuiFlexGroup gutterSize="s">
+              <EuiFlexItem grow={2}>
+                <EuiFieldSearch placeholder={t('queue.search_placeholder')} value={searchText} onChange={(e) => setSearchText(e.target.value)} />
+              </EuiFlexItem>
+              <EuiFlexItem grow={1}>
+                <EuiSelect
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                  options={[{ value: 'all', text: t('common.all_states') }, ...Object.keys(statusColors).map((statusKey) => ({ value: statusKey, text: statusColors[statusKey].label }))]}
+                />
+              </EuiFlexItem>
+            </EuiFlexGroup>
           )}
-
-
 
           {actionError && (
-            <div className='ui-alert ui-alert-danger' style={{ backgroundColor: '#f4d7b6', borderColor: 'var(--color-terracotta)', color: 'var(--color-marrone)' }}>
-              {actionError}
-            </div>
+            <EuiCallOut color="danger" title={actionError} />
           )}
 
           {viewMode === 'table' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: '0.75rem', alignItems: 'start' }}>
+          <EuiFlexGroup wrap gutterSize="s" alignItems="flexStart">
           {filteredQueue.map((ticket) => {
             const status = statusColors[ticket.status] || statusColors.registered
             const prediction = predictionByQueue.get(ticket.queue_number)
             const busy = actionBusyId === ticket.id
             return (
-              <div key={ticket.id} style={{
-                backgroundColor: 'var(--surface-panel)',
-                padding: '0.75rem 1rem',
-                borderRadius: '12px',
-                border: '1px solid var(--border-soft)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.6rem',
-                flexWrap: 'wrap',
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: '220px', flex: '0 0 auto' }}>
-                  <div style={{ fontWeight: 900, fontSize: '1.375rem', color: 'var(--color-marrone)', minWidth: '56px' }}>#{ticket.queue_number}</div>
-                  <div>
-                    <div style={{ fontWeight: 600 }}>{ticket.customer?.full_name}</div>
-                    <div style={{ fontSize: '0.875rem', color: '#9ca3af' }}>{ticket.customer?.customer_number}</div>
-                  </div>
-                </div>
+              <EuiFlexItem key={ticket.id} css={{ minWidth: 420 }}>
+                <EuiPanel paddingSize="m" hasBorder>
+                  <EuiFlexGroup alignItems="center" gutterSize="m" wrap responsive={false}>
+                    <EuiFlexItem grow={false} css={{ minWidth: 220 }}>
+                      <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
+                        <EuiFlexItem grow={false}>
+                          <EuiText css={{ fontWeight: 900, fontSize: '1.375rem' }}>#{ticket.queue_number}</EuiText>
+                        </EuiFlexItem>
+                        <EuiFlexItem grow={false}>
+                          <EuiText size="s"><strong>{ticket.customer?.full_name}</strong></EuiText>
+                          <EuiText size="xs" color="subdued">{ticket.customer?.customer_number}</EuiText>
+                        </EuiFlexItem>
+                      </EuiFlexGroup>
+                    </EuiFlexItem>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flex: '1 1 auto', minWidth: 0 }}>
-                  <div style={{ color: '#4b5563', fontWeight: 600 }}>{ticket.olives_kg} kg</div>
-                  {prediction && (
-                    <div style={{ fontSize: '0.85rem', color: '#5a4633' }}>
-                      ETA {new Date(prediction.estimated_start_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
-                    </div>
-                  )}
-                  <span style={{
-                    padding: '0.25rem 0.6rem',
-                    borderRadius: '9999px',
-                    fontSize: '0.875rem',
-                    fontWeight: 600,
-                    backgroundColor: status.bg,
-                    color: status.text,
-                    whiteSpace: 'nowrap',
-                  }}>
-                    {status.label}
-                  </span>
-                </div>
+                    <EuiFlexItem>
+                      <EuiFlexGroup alignItems="center" gutterSize="m" wrap responsive={false}>
+                        <EuiFlexItem grow={false}><EuiText size="s"><strong>{ticket.olives_kg} kg</strong></EuiText></EuiFlexItem>
+                        {prediction && (
+                          <EuiFlexItem grow={false}>
+                            <EuiText size="xs" color="subdued">
+                              ETA {new Date(prediction.estimated_start_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
+                            </EuiText>
+                          </EuiFlexItem>
+                        )}
+                        <EuiFlexItem grow={false}>
+                          <EuiBadge color={status.badgeColor}>{status.label}</EuiBadge>
+                        </EuiFlexItem>
+                      </EuiFlexGroup>
+                    </EuiFlexItem>
 
-                {canManageQueue && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', flex: '1 1 auto' }}>
-                    {ticket.status === 'milling' ? (
-                      <button type='button' onClick={() => setTicketStatus(ticket.id, 'queued')} disabled={busy}
-                        style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: busy ? 'wait' : 'pointer' }}>
-                        {t('queue.back_to_queue')}
-                      </button>
-                    ) : (
-                      <button type='button' onClick={() => setTicketStatus(ticket.id, 'milling')} disabled={busy || ticket.status === 'completed' || ticket.status === 'collected'}
-                        style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: (busy || ticket.status === 'completed' || ticket.status === 'collected') ? 'not-allowed' : 'pointer', opacity: (ticket.status === 'completed' || ticket.status === 'collected') ? 0.5 : 1 }}>
-                        {t('queue.start_milling')}
-                      </button>
+                    {canManageQueue && (
+                      <EuiFlexItem>
+                        <EuiFlexGroup alignItems="center" gutterSize="xs" wrap responsive={false}>
+                          {ticket.status === 'milling' ? (
+                            <EuiFlexItem grow={false}>
+                              <EuiButton size="s" isDisabled={busy} onClick={() => setTicketStatus(ticket.id, 'queued')}>{t('queue.back_to_queue')}</EuiButton>
+                            </EuiFlexItem>
+                          ) : (
+                            <EuiFlexItem grow={false}>
+                              <EuiButton size="s" isDisabled={busy || ticket.status === 'completed' || ticket.status === 'collected'} onClick={() => setTicketStatus(ticket.id, 'milling')}>{t('queue.start_milling')}</EuiButton>
+                            </EuiFlexItem>
+                          )}
+
+                          {ticket.status !== 'completed' && (
+                            <EuiFlexItem grow={false}>
+                              <EuiButton size="s" color="accent" isDisabled={busy} onClick={() => startCompletionEditing(ticket)}>{t('queue.complete')}</EuiButton>
+                            </EuiFlexItem>
+                          )}
+
+                          {ticket.status !== 'collected' && (
+                            <EuiFlexItem grow={false}>
+                              <EuiButton size="s" isDisabled={busy} onClick={() => setTicketStatus(ticket.id, 'collected')}>{t('queue.collected')}</EuiButton>
+                            </EuiFlexItem>
+                          )}
+
+                          <EuiFlexItem grow={false}>
+                            <EuiButton size="s" color="danger" fill isDisabled={busy || undoBusyId === ticket.id} onClick={() => removeTicket(ticket.id)}>{t('queue.remove')}</EuiButton>
+                          </EuiFlexItem>
+                          <EuiFlexItem grow={false}>
+                            <EuiButton size="s" color="warning" isDisabled={busy || undoBusyId === ticket.id} isLoading={undoBusyId === ticket.id} onClick={() => undoTicket(ticket.id)}>{t('queue.undo')}</EuiButton>
+                          </EuiFlexItem>
+                        </EuiFlexGroup>
+                      </EuiFlexItem>
                     )}
+                  </EuiFlexGroup>
 
-                    {ticket.status !== 'completed' && (
-                      <button type='button' onClick={() => startCompletionEditing(ticket)} disabled={busy}
-                        style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: busy ? 'wait' : 'pointer' }}>
-                        {t('queue.complete')}
-                      </button>
-                    )}
-
-                    {ticket.status !== 'collected' && (
-                      <button type='button' onClick={() => setTicketStatus(ticket.id, 'collected')} disabled={busy}
-                        style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fff8eb', cursor: busy ? 'wait' : 'pointer' }}>
-                        {t('queue.collected')}
-                      </button>
-                    )}
-
-                    <button type='button' onClick={() => removeTicket(ticket.id)} disabled={busy || undoBusyId === ticket.id}
-                      style={{ border: '1px solid #c0572c', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#c0572c', color: '#fff', cursor: busy || undoBusyId === ticket.id ? 'wait' : 'pointer' }}>
-                      {t('queue.remove')}
-                    </button>
-                    <button type='button' onClick={() => undoTicket(ticket.id)} disabled={busy || undoBusyId === ticket.id}
-                      style={{ border: '1px solid #f59e0b', borderRadius: '999px', padding: '0.35rem 0.6rem', background: '#fef3c7', color: '#92400e', cursor: busy || undoBusyId === ticket.id ? 'wait' : 'pointer' }}>
-                      {undoBusyId === ticket.id ? t('queue.undoing') : t('queue.undo')}
-                    </button>
-                  </div>
-                )}
-
-                <div style={{ flexBasis: '100%', height: 0 }} />
-                <div style={{ flex: '1 1 320px' }}>
                   {renderCompletedBatchEditor(ticket)}
-                </div>
-              </div>
+                </EuiPanel>
+              </EuiFlexItem>
             )
           })}
-          </div>
+          </EuiFlexGroup>
           )}
 
           {viewMode === 'table' && filteredQueue.length === 0 && (
-            <div style={{ textAlign: 'center', padding: '1rem', border: '1px solid var(--border-soft)', borderRadius: '10px', backgroundColor: 'var(--surface-panel)', color: 'var(--text-secondary)' }}>
-              {t('queue.no_results')}
-            </div>
+            <EuiText textAlign="center" color="subdued"><p>{t('queue.no_results')}</p></EuiText>
           )}
 
           {viewMode === 'tablet' && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem' }}>
+            <EuiFlexGroup wrap gutterSize="m">
               {filteredQueue.map((ticket) => {
                 const st = statusColors[ticket.status] || statusColors.registered
                 const prediction = predictionByQueue.get(ticket.queue_number)
                 const busy = actionBusyId === ticket.id
                 return (
-                  <div key={ticket.id} style={{
-                    backgroundColor: st.bg, border: `2px solid ${st.text}22`,
-                    borderRadius: '18px', padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.6rem',
-                    opacity: busy ? 0.65 : 1,
-                  }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '2.5rem', fontWeight: 900, color: 'var(--color-marrone)', lineHeight: 1 }}>#{ticket.queue_number}</span>
-                      <span style={{ backgroundColor: st.bg, color: st.text, border: `1px solid ${st.text}44`, borderRadius: '999px', padding: '0.25rem 0.75rem', fontWeight: 700, fontSize: '0.82rem' }}>
-                        {st.label}
-                      </span>
-                    </div>
-                    <div style={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--color-marrone)' }}>{ticket.customer?.full_name}</div>
-                    <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>{ticket.customer?.customer_number} &bull; {ticket.olives_kg} kg</div>
-                    {prediction && (
-                      <div style={{ fontSize: '0.85rem', color: '#5a4633', fontWeight: 600 }}>
-                        ETA inizio: {new Date(prediction.estimated_start_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
-                      </div>
-                    )}
-                    {canManageQueue && (
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.25rem' }}>
-                        {ticket.status === 'milling' && (
-                          <button type='button' disabled={busy} onClick={() => setTicketStatus(ticket.id, 'queued')}
-                            style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid #a16207', backgroundColor: '#fde68a', color: '#92400e', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
-                            {t('queue.back_to_queue')}
-                          </button>
-                        )}
-                        {ticket.status !== 'milling' && (
-                          <button type='button' disabled={busy || ticket.status === 'completed' || ticket.status === 'collected'} onClick={() => setTicketStatus(ticket.id, 'milling')}
-                            style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid var(--color-verde-oliva)', backgroundColor: 'var(--color-verde-oliva)', color: '#fff', fontWeight: 700, cursor: (busy || ticket.status === 'completed' || ticket.status === 'collected') ? 'not-allowed' : 'pointer', fontSize: '0.9rem', opacity: (ticket.status === 'completed' || ticket.status === 'collected') ? 0.5 : 1 }}>
-                            {t('queue.start_milling')}
-                          </button>
-                        )}
-                        {ticket.status !== 'completed' && (
-                          <button type='button' disabled={busy} onClick={() => startCompletionEditing(ticket)}
-                            style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid var(--color-terracotta)', backgroundColor: 'var(--color-terracotta)', color: '#fff', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
-                            {t('queue.complete')}
-                          </button>
-                        )}
-                        {ticket.status !== 'collected' && (
-                          <button type='button' disabled={busy} onClick={() => setTicketStatus(ticket.id, 'collected')}
-                            style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid var(--color-pesca)', backgroundColor: 'var(--color-pesca)', color: 'var(--color-marrone)', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
-                            {t('queue.collected')}
-                          </button>
-                        )}
-                        <button type='button' disabled={busy} onClick={() => removeTicket(ticket.id)}
-                          style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid #c0572c', backgroundColor: 'transparent', color: '#c0572c', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
-                          {t('queue.remove')}
-                        </button>
-                        <button type='button' disabled={busy || undoBusyId === ticket.id} onClick={() => undoTicket(ticket.id)}
-                          style={{ padding: '0.65rem', borderRadius: '10px', border: '2px solid #f59e0b', backgroundColor: '#fef3c7', color: '#92400e', fontWeight: 700, cursor: busy || undoBusyId === ticket.id ? 'wait' : 'pointer', fontSize: '0.9rem' }}>
-                          {undoBusyId === ticket.id ? t('queue.undoing') : t('queue.undo')}
-                        </button>
-                      </div>
-                    )}
-                    {renderCompletedBatchEditor(ticket)}
-                  </div>
+                  <EuiFlexItem key={ticket.id} css={{ minWidth: 260, opacity: busy ? 0.65 : 1 }}>
+                    <EuiPanel paddingSize="m" hasBorder>
+                      <EuiFlexGroup justifyContent="spaceBetween" alignItems="center">
+                        <EuiFlexItem grow={false}><EuiText css={{ fontSize: '2.5rem', fontWeight: 900, lineHeight: 1 }}>#{ticket.queue_number}</EuiText></EuiFlexItem>
+                        <EuiFlexItem grow={false}><EuiBadge color={st.badgeColor}>{st.label}</EuiBadge></EuiFlexItem>
+                      </EuiFlexGroup>
+                      <EuiSpacer size="s" />
+                      <EuiText size="m"><strong>{ticket.customer?.full_name}</strong></EuiText>
+                      <EuiText size="s" color="subdued">{ticket.customer?.customer_number} &bull; {ticket.olives_kg} kg</EuiText>
+                      {prediction && (
+                        <EuiText size="s" color="subdued">
+                          ETA inizio: {new Date(prediction.estimated_start_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
+                        </EuiText>
+                      )}
+                      {canManageQueue && (
+                        <>
+                          <EuiSpacer size="s" />
+                          <EuiFlexGroup wrap gutterSize="xs">
+                            {ticket.status === 'milling' && (
+                              <EuiFlexItem css={{ minWidth: '45%' }}>
+                                <EuiButton size="s" fullWidth isDisabled={busy} onClick={() => setTicketStatus(ticket.id, 'queued')}>{t('queue.back_to_queue')}</EuiButton>
+                              </EuiFlexItem>
+                            )}
+                            {ticket.status !== 'milling' && (
+                              <EuiFlexItem css={{ minWidth: '45%' }}>
+                                <EuiButton size="s" fullWidth fill isDisabled={busy || ticket.status === 'completed' || ticket.status === 'collected'} onClick={() => setTicketStatus(ticket.id, 'milling')}>{t('queue.start_milling')}</EuiButton>
+                              </EuiFlexItem>
+                            )}
+                            {ticket.status !== 'completed' && (
+                              <EuiFlexItem css={{ minWidth: '45%' }}>
+                                <EuiButton size="s" fullWidth color="accent" fill isDisabled={busy} onClick={() => startCompletionEditing(ticket)}>{t('queue.complete')}</EuiButton>
+                              </EuiFlexItem>
+                            )}
+                            {ticket.status !== 'collected' && (
+                              <EuiFlexItem css={{ minWidth: '45%' }}>
+                                <EuiButton size="s" fullWidth isDisabled={busy} onClick={() => setTicketStatus(ticket.id, 'collected')}>{t('queue.collected')}</EuiButton>
+                              </EuiFlexItem>
+                            )}
+                            <EuiFlexItem css={{ minWidth: '45%' }}>
+                              <EuiButton size="s" fullWidth color="danger" isDisabled={busy} onClick={() => removeTicket(ticket.id)}>{t('queue.remove')}</EuiButton>
+                            </EuiFlexItem>
+                            <EuiFlexItem css={{ minWidth: '45%' }}>
+                              <EuiButton size="s" fullWidth color="warning" isDisabled={busy || undoBusyId === ticket.id} isLoading={undoBusyId === ticket.id} onClick={() => undoTicket(ticket.id)}>{t('queue.undo')}</EuiButton>
+                            </EuiFlexItem>
+                          </EuiFlexGroup>
+                        </>
+                      )}
+                      {renderCompletedBatchEditor(ticket)}
+                    </EuiPanel>
+                  </EuiFlexItem>
                 )
               })}
               {filteredQueue.length === 0 && (
-                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '1.5rem', color: 'var(--text-secondary)' }}>
-                  {t('queue.no_tickets')}
-                </div>
+                <EuiFlexItem>
+                  <EuiText textAlign="center" color="subdued"><p>{t('queue.no_tickets')}</p></EuiText>
+                </EuiFlexItem>
               )}
-            </div>
+            </EuiFlexGroup>
           )}
 
         </div>
