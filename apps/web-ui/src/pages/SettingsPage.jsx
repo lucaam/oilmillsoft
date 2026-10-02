@@ -12,14 +12,45 @@ import {
   EuiFieldPassword,
   EuiTextArea,
   EuiSwitch,
+  EuiSelect,
   EuiButton,
   EuiCallOut,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiFlexGrid,
+  EuiHorizontalRule,
   EuiSpacer,
 } from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
+
+function SettingsSection({ title, description, color = 'plain', children, footer }) {
+  return (
+    <EuiPanel color={color} paddingSize="l" hasBorder>
+      <EuiTitle size="s"><h2>{title}</h2></EuiTitle>
+      {description && <EuiText size="s" color="subdued"><p>{description}</p></EuiText>}
+      <EuiHorizontalRule margin="m" />
+      {children}
+      {footer && (
+        <>
+          <EuiSpacer size="l" />
+          <EuiFlexGroup justifyContent="flexEnd" gutterSize="s" responsive={false}>
+            <EuiFlexItem grow={false}>{footer}</EuiFlexItem>
+          </EuiFlexGroup>
+        </>
+      )}
+    </EuiPanel>
+  )
+}
+
+function SubsectionTitle({ children }) {
+  return (
+    <>
+      <EuiTitle size="xxs"><h3>{children}</h3></EuiTitle>
+      <EuiSpacer size="s" />
+    </>
+  )
+}
 
 
 const defaultSettings = {
@@ -58,6 +89,8 @@ const defaultAppSettings = {
   member_price_per_kg: '0.00',
   non_member_price_per_kg: '0.00',
   audit_history_days: '30',
+  archived_view_mode: 'days',
+  archived_view_limit: '30',
   auto_enqueue_validated_weighings: false,
   public_queue_carousel_enabled: true,
   public_queue_max_cards_per_page: '12',
@@ -174,6 +207,8 @@ export default function SettingsPage({ user, refreshUser }) {
         oidc_client_id: data.oidc_client_id || '',
         oidc_client_secret: data.oidc_client_secret || '',
         oidc_callback_url: data.oidc_callback_url || '',
+        archived_view_mode: data.archived_view_mode || 'days',
+        archived_view_limit: data.archived_view_limit?.toString() ?? '30',
         oidc_login_redirect_url: data.oidc_login_redirect_url || '/',
         oidc_group_attribute: data.oidc_group_attribute || 'groups',
         oidc_scopes: data.oidc_scopes || 'openid email profile groups',
@@ -282,6 +317,8 @@ export default function SettingsPage({ user, refreshUser }) {
       member_price_per_kg: Number(appSettings.member_price_per_kg),
       non_member_price_per_kg: Number(appSettings.non_member_price_per_kg),
       audit_history_days: Number(appSettings.audit_history_days),
+      archived_view_mode: appSettings.archived_view_mode,
+      archived_view_limit: Number(appSettings.archived_view_limit),
       auto_enqueue_validated_weighings: Boolean(appSettings.auto_enqueue_validated_weighings),
       public_queue_carousel_enabled: Boolean(appSettings.public_queue_carousel_enabled),
       public_queue_max_cards_per_page: Number(appSettings.public_queue_max_cards_per_page),
@@ -364,6 +401,8 @@ export default function SettingsPage({ user, refreshUser }) {
           member_price_per_kg: prev.member_price_per_kg,
           non_member_price_per_kg: prev.non_member_price_per_kg,
           audit_history_days: prev.audit_history_days,
+          archived_view_mode: prev.archived_view_mode,
+          archived_view_limit: prev.archived_view_limit,
           auto_enqueue_validated_weighings: prev.auto_enqueue_validated_weighings,
           public_queue_carousel_enabled: prev.public_queue_carousel_enabled,
           public_queue_max_cards_per_page: prev.public_queue_max_cards_per_page,
@@ -403,6 +442,8 @@ export default function SettingsPage({ user, refreshUser }) {
         oidc_client_id: data.oidc_client_id || '',
         oidc_client_secret: data.oidc_client_secret || '',
         oidc_callback_url: data.oidc_callback_url || '/',
+        archived_view_mode: data.archived_view_mode || 'days',
+        archived_view_limit: data.archived_view_limit?.toString() ?? '30',
         oidc_login_redirect_url: data.oidc_login_redirect_url || '/',
         oidc_group_attribute: data.oidc_group_attribute || 'groups',
         oidc_scopes: data.oidc_scopes || 'openid email profile groups',
@@ -475,348 +516,329 @@ export default function SettingsPage({ user, refreshUser }) {
   }
 
   return (
-    <div style={{ width: '100%', maxWidth: '1280px', display: 'grid', gap: '2rem' }}>
-      {isMillSettingsAdmin && (
-        <>
-          <EuiTitle size="m"><h1>Impostazioni frantoio (pesate)</h1></EuiTitle>
+    <div style={{ width: '100%', maxWidth: 1100, display: 'grid', gap: 24 }}>
+      <EuiTitle size="l"><h1>Impostazioni</h1></EuiTitle>
 
-          {loading ? (
-            <EuiText><p>{t('settings.loading')}</p></EuiText>
-          ) : (
-            <EuiForm component="form" onSubmit={handleSave} style={{ width: '100%' }}>
-              {error && (
-                <>
-                  <EuiCallOut color="danger" title={error} />
-                  <EuiSpacer size="m" />
-                </>
-              )}
-
-              {success && (
-                <>
-                  <EuiCallOut color="success" title={success} />
-                  <EuiSpacer size="m" />
-                </>
-              )}
-
-              <EuiPanel paddingSize="m" hasBorder>
-                <EuiFlexGroup wrap gutterSize="m">
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiFormRow label="Tara per cassone (kg)">
-                      <EuiFieldNumber
-                        step={0.001}
-                        min={0}
-                        value={settings.box_tare_kg}
-                        onChange={(e) => setSettings({ ...settings, box_tare_kg: e.target.value })}
-                      />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiFormRow label="Limite peso per valutare 1 solo cassone (kg)">
-                      <EuiFieldNumber
-                        step={0.001}
-                        min={0}
-                        value={settings.single_box_weight_limit_kg}
-                        onChange={(e) => setSettings({ ...settings, single_box_weight_limit_kg: e.target.value })}
-                      />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-
-                  <EuiFlexItem css={{ minWidth: '100%' }}>
-                    <EuiText size="s" color="subdued">
-                      <p>
-                        Queste impostazioni definiscono come calcolare la tara quando le pesate arrivano senza tara rimossa.
-                        Se il peso lordo è inferiore al limite, viene usata una sola tara di cassone. Per pesi maggiori, viene calcolato il numero di cassoni necessari.
-                      </p>
-                    </EuiText>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </EuiPanel>
-
-              <EuiSpacer size="m" />
-              <EuiButton type="submit" fill isLoading={saving}>Salva impostazioni</EuiButton>
-            </EuiForm>
-          )}
-        </>
-      )}
-      <div style={{ marginTop: '2rem' }}>
-        <EuiTitle size="m"><h1>Impostazioni App (per utente)</h1></EuiTitle>
-        <EuiSpacer size="m" />
-        <EuiForm component="form" onSubmit={handleSaveUserPrefs} style={{ width: '100%' }}>
-          {prefsError && (
-            <>
-              <EuiCallOut color="danger" title={prefsError} />
-              <EuiSpacer size="m" />
-            </>
-          )}
-          {prefsSuccess && (
-            <>
-              <EuiCallOut color="success" title={prefsSuccess} />
-              <EuiSpacer size="m" />
-            </>
-          )}
-          <EuiPanel paddingSize="m" hasBorder>
-            <EuiFlexGroup wrap gutterSize="l">
-              <EuiFlexItem css={{ minWidth: 320 }}>
+      <EuiForm component="form" onSubmit={handleSaveUserPrefs}>
+        <SettingsSection
+          title="Preferenze personali"
+          description="Valgono solo per il tuo utente."
+          footer={<EuiButton type="submit" fill isLoading={prefsSaving}>Salva preferenze</EuiButton>}
+        >
+          {prefsError && <><EuiCallOut color="danger" title={prefsError} /><EuiSpacer size="m" /></>}
+          {prefsSuccess && <><EuiCallOut color="success" title={prefsSuccess} /><EuiSpacer size="m" /></>}
+          <EuiFlexGrid columns={2} gutterSize="xl">
+            <EuiFlexItem>
+              <SubsectionTitle>Visualizzazione</SubsectionTitle>
+              <EuiFormRow helpText="Aprendo le viste tablet clienti o vista pubblica l'interfaccia passa automaticamente a schermo intero.">
                 <EuiSwitch
-                  label="Auto-close su viste tablet/pubbliche"
+                  label="Schermo intero automatico su viste tablet/pubbliche"
                   checked={autoCloseFullscreenViews}
                   onChange={(e) => setAutoCloseFullscreenViews(e.target.checked)}
                 />
-                <EuiSpacer size="xs" />
-                <EuiText size="s" color="subdued">
-                  Quando attivo, aprendo viste come tablet clienti o vista pubblica l'interfaccia passa automaticamente in modalità fullscreen.
-                </EuiText>
-              </EuiFlexItem>
+              </EuiFormRow>
+            </EuiFlexItem>
+            <EuiFlexItem>
+              <SubsectionTitle>Notifiche</SubsectionTitle>
+              <EuiFlexGroup direction="column" gutterSize="s">
+                {Object.entries(NOTIFICATION_TYPES).map(([type, label]) => (
+                  <EuiFlexItem key={type} grow={false}>
+                    <EuiSwitch
+                      compressed
+                      label={label}
+                      checked={userPrefs.includes(type)}
+                      onChange={() => setUserPrefs((prev) => prev.includes(type) ? prev.filter((p) => p !== type) : [...prev, type])}
+                    />
+                  </EuiFlexItem>
+                ))}
+              </EuiFlexGroup>
+            </EuiFlexItem>
+          </EuiFlexGrid>
+        </SettingsSection>
+      </EuiForm>
 
-              <EuiFlexItem css={{ minWidth: 320 }}>
-                <EuiText size="s"><strong>Notifiche utente</strong></EuiText>
-                <EuiSpacer size="s" />
-                <EuiFlexGroup direction="column" gutterSize="s">
-                  {Object.entries(NOTIFICATION_TYPES).map(([type, label]) => (
-                    <EuiFlexItem key={type}>
-                      <EuiSwitch
-                        compressed
-                        label={label}
-                        checked={userPrefs.includes(type)}
-                        onChange={() => setUserPrefs((prev) => prev.includes(type) ? prev.filter((p) => p !== type) : [...prev, type])}
-                      />
+      {isMillSettingsAdmin && (
+        loading ? (
+          <EuiText><p>{t('settings.loading')}</p></EuiText>
+        ) : (
+          <EuiForm component="form" onSubmit={handleSave}>
+            <SettingsSection
+              title="Pesate e tara"
+              description="Come calcolare la tara quando le pesate arrivano senza tara rimossa: sotto il limite si usa la tara di un solo cassone, oltre viene calcolato il numero di cassoni necessari."
+              footer={<EuiButton type="submit" fill isLoading={saving}>Salva</EuiButton>}
+            >
+              {error && <><EuiCallOut color="danger" title={error} /><EuiSpacer size="m" /></>}
+              {success && <><EuiCallOut color="success" title={success} /><EuiSpacer size="m" /></>}
+              <EuiFlexGrid columns={2} gutterSize="l">
+                <EuiFlexItem>
+                  <EuiFormRow label="Tara per cassone (kg)" fullWidth>
+                    <EuiFieldNumber
+                      fullWidth
+                      step={0.001}
+                      min={0}
+                      value={settings.box_tare_kg}
+                      onChange={(e) => setSettings({ ...settings, box_tare_kg: e.target.value })}
+                    />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Limite peso per un solo cassone (kg)" fullWidth>
+                    <EuiFieldNumber
+                      fullWidth
+                      step={0.001}
+                      min={0}
+                      value={settings.single_box_weight_limit_kg}
+                      onChange={(e) => setSettings({ ...settings, single_box_weight_limit_kg: e.target.value })}
+                    />
+                  </EuiFormRow>
+                </EuiFlexItem>
+              </EuiFlexGrid>
+            </SettingsSection>
+          </EuiForm>
+        )
+      )}
+
+      {isMillSettingsAdmin && (
+        appLoading ? (
+          <EuiText><p>{t('settings.op_loading')}</p></EuiText>
+        ) : (
+          <EuiForm component="form" onSubmit={handleAppSave} style={{ display: 'grid', gap: 24 }}>
+            {appError && <EuiCallOut color="danger" title={appError} />}
+            {appSuccess && <EuiCallOut color="success" title={appSuccess} />}
+            <SettingsSection
+              title="Impostazioni operative"
+              description="Valori base per le stime operative; possono essere sovrascritti manualmente da amministratori e staff d'ufficio."
+              footer={<EuiButton type="submit" fill isLoading={appSaving}>Salva impostazioni operative</EuiButton>}
+            >
+              <SubsectionTitle>Molitura e tempi attesi</SubsectionTitle>
+              <EuiFlexGrid columns={3} gutterSize="l">
+                <EuiFlexItem>
+                  <EuiFormRow label="Giorni di scadenza molitura" fullWidth>
+                    <EuiFieldNumber fullWidth min={0} value={appSettings.milling_due_days} onChange={(e) => setAppSettings({ ...appSettings, milling_due_days: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Capacità molitura simultanea" fullWidth>
+                    <EuiFieldNumber fullWidth min={1} value={appSettings.milling_capacity} onChange={(e) => setAppSettings({ ...appSettings, milling_capacity: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Durata molitura (min)" fullWidth>
+                    <EuiFieldNumber fullWidth step={0.1} min={0} value={appSettings.expected_milling_minutes} onChange={(e) => setAppSettings({ ...appSettings, expected_milling_minutes: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Pesata → coda (min)" fullWidth>
+                    <EuiFieldNumber fullWidth step={0.1} min={0} value={appSettings.expected_weighing_to_queue_minutes} onChange={(e) => setAppSettings({ ...appSettings, expected_weighing_to_queue_minutes: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Coda → molitura (min)" fullWidth>
+                    <EuiFieldNumber fullWidth step={0.1} min={0} value={appSettings.expected_queue_to_milling_minutes} onChange={(e) => setAppSettings({ ...appSettings, expected_queue_to_milling_minutes: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Kg/h moliti" fullWidth>
+                    <EuiFieldNumber fullWidth step={0.01} min={0} value={appSettings.expected_kg_per_hour} onChange={(e) => setAppSettings({ ...appSettings, expected_kg_per_hour: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Kg/giorno moliti" fullWidth>
+                    <EuiFieldNumber fullWidth step={0.01} min={0} value={appSettings.expected_kg_per_day} onChange={(e) => setAppSettings({ ...appSettings, expected_kg_per_day: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+              </EuiFlexGrid>
+
+              <EuiHorizontalRule margin="l" />
+              <SubsectionTitle>Prezzi</SubsectionTitle>
+              <EuiFlexGrid columns={3} gutterSize="l">
+                <EuiFlexItem>
+                  <EuiFormRow label="Prezzo socio (€/kg)" fullWidth>
+                    <EuiFieldNumber fullWidth step={0.01} min={0} value={appSettings.member_price_per_kg} onChange={(e) => setAppSettings({ ...appSettings, member_price_per_kg: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Prezzo non socio (€/kg)" fullWidth>
+                    <EuiFieldNumber fullWidth step={0.01} min={0} value={appSettings.non_member_price_per_kg} onChange={(e) => setAppSettings({ ...appSettings, non_member_price_per_kg: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+              </EuiFlexGrid>
+
+              <EuiHorizontalRule margin="l" />
+              <SubsectionTitle>Coda, archivio e storico</SubsectionTitle>
+              <EuiFormRow helpText="Le pesate validate vengono inserite automaticamente in coda in ordine di validazione." fullWidth>
+                <EuiSwitch
+                  label="Accoda automaticamente le pesate validate"
+                  checked={appSettings.auto_enqueue_validated_weighings}
+                  onChange={(e) => setAppSettings({ ...appSettings, auto_enqueue_validated_weighings: e.target.checked })}
+                />
+              </EuiFormRow>
+              <EuiSpacer size="m" />
+              <EuiFlexGrid columns={3} gutterSize="l">
+                <EuiFlexItem>
+                  <EuiFormRow label="Pesate archiviate: criterio" fullWidth>
+                    <EuiSelect
+                      fullWidth
+                      value={appSettings.archived_view_mode}
+                      onChange={(e) => setAppSettings({ ...appSettings, archived_view_mode: e.target.value })}
+                      options={[
+                        { value: 'days', text: 'Ultimi N giorni' },
+                        { value: 'count', text: 'Ultime N pesate' },
+                      ]}
+                    />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow
+                    fullWidth
+                    label={appSettings.archived_view_mode === 'count' ? 'Pesate archiviate da mostrare' : 'Giorni di archivio da mostrare'}
+                    helpText="Le pesate chiuse da oltre 2 giorni finiscono nell'Archivio della coda."
+                  >
+                    <EuiFieldNumber fullWidth step={1} min={0} value={appSettings.archived_view_limit} onChange={(e) => setAppSettings({ ...appSettings, archived_view_limit: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Conservazione storico azioni (giorni)" fullWidth>
+                    <EuiFieldNumber fullWidth step={1} min={0} value={appSettings.audit_history_days} onChange={(e) => setAppSettings({ ...appSettings, audit_history_days: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+              </EuiFlexGrid>
+
+              <EuiHorizontalRule margin="l" />
+              <SubsectionTitle>Vista pubblica</SubsectionTitle>
+              <EuiFormRow helpText="La schermata pubblica ruota automaticamente tra le pagine dei clienti pronti al ritiro." fullWidth>
+                <EuiSwitch
+                  label="Carousel automatico ordini pronti"
+                  checked={appSettings.public_queue_carousel_enabled}
+                  onChange={(e) => setAppSettings({ ...appSettings, public_queue_carousel_enabled: e.target.checked })}
+                />
+              </EuiFormRow>
+              <EuiSpacer size="m" />
+              <EuiFlexGrid columns={3} gutterSize="l">
+                <EuiFlexItem>
+                  <EuiFormRow
+                    fullWidth
+                    label="Max clienti pronti per schermata"
+                    helpText="Valore massimo: la griglia si adatta mantenendo i QR leggibili da TV."
+                  >
+                    <EuiFieldNumber fullWidth step={1} min={1} max={100} value={appSettings.public_queue_max_cards_per_page} onChange={(e) => setAppSettings({ ...appSettings, public_queue_max_cards_per_page: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow
+                    fullWidth
+                    label="Intervallo scorrimento (secondi)"
+                    helpText="Ogni quanti secondi la vista pubblica passa alla pagina successiva."
+                  >
+                    <EuiFieldNumber fullWidth step={1} min={1} max={300} value={appSettings.public_queue_carousel_seconds} onChange={(e) => setAppSettings({ ...appSettings, public_queue_carousel_seconds: e.target.value })} />
+                  </EuiFormRow>
+                </EuiFlexItem>
+              </EuiFlexGrid>
+            </SettingsSection>
+
+            {user?.role === 'superuser' && (
+              <SettingsSection
+                title="OAuth / SSO"
+                description="Configurazione riservata al superuser."
+                footer={<EuiButton type="submit" fill isLoading={appSaving}>Salva impostazioni SSO</EuiButton>}
+              >
+                <EuiSwitch
+                  label="Abilita accesso OAuth / SSO"
+                  checked={appSettings.oidc_enabled}
+                  onChange={(e) => setAppSettings({ ...appSettings, oidc_enabled: e.target.checked })}
+                />
+                <EuiSpacer size="l" />
+                <EuiFlexGrid columns={2} gutterSize="l">
+                  {[
+                    ['oidc_provider_url', 'URL provider'],
+                    ['oidc_client_id', 'Client ID'],
+                    ['oidc_client_secret', 'Client secret'],
+                    ['oidc_callback_url', 'URL callback'],
+                    ['oidc_login_redirect_url', 'Redirect dopo login'],
+                    ['oidc_group_attribute', 'Attributo gruppi'],
+                    ['oidc_scopes', 'Scopes'],
+                  ].map(([field, label]) => (
+                    <EuiFlexItem key={field}>
+                      <EuiFormRow label={label} fullWidth>
+                        {field === 'oidc_client_secret' ? (
+                          <EuiFieldPassword fullWidth type="dual" value={appSettings[field]} onChange={(e) => setAppSettings({ ...appSettings, [field]: e.target.value })} />
+                        ) : (
+                          <EuiFieldText fullWidth value={appSettings[field]} onChange={(e) => setAppSettings({ ...appSettings, [field]: e.target.value })} />
+                        )}
+                      </EuiFormRow>
                     </EuiFlexItem>
                   ))}
-                </EuiFlexGroup>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiPanel>
-          <EuiSpacer size="m" />
-          <EuiButton type="submit" fill isLoading={prefsSaving}>Salva preferenze</EuiButton>
-        </EuiForm>
-      </div>
-      {isMillSettingsAdmin && (
-        <div style={{ marginTop: '2rem' }}>
-          <EuiTitle size="m"><h1>Impostazioni frantoio operative</h1></EuiTitle>
-          <EuiSpacer size="m" />
+                </EuiFlexGrid>
+                <EuiSpacer size="l" />
+                <EuiFormRow label="Mappa ruoli (JSON)" helpText="Chiavi: ruoli dell'app. Valori: lista di gruppi del provider." fullWidth>
+                  <EuiTextArea fullWidth rows={10} style={{ fontFamily: 'monospace' }} value={appSettings.oidc_role_map} onChange={(e) => setAppSettings({ ...appSettings, oidc_role_map: e.target.value })} />
+                </EuiFormRow>
+              </SettingsSection>
+            )}
 
-          {appLoading ? (
-            <EuiText><p>{t('settings.op_loading')}</p></EuiText>
-          ) : (
-            <EuiForm component="form" onSubmit={handleAppSave} style={{ width: '100%' }}>
-              {appError && (
-                <>
-                  <EuiCallOut color="danger" title={appError} />
-                  <EuiSpacer size="m" />
-                </>
-              )}
-
-              {appSuccess && (
-                <>
-                  <EuiCallOut color="success" title={appSuccess} />
-                  <EuiSpacer size="m" />
-                </>
-              )}
-
-              <EuiPanel paddingSize="m" hasBorder>
-                <EuiFlexGroup wrap gutterSize="m">
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiFormRow label="Giorni di scadenza molitura">
-                      <EuiFieldNumber min={0} value={appSettings.milling_due_days} onChange={(e) => setAppSettings({ ...appSettings, milling_due_days: e.target.value })} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiFormRow label="Capacità molitura simultanea">
-                      <EuiFieldNumber min={1} value={appSettings.milling_capacity} onChange={(e) => setAppSettings({ ...appSettings, milling_capacity: e.target.value })} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiFormRow label="Atteso: pesata → coda (min)">
-                      <EuiFieldNumber step={0.1} min={0} value={appSettings.expected_weighing_to_queue_minutes} onChange={(e) => setAppSettings({ ...appSettings, expected_weighing_to_queue_minutes: e.target.value })} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiFormRow label="Atteso: coda → molitura (min)">
-                      <EuiFieldNumber step={0.1} min={0} value={appSettings.expected_queue_to_milling_minutes} onChange={(e) => setAppSettings({ ...appSettings, expected_queue_to_milling_minutes: e.target.value })} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiFormRow label="Atteso: durata molitura (min)">
-                      <EuiFieldNumber step={0.1} min={0} value={appSettings.expected_milling_minutes} onChange={(e) => setAppSettings({ ...appSettings, expected_milling_minutes: e.target.value })} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiFormRow label="Atteso: kg/h moliti">
-                      <EuiFieldNumber step={0.01} min={0} value={appSettings.expected_kg_per_hour} onChange={(e) => setAppSettings({ ...appSettings, expected_kg_per_hour: e.target.value })} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiFormRow label="Prezzo membro (€ / kg)">
-                      <EuiFieldNumber step={0.01} min={0} value={appSettings.member_price_per_kg} onChange={(e) => setAppSettings({ ...appSettings, member_price_per_kg: e.target.value })} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiFormRow label="Prezzo non socio (€ / kg)">
-                      <EuiFieldNumber step={0.01} min={0} value={appSettings.non_member_price_per_kg} onChange={(e) => setAppSettings({ ...appSettings, non_member_price_per_kg: e.target.value })} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiFormRow label="Atteso: kg/giorno moliti">
-                      <EuiFieldNumber step={0.01} min={0} value={appSettings.expected_kg_per_day} onChange={(e) => setAppSettings({ ...appSettings, expected_kg_per_day: e.target.value })} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiFormRow label="Giorni di conservazione storico azioni">
-                      <EuiFieldNumber step={1} min={0} value={appSettings.audit_history_days} onChange={(e) => setAppSettings({ ...appSettings, audit_history_days: e.target.value })} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiSwitch
-                      label="Enqueue pesate validate automaticamente"
-                      checked={appSettings.auto_enqueue_validated_weighings}
-                      onChange={(e) => setAppSettings({ ...appSettings, auto_enqueue_validated_weighings: e.target.checked })}
-                    />
-                    <EuiSpacer size="xs" />
-                    <EuiText size="s" color="subdued">
-                      Quando attivo, le pesate validate vengono inserite automaticamente in coda in ordine di validazione.
-                    </EuiText>
-                  </EuiFlexItem>
-
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiSwitch
-                      label="Carousel automatico ordini pronti (vista pubblica)"
-                      checked={appSettings.public_queue_carousel_enabled}
-                      onChange={(e) => setAppSettings({ ...appSettings, public_queue_carousel_enabled: e.target.checked })}
-                    />
-                    <EuiSpacer size="xs" />
-                    <EuiText size="s" color="subdued">
-                      La schermata pubblica ruota automaticamente tra le pagine dei clienti pronti al ritiro.
-                    </EuiText>
-                  </EuiFlexItem>
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiFormRow
-                      label="Max clienti pronti per schermata"
-                      helpText="Il layout usa una griglia adattiva: il valore impostato e un massimo, rispettando dimensione minima QR per scansione da TV."
-                    >
-                      <EuiFieldNumber step={1} min={1} max={100} value={appSettings.public_queue_max_cards_per_page} onChange={(e) => setAppSettings({ ...appSettings, public_queue_max_cards_per_page: e.target.value })} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-
-                  <EuiFlexItem css={{ minWidth: '100%' }}>
-                    <EuiFormRow
-                      label="Tempo di scorrimento automatico public view (secondi)"
-                      helpText="Disponibile per administrator e superuser: controlla ogni quanti secondi la vista pubblica avanza automaticamente."
-                    >
-                      <EuiFieldNumber step={1} min={1} max={300} value={appSettings.public_queue_carousel_seconds} onChange={(e) => setAppSettings({ ...appSettings, public_queue_carousel_seconds: e.target.value })} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-
-                  <EuiFlexItem css={{ minWidth: '100%' }}>
-                    <EuiText size="s" color="subdued">
-                      <p>Questi valori vengono usati come base per le stime operative e possono essere sovrascritti manualmente da amministratori e staff d'ufficio.</p>
-                    </EuiText>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </EuiPanel>
-
-              {user?.role === 'superuser' && (
-                <>
-                  <EuiSpacer size="m" />
-                  <EuiPanel color="primary" paddingSize="m" hasBorder>
-                    <EuiTitle size="s"><h2>OAuth / SSO</h2></EuiTitle>
-                    <EuiText size="s" color="subdued"><p>Configurazione riservata al superuser. Gli addetti all'ufficio gestiscono solo le impostazioni operative.</p></EuiText>
+            {user?.role === 'superuser' && (
+              <SettingsSection
+                title="Notifiche cliente"
+                description="Canali usati per gli invii manuali dalla coda."
+                footer={<EuiButton type="submit" fill isLoading={appSaving}>Salva notifiche</EuiButton>}
+              >
+                <EuiFlexGrid columns={2} gutterSize="xl">
+                  <EuiFlexItem>
+                    <SubsectionTitle>Email (SMTP)</SubsectionTitle>
+                    <EuiSwitch label="Abilita email" checked={appSettings.notification_email_enabled} onChange={(e) => setAppSettings({ ...appSettings, notification_email_enabled: e.target.checked })} />
                     <EuiSpacer size="m" />
-                    <EuiFlexGroup wrap gutterSize="m">
-                      <EuiFlexItem css={{ minWidth: '100%' }}>
-                        <EuiSwitch
-                          label="Abilita accesso OAuth / SSO"
-                          checked={appSettings.oidc_enabled}
-                          onChange={(e) => setAppSettings({ ...appSettings, oidc_enabled: e.target.checked })}
-                        />
-                      </EuiFlexItem>
-                      {[
-                        ['oidc_provider_url', 'URL provider'],
-                        ['oidc_client_id', 'Client ID'],
-                        ['oidc_client_secret', 'Client secret'],
-                        ['oidc_callback_url', 'URL callback'],
-                        ['oidc_login_redirect_url', 'Redirect dopo login'],
-                        ['oidc_group_attribute', 'Attributo gruppi'],
-                        ['oidc_scopes', 'Scopes'],
-                      ].map(([field, label]) => (
-                        <EuiFlexItem key={field} css={{ minWidth: 260 }}>
-                          <EuiFormRow label={label}>
-                            {field === 'oidc_client_secret' ? (
-                              <EuiFieldPassword type="dual" value={appSettings[field]} onChange={(e) => setAppSettings({ ...appSettings, [field]: e.target.value })} />
-                            ) : (
-                              <EuiFieldText value={appSettings[field]} onChange={(e) => setAppSettings({ ...appSettings, [field]: e.target.value })} />
-                            )}
-                          </EuiFormRow>
-                        </EuiFlexItem>
-                      ))}
-                      <EuiFlexItem css={{ minWidth: '100%' }}>
-                        <EuiFormRow label="Mappa ruoli (JSON)">
-                          <EuiTextArea rows={7} css={{ fontFamily: 'monospace' }} value={appSettings.oidc_role_map} onChange={(e) => setAppSettings({ ...appSettings, oidc_role_map: e.target.value })} />
+                    <EuiFlexGrid columns={2} gutterSize="m">
+                      <EuiFlexItem>
+                        <EuiFormRow label="Host" fullWidth>
+                          <EuiFieldText fullWidth value={appSettings.notification_smtp_host} onChange={(e) => setAppSettings({ ...appSettings, notification_smtp_host: e.target.value })} />
                         </EuiFormRow>
                       </EuiFlexItem>
-                    </EuiFlexGroup>
-                  </EuiPanel>
-                </>
-              )}
-
-              {user?.role === 'superuser' && (
-                <>
-                  <EuiSpacer size="m" />
-                  <EuiPanel color="success" paddingSize="m" hasBorder>
-                    <EuiTitle size="s"><h2>Notifiche cliente</h2></EuiTitle>
-                    <EuiText size="s" color="subdued"><p>Configura i canali usati per gli invii manuali dalla coda.</p></EuiText>
+                      <EuiFlexItem>
+                        <EuiFormRow label="Porta" fullWidth>
+                          <EuiFieldNumber fullWidth value={appSettings.notification_smtp_port} onChange={(e) => setAppSettings({ ...appSettings, notification_smtp_port: e.target.value })} />
+                        </EuiFormRow>
+                      </EuiFlexItem>
+                      <EuiFlexItem>
+                        <EuiFormRow label="Username" fullWidth>
+                          <EuiFieldText fullWidth value={appSettings.notification_smtp_username} onChange={(e) => setAppSettings({ ...appSettings, notification_smtp_username: e.target.value })} />
+                        </EuiFormRow>
+                      </EuiFlexItem>
+                      <EuiFlexItem>
+                        <EuiFormRow label="Password" fullWidth>
+                          <EuiFieldPassword fullWidth type="dual" value={appSettings.notification_smtp_password} onChange={(e) => setAppSettings({ ...appSettings, notification_smtp_password: e.target.value })} />
+                        </EuiFormRow>
+                      </EuiFlexItem>
+                      <EuiFlexItem>
+                        <EuiFormRow label="Email mittente" fullWidth>
+                          <EuiFieldText fullWidth value={appSettings.notification_from_email} onChange={(e) => setAppSettings({ ...appSettings, notification_from_email: e.target.value })} />
+                        </EuiFormRow>
+                      </EuiFlexItem>
+                      <EuiFlexItem>
+                        <EuiFormRow hasEmptyLabelSpace fullWidth>
+                          <EuiSwitch label="Usa TLS" checked={appSettings.notification_smtp_use_tls} onChange={(e) => setAppSettings({ ...appSettings, notification_smtp_use_tls: e.target.checked })} />
+                        </EuiFormRow>
+                      </EuiFlexItem>
+                    </EuiFlexGrid>
+                  </EuiFlexItem>
+                  <EuiFlexItem>
+                    <SubsectionTitle>SMS</SubsectionTitle>
+                    <EuiSwitch label="Abilita SMS" checked={appSettings.notification_sms_enabled} onChange={(e) => setAppSettings({ ...appSettings, notification_sms_enabled: e.target.checked })} />
                     <EuiSpacer size="m" />
-                    <EuiFlexGroup wrap gutterSize="m">
-                      <EuiFlexItem css={{ minWidth: 240 }}>
-                        <EuiSwitch label="Abilita email" checked={appSettings.notification_email_enabled} onChange={(e) => setAppSettings({ ...appSettings, notification_email_enabled: e.target.checked })} />
-                      </EuiFlexItem>
-                      <EuiFlexItem css={{ minWidth: 240 }}>
-                        <EuiSwitch label="Abilita SMS" checked={appSettings.notification_sms_enabled} onChange={(e) => setAppSettings({ ...appSettings, notification_sms_enabled: e.target.checked })} />
-                      </EuiFlexItem>
-                      {[
-                        ['notification_smtp_host', 'SMTP host'],
-                        ['notification_smtp_port', 'SMTP porta'],
-                        ['notification_smtp_username', 'SMTP username'],
-                        ['notification_smtp_password', 'SMTP password'],
-                        ['notification_from_email', 'Email mittente'],
-                        ['notification_sms_webhook_url', 'SMS webhook URL'],
-                        ['notification_sms_auth_token', 'SMS auth token'],
-                        ['notification_sms_sender', 'SMS mittente'],
-                      ].map(([field, label]) => {
-                        const isSecret = field.includes('password') || field.includes('auth_token')
-                        const isPort = field.includes('port')
-                        return (
-                          <EuiFlexItem key={field} css={{ minWidth: 240 }}>
-                            <EuiFormRow label={label}>
-                              {isSecret ? (
-                                <EuiFieldPassword type="dual" value={appSettings[field]} onChange={(e) => setAppSettings({ ...appSettings, [field]: e.target.value })} />
-                              ) : isPort ? (
-                                <EuiFieldNumber value={appSettings[field]} onChange={(e) => setAppSettings({ ...appSettings, [field]: e.target.value })} />
-                              ) : (
-                                <EuiFieldText value={appSettings[field]} onChange={(e) => setAppSettings({ ...appSettings, [field]: e.target.value })} />
-                              )}
-                            </EuiFormRow>
-                          </EuiFlexItem>
-                        )
-                      })}
-                      <EuiFlexItem css={{ minWidth: '100%' }}>
-                        <EuiSwitch label="SMTP TLS" checked={appSettings.notification_smtp_use_tls} onChange={(e) => setAppSettings({ ...appSettings, notification_smtp_use_tls: e.target.checked })} />
-                      </EuiFlexItem>
-                    </EuiFlexGroup>
-                  </EuiPanel>
-                </>
-              )}
-
-              <EuiSpacer size="m" />
-              <EuiButton type="submit" fill isLoading={appSaving}>Salva impostazioni</EuiButton>
-            </EuiForm>
-          )}
-        </div>
+                    <EuiFormRow label="Webhook URL" fullWidth>
+                      <EuiFieldText fullWidth value={appSettings.notification_sms_webhook_url} onChange={(e) => setAppSettings({ ...appSettings, notification_sms_webhook_url: e.target.value })} />
+                    </EuiFormRow>
+                    <EuiFormRow label="Auth token" fullWidth>
+                      <EuiFieldPassword fullWidth type="dual" value={appSettings.notification_sms_auth_token} onChange={(e) => setAppSettings({ ...appSettings, notification_sms_auth_token: e.target.value })} />
+                    </EuiFormRow>
+                    <EuiFormRow label="Mittente" fullWidth>
+                      <EuiFieldText fullWidth value={appSettings.notification_sms_sender} onChange={(e) => setAppSettings({ ...appSettings, notification_sms_sender: e.target.value })} />
+                    </EuiFormRow>
+                  </EuiFlexItem>
+                </EuiFlexGrid>
+              </SettingsSection>
+            )}
+          </EuiForm>
+        )
       )}
     </div>
   )
