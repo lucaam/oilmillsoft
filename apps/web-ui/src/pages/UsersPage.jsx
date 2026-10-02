@@ -4,7 +4,6 @@ import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
 import PageSectionHeader from '../components/PageSectionHeader'
 import TableShell from '../components/TableShell'
-import TableEmptyState from '../components/TableEmptyState'
 import {
   EuiButton,
   EuiButtonIcon,
@@ -22,6 +21,7 @@ import {
   EuiTitle,
   EuiText,
   EuiSpacer,
+  EuiInMemoryTable,
 } from '@elastic/eui'
 
 const ROLE_LABEL_KEYS = {
@@ -196,6 +196,25 @@ export default function UsersPage({ user }) {
     }
   }
 
+  const canManageUser = (target) => isSuperuser || target.role !== 'superuser'
+
+  const userColumns = [
+    { field: 'username', name: t('users.username_col'), sortable: true, render: (username, target) => <><strong>{username}</strong>{target.username === user?.username && <EuiBadge color="hollow" css={{ marginLeft: '0.5rem' }}>{t('users.you')}</EuiBadge>}</> },
+    { field: 'last_name', name: t('users.name_col'), sortable: true, render: (_value, target) => [target.first_name, target.last_name].filter(Boolean).join(' ') || target.email || '-' },
+    { field: 'role', name: t('users.role_col'), sortable: true, render: (_value, target) => <EuiSelect compressed value={target.role} disabled={!canManageUser(target)} onChange={(event) => handleRoleChange(target.id, event.target.value)} options={manageableRoles.map(([value, key]) => ({ value, text: t(key) }))} /> },
+    { field: 'is_active', name: t('users.active_col'), sortable: true, render: (_value, target) => {
+      const locked = target.username === user?.username || !canManageUser(target)
+      const label = target.is_active ? t('users.active_label') : t('users.disabled_label')
+      return locked
+        ? <EuiBadge color={target.is_active ? 'success' : 'danger'}>{label}</EuiBadge>
+        : <EuiBadge color={target.is_active ? 'success' : 'danger'} onClick={() => handleToggleActive(target.id, target.is_active)} onClickAriaLabel={label}>{label}</EuiBadge>
+    } },
+    { name: t('users.actions_col'), actions: [
+      { name: 'Reset password', description: 'Reset password', type: 'icon', icon: 'lock', enabled: canManageUser, onClick: (target) => setResetTarget(target) },
+      { name: t('users.delete_user_title'), description: t('users.delete_user_title'), type: 'icon', icon: 'trash', color: 'danger', enabled: (target) => target.username !== user?.username && canManageUser(target), onClick: (target) => handleDelete(target.id, target.username) },
+    ] },
+  ]
+
   return (
     <div>
       <PageSectionHeader
@@ -337,82 +356,16 @@ export default function UsersPage({ user }) {
         <EuiText textAlign="center"><p>{t('loading')}</p></EuiText>
       ) : (
         <TableShell>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr>
-                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('users.username_col')}</th>
-                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('users.name_col')}</th>
-                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('users.role_col')}</th>
-                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('users.active_col')}</th>
-                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('users.actions_col')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => {
-                const isMe = u.username === user?.username
-                const isTargetSuperuser = u.role === 'superuser'
-                const canManageTarget = isSuperuser || !isTargetSuperuser
-                return (
-                  <tr key={u.id} style={{ opacity: u.is_active ? 1 : 0.6 }}>
-                    <td style={{ padding: '0.5rem', fontWeight: 600 }}>
-                      {u.username}
-                      {isMe && (
-                        <EuiBadge color="#e0b873" css={{ marginLeft: '0.5rem' }}>{t('users.you')}</EuiBadge>
-                      )}
-                    </td>
-                    <td style={{ padding: '0.5rem' }}>
-                      {[u.first_name, u.last_name].filter(Boolean).join(' ') || u.email || '-'}
-                    </td>
-                    <td style={{ padding: '0.5rem' }}>
-                      <EuiSelect
-                        compressed
-                        value={u.role}
-                        disabled={!canManageTarget}
-                        onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                        options={manageableRoles.map(([value, key]) => ({ value, text: t(key) }))}
-                      />
-                    </td>
-                    <td style={{ padding: '0.5rem' }}>
-                      <EuiBadge
-                        color={u.is_active ? 'success' : 'danger'}
-                        onClick={() => !isMe && canManageTarget && handleToggleActive(u.id, u.is_active)}
-                        onClickAriaLabel={u.is_active ? t('users.active_label') : t('users.disabled_label')}
-                        css={{ cursor: (isMe || !canManageTarget) ? 'not-allowed' : 'pointer', opacity: canManageTarget ? 1 : 0.7 }}
-                      >
-                        {u.is_active ? t('users.active_label') : t('users.disabled_label')}
-                      </EuiBadge>
-                    </td>
-                    <td style={{ padding: '0.5rem' }}>
-                      <EuiFlexGroup gutterSize="xs" responsive={false}>
-                        <EuiFlexItem grow={false}>
-                          <EuiButtonIcon
-                            iconType="lock"
-                            aria-label="Reset password"
-                            title="Reset password"
-                            isDisabled={!canManageTarget}
-                            onClick={() => canManageTarget && setResetTarget(u)}
-                          />
-                        </EuiFlexItem>
-                        <EuiFlexItem grow={false}>
-                          <EuiButtonIcon
-                            iconType="trash"
-                            color="danger"
-                            aria-label={t('users.delete_user_title')}
-                            title={t('users.delete_user_title')}
-                            isDisabled={isMe || !canManageTarget}
-                            onClick={() => handleDelete(u.id, u.username)}
-                          />
-                        </EuiFlexItem>
-                      </EuiFlexGroup>
-                    </td>
-                  </tr>
-                )
-              })}
-              {users.length === 0 && (
-                <TableEmptyState colSpan={5} message='Nessun utente trovato.' />
-              )}
-            </tbody>
-          </table>
+          <EuiInMemoryTable
+            items={users}
+            columns={userColumns}
+            itemId="id"
+            tableCaption="Elenco utenti"
+            responsiveBreakpoint="m"
+            sorting={{ sort: { field: 'username', direction: 'asc' } }}
+            pagination={{ initialPageSize: 25, pageSizeOptions: [25, 50, 100] }}
+            noItemsMessage="Nessun utente trovato."
+          />
         </TableShell>
       )}
     </div>

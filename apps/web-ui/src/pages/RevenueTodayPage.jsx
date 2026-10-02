@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import PageSectionHeader from '../components/PageSectionHeader'
 import TableShell from '../components/TableShell'
-import TableEmptyState from '../components/TableEmptyState'
 import { useTranslation } from 'react-i18next'
 import {
   EuiPanel,
@@ -14,11 +13,10 @@ import {
   EuiButtonGroup,
   EuiFieldText,
   EuiSwitch,
-  EuiSelect,
   EuiCallOut,
   EuiSpacer,
   EuiText,
-  useEuiTheme,
+  EuiInMemoryTable,
 } from '@elastic/eui'
 
 function getSummary(rows) {
@@ -34,20 +32,15 @@ function getSummary(rows) {
 
 export default function RevenueTodayPage() {
   const { t } = useTranslation()
-  const { euiTheme } = useEuiTheme()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [saveError, setSaveError] = useState('')
-  const [sortBy, setSortBy] = useState('amount_due')
-  const [sortDir, setSortDir] = useState('desc')
   const [quickFilter, setQuickFilter] = useState(null)
   const [editingPriceId, setEditingPriceId] = useState(null)
   const [editPriceValue, setEditPriceValue] = useState('')
   const [groupWeighings, setGroupWeighings] = useState(true)
   const [collapsed, setCollapsed] = useState({})
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(25)
   const config = getApiConfig()
 
   const QUICK_FILTERS = [
@@ -75,17 +68,6 @@ export default function RevenueTodayPage() {
       mounted = false
     }
   }, [])
-
-  const sortRows = (rows) => {
-    const copy = rows.slice()
-    copy.sort((left, right) => {
-      const leftValue = left[sortBy] ?? 0
-      const rightValue = right[sortBy] ?? 0
-      if (leftValue === rightValue) return 0
-      return (leftValue > rightValue ? 1 : -1) * (sortDir === 'asc' ? 1 : -1)
-    })
-    return copy
-  }
 
   const applyQuickFilter = (rows) => {
     if (!quickFilter) return rows
@@ -139,9 +121,25 @@ export default function RevenueTodayPage() {
   if (!data) return <EuiText><p>{t('common.no_data_available')}</p></EuiText>
 
   const customers = Array.isArray(data.customers) ? data.customers : []
-  const displayed = sortRows(applyQuickFilter(customers.slice()))
-  const pageCount = Math.max(1, Math.ceil(displayed.length / pageSize))
-  const displayedPage = displayed.slice((page - 1) * pageSize, page * pageSize)
+  const displayed = applyQuickFilter(customers.slice())
+  const isExpanded = (id) => (groupWeighings ? !collapsed[id] : Boolean(collapsed[id]))
+  const expandedRowMap = Object.fromEntries(displayed.filter((customer) => isExpanded(customer.customer_id)).map((customer) => [
+    customer.customer_id,
+    (
+      <div style={{ width: '100%' }}>
+        <EuiText size="xs"><strong>{t('revenue_today.weighings')}</strong></EuiText>
+        <EuiSpacer size="xs" />
+        {(customer.weighings || []).length === 0 ? (
+          <EuiText size="xs" color="subdued"><p>-</p></EuiText>
+        ) : (customer.weighings || []).map((weighing) => (
+          <EuiFlexGroup key={weighing.id} justifyContent="spaceBetween" gutterSize="s" responsive={false}>
+            <EuiFlexItem grow={false}><EuiText size="xs">{new Date(weighing.occurred_at).toLocaleTimeString('it-IT')}</EuiText></EuiFlexItem>
+            <EuiFlexItem grow={false}><EuiText size="xs"><strong>{weighing.net_kg} kg</strong> • € {Number(weighing.estimated_price ?? 0).toFixed(2)}</EuiText></EuiFlexItem>
+          </EuiFlexGroup>
+        ))}
+      </div>
+    ),
+  ]))
   const summary = getSummary(displayed)
 
   const exportCsv = () => {
@@ -161,6 +159,14 @@ export default function RevenueTodayPage() {
     link.remove()
     URL.revokeObjectURL(url)
   }
+
+  const revenueColumns = [
+    { field: 'customer_name', name: t('revenue_today.customer'), sortable: true, render: (_value, customer) => <><strong>{customer.customer_name || 'Cliente senza nome'}</strong><EuiText size="xs" color="subdued">{customer.customer_number ? `Codice ${customer.customer_number}` : 'Codice non disponibile'}</EuiText></> },
+    { field: 'total_kg', name: t('revenue_today.total_kg'), align: 'right', sortable: true, render: (value) => Number(value || 0).toFixed(2) },
+    { field: 'price_per_kg', name: t('revenue_today.price_per_kg'), align: 'right', sortable: true, render: (_value, customer) => editingPriceId === customer.customer_id ? <EuiFlexGroup gutterSize="xs" justifyContent="flexEnd" alignItems="center" responsive={false}><EuiFlexItem grow={false} css={{ width: 92 }}><EuiFieldText compressed value={editPriceValue} onChange={(event) => setEditPriceValue(event.target.value)} /></EuiFlexItem><EuiFlexItem grow={false}><EuiButton size="s" fill onClick={() => saveEditPrice(customer)}>{t('revenue_today.save')}</EuiButton></EuiFlexItem><EuiFlexItem grow={false}><EuiButtonEmpty size="s" onClick={cancelEditPrice}>{t('revenue_today.cancel')}</EuiButtonEmpty></EuiFlexItem></EuiFlexGroup> : <EuiButtonEmpty size="xs" onClick={() => startEditPrice(customer)}>€ {Number(customer.price_per_kg || 0).toFixed(2)} · {t('revenue_today.edit')}</EuiButtonEmpty> },
+    { field: 'amount_due', name: t('revenue_today.amount'), align: 'right', sortable: true, render: (value) => `€ ${Number(value || 0).toFixed(2)}` },
+    { name: t('revenue_today.actions'), actions: [{ name: t('revenue_today.details'), description: t('revenue_today.details'), type: 'icon', icon: 'inspect', 'data-test-subj': 'revenue-details', onClick: (customer) => toggleCollapsed(customer.customer_id) }] },
+  ]
 
   return (
     <div>
@@ -206,7 +212,7 @@ export default function RevenueTodayPage() {
                 type="multi"
                 idToSelectedMap={quickFilter ? { [quickFilter]: true } : {}}
                 options={QUICK_FILTERS.map((filter) => ({ id: filter.key, label: filter.label }))}
-                onChange={(id) => { setQuickFilter((value) => value === id ? null : id); setPage(1) }}
+                onChange={(id) => setQuickFilter((value) => value === id ? null : id)}
               />
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
@@ -217,101 +223,20 @@ export default function RevenueTodayPage() {
                 onChange={(event) => setGroupWeighings(event.target.checked)}
               />
             </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiSelect
-                compressed
-                value={pageSize}
-                onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1) }}
-                options={[25, 50, 100, 150].map((size) => ({ value: size, text: String(size) }))}
-              />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="s" onClick={() => setPage((value) => Math.max(1, value - 1))} isDisabled={page <= 1}>Prev</EuiButtonEmpty>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiText size="s">Pagina {page}/{pageCount}</EuiText>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="s" onClick={() => setPage((value) => Math.min(pageCount, value + 1))} isDisabled={page >= pageCount}>Next</EuiButtonEmpty>
-            </EuiFlexItem>
           </EuiFlexGroup>
         )}
       >
-        <table style={{ width: '100%', minWidth: 840, fontSize: '0.95rem', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr>
-              <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('revenue_today.customer')}</th>
-              <th style={{ textAlign: 'right', padding: '0.5rem', cursor: 'pointer' }} onClick={() => { setSortBy('total_kg'); setSortDir((value) => value === 'asc' ? 'desc' : 'asc') }}>{t('revenue_today.total_kg')} {sortBy === 'total_kg' ? (sortDir === 'asc' ? '▴' : '▾') : ''}</th>
-              <th style={{ textAlign: 'right', padding: '0.5rem', cursor: 'pointer' }} onClick={() => { setSortBy('price_per_kg'); setSortDir((value) => value === 'asc' ? 'desc' : 'asc') }}>{t('revenue_today.price_per_kg')} {sortBy === 'price_per_kg' ? (sortDir === 'asc' ? '▴' : '▾') : ''}</th>
-              <th style={{ textAlign: 'right', padding: '0.5rem', cursor: 'pointer' }} onClick={() => { setSortBy('amount_due'); setSortDir((value) => value === 'asc' ? 'desc' : 'asc') }}>{t('revenue_today.amount')} {sortBy === 'amount_due' ? (sortDir === 'asc' ? '▴' : '▾') : ''}</th>
-              <th style={{ textAlign: 'center', padding: '0.5rem' }}>{t('revenue_today.actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {displayed.length === 0 ? (
-              <TableEmptyState colSpan={5} message={t('revenue_today.none_today')} />
-            ) : displayedPage.map((customer) => (
-              <React.Fragment key={customer.customer_id}>
-                <tr style={{ backgroundColor: euiTheme.colors.backgroundBaseSubdued }}>
-                  <td style={{ padding: '0.5rem' }}>
-                    <div style={{ display: 'grid', gap: '0.15rem' }}>
-                      <div style={{ fontWeight: 800 }}>{customer.customer_name || 'Cliente senza nome'}</div>
-                      <EuiText size="xs" color="subdued">
-                        {customer.customer_number ? `Codice ${customer.customer_number}` : 'Codice non disponibile'}
-                      </EuiText>
-                    </div>
-                  </td>
-                  <td style={{ textAlign: 'right', padding: '0.5rem' }}><strong>{(customer.total_kg ?? 0).toFixed(2)}</strong></td>
-                  <td style={{ textAlign: 'right', padding: '0.5rem' }}>
-                    {editingPriceId === customer.customer_id ? (
-                      <EuiFlexGroup gutterSize="xs" justifyContent="flexEnd" alignItems="center" responsive={false}>
-                        <EuiFlexItem grow={false} css={{ width: 92 }}>
-                          <EuiFieldText compressed value={editPriceValue} onChange={(event) => setEditPriceValue(event.target.value)} />
-                        </EuiFlexItem>
-                        <EuiFlexItem grow={false}>
-                          <EuiButton size="s" fill onClick={() => saveEditPrice(customer)}>{t('revenue_today.save')}</EuiButton>
-                        </EuiFlexItem>
-                        <EuiFlexItem grow={false}>
-                          <EuiButtonEmpty size="s" onClick={cancelEditPrice}>{t('revenue_today.cancel')}</EuiButtonEmpty>
-                        </EuiFlexItem>
-                      </EuiFlexGroup>
-                    ) : (
-                      <EuiFlexGroup gutterSize="xs" justifyContent="flexEnd" alignItems="center" responsive={false}>
-                        <EuiFlexItem grow={false}><strong>€ {(customer.price_per_kg ?? 0).toFixed(2)}</strong></EuiFlexItem>
-                        <EuiFlexItem grow={false}>
-                          <EuiButtonEmpty size="xs" onClick={() => startEditPrice(customer)}>{t('revenue_today.edit')}</EuiButtonEmpty>
-                        </EuiFlexItem>
-                      </EuiFlexGroup>
-                    )}
-                  </td>
-                  <td style={{ textAlign: 'right', padding: '0.5rem' }}><strong>€ {(customer.amount_due ?? 0).toFixed(2)}</strong></td>
-                  <td style={{ textAlign: 'center', padding: '0.5rem' }}>
-                    <EuiButtonEmpty size="xs" onClick={() => toggleCollapsed(customer.customer_id)}>
-                      {groupWeighings ? (collapsed[customer.customer_id] ? t('revenue_today.open') : t('revenue_today.close')) : t('revenue_today.details')}
-                    </EuiButtonEmpty>
-                  </td>
-                </tr>
-                {groupWeighings && !collapsed[customer.customer_id] && (
-                  <tr>
-                    <td colSpan={5} style={{ background: euiTheme.colors.backgroundBaseSubdued, padding: '0.5rem' }}>
-                      <EuiText size="xs"><strong>{t('revenue_today.weighings')}</strong></EuiText>
-                      <EuiFlexGroup direction="column" gutterSize="xs">
-                        {(customer.weighings || []).map((weighing) => (
-                          <EuiFlexItem key={weighing.id}>
-                            <EuiFlexGroup justifyContent="spaceBetween" gutterSize="s">
-                              <EuiFlexItem grow={false}>{new Date(weighing.occurred_at).toLocaleTimeString()}</EuiFlexItem>
-                              <EuiFlexItem grow={false}><strong>{weighing.net_kg} kg</strong> • € {(weighing.estimated_price ?? 0).toFixed(2)}</EuiFlexItem>
-                            </EuiFlexGroup>
-                          </EuiFlexItem>
-                        ))}
-                      </EuiFlexGroup>
-                    </td>
-                  </tr>
-                )}
-              </React.Fragment>
-            ))}
-          </tbody>
-        </table>
+        <EuiInMemoryTable
+          items={displayed}
+          columns={revenueColumns}
+          itemId="customer_id"
+          itemIdToExpandedRowMap={expandedRowMap}
+          tableCaption="Ricavi di oggi"
+          sorting={{ sort: { field: 'amount_due', direction: 'desc' } }}
+          pagination={{ initialPageSize: 25, pageSizeOptions: [25, 50, 100] }}
+          noItemsMessage={t('revenue_today.none_today')}
+          responsiveBreakpoint="m"
+        />
       </TableShell>
     </div>
   )

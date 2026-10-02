@@ -1,28 +1,38 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
-import { Plus, Trash2 } from 'lucide-react'
+import { getCountryOptions } from '../lib/countries'
 import PageSectionHeader from '../components/PageSectionHeader'
 import {
   EuiButton,
-  EuiButtonIcon,
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFormRow,
   EuiTitle,
   EuiSpacer,
-  EuiFieldSearch,
+  EuiFieldText,
+  EuiCheckbox,
   EuiSelect,
+  EuiComboBox,
   EuiCallOut,
   EuiText,
   EuiPanel,
+  EuiInMemoryTable,
+  EuiFlyout,
+  EuiFlyoutHeader,
+  EuiFlyoutBody,
+  EuiFlyoutFooter,
+  EuiConfirmModal,
 } from '@elastic/eui'
 
 // ─── helpers ───────────────────────────────────────────────────────────────
 
-function normalizeTaxCode(v) { return (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '') }
-function normalizeVat(v)     { return (v || '').replace(/\D/g, '') }
+const isItalian = (countryCode) => (countryCode || 'IT').toUpperCase() === 'IT'
+const alnum = (v) => (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+const normalizeTaxCode = (v) => alnum(v)
+const normalizeVat = (v, country) => (isItalian(country) ? (v || '').replace(/\D/g, '') : alnum(v))
 
 const STREET_TYPES = ['Via', 'Viale', 'Piazza', 'Corso', 'Largo', 'Vicolo', 'Lungomare',
   'Localita', 'Contrada', 'Frazione', 'Strada', 'Borgo', 'Rione', 'Altro']
@@ -39,44 +49,146 @@ const emptyForm = {
   badge: '', conferitore: '', is_member: false,
 }
 
-// ─── per-field validation ──────────────────────────────────────────────────
+const FIELD_KEYS = [...Object.keys(emptyForm), '_fiscal', '_phone']
+const PHONE_RE = /^\+?[0-9 ()./-]+$/
 
-function fieldErrors(f, t) {
+function phoneDigits(v) { return (v || '').replace(/\D/g, '') }
+
+// ─── validation ────────────────────────────────────────────────────────────
+
+function validateCustomer(f, t) {
   const e = {}
-  const tr = (key, opts) => (typeof t === 'function' ? t(key, opts) : (opts && opts.defaultValue) || '')
-  const lastName = (f && f.last_name) ? String(f.last_name).trim() : ''
-  const firstName = (f && f.first_name) ? String(f.first_name).trim() : ''
-  const phone = (f && f.phone) ? String(f.phone).trim() : ''
-  const mobile = (f && f.mobile) ? String(f.mobile).trim() : ''
-  const email = (f && f.email) ? String(f.email) : ''
-  const province = (f && f.province) ? String(f.province) : ''
-  const country_code = (f && f.country_code) ? String(f.country_code) : ''
-  const comune_code = (f && f.comune_code) ? String(f.comune_code) : ''
-  const conferitore = (f && f.conferitore) ? String(f.conferitore) : ''
+  const m = (key, def, opts) => t(`customers.validation.${key}`, { defaultValue: def, ...opts })
+  const italian = isItalian(f.country_code)
+  const lastName = (f.last_name || '').trim()
+  const firstName = (f.first_name || '').trim()
+  const tax = normalizeTaxCode(f.tax_code)
+  const vat = normalizeVat(f.vat_number, f.country_code)
+  const phone = (f.phone || '').trim()
+  const mobile = (f.mobile || '').trim()
+  const email = (f.email || '').trim()
+  const province = (f.province || '').trim()
 
-  if (!lastName)  e.last_name  = (tr('customers.form.last_name') || 'Cognome') + ' ' + (tr('validation.required', { defaultValue: 'obbligatorio' }) || 'obbligatorio')
-  if (!firstName) e.first_name = tr('validation.required_first_name', { defaultValue: 'Nome obbligatorio' }) || 'Nome obbligatorio'
-  const tax = normalizeTaxCode(f && f.tax_code)
-  const vat = normalizeVat(f && f.vat_number)
-  if (!tax && !vat)          e._fiscal   = 'Inserire almeno Codice Fiscale o Partita IVA'
-  if (tax && tax.length !== 16) e.tax_code = 'Deve essere di 16 caratteri alfanumerici'
-  if (vat && vat.length !== 11) e.vat_number = 'Deve essere di 11 cifre numeriche'
-  if (!phone && !mobile) e._phone = 'Inserire almeno telefono o cellulare'
-  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) e.email = 'Email non valida'
-  if (province && !/^[A-Z]{2,3}$/.test(province.toUpperCase())) e.province = '2-3 lettere maiuscole, es. MI'
-  if (country_code && !/^[A-Z]{2}$/.test(country_code.toUpperCase())) e.country_code = '2 lettere ISO, es. IT'
-  if (comune_code && !/^[A-Z0-9]{3}$/.test(comune_code.toUpperCase())) e.comune_code = '3 caratteri alfanumerici'
-  if (conferitore && !['S','N','Y'].includes(conferitore.toUpperCase())) e.conferitore = 'Valori: S, N, Y'
+  if (!lastName) e.last_name = m('required', 'Campo obbligatorio')
+  if (!firstName && !vat) e.first_name = m('first_name_required', 'Obbligatorio per le persone fisiche (non necessario con P.IVA)')
+
+  if (!tax && !vat) e._fiscal = m('fiscal_required', 'Inserire almeno Codice Fiscale o Partita IVA')
+  if (italian) {
+    if (tax && tax.length !== 16) e.tax_code = m('tax_code_it', 'Il codice fiscale deve avere 16 caratteri')
+    if (vat && vat.length !== 11) e.vat_number = m('vat_it', 'La partita IVA deve avere 11 cifre')
+  } else {
+    if (tax && tax.length > 20) e.tax_code = m('tax_code_foreign', 'Massimo 20 caratteri')
+    if (vat && vat.length > 20) e.vat_number = m('vat_foreign', 'Massimo 20 caratteri')
+  }
+
+  if (!phone && !mobile) e._phone = m('phone_required', 'Inserire almeno telefono o cellulare')
+  ;[['phone', phone], ['mobile', mobile]].forEach(([key, value]) => {
+    if (!value) return
+    const digits = phoneDigits(value)
+    if (!PHONE_RE.test(value) || digits.length < 8 || digits.length > 15) e[key] = m('phone_invalid', 'Numero non valido (8-15 cifre)')
+  })
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) e.email = m('email_invalid', 'Email non valida')
+
+  if (f.birth_date) {
+    const d = new Date(f.birth_date)
+    if (Number.isNaN(d.getTime()) || d > new Date() || d.getFullYear() < 1900) e.birth_date = m('birth_date_invalid', 'Data di nascita non valida')
+  }
+
+  if (!(f.street_name || '').trim()) e.street_name = m('required', 'Campo obbligatorio')
+  if (!f.street_snc && !(f.street_number || '').trim()) e.street_number = m('street_number_required', 'Indicare il numero civico oppure SNC')
+
+  if (!italian && province && !/^[A-Za-z]{2,3}$/.test(province)) e.province = m('province_foreign', '2-3 lettere')
+  if (f.conferitore && !['S', 'N', 'Y'].includes(f.conferitore)) e.conferitore = m('conferitore', 'Valori ammessi: S, N, Y')
   return e
 }
 
-// ─── FieldRow ──────────────────────────────────────────────────────────────
+function buildPayload(f) {
+  const italian = isItalian(f.country_code)
+  const streetNumber = f.street_snc ? 'SNC' : (f.street_number || '').trim()
+  const first = (f.first_name || '').trim()
+  const middle = (f.middle_name || '').trim()
+  const last = (f.last_name || '').trim()
+  return {
+    first_name: first,
+    middle_name: middle,
+    last_name: last,
+    full_name: [first, middle, last].filter(Boolean).join(' '),
+    birth_date: f.birth_date || null,
+    email: (f.email || '').trim(),
+    tax_code: normalizeTaxCode(f.tax_code),
+    vat_number: normalizeVat(f.vat_number, f.country_code),
+    phone: (f.phone || '').trim(),
+    mobile: (f.mobile || '').trim(),
+    address: [f.street_type, (f.street_name || '').trim(), streetNumber].filter(Boolean).join(' '),
+    street_type: f.street_type,
+    street_name: (f.street_name || '').trim(),
+    street_number: streetNumber,
+    street_snc: Boolean(f.street_snc),
+    residence: (f.residence || '').trim(),
+    city: (f.city || '').trim(),
+    province: (f.province || '').trim().toUpperCase(),
+    comune_code: italian ? (f.comune_code || '').trim().toUpperCase() : '',
+    country_code: (f.country_code || 'IT').toUpperCase(),
+    badge: (f.badge || '').trim(),
+    conferitore: (f.conferitore || '').trim().toUpperCase(),
+    is_member: Boolean(f.is_member),
+  }
+}
 
-function FieldRow({ label, required, error, hint, children, span = 1 }) {
+function customerSnapshot(c) {
+  return {
+    customer_number: c.customer_number,
+    first_name: c.first_name, middle_name: c.middle_name, last_name: c.last_name, full_name: c.full_name,
+    tax_code: c.tax_code, vat_number: c.vat_number, phone: c.phone, mobile: c.mobile,
+    address: c.address, street_type: c.street_type, street_name: c.street_name,
+    street_number: c.street_number, street_snc: c.street_snc, residence: c.residence,
+    city: c.city, province: c.province, comune_code: c.comune_code, country_code: c.country_code,
+    badge: c.badge, conferitore: c.conferitore, is_member: c.is_member,
+  }
+}
+
+function customerToForm(c) {
+  return {
+    ...emptyForm,
+    customer_number: c.customer_number || '',
+    first_name: c.first_name || '', middle_name: c.middle_name || '', last_name: c.last_name || '',
+    birth_date: c.birth_date || '', email: c.email || '',
+    tax_code: c.tax_code || '', vat_number: c.vat_number || '',
+    phone: c.phone || '', mobile: c.mobile || '',
+    street_type: c.street_type || 'Via', street_name: c.street_name || '',
+    street_number: c.street_number || '', street_snc: Boolean(c.street_snc),
+    residence: c.residence || '',
+    city: c.city || '', province: c.province || '', comune_code: c.comune_code || '',
+    country_code: c.country_code || 'IT',
+    badge: c.badge || '', conferitore: c.conferitore || '', is_member: Boolean(c.is_member),
+  }
+}
+
+function parseServerError(data) {
+  const fields = {}
+  const general = []
+  if (data && typeof data === 'object') {
+    Object.entries(data).forEach(([key, value]) => {
+      const text = Array.isArray(value) ? value.join(' ') : String(value)
+      if (key in emptyForm) fields[key] = text
+      else if (key === 'detail' || key === 'non_field_errors') general.push(text)
+      else general.push(`${key}: ${text}`)
+    })
+  }
+  return { fields, message: general.join(' ') }
+}
+
+// ─── form layout primitives ────────────────────────────────────────────────
+
+function FormGrid({ children }) {
+  return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 16, rowGap: 4 }}>{children}</div>
+}
+
+function Field({ label, required, error, hint, wide, children }) {
   return (
-    <EuiFlexItem css={{ gridColumn: `span ${span}`, minWidth: 220 }}>
+    <div style={{ gridColumn: wide ? '1 / -1' : undefined, minWidth: 0 }}>
       <EuiFormRow
-        label={<>{label}{required && <EuiText color="danger" component="span"> *</EuiText>}</>}
+        label={label ? <>{label}{required ? ' *' : ''}</> : undefined}
         isInvalid={Boolean(error)}
         error={error}
         helpText={!error ? hint : undefined}
@@ -84,151 +196,112 @@ function FieldRow({ label, required, error, hint, children, span = 1 }) {
       >
         {children}
       </EuiFormRow>
-    </EuiFlexItem>
+    </div>
   )
 }
 
-function SectionTitle({ children }) {
+function Section({ title, error }) {
   return (
-    <EuiFlexItem css={{ minWidth: '100%' }}>
-      <EuiTitle size="xs"><h3>{children}</h3></EuiTitle>
-    </EuiFlexItem>
+    <div style={{ gridColumn: '1 / -1', marginTop: 16 }}>
+      <EuiTitle size="xs"><h3>{title}</h3></EuiTitle>
+      {error && <EuiText size="xs" color="danger"><p>{error}</p></EuiText>}
+    </div>
   )
 }
 
 // ─── main component ────────────────────────────────────────────────────────
 
 export default function CustomersPage({ user }) {
-  const { t } = useTranslation()
-  const [customers, setCustomers]                 = useState([])
-  const [count, setCount]                         = useState(0)
-  const [page, setPage]                           = useState(1)
-  const [pageSize, setPageSize]                   = useState(25)
-  const [selectedCustomers, setSelectedCustomers] = useState([])
-  const [loading, setLoading]                     = useState(true)
-  const [showForm, setShowForm]                   = useState(false)
-  const [formData, setFormData]                   = useState(emptyForm)
-  const [touched, setTouched]                     = useState({})
-  const [saving, setSaving]                       = useState(false)
-  const [formSubmitError, setFormSubmitError]     = useState('')
-  const [addressValidation, setAddressValidation] = useState(null)
-  const [nextCustomerNumber, setNextCustomerNumber] = useState('')
-  const [communeOptions, setCommuneOptions]       = useState([])
-  const [addressQuery, setAddressQuery]           = useState('')
-  const [addressSuggestions, setAddressSuggestions] = useState([])
-  const [addressSearching, setAddressSearching]   = useState(false)
-  const [searchText, setSearchText]               = useState('')
-  const [filterProvince, setFilterProvince]       = useState('')
-  const [filterMember, setFilterMember]           = useState('all')
-  const [orderBy, setOrderBy]                     = useState('customer_number')
-  const [orderDirection, setOrderDirection]       = useState('asc')
-  const [editingCustomerId, setEditingCustomerId] = useState(null)
-  const [editValues, setEditValues]               = useState({})
-  const [editError, setEditError]                 = useState('')
-  const [editSaving, setEditSaving]               = useState(false)
-  const [columnPanelOpen, setColumnPanelOpen]     = useState(false)
-  const [reloadKey, setReloadKey]                 = useState(0)
-  const [isClientPaging, setIsClientPaging]       = useState(false)
-
-  const config    = getApiConfig()
+  const { t, i18n } = useTranslation()
+  const config = getApiConfig()
   const canManage = ['superuser', 'admin', 'office'].includes(user?.role)
-  const errors    = useMemo(() => fieldErrors(formData, t), [formData, t])
-  const editErrors = useMemo(() => fieldErrors(editValues, t), [editValues, t])
 
-  const defaultVisibleColumns = {
-    customer_number: true,
-    last_name: false,
-    first_name: true,
-    tax_code_vat: true,
-    street_address: true,
-    city_province: true,
-    phone: true,
-    email: true,
-    badge: false,
-    conferitore: false,
-    is_member: false,
-    created_at: false,
+  const [customers, setCustomers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [tableError, setTableError] = useState('')
+  const [selectedCustomers, setSelectedCustomers] = useState([])
+  const [confirmDelete, setConfirmDelete] = useState(null)
+  const [columnPanelOpen, setColumnPanelOpen] = useState(false)
+  const [visibleColumns, setVisibleColumns] = useState({
+    customer_number: true, last_name: false, first_name: true, tax_code_vat: true, street_address: true,
+    city_province: true, phone: true, email: true, badge: false, conferitore: false, is_member: false, created_at: false,
+  })
+
+  const [showForm, setShowForm] = useState(false)
+  const [editingCustomerId, setEditingCustomerId] = useState(null)
+  const [formData, setFormData] = useState(emptyForm)
+  const [touched, setTouched] = useState({})
+  const [submitted, setSubmitted] = useState(false)
+  const [serverErrors, setServerErrors] = useState({})
+  const [formSubmitError, setFormSubmitError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [addressValidation, setAddressValidation] = useState(null)
+  const [communeOptions, setCommuneOptions] = useState([])
+  const [communeLoading, setCommuneLoading] = useState(false)
+  const [addressQuery, setAddressQuery] = useState('')
+  const [addressSuggestions, setAddressSuggestions] = useState([])
+  const [addressSearching, setAddressSearching] = useState(false)
+  const communeTimer = useRef(null)
+
+  const countryOptions = useMemo(() => getCountryOptions(i18n.language || 'it'), [i18n.language])
+  const italian = isItalian(formData.country_code)
+  const errors = useMemo(() => validateCustomer(formData, t), [formData, t])
+
+  const err = (key) => ((touched[key] || submitted) ? errors[key] : undefined) || serverErrors[key]
+  const touch = (key) => setTouched((prev) => ({ ...prev, [key]: true }))
+  const set = (key, value) => {
+    setFormData((prev) => ({ ...prev, [key]: value }))
+    setServerErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev))
   }
 
-  const [visibleColumns, setVisibleColumns] = useState(defaultVisibleColumns)
-
-  const [localSearch, setLocalSearch] = useState('')
-  const [quickFilterKey, setQuickFilterKey] = useState(null)
-  const [showOnlySelected, setShowOnlySelected] = useState(false)
-
-  const touch = (key) => setTouched((t) => ({ ...t, [key]: true }))
-  const err   = (key) => touched[key] ? errors[key] : undefined
-  const set   = (key, val) => setFormData((d) => ({ ...d, [key]: val }))
-
-  useEffect(() => {
-    const handle = setTimeout(() => { loadAddressSuggestions(addressQuery) }, 400)
-    return () => clearTimeout(handle)
-  }, [addressQuery])
-
-  useEffect(() => {
-    const initialSize = window.innerHeight >= 900 ? 50 : 25
-    setPageSize(initialSize)
-  }, [])
-
-  useEffect(() => {
-    if (!isClientPaging) fetchCustomers()
-  }, [page, pageSize, searchText, filterProvince, filterMember, orderBy, orderDirection, isClientPaging])
-
-  const fetchCustomers = async (forceAll = false) => {
+  // ── data loading ──
+  const fetchCustomers = async () => {
     setLoading(true)
+    setTableError('')
     try {
-      const params = new URLSearchParams()
-      if (searchText.trim()) params.set('search', searchText.trim())
-      if (filterProvince.trim()) params.set('province', filterProvince.trim().toUpperCase())
-      if (filterMember === 'member') params.set('is_member', 'true')
-      if (filterMember === 'non_member') params.set('is_member', 'false')
-
-      // If forceAll or quick filters / selection view is active, fetch a large page
-      // so we can paginate client-side and avoid empty pages.
-      const clientMode = forceAll || quickFilterKey || showOnlySelected
-      if (clientMode) {
-        params.set('page', 1)
-        params.set('page_size', 100000)
-      } else {
-        params.set('page', page)
-        params.set('page_size', pageSize)
+      const pageSize = 50
+      const first = await fetch(`${config.api.base}/customers/?page=1&page_size=${pageSize}`, { credentials: 'include' })
+      if (!first.ok) throw new Error(t('customers.load_error', { defaultValue: 'Impossibile caricare i clienti.' }))
+      const firstData = await first.json()
+      let list = Array.isArray(firstData) ? firstData : firstData.results || []
+      const total = firstData.count ?? list.length
+      if (!Array.isArray(firstData) && total > list.length) {
+        const pages = Math.ceil(total / pageSize)
+        const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, index) => (
+          fetch(`${config.api.base}/customers/?page=${index + 2}&page_size=${pageSize}`, { credentials: 'include' }).then((r) => r.json())
+        )))
+        list = list.concat(rest.flatMap((pageData) => pageData.results || []))
       }
-
-      if (orderBy) {
-        params.set('ordering', `${orderDirection === 'desc' ? '-' : ''}${orderBy}`)
-      }
-
-      const r = await fetch(`${config.api.base}/customers/?${params.toString()}`, { credentials: 'include' })
-      const d = await r.json()
-      const list = Array.isArray(d) ? d : d.results || []
       setCustomers(list)
-      setCount(d.count ?? (Array.isArray(d) ? d.length : list.length))
       setSelectedCustomers([])
-      setIsClientPaging(Boolean(clientMode))
     } catch (e) {
       console.error(e)
+      setTableError(e.message)
     } finally {
       setLoading(false)
     }
   }
 
-  const fetchNextCustomerNumber = async () => {
-    try {
-      const r = await fetch(`${config.api.base}/customers/next-number/`, { credentials: 'include' })
-      if (!r.ok) return
-      const d = await r.json()
-      setNextCustomerNumber(String(d?.next_customer_number || ''))
-    } catch (e) { console.error(e) }
-  }
+  useEffect(() => { fetchCustomers() }, [])
 
-  const loadCommuneOptions = async (search = '') => {
+  useEffect(() => {
+    if (!italian) { setAddressSuggestions([]); return undefined }
+    const handle = setTimeout(() => loadAddressSuggestions(addressQuery), 400)
+    return () => clearTimeout(handle)
+  }, [addressQuery, italian])
+
+  const loadCommuneOptions = (search) => {
+    clearTimeout(communeTimer.current)
     if ((search || '').trim().length < 2) { setCommuneOptions([]); return }
-    try {
-      const r = await fetch(`${config.api.base}/istat/communes/?search=${encodeURIComponent(search)}`, { credentials: 'include' })
-      if (!r.ok) return
-      const d = await r.json()
-      setCommuneOptions(Array.isArray(d) ? d.slice(0, 10) : [])
-    } catch (e) { console.error(e) }
+    communeTimer.current = setTimeout(async () => {
+      setCommuneLoading(true)
+      try {
+        const r = await fetch(`${config.api.base}/istat/communes/?search=${encodeURIComponent(search)}`, { credentials: 'include' })
+        if (!r.ok) return
+        const d = await r.json()
+        setCommuneOptions(Array.isArray(d) ? d.slice(0, 20) : [])
+      } catch (e) { console.error(e) } finally { setCommuneLoading(false) }
+    }, 250)
   }
 
   const loadAddressSuggestions = async (query) => {
@@ -236,8 +309,7 @@ export default function CustomersPage({ user }) {
     try {
       setAddressSearching(true)
       const r = await fetch(`${config.api.base}/address/suggestions/?q=${encodeURIComponent(query)}`, { credentials: 'include' })
-      if (!r.ok) { setAddressSuggestions([]); return }
-      const d = await r.json()
+      const d = r.ok ? await r.json() : []
       setAddressSuggestions(Array.isArray(d) ? d : [])
     } catch (e) {
       console.error(e)
@@ -247,174 +319,52 @@ export default function CustomersPage({ user }) {
     }
   }
 
-  const handleSort = (field) => {
-    if (orderBy === field) {
-      setOrderDirection((dir) => dir === 'asc' ? 'desc' : 'asc')
-    } else {
-      setOrderBy(field)
-      setOrderDirection('asc')
-    }
-    setPage(1)
-  }
-
-  const visibleColumnIds = Object.keys(visibleColumns).filter((id) => visibleColumns[id])
-  const pageCount = Math.max(1, Math.ceil(count / pageSize))
-
-  const handleAddCustomer = async (e) => {
-    e.preventDefault()
-    const allKeys = [...Object.keys(emptyForm), '_fiscal', '_phone']
-    setTouched(Object.fromEntries(allKeys.map((k) => [k, true])))
-    if (Object.keys(errors).length) {
-      setFormSubmitError('Correggi i campi evidenziati prima di salvare.')
-      return
-    }
+  // ── form actions ──
+  const resetForm = () => {
+    setShowForm(false)
+    setFormData(emptyForm)
+    setTouched({})
+    setSubmitted(false)
+    setServerErrors({})
     setFormSubmitError('')
-    try {
-      setSaving(true)
-      const streetNum = formData.street_snc ? 'SNC' : formData.street_number.trim()
-      const address   = [formData.street_type, formData.street_name, streetNum].filter(Boolean).join(' ')
-      const full_name = [formData.first_name.trim(), formData.middle_name.trim(), formData.last_name.trim()].filter(Boolean).join(' ')
-      const payload = {
-        full_name,
-        first_name:   formData.first_name.trim(),
-        middle_name:  formData.middle_name.trim(),
-        last_name:    formData.last_name.trim(),
-        birth_date:   formData.birth_date || null,
-        email:        formData.email.trim(),
-        tax_code:     normalizeTaxCode(formData.tax_code),
-        vat_number:   normalizeVat(formData.vat_number),
-        phone:        formData.phone.trim(),
-        mobile:       formData.mobile.trim(),
-        address,
-        street_type:  formData.street_type,
-        street_name:  formData.street_name.trim(),
-        street_number: streetNum,
-        street_snc:   formData.street_snc,
-        residence:    formData.residence.trim(),
-        city:         formData.city.trim(),
-        province:     formData.province.trim().toUpperCase(),
-        comune_code:  formData.comune_code.trim().toUpperCase(),
-        country_code: formData.country_code.trim().toUpperCase() || 'IT',
-        badge:        formData.badge.trim(),
-        conferitore:  formData.conferitore.trim().toUpperCase(),
-        is_member:    formData.is_member,
-      }
-      if (formData.customer_number.trim()) payload.customer_number = formData.customer_number.trim()
-
-      const r = await fetch(`${config.api.base}/customers/`, {
-        method: 'POST', credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify(payload),
-      })
-      if (!r.ok) {
-        const errData = await r.json().catch(() => ({}))
-        setFormSubmitError(errData?.detail || JSON.stringify(errData) || 'Errore salvataggio.')
-        return
-      }
-      const data = await r.json().catch(() => null)
-      setAddressValidation(data?.extra?.address_validation || null)
-      if (data?.id) {
-        undoStore.setLastAction({
-          type: 'customer_create',
-          customerId: data.id,
-          page: 'customers',
-          description: `Elimina cliente creato ${data.id}`,
-          undo: { endpoint: `/customers/${data.id}/`, method: 'DELETE' },
-        })
-      }
-      setFormData(emptyForm); setTouched({}); setShowForm(false); setSelectedCustomers([])
-      setAddressQuery(''); setAddressSuggestions([])
-      await fetchCustomers(); await fetchNextCustomerNumber()
-      setReloadKey(k => k + 1)
-    } catch (e) { setFormSubmitError(e.message) } finally { setSaving(false) }
+    setEditingCustomerId(null)
+    setAddressQuery('')
+    setAddressSuggestions([])
+    setCommuneOptions([])
   }
 
-  const handleDeleteCustomer = async (id) => {
-    if (!confirm('Eliminare questo cliente?')) return
-    try {
-      const prev = customers.find((c) => c.id === id) || null
-      if (prev) {
-        undoStore.setLastAction({
-          type: 'customer_delete',
-          page: 'customers',
-          description: `Ricrea cliente ${prev.id} - ${prev.full_name}`,
-          undo: { endpoint: '/customers/', method: 'POST', body: {
-            customer_number: prev.customer_number,
-            first_name: prev.first_name,
-            middle_name: prev.middle_name,
-            last_name: prev.last_name,
-            full_name: prev.full_name,
-            tax_code: prev.tax_code,
-            vat_number: prev.vat_number,
-            phone: prev.phone,
-            mobile: prev.mobile,
-            address: prev.address,
-            street_type: prev.street_type,
-            street_name: prev.street_name,
-            street_number: prev.street_number,
-            street_snc: prev.street_snc,
-            residence: prev.residence,
-            city: prev.city,
-            province: prev.province,
-            comune_code: prev.comune_code,
-            country_code: prev.country_code,
-            badge: prev.badge,
-            conferitore: prev.conferitore,
-            is_member: prev.is_member,
-          } }
-        })
-      }
-      const r = await fetch(`${config.api.base}/customers/${id}/`, {
-        method: 'DELETE', credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-      })
-      if (!r.ok) {
-        const errData = await r.json().catch(() => ({}))
-        alert(errData?.detail || 'Errore durante la cancellazione del cliente')
-        return
-      }
-      await fetchCustomers(); await fetchNextCustomerNumber()
-      setReloadKey(k => k + 1)
-    } catch (e) { console.error(e) }
+  const openCreate = () => {
+    resetForm()
+    setShowForm(true)
   }
 
-  const deleteSelectedCustomers = async () => {
-    if (!selectedCustomers.length) return
-    if (!confirm(`Eliminare ${selectedCustomers.length} clienti selezionati?`)) return
-    try {
-      const results = await Promise.allSettled(selectedCustomers.map((id) =>
-        fetch(`${config.api.base}/customers/${id}/`, {
-          method: 'DELETE', credentials: 'include',
-          headers: getJsonHeaders({ includeCsrf: true }),
-        }).then(async (r) => ({ ok: r.ok, id, body: await r.json().catch(() => null) }))
-      ))
-      const failed = results.filter((r) => r.status === 'fulfilled' && !r.value.ok)
-      if (failed.length) {
-        const msgs = failed.map((f) => `#${f.value.id}: ${f.value.body?.detail || 'errore'}`).join('\n')
-        alert(`Alcune cancellazioni sono fallite:\n${msgs}`)
-      }
-      setSelectedCustomers([]); await fetchCustomers(); await fetchNextCustomerNumber()
-      setReloadKey(k => k + 1)
-    } catch (e) { console.error(e) }
+  const openEdit = (customer) => {
+    resetForm()
+    setFormData(customerToForm(customer))
+    setEditingCustomerId(customer.id)
+    setShowForm(true)
   }
 
-  const toggleSelected = (id) => setSelectedCustomers((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p, id])
-  const toggleSelectAll = () => {
-    const ids = customers.map((c) => c.id)
-    const allSel = ids.length > 0 && ids.every((id) => selectedCustomers.includes(id))
-    setSelectedCustomers((p) => allSel ? p.filter((id) => !ids.includes(id)) : Array.from(new Set([...p, ...ids])))
+  const handleCountryChange = (code) => {
+    setFormData((prev) => ({
+      ...prev,
+      country_code: code,
+      comune_code: '',
+      province: isItalian(code) ? '' : prev.province,
+      city: isItalian(code) === isItalian(prev.country_code) ? prev.city : '',
+    }))
+    setCommuneOptions([])
   }
 
   const applyCommune = (item) => {
     setFormData((d) => ({ ...d, city: item.name, province: item.province, comune_code: item.code }))
-    setTouched((t) => ({ ...t, city: true, province: true, comune_code: true }))
     setCommuneOptions([])
   }
 
   const applyAddressSuggestion = (item) => {
     setFormData((d) => ({
       ...d,
-      street_type: item.street_type || d.street_type,
+      street_type: STREET_TYPES.includes(item.street_type) ? item.street_type : d.street_type,
       street_name: item.street_name || d.street_name,
       street_number: item.street_number || d.street_number,
       street_snc: item.street_number ? false : d.street_snc,
@@ -422,269 +372,127 @@ export default function CustomersPage({ user }) {
       province: item.province || d.province,
       comune_code: item.comune_code || d.comune_code,
     }))
-    setTouched((t) => ({ ...t, street_name: true, city: true, province: true, comune_code: true }))
     setAddressQuery('')
     setAddressSuggestions([])
   }
 
-  const handleEditCustomer = (customer) => {
-    const values = {
-      customer_number: customer.customer_number || '',
-      first_name: customer.first_name || '',
-      middle_name: customer.middle_name || '',
-      last_name: customer.last_name || '',
-      tax_code: customer.tax_code || '',
-      vat_number: customer.vat_number || '',
-      phone: customer.phone || '',
-      mobile: customer.mobile || '',
-      email: customer.email || '',
-      street_type: customer.street_type || 'Via',
-      street_name: customer.street_name || '',
-      street_number: customer.street_number || '',
-      street_snc: customer.street_snc || false,
-      residence: customer.residence || '',
-      city: customer.city || '',
-      province: customer.province || '',
-      comune_code: customer.comune_code || '',
-      country_code: customer.country_code || 'IT',
-      badge: customer.badge || '',
-      conferitore: customer.conferitore || '',
-      is_member: customer.is_member || false,
-      birth_date: customer.birth_date || '',
-    }
-    setEditingCustomerId(customer.id)
-    setEditValues(values)
-    setFormData(values)
-    setShowForm(true)
-    setEditError('')
-  }
-
-  const handleEditChange = (key, value) => setEditValues((prev) => ({ ...prev, [key]: value }))
-  const handleCancelEdit = () => {
-    setEditingCustomerId(null)
-    setEditValues({})
-    setEditError('')
-  }
-
-  const handleSaveEdit = async (id) => {
-    if (!window.confirm('Confermare il salvataggio delle modifiche al cliente?')) return
-    const curErrors = fieldErrors(formData)
-    if (Object.keys(curErrors).length) {
-      setEditError('Correggi i campi evidenziati prima di salvare.')
-      setTouched(Object.fromEntries(Object.keys(formData).map((k) => [k, true])))
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setSubmitted(true)
+    setFormSubmitError('')
+    if (Object.keys(errors).length) {
+      setFormSubmitError(t('customers.validation.fix_errors', { defaultValue: 'Correggi i campi evidenziati prima di salvare.' }))
       return
     }
-    setEditError('')
+    const editing = editingCustomerId
+    const payload = buildPayload(formData)
+    if (!editing && formData.customer_number.trim()) payload.customer_number = formData.customer_number.trim()
+    if (editing) payload.customer_number = formData.customer_number
+
+    setSaving(true)
     try {
-      setEditSaving(true)
-      const streetNum = formData.street_snc ? 'SNC' : (formData.street_number || '').trim()
-      const payload = {
-        customer_number: formData.customer_number,
-        first_name: (formData.first_name || '').trim(),
-        middle_name: (formData.middle_name || '').trim(),
-        last_name: (formData.last_name || '').trim(),
-        birth_date: formData.birth_date || null,
-        email: (formData.email || '').trim(),
-        tax_code: normalizeTaxCode(formData.tax_code),
-        vat_number: normalizeVat(formData.vat_number),
-        phone: (formData.phone || '').trim(),
-        mobile: (formData.mobile || '').trim(),
-        street_type: formData.street_type,
-        street_name: (formData.street_name || '').trim(),
-        street_number: streetNum,
-        street_snc: formData.street_snc,
-        residence: (formData.residence || '').trim(),
-        city: (formData.city || '').trim(),
-        province: (formData.province || '').trim().toUpperCase(),
-        comune_code: (formData.comune_code || '').trim().toUpperCase(),
-        country_code: (formData.country_code || '').trim().toUpperCase() || 'IT',
-        badge: (formData.badge || '').trim(),
-        conferitore: (formData.conferitore || '').trim().toUpperCase(),
-        is_member: !!formData.is_member,
-      }
-      const r = await fetch(`${config.api.base}/customers/${id}/`, {
-        method: 'PATCH', credentials: 'include',
+      const r = await fetch(`${config.api.base}/customers/${editing ? `${editing}/` : ''}`, {
+        method: editing ? 'PATCH' : 'POST',
+        credentials: 'include',
         headers: getJsonHeaders({ includeCsrf: true }),
         body: JSON.stringify(payload),
       })
       if (!r.ok) {
-        const errData = await r.json().catch(() => ({}))
-        setEditError(errData?.detail || JSON.stringify(errData) || 'Errore salvataggio.')
+        const parsed = parseServerError(await r.json().catch(() => ({})))
+        setServerErrors(parsed.fields)
+        setFormSubmitError(parsed.message || t('customers.validation.server_fields', { defaultValue: 'Il server ha rifiutato alcuni campi.' }))
         return
       }
-      const updatedCustomer = await r.json().catch(() => null)
-      setAddressValidation(updatedCustomer?.extra?.address_validation || null)
-      // store undo information: previous customer snapshot
-      const prev = customers.find((c) => c.id === id) || null
-      if (prev) {
-        const prevBody = {
-          customer_number: prev.customer_number,
-          first_name: prev.first_name,
-          middle_name: prev.middle_name,
-          last_name: prev.last_name,
-          full_name: prev.full_name,
-          tax_code: prev.tax_code,
-          vat_number: prev.vat_number,
-          phone: prev.phone,
-          mobile: prev.mobile,
-          address: prev.address,
-          street_type: prev.street_type,
-          street_name: prev.street_name,
-          street_number: prev.street_number,
-          street_snc: prev.street_snc,
-          residence: prev.residence,
-          city: prev.city,
-          province: prev.province,
-          comune_code: prev.comune_code,
-          country_code: prev.country_code,
-          badge: prev.badge,
-          conferitore: prev.conferitore,
-          is_member: prev.is_member,
+      const data = await r.json().catch(() => null)
+      setAddressValidation(data?.extra?.address_validation || null)
+      if (editing) {
+        const prev = customers.find((c) => c.id === editing)
+        if (prev) {
+          undoStore.setLastAction({
+            type: 'customer_edit', page: 'customers', description: `Ripristina cliente ${editing}`,
+            undo: { endpoint: `/customers/${editing}/`, method: 'PATCH', body: customerSnapshot(prev) },
+          })
         }
+      } else if (data?.id) {
         undoStore.setLastAction({
-          type: 'customer_edit',
-          page: 'customers',
-          description: `Ripristina cliente ${id}`,
-          undo: { endpoint: `/customers/${id}/`, method: 'PATCH', body: prevBody },
+          type: 'customer_create', customerId: data.id, page: 'customers', description: `Elimina cliente creato ${data.id}`,
+          undo: { endpoint: `/customers/${data.id}/`, method: 'DELETE' },
         })
       }
+      resetForm()
       await fetchCustomers()
-      setEditingCustomerId(null)
-      setEditValues({})
-      setFormData(emptyForm)
-      setShowForm(false)
-    } catch (e) {
-      setEditError(e.message)
+    } catch (error) {
+      setFormSubmitError(error.message)
     } finally {
-      setEditSaving(false)
+      setSaving(false)
     }
   }
 
-  const handleColumnToggle = (columnId) => {
-    setVisibleColumns((prev) => ({ ...prev, [columnId]: !prev[columnId] }))
+  // ── delete ──
+  const deleteCustomerNow = async (id) => {
+    try {
+      const prev = customers.find((c) => c.id === id) || null
+      if (prev) {
+        undoStore.setLastAction({
+          type: 'customer_delete', page: 'customers', description: `Ricrea cliente ${prev.id} - ${prev.full_name}`,
+          undo: { endpoint: '/customers/', method: 'POST', body: customerSnapshot(prev) },
+        })
+      }
+      const r = await fetch(`${config.api.base}/customers/${id}/`, {
+        method: 'DELETE', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+      })
+      if (!r.ok) {
+        const errData = await r.json().catch(() => ({}))
+        setTableError(errData?.detail || 'Errore durante la cancellazione del cliente')
+        return
+      }
+      await fetchCustomers()
+    } catch (e) { console.error(e) }
   }
 
-  const handlePageSizeChange = (size) => {
-    setPageSize(size)
-    setPage(1)
+  const deleteSelectedCustomersNow = async (customerIds) => {
+    try {
+      const results = await Promise.allSettled(customerIds.map((id) =>
+        fetch(`${config.api.base}/customers/${id}/`, {
+          method: 'DELETE', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+        }).then(async (r) => ({ ok: r.ok, id, body: await r.json().catch(() => null) }))
+      ))
+      const failed = results.filter((r) => r.status === 'fulfilled' && !r.value.ok)
+      if (failed.length) {
+        setTableError(`Alcune cancellazioni sono fallite: ${failed.map((f) => `#${f.value.id}: ${f.value.body?.detail || 'errore'}`).join('; ')}`)
+      }
+      await fetchCustomers()
+    } catch (e) { console.error(e) }
   }
 
-  const onSearchChange = (value) => {
-    setSearchText(value)
-    setPage(1)
-  }
-
-  const onFilterProvinceChange = (value) => {
-    setFilterProvince(value)
-    setPage(1)
-  }
-
-  const onFilterMemberChange = (value) => {
-    setFilterMember(value)
-    setPage(1)
-  }
-
-  useEffect(() => {
-    // When quick filters or show-only-selected toggle change we want to
-    // fetch the whole set and paginate client-side so pages are filled
-    // according to the filtered result count.
-    setPage(1)
-    if (quickFilterKey || showOnlySelected) {
-      fetchCustomers(true)
-    } else {
-      // revert to server-side paging
-      setIsClientPaging(false)
-      fetchCustomers(false)
-    }
-  }, [quickFilterKey, showOnlySelected])
-
+  // ── table ──
   const columnConfig = [
-    { id: 'customer_number', label: 'Numero', sortable: true },
-    { id: 'last_name', label: t('customers.columns.last_name') || t('customers.form.last_name'), sortable: true },
-    { id: 'first_name', label: 'Nome', sortable: true },
-    { id: 'tax_code_vat', label: 'CF / P.IVA', sortable: false },
-    { id: 'street_address', label: 'Indirizzo', sortable: false },
-    { id: 'city_province', label: 'Comune / Prov.', sortable: true },
-    { id: 'phone', label: 'Telefono', sortable: false },
-    { id: 'email', label: 'Email', sortable: false },
-    { id: 'badge', label: 'Badge', sortable: false },
-    { id: 'conferitore', label: 'Conf.', sortable: false },
-    { id: 'is_member', label: 'Socio', sortable: false },
-    { id: 'created_at', label: 'Creato', sortable: true },
+    { id: 'customer_number', field: 'customer_number', label: 'Numero' },
+    { id: 'last_name', field: 'last_name', label: t('customers.columns.last_name') },
+    { id: 'first_name', field: 'first_name', label: 'Nome' },
+    { id: 'tax_code_vat', field: 'tax_code', label: 'CF / P.IVA' },
+    { id: 'street_address', field: 'street_name', label: 'Indirizzo' },
+    { id: 'city_province', field: 'city', label: 'Comune / Prov.' },
+    { id: 'phone', field: 'phone', label: 'Telefono' },
+    { id: 'email', field: 'email', label: 'Email' },
+    { id: 'badge', field: 'badge', label: 'Badge' },
+    { id: 'conferitore', field: 'conferitore', label: 'Conf.' },
+    { id: 'is_member', field: 'is_member', label: 'Socio' },
+    { id: 'created_at', field: 'created_at', label: 'Creato' },
   ]
-
-  const QUICK_FILTERS = [
-    { key: 'missing_tax', label: 'Senza CF/P.IVA', predicate: (r) => !(r.tax_code || r.vat_number) },
-    { key: 'missing_mobile', label: 'Senza cellulare', predicate: (r) => !r.mobile },
-    { key: 'missing_email', label: 'Senza email', predicate: (r) => !r.email },
-    {
-      key: 'needs_correction',
-      label: 'Da correggere',
-      predicate: (r) => {
-        if (r?.data_quality && typeof r.data_quality.needs_correction === 'boolean') {
-          return r.data_quality.needs_correction
-        }
-        return !(r.tax_code || r.vat_number) || !r.mobile || !r.email
-      },
-    },
-  ]
-
-  const applyClientSearch = (rows, q) => {
-    if (!q || !q.trim()) return rows
-    const parts = q.toLowerCase().trim().split(/\s+/)
-    return rows.filter((r) => {
-      const hay = [r.full_name, r.first_name, r.last_name, r.tax_code, r.vat_number, r.phone, r.mobile, r.email, r.city, r.province, r.badge, r.conferitore]
-        .filter(Boolean).join(' ').toLowerCase()
-      return parts.every((p) => hay.indexOf(p) !== -1)
-    })
-  }
-
-  const filteredByQuick = (rows, key) => {
-    if (!key) return rows
-    const f = QUICK_FILTERS.find((x) => x.key === key)
-    return f ? rows.filter(f.predicate) : rows
-  }
-
-  const cellStyles = {
-    name: { display: 'flex', flexDirection: 'column', gap: '0.12rem' },
-    nameMain: { fontWeight: 700, fontSize: '0.95rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-    nameSub: { fontSize: '0.78rem', color: 'var(--text-secondary)' },
-    monospace: { fontFamily: 'Inter, ui-monospace, SFMono-Regular, Menlo, Monaco, monospace' },
-    ellipsis: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '260px' },
-  }
 
   const renderCell = (customer, columnId) => {
     switch (columnId) {
       case 'customer_number': return customer.customer_number || '-'
-      case 'last_name': {
-        // Only display explicit surname; companies leave this column empty
-        if (customer.vat_number) return <div style={cellStyles.ellipsis}>-</div>
-        return customer.last_name ? <div style={cellStyles.ellipsis}>{customer.last_name}</div> : <div style={cellStyles.ellipsis}>-</div>
-      }
-      case 'first_name': {
-        if (customer.vat_number) {
-          return (
-            <div style={cellStyles.name}>
-              <span style={cellStyles.nameMain}>{customer.full_name || '-'}</span>
-              <span style={cellStyles.nameSub}>Azienda</span>
-            </div>
-          )
-        }
-        if (customer.first_name) {
-          return (
-            <div style={cellStyles.name}>
-              <span style={cellStyles.nameMain}>{customer.first_name}</span>
-              {customer.last_name ? <span style={cellStyles.nameSub}>{customer.last_name}</span> : null}
-            </div>
-          )
-        }
-        const fullname = (customer.full_name || '').trim()
-        return fullname ? <div style={cellStyles.ellipsis}>{fullname}</div> : <div style={cellStyles.ellipsis}>-</div>
-      }
+      case 'last_name': return customer.vat_number ? '-' : (customer.last_name || '-')
+      case 'first_name':
+        if (customer.vat_number) return <div><strong>{customer.full_name || '-'}</strong><EuiText size="xs" color="subdued">Azienda</EuiText></div>
+        if (customer.first_name) return <div><strong>{customer.first_name}</strong>{customer.last_name && <EuiText size="xs" color="subdued">{customer.last_name}</EuiText>}</div>
+        return (customer.full_name || '').trim() || '-'
       case 'tax_code_vat': return customer.tax_code || customer.vat_number || '-'
-      case 'street_address': return <div style={cellStyles.ellipsis}>{[customer.street_type, customer.street_name, customer.street_number].filter(Boolean).join(' ') || customer.address || '-'}</div>
-      case 'city_province': return <div style={cellStyles.ellipsis}>{[customer.city, customer.province].filter(Boolean).join(' ') || '-'}</div>
-      case 'phone': return <div style={cellStyles.ellipsis}>{customer.phone || customer.mobile || '-'}</div>
+      case 'street_address': return [customer.street_type, customer.street_name, customer.street_number].filter(Boolean).join(' ') || customer.address || '-'
+      case 'city_province': return [customer.city, customer.province].filter(Boolean).join(' ') || '-'
+      case 'phone': return customer.phone || customer.mobile || '-'
       case 'email': return customer.email || '-'
       case 'badge': return customer.badge || '-'
       case 'conferitore': return customer.conferitore || '-'
@@ -694,39 +502,59 @@ export default function CustomersPage({ user }) {
     }
   }
 
-  const sortingIcon = (field) => {
-    if (orderBy !== field) return '▾'
-    return orderDirection === 'asc' ? '▴' : '▾'
+  const tableColumns = columnConfig.filter((column) => visibleColumns[column.id]).map((column) => ({
+    field: column.field,
+    name: column.label,
+    sortable: true,
+    truncateText: column.id === 'street_address' || column.id === 'email',
+    render: (_value, customer) => renderCell(customer, column.id),
+  }))
+  if (canManage) {
+    tableColumns.push({
+      name: 'Azioni',
+      width: '6rem',
+      actions: [
+        { name: 'Modifica', description: 'Modifica cliente', type: 'icon', icon: 'pencil', onClick: openEdit },
+        { name: 'Elimina', description: 'Elimina cliente', type: 'icon', icon: 'trash', color: 'danger', onClick: (customer) => setConfirmDelete({ type: 'single', customerId: customer.id }) },
+      ],
+    })
   }
 
-  // Precompute filtered counts used by footer and client-side paging logic
-  const _afterQuick = filteredByQuick(customers, quickFilterKey)
-  const _afterSearch = applyClientSearch(_afterQuick, localSearch)
-  const totalFilteredCount = _afterSearch.length
-  const clientPageCount = Math.max(1, Math.ceil(totalFilteredCount / pageSize))
-  const totalItemsDisplay = isClientPaging ? totalFilteredCount : count
-  const currentPageCount = isClientPaging ? clientPageCount : pageCount
+  const provinceOptions = [...new Set(customers.map((c) => c.province).filter(Boolean))].sort()
+  const communeSelected = formData.city ? [{ label: formData.province ? `${formData.city} (${formData.province})` : formData.city }] : []
 
   return (
-    <div style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <>
+      {confirmDelete && (
+        <EuiConfirmModal
+          title={confirmDelete.type === 'bulk' ? `Eliminare ${confirmDelete.customerIds.length} clienti?` : 'Eliminare questo cliente?'}
+          onCancel={() => setConfirmDelete(null)}
+          onConfirm={async () => {
+            const next = confirmDelete
+            setConfirmDelete(null)
+            if (next.type === 'bulk') await deleteSelectedCustomersNow(next.customerIds)
+            else await deleteCustomerNow(next.customerId)
+          }}
+          cancelButtonText="Annulla"
+          confirmButtonText="Elimina"
+          defaultFocusedButton="confirm"
+          buttonColor="danger"
+        >
+          <p>L'operazione non può essere annullata automaticamente.</p>
+        </EuiConfirmModal>
+      )}
+
       <PageSectionHeader
         title={t('customers.title')}
-        subtitle={`${totalItemsDisplay} elementi disponibili`}
+        subtitle={`${customers.length} elementi disponibili`}
         actions={(
           <EuiFlexGroup gutterSize="s" responsive={false}>
             <EuiFlexItem grow={false}>
-              <EuiButton size="s" onClick={() => setColumnPanelOpen((v) => !v)}>Colonne</EuiButton>
+              <EuiButton size="s" iconType="tableDensityNormal" onClick={() => setColumnPanelOpen((v) => !v)}>Colonne</EuiButton>
             </EuiFlexItem>
             {canManage && (
               <EuiFlexItem grow={false}>
-                <EuiButton
-                  size="s"
-                  fill
-                  iconType="plus"
-                  onClick={() => { setShowForm(!showForm); setTouched({}); setFormSubmitError('') }}
-                >
-                  {showForm ? t('customers.form.close_form') : t('customers.form.new_customer')}
-                </EuiButton>
+                <EuiButton size="s" fill iconType="plus" onClick={openCreate}>{t('customers.form.new_customer')}</EuiButton>
               </EuiFlexItem>
             )}
           </EuiFlexGroup>
@@ -735,12 +563,17 @@ export default function CustomersPage({ user }) {
 
       <EuiSpacer size="s" />
 
+      {tableError && (
+        <>
+          <EuiCallOut color="danger" title={tableError} onDismiss={() => setTableError('')} />
+          <EuiSpacer size="m" />
+        </>
+      )}
+
       {addressValidation?.warning && (
         <>
-          <EuiCallOut color="warning" title={addressValidation.warning}>
-            {addressValidation.suggestions?.length > 0 && (
-              <p>Suggerimenti trovati: {addressValidation.suggestions.join(' | ')}</p>
-            )}
+          <EuiCallOut color="warning" title={addressValidation.warning} onDismiss={() => setAddressValidation(null)}>
+            {addressValidation.suggestions?.length > 0 && <p>Suggerimenti trovati: {addressValidation.suggestions.join(' | ')}</p>}
           </EuiCallOut>
           <EuiSpacer size="m" />
         </>
@@ -751,13 +584,15 @@ export default function CustomersPage({ user }) {
           <EuiPanel paddingSize="m" hasBorder>
             <EuiText size="s"><strong>Seleziona colonne visibili</strong></EuiText>
             <EuiSpacer size="s" />
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.5rem' }}>
               {columnConfig.map((column) => (
-                <label key={column.id} style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center', cursor: 'pointer', fontSize: '0.88rem' }}>
-                  <input type="checkbox" checked={visibleColumns[column.id]} onChange={() => handleColumnToggle(column.id)}
-                    style={{ width: '16px', height: '16px', margin: 0, accentColor: 'var(--color-terracotta)' }} />
-                  <span>{column.label}</span>
-                </label>
+                <EuiCheckbox
+                  key={column.id}
+                  id={`col-${column.id}`}
+                  label={column.label}
+                  checked={visibleColumns[column.id]}
+                  onChange={() => setVisibleColumns((prev) => ({ ...prev, [column.id]: !prev[column.id] }))}
+                />
               ))}
             </div>
           </EuiPanel>
@@ -766,314 +601,238 @@ export default function CustomersPage({ user }) {
       )}
 
       {showForm && canManage && (
-        <>
-        <EuiPanel
-          hasBorder
-          paddingSize="m"
-          css={{ marginBottom: '1.5rem', maxHeight: '70vh', overflowY: 'auto', flexShrink: 0 }}
-        >
-          <EuiTitle size="s"><h2>{editingCustomerId ? t('customers.form.edit_customer') : t('customers.form.new_customer')}</h2></EuiTitle>
-          <EuiSpacer size="m" />
-          <EuiFlexGroup
-            component="form"
-            wrap
-            gutterSize="m"
-            onSubmit={(e) => { e.preventDefault(); if (editingCustomerId) { handleSaveEdit(editingCustomerId) } else { handleAddCustomer(e) } }}
-          >
-
-          <FieldRow label={t('customers.form.number_label')} hint={t('customers.form.number_hint', { next: nextCustomerNumber || '...' })}>
-            <input value={formData.customer_number} inputMode="numeric"
-              onChange={(e) => set('customer_number', e.target.value.replace(/\D/g, ''))}
-              placeholder={`Es. ${nextCustomerNumber || '1'}`} />
-          </FieldRow>
-          <FieldRow label={t('customers.form.last_name')} required error={err('last_name')}>
-            <input value={formData.last_name} onBlur={() => touch('last_name')}
-              onChange={(e) => set('last_name', e.target.value)} placeholder="Rossi" />
-          </FieldRow>
-          <FieldRow label={t('customers.form.first_name')} required error={err('first_name')}>
-            <input value={formData.first_name} onBlur={() => touch('first_name')}
-              onChange={(e) => set('first_name', e.target.value)} placeholder="Mario" />
-          </FieldRow>
-          <FieldRow label={t('customers.form.middle_name')} hint="Opzionale">
-            <input value={formData.middle_name} onChange={(e) => set('middle_name', e.target.value)} placeholder="Carlo" />
-          </FieldRow>
-          <FieldRow label="Data di nascita" hint="Opzionale">
-            <input type="date" value={formData.birth_date} onChange={(e) => set('birth_date', e.target.value)} />
-          </FieldRow>
-
-          <SectionTitle>{t('customers.form.tax_section', 'Dati fiscali (almeno uno)')}</SectionTitle>
-
-          <FieldRow label={t('customers.form.tax_code')} hint="16 char alfanumerici" error={err('tax_code') || (touched._fiscal ? errors._fiscal : undefined)}>
-            <input value={formData.tax_code} maxLength={16} onBlur={() => { touch('tax_code'); touch('_fiscal') }}
-              onChange={(e) => set('tax_code', normalizeTaxCode(e.target.value))} placeholder="RSSMRA80A01H501U" />
-          </FieldRow>
-          <FieldRow label={t('customers.form.vat_number')} hint="11 cifre" error={err('vat_number')}>
-            <input value={formData.vat_number} maxLength={11} onBlur={() => { touch('vat_number'); touch('_fiscal') }}
-              onChange={(e) => set('vat_number', normalizeVat(e.target.value))} placeholder="01234567890" />
-          </FieldRow>
-
-          <SectionTitle>{t('customers.form.contact_section', 'Contatti (almeno uno tra telefono e cellulare)')}</SectionTitle>
-
-          <FieldRow label={t('customers.form.phone')} error={touched._phone ? errors._phone : undefined} hint="Es. 02 1234567">
-            <input value={formData.phone} onBlur={() => touch('_phone')}
-              onChange={(e) => set('phone', e.target.value)} placeholder="+39 02 1234567" />
-          </FieldRow>
-          <FieldRow label={t('customers.form.mobile')}>
-            <input value={formData.mobile} onBlur={() => touch('_phone')}
-              onChange={(e) => set('mobile', e.target.value)} placeholder="+39 333 1234567" />
-          </FieldRow>
-          <FieldRow label={t('customers.form.email')} error={err('email')} hint="Opzionale" span={2}>
-            <input type="email" value={formData.email} onBlur={() => touch('email')}
-              onChange={(e) => set('email', e.target.value)} placeholder="mario.rossi@email.it" />
-          </FieldRow>
-
-          <SectionTitle>{t('customers.form.address_section', 'Indirizzo postale')}</SectionTitle>
-
-          <FieldRow label={t('customers.form.address_search_label', 'Cerca indirizzo')} hint={t('customers.form.address_search_hint', 'Es. Via Roma 1, Collegno')} span={2}>
-            <input value={addressQuery}
-              onChange={(e) => setAddressQuery(e.target.value)}
-              placeholder="Via Roma 1, Collegno" />
-            {addressSearching && <div style={{ marginTop: '0.3rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>{t('customers.form.address_search_loading', 'Ricerca in corso...')}</div>}
-            {!addressSearching && addressSuggestions.length > 0 && (
-              <div style={{ marginTop: '0.3rem', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                {addressSuggestions.map((item, idx) => (
-                  <button type="button" key={idx} onClick={() => applyAddressSuggestion(item)}
-                    style={{ textAlign: 'left', border: '1px solid var(--border-soft)', borderRadius: '8px', padding: '0.4rem 0.6rem', backgroundColor: 'var(--surface-panel)', cursor: 'pointer', fontSize: '0.82rem' }}>
-                    {item.display}
-                  </button>
-                ))}
-              </div>
+        <EuiFlyout aria-labelledby="customer-form-heading" size={720} maxWidth="100%" onClose={resetForm} ownFocus>
+          <EuiFlyoutHeader hasBorder>
+            <EuiTitle size="s">
+              <h2 id="customer-form-heading">{editingCustomerId ? t('customers.form.edit_customer') : t('customers.form.new_customer')}</h2>
+            </EuiTitle>
+          </EuiFlyoutHeader>
+          <EuiFlyoutBody>
+            {formSubmitError && (
+              <>
+                <EuiCallOut color="danger" size="s" title={formSubmitError} />
+                <EuiSpacer size="m" />
+              </>
             )}
-          </FieldRow>
+            <form id="customer-form" onSubmit={handleSubmit} noValidate>
+              <FormGrid>
+                <Section title="Anagrafica" />
+                <Field label={t('customers.form.last_name')} required error={err('last_name')}>
+                  <EuiFieldText fullWidth value={formData.last_name} isInvalid={Boolean(err('last_name'))} onBlur={() => touch('last_name')}
+                    onChange={(e) => set('last_name', e.target.value)} placeholder="Rossi" />
+                </Field>
+                <Field label={t('customers.form.first_name')} required={!formData.vat_number} error={err('first_name')}>
+                  <EuiFieldText fullWidth value={formData.first_name} isInvalid={Boolean(err('first_name'))} onBlur={() => touch('first_name')}
+                    onChange={(e) => set('first_name', e.target.value)} placeholder="Mario" />
+                </Field>
+                <Field label={t('customers.form.middle_name')}>
+                  <EuiFieldText fullWidth value={formData.middle_name} onChange={(e) => set('middle_name', e.target.value)} placeholder="Carlo" />
+                </Field>
+                <Field label={t('customers.form.birth_date', { defaultValue: 'Data di nascita' })} error={err('birth_date')}>
+                  <EuiFieldText fullWidth type="date" value={formData.birth_date} isInvalid={Boolean(err('birth_date'))} onBlur={() => touch('birth_date')}
+                    onChange={(e) => set('birth_date', e.target.value)} />
+                </Field>
 
-          <FieldRow label={t('customers.form.street_type')}>
-            <select value={formData.street_type} onChange={(e) => set('street_type', e.target.value)}>
-              {STREET_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
-          </FieldRow>
-          <FieldRow label={t('customers.form.street_name')} span={2}>
-            <input value={formData.street_name} onChange={(e) => set('street_name', e.target.value)} placeholder="Garibaldi" />
-          </FieldRow>
-          <FieldRow label={t('customers.form.street_number')} hint={formData.street_snc ? 'SNC attivo' : 'Es. 12 oppure 12/A'}>
-            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-              <input value={formData.street_snc ? '' : formData.street_number} disabled={formData.street_snc}
-                onChange={(e) => set('street_number', e.target.value)} placeholder="12" style={{ flex: 1 }} />
-              <label style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', fontSize: '0.84rem', whiteSpace: 'nowrap', cursor: 'pointer' }}>
-                <input type="checkbox" checked={formData.street_snc} onChange={(e) => set('street_snc', e.target.checked)} />
-                SNC
-              </label>
-            </div>
-          </FieldRow>
-          <FieldRow label="Residenza anagrafica" hint="Se diversa dall'indirizzo postale" span={2}>
-            <input value={formData.residence} onChange={(e) => set('residence', e.target.value)}
-              placeholder="Via Roma 1, 00100 Roma" />
-          </FieldRow>
+                <Section title={t('customers.form.tax_section', 'Dati fiscali (almeno uno)')} error={(touched._fiscal || submitted) ? errors._fiscal : undefined} />
+                <Field label={t('customers.form.tax_code')} error={err('tax_code')} hint={italian ? '16 caratteri alfanumerici' : 'Identificativo fiscale estero (facoltativo)'}>
+                  <EuiFieldText fullWidth value={formData.tax_code} maxLength={italian ? 16 : 20} isInvalid={Boolean(err('tax_code'))}
+                    onBlur={() => { touch('tax_code'); touch('_fiscal') }}
+                    onChange={(e) => set('tax_code', normalizeTaxCode(e.target.value))} placeholder="RSSMRA80A01H501U" />
+                </Field>
+                <Field label={t('customers.form.vat_number')} error={err('vat_number')} hint={italian ? '11 cifre' : 'Partita IVA / VAT ID estero (con prefisso paese)'}>
+                  <EuiFieldText fullWidth value={formData.vat_number} maxLength={italian ? 11 : 20} isInvalid={Boolean(err('vat_number'))}
+                    onBlur={() => { touch('vat_number'); touch('_fiscal') }}
+                    onChange={(e) => set('vat_number', normalizeVat(e.target.value, formData.country_code))} placeholder={italian ? '01234567890' : 'DE123456789'} />
+                </Field>
 
-          <SectionTitle>{t('customers.form.commune_section', 'Comune / ISTAT — si compila automaticamente dal comune')}</SectionTitle>
+                <Section title={t('customers.form.contact_section', 'Contatti (almeno uno tra telefono e cellulare)')} error={(touched._phone || submitted) ? errors._phone : undefined} />
+                <Field label={t('customers.form.phone')} error={err('phone')}>
+                  <EuiFieldText fullWidth type="tel" value={formData.phone} isInvalid={Boolean(err('phone'))}
+                    onBlur={() => { touch('phone'); touch('_phone') }}
+                    onChange={(e) => set('phone', e.target.value)} placeholder="+39 02 1234567" />
+                </Field>
+                <Field label={t('customers.form.mobile')} error={err('mobile')}>
+                  <EuiFieldText fullWidth type="tel" value={formData.mobile} isInvalid={Boolean(err('mobile'))}
+                    onBlur={() => { touch('mobile'); touch('_phone') }}
+                    onChange={(e) => set('mobile', e.target.value)} placeholder="+39 333 1234567" />
+                </Field>
+                <Field label={t('customers.form.email')} error={err('email')} wide>
+                  <EuiFieldText fullWidth type="email" value={formData.email} isInvalid={Boolean(err('email'))} onBlur={() => touch('email')}
+                    onChange={(e) => set('email', e.target.value)} placeholder="mario.rossi@email.it" />
+                </Field>
 
-          <FieldRow label={t('customers.form.city_label', 'Comune / Città')} span={2} hint={t('customers.form.commune_hint')}>
-            <input value={formData.city}
-              onChange={(e) => { set('city', e.target.value); loadCommuneOptions(e.target.value) }}
-              placeholder="Roma, Milano..." />
-            {communeOptions.length > 0 && (
-              <div style={{ marginTop: '0.3rem', display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                {communeOptions.map((item) => (
-                  <button type="button" key={item.code} onClick={() => applyCommune(item)}
-                    style={{ border: '1px solid var(--border-soft)', borderRadius: '999px', padding: '0.18rem 0.6rem', backgroundColor: 'var(--surface-panel)', cursor: 'pointer', fontSize: '0.8rem' }}>
-                    {item.name} ({item.province}) [{item.code}]
-                  </button>
-                ))}
-              </div>
-            )}
-          </FieldRow>
-          <FieldRow label={t('customers.form.province_label', 'Provincia ISTAT')} error={err('province')} hint={t('customers.form.province_hint')}>
-            <input value={formData.province} readOnly style={{ backgroundColor: '#f5ede0', cursor: 'default' }} placeholder="MI" />
-          </FieldRow>
-          <FieldRow label={t('customers.form.comune_code_label', 'Codice comune')} error={err('comune_code')} hint="Autofill da comune (read-only)">
-            <input value={formData.comune_code} readOnly style={{ backgroundColor: '#f5ede0', cursor: 'default' }} placeholder="F205" />
-          </FieldRow>
-          <FieldRow label={t('customers.form.country_label', 'Paese ISO')} error={err('country_code')} hint={t('customers.form.country_hint')}>
-            <input value={formData.country_code} readOnly style={{ backgroundColor: '#f5ede0', cursor: 'default' }} placeholder="IT" />
-          </FieldRow>
+                <Section title={t('customers.form.address_section', 'Indirizzo postale')} />
+                <Field label={t('customers.form.country_label', 'Paese')} wide>
+                  <EuiSelect fullWidth value={formData.country_code} options={countryOptions} onChange={(e) => handleCountryChange(e.target.value)} />
+                </Field>
 
-          <SectionTitle>{t('customers.form.additional_section', 'Dati aggiuntivi')}</SectionTitle>
+                {italian && (
+                  <Field label={t('customers.form.address_search_label', 'Cerca indirizzo')} hint={t('customers.form.address_search_hint', 'Es. Via Roma 1, Collegno')} wide>
+                    <div>
+                      <EuiFieldText fullWidth value={addressQuery} isLoading={addressSearching} onChange={(e) => setAddressQuery(e.target.value)} placeholder="Via Roma 1, Collegno" />
+                      {addressSuggestions.length > 0 && (
+                        <div style={{ marginTop: 4 }}>
+                          {addressSuggestions.map((item, index) => (
+                            <div key={index}>
+                              <EuiButtonEmpty size="xs" flush="left" onClick={() => applyAddressSuggestion(item)}>{item.display}</EuiButtonEmpty>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </Field>
+                )}
 
-          <FieldRow label={t('customers.form.badge')}>
-            <input value={formData.badge} onChange={(e) => set('badge', e.target.value)} />
-          </FieldRow>
-          <FieldRow label={t('customers.form.conferitore')} hint="S / N / Y" error={err('conferitore')}>
-            <input value={formData.conferitore} maxLength={1} onBlur={() => touch('conferitore')}
-              onChange={(e) => set('conferitore', e.target.value.toUpperCase())} placeholder="S" />
-          </FieldRow>
-          <FieldRow label={t('customers.form.is_member')}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', height: '38px', cursor: 'pointer' }}>
-              <input type="checkbox" checked={formData.is_member} onChange={(e) => set('is_member', e.target.checked)} />
-              Socio
-            </label>
-          </FieldRow>
+                <Field label={t('customers.form.street_type')}>
+                  <EuiSelect fullWidth value={formData.street_type} onChange={(e) => set('street_type', e.target.value)} options={STREET_TYPES.map((s) => ({ value: s, text: s }))} />
+                </Field>
+                <Field label={t('customers.form.street_name')} required error={err('street_name')}>
+                  <EuiFieldText fullWidth value={formData.street_name} isInvalid={Boolean(err('street_name'))} onBlur={() => touch('street_name')}
+                    onChange={(e) => set('street_name', e.target.value)} placeholder="Garibaldi" />
+                </Field>
+                <Field label={t('customers.form.street_number')} required error={err('street_number')}>
+                  <EuiFieldText fullWidth value={formData.street_snc ? '' : formData.street_number} disabled={formData.street_snc}
+                    isInvalid={Boolean(err('street_number'))} onBlur={() => touch('street_number')}
+                    onChange={(e) => set('street_number', e.target.value)} placeholder="12 oppure 12/A" />
+                </Field>
+                <Field label=" ">
+                  <div style={{ height: 40, display: 'flex', alignItems: 'center' }}>
+                    <EuiCheckbox id="street_snc" checked={formData.street_snc} onChange={(e) => set('street_snc', e.target.checked)} label="Senza numero civico (SNC)" />
+                  </div>
+                </Field>
+                <Field label="Residenza anagrafica" hint="Solo se diversa dall'indirizzo postale" wide>
+                  <EuiFieldText fullWidth value={formData.residence} onChange={(e) => set('residence', e.target.value)} placeholder="Via Roma 1, 00100 Roma" />
+                </Field>
 
-          {formSubmitError && (
-            <EuiFlexItem css={{ minWidth: '100%' }}>
-              <EuiCallOut color="danger" size="s" title={formSubmitError} />
-            </EuiFlexItem>
-          )}
+                {italian ? (
+                  <>
+                    <Field label={t('customers.form.city_label', 'Comune')} hint={t('customers.form.commune_hint')} wide>
+                      <EuiComboBox
+                        fullWidth
+                        singleSelection={{ asPlainText: true }}
+                        isLoading={communeLoading}
+                        placeholder="Cerca il comune..."
+                        options={communeOptions.map((c) => ({ label: `${c.name} (${c.province})`, value: c }))}
+                        selectedOptions={communeSelected}
+                        onSearchChange={loadCommuneOptions}
+                        onChange={(selection) => {
+                          if (selection[0]?.value) applyCommune(selection[0].value)
+                          else setFormData((d) => ({ ...d, city: '', province: '', comune_code: '' }))
+                        }}
+                        onCreateOption={(value) => setFormData((d) => ({ ...d, city: value.trim(), province: '', comune_code: '' }))}
+                      />
+                    </Field>
+                    <Field label={t('customers.form.province_label', 'Provincia')} hint="Compilata dal comune">
+                      <EuiFieldText fullWidth value={formData.province} readOnly placeholder="MI" />
+                    </Field>
+                    <Field label={t('customers.form.comune_code_label', 'Codice comune')} hint="Compilato dal comune">
+                      <EuiFieldText fullWidth value={formData.comune_code} readOnly placeholder="F205" />
+                    </Field>
+                  </>
+                ) : (
+                  <>
+                    <Field label={t('customers.form.city_foreign', 'Città')}>
+                      <EuiFieldText fullWidth value={formData.city} onChange={(e) => set('city', e.target.value)} />
+                    </Field>
+                    <Field label={t('customers.form.region_foreign', 'Provincia / Stato (sigla)')} error={err('province')} hint="Facoltativo, 2-3 lettere">
+                      <EuiFieldText fullWidth value={formData.province} maxLength={3} isInvalid={Boolean(err('province'))} onBlur={() => touch('province')}
+                        onChange={(e) => set('province', e.target.value.toUpperCase())} />
+                    </Field>
+                  </>
+                )}
 
-          <EuiFlexItem css={{ minWidth: '100%' }}>
-            <EuiFlexGroup gutterSize="s">
+                <Section title={t('customers.form.additional_section', 'Dati aggiuntivi')} />
+                <Field label={t('customers.form.badge')}>
+                  <EuiFieldText fullWidth value={formData.badge} onChange={(e) => set('badge', e.target.value)} />
+                </Field>
+                <Field label={t('customers.form.conferitore')} error={err('conferitore')}>
+                  <EuiSelect fullWidth value={formData.conferitore} onChange={(e) => set('conferitore', e.target.value)} options={[
+                    { value: '', text: '—' },
+                    { value: 'S', text: 'Sì (S)' },
+                    { value: 'N', text: 'No (N)' },
+                    { value: 'Y', text: 'Yes (Y)' },
+                  ]} />
+                </Field>
+                <Field wide>
+                  <EuiCheckbox id="is_member" checked={formData.is_member} onChange={(e) => set('is_member', e.target.checked)} label="Socio" />
+                </Field>
+              </FormGrid>
+            </form>
+          </EuiFlyoutBody>
+          <EuiFlyoutFooter>
+            <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
               <EuiFlexItem grow={false}>
-                <EuiButton type="submit" fill isLoading={saving || editSaving}>
-                  {t('customers.form.save')}
-                </EuiButton>
+                <EuiButtonEmpty onClick={resetForm}>{t('customers.form.cancel')}</EuiButtonEmpty>
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
-                <EuiButton
-                  type="button"
-                  onClick={() => { setShowForm(false); setFormData(emptyForm); setTouched({}); setEditingCustomerId(null); setEditValues({}); setEditError(''); setAddressQuery(''); setAddressSuggestions([]) }}
-                >
-                  {t('customers.form.cancel')}
-                </EuiButton>
+                <EuiButton type="submit" form="customer-form" fill isLoading={saving}>{t('customers.form.save')}</EuiButton>
               </EuiFlexItem>
             </EuiFlexGroup>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        </EuiPanel>
-        <EuiSpacer size="m" />
-        </>
+          </EuiFlyoutFooter>
+        </EuiFlyout>
       )}
 
-      {/* legacy filters removed in favor of UnifiedTable search/quick-filters */}
-
-
-      <div style={{ backgroundColor: 'var(--surface-panel)', borderRadius: '10px', border: '1px solid var(--border-soft)', padding: '0.5rem', maxWidth: '100%', display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 }}>
-        <EuiFlexGroup gutterSize="s" alignItems="center" wrap css={{ marginBottom: '0.5rem', flex: '0 0 auto' }}>
-          <EuiFlexItem grow={false} css={{ minWidth: 180 }}>
-            <EuiFieldSearch placeholder="Cerca..." compressed value={localSearch} onChange={(e) => { setLocalSearch(e.target.value); setSearchText(e.target.value); setPage(1) }} />
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFlexGroup gutterSize="xs" wrap responsive={false}>
-              {QUICK_FILTERS.map((q) => (
-                <EuiFlexItem grow={false} key={q.key}>
-                  <EuiButton size="s" fill={quickFilterKey === q.key} onClick={() => setQuickFilterKey((k) => k === q.key ? null : q.key)}>
-                    {q.label}
-                  </EuiButton>
-                </EuiFlexItem>
-              ))}
-            </EuiFlexGroup>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false} css={{ marginLeft: 'auto' }}>
-            <EuiFlexGroup gutterSize="xs" wrap responsive={false} alignItems="center">
+      <EuiInMemoryTable
+        items={customers}
+        columns={tableColumns}
+        itemId="id"
+        loading={loading}
+        tableCaption="Elenco clienti"
+        panelled
+        compressed
+        scrollableInline
+        tableLayout="auto"
+        responsiveBreakpoint={false}
+        search={{
+          box: { incremental: true, placeholder: 'Cerca clienti' },
+          filters: [
+            {
+              type: 'field_value_selection',
+              field: 'is_member',
+              name: 'Socio',
+              multiSelect: false,
+              options: [{ name: 'Soci', value: true }, { name: 'Non soci', value: false }],
+            },
+            {
+              type: 'field_value_selection',
+              field: 'conferitore',
+              name: 'Conferitore',
+              multiSelect: false,
+              options: [{ name: 'Sì', value: 'S' }, { name: 'No', value: 'N' }, { name: 'Y', value: 'Y' }],
+            },
+            {
+              type: 'field_value_selection',
+              field: 'province',
+              name: 'Provincia',
+              multiSelect: false,
+              searchThreshold: 10,
+              options: provinceOptions.map((province) => ({ name: province, value: province })),
+            },
+          ],
+        }}
+        sorting={{ sort: { field: 'customer_number', direction: 'asc' } }}
+        pagination={{ initialPageSize: 25, pageSizeOptions: [25, 50, 100] }}
+        selection={canManage ? {
+          selected: customers.filter((customer) => selectedCustomers.includes(customer.id)),
+          onSelectionChange: (items) => setSelectedCustomers(items.map((item) => item.id)),
+        } : undefined}
+        childrenBetween={selectedCustomers.length > 0 ? (
+          <EuiFlexGroup alignItems="center" gutterSize="s" wrap>
+            <EuiFlexItem grow={false}>
+              <EuiText size="s"><strong>{selectedCustomers.length} clienti selezionati</strong></EuiText>
+            </EuiFlexItem>
+            {canManage && (
               <EuiFlexItem grow={false}>
-                <EuiButton size="s" onClick={toggleSelectAll}>{selectedCustomers.length ? 'Deseleziona tutti' : 'Seleziona tutti'}</EuiButton>
+                <EuiButton size="s" color="danger" onClick={() => setConfirmDelete({ type: 'bulk', customerIds: selectedCustomers })}>Elimina selezionati</EuiButton>
               </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiButton size="s" fill={showOnlySelected} onClick={() => setShowOnlySelected((s) => { setPage(1); return !s })}>
-                  {showOnlySelected ? 'Mostra tutti' : 'Mostra selezionati'}
-                </EuiButton>
-              </EuiFlexItem>
-              {canManage && (
-                <EuiFlexItem grow={false}>
-                  <EuiButton size="s" color="danger" fill isDisabled={!selectedCustomers.length} onClick={deleteSelectedCustomers}>
-                    Elimina selezionati
-                  </EuiButton>
-                </EuiFlexItem>
-              )}
-              <EuiFlexItem grow={false} css={{ width: 90 }}>
-                <EuiSelect
-                  compressed
-                  value={pageSize}
-                  onChange={(e) => handlePageSizeChange(Number(e.target.value))}
-                  options={[25, 50, 100, 150].map((s) => ({ value: s, text: String(s) }))}
-                />
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-
-        {/* Edit panel removed: unified create/edit form above is used for both modes */}
-
-        <div style={{ flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '860px', fontSize: '0.85rem' }}>
-            <thead style={{ backgroundColor: 'var(--surface-strong)', borderBottom: '1px solid var(--border-soft)', position: 'sticky', top: 0, zIndex: 2 }}>
-            <tr>
-              <th style={{ padding: '0.45rem 0.6rem', textAlign: 'left', width: 36 }}></th>
-              {visibleColumnIds.map((colId) => {
-                const cfg = columnConfig.find((c) => c.id === colId) || { label: colId }
-                return (
-                  <th key={colId} style={{ padding: '0.45rem 0.6rem', textAlign: 'left', cursor: cfg.sortable ? 'pointer' : 'default', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-                    onClick={() => cfg.sortable && handleSort(colId)}>
-                    {cfg.label} {cfg.sortable && <span style={{ fontSize: '0.75rem' }}>{sortingIcon(colId)}</span>}
-                  </th>
-                )
-              })}
-              {canManage && <th style={{ padding: '0.45rem 0.6rem', textAlign: 'left' }}>Azioni</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {(() => {
-                // Apply quick filters and local search on the currently-loaded list
-                let afterQuick = filteredByQuick(customers, quickFilterKey)
-                let displayedCustomers = applyClientSearch(afterQuick, localSearch)
-                if (showOnlySelected) {
-                  if (!selectedCustomers.length) {
-                    return (
-                      <tr><td colSpan={visibleColumnIds.length + (canManage ? 2 : 1)} style={{ padding: '0.6rem', textAlign: 'center', color: 'var(--text-secondary)' }}>Nessun cliente selezionato</td></tr>
-                    )
-                  }
-                  displayedCustomers = displayedCustomers.filter((c) => selectedCustomers.includes(c.id))
-                }
-
-                // If we're client-paging, slice the filtered list according to page/pageSize
-                const totalFiltered = displayedCustomers.length
-                const start = (page - 1) * pageSize
-                const end = start + pageSize
-                const pageRows = isClientPaging ? displayedCustomers.slice(start, end) : displayedCustomers
-
-                if (pageRows && pageRows.length) {
-                  return pageRows.map((c) => (
-                    <tr key={c.id} style={{ borderTop: '1px solid var(--border-soft)', opacity: c ? 1 : 0.6 }}>
-                      <td style={{ padding: '0.45rem 0.6rem' }}>
-                        <input type="checkbox" checked={selectedCustomers.includes(c.id)} onChange={() => toggleSelected(c.id)} />
-                      </td>
-                      {visibleColumnIds.map((colId) => (
-                        <td key={colId} style={{ padding: '0.45rem 0.6rem', wordBreak: 'break-word', overflowWrap: 'anywhere', maxWidth: 200 }}>{renderCell(c, colId)}</td>
-                      ))}
-                      {canManage && (
-                        <td style={{ padding: '0.45rem 0.6rem' }}>
-                          <div style={{ display: 'flex', gap: '0.3rem' }}>
-                            <button type="button" onClick={() => handleEditCustomer(c)}
-                              style={{ border: '1px solid var(--border-soft)', borderRadius: '6px', padding: '0.2rem 0.4rem', backgroundColor: 'var(--surface-bg)', cursor: 'pointer', color: 'var(--color-terracotta)', fontSize: '0.85rem' }}>
-                              Modifica
-                            </button>
-                            <button type="button" onClick={() => handleDeleteCustomer(c.id)}
-                              style={{ border: '1px solid #c0572c', borderRadius: '6px', padding: '0.2rem 0.4rem', backgroundColor: '#c0572c', color: '#fff', cursor: 'pointer' }}>
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))
-                }
-
-                return (
-                  <tr><td colSpan={visibleColumnIds.length + (canManage ? 2 : 1)} style={{ padding: '0.6rem', textAlign: 'center', color: 'var(--text-secondary)' }}>{totalFiltered ? 'Nessun cliente in questa pagina' : 'Nessun cliente'}</td></tr>
-                )
-              })()}
-          </tbody>
-        </table>
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.5rem' }}>
-          <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>{totalItemsDisplay} elementi</div>
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}
-                style={{ border: '1px solid var(--border-soft)', borderRadius: 6, padding: '0.35rem 0.6rem', background: 'var(--surface-bg)', cursor: page <= 1 ? 'not-allowed' : 'pointer', opacity: page <= 1 ? 0.6 : 1 }}>Prev</button>
-              <span style={{ fontSize: '0.95rem', color: 'var(--text-secondary)' }}>Pagina {page} / {currentPageCount}</span>
-              <button onClick={() => setPage((p) => Math.min(currentPageCount, p + 1))} disabled={page >= currentPageCount}
-                style={{ border: '1px solid var(--border-soft)', borderRadius: 6, padding: '0.35rem 0.6rem', background: 'var(--surface-bg)', cursor: page >= currentPageCount ? 'not-allowed' : 'pointer', opacity: page >= currentPageCount ? 0.6 : 1 }}>Next</button>
-            </div>
-        </div>
-      </div>
-    </div>
+            )}
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty size="s" onClick={() => setSelectedCustomers([])}>Deseleziona</EuiButtonEmpty>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        ) : undefined}
+        noItemsMessage="Nessun cliente"
+      />
+    </>
   )
 }

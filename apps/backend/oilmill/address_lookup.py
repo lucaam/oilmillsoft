@@ -42,7 +42,7 @@ def _extract_street(display_name: str) -> dict:
 
 def _city_fallback(data: dict) -> dict:
     city = _clean(data.get("city"))
-    if not city:
+    if not city or _clean(data.get("country_code") or "IT").upper() != "IT":
         return {}
 
     city_upper = city.upper()

@@ -57,19 +57,28 @@ class CustomerSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Numero cliente deve contenere solo cifre.")
         return value
 
-    def validate_tax_code(self, value):
-        if not value:
-            return value
-        if len(value) != 16:
-            raise serializers.ValidationError("Codice fiscale non valido: servono 16 caratteri.")
-        return value
+    def _is_italian(self, data):
+        country = data.get("country_code")
+        if country is None and self.instance is not None:
+            country = self.instance.country_code
+        return (country or "IT").upper() == "IT"
 
-    def validate_vat_number(self, value):
-        if not value:
-            return value
-        if len(value) != 11 or not value.isdigit():
-            raise serializers.ValidationError("Partita IVA non valida: servono 11 cifre.")
-        return value
+    def _validate_fiscal_ids(self, data):
+        tax_code = (data.get("tax_code") or "").strip()
+        vat_number = (data.get("vat_number") or "").strip()
+        errors = {}
+        if self._is_italian(data):
+            if tax_code and len(tax_code) != 16:
+                errors["tax_code"] = "Codice fiscale non valido: servono 16 caratteri."
+            if vat_number and (len(vat_number) != 11 or not vat_number.isdigit()):
+                errors["vat_number"] = "Partita IVA non valida: servono 11 cifre."
+        else:
+            if tax_code and not tax_code.isalnum():
+                errors["tax_code"] = "Identificativo fiscale: solo lettere e cifre."
+            if vat_number and not vat_number.isalnum():
+                errors["vat_number"] = "Partita IVA: solo lettere e cifre."
+        if errors:
+            raise serializers.ValidationError(errors)
 
     def validate_comune_code(self, value):
         if not value:
@@ -93,11 +102,12 @@ class CustomerSerializer(serializers.ModelSerializer):
         - If P.IVA (partita IVA) is present: indicates azienda (company)
         - Both can be present (dual business model) but should be validated for consistency
         """
+        self._validate_fiscal_ids(data)
         tax_code = data.get("tax_code", "").strip()
         vat_number = data.get("vat_number", "").strip()
 
         # If both are provided, they should be logically consistent
-        if tax_code and vat_number:
+        if tax_code and vat_number and self._is_italian(data):
             # Check that at least one is formatted correctly
             is_person = is_italian_person(tax_code)
             is_company = is_italian_company(vat_number)
@@ -214,6 +224,10 @@ class CustomerSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Customer
+        extra_kwargs = {
+            "tax_code": {"validators": []},
+            "vat_number": {"validators": []},
+        }
         fields = [
             "id",
             "customer_number",

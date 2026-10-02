@@ -3,7 +3,6 @@ import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
 import PageSectionHeader from '../components/PageSectionHeader'
 import TableShell from '../components/TableShell'
-import TableEmptyState from '../components/TableEmptyState'
 import {
   EuiPanel,
   EuiFlexGroup,
@@ -19,6 +18,7 @@ import {
   EuiText,
   EuiSpacer,
   useEuiTheme,
+  EuiInMemoryTable,
 } from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
@@ -155,6 +155,20 @@ export default function TanksPage() {
       </svg>
     )
   }
+
+  const movementTypeLabels = {
+    load: t('tanks.operation_load'),
+    unload: t('tanks.operation_unload'),
+    adjustment: t('tanks.operation_adjustment'),
+  }
+
+  const movementColumns = [
+    { name: 'Botte', render: (movement) => `${movement.storage_tank?.code || '-'} - ${movement.storage_tank?.name || '-'}` },
+    { field: 'movement_type', name: 'Tipo', sortable: true, render: (value) => movementTypeLabels[value] || value },
+    { field: 'liters', name: 'Litri', align: 'right', sortable: true, dataType: 'number', render: (value) => `${Number(value).toFixed(1)} L` },
+    { field: 'moved_at', name: 'Data', sortable: true, render: (value) => new Date(value).toLocaleString('it-IT') },
+    { field: 'notes', name: 'Note', render: (value) => value || '-' },
+  ]
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
@@ -304,30 +318,16 @@ export default function TanksPage() {
           <TableShell compact controls={(
             <EuiTitle size="s"><h2>Movimenti recenti</h2></EuiTitle>
           )}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr>
-                  <th style={{ textAlign: 'left', padding: '0.5rem' }}>Botte</th>
-                  <th style={{ textAlign: 'left', padding: '0.5rem' }}>Tipo</th>
-                  <th style={{ textAlign: 'left', padding: '0.5rem' }}>Litri</th>
-                  <th style={{ textAlign: 'left', padding: '0.5rem' }}>Data</th>
-                  <th style={{ textAlign: 'left', padding: '0.5rem' }}>Note</th>
-                </tr>
-              </thead>
-              <tbody>
-                {movements.length === 0 ? (
-                  <TableEmptyState colSpan={5} message='Nessun movimento registrato.' />
-                ) : movements.map((movement) => (
-                  <tr key={movement.id}>
-                    <td style={{ padding: '0.5rem' }}>{movement.storage_tank?.code} - {movement.storage_tank?.name}</td>
-                    <td style={{ padding: '0.5rem' }}>{movement.movement_type}</td>
-                    <td style={{ padding: '0.5rem' }}>{Number(movement.liters).toFixed(1)} L</td>
-                    <td style={{ padding: '0.5rem' }}>{new Date(movement.moved_at).toLocaleString()}</td>
-                    <td style={{ padding: '0.5rem' }}><EuiText size="s" color="subdued">{movement.notes || '-'}</EuiText></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <EuiInMemoryTable
+              items={movements}
+              columns={movementColumns}
+              itemId="id"
+              tableCaption="Movimenti recenti"
+              responsiveBreakpoint="m"
+              sorting={{ sort: { field: 'moved_at', direction: 'desc' } }}
+              pagination={{ initialPageSize: 10, pageSizeOptions: [10, 25, 50] }}
+              noItemsMessage="Nessun movimento registrato."
+            />
           </TableShell>
         </>
       )}

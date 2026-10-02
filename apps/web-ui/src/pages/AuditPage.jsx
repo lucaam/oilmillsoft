@@ -11,6 +11,7 @@ import {
   EuiFlexItem,
   EuiText,
   EuiSpacer,
+  EuiInMemoryTable,
 } from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
@@ -61,8 +62,6 @@ export default function AuditPage({ user }) {
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState(null)
   const [filterType, setFilterType] = useState('all')
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(25)
 
   useEffect(() => {
     fetchEvents()
@@ -85,7 +84,6 @@ export default function AuditPage({ user }) {
       }
       const data = await response.json()
       setEvents(Array.isArray(data) ? data : [])
-      setPage(1)
     } catch (err) {
       console.error('Audit fetch failed:', err)
       setError(err.message || 'Errore durante il caricamento.')
@@ -120,8 +118,13 @@ export default function AuditPage({ user }) {
 
   const undoableQueueEvents = events.filter((event) => undoableEvents.includes(event.event_type))
   const types = Array.from(new Set(['all', ...events.map((e) => e.event_type)])).sort()
-  const pageCount = Math.max(1, Math.ceil(events.length / pageSize))
-  const displayedEvents = events.slice((page - 1) * pageSize, page * pageSize)
+
+  const auditColumns = [
+    { field: 'event_type', name: t('audit.event', { defaultValue: 'Evento' }), sortable: true, render: (_value, event) => renderAuditDescription(event, t), width: '45%' },
+    { name: t('audit.operator', { defaultValue: 'Operatore' }), render: (event) => event.payload?.performed_by || '-' },
+    { field: 'created_at', name: t('audit.date', { defaultValue: 'Data' }), sortable: true, render: (value) => new Date(value).toLocaleString('it-IT') },
+    { name: t('audit.actions', { defaultValue: 'Azioni' }), actions: [{ name: t('audit.undo'), description: t('audit.undo'), type: 'icon', icon: 'returnKey', available: (event) => undoableEvents.includes(event.event_type), enabled: () => busyId === null, onClick: (event) => handleUndo(event.id) }] },
+  ]
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -161,44 +164,15 @@ export default function AuditPage({ user }) {
       {events.length === 0 && !loading ? (
         <EuiText color="subdued"><p>{t('audit.none_found')}</p></EuiText>
       ) : (
-        <>
-        <EuiFlexGroup justifyContent="flexEnd" alignItems="center" gutterSize="s" css={{ marginBottom: '0.6rem' }}>
-          <EuiFlexItem grow={false} css={{ width: 90 }}>
-            <EuiSelect compressed value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }} options={[25, 50, 100, 150].map((size) => ({ value: size, text: String(size) }))} />
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty size="s" onClick={() => setPage((value) => Math.max(1, value - 1))} isDisabled={page <= 1}>Prev</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}><EuiText size="s">Pagina {page}/{pageCount}</EuiText></EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty size="s" onClick={() => setPage((value) => Math.min(pageCount, value + 1))} isDisabled={page >= pageCount}>Next</EuiButtonEmpty>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        <EuiFlexGroup direction="column" gutterSize="s" css={{ flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
-          {displayedEvents.map((event) => (
-            <EuiFlexItem key={event.id}>
-              <EuiPanel paddingSize="m" hasBorder>
-                <EuiFlexGroup justifyContent="spaceBetween" alignItems="center">
-                  <EuiFlexItem>
-                    <EuiText size="s"><strong>{renderAuditDescription(event, t)}</strong></EuiText>
-                    <EuiText size="xs" color="subdued">
-                      {event.payload.performed_by ? `${t('audit.operator')}: ${event.payload.performed_by} · ` : ''}
-                      {new Date(event.created_at).toLocaleString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}
-                    </EuiText>
-                  </EuiFlexItem>
-                  {undoableEvents.includes(event.event_type) && (
-                    <EuiFlexItem grow={false}>
-                      <EuiButton size="s" fill isLoading={busyId === event.id} onClick={() => handleUndo(event.id)}>
-                        {t('audit.undo')}
-                      </EuiButton>
-                    </EuiFlexItem>
-                  )}
-                </EuiFlexGroup>
-              </EuiPanel>
-            </EuiFlexItem>
-          ))}
-        </EuiFlexGroup>
-        </>
+        <EuiInMemoryTable
+          items={events}
+          columns={auditColumns}
+          itemId="id"
+          tableCaption={t('audit.title')}
+          responsiveBreakpoint="m"
+          sorting={{ sort: { field: 'created_at', direction: 'desc' } }}
+          pagination={{ initialPageSize: 25, pageSizeOptions: [25, 50, 100] }}
+        />
       )}
     </div>
   )

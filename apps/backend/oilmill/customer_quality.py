@@ -92,8 +92,13 @@ def tax_code_matches_person(value, first_name, last_name, birth_date=None):
 
 def customer_quality_issues(customer):
     issues = []
-    tax_code = normalize_tax_code(getattr(customer, "tax_code", ""))
-    vat_number = normalize_vat(getattr(customer, "vat_number", ""))
+    is_italian = str(getattr(customer, "country_code", "IT") or "IT").upper() == "IT"
+    if is_italian:
+        tax_code = normalize_tax_code(getattr(customer, "tax_code", ""))
+        vat_number = normalize_vat(getattr(customer, "vat_number", ""))
+    else:
+        tax_code = str(getattr(customer, "tax_code", "") or "").strip()
+        vat_number = str(getattr(customer, "vat_number", "") or "").strip()
     mobile = str(getattr(customer, "mobile", "") or "").strip()
     phone = str(getattr(customer, "phone", "") or "").strip()
     email = str(getattr(customer, "email", "") or "").strip()
@@ -103,9 +108,9 @@ def customer_quality_issues(customer):
 
     if not tax_code and not vat_number:
         issues.append("missing_fiscal")
-    if tax_code and not is_valid_tax_code(tax_code):
+    if tax_code and is_italian and not is_valid_tax_code(tax_code):
         issues.append("invalid_tax_code")
-    if vat_number and not is_valid_vat_number(vat_number):
+    if vat_number and is_italian and not is_valid_vat_number(vat_number):
         issues.append("invalid_vat_number")
 
     if not mobile:
@@ -125,7 +130,7 @@ def customer_quality_issues(customer):
             issues.append("missing_first_name")
         if not last_name:
             issues.append("missing_last_name")
-        if tax_code and first_name and last_name and not tax_code_matches_person(
+        if is_italian and tax_code and first_name and last_name and not tax_code_matches_person(
             tax_code, first_name, last_name, getattr(customer, "birth_date", None)
         ):
             issues.append("name_surname_mismatch")

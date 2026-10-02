@@ -3,8 +3,7 @@ import { getApiConfig } from '../config'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import PageSectionHeader from '../components/PageSectionHeader'
 import TableShell from '../components/TableShell'
-import TableEmptyState from '../components/TableEmptyState'
-import { EuiFlexGroup, EuiFlexItem, EuiFieldSearch, EuiSelect, EuiText, EuiSpacer } from '@elastic/eui'
+import { EuiInMemoryTable, EuiFlexGroup, EuiFlexItem, EuiFieldSearch, EuiSelect, EuiText, EuiSpacer } from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
 
@@ -171,6 +170,14 @@ export default function TabletCustomersViewPage() {
     return sorted
   }, [customers, query, order])
 
+  const customerColumns = [
+    { field: 'customer_number', name: t('tablet_customers.headers.code') },
+    { field: 'full_name', name: t('tablet_customers.headers.customer'), render: (value) => <strong>{value}</strong> },
+    { name: t('tablet_customers.headers.contacts'), render: (customer) => customer.phone || customer.mobile || '-' },
+    { name: t('tablet_customers.headers.tax'), render: (customer) => customer.tax_code || customer.vat_number || '-' },
+    { name: t('tablet_customers.headers.city_province'), render: (customer) => [customer.city, customer.province].filter(Boolean).join(' ') || '-' },
+  ]
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', height: '100%', minHeight: 0 }}>
       <PageSectionHeader
@@ -215,39 +222,19 @@ export default function TabletCustomersViewPage() {
         <EuiText textAlign="center"><p>{t('loading')}</p></EuiText>
       ) : (
         <TableShell>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr>
-                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('tablet_customers.headers.code')}</th>
-                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('tablet_customers.headers.customer')}</th>
-                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('tablet_customers.headers.contacts')}</th>
-                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('tablet_customers.headers.tax')}</th>
-                <th style={{ textAlign: 'left', padding: '0.5rem' }}>{t('tablet_customers.headers.city_province')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((customer) => (
-                <tr
-                  key={customer.id}
-                  data-customer-id={customer.id}
-                  style={{
-                    borderTop: '1px solid var(--border-soft)',
-                    backgroundColor: highlightedCustomerId === customer.id ? '#fffbeb' : 'transparent',
-                    transition: 'background-color 0.25s ease',
-                  }}
-                >
-                  <td style={{ padding: '0.5rem' }}>{customer.customer_number}</td>
-                  <td style={{ padding: '0.5rem' }}>{customer.full_name}</td>
-                  <td style={{ padding: '0.5rem' }}>{customer.phone || customer.mobile || '-'}</td>
-                  <td style={{ padding: '0.5rem' }}>{customer.tax_code || customer.vat_number || '-'}</td>
-                  <td style={{ padding: '0.5rem' }}>{[customer.city, customer.province].filter(Boolean).join(' ') || '-'}</td>
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <TableEmptyState colSpan={5} message={t('tablet_customers.none_found')} />
-              )}
-            </tbody>
-          </table>
+          <EuiInMemoryTable
+            items={filtered}
+            columns={customerColumns}
+            itemId="id"
+            tableCaption="Elenco clienti tablet"
+            responsiveBreakpoint="m"
+            pagination={{ initialPageSize: 25, pageSizeOptions: [25, 50, 100] }}
+            noItemsMessage="Nessun cliente trovato."
+            rowProps={(customer) => ({
+              'data-customer-id': customer.id,
+              style: highlightedCustomerId === customer.id ? { backgroundColor: '#fffbeb' } : undefined,
+            })}
+          />
         </TableShell>
       )}
     </div>
