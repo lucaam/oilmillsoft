@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import NotificationPanel from '../components/NotificationPanel'
-import NotificationToast from '../components/NotificationToast'
+import { EuiGlobalToastList } from '@elastic/eui'
 import { useTranslation } from 'react-i18next'
 
 const NotificationContext = createContext(null)
@@ -25,6 +25,10 @@ const DEFAULT_PREFERENCES = {
 const PREFERENCES_STORAGE_KEY = 'oilmill_notification_preferences'
 const NOTIFICATIONS_STORAGE_KEY = 'oilmill_notifications'
 const MAX_STORED_NOTIFICATIONS = 100
+const MAX_VISIBLE_TOASTS = 4
+const TOAST_LIFETIME_MS = 10000
+const TOAST_COLORS = { success: 'success', error: 'danger', warning: 'warning', info: 'primary' }
+const TOAST_ICONS = { success: 'checkInCircleFilled', error: 'error', warning: 'warning', info: 'iInCircle' }
 
 function decodeBase64Url(value) {
   const padding = '='.repeat((4 - (value.length % 4)) % 4)
@@ -334,7 +338,12 @@ export function NotificationProvider({ children, user, enabled = true }) {
       },
     }
 
-    setNotifications((prev) => [entry, ...prev].slice(0, MAX_STORED_NOTIFICATIONS))
+    setNotifications((prev) => {
+      let visibleCount = 0
+      return [entry, ...prev]
+        .map((item) => (item.toastVisible && ++visibleCount > MAX_VISIBLE_TOASTS ? { ...item, toastVisible: false } : item))
+        .slice(0, MAX_STORED_NOTIFICATIONS)
+    })
 
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
       try {
@@ -348,11 +357,6 @@ export function NotificationProvider({ children, user, enabled = true }) {
         console.error('Web Notification failed', error)
       }
     }
-
-    timers.current[id] = window.setTimeout(() => {
-      setNotifications((prev) => prev.map((item) => (item.id === id ? { ...item, toastVisible: false } : item)))
-      delete timers.current[id]
-    }, 10000)
 
     return id
   }
@@ -479,15 +483,24 @@ export function NotificationProvider({ children, user, enabled = true }) {
       {children}
       {enabled && (
         <>
-          <div style={{ position: 'fixed', bottom: '1rem', right: '1rem', zIndex: 1000, display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'flex-end' }}>
-            {notifications.filter((item) => item.toastVisible).map((notification) => (
-              <NotificationToast
-                key={notification.id}
-                notification={notification}
-                onClose={() => hideToast(notification.id)}
-              />
-            ))}
-          </div>
+          <EuiGlobalToastList
+            side="right"
+            toastLifeTimeMs={TOAST_LIFETIME_MS}
+            dismissToast={(toast) => hideToast(toast.id)}
+            toasts={notifications.filter((item) => item.toastVisible).map((notification) => ({
+              id: notification.id,
+              title: notification.title,
+              color: TOAST_COLORS[notification.type] || 'primary',
+              iconType: TOAST_ICONS[notification.type] || 'iInCircle',
+              text: <p>{notification.message}</p>,
+              onClick: (event) => {
+                if (event?.target?.closest?.('button')) return
+                notification.onClick?.()
+                hideToast(notification.id)
+              },
+              style: { cursor: 'pointer' },
+            }))}
+          />
           <NotificationPanel
             open={panelOpen}
             notifications={notifications}
