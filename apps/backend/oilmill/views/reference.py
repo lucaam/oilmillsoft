@@ -106,7 +106,7 @@ def address_suggestions(request):
                 "format": "jsonv2",
                 "addressdetails": 1,
                 "countrycodes": "it",
-                "limit": 5,
+                "limit": 8,
             },
             headers={"User-Agent": "oilmillsoft/1.0"},
             timeout=3,
@@ -117,12 +117,41 @@ def address_suggestions(request):
         return Response([])
 
     suggestions = []
-    for item in items[:5]:
+    seen = set()
+    typed_number = re.search(r"\b(\d{1,4}[A-Za-z]?)\b", query)
+    for item in items:
         display = _clean(item.get("display_name"))
         addr = item.get("address") if isinstance(item.get("address"), dict) else {}
         city = _clean(addr.get("city") or addr.get("town") or addr.get("village") or addr.get("municipality"))
-        parsed = _extract_street(display)
+        road = _clean(addr.get("road") or addr.get("pedestrian") or addr.get("footway") or addr.get("square"))
+        house_number = _clean(addr.get("house_number"))
+        if not road:
+            # POI senza "road": cerca nel display_name il primo segmento con un tipo di via noto
+            parts = [_clean(p) for p in display.split(",")]
+            for index, part in enumerate(parts):
+                if _split_street_type(part)[0]:
+                    road = part
+                    if not house_number:
+                        candidates = [p for p in (parts[index - 1] if index else "",) if re.fullmatch(r"\d+[A-Za-z/-]*", p)]
+                        house_number = candidates[0] if candidates else ""
+                    break
+        if road:
+            if not house_number and typed_number:
+                house_number = typed_number.group(1)
+            parsed = {"street_name": road, "street_number": house_number}
+        else:
+            # risultato senza via (es. solo un comune): non inventare nome via/civico
+            parsed = {}
         street_type, street_name = _split_street_type(parsed.get("street_name", ""))
+
+        postal_code = _clean(addr.get("postcode")).split(";")[0].strip()
+        key = (road.lower(), parsed.get("street_number", "").lower(), city.lower(), postal_code, display if not road else "")
+        if key in seen:
+            continue
+        seen.add(key)
+        if road:
+            label = " ".join(filter(None, [road, parsed.get("street_number", "")]))
+            display = ", ".join(filter(None, [label, postal_code, city]))
 
         province = ""
         comune_code = ""
@@ -137,6 +166,7 @@ def address_suggestions(request):
             "street_name": street_name,
             "street_number": parsed.get("street_number", ""),
             "city": city,
+            "postal_code": postal_code,
             "province": province,
             "comune_code": comune_code,
         })

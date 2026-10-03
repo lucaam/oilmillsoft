@@ -7,7 +7,7 @@ global.fetch = vi.fn(() => Promise.resolve({ json: () => Promise.resolve({ kpis:
 describe('StatsPage', () => {
   it('renders and loads data', async () => {
     render(<StatsPage />)
-    expect(screen.getByText(/Caricamento statistiche/i)).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: /Caricamento statistiche/i })).toBeInTheDocument()
     await waitFor(() => expect(global.fetch).toHaveBeenCalled())
   })
 })

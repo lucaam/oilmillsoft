@@ -4,14 +4,6 @@ import { getApiConfig, getJsonHeaders } from '../config'
 import { EuiButton, EuiButtonIcon, EuiToolTip } from '@elastic/eui'
 import { useTranslation } from 'react-i18next'
 
-function getCurrentPage() {
-  const hashValue = window.location.hash.replace(/^#\/?/, '').trim()
-  if (hashValue) return hashValue
-  const pathValue = window.location.pathname.replace(/^\/+|\/+$/g, '')
-  if (pathValue) return pathValue
-  return 'dashboard'
-}
-
 export default function UndoButton({ user, currentPage, compact = false }) {
   const { t } = useTranslation()
   const [lastAction, setLastAction] = useState(undoStore.getLastAction())
@@ -25,8 +17,7 @@ export default function UndoButton({ user, currentPage, compact = false }) {
   const canUndoHere = () => {
     if (!lastAction) return false
     if (!lastAction.page) return true // global
-    const page = currentPage || getCurrentPage()
-    return lastAction.page === page
+    return lastAction.page === currentPage
   }
 
   const handleClick = async () => {
@@ -79,7 +70,7 @@ export default function UndoButton({ user, currentPage, compact = false }) {
       if (succeeded) {
         undoStore.clearLastAction()
         window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', {
-          detail: { page: currentPage || getCurrentPage(), source: 'undo' },
+          detail: { page: currentPage, source: 'undo' },
         }))
       }
     } catch (err) {

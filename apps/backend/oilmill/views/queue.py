@@ -90,7 +90,28 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         err = self._require_queue_manager(request)
         if err:
             return err
+        scope = request.query_params.get("scope")
+        if scope in ("active", "archived"):
+            return Response(self.get_serializer(self._scoped_queryset(scope), many=True).data)
         return super().list(request, *args, **kwargs)
+
+    # Ticket chiusi da piu' di questi giorni sono considerati archiviati.
+    ARCHIVE_AFTER_DAYS = 2
+
+    def _scoped_queryset(self, scope):
+        done = [QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED]
+        now = timezone.now()
+        archive_cutoff = now - timedelta(days=self.ARCHIVE_AFTER_DAYS)
+        qs = self.filter_queryset(self.get_queryset())
+        if scope == "active":
+            return qs.exclude(status__in=done, updated_at__lt=archive_cutoff)
+
+        qs = qs.filter(status__in=done, updated_at__lt=archive_cutoff).order_by("-updated_at")
+        config = AppConfiguration.get_current()
+        limit = max(0, int(config.archived_view_limit or 0))
+        if config.archived_view_mode == AppConfiguration.ARCHIVE_VIEW_COUNT:
+            return qs[:limit]
+        return qs.filter(updated_at__gte=now - timedelta(days=limit))
 
     def retrieve(self, request, *args, **kwargs):
         err = self._require_queue_manager(request)

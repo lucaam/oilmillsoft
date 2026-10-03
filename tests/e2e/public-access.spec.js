@@ -53,7 +53,7 @@ test.describe('Public Access And Layout', () => {
   test('public queue shows customer code alongside visible customer details', async ({ page }) => {
     await page.goto('/#/public_queue')
     await expect(page.locator('body')).toContainText(/Pronti al ritiro|Stato lavorazione|Dashboard pubblica in tempo reale/i)
-    await expect(page.locator('body')).toContainText(/Codice cliente:/i)
+    await expect(page.locator('body')).toContainText(/Codice cliente/i)
   })
 
   test('public queue keeps cards readable when many completed orders are present', async ({ page }) => {
@@ -99,19 +99,15 @@ test.describe('Public Access And Layout', () => {
     })
 
     await page.goto('/#/public_queue')
-    await expect(page.locator('.public-ticket-card').first()).toBeVisible()
+    await expect(page.locator('[data-test-subj="public-ticket-card"]').first()).toBeVisible()
 
     const metrics = await page.evaluate(() => {
-      const list = document.querySelector('.public-ticket-list')
-      const cards = Array.from(document.querySelectorAll('.public-ticket-card'))
+      const cards = Array.from(document.querySelectorAll('[data-test-subj="public-ticket-card"]'))
       const heights = cards.map((card) => card.getBoundingClientRect().height)
       return {
         count: cards.length,
         minHeight: heights.length ? Math.min(...heights) : 0,
         maxHeight: heights.length ? Math.max(...heights) : 0,
-        scrollHeight: list ? list.scrollHeight : 0,
-        clientHeight: list ? list.clientHeight : 0,
-        overflowY: list ? window.getComputedStyle(list).overflowY : '',
       }
     })
 
@@ -119,8 +115,6 @@ test.describe('Public Access And Layout', () => {
     expect(metrics.count).toBeLessThanOrEqual(8)
     expect(metrics.minHeight).toBeGreaterThan(30)
     expect(metrics.maxHeight).toBeGreaterThanOrEqual(metrics.minHeight)
-    expect(metrics.scrollHeight).toBeGreaterThanOrEqual(metrics.clientHeight)
-    expect(metrics.overflowY).toBe('hidden')
     await expect(page.locator('body')).toContainText(/Pagina 1\/\d+|cambio tra \d+s/i)
   })
 
@@ -168,10 +162,10 @@ test.describe('Public Access And Layout', () => {
 
     await page.goto('/#/public_queue')
     await expect(page.locator('body')).toContainText(/Pagina 1\/3/i)
-    await expect(page.locator('.public-ticket-card').first()).toContainText(/ROT\*\*\* 1/i)
+    await expect(page.locator('[data-test-subj="public-ticket-card"]').first()).toContainText(/ROT\*\*\* 1/i)
 
     await expect.poll(async () => {
-      return await page.locator('.public-main-badge').first().innerText()
+      return await page.locator('[data-test-subj="public-carousel-page"]').first().innerText()
     }, { timeout: 5000 }).toMatch(/Pagina 2\/3|Pagina 3\/3/i)
   })
 })

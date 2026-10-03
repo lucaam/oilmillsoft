@@ -1,27 +1,37 @@
 import React, { useEffect, useState } from 'react'
-import { getApiConfig, getJsonHeaders } from '../config'
-import undoStore from '../lib/undoStore'
-import PageSectionHeader from '../components/PageSectionHeader'
-import TableShell from '../components/TableShell'
+import { useTranslation } from 'react-i18next'
+import { Chart, Metric, Settings } from '@elastic/charts'
 import {
-  EuiPanel,
+  EuiBadge,
+  EuiButton,
+  EuiButtonEmpty,
+  EuiDescriptionList,
+  EuiEmptyPrompt,
+  EuiFieldNumber,
+  EuiFieldText,
+  EuiFlexGrid,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiButton,
+  EuiFlyout,
+  EuiFlyoutBody,
+  EuiFlyoutFooter,
+  EuiFlyoutHeader,
   EuiForm,
   EuiFormRow,
-  EuiFieldText,
-  EuiFieldNumber,
+  EuiPageTemplate,
+  EuiPanel,
   EuiSelect,
-  EuiBadge,
-  EuiTitle,
-  EuiText,
+  EuiSkeletonRectangle,
+  EuiSkeletonText,
   EuiSpacer,
-  useEuiTheme,
-  EuiInMemoryTable,
+  EuiTitle,
+  euiPaletteForStatus,
 } from '@elastic/eui'
-
-import { useTranslation } from 'react-i18next';
+import { getApiConfig, getJsonHeaders } from '../config'
+import undoStore from '../lib/undoStore'
+import DataTable from '../components/DataTable'
+import useDialog from '../hooks/useDialog'
+import useChartBaseTheme from '../lib/useChartBaseTheme'
 
 const statusColorMap = {
   available: 'success',
@@ -30,16 +40,23 @@ const statusColorMap = {
   full: 'warning',
 }
 
+// euiPaletteForStatus(4) goes from success to danger.
+const STATUS_PALETTE = euiPaletteForStatus(4)
+const metricColorFor = (fill) => (fill >= 95 ? STATUS_PALETTE[3] : fill >= 75 ? STATUS_PALETTE[2] : fill >= 40 ? STATUS_PALETTE[1] : STATUS_PALETTE[0])
+
+const emptyTankForm = { code: '', name: '', capacity_liters: '', material: '', location: '', status: 'available', notes: '' }
+const emptyMovementForm = { storage_tank_id: '', movement_type: 'load', liters: '', notes: '' }
+
 export default function TanksPage() {
   const { t } = useTranslation()
-  const { euiTheme } = useEuiTheme()
+  const { confirm, dialog } = useDialog()
+  const chartBaseTheme = useChartBaseTheme()
   const [tanks, setTanks] = useState([])
   const [movements, setMovements] = useState([])
   const [loading, setLoading] = useState(true)
-  const [showTankForm, setShowTankForm] = useState(false)
-  const [showMovementForm, setShowMovementForm] = useState(false)
-  const [tankForm, setTankForm] = useState({ code: '', name: '', capacity_liters: '', material: '', location: '', status: 'available', notes: '' })
-  const [movementForm, setMovementForm] = useState({ storage_tank_id: '', movement_type: 'load', liters: '', notes: '' })
+  const [flyout, setFlyout] = useState(null)
+  const [tankForm, setTankForm] = useState(emptyTankForm)
+  const [movementForm, setMovementForm] = useState(emptyMovementForm)
 
   const statusLabels = {
     available: t('tanks.status_available'),
@@ -90,8 +107,8 @@ export default function TanksPage() {
             undo: { endpoint: `/storage-tanks/${data.id}/`, method: 'DELETE' },
           })
         }
-        setTankForm({ code: '', name: '', capacity_liters: '', material: '', location: '', status: 'available', notes: '' })
-        setShowTankForm(false)
+        setTankForm(emptyTankForm)
+        setFlyout(null)
         await load()
         window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', { detail: { page: 'tanks', source: 'tank-create' } }))
       }
@@ -120,8 +137,8 @@ export default function TanksPage() {
             undo: { endpoint: `/tank-movements/${data.id}/`, method: 'DELETE' },
           })
         }
-        setMovementForm({ storage_tank_id: '', movement_type: 'load', liters: '', notes: '' })
-        setShowMovementForm(false)
+        setMovementForm(emptyMovementForm)
+        setFlyout(null)
         await load()
         window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', { detail: { page: 'tanks', source: 'movement-create' } }))
       }
@@ -130,207 +147,190 @@ export default function TanksPage() {
     }
   }
 
-  const getDisplayFill = (tank) => Number(tank.fill_percentage || 0)
-
-  const renderTankSvg = (fillPercent) => {
-    const safe = Math.max(0, Math.min(100, fillPercent))
-    const fillHeight = 110 * (safe / 100)
-    const y = 128 - fillHeight
-    return (
-      <svg width='120' height='150' viewBox='0 0 120 150' aria-label='tank-fill-visual'>
-        <defs>
-          <linearGradient id='tankBody' x1='0%' y1='0%' x2='100%' y2='100%'>
-            <stop offset='0%' stopColor='#d9bd8a' />
-            <stop offset='100%' stopColor='#a95a18' />
-          </linearGradient>
-          <linearGradient id='oilFill' x1='0%' y1='0%' x2='0%' y2='100%'>
-            <stop offset='0%' stopColor='#e0b873' />
-            <stop offset='100%' stopColor='#9e9c5c' />
-          </linearGradient>
-        </defs>
-        <rect x='24' y='12' width='72' height='122' rx='14' fill='url(#tankBody)' opacity='0.25' />
-        <rect x='29' y='17' width='62' height='112' rx='10' fill='#fffaf0' stroke='#362518' strokeWidth='2.2' />
-        <rect x='31' y={y} width='58' height={fillHeight} rx='8' fill='url(#oilFill)' />
-        <ellipse cx='60' cy='18' rx='18' ry='5' fill='#362518' opacity='0.4' />
-      </svg>
-    )
-  }
-
   const movementTypeLabels = {
     load: t('tanks.operation_load'),
     unload: t('tanks.operation_unload'),
     adjustment: t('tanks.operation_adjustment'),
   }
 
+  const movementItems = movements.map((movement) => ({
+    ...movement,
+    tank_label: `${movement.storage_tank?.code || '-'} - ${movement.storage_tank?.name || '-'}`,
+    type_label: movementTypeLabels[movement.movement_type] || movement.movement_type,
+  }))
+
+  const deleteMovements = async (list, clearSelection) => {
+    if (!(await confirm(list.length === 1 ? 'Eliminare questo movimento?' : `Eliminare ${list.length} movimenti?`, { title: 'Elimina movimenti', confirmText: 'Elimina', danger: true }))) return
+    try {
+      const config = getApiConfig()
+      await Promise.all(list.map((movement) => fetch(`${config.api.base}/tank-movements/${movement.id}/`, {
+        method: 'DELETE', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+      })))
+      clearSelection?.()
+      await load()
+    } catch (error) {
+      console.error('Failed to delete movements:', error)
+    }
+  }
+
   const movementColumns = [
-    { name: 'Botte', render: (movement) => `${movement.storage_tank?.code || '-'} - ${movement.storage_tank?.name || '-'}` },
-    { field: 'movement_type', name: 'Tipo', sortable: true, render: (value) => movementTypeLabels[value] || value },
-    { field: 'liters', name: 'Litri', align: 'right', sortable: true, dataType: 'number', render: (value) => `${Number(value).toFixed(1)} L` },
-    { field: 'moved_at', name: 'Data', sortable: true, render: (value) => new Date(value).toLocaleString('it-IT') },
+    { field: 'tank_label', name: 'Botte' },
+    { field: 'type_label', name: 'Tipo' },
+    { field: 'liters', name: 'Litri', align: 'right', dataType: 'number', render: (value) => `${Number(value).toFixed(1)} L` },
+    { field: 'moved_at', name: 'Data', dataType: 'date', render: (value) => new Date(value).toLocaleString('it-IT') },
     { field: 'notes', name: 'Note', render: (value) => value || '-' },
   ]
+  const movementActions = [{ name: 'Elimina', description: 'Elimina movimento', type: 'icon', icon: 'trash', color: 'danger', onClick: (movement) => deleteMovements([movement]) }]
+
+  const tankMetric = (tank) => {
+    const fill = Math.max(0, Math.min(100, Number(tank.fill_percentage || 0)))
+    return {
+      title: tank.code,
+      subtitle: tank.name,
+      value: Number(tank.current_liters || 0),
+      valueFormatter: (value) => `${value.toFixed(1)} L`,
+      domainMax: Math.max(Number(tank.capacity_liters) || 0, 1),
+      progressBarDirection: 'vertical',
+      color: metricColorFor(fill),
+      extra: { value: `${fill.toFixed(1)}%`, label: `di ${Number(tank.capacity_liters).toFixed(0)} L`, labelPosition: 'after' },
+    }
+  }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      <PageSectionHeader
-        title='Botti e Serbatoi'
-        subtitle="Gestione della capacità, stato e movimenti di carico/scarico dell'olio."
+    <>
+      {dialog}
+      <EuiPageTemplate.Header
+        pageTitle="Botti e Serbatoi"
+        description="Gestione della capacità, stato e movimenti di carico/scarico dell'olio."
+        rightSideItems={[
+          <EuiButton key="tank" fill iconType="plus" onClick={() => setFlyout('tank')}>Nuova botte</EuiButton>,
+          <EuiButton key="movement" iconType="plus" onClick={() => setFlyout('movement')}>Registra movimento</EuiButton>,
+        ]}
       />
-
-      <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiButton color="success" fill onClick={() => setShowMovementForm(!showMovementForm)}>Registra movimento</EuiButton>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiButton color="primary" fill onClick={() => setShowTankForm(!showTankForm)}>Nuova botte</EuiButton>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-
-      {showTankForm && (
-        <EuiPanel paddingSize="m" hasBorder>
-          <EuiForm component="form" onSubmit={handleCreateTank}>
-            <EuiFlexGroup wrap gutterSize="m">
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label="Codice botte"><EuiFieldText value={tankForm.code} onChange={(e) => setTankForm({ ...tankForm, code: e.target.value })} required /></EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label="Nome"><EuiFieldText value={tankForm.name} onChange={(e) => setTankForm({ ...tankForm, name: e.target.value })} required /></EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label="Capacità litri"><EuiFieldNumber value={tankForm.capacity_liters} onChange={(e) => setTankForm({ ...tankForm, capacity_liters: e.target.value })} step={0.01} required /></EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label="Materiale"><EuiFieldText value={tankForm.material} onChange={(e) => setTankForm({ ...tankForm, material: e.target.value })} /></EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label="Posizione"><EuiFieldText value={tankForm.location} onChange={(e) => setTankForm({ ...tankForm, location: e.target.value })} /></EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label="Stato">
-                  <EuiSelect
-                    value={tankForm.status}
-                    onChange={(e) => setTankForm({ ...tankForm, status: e.target.value })}
-                    options={[
-                      { value: 'available', text: t('tanks.status_available') },
-                      { value: 'in_use', text: t('tanks.status_in_use') },
-                      { value: 'maintenance', text: t('tanks.status_maintenance') },
-                      { value: 'full', text: t('tanks.status_full') },
+      <EuiPageTemplate.Section>
+        <EuiFlexGrid columns={4} gutterSize="m">
+          {loading && [0, 1, 2, 3].map((index) => (
+            <EuiFlexItem key={index}>
+              <EuiPanel hasBorder paddingSize="none">
+                <EuiSkeletonRectangle width="100%" height={220} borderRadius="none" />
+                <EuiPanel paddingSize="m" hasShadow={false}><EuiSkeletonText lines={3} size="s" /></EuiPanel>
+              </EuiPanel>
+            </EuiFlexItem>
+          ))}
+          {!loading && tanks.map((tank) => (
+            <EuiFlexItem key={tank.id}>
+              <EuiPanel hasBorder paddingSize="none">
+                <Chart size={{ height: 220 }}>
+                  <Settings baseTheme={chartBaseTheme} />
+                  <Metric id={`tank-${tank.id}`} data={[[tankMetric(tank)]]} />
+                </Chart>
+                <EuiPanel paddingSize="m" hasShadow={false}>
+                  <EuiBadge color={statusColorMap[tank.status] || 'default'}>{statusLabels[tank.status] || tank.status}</EuiBadge>
+                  <EuiSpacer size="s" />
+                  <EuiDescriptionList
+                    type="column"
+                    compressed
+                    listItems={[
+                      { title: 'Materiale', description: tank.material || '-' },
+                      { title: 'Posizione', description: tank.location || '-' },
+                      { title: 'Note', description: tank.notes || '-' },
                     ]}
                   />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: '100%' }}>
-                <EuiFormRow label="Note"><EuiFieldText value={tankForm.notes} onChange={(e) => setTankForm({ ...tankForm, notes: e.target.value })} /></EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: '100%' }}>
-                <EuiButton type="submit" fill>Salva botte</EuiButton>
-              </EuiFlexItem>
+                </EuiPanel>
+              </EuiPanel>
+            </EuiFlexItem>
+          ))}
+        </EuiFlexGrid>
+        {!loading && tanks.length === 0 && (
+          <EuiEmptyPrompt iconType="flask" title={<h2>Nessuna botte</h2>} body={<p>Crea la prima botte per iniziare a tracciare l&apos;olio.</p>} />
+        )}
+
+        <EuiSpacer size="xl" />
+        <EuiTitle size="s"><h2>Movimenti recenti</h2></EuiTitle>
+        <EuiSpacer size="m" />
+        <DataTable
+          loading={loading}
+          items={movementItems}
+          columns={movementColumns}
+          actions={movementActions}
+          bulkActions={[{ name: 'Elimina selezionati', icon: 'trash', color: 'danger', onClick: deleteMovements }]}
+          rowHeader="tank_label"
+          caption="Movimenti recenti"
+          searchPlaceholder="Cerca movimenti"
+          initialSort={{ field: 'moved_at', direction: 'desc' }}
+          noItemsMessage="Nessun movimento registrato."
+        />
+      </EuiPageTemplate.Section>
+
+      {flyout === 'tank' && (
+        <EuiFlyout onClose={() => setFlyout(null)} size="s" aria-labelledby="tank-form-title" ownFocus>
+          <EuiFlyoutHeader hasBorder>
+            <EuiTitle size="m"><h2 id="tank-form-title">Nuova botte</h2></EuiTitle>
+          </EuiFlyoutHeader>
+          <EuiFlyoutBody>
+            <EuiForm component="form" id="tank-form" onSubmit={handleCreateTank}>
+              <EuiFormRow label="Codice botte" fullWidth><EuiFieldText fullWidth name="code" value={tankForm.code} onChange={(e) => setTankForm({ ...tankForm, code: e.target.value })} required /></EuiFormRow>
+              <EuiFormRow label="Nome" fullWidth><EuiFieldText fullWidth name="name" value={tankForm.name} onChange={(e) => setTankForm({ ...tankForm, name: e.target.value })} required /></EuiFormRow>
+              <EuiFormRow label="Capacità" fullWidth><EuiFieldNumber fullWidth append="L" value={tankForm.capacity_liters} onChange={(e) => setTankForm({ ...tankForm, capacity_liters: e.target.value })} step={0.01} required /></EuiFormRow>
+              <EuiFormRow label="Materiale" fullWidth><EuiFieldText fullWidth value={tankForm.material} onChange={(e) => setTankForm({ ...tankForm, material: e.target.value })} /></EuiFormRow>
+              <EuiFormRow label="Posizione" fullWidth><EuiFieldText fullWidth value={tankForm.location} onChange={(e) => setTankForm({ ...tankForm, location: e.target.value })} /></EuiFormRow>
+              <EuiFormRow label="Stato" fullWidth>
+                <EuiSelect
+                  fullWidth
+                  value={tankForm.status}
+                  onChange={(e) => setTankForm({ ...tankForm, status: e.target.value })}
+                  options={Object.entries(statusLabels).map(([value, text]) => ({ value, text }))}
+                />
+              </EuiFormRow>
+              <EuiFormRow label="Note" fullWidth><EuiFieldText fullWidth value={tankForm.notes} onChange={(e) => setTankForm({ ...tankForm, notes: e.target.value })} /></EuiFormRow>
+            </EuiForm>
+          </EuiFlyoutBody>
+          <EuiFlyoutFooter>
+            <EuiFlexGroup justifyContent="spaceBetween">
+              <EuiFlexItem grow={false}><EuiButtonEmpty onClick={() => setFlyout(null)}>Annulla</EuiButtonEmpty></EuiFlexItem>
+              <EuiFlexItem grow={false}><EuiButton type="submit" form="tank-form" fill>Salva botte</EuiButton></EuiFlexItem>
             </EuiFlexGroup>
-          </EuiForm>
-        </EuiPanel>
+          </EuiFlyoutFooter>
+        </EuiFlyout>
       )}
 
-      {showMovementForm && (
-        <EuiPanel paddingSize="m" hasBorder>
-          <EuiForm component="form" onSubmit={handleCreateMovement}>
-            <EuiFlexGroup wrap gutterSize="m">
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label={t('tanks.select_tank')}>
-                  <EuiSelect
-                    value={movementForm.storage_tank_id}
-                    onChange={(e) => setMovementForm({ ...movementForm, storage_tank_id: e.target.value })}
-                    hasNoInitialSelection={!movementForm.storage_tank_id}
-                    options={tanks.map((tank) => ({ value: tank.id, text: `${tank.code} - ${tank.name}` }))}
-                    required
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label="Tipo">
-                  <EuiSelect
-                    value={movementForm.movement_type}
-                    onChange={(e) => setMovementForm({ ...movementForm, movement_type: e.target.value })}
-                    options={[
-                      { value: 'load', text: t('tanks.operation_load') },
-                      { value: 'unload', text: t('tanks.operation_unload') },
-                      { value: 'adjustment', text: t('tanks.operation_adjustment') },
-                    ]}
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label="Litri"><EuiFieldNumber value={movementForm.liters} onChange={(e) => setMovementForm({ ...movementForm, liters: e.target.value })} step={0.01} required /></EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label="Note"><EuiFieldText value={movementForm.notes} onChange={(e) => setMovementForm({ ...movementForm, notes: e.target.value })} /></EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: '100%' }}>
-                <EuiButton type="submit" color="success" fill>Registra movimento</EuiButton>
-              </EuiFlexItem>
+      {flyout === 'movement' && (
+        <EuiFlyout onClose={() => setFlyout(null)} size="s" aria-labelledby="movement-form-title" ownFocus>
+          <EuiFlyoutHeader hasBorder>
+            <EuiTitle size="m"><h2 id="movement-form-title">Registra movimento</h2></EuiTitle>
+          </EuiFlyoutHeader>
+          <EuiFlyoutBody>
+            <EuiForm component="form" id="movement-form" onSubmit={handleCreateMovement}>
+              <EuiFormRow label={t('tanks.select_tank')} fullWidth>
+                <EuiSelect
+                  fullWidth
+                  value={movementForm.storage_tank_id}
+                  onChange={(e) => setMovementForm({ ...movementForm, storage_tank_id: e.target.value })}
+                  hasNoInitialSelection={!movementForm.storage_tank_id}
+                  options={tanks.map((tank) => ({ value: tank.id, text: `${tank.code} - ${tank.name}` }))}
+                  required
+                />
+              </EuiFormRow>
+              <EuiFormRow label="Tipo" fullWidth>
+                <EuiSelect
+                  fullWidth
+                  value={movementForm.movement_type}
+                  onChange={(e) => setMovementForm({ ...movementForm, movement_type: e.target.value })}
+                  options={Object.entries(movementTypeLabels).map(([value, text]) => ({ value, text }))}
+                />
+              </EuiFormRow>
+              <EuiFormRow label="Litri" fullWidth><EuiFieldNumber fullWidth append="L" value={movementForm.liters} onChange={(e) => setMovementForm({ ...movementForm, liters: e.target.value })} step={0.01} required /></EuiFormRow>
+              <EuiFormRow label="Note" fullWidth><EuiFieldText fullWidth value={movementForm.notes} onChange={(e) => setMovementForm({ ...movementForm, notes: e.target.value })} /></EuiFormRow>
+            </EuiForm>
+          </EuiFlyoutBody>
+          <EuiFlyoutFooter>
+            <EuiFlexGroup justifyContent="spaceBetween">
+              <EuiFlexItem grow={false}><EuiButtonEmpty onClick={() => setFlyout(null)}>Annulla</EuiButtonEmpty></EuiFlexItem>
+              <EuiFlexItem grow={false}><EuiButton type="submit" form="movement-form" fill>Registra movimento</EuiButton></EuiFlexItem>
             </EuiFlexGroup>
-          </EuiForm>
-        </EuiPanel>
+          </EuiFlyoutFooter>
+        </EuiFlyout>
       )}
-
-      {loading ? (
-        <EuiText textAlign="center"><p>Caricamento...</p></EuiText>
-      ) : (
-        <>
-          <EuiFlexGroup wrap gutterSize="m">
-            {tanks.map((tank) => {
-              const displayFill = getDisplayFill(tank)
-              return (
-                <EuiFlexItem key={tank.id} css={{ minWidth: 260 }}>
-                  <EuiPanel paddingSize="m" hasBorder>
-                    <EuiFlexGroup justifyContent="spaceBetween" alignItems="flexStart">
-                      <EuiFlexItem>
-                        <EuiTitle size="xs"><h3>{tank.code}</h3></EuiTitle>
-                        <EuiText size="s" color="subdued">{tank.name}</EuiText>
-                      </EuiFlexItem>
-                      <EuiFlexItem grow={false}>
-                        <EuiBadge color={statusColorMap[tank.status] || 'default'}>{statusLabels[tank.status] || tank.status}</EuiBadge>
-                      </EuiFlexItem>
-                    </EuiFlexGroup>
-
-                    <EuiSpacer size="s" />
-                    <EuiText size="s"><strong>{tank.current_liters.toFixed(1)} L</strong> / {Number(tank.capacity_liters).toFixed(1)} L</EuiText>
-                    <EuiSpacer size="s" />
-                    <div style={{ display: 'flex', justifyContent: 'center' }}>
-                      {renderTankSvg(displayFill)}
-                    </div>
-                    <EuiSpacer size="s" />
-                    <div style={{ height: '16px', backgroundColor: euiTheme.colors.lightShade, borderRadius: '999px', overflow: 'hidden' }}>
-                      <div style={{ width: `${displayFill}%`, height: '100%', background: `linear-gradient(90deg, ${euiTheme.colors.accent} 0%, ${euiTheme.colors.primary} 100%)` }} />
-                    </div>
-                    <EuiSpacer size="s" />
-                    <EuiFlexGroup direction="column" gutterSize="xs">
-                      <EuiFlexItem><EuiText size="s"><strong>Materiale:</strong> {tank.material || '-'}</EuiText></EuiFlexItem>
-                      <EuiFlexItem><EuiText size="s"><strong>Posizione:</strong> {tank.location || '-'}</EuiText></EuiFlexItem>
-                      <EuiFlexItem><EuiText size="s"><strong>Riempimento:</strong> {tank.fill_percentage.toFixed(1)}%</EuiText></EuiFlexItem>
-                      <EuiFlexItem><EuiText size="s"><strong>Note:</strong> {tank.notes || '-'}</EuiText></EuiFlexItem>
-                    </EuiFlexGroup>
-                  </EuiPanel>
-                </EuiFlexItem>
-              )
-            })}
-          </EuiFlexGroup>
-
-          <TableShell compact controls={(
-            <EuiTitle size="s"><h2>Movimenti recenti</h2></EuiTitle>
-          )}>
-            <EuiInMemoryTable
-              items={movements}
-              columns={movementColumns}
-              itemId="id"
-              tableCaption="Movimenti recenti"
-              responsiveBreakpoint="m"
-              sorting={{ sort: { field: 'moved_at', direction: 'desc' } }}
-              pagination={{ initialPageSize: 10, pageSizeOptions: [10, 25, 50] }}
-              noItemsMessage="Nessun movimento registrato."
-            />
-          </TableShell>
-        </>
-      )}
-    </div>
+    </>
   )
 }

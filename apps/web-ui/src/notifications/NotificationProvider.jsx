@@ -28,7 +28,7 @@ const MAX_STORED_NOTIFICATIONS = 100
 const MAX_VISIBLE_TOASTS = 4
 const TOAST_LIFETIME_MS = 10000
 const TOAST_COLORS = { success: 'success', error: 'danger', warning: 'warning', info: 'primary' }
-const TOAST_ICONS = { success: 'checkInCircleFilled', error: 'error', warning: 'warning', info: 'iInCircle' }
+const TOAST_ICONS = { success: 'checkCircleFill', error: 'error', warning: 'warning', info: 'info' }
 
 function decodeBase64Url(value) {
   const padding = '='.repeat((4 - (value.length % 4)) % 4)
@@ -48,7 +48,16 @@ export function NotificationProvider({ children, user, enabled = true }) {
   const [preferences, setPreferences] = useState(Object.keys(NOTIFICATION_TYPES))
   const preferencesRef = useRef(preferences)
   const timers = useRef({})
+  const [appToasts, setAppToasts] = useState([])
   const { t } = useTranslation()
+
+  // Transient feedback (save results, errors) that is not stored in the notification history.
+  const addToast = ({ title, text, color = 'success', iconType }) => {
+    const id = `app-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const icon = iconType || TOAST_ICONS[{ danger: 'error', success: 'success', warning: 'warning' }[color] || 'info']
+    setAppToasts((prev) => [...prev, { id, title, text, color, iconType: icon, isAppToast: true }])
+  }
+  const removeAppToast = (id) => setAppToasts((prev) => prev.filter((toast) => toast.id !== id))
 
   const notificationsStorageKey = user?.id
     ? `${NOTIFICATIONS_STORAGE_KEY}:${user.id}`
@@ -126,7 +135,8 @@ export function NotificationProvider({ children, user, enabled = true }) {
     window.localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(preferences))
 
     // Persist per-user preferences to backend when authenticated
-    if (user?.id) {
+    const serverPreferences = JSON.stringify(user?.notification_preferences || null)
+    if (user?.id && serverPreferences !== JSON.stringify(preferences)) {
       const cfg = getApiConfig()
       ;(async () => {
         try {
@@ -450,6 +460,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
       preferences,
       notificationTypes: NOTIFICATION_TYPES,
       notify,
+      addToast,
       hideToast,
       removeNotification,
       markAsRead,
@@ -481,27 +492,28 @@ export function NotificationProvider({ children, user, enabled = true }) {
   return (
     <NotificationContext.Provider value={contextValue}>
       {children}
+      <EuiGlobalToastList
+        side="right"
+        toastLifeTimeMs={TOAST_LIFETIME_MS}
+        dismissToast={(toast) => (toast.isAppToast ? removeAppToast(toast.id) : hideToast(toast.id))}
+        toasts={[
+          ...appToasts,
+          ...(enabled ? notifications.filter((item) => item.toastVisible).map((notification) => ({
+            id: notification.id,
+            title: notification.title,
+            color: TOAST_COLORS[notification.type] || 'primary',
+            iconType: TOAST_ICONS[notification.type] || 'info',
+            text: <p>{notification.message}</p>,
+            onClick: (event) => {
+              if (event?.target?.closest?.('button')) return
+              notification.onClick?.()
+              hideToast(notification.id)
+            },
+          })) : []),
+        ]}
+      />
       {enabled && (
-        <>
-          <EuiGlobalToastList
-            side="right"
-            toastLifeTimeMs={TOAST_LIFETIME_MS}
-            dismissToast={(toast) => hideToast(toast.id)}
-            toasts={notifications.filter((item) => item.toastVisible).map((notification) => ({
-              id: notification.id,
-              title: notification.title,
-              color: TOAST_COLORS[notification.type] || 'primary',
-              iconType: TOAST_ICONS[notification.type] || 'iInCircle',
-              text: <p>{notification.message}</p>,
-              onClick: (event) => {
-                if (event?.target?.closest?.('button')) return
-                notification.onClick?.()
-                hideToast(notification.id)
-              },
-              style: { cursor: 'pointer' },
-            }))}
-          />
-          <NotificationPanel
+        <>          <NotificationPanel
             open={panelOpen}
             notifications={notifications}
             notificationTypes={NOTIFICATION_TYPES}

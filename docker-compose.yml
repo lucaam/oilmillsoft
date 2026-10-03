@@ -90,6 +90,11 @@ services:
       network: host
     container_name: oilmill-web-ui
     working_dir: /app
+    volumes:
+      - ./apps/web-ui/src:/app/src
+      - ./apps/web-ui/public:/app/public
+      - ./apps/web-ui/index.html:/app/index.html
+      - ./apps/web-ui/vite.config.js:/app/vite.config.js
     depends_on:
       backend:
         condition: service_healthy

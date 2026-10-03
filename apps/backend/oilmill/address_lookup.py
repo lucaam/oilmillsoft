@@ -117,7 +117,7 @@ def enrich_customer_address(data: dict) -> dict:
                             province = code
                             break
 
-                parsed_street = _extract_street(address)
+                parsed_street = {}
                 return {
                     "status": "validated",
                     "provider": "nominatim",

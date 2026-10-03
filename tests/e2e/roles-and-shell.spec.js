@@ -3,13 +3,13 @@ const { login, logout, createUser } = require('./authHelper')
 
 async function expectNavVisible(page, labels) {
   for (const label of labels) {
-    await expect(page.getByRole('button', { name: label })).toBeVisible()
+    await expect(page.getByRole('link', { name: label })).toBeVisible()
   }
 }
 
 async function expectNavHidden(page, labels) {
   for (const label of labels) {
-    await expect(page.getByRole('button', { name: label })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: label })).toHaveCount(0)
   }
 }
 
@@ -21,24 +21,23 @@ test.describe('Roles and responsive shell', () => {
   test('desktop uses sidebar and mobile uses topbar burger menu', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 1000 })
     await page.goto('/#/dashboard')
-    await expect(page.locator('aside.app-sidebar')).toBeVisible()
-    await expect(page.locator('header.app-topbar')).toHaveCount(0)
+    await expect(page.locator('nav.euiSideNav')).toBeVisible()
+    await expect(page.getByRole('link', { name: /Dashboard/i })).toBeVisible()
 
     await page.setViewportSize({ width: 430, height: 932 })
     await page.goto('/#/dashboard')
-    await expect(page.locator('header.app-topbar')).toBeVisible()
-    await expect(page.locator('aside.app-sidebar')).toHaveCount(0)
-    await page.getByRole('button', { name: /toggle navigation menu/i }).click()
-    await expect(page.getByRole('button', { name: /Dashboard/i })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Dashboard/i })).toHaveCount(0)
+    await page.getByRole('button', { name: /open navigation/i }).click()
+    await expect(page.getByRole('link', { name: /Dashboard/i })).toBeVisible()
   })
 
   test('role matrix exposes the expected navigation and denies restricted pages', async ({ page }) => {
     const suffix = Date.now().toString().slice(-6)
     const accounts = [
-      { username: `role.admin.${suffix}`, password: 'Password123!', role: 'admin', visible: [/Customers/i, /Weighings/i, /Active Queue/i, /Settings/i], hidden: [/Administration|Debug|Users/i], deniedRoute: '/#/admin' },
-      { username: `role.office.${suffix}`, password: 'Password123!', role: 'office', visible: [/Stats/i, /Customers/i, /Revenue Today/i], hidden: [/Settings|Administration|Debug|Users|Active Queue|Public View/i], deniedRoute: '/#/settings' },
-      { username: `role.tablet.${suffix}`, password: 'Password123!', role: 'tablet', visible: [/Active Queue/i, /Tablet View/i, /Public View/i], hidden: [/Weighings|Stats|Settings|Administration/i], deniedRoute: '/#/weighings' },
-      { username: `role.forklift.${suffix}`, password: 'Password123!', role: 'forklift', visible: [/Weighings/i, /Tablet View/i], hidden: [/Active Queue|Stats|Settings|Administration|Public View/i], deniedRoute: '/#/queue' },
+      { username: `role.admin.${suffix}`, password: 'Password123!', role: 'admin', visible: [/Customers/i, /Weighings/i, /Active Queue/i, /Settings/i, /^Users$/i], hidden: [/Administration/i, /Debug/i], deniedRoute: '/#/admin' },
+      { username: `role.office.${suffix}`, password: 'Password123!', role: 'office', visible: [/Stats/i, /Customers/i, /Revenue Today/i, /Settings/i], hidden: [/Administration/i, /Debug/i, /^Users$/i, /Active Queue/i, /Public View/i], deniedRoute: '/#/queue' },
+      { username: `role.tablet.${suffix}`, password: 'Password123!', role: 'tablet', visible: [/Active Queue/i, /Tablet View/i, /Public View/i], hidden: [/Weighings/i, /Stats/i, /Settings/i, /Administration/i], deniedRoute: '/#/weighings' },
+      { username: `role.forklift.${suffix}`, password: 'Password123!', role: 'forklift', visible: [/Weighings/i, /Tablet View/i], hidden: [/Active Queue/i, /Stats/i, /Settings/i, /Administration/i, /Public View/i], deniedRoute: '/#/queue' },
     ]
 
     for (const account of accounts) {

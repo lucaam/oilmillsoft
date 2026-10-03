@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { getApiConfig } from '../config'
 import { useNotificationContext } from '../notifications/NotificationProvider'
-import PageSectionHeader from '../components/PageSectionHeader'
-import TableShell from '../components/TableShell'
-import { EuiInMemoryTable, EuiFlexGroup, EuiFlexItem, EuiFieldSearch, EuiSelect, EuiText, EuiSpacer } from '@elastic/eui'
+import DataTable from '../components/DataTable'
+import { EuiFieldSearch, EuiFlexGroup, EuiFlexItem, EuiFormRow, EuiPageTemplate, EuiSelect, EuiSpacer } from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
 
@@ -170,73 +169,73 @@ export default function TabletCustomersViewPage() {
     return sorted
   }, [customers, query, order])
 
+  const customerItems = filtered.map((customer) => ({
+    ...customer,
+    contact: customer.phone || customer.mobile || '-',
+    tax: customer.tax_code || customer.vat_number || '-',
+    place: [customer.city, customer.province].filter(Boolean).join(' ') || '-',
+  }))
+
   const customerColumns = [
     { field: 'customer_number', name: t('tablet_customers.headers.code') },
-    { field: 'full_name', name: t('tablet_customers.headers.customer'), render: (value) => <strong>{value}</strong> },
-    { name: t('tablet_customers.headers.contacts'), render: (customer) => customer.phone || customer.mobile || '-' },
-    { name: t('tablet_customers.headers.tax'), render: (customer) => customer.tax_code || customer.vat_number || '-' },
-    { name: t('tablet_customers.headers.city_province'), render: (customer) => [customer.city, customer.province].filter(Boolean).join(' ') || '-' },
+    { field: 'full_name', name: t('tablet_customers.headers.customer') },
+    { field: 'contact', name: t('tablet_customers.headers.contacts') },
+    { field: 'tax', name: t('tablet_customers.headers.tax') },
+    { field: 'place', name: t('tablet_customers.headers.city_province') },
   ]
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', height: '100%', minHeight: 0 }}>
-      <PageSectionHeader
-        title={t('tablet_customers.title')}
-        subtitle={lastUpdated
+    <>
+      <EuiPageTemplate.Header
+        pageTitle={t('tablet_customers.title')}
+        description={lastUpdated
           ? t('tablet_customers.last_updated', { time: lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) })
           : t('tablet_customers.initial_loading')}
       />
-
-      <EuiFlexGroup wrap gutterSize="m" alignItems="flexEnd">
-        <EuiFlexItem css={{ minWidth: 320 }}>
-          <EuiText size="s" color="subdued">{t('tablet_customers.search_label')}</EuiText>
-          <EuiFieldSearch
-            placeholder={t('tablet_customers.search_placeholder')}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </EuiFlexItem>
-
-        <EuiFlexItem css={{ minWidth: 220 }}>
-          <EuiText size="s" color="subdued">{t('tablet_customers.sort_label')}</EuiText>
-          <EuiSelect
-            value={order}
-            onChange={(e) => setOrder(e.target.value)}
-            options={[
-              { value: 'number', text: t('common.sort_by_code') },
-              { value: 'name', text: t('common.sort_by_name') },
-            ]}
-          />
-        </EuiFlexItem>
-
-        {query.trim() && (
-          <EuiFlexItem css={{ minWidth: '100%' }}>
-            <EuiText size="xs" color="subdued"><p>{t('tablet_customers.relevance_hint')}</p></EuiText>
+      <EuiPageTemplate.Section>
+        <EuiFlexGroup gutterSize="m" alignItems="flexStart" wrap>
+          <EuiFlexItem grow={3}>
+            <EuiFormRow label={t('tablet_customers.search_label')} helpText={query.trim() ? t('tablet_customers.relevance_hint') : undefined} fullWidth>
+              <EuiFieldSearch
+                fullWidth
+                placeholder={t('tablet_customers.search_placeholder')}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </EuiFormRow>
           </EuiFlexItem>
-        )}
-      </EuiFlexGroup>
+          <EuiFlexItem grow={1}>
+            <EuiFormRow label={t('tablet_customers.sort_label')} fullWidth>
+              <EuiSelect
+                fullWidth
+                value={order}
+                onChange={(e) => setOrder(e.target.value)}
+                options={[
+                  { value: 'number', text: t('common.sort_by_code') },
+                  { value: 'name', text: t('common.sort_by_name') },
+                ]}
+              />
+            </EuiFormRow>
+          </EuiFlexItem>
+        </EuiFlexGroup>
 
-      <EuiSpacer size="s" />
+        <EuiSpacer size="m" />
 
-      {loading ? (
-        <EuiText textAlign="center"><p>{t('loading')}</p></EuiText>
-      ) : (
-        <TableShell>
-          <EuiInMemoryTable
-            items={filtered}
-            columns={customerColumns}
-            itemId="id"
-            tableCaption="Elenco clienti tablet"
-            responsiveBreakpoint="m"
-            pagination={{ initialPageSize: 25, pageSizeOptions: [25, 50, 100] }}
-            noItemsMessage="Nessun cliente trovato."
-            rowProps={(customer) => ({
-              'data-customer-id': customer.id,
-              style: highlightedCustomerId === customer.id ? { backgroundColor: '#fffbeb' } : undefined,
-            })}
-          />
-        </TableShell>
-      )}
-    </div>
+        <DataTable
+          loading={loading}
+          items={customerItems}
+          columns={customerColumns}
+          searchable={false}
+          selectable={false}
+          rowHeader="full_name"
+          caption="Elenco clienti tablet"
+          noItemsMessage="Nessun cliente trovato."
+          rowProps={(customer) => ({
+            'data-customer-id': customer.id,
+            isSelected: highlightedCustomerId === customer.id,
+          })}
+        />
+      </EuiPageTemplate.Section>
+    </>
   )
 }

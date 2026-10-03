@@ -1,6 +1,12 @@
-import React, { useEffect } from 'react'
+import React, { useState } from 'react'
+import { Outlet } from 'react-router-dom'
 import {
+  EuiAvatar,
   EuiButton,
+  EuiCallOut,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiFormRow,
   EuiHeader,
   EuiHeaderLogo,
   EuiHeaderSection,
@@ -10,10 +16,10 @@ import {
   EuiPageTemplate,
   EuiPopover,
   EuiSelect,
-  EuiSpacer,
   EuiSwitch,
   EuiText,
-  useEuiTheme,
+  EuiTitle,
+  useIsWithinBreakpoints,
 } from '@elastic/eui'
 import Navigation from './Navigation'
 import UndoButton from './UndoButton'
@@ -21,11 +27,8 @@ import UndoButton from './UndoButton'
 export default function AppShell({
   branding,
   currentPage,
-  setCurrentPage,
   user,
-  children,
-  menuOpen,
-  setMenuOpen,
+  error,
   openPanel,
   unreadCount,
   handleLogout,
@@ -33,16 +36,12 @@ export default function AppShell({
   toggleColorMode,
   language,
   onLanguageChange,
-  compactViewport,
-  sidebarOpen,
-  setSidebarOpen,
 }) {
-  const { euiTheme } = useEuiTheme()
-  useEffect(() => {
-    const root = document.documentElement.style
-    root.setProperty('--oilmill-surface', euiTheme.colors.emptyShade)
-    root.setProperty('--oilmill-border', euiTheme.colors.borderBasePlain)
-  }, [euiTheme])
+  const compactViewport = useIsWithinBreakpoints(['xs', 's', 'm'])
+  const [navOpen, setNavOpen] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const userName = user?.first_name || user?.username || ''
 
   return (
     <>
@@ -53,33 +52,16 @@ export default function AppShell({
               <EuiPopover
                 button={(
                   <EuiHeaderSectionItemButton
-                    iconType={menuOpen ? 'cross' : 'menu'}
-                    aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
-                    onClick={() => setMenuOpen((value) => !value)}
+                    iconType={navOpen ? 'cross' : 'menu'}
+                    aria-label={navOpen ? 'Close navigation' : 'Open navigation'}
+                    onClick={() => setNavOpen((value) => !value)}
                   />
                 )}
-                isOpen={menuOpen}
-                closePopover={() => setMenuOpen(false)}
+                isOpen={navOpen}
+                closePopover={() => setNavOpen(false)}
                 anchorPosition="downLeft"
-                panelPaddingSize="m"
               >
-                <Navigation
-                  currentPage={currentPage}
-                  setCurrentPage={(page) => { setMenuOpen(false); setCurrentPage(page) }}
-                  user={user}
-                />
-                <EuiHorizontalRule margin="m" />
-                <EuiSelect
-                  compressed
-                  value={language}
-                  onChange={(event) => onLanguageChange(event.target.value)}
-                  options={[{ value: 'it', text: 'Italiano' }, { value: 'en', text: 'English' }]}
-                  aria-label="Language"
-                />
-                <EuiSpacer size="m" />
-                <EuiSwitch compressed label="Dark mode" checked={colorMode === 'dark'} onChange={toggleColorMode} />
-                <EuiSpacer size="m" />
-                <EuiButton fullWidth iconType="logOut" onClick={handleLogout}>Log out</EuiButton>
+                <Navigation currentPage={currentPage} user={user} onNavigate={() => setNavOpen(false)} />
               </EuiPopover>
             ) : (
               <EuiHeaderSectionItemButton
@@ -91,7 +73,7 @@ export default function AppShell({
             )}
           </EuiHeaderSectionItem>
           <EuiHeaderSectionItem>
-            <EuiHeaderLogo iconType="logoElastic" href="#/dashboard">
+            <EuiHeaderLogo iconType={branding.mill_logo_url || 'logoElastic'}>
               {branding.mill_name || 'OilMill'}
             </EuiHeaderLogo>
           </EuiHeaderSectionItem>
@@ -105,58 +87,58 @@ export default function AppShell({
               notification={unreadCount > 0 ? unreadCount : undefined}
             />
           </EuiHeaderSectionItem>
+          <EuiHeaderSectionItem>
+            <EuiPopover
+              button={(
+                <EuiHeaderSectionItemButton aria-label="User menu" onClick={() => setUserMenuOpen((value) => !value)}>
+                  <EuiAvatar name={userName || 'U'} size="s" />
+                </EuiHeaderSectionItemButton>
+              )}
+              isOpen={userMenuOpen}
+              closePopover={() => setUserMenuOpen(false)}
+              anchorPosition="downRight"
+              panelPaddingSize="m"
+            >
+              <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
+                <EuiFlexItem grow={false}><EuiAvatar name={userName || 'U'} size="l" /></EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiTitle size="xxs"><h3>{userName}</h3></EuiTitle>
+                  <EuiText size="xs" color="subdued">{user?.role}</EuiText>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+              <EuiHorizontalRule margin="m" />
+              <EuiFormRow label="Language" display="rowCompressed">
+                <EuiSelect
+                  compressed
+                  value={language}
+                  onChange={(event) => onLanguageChange(event.target.value)}
+                  options={[{ value: 'it', text: 'Italiano' }, { value: 'en', text: 'English' }]}
+                />
+              </EuiFormRow>
+              <EuiFormRow display="rowCompressed">
+                <EuiSwitch compressed label="Dark mode" checked={colorMode === 'dark'} onChange={toggleColorMode} />
+              </EuiFormRow>
+              <EuiHorizontalRule margin="m" />
+              {compactViewport && <><UndoButton user={user} currentPage={currentPage} /><EuiHorizontalRule margin="m" /></>}
+              <EuiButton fullWidth iconType="logOut" onClick={handleLogout}>Log out</EuiButton>
+            </EuiPopover>
+          </EuiHeaderSectionItem>
         </EuiHeaderSection>
       </EuiHeader>
-      <EuiPageTemplate
-        grow
-        panelled
-        paddingSize="l"
-        restrictWidth={false}
-        minHeight="100vh"
-        offset={64}
-        contentBorder
-      >
-      {!compactViewport && sidebarOpen && <EuiPageTemplate.Sidebar sticky paddingSize="m">
-        <Navigation
-          currentPage={currentPage}
-          setCurrentPage={(page) => { setMenuOpen(false); setCurrentPage(page) }}
-          user={user}
-          isOpenOnMobile={menuOpen}
-          toggleOpenOnMobile={() => setMenuOpen((value) => !value)}
-        />
-        <EuiHorizontalRule margin="m" />
-        <EuiText size="s">
-          <strong>{user?.first_name || user?.username}</strong>
-          <p>{user?.role}</p>
-        </EuiText>
-        <EuiSpacer size="m" />
-        <EuiSelect
-          compressed
-          value={language}
-          onChange={(event) => onLanguageChange(event.target.value)}
-          options={[
-            { value: 'it', text: 'Italiano' },
-            { value: 'en', text: 'English' },
-          ]}
-          aria-label="Language"
-        />
-        <EuiSpacer size="m" />
-        <EuiSwitch
-          compressed
-          label="Dark mode"
-          checked={colorMode === 'dark'}
-          onChange={toggleColorMode}
-        />
-        <EuiSpacer size="m" />
-        <UndoButton user={user} currentPage={currentPage} />
-        <EuiSpacer size="s" />
-        <EuiButton fullWidth iconType="logOut" onClick={handleLogout}>
-          Log out
-        </EuiButton>
-      </EuiPageTemplate.Sidebar>}
-      <EuiPageTemplate.Section grow restrictWidth={false}>
-        {children}
-      </EuiPageTemplate.Section>
+      <EuiPageTemplate grow panelled restrictWidth={false} minHeight="100vh">
+        {!compactViewport && sidebarOpen && (
+          <EuiPageTemplate.Sidebar sticky paddingSize="m" data-test-subj="app-sidebar">
+            <Navigation currentPage={currentPage} user={user} />
+            <EuiHorizontalRule margin="m" />
+            <UndoButton user={user} currentPage={currentPage} />
+          </EuiPageTemplate.Sidebar>
+        )}
+        {error && (
+          <EuiPageTemplate.Section paddingSize="m">
+            <EuiCallOut color="danger" iconType="error" title={error} />
+          </EuiPageTemplate.Section>
+        )}
+        <Outlet />
       </EuiPageTemplate>
     </>
   )

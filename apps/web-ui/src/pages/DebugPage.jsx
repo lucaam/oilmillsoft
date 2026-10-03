@@ -1,21 +1,22 @@
 import React, { useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
-import PageSectionHeader from '../components/PageSectionHeader'
-import { EuiPanel, EuiTitle, EuiText, EuiButton, EuiCallOut, EuiSpacer, EuiCodeBlock } from '@elastic/eui'
+import useDialog from '../hooks/useDialog'
+import { EuiPanel, EuiTitle, EuiText, EuiButton, EuiCallOut, EuiSpacer, EuiCodeBlock, EuiPageTemplate } from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
 
 
 export default function DebugPage({ user }) {
   const { t } = useTranslation()
+  const { confirm, dialog } = useDialog()
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [activeAction, setActiveAction] = useState('')
 
   const runAction = async (endpoint, actionName) => {
-    if (!confirm('Sei SICURO? Questa operazione modificherà in modo massivo il database.')) return
-    if (!confirm('Conferma finale?')) return
+    if (!(await confirm('Sei SICURO? Questa operazione modificherà in modo massivo il database.', { title: 'Operazione distruttiva', confirmText: 'Continua', danger: true }))) return
+    if (!(await confirm('Conferma finale?', { title: 'Conferma finale', confirmText: 'Esegui', danger: true }))) return
 
     setLoading(true)
     setActiveAction(actionName)
@@ -49,10 +50,10 @@ export default function DebugPage({ user }) {
   const handleSeedExtended = async () => runAction('/debug/seed-test-data/', 'seed-extended')
 
   return (
-    <div>
-      <PageSectionHeader title="Debug Panel" subtitle="Solo i superuser possono accedere a questa sezione." />
-
-      <EuiSpacer size="m" />
+    <>
+      {dialog}
+      <EuiPageTemplate.Header pageTitle="Debug Panel" description="Solo i superuser possono accedere a questa sezione." />
+      <EuiPageTemplate.Section>
 
       <EuiPanel color="danger" paddingSize="m" hasBorder>
         <EuiTitle size="s"><h2>Opzione 1: Pulisci DB production</h2></EuiTitle>
@@ -87,7 +88,7 @@ export default function DebugPage({ user }) {
       {error && (
         <>
           <EuiSpacer size="m" />
-          <EuiCallOut color="danger" title="Errore" iconType="alert">{error}</EuiCallOut>
+          <EuiCallOut color="danger" title="Errore" iconType="error">{error}</EuiCallOut>
         </>
       )}
 
@@ -101,6 +102,7 @@ export default function DebugPage({ user }) {
           </EuiCallOut>
         </>
       )}
-    </div>
+      </EuiPageTemplate.Section>
+    </>
   )
 }

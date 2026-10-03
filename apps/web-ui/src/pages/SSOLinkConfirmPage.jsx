@@ -1,30 +1,33 @@
 import React, { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { getApiConfig, getJsonHeaders } from '../config'
 import {
-  EuiPage,
-  EuiPageBody,
-  EuiPageSection,
-  EuiPanel,
-  EuiTitle,
-  EuiText,
   EuiButton,
   EuiButtonEmpty,
   EuiCallOut,
+  EuiPageTemplate,
+  EuiSkeletonText,
   EuiSpacer,
 } from '@elastic/eui'
 
 /**
- * Shown at #/confirm-oidc-link after the SSO provider redirects back.
+ * Shown at /confirm-oidc-link after the SSO provider redirects back.
  * The server stored the pending link in the session; this page lets the
  * user decide whether to link their SSO identity to the existing local
  * account or to continue as a separate SSO account.
  */
 export default function SSOLinkConfirmPage({ onAuthSuccess }) {
   const config = getApiConfig()
+  const navigate = useNavigate()
   const [info, setInfo] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  const finish = async (user) => {
+    await onAuthSuccess?.(user)
+    navigate('/', { replace: true })
+  }
 
   useEffect(() => {
     fetch(`${config.api.base}/auth/oidc/pending-link/`, { credentials: 'include' })
@@ -32,9 +35,8 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
       .then((data) => {
         setInfo(data)
         if (!data.pending) {
-          // No pending link – maybe already completed or session expired.
-          // Redirect to the main app; refreshUser will pick up the session.
-          onAuthSuccess?.()
+          // No pending link: already completed or session expired.
+          finish()
         }
       })
       .catch(() => setError('Impossibile caricare le informazioni sul collegamento SSO.'))
@@ -55,7 +57,7 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
         setError(data.detail || 'Errore durante il collegamento.')
         return
       }
-      onAuthSuccess?.(data.user || null)
+      await finish(data.user || null)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -77,7 +79,7 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
         setError(data.detail || 'Accesso negato.')
         return
       }
-      onAuthSuccess?.(data.user || null)
+      await finish(data.user || null)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -85,63 +87,45 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
     }
   }
 
-  if (loading) {
-    return (
-      <EuiPage paddingSize="none" css={{ minHeight: '100vh', alignItems: 'center', justifyContent: 'center' }}>
-        <EuiPageBody component="main" css={{ maxWidth: '32rem', width: '100%' }}>
-          <EuiPageSection>
-            <EuiPanel paddingSize="l" hasShadow hasBorder>
-              <EuiText textAlign="center" color="subdued"><p>Caricamento…</p></EuiText>
-            </EuiPanel>
-          </EuiPageSection>
-        </EuiPageBody>
-      </EuiPage>
-    )
-  }
-
-  if (!info?.pending) {
+  if (!loading && !info?.pending) {
     return null
   }
 
   return (
-    <EuiPage paddingSize="none" css={{ minHeight: '100vh', alignItems: 'center', justifyContent: 'center' }}>
-      <EuiPageBody component="main" css={{ maxWidth: '32rem', width: '100%' }}>
-        <EuiPageSection>
-          <EuiPanel paddingSize="l" hasShadow hasBorder>
-            <EuiTitle size="m"><h1>Collega account SSO</h1></EuiTitle>
-            <EuiSpacer size="m" />
-
-            <EuiText color="subdued">
-              <p>
-                L'identità SSO con email <strong>{info.sso_email}</strong>
-                {info.sso_name && <> ({info.sso_name})</>} corrisponde all'account locale esistente{' '}
-                <strong>{info.existing_username}</strong>.
-              </p>
-              <p>
-                Vuoi collegare questi due account? Dopo il collegamento, il login SSO utilizzerà
-                automaticamente l'account locale esistente.
-              </p>
-            </EuiText>
-
+    <EuiPageTemplate panelled={false} minHeight="100vh">
+      <EuiPageTemplate.EmptyPrompt
+        color="plain"
+        hasBorder
+        iconType="link"
+        title={<h1>Collega account SSO</h1>}
+        body={(
+          <EuiSkeletonText lines={4} isLoading={loading} contentAriaLabel="account SSO">
+            <p>
+              L'identità SSO con email <strong>{info?.sso_email}</strong>
+              {info?.sso_name && <> ({info.sso_name})</>} corrisponde all'account locale esistente{' '}
+              <strong>{info?.existing_username}</strong>.
+            </p>
+            <p>
+              Vuoi collegare questi due account? Dopo il collegamento, il login SSO utilizzerà
+              automaticamente l'account locale esistente.
+            </p>
             {error && (
               <>
                 <EuiSpacer size="m" />
-                <EuiCallOut color="danger" size="s" title={error} />
+                <EuiCallOut color="danger" iconType="error" size="s" title={error} />
               </>
             )}
-
-            <EuiSpacer size="l" />
-
-            <EuiButton fill fullWidth isLoading={submitting} onClick={handleConfirm}>
-              Sì, collega gli account
-            </EuiButton>
-            <EuiSpacer size="s" />
-            <EuiButtonEmpty fullWidth isDisabled={submitting} onClick={handleReject}>
-              No, usa un account SSO separato
-            </EuiButtonEmpty>
-          </EuiPanel>
-        </EuiPageSection>
-      </EuiPageBody>
-    </EuiPage>
+          </EuiSkeletonText>
+        )}
+        actions={[
+          <EuiButton key="link" fill isLoading={submitting} isDisabled={loading} onClick={handleConfirm}>
+            Sì, collega gli account
+          </EuiButton>,
+          <EuiButtonEmpty key="separate" isDisabled={submitting || loading} onClick={handleReject}>
+            No, usa un account SSO separato
+          </EuiButtonEmpty>,
+        ]}
+      />
+    </EuiPageTemplate>
   )
 }

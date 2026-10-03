@@ -10,9 +10,11 @@ import {
   EuiButton,
   EuiButtonEmpty,
   EuiCallOut,
+  EuiDescriptionList,
   EuiSpacer,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiPageTemplate,
 } from '@elastic/eui'
 
 export default function PublicUnlockPage() {
@@ -59,7 +61,8 @@ export default function PublicUnlockPage() {
   }
 
   return (
-    <EuiPanel paddingSize="l" css={{ maxWidth: '600px', margin: '2rem auto' }} hasBorder>
+    <EuiPageTemplate.Section restrictWidth={600}>
+    <EuiPanel paddingSize="l" hasBorder>
       <EuiTitle size="m"><h1>Sblocco nome pubblico</h1></EuiTitle>
       <EuiSpacer size="s" />
       <EuiText color="subdued"><p>Inserisci l'anno di nascita associato al ticket per visualizzare il nome completo.</p></EuiText>
@@ -74,7 +77,7 @@ export default function PublicUnlockPage() {
       {ticketIdParam && (
         <EuiForm component="form" onSubmit={submit}>
           <EuiSpacer size="m" />
-          <EuiText size="s">Ticket: <strong>#{ticketIdParam}</strong></EuiText>
+          <EuiDescriptionList type="inline" compressed listItems={[{ title: 'Ticket', description: `#${ticketIdParam}` }]} />
           <EuiSpacer size="s" />
           <EuiFormRow label="Anno di nascita (AAAA)">
             <EuiFieldNumber value={birthYear} onChange={(e) => setBirthYear(e.target.value)} />
@@ -85,7 +88,7 @@ export default function PublicUnlockPage() {
               <EuiButton type="submit" fill isLoading={loading}>Verifica e sblocca</EuiButton>
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <EuiButtonEmpty onClick={() => { const url = `${window.location.origin}/#/public_queue`; window.open(url, '_blank') }}>
+              <EuiButtonEmpty iconType="external" href="/public_queue" target="_blank">
                 Apri coda pubblica
               </EuiButtonEmpty>
             </EuiFlexItem>
@@ -105,5 +108,6 @@ export default function PublicUnlockPage() {
         </EuiForm>
       )}
     </EuiPanel>
+    </EuiPageTemplate.Section>
   )
 }

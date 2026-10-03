@@ -3,7 +3,7 @@ FROM node:20-slim
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --registry=https://registry.npmjs.org
+RUN npm install --registry=https://registry.npmjs.org
 
 COPY . .
 

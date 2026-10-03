@@ -2,26 +2,32 @@ import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
-import PageSectionHeader from '../components/PageSectionHeader'
-import TableShell from '../components/TableShell'
+import useDialog from '../hooks/useDialog'
+import DataTable from '../components/DataTable'
+import { useNotificationContext } from '../notifications/NotificationProvider'
 import {
+  EuiBadge,
   EuiButton,
-  EuiButtonIcon,
   EuiButtonEmpty,
-  EuiFieldText,
+  EuiCallOut,
   EuiFieldPassword,
-  EuiSelect,
-  EuiFormRow,
-  EuiForm,
+  EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiBadge,
-  EuiCallOut,
-  EuiPanel,
+  EuiFlyout,
+  EuiFlyoutBody,
+  EuiFlyoutFooter,
+  EuiFlyoutHeader,
+  EuiForm,
+  EuiFormRow,
+  EuiModal,
+  EuiModalBody,
+  EuiModalFooter,
+  EuiModalHeader,
+  EuiModalHeaderTitle,
+  EuiPageTemplate,
+  EuiSelect,
   EuiTitle,
-  EuiText,
-  EuiSpacer,
-  EuiInMemoryTable,
 } from '@elastic/eui'
 
 const ROLE_LABEL_KEYS = {
@@ -31,15 +37,6 @@ const ROLE_LABEL_KEYS = {
   tablet: 'role_tablet',
   forklift: 'role_forklift',
   viewer: 'role_viewer',
-}
-
-const ROLE_BADGE_COLORS = {
-  superuser: '#6d28d9',
-  admin: '#a95a18',
-  office: '#6b7c2e',
-  tablet: '#4a6fa5',
-  forklift: '#0f766e',
-  viewer: '#8c7760',
 }
 
 const emptyCreate = {
@@ -53,6 +50,8 @@ const emptyCreate = {
 
 export default function UsersPage({ user }) {
   const { t } = useTranslation()
+  const { confirm, alert, dialog } = useDialog()
+  const { addToast } = useNotificationContext()
   const isSuperuser = user?.role === 'superuser'
   const manageableRoles = isSuperuser
     ? Object.entries(ROLE_LABEL_KEYS)
@@ -111,6 +110,7 @@ export default function UsersPage({ user }) {
       }
       setCreateForm(emptyCreate)
       setShowCreate(false)
+      addToast({ title: t('users.create_user'), text: data?.username, color: 'success' })
       await fetchUsers()
     } catch (err) {
       setCreateError(err.message)
@@ -155,7 +155,7 @@ export default function UsersPage({ user }) {
   }
 
   const handleDelete = async (profileId, username) => {
-    if (!confirm(t('users.delete_confirm', { username }))) return
+    if (!(await confirm(t('users.delete_confirm', { username }), { title: t('users.delete_user_title'), confirmText: 'Elimina', danger: true }))) return
     try {
       const config = getApiConfig()
       const prev = users.find((u) => u.id === profileId) || null
@@ -170,6 +170,25 @@ export default function UsersPage({ user }) {
       await fetchUsers()
     } catch (err) {
       console.error('Failed to delete user:', err)
+    }
+  }
+
+  const handleBulkDelete = async (selected, clearSelection) => {
+    const deletable = selected.filter((target) => target.username !== user?.username && (isSuperuser || target.role !== 'superuser'))
+    if (deletable.length === 0) {
+      await alert('Nessuno degli utenti selezionati può essere eliminato.', { title: 'Eliminazione non consentita' })
+      return
+    }
+    if (!(await confirm(`Eliminare ${deletable.length} utenti?`, { title: 'Elimina utenti', confirmText: 'Elimina', danger: true }))) return
+    try {
+      const config = getApiConfig()
+      await Promise.all(deletable.map((target) => fetch(`${config.api.base}/users/${target.id}/delete/`, {
+        method: 'DELETE', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+      })))
+      clearSelection()
+      await fetchUsers()
+    } catch (err) {
+      console.error('Failed to delete users:', err)
     }
   }
 
@@ -191,6 +210,7 @@ export default function UsersPage({ user }) {
       }
       setResetTarget(null)
       setResetPassword('')
+      addToast({ title: t('users.update_password'), color: 'success' })
     } catch (err) {
       setResetError(err.message)
     }
@@ -199,7 +219,12 @@ export default function UsersPage({ user }) {
   const canManageUser = (target) => isSuperuser || target.role !== 'superuser'
 
   const userColumns = [
-    { field: 'username', name: t('users.username_col'), sortable: true, render: (username, target) => <><strong>{username}</strong>{target.username === user?.username && <EuiBadge color="hollow" css={{ marginLeft: '0.5rem' }}>{t('users.you')}</EuiBadge>}</> },
+    { field: 'username', name: t('users.username_col'), sortable: true, render: (username, target) => (
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiFlexItem grow={false}>{username}</EuiFlexItem>
+        {target.username === user?.username && <EuiFlexItem grow={false}><EuiBadge color="hollow">{t('users.you')}</EuiBadge></EuiFlexItem>}
+      </EuiFlexGroup>
+    ) },
     { field: 'last_name', name: t('users.name_col'), sortable: true, render: (_value, target) => [target.first_name, target.last_name].filter(Boolean).join(' ') || target.email || '-' },
     { field: 'role', name: t('users.role_col'), sortable: true, render: (_value, target) => <EuiSelect compressed value={target.role} disabled={!canManageUser(target)} onChange={(event) => handleRoleChange(target.id, event.target.value)} options={manageableRoles.map(([value, key]) => ({ value, text: t(key) }))} /> },
     { field: 'is_active', name: t('users.active_col'), sortable: true, render: (_value, target) => {
@@ -215,159 +240,113 @@ export default function UsersPage({ user }) {
     ] },
   ]
 
-  return (
-    <div>
-      <PageSectionHeader
-        title={t('users.title')}
-        actions={(
-          <EuiButton
-            size="s"
-            fill
-            iconType="plus"
-            onClick={() => { setShowCreate(!showCreate); setCreateError('') }}
-          >
-            {t('users.new_user')}
-          </EuiButton>
-        )}
-      />
+  const closeCreate = () => { setShowCreate(false); setCreateForm(emptyCreate); setCreateError('') }
+  const closeReset = () => { setResetTarget(null); setResetPassword(''); setResetError('') }
 
-      <EuiSpacer size="m" />
+  return (
+    <>
+      {dialog}
+      <EuiPageTemplate.Header
+        pageTitle={t('users.title')}
+        rightSideItems={[
+          <EuiButton key="new" fill iconType="plus" onClick={() => { setShowCreate(true); setCreateError('') }}>
+            {t('users.new_user')}
+          </EuiButton>,
+        ]}
+      />
+      <EuiPageTemplate.Section>
+        <DataTable
+          loading={loading}
+          items={users}
+          columns={userColumns}
+          rowHeader="username"
+          caption="Elenco utenti"
+          searchPlaceholder="Cerca utenti"
+          noItemsMessage="Nessun utente trovato."
+          initialSort={{ field: 'username', direction: 'asc' }}
+          bulkActions={[{ name: 'Elimina selezionati', icon: 'trash', color: 'danger', onClick: handleBulkDelete }]}
+        />
+      </EuiPageTemplate.Section>
 
       {showCreate && (
-        <>
-        <EuiPanel paddingSize="m" hasBorder>
-          <EuiTitle size="s"><h2>{t('users.create_new')}</h2></EuiTitle>
-          <EuiSpacer size="m" />
-          <EuiForm component="form" onSubmit={handleCreate}>
-            <EuiFlexGroup wrap gutterSize="m">
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label={`${t('users.username')} *`}>
-                  <EuiFieldText
-                    required
-                    value={createForm.username}
-                    onChange={(e) => setCreateForm({ ...createForm, username: e.target.value.trim() })}
-                    placeholder='Es. mario.rossi'
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label={`${t('users.password')} * (min 8)`}>
-                  <EuiFieldPassword
-                    required
-                    type="dual"
-                    value={createForm.password}
-                    onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-                    autoComplete='new-password'
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label={t('users.role')}>
-                  <EuiSelect
-                    value={createForm.role}
-                    onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
-                    options={manageableRoles.map(([value, key]) => ({ value, text: t(key) }))}
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label={t('users.first_name')}>
-                  <EuiFieldText value={createForm.first_name} onChange={(e) => setCreateForm({ ...createForm, first_name: e.target.value })} />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label={t('users.last_name')}>
-                  <EuiFieldText value={createForm.last_name} onChange={(e) => setCreateForm({ ...createForm, last_name: e.target.value })} />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label={t('users.email')}>
-                  <EuiFieldText type='email' value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} />
-                </EuiFormRow>
-              </EuiFlexItem>
-
-              {createError && (
-                <EuiFlexItem css={{ minWidth: '100%' }}>
-                  <EuiCallOut color="danger" size="s" title={createError} />
-                </EuiFlexItem>
-              )}
-
-              <EuiFlexItem css={{ minWidth: '100%' }}>
-                <EuiFlexGroup gutterSize="s">
-                  <EuiFlexItem grow={false}>
-                    <EuiButton type='submit' fill isLoading={saving}>
-                      {t('users.create_user')}
-                    </EuiButton>
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <EuiButtonEmpty onClick={() => { setShowCreate(false); setCreateForm(emptyCreate); setCreateError('') }}>
-                      {t('users.cancel')}
-                    </EuiButtonEmpty>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </EuiFlexItem>
+        <EuiFlyout onClose={closeCreate} size="s" ownFocus aria-labelledby="create-user-title">
+          <EuiFlyoutHeader hasBorder>
+            <EuiTitle size="m"><h2 id="create-user-title">{t('users.create_new')}</h2></EuiTitle>
+          </EuiFlyoutHeader>
+          <EuiFlyoutBody>
+            <EuiForm component="form" id="create-user-form" onSubmit={handleCreate} isInvalid={Boolean(createError)} error={createError}>
+              <EuiFormRow label={t('users.username')} fullWidth>
+                <EuiFieldText
+                  fullWidth
+                  required
+                  value={createForm.username}
+                  onChange={(e) => setCreateForm({ ...createForm, username: e.target.value.trim() })}
+                  placeholder="Es. mario.rossi"
+                />
+              </EuiFormRow>
+              <EuiFormRow label={t('users.password')} helpText="Minimo 8 caratteri" fullWidth>
+                <EuiFieldPassword
+                  fullWidth
+                  required
+                  type="dual"
+                  value={createForm.password}
+                  onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+                  autoComplete="new-password"
+                />
+              </EuiFormRow>
+              <EuiFormRow label={t('users.role')} fullWidth>
+                <EuiSelect
+                  fullWidth
+                  value={createForm.role}
+                  onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
+                  options={manageableRoles.map(([value, key]) => ({ value, text: t(key) }))}
+                />
+              </EuiFormRow>
+              <EuiFormRow label={t('users.first_name')} fullWidth>
+                <EuiFieldText fullWidth value={createForm.first_name} onChange={(e) => setCreateForm({ ...createForm, first_name: e.target.value })} />
+              </EuiFormRow>
+              <EuiFormRow label={t('users.last_name')} fullWidth>
+                <EuiFieldText fullWidth value={createForm.last_name} onChange={(e) => setCreateForm({ ...createForm, last_name: e.target.value })} />
+              </EuiFormRow>
+              <EuiFormRow label={t('users.email')} fullWidth>
+                <EuiFieldText fullWidth type="email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} />
+              </EuiFormRow>
+            </EuiForm>
+          </EuiFlyoutBody>
+          <EuiFlyoutFooter>
+            <EuiFlexGroup justifyContent="spaceBetween">
+              <EuiFlexItem grow={false}><EuiButtonEmpty onClick={closeCreate}>{t('users.cancel')}</EuiButtonEmpty></EuiFlexItem>
+              <EuiFlexItem grow={false}><EuiButton type="submit" form="create-user-form" fill isLoading={saving}>{t('users.create_user')}</EuiButton></EuiFlexItem>
             </EuiFlexGroup>
-          </EuiForm>
-        </EuiPanel>
-        <EuiSpacer size="m" />
-        </>
+          </EuiFlyoutFooter>
+        </EuiFlyout>
       )}
 
       {resetTarget && (
-        <>
-        <EuiPanel paddingSize="m" hasBorder css={{ maxWidth: 420 }}>
-          <EuiForm component="form" onSubmit={handleResetPassword}>
-            <EuiTitle size="xs"><h3>{t('users.reset_password_for', { username: resetTarget.username })}</h3></EuiTitle>
-            <EuiSpacer size="m" />
-            <EuiFormRow label={t('users.new_password_placeholder')}>
-              <EuiFieldPassword
-                required
-                type="dual"
-                value={resetPassword}
-                onChange={(e) => setResetPassword(e.target.value)}
-                autoComplete='new-password'
-              />
-            </EuiFormRow>
-            {resetError && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiCallOut color="danger" size="s" title={resetError} />
-              </>
-            )}
-            <EuiSpacer size="m" />
-            <EuiFlexGroup gutterSize="s">
-              <EuiFlexItem grow={false}>
-                <EuiButton type='submit' fill>{t('users.update_password')}</EuiButton>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty onClick={() => { setResetTarget(null); setResetPassword(''); setResetError('') }}>
-                  {t('users.cancel')}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiForm>
-        </EuiPanel>
-        <EuiSpacer size="m" />
-        </>
+        <EuiModal onClose={closeReset} maxWidth={480}>
+          <EuiModalHeader>
+            <EuiModalHeaderTitle>{t('users.reset_password_for', { username: resetTarget.username })}</EuiModalHeaderTitle>
+          </EuiModalHeader>
+          <EuiModalBody>
+            <EuiForm component="form" id="reset-password-form" onSubmit={handleResetPassword}>
+              <EuiFormRow label={t('users.new_password_placeholder')} isInvalid={Boolean(resetError)} error={resetError} fullWidth>
+                <EuiFieldPassword
+                  fullWidth
+                  required
+                  type="dual"
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  autoComplete="new-password"
+                />
+              </EuiFormRow>
+            </EuiForm>
+          </EuiModalBody>
+          <EuiModalFooter>
+            <EuiButtonEmpty onClick={closeReset}>{t('users.cancel')}</EuiButtonEmpty>
+            <EuiButton type="submit" form="reset-password-form" fill>{t('users.update_password')}</EuiButton>
+          </EuiModalFooter>
+        </EuiModal>
       )}
-
-      {loading ? (
-        <EuiText textAlign="center"><p>{t('loading')}</p></EuiText>
-      ) : (
-        <TableShell>
-          <EuiInMemoryTable
-            items={users}
-            columns={userColumns}
-            itemId="id"
-            tableCaption="Elenco utenti"
-            responsiveBreakpoint="m"
-            sorting={{ sort: { field: 'username', direction: 'asc' } }}
-            pagination={{ initialPageSize: 25, pageSizeOptions: [25, 50, 100] }}
-            noItemsMessage="Nessun utente trovato."
-          />
-        </TableShell>
-      )}
-    </div>
+    </>
   )
 }

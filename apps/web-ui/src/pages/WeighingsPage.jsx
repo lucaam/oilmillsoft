@@ -1,28 +1,41 @@
 import React, { useState, useEffect, useMemo } from 'react'
+import moment from 'moment'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
-import PageSectionHeader from '../components/PageSectionHeader'
-import TableShell from '../components/TableShell'
+import useDialog from '../hooks/useDialog'
+import DataTable from '../components/DataTable'
 import {
+  EuiBadge,
   EuiButton,
   EuiButtonEmpty,
-  EuiButtonIcon,
-  EuiFieldText,
-  EuiFieldNumber,
-  EuiFieldSearch,
-  EuiSelect,
-  EuiFormRow,
-  EuiForm,
-  EuiRadioGroup,
-  EuiCheckbox,
-  EuiBadge,
   EuiCallOut,
+  EuiCheckbox,
+  EuiComboBox,
+  EuiDatePicker,
+  EuiFieldNumber,
+  EuiFieldText,
+  EuiFlexGrid,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiText,
+  EuiFlyout,
+  EuiFlyoutBody,
+  EuiFlyoutFooter,
+  EuiFlyoutHeader,
+  EuiForm,
+  EuiFormRow,
+  EuiModal,
+  EuiModalBody,
+  EuiModalFooter,
+  EuiModalHeader,
+  EuiModalHeaderTitle,
+  EuiPageTemplate,
+  EuiRadioGroup,
+  EuiSelect,
   EuiSpacer,
-  EuiInMemoryTable,
+  EuiSwitch,
+  EuiText,
+  EuiTitle,
 } from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
@@ -48,6 +61,7 @@ function PriceEditor({ weighing, onSaved }) {
   const [total, setTotal] = useState(initialTotal)
   const [saving, setSaving] = useState(false)
   const config = getApiConfig()
+  const { addToast } = useNotificationContext()
 
   // sync price -> total
   const handlePriceChange = (v) => {
@@ -83,24 +97,25 @@ function PriceEditor({ weighing, onSaved }) {
         method: 'PATCH', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }), body: JSON.stringify(payload),
       })
       if (r.ok) {
+        addToast({ title: 'Prezzo salvato', color: 'success' })
         if (typeof onSaved === 'function') onSaved()
       } else {
         const d = await r.json().catch(() => ({}))
-        alert(d.detail || 'Errore salvando prezzo')
+        addToast({ title: d.detail || 'Errore salvando prezzo', color: 'danger' })
       }
     } catch (e) {
       console.error(e)
-      alert(e.message)
+      addToast({ title: e.message, color: 'danger' })
     } finally { setSaving(false) }
   }
 
   return (
     <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-      <EuiFlexItem grow={false} css={{ width: 140 }}>
-        <EuiFieldNumber compressed step={0.01} min={0} value={price} onChange={(e) => handlePriceChange(e.target.value)} />
+      <EuiFlexItem>
+        <EuiFieldNumber compressed prepend="€/kg" aria-label="Prezzo al kg" step={0.01} min={0} value={price} onChange={(e) => handlePriceChange(e.target.value)} />
       </EuiFlexItem>
-      <EuiFlexItem grow={false} css={{ width: 140 }}>
-        <EuiFieldNumber compressed step={0.01} min={0} value={total} onChange={(e) => handleTotalChange(e.target.value)} placeholder='Totale €' />
+      <EuiFlexItem>
+        <EuiFieldNumber compressed prepend="Tot €" aria-label="Totale" step={0.01} min={0} value={total} onChange={(e) => handleTotalChange(e.target.value)} placeholder="Totale €" />
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
         <EuiButton size="s" onClick={save} isLoading={saving}>Salva</EuiButton>
@@ -115,29 +130,33 @@ function CustomerCell({ weighing, customers, busy, onAssign, onQuickCreate }) {
   const options = customers.map((c) => ({ value: String(c.id), text: `${c.customer_number} - ${c.full_name}` }))
 
   return (
-    <div style={{ display: 'grid', gap: '0.25rem', padding: '0.25rem 0' }}>
-      {weighing.customer
-        ? <span><strong>{weighing.customer.customer_number}</strong> {weighing.customer.full_name}</span>
-        : <EuiText size="s" color="danger"><strong>Senza cliente</strong></EuiText>}
-      <EuiText size="xs" color="subdued">Pesata #{weighing.id}</EuiText>
+    <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
+      <EuiFlexItem grow={false}>
+        {weighing.customer
+          ? <EuiText size="s"><strong>{weighing.customer.customer_number}</strong> {weighing.customer.full_name}</EuiText>
+          : <EuiText size="s" color="danger"><strong>Senza cliente</strong></EuiText>}
+        <EuiText size="xs" color="subdued">Pesata #{weighing.id}</EuiText>
+      </EuiFlexItem>
       {!weighing.is_validated && (
-        <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
-          <EuiFlexItem grow={false} css={{ minWidth: 220 }}>
-            <EuiSelect compressed value={current} onChange={(e) => setDraft(e.target.value)} hasNoInitialSelection={!current} options={options} aria-label="Cliente" />
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButton size="s" isDisabled={busy || !current} isLoading={busy} onClick={() => onAssign(weighing.id, current)}>
-              {weighing.customer ? 'Aggiorna cliente' : 'Associa cliente'}
-            </EuiButton>
-          </EuiFlexItem>
-          {!weighing.customer && (
+        <EuiFlexItem grow={false}>
+          <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
             <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="s" isDisabled={busy} onClick={() => onQuickCreate(weighing.id)}>Nuovo cliente rapido</EuiButtonEmpty>
+              <EuiSelect compressed value={current} onChange={(e) => setDraft(e.target.value)} hasNoInitialSelection={!current} options={options} aria-label="Cliente" />
             </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
+            <EuiFlexItem grow={false}>
+              <EuiButton size="s" isDisabled={busy || !current} isLoading={busy} onClick={() => onAssign(weighing.id, current)}>
+                {weighing.customer ? 'Aggiorna cliente' : 'Associa cliente'}
+              </EuiButton>
+            </EuiFlexItem>
+            {!weighing.customer && (
+              <EuiFlexItem grow={false}>
+                <EuiButtonEmpty size="s" isDisabled={busy} onClick={() => onQuickCreate(weighing.id)}>Nuovo cliente rapido</EuiButtonEmpty>
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
+        </EuiFlexItem>
       )}
-    </div>
+    </EuiFlexGroup>
   )
 }
 
@@ -147,6 +166,7 @@ const emptyManual = {
 
 export default function WeighingsPage({ user }) {
   const { t } = useTranslation()
+  const { confirm, alert, dialog } = useDialog()
   const [weighings, setWeighings]       = useState([])
   const [customers, setCustomers]       = useState([])
   const [loading, setLoading]           = useState(true)
@@ -159,8 +179,7 @@ export default function WeighingsPage({ user }) {
   const [busyId, setBusyId]             = useState(null)
   const [assignBusyId, setAssignBusyId] = useState(null)
   const [undoBusyId, setUndoBusyId]     = useState(null)
-  const [filterStatus, setFilterStatus] = useState('all')
-  const [searchText, setSearchText]     = useState('')
+  const [quickCreate, setQuickCreate]   = useState(null)
   const [settings, setSettings]         = useState({ box_tare_kg: 5.5, single_box_weight_limit_kg: 150.0 })
   const [settingsLoading, setSettingsLoading] = useState(true)
   const config    = getApiConfig()
@@ -206,7 +225,7 @@ export default function WeighingsPage({ user }) {
 
   const fetchCustomers = async () => {
     try {
-      const r = await fetch(`${config.api.base}/customers/`, { credentials: 'include' })
+      const r = await fetch(`${config.api.base}/customers/?page_size=150`, { credentials: 'include' })
       const d = await r.json()
       setCustomers(Array.isArray(d) ? d : d.results || [])
     } catch (e) { console.error(e) }
@@ -301,7 +320,7 @@ export default function WeighingsPage({ user }) {
   }
 
   const handleDelete = async (id) => {
-    if (!confirm('Eliminare questa pesata?')) return
+    if (!(await confirm('Eliminare questa pesata?', { title: 'Elimina pesata', confirmText: 'Elimina', danger: true }))) return
     setBusyId(id)
     try {
       const prev = weighings.find((w) => w.id === id) || null
@@ -372,9 +391,7 @@ export default function WeighingsPage({ user }) {
     }
   }
 
-  const handleQuickCreateAndAssign = async (weighingId) => {
-    const firstName = (window.prompt('Nome cliente') || '').trim()
-    const lastName = (window.prompt('Cognome cliente') || '').trim()
+  const handleQuickCreateAndAssign = async (weighingId, firstName, lastName) => {
     if (!firstName || !lastName) {
       setActionError('Nome e cognome sono obbligatori per creare un nuovo cliente.')
       return
@@ -439,18 +456,28 @@ export default function WeighingsPage({ user }) {
     }
   }
 
-  const filtered = useMemo(() => {
-    const txt = searchText.trim().toLowerCase()
-    return weighings.filter((w) => {
-      const st = weighingStatus(w)
-      const matchStatus = filterStatus === 'all' || st === filterStatus
-      const matchText = !txt || [w.customer?.customer_number, w.customer?.full_name, w.source, w.source_ref]
-        .filter(Boolean).join(' ').toLowerCase().includes(txt)
-      return matchStatus && matchText
-    })
-  }, [weighings, filterStatus, searchText])
+  const displayedWeighings = useMemo(() => weighings.map((w) => ({
+    ...w,
+    customer_label: w.customer ? `${w.customer.customer_number} ${w.customer.full_name}` : 'Senza cliente',
+    price_value: Number(w.applied_price_per_kg || 0),
+    status_key: weighingStatus(w),
+    status_label: STATUS_BADGE[weighingStatus(w)].label,
+  })), [weighings])
 
-  const displayedWeighings = filtered
+  const bulkValidate = async (selected, clearSelection) => {
+    const targets = selected.filter((w) => weighingStatus(w) === 'unvalidated')
+    if (targets.length === 0) { await alert('Nessuna delle pesate selezionate è da validare.', { title: 'Validazione' }); return }
+    await Promise.all(targets.map((w) => fetch(`${config.api.base}/weighings/${w.id}/validate/`, { method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }) })))
+    clearSelection()
+    await fetchWeighings()
+  }
+
+  const bulkDelete = async (selected, clearSelection) => {
+    if (!(await confirm(`Eliminare ${selected.length} pesate?`, { title: 'Elimina pesate', confirmText: 'Elimina', danger: true }))) return
+    await Promise.all(selected.map((w) => fetch(`${config.api.base}/weighings/${w.id}/`, { method: 'DELETE', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }) })))
+    clearSelection()
+    await fetchWeighings()
+  }
 
   const counts = useMemo(() => {
     const c = { validated: 0, unvalidated: 0, no_customer: 0 }
@@ -471,244 +498,240 @@ export default function WeighingsPage({ user }) {
   const netPreview = grossWeight > 0 ? Math.max(grossWeight - computedTare, 0) : ''
   const weighingColumns = [
     {
-      field: 'customer',
+      field: 'customer_label',
       name: 'Cliente',
-      width: '28%',
+      width: '28rem',
       minWidth: '18rem',
-      render: (_value, weighing) => <CustomerCell weighing={weighing} customers={customers} busy={assignBusyId === weighing.id} onAssign={handleAssignCustomer} onQuickCreate={handleQuickCreateAndAssign} />,
+      render: (_value, weighing) => <CustomerCell weighing={weighing} customers={customers} busy={assignBusyId === weighing.id} onAssign={handleAssignCustomer} onQuickCreate={(id) => setQuickCreate({ weighingId: id, first: '', last: '' })} />,
     },
-    { field: 'occurred_at', name: 'Data / Ora', sortable: true, width: '11rem', minWidth: '11rem', render: (value) => new Date(value).toLocaleString('it-IT') },
-    { field: 'net_kg', name: 'Netto (kg)', sortable: true, dataType: 'number', width: '7rem', minWidth: '7rem', align: 'right', render: (value) => Number(value).toFixed(3) },
-    { field: 'tare_kg', name: 'Tara (kg)', width: '7rem', minWidth: '7rem', align: 'right', render: (value) => value ? Number(value).toFixed(3) : '-' },
-    { field: 'source', name: 'Fonte', sortable: true, width: '7rem', minWidth: '7rem' },
-    { name: 'Prezzo/kg', width: '19rem', minWidth: '19rem', render: (weighing) => canManage ? <PriceEditor weighing={weighing} onSaved={fetchWeighings} /> : `€ ${weighing.applied_price_per_kg ? Number(weighing.applied_price_per_kg).toFixed(2) : '0.00'}` },
-    { name: 'Stato', width: '9rem', minWidth: '9rem', render: (weighing) => { const badge = STATUS_BADGE[weighingStatus(weighing)]; return <><EuiBadge color={badge.color}>{badge.label}</EuiBadge>{weighing.is_validated && weighing.validated_by_username && <EuiText size="xs" color="subdued">da {weighing.validated_by_username}</EuiText>}</> } },
+    { field: 'occurred_at', name: 'Data / Ora', dataType: 'date', width: '11rem', minWidth: '11rem', render: (value) => new Date(value).toLocaleString('it-IT') },
+    { field: 'net_kg', name: 'Netto (kg)', dataType: 'number', width: '7rem', minWidth: '7rem', align: 'right', render: (value) => Number(value).toFixed(3) },
+    { field: 'tare_kg', name: 'Tara (kg)', dataType: 'number', width: '7rem', minWidth: '7rem', align: 'right', render: (value) => value ? Number(value).toFixed(3) : '-' },
+    { field: 'source', name: 'Fonte', width: '7rem', minWidth: '7rem' },
+    { field: 'price_value', name: 'Prezzo/kg', dataType: 'number', width: '19rem', minWidth: '19rem', render: (_value, weighing) => canManage ? <PriceEditor weighing={weighing} onSaved={fetchWeighings} /> : `€ ${weighing.applied_price_per_kg ? Number(weighing.applied_price_per_kg).toFixed(2) : '0.00'}` },
+    { field: 'status_label', name: 'Stato', width: '9rem', minWidth: '9rem', render: (_value, weighing) => { const badge = STATUS_BADGE[weighingStatus(weighing)]; return <EuiText size="xs"><EuiBadge color={badge.color}>{badge.label}</EuiBadge>{weighing.is_validated && weighing.validated_by_username && <><br />da {weighing.validated_by_username}</>}</EuiText> } },
   ]
-  if (canManage) {
-    weighingColumns.push({
-      name: 'Azioni',
-      width: '8rem',
-      minWidth: '8rem',
-      actions: [
-        { name: 'Valida', description: 'Valida pesata', type: 'icon', icon: 'check', color: 'success', available: (weighing) => weighingStatus(weighing) === 'unvalidated', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleValidate(weighing.id) },
-        { name: 'Inserisci in coda', description: 'Inserisci in coda', type: 'icon', icon: 'arrowRight', color: 'success', available: (weighing) => weighingStatus(weighing) === 'validated' && weighing.queue_ticket_status !== 'queued', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleEnqueueWeighing(weighing.id) },
-        { name: 'Annulla coda', description: (weighing) => `Annulla inserimento in coda #${weighing.queue_ticket_number || weighing.queue_ticket_id}`, type: 'icon', icon: 'returnKey', color: 'warning', available: (weighing) => weighing.queue_ticket_id && weighing.queue_ticket_status === 'queued', enabled: (weighing) => undoBusyId !== weighing.queue_ticket_id, onClick: (weighing) => handleUndoQueueTicket(weighing.queue_ticket_id) },
+  const weighingActions = canManage ? [
+        { name: 'Valida', description: 'Valida pesata', type: 'icon', icon: 'check', color: 'success', isPrimary: true, available: (weighing) => weighingStatus(weighing) === 'unvalidated', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleValidate(weighing.id) },
+        { name: 'Inserisci in coda', description: 'Inserisci in coda', type: 'icon', icon: 'chevronSingleRight', color: 'success', isPrimary: true, available: (weighing) => weighingStatus(weighing) === 'validated' && weighing.queue_ticket_status !== 'queued', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleEnqueueWeighing(weighing.id) },
+        { name: 'Annulla coda', description: (weighing) => `Annulla inserimento in coda #${weighing.queue_ticket_number || weighing.queue_ticket_id}`, type: 'icon', icon: 'undo', color: 'warning', available: (weighing) => weighing.queue_ticket_id && weighing.queue_ticket_status === 'queued', enabled: (weighing) => undoBusyId !== weighing.queue_ticket_id, onClick: (weighing) => handleUndoQueueTicket(weighing.queue_ticket_id) },
         { name: 'Annulla validazione', description: 'Annulla validazione', type: 'icon', icon: 'cross', color: 'warning', available: (weighing) => weighingStatus(weighing) === 'validated', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleInvalidate(weighing.id) },
-        { name: 'Elimina', description: 'Elimina pesata', type: 'icon', icon: 'trash', color: 'danger', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleDelete(weighing.id) },
-      ],
-    })
-  }
+        { name: 'Elimina', description: 'Elimina pesata', type: 'icon', icon: 'trash', color: 'danger', isPrimary: true, enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleDelete(weighing.id) },
+  ] : []
+
+  const closeForm = () => { setShowForm(false); setForm(emptyManual); setFormError('') }
+  const customerOptions = customers.map((c) => ({ value: c.id, label: `${c.customer_number} - ${c.full_name}` }))
+  const occurredAt = form.occurred_at ? moment(form.occurred_at) : null
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 }}>
-      <PageSectionHeader
-        title='Pesate'
-        subtitle={`Ultimo aggiornamento: ${lastUpdated ? lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '---'}`}
-        actions={(
-          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-            <EuiFlexItem grow={false}>
-              <EuiButton size="s" onClick={fetchWeighings} isLoading={loading}>Aggiorna</EuiButton>
+    <>
+      {dialog}
+      <EuiPageTemplate.Header
+        pageTitle="Pesate"
+        description={`Ultimo aggiornamento: ${lastUpdated ? lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '---'}`}
+        rightSideItems={[
+          ...(canManage ? [<EuiButton key="manual" fill iconType="plus" onClick={() => { setShowForm(true); setFormError('') }}>Pesata manuale</EuiButton>] : []),
+          <EuiButton key="refresh" iconType="refresh" onClick={fetchWeighings} isLoading={loading}>Aggiorna</EuiButton>,
+        ]}
+      >
+        <EuiFlexGroup gutterSize="s" wrap responsive={false}>
+          {Object.entries(STATUS_BADGE).map(([key, s]) => (
+            <EuiFlexItem grow={false} key={key}>
+              <EuiBadge color={s.color}>{s.label}: {counts[key]}</EuiBadge>
             </EuiFlexItem>
-            {canManage && (
-              <EuiFlexItem grow={false}>
-                <EuiButton size="s" fill iconType="plus" onClick={() => { setShowForm(!showForm); setFormError('') }}>
-                  {showForm ? 'Chiudi form' : 'Pesata manuale'}
-                </EuiButton>
-              </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
-        )}
-      />
-
-      <EuiSpacer size="s" />
-
-      <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-        {Object.entries(STATUS_BADGE).map(([key, s]) => (
-          <EuiFlexItem grow={false} key={key}>
-            <EuiBadge color={s.color}>{s.label}: {counts[key]}</EuiBadge>
+          ))}
+          <EuiFlexItem grow={false}>
+            <EuiBadge color="hollow">Totale: {weighings.length}</EuiBadge>
           </EuiFlexItem>
-        ))}
-        <EuiFlexItem grow={false}>
-          <EuiBadge color="hollow">Totale: {weighings.length}</EuiBadge>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+        </EuiFlexGroup>
+      </EuiPageTemplate.Header>
 
-      <EuiSpacer size="m" />
+      <EuiPageTemplate.Section>
+        {actionError && (
+          <>
+            <EuiCallOut color="danger" iconType="error" title={actionError} />
+            <EuiSpacer size="m" />
+          </>
+        )}
+        <DataTable
+          loading={loading}
+          items={displayedWeighings}
+          columns={weighingColumns}
+          actions={weighingActions}
+          selectable={canManage}
+          bulkActions={canManage ? [
+            { name: 'Valida selezionate', icon: 'check', color: 'success', onClick: bulkValidate },
+            { name: 'Elimina selezionate', icon: 'trash', color: 'danger', onClick: bulkDelete },
+          ] : []}
+          filters={[{
+            type: 'field_value_selection',
+            field: 'status_key',
+            name: 'Stato',
+            multiSelect: false,
+            options: [
+              { value: 'validated', name: t('weighings.filter_validated') },
+              { value: 'unvalidated', name: t('weighings.filter_unvalidated') },
+              { value: 'no_customer', name: t('weighings.filter_no_customer') },
+            ],
+          }]}
+          rowHeader="customer_label"
+          caption="Elenco pesate"
+          searchPlaceholder="Cerca pesate: cliente, fonte..."
+          initialSort={{ field: 'occurred_at', direction: 'desc' }}
+          noItemsMessage="Nessuna pesata trovata."
+          rowProps={(weighing) => ({
+            'data-weighing-id': weighing.id,
+            isSelected: highlightedWeighingId === weighing.id,
+          })}
+        />
+      </EuiPageTemplate.Section>
 
       {showForm && canManage && (
-        <>
-          <EuiForm component="form" onSubmit={handleManualCreate}>
-            <EuiText size="s"><strong>Inserimento pesata manuale</strong></EuiText>
-            <EuiSpacer size="s" />
-            <EuiFlexGroup wrap gutterSize="m">
-              <EuiFlexItem css={{ minWidth: 320 }}>
-                <EuiFormRow label="Cliente *">
-                  <EuiSelect
-                    value={form.customer_id}
-                    onChange={(e) => setForm({ ...form, customer_id: e.target.value })}
-                    hasNoInitialSelection={!form.customer_id}
-                    options={customers.map((c) => ({ value: c.id, text: `${c.customer_number} - ${c.full_name}` }))}
-                    required
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label="Data e ora *">
-                  <input type="datetime-local" value={form.occurred_at} required
-                    onChange={(e) => setForm({ ...form, occurred_at: e.target.value })}
-                    style={{ width: '100%', height: 40, borderRadius: 6, border: '1px solid #d3dae6', padding: '0 0.5rem' }} />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label="Peso lordo (kg) *">
-                  <EuiFieldNumber min={0.001} step={0.001} value={form.gross_kg}
-                    onChange={(e) => setForm({ ...form, gross_kg: e.target.value })} placeholder="120.000" />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: '100%' }}>
-                <EuiFormRow label="Metodo di calcolo tara">
-                  <EuiRadioGroup
-                    options={[
-                      { id: 'default', label: 'Calcola tara per cassoni' },
-                      { id: 'manual', label: 'Inserisci tara manuale' },
-                    ]}
-                    idSelected={form.tare_mode}
-                    onChange={(id) => setForm(id === 'default' ? { ...form, tare_mode: 'default', tare_override_enabled: false, tare_confirmed: false } : { ...form, tare_mode: 'manual' })}
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
+        <EuiFlyout onClose={closeForm} size="m" ownFocus aria-labelledby="manual-weighing-title">
+          <EuiFlyoutHeader hasBorder>
+            <EuiTitle size="m"><h2 id="manual-weighing-title">Inserimento pesata manuale</h2></EuiTitle>
+          </EuiFlyoutHeader>
+          <EuiFlyoutBody>
+            <EuiForm component="form" id="manual-weighing-form" onSubmit={handleManualCreate} isInvalid={Boolean(formError)} error={formError}>
+              <EuiFormRow label="Cliente" fullWidth>
+                <EuiComboBox
+                  fullWidth
+                  singleSelection={{ asPlainText: true }}
+                  options={customerOptions}
+                  selectedOptions={customerOptions.filter((option) => String(option.value) === String(form.customer_id))}
+                  onChange={(selected) => setForm({ ...form, customer_id: selected[0]?.value ?? '' })}
+                />
+              </EuiFormRow>
+              <EuiFlexGrid columns={2} gutterSize="m">
+                <EuiFlexItem>
+                  <EuiFormRow label="Data e ora" fullWidth>
+                    <EuiDatePicker
+                      fullWidth
+                      showTimeSelect
+                      selected={occurredAt}
+                      onChange={(date) => setForm({ ...form, occurred_at: date ? date.format('YYYY-MM-DDTHH:mm') : '' })}
+                      dateFormat="DD/MM/YYYY HH:mm"
+                      timeFormat="HH:mm"
+                      locale="it"
+                    />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Peso lordo" fullWidth>
+                    <EuiFieldNumber fullWidth append="kg" min={0.001} step={0.001} value={form.gross_kg}
+                      onChange={(e) => setForm({ ...form, gross_kg: e.target.value })} placeholder="120.000" />
+                  </EuiFormRow>
+                </EuiFlexItem>
+              </EuiFlexGrid>
+              <EuiFormRow label="Metodo di calcolo tara" fullWidth>
+                <EuiRadioGroup
+                  options={[
+                    { id: 'default', label: 'Calcola tara per cassoni' },
+                    { id: 'manual', label: 'Inserisci tara manuale' },
+                  ]}
+                  idSelected={form.tare_mode}
+                  onChange={(id) => setForm(id === 'default' ? { ...form, tare_mode: 'default', tare_override_enabled: false, tare_confirmed: false } : { ...form, tare_mode: 'manual' })}
+                />
+              </EuiFormRow>
               {form.tare_mode === 'default' ? (
-                <>
-                  <EuiFlexItem css={{ minWidth: 220 }}>
-                    <EuiFormRow label="Numero cassoni">
-                      <EuiFieldNumber min={1} step={1} value={form.box_count}
+                <EuiFlexGrid columns={2} gutterSize="m">
+                  <EuiFlexItem>
+                    <EuiFormRow label="Numero cassoni" fullWidth>
+                      <EuiFieldNumber fullWidth min={1} step={1} value={form.box_count}
                         onChange={(e) => setForm({ ...form, box_count: e.target.value })} placeholder="1" />
                     </EuiFormRow>
                   </EuiFlexItem>
-                  <EuiFlexItem css={{ minWidth: 220 }}>
-                    <EuiFormRow label="Tara calcolata (kg)">
-                      <EuiFieldText value={computedTare.toFixed(3)} disabled />
+                  <EuiFlexItem>
+                    <EuiFormRow label="Tara calcolata" fullWidth>
+                      <EuiFieldText fullWidth append="kg" value={computedTare.toFixed(3)} readOnly />
                     </EuiFormRow>
                   </EuiFlexItem>
-                </>
+                </EuiFlexGrid>
               ) : (
                 <>
-                  <EuiFlexItem css={{ minWidth: 220 }}>
-                    <EuiFormRow label="Tara manuale (kg)">
-                      <EuiFieldNumber min={0} step={0.001} value={form.tare_kg}
-                        disabled={!form.tare_override_enabled}
-                        onChange={(e) => setForm({ ...form, tare_kg: e.target.value })}
-                        placeholder={settings.box_tare_kg.toFixed(3)} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                  <EuiFlexItem css={{ minWidth: 320 }}>
-                    <EuiFormRow label="&nbsp;">
-                      <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
-                        <EuiFlexItem grow={false}>
-                          <EuiButton size="s" onClick={() => setForm({ ...form, tare_override_enabled: !form.tare_override_enabled })}>
-                            {form.tare_override_enabled ? 'Blocca modifica' : 'Sblocca tara manuale'}
-                          </EuiButton>
-                        </EuiFlexItem>
-                        <EuiFlexItem grow={false}>
-                          <EuiCheckbox
-                            id="tare_confirmed"
-                            checked={form.tare_confirmed}
-                            onChange={(e) => setForm({ ...form, tare_confirmed: e.target.checked })}
-                            disabled={!form.tare_override_enabled}
-                            label="Confermo la tara manuale"
-                          />
-                        </EuiFlexItem>
-                      </EuiFlexGroup>
-                    </EuiFormRow>
-                  </EuiFlexItem>
+                  <EuiFormRow display="row" fullWidth>
+                    <EuiSwitch
+                      label="Sblocca tara manuale"
+                      checked={form.tare_override_enabled}
+                      onChange={(e) => setForm({ ...form, tare_override_enabled: e.target.checked })}
+                    />
+                  </EuiFormRow>
+                  <EuiFormRow label="Tara manuale" fullWidth>
+                    <EuiFieldNumber fullWidth append="kg" min={0} step={0.001} value={form.tare_kg}
+                      disabled={!form.tare_override_enabled}
+                      onChange={(e) => setForm({ ...form, tare_kg: e.target.value })}
+                      placeholder={settings.box_tare_kg.toFixed(3)} />
+                  </EuiFormRow>
+                  <EuiFormRow fullWidth>
+                    <EuiCheckbox
+                      id="tare_confirmed"
+                      checked={form.tare_confirmed}
+                      onChange={(e) => setForm({ ...form, tare_confirmed: e.target.checked })}
+                      disabled={!form.tare_override_enabled}
+                      label="Confermo la tara manuale"
+                    />
+                  </EuiFormRow>
                 </>
               )}
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label="Peso netto stimato (kg)">
-                  <EuiFieldText value={netPreview !== '' ? netPreview.toFixed(3) : ''} disabled />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 220 }}>
-                <EuiFormRow label="Tipo movimento">
-                  <EuiSelect
-                    value={form.movement_type}
-                    onChange={(e) => setForm({ ...form, movement_type: e.target.value })}
-                    options={[
-                      { value: '1', text: t('weighings.type_entry') },
-                      { value: '2', text: t('weighings.type_exit') },
-                    ]}
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-              {formError && (
-                <EuiFlexItem css={{ minWidth: '100%' }}>
-                  <EuiCallOut color="danger" size="s" title={formError} />
+              <EuiFlexGrid columns={2} gutterSize="m">
+                <EuiFlexItem>
+                  <EuiFormRow label="Peso netto stimato" fullWidth>
+                    <EuiFieldText fullWidth append="kg" value={netPreview !== '' ? netPreview.toFixed(3) : ''} readOnly />
+                  </EuiFormRow>
                 </EuiFlexItem>
-              )}
-              <EuiFlexItem css={{ minWidth: '100%' }}>
-                <EuiFlexGroup gutterSize="s">
-                  <EuiFlexItem grow={false}>
-                    <EuiButton type="submit" fill isLoading={saving}>Registra pesata</EuiButton>
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <EuiButtonEmpty onClick={() => { setShowForm(false); setForm(emptyManual); setFormError('') }}>Annulla</EuiButtonEmpty>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label="Tipo movimento" fullWidth>
+                    <EuiSelect
+                      fullWidth
+                      value={form.movement_type}
+                      onChange={(e) => setForm({ ...form, movement_type: e.target.value })}
+                      options={[
+                        { value: '1', text: t('weighings.type_entry') },
+                        { value: '2', text: t('weighings.type_exit') },
+                      ]}
+                    />
+                  </EuiFormRow>
+                </EuiFlexItem>
+              </EuiFlexGrid>
+            </EuiForm>
+          </EuiFlyoutBody>
+          <EuiFlyoutFooter>
+            <EuiFlexGroup justifyContent="spaceBetween">
+              <EuiFlexItem grow={false}><EuiButtonEmpty onClick={closeForm}>Annulla</EuiButtonEmpty></EuiFlexItem>
+              <EuiFlexItem grow={false}><EuiButton type="submit" form="manual-weighing-form" fill isLoading={saving}>Registra pesata</EuiButton></EuiFlexItem>
             </EuiFlexGroup>
-          </EuiForm>
-          <EuiSpacer size="l" />
-        </>
+          </EuiFlyoutFooter>
+        </EuiFlyout>
       )}
 
-      <EuiFlexGroup gutterSize="s" css={{ marginBottom: '0.5rem' }}>
-        <EuiFlexItem grow={2}>
-          <EuiFieldSearch placeholder="Filtro: codice cliente, nome, fonte" compressed
-            value={searchText} onChange={(e) => setSearchText(e.target.value)} />
-        </EuiFlexItem>
-        <EuiFlexItem grow={1}>
-          <EuiSelect
-            compressed
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            options={[
-              { value: 'all', text: t('common.all_states') },
-              { value: 'validated', text: t('weighings.filter_validated') },
-              { value: 'unvalidated', text: t('weighings.filter_unvalidated') },
-              { value: 'no_customer', text: t('weighings.filter_no_customer') },
-            ]}
-          />
-        </EuiFlexItem>
-      </EuiFlexGroup>
-
-      {actionError && (
-        <>
-          <EuiCallOut color="danger" title={actionError} />
-          <EuiSpacer size="m" />
-        </>
+      {quickCreate && (
+        <EuiModal onClose={() => setQuickCreate(null)} maxWidth={420}>
+          <EuiModalHeader><EuiModalHeaderTitle>Nuovo cliente rapido</EuiModalHeaderTitle></EuiModalHeader>
+          <EuiModalBody>
+            <EuiForm
+              component="form"
+              id="quick-customer-form"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const { weighingId, first, last } = quickCreate
+                setQuickCreate(null)
+                await handleQuickCreateAndAssign(weighingId, first.trim(), last.trim())
+              }}
+            >
+              <EuiFormRow label="Nome">
+                <EuiFieldText autoFocus required value={quickCreate.first} onChange={(e) => setQuickCreate({ ...quickCreate, first: e.target.value })} />
+              </EuiFormRow>
+              <EuiFormRow label="Cognome">
+                <EuiFieldText required value={quickCreate.last} onChange={(e) => setQuickCreate({ ...quickCreate, last: e.target.value })} />
+              </EuiFormRow>
+            </EuiForm>
+          </EuiModalBody>
+          <EuiModalFooter>
+            <EuiButtonEmpty onClick={() => setQuickCreate(null)}>Annulla</EuiButtonEmpty>
+            <EuiButton type="submit" form="quick-customer-form" fill>Crea e associa</EuiButton>
+          </EuiModalFooter>
+        </EuiModal>
       )}
-      {loading ? (
-        <EuiText textAlign="center"><p>Caricamento...</p></EuiText>
-      ) : (
-        <TableShell>
-          <EuiInMemoryTable
-            items={displayedWeighings}
-            columns={weighingColumns}
-            itemId="id"
-            tableCaption="Elenco pesate"
-            responsiveBreakpoint={false}
-            scrollableInline
-            tableLayout="auto"
-            sorting={{ sort: { field: 'occurred_at', direction: 'desc' } }}
-            pagination={{ initialPageSize: 25, pageSizeOptions: [25, 50, 100] }}
-            noItemsMessage="Nessuna pesata trovata."
-            rowProps={(weighing) => ({
-              'data-weighing-id': weighing.id,
-              style: highlightedWeighingId === weighing.id ? { backgroundColor: '#fffbeb' } : undefined,
-            })}
-          />
-        </TableShell>
-      )}
-    </div>
+    </>
   )
 }

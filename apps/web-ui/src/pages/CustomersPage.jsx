@@ -3,29 +3,35 @@ import { useTranslation } from 'react-i18next'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
 import { getCountryOptions } from '../lib/countries'
-import PageSectionHeader from '../components/PageSectionHeader'
+import DataTable from '../components/DataTable'
 import {
   EuiButton,
   EuiButtonEmpty,
+  EuiCallOut,
+  EuiCheckbox,
+  EuiComboBox,
+  EuiConfirmModal,
+  EuiDatePicker,
+  EuiDescribedFormGroup,
+  EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiFormRow,
-  EuiTitle,
-  EuiSpacer,
-  EuiFieldText,
-  EuiCheckbox,
-  EuiSelect,
-  EuiComboBox,
-  EuiCallOut,
-  EuiText,
-  EuiPanel,
-  EuiInMemoryTable,
   EuiFlyout,
-  EuiFlyoutHeader,
   EuiFlyoutBody,
   EuiFlyoutFooter,
-  EuiConfirmModal,
+  EuiFlyoutHeader,
+  EuiForm,
+  EuiFormRow,
+  EuiPageTemplate,
+  EuiPopover,
+  EuiSelect,
+  EuiSelectable,
+  EuiSpacer,
+  EuiSwitch,
+  EuiText,
+  EuiTitle,
 } from '@elastic/eui'
+import moment from 'moment'
 
 // ─── helpers ───────────────────────────────────────────────────────────────
 
@@ -45,7 +51,7 @@ const emptyForm = {
   phone: '', mobile: '',
   street_type: 'Via', street_name: '', street_number: '', street_snc: false,
   residence: '',
-  city: '', province: '', comune_code: '', country_code: 'IT',
+  city: '', postal_code: '', province: '', comune_code: '', country_code: 'IT',
   badge: '', conferitore: '', is_member: false,
 }
 
@@ -70,6 +76,9 @@ function validateCustomer(f, t) {
   const province = (f.province || '').trim()
 
   if (!lastName) e.last_name = m('required', 'Campo obbligatorio')
+  const number = (f.customer_number || '').trim()
+  if (number && !/^[A-Za-z0-9._-]{1,32}$/.test(number)) e.customer_number = m('customer_number', "Ammessi solo lettere, cifre, '.', '-' e '_'")
+  if ((f.comune_code || '').length > 6) e.comune_code = m('comune_code', 'Massimo 6 caratteri')
   if (!firstName && !vat) e.first_name = m('first_name_required', 'Obbligatorio per le persone fisiche (non necessario con P.IVA)')
 
   if (!tax && !vat) e._fiscal = m('fiscal_required', 'Inserire almeno Codice Fiscale o Partita IVA')
@@ -98,6 +107,8 @@ function validateCustomer(f, t) {
   if (!f.street_snc && !(f.street_number || '').trim()) e.street_number = m('street_number_required', 'Indicare il numero civico oppure SNC')
 
   if (!italian && province && !/^[A-Za-z]{2,3}$/.test(province)) e.province = m('province_foreign', '2-3 lettere')
+  const postal = (f.postal_code || '').trim()
+  if (postal && italian && !/^\d{5}$/.test(postal)) e.postal_code = m('postal_code_it', 'Il CAP deve avere 5 cifre')
   if (f.conferitore && !['S', 'N', 'Y'].includes(f.conferitore)) e.conferitore = m('conferitore', 'Valori ammessi: S, N, Y')
   return e
 }
@@ -128,6 +139,7 @@ function buildPayload(f) {
     city: (f.city || '').trim(),
     province: (f.province || '').trim().toUpperCase(),
     comune_code: italian ? (f.comune_code || '').trim().toUpperCase() : '',
+    postal_code: (f.postal_code || '').trim(),
     country_code: (f.country_code || 'IT').toUpperCase(),
     badge: (f.badge || '').trim(),
     conferitore: (f.conferitore || '').trim().toUpperCase(),
@@ -142,7 +154,7 @@ function customerSnapshot(c) {
     tax_code: c.tax_code, vat_number: c.vat_number, phone: c.phone, mobile: c.mobile,
     address: c.address, street_type: c.street_type, street_name: c.street_name,
     street_number: c.street_number, street_snc: c.street_snc, residence: c.residence,
-    city: c.city, province: c.province, comune_code: c.comune_code, country_code: c.country_code,
+    city: c.city, postal_code: c.postal_code, province: c.province, comune_code: c.comune_code, country_code: c.country_code,
     badge: c.badge, conferitore: c.conferitore, is_member: c.is_member,
   }
 }
@@ -158,54 +170,50 @@ function customerToForm(c) {
     street_type: c.street_type || 'Via', street_name: c.street_name || '',
     street_number: c.street_number || '', street_snc: Boolean(c.street_snc),
     residence: c.residence || '',
-    city: c.city || '', province: c.province || '', comune_code: c.comune_code || '',
+    city: c.city || '', postal_code: c.postal_code || '', province: c.province || '', comune_code: c.comune_code || '',
     country_code: c.country_code || 'IT',
     badge: c.badge || '', conferitore: c.conferitore || '', is_member: Boolean(c.is_member),
   }
 }
 
+const FIELD_LABELS = {
+  customer_number: 'Numero cliente', first_name: 'Nome', middle_name: 'Secondo nome', last_name: 'Cognome / Ragione sociale', full_name: 'Nome completo',
+  birth_date: 'Data di nascita', email: 'Email', tax_code: 'Codice fiscale', vat_number: 'Partita IVA', phone: 'Telefono', mobile: 'Cellulare',
+  street_type: 'Tipo via', street_name: 'Via', street_number: 'Civico', residence: 'Residenza', city: 'Comune', postal_code: 'CAP',
+  province: 'Provincia', comune_code: 'Codice comune', country_code: 'Paese', badge: 'Badge', conferitore: 'Conferitore', address: 'Indirizzo',
+  _fiscal: 'Dati fiscali', _phone: 'Contatti',
+}
+
 function parseServerError(data) {
   const fields = {}
+  const issues = []
   const general = []
   if (data && typeof data === 'object') {
     Object.entries(data).forEach(([key, value]) => {
       const text = Array.isArray(value) ? value.join(' ') : String(value)
       if (key in emptyForm) fields[key] = text
+      if (key in FIELD_LABELS) issues.push({ key, label: FIELD_LABELS[key], text })
       else if (key === 'detail' || key === 'non_field_errors') general.push(text)
       else general.push(`${key}: ${text}`)
     })
   }
-  return { fields, message: general.join(' ') }
+  return { fields, issues, message: general.join(' ') }
 }
 
 // ─── form layout primitives ────────────────────────────────────────────────
 
-function FormGrid({ children }) {
-  return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 16, rowGap: 4 }}>{children}</div>
-}
-
-function Field({ label, required, error, hint, wide, children }) {
+// Maps the validation model (required/error/hint) onto EuiFormRow props.
+function Field({ label, required, error, hint, children }) {
   return (
-    <div style={{ gridColumn: wide ? '1 / -1' : undefined, minWidth: 0 }}>
-      <EuiFormRow
-        label={label ? <>{label}{required ? ' *' : ''}</> : undefined}
-        isInvalid={Boolean(error)}
-        error={error}
-        helpText={!error ? hint : undefined}
-        fullWidth
-      >
-        {children}
-      </EuiFormRow>
-    </div>
-  )
-}
-
-function Section({ title, error }) {
-  return (
-    <div style={{ gridColumn: '1 / -1', marginTop: 16 }}>
-      <EuiTitle size="xs"><h3>{title}</h3></EuiTitle>
-      {error && <EuiText size="xs" color="danger"><p>{error}</p></EuiText>}
-    </div>
+    <EuiFormRow
+      label={label ? `${label}${required ? ' *' : ''}` : undefined}
+      isInvalid={Boolean(error)}
+      error={error}
+      helpText={!error ? hint : undefined}
+      fullWidth
+    >
+      {children}
+    </EuiFormRow>
   )
 }
 
@@ -234,6 +242,7 @@ export default function CustomersPage({ user }) {
   const [submitted, setSubmitted] = useState(false)
   const [serverErrors, setServerErrors] = useState({})
   const [formSubmitError, setFormSubmitError] = useState('')
+  const [formIssues, setFormIssues] = useState([])
   const [saving, setSaving] = useState(false)
   const [addressValidation, setAddressValidation] = useState(null)
   const [communeOptions, setCommuneOptions] = useState([])
@@ -327,6 +336,7 @@ export default function CustomersPage({ user }) {
     setSubmitted(false)
     setServerErrors({})
     setFormSubmitError('')
+    setFormIssues([])
     setEditingCustomerId(null)
     setAddressQuery('')
     setAddressSuggestions([])
@@ -369,6 +379,7 @@ export default function CustomersPage({ user }) {
       street_number: item.street_number || d.street_number,
       street_snc: item.street_number ? false : d.street_snc,
       city: item.city || d.city,
+      postal_code: item.postal_code || d.postal_code,
       province: item.province || d.province,
       comune_code: item.comune_code || d.comune_code,
     }))
@@ -380,8 +391,10 @@ export default function CustomersPage({ user }) {
     e.preventDefault()
     setSubmitted(true)
     setFormSubmitError('')
+    setFormIssues([])
     if (Object.keys(errors).length) {
-      setFormSubmitError(t('customers.validation.fix_errors', { defaultValue: 'Correggi i campi evidenziati prima di salvare.' }))
+      setFormIssues(Object.entries(errors).map(([key, text]) => ({ key, label: FIELD_LABELS[key] || key, text })))
+      setFormSubmitError(t('customers.validation.fix_errors', { defaultValue: 'Correggi questi campi prima di salvare:' }))
       return
     }
     const editing = editingCustomerId
@@ -400,7 +413,8 @@ export default function CustomersPage({ user }) {
       if (!r.ok) {
         const parsed = parseServerError(await r.json().catch(() => ({})))
         setServerErrors(parsed.fields)
-        setFormSubmitError(parsed.message || t('customers.validation.server_fields', { defaultValue: 'Il server ha rifiutato alcuni campi.' }))
+        setFormIssues(parsed.issues)
+        setFormSubmitError(parsed.message || (parsed.issues.length ? t('customers.validation.server_fields', { defaultValue: 'Il server ha rifiutato questi campi:' }) : t('customers.validation.server_generic', { defaultValue: 'Salvataggio non riuscito: risposta inattesa dal server.' })))
         return
       }
       const data = await r.json().catch(() => null)
@@ -486,8 +500,8 @@ export default function CustomersPage({ user }) {
       case 'customer_number': return customer.customer_number || '-'
       case 'last_name': return customer.vat_number ? '-' : (customer.last_name || '-')
       case 'first_name':
-        if (customer.vat_number) return <div><strong>{customer.full_name || '-'}</strong><EuiText size="xs" color="subdued">Azienda</EuiText></div>
-        if (customer.first_name) return <div><strong>{customer.first_name}</strong>{customer.last_name && <EuiText size="xs" color="subdued">{customer.last_name}</EuiText>}</div>
+        if (customer.vat_number) return <EuiText size="s">{customer.full_name || '-'}<br /><EuiText size="xs" color="subdued" component="span">Azienda</EuiText></EuiText>
+        if (customer.first_name) return <EuiText size="s">{customer.first_name}{customer.last_name && <><br /><EuiText size="xs" color="subdued" component="span">{customer.last_name}</EuiText></>}</EuiText>
         return (customer.full_name || '').trim() || '-'
       case 'tax_code_vat': return customer.tax_code || customer.vat_number || '-'
       case 'street_address': return [customer.street_type, customer.street_name, customer.street_number].filter(Boolean).join(' ') || customer.address || '-'
@@ -506,6 +520,7 @@ export default function CustomersPage({ user }) {
     field: column.field,
     name: column.label,
     sortable: true,
+    dataType: column.id === 'created_at' ? 'date' : undefined,
     truncateText: column.id === 'street_address' || column.id === 'email',
     render: (_value, customer) => renderCell(customer, column.id),
   }))
@@ -521,7 +536,6 @@ export default function CustomersPage({ user }) {
   }
 
   const provinceOptions = [...new Set(customers.map((c) => c.province).filter(Boolean))].sort()
-  const communeSelected = formData.city ? [{ label: formData.province ? `${formData.city} (${formData.province})` : formData.city }] : []
 
   return (
     <>
@@ -544,58 +558,44 @@ export default function CustomersPage({ user }) {
         </EuiConfirmModal>
       )}
 
-      <PageSectionHeader
-        title={t('customers.title')}
-        subtitle={`${customers.length} elementi disponibili`}
-        actions={(
-          <EuiFlexGroup gutterSize="s" responsive={false}>
-            <EuiFlexItem grow={false}>
-              <EuiButton size="s" iconType="tableDensityNormal" onClick={() => setColumnPanelOpen((v) => !v)}>Colonne</EuiButton>
-            </EuiFlexItem>
-            {canManage && (
-              <EuiFlexItem grow={false}>
-                <EuiButton size="s" fill iconType="plus" onClick={openCreate}>{t('customers.form.new_customer')}</EuiButton>
-              </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
-        )}
+      <EuiPageTemplate.Header
+        pageTitle={t('customers.title')}
+        description={`${customers.length} elementi disponibili`}
+        rightSideItems={[
+          ...(canManage ? [<EuiButton key="new" fill iconType="plus" onClick={openCreate}>{t('customers.form.new_customer')}</EuiButton>] : []),
+          <EuiPopover
+            key="columns"
+            isOpen={columnPanelOpen}
+            closePopover={() => setColumnPanelOpen(false)}
+            panelPaddingSize="none"
+            anchorPosition="downRight"
+            button={<EuiButton iconType="tableDensityNormal" onClick={() => setColumnPanelOpen((v) => !v)}>Colonne</EuiButton>}
+          >
+            <EuiSelectable
+              aria-label="Seleziona colonne visibili"
+              options={columnConfig.map((column) => ({ key: column.id, label: column.label, checked: visibleColumns[column.id] ? 'on' : undefined }))}
+              onChange={(options) => setVisibleColumns(Object.fromEntries(options.map((option) => [option.key, option.checked === 'on'])))}
+              listProps={{ bordered: false }}
+            >
+              {(list) => list}
+            </EuiSelectable>
+          </EuiPopover>,
+        ]}
       />
 
-      <EuiSpacer size="s" />
-
+      <EuiPageTemplate.Section>
       {tableError && (
         <>
-          <EuiCallOut color="danger" title={tableError} onDismiss={() => setTableError('')} />
+          <EuiCallOut color="danger" iconType="error" title={tableError} onDismiss={() => setTableError('')} />
           <EuiSpacer size="m" />
         </>
       )}
 
       {addressValidation?.warning && (
         <>
-          <EuiCallOut color="warning" title={addressValidation.warning} onDismiss={() => setAddressValidation(null)}>
+          <EuiCallOut color="warning" iconType="warning" title={addressValidation.warning} onDismiss={() => setAddressValidation(null)}>
             {addressValidation.suggestions?.length > 0 && <p>Suggerimenti trovati: {addressValidation.suggestions.join(' | ')}</p>}
           </EuiCallOut>
-          <EuiSpacer size="m" />
-        </>
-      )}
-
-      {columnPanelOpen && (
-        <>
-          <EuiPanel paddingSize="m" hasBorder>
-            <EuiText size="s"><strong>Seleziona colonne visibili</strong></EuiText>
-            <EuiSpacer size="s" />
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.5rem' }}>
-              {columnConfig.map((column) => (
-                <EuiCheckbox
-                  key={column.id}
-                  id={`col-${column.id}`}
-                  label={column.label}
-                  checked={visibleColumns[column.id]}
-                  onChange={() => setVisibleColumns((prev) => ({ ...prev, [column.id]: !prev[column.id] }))}
-                />
-              ))}
-            </div>
-          </EuiPanel>
           <EuiSpacer size="m" />
         </>
       )}
@@ -610,13 +610,22 @@ export default function CustomersPage({ user }) {
           <EuiFlyoutBody>
             {formSubmitError && (
               <>
-                <EuiCallOut color="danger" size="s" title={formSubmitError} />
+                <EuiCallOut color="danger" size="s" title={formSubmitError}>
+                  {formIssues.length > 0 && (
+                    <ul>
+                      {formIssues.map((issue) => <li key={issue.key}><strong>{issue.label}:</strong> {issue.text}</li>)}
+                    </ul>
+                  )}
+                </EuiCallOut>
                 <EuiSpacer size="m" />
               </>
             )}
-            <form id="customer-form" onSubmit={handleSubmit} noValidate>
-              <FormGrid>
-                <Section title="Anagrafica" />
+            <EuiForm component="form" id="customer-form" onSubmit={handleSubmit} noValidate>
+              <EuiDescribedFormGroup fullWidth title={<h3>Anagrafica</h3>} description="Dati identificativi del cliente.">
+                <Field label={t('customers.form.number_label', 'Numero cliente')} error={err('customer_number')} hint="Vuoto = assegnato automaticamente">
+                  <EuiFieldText fullWidth value={formData.customer_number} maxLength={32} isInvalid={Boolean(err('customer_number'))} onBlur={() => touch('customer_number')}
+                    onChange={(e) => set('customer_number', e.target.value.trim())} placeholder="C0001" />
+                </Field>
                 <Field label={t('customers.form.last_name')} required error={err('last_name')}>
                   <EuiFieldText fullWidth value={formData.last_name} isInvalid={Boolean(err('last_name'))} onBlur={() => touch('last_name')}
                     onChange={(e) => set('last_name', e.target.value)} placeholder="Rossi" />
@@ -629,11 +638,23 @@ export default function CustomersPage({ user }) {
                   <EuiFieldText fullWidth value={formData.middle_name} onChange={(e) => set('middle_name', e.target.value)} placeholder="Carlo" />
                 </Field>
                 <Field label={t('customers.form.birth_date', { defaultValue: 'Data di nascita' })} error={err('birth_date')}>
-                  <EuiFieldText fullWidth type="date" value={formData.birth_date} isInvalid={Boolean(err('birth_date'))} onBlur={() => touch('birth_date')}
-                    onChange={(e) => set('birth_date', e.target.value)} />
+                  <EuiDatePicker
+                    fullWidth
+                    selected={formData.birth_date ? moment(formData.birth_date) : null}
+                    isInvalid={Boolean(err('birth_date'))}
+                    onBlur={() => touch('birth_date')}
+                    onChange={(date) => set('birth_date', date ? date.format('YYYY-MM-DD') : '')}
+                    dateFormat="DD/MM/YYYY"
+                    showYearDropdown
+                  />
                 </Field>
 
-                <Section title={t('customers.form.tax_section', 'Dati fiscali (almeno uno)')} error={(touched._fiscal || submitted) ? errors._fiscal : undefined} />
+              </EuiDescribedFormGroup>
+              <EuiDescribedFormGroup
+                fullWidth
+                title={<h3>{t('customers.form.tax_section', 'Dati fiscali (almeno uno)')}</h3>}
+                description={(touched._fiscal || submitted) && errors._fiscal ? <EuiText size="s" color="danger">{errors._fiscal}</EuiText> : undefined}
+              >
                 <Field label={t('customers.form.tax_code')} error={err('tax_code')} hint={italian ? '16 caratteri alfanumerici' : 'Identificativo fiscale estero (facoltativo)'}>
                   <EuiFieldText fullWidth value={formData.tax_code} maxLength={italian ? 16 : 20} isInvalid={Boolean(err('tax_code'))}
                     onBlur={() => { touch('tax_code'); touch('_fiscal') }}
@@ -645,7 +666,12 @@ export default function CustomersPage({ user }) {
                     onChange={(e) => set('vat_number', normalizeVat(e.target.value, formData.country_code))} placeholder={italian ? '01234567890' : 'DE123456789'} />
                 </Field>
 
-                <Section title={t('customers.form.contact_section', 'Contatti (almeno uno tra telefono e cellulare)')} error={(touched._phone || submitted) ? errors._phone : undefined} />
+              </EuiDescribedFormGroup>
+              <EuiDescribedFormGroup
+                fullWidth
+                title={<h3>{t('customers.form.contact_section', 'Contatti (almeno uno tra telefono e cellulare)')}</h3>}
+                description={(touched._phone || submitted) && errors._phone ? <EuiText size="s" color="danger">{errors._phone}</EuiText> : undefined}
+              >
                 <Field label={t('customers.form.phone')} error={err('phone')}>
                   <EuiFieldText fullWidth type="tel" value={formData.phone} isInvalid={Boolean(err('phone'))}
                     onBlur={() => { touch('phone'); touch('_phone') }}
@@ -656,30 +682,33 @@ export default function CustomersPage({ user }) {
                     onBlur={() => { touch('mobile'); touch('_phone') }}
                     onChange={(e) => set('mobile', e.target.value)} placeholder="+39 333 1234567" />
                 </Field>
-                <Field label={t('customers.form.email')} error={err('email')} wide>
+                <Field label={t('customers.form.email')} error={err('email')}>
                   <EuiFieldText fullWidth type="email" value={formData.email} isInvalid={Boolean(err('email'))} onBlur={() => touch('email')}
                     onChange={(e) => set('email', e.target.value)} placeholder="mario.rossi@email.it" />
                 </Field>
 
-                <Section title={t('customers.form.address_section', 'Indirizzo postale')} />
-                <Field label={t('customers.form.country_label', 'Paese')} wide>
+              </EuiDescribedFormGroup>
+              <EuiDescribedFormGroup fullWidth title={<h3>{t('customers.form.address_section', 'Indirizzo postale')}</h3>}>
+                <Field label={t('customers.form.country_label', 'Paese')}>
                   <EuiSelect fullWidth value={formData.country_code} options={countryOptions} onChange={(e) => handleCountryChange(e.target.value)} />
                 </Field>
 
                 {italian && (
-                  <Field label={t('customers.form.address_search_label', 'Cerca indirizzo')} hint={t('customers.form.address_search_hint', 'Es. Via Roma 1, Collegno')} wide>
-                    <div>
-                      <EuiFieldText fullWidth value={addressQuery} isLoading={addressSearching} onChange={(e) => setAddressQuery(e.target.value)} placeholder="Via Roma 1, Collegno" />
-                      {addressSuggestions.length > 0 && (
-                        <div style={{ marginTop: 4 }}>
-                          {addressSuggestions.map((item, index) => (
-                            <div key={index}>
-                              <EuiButtonEmpty size="xs" flush="left" onClick={() => applyAddressSuggestion(item)}>{item.display}</EuiButtonEmpty>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                  <Field label={t('customers.form.address_search_label', 'Cerca indirizzo')} hint={t('customers.form.address_search_hint', 'Es. Via Roma 1, Collegno')}>
+                    <EuiComboBox
+                      fullWidth
+                      async
+                      isLoading={addressSearching}
+                      singleSelection={{ asPlainText: true }}
+                      placeholder={t('customers.form.address_search_hint', 'Es. Via Roma 1, Collegno')}
+                      options={addressSuggestions.map((item, index) => ({ label: item.display, value: index }))}
+                      selectedOptions={[]}
+                      onSearchChange={setAddressQuery}
+                      onChange={(selected) => {
+                        const chosen = addressSuggestions[selected[0]?.value]
+                        if (chosen) applyAddressSuggestion(chosen)
+                      }}
+                    />
                   </Field>
                 )}
 
@@ -695,38 +724,40 @@ export default function CustomersPage({ user }) {
                     isInvalid={Boolean(err('street_number'))} onBlur={() => touch('street_number')}
                     onChange={(e) => set('street_number', e.target.value)} placeholder="12 oppure 12/A" />
                 </Field>
-                <Field label=" ">
-                  <div style={{ height: 40, display: 'flex', alignItems: 'center' }}>
-                    <EuiCheckbox id="street_snc" checked={formData.street_snc} onChange={(e) => set('street_snc', e.target.checked)} label="Senza numero civico (SNC)" />
-                  </div>
-                </Field>
-                <Field label="Residenza anagrafica" hint="Solo se diversa dall'indirizzo postale" wide>
+                <EuiFormRow fullWidth>
+                  <EuiCheckbox id="street_snc" checked={formData.street_snc} onChange={(e) => set('street_snc', e.target.checked)} label="Senza numero civico (SNC)" />
+                </EuiFormRow>
+                <Field label="Residenza anagrafica" hint="Solo se diversa dall'indirizzo postale">
                   <EuiFieldText fullWidth value={formData.residence} onChange={(e) => set('residence', e.target.value)} placeholder="Via Roma 1, 00100 Roma" />
                 </Field>
 
                 {italian ? (
                   <>
-                    <Field label={t('customers.form.city_label', 'Comune')} hint={t('customers.form.commune_hint')} wide>
+                    <Field label={t('customers.form.city_label', 'Comune')}>
                       <EuiComboBox
                         fullWidth
-                        singleSelection={{ asPlainText: true }}
+                        async
                         isLoading={communeLoading}
+                        singleSelection={{ asPlainText: true }}
                         placeholder="Cerca il comune..."
-                        options={communeOptions.map((c) => ({ label: `${c.name} (${c.province})`, value: c }))}
-                        selectedOptions={communeSelected}
+                        options={communeOptions.map((c) => ({ label: `${c.name} (${c.province})`, value: c.code, commune: c }))}
+                        selectedOptions={formData.city ? [{ label: formData.province ? `${formData.city} (${formData.province})` : formData.city, value: formData.comune_code }] : []}
                         onSearchChange={loadCommuneOptions}
-                        onChange={(selection) => {
-                          if (selection[0]?.value) applyCommune(selection[0].value)
+                        onChange={(selected) => {
+                          if (selected[0]?.commune) applyCommune(selected[0].commune)
                           else setFormData((d) => ({ ...d, city: '', province: '', comune_code: '' }))
                         }}
-                        onCreateOption={(value) => setFormData((d) => ({ ...d, city: value.trim(), province: '', comune_code: '' }))}
                       />
                     </Field>
                     <Field label={t('customers.form.province_label', 'Provincia')} hint="Compilata dal comune">
-                      <EuiFieldText fullWidth value={formData.province} readOnly placeholder="MI" />
+                      <EuiFieldText fullWidth value={formData.province} readOnly />
                     </Field>
-                    <Field label={t('customers.form.comune_code_label', 'Codice comune')} hint="Compilato dal comune">
-                      <EuiFieldText fullWidth value={formData.comune_code} readOnly placeholder="F205" />
+                    <Field label={t('customers.form.comune_code_label', 'Codice comune')} error={err('comune_code')} hint="Compilato dal comune">
+                      <EuiFieldText fullWidth value={formData.comune_code} readOnly />
+                    </Field>
+                    <Field label={t('customers.form.postal_code', 'CAP')} error={err('postal_code')} hint="5 cifre">
+                      <EuiFieldText fullWidth value={formData.postal_code} maxLength={5} isInvalid={Boolean(err('postal_code'))} onBlur={() => touch('postal_code')}
+                        onChange={(e) => set('postal_code', e.target.value.replace(/\D/g, ''))} placeholder="10093" />
                     </Field>
                   </>
                 ) : (
@@ -738,10 +769,15 @@ export default function CustomersPage({ user }) {
                       <EuiFieldText fullWidth value={formData.province} maxLength={3} isInvalid={Boolean(err('province'))} onBlur={() => touch('province')}
                         onChange={(e) => set('province', e.target.value.toUpperCase())} />
                     </Field>
+                    <Field label={t('customers.form.postal_code', 'CAP')} error={err('postal_code')}>
+                      <EuiFieldText fullWidth value={formData.postal_code} maxLength={10} isInvalid={Boolean(err('postal_code'))} onBlur={() => touch('postal_code')}
+                        onChange={(e) => set('postal_code', e.target.value.toUpperCase())} />
+                    </Field>
                   </>
                 )}
 
-                <Section title={t('customers.form.additional_section', 'Dati aggiuntivi')} />
+              </EuiDescribedFormGroup>
+              <EuiDescribedFormGroup fullWidth title={<h3>{t('customers.form.additional_section', 'Dati aggiuntivi')}</h3>}>
                 <Field label={t('customers.form.badge')}>
                   <EuiFieldText fullWidth value={formData.badge} onChange={(e) => set('badge', e.target.value)} />
                 </Field>
@@ -753,11 +789,11 @@ export default function CustomersPage({ user }) {
                     { value: 'Y', text: 'Yes (Y)' },
                   ]} />
                 </Field>
-                <Field wide>
-                  <EuiCheckbox id="is_member" checked={formData.is_member} onChange={(e) => set('is_member', e.target.checked)} label="Socio" />
-                </Field>
-              </FormGrid>
-            </form>
+                <EuiFormRow fullWidth>
+                  <EuiSwitch label="Socio" checked={formData.is_member} onChange={(e) => set('is_member', e.target.checked)} />
+                </EuiFormRow>
+              </EuiDescribedFormGroup>
+            </EuiForm>
           </EuiFlyoutBody>
           <EuiFlyoutFooter>
             <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
@@ -772,67 +808,24 @@ export default function CustomersPage({ user }) {
         </EuiFlyout>
       )}
 
-      <EuiInMemoryTable
+      <DataTable
         items={customers}
         columns={tableColumns}
-        itemId="id"
+        rowHeader={tableColumns[0]?.field}
         loading={loading}
-        tableCaption="Elenco clienti"
-        panelled
-        compressed
-        scrollableInline
-        tableLayout="auto"
-        responsiveBreakpoint={false}
-        search={{
-          box: { incremental: true, placeholder: 'Cerca clienti' },
-          filters: [
-            {
-              type: 'field_value_selection',
-              field: 'is_member',
-              name: 'Socio',
-              multiSelect: false,
-              options: [{ name: 'Soci', value: true }, { name: 'Non soci', value: false }],
-            },
-            {
-              type: 'field_value_selection',
-              field: 'conferitore',
-              name: 'Conferitore',
-              multiSelect: false,
-              options: [{ name: 'Sì', value: 'S' }, { name: 'No', value: 'N' }, { name: 'Y', value: 'Y' }],
-            },
-            {
-              type: 'field_value_selection',
-              field: 'province',
-              name: 'Provincia',
-              multiSelect: false,
-              searchThreshold: 10,
-              options: provinceOptions.map((province) => ({ name: province, value: province })),
-            },
-          ],
-        }}
-        sorting={{ sort: { field: 'customer_number', direction: 'asc' } }}
-        pagination={{ initialPageSize: 25, pageSizeOptions: [25, 50, 100] }}
-        selection={canManage ? {
-          selected: customers.filter((customer) => selectedCustomers.includes(customer.id)),
-          onSelectionChange: (items) => setSelectedCustomers(items.map((item) => item.id)),
-        } : undefined}
-        childrenBetween={selectedCustomers.length > 0 ? (
-          <EuiFlexGroup alignItems="center" gutterSize="s" wrap>
-            <EuiFlexItem grow={false}>
-              <EuiText size="s"><strong>{selectedCustomers.length} clienti selezionati</strong></EuiText>
-            </EuiFlexItem>
-            {canManage && (
-              <EuiFlexItem grow={false}>
-                <EuiButton size="s" color="danger" onClick={() => setConfirmDelete({ type: 'bulk', customerIds: selectedCustomers })}>Elimina selezionati</EuiButton>
-              </EuiFlexItem>
-            )}
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="s" onClick={() => setSelectedCustomers([])}>Deseleziona</EuiButtonEmpty>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        ) : undefined}
+        caption="Elenco clienti"
+        searchPlaceholder="Cerca clienti"
         noItemsMessage="Nessun cliente"
+        initialSort={{ field: 'customer_number', direction: 'asc' }}
+        selectable={canManage}
+        bulkActions={canManage ? [{ name: 'Elimina selezionati', icon: 'trash', color: 'danger', onClick: (selected) => setConfirmDelete({ type: 'bulk', customerIds: selected.map((c) => c.id) }) }] : []}
+        filters={[
+          { type: 'field_value_selection', field: 'is_member', name: 'Socio', multiSelect: false, options: [{ name: 'Soci', value: true }, { name: 'Non soci', value: false }] },
+          { type: 'field_value_selection', field: 'conferitore', name: 'Conferitore', multiSelect: false, options: [{ name: 'Sì', value: 'S' }, { name: 'No', value: 'N' }, { name: 'Y', value: 'Y' }] },
+          { type: 'field_value_selection', field: 'province', name: 'Provincia', multiSelect: false, searchThreshold: 10, options: provinceOptions.map((province) => ({ name: province, value: province })) },
+        ]}
       />
+      </EuiPageTemplate.Section>
     </>
   )
 }

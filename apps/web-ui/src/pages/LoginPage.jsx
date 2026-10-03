@@ -1,12 +1,7 @@
 import React, { useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import {
-  EuiPage,
-  EuiPageBody,
-  EuiPageSection,
-  EuiPanel,
-  EuiTitle,
-  EuiText,
+  EuiPageTemplate,
   EuiForm,
   EuiFormRow,
   EuiFieldText,
@@ -64,31 +59,26 @@ export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false
   }
 
   return (
-    <EuiPage paddingSize="none" css={{ minHeight: '100vh', alignItems: 'center', justifyContent: 'center' }}>
-      <EuiPageBody component="main" css={{ maxWidth: '30rem', width: '100%' }}>
-        <EuiPageSection>
-          <EuiPanel paddingSize="l" hasShadow hasBorder>
-            <EuiTitle size="m" css={{ textAlign: 'center' }}>
-              <h1>OilMill Admin Panel</h1>
-            </EuiTitle>
-
-            <EuiSpacer size="m" />
-
-            <EuiText textAlign="center" color="subdued">
-              <p>
-                {!hasUsers
-                  ? 'Primo avvio: crea il primo utente. Diventerà superuser/amministratore.'
-                  : 'Accedi con le tue credenziali'}
-              </p>
-            </EuiText>
-
-            <EuiSpacer size="l" />
+    <EuiPageTemplate panelled={false} minHeight="100vh">
+      <EuiPageTemplate.EmptyPrompt
+        color="plain"
+        hasBorder
+        iconType="logoElastic"
+        title={<h1>OilMill Admin Panel</h1>}
+        body={(
+          <>
+            <p>
+              {!hasUsers
+                ? 'Primo avvio: crea il primo utente. Diventerà superuser/amministratore.'
+                : 'Accedi con le tue credenziali'}
+            </p>
 
             {oidcEnabled && (
               <>
                 <EuiButton
                   fill
                   fullWidth
+                  iconType="user"
                   onClick={() => { window.location.href = `${config.api.base}/auth/oidc/login/` }}
                 >
                   Accedi con SSO / provider esterno
@@ -101,17 +91,18 @@ export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false
               <EuiForm component="form" onSubmit={handleSubmit}>
                 {!hasUsers && (
                   <>
-                    <EuiFormRow label="Nome">
-                      <EuiFieldText value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+                    <EuiFormRow label="Nome" fullWidth>
+                      <EuiFieldText fullWidth value={firstName} onChange={(e) => setFirstName(e.target.value)} />
                     </EuiFormRow>
-                    <EuiFormRow label="Cognome">
-                      <EuiFieldText value={lastName} onChange={(e) => setLastName(e.target.value)} />
+                    <EuiFormRow label="Cognome" fullWidth>
+                      <EuiFieldText fullWidth value={lastName} onChange={(e) => setLastName(e.target.value)} />
                     </EuiFormRow>
                   </>
                 )}
 
-                <EuiFormRow label="Username">
+                <EuiFormRow label="Username" fullWidth>
                   <EuiFieldText
+                    fullWidth
                     name="username"
                     autoComplete="username"
                     required
@@ -120,8 +111,9 @@ export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false
                   />
                 </EuiFormRow>
 
-                <EuiFormRow label={hasUsers ? 'Password' : 'Password (min 8 caratteri)'}>
+                <EuiFormRow label={hasUsers ? 'Password' : 'Password (min 8 caratteri)'} fullWidth>
                   <EuiFieldPassword
+                    fullWidth
                     name="password"
                     type="dual"
                     autoComplete={hasUsers ? 'current-password' : 'new-password'}
@@ -155,17 +147,15 @@ export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false
               </EuiForm>
             ) : (
               oidcEnabled && !oidcAllowLocalLogin && (
-                <EuiText textAlign="center">
-                  <EuiButtonEmpty size="xs" onClick={() => setShowLocalForm(true)}>
-                    Accedi con credenziali locali
-                  </EuiButtonEmpty>
-                </EuiText>
+                <EuiButtonEmpty size="xs" onClick={() => setShowLocalForm(true)}>
+                  Accedi con credenziali locali
+                </EuiButtonEmpty>
               )
             )}
-          </EuiPanel>
-        </EuiPageSection>
-      </EuiPageBody>
-    </EuiPage>
+          </>
+        )}
+      />
+    </EuiPageTemplate>
   )
 }
 

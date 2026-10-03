@@ -1,23 +1,25 @@
 import React, { useEffect, useState } from 'react'
-import { getApiConfig, getJsonHeaders } from '../config'
-import PageSectionHeader from '../components/PageSectionHeader'
-import TableShell from '../components/TableShell'
 import { useTranslation } from 'react-i18next'
 import {
-  EuiPanel,
-  EuiStat,
+  EuiBasicTable,
+  EuiButton,
+  EuiButtonGroup,
+  EuiCallOut,
+  EuiEmptyPrompt,
+  EuiFlexGrid,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiButtonGroup,
-  EuiFieldText,
-  EuiSwitch,
-  EuiCallOut,
+  EuiInlineEditText,
+  EuiPageTemplate,
+  EuiPanel,
   EuiSpacer,
+  EuiStat,
+  EuiSwitch,
   EuiText,
-  EuiInMemoryTable,
 } from '@elastic/eui'
+import { getApiConfig, getJsonHeaders } from '../config'
+import DataTable from '../components/DataTable'
+import { useNotificationContext } from '../notifications/NotificationProvider'
 
 function getSummary(rows) {
   const totalAmount = rows.reduce((sum, row) => sum + Number(row.amount_due || 0), 0)
@@ -32,13 +34,11 @@ function getSummary(rows) {
 
 export default function RevenueTodayPage() {
   const { t } = useTranslation()
+  const { addToast } = useNotificationContext()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [saveError, setSaveError] = useState('')
   const [quickFilter, setQuickFilter] = useState(null)
-  const [editingPriceId, setEditingPriceId] = useState(null)
-  const [editPriceValue, setEditPriceValue] = useState('')
   const [groupWeighings, setGroupWeighings] = useState(true)
   const [collapsed, setCollapsed] = useState({})
   const config = getApiConfig()
@@ -77,75 +77,70 @@ export default function RevenueTodayPage() {
 
   const toggleCollapsed = (id) => setCollapsed((prev) => ({ ...prev, [id]: !prev[id] }))
 
-  const startEditPrice = (customer) => {
-    setEditingPriceId(customer.customer_id)
-    setEditPriceValue(String(customer.price_per_kg ?? ''))
-  }
-
-  const cancelEditPrice = () => {
-    setEditingPriceId(null)
-    setEditPriceValue('')
-  }
-
-  const saveEditPrice = async (customer) => {
+  const savePrice = async (customer, value) => {
+    const nextValue = Number(String(value).replace(',', '.'))
+    if (Number.isNaN(nextValue) || nextValue < 0) return false
     try {
-      const nextValue = Number(editPriceValue) || 0
       const response = await fetch(`${config.api.base}/revenue/today-customers/${customer.customer_id}/`, {
         method: 'PATCH',
         credentials: 'include',
         headers: getJsonHeaders({ includeCsrf: true }),
         body: JSON.stringify({ price_per_kg: nextValue }),
       })
-
-      setSaveError('')
       if (!response.ok) {
         const err = await response.json().catch(() => ({}))
-        setSaveError(err.detail || 'Impossibile aggiornare il prezzo')
-        return
+        addToast({ title: err.detail || 'Impossibile aggiornare il prezzo', color: 'danger' })
+        return false
       }
-
-      // merge the full recomputed row (price_per_kg, amount_due, weighings) so the total updates immediately
+      // merge the recomputed row (price_per_kg, amount_due, weighings) so totals update immediately
       const updated = await response.json().catch(() => null)
       setData((prev) => ({
         ...prev,
-        customers: (prev.customers || []).map((row) => row.customer_id === customer.customer_id ? { ...row, ...updated } : row),
+        customers: (prev.customers || []).map((row) => (row.customer_id === customer.customer_id ? { ...row, ...updated } : row)),
       }))
-      setEditingPriceId(null)
+      addToast({ title: 'Prezzo aggiornato', color: 'success' })
+      return true
     } catch (requestError) {
-      setSaveError(requestError.message || 'Errore durante la richiesta')
+      addToast({ title: requestError.message || 'Errore durante la richiesta', color: 'danger' })
+      return false
     }
   }
 
-  if (loading) return <EuiText><p>{t('revenue_today.loading')}</p></EuiText>
-  if (error) return <EuiCallOut color="danger" title={error} />
-  if (!data) return <EuiText><p>{t('common.no_data_available')}</p></EuiText>
+  if (error) {
+    return (
+      <EuiPageTemplate.Section>
+        <EuiCallOut color="danger" iconType="error" title={error} />
+      </EuiPageTemplate.Section>
+    )
+  }
+  if (!loading && !data) {
+    return <EuiPageTemplate.EmptyPrompt iconType="money" title={<h2>{t('common.no_data_available')}</h2>} />
+  }
 
-  const customers = Array.isArray(data.customers) ? data.customers : []
+  const customers = Array.isArray(data?.customers) ? data.customers : []
   const displayed = applyQuickFilter(customers.slice())
   const isExpanded = (id) => (groupWeighings ? !collapsed[id] : Boolean(collapsed[id]))
+  const weighingColumns = [
+    { field: 'occurred_at', name: t('revenue_today.weighings'), render: (value) => new Date(value).toLocaleTimeString('it-IT') },
+    { field: 'net_kg', name: 'kg', align: 'right', render: (value) => `${value} kg` },
+    { field: 'estimated_price', name: '€', align: 'right', render: (value) => `€ ${Number(value ?? 0).toFixed(2)}` },
+  ]
   const expandedRowMap = Object.fromEntries(displayed.filter((customer) => isExpanded(customer.customer_id)).map((customer) => [
     customer.customer_id,
-    (
-      <div style={{ width: '100%' }}>
-        <EuiText size="xs"><strong>{t('revenue_today.weighings')}</strong></EuiText>
-        <EuiSpacer size="xs" />
-        {(customer.weighings || []).length === 0 ? (
-          <EuiText size="xs" color="subdued"><p>-</p></EuiText>
-        ) : (customer.weighings || []).map((weighing) => (
-          <EuiFlexGroup key={weighing.id} justifyContent="spaceBetween" gutterSize="s" responsive={false}>
-            <EuiFlexItem grow={false}><EuiText size="xs">{new Date(weighing.occurred_at).toLocaleTimeString('it-IT')}</EuiText></EuiFlexItem>
-            <EuiFlexItem grow={false}><EuiText size="xs"><strong>{weighing.net_kg} kg</strong> • € {Number(weighing.estimated_price ?? 0).toFixed(2)}</EuiText></EuiFlexItem>
-          </EuiFlexGroup>
-        ))}
-      </div>
-    ),
+    <EuiBasicTable
+      compressed
+      items={customer.weighings || []}
+      columns={weighingColumns}
+      tableCaption={t('revenue_today.weighings')}
+      noItemsMessage="-"
+    />,
   ]))
   const summary = getSummary(displayed)
 
-  const exportCsv = () => {
+  const exportCsv = (list = customers) => {
     const rows = []
     rows.push(['customer_number', 'customer_name', 'total_kg', 'price_per_kg', 'amount_due'])
-    customers.forEach((customer) => {
+    list.forEach((customer) => {
       rows.push([customer.customer_number || '', customer.customer_name || '', customer.total_kg ?? 0, customer.price_per_kg ?? 0, customer.amount_due ?? 0])
     })
     const csv = rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n')
@@ -153,7 +148,7 @@ export default function RevenueTodayPage() {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `ricavi_${data.date || new Date().toISOString().slice(0, 10)}.csv`
+    link.download = `ricavi_${data?.date || new Date().toISOString().slice(0, 10)}.csv`
     document.body.appendChild(link)
     link.click()
     link.remove()
@@ -161,83 +156,110 @@ export default function RevenueTodayPage() {
   }
 
   const revenueColumns = [
-    { field: 'customer_name', name: t('revenue_today.customer'), sortable: true, render: (_value, customer) => <><strong>{customer.customer_name || 'Cliente senza nome'}</strong><EuiText size="xs" color="subdued">{customer.customer_number ? `Codice ${customer.customer_number}` : 'Codice non disponibile'}</EuiText></> },
-    { field: 'total_kg', name: t('revenue_today.total_kg'), align: 'right', sortable: true, render: (value) => Number(value || 0).toFixed(2) },
-    { field: 'price_per_kg', name: t('revenue_today.price_per_kg'), align: 'right', sortable: true, render: (_value, customer) => editingPriceId === customer.customer_id ? <EuiFlexGroup gutterSize="xs" justifyContent="flexEnd" alignItems="center" responsive={false}><EuiFlexItem grow={false} css={{ width: 92 }}><EuiFieldText compressed value={editPriceValue} onChange={(event) => setEditPriceValue(event.target.value)} /></EuiFlexItem><EuiFlexItem grow={false}><EuiButton size="s" fill onClick={() => saveEditPrice(customer)}>{t('revenue_today.save')}</EuiButton></EuiFlexItem><EuiFlexItem grow={false}><EuiButtonEmpty size="s" onClick={cancelEditPrice}>{t('revenue_today.cancel')}</EuiButtonEmpty></EuiFlexItem></EuiFlexGroup> : <EuiButtonEmpty size="xs" onClick={() => startEditPrice(customer)}>€ {Number(customer.price_per_kg || 0).toFixed(2)} · {t('revenue_today.edit')}</EuiButtonEmpty> },
-    { field: 'amount_due', name: t('revenue_today.amount'), align: 'right', sortable: true, render: (value) => `€ ${Number(value || 0).toFixed(2)}` },
-    { name: t('revenue_today.actions'), actions: [{ name: t('revenue_today.details'), description: t('revenue_today.details'), type: 'icon', icon: 'inspect', 'data-test-subj': 'revenue-details', onClick: (customer) => toggleCollapsed(customer.customer_id) }] },
+    {
+      field: 'customer_name',
+      name: t('revenue_today.customer'),
+      sortable: true,
+      render: (_value, customer) => (
+        <EuiText size="s">
+          <strong>{customer.customer_name || 'Cliente senza nome'}</strong>
+          <br />
+          <EuiText size="xs" color="subdued" component="span">{customer.customer_number ? `Codice ${customer.customer_number}` : 'Codice non disponibile'}</EuiText>
+        </EuiText>
+      ),
+    },
+    { field: 'total_kg', name: t('revenue_today.total_kg'), align: 'right', dataType: 'number', sortable: true, render: (value) => Number(value || 0).toFixed(2) },
+    {
+      field: 'price_per_kg',
+      name: t('revenue_today.price_per_kg'),
+      align: 'right',
+      dataType: 'number',
+      sortable: true,
+      render: (value, customer) => (
+        <EuiInlineEditText
+          size="s"
+          inputAriaLabel={t('revenue_today.price_per_kg')}
+          defaultValue={Number(value || 0).toFixed(2)}
+          readModeProps={{ iconType: 'pencil', iconSide: 'right' }}
+          editModeProps={{ inputProps: { prepend: '€', type: 'number', step: 0.01, min: 0 } }}
+          onSave={(next) => savePrice(customer, next)}
+        />
+      ),
+    },
+    { field: 'amount_due', name: t('revenue_today.amount'), align: 'right', dataType: 'number', sortable: true, render: (value) => `€ ${Number(value || 0).toFixed(2)}` },
   ]
+  const revenueActions = [{ name: t('revenue_today.details'), description: t('revenue_today.details'), type: 'icon', icon: 'inspect', 'data-test-subj': 'revenue-details', onClick: (customer) => toggleCollapsed(customer.customer_id) }]
 
   return (
-    <div>
-      <PageSectionHeader
-        title={t('revenue_today.title', { date: data.date })}
-        subtitle={`${displayed.length} clienti • ${summary.totalKg.toFixed(1)} kg complessivi`}
-        actions={<EuiButton fill size="s" onClick={exportCsv}>{t('revenue_today.export_csv')}</EuiButton>}
+    <>
+      <EuiPageTemplate.Header
+        pageTitle={t('revenue_today.title', { date: data?.date ?? '' })}
+        description={loading ? undefined : `${displayed.length} clienti • ${summary.totalKg.toFixed(1)} kg complessivi`}
+        rightSideItems={[<EuiButton key="csv" fill iconType="export" onClick={() => exportCsv()}>{t('revenue_today.export_csv')}</EuiButton>]}
       />
+      <EuiPageTemplate.Section>
+        <EuiFlexGrid columns={4} gutterSize="m">
+          <EuiFlexItem>
+            <EuiPanel paddingSize="m" hasBorder>
+              <EuiStat title={`€ ${summary.totalAmount.toFixed(2)}`} description="Totale stimato" titleColor="primary" isLoading={loading} />
+            </EuiPanel>
+          </EuiFlexItem>
+          <EuiFlexItem>
+            <EuiPanel paddingSize="m" hasBorder>
+              <EuiStat title={`${summary.totalKg.toFixed(1)} kg`} description="Olive processate" titleColor="accent" isLoading={loading} />
+            </EuiPanel>
+          </EuiFlexItem>
+          <EuiFlexItem>
+            <EuiPanel paddingSize="m" hasBorder>
+              <EuiStat title={summary.customersWithPrice} description="Clienti con prezzo" titleColor="default" isLoading={loading} />
+            </EuiPanel>
+          </EuiFlexItem>
+          <EuiFlexItem>
+            <EuiPanel paddingSize="m" hasBorder>
+              <EuiStat title={`€ ${summary.avgPrice.toFixed(2)}`} description="Prezzo medio" titleColor="default" isLoading={loading} />
+            </EuiPanel>
+          </EuiFlexItem>
+        </EuiFlexGrid>
 
-      <EuiSpacer size="m" />
+        <EuiSpacer size="l" />
 
-      <EuiFlexGroup wrap gutterSize="m" css={{ marginBottom: '1rem' }}>
-        <EuiFlexItem css={{ minWidth: 180 }}>
-          <EuiPanel paddingSize="m" hasBorder>
-            <EuiStat title={`€ ${summary.totalAmount.toFixed(2)}`} description="Totale stimato" titleColor="primary" />
-          </EuiPanel>
-        </EuiFlexItem>
-        <EuiFlexItem css={{ minWidth: 180 }}>
-          <EuiPanel paddingSize="m" hasBorder>
-            <EuiStat title={`${summary.totalKg.toFixed(1)} kg`} description="Olive processate" titleColor="accent" />
-          </EuiPanel>
-        </EuiFlexItem>
-        <EuiFlexItem css={{ minWidth: 180 }}>
-          <EuiPanel paddingSize="m" hasBorder>
-            <EuiStat title={summary.customersWithPrice} description="Clienti con prezzo" titleColor="default" />
-          </EuiPanel>
-        </EuiFlexItem>
-        <EuiFlexItem css={{ minWidth: 180 }}>
-          <EuiPanel paddingSize="m" hasBorder>
-            <EuiStat title={`€ ${summary.avgPrice.toFixed(2)}`} description="Prezzo medio" titleColor="default" />
-          </EuiPanel>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+        <EuiFlexGroup wrap gutterSize="m" alignItems="center">
+          <EuiFlexItem grow={false}>
+            <EuiButtonGroup
+              legend="Filtri rapidi"
+              type="multi"
+              idToSelectedMap={quickFilter ? { [quickFilter]: true } : {}}
+              options={QUICK_FILTERS.map((filter) => ({ id: filter.key, label: filter.label }))}
+              onChange={(id) => setQuickFilter((value) => (value === id ? null : id))}
+            />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiSwitch
+              compressed
+              label={t('revenue_today.group_weighings')}
+              checked={groupWeighings}
+              onChange={(event) => setGroupWeighings(event.target.checked)}
+            />
+          </EuiFlexItem>
+        </EuiFlexGroup>
 
-      {saveError ? <><EuiCallOut color="danger" title={saveError} /><EuiSpacer size="s" /></> : null}
+        <EuiSpacer size="m" />
 
-      <TableShell
-        controls={(
-          <EuiFlexGroup wrap gutterSize="s" alignItems="center">
-            <EuiFlexItem grow={false}>
-              <EuiButtonGroup
-                legend="Filtri rapidi"
-                type="multi"
-                idToSelectedMap={quickFilter ? { [quickFilter]: true } : {}}
-                options={QUICK_FILTERS.map((filter) => ({ id: filter.key, label: filter.label }))}
-                onChange={(id) => setQuickFilter((value) => value === id ? null : id)}
-              />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiSwitch
-                compressed
-                label={t('revenue_today.group_weighings')}
-                checked={groupWeighings}
-                onChange={(event) => setGroupWeighings(event.target.checked)}
-              />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        )}
-      >
-        <EuiInMemoryTable
+        <DataTable
+          loading={loading}
           items={displayed}
           columns={revenueColumns}
+          actions={revenueActions}
+          bulkActions={[{ name: t('revenue_today.export_csv'), icon: 'export', onClick: (selected) => exportCsv(selected) }]}
           itemId="customer_id"
+          rowHeader="customer_name"
           itemIdToExpandedRowMap={expandedRowMap}
-          tableCaption="Ricavi di oggi"
-          sorting={{ sort: { field: 'amount_due', direction: 'desc' } }}
-          pagination={{ initialPageSize: 25, pageSizeOptions: [25, 50, 100] }}
-          noItemsMessage={t('revenue_today.none_today')}
-          responsiveBreakpoint="m"
+          caption="Ricavi di oggi"
+          searchPlaceholder="Cerca clienti"
+          initialSort={{ field: 'amount_due', direction: 'desc' }}
+          noItemsMessage={<EuiEmptyPrompt iconType="money" titleSize="xs" title={<h3>{t('revenue_today.none_today')}</h3>} />}
         />
-      </TableShell>
-    </div>
+      </EuiPageTemplate.Section>
+    </>
   )
 }

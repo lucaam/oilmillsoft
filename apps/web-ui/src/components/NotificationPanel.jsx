@@ -14,13 +14,19 @@ import {
   EuiButtonIcon,
   EuiPanel,
   EuiBadge,
+  EuiSwitch,
   EuiEmptyPrompt,
+  EuiAccordion,
+  EuiDescriptionList,
 } from '@elastic/eui'
 import i18n from '../i18n'
 
 export default function NotificationPanel({
   open,
   notifications,
+  notificationTypes = {},
+  preferences = [],
+  onTogglePreference,
   onMarkAllRead,
   onClearAll,
   onRemoveNotification,
@@ -30,11 +36,11 @@ export default function NotificationPanel({
   notificationPermission,
   onRequestPermission,
 }) {
+  const { t } = useTranslation()
+
   if (!open) {
     return null
   }
-
-  const { t } = useTranslation()
 
   const unreadCount = notifications.filter((item) => !item.read).length
   const sortedNotifications = [...notifications].sort((a, b) => {
@@ -80,30 +86,43 @@ export default function NotificationPanel({
 
         <EuiSpacer size="m" />
 
-        <EuiPanel color="subdued" paddingSize="m">
-          <EuiText size="s">
-            <strong>{t('notifications_panel.preferences_title')}</strong>
-            <p>{t('notifications_panel.preferences_desc')}</p>
-          </EuiText>
-        </EuiPanel>
-
-        <EuiSpacer size="m" />
-
-        <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" wrap responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiText size="s">
-              <strong>{t('notifications_panel.permission_status')}</strong>
-              <p>{notificationPermission}</p>
-            </EuiText>
-          </EuiFlexItem>
+        <EuiAccordion
+          id="notification-preferences"
+          buttonContent={t('notifications_panel.preferences_title')}
+          paddingSize="s"
+        >
+          <EuiText size="s" color="subdued"><p>{t('notifications_panel.preferences_desc')}</p></EuiText>
+          {onTogglePreference && (
+            <>
+              <EuiSpacer size="s" />
+              <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
+                {Object.keys(notificationTypes).map((type) => (
+                  <EuiFlexItem key={type}>
+                    <EuiSwitch
+                      compressed
+                      label={t(`notification_events.titles.${type.replace('.', '_')}`, type)}
+                      checked={preferences.includes(type)}
+                      onChange={() => onTogglePreference(type)}
+                    />
+                  </EuiFlexItem>
+                ))}
+              </EuiFlexGroup>
+            </>
+          )}
+          <EuiSpacer size="m" />
+          <EuiDescriptionList
+            compressed
+            listItems={[{ title: t('notifications_panel.permission_status'), description: notificationPermission }]}
+          />
           {notificationPermission !== 'granted' && notificationPermission !== 'unsupported' && (
-            <EuiFlexItem grow={false}>
+            <>
+              <EuiSpacer size="s" />
               <EuiButton size="s" color="success" onClick={onRequestPermission}>
                 {t('notifications_panel.enable_desktop')}
               </EuiButton>
-            </EuiFlexItem>
+            </>
           )}
-        </EuiFlexGroup>
+        </EuiAccordion>
 
         <EuiSpacer size="l" />
 
@@ -119,14 +138,13 @@ export default function NotificationPanel({
                     paddingSize="m"
                     hasBorder
                     color={isUnread ? 'primary' : 'plain'}
-                    onClick={() => onActivateNotification?.(notification)}
-                    css={{ cursor: onActivateNotification ? 'pointer' : 'default' }}
+                    onClick={onActivateNotification ? () => onActivateNotification(notification) : undefined}
                   >
                     <EuiFlexGroup justifyContent="spaceBetween" alignItems="flexStart" gutterSize="m">
                       <EuiFlexItem>
                         <EuiFlexGroup alignItems="center" gutterSize="s">
                           <EuiFlexItem grow={false}>
-                            <strong>{notification.title}</strong>
+                            <EuiTitle size="xxs"><h3>{notification.title}</h3></EuiTitle>
                           </EuiFlexItem>
                           {isUnread && (
                             <EuiFlexItem grow={false}>
@@ -140,7 +158,7 @@ export default function NotificationPanel({
                       </EuiFlexItem>
                       <EuiFlexItem grow={false}>
                         <EuiText size="xs" color="subdued">
-                          {new Date(notification.createdAt).toLocaleTimeString(i18n.language === 'it' ? 'it-IT' : 'en-US', { hour: '2-digit', minute: '2-digit' })}
+                          {new Date(notification.createdAt).toLocaleString(i18n.language === 'it' ? 'it-IT' : 'en-US', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                         </EuiText>
                       </EuiFlexItem>
                     </EuiFlexGroup>

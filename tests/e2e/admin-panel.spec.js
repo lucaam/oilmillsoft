@@ -10,9 +10,9 @@ test('admin can seed data and inspect dashboard and tanks', async ({ page }) => 
 
   await page.goto('/')
   await expect(page.locator('body')).toContainText(/Dashboard Operativa|Dashboard/)
-  await expect(page.locator('body')).toContainText(/dashboard\.tanks_fill|2 botti|B001/i)
+  await expect(page.locator('body')).toContainText(/Tank fill levels|Riempimento botti/i)
 
-  await page.getByRole('button', { name: /Botti|Tanks/i }).click()
-  await expect(page.locator('body')).toContainText(/Botte Acciaio 1|B001/i)
+  await page.getByRole('link', { name: /Botti|Tanks/i }).click()
+  await expect(page.getByRole('heading', { name: /Botti e Serbatoi|Tanks/i, level: 1 })).toBeVisible()
   await expect(page.locator('body')).toContainText(/Movimenti recenti|carico/i)
 })

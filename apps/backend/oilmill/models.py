@@ -43,8 +43,9 @@ class Customer(models.Model):
     mobile = models.CharField(max_length=30, blank=True)
     residence = models.CharField(max_length=50, blank=True)
     city = models.CharField(max_length=50, blank=True)
+    postal_code = models.CharField(max_length=10, blank=True)
     province = models.CharField(max_length=3, blank=True, validators=[province_validator])
-    comune_code = models.CharField(max_length=3, blank=True)
+    comune_code = models.CharField(max_length=6, blank=True)
     country_code = models.CharField(max_length=2, default="IT", validators=[country_validator])
     birth_date = models.DateField(null=True, blank=True)
     customer_type = models.IntegerField(null=True, blank=True)
@@ -394,6 +395,11 @@ class AppConfiguration(models.Model):
     member_price_per_kg = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     non_member_price_per_kg = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     audit_history_days = models.PositiveSmallIntegerField(default=30)
+    ARCHIVE_VIEW_DAYS = "days"
+    ARCHIVE_VIEW_COUNT = "count"
+    ARCHIVE_VIEW_CHOICES = [(ARCHIVE_VIEW_DAYS, "Days"), (ARCHIVE_VIEW_COUNT, "Count")]
+    archived_view_mode = models.CharField(max_length=10, choices=ARCHIVE_VIEW_CHOICES, default=ARCHIVE_VIEW_DAYS)
+    archived_view_limit = models.PositiveIntegerField(default=30)
     auto_enqueue_validated_weighings = models.BooleanField(default=False)
     public_queue_carousel_enabled = models.BooleanField(default=True)
     public_queue_max_cards_per_page = models.PositiveSmallIntegerField(default=12)

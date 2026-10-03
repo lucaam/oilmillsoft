@@ -1,17 +1,18 @@
 import React, { useEffect, useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
-import PageSectionHeader from '../components/PageSectionHeader'
+import DataTable from '../components/DataTable'
+import { useNotificationContext } from '../notifications/NotificationProvider'
 import {
+  EuiBadge,
   EuiButton,
-  EuiButtonEmpty,
-  EuiSelect,
   EuiCallOut,
-  EuiPanel,
+  EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiText,
+  EuiFormRow,
+  EuiPageTemplate,
+  EuiSelect,
   EuiSpacer,
-  EuiInMemoryTable,
 } from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
@@ -57,6 +58,7 @@ const renderAuditDescription = (event, t) => {
 
 export default function AuditPage({ user }) {
   const { t } = useTranslation()
+  const { addToast } = useNotificationContext()
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -107,10 +109,11 @@ export default function AuditPage({ user }) {
       if (!response.ok) {
         throw new Error(data.detail || 'Impossibile annullare l evento.')
       }
+      addToast({ title: t('audit.undo'), text: 'Evento annullato', color: 'success' })
       await fetchEvents()
     } catch (err) {
       console.error('Undo failed:', err)
-      setError(err.message || 'Errore durante l annullamento.')
+      addToast({ title: err.message || 'Errore durante l annullamento.', color: 'danger' })
     } finally {
       setBusyId(null)
     }
@@ -119,61 +122,82 @@ export default function AuditPage({ user }) {
   const undoableQueueEvents = events.filter((event) => undoableEvents.includes(event.event_type))
   const types = Array.from(new Set(['all', ...events.map((e) => e.event_type)])).sort()
 
+  const auditItems = events.map((event) => ({
+    ...event,
+    description: renderAuditDescription(event, t),
+    operator: event.payload?.performed_by || '',
+  }))
+
+  const handleBulkUndo = async (selected, clearSelection) => {
+    for (const event of selected.filter((item) => undoableEvents.includes(item.event_type))) {
+      // eslint-disable-next-line no-await-in-loop
+      await handleUndo(event.id)
+    }
+    clearSelection()
+  }
+
   const auditColumns = [
-    { field: 'event_type', name: t('audit.event', { defaultValue: 'Evento' }), sortable: true, render: (_value, event) => renderAuditDescription(event, t), width: '45%' },
-    { name: t('audit.operator', { defaultValue: 'Operatore' }), render: (event) => event.payload?.performed_by || '-' },
-    { field: 'created_at', name: t('audit.date', { defaultValue: 'Data' }), sortable: true, render: (value) => new Date(value).toLocaleString('it-IT') },
-    { name: t('audit.actions', { defaultValue: 'Azioni' }), actions: [{ name: t('audit.undo'), description: t('audit.undo'), type: 'icon', icon: 'returnKey', available: (event) => undoableEvents.includes(event.event_type), enabled: () => busyId === null, onClick: (event) => handleUndo(event.id) }] },
+    { field: 'description', name: t('audit.event', { defaultValue: 'Evento' }), minWidth: '24rem' },
+    { field: 'operator', name: t('audit.operator', { defaultValue: 'Operatore' }), render: (value) => value || '-' },
+    { field: 'created_at', name: t('audit.date', { defaultValue: 'Data' }), dataType: 'date', render: (value) => new Date(value).toLocaleString('it-IT') },
   ]
+  const auditActions = [{ name: t('audit.undo'), description: t('audit.undo'), type: 'icon', icon: 'undo', available: (event) => undoableEvents.includes(event.event_type), enabled: () => busyId === null, onClick: (event) => handleUndo(event.id) }]
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <PageSectionHeader
-        title={t('audit.title')}
-        subtitle={t('audit.subtitle')}
-        actions={<EuiButton size="s" onClick={fetchEvents} isLoading={loading}>{t('audit.refresh')}</EuiButton>}
+    <>
+      <EuiPageTemplate.Header
+        pageTitle={t('audit.title')}
+        description={t('audit.subtitle')}
+        rightSideItems={[<EuiButton key="refresh" iconType="refresh" onClick={fetchEvents} isLoading={loading}>{t('audit.refresh')}</EuiButton>]}
       />
+      <EuiPageTemplate.Section>
+        {error && (
+          <>
+            <EuiCallOut color="danger" iconType="error" title={error} />
+            <EuiSpacer size="m" />
+          </>
+        )}
 
-      <EuiSpacer size="m" />
+        <EuiFlexGroup justifyContent="spaceBetween" alignItems="flexEnd" wrap>
+          <EuiFlexItem grow={false}>
+            <EuiFormRow label={t('audit.filter_label')}>
+              <EuiSelect
+                value={filterType}
+                onChange={(e) => setFilterType(e.target.value)}
+                options={[{ value: 'all', text: t('audit.all_events') }, ...types.filter((type) => type !== 'all').map((eventType) => ({ value: eventType, text: eventType }))]}
+              />
+            </EuiFormRow>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiFlexGroup gutterSize="s" responsive={false}>
+              <EuiFlexItem grow={false}><EuiBadge color="hollow">{t('audit.total_events', { count: events.length })}</EuiBadge></EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiBadge color={undoableQueueEvents.length ? 'success' : 'default'}>
+                  {undoableQueueEvents.length > 0 ? t('audit.undoable_count', { count: undoableQueueEvents.length }) : t('audit.undoable_none')}
+                </EuiBadge>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiFlexItem>
+        </EuiFlexGroup>
 
-      {error && (
-        <>
-          <EuiCallOut color="danger" title={error} />
-          <EuiSpacer size="m" />
-        </>
-      )}
+        <EuiSpacer size="m" />
 
-      <EuiFlexGroup justifyContent="spaceBetween" alignItems="flexEnd" css={{ marginBottom: '1rem' }}>
-        <EuiFlexItem css={{ maxWidth: 320 }}>
-          <EuiText size="s"><strong>{t('audit.filter_label')}</strong></EuiText>
-          <EuiSpacer size="xs" />
-          <EuiSelect
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-            options={[{ value: 'all', text: t('audit.all_events') }, ...types.filter((type) => type !== 'all').map((eventType) => ({ value: eventType, text: eventType }))]}
+        {!loading && events.length === 0 ? (
+          <EuiEmptyPrompt iconType="listCheck" titleSize="xs" title={<h3>{t('audit.none_found')}</h3>} />
+        ) : (
+          <DataTable
+            loading={loading}
+            items={auditItems}
+            columns={auditColumns}
+            actions={auditActions}
+            bulkActions={[{ name: t('audit.undo'), icon: 'undo', color: 'warning', onClick: handleBulkUndo }]}
+            rowHeader="description"
+            caption={t('audit.title')}
+            searchPlaceholder="Cerca eventi"
+            initialSort={{ field: 'created_at', direction: 'desc' }}
           />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiText size="s" color="subdued" textAlign="right">{t('audit.total_events', { count: events.length })}</EuiText>
-          <EuiText size="s" color={undoableQueueEvents.length ? 'success' : 'subdued'} textAlign="right">
-            <strong>{undoableQueueEvents.length > 0 ? t('audit.undoable_count', { count: undoableQueueEvents.length }) : t('audit.undoable_none')}</strong>
-          </EuiText>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-
-      {events.length === 0 && !loading ? (
-        <EuiText color="subdued"><p>{t('audit.none_found')}</p></EuiText>
-      ) : (
-        <EuiInMemoryTable
-          items={events}
-          columns={auditColumns}
-          itemId="id"
-          tableCaption={t('audit.title')}
-          responsiveBreakpoint="m"
-          sorting={{ sort: { field: 'created_at', direction: 'desc' } }}
-          pagination={{ initialPageSize: 25, pageSizeOptions: [25, 50, 100] }}
-        />
-      )}
-    </div>
+        )}
+      </EuiPageTemplate.Section>
+    </>
   )
 }

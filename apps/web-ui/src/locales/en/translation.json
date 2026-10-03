@@ -91,6 +91,7 @@
       "birth_date_invalid": "Invalid birth date",
       "street_number_required": "Enter the street number or SNC",
       "province_foreign": "2-3 letters",
+      "postal_code_it": "The postal code must be 5 digits",
       "conferitore": "Allowed values: S, N, Y",
       "fix_errors": "Fix the highlighted fields before saving.",
       "server_fields": "The server rejected some fields."

@@ -91,6 +91,7 @@
       "birth_date_invalid": "Data di nascita non valida",
       "street_number_required": "Indicare il numero civico oppure SNC",
       "province_foreign": "2-3 lettere",
+      "postal_code_it": "Il CAP deve avere 5 cifre",
       "conferitore": "Valori ammessi: S, N, Y",
       "fix_errors": "Correggi i campi evidenziati prima di salvare.",
       "server_fields": "Il server ha rifiutato alcuni campi."

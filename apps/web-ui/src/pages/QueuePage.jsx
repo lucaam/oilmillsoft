@@ -1,23 +1,35 @@
 import React, { useState, useEffect } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
-import PageSectionHeader from '../components/PageSectionHeader'
+import useDialog from '../hooks/useDialog'
+import { useNotificationContext } from '../notifications/NotificationProvider'
 import {
+  EuiAccordion,
+  EuiBadge,
+  EuiBasicTable,
   EuiButton,
-  EuiButtonEmpty,
-  EuiButtonGroup,
-  EuiPanel,
+  EuiButtonIcon,
+  EuiCallOut,
+  EuiCard,
+  EuiComboBox,
+  EuiDescriptionList,
+  EuiEmptyPrompt,
+  EuiFieldNumber,
+  EuiFlexGrid,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiFieldSearch,
-  EuiFieldText,
-  EuiFieldNumber,
-  EuiSelect,
   EuiForm,
-  EuiBadge,
-  EuiCallOut,
-  EuiText,
+  EuiFormRow,
+  EuiIcon,
+  EuiPageTemplate,
+  EuiPanel,
+  EuiSkeletonRectangle,
+  EuiSkeletonText,
+  EuiSkeletonTitle,
   EuiSpacer,
+  EuiText,
+  EuiTitle,
+  EuiToolTip,
 } from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
@@ -25,12 +37,13 @@ import { useTranslation } from 'react-i18next';
 
 export default function QueuePage({ user }) {
   const { t } = useTranslation()
+  const { confirm, dialog } = useDialog()
+  const { addToast } = useNotificationContext()
   const [queue, setQueue] = useState([])
+  const [archivedServerQueue, setArchivedServerQueue] = useState([])
   const [insights, setInsights] = useState(null)
   const [customers, setCustomers] = useState([])
   const [suggestions, setSuggestions] = useState([])
-  const [filterStatus, setFilterStatus] = useState('all')
-  const [searchText, setSearchText] = useState('')
   const [enqueueCustomerId, setEnqueueCustomerId] = useState('')
   const [enqueueKg, setEnqueueKg] = useState('0')
   const [actionError, setActionError] = useState('')
@@ -43,8 +56,13 @@ export default function QueuePage({ user }) {
   const [completedBatchErrors, setCompletedBatchErrors] = useState({})
   const [loading, setLoading] = useState(true)
   const [advancingQueue, setAdvancingQueue] = useState(false)
-  const [advanceResult, setAdvanceResult] = useState(null)
-  const [viewMode, setViewMode] = useState('table')
+  const [archivedTicketIds, setArchivedTicketIds] = useState(() => {
+    try {
+      return JSON.parse(window.localStorage.getItem('oilmill.archivedQueueTickets') || '[]')
+    } catch {
+      return []
+    }
+  })
   const canManageQueue = ['superuser', 'admin', 'tablet'].includes(user?.role)
 
   useEffect(() => {
@@ -55,15 +73,21 @@ export default function QueuePage({ user }) {
     let normalizedQueue = []
     try {
       const config = getApiConfig()
-      const [queueRes, insightsRes, customersRes] = await Promise.all([
-        fetch(`${config.api.base}/queue-tickets/`, { credentials: 'include' }),
+      const [queueRes, archivedRes, insightsRes, customersRes] = await Promise.all([
+        fetch(`${config.api.base}/queue-tickets/?scope=active`, { credentials: 'include' }),
+        fetch(`${config.api.base}/queue-tickets/?scope=archived`, { credentials: 'include' }),
         fetch(`${config.api.base}/operations/insights/`, { credentials: 'include' }),
-        fetch(`${config.api.base}/customers/`, { credentials: 'include' }),
+        fetch(`${config.api.base}/customers/?page_size=150`, { credentials: 'include' }),
       ])
 
       const queueData = await queueRes.json()
       normalizedQueue = Array.isArray(queueData) ? queueData : queueData.results || []
       setQueue(normalizedQueue)
+
+      if (archivedRes.ok) {
+        const archivedData = await archivedRes.json()
+        setArchivedServerQueue(Array.isArray(archivedData) ? archivedData : archivedData.results || [])
+      }
 
       if (insightsRes.ok) {
         const insightsData = await insightsRes.json()
@@ -92,21 +116,28 @@ export default function QueuePage({ user }) {
     return normalizedQueue
   }
 
-  const filteredQueue = queue.filter((ticket) => {
-    const matchesStatus = filterStatus === 'all' || ticket.status === filterStatus
-    const txt = searchText.trim().toLowerCase()
-    const composed = [
-      ticket.queue_number,
-      ticket.customer?.customer_number,
-      ticket.customer?.full_name,
-      ticket.status,
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase()
-    const matchesText = !txt || composed.includes(txt)
-    return matchesStatus && matchesText
-  })
+  const isArchived = (ticket) => archivedTicketIds.includes(ticket.id)
+  const activeQueue = queue.filter((ticket) => !isArchived(ticket))
+  const archivedQueue = [...queue.filter(isArchived), ...archivedServerQueue]
+
+  const filteredQueue = activeQueue
+  const filteredArchivedQueue = archivedQueue
+
+  const archiveTicket = (ticketId) => {
+    setArchivedTicketIds((previous) => {
+      const next = previous.includes(ticketId) ? previous : [...previous, ticketId]
+      window.localStorage.setItem('oilmill.archivedQueueTickets', JSON.stringify(next))
+      return next
+    })
+  }
+
+  const restoreTicket = (ticketId) => {
+    setArchivedTicketIds((previous) => {
+      const next = previous.filter((id) => id !== ticketId)
+      window.localStorage.setItem('oilmill.archivedQueueTickets', JSON.stringify(next))
+      return next
+    })
+  }
 
 
   const enqueueCustomer = async (event) => {
@@ -334,7 +365,7 @@ export default function QueuePage({ user }) {
   }
 
   const removeTicket = async (ticketId) => {
-    if (!confirm('Rimuovere questo ticket dalla coda/molitura?')) return
+    if (!(await confirm('Rimuovere questo ticket dalla coda/molitura?', { title: 'Rimuovi ticket', confirmText: 'Rimuovi', danger: true }))) return
     try {
       setActionBusyId(ticketId)
       setActionError('')
@@ -426,7 +457,6 @@ export default function QueuePage({ user }) {
 
   const advanceQueue = async () => {
     setAdvancingQueue(true)
-    setAdvanceResult(null)
     setActionError('')
     try {
       const config = getApiConfig()
@@ -440,7 +470,12 @@ export default function QueuePage({ user }) {
         setActionError(data?.detail || 'Avanzamento coda non riuscito.')
         return
       }
-      setAdvanceResult(data)
+      addToast({
+        title: data.started_id
+          ? t('queue.advance_success', { queue: data.started_queue_number, name: data.customer_name })
+          : data.detail || t('queue.advance_none'),
+        color: data.started_id ? 'success' : 'primary',
+      })
       await fetchQueueAndSupportData()
     } catch (err) {
       setActionError(err.message)
@@ -472,47 +507,47 @@ export default function QueuePage({ user }) {
     }
 
     const inputValue = completedBatchInputs[batch.id] ?? (batch.oil_liters != null ? String(batch.oil_liters) : '')
-    const saving = batchSavingId === batch.id
+    const error = completedBatchErrors[batch.id]
 
     return (
-      <EuiPanel color="subdued" paddingSize="s" css={{ marginTop: '0.85rem' }}>
-        <EuiFlexGroup alignItems="center" gutterSize="m" wrap responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiText size="s"><strong>Litri olio</strong></EuiText>
+      <>
+        <EuiSpacer size="m" />
+        <EuiFlexGroup gutterSize="s" alignItems="flexEnd" responsive={false}>
+          <EuiFlexItem>
+            <EuiFormRow
+              label="Litri olio"
+              isInvalid={Boolean(error)}
+              error={error}
+              helpText={batch.oil_yield_l_per_kg != null ? `Resa calcolata: ${Number(batch.oil_yield_l_per_kg).toFixed(3)} L/kg` : undefined}
+              fullWidth
+            >
+              <EuiFieldNumber
+                id={`completed-batch-liters-${batch.id}`}
+                fullWidth
+                append="L"
+                step={0.01}
+                min={0}
+                isInvalid={Boolean(error)}
+                value={inputValue}
+                onChange={(e) => setBatchInput(batch.id, e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    saveBatchLiters(batch.id)
+                  }
+                }}
+                placeholder="Inserisci litri"
+                autoFocus
+              />
+            </EuiFormRow>
           </EuiFlexItem>
-          <EuiFlexItem grow={false} css={{ width: 140 }}>
-            <EuiFieldText
-              id={`completed-batch-liters-${batch.id}`}
-              value={inputValue}
-              onChange={(e) => setBatchInput(batch.id, e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  saveBatchLiters(batch.id)
-                }
-              }}
-              placeholder='Inserisci litri'
-              autoFocus
-            />
-          </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiButton size="s" color="accent" fill onClick={() => saveBatchLiters(batch.id)} isLoading={saving}>
-              Salva
-            </EuiButton>
+            <EuiFormRow hasEmptyLabelSpace>
+              <EuiButton fill onClick={() => saveBatchLiters(batch.id)} isLoading={batchSavingId === batch.id}>Salva</EuiButton>
+            </EuiFormRow>
           </EuiFlexItem>
         </EuiFlexGroup>
-        {completedBatchErrors[batch.id] && (
-          <>
-            <EuiSpacer size="xs" />
-            <EuiText size="s" color="danger">{completedBatchErrors[batch.id]}</EuiText>
-          </>
-        )}
-        {batch.oil_yield_l_per_kg != null && (
-          <div style={{ marginTop: '0.75rem', color: '#374151', fontSize: '0.9rem' }}>
-            Resa calcolata: {Number(batch.oil_yield_l_per_kg).toFixed(3)} L/kg
-          </div>
-        )}
-      </EuiPanel>
+      </>
     )
   }
 
@@ -525,297 +560,230 @@ export default function QueuePage({ user }) {
     collected: { badgeColor: 'hollow', label: t('queue.status.collected') },
   }
 
-  return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <PageSectionHeader
-        title={t('queue.title')}
-        actions={(
-          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+  const renderArchiveAction = (ticket) => {
+    if (!canManageQueue || !['completed', 'collected'].includes(ticket.status)) return null
+    if (isArchived(ticket)) {
+      return <EuiButton size="s" fullWidth color="text" iconType="unarchive" onClick={() => restoreTicket(ticket.id)}>{t('queue.restore_archive')}</EuiButton>
+    }
+    return <EuiButton size="s" fullWidth color="text" iconType="archive" onClick={() => archiveTicket(ticket.id)}>{t('queue.archive')}</EuiButton>
+  }
+
+  const renderTicketActions = (ticket) => {
+    const busy = actionBusyId === ticket.id
+    return (
+      <EuiFlexGrid columns={2} gutterSize="s">
+        <EuiFlexItem>
+          {ticket.status === 'milling' ? (
+            <EuiButton size="s" fullWidth isLoading={busy} onClick={() => setTicketStatus(ticket.id, 'queued')}>{t('queue.back_to_queue')}</EuiButton>
+          ) : (
+            <EuiButton size="s" fullWidth fill isLoading={busy} isDisabled={ticket.status === 'completed' || ticket.status === 'collected'} onClick={() => setTicketStatus(ticket.id, 'milling')}>{t('queue.start_milling')}</EuiButton>
+          )}
+        </EuiFlexItem>
+        {ticket.status !== 'completed' && (
+          <EuiFlexItem>
+            <EuiButton size="s" fullWidth color="success" isDisabled={busy} onClick={() => startCompletionEditing(ticket)}>{t('queue.complete')}</EuiButton>
+          </EuiFlexItem>
+        )}
+        {ticket.status !== 'collected' && (
+          <EuiFlexItem>
+            <EuiButton size="s" fullWidth isDisabled={busy} onClick={() => setTicketStatus(ticket.id, 'collected')}>{t('queue.collected')}</EuiButton>
+          </EuiFlexItem>
+        )}
+        {['completed', 'collected'].includes(ticket.status) && <EuiFlexItem>{renderArchiveAction(ticket)}</EuiFlexItem>}
+        <EuiFlexItem>
+          <EuiFlexGroup gutterSize="s" responsive={false} justifyContent="flexEnd">
             <EuiFlexItem grow={false}>
-              <EuiButtonGroup
-                legend={t('queue.title')}
-                options={[
-                  { id: 'table', label: t('queue.view_table') },
-                  { id: 'tablet', label: t('queue.view_tablet') },
-                ]}
-                idSelected={viewMode}
-                onChange={(id) => setViewMode(id)}
-              />
+              <EuiToolTip content={t('queue.undo')}>
+                <EuiButtonIcon display="base" size="s" iconType="undo" color="warning" aria-label={t('queue.undo')} isDisabled={busy || undoBusyId === ticket.id} onClick={() => undoTicket(ticket.id)} />
+              </EuiToolTip>
             </EuiFlexItem>
-            {canManageQueue && (
-              <EuiFlexItem grow={false}>
-                <EuiButton size="s" color="accent" fill onClick={advanceQueue} isLoading={advancingQueue}>
-                  {advancingQueue ? t('queue.advancing') : t('queue.advance')}
-                </EuiButton>
-              </EuiFlexItem>
-            )}
-            {canManageQueue && (
-              <EuiFlexItem grow={false}>
-                <EuiButton size="s" fill isDisabled={!lastAction || Boolean(undoBusyId)} isLoading={Boolean(undoBusyId)} onClick={performUndo}>
-                  {undoBusyId ? t('queue.undoing') : t('queue.undo_last_action')}
-                </EuiButton>
-              </EuiFlexItem>
-            )}
+            <EuiFlexItem grow={false}>
+              <EuiToolTip content={t('queue.remove')}>
+                <EuiButtonIcon display="base" size="s" iconType="trash" color="danger" aria-label={t('queue.remove')} isDisabled={busy} onClick={() => removeTicket(ticket.id)} />
+              </EuiToolTip>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiFlexItem>
+      </EuiFlexGrid>
+    )
+  }
+
+  const renderTicketCard = (ticket) => {
+    const status = statusColors[ticket.status] || statusColors.registered
+    const prediction = predictionByQueue.get(ticket.queue_number)
+    const details = [
+      { title: 'Cliente', description: `${ticket.customer?.full_name || '-'}${ticket.customer?.customer_number ? ` (${ticket.customer.customer_number})` : ''}` },
+      { title: 'Olive', description: `${ticket.olives_kg} kg` },
+    ]
+    if (prediction) {
+      details.push({ title: 'ETA inizio', description: new Date(prediction.estimated_start_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) })
+    }
+    return (
+      <EuiCard
+        textAlign="left"
+        hasBorder
+        paddingSize="m"
+        titleElement="h3"
+        title={(
+          <EuiFlexGroup gutterSize="s" alignItems="center" justifyContent="spaceBetween" responsive={false}>
+            <EuiFlexItem grow={false}>#{ticket.queue_number}</EuiFlexItem>
+            <EuiFlexItem grow={false}><EuiBadge color={status.badgeColor}>{status.label}</EuiBadge></EuiFlexItem>
           </EuiFlexGroup>
         )}
+        description={<EuiDescriptionList type="column" compressed listItems={details} />}
+        footer={canManageQueue ? renderTicketActions(ticket) : undefined}
+      >
+        {renderCompletedBatchEditor(ticket)}
+      </EuiCard>
+    )
+  }
+
+  const archiveColumns = [
+    { field: 'queue_number', name: '#', width: '4rem', render: (value) => `#${value}` },
+    { field: 'customer', name: 'Cliente', render: (customer) => customer?.full_name || '-' },
+    { field: 'status', name: 'Stato', render: (value) => <EuiBadge color={(statusColors[value] || statusColors.registered).badgeColor}>{(statusColors[value] || statusColors.registered).label}</EuiBadge> },
+    { field: 'olives_kg', name: 'Olive', align: 'right', render: (value) => `${value} kg` },
+    { name: 'Azioni', width: '10rem', render: (ticket) => (archivedTicketIds.includes(ticket.id) ? renderArchiveAction(ticket) : null) },
+  ]
+
+  const visibleSuggestions = (suggestions || []).filter((s) => !dismissedSuggestions.includes(s.customer_id)).slice(0, 8)
+  const customerOptions = customers.map((customer) => ({ value: customer.id, label: `${customer.customer_number} - ${customer.full_name}` }))
+
+  return (
+    <>
+      {dialog}
+      <EuiPageTemplate.Header
+        pageTitle={t('queue.title')}
+        rightSideItems={canManageQueue ? [
+          <EuiButton key="advance" fill iconType="play" onClick={advanceQueue} isLoading={advancingQueue}>
+            {advancingQueue ? t('queue.advancing') : t('queue.advance')}
+          </EuiButton>,
+          <EuiButton key="undo" iconType="undo" isDisabled={!lastAction || Boolean(undoBusyId)} isLoading={Boolean(undoBusyId)} onClick={performUndo}>
+            {undoBusyId ? t('queue.undoing') : t('queue.undo_last_action')}
+          </EuiButton>,
+        ] : undefined}
       />
-
-      <EuiSpacer size="s" />
-
-      {advanceResult && (
-        <>
-          <EuiCallOut
-            color="success"
-            title={advanceResult.started_id
-              ? t('queue.advance_success', { queue: advanceResult.started_queue_number, name: advanceResult.customer_name })
-              : advanceResult.detail || t('queue.advance_none')}
-          />
-          <EuiSpacer size="m" />
-        </>
-      )}
-
-      {loading ? (
-        <EuiText textAlign="center"><p>{t('loading')}</p></EuiText>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
-          {canManageQueue && (
-            <EuiPanel color="subdued" paddingSize="m" hasBorder>
-              <EuiForm component="form" onSubmit={enqueueCustomer}>
-                <EuiText size="s"><strong>{t('queue.quick_insert')}</strong></EuiText>
-                <EuiSpacer size="s" />
-                <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-                  <EuiFlexItem css={{ minWidth: 260 }}>
-                    <EuiSelect
-                      value={enqueueCustomerId}
-                      onChange={(e) => setEnqueueCustomerId(e.target.value)}
-                      hasNoInitialSelection={!enqueueCustomerId}
-                      options={customers.map((customer) => ({ value: customer.id, text: `${customer.customer_number} - ${customer.full_name}` }))}
-                      required
-                    />
-                  </EuiFlexItem>
-                  <EuiFlexItem css={{ minWidth: 140 }}>
-                    <EuiFieldNumber min={0} step={0.01} value={enqueueKg} onChange={(e) => setEnqueueKg(e.target.value)} placeholder={t('queue.kg_placeholder')} />
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <EuiButton type="submit" fill>{t('queue.insert')}</EuiButton>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-                <EuiSpacer size="xs" />
-                <EuiText size="xs" color="subdued"><p>{t('queue.management_help')}</p></EuiText>
-              </EuiForm>
-            </EuiPanel>
-          )}
-
-          {canManageQueue && suggestions && suggestions.length > 0 && (
-            <EuiPanel color="subdued" paddingSize="m" hasBorder>
-              <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" wrap>
-                <EuiFlexItem grow={false}><EuiText size="s"><strong>{t('queue.suggestions')}</strong></EuiText></EuiFlexItem>
-                <EuiFlexItem grow={false}><EuiText size="s" color="subdued">{t('queue.suggestions_hint')}</EuiText></EuiFlexItem>
-              </EuiFlexGroup>
-              <EuiSpacer size="s" />
-              <EuiFlexGroup wrap gutterSize="s">
-                {suggestions.filter((s) => !dismissedSuggestions.includes(s.customer_id)).slice(0, 8).map((s) => (
-                  <EuiFlexItem key={s.customer_id} css={{ minWidth: 260 }}>
-                    <EuiPanel
-                      hasBorder
-                      paddingSize="s"
-                      onClick={() => s.weighing_id ? enqueueWeighing(s.weighing_id, s.customer_id) : enqueueCustomerDirect(s.customer_id, Math.round(s.total_kg * 100) / 100)}
-                      css={{ cursor: 'pointer' }}
-                    >
-                      <EuiFlexGroup justifyContent="spaceBetween" alignItems="center">
-                        <EuiFlexItem>
-                          <EuiText size="s"><strong>{s.customer_number} - {s.full_name}</strong></EuiText>
-                          <EuiText size="xs" color="subdued">{s.total_kg} kg da pesare</EuiText>
-                        </EuiFlexItem>
-                        <EuiFlexItem grow={false}>
-                          <EuiText size="s" color="primary"><strong>{t('queue.use')}</strong></EuiText>
-                        </EuiFlexItem>
-                      </EuiFlexGroup>
-                    </EuiPanel>
-                  </EuiFlexItem>
-                ))}
-              </EuiFlexGroup>
-            </EuiPanel>
-          )}
-
-          <EuiPanel color="subdued" paddingSize="s">
-            <EuiText size="s"><strong>{t('queue.next_start', { minutes: (insights?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1) })}</strong></EuiText>
-          </EuiPanel>
-
-          {viewMode === 'table' && (
-            <EuiFlexGroup gutterSize="s">
-              <EuiFlexItem grow={2}>
-                <EuiFieldSearch placeholder={t('queue.search_placeholder')} value={searchText} onChange={(e) => setSearchText(e.target.value)} />
-              </EuiFlexItem>
-              <EuiFlexItem grow={1}>
-                <EuiSelect
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                  options={[{ value: 'all', text: t('common.all_states') }, ...Object.keys(statusColors).map((statusKey) => ({ value: statusKey, text: statusColors[statusKey].label }))]}
-                />
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          )}
-
-          {actionError && (
-            <EuiCallOut color="danger" title={actionError} />
-          )}
-
-          {viewMode === 'table' && (
-          <EuiFlexGroup wrap gutterSize="s" alignItems="flexStart">
-          {filteredQueue.map((ticket) => {
-            const status = statusColors[ticket.status] || statusColors.registered
-            const prediction = predictionByQueue.get(ticket.queue_number)
-            const busy = actionBusyId === ticket.id
-            return (
-              <EuiFlexItem key={ticket.id} css={{ minWidth: 420 }}>
+      <EuiPageTemplate.Section>
+        {loading ? (
+          <EuiFlexGrid columns={3} gutterSize="m">
+            {[0, 1, 2, 3, 4, 5].map((index) => (
+              <EuiFlexItem key={index}>
                 <EuiPanel paddingSize="m" hasBorder>
-                  <EuiFlexGroup alignItems="center" gutterSize="m" wrap responsive={false}>
-                    <EuiFlexItem grow={false} css={{ minWidth: 220 }}>
-                      <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
-                        <EuiFlexItem grow={false}>
-                          <EuiText css={{ fontWeight: 900, fontSize: '1.375rem' }}>#{ticket.queue_number}</EuiText>
-                        </EuiFlexItem>
-                        <EuiFlexItem grow={false}>
-                          <EuiText size="s"><strong>{ticket.customer?.full_name}</strong></EuiText>
-                          <EuiText size="xs" color="subdued">{ticket.customer?.customer_number}</EuiText>
-                        </EuiFlexItem>
-                      </EuiFlexGroup>
-                    </EuiFlexItem>
-
-                    <EuiFlexItem>
-                      <EuiFlexGroup alignItems="center" gutterSize="m" wrap responsive={false}>
-                        <EuiFlexItem grow={false}><EuiText size="s"><strong>{ticket.olives_kg} kg</strong></EuiText></EuiFlexItem>
-                        {prediction && (
-                          <EuiFlexItem grow={false}>
-                            <EuiText size="xs" color="subdued">
-                              ETA {new Date(prediction.estimated_start_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
-                            </EuiText>
-                          </EuiFlexItem>
-                        )}
-                        <EuiFlexItem grow={false}>
-                          <EuiBadge color={status.badgeColor}>{status.label}</EuiBadge>
-                        </EuiFlexItem>
-                      </EuiFlexGroup>
-                    </EuiFlexItem>
-
-                    {canManageQueue && (
-                      <EuiFlexItem>
-                        <EuiFlexGroup alignItems="center" gutterSize="xs" wrap responsive={false}>
-                          {ticket.status === 'milling' ? (
-                            <EuiFlexItem grow={false}>
-                              <EuiButton size="s" isDisabled={busy} onClick={() => setTicketStatus(ticket.id, 'queued')}>{t('queue.back_to_queue')}</EuiButton>
-                            </EuiFlexItem>
-                          ) : (
-                            <EuiFlexItem grow={false}>
-                              <EuiButton size="s" isDisabled={busy || ticket.status === 'completed' || ticket.status === 'collected'} onClick={() => setTicketStatus(ticket.id, 'milling')}>{t('queue.start_milling')}</EuiButton>
-                            </EuiFlexItem>
-                          )}
-
-                          {ticket.status !== 'completed' && (
-                            <EuiFlexItem grow={false}>
-                              <EuiButton size="s" color="accent" isDisabled={busy} onClick={() => startCompletionEditing(ticket)}>{t('queue.complete')}</EuiButton>
-                            </EuiFlexItem>
-                          )}
-
-                          {ticket.status !== 'collected' && (
-                            <EuiFlexItem grow={false}>
-                              <EuiButton size="s" isDisabled={busy} onClick={() => setTicketStatus(ticket.id, 'collected')}>{t('queue.collected')}</EuiButton>
-                            </EuiFlexItem>
-                          )}
-
-                          <EuiFlexItem grow={false}>
-                            <EuiButton size="s" color="danger" fill isDisabled={busy || undoBusyId === ticket.id} onClick={() => removeTicket(ticket.id)}>{t('queue.remove')}</EuiButton>
-                          </EuiFlexItem>
-                          <EuiFlexItem grow={false}>
-                            <EuiButton size="s" color="warning" isDisabled={busy || undoBusyId === ticket.id} isLoading={undoBusyId === ticket.id} onClick={() => undoTicket(ticket.id)}>{t('queue.undo')}</EuiButton>
-                          </EuiFlexItem>
-                        </EuiFlexGroup>
-                      </EuiFlexItem>
-                    )}
-                  </EuiFlexGroup>
-
-                  {renderCompletedBatchEditor(ticket)}
+                  <EuiSkeletonTitle size="s" />
+                  <EuiSpacer size="m" />
+                  <EuiSkeletonText lines={3} size="s" />
+                  {canManageQueue && (
+                    <>
+                      <EuiSpacer size="m" />
+                      <EuiSkeletonRectangle width="100%" height={32} borderRadius="m" />
+                    </>
+                  )}
                 </EuiPanel>
               </EuiFlexItem>
-            )
-          })}
-          </EuiFlexGroup>
-          )}
+            ))}
+          </EuiFlexGrid>
+        ) : (
+          <>
+            {canManageQueue && (
+              <EuiPanel paddingSize="m" hasBorder>
+                <EuiTitle size="xs"><h2>{t('queue.quick_insert')}</h2></EuiTitle>
+                <EuiSpacer size="s" />
+                <EuiForm component="form" onSubmit={enqueueCustomer}>
+                  <EuiFlexGroup gutterSize="s" alignItems="flexEnd" wrap>
+                    <EuiFlexItem grow={3}>
+                      <EuiFormRow label="Cliente" helpText={t('queue.management_help')} fullWidth>
+                        <EuiComboBox
+                          fullWidth
+                          singleSelection={{ asPlainText: true }}
+                          options={customerOptions}
+                          selectedOptions={customerOptions.filter((option) => String(option.value) === String(enqueueCustomerId))}
+                          onChange={(selected) => setEnqueueCustomerId(selected[0]?.value ?? '')}
+                        />
+                      </EuiFormRow>
+                    </EuiFlexItem>
+                    <EuiFlexItem grow={1}>
+                      <EuiFormRow label={t('queue.kg_placeholder')} fullWidth>
+                        <EuiFieldNumber fullWidth append="kg" min={0} step={0.01} value={enqueueKg} onChange={(e) => setEnqueueKg(e.target.value)} />
+                      </EuiFormRow>
+                    </EuiFlexItem>
+                    <EuiFlexItem grow={false}>
+                      <EuiFormRow hasEmptyLabelSpace>
+                        <EuiButton type="submit" fill iconType="plus">{t('queue.insert')}</EuiButton>
+                      </EuiFormRow>
+                    </EuiFlexItem>
+                  </EuiFlexGroup>
+                </EuiForm>
+              </EuiPanel>
+            )}
 
-          {viewMode === 'table' && filteredQueue.length === 0 && (
-            <EuiText textAlign="center" color="subdued"><p>{t('queue.no_results')}</p></EuiText>
-          )}
+            {canManageQueue && visibleSuggestions.length > 0 && (
+              <>
+                <EuiSpacer size="l" />
+                <EuiTitle size="xs"><h2>{t('queue.suggestions')}</h2></EuiTitle>
+                <EuiText size="s" color="subdued"><p>{t('queue.suggestions_hint')}</p></EuiText>
+                <EuiSpacer size="s" />
+                <EuiFlexGrid columns={4} gutterSize="s">
+                  {visibleSuggestions.map((s) => (
+                    <EuiFlexItem key={s.customer_id}>
+                      <EuiCard
+                        layout="horizontal"
+                        hasBorder
+                        titleSize="xs"
+                        icon={<EuiIcon type="plusCircle" color="primary" size="l" />}
+                        title={`${s.customer_number} - ${s.full_name}`}
+                        description={`${s.total_kg} kg da pesare`}
+                        onClick={() => (s.weighing_id ? enqueueWeighing(s.weighing_id, s.customer_id) : enqueueCustomerDirect(s.customer_id, Math.round(s.total_kg * 100) / 100))}
+                      />
+                    </EuiFlexItem>
+                  ))}
+                </EuiFlexGrid>
+              </>
+            )}
 
-          {viewMode === 'tablet' && (
-            <EuiFlexGroup wrap gutterSize="m">
-              {filteredQueue.map((ticket) => {
-                const st = statusColors[ticket.status] || statusColors.registered
-                const prediction = predictionByQueue.get(ticket.queue_number)
-                const busy = actionBusyId === ticket.id
-                return (
-                  <EuiFlexItem key={ticket.id} css={{ minWidth: 260, opacity: busy ? 0.65 : 1 }}>
-                    <EuiPanel paddingSize="m" hasBorder>
-                      <EuiFlexGroup justifyContent="spaceBetween" alignItems="center">
-                        <EuiFlexItem grow={false}><EuiText css={{ fontSize: '2.5rem', fontWeight: 900, lineHeight: 1 }}>#{ticket.queue_number}</EuiText></EuiFlexItem>
-                        <EuiFlexItem grow={false}><EuiBadge color={st.badgeColor}>{st.label}</EuiBadge></EuiFlexItem>
-                      </EuiFlexGroup>
-                      <EuiSpacer size="s" />
-                      <EuiText size="m"><strong>{ticket.customer?.full_name}</strong></EuiText>
-                      <EuiText size="s" color="subdued">{ticket.customer?.customer_number} &bull; {ticket.olives_kg} kg</EuiText>
-                      {prediction && (
-                        <EuiText size="s" color="subdued">
-                          ETA inizio: {new Date(prediction.estimated_start_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
-                        </EuiText>
-                      )}
-                      {canManageQueue && (
-                        <>
-                          <EuiSpacer size="s" />
-                          <EuiFlexGroup wrap gutterSize="xs">
-                            {ticket.status === 'milling' && (
-                              <EuiFlexItem css={{ minWidth: '45%' }}>
-                                <EuiButton size="s" fullWidth isDisabled={busy} onClick={() => setTicketStatus(ticket.id, 'queued')}>{t('queue.back_to_queue')}</EuiButton>
-                              </EuiFlexItem>
-                            )}
-                            {ticket.status !== 'milling' && (
-                              <EuiFlexItem css={{ minWidth: '45%' }}>
-                                <EuiButton size="s" fullWidth fill isDisabled={busy || ticket.status === 'completed' || ticket.status === 'collected'} onClick={() => setTicketStatus(ticket.id, 'milling')}>{t('queue.start_milling')}</EuiButton>
-                              </EuiFlexItem>
-                            )}
-                            {ticket.status !== 'completed' && (
-                              <EuiFlexItem css={{ minWidth: '45%' }}>
-                                <EuiButton size="s" fullWidth color="accent" fill isDisabled={busy} onClick={() => startCompletionEditing(ticket)}>{t('queue.complete')}</EuiButton>
-                              </EuiFlexItem>
-                            )}
-                            {ticket.status !== 'collected' && (
-                              <EuiFlexItem css={{ minWidth: '45%' }}>
-                                <EuiButton size="s" fullWidth isDisabled={busy} onClick={() => setTicketStatus(ticket.id, 'collected')}>{t('queue.collected')}</EuiButton>
-                              </EuiFlexItem>
-                            )}
-                            <EuiFlexItem css={{ minWidth: '45%' }}>
-                              <EuiButton size="s" fullWidth color="danger" isDisabled={busy} onClick={() => removeTicket(ticket.id)}>{t('queue.remove')}</EuiButton>
-                            </EuiFlexItem>
-                            <EuiFlexItem css={{ minWidth: '45%' }}>
-                              <EuiButton size="s" fullWidth color="warning" isDisabled={busy || undoBusyId === ticket.id} isLoading={undoBusyId === ticket.id} onClick={() => undoTicket(ticket.id)}>{t('queue.undo')}</EuiButton>
-                            </EuiFlexItem>
-                          </EuiFlexGroup>
-                        </>
-                      )}
-                      {renderCompletedBatchEditor(ticket)}
-                    </EuiPanel>
-                  </EuiFlexItem>
-                )
-              })}
-              {filteredQueue.length === 0 && (
-                <EuiFlexItem>
-                  <EuiText textAlign="center" color="subdued"><p>{t('queue.no_tickets')}</p></EuiText>
-                </EuiFlexItem>
-              )}
-            </EuiFlexGroup>
-          )}
+            <EuiSpacer size="l" />
+            <EuiCallOut
+              size="s"
+              iconType="clock"
+              title={t('queue.next_start', { minutes: (insights?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1) })}
+            />
 
-        </div>
-      )}
-    </div>
+            {actionError && (
+              <>
+                <EuiSpacer size="m" />
+                <EuiCallOut color="danger" iconType="error" title={actionError} />
+              </>
+            )}
+
+            <EuiSpacer size="l" />
+            {filteredQueue.length === 0 ? (
+              <EuiEmptyPrompt iconType="queue" titleSize="xs" title={<h3>{t('queue.no_tickets')}</h3>} />
+            ) : (
+              <EuiFlexGrid columns={3} gutterSize="m">
+                {filteredQueue.map((ticket) => (
+                  <EuiFlexItem key={ticket.id}>{renderTicketCard(ticket)}</EuiFlexItem>
+                ))}
+              </EuiFlexGrid>
+            )}
+
+            {archivedQueue.length > 0 && (
+              <>
+                <EuiSpacer size="l" />
+                <EuiAccordion
+                  id="queue-archive"
+                  buttonContent={`${t('queue.archive_section')} (${filteredArchivedQueue.length})`}
+                  paddingSize="m"
+                  initialIsOpen={false}
+                >
+                  <EuiText size="s" color="subdued"><p>{t('queue.archive_hint')}</p></EuiText>
+                  <EuiSpacer size="s" />
+                  <EuiBasicTable compressed items={filteredArchivedQueue} columns={archiveColumns} tableCaption={t('queue.archive_section')} />
+                </EuiAccordion>
+              </>
+            )}
+          </>
+        )}
+      </EuiPageTemplate.Section>
+    </>
   )
 }
+

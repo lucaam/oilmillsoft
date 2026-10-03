@@ -7,6 +7,8 @@ async function createCustomer(page, { firstName, lastName }) {
   await page.getByPlaceholder('Mario', { exact: true }).fill(firstName)
   await page.getByPlaceholder('RSSMRA80A01H501U').fill('RSSMRA80A01H501U')
   await page.getByPlaceholder('+39 02 1234567').fill('021234567')
+  await page.getByPlaceholder('Garibaldi').fill('Garibaldi')
+  await page.getByPlaceholder('12 oppure 12/A').fill('12')
   await page.getByRole('button', { name: /Salva|Save/i }).first().click()
   await expect(page.locator('tbody tr').filter({ hasText: new RegExp(`${firstName}\\s*${lastName}`) })).toHaveCount(1)
 }
@@ -33,31 +35,26 @@ test.describe('Shell and Admin Flows', () => {
       await page.getByRole('button', { name: /Segna tutte come lette|Mark all as read/i }).click()
       await page.getByRole('button', { name: /Svuota tutto|Clear all/i }).click()
       await expect(page.locator('body')).toContainText(/Nessuna notifica|No notifications/i)
-      await page.getByRole('button', { name: /Chiudi notifica|Close notification/i }).first().click()
+      await page.getByRole('button', { name: /Close this dialog/i }).click()
     })
 
-    await test.step('Collapse sidebar and verify action buttons remain inside the rail', async () => {
-      const sidebar = page.locator('aside')
-      const collapseButton = sidebar.locator('button').first()
-      await collapseButton.click()
-      await page.waitForTimeout(250)
-
-      const undoButton = page.getByRole('button', { name: /Annulla|Undo/i }).first()
-      const notificationsButton = page.getByRole('button', { name: /Notifiche|Notifications/i }).first()
+    await test.step('Sidebar keeps undo inside the rail and header keeps notifications', async () => {
+      const sidebar = page.locator('[data-test-subj="app-sidebar"]')
+      const undoButton = sidebar.getByRole('button', { name: /Annulla|Undo/i }).first()
       await expect(undoButton).toBeVisible()
-      await expect(notificationsButton).toBeVisible()
+      await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toBeVisible()
 
       const sidebarBox = await sidebar.boundingBox()
       const undoBox = await undoButton.boundingBox()
-      const notificationsBox = await notificationsButton.boundingBox()
-
       expect(sidebarBox).toBeTruthy()
       expect(undoBox).toBeTruthy()
-      expect(notificationsBox).toBeTruthy()
       expect(undoBox.x).toBeGreaterThanOrEqual(sidebarBox.x)
-      expect(notificationsBox.x).toBeGreaterThanOrEqual(sidebarBox.x)
       expect(undoBox.x + undoBox.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width + 4)
-      expect(notificationsBox.x + notificationsBox.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width + 4)
+
+      await page.getByRole('button', { name: /Hide navigation/i }).click()
+      await expect(sidebar).toHaveCount(0)
+      await page.getByRole('button', { name: /Show navigation/i }).click()
+      await expect(sidebar).toBeVisible()
     })
 
     await test.step('Use undo without a full page navigation', async () => {
@@ -100,16 +97,16 @@ test.describe('Shell and Admin Flows', () => {
 
     await test.step('Reset password for the user', async () => {
       const row = page.locator('tbody tr', { hasText: username }).first()
-      await row.locator('button[title="Reset password"]').click()
+      await row.getByRole('button', { name: 'Reset password' }).click()
       await page.locator('input[type="password"]').last().fill('Password456!')
       await page.getByRole('button', { name: /Aggiorna password|Update password/i }).click()
       await expect(page.locator('body')).not.toContainText(/Reset password per|Reset password for/i)
     })
 
     await test.step('Delete the user', async () => {
-      page.once('dialog', (dialog) => dialog.accept())
       const row = page.locator('tbody tr', { hasText: username }).first()
-      await row.locator('button[title="Elimina utente"], button[title="Delete user"]').click()
+      await row.getByRole('button', { name: /Elimina utente|Delete user/i }).click()
+      await page.getByRole('button', { name: 'Elimina', exact: true }).click()
       await expect(page.locator('tbody tr', { hasText: username })).toHaveCount(0)
     })
   })
@@ -162,12 +159,12 @@ test.describe('Shell and Admin Flows', () => {
     await page.setViewportSize({ width: 1280, height: 640 })
     await page.goto('/#/dashboard')
 
-    const nav = page.locator('nav.app-nav')
+    const nav = page.locator('nav.euiSideNav')
     await nav.evaluate((element) => {
-      element.scrollTop = element.scrollHeight
+      element.scrollIntoView({ block: 'end' })
     })
 
-    await expect(page.getByRole('button', { name: /Debug/i })).toBeVisible()
-    await expect(page.getByRole('button', { name: /Administration|Amministrazione|Configurazione/i })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Debug/i })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Administration|Amministrazione/i })).toBeVisible()
   })
 })

@@ -129,6 +129,7 @@ def public_queue(request):
     out = []
     for t in tickets:
         pred = preds_by_ticket.get(t.id)
+        batch = getattr(t, "batch", None)
         out.append(
             {
                 "id": t.id,
@@ -150,10 +151,10 @@ def public_queue(request):
                     "customer_number": t.customer.customer_number if t.customer else None,
                 },
                 "olives_kg": float(t.olives_kg or 0),
-                "started_at": t.batch.started_at.isoformat() if t.batch and t.batch.started_at else None,
-                "oil_liters": float(t.batch.oil_liters or 0) if t.batch else 0,
+                "started_at": batch.started_at.isoformat() if batch and batch.started_at else None,
+                "oil_liters": float(batch.oil_liters or 0) if batch else 0,
                 "weighing_id": t.weighing_id,
-                "completed_at": t.batch.completed_at.isoformat() if t.batch and t.batch.completed_at else None,
+                "completed_at": batch.completed_at.isoformat() if batch and batch.completed_at else None,
                 "public_unlock_url": request.build_absolute_uri(f"/public/unlock?ticket_id={t.id}"),
                 "public_weighing_url": request.build_absolute_uri(f"/public/weighing?weighing_id={t.weighing_id}") if t.weighing_id else None,
                 "estimated_start_at": pred.get("estimated_start_at") if pred else None,

@@ -15,9 +15,9 @@ test('modifica prezzo e totale e salva', async ({ page }) => {
   await expect(row).toBeVisible()
 
   // find price input and total input inside the row
-  const priceInput = row.locator('td').nth(5).locator('input[type="number"]').first()
-  const totalInput = row.locator('td').nth(5).locator('input[type="number"]').nth(1)
-  const saveButton = row.locator('td').nth(5).locator('button').filter({ hasText: /Salva|Save/ }).first()
+  const priceInput = row.locator('td').nth(6).locator('input[type="number"]').first()
+  const totalInput = row.locator('td').nth(6).locator('input[type="number"]').nth(1)
+  const saveButton = row.locator('td').nth(6).locator('button').filter({ hasText: /Salva|Save/ }).first()
 
   // If inputs not present (e.g., no permission), skip
   if ((await priceInput.count()) === 0) {
@@ -27,7 +27,7 @@ test('modifica prezzo e totale e salva', async ({ page }) => {
 
   await priceInput.fill('9.99')
   // total should update automatically; still set explicitly to be deterministic
-  await totalInput.fill(''+(9.99 *  Number(await row.locator('td').nth(2).innerText())))
+  await totalInput.fill(''+(9.99 *  Number(await row.locator('td').nth(3).innerText())))
   await saveButton.click()
 
   // wait for the table to refresh and show the new price

@@ -1,4 +1,5 @@
 from decimal import Decimal
+import re
 
 from rest_framework import serializers
 
@@ -25,6 +26,7 @@ class CustomerSerializer(serializers.ModelSerializer):
             "mobile",
             "residence",
             "city",
+            "postal_code",
             "province",
             "comune_code",
             "country_code",
@@ -53,8 +55,8 @@ class CustomerSerializer(serializers.ModelSerializer):
     def validate_customer_number(self, value):
         if not value:
             return value
-        if not value.isdigit():
-            raise serializers.ValidationError("Numero cliente deve contenere solo cifre.")
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,32}", value):
+            raise serializers.ValidationError("Numero cliente: ammessi solo lettere, cifre, '.', '-' e '_' (max 32).")
         return value
 
     def _is_italian(self, data):
@@ -83,8 +85,8 @@ class CustomerSerializer(serializers.ModelSerializer):
     def validate_comune_code(self, value):
         if not value:
             return value
-        if len(value) != 3:
-            raise serializers.ValidationError("Codice comune deve essere di 3 caratteri.")
+        if len(value) > 6 or not value.isalnum():
+            raise serializers.ValidationError("Codice comune: massimo 6 caratteri alfanumerici.")
         return value
 
     def validate_conferitore(self, value):
@@ -243,6 +245,7 @@ class CustomerSerializer(serializers.ModelSerializer):
             "mobile",
             "residence",
             "city",
+            "postal_code",
             "province",
             "comune_code",
             "country_code",
@@ -440,6 +443,8 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "member_price_per_kg",
             "non_member_price_per_kg",
             "audit_history_days",
+            "archived_view_mode",
+            "archived_view_limit",
             "auto_enqueue_validated_weighings",
             "public_queue_carousel_enabled",
             "public_queue_max_cards_per_page",
