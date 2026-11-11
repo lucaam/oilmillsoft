@@ -161,7 +161,7 @@ function CustomerCell({ weighing, customers, busy, onAssign, onQuickCreate }) {
 }
 
 const emptyManual = {
-  customer_id: '', occurred_at: '', gross_kg: '', tare_kg: '', box_count: '1', tare_mode: 'default', tare_override_enabled: false, tare_confirmed: false, movement_type: '1',
+  customer_id: '', occurred_at: '', gross_kg: '', tare_kg: '', box_count: '', tare_mode: 'default', tare_override_enabled: false, tare_confirmed: false, movement_type: '1',
 }
 
 export default function WeighingsPage({ user }) {
@@ -173,6 +173,9 @@ export default function WeighingsPage({ user }) {
   const [lastUpdated, setLastUpdated]   = useState(null)
   const [showForm, setShowForm]         = useState(false)
   const [form, setForm]                 = useState(emptyManual)
+  // Crates entered by the operator; empty = derive them from the gross weight (backend rule).
+  const parsedBoxCount = Number.parseInt(form.box_count, 10)
+  const userBoxCount = Number.isFinite(parsedBoxCount) && parsedBoxCount >= 1 ? parsedBoxCount : null
   const [formError, setFormError]       = useState('')
   const [actionError, setActionError]   = useState('')
   const [saving, setSaving]             = useState(false)
@@ -268,8 +271,10 @@ export default function WeighingsPage({ user }) {
       if (form.tare_mode === 'manual') {
         payload.tare_kg = Number(form.tare_kg) || Number(settings.box_tare_kg)
         payload.tare_confirmed = Boolean(form.tare_confirmed)
-      } else {
-        payload.box_count = Number(form.box_count) || 1
+      } else if (userBoxCount) {
+        // Only when the operator overrides it; otherwise the backend derives the number of
+        // crates from the gross weight (sending 1 under-stated the tare on heavy loads).
+        payload.box_count = userBoxCount
       }
 
       const r = await fetch(`${config.api.base}/weighings/manual/`, {
@@ -486,15 +491,15 @@ export default function WeighingsPage({ user }) {
   }, [weighings])
 
   const grossWeight = Number(form.gross_kg)
-  const boxCount = Number(form.box_count) || 1
   const computedBoxCount = grossWeight > 0
     ? grossWeight <= settings.single_box_weight_limit_kg
       ? 1
       : Math.ceil(grossWeight / settings.single_box_weight_limit_kg)
     : 1
+  const effectiveBoxCount = userBoxCount || computedBoxCount
   const computedTare = form.tare_mode === 'manual'
     ? Number(form.tare_kg || settings.box_tare_kg)
-    : boxCount * settings.box_tare_kg
+    : effectiveBoxCount * settings.box_tare_kg
   const netPreview = grossWeight > 0 ? Math.max(grossWeight - computedTare, 0) : ''
   const weighingColumns = [
     {
@@ -530,7 +535,11 @@ export default function WeighingsPage({ user }) {
         pageTitle="Pesate"
         description={`Ultimo aggiornamento: ${lastUpdated ? lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '---'}`}
         rightSideItems={[
-          ...(canManage ? [<EuiButton key="manual" fill iconType="plus" onClick={() => { setShowForm(true); setFormError('') }}>Pesata manuale</EuiButton>] : []),
+          ...(canManage ? [<EuiButton key="manual" fill iconType="plus" data-test-subj="manual-weighing-open" onClick={() => {
+            setForm((current) => (current.occurred_at ? current : { ...current, occurred_at: moment().format('YYYY-MM-DDTHH:mm') }))
+            setShowForm(true)
+            setFormError('')
+          }}>Pesata manuale</EuiButton>] : []),
           <EuiButton key="refresh" iconType="refresh" onClick={fetchWeighings} isLoading={loading}>Aggiorna</EuiButton>,
         ]}
       >
@@ -639,7 +648,9 @@ export default function WeighingsPage({ user }) {
                   <EuiFlexItem>
                     <EuiFormRow label="Numero cassoni" fullWidth>
                       <EuiFieldNumber fullWidth min={1} step={1} value={form.box_count}
-                        onChange={(e) => setForm({ ...form, box_count: e.target.value })} placeholder="1" />
+                        data-test-subj="manual-weighing-box-count"
+                        onChange={(e) => setForm({ ...form, box_count: e.target.value })}
+                        placeholder={`Automatico (${computedBoxCount})`} />
                     </EuiFormRow>
                   </EuiFlexItem>
                   <EuiFlexItem>

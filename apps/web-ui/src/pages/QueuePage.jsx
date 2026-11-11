@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
 import useDialog from '../hooks/useDialog'
@@ -46,6 +46,20 @@ export default function QueuePage({ user }) {
   const [suggestions, setSuggestions] = useState([])
   const [enqueueCustomerId, setEnqueueCustomerId] = useState('')
   const [enqueueKg, setEnqueueKg] = useState('0')
+  // One enqueue at a time: double clicks/taps used to create duplicate tickets.
+  const [enqueueBusy, setEnqueueBusy] = useState(false)
+  const enqueueInFlight = useRef(false)
+  const runEnqueue = async (operation) => {
+    if (enqueueInFlight.current) return
+    enqueueInFlight.current = true
+    setEnqueueBusy(true)
+    try {
+      await operation()
+    } finally {
+      enqueueInFlight.current = false
+      setEnqueueBusy(false)
+    }
+  }
   const [actionError, setActionError] = useState('')
   const [actionBusyId, setActionBusyId] = useState(null)
   const [undoBusyId, setUndoBusyId] = useState(null)
@@ -140,13 +154,16 @@ export default function QueuePage({ user }) {
   }
 
 
-  const enqueueCustomer = async (event) => {
+  const enqueueCustomer = (event) => {
     event.preventDefault()
     if (!enqueueCustomerId) {
       setActionError('Seleziona un cliente da inserire in coda.')
       return
     }
+    return runEnqueue(submitQuickEnqueue)
+  }
 
+  const submitQuickEnqueue = async () => {
     try {
       setActionError('')
       const config = getApiConfig()
@@ -164,13 +181,15 @@ export default function QueuePage({ user }) {
         setActionError(data?.detail || 'Inserimento in coda non riuscito.')
         return
       }
+      setEnqueueCustomerId('')
+      setEnqueueKg('0')
       await fetchQueueAndSupportData()
     } catch (err) {
       setActionError(err.message)
     }
   }
 
-  const enqueueCustomerDirect = async (customerId, olivesKg = 0) => {
+  const enqueueCustomerDirect = (customerId, olivesKg = 0) => runEnqueue(async () => {
     try {
       setActionError('')
       const config = getApiConfig()
@@ -205,9 +224,9 @@ export default function QueuePage({ user }) {
     } catch (err) {
       setActionError(err.message)
     }
-  }
+  })
 
-  const enqueueWeighing = async (weighingId, customerId) => {
+  const enqueueWeighing = (weighingId, customerId) => runEnqueue(async () => {
     try {
       setActionError('')
       const config = getApiConfig()
@@ -243,7 +262,7 @@ export default function QueuePage({ user }) {
     } catch (err) {
       setActionError(err.message)
     }
-  }
+  })
 
   const setTicketStatus = async (ticketId, nextStatus, body = {}) => {
     try {
@@ -711,7 +730,7 @@ export default function QueuePage({ user }) {
                     </EuiFlexItem>
                     <EuiFlexItem grow={false}>
                       <EuiFormRow hasEmptyLabelSpace>
-                        <EuiButton type="submit" fill iconType="plus">{t('queue.insert')}</EuiButton>
+                        <EuiButton type="submit" fill iconType="plus" isLoading={enqueueBusy} isDisabled={enqueueBusy} data-test-subj="queue-quick-enqueue-submit">{t('queue.insert')}</EuiButton>
                       </EuiFormRow>
                     </EuiFlexItem>
                   </EuiFlexGroup>
@@ -730,6 +749,7 @@ export default function QueuePage({ user }) {
                     <EuiFlexItem key={s.customer_id}>
                       <EuiCard
                         data-test-subj="queue-suggestion-card"
+                        isDisabled={enqueueBusy}
                         layout="horizontal"
                         hasBorder
                         titleSize="xs"

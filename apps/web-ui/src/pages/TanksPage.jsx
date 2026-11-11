@@ -87,8 +87,22 @@ export default function TanksPage() {
     load()
   }, [])
 
+  // Save state shared by the tank and movement flyouts (blocks double submits, shows API errors).
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+
+  const describeError = async (response) => {
+    const data = await response.json().catch(() => ({}))
+    if (data?.detail) return data.detail
+    const messages = Object.entries(data || {}).map(([field, value]) => `${field}: ${Array.isArray(value) ? value.join(' ') : value}`)
+    return messages.join(' · ') || `Errore ${response.status}`
+  }
+
   const handleCreateTank = async (event) => {
     event.preventDefault()
+    if (saving) return
+    setSaving(true)
+    setSaveError('')
     try {
       const config = getApiConfig()
       const response = await fetch(`${config.api.base}/storage-tanks/`, {
@@ -111,14 +125,21 @@ export default function TanksPage() {
         setFlyout(null)
         await load()
         window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', { detail: { page: 'tanks', source: 'tank-create' } }))
+      } else {
+        setSaveError(await describeError(response))
       }
     } catch (error) {
-      console.error('Failed to create tank:', error)
+      setSaveError(error.message)
+    } finally {
+      setSaving(false)
     }
   }
 
   const handleCreateMovement = async (event) => {
     event.preventDefault()
+    if (saving) return
+    setSaving(true)
+    setSaveError('')
     try {
       const config = getApiConfig()
       const response = await fetch(`${config.api.base}/tank-movements/`, {
@@ -141,9 +162,13 @@ export default function TanksPage() {
         setFlyout(null)
         await load()
         window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', { detail: { page: 'tanks', source: 'movement-create' } }))
+      } else {
+        setSaveError(await describeError(response))
       }
     } catch (error) {
-      console.error('Failed to create movement:', error)
+      setSaveError(error.message)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -203,8 +228,8 @@ export default function TanksPage() {
         pageTitle="Botti e Serbatoi"
         description="Gestione della capacità, stato e movimenti di carico/scarico dell'olio."
         rightSideItems={[
-          <EuiButton key="tank" fill iconType="plus" onClick={() => setFlyout('tank')}>Nuova botte</EuiButton>,
-          <EuiButton key="movement" iconType="plus" onClick={() => setFlyout('movement')}>Registra movimento</EuiButton>,
+          <EuiButton key="tank" fill iconType="plus" onClick={() => { setSaveError(''); setFlyout('tank') }}>Nuova botte</EuiButton>,
+          <EuiButton key="movement" iconType="plus" onClick={() => { setSaveError(''); setFlyout('movement') }}>Registra movimento</EuiButton>,
         ]}
       />
       <EuiPageTemplate.Section>
@@ -268,7 +293,7 @@ export default function TanksPage() {
             <EuiTitle size="m"><h2 id="tank-form-title">Nuova botte</h2></EuiTitle>
           </EuiFlyoutHeader>
           <EuiFlyoutBody>
-            <EuiForm component="form" id="tank-form" onSubmit={handleCreateTank}>
+            <EuiForm component="form" id="tank-form" onSubmit={handleCreateTank} isInvalid={Boolean(saveError)} error={saveError ? [saveError] : undefined}>
               <EuiFormRow label="Codice botte" fullWidth><EuiFieldText fullWidth name="code" value={tankForm.code} onChange={(e) => setTankForm({ ...tankForm, code: e.target.value })} required /></EuiFormRow>
               <EuiFormRow label="Nome" fullWidth><EuiFieldText fullWidth name="name" value={tankForm.name} onChange={(e) => setTankForm({ ...tankForm, name: e.target.value })} required /></EuiFormRow>
               <EuiFormRow label="Capacità" fullWidth><EuiFieldNumber fullWidth append="L" value={tankForm.capacity_liters} onChange={(e) => setTankForm({ ...tankForm, capacity_liters: e.target.value })} step={0.01} required /></EuiFormRow>
@@ -288,7 +313,7 @@ export default function TanksPage() {
           <EuiFlyoutFooter>
             <EuiFlexGroup justifyContent="spaceBetween">
               <EuiFlexItem grow={false}><EuiButtonEmpty onClick={() => setFlyout(null)}>Annulla</EuiButtonEmpty></EuiFlexItem>
-              <EuiFlexItem grow={false}><EuiButton type="submit" form="tank-form" fill>Salva botte</EuiButton></EuiFlexItem>
+              <EuiFlexItem grow={false}><EuiButton type="submit" form="tank-form" fill isLoading={saving} isDisabled={saving}>Salva botte</EuiButton></EuiFlexItem>
             </EuiFlexGroup>
           </EuiFlyoutFooter>
         </EuiFlyout>
@@ -300,7 +325,7 @@ export default function TanksPage() {
             <EuiTitle size="m"><h2 id="movement-form-title">Registra movimento</h2></EuiTitle>
           </EuiFlyoutHeader>
           <EuiFlyoutBody>
-            <EuiForm component="form" id="movement-form" onSubmit={handleCreateMovement}>
+            <EuiForm component="form" id="movement-form" onSubmit={handleCreateMovement} isInvalid={Boolean(saveError)} error={saveError ? [saveError] : undefined}>
               <EuiFormRow label={t('tanks.select_tank')} fullWidth>
                 <EuiSelect
                   fullWidth
@@ -326,7 +351,7 @@ export default function TanksPage() {
           <EuiFlyoutFooter>
             <EuiFlexGroup justifyContent="spaceBetween">
               <EuiFlexItem grow={false}><EuiButtonEmpty onClick={() => setFlyout(null)}>Annulla</EuiButtonEmpty></EuiFlexItem>
-              <EuiFlexItem grow={false}><EuiButton type="submit" form="movement-form" fill>Registra movimento</EuiButton></EuiFlexItem>
+              <EuiFlexItem grow={false}><EuiButton type="submit" form="movement-form" fill isLoading={saving} isDisabled={saving}>Registra movimento</EuiButton></EuiFlexItem>
             </EuiFlexGroup>
           </EuiFlyoutFooter>
         </EuiFlyout>

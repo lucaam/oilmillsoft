@@ -4,6 +4,8 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigat
 import {
   EuiButton,
   EuiButtonEmpty,
+  EuiContextMenuItem,
+  EuiContextMenuPanel,
   EuiEmptyPrompt,
   EuiHeader,
   EuiHeaderSection,
@@ -11,6 +13,7 @@ import {
   EuiHeaderLogo,
   EuiLoadingLogo,
   EuiPageTemplate,
+  EuiPopover,
   EuiProvider,
 } from '@elastic/eui'
 import '@elastic/charts/dist/theme_only_light.css'
@@ -84,11 +87,26 @@ function AccessDenied() {
   )
 }
 
-function FullscreenLayout({ branding, landingPath }) {
+// Fullscreen views (tablet, forklift, TV) still need a way to reach the other pages the
+// role can use and to log out: without it a forklift driver was trapped on the tablet view.
+function FullscreenLayout({ branding, landingPath, user, onLogout }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
   const route = routeForPath(location.pathname)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuItems = ROUTES
+    .filter((item) => canAccess(item, user?.role, user) && item.path !== location.pathname)
+    .map((item) => (
+      <EuiContextMenuItem
+        key={item.id}
+        icon={item.icon}
+        data-test-subj={`fullscreen-nav-${item.id}`}
+        onClick={() => { setMenuOpen(false); navigate(item.path) }}
+      >
+        {t(`nav.${item.id}`)}
+      </EuiContextMenuItem>
+    ))
 
   return (
     <>
@@ -103,11 +121,34 @@ function FullscreenLayout({ branding, landingPath }) {
         <EuiHeaderSection side="right">
           <EuiHeaderSectionItem>
             <EuiButtonEmpty size="s" iconType="chevronSingleLeft" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(landingPath))}>
-              Indietro
+              {t('common.back')}
             </EuiButtonEmpty>
           </EuiHeaderSectionItem>
           <EuiHeaderSectionItem>
-            <EuiButton size="s" iconType="home" onClick={() => navigate(landingPath)}>Home</EuiButton>
+            <EuiButton size="s" iconType="home" onClick={() => navigate(landingPath)}>{t('common.home')}</EuiButton>
+          </EuiHeaderSectionItem>
+          {menuItems.length > 0 && (
+            <EuiHeaderSectionItem>
+              <EuiPopover
+                button={(
+                  <EuiButtonEmpty size="s" iconType="menu" data-test-subj="fullscreen-nav-menu" onClick={() => setMenuOpen((open) => !open)}>
+                    {t('common.menu')}
+                  </EuiButtonEmpty>
+                )}
+                isOpen={menuOpen}
+                closePopover={() => setMenuOpen(false)}
+                panelPaddingSize="none"
+                anchorPosition="downRight"
+                aria-label={t('common.navigation')}
+              >
+                <EuiContextMenuPanel size="m" items={menuItems} />
+              </EuiPopover>
+            </EuiHeaderSectionItem>
+          )}
+          <EuiHeaderSectionItem>
+            <EuiButtonEmpty size="s" iconType="exit" color="danger" data-test-subj="fullscreen-logout" onClick={onLogout}>
+              {t('logout')}
+            </EuiButtonEmpty>
           </EuiHeaderSectionItem>
         </EuiHeaderSection>
       </EuiHeader>
@@ -219,7 +260,7 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
           <Route key={route.id} path={route.path} element={renderRoute(route)} />
         ))}
       </Route>
-      <Route element={<FullscreenLayout branding={branding} landingPath={landingPath} />}>
+      <Route element={<FullscreenLayout branding={branding} landingPath={landingPath} user={user} onLogout={handleLogout} />}>
         {ROUTES.filter((route) => route.fullscreen && fullscreenViews).map((route) => (
           <Route key={route.id} path={route.path} element={renderRoute(route)} />
         ))}

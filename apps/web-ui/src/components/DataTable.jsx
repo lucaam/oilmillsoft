@@ -32,9 +32,16 @@ export default function DataTable({
   toolbar,
   loading = false,
   skeletonRows = 8,
+  onTableChange,
   ...rest
 }) {
   const [selectedIds, setSelectedIds] = useState([])
+  // Controlled pagination: EuiInMemoryTable resets to page 1 whenever `items` changes
+  // identity (every poll), unless the current page index is passed back in.
+  const [pageIndex, setPageIndex] = useState(0)
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0])
+  const lastPageIndex = Math.max(0, Math.ceil(items.length / pageSize) - 1)
+  const safePageIndex = Math.min(pageIndex, lastPageIndex)
   const selectedItems = items.filter((item) => selectedIds.includes(item[itemId]))
   const clearSelection = () => setSelectedIds([])
 
@@ -78,9 +85,21 @@ export default function DataTable({
         tableCaption={caption}
         responsiveBreakpoint={false}
         scrollableInline
-        search={searchable ? { box: { incremental: true, placeholder: searchPlaceholder }, filters, toolsLeft: bulkButtons } : undefined}
+        search={searchable ? {
+          box: { incremental: true, placeholder: searchPlaceholder },
+          filters,
+          toolsLeft: bulkButtons,
+          onChange: () => { setPageIndex(0); return true },
+        } : undefined}
         sorting={{ enableAllColumns: true, sort: initialSort }}
-        pagination={{ initialPageSize: PAGE_SIZES[0], pageSizeOptions: PAGE_SIZES }}
+        pagination={{ pageIndex: safePageIndex, pageSize, pageSizeOptions: PAGE_SIZES }}
+        onTableChange={(criteria) => {
+          if (criteria?.page) {
+            setPageIndex(criteria.page.index)
+            setPageSize(criteria.page.size)
+          }
+          onTableChange?.(criteria)
+        }}
         selection={selectable ? { selected: selectedItems, onSelectionChange: (selection) => setSelectedIds(selection.map((item) => item[itemId])) } : undefined}
         childrenBetween={!searchable && bulkButtons ? <>{bulkButtons}<EuiSpacer size="s" /></> : undefined}
         noItemsMessage={noItemsMessage}

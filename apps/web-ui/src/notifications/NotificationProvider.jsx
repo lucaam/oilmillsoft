@@ -47,6 +47,14 @@ export function NotificationProvider({ children, user, enabled = true }) {
   const [permission, setPermission] = useState('default')
   const [preferences, setPreferences] = useState(Object.keys(NOTIFICATION_TYPES))
   const preferencesRef = useRef(preferences)
+  // True only after the user toggles a preference: the initial/hydrated values must never
+  // be PATCHed back (that used to overwrite the server preferences on every page load).
+  const userEditedPreferencesRef = useRef(false)
+  const storageKey = user?.username ? `${PREFERENCES_STORAGE_KEY}:${user.username}` : PREFERENCES_STORAGE_KEY
+  const changePreferences = (updater) => {
+    userEditedPreferencesRef.current = true
+    setPreferences(updater)
+  }
   const timers = useRef({})
   const [appToasts, setAppToasts] = useState([])
   const { t } = useTranslation()
@@ -110,7 +118,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
       return
     }
 
-    const stored = window.localStorage.getItem(PREFERENCES_STORAGE_KEY)
+    const stored = window.localStorage.getItem(storageKey)
     if (stored) {
       try {
         const parsed = JSON.parse(stored)
@@ -126,39 +134,44 @@ export function NotificationProvider({ children, user, enabled = true }) {
     if (user?.role) {
       setPreferences(getDefaultPreferences(user.role))
     }
-  }, [enabled, user?.notification_preferences, user?.role])
+  }, [enabled, user?.notification_preferences, user?.role, storageKey])
 
   useEffect(() => {
     if (!enabled) return
     if (typeof window === 'undefined') return
     preferencesRef.current = preferences
-    window.localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(preferences))
+    window.localStorage.setItem(storageKey, JSON.stringify(preferences))
 
-    // Persist per-user preferences to backend when authenticated
+    // Persist per-user preferences to backend only when the user changed them.
+    if (!userEditedPreferencesRef.current) return
     const serverPreferences = JSON.stringify(user?.notification_preferences || null)
     if (user?.id && serverPreferences !== JSON.stringify(preferences)) {
       const cfg = getApiConfig()
       ;(async () => {
         try {
-          await fetch(`${cfg.api.base}/me/`, {
+          const response = await fetch(`${cfg.api.base}/me/`, {
             method: 'PATCH',
             credentials: 'include',
             headers: getJsonHeaders({ includeCsrf: true }),
             body: JSON.stringify({ notification_preferences: preferences }),
           })
+          if (!response.ok) console.warn('[NotificationProvider] saving notification preferences failed', response.status)
         } catch (err) {
           console.warn('[NotificationProvider] failed saving notification preferences', err)
         }
       })()
     }
-  }, [enabled, preferences, user?.id])
+  }, [enabled, preferences, user?.id, storageKey])
 
   useEffect(() => {
     if (!enabled) return
     if (typeof window === 'undefined') return
 
     const config = getApiConfig()
-    const socketUrl = config?.websocket?.operations || `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws/operations/`
+    const wsOrigin = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}`
+    const configuredUrl = config?.websocket?.operations || '/ws/operations/'
+    // Absolute URL: older tablet browsers throw on relative WebSocket URLs.
+    const socketUrl = configuredUrl.startsWith('/') ? `${wsOrigin}${configuredUrl}` : configuredUrl
     if (!socketUrl) {
       console.warn('[NotificationProvider] no websocket URL available')
       return
@@ -167,6 +180,17 @@ export function NotificationProvider({ children, user, enabled = true }) {
     let socket = null
     let retryCount = 0
     let retryTimer = null
+    let disposed = false
+
+    const scheduleReconnect = () => {
+      if (disposed) return
+      if (retryTimer) clearTimeout(retryTimer)
+      const delay = Math.min(30000, 1000 * 2 ** retryCount)
+      retryCount += 1
+      retryTimer = window.setTimeout(() => {
+        if (!disposed) connect()
+      }, delay)
+    }
 
     const isNotificationEnabled = (eventType) => preferencesRef.current.includes(eventType)
 
@@ -275,11 +299,16 @@ export function NotificationProvider({ children, user, enabled = true }) {
     }
 
     const connect = () => {
-      console.log('[NotificationProvider] connecting to websocket', socketUrl)
-      socket = new WebSocket(socketUrl)
+      try {
+        socket = new WebSocket(socketUrl)
+      } catch (error) {
+        console.warn('[NotificationProvider] cannot open websocket', error)
+        scheduleReconnect()
+        return
+      }
 
       socket.addEventListener('open', () => {
-        console.log('Notifications websocket connected')
+        retryCount = 0
       })
 
       socket.addEventListener('message', (event) => {
@@ -295,22 +324,17 @@ export function NotificationProvider({ children, user, enabled = true }) {
         console.warn('Notifications websocket error', event)
       })
 
+      // After logout/unmount the cleanup sets `disposed`: never reconnect a zombie socket
+      // (that produced duplicate toasts after the next login).
       socket.addEventListener('close', () => {
-        console.log('Notifications websocket disconnected')
-        if (retryTimer) {
-          clearTimeout(retryTimer)
-        }
-        retryTimer = window.setTimeout(() => {
-          retryCount += 1
-          console.log('[NotificationProvider] reconnecting websocket, attempt', retryCount)
-          connect()
-        }, Math.min(10000, 1000 * retryCount + 500))
+        if (!disposed) scheduleReconnect()
       })
     }
 
     connect()
 
     return () => {
+      disposed = true
       if (retryTimer) {
         clearTimeout(retryTimer)
       }
@@ -468,7 +492,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
       markAllRead,
       clearAllNotifications,
       togglePreference: (notificationType) => {
-        setPreferences((prev) => {
+        changePreferences((prev) => {
           const next = prev.includes(notificationType)
             ? prev.filter((type) => type !== notificationType)
             : [...prev, notificationType]
@@ -518,7 +542,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
             notifications={notifications}
             notificationTypes={NOTIFICATION_TYPES}
             preferences={preferences}
-            onTogglePreference={(type) => setPreferences((prev) => prev.includes(type) ? prev.filter((item) => item !== type) : [...prev, type])}
+            onTogglePreference={(type) => changePreferences((prev) => prev.includes(type) ? prev.filter((item) => item !== type) : [...prev, type])}
             onMarkAllRead={markAllRead}
             onClearAll={clearAllNotifications}
             onRemoveNotification={removeNotification}

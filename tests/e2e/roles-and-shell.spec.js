@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test')
-const { login, logout, createUser } = require('./authHelper')
+const { login, loginAs, logout, createUser } = require('./authHelper')
 
 async function expectNavVisible(page, labels) {
   for (const label of labels) {
@@ -61,5 +61,21 @@ test.describe('Roles and responsive shell', () => {
       await page.goto(account.deniedRoute)
       await expect(page.locator('body')).toContainText(/Non hai permesso|You do not have permission/i)
     }
+  })
+
+  test('il mulettista dalla vista a schermo intero raggiunge le pesate ed esce', async ({ page }) => {
+    // Audit H11: the forklift landing page (fullscreen) had no navigation and no logout.
+    await loginAs(page, 'forklift')
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/tablet_customers/)
+
+    await page.locator('[data-test-subj="fullscreen-nav-menu"]').click()
+    await page.locator('[data-test-subj="fullscreen-nav-weighings"]').click()
+    await expect(page).toHaveURL(/\/weighings/)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Pesate|Weighings/i)
+
+    await page.goto('/tablet_customers')
+    await page.locator('[data-test-subj="fullscreen-logout"]').click()
+    await expect(page.locator('input[name="username"]')).toBeVisible()
   })
 })

@@ -213,7 +213,11 @@
     "sort_by_code": "Per codice cliente",
     "sort_by_name": "Per nome",
     "no_data_available": "Nessun dato disponibile",
-    "close_notification": "Chiudi notifica"
+    "close_notification": "Chiudi notifica",
+    "back": "Indietro",
+    "home": "Home",
+    "menu": "Menu",
+    "navigation": "Navigazione"
   },
   "language": {
     "it": "Italiano",
