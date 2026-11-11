@@ -1,9 +1,7 @@
 from django.core.management.base import BaseCommand
-from django.db import connection, transaction
-from django.db import models
+from django.db import connection, models, transaction
 
 from ...models import Customer
-
 
 FIELDS_TO_ADD = {
     "first_name": models.CharField(max_length=80, blank=True, default=""),

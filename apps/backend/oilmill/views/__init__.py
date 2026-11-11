@@ -1,56 +1,55 @@
 # Re-exports so existing imports (e.g. `from oilmill.views import X` in config/urls.py)
 # keep working after the split of the former monolithic views.py into this package.
+from .auth import auth_login, auth_logout, auth_state, bootstrap_first_user
 from .common import health, home
-
 from .customers import CustomerViewSet
-from .queue import (
-    QueueTicketViewSet,
-    MillingBatchViewSet,
-    StorageTankViewSet,
-    TankMovementViewSet,
+from .debug_admin import (
+    UserManagementViewSet,
+    debug_reset_and_seed,
+    debug_reset_production_clean,
+    debug_seed_test_data,
 )
-from .weighings import WeighingViewSet, AuditEventsView, WeighingIngestView
-from .reference import (
-    ISTATProvinceListView,
-    ISTATCountryListView,
-    ISTATCommuneListView,
-    ISTATProvinceDetailView,
-    address_suggestions,
+from .oidc_views import (
+    app_settings_sync,
+    oidc_callback,
+    oidc_confirm_link,
+    oidc_discover,
+    oidc_login,
+    oidc_pending_link,
+    oidc_reject_link,
 )
 from .profile_public import (
     current_user,
     public_queue,
-    push_subscription,
-    send_customer_notification,
     public_unlock,
     public_weighing,
     public_weighing_qr,
+    push_subscription,
+    send_customer_notification,
 )
-from .auth import auth_state, auth_login, bootstrap_first_user, auth_logout
+from .queue import (
+    MillingBatchViewSet,
+    QueueTicketViewSet,
+    StorageTankViewSet,
+    TankMovementViewSet,
+)
+from .reference import (
+    ISTATCommuneListView,
+    ISTATCountryListView,
+    ISTATProvinceDetailView,
+    ISTATProvinceListView,
+    address_suggestions,
+)
 from .settings_dashboard import (
+    AppSettingsView,
+    ScaleConfigurationView,
+    TodaysCustomerChargeDetailView,
+    WeighingSettingsView,
     dashboard_summary,
     operations_insights,
     todays_customer_charges,
-    TodaysCustomerChargeDetailView,
-    WeighingSettingsView,
-    AppSettingsView,
-    ScaleConfigurationView,
 )
-from .oidc_views import (
-    oidc_login,
-    oidc_callback,
-    oidc_pending_link,
-    oidc_confirm_link,
-    oidc_reject_link,
-    app_settings_sync,
-    oidc_discover,
-)
-from .debug_admin import (
-    debug_reset_and_seed,
-    debug_reset_production_clean,
-    debug_seed_test_data,
-    UserManagementViewSet,
-)
+from .weighings import AuditEventsView, WeighingIngestView, WeighingViewSet
 
 __all__ = [
     "health",

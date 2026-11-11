@@ -19,9 +19,10 @@ def sync_oidc_groups() -> dict:
     and return JSON {"groups": ["group1", "group2"]}.
     The endpoint should be protected; its token is stored in AppConfiguration.oidc_sync_auth_token.
     """
-    from .models import AppConfiguration, UserProfile
-    from django.contrib.auth import get_user_model
     import requests
+    from django.contrib.auth import get_user_model
+
+    from .models import AppConfiguration, UserProfile
 
     User = get_user_model()
     config = AppConfiguration.get_current()

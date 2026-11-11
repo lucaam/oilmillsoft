@@ -1,14 +1,13 @@
 import re
 from datetime import date
 
-
 _CF_ODD_VALUES = {
-    **dict(zip("0123456789", [1, 0, 5, 7, 9, 13, 15, 17, 19, 21])),
-    **dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", [1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23])),
+    **dict(zip("0123456789", [1, 0, 5, 7, 9, 13, 15, 17, 19, 21], strict=True)),
+    **dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", [1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23], strict=True)),
 }
 _CF_EVEN_VALUES = {str(index): index for index in range(10)}
 _CF_EVEN_VALUES.update({letter: index for index, letter in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ")})
-_CF_MONTHS = dict(zip("ABCDEHLMPRST", range(1, 13)))
+_CF_MONTHS = dict(zip("ABCDEHLMPRST", range(1, 13), strict=True))
 
 
 def normalize_tax_code(value):

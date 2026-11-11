@@ -227,7 +227,7 @@ class ScaleReader:
 
     def _serial(self) -> None:
         try:
-            import serial
+            import serial as _serial
         except ImportError:
             logger.error("pyserial not installed — serial mode unavailable")
             return
@@ -239,7 +239,6 @@ class ScaleReader:
 
         while not self._stop.is_set():
             try:
-                import serial as _serial
                 ser = _serial.Serial(
                     port=port,
                     baudrate=self._cfg.get("baudrate", 9600),

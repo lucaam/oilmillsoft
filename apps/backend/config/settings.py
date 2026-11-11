@@ -1,6 +1,6 @@
-from pathlib import Path
 import json
 import os
+from pathlib import Path
 
 import dj_database_url
 
@@ -153,7 +153,6 @@ CELERY_RESULT_BACKEND = REDIS_URL
 OIDC_SYNC_INTERVAL_SECONDS = int(os.getenv('OILMILL_OIDC_SYNC_INTERVAL_SECONDS', '3600'))
 
 if OIDC_SYNC_INTERVAL_SECONDS and OIDC_SYNC_INTERVAL_SECONDS > 0:
-    from celery.schedules import crontab
     CELERY_BEAT_SCHEDULE = {
         'sync-oidc-groups': {
             'task': 'oilmill.tasks.sync_oidc_groups',

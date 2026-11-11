@@ -1,9 +1,10 @@
-from django.urls import reverse
-from django.contrib.auth import get_user_model
-from rest_framework.test import APITestCase, APIClient
-from oilmill.models import AppConfiguration, Customer
-from oilmill.models import UserProfile
 from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient, APITestCase
+
+from oilmill.models import AppConfiguration, Customer, UserProfile
+
 
 class WeighingPriceTests(APITestCase):
     def setUp(self):

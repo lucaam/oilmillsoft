@@ -20,7 +20,7 @@ Documenti di riferimento:
 
 ## Comandi
 - **Stack di sviluppo**: `docker compose up --build`. Su Linux con VPN aggiungi `-f docker-compose.linux.yml`. Backend su :8010, UI su :5176.
-- **Test backend** (Postgres, mai SQLite): `docker compose run --rm backend-test` (profilo `test`), oppure in locale `cd apps/backend && pytest -q` con `OILMILL_DATABASE_URL` che punta a Postgres.
+- **Test backend** (Postgres, mai SQLite): `docker compose --profile test run --rm backend-test` (ruff + makemigrations --check + pytest), oppure in locale `cd apps/backend && pytest -q` con `OILMILL_DATABASE_URL` che punta a Postgres.
 - **Lint e migrazioni**: `ruff check apps/backend`; `python manage.py makemigrations --check --dry-run`.
 - **Frontend** (dalla root, workspace npm): `npm ci`, poi `npm run -w apps/web-ui lint`, `npm run -w apps/web-ui test -- --run`, `npm run -w apps/web-ui build`.
 - **E2E**: `scripts/run_e2e.sh`. Usa uno stack isolato con progetto `oilmill-e2e` e volumi propri: non tocca i dati di sviluppo.

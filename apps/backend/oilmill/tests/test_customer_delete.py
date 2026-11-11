@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
-from oilmill.models import Customer, QueueTicket, UserProfile
 
+from oilmill.models import Customer, QueueTicket, UserProfile
 
 User = get_user_model()
 

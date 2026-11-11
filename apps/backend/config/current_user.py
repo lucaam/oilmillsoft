@@ -4,7 +4,7 @@ _local = local()
 
 
 def set_current_user(user):
-    setattr(_local, "user", user)
+    _local.user = user
 
 
 def get_current_user():

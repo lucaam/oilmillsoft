@@ -32,6 +32,27 @@ services:
       redis:
         condition: service_healthy
 
+  # Test runner (docker compose --profile test run --rm backend-test).
+  # PostgreSQL is required: no SQLite fallback on purpose.
+  backend-test:
+    profiles: ["test"]
+    build:
+      context: ./apps/backend
+      network: host
+      args:
+        PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
+        INSTALL_DEV: "true"
+    user: "0:0"
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings_test
+      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
+    volumes:
+      - ./apps/backend:/app
+    command: sh -c "ruff check . && python manage.py makemigrations --check --dry-run && pytest -q"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   worker:
     build:
       context: ./apps/backend

@@ -1,12 +1,23 @@
-from decimal import Decimal
 import re
+from decimal import Decimal
 
 from rest_framework import serializers
 
-from .models import AppConfiguration, Customer, MillingBatch, QueueTicket, ScaleConfiguration, StorageTank, TankMovement, UserProfile, Weighing, WeighingConfiguration
 from .address_lookup import enrich_customer_address
 from .customer_quality import customer_quality_issues
-from .istat_data import is_italian_person, is_italian_company
+from .istat_data import is_italian_company, is_italian_person
+from .models import (
+    AppConfiguration,
+    Customer,
+    MillingBatch,
+    QueueTicket,
+    ScaleConfiguration,
+    StorageTank,
+    TankMovement,
+    UserProfile,
+    Weighing,
+    WeighingConfiguration,
+)
 
 
 class CustomerSerializer(serializers.ModelSerializer):

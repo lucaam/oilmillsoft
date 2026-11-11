@@ -1,32 +1,12 @@
-from django.http import HttpResponse, JsonResponse
-from django.shortcuts import redirect
-from django.utils import timezone
-from django.db import models as django_models
-from django.db import transaction, IntegrityError
-from django.db.models.deletion import ProtectedError
-from django.db.utils import ProgrammingError, OperationalError
-from django.db.models import Max, Sum
-from django.contrib.auth import authenticate, get_user_model, login, logout
-from django.core.mail import EmailMessage, get_connection
-from django.views.decorators.csrf import ensure_csrf_cookie
-from rest_framework import permissions, status, viewsets
-from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.response import Response
-from rest_framework.views import APIView
-from datetime import datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
-import math
-import random
-import os
-from io import BytesIO
-import re
-import secrets
-from urllib.parse import urlencode
 
-import requests
-import qrcode
-from qrcode.image.svg import SvgPathImage
+from django.contrib.auth import get_user_model
+from django.db.models import Max, Sum
+from django.utils import timezone
+from rest_framework import permissions, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
 
 from ..models import (
     AppConfiguration,
@@ -36,30 +16,15 @@ from ..models import (
     QueueTicket,
     StorageTank,
     TankMovement,
-    ScaleConfiguration,
-    Weighing,
-    PushSubscription,
-    WeighingConfiguration,
     UserProfile,
+    Weighing,
 )
 from ..serializers import (
-    AppConfigurationSerializer,
-    CreateUserSerializer,
-    CustomerSerializer,
     MillingBatchSerializer,
     QueueTicketSerializer,
     StorageTankSerializer,
     TankMovementSerializer,
-    WeighingIngestSerializer,
-    WeighingManualCreateSerializer,
-    WeighingSerializer,
-    ScaleConfigurationSerializer,
-    WeighingConfigurationSerializer,
-    UserProfileSerializer,
 )
-from ..istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES, get_province_info
-from ..customer_quality import customer_quality_issues
-from ..tasks import sync_oidc_groups
 
 User = get_user_model()
 from .common import (
@@ -373,7 +338,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         if err:
             return err
 
-        from django.db.models import Sum, Min, Count
+        from django.db.models import Count, Min
 
         qs = Weighing.objects.filter(is_validated=True, queue_ticket__isnull=True, customer__isnull=False)
         agg = (

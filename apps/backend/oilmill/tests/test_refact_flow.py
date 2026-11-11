@@ -1,11 +1,11 @@
-from django.contrib.auth import get_user_model
-from django.utils import timezone
-from rest_framework.test import APITestCase, APIClient
 from decimal import Decimal
 
-from oilmill.models import Customer, MillingBatch, QueueTicket, UserProfile, Weighing
-from oilmill.customer_quality import customer_quality_issues
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from rest_framework.test import APIClient, APITestCase
 
+from oilmill.customer_quality import customer_quality_issues
+from oilmill.models import Customer, MillingBatch, QueueTicket, UserProfile, Weighing
 
 User = get_user_model()
 
