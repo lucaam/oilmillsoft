@@ -130,7 +130,6 @@ export default function AuditPage({ user }) {
 
   const handleBulkUndo = async (selected, clearSelection) => {
     for (const event of selected.filter((item) => undoableEvents.includes(item.event_type))) {
-      // eslint-disable-next-line no-await-in-loop
       await handleUndo(event.id)
     }
     clearSelection()

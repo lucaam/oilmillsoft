@@ -3,6 +3,13 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react({ jsxImportSource: '@emotion/react' })],
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: ['./src/test/setup.js'],
+    include: ['src/**/*.test.{js,jsx}'],
+    css: false,
+  },
   server: {
     port: 5176,
     allowedHosts: ['web-ui', 'localhost', '127.0.0.1', '192.168.64.4'],

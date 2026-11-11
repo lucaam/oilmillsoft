@@ -128,6 +128,7 @@ export default function RevenueTodayPage() {
   const expandedRowMap = Object.fromEntries(displayed.filter((customer) => isExpanded(customer.customer_id)).map((customer) => [
     customer.customer_id,
     <EuiBasicTable
+      key={customer.customer_id}
       compressed
       items={customer.weighings || []}
       columns={weighingColumns}
