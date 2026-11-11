@@ -1,6 +1,9 @@
+import logging
+
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
@@ -10,14 +13,44 @@ from .models import AuditEvent, Customer, QueueTicket, UserProfile, Weighing
 from .push_notifications import send_push_event
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 def _publish(group: str, payload: dict) -> None:
     layer = get_channel_layer()
+    if layer is None:
+        return
     async_to_sync(layer.group_send)(
         group,
         {"type": "event_message", "payload": payload},
     )
+
+
+def _record_audit(payload: dict) -> None:
+    # Savepoint: a failed audit insert must not poison the caller's transaction.
+    try:
+        with transaction.atomic():
+            AuditEvent.objects.create(event_type=payload["event"], payload=payload)
+    except Exception:
+        logger.exception("Audit write failed for %s", payload.get("event"))
+
+
+def _broadcast_after_commit(groups, payload: dict) -> None:
+    """Realtime + web push only once the data is committed. Redis/push outages are logged,
+    never turned into an API error after the row has already been saved."""
+
+    def _send():
+        for group in groups:
+            try:
+                _publish(group, payload)
+            except Exception:
+                logger.exception("Realtime publish to '%s' failed for %s", group, payload.get("event"))
+        try:
+            send_push_event(payload)
+        except Exception:
+            logger.exception("Web push failed for %s", payload.get("event"))
+
+    transaction.on_commit(_send)
 
 
 @receiver(post_save, sender=Customer)
@@ -38,11 +71,8 @@ def broadcast_customer_created(sender, instance: Customer, created: bool, **kwar
     if user and getattr(user, "is_authenticated", False):
         payload["actor_id"] = user.id
 
-    AuditEvent.objects.create(event_type=payload["event"], payload=payload)
-
-    _publish("customers", payload)
-    _publish("operations", payload)
-    send_push_event(payload)
+    _record_audit(payload)
+    _broadcast_after_commit(("customers", "operations"), payload)
 
 
 @receiver(post_save, sender=Weighing)
@@ -59,9 +89,8 @@ def broadcast_weighing_event(sender, instance: Weighing, created: bool, **kwargs
     if user and getattr(user, "is_authenticated", False):
         payload["actor_id"] = user.id
 
-    AuditEvent.objects.create(event_type=payload["event"], payload=payload)
-    _publish("operations", payload)
-    send_push_event(payload)
+    _record_audit(payload)
+    _broadcast_after_commit(("operations",), payload)
 
 
 @receiver(post_save, sender=QueueTicket)
@@ -78,9 +107,8 @@ def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs
     if user and getattr(user, "is_authenticated", False):
         payload["actor_id"] = user.id
 
-    AuditEvent.objects.create(event_type=payload["event"], payload=payload)
-    _publish("operations", payload)
-    send_push_event(payload)
+    _record_audit(payload)
+    _broadcast_after_commit(("operations",), payload)
 
 
 @receiver(post_save, sender=User)

@@ -153,8 +153,16 @@ def dashboard_summary(request):
 @api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated])
 def operations_insights(request):
-    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_OFFICE):
-        return _role_forbidden("Solo superuser e ufficio possono visualizzare le statistiche.")
+    # Queue operators (tablet) and admins need the ETAs too; viewer/forklift do not
+    # (predictions contain customer names).
+    if not _has_any_role(
+        request.user,
+        UserProfile.ROLE_SUPERUSER,
+        UserProfile.ROLE_ADMIN,
+        UserProfile.ROLE_OFFICE,
+        UserProfile.ROLE_TABLET,
+    ):
+        return _role_forbidden("Permessi insufficienti per visualizzare le statistiche operative.")
     try:
         data = build_operations_insights()
     except (ProgrammingError, OperationalError):
@@ -205,7 +213,7 @@ def todays_customer_charges(request):
     if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_OFFICE):
         return Response({"detail": "Solo superuser e staff d'ufficio possono accedere a questa pagina."}, status=status.HTTP_403_FORBIDDEN)
 
-    today = timezone.now().date()
+    today = timezone.localdate()  # Europe/Rome "today", not the UTC date
     config = AppConfiguration.get_current()
     member_price = float(getattr(config, "member_price_per_kg", 0) or 0)
     non_member_price = float(getattr(config, "non_member_price_per_kg", 0) or 0)
@@ -256,7 +264,7 @@ class TodaysCustomerChargeDetailView(APIView):
         except Customer.DoesNotExist:
             return Response({"detail": "Cliente non trovato."}, status=status.HTTP_404_NOT_FOUND)
 
-        today = timezone.now().date()
+        today = timezone.localdate()  # Europe/Rome "today", not the UTC date
         todays_weighings = Weighing.objects.filter(occurred_at__date=today, customer_id=customer_id, is_validated=True)
         if not todays_weighings.exists():
             return Response({"detail": "Nessuna pesata odierna per questo cliente."}, status=status.HTTP_404_NOT_FOUND)

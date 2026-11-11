@@ -30,7 +30,8 @@ export const ROUTES = [
   { id: 'revenue_today', path: '/revenue_today', icon: 'money', roles: ['superuser', 'office'], Component: RevenueTodayPage },
   { id: 'users', path: '/users', icon: 'usersRolesApp', roles: ['superuser', 'admin'], Component: UsersPage },
   { id: 'admin', path: '/administration', icon: 'advancedSettingsApp', roles: ['superuser'], Component: AdminPage },
-  { id: 'debug', path: '/debug', icon: 'bug', roles: ['superuser'], Component: DebugPage },
+  // Only when the backend exposes the (destructive) debug endpoints: dev and E2E stacks.
+  { id: 'debug', path: '/debug', icon: 'bug', roles: ['superuser'], requires: 'debug_endpoints_enabled', Component: DebugPage },
 ]
 
 const LANDING_PAGE_BY_ROLE = {
@@ -50,8 +51,10 @@ export function routeForPath(pathname) {
   return ROUTES.find((route) => route.path === pathname)
 }
 
-export function canAccess(route, role) {
-  return Boolean(route) && route.roles.includes(role)
+// `user` (from /auth/state/) carries feature flags such as `debug_endpoints_enabled`.
+export function canAccess(route, role, user = null) {
+  if (!route || !route.roles.includes(role)) return false
+  return !route.requires || Boolean(user?.[route.requires])
 }
 
 export function landingPathFor(role) {

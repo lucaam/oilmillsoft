@@ -470,12 +470,14 @@ export default function QueuePage({ user }) {
         setActionError(data?.detail || 'Avanzamento coda non riuscito.')
         return
       }
-      addToast({
-        title: data.started_id
-          ? t('queue.advance_success', { queue: data.started_queue_number, name: data.customer_name })
-          : data.detail || t('queue.advance_none'),
-        color: data.started_id ? 'success' : 'primary',
-      })
+      const startedNumbers = data.started_queue_numbers || []
+      let title = data.detail || t('queue.advance_none')
+      if (startedNumbers.length > 0) {
+        title = t('queue.advance_success', { queue: startedNumbers.join(', '), name: (data.started_customers || []).join(', ') })
+      } else if (data.completed_id) {
+        title = t('queue.advance_completed', { queue: data.completed_queue_number })
+      }
+      addToast({ title, color: startedNumbers.length > 0 || data.completed_id ? 'success' : 'primary' })
       await fetchQueueAndSupportData()
     } catch (err) {
       setActionError(err.message)

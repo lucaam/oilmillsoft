@@ -125,6 +125,10 @@ CSRF_TRUSTED_ORIGINS = [
 
 REDIS_URL = os.getenv("OILMILL_REDIS_URL", "redis://localhost:6379/0")
 
+# Destructive debug endpoints (wipe/seed data) answer 404 unless explicitly enabled.
+# Enabled only in the development and E2E compose stacks, never in production.
+ENABLE_DEBUG_ENDPOINTS = os.getenv("OILMILL_ENABLE_DEBUG_ENDPOINTS", "false").lower() == "true"
+
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "config.channel_layers.CustomRedisChannelLayer",
@@ -166,9 +170,7 @@ REST_FRAMEWORK = {
         "rest_framework.filters.SearchFilter",
         "rest_framework.filters.OrderingFilter",
     ],
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "DEFAULT_PAGINATION_CLASS": "oilmill.pagination.StandardPagination",
     "PAGE_SIZE": 25,
-    "PAGE_SIZE_QUERY_PARAM": "page_size",
-    "MAX_PAGE_SIZE": 150,
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
 }

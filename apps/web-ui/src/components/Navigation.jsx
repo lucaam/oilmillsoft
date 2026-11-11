@@ -8,7 +8,7 @@ export default function Navigation({ currentPage, user, onNavigate }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const items = ROUTES
-    .filter((route) => canAccess(route, user?.role))
+    .filter((route) => canAccess(route, user?.role, user))
     .map((route) => ({
       id: route.id,
       name: t(`nav.${route.id}`),

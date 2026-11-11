@@ -189,7 +189,7 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
   const currentRoute = routeForPath(location.pathname)
 
   const renderRoute = (route) => {
-    if (!canAccess(route, user.role)) {
+    if (!canAccess(route, user.role, user)) {
       return route.redirectIfDenied ? <Navigate to={landingPath} replace /> : <AccessDenied />
     }
     const { Component } = route

@@ -306,7 +306,8 @@
       "milling": "In molitura",
       "completed": "Completato",
       "collected": "Ritirato"
-    }
+    },
+    "advance_completed": "Partita #{{queue}} completata."
   },
   "tanks": {
     "select_tank": "Seleziona botte",

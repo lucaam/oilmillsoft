@@ -1,5 +1,6 @@
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
@@ -49,7 +50,10 @@ def auth_state(request):
             "has_users": has_users,
             "oidc_enabled": config.oidc_enabled,
             "oidc_allow_local_login": config.oidc_allow_local_login,
-            "user": UserProfileSerializer(profile).data,
+            "user": {
+                **UserProfileSerializer(profile).data,
+                "debug_endpoints_enabled": settings.ENABLE_DEBUG_ENDPOINTS,
+            },
         }
     )
 

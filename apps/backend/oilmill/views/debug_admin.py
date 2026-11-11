@@ -1,6 +1,8 @@
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.http import Http404
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
@@ -27,11 +29,15 @@ from .common import (
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def debug_reset_and_seed(request):
-    # Legacy endpoint kept for compatibility; delegates to rich seed mode.
-    return debug_seed_test_data(request)
+    # Legacy endpoint kept for compatibility; same behaviour as seed-test-data.
+    # (Calling the other @api_view with a DRF Request used to crash with a 500.)
+    return _seed_test_data_response(request)
 
 
 def _debug_require_superuser(request):
+    # Destructive endpoints: invisible unless explicitly enabled (dev/E2E stacks only).
+    if not settings.ENABLE_DEBUG_ENDPOINTS:
+        raise Http404
     if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
         return Response({"detail": "Superuser access required"}, status=status.HTTP_403_FORBIDDEN)
     return None
@@ -66,10 +72,13 @@ def debug_reset_production_clean(request):
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def debug_seed_test_data(request):
+    return _seed_test_data_response(request)
+
+
+def _seed_test_data_response(request):
     err = _debug_require_superuser(request)
     if err:
         return err
-
     return Response(seed_extended(actor=request.user))
 
 

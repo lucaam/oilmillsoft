@@ -273,7 +273,10 @@ class AuditEventsView(APIView):
     def get(self, request):
         if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
             return _role_forbidden("Permessi insufficienti per accedere agli eventi di audit.")
-        limit = min(int(request.query_params.get("limit", 100)), 200)
+        try:
+            limit = max(1, min(int(request.query_params.get("limit", 100)), 200))
+        except (TypeError, ValueError):
+            return Response({"detail": "Parametro limit non valido."}, status=status.HTTP_400_BAD_REQUEST)
         event_type = request.query_params.get("event_type")
         config = AppConfiguration.get_current()
         qs = AuditEvent.objects.all()

@@ -75,7 +75,8 @@ def test_ensure_superuser_requires_credentials(monkeypatch):
         call_command("ensure_superuser")
 
 
-def test_debug_seed_endpoints_require_superuser(client):
+def test_debug_seed_endpoints_require_superuser(client, settings):
+    settings.ENABLE_DEBUG_ENDPOINTS = True
     viewer = UserFactory(role=UserProfile.ROLE_ADMIN)
     client.force_login(viewer)
     response = client.post("/api/v1/debug/seed-test-data/")
@@ -84,7 +85,8 @@ def test_debug_seed_endpoints_require_superuser(client):
     assert response.status_code == 403
 
 
-def test_debug_reset_production_clean_wipes_operational_data(client):
+def test_debug_reset_production_clean_wipes_operational_data(client, settings):
+    settings.ENABLE_DEBUG_ENDPOINTS = True
     seed_e2e()
     superuser = UserFactory(role=UserProfile.ROLE_SUPERUSER)
     client.force_login(superuser)
@@ -93,3 +95,20 @@ def test_debug_reset_production_clean_wipes_operational_data(client):
     assert Customer.objects.count() == 0
     assert Weighing.objects.count() == 0
     assert QueueTicket.objects.count() == 0
+
+
+def test_debug_endpoints_are_hidden_unless_enabled(client, settings):
+    settings.ENABLE_DEBUG_ENDPOINTS = False
+    seed_e2e()
+    client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
+    for url in ("/api/v1/debug/reset-production-clean/", "/api/v1/debug/seed-test-data/", "/api/v1/debug/reset-and-seed/"):
+        assert client.post(url).status_code == 404
+    assert Customer.objects.count() > 0  # nothing wiped
+
+
+def test_auth_state_exposes_debug_flag_to_the_ui(client, settings):
+    client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
+    settings.ENABLE_DEBUG_ENDPOINTS = False
+    assert client.get("/api/v1/auth/state/").json()["user"]["debug_endpoints_enabled"] is False
+    settings.ENABLE_DEBUG_ENDPOINTS = True
+    assert client.get("/api/v1/auth/state/").json()["user"]["debug_endpoints_enabled"] is True

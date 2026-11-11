@@ -306,7 +306,8 @@
       "milling": "Milling",
       "completed": "Completed",
       "collected": "Collected"
-    }
+    },
+    "advance_completed": "Batch #{{queue}} completed."
   },
   "tanks": {
     "select_tank": "Select tank",
