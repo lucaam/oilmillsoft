@@ -2,15 +2,38 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
+from typing import Callable
+
+import requests
 
 from ingestion.api_client import BackendClient
 from ingestion.models import WeighingRecord
 from ingestion.sources.forklift import parse_extrim_log_line
 
+# HTTP statuses worth retrying: the request may succeed later as-is.
+RETRYABLE_STATUSES = {401, 403, 408, 409, 425, 429}
+
+
+def _log(message: str) -> None:
+    print(f"[ingestion-daemon] {message}", flush=True)
+
 
 class ForkliftTailDaemon:
+    """Tails the Extrim K54 log and pushes weighings to the backend.
+
+    Guarantees:
+    - never exits on network/HTTP errors: retries with exponential backoff;
+    - the byte offset is persisted only after the lines up to it were delivered
+      (or dead-lettered), so a crash or outage never skips data;
+    - only complete lines (terminated by a newline) are consumed;
+    - log rotation is detected by inode change or truncation;
+    - a record the backend rejects (4xx) goes to a dead-letter file instead of
+      blocking the whole stream.
+    """
+
     def __init__(
         self,
         log_path: str,
@@ -18,76 +41,126 @@ class ForkliftTailDaemon:
         backend_url: str,
         poll_seconds: float = 2.0,
         batch_size: int = 100,
+        max_backoff_seconds: float = 60.0,
+        client: BackendClient | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.log_path = Path(log_path)
         self.state_path = Path(state_path)
+        self.dead_letter_path = self.state_path.with_name(self.state_path.stem + ".deadletter.jsonl")
         self.poll_seconds = poll_seconds
         self.batch_size = batch_size
-        self.client = BackendClient(backend_url)
+        self.max_backoff_seconds = max_backoff_seconds
+        self.client = client or BackendClient(backend_url)
+        self._sleep = sleep
+        state = self._load_state()
+        self.offset = int(state.get("offset", 0))
+        self.inode = state.get("inode")
 
+    # ── state ────────────────────────────────────────────────────────────────
     def _load_state(self) -> dict:
         if not self.state_path.exists():
-            return {"offset": 0}
+            return {"offset": 0, "inode": None}
         try:
             return json.loads(self.state_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            return {"offset": 0}
+        except (json.JSONDecodeError, OSError):
+            return {"offset": 0, "inode": None}
 
-    def _save_state(self, offset: int) -> None:
+    def _commit(self, offset: int) -> None:
+        self.offset = offset
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
-        self.state_path.write_text(json.dumps({"offset": offset}), encoding="utf-8")
+        tmp = self.state_path.with_suffix(self.state_path.suffix + ".tmp")
+        tmp.write_text(json.dumps({"offset": offset, "inode": self.inode}), encoding="utf-8")
+        os.replace(tmp, self.state_path)  # atomic: a crash never leaves a torn state file
 
-    def _source_ref(self, raw_line: str, offset: int) -> str:
+    @staticmethod
+    def _source_ref(raw_line: str, offset: int) -> str:
         digest = hashlib.sha1(raw_line.encode("utf-8", errors="ignore")).hexdigest()[:12]
         return f"offset:{offset}:{digest}"
 
-    def _read_new_lines(self, offset: int) -> tuple[list[tuple[int, str]], int]:
+    # ── reading ──────────────────────────────────────────────────────────────
+    def _read_new_lines(self) -> list[tuple[int, int, str]]:
+        """Complete lines after the committed offset as (start, end, text)."""
         if not self.log_path.exists():
-            return [], offset
+            return []
+        stat = self.log_path.stat()
+        if self.inode is not None and stat.st_ino != self.inode:
+            _log(f"log rotated (inode {self.inode} -> {stat.st_ino}), restarting from 0")
+            self.inode = stat.st_ino
+            self._commit(0)
+        elif stat.st_size < self.offset:
+            _log("log truncated, restarting from 0")
+            self._commit(0)
+        if self.inode is None:
+            self.inode = stat.st_ino
 
-        current_size = self.log_path.stat().st_size
-        if current_size < offset:
-            offset = 0
-
-        lines: list[tuple[int, str]] = []
-        with self.log_path.open("r", encoding="utf-8", errors="ignore") as handle:
-            handle.seek(offset)
+        lines: list[tuple[int, int, str]] = []
+        with self.log_path.open("rb") as handle:
+            handle.seek(self.offset)
             while True:
-                position = handle.tell()
-                line = handle.readline()
-                if not line:
-                    return lines, position
-                lines.append((position, line.rstrip("\n")))
+                start = handle.tell()
+                raw = handle.readline()
+                if not raw or not raw.endswith(b"\n"):
+                    break  # EOF, or a line still being written
+                lines.append((start, handle.tell(), raw.rstrip(b"\r\n").decode("utf-8", errors="ignore")))
+        return lines
+
+    # ── delivery ─────────────────────────────────────────────────────────────
+    def _dead_letter(self, record: WeighingRecord, reason: str) -> None:
+        self.dead_letter_path.parent.mkdir(parents=True, exist_ok=True)
+        entry = {**record.model_dump(mode="json"), "reason": reason}
+        with self.dead_letter_path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry, default=str) + "\n")
+        _log(f"dead-lettered {record.source_ref}: {reason}")
+
+    def _push(self, batch: list[WeighingRecord]) -> None:
+        try:
+            created, ignored = self.client.post_weighings(batch)
+            _log(f"pushed batch created={created} ignored={ignored}")
+            return
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            if status is None or status >= 500 or status in RETRYABLE_STATUSES:
+                raise
+        # A 4xx on the batch: isolate the bad records instead of retrying forever.
+        for record in batch:
+            try:
+                self.client.post_weighings([record])
+            except requests.HTTPError as exc:
+                status = exc.response.status_code if exc.response is not None else None
+                if status is None or status >= 500 or status in RETRYABLE_STATUSES:
+                    raise
+                self._dead_letter(record, f"HTTP {status}: {exc.response.text[:300]}")
+
+    def poll_once(self) -> None:
+        batch: list[WeighingRecord] = []
+        batch_end = self.offset
+        lines = self._read_new_lines()
+        for start, end, text in lines:
+            record, issue = parse_extrim_log_line(text, line_number=None, source_ref=self._source_ref(text, start))
+            if issue is not None:
+                _log(f"skip line at {start}: {issue.reason}")
+            elif record is not None:
+                batch.append(record)
+            batch_end = end
+            if len(batch) >= self.batch_size:
+                self._push(batch)
+                self._commit(batch_end)
+                batch = []
+        if batch:
+            self._push(batch)
+        if lines and batch_end != self.offset:
+            self._commit(batch_end)
 
     def run_forever(self) -> None:
-        state = self._load_state()
-        offset = int(state.get("offset", 0))
-
-        print(f"[ingestion-daemon] start log={self.log_path} offset={offset}")
-
+        _log(f"start log={self.log_path} offset={self.offset}")
+        backoff = self.poll_seconds
         while True:
-            buffered: list[WeighingRecord] = []
-            lines, next_offset = self._read_new_lines(offset)
-
-            for line_offset, raw_line in lines:
-                record, issue = parse_extrim_log_line(raw_line, line_number=None, source_ref=self._source_ref(raw_line, line_offset))
-                if issue is not None:
-                    print(f"[ingestion-daemon] skip issue reason={issue.reason}")
-                    continue
-                if record is not None:
-                    buffered.append(record)
-
-                if len(buffered) >= self.batch_size:
-                    created, ignored = self.client.post_weighings(buffered)
-                    print(f"[ingestion-daemon] pushed batch created={created} ignored={ignored}")
-                    buffered.clear()
-
-            if buffered:
-                created, ignored = self.client.post_weighings(buffered)
-                print(f"[ingestion-daemon] pushed batch created={created} ignored={ignored}")
-
-            if next_offset != offset:
-                self._save_state(next_offset)
-                offset = next_offset
-
-            time.sleep(self.poll_seconds)
+            try:
+                self.poll_once()
+                backoff = self.poll_seconds
+                self._sleep(self.poll_seconds)
+            except Exception as exc:  # never die: the backend may be down or restarting
+                _log(f"delivery failed ({exc.__class__.__name__}: {exc}); retrying in {backoff:.0f}s")
+                self._sleep(backoff)
+                backoff = min(max(backoff, 1.0) * 2, self.max_backoff_seconds)

@@ -17,6 +17,12 @@ docker compose --profile test run --rm backend-test
 
 Il servizio `backend-test` usa Postgres, il channel layer in memoria e `config.settings_test`, ed esegue in sequenza `ruff check .`, `python manage.py makemigrations --check --dry-run` e `pytest -q`. Se il servizio non esiste ancora, sei su un commit precedente allo step A3 della Fase 1: dillo e fermati.
 
+Servizio di ingestion (parser legacy, daemon del muletto):
+
+```bash
+docker compose --profile test run --rm ingestion-test
+```
+
 ## Frontend
 Esegui dalla root del repo (workspace npm):
 

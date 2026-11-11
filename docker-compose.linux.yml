@@ -19,6 +19,7 @@ services:
 
   socket-reader:
     network_mode: host
+    ports: !reset []
     environment:
       BACKEND_URL: http://127.0.0.1:8010/api/v1
 

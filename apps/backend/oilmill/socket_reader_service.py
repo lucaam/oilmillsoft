@@ -120,6 +120,41 @@ def _is_stable(parsed: Dict[str, str]) -> bool:
     return parsed.get("Stability", "").strip() == "ST"
 
 
+# ─── Weight capture state machine ────────────────────────────────────────────
+
+class WeightCapture:
+    """Turns the continuous frame stream of a scale into one reading per load.
+
+    The scale keeps streaming the same stable weight while a pallet sits on the
+    platform. A load is captured on the first (stable) frame at or above
+    ``zero_band_kg``; the reader re-arms only after a (stable) frame below the band,
+    i.e. once the platform has been emptied. Same weight twice in a row without
+    unloading is therefore never ingested twice.
+    """
+
+    def __init__(self, zero_band_kg: float = 2.0, only_stable: bool = True):
+        self.zero_band_kg = zero_band_kg
+        self.only_stable = only_stable
+        self.armed = True
+
+    def feed(self, gross_kg: Optional[float], stable: bool) -> Optional[float]:
+        if gross_kg is None:
+            return None
+        if self.only_stable and not stable:
+            return None
+        if gross_kg < self.zero_band_kg:
+            self.armed = True  # platform empty again
+            return None
+        if self.armed:
+            self.armed = False
+            return gross_kg
+        return None
+
+
+def _parse_allowed_ips(value: str) -> set:
+    return {item.strip() for item in (value or "").split(",") if item.strip()}
+
+
 # ─── Config fetcher ───────────────────────────────────────────────────────────
 
 def _fetch_remote_config(backend_url: str, max_attempts: int = 15, delay: float = 4.0) -> dict:
@@ -160,6 +195,10 @@ def _build_config(remote: dict) -> dict:
         "stop_bits":                float(_get("stop_bits",          "SCALE_STOP_BITS",    1)),
         "only_stable":              bool(remote.get("only_stable", True)),
         "duplicate_window_seconds": int(_get("duplicate_window_seconds", "SCALE_DEDUP_SECONDS", 3)),
+        # Readings below this band mean "platform empty" and re-arm the capture.
+        "zero_band_kg":             float(os.getenv("SCALE_ZERO_BAND_KG", "2.0")),
+        # tcp_listen: comma-separated IPs allowed to connect (empty = any, logged as a warning).
+        "allowed_ips":              _parse_allowed_ips(os.getenv("SCALE_ALLOWED_IPS", "")),
     }
 
 
@@ -169,9 +208,25 @@ class ScaleReader:
     def __init__(self, cfg: dict, backend_url: str):
         self._cfg = cfg
         self._backend_url = backend_url
-        self._last_weight: Optional[float] = None
-        self._last_at: float = 0.0
         self._stop = threading.Event()
+        # One capture state per scale number, shared by connection threads.
+        self._captures: Dict[str, WeightCapture] = {}
+        self._lock = threading.Lock()
+
+    def _capture_for(self, scale_number: str) -> WeightCapture:
+        key = scale_number or "default"
+        capture = self._captures.get(key)
+        if capture is None:
+            capture = WeightCapture(
+                zero_band_kg=float(self._cfg.get("zero_band_kg", 2.0)),
+                only_stable=bool(self._cfg.get("only_stable", True)),
+            )
+            self._captures[key] = capture
+        return capture
+
+    def is_allowed_peer(self, ip: str) -> bool:
+        allowed = self._cfg.get("allowed_ips") or set()
+        return not allowed or ip in allowed
 
     def run(self) -> None:
         mode = self._cfg["transport_mode"]
@@ -194,11 +249,17 @@ class ScaleReader:
         srv.listen(5)
         srv.settimeout(1.0)
         logger.info(f"Listening on {host}:{port} — waiting for scale to connect")
+        if not self._cfg.get("allowed_ips"):
+            logger.warning("SCALE_ALLOWED_IPS not set: any host on the network can send weights")
         try:
             while not self._stop.is_set():
                 try:
                     conn, addr = srv.accept()
                 except socket.timeout:
+                    continue
+                if not self.is_allowed_peer(addr[0]):
+                    logger.warning(f"Rejected connection from {addr[0]} (not in SCALE_ALLOWED_IPS)")
+                    conn.close()
                     continue
                 logger.info(f"Scale connected from {addr}")
                 t = threading.Thread(target=self._handle_conn, args=(conn,), daemon=True)
@@ -299,33 +360,16 @@ class ScaleReader:
         cmd = parsed.get("command", "?")
         logger.debug(f"Frame {cmd}: {raw!r}")
 
-        if self._cfg.get("only_stable", True) and not _is_stable(parsed):
-            logger.debug(f"Skip non-stable frame (stability={parsed.get('Stability', '')!r})")
-            return
-
         gross = _gross_kg(parsed)
-        if gross is None or gross <= 0:
-            logger.debug("Skip zero/invalid gross weight")
+        with self._lock:
+            captured = self._capture_for(parsed.get("ScaleNumber", "").strip()).feed(gross, _is_stable(parsed))
+        if captured is None:
             return
 
-        # Deduplication: skip same weight within window
-        now = time.monotonic()
-        window = self._cfg.get("duplicate_window_seconds", 3)
-        if (
-            self._last_weight is not None
-            and abs(gross - self._last_weight) < 0.01
-            and now - self._last_at < window
-        ):
-            logger.debug(f"Duplicate {gross} kg within {window}s — skip")
-            return
-
-        self._last_weight = gross
-        self._last_at = now
         tare = _tare_kg(parsed)
-
         occurred_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        source_ref = f"scale:{occurred_at}:{gross}"
-        self._ingest(gross, tare, occurred_at, source_ref, raw, parsed)
+        source_ref = f"scale:{occurred_at}:{captured}"
+        self._ingest(captured, tare, occurred_at, source_ref, raw, parsed)
 
     def _ingest(self, gross_kg: float, tare_kg: Optional[float],
                 occurred_at: str, source_ref: str,

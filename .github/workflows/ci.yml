@@ -52,6 +52,21 @@ jobs:
       - run: python manage.py makemigrations --check --dry-run
       - run: pytest -q
 
+  ingestion:
+    name: Ingestion service (ruff, pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/ingestion
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install '.[dev]'
+      - run: ruff check .
+      - run: pytest -q
+
   frontend:
     name: Web UI (lint, unit tests, build)
     runs-on: ubuntu-latest
