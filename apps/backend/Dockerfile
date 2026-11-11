@@ -1,28 +1,40 @@
 FROM python:3.12-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
-ENV PIP_NO_CACHE_DIR=1
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_CONFIG_FILE=/dev/null
 
+# Optional mirror (e.g. corporate proxy). Packages are still verified against
+# the hashes recorded in uv.lock, so a mirror cannot alter them.
 ARG PIP_INDEX_URL=https://pypi.org/simple
-ENV PIP_CONFIG_FILE=/dev/null
-ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 ENV PIP_INDEX_URL=${PIP_INDEX_URL}
+
+# INSTALL_DEV=true also installs the [dev] extra (pytest, ruff, factory-boy…).
+ARG INSTALL_DEV=false
+
+COPY --from=ghcr.io/astral-sh/uv:0.9.30 /uv /usr/local/bin/uv
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends gcc && rm -rf /var/lib/apt/lists/*
+COPY pyproject.toml uv.lock /app/
 
-COPY pyproject.toml /app/
-
-RUN python -c "import pathlib, tomllib; data = tomllib.loads(pathlib.Path('/app/pyproject.toml').read_text()); pathlib.Path('/tmp/requirements.txt').write_text('\\n'.join(data['project']['dependencies']) + '\\n')" && \
-    pip install setuptools wheel && \
-    pip install -r /tmp/requirements.txt
+# Pinned, hash-checked install from uv.lock (--locked fails if the lock is stale).
+RUN if [ "$INSTALL_DEV" = "true" ]; then extra="--extra dev"; else extra=""; fi \
+    && uv export --locked --format requirements-txt --no-emit-project $extra -o /tmp/requirements.txt \
+    && pip install --require-hashes -r /tmp/requirements.txt \
+    && rm /tmp/requirements.txt
 
 COPY . /app
 
-RUN pip install --no-build-isolation --no-deps -e .
+# Non-root runtime user (used by the production compose; the dev compose bind-mounts
+# the source tree and runs as root so host file permissions keep working).
+RUN useradd --uid 1000 --create-home --shell /usr/sbin/nologin app \
+    && mkdir -p /app/media /app/staticfiles \
+    && chown -R app:app /app/media /app/staticfiles
+USER app
 
-EXPOSE 8000
+EXPOSE 8010
 
-CMD ["daphne", "-b", "0.0.0.0", "-p", "8000", "config.asgi:application"]
+CMD ["daphne", "-b", "0.0.0.0", "-p", "8010", "config.asgi:application"]

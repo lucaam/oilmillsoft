@@ -1,12 +1,19 @@
-FROM node:20-slim
-
+# Build context: repository root (npm workspace with a single root package-lock.json).
+#   docker build -f apps/web-ui/Dockerfile --target dev .
+FROM node:24-slim AS deps
 WORKDIR /app
-
 COPY package.json package-lock.json ./
-RUN npm install --registry=https://registry.npmjs.org
+COPY apps/web-ui/package.json apps/web-ui/package.json
+RUN npm ci --workspace apps/web-ui --no-audit --no-fund
 
-COPY . .
-
+# Development server (source is bind-mounted by docker-compose.yml).
+FROM deps AS dev
+COPY apps/web-ui apps/web-ui
+WORKDIR /app/apps/web-ui
 EXPOSE 5176
+CMD ["npx", "vite", "--host", "0.0.0.0", "--port", "5176"]
 
-CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+# Production bundle (served by the nginx stage of the production compose).
+FROM deps AS build
+COPY apps/web-ui apps/web-ui
+RUN npm run --workspace apps/web-ui build

@@ -5,7 +5,6 @@ services:
       network: host
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
-    container_name: oilmill-backend
     environment:
       OILMILL_SECRET_KEY: dev-secret-key
       OILMILL_DEBUG: "true"
@@ -16,6 +15,7 @@ services:
       OILMILL_CSRF_TRUSTED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175,http://localhost:5176,http://127.0.0.1:5176,http://web-ui:5176,http://192.168.64.4:5176
       OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
       OILMILL_REDIS_URL: redis://redis:6379/0
+    user: "0:0"
     volumes:
       - ./apps/backend:/app
     command: sh -c "python manage.py migrate && daphne -b 0.0.0.0 -p 8010 config.asgi:application"
@@ -38,7 +38,6 @@ services:
       network: host
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
-    container_name: oilmill-worker
     command: celery -A config worker -l info --concurrency=2
     environment:
       OILMILL_SECRET_KEY: dev-secret-key
@@ -58,7 +57,6 @@ services:
       network: host
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
-    container_name: oilmill-ingestion
     volumes:
       - ./services/ingestion:/app
       - ./data/forklift:/data/forklift
@@ -72,7 +70,7 @@ services:
       network: host
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
-    container_name: oilmill-socket-reader
+    user: "0:0"
     command: python -c "from oilmill.socket_reader_service import main; main()"
     environment:
       SCALE_HOST: 0.0.0.0
@@ -86,15 +84,16 @@ services:
 
   web-ui:
     build:
-      context: ./apps/web-ui
+      context: .
+      dockerfile: apps/web-ui/Dockerfile
+      target: dev
       network: host
-    container_name: oilmill-web-ui
-    working_dir: /app
+    working_dir: /app/apps/web-ui
     volumes:
-      - ./apps/web-ui/src:/app/src
-      - ./apps/web-ui/public:/app/public
-      - ./apps/web-ui/index.html:/app/index.html
-      - ./apps/web-ui/vite.config.js:/app/vite.config.js
+      - ./apps/web-ui/src:/app/apps/web-ui/src
+      - ./apps/web-ui/public:/app/apps/web-ui/public
+      - ./apps/web-ui/index.html:/app/apps/web-ui/index.html
+      - ./apps/web-ui/vite.config.js:/app/apps/web-ui/vite.config.js
     depends_on:
       backend:
         condition: service_healthy
@@ -104,7 +103,6 @@ services:
 
   postgres:
     image: postgres:16
-    container_name: oilmill-postgres
     environment:
       POSTGRES_USER: oilmill
       POSTGRES_PASSWORD: oilmill
@@ -119,8 +117,7 @@ services:
 
   redis:
     image: redis:7
-    container_name: oilmill-redis
-    command: redis-server --appendonly yes --timeout 0 --maxmemory 512mb --maxmemory-policy allkeys-lru
+    command: redis-server --appendonly yes --timeout 0 --maxmemory 512mb --maxmemory-policy noeviction
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s

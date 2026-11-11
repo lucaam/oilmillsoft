@@ -1,0 +1,15 @@
+# Root build context is used only by apps/web-ui/Dockerfile (npm workspace).
+# Backend and ingestion images use their own directories as context.
+**/node_modules
+**/dist
+.git
+.claude
+apps/backend
+services
+infra
+data
+docs
+tests
+test-results
+playwright-report
+*.bundle
