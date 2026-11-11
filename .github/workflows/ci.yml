@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "fase-*/**", "feat/**", "fix/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (ruff, migrations, pytest)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: oilmill
+          POSTGRES_PASSWORD: oilmill
+          POSTGRES_DB: oilmill
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U oilmill -d oilmill"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: apps/backend
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings_test
+      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@localhost:5432/oilmill
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.9.30"
+      - name: Install locked dependencies
+        run: |
+          uv export --locked --format requirements-txt --no-emit-project --extra dev -o /tmp/requirements.txt
+          pip install --require-hashes -r /tmp/requirements.txt
+      - run: ruff check .
+      - run: python manage.py makemigrations --check --dry-run
+      - run: pytest -q
+
+  frontend:
+    name: Web UI (lint, unit tests, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run -w apps/web-ui lint
+      - run: npm run -w apps/web-ui test -- --run
+      - run: npm run -w apps/web-ui build
