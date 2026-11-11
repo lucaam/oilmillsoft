@@ -1,35 +1,22 @@
-const { test, expect } = require('@playwright/test');
-const { login } = require('./authHelper');
+const { test, expect } = require('@playwright/test')
 
-test.beforeEach(async ({ page }) => {
-  await login(page)
-  await page.goto('/weighings');
-});
+test.describe('Prezzo delle pesate', () => {
+  test('il prezzo al kg aggiorna il totale e resta salvato dopo il reload', async ({ page }) => {
+    await page.goto('/weighings')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Pesate|Weighings/i)
 
-test('modifica prezzo e totale e salva', async ({ page }) => {
-  await page.waitForSelector('main h1')
-  await expect(page.locator('main h1')).toContainText(/Pesate|Weighings/i)
+    // Seed weighing e2e-W5: Giuseppe D'Angelo, validated, 410 kg.
+    const row = () => page.locator('[data-test-subj="weighing-row-e2e-W5"]')
+    await expect(row()).toHaveCount(1)
 
-  // find first weighing row
-  const row = page.locator('table tbody tr').first()
-  await expect(row).toBeVisible()
+    await row().getByRole('spinbutton', { name: 'Prezzo al kg' }).fill('0.25')
+    await expect(row().getByRole('spinbutton', { name: 'Totale' })).toHaveValue('102.50')
 
-  // find price input and total input inside the row
-  const priceInput = row.locator('td').nth(6).locator('input[type="number"]').first()
-  const totalInput = row.locator('td').nth(6).locator('input[type="number"]').nth(1)
-  const saveButton = row.locator('td').nth(6).locator('button').filter({ hasText: /Salva|Save/ }).first()
+    const saved = page.waitForResponse((resp) => /\/api\/v1\/weighings\/\d+\/$/.test(resp.url()) && resp.request().method() === 'PATCH')
+    await row().getByRole('button', { name: 'Salva' }).click()
+    expect((await saved).status()).toBe(200)
 
-  // If inputs not present (e.g., no permission), skip
-  if ((await priceInput.count()) === 0) {
-    test.skip()
-    return
-  }
-
-  await priceInput.fill('9.99')
-  // total should update automatically; still set explicitly to be deterministic
-  await totalInput.fill(''+(9.99 *  Number(await row.locator('td').nth(3).innerText())))
-  await saveButton.click()
-
-  // wait for the table to refresh and show the new price
-  await expect(priceInput).toHaveValue('9.99')
-});
+    await page.reload()
+    await expect(row().getByRole('spinbutton', { name: 'Prezzo al kg' })).toHaveValue('0.25')
+  })
+})

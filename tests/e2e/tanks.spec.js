@@ -1,17 +1,22 @@
-const { test, expect } = require('@playwright/test');
-const { login } = require('./authHelper');
+const { test, expect } = require('@playwright/test')
 
-test.beforeEach(async ({ page }) => {
-  await login(page)
-  await page.goto('/tanks');
-});
+test.describe('Botti e serbatoi', () => {
+  test('mostra le botti del seed e crea una nuova botte che resta salvata', async ({ page }) => {
+    const code = `E2E${Date.now().toString().slice(-5)}`
 
-test('lista botti/tanks e CRUD minimo', async ({ page }) => {
-  await expect(page.locator('main h1')).toContainText(/Botti|Tanks/i);
-  if (await page.$('a[href*="/tanks/new"]')) {
-    await page.click('a[href*="/tanks/new"]');
-    await page.fill('input[name="name"]', 'Demo Tank');
-    await page.click('button[type="submit"]');
-    await expect(page).toHaveURL(/\/tanks\/[0-9]+/);
-  }
-});
+    await page.goto('/tanks')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Botti|Tanks/i)
+    await expect(page.locator('main')).toContainText('Botte Nord')
+    await expect(page.locator('main')).toContainText('Botte Sud')
+
+    await page.getByRole('button', { name: 'Nuova botte' }).click()
+    await page.getByLabel('Codice botte').fill(code)
+    await page.getByLabel('Nome', { exact: true }).fill('Botte E2E')
+    await page.getByLabel('Capacità').fill('500')
+    await page.getByRole('button', { name: 'Salva botte' }).click()
+    await expect(page.locator('main')).toContainText(code)
+
+    await page.reload()
+    await expect(page.locator('main')).toContainText(code)
+  })
+})

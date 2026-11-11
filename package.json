@@ -8,9 +8,9 @@
     "dev:backend": "cd apps/backend && python manage.py runserver 0.0.0.0:8000",
     "dev:web": "npm --workspace apps/web-ui run dev",
     "build": "npm --workspace apps/web-ui run build",
-    "test:e2e": "playwright test"
+    "test:e2e": "scripts/run_e2e.sh"
   },
   "devDependencies": {
-    "@playwright/test": "^1.54.2"
+    "@playwright/test": "1.60.0"
   }
 }

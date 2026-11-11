@@ -244,3 +244,7 @@ data/
 !apps/backend/oilmill/data/
 !apps/backend/oilmill/data/comuni_italiani.json
 test-results/
+
+# Playwright artifacts
+playwright-report/
+tests/e2e/.auth/

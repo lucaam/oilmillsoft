@@ -30,6 +30,7 @@ test.describe('Branding and QR flows', () => {
       const cookies = await page.context().cookies()
       const csrf = cookies.find((cookie) => cookie.name === 'csrftoken')?.value
       const response = await page.request.patch('/api/v1/app-settings/', {
+        // Only branding fields: a partial PATCH must not reset operational settings (prices etc.).
         multipart: {
           mill_name: millName,
           mill_logo: {
@@ -37,17 +38,6 @@ test.describe('Branding and QR flows', () => {
             mimeType: 'image/svg+xml',
             buffer: fs.readFileSync(logoPath),
           },
-          milling_due_days: '4',
-          milling_capacity: '1',
-          expected_weighing_to_queue_minutes: '15',
-          expected_queue_to_milling_minutes: '25',
-          expected_milling_minutes: '50',
-          expected_kg_per_hour: '0',
-          expected_kg_per_day: '0',
-          member_price_per_kg: '0',
-          non_member_price_per_kg: '0',
-          audit_history_days: '30',
-          auto_enqueue_validated_weighings: 'false',
         },
         headers: csrf ? { 'X-CSRFToken': csrf } : undefined,
       })
@@ -59,8 +49,7 @@ test.describe('Branding and QR flows', () => {
     await test.step('Public queue shows branding and visible local QR images', async () => {
       await page.goto('/#/public_queue')
       await expect(page.locator('body')).toContainText(millName)
-      // QR codes are shown only on tickets ready for pickup, which depends on shared DB state.
-      if (await page.locator('[data-test-subj="public-ticket-card"]').count() === 0) return
+      // The E2E seed always contains a ticket ready for pickup (Zoë Ünal, #3).
       const qrImage = page.locator('img[alt*="QR ticket"]').first()
       await expect(qrImage).toBeVisible()
       await expect(qrImage).toHaveAttribute('src', /\/api\/v1\/public-weighings\/\d+\/qr\//)
@@ -76,5 +65,12 @@ test.describe('Branding and QR flows', () => {
       await expect(page.locator('body')).toContainText(/Scheda pubblica pesata|public/i)
       await expect(page.locator('body')).toContainText(/Netto|Tara/i)
     })
+  })
+
+  test.fixme('i QR e i link pubblici usano l\'host pubblico, non quello interno del backend', async ({ page }) => {
+    // Audit C5: build_absolute_uri behind the Vite proxy yields http://backend:8010/... (Phase 1 steps 12 and 16).
+    await page.goto('/public_queue')
+    const src = await page.locator('img[alt*="QR ticket"]').first().getAttribute('src')
+    expect(new URL(src, page.url()).origin).toBe(new URL(page.url()).origin)
   })
 })

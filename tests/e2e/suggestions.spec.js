@@ -1,42 +1,27 @@
-const { test, expect } = require('@playwright/test');
-const { login } = require('./authHelper');
+const { test, expect } = require('@playwright/test')
 
-// Test: clicking a suggestion should enqueue it and remove it from suggestions
-test('clic su suggerimento inserisce in coda e rimuove suggerimento', async ({ page }) => {
-  await login(page);
-  await page.goto('/queue');
-  await page.waitForSelector('main h1');
-  // wait for suggestions section (if none available, skip test)
-  const hasSuggestions = await page.$('section:has-text("Suggerimenti pesate")');
-  if (!hasSuggestions) {
-    test.skip('Nessuna sezione suggerimenti presente');
-    return;
-  }
+const MARIO = '[data-test-subj="queue-suggestion-card"]'
 
-  // count suggestion buttons with text 'Usa'
-  const initialCount = await page.evaluate(() => {
-    return Array.from(document.querySelectorAll('section button')).filter(b => b.innerText && b.innerText.includes('Usa')).length;
-  });
+test.describe('Suggerimenti di accodamento', () => {
+  test('le pesate validate non in coda di un cliente compaiono come suggerimento e si accodano con un clic', async ({ page }) => {
+    await page.goto('/queue')
+    const suggestion = page.locator(MARIO).filter({ hasText: 'C0001 - Mario Rossi' })
+    // two validated, not yet queued deliveries: 312.5 + 187.25 kg
+    await expect(suggestion).toContainText('499.75')
 
-  if (initialCount === 0) {
-    test.skip('Nessun suggerimento disponibile');
-    return;
-  }
+    await suggestion.click()
 
-  // click first suggestion 'Usa'
-  await page.click('section:has-text("Suggerimenti pesate") button:has-text("Usa")');
+    await expect(page.locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: 'Mario Rossi' })).toBeVisible()
+    await expect(suggestion).toHaveCount(0)
+  })
 
-  // wait for suggestion count to decrease
-  await page.waitForFunction((init) => {
-    const curr = Array.from(document.querySelectorAll('section button')).filter(b => b.innerText && b.innerText.includes('Usa')).length;
-    return curr < init;
-  }, initialCount, { timeout: 5000 });
-
-  // optionally verify queue updated: ensure at least one queued ticket exists
-  const queuedExists = await page.evaluate(() => {
-    return Array.from(document.querySelectorAll('span')).some(s => s.innerText && s.innerText.toLowerCase().includes('queued'))
-      || Array.from(document.querySelectorAll('div')).some(d => d.innerText && d.innerText.toLowerCase().includes('in attesa'));
-  });
-
-  expect(queuedExists).toBeTruthy();
-});
+  test.fixme('accodare un suggerimento crea UNA partita con tutte le pesate del cliente', async ({ page }) => {
+    // Audit M12: only the first weighing (Min(id)) is enqueued, the rest stays suggested.
+    // Fixed by Phase 1 step 20 (queue service + partita with N weighings).
+    await page.goto('/queue')
+    await page.locator(MARIO).filter({ hasText: 'C0001 - Mario Rossi' }).click()
+    await page.reload()
+    await expect(page.locator(MARIO).filter({ hasText: 'Mario Rossi' })).toHaveCount(0)
+    await expect(page.locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: 'Mario Rossi' })).toContainText('499.75')
+  })
+})

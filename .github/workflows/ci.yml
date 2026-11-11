@@ -5,6 +5,8 @@ on:
     branches: [main, "fase-*/**", "feat/**", "fix/**"]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * *"  # nightly E2E
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -63,3 +65,28 @@ jobs:
       - run: npm run -w apps/web-ui lint
       - run: npm run -w apps/web-ui test -- --run
       - run: npm run -w apps/web-ui build
+
+  e2e:
+    name: E2E (Playwright on the isolated compose stack)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Run Playwright against docker compose -p oilmill-e2e
+        run: scripts/run_e2e.sh
+        env:
+          CI: "true"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

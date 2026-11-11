@@ -68,9 +68,8 @@ test.describe('Shell and Admin Flows', () => {
       const undoButton = page.getByRole('button', { name: /Annulla|Undo/i }).first()
       const beforeUndoNavCount = navEvents.length
       await undoButton.click()
-      await page.waitForTimeout(1000)
-      expect(navEvents.length).toBe(beforeUndoNavCount)
       await expect(page.locator('main')).not.toContainText(`${firstName} ${lastName}`)
+      expect(navEvents.length).toBe(beforeUndoNavCount)
     })
   })
 
@@ -90,7 +89,9 @@ test.describe('Shell and Admin Flows', () => {
     await test.step('Change role and disable the user', async () => {
       const row = page.locator('tbody tr', { hasText: username }).first()
       await row.locator('select').first().selectOption('office')
-      await expect(row).toContainText(/Ufficio|Office/i)
+      await expect(row.locator('select').first()).toHaveValue('office')
+      await page.reload()
+      await expect(page.locator('tbody tr', { hasText: username }).first().locator('select').first()).toHaveValue('office')
       await row.getByRole('button', { name: /Attivo|Active/i }).click()
       await expect(row).toContainText(/Disabilitato|Disabled/i)
     })

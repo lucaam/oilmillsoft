@@ -2,6 +2,9 @@ const { test, expect } = require('@playwright/test')
 const { login, logout, createUser } = require('./authHelper')
 
 test.describe('Public Access And Layout', () => {
+  // Public screens are used by anonymous visitors (TV, customers' phones).
+  test.use({ storageState: { cookies: [], origins: [] } })
+
   test('public routes are accessible without login and login page hides notifications', async ({ page }) => {
     await page.goto('/public/unlock?ticket_id=4')
     await expect(page.locator('body')).toContainText(/Sblocco nome pubblico|Unlock/i)
@@ -32,22 +35,13 @@ test.describe('Public Access And Layout', () => {
     await page.goto('/#/settings')
     await expect(page.getByRole('heading', { name: /Impostazioni|Settings/i }).first()).toBeVisible()
 
-    const scrollData = await page.evaluate(() => {
-      const main = document.querySelector('main')
-      const before = main.scrollTop
-      main.scrollTop = 500
-      return {
-        before,
-        after: main.scrollTop,
-        clientHeight: main.clientHeight,
-        scrollHeight: main.scrollHeight,
-      }
-    })
-
-    // Some layouts can fit the viewport exactly; in that case scroll is not needed.
-    // We still assert that the main container is valid and scroll interaction is safe.
-    expect(scrollData.scrollHeight).toBeGreaterThanOrEqual(scrollData.clientHeight)
-    expect(scrollData.after).toBeGreaterThanOrEqual(scrollData.before)
+    // On a short viewport the settings content must overflow and be scrollable.
+    await page.setViewportSize({ width: 1280, height: 480 })
+    await page.mouse.move(640, 300)
+    await page.mouse.wheel(0, 1500)
+    await expect
+      .poll(() => page.evaluate(() => Math.max(window.scrollY, document.querySelector('main')?.scrollTop ?? 0)))
+      .toBeGreaterThan(0)
   })
 
   test('public queue shows customer code alongside visible customer details', async ({ page }) => {

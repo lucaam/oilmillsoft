@@ -1,0 +1,22 @@
+# Isolated end-to-end stack. Always used through scripts/run_e2e.sh:
+#   docker compose -p oilmill-e2e -f docker-compose.yml -f docker-compose.e2e.yml ...
+# The project name gives it its own network and volumes, and no ports are published,
+# so it can run next to the development stack without touching its data.
+services:
+  backend:
+    ports: !reset []
+    environment:
+      OILMILL_ENABLE_DEBUG_ENDPOINTS: "true"
+      OILMILL_ALLOW_SEED_WIPE: "true"
+      OILMILL_SUPERUSER_USERNAME: admin
+      OILMILL_SUPERUSER_PASSWORD: admin123
+      OILMILL_E2E_PASSWORD: E2ePassword123!
+    volumes:
+      # uploads (branding logos) must not land in the bind-mounted source tree
+      - e2e_media:/app/media
+
+  web-ui:
+    ports: !reset []
+
+volumes:
+  e2e_media:

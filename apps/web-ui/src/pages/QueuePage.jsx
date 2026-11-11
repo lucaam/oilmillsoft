@@ -620,6 +620,7 @@ export default function QueuePage({ user }) {
     }
     return (
       <EuiCard
+        data-test-subj="queue-ticket-card"
         textAlign="left"
         hasBorder
         paddingSize="m"
@@ -726,6 +727,7 @@ export default function QueuePage({ user }) {
                   {visibleSuggestions.map((s) => (
                     <EuiFlexItem key={s.customer_id}>
                       <EuiCard
+                        data-test-subj="queue-suggestion-card"
                         layout="horizontal"
                         hasBorder
                         titleSize="xs"

@@ -1,19 +1,16 @@
-const { test, expect } = require('@playwright/test');
-const { login } = require('./authHelper');
+const { test, expect } = require('@playwright/test')
 
-test.beforeEach(async ({ page }) => {
-  await login(page)
-  await page.goto('/queue');
-});
+test.describe('Coda molitura', () => {
+  test('mostra le partite del seed con numero e cliente', async ({ page }) => {
+    await page.goto('/queue')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Coda Attiva|Active Queue/i)
 
-test('mostra code e permette aggiunta', async ({ page }) => {
-  await page.waitForSelector('main h1')
-  await expect(page.locator('main h1')).toContainText(/Coda Attiva|Queue/i);
-  // tentativo di creare una coda (se UI disponibile)
-  if (await page.$('a[href*="/queues/new"]')) {
-    await page.click('a[href*="/queues/new"]');
-    await page.fill('input[name="name"]', 'Demo Queue');
-    await page.click('button[type="submit"]');
-    await expect(page).toHaveURL(/\/queues\/[0-9]+/);
-  }
-});
+    const cards = page.locator('[data-test-subj="queue-ticket-card"]')
+    await expect(cards.filter({ hasText: "Giuseppe D'Angelo" })).toContainText('#1')
+    await expect(cards.filter({ hasText: 'Società Agricola Olivi del Sud' })).toContainText('#2')
+    await expect(cards.filter({ hasText: 'Zoë Ünal' })).toContainText('#3')
+    // collected tickets stay on the board (status "Ritirato") until the operator archives them
+    await expect(cards.filter({ hasText: 'Anna Maria De Luca' })).toContainText('#4')
+    await expect(cards.filter({ hasText: 'Anna Maria De Luca' })).toContainText(/Ritirato|Collected/)
+  })
+})

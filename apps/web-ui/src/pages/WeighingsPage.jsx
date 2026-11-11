@@ -581,6 +581,7 @@ export default function WeighingsPage({ user }) {
           noItemsMessage="Nessuna pesata trovata."
           rowProps={(weighing) => ({
             'data-weighing-id': weighing.id,
+            'data-test-subj': `weighing-row-${weighing.source_ref || weighing.id}`,
             isSelected: highlightedWeighingId === weighing.id,
           })}
         />
