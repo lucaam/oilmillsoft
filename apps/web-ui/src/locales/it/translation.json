@@ -370,5 +370,11 @@
       "tax": "Fiscale",
       "city_province": "Comune/Prov."
     }
+  },
+  "error_boundary": {
+    "title": "Si è verificato un errore imprevisto",
+    "body": "La schermata non può essere visualizzata. Ricarica la pagina; se il problema persiste contatta l'assistenza.",
+    "reload": "Ricarica la pagina",
+    "auto_reload": "Ricarico automaticamente tra {{seconds}} secondi…"
   }
 }

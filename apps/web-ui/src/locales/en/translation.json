@@ -370,5 +370,11 @@
       "tax": "Tax data",
       "city_province": "City/Province"
     }
+  },
+  "error_boundary": {
+    "title": "An unexpected error occurred",
+    "body": "This screen cannot be displayed. Reload the page; if the problem persists, contact support.",
+    "reload": "Reload page",
+    "auto_reload": "Reloading automatically in {{seconds}} seconds…"
   }
 }

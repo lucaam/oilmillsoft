@@ -1,0 +1,57 @@
+// Minimal observable store backing the global "undo last action" button.
+//
+// The pending action lives in memory only: undo payloads can contain customer
+// data, so they are never persisted (no localStorage/sessionStorage), and the
+// action is dropped whenever the authenticated user changes.
+//
+// Action shape (set by pages after a *successful* mutation):
+//   { type, page?, description?, undo?: { endpoint, method?, body? }, ...extra }
+
+let lastAction = null
+let boundUserKey = null
+const listeners = new Set()
+
+function emit() {
+  listeners.forEach((listener) => {
+    try {
+      listener(lastAction)
+    } catch (error) {
+      console.error('undoStore listener failed', error)
+    }
+  })
+}
+
+const undoStore = {
+  getLastAction() {
+    return lastAction
+  },
+
+  setLastAction(action) {
+    lastAction = action ? { ...action, recordedAt: Date.now() } : null
+    emit()
+  },
+
+  clearLastAction() {
+    if (lastAction === null) return
+    lastAction = null
+    emit()
+  },
+
+  // Called by the app root with a stable user key (e.g. username); any change
+  // (login as someone else, logout) discards the pending action.
+  bindUser(userKey) {
+    const next = userKey ?? null
+    if (next === boundUserKey) return
+    boundUserKey = next
+    undoStore.clearLastAction()
+  },
+
+  subscribe(listener) {
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  },
+}
+
+export default undoStore

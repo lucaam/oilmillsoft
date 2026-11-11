@@ -18,6 +18,8 @@ import '@fontsource-variable/inter'
 import useCurrentUser from './hooks/useCurrentUser'
 import useNotifications from './hooks/useNotifications'
 import AppShell from './components/AppShell'
+import ErrorBoundary from './components/ErrorBoundary'
+import undoStore from './lib/undoStore'
 import LoginPage from './pages/LoginPage'
 import PublicQueueViewPage from './pages/PublicQueueViewPage'
 import PublicWeighingPage from './pages/PublicWeighingPage'
@@ -235,10 +237,16 @@ function AppRoot() {
     localStorage.setItem('oilmill-color-mode', colorMode)
   }, [colorMode])
 
+  // A pending undo belongs to the user who performed the action.
+  useEffect(() => {
+    if (!loading) undoStore.bindUser(user?.username ?? null)
+  }, [loading, user?.username])
+
   const toggleColorMode = () => setColorMode((mode) => (mode === 'dark' ? 'light' : 'dark'))
 
   return (
     <EuiProvider colorMode={colorMode}>
+      <ErrorBoundary>
       <BrowserRouter>
         <LegacyHashRedirect />
         <NotificationProvider user={user} enabled={Boolean(user)}>
@@ -265,6 +273,7 @@ function AppRoot() {
           </Routes>
         </NotificationProvider>
       </BrowserRouter>
+      </ErrorBoundary>
     </EuiProvider>
   )
 }
