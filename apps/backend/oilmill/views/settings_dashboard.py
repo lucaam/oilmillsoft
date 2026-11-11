@@ -39,8 +39,11 @@ from .common import (
 
 
 @api_view(["GET"])
-@permission_classes([permissions.AllowAny])
+@permission_classes([permissions.IsAuthenticated])
 def dashboard_summary(request):
+    # Internal dashboard (contains customer names in the predictions): staff only.
+    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
+        return _role_forbidden("Solo superuser, amministratori e ufficio possono vedere la dashboard.")
     today = timezone.localdate()
 
     # ─── period parameter ─────────────────────────────────────────

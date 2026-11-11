@@ -44,6 +44,20 @@ test.describe('Public Access And Layout', () => {
       .toBeGreaterThan(0)
   })
 
+  test('la coda pubblica non espone mai i nomi completi dei clienti', async ({ page }) => {
+    // Audit S1: insights.predictions[].customer_name leaked full names to anonymous visitors.
+    const seededNames = ["Giuseppe D'Angelo", 'Società Agricola Olivi del Sud', 'Zoë Ünal', 'Anna Maria De Luca']
+    const api = await page.request.get('/api/v1/public-queue/')
+    expect(api.ok()).toBeTruthy()
+    const raw = await api.text()
+    for (const name of seededNames) expect(raw).not.toContain(name)
+
+    await page.goto('/public_queue')
+    await expect(page.locator('[data-test-subj="public-ticket-card"]').first()).toBeVisible()
+    for (const name of seededNames) await expect(page.locator('body')).not.toContainText(name)
+    await expect(page.locator('body')).toContainText('Z*** Ü***')
+  })
+
   test('public queue shows customer code alongside visible customer details', async ({ page }) => {
     await page.goto('/#/public_queue')
     await expect(page.locator('body')).toContainText(/Pronti al ritiro|Stato lavorazione|Dashboard pubblica in tempo reale/i)

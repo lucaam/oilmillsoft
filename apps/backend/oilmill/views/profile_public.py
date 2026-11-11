@@ -18,6 +18,7 @@ from ..models import (
     UserProfile,
     Weighing,
 )
+from ..public_payloads import mask_customer_name, public_insights, public_prediction
 from ..serializers import (
     UserProfileSerializer,
 )
@@ -97,18 +98,9 @@ def public_queue(request):
                 "queue_number": t.queue_number,
                 "status": t.status,
                 "customer": {
-                    # do not expose full name publicly by default
+                    # never the full name on public screens (revealed only through the unlock flow)
                     "full_name": None,
-                    # masked: prefer full_name, fallback to first+last name, otherwise customer_number
-                    "masked": (lambda s, num: (
-                        (s.split(" ")[0][0] + "*** " + (s.split(" ")[-1][0] + "***")) if s and len(s.split(" ")) > 1
-                        else (s and (s[0] + "***"))
-                        or (num and (str(num)[0] + "***"))
-                        or "Cliente"
-                    ))(
-                        (t.customer.full_name if t.customer and t.customer.full_name else ((t.customer.first_name or "") + " " + (t.customer.last_name or "")).strip() if t.customer else None),
-                        (t.customer.customer_number if t.customer else None),
-                    ),
+                    "masked": mask_customer_name(t.customer),
                     "customer_number": t.customer.customer_number if t.customer else None,
                 },
                 "olives_kg": float(t.olives_kg or 0),
@@ -124,7 +116,7 @@ def public_queue(request):
         )
     return Response({
         "queue": out,
-        "insights": insights,
+        "insights": public_insights(insights),
         "branding": {
             "mill_name": app_config.mill_name,
             "mill_logo_url": request.build_absolute_uri(app_config.mill_logo.url) if app_config.mill_logo else "",
@@ -274,15 +266,7 @@ def public_weighing(request, weighing_id):
 
     app_config = AppConfiguration.get_current()
     customer = weighing.customer
-    display_name = None
-    if customer is not None:
-        raw_name = customer.full_name or ((customer.first_name or "") + " " + (customer.last_name or "")).strip()
-        if raw_name:
-            parts = raw_name.split()
-            if len(parts) > 1:
-                display_name = f"{parts[0][:3]}*** {parts[-1][:3]}***"
-            else:
-                display_name = f"{raw_name[:3]}***"
+    display_name = mask_customer_name(customer) if customer is not None else None
 
     return Response({
         "branding": {
@@ -303,7 +287,7 @@ def public_weighing(request, weighing_id):
             "queue_status": queue_ticket.status if queue_ticket else None,
             "public_unlock_url": request.build_absolute_uri(f"/public/unlock?ticket_id={queue_ticket.id}") if queue_ticket else None,
         },
-        "prediction": prediction,
+        "prediction": public_prediction(prediction),
     })
 
 
