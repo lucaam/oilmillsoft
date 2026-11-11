@@ -28,9 +28,12 @@ RUN if [ "$INSTALL_DEV" = "true" ]; then extra="--extra dev"; else extra=""; fi 
 
 COPY . /app
 
-# Non-root runtime user (used by the production compose; the dev compose bind-mounts
-# the source tree and runs as root so host file permissions keep working).
-RUN useradd --uid 1000 --create-home --shell /usr/sbin/nologin app \
+# Non-root runtime user (used by the production compose and the worker; the dev compose
+# bind-mounts the source tree and runs as root so host file permissions keep working).
+# Source files keep the build-context modes (may be 660/770), so make them world-readable
+# (not writable) or the non-root user cannot import them.
+RUN chmod -R a+rX /app \
+    && useradd --uid 1000 --create-home --shell /usr/sbin/nologin app \
     && mkdir -p /app/media /app/staticfiles \
     && chown -R app:app /app/media /app/staticfiles
 USER app
