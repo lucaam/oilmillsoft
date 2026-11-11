@@ -1,0 +1,76 @@
+# OilMillSoft — guida per Claude
+
+Gestionale on-prem per frantoio oleario (molitura conto terzi e conto proprio, cooperativa, imbottigliamento, sottoprodotti).
+
+Documenti di riferimento:
+- stato e bug noti: [docs/audit/2026-11-stato-progetto.md](docs/audit/2026-11-stato-progetto.md);
+- fasi e normativa: [docs/ROADMAP.md](docs/ROADMAP.md);
+- regole di sviluppo: [docs/development-guidelines.md](docs/development-guidelines.md).
+
+## Mappa
+- `apps/backend/` — Django 5 + DRF + Channels + Celery.
+  - `config/`: settings, urls, asgi, celery.
+  - `oilmill/`: models, serializers, `views/` (package), signals, consumers, tasks, socket_reader_service (bilancia), migrations, tests.
+  - Target della Fase 1: logica di business in `oilmill/services/`, permessi in `oilmill/permissions.py`.
+- `apps/web-ui/` — React 18 + Vite 7 + Elastic UI (EUI) + react-router 7 + i18next.
+  - `src/pages/`, `src/components/`, `src/lib/` (helper condivisi), `src/notifications/`, `src/locales/{it,en}/translation.json`.
+- `services/ingestion/` — import legacy (ACCDB, Excel) e daemon dei log del muletto Extrim K54.
+- `tests/e2e/` — Playwright (configurazione in `playwright.config.js`, runner `scripts/run_e2e.sh`).
+- `infra/` — esempi nginx. `docs/` — documentazione.
+
+## Comandi
+- **Stack di sviluppo**: `docker compose up --build`. Su Linux con VPN aggiungi `-f docker-compose.linux.yml`. Backend su :8010, UI su :5176.
+- **Test backend** (Postgres, mai SQLite): `docker compose run --rm backend-test` (profilo `test`), oppure in locale `cd apps/backend && pytest -q` con `OILMILL_DATABASE_URL` che punta a Postgres.
+- **Lint e migrazioni**: `ruff check apps/backend`; `python manage.py makemigrations --check --dry-run`.
+- **Frontend** (dalla root, workspace npm): `npm ci`, poi `npm run -w apps/web-ui lint`, `npm run -w apps/web-ui test -- --run`, `npm run -w apps/web-ui build`.
+- **E2E**: `scripts/run_e2e.sh`. Usa uno stack isolato con progetto `oilmill-e2e` e volumi propri: non tocca i dati di sviluppo.
+- **Verifica completa**: skill `/verifica`. **E2E**: skill `/e2e`.
+
+## Glossario di dominio
+- **Pesata**: lordo − tara = netto. La tara si calcola sulle cassette: `box_tare_kg` per cassetta, con numero di cassette dato da `ceil(lordo/limite)` se non indicato.
+- **Partita**: `QueueTicket`. Raccoglie N pesate di **un solo cliente**, molite insieme.
+- **Molitura**: `MillingBatch`. Registra olio prodotto e resa.
+- **Campagna**: la campagna SIAN va dal 1/7 al 30/6; i ticket sono numerati per campagna. La "campagna di raccolta" che compare in etichetta è un concetto distinto.
+- **Sansa, acque di vegetazione, nocciolino**: sottoprodotti.
+- **Molenda**: pagamento della molitura in olio.
+- **Conto terzi / conto proprio / conto deposito**: chi possiede olive e olio.
+- **SIAN / RTO**: registro telematico degli oli. Usa i **kg**, ha codici operazione e un termine di registrazione di 6 giorni.
+- **Muletto K54**: il campo del log che il parser chiama `netto` è in realtà il **lordo**.
+
+## Ruoli (matrice target della Fase 1)
+- `superuser` ⊇ `admin` ⊇ `office`.
+- `tablet`: coda e vista tablet.
+- `forklift`: crea pesate, senza prezzi e senza cancellare pesate validate.
+- `viewer`: sola lettura.
+- I controlli stanno solo in `oilmill/permissions.py` lato backend e in `routes.jsx` (`canAccess`) lato UI. Mai `AllowAny` con controlli dentro i metodi.
+
+## Invarianti obbligatorie
+- **Quantità**: kg ed euro sempre in `Decimal` con `quantize`, mai float. Le API restituiscono i decimali come stringhe; li formatta `src/lib/format.js`.
+- **Date**: usa `timezone.localdate()` e `timezone.localtime()` (Europe/Rome) per tutto ciò che è "oggi" o "campagna".
+- **Concorrenza**: contatori, numerazioni, capienza e transizioni di stato solo dentro `transaction.atomic()` con `select_for_update()`.
+- **Pubblicazione**: broadcast su websocket e push solo in `transaction.on_commit`, protetti da try/except. Un Redis non raggiungibile non deve mai causare un 500.
+- **Audit**: ogni mutazione di dominio scrive un `AuditEvent`, con l'attore passato esplicitamente.
+- **Dati personali**: mai CF, P.IVA, telefono, indirizzo o nome completo in endpoint pubblici o anonimi, payload websocket o push, audit, localStorage.
+- **Migrazioni**: reversibili; nuove colonne nullable o con `db_default`; data migration separate dallo schema; non modificare migrazioni già committate su `main`.
+- **Frontend**:
+  - solo componenti EUI;
+  - ogni stringa con `t()` e chiave sia in `it` sia in `en`;
+  - `data-test-subj` sugli elementi interattivi;
+  - l'undo si registra solo dopo una risposta `ok`;
+  - le fetch passano da `src/lib/api.js`.
+- **Test**: ogni modifica ha test backend (pytest-django + factory_boy) e, se tocca un flusso UI, un E2E. Gli assert devono verificare davvero qualcosa.
+
+## Workflow
+- **Branch e commit**: un branch per lavoro (`fase-1/...`, `feat/...`, `fix/...`); Conventional Commits; template PR in `docs/development-guidelines.md` §14.
+- **Sezioni verticali**: quando cambia un contratto API, backend, frontend ed E2E cambiano nello stesso commit.
+- **Prima del commit**: `/verifica` e la review dell'agente `revisore`.
+- **Remoto**: push, merge e PR solo su conferma esplicita dell'utente.
+
+## Agenti (`.claude/agents/`)
+| Agente | Quando usarlo |
+|---|---|
+| `esperto-frantoio` | Prima di implementare funzioni normative o di dominio (SIAN, fisco, sottoprodotti, etichette): produce specifiche e criteri di accettazione con le fonti |
+| `backend-django` | Modelli, migrazioni, API, servizi, Celery, Channels, ingestion, bilancia |
+| `frontend-eui` | Pagine e componenti React/EUI, i18n, client API |
+| `e2e-playwright` | Scrivere e correggere test E2E ed eseguirli sullo stack isolato |
+| `revisore` | Review di ogni diff prima del commit, con la checklist delle invarianti sopra |
