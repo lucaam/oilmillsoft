@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.http import Http404
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
@@ -50,7 +51,8 @@ def debug_reset_production_clean(request):
     if err:
         return err
 
-    wipe_operational_data()
+    with transaction.atomic():
+        wipe_operational_data()
 
     app_config = AppConfiguration.get_current()
     app_config.expected_kg_per_hour = Decimal('0.00')

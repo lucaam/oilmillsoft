@@ -45,12 +45,14 @@ services:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
         INSTALL_DEV: "true"
     user: "0:0"
+    volumes:
+      - ./apps/backend:/app
+    # No caches: the service runs as root on the bind mount and would leave root-owned files.
     environment:
       DJANGO_SETTINGS_MODULE: config.settings_test
       OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
-    volumes:
-      - ./apps/backend:/app
-    command: sh -c "ruff check . && python manage.py makemigrations --check --dry-run && pytest -q"
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: sh -c "ruff check --no-cache . && python manage.py makemigrations --check --dry-run && pytest -q -p no:cacheprovider"
     depends_on:
       postgres:
         condition: service_healthy

@@ -29,5 +29,7 @@ test('create customer then undo from header', async ({ page }) => {
   // after undo the page refreshes in-app: the created row disappears and stays gone after reload
   await expect(page.getByRole('cell', { name: `${firstName} ${lastName}` })).toHaveCount(0)
   await page.reload()
-  await expect(page.locator('main')).not.toContainText(`${firstName} ${lastName}`)
+  // wait until the reloaded list shows the seeded data before asserting the row is gone
+  await expect(page.getByRole('cell', { name: 'Mario Rossi' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: `${firstName} ${lastName}` })).toHaveCount(0)
 });

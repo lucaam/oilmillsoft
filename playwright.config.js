@@ -7,7 +7,8 @@ module.exports = defineConfig({
   // Specs share one seeded database: run them serially for determinism.
   fullyParallel: false,
   workers: 1,
-  retries: process.env.CI ? 1 : 0,
+  // No retries: specs mutate the shared seeded DB, a retry would fail differently and hide the cause.
+  retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:5176',

@@ -128,3 +128,61 @@ def test_requeueing_a_milling_ticket_gets_a_globally_unique_number(tablet_client
 def test_operations_insights_roles(client, role, expected):
     client.force_login(UserFactory(role=role))
     assert client.get("/api/v1/operations/insights/").status_code == expected
+
+
+def test_advance_still_commits_when_the_audit_write_fails(tablet_client, monkeypatch):
+    # Review finding: without a savepoint a failed audit INSERT aborted the whole atomic block
+    # while the API answered 200.
+    from django.db import connection
+
+    from oilmill.models import AuditEvent
+
+    def broken_create(**kwargs):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1/0")  # real database error
+
+    monkeypatch.setattr(AuditEvent.objects, "create", broken_create)
+    _capacity(1)
+    running = _milling(queue_number=1, started_minutes_ago=30)
+
+    response = tablet_client.post(ADVANCE_URL, {"oil_liters": "40"}, content_type="application/json")
+
+    assert response.status_code == 200
+    running.refresh_from_db()
+    assert running.status == QueueTicket.STATUS_COMPLETED
+
+
+def test_start_milling_and_set_status_respect_the_capacity(tablet_client):
+    _capacity(1)
+    _milling(queue_number=1, started_minutes_ago=10)
+    waiting = QueueTicketFactory(queue_number=2, status=QueueTicket.STATUS_QUEUED)
+
+    assert tablet_client.post(f"/api/v1/queue-tickets/{waiting.id}/start-milling/").status_code == 400
+    response = tablet_client.post(
+        f"/api/v1/queue-tickets/{waiting.id}/set-status/", {"status": "milling"}, content_type="application/json"
+    )
+    assert response.status_code == 400
+    waiting.refresh_from_db()
+    assert waiting.status == QueueTicket.STATUS_QUEUED
+
+
+def test_oil_inputs_are_quantized_and_bounded(tablet_client):
+    _capacity(1)
+    running = _milling(queue_number=1, started_minutes_ago=30)
+
+    too_big = tablet_client.post(ADVANCE_URL, {"oil_liters": "1e9"}, content_type="application/json")
+    assert too_big.status_code == 400
+
+    assert tablet_client.post(ADVANCE_URL, {"oil_liters": "12.345"}, content_type="application/json").status_code == 200
+    running.refresh_from_db()
+    assert running.batch.oil_liters == Decimal("12.35")
+
+
+def test_completing_a_ticket_without_batch_does_not_invent_a_start_time(tablet_client):
+    _capacity(1)
+    ticket = QueueTicketFactory(queue_number=1, status=QueueTicket.STATUS_MILLING)  # no batch
+
+    assert tablet_client.post(ADVANCE_URL, {}, content_type="application/json").status_code == 200
+    ticket.refresh_from_db()
+    assert ticket.batch.started_at is None
+    assert ticket.batch.completed_at is not None

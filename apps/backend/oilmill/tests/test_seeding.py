@@ -112,3 +112,20 @@ def test_auth_state_exposes_debug_flag_to_the_ui(client, settings):
     assert client.get("/api/v1/auth/state/").json()["user"]["debug_endpoints_enabled"] is False
     settings.ENABLE_DEBUG_ENDPOINTS = True
     assert client.get("/api/v1/auth/state/").json()["user"]["debug_endpoints_enabled"] is True
+
+
+def test_legacy_reset_and_seed_works_for_superusers(client, settings, monkeypatch):
+    # It used to crash with a 500 (a DRF view called another @api_view with a DRF Request).
+    settings.ENABLE_DEBUG_ENDPOINTS = True
+    monkeypatch.setattr("oilmill.views.debug_admin.seed_extended", lambda actor=None: {"status": "seed_complete"})
+    client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
+    for url in ("/api/v1/debug/reset-and-seed/", "/api/v1/debug/seed-test-data/"):
+        response = client.post(url)
+        assert response.status_code == 200
+        assert response.json()["status"] == "seed_complete"
+
+
+def test_ensure_superuser_does_not_label_the_account_as_e2e():
+    call_command("ensure_superuser", username="owner", password="Owner123!")
+    user = UserProfile.objects.get(user__username="owner").user
+    assert (user.first_name, user.last_name) == ("", "")

@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 import dj_database_url
+from celery.schedules import crontab
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -156,12 +157,19 @@ CELERY_RESULT_BACKEND = REDIS_URL
 # Periodic OIDC sync interval (seconds). Set to 0 to disable.
 OIDC_SYNC_INTERVAL_SECONDS = int(os.getenv('OILMILL_OIDC_SYNC_INTERVAL_SECONDS', '3600'))
 
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_BEAT_SCHEDULE = {
+    # Audit retention (AppConfiguration.audit_history_days, 0 = keep everything).
+    "purge-audit-events": {
+        "task": "oilmill.tasks.purge_audit_events",
+        "schedule": crontab(hour=3, minute=15),
+    },
+}
+
 if OIDC_SYNC_INTERVAL_SECONDS and OIDC_SYNC_INTERVAL_SECONDS > 0:
-    CELERY_BEAT_SCHEDULE = {
-        'sync-oidc-groups': {
-            'task': 'oilmill.tasks.sync_oidc_groups',
-            'schedule': OIDC_SYNC_INTERVAL_SECONDS,
-        }
+    CELERY_BEAT_SCHEDULE["sync-oidc-groups"] = {
+        "task": "oilmill.tasks.sync_oidc_groups",
+        "schedule": OIDC_SYNC_INTERVAL_SECONDS,
     }
 
 REST_FRAMEWORK = {

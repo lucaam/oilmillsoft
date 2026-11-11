@@ -56,10 +56,14 @@ def _local_today_at(hour, minute=0):
     return timezone.make_aware(datetime.combine(timezone.localdate(), time(hour, minute)))
 
 
-def ensure_user(username, role, password, *, email=None, staff=False, reset_password=True):
+def ensure_user(username, role, password, *, email=None, staff=False, reset_password=True, first_name="E2E", last_name=None):
     user, created = User.objects.get_or_create(
         username=username,
-        defaults={"email": email or f"{username}@example.com", "first_name": "E2E", "last_name": role},
+        defaults={
+            "email": email or f"{username}@example.com",
+            "first_name": first_name,
+            "last_name": role if last_name is None else last_name,
+        },
     )
     if created or reset_password:
         user.set_password(password)
@@ -217,6 +221,7 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
     }
 
 
+@transaction.atomic
 def seed_extended(actor=None):
     """Large pseudo-random history (deterministic RNG) for manual testing and demos."""
     wipe_operational_data()

@@ -1,4 +1,3 @@
-from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -9,6 +8,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from ..audit_retention import retention_cutoff
 from ..models import (
     AppConfiguration,
     AuditEvent,
@@ -278,13 +278,11 @@ class AuditEventsView(APIView):
         except (TypeError, ValueError):
             return Response({"detail": "Parametro limit non valido."}, status=status.HTTP_400_BAD_REQUEST)
         event_type = request.query_params.get("event_type")
-        config = AppConfiguration.get_current()
         qs = AuditEvent.objects.all()
         if event_type:
             qs = qs.filter(event_type=event_type)
-        retention_days = getattr(config, "audit_history_days", None)
-        if retention_days is not None:
-            cutoff = timezone.now() - timedelta(days=retention_days)
+        cutoff = retention_cutoff()
+        if cutoff is not None:
             qs = qs.filter(created_at__gte=cutoff)
         events = qs.order_by("-created_at")[:limit]
         return Response([

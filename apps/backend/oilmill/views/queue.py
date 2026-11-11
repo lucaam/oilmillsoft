@@ -1,5 +1,5 @@
 from datetime import timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -9,6 +9,7 @@ from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from ..audit_retention import retention_cutoff
 from ..models import (
     AppConfiguration,
     AuditEvent,
@@ -114,23 +115,23 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         err = self._require_queue_manager(request)
         if err:
             return err
-        ticket = self.get_object()
-        transition_error = _queue_transition_error(ticket, QueueTicket.STATUS_MILLING)
-        if transition_error:
-            return Response({"detail": transition_error}, status=status.HTTP_400_BAD_REQUEST)
-        config = AppConfiguration.get_current()
-        capacity = max(1, getattr(config, "milling_capacity", 1))
-        current_milling = QueueTicket.objects.filter(status=QueueTicket.STATUS_MILLING).exclude(pk=pk).count()
-        if current_milling >= capacity:
-            return Response(
-                {"detail": f"Capacità di molitura raggiunta ({capacity})."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        self.get_object()  # 404 when missing
+        with transaction.atomic():
+            capacity = _lock_milling_capacity()
+            ticket = QueueTicket.objects.select_for_update().get(pk=pk)
+            transition_error = _queue_transition_error(ticket, QueueTicket.STATUS_MILLING)
+            if transition_error:
+                return Response({"detail": transition_error}, status=status.HTTP_400_BAD_REQUEST)
+            current_milling = QueueTicket.objects.filter(status=QueueTicket.STATUS_MILLING).exclude(pk=pk).count()
+            if current_milling >= capacity:
+                return Response(
+                    {"detail": f"Capacità di molitura raggiunta ({capacity})."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-        ticket.status = QueueTicket.STATUS_MILLING
-        ticket.save(update_fields=["status", "updated_at"])
-        if not hasattr(ticket, "batch"):
-            MillingBatch.objects.create(ticket=ticket, started_at=timezone.now(), oil_liters=0)
+            ticket.status = QueueTicket.STATUS_MILLING
+            ticket.save(update_fields=["status", "updated_at"])
+            MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": timezone.now()})
         return Response({"status": "milling", "ticket_id": ticket.id})
 
     def _require_queue_manager(self, request):
@@ -192,15 +193,14 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         if err:
             return err
 
-        # Retention purge runs as a scheduled task, never as a side effect of a read.
+        # Retention purge runs in the scheduled task purge_audit_events, never on a read.
         try:
             limit = max(1, min(int(request.query_params.get("limit", 40)), 100))
         except (TypeError, ValueError):
             return Response({"detail": "Parametro limit non valido."}, status=status.HTTP_400_BAD_REQUEST)
-        config = AppConfiguration.get_current()
-        cutoff = timezone.now() - timedelta(days=getattr(config, "audit_history_days", 0))
         qs = AuditEvent.objects.filter(event_type__startswith="queue.")
-        if getattr(config, "audit_history_days", None) is not None:
+        cutoff = retention_cutoff()
+        if cutoff is not None:
             qs = qs.filter(created_at__gte=cutoff)
         events = qs.order_by("-created_at")[:limit]
         return Response([
@@ -385,70 +385,78 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         if err:
             return err
 
-        ticket = self.get_object()
+        self.get_object()  # 404 when missing
         next_status = (request.data.get("status") or "").strip()
 
         allowed = {value for value, _label in QueueTicket.STATUS_CHOICES}
         if next_status not in allowed:
             return Response({"detail": "Stato non valido"}, status=status.HTTP_400_BAD_REQUEST)
 
-        transition_error = _queue_transition_error(ticket, next_status)
-        if transition_error:
-            return Response({"detail": transition_error}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            oil_liters = _optional_non_negative_decimal(request.data.get("oil_liters"), "oil_liters", "0.01", "99999999.99")
+            oil_yield = _optional_non_negative_decimal(
+                request.data.get("oil_yield_l_per_kg"), "oil_yield_l_per_kg", "0.001", "999.999"
+            )
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
-        current_status = ticket.status
-        previous_status = ticket.status
-        previous_queue_number = ticket.queue_number
-        if next_status == QueueTicket.STATUS_QUEUED:
-            batch = getattr(ticket, "batch", None)
-            if batch:
-                batch.delete()
+        with transaction.atomic():
+            # Same lock as advance/start: capacity checks and number allocation stay consistent.
+            capacity = _lock_milling_capacity()
+            ticket = QueueTicket.objects.select_for_update().select_related("customer").get(pk=pk)
+            transition_error = _queue_transition_error(ticket, next_status)
+            if transition_error:
+                return Response({"detail": transition_error}, status=status.HTTP_400_BAD_REQUEST)
 
-            if current_status != QueueTicket.STATUS_QUEUED:
-                # Stopgap until per-campaign counters: the unique constraint is global.
-                max_queue = QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0
-                ticket.queue_number = max_queue + 1
+            current_status = ticket.status
+            previous_status = ticket.status
+            previous_queue_number = ticket.queue_number
+            if next_status == QueueTicket.STATUS_QUEUED:
+                batch = getattr(ticket, "batch", None)
+                if batch:
+                    batch.delete()
 
-        if next_status == QueueTicket.STATUS_MILLING:
-            config = AppConfiguration.get_current()
-            capacity = max(1, getattr(config, "milling_capacity", 1))
-            current_milling = QueueTicket.objects.filter(status=QueueTicket.STATUS_MILLING).exclude(pk=ticket.pk).count()
-            if current_milling >= capacity:
-                return Response(
-                    {"detail": f"Capacità di molitura raggiunta ({capacity})."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+                if current_status != QueueTicket.STATUS_QUEUED:
+                    # Stopgap until per-campaign counters: the unique constraint is global.
+                    max_queue = QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0
+                    ticket.queue_number = max_queue + 1
 
-        ticket.status = next_status
-        save_fields = ["status", "updated_at"]
-        if next_status == QueueTicket.STATUS_QUEUED and current_status != QueueTicket.STATUS_QUEUED:
-            save_fields.append("queue_number")
-        ticket.save(update_fields=save_fields)
+            if next_status == QueueTicket.STATUS_MILLING:
+                current_milling = QueueTicket.objects.filter(status=QueueTicket.STATUS_MILLING).exclude(pk=ticket.pk).count()
+                if current_milling >= capacity:
+                    return Response(
+                        {"detail": f"Capacità di molitura raggiunta ({capacity})."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
 
-        _record_audit_event(
-            "queue.status_changed",
-            {
-                "ticket_id": ticket.id,
-                "customer_number": ticket.customer.customer_number,
-                "previous_status": previous_status,
-                "current_status": ticket.status,
-                "previous_queue_number": previous_queue_number,
-                "current_queue_number": ticket.queue_number,
-                "performed_by": _get_request_username(request),
-            },
-        )
+            ticket.status = next_status
+            save_fields = ["status", "updated_at"]
+            if next_status == QueueTicket.STATUS_QUEUED and current_status != QueueTicket.STATUS_QUEUED:
+                save_fields.append("queue_number")
+            ticket.save(update_fields=save_fields)
 
-        if next_status == QueueTicket.STATUS_MILLING and not hasattr(ticket, "batch"):
-            MillingBatch.objects.create(ticket=ticket, started_at=timezone.now(), oil_liters=0)
-        if next_status == QueueTicket.STATUS_COMPLETED and hasattr(ticket, "batch"):
-            batch = ticket.batch
-            if batch and not batch.completed_at:
-                batch.completed_at = timezone.now()
-                oil_liters = request.data.get("oil_liters")
-                oil_yield_l_per_kg = request.data.get("oil_yield_l_per_kg")
-                if oil_liters is not None or oil_yield_l_per_kg is not None:
-                    batch.apply_yield_data(oil_liters=oil_liters, oil_yield_l_per_kg=oil_yield_l_per_kg)
-                batch.save(update_fields=["completed_at", "oil_liters", "oil_yield_l_per_kg"])
+            _record_audit_event(
+                "queue.status_changed",
+                {
+                    "ticket_id": ticket.id,
+                    "customer_number": ticket.customer.customer_number,
+                    "previous_status": previous_status,
+                    "current_status": ticket.status,
+                    "previous_queue_number": previous_queue_number,
+                    "current_queue_number": ticket.queue_number,
+                    "performed_by": _get_request_username(request),
+                },
+            )
+
+            if next_status == QueueTicket.STATUS_MILLING:
+                MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": timezone.now()})
+            if next_status == QueueTicket.STATUS_COMPLETED:
+                batch = getattr(ticket, "batch", None)
+                if batch and not batch.completed_at:
+                    batch.completed_at = timezone.now()
+                    if oil_liters is not None or oil_yield is not None:
+                        batch.apply_yield_data(oil_liters=oil_liters, oil_yield_l_per_kg=oil_yield)
+                    batch.save(update_fields=["completed_at", "oil_liters", "oil_yield_l_per_kg"])
 
         return Response({"status": ticket.status, "ticket_id": ticket.id})
 
@@ -490,16 +498,16 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             return err
 
         try:
-            oil_liters = _optional_non_negative_decimal(request.data.get("oil_liters"), "oil_liters")
-            oil_yield = _optional_non_negative_decimal(request.data.get("oil_yield_l_per_kg"), "oil_yield_l_per_kg")
+            # Column limits: MillingBatch.oil_liters (10, 2) and oil_yield_l_per_kg (6, 3).
+            oil_liters = _optional_non_negative_decimal(request.data.get("oil_liters"), "oil_liters", "0.01", "99999999.99")
+            oil_yield = _optional_non_negative_decimal(
+                request.data.get("oil_yield_l_per_kg"), "oil_yield_l_per_kg", "0.001", "999.999"
+            )
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         with transaction.atomic():
-            config = AppConfiguration.get_current()
-            # Serialize concurrent advance/start operations on the capacity row.
-            AppConfiguration.objects.select_for_update().filter(pk=config.pk).exists()
-            capacity = max(1, config.milling_capacity or 1)
+            capacity = _lock_milling_capacity()
             now = timezone.now()
 
             milling = list(
@@ -514,8 +522,10 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                 completed_ticket.save(update_fields=["status", "updated_at"])
                 batch = getattr(completed_ticket, "batch", None)
                 if batch is None:
-                    batch = MillingBatch(ticket=completed_ticket, started_at=now)
-                batch.completed_at = batch.completed_at or now
+                    # Start time unknown (e.g. batch removed by a requeue): do not invent one,
+                    # a fake zero-length batch would skew the milling statistics.
+                    batch = MillingBatch(ticket=completed_ticket, started_at=None)
+                batch.completed_at = now
                 if oil_liters is not None or oil_yield is not None:
                     batch.apply_yield_data(oil_liters=oil_liters, oil_yield_l_per_kg=oil_yield)
                 batch.save()
@@ -565,7 +575,8 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         return Response(result, status=status.HTTP_200_OK)
 
 
-def _optional_non_negative_decimal(value, field_name):
+def _optional_non_negative_decimal(value, field_name, quantum, max_value):
+    """Parse an optional user number: >= 0, below the column limit, quantized like the column."""
     if value in (None, ""):
         return None
     try:
@@ -574,7 +585,20 @@ def _optional_non_negative_decimal(value, field_name):
         raise ValueError(f"{field_name} deve essere un numero.") from None
     if not number.is_finite() or number < 0:
         raise ValueError(f"{field_name} deve essere un numero maggiore o uguale a zero.")
+    number = number.quantize(Decimal(quantum), rounding=ROUND_HALF_UP)
+    if number > Decimal(max_value):
+        raise ValueError(f"{field_name} supera il valore massimo consentito ({max_value}).")
     return number
+
+
+def _lock_milling_capacity():
+    """Take the milling-capacity lock (AppConfiguration row) for the current transaction.
+
+    Every path that moves tickets into milling must hold it, otherwise two concurrent
+    operations can both see a free slot and exceed the configured capacity."""
+    config = AppConfiguration.get_current()
+    config = AppConfiguration.objects.select_for_update().get(pk=config.pk)
+    return max(1, config.milling_capacity or 1)
 
 
 class RoleProtectedModelViewSet(viewsets.ModelViewSet):

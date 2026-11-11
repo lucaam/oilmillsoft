@@ -12,6 +12,11 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
 PROJECT="${E2E_PROJECT:-oilmill-e2e}"
+# The seed wipes data and teardown runs `down -v`: refuse anything that is not an E2E project.
+case "$PROJECT" in
+  *-e2e) ;;
+  *) echo "Refusing to run: E2E_PROJECT must end with '-e2e' (got '$PROJECT')" >&2; exit 2 ;;
+esac
 COMPOSE=(docker compose -p "$PROJECT" -f docker-compose.yml -f docker-compose.e2e.yml)
 SERVICES=(postgres redis backend worker web-ui)
 

@@ -1,3 +1,4 @@
+import logging
 import math
 import re
 import secrets
@@ -6,6 +7,7 @@ from urllib.parse import urlencode
 
 import requests
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Max
 from django.http import JsonResponse
 from django.utils import timezone
@@ -24,6 +26,7 @@ from ..models import (
 )
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 def _get_app_config():
@@ -31,10 +34,13 @@ def _get_app_config():
 
 
 def _record_audit_event(event_type, payload):
+    # Savepoint: inside an atomic block a failed INSERT must not doom the caller's
+    # transaction (it silently rolled back whole queue operations answered with 200).
     try:
-        AuditEvent.objects.create(event_type=event_type, payload=payload)
+        with transaction.atomic():
+            AuditEvent.objects.create(event_type=event_type, payload=payload)
     except Exception:
-        pass
+        logger.exception("Audit write failed for %s", event_type)
 
 
 def _get_request_username(request):

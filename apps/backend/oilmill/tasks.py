@@ -1,6 +1,13 @@
 from celery import shared_task
 
+from .audit_retention import purge_expired_audit_events
 from .models import AuditEvent
+
+
+@shared_task
+def purge_audit_events() -> int:
+    """Daily retention purge (scheduled in CELERY_BEAT_SCHEDULE)."""
+    return purge_expired_audit_events()
 
 
 @shared_task

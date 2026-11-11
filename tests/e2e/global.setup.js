@@ -6,6 +6,7 @@ const { apiLogin, ADMIN } = require('./authHelper')
 const AUTH_DIR = path.join(__dirname, '.auth')
 
 setup('stack is reachable through the web-ui proxy', async ({ request }) => {
+  setup.setTimeout(150_000) // Vite may still be starting: the poll below waits up to 120 s
   await expect
     .poll(async () => {
       try {
