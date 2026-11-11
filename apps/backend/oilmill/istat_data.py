@@ -9,6 +9,7 @@ Last updated: 2025
 import json
 import os
 
+# Province sigle in use (must match the bundled ISTAT comuni dataset; see tests).
 ITALIAN_PROVINCES = {
     "AG": {"name": "Agrigento", "region": "Sicilia"},
     "AL": {"name": "Alessandria", "region": "Piemonte"},
@@ -33,7 +34,6 @@ ITALIAN_PROVINCES = {
     "CB": {"name": "Campobasso", "region": "Molise"},
     "CE": {"name": "Caserta", "region": "Campania"},
     "CH": {"name": "Chieti", "region": "Abruzzo"},
-    "CI": {"name": "Livorno", "region": "Toscana"},
     "CL": {"name": "Caltanissetta", "region": "Sicilia"},
     "CN": {"name": "Cuneo", "region": "Piemonte"},
     "CO": {"name": "Como", "region": "Lombardia"},
@@ -44,10 +44,12 @@ ITALIAN_PROVINCES = {
     "EN": {"name": "Enna", "region": "Sicilia"},
     "FC": {"name": "Forlì-Cesena", "region": "Emilia-Romagna"},
     "FE": {"name": "Ferrara", "region": "Emilia-Romagna"},
-    "FI": {"name": "Firenze", "region": "Toscana"},
     "FG": {"name": "Foggia", "region": "Puglia"},
+    "FI": {"name": "Firenze", "region": "Toscana"},
+    "FM": {"name": "Fermo", "region": "Marche"},
     "FR": {"name": "Frosinone", "region": "Lazio"},
     "GE": {"name": "Genova", "region": "Liguria"},
+    "GO": {"name": "Gorizia", "region": "Friuli-Venezia Giulia"},
     "GR": {"name": "Grosseto", "region": "Toscana"},
     "IM": {"name": "Imperia", "region": "Liguria"},
     "IS": {"name": "Isernia", "region": "Molise"},
@@ -58,6 +60,7 @@ ITALIAN_PROVINCES = {
     "LO": {"name": "Lodi", "region": "Lombardia"},
     "LT": {"name": "Latina", "region": "Lazio"},
     "LU": {"name": "Lucca", "region": "Toscana"},
+    "MB": {"name": "Monza e della Brianza", "region": "Lombardia"},
     "MC": {"name": "Macerata", "region": "Marche"},
     "ME": {"name": "Messina", "region": "Sicilia"},
     "MI": {"name": "Milano", "region": "Lombardia"},
@@ -68,9 +71,7 @@ ITALIAN_PROVINCES = {
     "NA": {"name": "Napoli", "region": "Campania"},
     "NO": {"name": "Novara", "region": "Piemonte"},
     "NU": {"name": "Nuoro", "region": "Sardegna"},
-    "OG": {"name": "Oristano", "region": "Sardegna"},
     "OR": {"name": "Oristano", "region": "Sardegna"},
-    "OT": {"name": "Olbia-Tempio", "region": "Sardegna"},
     "PA": {"name": "Palermo", "region": "Sicilia"},
     "PC": {"name": "Piacenza", "region": "Emilia-Romagna"},
     "PD": {"name": "Padova", "region": "Veneto"},
@@ -80,28 +81,28 @@ ITALIAN_PROVINCES = {
     "PN": {"name": "Pordenone", "region": "Friuli-Venezia Giulia"},
     "PO": {"name": "Prato", "region": "Toscana"},
     "PR": {"name": "Parma", "region": "Emilia-Romagna"},
-    "PS": {"name": "Pesaro-Urbino", "region": "Marche"},
     "PT": {"name": "Pistoia", "region": "Toscana"},
-    "PU": {"name": "Pesaro-Urbino", "region": "Marche"},
+    "PU": {"name": "Pesaro e Urbino", "region": "Marche"},
     "PV": {"name": "Pavia", "region": "Lombardia"},
+    "PZ": {"name": "Potenza", "region": "Basilicata"},
     "RA": {"name": "Ravenna", "region": "Emilia-Romagna"},
     "RC": {"name": "Reggio Calabria", "region": "Calabria"},
     "RE": {"name": "Reggio Emilia", "region": "Emilia-Romagna"},
     "RG": {"name": "Ragusa", "region": "Sicilia"},
     "RI": {"name": "Rieti", "region": "Lazio"},
     "RM": {"name": "Roma", "region": "Lazio"},
+    "RN": {"name": "Rimini", "region": "Emilia-Romagna"},
     "RO": {"name": "Rovigo", "region": "Veneto"},
-    "RZ": {"name": "Reggio Calabria", "region": "Calabria"},
     "SA": {"name": "Salerno", "region": "Campania"},
     "SI": {"name": "Siena", "region": "Toscana"},
     "SO": {"name": "Sondrio", "region": "Lombardia"},
     "SP": {"name": "La Spezia", "region": "Liguria"},
     "SR": {"name": "Siracusa", "region": "Sicilia"},
     "SS": {"name": "Sassari", "region": "Sardegna"},
+    "SU": {"name": "Sud Sardegna", "region": "Sardegna"},
     "SV": {"name": "Savona", "region": "Liguria"},
     "TA": {"name": "Taranto", "region": "Puglia"},
     "TE": {"name": "Teramo", "region": "Abruzzo"},
-    "TL": {"name": "Livorno", "region": "Toscana"},
     "TN": {"name": "Trento", "region": "Trentino-Alto Adige"},
     "TO": {"name": "Torino", "region": "Piemonte"},
     "TP": {"name": "Trapani", "region": "Sicilia"},
@@ -109,48 +110,25 @@ ITALIAN_PROVINCES = {
     "TS": {"name": "Trieste", "region": "Friuli-Venezia Giulia"},
     "TV": {"name": "Treviso", "region": "Veneto"},
     "UD": {"name": "Udine", "region": "Friuli-Venezia Giulia"},
-    "UG": {"name": "Udine", "region": "Friuli-Venezia Giulia"},
     "VA": {"name": "Varese", "region": "Lombardia"},
     "VB": {"name": "Verbano-Cusio-Ossola", "region": "Piemonte"},
     "VC": {"name": "Vercelli", "region": "Piemonte"},
     "VE": {"name": "Venezia", "region": "Veneto"},
     "VI": {"name": "Vicenza", "region": "Veneto"},
     "VR": {"name": "Verona", "region": "Veneto"},
-    "VS": {"name": "Sud Sardegna", "region": "Sardegna"},
     "VT": {"name": "Viterbo", "region": "Lazio"},
     "VV": {"name": "Vibo Valentia", "region": "Calabria"},
 }
 
-COUNTRY_CODES = {
-    "IT": "Italia",
-    "AT": "Austria",
-    "BE": "Belgio",
-    "BG": "Bulgaria",
-    "HR": "Croazia",
-    "CY": "Cipro",
-    "CZ": "Repubblica Ceca",
-    "DK": "Danimarca",
-    "EE": "Estonia",
-    "FI": "Finlandia",
-    "FR": "Francia",
-    "DE": "Germania",
-    "GR": "Grecia",
-    "HU": "Ungheria",
-    "IE": "Irlanda",
-    "LV": "Lettonia",
-    "LT": "Lituania",
-    "LU": "Lussemburgo",
-    "MT": "Malta",
-    "NL": "Paesi Bassi",
-    "PL": "Polonia",
-    "PT": "Portogallo",
-    "RO": "Romania",
-    "SK": "Slovacchia",
-    "SI": "Slovenia",
-    "ES": "Spagna",
-    "SE": "Svezia",
-    "CH": "Svizzera",
-}
+# ISO 3166-1 alpha-2 codes with Italian names (same list as apps/web-ui/src/lib/countries.js).
+def _load_countries() -> dict:
+    path = os.path.join(os.path.dirname(__file__), "data", "countries_it.json")
+    with open(path, encoding="utf-8") as f:
+        return {entry["code"]: entry["name"] for entry in json.load(f)}
+
+
+COUNTRY_CODES = _load_countries()
+
 
 # Full ISTAT commune dataset (~7900 municipalities), bundled as JSON and loaded once at import time.
 def _load_communes() -> dict:

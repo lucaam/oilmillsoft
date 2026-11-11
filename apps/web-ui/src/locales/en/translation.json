@@ -81,7 +81,7 @@
       "required": "Required field",
       "first_name_required": "Required for individuals (not needed with a VAT number)",
       "fiscal_required": "Enter at least a tax code or a VAT number",
-      "tax_code_it": "The tax code must be 16 characters",
+      "tax_code_it": "The tax code must be 16 characters (person) or 11 digits (company)",
       "vat_it": "The VAT number must be 11 digits",
       "tax_code_foreign": "Maximum 20 characters",
       "vat_foreign": "Maximum 20 characters",

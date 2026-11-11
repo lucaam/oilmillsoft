@@ -1,0 +1,112 @@
+import json
+
+import pytest
+
+from oilmill.customer_quality import (
+    customer_quality_issues,
+    is_valid_tax_code,
+    is_valid_vat_number,
+    tax_code_matches_person,
+)
+from oilmill.istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES
+from oilmill.models import Customer, UserProfile
+from oilmill.tests.factories import CustomerFactory, UserFactory
+
+pytestmark = pytest.mark.django_db
+
+PERSON = {
+    "first_name": "Mario", "last_name": "Rossi", "tax_code": "RSSMRA80A01H501U", "mobile": "+393331234567",
+    "street_type": "Via", "street_name": "Roma", "street_number": "1", "city": "Bari", "province": "BA",
+}
+
+
+@pytest.fixture
+def office_client(client):
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    return client
+
+
+def _post(client, payload):
+    return client.post("/api/v1/customers/", json.dumps(payload), content_type="application/json")
+
+
+def _patch(client, customer, payload):
+    return client.patch(f"/api/v1/customers/{customer.id}/", json.dumps(payload), content_type="application/json")
+
+
+@pytest.mark.parametrize("vat", ["12345678903", "00905811006", "01114601006", "02488410016"])
+def test_valid_vat_numbers_pass_the_checksum(vat):
+    assert is_valid_vat_number(vat)  # the inverted checksum rejected 8 of 10 real numbers
+
+
+def test_invalid_vat_number_is_rejected_by_the_checksum():
+    assert not is_valid_vat_number("12345678901")
+
+
+def test_omocodic_tax_code_is_valid_and_matches_the_person():
+    assert is_valid_tax_code("RSSMRA80A01H50MM")
+    assert tax_code_matches_person("RSSMRA80A01H50MM", "Mario", "Rossi", "1980-01-01")
+
+
+def test_company_with_numeric_tax_code_is_accepted(office_client):
+    response = _post(office_client, {
+        "full_name": "Frantoio Sociale Soc. Coop.", "tax_code": "12345678903", "vat_number": "12345678903",
+        "mobile": "+393331234567", "street_type": "Via", "street_name": "Olivi", "street_number": "3",
+    })
+    assert response.status_code == 201, response.content
+    assert response.json()["customer_type"] == 2
+
+
+def test_person_gets_customer_type_1(office_client):
+    response = _post(office_client, PERSON)
+    assert response.status_code == 201, response.content
+    assert response.json()["customer_type"] == 1
+
+
+def test_partial_patch_does_not_require_the_whole_record(office_client):
+    customer = CustomerFactory()
+    response = _patch(office_client, customer, {"mobile": "+393339998877"})
+    assert response.status_code == 200, response.content
+    customer.refresh_from_db()
+    assert customer.mobile == "+393339998877"
+
+
+def test_updates_merge_extra_instead_of_wiping_legacy_data(office_client):
+    customer = CustomerFactory(extra={"legacy_id": 4711, "tb1_flag": "X"})
+    assert _patch(office_client, customer, {"mobile": "+393339998877"}).status_code == 200
+    assert _patch(office_client, customer, {"extra": {"note": "ok"}}).status_code == 200
+    customer.refresh_from_db()
+    assert customer.extra == {"legacy_id": 4711, "tb1_flag": "X", "note": "ok"}
+
+
+def test_saving_a_customer_never_calls_the_geocoder(office_client, monkeypatch):
+    def no_network(*args, **kwargs):
+        raise AssertionError("no external geocoding on save")
+
+    monkeypatch.setattr("requests.get", no_network)
+    assert _post(office_client, PERSON).status_code == 201
+
+
+def test_quick_create_allows_a_missing_address_and_flags_it(office_client):
+    payload = {"first_name": "Luigi", "last_name": "Bianchi", "quick_create": True}
+    response = _post(office_client, payload)
+    assert response.status_code == 201, response.content
+    customer = Customer.objects.get(pk=response.json()["id"])
+    assert customer.street_name == "" and customer.address == ""
+    assert "missing_address" in customer_quality_issues(customer)
+
+    without_flag = _post(office_client, {"first_name": "Luigi", "last_name": "Verdi"})
+    assert without_flag.status_code == 400
+
+
+def test_province_table_matches_the_istat_comuni_dataset():
+    in_dataset = {commune["province"] for commune in ISTAT_COMMUNES.values()}
+    assert set(ITALIAN_PROVINCES) == in_dataset
+    assert ITALIAN_PROVINCES["FM"] == {"name": "Fermo", "region": "Marche"}
+    assert ITALIAN_PROVINCES["SU"]["region"] == "Sardegna"
+
+
+def test_country_list_is_the_full_iso_set():
+    assert len(COUNTRY_CODES) == 249
+    assert COUNTRY_CODES["DE"] == "Germania"
+    assert COUNTRY_CODES["US"]

@@ -406,19 +406,14 @@ export default function WeighingsPage({ user }) {
     setActionError('')
     try {
       const payload = {
+        // Quick creation at the weighing area: name only, the office completes the record
+        // later (flagged as "da correggere" instead of storing a fake address).
         create_customer: {
           first_name: firstName,
           last_name: lastName,
           full_name: `${firstName} ${lastName}`.trim(),
-          mobile: '',
-          email: '',
-          street_type: 'Via',
-          street_name: 'Da completare',
-          street_number: 'SNC',
-          street_snc: true,
-          city: 'Roma',
-          province: 'RM',
           country_code: 'IT',
+          quick_create: true,
         },
       }
       const r = await fetch(`${config.api.base}/weighings/${weighingId}/assign-customer/`, {

@@ -83,7 +83,8 @@ function validateCustomer(f, t) {
 
   if (!tax && !vat) e._fiscal = m('fiscal_required', 'Inserire almeno Codice Fiscale o Partita IVA')
   if (italian) {
-    if (tax && tax.length !== 16) e.tax_code = m('tax_code_it', 'Il codice fiscale deve avere 16 caratteri')
+    // 16 characters for people, 11 digits for companies/organisations (numeric codice fiscale)
+    if (tax && !(tax.length === 16 || /^\d{11}$/.test(tax))) e.tax_code = m('tax_code_it', 'Il codice fiscale deve avere 16 caratteri (persona) o 11 cifre (società)')
     if (vat && vat.length !== 11) e.vat_number = m('vat_it', 'La partita IVA deve avere 11 cifre')
   } else {
     if (tax && tax.length > 20) e.tax_code = m('tax_code_foreign', 'Massimo 20 caratteri')
@@ -655,7 +656,7 @@ export default function CustomersPage({ user }) {
                 title={<h3>{t('customers.form.tax_section', 'Dati fiscali (almeno uno)')}</h3>}
                 description={(touched._fiscal || submitted) && errors._fiscal ? <EuiText size="s" color="danger">{errors._fiscal}</EuiText> : undefined}
               >
-                <Field label={t('customers.form.tax_code')} error={err('tax_code')} hint={italian ? '16 caratteri alfanumerici' : 'Identificativo fiscale estero (facoltativo)'}>
+                <Field label={t('customers.form.tax_code')} error={err('tax_code')} hint={italian ? '16 caratteri (persona) o 11 cifre (società)' : 'Identificativo fiscale estero (facoltativo)'}>
                   <EuiFieldText fullWidth value={formData.tax_code} maxLength={italian ? 16 : 20} isInvalid={Boolean(err('tax_code'))}
                     onBlur={() => { touch('tax_code'); touch('_fiscal') }}
                     onChange={(e) => set('tax_code', normalizeTaxCode(e.target.value))} placeholder="RSSMRA80A01H501U" />

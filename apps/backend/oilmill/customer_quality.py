@@ -18,8 +18,28 @@ def normalize_vat(value):
     return re.sub(r"\D", "", str(value or ""))
 
 
+# Omocodia: when two people share a code, digits at these positions become letters.
+_OMOCODE_POSITIONS = (6, 7, 9, 10, 12, 13, 14)
+_OMOCODE_LETTERS = {letter: str(digit) for digit, letter in enumerate("LMNPQRSTUV")}
+
+
+def _decode_omocode(code):
+    chars = list(code)
+    for position in _OMOCODE_POSITIONS:
+        chars[position] = _OMOCODE_LETTERS.get(chars[position], chars[position])
+    return "".join(chars)
+
+
+def is_valid_company_tax_code(value):
+    """Numeric codice fiscale of companies/organisations: 11 digits, same check digit as the P.IVA."""
+    code = normalize_vat(value)
+    return len(code) == 11 and str(value or "").strip().isdigit() and is_valid_vat_number(code)
+
+
 def is_valid_tax_code(value):
     code = normalize_tax_code(value)
+    if len(code) == 11 and code.isdigit():
+        return is_valid_company_tax_code(code)
     if len(code) != 16 or not re.fullmatch(r"[A-Z0-9]{16}", code):
         return False
     checksum = sum(
@@ -36,7 +56,7 @@ def is_valid_vat_number(value):
     checksum = 0
     for index, character in enumerate(vat[:10]):
         digit = int(character)
-        if index % 2 == 0:
+        if index % 2 == 1:  # 2nd, 4th, ... digit (0-based odd index) is doubled
             doubled = digit * 2
             checksum += doubled - 9 if doubled > 9 else doubled
         else:
@@ -64,8 +84,9 @@ def _name_code(value, is_name=False):
 
 def tax_code_matches_person(value, first_name, last_name, birth_date=None):
     code = normalize_tax_code(value)
-    if not is_valid_tax_code(code):
+    if len(code) != 16 or not is_valid_tax_code(code):
         return False
+    code = _decode_omocode(code)
     if _name_code(last_name) != code[:3] or _name_code(first_name, is_name=True) != code[3:6]:
         return False
     if birth_date is None:
@@ -107,6 +128,9 @@ def customer_quality_issues(customer):
 
     if not tax_code and not vat_number:
         issues.append("missing_fiscal")
+    has_address = bool(str(getattr(customer, "street_name", "") or "").strip() or str(getattr(customer, "address", "") or "").strip())
+    if not has_address:
+        issues.append("missing_address")
     if tax_code and is_italian and not is_valid_tax_code(tax_code):
         issues.append("invalid_tax_code")
     if vat_number and is_italian and not is_valid_vat_number(vat_number):
@@ -121,7 +145,8 @@ def customer_quality_issues(customer):
     elif not is_valid_email(email):
         issues.append("invalid_email")
 
-    if vat_number:
+    is_company = bool(vat_number) or (is_italian and len(tax_code) == 11 and tax_code.isdigit())
+    if is_company:
         if not full_name:
             issues.append("missing_company_name")
     else:

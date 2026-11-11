@@ -3,9 +3,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from .address_lookup import enrich_customer_address
 from .customer_quality import customer_quality_issues
-from .istat_data import is_italian_company, is_italian_person
 from .models import (
     AppConfiguration,
     Customer,
@@ -19,9 +17,18 @@ from .models import (
     WeighingConfiguration,
 )
 
+PERSON_TAX_CODE_RE = re.compile(r"^[A-Z0-9]{16}$")
+NUMERIC_TAX_CODE_RE = re.compile(r"^[0-9]{11}$")  # codice fiscale of companies/organisations
+VAT_NUMBER_RE = re.compile(r"^[0-9]{11}$")
+CUSTOMER_TYPE_PERSON = 1
+CUSTOMER_TYPE_COMPANY = 2
+
 
 class CustomerSerializer(serializers.ModelSerializer):
     data_quality = serializers.SerializerMethodField(read_only=True)
+    # Desk/weighing-area quick creation: the address may be completed later
+    # (the record is flagged by data_quality instead of storing a fake address).
+    quick_create = serializers.BooleanField(write_only=True, required=False, default=False)
 
     def to_internal_value(self, data):
         mutable = dict(data)
@@ -81,9 +88,11 @@ class CustomerSerializer(serializers.ModelSerializer):
         vat_number = (data.get("vat_number") or "").strip()
         errors = {}
         if self._is_italian(data):
-            if tax_code and len(tax_code) != 16:
-                errors["tax_code"] = "Codice fiscale non valido: servono 16 caratteri."
-            if vat_number and (len(vat_number) != 11 or not vat_number.isdigit()):
+            if tax_code and not (PERSON_TAX_CODE_RE.fullmatch(tax_code) or NUMERIC_TAX_CODE_RE.fullmatch(tax_code)):
+                errors["tax_code"] = (
+                    "Codice fiscale non valido: 16 caratteri per le persone fisiche, 11 cifre per le società."
+                )
+            if vat_number and not VAT_NUMBER_RE.fullmatch(vat_number):
                 errors["vat_number"] = "Partita IVA non valida: servono 11 cifre."
         else:
             if tax_code and not tax_code.isalnum():
@@ -107,124 +116,87 @@ class CustomerSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Conferitore deve essere S, N o Y.")
         return value
 
+    MERGED_FIELDS = (
+        "first_name", "middle_name", "last_name", "full_name", "tax_code", "vat_number", "country_code",
+        "customer_type", "street_type", "street_name", "street_number", "street_snc", "address",
+    )
+
+    def _merged(self, data):
+        """Current instance values overlaid with the incoming (possibly partial) data."""
+        if self.instance is None:
+            return dict(data)
+        merged = {field: getattr(self.instance, field) for field in self.MERGED_FIELDS}
+        merged.update(data)
+        return merged
+
     def validate(self, data):
+        """Validate creates and (partial) updates against the merged record.
+
+        - fiscal ids: Italian CF = 16 chars (person) or 11 digits (company), P.IVA = 11 digits.
+          Checksums never block a save: they are reported by ``data_quality``.
+        - customer_type, when not given: 2 (company) with a P.IVA or a numeric CF, otherwise 1.
+        - names: persons need first and last name, companies a company name.
+        - address: required, unless ``quick_create`` (completed later, flagged by data_quality).
+        - ``extra`` is merged into the stored value, never replaced (it holds legacy data).
+        - no external geocoding on save (address suggestions are an explicit, separate request).
         """
-        Cross-validation: CF/P.IVA consistency check (person vs company).
-        Rules:
-        - If CF (codice fiscale) is present: indicates persona fisica (individual)
-        - If P.IVA (partita IVA) is present: indicates azienda (company)
-        - Both can be present (dual business model) but should be validated for consistency
-        """
+        quick_create = bool(data.pop("quick_create", False))
         self._validate_fiscal_ids(data)
-        tax_code = data.get("tax_code", "").strip()
-        vat_number = data.get("vat_number", "").strip()
+        merged = self._merged(data)
 
-        # If both are provided, they should be logically consistent
-        if tax_code and vat_number and self._is_italian(data):
-            # Check that at least one is formatted correctly
-            is_person = is_italian_person(tax_code)
-            is_company = is_italian_company(vat_number)
+        tax_code = (merged.get("tax_code") or "").strip()
+        vat_number = (merged.get("vat_number") or "").strip()
+        is_company = bool(vat_number) or bool(NUMERIC_TAX_CODE_RE.fullmatch(tax_code))
+        if data.get("customer_type") is None and (tax_code or vat_number):
+            if self.instance is None or "tax_code" in data or "vat_number" in data:
+                data["customer_type"] = CUSTOMER_TYPE_COMPANY if is_company else CUSTOMER_TYPE_PERSON
 
-            if not is_person or not is_company:
-                raise serializers.ValidationError(
-                    "CF e P.IVA forniti: CF deve essere 16 caratteri (persona fisica), "
-                    "P.IVA deve essere 11 cifre (azienda)."
-                )
-
-            # Auto-populate customer_type based on tax classification if not set
-            if "customer_type" not in data or data["customer_type"] is None:
-                # 1 = persona fisica, 2 = azienda
-                data["customer_type"] = 2 if is_company else 1
-
-        # Populate extra fields with legacy information for automatic import
-        extra = data.get("extra", {}) or {}
-        if not isinstance(extra, dict):
-            extra = {}
-
-        # Store legacy info in extra for ingestion importer
-        if data.get("legacy_id"):
-            extra["legacy_id"] = data["legacy_id"]
-        if data.get("legacy_code"):
-            extra["legacy_code"] = data["legacy_code"]
-        if data.get("customer_type"):
-            extra["customer_type"] = data["customer_type"]
-        if data.get("customer_flag"):
-            extra["customer_flag"] = data["customer_flag"]
-
-        if any(data.get(k) for k in ["first_name", "middle_name", "last_name"]):
-            data["full_name"] = " ".join(
-                [
-                    data.get("first_name", ""),
-                    data.get("middle_name", ""),
-                    data.get("last_name", ""),
-                ]
-            ).strip() or data.get("full_name", "")
-
-        if any(data.get(k) for k in ["street_type", "street_name", "street_number"]):
-            street_number = "SNC" if data.get("street_snc") else data.get("street_number", "")
-            data["address"] = " ".join(
-                [
-                    data.get("street_type", ""),
-                    data.get("street_name", ""),
-                    street_number,
-                ]
-            ).strip()
-
-        # Enforce presence of name for people or company name for businesses
-        is_company = bool(data.get("vat_number"))
-        # If VAT provided, expect a company name (ragione sociale) or at least full_name
-        if is_company:
-            if not data.get("full_name") or not str(data.get("full_name")).strip():
-                raise serializers.ValidationError({
-                    "full_name": "Ragione sociale richiesta quando è fornita la Partita IVA."
-                })
-        else:
-            # For individuals require both first_name and last_name
-            if not data.get("first_name") or not str(data.get("first_name")).strip() or not data.get("last_name") or not str(data.get("last_name")).strip():
-                raise serializers.ValidationError({
-                    "non_field_errors": "Per le persone fisiche sono obbligatori 'first_name' e 'last_name'."
-                })
-
-        # Enforce address components: either structured street data (street_name + (street_number or street_snc)) or a free-form address
-        street_name = (data.get("street_name") or "").strip()
-        street_number = (data.get("street_number") or "").strip()
-        street_snc = bool(data.get("street_snc"))
-        address_field = (data.get("address") or "").strip()
-
-        if not street_name and not address_field:
-            raise serializers.ValidationError({
-                "address": "Indirizzo mancante: fornire 'street_name' (e 'street_number' o 'street_snc') oppure 'address'."
-            })
-
-        if street_name and not (street_number or street_snc) and not address_field:
-            raise serializers.ValidationError({
-                "address": "Indirizzo incompleto: 'street_name' richiede 'street_number' oppure 'street_snc' (SNC)."
-            })
-
-        # Canonicalize and validate address using a free-provider-first strategy.
-        # This is best-effort and must not block saves if providers are unavailable.
-        enriched = enrich_customer_address(data)
-        if enriched.get("address"):
-            data["address"] = enriched["address"]
-        if enriched.get("street_type"):
-            data["street_type"] = enriched["street_type"]
-        if enriched.get("street_name"):
-            data["street_name"] = enriched["street_name"]
-        if enriched.get("street_number"):
-            data["street_number"] = enriched["street_number"]
-        if enriched.get("city"):
-            data["city"] = enriched["city"]
-        if enriched.get("province"):
-            data["province"] = enriched["province"]
-
-        extra["address_validation"] = {
-            "status": enriched.get("status", "unknown"),
-            "provider": enriched.get("provider", "none"),
-            "warning": enriched.get("warning", ""),
-            "suggestions": enriched.get("suggestions", []),
-        }
-
+        extra = dict(self.instance.extra or {}) if self.instance is not None else {}
+        incoming_extra = data.get("extra")
+        if isinstance(incoming_extra, dict):
+            extra.update(incoming_extra)
+        for legacy_key in ("legacy_id", "legacy_code", "customer_type", "customer_flag"):
+            if data.get(legacy_key):
+                extra[legacy_key] = data[legacy_key]
+        extra.pop("address_validation", None)  # stale output of the removed on-save geocoding
         data["extra"] = extra
+
+        name_fields = ("first_name", "middle_name", "last_name")
+        if any(field in data for field in name_fields) and any(merged.get(field) for field in name_fields):
+            data["full_name"] = " ".join(
+                str(merged.get(field) or "").strip() for field in name_fields if str(merged.get(field) or "").strip()
+            )[:200] or merged.get("full_name", "")
+            merged["full_name"] = data["full_name"]
+
+        if any(field in data for field in ("street_type", "street_name", "street_number", "street_snc")):
+            street_number = "SNC" if merged.get("street_snc") else (merged.get("street_number") or "")
+            address = " ".join(
+                part for part in (merged.get("street_type") or "", merged.get("street_name") or "", street_number) if part
+            ).strip()
+            if address:
+                data["address"] = address[:255]
+                merged["address"] = data["address"]
+
+        if vat_number or NUMERIC_TAX_CODE_RE.fullmatch(tax_code):
+            if not str(merged.get("full_name") or "").strip():
+                raise serializers.ValidationError({"full_name": "Ragione sociale richiesta per le società."})
+        elif not str(merged.get("first_name") or "").strip() or not str(merged.get("last_name") or "").strip():
+            raise serializers.ValidationError(
+                {"non_field_errors": "Per le persone fisiche sono obbligatori 'first_name' e 'last_name'."}
+            )
+
+        if not quick_create:
+            street_name = (merged.get("street_name") or "").strip()
+            has_number = bool((merged.get("street_number") or "").strip() or merged.get("street_snc"))
+            address_field = (merged.get("address") or "").strip()
+            if not street_name and not address_field:
+                raise serializers.ValidationError(
+                    {"address": "Indirizzo mancante: fornire via e numero civico (o SNC) oppure l'indirizzo."}
+                )
+            if street_name and not has_number and not address_field:
+                raise serializers.ValidationError(
+                    {"address": "Indirizzo incompleto: indicare il numero civico oppure SNC."}
+                )
 
         return data
 
@@ -237,10 +209,6 @@ class CustomerSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Customer
-        extra_kwargs = {
-            "tax_code": {"validators": []},
-            "vat_number": {"validators": []},
-        }
         fields = [
             "id",
             "customer_number",
@@ -274,10 +242,15 @@ class CustomerSerializer(serializers.ModelSerializer):
             "email",
             "extra",
             "data_quality",
+            "quick_create",
             "created_at",
         ]
         extra_kwargs = {
+            "tax_code": {"validators": []},
+            "vat_number": {"validators": []},
             "customer_number": {"required": False, "allow_blank": True},
+            # computed from first/middle/last name for people; required for companies in validate()
+            "full_name": {"required": False},
         }
 
 

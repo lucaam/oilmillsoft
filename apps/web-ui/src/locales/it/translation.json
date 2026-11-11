@@ -81,7 +81,7 @@
       "required": "Campo obbligatorio",
       "first_name_required": "Obbligatorio per le persone fisiche (non necessario con P.IVA)",
       "fiscal_required": "Inserire almeno Codice Fiscale o Partita IVA",
-      "tax_code_it": "Il codice fiscale deve avere 16 caratteri",
+      "tax_code_it": "Il codice fiscale deve avere 16 caratteri (persona) o 11 cifre (società)",
       "vat_it": "La partita IVA deve avere 11 cifre",
       "tax_code_foreign": "Massimo 20 caratteri",
       "vat_foreign": "Massimo 20 caratteri",
