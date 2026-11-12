@@ -7,14 +7,17 @@ from django.db.models import Sum
 from django.db.utils import OperationalError, ProgrammingError
 from django.utils import timezone
 from rest_framework import permissions, status
+from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from ..device_auth import DeviceTokenAuthentication, device_scope
 from ..models import (
     AppConfiguration,
     Customer,
+    DeviceToken,
     MillingBatch,
     QueueTicket,
     ScaleConfiguration,
@@ -404,12 +407,15 @@ class AppSettingsView(APIView):
 
 
 class ScaleConfigurationView(APIView):
+    """Configuration of the scale reader.
+
+    GET: superusers, or the scale reader itself with its device token (scope
+    "scale_config"); it used to be open to anyone on the network.
+    PATCH: superusers only.
     """
-    Admin-only endpoint to configure the hardware scale reader.
-    GET is open (used by the internal socket-reader service).
-    PATCH requires admin authentication.
-    """
-    permission_classes = [permissions.AllowAny]
+
+    authentication_classes = [DeviceTokenAuthentication, SessionAuthentication]
+    permission_classes = [permissions.IsAuthenticated, device_scope(DeviceToken.SCOPE_SCALE_CONFIG)]
 
     def _require_superuser(self, request):
         if not request.user.is_authenticated:
@@ -419,7 +425,7 @@ class ScaleConfigurationView(APIView):
         return None
 
     def get(self, request):
-        if request.user.is_authenticated:
+        if not isinstance(request.auth, DeviceToken):
             err = self._require_superuser(request)
             if err:
                 return err
@@ -427,6 +433,8 @@ class ScaleConfigurationView(APIView):
         return Response(ScaleConfigurationSerializer(config).data)
 
     def patch(self, request):
+        if isinstance(request.auth, DeviceToken):
+            return _role_forbidden("I dispositivi non possono modificare la configurazione.")
         err = self._require_superuser(request)
         if err:
             return err

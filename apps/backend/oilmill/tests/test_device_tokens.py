@@ -1,0 +1,98 @@
+import json
+from datetime import datetime, timezone
+
+import pytest
+from django.core.management import call_command
+
+from oilmill.device_auth import issue_device_token
+from oilmill.models import Customer, DeviceToken, ScaleConfiguration, UserProfile, Weighing
+from oilmill.tests.factories import CustomerFactory, UserFactory
+
+pytestmark = pytest.mark.django_db
+SCALE_KEY = "scale-key-0123456789abcdefghij"
+FORKLIFT_KEY = "forklift-key-0123456789abcdefgh"
+INGEST_URL = "/api/v1/weighings/ingest/"
+
+
+@pytest.fixture
+def devices():
+    scale = issue_device_token("scale", SCALE_KEY, allowed_sources=["scale_device"], scopes=["ingest", "scale_config"])
+    forklift = issue_device_token("forklift", FORKLIFT_KEY, allowed_sources=["forklift.log"], scopes=["ingest"])
+    return scale, forklift
+
+
+def _record(source, ref, customer_code=None):
+    record = {"source": source, "source_ref": ref, "occurred_at": datetime(2026, 11, 12, 9, 0, tzinfo=timezone.utc).isoformat(), "net_kg": 412.5, "tare_kg": 22.0}
+    if customer_code:
+        record["customer_code"] = customer_code
+    return record
+
+
+def _ingest(client, records, key=None):
+    headers = {"HTTP_AUTHORIZATION": f"Device {key}"} if key else {}
+    return client.post(INGEST_URL, json.dumps({"records": records}), content_type="application/json", **headers)
+
+
+def test_anonymous_ingest_is_rejected(client):
+    # Audit S2: anyone on the LAN could create billable weighings.
+    assert _ingest(client, [_record("scale_device", "s-1")]).status_code in (401, 403)
+    assert Weighing.objects.count() == 0
+
+
+def test_device_ingests_its_own_source(client, devices):
+    assert _ingest(client, [_record("forklift.log", "f-1")], key=FORKLIFT_KEY).status_code == 201
+    assert Weighing.objects.filter(source="forklift.log").count() == 1
+    devices[1].refresh_from_db()
+    assert devices[1].last_used_at is not None  # heartbeat
+
+
+def test_device_cannot_write_another_source(client, devices):
+    assert _ingest(client, [_record("scale_device", "s-1")], key=FORKLIFT_KEY).status_code == 403
+    assert Weighing.objects.count() == 0
+
+
+def test_wrong_or_disabled_token_is_rejected(client, devices):
+    assert _ingest(client, [_record("forklift.log", "f-1")], key="forklift-key-wrong-0123456789").status_code == 401
+    DeviceToken.objects.filter(name="forklift").update(is_active=False)
+    assert _ingest(client, [_record("forklift.log", "f-2")], key=FORKLIFT_KEY).status_code == 401
+
+
+def test_unknown_customer_code_does_not_create_placeholder_customers(client, devices):
+    known = CustomerFactory(customer_number="C0042")
+    response = _ingest(client, [_record("forklift.log", "f-1", "C0042"), _record("forklift.log", "f-2", "99999")], key=FORKLIFT_KEY)
+    assert response.status_code == 201
+    assert not Customer.objects.filter(customer_number="99999").exists()
+    assert Weighing.objects.get(source_ref="f-1").customer == known
+    unassigned = Weighing.objects.get(source_ref="f-2")
+    assert unassigned.customer is None
+    assert unassigned.raw["unmatched_customer_code"] == "99999"
+
+
+def test_scale_config_is_readable_only_by_the_scale_device_or_superusers(client, devices):
+    ScaleConfiguration.get_current()
+    assert client.get("/api/v1/admin/scale-config/").status_code in (401, 403)
+    assert client.get("/api/v1/admin/scale-config/", HTTP_AUTHORIZATION=f"Device {FORKLIFT_KEY}").status_code == 403
+    assert client.get("/api/v1/admin/scale-config/", HTTP_AUTHORIZATION=f"Device {SCALE_KEY}").status_code == 200
+    assert client.patch("/api/v1/admin/scale-config/", json.dumps({"scale_port": 1}), content_type="application/json", HTTP_AUTHORIZATION=f"Device {SCALE_KEY}").status_code == 403
+    client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
+    assert client.get("/api/v1/admin/scale-config/").status_code == 200
+
+
+def test_device_users_cannot_log_in_with_a_password(client, devices):
+    user = devices[0].user
+    assert not user.has_usable_password()
+
+
+def test_ensure_device_tokens_from_env_is_idempotent(monkeypatch):
+    monkeypatch.setenv("OILMILL_SCALE_DEVICE_TOKEN", SCALE_KEY)
+    monkeypatch.delenv("OILMILL_FORKLIFT_DEVICE_TOKEN", raising=False)
+    call_command("ensure_device_tokens")
+    call_command("ensure_device_tokens")
+    assert list(DeviceToken.objects.values_list("name", flat=True)) == ["scale"]
+    token = DeviceToken.objects.get(name="scale")
+    assert token.key_hash != SCALE_KEY and token.key_prefix == SCALE_KEY[:8]
+
+
+def test_staff_session_can_still_ingest_for_scripts(client):
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    assert _ingest(client, [_record("manual-import", "m-1")]).status_code == 201

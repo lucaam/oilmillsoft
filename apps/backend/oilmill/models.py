@@ -520,3 +520,33 @@ class ScaleConfiguration(models.Model):
         if config is None:
             config = cls.objects.create()
         return config
+
+
+class DeviceToken(models.Model):
+    """Credential of a field device (scale reader, forklift log daemon) for the ingest API.
+
+    Only a SHA-256 hash of the key is stored; ``key_prefix`` (first 8 characters) is
+    indexed for lookup. Each token acts as its own service ``user`` (no usable password),
+    so permissions and audit treat device writes like any other actor. ``allowed_sources``
+    limits which ``Weighing.source`` values the device may write; ``scopes`` the endpoints
+    it may call ("ingest", "scale_config"). ``last_used_at`` doubles as a heartbeat.
+    """
+
+    SCOPE_INGEST = "ingest"
+    SCOPE_SCALE_CONFIG = "scale_config"
+
+    name = models.CharField(max_length=64, unique=True)
+    user = models.OneToOneField(User, on_delete=models.PROTECT, related_name="device_token")
+    key_prefix = models.CharField(max_length=8, db_index=True)
+    key_hash = models.CharField(max_length=64)
+    allowed_sources = models.JSONField(default=list, blank=True)
+    scopes = models.JSONField(default=list, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.key_prefix}…)"

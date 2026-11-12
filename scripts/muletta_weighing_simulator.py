@@ -11,6 +11,7 @@ and ingestion pipelines.
 
 import argparse
 import json
+import os
 import random
 import sys
 import time
@@ -32,18 +33,21 @@ def build_record(customer_code, occurred_at):
     net_kg = max(round(gross_kg - tare_kg, 2), 0.1)
     source_ref = f"muletta_{customer_code}_{occurred_at.strftime('%Y%m%d%H%M%S')}_{random.randint(1000, 9999)}"
 
+    # Same contract as the Extrim K54 daemon: the ingest API reads "net_kg" as the GROSS
+    # weight and subtracts "tare_kg" (sending the net here subtracted the tare twice).
     return {
-        "source": "muletta",
+        "source": "forklift.log",
         "source_ref": source_ref,
         "occurred_at": occurred_at.isoformat(),
         "customer_code": customer_code,
-        "net_kg": net_kg,
+        "net_kg": gross_kg,
         "tare_kg": tare_kg,
         "movement_type": 1,
         "raw": {
             "gross_kg": gross_kg,
             "tare_kg": tare_kg,
             "device": "muletta_sim",
+            "expected_net_kg": net_kg,
         },
     }
 
@@ -53,7 +57,9 @@ def post_payload(backend_url, payload):
         raise RuntimeError("The 'requests' package is required. Install it with 'pip install requests'.")
 
     url = f"{backend_url.rstrip('/')}/weighings/ingest/"
-    response = requests.post(url, json=payload, timeout=10)
+    token = os.getenv("INGEST_DEVICE_TOKEN", "").strip()
+    headers = {"Authorization": f"Device {token}"} if token else {}
+    response = requests.post(url, json=payload, timeout=10, headers=headers)
     response.raise_for_status()
     return response.json()
 

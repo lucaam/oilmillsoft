@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+import os
+
 import requests
 
 from ingestion.models import WeighingRecord
 
 
 class BackendClient:
-    def __init__(self, base_url: str, timeout_seconds: int = 10) -> None:
+    def __init__(self, base_url: str, timeout_seconds: int = 10, device_token: str | None = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout_seconds = timeout_seconds
+        # Device credential (Authorization: Device <key>); the ingest API rejects anonymous calls.
+        self.device_token = (device_token if device_token is not None else os.getenv("INGEST_DEVICE_TOKEN", "")).strip()
 
     def post_weighings(self, records: list[WeighingRecord]) -> tuple[int, int]:
         if not records:
@@ -30,10 +34,12 @@ class BackendClient:
             ]
         }
 
+        headers = {"Authorization": f"Device {self.device_token}"} if self.device_token else {}
         response = requests.post(
             f"{self.base_url}/api/v1/weighings/ingest/",
             json=payload,
             timeout=self.timeout_seconds,
+            headers=headers,
         )
         response.raise_for_status()
         data = response.json()

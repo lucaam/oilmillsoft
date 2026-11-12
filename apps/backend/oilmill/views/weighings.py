@@ -4,15 +4,18 @@ from django.contrib.auth import get_user_model
 from django.db.models import Max
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
+from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..audit_retention import retention_cutoff
+from ..device_auth import DeviceTokenAuthentication, device_scope
 from ..models import (
     AppConfiguration,
     AuditEvent,
     Customer,
+    DeviceToken,
     QueueTicket,
     UserProfile,
     Weighing,
@@ -304,11 +307,28 @@ class AuditEventsView(APIView):
 
 
 class WeighingIngestView(APIView):
-    permission_classes = [permissions.AllowAny]
+    """Batch ingest from field devices (scale reader, forklift daemon).
+
+    Devices authenticate with ``Authorization: Device <key>`` and may only write their
+    own ``source`` values; staff sessions (scripts, simulators) are accepted for the
+    intake roles. It used to be AllowAny: anyone on the LAN could create billable weighings.
+    """
+
+    authentication_classes = [DeviceTokenAuthentication, SessionAuthentication]
+    permission_classes = [permissions.IsAuthenticated, device_scope(DeviceToken.SCOPE_INGEST)]
 
     def post(self, request):
+        token = request.auth if isinstance(request.auth, DeviceToken) else None
+        if token is None and not has_role(request.user, *INTAKE):
+            return _role_forbidden("Permessi insufficienti per acquisire pesate.")
+
         serializer = WeighingIngestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
+        if token is not None:
+            foreign = sorted({item["source"] for item in serializer.validated_data["records"]} - set(token.allowed_sources or []))
+            if foreign:
+                return _role_forbidden(f"Il dispositivo '{token.name}' non può inviare pesate con source {foreign}.")
 
         created_count = 0
         ignored_count = 0
@@ -317,10 +337,9 @@ class WeighingIngestView(APIView):
             customer = None
             customer_code = item.get("customer_code")
             if customer_code:
-                customer, _ = Customer.objects.get_or_create(
-                    customer_number=customer_code,
-                    defaults={"full_name": f"Cliente {customer_code}"},
-                )
+                # Unknown codes are kept on the weighing for the office to assign; never
+                # create placeholder customers from device data.
+                customer = Customer.objects.filter(customer_number=customer_code).first()
 
             source_ref = item.get("source_ref", "")
             gross_kg = Decimal(str(item["net_kg"]))
@@ -339,13 +358,16 @@ class WeighingIngestView(APIView):
             if net_kg < 0:
                 net_kg = Decimal("0")
 
+            raw = dict(item.get("raw") or {})
+            if customer_code and customer is None:
+                raw["unmatched_customer_code"] = customer_code
             defaults = {
                 "customer": customer,
                 "occurred_at": item["occurred_at"],
                 "net_kg": net_kg,
                 "tare_kg": tare_kg,
                 "movement_type": item.get("movement_type", 1),
-                "raw": item.get("raw", {}),
+                "raw": raw,
             }
 
             # ensure applied price is set on ingest if not provided by source

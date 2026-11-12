@@ -12,6 +12,9 @@ services:
       OILMILL_ALLOWED_HOSTS: "*"
       OILMILL_ENABLE_DEBUG_ENDPOINTS: "true"
       OILMILL_USE_X_FORWARDED_HOST: "true"
+      # Device credentials for the ingest API (development defaults; set real ones in .env).
+      OILMILL_SCALE_DEVICE_TOKEN: ${OILMILL_SCALE_DEVICE_TOKEN:-dev-scale-token-0123456789abcdef}
+      OILMILL_FORKLIFT_DEVICE_TOKEN: ${OILMILL_FORKLIFT_DEVICE_TOKEN:-dev-forklift-token-0123456789abcdef}
       OILMILL_VAPID_PUBLIC_KEY: ${OILMILL_VAPID_PUBLIC_KEY:-}
       OILMILL_VAPID_PRIVATE_KEY: ${OILMILL_VAPID_PRIVATE_KEY:-}
       OILMILL_VAPID_SUBJECT: ${OILMILL_VAPID_SUBJECT:-mailto:admin@example.com}
@@ -21,7 +24,7 @@ services:
     user: "0:0"
     volumes:
       - ./apps/backend:/app
-    command: sh -c "python manage.py migrate && daphne -b 0.0.0.0 -p 8010 config.asgi:application"
+    command: sh -c "python manage.py migrate && python manage.py ensure_device_tokens && daphne -b 0.0.0.0 -p 8010 config.asgi:application"
     ports:
       - "8010:8010"
     healthcheck:
@@ -94,6 +97,8 @@ services:
       network: host
       args:
         PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
+    environment:
+      INGEST_DEVICE_TOKEN: ${OILMILL_FORKLIFT_DEVICE_TOKEN:-dev-forklift-token-0123456789abcdef}
     volumes:
       - ./services/ingestion:/app
       - ./data/forklift:/data/forklift
@@ -118,6 +123,7 @@ services:
       SCALE_HOST: 0.0.0.0
       SCALE_PORT: 9001
       SCALE_ALLOWED_IPS: ${OILMILL_SCALE_ALLOWED_IPS:-}
+      SCALE_DEVICE_TOKEN: ${OILMILL_SCALE_DEVICE_TOKEN:-dev-scale-token-0123456789abcdef}
       BACKEND_URL: http://backend:8010/api/v1
     volumes:
       - ./apps/backend:/app

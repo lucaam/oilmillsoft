@@ -157,11 +157,20 @@ def _parse_allowed_ips(value: str) -> set:
 
 # ─── Config fetcher ───────────────────────────────────────────────────────────
 
+def _device_headers() -> dict:
+    """Authorization of this reader towards the backend (OILMILL device token)."""
+    token = os.getenv("SCALE_DEVICE_TOKEN", "").strip()
+    if not token:
+        logger.warning("SCALE_DEVICE_TOKEN not set: the backend will reject config reads and ingests")
+        return {}
+    return {"Authorization": f"Device {token}"}
+
+
 def _fetch_remote_config(backend_url: str, max_attempts: int = 15, delay: float = 4.0) -> dict:
     url = f"{backend_url}/admin/scale-config/"
     for attempt in range(1, max_attempts + 1):
         try:
-            resp = requests.get(url, timeout=5)
+            resp = requests.get(url, timeout=5, headers=_device_headers())
             if resp.status_code == 200:
                 logger.info("[config] Fetched scale config from backend")
                 return resp.json()
@@ -397,7 +406,7 @@ class ScaleReader:
         }
         try:
             url = f"{self._backend_url}/weighings/ingest/"
-            resp = requests.post(url, json=payload, timeout=5)
+            resp = requests.post(url, json=payload, timeout=5, headers=_device_headers())
             if resp.ok:
                 d = resp.json()
                 logger.info(
