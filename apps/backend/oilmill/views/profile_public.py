@@ -1,12 +1,14 @@
 import os
+from datetime import timedelta
 from io import BytesIO
 
 import qrcode
 import requests
 from django.contrib.auth import get_user_model
-from django.core.cache import cache
 from django.core.mail import EmailMessage, get_connection
+from django.db import transaction
 from django.http import HttpResponse
+from django.utils import timezone
 from qrcode.image.svg import SvgPathImage
 from rest_framework import permissions, status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
@@ -229,8 +231,11 @@ def send_customer_notification(request):
     return Response({"ticket_id": ticket.id, "results": result})
 
 
+# Name unlock (birth year, ~75 plausible values): 5 wrong answers lock the link for an
+# hour; 15 since the last success disable the unlock until the office reissues the link.
 UNLOCK_MAX_FAILURES = 5
-UNLOCK_LOCKOUT_SECONDS = 3600
+UNLOCK_LOCKOUT = timedelta(hours=1)
+UNLOCK_MAX_TOTAL_FAILURES = 15
 
 
 def _valid_link_or_error(token):
@@ -306,23 +311,38 @@ def public_link_unlock(request, token):
     link, error = _valid_link_or_error(token)
     if error:
         return error
-    lock_key = f"public-unlock-failures:{link.token}"
-    failures = cache.get(lock_key, 0)
-    if failures >= UNLOCK_MAX_FAILURES:
-        return Response({"detail": "Troppi tentativi: riprova più tardi."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
-
-    customer = link.weighing.customer
-    if customer is None or not customer.birth_date:
-        return Response({"detail": "Dati cliente non disponibili"}, status=status.HTTP_404_NOT_FOUND)
     try:
         year = int(request.data.get("birth_year"))
     except (TypeError, ValueError):
         return Response({"detail": "birth_year non valido"}, status=status.HTTP_400_BAD_REQUEST)
 
-    if customer.birth_date.year == year:
-        cache.delete(lock_key)
-        _record_audit_event("public.unlock", {"weighing_id": link.weighing_id, "customer_number": customer.customer_number}, actor=request.user)
-        return Response({"unlocked_name": customer.full_name})
+    now = timezone.now()
+    with transaction.atomic():
+        # Counters under a row lock (F()-style increments would allow a burst of parallel
+        # guesses to all pass the check). of=self: weighing.customer is a nullable join.
+        link = PublicLink.objects.select_for_update(of=("self",)).select_related("weighing__customer").get(pk=link.pk)
+        if link.unlock_failures >= UNLOCK_MAX_TOTAL_FAILURES:
+            return Response(
+                {"detail": "Sblocco non più disponibile per questo ticket: rivolgiti all'ufficio."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+        if link.unlock_locked_until is not None and link.unlock_locked_until > now:
+            return Response({"detail": "Troppi tentativi: riprova più tardi."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
-    cache.set(lock_key, failures + 1, UNLOCK_LOCKOUT_SECONDS)
+        customer = link.weighing.customer
+        if customer is None or not customer.birth_date:
+            return Response({"detail": "Dati cliente non disponibili"}, status=status.HTTP_404_NOT_FOUND)
+
+        if customer.birth_date.year == year:
+            if link.unlock_failures or link.unlock_locked_until:
+                link.unlock_failures = 0
+                link.unlock_locked_until = None
+                link.save(update_fields=["unlock_failures", "unlock_locked_until"])
+            _record_audit_event("public.unlock", {"weighing_id": link.weighing_id, "customer_number": customer.customer_number}, actor=request.user, target=link.weighing)
+            return Response({"unlocked_name": customer.full_name})
+
+        link.unlock_failures += 1
+        if link.unlock_failures % UNLOCK_MAX_FAILURES == 0:
+            link.unlock_locked_until = now + UNLOCK_LOCKOUT
+        link.save(update_fields=["unlock_failures", "unlock_locked_until"])
     return Response({"detail": "Anno di nascita non corrisponde"}, status=status.HTTP_403_FORBIDDEN)

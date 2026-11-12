@@ -158,6 +158,7 @@ export default function TabletCustomersViewPage() {
             <EuiFormRow label={t('tablet_customers.search_label')} helpText={query.trim() ? t('tablet_customers.relevance_hint') : undefined} fullWidth>
               <EuiFieldSearch
                 fullWidth
+                data-test-subj="tablet-customers-search"
                 placeholder={t('tablet_customers.search_placeholder')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}

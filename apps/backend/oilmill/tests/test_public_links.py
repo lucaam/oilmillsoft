@@ -85,4 +85,40 @@ def test_unlock_reveals_the_name_and_locks_after_repeated_failures(client):
     assert ok.status_code == 200 and ok.json()["unlocked_name"] == weighing.customer.full_name
     for year in range(1980, 1985):
         assert attempt(year).status_code == 403
+    cache.clear()  # the lockout lives in the database: a restart (cache reset) keeps it
     assert attempt(1975).status_code == 429  # locked even with the right year
+
+
+def test_unlock_lockout_expires_and_a_success_resets_it(client):
+    _, weighing = _ticket_with_weighing(birth_year=1975)
+    link = PublicLink.for_weighing(weighing)
+    url = f"/api/v1/public/links/{link.token}/unlock/"
+
+    def attempt(year):
+        return client.post(url, json.dumps({"birth_year": year}), content_type="application/json")
+
+    for year in range(1980, 1985):
+        attempt(year)
+    PublicLink.objects.filter(pk=link.pk).update(unlock_locked_until=timezone.now() - timedelta(seconds=1))
+
+    assert attempt(1975).status_code == 200
+    link.refresh_from_db()
+    assert (link.unlock_failures, link.unlock_locked_until) == (0, None)
+
+
+def test_too_many_wrong_answers_disable_the_unlock_until_the_link_is_reissued(client):
+    _, weighing = _ticket_with_weighing(birth_year=1975)
+    link = PublicLink.for_weighing(weighing)
+    PublicLink.objects.filter(pk=link.pk).update(unlock_failures=15)
+    url = f"/api/v1/public/links/{link.token}/unlock/"
+
+    response = client.post(url, json.dumps({"birth_year": 1975}), content_type="application/json")
+    assert response.status_code == 429 and "ufficio" in response.json()["detail"]
+
+    link.refresh_from_db()
+    old_token = link.token
+    link.reissue()
+    assert link.token != old_token
+    assert client.post(url, json.dumps({"birth_year": 1975}), content_type="application/json").status_code == 404  # old QR dead
+    new_url = f"/api/v1/public/links/{link.token}/unlock/"
+    assert client.post(new_url, json.dumps({"birth_year": 1975}), content_type="application/json").status_code == 200

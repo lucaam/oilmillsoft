@@ -1,7 +1,18 @@
 from django.contrib import admin
+from django.utils import timezone
 
 from .admin_login import PolicyAwareAdminAuthenticationForm
-from .models import AuditEvent, Campaign, Counter, Customer, DeviceToken, MillingBatch, QueueTicket, Weighing
+from .models import (
+    AuditEvent,
+    Campaign,
+    Counter,
+    Customer,
+    DeviceToken,
+    MillingBatch,
+    PublicLink,
+    QueueTicket,
+    Weighing,
+)
 
 # Same "SSO only" policy as the API login (the throttling is in admin_login).
 admin.site.login_form = PolicyAwareAdminAuthenticationForm
@@ -81,3 +92,37 @@ class DeviceTokenAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False  # deactivate instead: the audit trail references the device user
+
+
+@admin.register(PublicLink)
+class PublicLinkAdmin(admin.ModelAdmin):
+    """Public QR links: revoke one, or reissue it (new token, lockout cleared) when the
+    name unlock was blocked by too many wrong answers."""
+
+    list_display = ("token_prefix", "weighing", "created_at", "revoked_at", "unlock_failures", "unlock_locked_until")
+    list_filter = ("revoked_at",)
+    fields = ("token_prefix", "weighing", "created_at", "revoked_at", "unlock_failures", "unlock_locked_until")
+    readonly_fields = fields
+    actions = ["revoke", "reissue"]
+
+    @admin.display(description="token")
+    def token_prefix(self, obj):
+        return f"{obj.token[:6]}…"  # the full token is a credential (anyone holding it sees the page)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Revoca i link selezionati")
+    def revoke(self, request, queryset):
+        updated = queryset.filter(revoked_at__isnull=True).update(revoked_at=timezone.now())
+        self.message_user(request, f"Link revocati: {updated}")
+
+    @admin.action(description="Rigenera i link selezionati (nuovo QR, sblocco azzerato)")
+    def reissue(self, request, queryset):
+        for link in queryset:
+            link.reissue()
+        self.message_user(request, f"Link rigenerati: {queryset.count()}")
+

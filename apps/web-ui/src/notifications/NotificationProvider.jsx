@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
-import { DATA_CHANGED_EVENT } from '../lib/api'
+import { ApiError, DATA_CHANGED_EVENT, apiFetch } from '../lib/api'
 import NotificationPanel from '../components/NotificationPanel'
 import { EuiGlobalToastList } from '@elastic/eui'
 import { useTranslation } from 'react-i18next'
@@ -24,7 +24,20 @@ const DEFAULT_PREFERENCES = {
 }
 
 const PREFERENCES_STORAGE_KEY = 'oilmill_notification_preferences'
-const NOTIFICATIONS_STORAGE_KEY = 'oilmill_notifications'
+// v2: entries saved before the realtime payloads were slimmed down contain customers'
+// personal data (names, tax codes, phones): the old keys are deleted, never read.
+const NOTIFICATIONS_STORAGE_KEY = 'oilmill_notifications:v2'
+const LEGACY_NOTIFICATIONS_PREFIX = 'oilmill_notifications'
+
+function removeLegacyNotificationHistory() {
+  try {
+    Object.keys(window.localStorage)
+      .filter((key) => key.startsWith(LEGACY_NOTIFICATIONS_PREFIX) && !key.startsWith(NOTIFICATIONS_STORAGE_KEY))
+      .forEach((key) => window.localStorage.removeItem(key))
+  } catch (error) {
+    console.warn('[NotificationProvider] cannot clean the old notification history', error)
+  }
+}
 const MAX_STORED_NOTIFICATIONS = 100
 const MAX_VISIBLE_TOASTS = 4
 const TOAST_LIFETIME_MS = 10000
@@ -48,6 +61,8 @@ export function NotificationProvider({ children, user, enabled = true }) {
   const [permission, setPermission] = useState('default')
   const [preferences, setPreferences] = useState(Object.keys(NOTIFICATION_TYPES))
   const preferencesRef = useRef(preferences)
+  const userIdRef = useRef(user?.id ?? null)
+  userIdRef.current = user?.id ?? null
   // True only after the user toggles a preference: the initial/hydrated values must never
   // be PATCHed back (that used to overwrite the server preferences on every page load).
   const userEditedPreferencesRef = useRef(false)
@@ -77,6 +92,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
       setNotifications([])
       return
     }
+    removeLegacyNotificationHistory()
     try {
       const stored = JSON.parse(window.localStorage.getItem(notificationsStorageKey) || '[]')
       if (Array.isArray(stored)) {
@@ -201,9 +217,14 @@ export function NotificationProvider({ children, user, enabled = true }) {
         return
       }
 
-      // Pages refetch what changed (independently of the user's toast preferences).
+      // Pages refetch what changed (independently of the user's toast preferences, and also
+      // for our own actions: the same account can be open on several tablets).
       window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: payload.event, id: payload.id } }))
 
+      // No toast for what this user just did.
+      if (payload.actor_id != null && payload.actor_id === userIdRef.current) {
+        return
+      }
       if (!isNotificationEnabled(payload.event)) {
         return
       }
@@ -332,12 +353,25 @@ export function NotificationProvider({ children, user, enabled = true }) {
       // (that produced duplicate toasts after the next login).
       socket.addEventListener('close', (event) => {
         if (disposed) return
-        // 4401 = not authenticated / session ended, 4403 = not allowed: retrying is pointless.
-        // 4000 (permissions changed) and network drops reconnect with backoff.
-        if (event.code === 4401 || event.code === 4403) {
-          window.dispatchEvent(new CustomEvent('oilmill:auth-lost', { detail: { code: event.code } }))
+        const authLost = () => window.dispatchEvent(new CustomEvent('oilmill:auth-lost', { detail: { code: event.code } }))
+        // 4403 = role not allowed on this channel: retrying is pointless.
+        if (event.code === 4403) {
+          authLost()
           return
         }
+        // 4401 = this session ended (logout, account disabled, password reset). Ask the API
+        // before giving up: if the session is still valid, reconnect instead of going silent.
+        if (event.code === 4401) {
+          apiFetch('/me/')
+            .then(() => scheduleReconnect())
+            .catch((error) => {
+              if (disposed) return
+              if (error instanceof ApiError && (error.status === 401 || error.status === 403)) authLost()
+              else scheduleReconnect()
+            })
+          return
+        }
+        // 4000 (permissions changed) and network drops reconnect with backoff.
         scheduleReconnect()
       })
     }

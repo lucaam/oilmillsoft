@@ -10,6 +10,7 @@ handshake surfaces as an opaque 1006 and makes clients retry forever):
     4403  role not allowed on this channel
 """
 
+import hashlib
 import json
 
 from channels.db import database_sync_to_async
@@ -23,8 +24,15 @@ CLOSE_FORBIDDEN = 4403
 
 
 def user_group(user_id) -> str:
-    """Per-user group used to force-close every socket of a user (logout/deactivation)."""
+    """Per-user group: force-close every socket of a user (account disabled, role changed,
+    password reset)."""
     return f"user-{user_id}"
+
+
+def session_group(session_key) -> str:
+    """Per-session group: a logout closes the sockets of that session only (the same account
+    can be open on several tablets). Hashed: the session key is a credential."""
+    return "session-" + hashlib.sha256(str(session_key).encode("utf-8")).hexdigest()[:32]
 
 
 class RealtimeConsumer(AsyncWebsocketConsumer):
@@ -43,6 +51,9 @@ class RealtimeConsumer(AsyncWebsocketConsumer):
             return
         self.user_id = user.id
         self.groups_joined = [self.group_name, user_group(user.id)]
+        session_key = getattr(self.scope.get("session"), "session_key", None)
+        if session_key:
+            self.groups_joined.append(session_group(session_key))
         for group in self.groups_joined:
             await self.channel_layer.group_add(group, self.channel_name)
 
@@ -51,11 +62,10 @@ class RealtimeConsumer(AsyncWebsocketConsumer):
             await self.channel_layer.group_discard(group, self.channel_name)
 
     async def event_message(self, event):
-        payload = event.get("payload", {})
-        actor_id = payload.get("actor_id")
-        if actor_id and actor_id == getattr(self, "user_id", None):
-            return  # don't notify the user that caused the event
-        await self.send(text_data=json.dumps(payload))
+        # Every event goes to every connection, the actor's included: another tablet logged
+        # in with the same account must refresh too. The client skips the toast for its own
+        # actions (payload ``actor_id``).
+        await self.send(text_data=json.dumps(event.get("payload", {})))
 
     async def force_disconnect(self, event):
         # 4401: session gone (client goes back to login); 4000: reconnect (e.g. role changed)

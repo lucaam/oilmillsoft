@@ -1,5 +1,5 @@
 const { test, expect, request } = require('@playwright/test')
-const { SEED_USERS, apiLogin, csrfHeaders } = require('./authHelper')
+const { SEED_USERS, apiLogin, csrfHeaders, loginAs } = require('./authHelper')
 
 test.describe('Coda molitura', () => {
   test('mostra le partite del seed con numero e cliente', async ({ page }) => {
@@ -34,6 +34,37 @@ test.describe('Coda molitura', () => {
 
     await expect(page.locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: 'Cliente E2E 10' })).toBeVisible({ timeout: 10_000 })
     await office.dispose()
+  })
+
+  test('il logout dello stesso account da un altro tablet non ferma gli aggiornamenti live', async ({ page, baseURL }) => {
+    // Security review M3: logout closed the sockets of the *user* on every device, and the
+    // client never reconnected: the other tablets went silent until a reload.
+    await loginAs(page, 'tablet')
+    await page.goto('/queue')
+    const cards = page.locator('[data-test-subj="queue-ticket-card"]')
+    await expect(cards.first()).toBeVisible()
+
+    const empty = { cookies: [], origins: [] }
+    const otherTablet = await request.newContext({ baseURL, storageState: empty })
+    await apiLogin(otherTablet, SEED_USERS.tablet.username, SEED_USERS.tablet.password)
+    expect((await otherTablet.post('/api/v1/auth/logout/', { headers: await csrfHeaders(otherTablet) })).ok()).toBeTruthy()
+
+    const office = await request.newContext({ baseURL, storageState: empty })
+    await apiLogin(office, SEED_USERS.office.username, SEED_USERS.office.password)
+    const headers = await csrfHeaders(office)
+    const search = await (await office.get('/api/v1/customers/?search=C0013')).json()
+    const customer = search.results.find((item) => item.customer_number === 'C0013')
+    const enqueue = await office.post('/api/v1/queue-tickets/enqueue-customer/', { data: { customer_id: customer.id, olives_kg: 99 }, headers })
+    expect(enqueue.ok()).toBeTruthy()
+    const ticket = await enqueue.json()
+    try {
+      // the fallback poll is 30 s: seeing it within 10 s proves this tablet's socket is alive
+      await expect(cards.filter({ hasText: 'Cliente E2E 13' })).toBeVisible({ timeout: 10_000 })
+    } finally {
+      await office.post(`/api/v1/queue-tickets/${ticket.id}/remove/`, { headers })
+      await otherTablet.dispose()
+      await office.dispose()
+    }
   })
 
   test('un ticket rimesso in coda tiene il suo numero e torna in fondo, anche sulla TV', async ({ page }) => {

@@ -689,16 +689,32 @@ class PublicLink(models.Model):
     weighing = models.OneToOneField(Weighing, on_delete=models.CASCADE, related_name="public_link")
     created_at = models.DateTimeField(auto_now_add=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
+    # Name-unlock attempts, in the database (the cache was per process and reset on restart):
+    # wrong answers since the last success, and the end of the current lockout.
+    unlock_failures = models.PositiveSmallIntegerField(default=0, db_default=0)
+    unlock_locked_until = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return f"PublicLink({self.token[:6]}…, weighing={self.weighing_id})"
 
-    @classmethod
-    def for_weighing(cls, weighing):
+    @staticmethod
+    def new_token() -> str:
         import secrets
 
-        link, _ = cls.objects.get_or_create(weighing=weighing, defaults={"token": secrets.token_urlsafe(16)})
+        return secrets.token_urlsafe(16)
+
+    @classmethod
+    def for_weighing(cls, weighing):
+        link, _ = cls.objects.get_or_create(weighing=weighing, defaults={"token": cls.new_token()})
         return link
+
+    def reissue(self):
+        """New token (the printed/old QR stops working), lockout and revocation cleared."""
+        self.token = self.new_token()
+        self.revoked_at = None
+        self.unlock_failures = 0
+        self.unlock_locked_until = None
+        self.save(update_fields=["token", "revoked_at", "unlock_failures", "unlock_locked_until"])
 
     def is_valid(self, now=None) -> bool:
         from datetime import timedelta

@@ -11,10 +11,23 @@ export class ApiError extends Error {
   }
 }
 
-// Absolute URLs (e.g. DRF `next` links) are used as they are; API paths get the base.
+// Absolute URLs and paths that already carry the API base are used as they are; other
+// API paths get the base (calling it twice must not produce /api/v1/api/v1/...).
 export function apiUrl(path) {
   if (/^https?:\/\//.test(path)) return path
-  return `${getApiConfig().api.base}${path}`
+  const base = getApiConfig().api.base
+  if (base.startsWith('/') && (path === base || path.startsWith(`${base}/`))) return path
+  return `${base}${path}`
+}
+
+// DRF `next` links are absolute and built from the backend's view of the request (behind a
+// TLS proxy they can say http://, i.e. mixed content): keep only the API path and query.
+export function nextPagePath(next) {
+  if (!next) return null
+  const url = new URL(next, window.location.origin)
+  const basePath = new URL(getApiConfig().api.base, window.location.origin).pathname.replace(/\/$/, '')
+  const path = basePath && url.pathname.startsWith(`${basePath}/`) ? url.pathname.slice(basePath.length) : url.pathname
+  return `${path}${url.search}`
 }
 
 // Human readable message from a DRF error payload ({detail} or {field: [errors]}).
@@ -42,13 +55,13 @@ export async function apiFetch(path, { method = 'GET', body, signal, headers } =
 // Every item of a paginated list endpoint (follows DRF `next` links).
 export async function fetchAll(path, { pageSize = 200, signal } = {}) {
   const separator = path.includes('?') ? '&' : '?'
-  let url = apiUrl(`${path}${separator}page_size=${pageSize}`)
+  let next = `${path}${separator}page_size=${pageSize}`
   const items = []
-  while (url) {
-    const data = await apiFetch(url, { signal })
+  while (next) {
+    const data = await apiFetch(next, { signal })
     if (Array.isArray(data)) return data
     items.push(...(data?.results || []))
-    url = data?.next || null
+    next = nextPagePath(data?.next)
   }
   return items
 }
