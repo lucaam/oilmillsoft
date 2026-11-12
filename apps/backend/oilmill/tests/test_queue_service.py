@@ -348,3 +348,51 @@ def test_customer_and_kilos_of_a_manual_partita_are_fixed_before_milling_only(ta
     assert patch({"olives_kg": "999.00"}).status_code == 409
     ticket.refresh_from_db()
     assert ticket.olives_kg == Decimal("120.00")
+
+
+# --- suggestions ----------------------------------------------------------------------------
+
+
+def _suggestion(client, customer):
+    rows = client.get("/api/v1/queue-tickets/suggestions/").json()
+    return next(row for row in rows if row["customer_id"] == customer.id)
+
+
+def test_suggestions_give_decimal_kilos_and_a_deadline_only_when_one_is_configured(tablet):
+    customer = CustomerFactory()
+    WeighingFactory(customer=customer, net_kg=Decimal("312.500"))
+    WeighingFactory(customer=customer, net_kg=Decimal("187.250"))
+    config = AppConfiguration.get_current()
+    config.milling_due_days = 0
+    config.save()
+
+    row = _suggestion(tablet, customer)
+    assert row["total_kg"] == "499.750"  # a decimal string, like every other kilo of the API
+    assert row["weighings_count"] == 2
+    assert row["due_date"] is None
+    assert row["is_overdue"] is False  # no deadline: never overdue (it used to be always)
+
+    config.milling_due_days = 4
+    config.save()
+    row = _suggestion(tablet, customer)
+    assert row["due_date"] is not None
+    assert row["is_overdue"] is False
+
+    WeighingFactory(customer=customer, occurred_at=timezone.now() - timedelta(days=5))
+    row = _suggestion(tablet, customer)
+    assert row["is_overdue"] is True
+    assert row["total_kg"] == "749.750"
+
+
+def test_a_suggestion_becomes_a_partita_with_the_same_deadline(tablet):
+    customer = CustomerFactory()
+    first = WeighingFactory(customer=customer, occurred_at=timezone.now() - timedelta(days=1))
+    WeighingFactory(customer=customer)
+    config = AppConfiguration.get_current()
+    config.milling_due_days = 3
+    config.save()
+
+    suggested_due = _suggestion(tablet, customer)["due_date"]
+    ticket, _event = queue_service.enqueue_weighings(customer, queue_service.free_weighings(customer), actor=None)
+    assert ticket.milling_due_date == first.validated_at + timedelta(days=3)
+    assert suggested_due.startswith(ticket.milling_due_date.isoformat()[:16])

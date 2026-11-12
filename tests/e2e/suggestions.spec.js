@@ -6,8 +6,8 @@ test.describe('Suggerimenti di accodamento', () => {
   test('un suggerimento si accoda con un clic come UNA partita con tutte le pesate del cliente', async ({ page }) => {
     await page.goto('/queue')
     const suggestion = page.locator(SUGGESTION).filter({ hasText: 'C0001 - Mario Rossi' })
-    // two validated, not yet queued deliveries: 312.5 + 187.25 kg
-    await expect(suggestion).toContainText('499.75')
+    // two validated, not yet queued deliveries: 312.5 + 187.25 kg, formatted for people
+    await expect(suggestion).toContainText(/499[.,]75 kg (to mill|da molire)/)
 
     await suggestion.click()
 

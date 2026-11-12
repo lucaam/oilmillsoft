@@ -381,7 +381,9 @@
     "undo_collected": "Annulla ritiro",
     "status_filter": "Filtra per stato",
     "filter_all": "Tutti gli stati",
-    "large_buttons": "Pulsanti grandi (tablet)"
+    "large_buttons": "Pulsanti grandi (tablet)",
+    "suggestion_kg": "{{kg}} da molire",
+    "suggestion_overdue": "{{kg}} da molire • scadenza superata ({{date}})"
   },
   "tanks": {
     "select_tank": "Seleziona botte",

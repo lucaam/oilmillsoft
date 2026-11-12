@@ -31,6 +31,7 @@ from .models import (
     Weighing,
 )
 from .services.partita import create_partita
+from .services.queue import milling_due_date
 
 User = get_user_model()
 
@@ -185,7 +186,7 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
             [weighing],
             queue_number=queue_number,
             status=status_code,
-            milling_due_date=weighing.occurred_at + timedelta(days=config.milling_due_days),
+            milling_due_date=milling_due_date([weighing]),  # the queue's own rule (0 days = none)
         )
         if batch_spec:
             started_ago, completed_ago, liters = batch_spec
@@ -320,7 +321,7 @@ def seed_extended(actor=None):
                     [weighing],
                     queue_number=queue_number,
                     status=status_code,
-                    milling_due_date=occurred_at + timedelta(days=int(app_config.milling_due_days or 4)),
+                    milling_due_date=milling_due_date([weighing]),
                 )
                 queue_tickets.append(ticket)
                 queue_number += 1

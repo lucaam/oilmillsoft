@@ -297,22 +297,20 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             if not cust:
                 continue
             first_validated = item.get("first_validated")
-            due_date = None
-            is_overdue = False
-            if first_validated is not None:
-                due_date = first_validated + timedelta(days=config.milling_due_days)
-                is_overdue = due_date <= timezone.now()
+            # same deadline as the partita it becomes; none when no deadline is configured
+            # (0 days used to mark every suggestion overdue)
+            due_date = queue_service.due_date_after(first_validated, days=config.milling_due_days)
             results.append(
                 {
                     "customer_id": cid,
                     "customer_number": cust.customer_number,
                     "full_name": cust.full_name,
-                    "total_kg": float(item.get("total_kg") or 0),
+                    "total_kg": str(Decimal(item.get("total_kg") or 0).quantize(Decimal("0.001"))),
                     "first_validated": first_validated,
                     "weighing_id": item.get("first_weighing_id"),
                     "weighings_count": item.get("weighings_count", 0),
                     "due_date": due_date,
-                    "is_overdue": is_overdue,
+                    "is_overdue": bool(due_date and due_date <= timezone.now()),
                 }
             )
 

@@ -79,11 +79,18 @@ def _snapshot(ticket):
     return {"status": ticket.status, "position": ticket.position, "olives_kg": str(ticket.olives_kg)}
 
 
+def due_date_after(moment, days=None):
+    """Milling deadline: ``days`` (default: the configured milling_due_days) after ``moment``.
+    None without a moment or when no deadline is configured (0 days)."""
+    if days is None:
+        days = AppConfiguration.get_current().milling_due_days
+    return moment + timedelta(days=days) if days and moment else None
+
+
 def milling_due_date(weighings):
     """Deadline of a partita: the configured days after its first validated delivery."""
-    days = AppConfiguration.get_current().milling_due_days or 0
     moments = [w.validated_at or w.occurred_at for w in weighings]
-    return min(moments) + timedelta(days=days) if days and moments else None
+    return due_date_after(min(moments)) if moments else None
 
 
 # --- transitions --------------------------------------------------------------------------

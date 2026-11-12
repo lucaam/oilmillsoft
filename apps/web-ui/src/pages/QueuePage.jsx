@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
 import { apiFetch, onDataChanged } from '../lib/api'
+import { formatDateTime, formatKg } from '../lib/format'
 import useDialog from '../hooks/useDialog'
 import CustomerComboBox from '../components/CustomerComboBox'
 import { useNotificationContext } from '../notifications/NotificationProvider'
@@ -740,7 +741,9 @@ export default function QueuePage({ user }) {
                         titleSize="xs"
                         icon={<EuiIcon type="plusCircle" color="primary" size="l" />}
                         title={`${s.customer_number} - ${s.full_name}`}
-                        description={`${s.total_kg} kg da pesare`}
+                        description={s.is_overdue
+                          ? t('queue.suggestion_overdue', { kg: formatKg(s.total_kg), date: formatDateTime(s.due_date, { dateStyle: 'short' }) })
+                          : t('queue.suggestion_kg', { kg: formatKg(s.total_kg) })}
                         onClick={() => enqueueSuggestion(s.customer_id)}
                       />
                     </EuiFlexItem>

@@ -381,7 +381,9 @@
     "undo_collected": "Undo pickup",
     "status_filter": "Filter by status",
     "filter_all": "All statuses",
-    "large_buttons": "Large buttons (tablet)"
+    "large_buttons": "Large buttons (tablet)",
+    "suggestion_kg": "{{kg}} to mill",
+    "suggestion_overdue": "{{kg}} to mill • overdue since {{date}}"
   },
   "tanks": {
     "select_tank": "Select tank",
