@@ -24,7 +24,7 @@ import {
   Query,
 } from '@elastic/eui'
 import useLayoutMode from '../hooks/useLayoutMode'
-import { formatTime } from '../lib/format'
+import { formatTime, toNumber } from '../lib/format'
 import { listStateSignature, readListState, writeListState } from '../lib/listState'
 
 const PAGE_SIZES = [25, 50, 100, 150]
@@ -69,28 +69,54 @@ const hasOpenQuote = (text) => (text.match(/"/g) || []).length % 2 === 1
 
 // The query of the search box. Text that is not query syntax (D'Amico, "Rossi, Mario") is
 // searched as typed: the words that parse keep their meaning (status_key:validated), the others
-// are plain words. Half-typed syntax (an open quote) gives null: the rest is still coming.
-export function parseSearchText(text = '') {
+// are plain words. With `fields` (the table's columns and filters), a field clause on any other
+// name is a plain word too: "10:30" is a time, not field "10" equal to 30. Half-typed syntax
+// (an open quote) gives null: the rest is still coming.
+export function parseSearchText(text = '', fields = null) {
   const value = typeof text === 'string' ? text : String(text ?? '')
+  const known = (clause) => clause.type !== 'field' || !fields || fields.has(clause.field)
   try {
-    return Query.parse(value)
+    const parsed = Query.parse(value)
+    if (parsed.ast.clauses.every(known)) return parsed
   } catch {
     if (hasOpenQuote(value)) return null
   }
   const clauses = []
-  for (const token of value.match(/"[^"]*"|\S+/g) || []) {
+  // a word is a run of characters and quoted parts: name:"Botte 7" stays one
+  for (const token of value.match(/(?:[^\s"]|"[^"]*")+/g) || []) {
+    let parsed = null
     try {
-      clauses.push(...Query.parse(token).ast.clauses)
+      parsed = Query.parse(token).ast.clauses
     } catch {
-      const word = token.replace(/"/g, '')
-      if (word) clauses.push(Ast.Term.must(word))
+      // not query syntax: a plain word
+    }
+    if (parsed && parsed.every(known)) {
+      clauses.push(...parsed)
+    } else {
+      const negated = token.length > 1 && token.startsWith('-')
+      const word = (negated ? token.slice(1) : token).replace(/"/g, '')
+      if (word) clauses.push(negated ? Ast.Term.mustNot(word) : Ast.Term.must(word))
     }
   }
   return new Query(Ast.create(clauses), undefined, value)
 }
 
 // A query from the address or from the page: never null, never throws.
-const queryFrom = (text) => parseSearchText(text ?? '') ?? parseSearchText(String(text).replace(/"/g, ''))
+const queryFrom = (text, fields) => parseSearchText(text ?? '', fields) ?? parseSearchText(String(text).replace(/"/g, ''), fields)
+
+// The address keeps the clauses (chips, filters) and the free text only when the table opted in.
+const queryForUrl = (text, fields, withText) => {
+  const parsed = queryFrom(text, fields)
+  return withText ? parsed : withoutTerms(parsed)
+}
+const textForUrl = (query, withText) => (withText ? query.text : withoutTerms(query).text)
+
+// The field names a clause may filter on: the columns', the filters' and the chips'.
+const knownFieldsKey = (columns, filters, quickFilters) => JSON.stringify([...new Set([
+  ...columns.map((column) => column.field),
+  ...(filters || []).map((filter) => filter.field),
+  ...quickFilters.map((chip) => clauseFrom(chip.clause)).filter((clause) => clause?.type === 'field').map((clause) => clause.field),
+].filter((field) => typeof field === 'string' && field))].sort())
 
 const sameValue = (a, b) => (Array.isArray(a) || Array.isArray(b) ? JSON.stringify(a) === JSON.stringify(b) : a === b)
 
@@ -161,6 +187,24 @@ const exactFieldsOf = (filters, chipClauses) => new Set([
   ...(filters || []).filter((filter) => filter.type === 'field_value_selection' && filter.field).map((filter) => filter.field),
   ...chipClauses.filter((clause) => clause?.type === 'field').map((clause) => clause.field),
 ])
+
+// Every data column sorts unless it says `sortable: false` (EuiInMemoryTable does not pass
+// `sorting.enableAllColumns` on to EuiBasicTable, so it never did). Numbers and dates sort by
+// value: the API sends decimals as strings ("999.500" sorted above "1000.000" as text) and
+// EUI's comparator ignores `dataType`.
+const fieldValue = (row, field) => field.split('.').reduce((value, key) => (value == null ? value : value[key]), row)
+const dateValue = (value) => {
+  if (value === null || value === undefined || value === '') return null
+  const time = value instanceof Date ? value.getTime() : Date.parse(value)
+  return Number.isNaN(time) ? null : time
+}
+export function withSorting(column) {
+  if (!column.field || typeof column.field !== 'string' || (column.sortable !== undefined && column.sortable !== true)) return column
+  const { field } = column
+  if (column.dataType === 'number') return { ...column, sortable: (row) => toNumber(fieldValue(row, field)) }
+  if (column.dataType === 'date') return { ...column, sortable: (row) => dateValue(fieldValue(row, field)) }
+  return { ...column, sortable: true }
+}
 
 // Table preferences are a display choice (no personal data): kept per table on this device.
 const storageKey = (tableId) => `oilmill-table:${tableId}`
@@ -235,7 +279,10 @@ const clauseTestSubj = (clause, chips) => {
 //   onSearchChange     (freeText) => void at every change (Phase 1 API)
 //   searchQuery        the search set from outside ("show me this customer")
 //   searchProps        { placeholder, 'data-test-subj' (data-table-search), 'aria-label' }
-//   urlState           keep q, chips, filters, sort and page in ?<tableId>.q=… (replace)
+//   urlState           true: keep chips, filters, sort and page in ?<tableId>.q=… (replace).
+//                      The free text goes in only with { text: true }: it ends up in the browser
+//                      history and in the server logs, so lists of customers or anything else
+//                      with personal data (names, CF, P.IVA, phones) must never opt in
 //   primaryAction      (row) => { name, icon, onClick(row), color, isDisabled, isLoading,
 //                      'data-test-subj' } | null: the one visible action of the row, full width
 //                      in a card; the others go in `actions` (collapsed in ⋯ by EUI)
@@ -286,6 +333,7 @@ function DataTableView({
   urlListState,
   urlSignature,
   urlSearch,
+  urlText = false,
   onUrlSearchChange,
   ...rest
 }) {
@@ -297,9 +345,16 @@ function DataTableView({
   const urlEnabled = Boolean(onUrlSearchChange && tableId)
   const placeholder = searchProps?.placeholder ?? searchPlaceholder ?? t('common.search')
 
+  // field clauses only on the table's own fields ("10:30" is text)
+  const fieldsKey = knownFieldsKey(columns, filters, quickFilters)
+  const knownFields = useMemo(() => new Set(JSON.parse(fieldsKey)), [fieldsKey])
+  const fieldsRef = useRef(knownFields)
+  fieldsRef.current = knownFields
+
   // --- one query for the box, the chips, the filters and the address ---
   const [search, setSearch] = useState(() => {
-    const query = queryFrom(urlListState?.q ?? searchQuery ?? '')
+    // the free text never comes from the address unless the table opted in (urlState.text)
+    const query = urlListState?.q !== undefined ? queryForUrl(urlListState.q, knownFields, urlText) : queryFrom(searchQuery ?? '', knownFields)
     return { query, text: query.text, invalid: false }
   })
   const [sort, setSort] = useState(() => (urlListState?.sort !== undefined ? urlListState.sort : (initialSort ?? null)))
@@ -322,7 +377,7 @@ function DataTableView({
   // lost it.
   const onBoxChange = (event) => {
     const text = event.target.value
-    const parsed = parseSearchText(text)
+    const parsed = parseSearchText(text, knownFields)
     setSearch((previous) => (parsed ? { query: parsed, text, invalid: false } : { ...previous, text, invalid: true }))
     if (parsed) setPageIndex(0)
   }
@@ -334,7 +389,7 @@ function DataTableView({
       searchQueryMounted.current = true
       return
     }
-    if (searchQuery !== undefined) applyQuery(queryFrom(searchQuery))
+    if (searchQuery !== undefined) applyQuery(queryFrom(searchQuery, fieldsRef.current))
   }, [searchQuery, applyQuery])
 
   // --- the clauses of the quick filters, and the fields that match exactly ---
@@ -388,21 +443,25 @@ function DataTableView({
 
   // --- the address (urlState) ---
   const syncedSignature = useRef(urlSignature)
-  const defaultsRef = useRef({ q: searchQuery ?? '', sort: initialSort ?? null })
+  const defaultsRef = useRef(null)
+  if (defaultsRef.current === null) {
+    defaultsRef.current = { q: textForUrl(queryFrom(searchQuery ?? '', knownFields), urlText), sort: initialSort ?? null, query: searchQuery ?? '' }
+  }
   // the address changed for this table without the table writing it (back/forward, a link)
   useEffect(() => {
     if (!urlEnabled || urlSignature === syncedSignature.current) return
     syncedSignature.current = urlSignature
-    const next = queryFrom(urlListState?.q ?? defaultsRef.current.q)
+    const fields = fieldsRef.current
+    const next = urlListState?.q !== undefined ? queryForUrl(urlListState.q, fields, urlText) : queryFrom(defaultsRef.current.query, fields)
     setSearch({ query: next, text: next.text, invalid: false })
     setSort(urlListState?.sort !== undefined ? urlListState.sort : defaultsRef.current.sort)
     setPageIndex(urlListState?.page ?? 0)
-  }, [urlEnabled, urlSignature, urlListState])
+  }, [urlEnabled, urlSignature, urlListState, urlText])
   // the table's state into the address, once there are rows to page through
   useEffect(() => {
     if (!urlEnabled || initialLoading) return undefined
     const timer = window.setTimeout(() => {
-      const next = writeListState(urlSearch.current, tableId, { q: query.text, sort, page: safePageIndex }, defaultsRef.current)
+      const next = writeListState(urlSearch.current, tableId, { q: textForUrl(query, urlText), sort, page: safePageIndex }, defaultsRef.current)
       const signature = listStateSignature(next, tableId)
       // nothing of this table changed: the page's own parameters are not even re-encoded
       if (signature === listStateSignature(urlSearch.current, tableId)) return
@@ -410,7 +469,7 @@ function DataTableView({
       onUrlSearchChange(next)
     }, URL_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
-  }, [urlEnabled, initialLoading, query, sort, safePageIndex, tableId, urlSearch, onUrlSearchChange])
+  }, [urlEnabled, initialLoading, query, sort, safePageIndex, tableId, urlSearch, urlText, onUrlSearchChange])
 
   // --- columns ---
   const updatePreferences = (change) => {
@@ -428,12 +487,10 @@ function DataTableView({
     ...columns.filter((column) => column.defaultHidden && !seenColumns.includes(columnKey(column))).map(columnKey).filter(Boolean),
   ]
   const choosable = tableId ? columns.filter((column) => column.hideable !== false && columnKey(column)) : []
-  // Every data column sorts unless it says `sortable: false` (EuiInMemoryTable does not pass
-  // `sorting.enableAllColumns` on to EuiBasicTable, so it never did).
   const visibleColumns = columns
     .filter((column) => !hiddenColumns.includes(columnKey(column)) || column.hideable === false)
     // eslint-disable-next-line no-unused-vars
-    .map(({ defaultHidden, hideable, id, ...column }) => (column.field && column.sortable === undefined ? { ...column, sortable: true } : column))
+    .map(({ defaultHidden, hideable, id, ...column }) => withSorting(column))
 
   const renderPrimaryAction = (item) => {
     const action = primaryAction(item)
@@ -762,8 +819,10 @@ function RoutedDataTable(props) {
   )
 }
 
+// urlState: true (chips, filters, sort, page) or { text: true } (the free text too, never on
+// lists with personal data).
 export default function DataTable({ urlState = false, ...props }) {
   const inRouter = useInRouterContext()
-  if (urlState && props.tableId && inRouter) return <RoutedDataTable {...props} />
+  if (urlState && props.tableId && inRouter) return <RoutedDataTable {...props} urlText={urlState?.text === true} />
   return <DataTableView {...props} />
 }

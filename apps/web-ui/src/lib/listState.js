@@ -3,12 +3,14 @@
 //
 // Every table owns three parameters, prefixed with its tableId so two tables on one page
 // never collide and the page's own parameters (?new=1&customer_id=5) are left alone:
-//   <tableId>.q     the search bar query: free text plus the chip and filter clauses
-//                   (status_key:unvalidated is:missing_email Rossi)
+//   <tableId>.q     the chip and filter clauses of the search bar (status_key:unvalidated
+//                   is:missing_email); the free text only for tables that opt in
+//                   (urlState={{ text: true }}), never for lists with personal data: the
+//                   address ends up in the browser history and in the server's access log
 //   <tableId>.sort  field:asc | field:desc, or "none" for the unsorted order
 //   <tableId>.page  page number from 1 (the table counts from 0)
 // A value equal to the table's default is left out: a list with nothing chosen has a clean URL.
-// The query holds what the user typed, never data fetched from the server.
+// The query holds what the user chose, never data fetched from the server.
 
 const DIRECTIONS = ['asc', 'desc']
 const NO_SORT = 'none'

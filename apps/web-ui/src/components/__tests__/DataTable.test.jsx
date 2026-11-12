@@ -360,6 +360,34 @@ describe('DataTable pagination and selection', () => {
   })
 })
 
+describe('DataTable sorting', () => {
+  it('sorts decimal strings from the API as numbers, and ISO dates as instants', () => {
+    const weighings = [
+      { id: 1, net_kg: '1000.000', at: '2026-10-25T02:30:00+02:00' }, // 00:30 UTC
+      { id: 2, net_kg: '250.500', at: '2026-10-25T02:10:00+01:00' }, // 01:10 UTC
+      { id: 3, net_kg: '999.500', at: '2026-10-24T23:00:00Z' },
+    ]
+    const typed = [{ field: 'net_kg', name: 'Netto', dataType: 'number' }, { field: 'at', name: 'Data', dataType: 'date' }]
+    const { unmount } = renderTable({ items: weighings, columns: typed, rowProps, initialSort: { field: 'net_kg', direction: 'asc' } })
+    expect(shownIds()).toEqual([2, 3, 1]) // 250,5 · 999,5 · 1.000 (as text: 1000 · 250.5 · 999.5)
+    unmount()
+
+    const second = renderTable({ items: weighings, columns: typed, rowProps, initialSort: { field: 'net_kg', direction: 'desc' } })
+    expect(shownIds()).toEqual([1, 3, 2])
+    second.unmount()
+
+    // across the DST change the text order (02:10 before 02:30) is wrong
+    renderTable({ items: weighings, columns: typed, rowProps, initialSort: { field: 'at', direction: 'asc' } })
+    expect(shownIds()).toEqual([3, 1, 2])
+  })
+
+  it('keeps a sort function or sortable: false that the page sets', () => {
+    const rows = [{ id: 1, n: '2' }, { id: 2, n: '10' }]
+    renderTable({ items: rows, rowProps, columns: [{ field: 'n', name: 'N', dataType: 'number', sortable: (row) => -Number(row.n) }], initialSort: { field: 'n', direction: 'asc' } })
+    expect(shownIds()).toEqual([2, 1])
+  })
+})
+
 describe('DataTable on a phone', () => {
   const rows = [{ id: 1, name: 'Rossi Mario', status: 'Da validare' }, { id: 2, name: 'Bianchi Luca', status: 'Validata' }]
   const cardColumns = [{ field: 'name', name: 'Cliente', mobileOptions: { header: false, enlarge: true } }, { field: 'status', name: 'Stato' }]
@@ -446,6 +474,26 @@ describe('DataTable search modes', () => {
     fireEvent.click(screen.getByTestId('clearSearchButton'))
     expect(box()).toHaveValue('')
     expect(shownIds()).toEqual([1, 2])
+  })
+
+  it('searches text with a colon (10:30) as text unless the field is one of the table', () => {
+    const weighings = [
+      { id: 1, name: 'Rossi', occurred_at: '2026-11-12T10:30:00', status_key: 'validated' },
+      { id: 2, name: 'Bianchi', occurred_at: '2026-11-12T11:00:00', status_key: 'unvalidated' },
+    ]
+    renderTable({ items: weighings, rowProps, columns: [{ field: 'name', name: 'Cliente' }, { field: 'occurred_at', name: 'Ora' }], filters: [{ type: 'field_value_selection', field: 'status_key', name: 'Stato', options: [{ value: 'validated' }] }] })
+    type('10:30')
+    expect(shownIds()).toEqual([1])
+    expect(screen.queryByTestId('data-table-clause-10')).toBeNull() // a word, not a filter
+    type('status_key:unvalidated 11:00')
+    expect(shownIds()).toEqual([2])
+    expect(screen.getByTestId('data-table-clause-status_key')).toBeInTheDocument()
+    const known = new Set(['name'])
+    expect(parseSearchText('name:Rossi 10:30 -x:y', known).ast.clauses).toEqual([
+      expect.objectContaining({ type: 'field', field: 'name', value: 'Rossi' }),
+      expect.objectContaining({ type: 'term', value: '10:30', match: 'must' }),
+      expect.objectContaining({ type: 'term', value: 'x:y', match: 'must_not' }),
+    ])
   })
 
   it("finds names with an apostrophe (D'Amico) instead of rejecting the text", () => {
@@ -540,9 +588,25 @@ describe('DataTable list state in the address', () => {
   const rows = Array.from({ length: 30 }, (_, index) => ({ id: index + 1, name: `Botte ${String(index + 1).padStart(2, '0')}`, low: index % 2 === 0 }))
   const props = { tableId: 'tanks', urlState: true, items: rows, rowProps, initialSort: { field: 'name', direction: 'asc' }, quickFilters: [{ id: 'low', label: 'Basse', clause: 'is:low' }] }
   const params = () => new URLSearchParams(screen.getByTestId('location').textContent)
+  // tank movements carry no personal data: this list may keep its free text in the address
+  const withText = { ...props, urlState: { text: true } }
 
-  it('writes search, chips, sort and page and reads them back after a reload', async () => {
-    const { unmount } = renderRouted('/tanks?new=1', props)
+  it('keeps only chips, filters, sort and page by default: typed names never reach the address', async () => {
+    const { unmount } = renderRouted('/tanks', props)
+    type('Rossi Mario RSSMRA80A01H501U')
+    fireEvent.click(screen.getByTestId('data-table-chip-low'))
+    await waitFor(() => expect(params().get('tanks.q')).toBe('is:low'))
+    expect(screen.getByTestId('location').textContent).not.toMatch(/Rossi|RSSMRA/)
+    unmount()
+
+    // and a link that carries text does not put it in the box either
+    renderRouted('/tanks?tanks.q=Rossi+is:low', props)
+    expect(box()).toHaveValue('is:low')
+    expect(screen.getByTestId('data-table-chip-low')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('with urlState.text writes search, chips, sort and page and reads them back after a reload', async () => {
+    const { unmount } = renderRouted('/tanks?new=1', withText)
     type('Botte')
     fireEvent.click(screen.getByTestId('data-table-chip-low'))
     fireEvent.click(screen.getByTestId('pagination-button-1'))
@@ -554,14 +618,14 @@ describe('DataTable list state in the address', () => {
     const search = screen.getByTestId('location').textContent
     unmount()
 
-    renderRouted(`/tanks${search}`, props)
+    renderRouted(`/tanks${search}`, withText)
     expect(box()).toHaveValue('Botte is:low')
     expect(screen.getByTestId('data-table-chip-low')).toHaveAttribute('aria-pressed', 'true')
     expect(shownIds()).toEqual(shown)
   })
 
   it('applies a sort from the address and follows the address when it changes (back, a link)', async () => {
-    renderRouted('/tanks?tanks.sort=name:desc', props)
+    renderRouted('/tanks?tanks.sort=name:desc', withText)
     expect(shownIds()[0]).toBe(30)
 
     fireEvent.click(screen.getByTestId('go'))
