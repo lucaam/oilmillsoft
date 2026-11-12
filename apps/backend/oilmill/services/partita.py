@@ -4,6 +4,8 @@
 Invariants, enforced here for every enqueue path:
 - every weighing of a partita belongs to the ticket's customer;
 - a weighing is in at most one partita;
+- the weighings of a partita share organic farming and certification (F2: organic olives
+  are never milled with conventional ones, nor DOP/IGP with others): ``partita_group_key``;
 - ``olives_kg`` of an open partita is the total net weight of its weighings.
 """
 
@@ -15,16 +17,58 @@ from django.db.models import Sum
 from ..models import QueueTicket, Weighing
 
 KG = Decimal("0.01")  # QueueTicket.olives_kg has 2 decimals, Weighing.net_kg 3
+GROUP_FIELDS = ("is_organic", "certification", "certification_name")
 
 
 class PartitaError(ValueError):
     """The weighings cannot form (or join) this partita; the message is user-facing."""
 
 
+def partita_group_key(weighing) -> tuple:
+    """(is_organic, certification, certification_name) of a delivery: weighings with
+    different keys never share a partita, and the queue suggests one partita per (customer,
+    key). The name counts only with a certification, and blanks around it do not."""
+    certification = (weighing.certification or "").strip().lower()
+    name = (weighing.certification_name or "").strip() if certification else ""
+    return (bool(weighing.is_organic), certification, name)
+
+
+def group_of(weighing) -> dict:
+    """The group of a delivery as the API shows it (``suggestion.group``)."""
+    return dict(zip(GROUP_FIELDS, partita_group_key(weighing), strict=True))
+
+
+def matches_group(weighing, group) -> bool:
+    """``group``: a dict with any of GROUP_FIELDS (the keys given must all match)."""
+    key = group_of(weighing)
+    for field in GROUP_FIELDS:
+        if field not in group:
+            continue
+        wanted = group[field]
+        if field == "is_organic":
+            wanted = bool(wanted)
+        elif field == "certification":
+            wanted = (wanted or "").strip().lower()
+        else:
+            wanted = (wanted or "").strip() if key["certification"] else ""
+        if key[field] != wanted:
+            return False
+    return True
+
+
 def _locked(weighings):
     # of=self: Weighing.customer is nullable (LEFT JOIN), Postgres refuses FOR UPDATE on it
     ids = [w.pk for w in weighings]
     return list(Weighing.objects.select_for_update(of=("self",)).filter(pk__in=ids).order_by("id"))
+
+
+def _check_group(weighings):
+    keys = {partita_group_key(weighing) for weighing in weighings}
+    if len(keys) > 1:
+        raise PartitaError(
+            "Una partita non mescola olive biologiche e convenzionali, né olive DOP/IGP con altre: "
+            "accoda separatamente le pesate di provenienza diversa."
+        )
 
 
 def _check(customer_id, weighings, ticket=None, require_eligible=False):
@@ -37,6 +81,9 @@ def _check(customer_id, weighings, ticket=None, require_eligible=False):
             raise PartitaError(f"La pesata {weighing.pk} è di un altro cliente: una partita raccoglie le pesate di un solo cliente.")
         if weighing.queue_ticket_id is not None and (ticket is None or weighing.queue_ticket_id != ticket.pk):
             raise PartitaError(f"La pesata {weighing.pk} è già in un'altra partita.")
+    # the deliveries already in the partita count too (they are fixed under the ticket lock)
+    current = list(Weighing.objects.filter(queue_ticket=ticket).exclude(pk__in=[w.pk for w in weighings])) if ticket else []
+    _check_group([*weighings, *current])
 
 
 def total_kg(ticket) -> Decimal:
@@ -45,8 +92,9 @@ def total_kg(ticket) -> Decimal:
 
 
 def create_partita(customer, weighings, require_eligible=False, **ticket_fields) -> QueueTicket:
-    """New queue ticket for ``weighings`` (all of ``customer``, none already queued; with
-    ``require_eligible`` also validated or manual, checked under the lock)."""
+    """New queue ticket for ``weighings`` (all of ``customer``, of one provenance group, none
+    already queued; with ``require_eligible`` also validated or manual, checked under the
+    lock)."""
     with transaction.atomic():
         locked = _locked(weighings)
         if len(locked) != len(weighings):
@@ -64,7 +112,8 @@ def create_partita(customer, weighings, require_eligible=False, **ticket_fields)
 
 
 def attach_weighings(ticket, weighings) -> QueueTicket:
-    """Add more deliveries of the same customer to an open (queued) partita."""
+    """Add more deliveries of the same customer (and provenance group) to an open (queued)
+    partita."""
     with transaction.atomic():
         locked = _locked(weighings)  # lock order: weighings, then the ticket
         ticket = QueueTicket.objects.select_for_update().get(pk=ticket.pk)
@@ -84,3 +133,12 @@ def first_weighing(ticket):
     """The first delivery of the partita (public link, timings), using prefetched data."""
     weighings = list(ticket.weighings.all())
     return min(weighings, key=lambda w: (w.occurred_at, w.pk)) if weighings else None
+
+
+def provenance_of(ticket) -> dict:
+    """The provenance of a partita, from its (prefetched) deliveries: the group they share
+    and the names of their cultivars. A partita typed by hand has none."""
+    weighings = list(ticket.weighings.all())
+    group = group_of(weighings[0]) if weighings else {"is_organic": False, "certification": "", "certification_name": ""}
+    cultivars = sorted({w.cultivar.name for w in weighings if w.cultivar_id is not None})
+    return {**group, "cultivars": cultivars}

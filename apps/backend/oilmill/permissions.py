@@ -10,6 +10,8 @@ ModelBackend at login *and* on every request of an existing session, so the
 role helpers below never see them as authenticated.
 """
 
+from rest_framework import status
+from rest_framework.exceptions import APIException, ErrorDetail, NotFound
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from .models import UserProfile
@@ -79,3 +81,41 @@ def public_read(*roles):
 
     PublicRead.roles = tuple(roles)
     return PublicRead
+
+
+PORTAL_KEY_HEADER = "X-Portal-Key"
+
+
+class PortalKeyMissing(APIException):
+    """401 ``{"detail", "pin_required": true}``: the portal asks for the receipt PIN again."""
+
+    status_code = status.HTTP_401_UNAUTHORIZED
+    default_code = "pin_required"
+    default_detail = "Inserisci il PIN della ricevuta."
+    # a 401 names its scheme; browsers prompt only for Basic/Digest, never for this one
+    auth_header = 'Portal-Key realm="portal"'
+
+    def __init__(self):
+        super().__init__()
+        self.detail = {"detail": ErrorDetail(self.default_detail, code=self.default_code), "pin_required": True}
+
+
+class PortalKeyRequired(BasePermission):
+    """Customer portal (F5): public, but the request carries ``X-Portal-Key``, the key that
+    services.pins gave for a correct PIN of the link named by the URL's ``token``. No user is
+    needed (anonymous customers); the key is the credential. Unknown token: 404; missing,
+    altered, expired or superseded key: 401 ``{"detail", "pin_required": true}``. The link is
+    left on ``request.portal_link`` for the view."""
+
+    def has_permission(self, request, view):
+        from .models import PublicLink
+        from .services.pins import verify_portal_key
+
+        token = (getattr(view, "kwargs", None) or {}).get("token")
+        link = PublicLink.objects.filter(token=token).first() if token else None
+        if link is None:
+            raise NotFound("Link non trovato.")
+        if not verify_portal_key(link, request.headers.get(PORTAL_KEY_HEADER)):
+            raise PortalKeyMissing()
+        request.portal_link = link
+        return True

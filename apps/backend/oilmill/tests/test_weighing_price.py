@@ -37,7 +37,8 @@ class WeighingPriceTests(APITestCase):
         self.assertEqual(r.status_code, 201)
         data = r.json()
         self.assertIn('applied_price_per_kg', data)
-        self.assertEqual(float(data['applied_price_per_kg']), float(self.config.member_price_per_kg))
+        # 4 decimals on every write path (F3): the default price comes from services.pricing
+        self.assertEqual(data['applied_price_per_kg'], '2.5000')
 
     def test_validate_sets_default_price_if_missing(self):
         # create weighing via manual create but clear applied_price
@@ -66,7 +67,7 @@ class WeighingPriceTests(APITestCase):
         self.assertEqual(r3.status_code, 200)
         data2 = r3.json()
         self.assertIn('applied_price_per_kg', data2)
-        self.assertEqual(float(data2['applied_price_per_kg']), float(self.config.non_member_price_per_kg))
+        self.assertEqual(data2['applied_price_per_kg'], '3.7500')
 
     def test_patch_updates_applied_price(self):
         url = '/api/v1/weighings/manual/'
@@ -83,4 +84,14 @@ class WeighingPriceTests(APITestCase):
         r2 = self.client.patch(patch_url, {'applied_price_per_kg': 4.20}, format='json')
         self.assertEqual(r2.status_code, 200)
         data2 = r2.json()
-        self.assertEqual(float(data2['applied_price_per_kg']), 4.20)
+        self.assertEqual(data2['applied_price_per_kg'], '4.2000')
+
+    def test_manual_weighing_keeps_a_price_with_four_decimals(self):
+        # 13.50 €/q.le typed as 0.1350 €/kg: stored exactly, a fifth decimal is refused
+        url = '/api/v1/weighings/manual/'
+        payload = {'customer_id': self.non_member.id, 'occurred_at': '2026-06-12T13:00:00Z', 'gross_kg': '120.0'}
+        r = self.client.post(url, {**payload, 'applied_price_per_kg': '0.1350'}, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()['applied_price_per_kg'], '0.1350')
+        r = self.client.post(url, {**payload, 'applied_price_per_kg': '0.13505'}, format='json')
+        self.assertEqual(r.status_code, 400)

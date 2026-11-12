@@ -10,7 +10,10 @@ from .customer_quality import customer_quality_issues
 from .models import (
     AppConfiguration,
     Customer,
+    DeliveryReceipt,
     MillingBatch,
+    OilSettlement,
+    PublicLink,
     QueueTicket,
     ScaleConfiguration,
     StorageTank,
@@ -265,8 +268,14 @@ class CustomerSerializer(serializers.ModelSerializer):
             "extra",
             "data_quality",
             "quick_create",
+            "consent_email",
+            "consent_sms",
+            "consent_updated_at",
+            "preferred_language",
             "created_at",
         ]
+        # notice consent (F8): written only by its own endpoint, which audits it
+        read_only_fields = ["consent_email", "consent_sms", "consent_updated_at", "preferred_language"]
         extra_kwargs = {
             "tax_code": {"validators": []},
             "vat_number": {"validators": []},
@@ -284,6 +293,11 @@ class QueueTicketSerializer(serializers.ModelSerializer):
     batch = serializers.SerializerMethodField()
     # the moves the UI may offer (services.queue.TRANSITIONS); status changes only through them
     allowed_transitions = serializers.SerializerMethodField()
+    # Phase 2, read-only: the group of its deliveries and their cultivars (F2), when the
+    # charges were closed (F3), the oil delivery (F6)
+    provenance = serializers.SerializerMethodField()
+    charges_closed_at = serializers.DateTimeField(read_only=True)
+    settlement = serializers.SerializerMethodField()
 
     def get_allowed_transitions(self, obj):
         from .services.queue import allowed_transitions
@@ -299,6 +313,24 @@ class QueueTicketSerializer(serializers.ModelSerializer):
         except MillingBatch.DoesNotExist:
             return None
         return MillingBatchSerializer(batch).data
+
+    def get_provenance(self, obj):
+        from .services.partita import provenance_of
+
+        return provenance_of(obj)
+
+    def get_settlement(self, obj):
+        try:
+            settlement = obj.settlement
+        except OilSettlement.DoesNotExist:
+            return None
+        return {
+            "payment_mode": settlement.payment_mode,
+            "molenda_kg": _decimal_text(settlement.molenda_kg),
+            "oil_returned_kg": _decimal_text(settlement.oil_returned_kg),
+            "amount_due_cash": _decimal_text(settlement.amount_due_cash),
+            "delivered_at": serializers.DateTimeField().to_representation(settlement.delivered_at),
+        }
 
     def validate(self, attrs):
         # A partita with deliveries: its customer is theirs and its kilos are their total.
@@ -325,6 +357,9 @@ class QueueTicketSerializer(serializers.ModelSerializer):
             "campaign",
             "olives_kg",
             "milling_due_date",
+            "provenance",
+            "charges_closed_at",
+            "settlement",
             "created_at",
             "updated_at",
         ]
@@ -333,32 +368,37 @@ class QueueTicketSerializer(serializers.ModelSerializer):
         read_only_fields = ["queue_number", "position", "campaign", "status"]
 
 
+def _decimal_text(value):
+    return None if value is None else str(value)
+
+
 class MillingBatchSerializer(serializers.ModelSerializer):
+    """A milling and its oil (F1), read-only: the oil is written through the queue service
+    (PATCH /milling-batches/{id}/, set-status, advance-queue), never by this serializer.
+    Kilos, litres, density, yield % (oil kg / olives kg, computed) and L/kg as strings."""
+
+    yield_percent = serializers.SerializerMethodField()
+
+    def get_yield_percent(self, obj):
+        from .services.oil import yield_percent
+
+        return _decimal_text(yield_percent(obj.oil_kg, obj.ticket.olives_kg))
+
     class Meta:
         model = MillingBatch
         fields = [
             "id",
             "started_at",
             "completed_at",
+            "oil_kg",
             "oil_liters",
+            "oil_density_kg_per_l",
+            "oil_measured_unit",
+            "yield_percent",
             "oil_yield_l_per_kg",
             "notes",
         ]
-
-    def update(self, instance, validated_data):
-        oil_liters = validated_data.pop("oil_liters", None)
-        oil_yield_l_per_kg = validated_data.pop("oil_yield_l_per_kg", None)
-
-        if oil_liters is not None or oil_yield_l_per_kg is not None:
-            instance.apply_yield_data(
-                oil_liters=oil_liters,
-                oil_yield_l_per_kg=oil_yield_l_per_kg,
-            )
-
-        for attr, value in validated_data.items():
-            setattr(instance, attr, value)
-        instance.save()
-        return instance
+        read_only_fields = fields
 
 
 class StorageTankSerializer(serializers.ModelSerializer):
@@ -528,6 +568,8 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "expected_kg_per_day",
             "member_price_per_kg",
             "non_member_price_per_kg",
+            "oil_density_kg_per_l",
+            "expected_yield_percent",
             "audit_history_days",
             "archived_view_mode",
             "archived_view_limit",
@@ -557,7 +599,15 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
         }
 
 
+PRICE_PER_KG = {"max_digits": 10, "decimal_places": 4}  # Weighing.applied_price_per_kg (F3: €/q.le / 100)
+
+
 class WeighingSerializer(serializers.ModelSerializer):
+    """A weighing for the authenticated intake and office pages (never a public endpoint:
+    the public pages use public_payloads). Phase 2, read-only: the provenance summary (F2;
+    the parcels themselves only through the provenance endpoint), the receipt number (F4)
+    and the token of the weighing's public link, once one exists (the QR of the receipt)."""
+
     customer = CustomerSerializer(read_only=True)
     customer_id = serializers.PrimaryKeyRelatedField(
         source="customer", queryset=Customer.objects.all(), write_only=True, required=False, allow_null=True
@@ -566,7 +616,35 @@ class WeighingSerializer(serializers.ModelSerializer):
     queue_ticket_id = serializers.IntegerField(source="queue_ticket.id", read_only=True, default=None)
     queue_ticket_number = serializers.IntegerField(source="queue_ticket.queue_number", read_only=True, default=None)
     queue_ticket_status = serializers.CharField(source="queue_ticket.status", read_only=True, default=None)
-    applied_price_per_kg = serializers.DecimalField(max_digits=8, decimal_places=2, allow_null=True, required=False)
+    applied_price_per_kg = serializers.DecimalField(**PRICE_PER_KG, allow_null=True, required=False)
+    provenance = serializers.SerializerMethodField()
+    receipt_number = serializers.SerializerMethodField()
+    public_token = serializers.SerializerMethodField()
+
+    def get_provenance(self, obj):
+        return {
+            "cultivar": obj.cultivar.name if obj.cultivar_id else None,
+            "cultivar_id": obj.cultivar_id,
+            "harvest_date": obj.harvest_date.isoformat() if obj.harvest_date else None,
+            "harvest_method": obj.harvest_method,
+            "is_organic": obj.is_organic,
+            "certification": obj.certification,
+            "certification_name": obj.certification_name,
+            "parcels_count": len(obj.parcels.all()),  # prefetched by the list
+        }
+
+    def get_receipt_number(self, obj):
+        try:
+            return obj.receipt.number
+        except DeliveryReceipt.DoesNotExist:
+            return None
+
+    def get_public_token(self, obj):
+        try:
+            link = obj.public_link
+        except PublicLink.DoesNotExist:
+            return None
+        return link.token if link.revoked_at is None else None
 
     def validate(self, attrs):
         instance = getattr(self, "instance", None)
@@ -604,6 +682,9 @@ class WeighingSerializer(serializers.ModelSerializer):
             "queue_ticket_id",
             "queue_ticket_number",
             "queue_ticket_status",
+            "provenance",
+            "receipt_number",
+            "public_token",
             "created_at",
         ]
         # Validation only through the validate/invalidate actions; device fields only through
@@ -639,7 +720,7 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
     gross_kg = KgField(required=False, allow_null=True)
     box_count = serializers.IntegerField(required=False, min_value=1, max_value=999)
     tare_confirmed = serializers.BooleanField(required=False, default=False)
-    applied_price_per_kg = serializers.DecimalField(max_digits=8, decimal_places=2, required=False, allow_null=True)
+    applied_price_per_kg = serializers.DecimalField(**PRICE_PER_KG, required=False, allow_null=True)
 
     class Meta:
         model = Weighing

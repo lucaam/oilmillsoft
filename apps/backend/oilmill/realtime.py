@@ -49,3 +49,57 @@ def session_socket_id(session):
 def disconnect_session(socket_id, code=CLOSE_UNAUTHENTICATED) -> None:
     """Close the sockets opened with this login session only (logout on one tablet)."""
     _force_disconnect(session_group(socket_id), code, "a session")
+
+
+# What an event may carry to every connected client (and to the push services): ids, numbers,
+# states and timestamps, never personal data. The clients refetch the details through the API.
+EVENT_KEYS = frozenset({"event", "id", "status", "queue_number", "customer_number", "updated_at"})
+
+
+def _allowed_key(key) -> bool:
+    return key in EVENT_KEYS or key.endswith("_id") or key.endswith("_ids")
+
+
+def _allowed_value(value) -> bool:
+    if isinstance(value, (list, tuple)):
+        return all(isinstance(item, int) and not isinstance(item, bool) for item in value)
+    return value is None or isinstance(value, (bool, int, str))
+
+
+def slim_event(payload) -> dict:
+    """``payload`` restricted to EVENT_KEYS, ``*_id``/``*_ids`` keys and scalar values; any
+    other key is dropped (and logged: a caller is trying to publish more than ids)."""
+    slim = {key: value for key, value in payload.items() if _allowed_key(key) and _allowed_value(value)}
+    dropped = sorted(set(payload) - set(slim))
+    if dropped:
+        logger.warning("Realtime event %s: dropped keys %s (ids and states only)", payload.get("event"), dropped)
+    return slim
+
+
+def publish_after_commit(groups, payload, push=False) -> None:
+    """Send ``payload`` to the socket ``groups`` ("operations", "customers") once the current
+    transaction commits; with ``push`` also as a web push. Only ids and states (``slim_event``);
+    a Redis or push outage is logged, never an error for the caller."""
+    groups = (groups,) if isinstance(groups, str) else tuple(groups)
+    event = slim_event(payload)
+
+    def _send():
+        try:
+            layer = get_channel_layer()
+        except Exception:
+            logger.exception("Realtime layer unavailable for %s", event.get("event"))
+            layer = None
+        for group in groups if layer is not None else ():
+            try:
+                async_to_sync(layer.group_send)(group, {"type": "event_message", "payload": event})
+            except Exception:
+                logger.exception("Realtime publish to '%s' failed for %s", group, event.get("event"))
+        if push:
+            try:
+                from .push_notifications import send_push_event
+
+                send_push_event(event)
+            except Exception:
+                logger.exception("Web push failed for %s", event.get("event"))
+
+    transaction.on_commit(_send)

@@ -1,12 +1,15 @@
 """Data seeding shared by the debug endpoints and the management commands.
 
-- ``wipe_operational_data`` removes customers, weighings, queue, batches, tanks,
-  audit events, campaigns and numbering counters (users and configuration are kept).
+- ``wipe_operational_data`` removes customers, weighings (with parcels and receipts), queue
+  (with charges, deliveries and notices), batches, tanks, price lists, audit events,
+  campaigns and numbering counters (users, configuration, cultivars and notice templates
+  are kept).
 - ``seed_extended`` builds the large pseudo-random history used by the
   "seed test data" debug button (270 days, 180 customers).
 - ``seed_e2e`` builds the small *deterministic* dataset the Playwright suite
   relies on: one user per role, customers with awkward names (and more than one
-  API page of them), weighings and queue tickets in every state, storage tanks.
+  API page of them), weighings and queue tickets in every state (the oil in litres and
+  kilos), storage tanks, the "Listino E2E" price list with its molenda.
 """
 
 import random
@@ -23,14 +26,22 @@ from .models import (
     Campaign,
     Counter,
     Customer,
+    CustomerNotification,
+    DeliveryReceipt,
     MillingBatch,
+    OilSettlement,
+    PartitaCharge,
+    PriceList,
+    PriceListItem,
     QueueTicket,
     StorageTank,
     TankMovement,
     UserProfile,
     Weighing,
+    WeighingParcel,
 )
 from .notification_prefs import default_preferences_for
+from .services import oil as oil_service
 from .services.partita import create_partita
 from .services.queue import milling_due_date
 
@@ -48,16 +59,58 @@ E2E_FILLER_CUSTOMERS = 30  # > one API page (25) so pagination bugs surface
 
 
 def wipe_operational_data():
+    """Delete the operational data, children before parents (PROTECT relations): deliveries,
+    charges, notices, receipts and parcels before partite, weighings and campaigns; the price
+    lists too. Reference data and configuration stay (cultivars, notice templates, settings)."""
+    OilSettlement.objects.all().delete()  # PROTECT on the partita; holds the molenda tank load
+    PartitaCharge.objects.all().delete()  # PROTECT on the price list items
+    CustomerNotification.objects.all().delete()
+    DeliveryReceipt.objects.all().delete()  # PROTECT on the campaign
+    WeighingParcel.objects.all().delete()
     TankMovement.objects.all().delete()
     StorageTank.objects.all().delete()
     MillingBatch.objects.all().delete()
     QueueTicket.objects.all().delete()
     Weighing.objects.all().delete()
     Customer.objects.all().delete()
+    PriceListItem.objects.all().delete()
+    PriceList.objects.all().delete()
     AuditEvent.objects.all().delete()
     # numbering restarts too (ticket numbers per campaign, positions, customer numbers)
     Counter.objects.all().delete()
     Campaign.objects.all().delete()
+
+
+E2E_PRICE_LIST_NAME = "Listino E2E"
+E2E_PRICE_ITEMS = (
+    # code, kind, name, unit, member price, non-member price (EUR per unit, VAT excluded)
+    ("MOL", PriceListItem.KIND_MILLING, "Molitura", PriceListItem.UNIT_KG, "0.1500", "0.2000"),
+    ("LAV", PriceListItem.KIND_WASHING, "Lavaggio", PriceListItem.UNIT_QUINTAL, "1.0000", "1.5000"),
+    ("LAT5", PriceListItem.KIND_CONTAINER, "Latta da 5 L", PriceListItem.UNIT_PIECE, "4.0000", "4.0000"),
+    ("STO", PriceListItem.KIND_STORAGE, "Stoccaggio", PriceListItem.UNIT_KG_MONTH, "0.0500", "0.0500"),
+)
+
+
+def seed_e2e_price_list():
+    """The "Listino E2E" (F3), valid from the start of the current campaign: milling per kg
+    at the seed's prices (member 0.15, non-member 0.20, so the totals stay as before), washing
+    per quintal, a 5 L tin per piece, storage per kg and month; no automatic line and no
+    minimum. Molenda (F6): 10 % of the oil, oil valued 9.00 EUR/kg."""
+    _label, campaign_start, _end = Campaign.bounds_for(timezone.localdate())
+    price_list = PriceList.objects.create(
+        name=E2E_PRICE_LIST_NAME,
+        valid_from=campaign_start,
+        notes="Seed E2E",
+        molenda_mode=PriceList.MOLENDA_PERCENT,
+        molenda_percent=Decimal("10.00"),
+        oil_value_per_kg=Decimal("9.00"),
+    )
+    for position, (code, kind, name, unit, member, non_member) in enumerate(E2E_PRICE_ITEMS):
+        PriceListItem.objects.create(
+            price_list=price_list, code=code, kind=kind, name=name, unit=unit,
+            price_member=Decimal(member), price_non_member=Decimal(non_member), position=position,
+        )
+    return price_list
 
 
 def _local_today_at(hour, minute=0):
@@ -105,7 +158,10 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
     config.non_member_price_per_kg = Decimal("0.20")
     config.milling_capacity = 1
     config.milling_due_days = 4
+    config.oil_density_kg_per_l = oil_service.DEFAULT_DENSITY
+    config.expected_yield_percent = None
     config.save()
+    seed_e2e_price_list()
 
     base_address = {
         "street_type": "Via",
@@ -203,8 +259,8 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
                 completed_at=(now - timedelta(minutes=completed_ago)) if completed_ago is not None else None,
                 notes="Seed E2E",
             )
-            if Decimal(liters) > 0:
-                batch.apply_yield_data(oil_liters=Decimal(liters))
+            # the oil in kilos too (F1): 41.25 L -> 37.79 kg at the default density
+            oil_service.record(batch, olives_kg=ticket.olives_kg, oil_liters=Decimal(liters), density=oil_service.DEFAULT_DENSITY)
             batch.save()
             batches[weighing_key] = batch
 
@@ -231,6 +287,7 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
         "weighings": len(weighings),
         "queue_tickets": len(ticket_specs),
         "storage_tanks": 2,
+        "price_lists": 1,
     }
 
 
@@ -335,11 +392,15 @@ def seed_extended(actor=None):
 
                 if status_code in {QueueTicket.STATUS_MILLING, QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED}:
                     liters = (net_kg * Decimal(str(round(rng.uniform(0.12, 0.19), 3)))).quantize(Decimal("0.01"))
+                    oil = oil_service.normalize(oil_liters=liters, density=oil_service.DEFAULT_DENSITY)
                     batch = MillingBatch.objects.create(
                         ticket=ticket,
                         started_at=occurred_at + timedelta(hours=2),
                         completed_at=(occurred_at + timedelta(hours=4)) if status_code != QueueTicket.STATUS_MILLING else None,
                         oil_liters=liters,
+                        oil_kg=oil.oil_kg,
+                        oil_density_kg_per_l=oil.density,
+                        oil_measured_unit=oil.unit,
                         oil_yield_l_per_kg=(liters / net_kg).quantize(Decimal("0.001")) if net_kg > 0 else None,
                         notes="Seed storico validato",
                     )

@@ -11,9 +11,12 @@ Documenti di riferimento:
 - `apps/backend/` — Django 5 + DRF + Channels + Celery.
   - `config/`: settings, urls, asgi, celery.
   - `oilmill/`: models, serializers, `views/` (package), signals, consumers, tasks, socket_reader_service (bilancia), migrations, tests.
-  - Target della Fase 1: logica di business in `oilmill/services/`, permessi in `oilmill/permissions.py`.
+  - `oilmill/views/<funzione>.py` (Fase 2: `provenance`, `pricing`, `receipts`, `portal`, `molenda`, `campaign_stats`, `notices`): ognuno con i propri `urlpatterns`, relativi a `/api/v1/` e inclusi da `config/urls.py` prima del router.
+  - Logica di business in `oilmill/services/` (tra gli altri `queue`, `partita`, `weighings`, `oil`, `pricing`, `pins`, `notices`), permessi in `oilmill/permissions.py` (anche `PortalKeyRequired` per il portale), websocket con `oilmill/realtime.publish_after_commit`.
 - `apps/web-ui/` — React 18 + Vite 7 + Elastic UI (EUI) + react-router 7 + i18next.
   - `src/pages/`, `src/components/`, `src/lib/` (helper condivisi), `src/notifications/`, `src/locales/{it,en}/translation.json`.
+  - `src/features/<pacchetto>/`: slot e hook delle funzioni di Fase 2, uno per pacchetto, montati nelle pagine.
+  - `src/capabilities.js`: `CAPABILITIES` e `can(user, capability)`, lo specchio di `permissions.py` (`routes.jsx` li riesporta).
 - `services/ingestion/` — import legacy (ACCDB, Excel) e daemon dei log del muletto Extrim K54.
 - `tests/e2e/` — Playwright (configurazione in `playwright.config.js`, runner `scripts/run_e2e.sh`).
 - `infra/` — esempi nginx. `docs/` — documentazione.

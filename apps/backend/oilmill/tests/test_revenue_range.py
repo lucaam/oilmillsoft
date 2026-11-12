@@ -75,8 +75,24 @@ def test_repricing_is_for_administrators_and_audited_line_by_line(client, mario)
     assert set(today_lines.values_list("applied_price_per_kg", flat=True)) == {Decimal("0.10")}
     assert Weighing.objects.get(customer=mario, net_kg=Decimal("100.000")).applied_price_per_kg == Decimal("0.20")  # other day
     summary = AuditEvent.objects.get(event_type="revenue.repriced")
-    assert summary.actor == admin and summary.payload["price_per_kg"] == "0.10"
+    assert summary.actor == admin and summary.payload["price_per_kg"] == "0.1000"  # 4 decimals, as stored
     assert AuditEvent.objects.filter(event_type="weighing.edited", actor=admin).count() == 2
+
+
+def test_repricing_takes_four_decimals_like_a_price_per_quintal(client, mario):
+    # F3: 13.50 €/q.le is exactly 0.1350 €/kg; the amounts stay rounded per line
+    client.force_login(UserFactory(role=UserProfile.ROLE_ADMIN))
+    url = f"/api/v1/revenue/customers/{mario.id}/"
+    response = client.patch(url, json.dumps({"price_per_kg": "0.1350"}), content_type="application/json")
+
+    assert response.status_code == 200, response.content
+    row = response.json()
+    assert [line["price_per_kg"] for line in row["weighings"]] == ["0.1350", "0.1350"]
+    assert [line["amount"] for line in row["weighings"]] == ["42.19", "25.28"]  # 42.1875, 25.27875
+    assert row["amount_due"] == "67.47"
+    assert row["partita_lines"] == []  # F3 fills it (charge lines other than the milling)
+    for value in ("abc", "-0.01", "NaN", "1000000"):
+        assert client.patch(url, json.dumps({"price_per_kg": value}), content_type="application/json").status_code == 400
 
 
 def test_dashboard_statistics_and_revenue_count_the_same_kilos(client, mario):
