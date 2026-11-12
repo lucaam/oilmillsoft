@@ -9,11 +9,14 @@ const TOUCH_TABLET = { viewport: { width: 1280, height: 800 }, hasTouch: true }
 // defaultBrowserType cannot change inside a file (it needs another worker): Pixel 7 is Chromium anyway
 const { defaultBrowserType: _browser, ...PIXEL_7 } = devices['Pixel 7']
 
+// measured until it holds: a layout switch (shell -> fullscreen) can replace the element
+// between the visibility check and the measure
 async function expectTouchTarget(locator, what) {
   await expect(locator, what).toBeInViewport()
-  const box = await locator.boundingBox()
-  expect(box.height, `${what}: height`).toBeGreaterThanOrEqual(48)
-  expect(box.width, `${what}: width`).toBeGreaterThanOrEqual(48)
+  await expect.poll(async () => {
+    const box = await locator.boundingBox()
+    return box ? Math.min(box.height, box.width) : 0
+  }, { message: `${what}: at least 48×48 px` }).toBeGreaterThanOrEqual(48)
 }
 
 // the crate tare and limit (updated_at changes at every save, even with the same values)
@@ -97,6 +100,39 @@ test.describe('Tablet in molitura @tablet', () => {
     await expect(sidebar).toHaveCount(0)
   })
 
+  test("@tablet se la descrizione non entra nel pulsante, l'annulla la mostra intera e chiede conferma", async ({ page }) => {
+    // Saving the weighing settings with their current values registers an undo and changes
+    // nothing; the undo sends the same values back.
+    await login(page) // the superuser of the project's session
+    const settingsBefore = await weighingSettings(page.request)
+    await page.goto('/settings')
+    await expect(page.locator('[data-test-subj="settings-box-tare"]')).not.toHaveValue('')
+    const saved = page.waitForResponse((response) => response.url().includes('/api/v1/weighing-settings/') && response.request().method() === 'PATCH')
+    await page.locator('[data-test-subj="settings-weighing-save"]').tap()
+    expect((await saved).ok()).toBeTruthy()
+
+    const undoButton = page.locator('[data-test-subj="undo-button"]')
+    await expect(undoButton).toBeEnabled()
+    await expectTouchTarget(undoButton, 'undo')
+    // the tablet header gives the label 16rem: "Undo: Restore the weighing settings" is cut
+    const cut = await undoButton.locator('.euiButtonEmpty__text').evaluate((text) => text.scrollWidth > text.clientWidth + 1)
+    expect(cut, 'the label is truncated on this tablet').toBe(true)
+
+    const patches = []
+    page.on('request', (sent) => {
+      if (sent.method() === 'PATCH' && sent.url().includes('/api/v1/weighing-settings/')) patches.push(sent.postDataJSON())
+    })
+    await undoButton.tap()
+    await expect(page.locator('[data-test-subj="undo-description"]')).toHaveText(/^(Restore the weighing settings|Ripristina le impostazioni delle pesate)$/)
+    expect(patches).toEqual([]) // nothing undone before the whole text was shown
+    const confirm = page.locator('[data-test-subj="undo-confirm"]')
+    await expectTouchTarget(confirm, 'confirm')
+    await confirm.tap()
+    await expect(undoButton).toBeDisabled()
+    expect(patches).toEqual([settingsBefore])
+    expect(await weighingSettings(page.request)).toEqual(settingsBefore)
+  })
+
   test("@tablet in verticale la navigazione è nel menu e l'annulla resta nell'header", async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 1280 })
     await loginAs(page, 'tablet')
@@ -112,6 +148,7 @@ test.describe('Tablet in molitura @tablet', () => {
     await expect(page).toHaveURL(/\/tablet_customers$/)
 
     // below 992 px back, home and logout are tiles of the fullscreen menu
+    await expect(page.locator('[data-test-subj="fullscreen-nav-menu"]')).toBeVisible() // the fullscreen header is up
     await expect(page.locator('[data-test-subj="fullscreen-logout"]')).toHaveCount(0)
     await expectTouchTarget(page.locator('[data-test-subj="undo-button"]'), 'undo in the fullscreen header')
     await page.locator('[data-test-subj="fullscreen-nav-menu"]').tap()

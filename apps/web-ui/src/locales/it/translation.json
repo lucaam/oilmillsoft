@@ -857,6 +857,7 @@
     }
   },
   "public_queue": {
+    "stale_now": "Dati non aggiornati",
     "stale": "Dati non aggiornati da {{minutes}} min",
     "load_error_title": "Coda non disponibile",
     "load_error_text": "Il server non risponde: nuovo tentativo automatico ogni {{seconds}} secondi.",
@@ -1058,6 +1059,8 @@
     "timeout": "Il server non ha risposto in tempo."
   },
   "undo": {
+    "label_offline_short": "Annulla: offline",
+    "offline_short": "Le attese si scartano dal pannello",
     "label": "Annulla",
     "label_action": "Annulla: {{description}}",
     "label_offline": "Annulla: non disponibile offline",

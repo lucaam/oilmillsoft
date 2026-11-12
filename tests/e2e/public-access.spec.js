@@ -212,7 +212,8 @@ test.describe('Public Access And Layout', () => {
   })
 
   test('la TV dice quando i dati non sono aggiornati e torna normale quando la coda risponde', async ({ page }) => {
-    // G5 of fase-2-ux-offline.md §4.2: one poll every 30 s, "stale" after two missed ones
+    // G5 of fase-2-ux-offline.md §4.2: one poll every 30 s; "stale" from the first failed one,
+    // with the age of the data once it passes a minute
     await page.clock.install()
     await page.goto('/public_queue')
     const card = page.locator('[data-test-subj="public-ticket-card"]').first()
@@ -227,7 +228,7 @@ test.describe('Public Access And Layout', () => {
     })
     await page.clock.fastForward(30_000)
     await expect.poll(() => refused).toBe(1)
-    await expect(stale).toHaveCount(0) // one missed poll is not news yet
+    await expect(stale).toHaveText(/^(Data not updated|Dati non aggiornati)$/) // a failed refresh is news at once
     await page.clock.fastForward(31_000)
     await expect.poll(() => refused).toBe(2)
     await expect(stale).toBeVisible()

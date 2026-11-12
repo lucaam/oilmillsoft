@@ -857,6 +857,7 @@
     }
   },
   "public_queue": {
+    "stale_now": "Data not updated",
     "stale": "Data not updated for {{minutes}} min",
     "load_error_title": "Queue not available",
     "load_error_text": "The server is not answering: it is tried again every {{seconds}} seconds.",
@@ -1058,6 +1059,8 @@
     "timeout": "The server did not answer in time."
   },
   "undo": {
+    "label_offline_short": "Undo: offline",
+    "offline_short": "Discard pending ones from the panel",
     "label": "Undo",
     "label_action": "Undo: {{description}}",
     "label_offline": "Undo: not available offline",
