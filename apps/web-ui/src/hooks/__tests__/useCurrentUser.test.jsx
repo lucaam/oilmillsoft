@@ -1,0 +1,61 @@
+import { renderHook, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { objectStore } from '../../offline/db'
+import { loadSessionSnapshot, saveSessionSnapshot } from '../../offline/readCache'
+import useCurrentUser from '../useCurrentUser'
+
+const USER = { id: 7, username: 'e2e.tablet', role: 'tablet', first_name: 'Ugo', last_name: 'Neri', email: 'ugo@example.com', is_superuser: false, auto_close_fullscreen_views: true }
+const answer = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
+
+describe('useCurrentUser', () => {
+  it('keeps the session snapshot of the signed-in user, without names or e-mail', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({ authenticated: true, has_users: true, user: USER })))
+    const { result } = renderHook(() => useCurrentUser())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.user).toEqual(USER)
+    await waitFor(async () => expect((await loadSessionSnapshot())?.data).toEqual({ id: 7, username: 'e2e.tablet', role: 'tablet', is_superuser: false, auto_close_fullscreen_views: true }))
+    expect(JSON.stringify(await objectStore('snapshots').getAll())).not.toMatch(/Ugo|Neri|example/)
+  })
+
+  it('starts offline with the last session when the server cannot be reached (session to verify)', async () => {
+    await saveSessionSnapshot(USER)
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const { result } = renderHook(() => useCurrentUser())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.user).toEqual({ id: 7, username: 'e2e.tablet', role: 'tablet', is_superuser: false, auto_close_fullscreen_views: true, session_unverified: true })
+    expect(result.current.error).toBeNull()
+  })
+
+  it('does the same behind a proxy whose backend is down (502)', async () => {
+    await saveSessionSnapshot(USER)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer(null, 502)))
+    const { result } = renderHook(() => useCurrentUser())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.user).toMatchObject({ id: 7, session_unverified: true })
+  })
+
+  it('shows the login error without a snapshot, and forgets the snapshot when the session is over', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const offline = renderHook(() => useCurrentUser())
+    await waitFor(() => expect(offline.result.current.loading).toBe(false))
+    expect(offline.result.current.user).toBeNull()
+    expect(offline.result.current.error).toBeTruthy()
+    offline.unmount()
+
+    await saveSessionSnapshot(USER)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({ authenticated: false, has_users: true })))
+    const signedOut = renderHook(() => useCurrentUser())
+    await waitFor(() => expect(signedOut.result.current.loading).toBe(false))
+    expect(signedOut.result.current.user).toBeNull()
+    await waitFor(async () => expect(await loadSessionSnapshot()).toBeNull())
+  })
+
+  it('keeps a signed-in user through a network blip', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(answer({ authenticated: true, has_users: true, user: USER })).mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => useCurrentUser())
+    await waitFor(() => expect(result.current.user?.id).toBe(7))
+    await result.current.refreshUser()
+    expect(result.current.user).toEqual(USER)
+  })
+})

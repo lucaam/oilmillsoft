@@ -1,6 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
-import { ApiError, apiFetch, apiFetchBlob, apiUrl, describeError, errorMessage, fetchAll, nextPagePath } from '../api'
+import { getNetworkState, networkStatus, resetNetworkForTests, toServerIso } from '../../offline/network'
+import {
+  ApiError,
+  NetworkError,
+  OfflineError,
+  RESYNC_EVENT,
+  apiFetch,
+  apiFetchBlob,
+  apiRequest,
+  apiUrl,
+  describeError,
+  errorCodeMessage,
+  errorMessage,
+  fetchAll,
+  nextPagePath,
+  onDataChanged,
+} from '../api'
 
 const page = (results, next = null) => ({ ok: true, status: 200, json: async () => ({ results, next }) })
 
@@ -174,5 +190,114 @@ describe('describeError', () => {
     expect(describeError(new ApiError('Errore 502', 502, null), 'Salvataggio non riuscito.')).toBe('Salvataggio non riuscito. (HTTP 502)')
     expect(describeError(new ApiError('Errore 500', 500, {}), 'Salvataggio non riuscito.')).toBe('Salvataggio non riuscito. (HTTP 500)')
     expect(describeError(new TypeError('Failed to fetch'), 'Salvataggio non riuscito.')).toBe('Salvataggio non riuscito.')
+  })
+})
+
+describe('apiFetch offline (fase-2-ux-offline.md §3.1)', () => {
+  it('refuses locally a write that is online only, without sending anything', async () => {
+    resetNetworkForTests({ browserOnline: false })
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
+      await expect(apiFetch('/app-settings/', { method, body: { mill_name: 'x' } })).rejects.toMatchObject({ name: 'OfflineError', status: 0, reason: 'offline' })
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('still reads, and lets the outbox send what is offline capable', async () => {
+    resetNetworkForTests({ browserOnline: false })
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers(), json: async () => ({}) })
+    vi.stubGlobal('fetch', fetchMock)
+    await apiFetch('/queue-tickets/')
+    await apiFetch('/queue-tickets/1/set-status/', { method: 'POST', body: {}, offlineCapable: true })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends Idempotency-Key, If-Match and X-Client-Queued-At, and returns status, data and headers', async () => {
+    const headers = new Headers({ 'Idempotent-Replayed': 'true', ETag: '"8"' })
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, headers, json: async () => ({ id: 3, version: 8 }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const response = await apiRequest('/customers/3/', { method: 'PATCH', body: { phone: '1' }, idempotencyKey: 'k-1', ifMatch: 7, queuedAt: '2026-11-12T10:03:12.000+01:00' })
+    expect(response).toEqual({ status: 201, data: { id: 3, version: 8 }, headers })
+    const [, options] = fetchMock.mock.calls[0]
+    expect(options.headers).toMatchObject({ 'Idempotency-Key': 'k-1', 'If-Match': '"7"', 'X-Client-Queued-At': '2026-11-12T10:03:12.000+01:00' })
+    await apiRequest('/customers/3/', { method: 'PATCH', body: {}, ifMatch: 'W/"9"' })
+    expect(fetchMock.mock.calls[1][1].headers['If-Match']).toBe('"9"')
+    await apiRequest('/customers/3/')
+    expect(fetchMock.mock.calls[2][1].headers).not.toHaveProperty('If-Match')
+  })
+
+  it('keeps the stable code and the headers of a refusal', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 412, headers: new Headers({ ETag: '"9"' }), json: async () => ({ detail: 'Versione cambiata.', code: 'version_mismatch', current_version: 9 }) }))
+    const error = await apiFetch('/customers/3/', { method: 'PATCH', body: {} }).catch((caught) => caught)
+    expect(error).toMatchObject({ name: 'ApiError', status: 412, code: 'version_mismatch', message: 'Versione cambiata.' })
+    expect(error.headers.get('ETag')).toBe('"9"')
+    expect(errorCodeMessage('version_mismatch')).toBe('Il dato è stato modificato da un altro dispositivo.')
+    expect(errorCodeMessage('no_such_code')).toBeNull()
+  })
+})
+
+describe('apiFetch network outcomes', () => {
+  it('turns a network failure into a NetworkError and marks the server unreachable', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    await expect(apiFetch('/queue-tickets/')).rejects.toMatchObject({ name: 'NetworkError', status: 0, reason: 'network' })
+    expect(networkStatus(getNetworkState())).toBe('unreachable')
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers(), json: async () => [] }))
+    await apiFetch('/queue-tickets/')
+    expect(networkStatus(getNetworkState())).toBe('online')
+  })
+
+  it('takes a 502/503/504 of the proxy as unreachable, a 500 as a server that answers', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 502, headers: new Headers(), json: async () => { throw new SyntaxError('html') } }))
+    await expect(apiFetch('/queue-tickets/')).rejects.toMatchObject({ name: 'ApiError', status: 502 })
+    expect(networkStatus(getNetworkState())).toBe('unreachable')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, headers: new Headers(), json: async () => ({}) }))
+    await expect(apiFetch('/queue-tickets/')).rejects.toMatchObject({ status: 500 })
+    expect(networkStatus(getNetworkState())).toBe('online')
+  })
+
+  it('times out after timeoutMs with a NetworkError, while the caller\'s abort stays an AbortError', async () => {
+    const hanging = (_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+    })
+    vi.stubGlobal('fetch', vi.fn(hanging))
+    await expect(apiFetch('/auth/state/', { timeoutMs: 20 })).rejects.toMatchObject({ name: 'NetworkError', reason: 'timeout' })
+
+    resetNetworkForTests()
+    const controller = new AbortController()
+    const pending = apiFetch('/customers/?search=x', { signal: controller.signal })
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(networkStatus(getNetworkState())).toBe('online') // leaving a page is not a network failure
+  })
+
+  it("reads the server's clock from the Date header", async () => {
+    const serverTime = new Date(Date.now() + 120_000) // the tablet is two minutes behind
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers({ Date: serverTime.toUTCString() }), json: async () => ({}) }))
+    await apiFetch('/auth/state/')
+    expect(Math.abs(getNetworkState().clockOffsetMs - 120_000)).toBeLessThan(2000)
+    expect(Math.abs(Date.parse(toServerIso()) - serverTime.getTime())).toBeLessThan(2000)
+  })
+
+  it('tells the network, the timeout and "offline" apart in the messages', () => {
+    expect(describeError(new NetworkError('network'), 'Salvataggio non riuscito')).toBe('Salvataggio non riuscito (server non raggiungibile)')
+    expect(describeError(new NetworkError('timeout'), 'Salvataggio non riuscito')).toBe('Salvataggio non riuscito (il server non ha risposto in tempo)')
+    expect(describeError(new OfflineError('offline'), 'Salvataggio non riuscito')).toBe('Salvataggio non riuscito (non disponibile offline)')
+    expect(describeError(new ApiError('Errore 502', 502, null), 'Salvataggio non riuscito')).toBe('Salvataggio non riuscito (HTTP 502)')
+  })
+})
+
+describe('onDataChanged', () => {
+  it('runs the handler for its prefixes and after every resync', () => {
+    const handler = vi.fn()
+    const stop = onDataChanged(['queue.'], handler)
+    window.dispatchEvent(new CustomEvent('oilmill:data-changed', { detail: { event: 'queue.updated', id: 1 } }))
+    window.dispatchEvent(new CustomEvent('oilmill:data-changed', { detail: { event: 'customer.updated', id: 1 } }))
+    window.dispatchEvent(new CustomEvent(RESYNC_EVENT))
+    expect(handler.mock.calls.map(([detail]) => detail.event)).toEqual(['queue.updated', 'resync'])
+    stop()
+    window.dispatchEvent(new CustomEvent(RESYNC_EVENT))
+    expect(handler).toHaveBeenCalledTimes(2)
   })
 })
