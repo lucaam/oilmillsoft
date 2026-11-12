@@ -17,6 +17,17 @@ describe('useCurrentUser', () => {
     expect(JSON.stringify(await objectStore('snapshots').getAll())).not.toMatch(/Ugo|Neri|example/)
   })
 
+  it('tells the other tabs at once which user the server has (review BASSO 5)', async () => {
+    const heard = []
+    const otherTab = new BroadcastChannel('oilmill-outbox')
+    otherTab.onmessage = (event) => heard.push(event.data?.type)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({ authenticated: true, has_users: true, user: USER })))
+    const { result } = renderHook(() => useCurrentUser())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await waitFor(() => expect(heard).toContain('user:7'))
+    otherTab.close()
+  })
+
   it('starts offline with the last session when the server cannot be reached (session to verify)', async () => {
     await saveSessionSnapshot(USER)
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))

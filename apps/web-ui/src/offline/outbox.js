@@ -42,10 +42,15 @@ export function backoffMs(attempt) {
 }
 
 // When an item created at `createdAt` expires.
+// The server's window counts from the time of the fact: an occurred_at older than the
+// operation itself (a delivery typed in later) brings its expiry forward.
 export function expiryFor({ personal = false, createdAt, body = null }) {
   if (personal) return createdAt + PERSONAL_TTL_MS
   const timed = body && typeof body === 'object' && 'occurred_at' in body
-  return createdAt + (timed ? Math.min(TTL_MS, OCCURRED_AT_WINDOW_MS - OCCURRED_AT_MARGIN_MS) : TTL_MS)
+  if (!timed) return createdAt + TTL_MS
+  const fact = Date.parse(body.occurred_at ?? '')
+  const from = Number.isFinite(fact) ? Math.min(createdAt, fact) : createdAt
+  return from + Math.min(TTL_MS, OCCURRED_AT_WINDOW_MS - OCCURRED_AT_MARGIN_MS)
 }
 
 const RETRY_STATUSES = new Set([408, 429])
@@ -84,6 +89,9 @@ export function classify({ status, data = null, headers = null }) {
   if (wait !== null || RETRY_CODES.has(code) || RETRY_STATUSES.has(status) || status >= 500) {
     return { state: 'retry', status, code, retryAfterMs: wait }
   }
+  // the server's session is not the outbox's user (another tab signed someone else in):
+  // never a conflict nor a failure, the outbox pauses and re-reads the session
+  if (status === 409 && code === 'outbox_user_mismatch') return { state: 'mismatch', status, code }
   if (status === 409 && AUTO_DONE_CODES.has(code)) return { state: 'done', status, code, alreadyApplied: true, replayed: false }
   if (status === 409 && RETRIABLE_FAILURES.has(code)) return { state: 'failed', status, code, retriable: true }
   if (status === 409 || status === 412) return { state: 'conflict', status, code: code ?? (status === 412 ? 'version_mismatch' : 'conflict') }
@@ -139,14 +147,16 @@ function errorSummary(outcome, data) {
 const REF = /\{ref:([0-9a-f-]{36})\.([A-Za-z_]+)(?:\|([^}]*))?\}/g
 
 // `{ref:<opId>.id}` -> the id in the answer of that operation; null while it is unknown.
-// `{ref:<opId>.version|7}`: 7 when that operation is gone (discarded, "keep the server's").
+// `{ref:<opId>.version|7}`: 7 when that operation is gone (discarded, "keep the server's") or
+// answered without a version. A done operation writes its values into the items that refer to
+// it (materializeRefs), so "gone" here only means discarded.
 export function resolveRefs(value, items) {
   if (typeof value !== 'string' || !value.includes('{ref:')) return value
   let resolved = true
   const text = value.replace(REF, (_match, id, field, fallback) => {
     const source = items.find((item) => item.id === id)
-    if (!source && fallback !== undefined) return fallback
     const found = source?.result?.[field]
+    if ((found === null || found === undefined) && fallback !== undefined && (!source || source.state === 'done')) return fallback
     if (found === null || found === undefined) {
       resolved = false
       return ''
@@ -154,6 +164,17 @@ export function resolveRefs(value, items) {
     return String(found)
   })
   return resolved ? text : null
+}
+
+// The refs to `id` in `value` replaced by the values of its answer (`result`).
+function substituteRefs(value, id, result) {
+  if (typeof value !== 'string' || !value.includes(`{ref:${id}.`)) return value
+  return value.replace(REF, (match, refId, field, fallback) => {
+    if (refId !== id) return match
+    const found = result?.[field]
+    if (found !== null && found !== undefined) return String(found)
+    return fallback !== undefined ? fallback : match
+  })
 }
 
 // The order of the operations is their sequence number: one counter per device, taken in the
@@ -289,7 +310,10 @@ export function createOutbox({
     const items = await all()
     if (items.filter((other) => other.state !== 'done').length >= OUTBOX_LIMIT) throw new OfflineError('outbox_full')
     const last = items.filter((other) => other.userId === item.userId && other.resource === item.resource).at(-1)
-    const earlier = items.filter((other) => other.userId === item.userId && other.resource === item.resource && other.state !== 'done').at(-1)
+    // the chain follows the RECORD the precondition is about (`record`: batch:7 for the oil,
+    // while the partita's ticket:12 orders it after the completion), never another record
+    const recordOf = (entry) => entry.record ?? entry.resource
+    const earlier = items.filter((other) => other.userId === item.userId && recordOf(other) === recordOf(item) && other.state !== 'done').at(-1)
     const ifMatch = item.request?.ifMatch
     if (chainIfMatch && earlier && ifMatch !== null && ifMatch !== undefined && ifMatch !== '') {
       const chained = typeof ifMatch === 'string' && ifMatch.includes('{ref:') ? `{ref:${earlier.id}.version}` : `{ref:${earlier.id}.version|${ifMatch}}`
@@ -359,11 +383,34 @@ export function createOutbox({
         ? { ...base, state: 'failed', lastError: { status: outcome.status, code: 'network', fields: [] }, retriable: true }
         : { ...base, state: 'pending', nextAttemptAt: at + wait, lastError: { status: outcome.status, code: outcome.code ?? null, fields: [] } }
     } else if (outcome.state === 'paused') {
-      change = { ...base, attempts: claim.attempts, state: 'pending', lastError: { status: outcome.status, code: 'session', fields: [] } }
+      change = { ...base, attempts: claim.attempts, state: 'pending', lastError: { status: outcome.status, code: outcome.code ?? 'session', fields: [] } }
     } else {
       change = { ...base, state: outcome.state, retriable: Boolean(outcome.retriable), lastError: errorSummary(outcome, data) }
     }
-    return storeOf(claim).update(claim.id, (current) => (current ? { ...current, ...change } : undefined))
+    const settled = await storeOf(claim).update(claim.id, (current) => (current ? { ...current, ...change } : undefined))
+    if (outcome.state === 'done' && settled?.result) await materializeRefs(claim.id, settled.result)
+    return settled
+  }
+
+  // A done operation hands its answer to the operations waiting on it: their refs become the
+  // values (the weighing's id, the version it left) and it stops being a dependency. They no
+  // longer need it to exist: the page removes it at once, the purge after 10 minutes.
+  async function materializeRefs(id, result) {
+    const pattern = `{ref:${id}.`
+    for (const item of await all()) {
+      const path = String(item.request?.path ?? '')
+      const ifMatch = item.request?.ifMatch
+      if (!(item.dependsOn || []).includes(id) && !path.includes(pattern) && !(typeof ifMatch === 'string' && ifMatch.includes(pattern))) continue
+      await storeOf(item).update(item.id, (current) => (current ? {
+        ...current,
+        dependsOn: (current.dependsOn || []).filter((dependency) => dependency !== id),
+        request: {
+          ...current.request,
+          path: substituteRefs(current.request.path, id, result),
+          ifMatch: substituteRefs(current.request.ifMatch, id, result),
+        },
+      } : undefined))
+    }
   }
 
   async function verify(claim, outcome, error) {
@@ -410,6 +457,8 @@ export function createOutbox({
           ifMatch,
           idempotencyKey: claim.id,
           queuedAt: claim.queuedAt,
+          // the server refuses it (409 outbox_user_mismatch) when its session is someone else's
+          userId: claim.userId,
         })
       } catch (caught) {
         error = caught
@@ -417,6 +466,10 @@ export function createOutbox({
       let outcome = response ? classify(response) : classifyError(error)
       const data = response?.data ?? error?.data ?? null
       if (outcome.state === 'auth') outcome = await verify(claim, outcome, error)
+      if (outcome.state === 'mismatch') {
+        sessionLost()
+        outcome = { state: 'paused', status: outcome.status, code: 'outbox_user_mismatch' }
+      }
       if (outcome.state === 'conflict' && autoResolve && !autoMerged) {
         let decision = null
         try {
@@ -604,11 +657,12 @@ export function createOutbox({
     const item = await get(id)
     if (!item) return null
     const items = await all()
-    const at = now()
     const request = { ...item.request, ...(change.request || {}) }
     const next = {
       ...item,
       ...change,
+      // same place in the order: the sequence stays, only the key changes
+      seq: item.seq,
       request,
       id: uuidv4(),
       replaces: id,
@@ -622,7 +676,8 @@ export function createOutbox({
       result: null,
       lastError: null,
       retriable: false,
-      expiresAt: item.personal ? item.expiresAt : expiryFor({ createdAt: at, body: request.body }),
+      // a new attempt does not restart the clock: from the operation and its fact, never later
+      expiresAt: Math.min(item.expiresAt ?? Infinity, expiryFor({ personal: item.personal, createdAt: item.createdAt, body: request.body })),
     }
     await storeOf(next).put(next)
     await storeOf(item).delete(id)
@@ -812,6 +867,11 @@ export function createOutbox({
     },
     get userId() {
       return userId
+    },
+    // Tell the other tabs at once which user the server now has (useCurrentUser, as soon as
+    // /auth/state/ answers after a login): they stop sending before React rebinds anything.
+    announce(id) {
+      signal?.post(userSignal(id ?? null))
     },
     setPaused(flag) {
       paused = Boolean(flag)

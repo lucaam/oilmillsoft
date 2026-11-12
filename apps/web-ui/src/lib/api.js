@@ -33,10 +33,11 @@ export class ApiError extends Error {
 }
 
 // No answer at all: the network is down, the server does not respond, or it took longer than
-// the timeout ('network' | 'timeout'). The request may or may not have reached the server.
+// the timeout ('network' | 'timeout' | 'uncertain': a write without a key that may have been
+// applied). The request may or may not have reached the server.
 export class NetworkError extends Error {
   constructor(reason = 'network', cause = null) {
-    super(reason === 'timeout' ? 'Request timed out' : 'Network unreachable')
+    super({ timeout: 'Request timed out', uncertain: 'No answer in time: the outcome is uncertain' }[reason] ?? 'Network unreachable')
     this.name = 'NetworkError'
     this.status = 0
     this.reason = reason
@@ -44,7 +45,8 @@ export class NetworkError extends Error {
   }
 }
 
-// Refused on this device without sending anything ('offline' | 'outbox_full' | 'no_session').
+// Refused on this device without sending anything ('offline' | 'outbox_full' | 'no_session' |
+// 'missing_weighing_ids'): describeError translates offline.errors.<reason>.
 export class OfflineError extends Error {
   constructor(reason = 'offline') {
     super(reason === 'outbox_full' ? 'Too many operations waiting on this device' : 'Not available offline')
@@ -89,8 +91,11 @@ export function errorMessage(data, status) {
 // HTTP status for support (a proxy error page, a backend restarting), or with what went wrong
 // on the way: the network, the timeout, or "not available offline".
 export function describeError(error, fallback) {
-  if (error instanceof NetworkError) return `${fallback} (${i18n.t(`offline.errors.${error.reason === 'timeout' ? 'timeout' : 'network'}`)})`
-  if (error instanceof OfflineError) return `${fallback} (${i18n.t(`offline.errors.${error.reason === 'outbox_full' ? 'outbox_full' : 'offline'}`)})`
+  if (error instanceof NetworkError) return `${fallback} (${i18n.t(`offline.errors.${['timeout', 'uncertain'].includes(error.reason) ? error.reason : 'network'}`)})`
+  if (error instanceof OfflineError) {
+    const key = `offline.errors.${error.reason}`
+    return `${fallback} (${i18n.exists(key) ? i18n.t(key) : i18n.t('offline.errors.offline')})`
+  }
   const data = error instanceof ApiError ? error.data : null
   if (data && typeof data === 'object' && Object.keys(data).length > 0) return error.message
   return error instanceof ApiError && error.status ? `${fallback} (HTTP ${error.status})` : fallback
@@ -107,7 +112,7 @@ const isWriteMethod = (method) => !['GET', 'HEAD', 'OPTIONS'].includes(method)
 
 // `body`: a plain object is sent as JSON; a FormData (file uploads) as multipart, with the
 // browser's own Content-Type (boundary) and the CSRF header.
-function requestInit({ method, body, signal, headers, idempotencyKey, ifMatch, queuedAt }) {
+function requestInit({ method, body, signal, headers, idempotencyKey, ifMatch, queuedAt, outboxUser }) {
   const isWrite = isWriteMethod(method)
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData
   let baseHeaders = {}
@@ -121,6 +126,9 @@ function requestInit({ method, body, signal, headers, idempotencyKey, ifMatch, q
   if (idempotencyKey) offlineHeaders['Idempotency-Key'] = idempotencyKey
   if (ifMatch !== null && ifMatch !== undefined && ifMatch !== '') offlineHeaders['If-Match'] = `"${String(ifMatch).replace(/^W\//, '').replace(/"/g, '')}"`
   if (queuedAt) offlineHeaders['X-Client-Queued-At'] = queuedAt
+  // the user the outbox sends for: the server answers 409 outbox_user_mismatch when its
+  // session is someone else's (a login in another tab)
+  if (outboxUser !== null && outboxUser !== undefined) offlineHeaders['X-Outbox-User'] = String(outboxUser)
   return {
     method,
     credentials: 'include',
@@ -143,10 +151,13 @@ const abortError = () => (typeof DOMException === 'function'
 // and writes with an Idempotency-Key (the retry replays them). Any other write has none: it
 // may still be running on the server (an e-mail or SMS sent synchronously), and a second press
 // after a timeout would do it twice.
+// Uploads and imports (FormData) and the development tools (/debug/) keep a long cap even
+// without a key: their timeout says "outcome uncertain" (reason 'uncertain'), not "failed".
 function defaultTimeout(path, { method = 'GET', body, idempotencyKey, transfer }) {
-  if (isWriteMethod(method) && !idempotencyKey) return 0
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData
-  return isForm || transfer || LONG_PATHS.test(path) ? TRANSFER_TIMEOUT_MS : DEFAULT_TIMEOUT_MS
+  const long = isForm || transfer || LONG_PATHS.test(path)
+  if (isWriteMethod(method) && !idempotencyKey) return long ? TRANSFER_TIMEOUT_MS : 0
+  return long ? TRANSFER_TIMEOUT_MS : DEFAULT_TIMEOUT_MS
 }
 
 // fetch with the caller's AbortSignal and our own timeout. The caller's abort stays an
@@ -179,7 +190,9 @@ async function send(path, options) {
     return response
   } catch (error) {
     if (signal?.aborted && !timedOut) throw error?.name === 'AbortError' ? error : abortError()
-    const networkError = new NetworkError(timedOut ? 'timeout' : 'network', error)
+    // a write without a key may have been applied: its timeout is an uncertain outcome
+    const uncertain = timedOut && isWriteMethod(method) && !options.idempotencyKey
+    const networkError = new NetworkError(uncertain ? 'uncertain' : timedOut ? 'timeout' : 'network', error)
     if (timedOut && !options.probe) requestProbe()
     else reportNetworkFailure(networkError.reason)
     throw networkError

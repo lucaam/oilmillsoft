@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import i18n from '../i18n'
 import { ApiError, NetworkError, apiFetch } from '../lib/api'
 import { clearSessionSnapshot, loadSessionSnapshot, saveSessionSnapshot } from '../offline/readCache'
+import { announceUser } from '../offline/runtime'
 
 // /auth/state/ answers fast; a slower answer is the network or a backend in trouble
 const AUTH_STATE_TIMEOUT_MS = 10_000
@@ -30,6 +31,9 @@ export default function useCurrentUser() {
       setOidcEnabled(Boolean(data.oidc_enabled))
       setOidcAllowLocalLogin(data.oidc_allow_local_login !== false)
       const current = data.authenticated ? data.user : null
+      // the other tabs share the cookie: they stop sending for their user at once (a login here
+      // makes the session someone else's for them), before React rebinds anything
+      announceUser(current?.id ?? null)
       setUser(current)
       setError(null)
       if (current) await saveSessionSnapshot(current)
