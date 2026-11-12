@@ -1,0 +1,446 @@
+"""WP1: ``Idempotency-Key`` on the writes the offline outbox replays (oilmill.idempotency)."""
+
+import json
+import threading
+import time
+import uuid
+from datetime import timedelta
+from decimal import Decimal
+
+import pytest
+from django.db import connection
+from django.test import Client
+from django.utils import timezone
+from rest_framework.exceptions import Throttled
+
+from oilmill import idempotency
+from oilmill.models import AuditEvent, Customer, IdempotencyKey, MillingBatch, QueueTicket, UserProfile
+from oilmill.services import customers as customers_service
+from oilmill.services import queue as queue_service
+from oilmill.tasks import purge_idempotency_keys
+from oilmill.tests.factories import (
+    CustomerFactory,
+    MillingBatchFactory,
+    QueueTicketFactory,
+    UserFactory,
+    WeighingFactory,
+)
+
+pytestmark = pytest.mark.django_db
+
+PERSONAL = {
+    "first_name": "Giuseppina",
+    "last_name": "Abbracciavento",
+    "tax_code": "BBRGPP80A41A662X",
+    "phone": "0805551234",
+    "mobile": "3331234567",
+    "email": "giuseppina@example.com",
+    "street_type": "Via",
+    "street_name": "Gabriele D'Annunzio",
+    "street_number": "17",
+    "city": "Altamura",
+}
+
+
+def _key():
+    return str(uuid.uuid4())
+
+
+def _send(client, method, url, body=None, key=None, **headers):
+    if key is not None:
+        headers["Idempotency-Key"] = key
+    payload = json.dumps(body if body is not None else {})
+    return getattr(client, method)(url, payload, content_type="application/json", headers=headers)
+
+
+def _login(client, role):
+    user = UserFactory(role=role)
+    client.force_login(user)
+    return user
+
+
+@pytest.fixture
+def office(client):
+    _login(client, UserProfile.ROLE_OFFICE)
+    return client
+
+
+@pytest.fixture
+def tablet(client):
+    _login(client, UserProfile.ROLE_TABLET)
+    return client
+
+
+# --- one mutation per key ---------------------------------------------------------------------
+
+
+def test_the_same_key_twice_creates_one_customer_and_replays_the_projection(office):
+    key = _key()
+    first = _send(office, "post", "/api/v1/customers/", PERSONAL, key=key)
+    second = _send(office, "post", "/api/v1/customers/", PERSONAL, key=key)
+
+    assert first.status_code == second.status_code == 201
+    assert "Idempotent-Replayed" not in first.headers
+    assert second.headers["Idempotent-Replayed"] == "true"
+    assert Customer.objects.filter(last_name="Abbracciavento").count() == 1
+    customer = Customer.objects.get(last_name="Abbracciavento")
+    assert second.json() == {"id": customer.id, "customer_number": customer.customer_number, "version": 1}
+    assert first.headers["ETag"] == second.headers["ETag"] == '"1"'
+    assert AuditEvent.objects.filter(event_type="customer.created").count() == 1
+
+
+def test_a_replayed_queue_move_is_applied_once(tablet):
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    key = _key()
+    url = f"/api/v1/queue-tickets/{ticket.id}/set-status/"
+    first = _send(tablet, "post", url, {"status": "milling", "expect_status": "queued"}, key=key)
+    second = _send(tablet, "post", url, {"status": "milling", "expect_status": "queued"}, key=key)
+
+    assert first.status_code == second.status_code == 200
+    assert second.json() == first.json()  # the queue's body is stored whole: ids and states
+    assert first.json()["already_applied"] is False and first.json()["event_id"] is not None
+    assert second.headers["Idempotent-Replayed"] == "true"
+    assert AuditEvent.objects.filter(event_type="queue.status_changed", target_id=str(ticket.id)).count() == 1
+    assert MillingBatch.objects.filter(ticket=ticket).count() == 1
+
+
+def test_a_replay_publishes_nothing(tablet, monkeypatch, django_capture_on_commit_callbacks):
+    from oilmill import signals
+
+    sent = []
+    monkeypatch.setattr(signals, "_publish", lambda group, payload: sent.append(payload["event"]))
+    monkeypatch.setattr(signals, "send_push_event", lambda payload: None)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    key = _key()
+    url = f"/api/v1/queue-tickets/{ticket.id}/set-status/"
+    with django_capture_on_commit_callbacks(execute=True):
+        _send(tablet, "post", url, {"status": "milling"}, key=key)
+    assert sent == ["queue.updated"]
+    sent.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        assert _send(tablet, "post", url, {"status": "milling"}, key=key).headers["Idempotent-Replayed"] == "true"
+    assert sent == []
+
+
+def test_a_stored_refusal_is_replayed_too(tablet):
+    url = "/api/v1/queue-tickets/999999/set-status/"
+    key = _key()
+    first = _send(tablet, "post", url, {"status": "milling"}, key=key)
+    second = _send(tablet, "post", url, {"status": "milling"}, key=key)
+    assert first.status_code == second.status_code == 404
+    assert second.headers["Idempotent-Replayed"] == "true"
+    assert IdempotencyKey.objects.get(key=key).response_status == 404
+
+
+def test_the_same_key_with_another_request_is_a_422(office):
+    key = _key()
+    assert _send(office, "post", "/api/v1/customers/", PERSONAL, key=key).status_code == 201
+    other = _send(office, "post", "/api/v1/customers/", {**PERSONAL, "last_name": "Altro"}, key=key)
+
+    assert other.status_code == 422
+    assert other.json()["code"] == "idempotency_key_reused"
+    assert not Customer.objects.filter(last_name="Altro").exists()
+
+
+def test_the_same_key_with_another_precondition_is_a_422(office):
+    customer = CustomerFactory()
+    key = _key()
+    url = f"/api/v1/customers/{customer.id}/"
+    assert _send(office, "patch", url, {"city": "Gravina"}, key=key, **{"If-Match": '"1"'}).status_code == 200
+    again = _send(office, "patch", url, {"city": "Gravina"}, key=key, **{"If-Match": '"2"'})
+    assert again.status_code == 422 and again.json()["code"] == "idempotency_key_reused"
+
+
+def test_a_key_belongs_to_its_user(client):
+    key = _key()
+    _login(client, UserProfile.ROLE_OFFICE)
+    assert _send(client, "post", "/api/v1/customers/", PERSONAL, key=key).status_code == 201
+    other = Client()
+    _login(other, UserProfile.ROLE_OFFICE)
+    second = _send(other, "post", "/api/v1/customers/", PERSONAL, key=key)
+
+    assert second.status_code == 201 and "Idempotent-Replayed" not in second.headers
+    assert Customer.objects.filter(last_name="Abbracciavento").count() == 2
+    assert IdempotencyKey.objects.filter(key=key).count() == 2
+
+
+def test_without_the_header_nothing_changes(office):
+    assert _send(office, "post", "/api/v1/customers/", PERSONAL).status_code == 201
+    assert _send(office, "post", "/api/v1/customers/", PERSONAL).status_code == 201
+    assert Customer.objects.filter(last_name="Abbracciavento").count() == 2
+    assert not IdempotencyKey.objects.exists()
+
+
+@pytest.mark.parametrize("value", ["not-a-uuid", "6ba7b810-9dad-11d1-80b4-00c04fd430c8", "12345"])
+def test_a_key_that_is_not_a_uuid_v4_is_a_400(office, value):
+    response = _send(office, "post", "/api/v1/customers/", PERSONAL, key=value)
+    assert response.status_code == 400 and response.json()["code"] == "idempotency_key_invalid"
+    assert not Customer.objects.filter(last_name="Abbracciavento").exists()
+    assert not IdempotencyKey.objects.exists()
+
+
+def test_a_chain_of_decorated_actions_stores_one_key(office):
+    """partial_update calls update, both decorated: the guard runs the inner one plainly."""
+    customer = CustomerFactory()
+    key = _key()
+    response = _send(office, "patch", f"/api/v1/customers/{customer.id}/", {"city": "Gravina"}, key=key)
+    assert response.status_code == 200, response.content
+    assert IdempotencyKey.objects.filter(key=key).count() == 1
+    customer.refresh_from_db()
+    assert customer.city == "Gravina" and customer.version == 2
+
+
+# --- what is not stored -------------------------------------------------------------------------
+
+
+def test_a_403_from_the_view_is_not_stored(client):
+    _login(client, UserProfile.ROLE_FORKLIFT)
+    weighing = WeighingFactory(is_validated=False)
+    key = _key()
+    refused = _send(client, "patch", f"/api/v1/weighings/{weighing.id}/", {"applied_price_per_kg": "0.5000"}, key=key)
+    assert refused.status_code == 403
+    assert not IdempotencyKey.objects.exists()
+
+
+def test_a_403_of_the_permissions_never_reaches_the_key(client):
+    _login(client, UserProfile.ROLE_VIEWER)
+    ticket = QueueTicketFactory()
+    response = _send(client, "post", f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "milling"}, key=_key())
+    assert response.status_code == 403
+    assert not IdempotencyKey.objects.exists()
+
+
+def test_a_429_rolls_back_and_the_same_key_runs_again(office, monkeypatch):
+    original = customers_service.create
+
+    def throttled(*args, **kwargs):
+        original(*args, **kwargs)  # the write happens, then the request is refused
+        raise Throttled(wait=5)
+
+    monkeypatch.setattr(customers_service, "create", throttled)
+    key = _key()
+    refused = _send(office, "post", "/api/v1/customers/", PERSONAL, key=key)
+    assert refused.status_code == 429
+    assert not IdempotencyKey.objects.exists()
+    assert not Customer.objects.filter(last_name="Abbracciavento").exists()  # rolled back with the key
+
+    monkeypatch.setattr(customers_service, "create", original)
+    retried = _send(office, "post", "/api/v1/customers/", PERSONAL, key=key)
+    assert retried.status_code == 201 and "Idempotent-Replayed" not in retried.headers
+    assert Customer.objects.filter(last_name="Abbracciavento").count() == 1
+
+
+def test_a_500_rolls_back_and_is_not_stored(monkeypatch):
+    client = Client(raise_request_exception=False)
+    _login(client, UserProfile.ROLE_TABLET)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("database gone")
+
+    monkeypatch.setattr(queue_service, "transition", broken)
+    response = _send(client, "post", f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "milling"}, key=_key())
+    assert response.status_code == 500
+    assert not IdempotencyKey.objects.exists()
+
+
+def test_a_503_returned_by_the_view_rolls_back_and_is_not_stored(tablet, monkeypatch):
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    original = queue_service.transition
+
+    def unavailable(*args, **kwargs):
+        original(*args, **kwargs)  # the move happens, then the view answers 503 (a returned response)
+        raise queue_service.QueueError("Servizio non disponibile.", 503, code="unavailable")
+
+    monkeypatch.setattr(queue_service, "transition", unavailable)
+    response = _send(tablet, "post", f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "milling"}, key=_key())
+    assert response.status_code == 503
+    assert not IdempotencyKey.objects.exists()
+    ticket.refresh_from_db()
+    assert ticket.status == QueueTicket.STATUS_QUEUED  # rolled back with the key
+    assert not MillingBatch.objects.filter(ticket=ticket).exists()
+
+
+def test_a_412_is_stored(office):
+    customer = CustomerFactory()
+    key = _key()
+    url = f"/api/v1/customers/{customer.id}/"
+    first = _send(office, "patch", url, {"city": "Gravina"}, key=key, **{"If-Match": '"9"'})
+    second = _send(office, "patch", url, {"city": "Gravina"}, key=key, **{"If-Match": '"9"'})
+    assert first.status_code == second.status_code == 412
+    assert second.json() == {"detail": first.json()["detail"], "code": "version_mismatch", "current_version": 1}
+
+
+# --- no personal data in what is stored -----------------------------------------------------------
+
+
+def _stored_text(key):
+    return json.dumps(IdempotencyKey.objects.get(key=key).response_body)
+
+
+def test_the_stored_customer_is_a_projection_without_personal_data(office):
+    key = _key()
+    assert _send(office, "post", "/api/v1/customers/", PERSONAL, key=key).status_code == 201
+    stored = IdempotencyKey.objects.get(key=key).response_body
+    assert set(stored) == set(idempotency.CUSTOMER_PROJECTION) == {"id", "customer_number", "version"}
+    text = _stored_text(key)
+    for value in PERSONAL.values():
+        if len(value) > 3:
+            assert value not in text
+
+
+def test_a_stored_validation_error_never_echoes_the_request(office):
+    key = _key()
+    body = {"first_name": "Giuseppina", "last_name": "", "tax_code": "XYZ", "email": "not-an-email",
+            "street_name": "Vico Tortuoso", "phone": "0805551234"}
+    response = _send(office, "post", "/api/v1/customers/", body, key=key)
+    assert response.status_code == 400
+    stored = IdempotencyKey.objects.get(key=key).response_body
+    assert set(stored) <= set(body) | {"non_field_errors", "detail", "code", "address"}
+    text = _stored_text(key)
+    for value in ("Giuseppina", "Vico Tortuoso", "0805551234", "not-an-email"):
+        assert value not in text
+
+
+def test_the_stored_weighing_keeps_only_ids_weights_and_states(client):
+    _login(client, UserProfile.ROLE_OFFICE)
+    weighing = WeighingFactory(customer=None, is_validated=False)
+    key = _key()
+    response = _send(client, "post", f"/api/v1/weighings/{weighing.id}/assign-customer/",
+                     {"create_customer": {**PERSONAL, "quick_create": True}}, key=key)
+    assert response.status_code == 200, response.content
+    stored = IdempotencyKey.objects.get(key=key).response_body
+    assert set(stored) == {"id", "version", "customer_id", "is_validated", "gross_kg", "tare_kg", "net_kg", "box_count",
+                           "occurred_at", "queue_ticket_id"}
+    assert stored["customer_id"] == Customer.objects.get(last_name="Abbracciavento").id
+    text = _stored_text(key)
+    for value in PERSONAL.values():
+        if len(value) > 3:
+            assert value not in text
+
+
+def test_the_stored_batch_keeps_only_its_oil(tablet):
+    batch = MillingBatchFactory(ticket=QueueTicketFactory(status=QueueTicket.STATUS_MILLING, olives_kg=Decimal("300.00")))
+    key = _key()
+    response = _send(tablet, "patch", f"/api/v1/milling-batches/{batch.id}/", {"oil_liters": "45.50", "notes": "Giuseppina"}, key=key)
+    assert response.status_code == 200, response.content
+    stored = IdempotencyKey.objects.get(key=key).response_body
+    assert set(stored) == {"id", "version", "oil_liters", "oil_kg", "oil_yield_l_per_kg"}
+    assert stored["oil_liters"] == "45.50" and stored["version"] == 2
+
+
+def test_the_stored_enqueue_has_ids_numbers_and_kg_only(tablet):
+    customer = CustomerFactory(**{k: v for k, v in PERSONAL.items() if k not in ("tax_code",)})
+    WeighingFactory(customer=customer)
+    key = _key()
+    assert _send(tablet, "post", "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id}, key=key).status_code == 201
+    stored = IdempotencyKey.objects.get(key=key).response_body
+    assert set(stored) == {"id", "queue_ticket_id", "queue_number", "status", "olives_kg", "weighing_ids", "event_id"}
+
+
+# --- concurrency ------------------------------------------------------------------------------------
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_concurrent_requests_with_the_same_key_make_one_mutation(monkeypatch):
+    user = UserFactory(role=UserProfile.ROLE_TABLET)
+    customer = CustomerFactory()
+    key = _key()
+    original = queue_service.enqueue_manual
+    entered = threading.Event()
+    saw_waiter = threading.Event()
+
+    def slow_enqueue(*args, **kwargs):
+        """The first request holds its key row uncommitted until the second waits on it."""
+        result = original(*args, **kwargs)
+        if not entered.is_set():
+            entered.set()
+            deadline = time.monotonic() + 20
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid()")
+                own = cursor.fetchone()[0]
+                while time.monotonic() < deadline:
+                    # inside a transaction pg_stat_activity is a snapshot taken once: refresh it
+                    cursor.execute("SELECT pg_stat_clear_snapshot()")
+                    cursor.execute(
+                        "SELECT count(*) FROM pg_stat_activity WHERE pid <> %s AND wait_event_type = 'Lock' "
+                        "AND query ILIKE %s", [own, "%oilmill_idempotencykey%"],
+                    )
+                    if cursor.fetchone()[0]:
+                        saw_waiter.set()
+                        break
+                    time.sleep(0.02)
+        return result
+
+    monkeypatch.setattr(queue_service, "enqueue_manual", slow_enqueue)
+    responses = {}
+
+    def send(name):
+        try:
+            client = Client()
+            client.force_login(user)
+            responses[name] = _send(client, "post", "/api/v1/queue-tickets/enqueue-customer/",
+                                    {"customer_id": customer.id, "olives_kg": "300"}, key=key)
+        finally:
+            connection.close()  # every thread has its own connection
+
+    first = threading.Thread(target=send, args=("first",))
+    first.start()
+    assert entered.wait(timeout=20)
+    second = threading.Thread(target=send, args=("second",))
+    second.start()
+    first.join(timeout=30)
+    second.join(timeout=30)
+
+    assert saw_waiter.is_set()  # the second request really waited for the first one's commit
+    assert responses["first"].status_code == responses["second"].status_code == 201
+    assert responses["second"].headers["Idempotent-Replayed"] == "true"
+    assert responses["second"].json()["id"] == responses["first"].json()["id"]
+    assert QueueTicket.objects.filter(customer=customer).count() == 1
+    assert IdempotencyKey.objects.filter(key=key).count() == 1
+
+
+# --- purge and audit -----------------------------------------------------------------------------
+
+
+def test_the_purge_drops_the_keys_older_than_the_ttl(settings):
+    settings.IDEMPOTENCY_TTL_HOURS = 72
+    user = UserFactory(role=UserProfile.ROLE_OFFICE)
+    old = IdempotencyKey.objects.create(user=user, key=uuid.uuid4(), method="POST", path="/x/", fingerprint="0" * 64)
+    recent = IdempotencyKey.objects.create(user=user, key=uuid.uuid4(), method="POST", path="/x/", fingerprint="0" * 64)
+    IdempotencyKey.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(hours=73))
+    IdempotencyKey.objects.filter(pk=recent.pk).update(created_at=timezone.now() - timedelta(hours=71))
+
+    assert purge_idempotency_keys() == 1
+    assert list(IdempotencyKey.objects.values_list("pk", flat=True)) == [recent.pk]
+
+
+def test_the_purge_is_scheduled_daily():
+    from django.conf import settings as django_settings
+
+    from config import settings as base
+
+    assert base.CELERY_BEAT_SCHEDULE["purge-idempotency-keys"]["task"] == "oilmill.tasks.purge_idempotency_keys"
+    assert django_settings.IDEMPOTENCY_TTL_HOURS > 48  # longer than the outbox keeps an operation
+
+
+def test_the_audit_tells_an_operation_replayed_by_the_outbox(tablet):
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    key = _key()
+    response = _send(tablet, "post", f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "milling"}, key=key,
+                     **{"X-Client-Queued-At": "2026-11-12T10:03:12+01:00"})
+    event = AuditEvent.objects.get(pk=response.json()["event_id"])
+    assert event.payload["client"] == {"queued_at": "2026-11-12T10:03:12+01:00", "op": key}
+
+
+def test_the_audit_keeps_no_free_text_from_the_client_headers(tablet):
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    response = _send(tablet, "post", f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "milling"},
+                     **{"X-Client-Queued-At": "Mario Rossi"})
+    event = AuditEvent.objects.get(pk=response.json()["event_id"])
+    assert "client" not in event.payload
+
+    # without the headers: no "client" either
+    response = _send(tablet, "post", f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "completed"})
+    assert response.status_code == 200, response.content
+    assert "client" not in AuditEvent.objects.get(pk=response.json()["event_id"]).payload

@@ -5,7 +5,19 @@ sequential, so nothing built here may contain a customer's full name, tax code, 
 number, phone or address. Add fields only by extending the allow-lists below.
 """
 
+from decimal import ROUND_HALF_UP, Decimal
+
 from django.conf import settings
+
+# Quantities as decimal strings quantized like their columns (CLAUDE.md: never floats):
+# weighings in kg to the gram, a partita's olives and the oil to the hundredth.
+WEIGHING_KG = Decimal("0.001")
+HUNDREDTHS = Decimal("0.01")
+
+
+def decimal_text(value, quantum) -> str:
+    """``value`` (None: zero) as a string with the decimals of ``quantum``: "410.500"."""
+    return str(Decimal(value or 0).quantize(quantum, rounding=ROUND_HALF_UP))
 
 
 def public_absolute_url(request, path: str) -> str:

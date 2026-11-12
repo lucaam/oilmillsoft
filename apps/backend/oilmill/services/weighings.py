@@ -12,6 +12,10 @@
   partita is still queued (it leaves the partita, and a partita left empty is removed),
   refused with 409 once milling started.
 - Lock order: weighings, then their ticket (as in services.partita), to avoid deadlocks.
+- ``expected_version`` (edit, assign_customer, validate): the client's If-Match, compared on
+  the locked row (preconditions.check_version: 412, nothing written). The domain refusals
+  come first, so the client learns why (409 ``weighing_validated``, ``weighing_in_partita``);
+  validating a validated weighing is "already applied", whatever the version.
 """
 
 from datetime import timedelta
@@ -22,6 +26,7 @@ from django.utils import timezone
 
 from ..models import DeliveryReceipt, QueueTicket, Weighing
 from ..permissions import ADMINS, STAFF, user_role
+from ..preconditions import check_version
 from .audit import record as audit
 from .partita import total_kg
 
@@ -30,9 +35,27 @@ WEIGHT_FIELDS = frozenset({"gross_kg", "tare_kg", "net_kg"})
 
 
 class LifecycleError(Exception):
-    def __init__(self, message, status=400):
+    """A refused weighing operation: HTTP ``status`` and a stable ``code`` (with ``extra``
+    ids and states for the response)."""
+
+    def __init__(self, message, status=400, code="invalid", **extra):
         super().__init__(message)
         self.status = status
+        self.code = code
+        self.extra = extra
+
+    def as_dict(self):
+        return {"detail": str(self), "code": self.code, **self.extra}
+
+
+class ValidationResult(tuple):
+    """``(weighing, ticket or None)`` of validate(), with ``already_applied``: the weighing
+    was validated before this call (nothing written)."""
+
+    def __new__(cls, weighing, ticket, already_applied=False):
+        result = super().__new__(cls, (weighing, ticket))
+        result.already_applied = already_applied
+        return result
 
 
 def _locked(pk):
@@ -60,11 +83,14 @@ def _open_ticket(weighing):
         return None
     ticket = QueueTicket.objects.select_for_update().get(pk=weighing.queue_ticket_id)
     if ticket.status != QueueTicket.STATUS_QUEUED:
-        raise LifecycleError("La pesata è in una partita già in molitura: non si può più modificare.", 409)
+        raise LifecycleError("La pesata è in una partita già in molitura: non si può più modificare.", 409,
+                             code="not_editable", queue_ticket_id=ticket.id, current_status=ticket.status)
     return ticket
 
 
 def _leave_partita(weighing, *, actor, reason):
+    from .queue import publish_ticket_removed
+
     ticket = _open_ticket(weighing)
     if ticket is None:
         return
@@ -81,7 +107,9 @@ def _leave_partita(weighing, *, actor, reason):
         actor=actor,
         target=ticket,
     )
+    ticket_id, queue_number = ticket.id, ticket.queue_number
     ticket.delete()  # a partita without deliveries makes no sense in the queue
+    publish_ticket_removed(ticket_id, queue_number, [weighing.id], actor=actor)
 
 
 def default_price(customer, day=None):
@@ -114,20 +142,23 @@ def provenance_snapshot(weighing):
     }
 
 
-def edit(pk, changes, *, actor):
-    """Apply already-validated field ``changes`` (serializer data) to weighing ``pk``."""
+def edit(pk, changes, *, actor, expected_version=None):
+    """Apply already-validated field ``changes`` (serializer data) to weighing ``pk``;
+    ``expected_version``: the If-Match of the request (412 when the weighing changed)."""
     with transaction.atomic():
         weighing = _locked(pk)
+        check_version(weighing, expected_version)
         changes = {field: value for field, value in changes.items() if getattr(weighing, field) != value}
         if not changes:
             return weighing
         if weighing.is_validated and user_role(actor) not in ADMINS:
-            raise LifecycleError("Pesata validata: solo un amministratore può modificarla.", 403)
+            raise LifecycleError("Pesata validata: solo un amministratore può modificarla.", 403, code="weighing_validated")
         if "customer" in changes:
             if weighing.is_validated:
-                raise LifecycleError("Non puoi cambiare il cliente di una pesata già validata.")
+                raise LifecycleError("Non puoi cambiare il cliente di una pesata già validata.", code="weighing_validated")
             if weighing.queue_ticket_id is not None:
-                raise LifecycleError("La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente.")
+                raise LifecycleError("La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente.",
+                                     code="weighing_in_partita", queue_ticket_id=weighing.queue_ticket_id)
         ticket = _open_ticket(weighing) if WEIGHT_FIELDS & set(changes) else None
 
         before = _snapshot(weighing, changes)
@@ -142,12 +173,12 @@ def edit(pk, changes, *, actor):
                 fields.add("gross_kg")
             elif "tare_kg" in fields:
                 if weighing.tare_kg is None or weighing.tare_kg > weighing.gross_kg:
-                    raise LifecycleError("La tara deve essere tra 0 e il peso lordo.")
+                    raise LifecycleError("La tara deve essere tra 0 e il peso lordo.", code="invalid_weights")
                 weighing.net_kg = weighing.gross_kg - weighing.tare_kg
                 fields.add("net_kg")
             else:
                 if weighing.net_kg > weighing.gross_kg:
-                    raise LifecycleError("Il netto non può superare il peso lordo.")
+                    raise LifecycleError("Il netto non può superare il peso lordo.", code="invalid_weights")
                 weighing.tare_kg = weighing.gross_kg - weighing.net_kg
                 fields.add("tare_kg")
         weighing.save(update_fields=sorted(fields))
@@ -165,13 +196,17 @@ def edit(pk, changes, *, actor):
         return weighing
 
 
-def assign_customer(pk, customer, *, actor):
+def assign_customer(pk, customer, *, actor, expected_version=None):
+    """Give weighing ``pk`` its customer: 409 once validated or in a partita (the client
+    resolves those automatically or with a dialog), then the If-Match (412)."""
     with transaction.atomic():
         weighing = _locked(pk)
         if weighing.is_validated:
-            raise LifecycleError("Non puoi modificare il cliente di una pesata validata.")
+            raise LifecycleError("Non puoi modificare il cliente di una pesata validata.", 409, code="weighing_validated")
         if weighing.queue_ticket_id is not None:
-            raise LifecycleError("La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente.")
+            raise LifecycleError("La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente.", 409,
+                                 code="weighing_in_partita", queue_ticket_id=weighing.queue_ticket_id)
+        check_version(weighing, expected_version)
         before = _snapshot(weighing, ["customer"])
         weighing.customer = customer
         weighing.save(update_fields=["customer"])
@@ -186,17 +221,19 @@ def assign_customer(pk, customer, *, actor):
         return weighing
 
 
-def validate(pk, *, actor, auto_enqueue=False):
-    """Validate (idempotent); optionally enqueue the weighing as a new partita. Returns
-    (weighing, ticket or None)."""
+def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
+    """Validate (idempotent); optionally enqueue the weighing as a new partita. Returns a
+    ValidationResult (weighing, ticket or None) whose ``already_applied`` tells a weighing
+    validated before this call: that is checked before ``expected_version`` (If-Match)."""
     from .partita import PartitaError
 
     with transaction.atomic():
         weighing = _locked(pk)
         if weighing.is_validated:
-            return weighing, None
+            return ValidationResult(weighing, None, already_applied=True)
+        check_version(weighing, expected_version)
         if weighing.customer is None:
-            raise LifecycleError("Impossibile validare: la pesata non ha un cliente associato.")
+            raise LifecycleError("Impossibile validare: la pesata non ha un cliente associato.", code="customer_required")
         weighing.is_validated = True
         weighing.validated_at = timezone.now()
         weighing.validated_by = actor if getattr(actor, "is_authenticated", False) else None
@@ -221,7 +258,7 @@ def validate(pk, *, actor, auto_enqueue=False):
             except PartitaError:
                 ticket = None  # enqueued meanwhile by someone else: nothing to do
         weighing.refresh_from_db()
-        return weighing, ticket
+        return ValidationResult(weighing, ticket)
 
 
 def invalidate(pk, *, actor):
@@ -231,9 +268,9 @@ def invalidate(pk, *, actor):
             return weighing
         role = user_role(actor)
         if role not in STAFF:
-            raise LifecycleError("Solo l'ufficio può annullare una validazione.", 403)
+            raise LifecycleError("Solo l'ufficio può annullare una validazione.", 403, code="forbidden")
         if role not in ADMINS and (weighing.validated_at is None or timezone.now() - weighing.validated_at > VALIDATION_UNDO_WINDOW):
-            raise LifecycleError("Annullare una validazione dopo 15 minuti spetta a un amministratore.", 403)
+            raise LifecycleError("Annullare una validazione dopo 15 minuti spetta a un amministratore.", 403, code="validation_window_expired")
         fields = ["is_validated", "validated_at", "validated_by", "queue_ticket"]
         before = _snapshot(weighing, fields)
         _leave_partita(weighing, actor=actor, reason="weighing.invalidated")
@@ -257,9 +294,9 @@ def delete(pk, *, actor):
         weighing = _locked(pk)
         role = user_role(actor)
         if role not in STAFF:
-            raise LifecycleError("Solo l'ufficio può eliminare una pesata.", 403)
+            raise LifecycleError("Solo l'ufficio può eliminare una pesata.", 403, code="forbidden")
         if weighing.is_validated and role not in ADMINS:
-            raise LifecycleError("Solo gli amministratori possono eliminare una pesata validata.", 403)
+            raise LifecycleError("Solo gli amministratori possono eliminare una pesata validata.", 403, code="weighing_validated")
         snapshot = _snapshot(
             weighing,
             ["source", "source_ref", "occurred_at", "gross_kg", "tare_kg", "net_kg", "is_validated", "queue_ticket", "applied_price_per_kg"],

@@ -6,11 +6,14 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Prefetch, ProtectedError, Sum
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from .. import idempotency
 from ..audit_retention import retention_cutoff
+from ..idempotency import idempotent
 from ..models import (
     AppConfiguration,
     AuditEvent,
@@ -23,6 +26,7 @@ from ..models import (
     Weighing,
 )
 from ..permissions import QUEUE_OPERATORS, roles_required
+from ..preconditions import expected_version, with_etag
 from ..serializers import (
     MillingBatchSerializer,
     QueueTicketSerializer,
@@ -150,19 +154,28 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         return self._transition_response(request, pk, QueueTicket.STATUS_MILLING)
 
     def _queue_call(self, operation, *args, **kwargs):
+        """The service's refusals as ``{"detail", "code", ...extra}``; deliveries already in a
+        partita are a 409 ``already_enqueued`` with that partita."""
         try:
             return operation(*args, **kwargs), None
         except queue_service.QueueError as exc:
-            return None, Response({"detail": str(exc)}, status=exc.status)
-        except (PartitaError, oil_service.OilError) as exc:
-            return None, Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return None, Response(exc.as_dict(), status=exc.status)
+        except PartitaError as exc:
+            holder = QueueTicket.objects.filter(pk=exc.queue_ticket_id).first() if exc.queue_ticket_id else None
+            if holder is not None:
+                conflict = queue_service.already_enqueued(holder)
+                return None, Response(conflict.as_dict(), status=conflict.status)
+            return None, _bad_request(str(exc), "invalid_partita")
+        except oil_service.OilError as exc:
+            return None, _bad_request(str(exc), "invalid_oil")
 
     def _transition_response(self, request, pk, next_status, **kwargs):
         result, error = self._queue_call(queue_service.transition, pk, next_status, actor=request.user, **kwargs)
         if error:
             return error
         ticket, event = result
-        return Response({"status": ticket.status, "ticket_id": ticket.id, "event_id": event.id if event else None})
+        return Response({"status": ticket.status, "ticket_id": ticket.id, "event_id": event.id if event else None,
+                         "already_applied": getattr(ticket, "already_applied", False)})
 
     def _require_queue_manager(self, request):
         if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET):
@@ -170,8 +183,10 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         return None
 
     @action(detail=False, methods=["post"], url_path="enqueue-customer")
+    @idempotent()
     def enqueue_customer(self, request):
-        """A partita typed by hand (kilos given, no weighings recorded)."""
+        """A partita typed by hand (kilos given, no weighings recorded). Accepts
+        ``Idempotency-Key`` (offline outbox)."""
         err = self._require_queue_manager(request)
         if err:
             return err
@@ -181,13 +196,14 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         try:
             olives_kg = _optional_non_negative_decimal(request.data.get("olives_kg"), "olives_kg", "0.01", "99999999.99") or Decimal("0")
         except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return _bad_request(str(exc), "invalid_kg")
         result, error = self._queue_call(queue_service.enqueue_manual, customer, olives_kg, actor=request.user)
         if error:
             return error
         return self._enqueued_response(*result)
 
     @action(detail=False, methods=["post"], url_path="enqueue-weighings")
+    @idempotent()
     def enqueue_weighings(self, request):
         """One partita with every validated delivery of the customer not yet in the queue
         (the suggestions' "accoda": it used to enqueue only the first weighing).
@@ -196,7 +212,11 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         ``group`` keys at the top level (``is_organic``, ``certification``,
         ``certification_name``; other keys are ignored) and only those deliveries are
         enqueued. Without them the deliveries must form a single group, else 400 with the
-        ``groups`` to choose from."""
+        ``groups`` to choose from.
+
+        Accepts ``Idempotency-Key``. Deliveries already in a partita not milled yet (another
+        device came first): 409 ``already_enqueued`` with ``queue_ticket_id`` and
+        ``queue_number``; 400 ``nothing_to_enqueue`` only without validated deliveries."""
         err = self._require_queue_manager(request)
         if err:
             return err
@@ -206,15 +226,19 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         try:
             group = _group_from(request.data)
         except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return _bad_request(str(exc), "invalid_group")
         weighings = queue_service.free_weighings(customer, group)
         if not weighings:
-            return Response({"detail": "Il cliente non ha pesate validate da accodare."}, status=status.HTTP_400_BAD_REQUEST)
+            holder = queue_service.enqueued_partita(customer, group)
+            if holder is not None:
+                conflict = queue_service.already_enqueued(holder)
+                return Response(conflict.as_dict(), status=conflict.status)
+            return _bad_request("Il cliente non ha pesate validate da accodare.", "nothing_to_enqueue")
         keys = sorted({partita_group_key(weighing) for weighing in weighings})
         if len(keys) > 1:
             return Response(
                 {"detail": "Le pesate del cliente hanno provenienze diverse (biologico, DOP/IGP): indica il gruppo da accodare.",
-                 "groups": [dict(zip(GROUP_FIELDS, key, strict=True)) for key in keys]},
+                 "code": "mixed_groups", "groups": [dict(zip(GROUP_FIELDS, key, strict=True)) for key in keys]},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         result, error = self._queue_call(queue_service.enqueue_weighings, customer, weighings, actor=request.user)
@@ -225,10 +249,13 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
     def _customer_from(self, request):
         customer_id = request.data.get("customer_id")
         if not customer_id:
-            return None, Response({"detail": "customer_id obbligatorio"}, status=status.HTTP_400_BAD_REQUEST)
-        customer = Customer.objects.filter(pk=customer_id).first()
+            return None, _bad_request("customer_id obbligatorio", "customer_required")
+        try:
+            customer = Customer.objects.filter(pk=int(customer_id)).first()
+        except (TypeError, ValueError):
+            return None, _bad_request("customer_id non valido", "customer_required")
         if customer is None:
-            return None, Response({"detail": "Cliente non trovato"}, status=status.HTTP_404_NOT_FOUND)
+            return None, Response({"detail": "Cliente non trovato", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
         return customer, None
 
     @staticmethod
@@ -278,14 +305,14 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         if not event_id:
             ticket_id = request.data.get("ticket_id")
             if ticket_id is None:
-                return Response({"detail": "event_id o ticket_id obbligatorio."}, status=status.HTTP_400_BAD_REQUEST)
+                return _bad_request("event_id o ticket_id obbligatorio.", "invalid_request")
             try:
                 ticket_id = int(ticket_id)
             except (TypeError, ValueError):
-                return Response({"detail": "ticket_id non valido."}, status=status.HTTP_400_BAD_REQUEST)
+                return _bad_request("ticket_id non valido.", "invalid_request")
             event = queue_service.latest_undoable_event(ticket_id)
             if event is None:
-                return Response({"detail": "Nessun evento coda annullabile trovato per questo ticket."}, status=status.HTTP_404_NOT_FOUND)
+                return Response({"detail": "Nessun evento coda annullabile trovato per questo ticket.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
             event_id = event.id
         detail, error = self._queue_call(queue_service.undo, event_id, actor=request.user)
         return error or Response({"detail": detail})
@@ -360,19 +387,42 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         return Response(results)
 
     @action(detail=True, methods=["post"], url_path="set-status")
+    @idempotent()
     def set_status(self, request, pk=None):
+        """Move the ticket to ``status`` (with the oil on a completion). Offline replays
+        (``Idempotency-Key``) add ``expect_status``, the state the client saw (409
+        ``stale_status`` when it changed; 200 ``already_applied: true`` when the ticket is
+        already in ``status``), and ``occurred_at``, the time of the fact (ISO 8601 with
+        offset, from 12 hours ago to 2 minutes ahead). Answers ``{status, ticket_id,
+        event_id, already_applied}``."""
         err = self._require_queue_manager(request)
         if err:
             return err
         self.get_object()  # 404 when missing
+        statuses = {value for value, _label in QueueTicket.STATUS_CHOICES}
         next_status = (request.data.get("status") or "").strip()
-        if next_status not in {value for value, _label in QueueTicket.STATUS_CHOICES}:
-            return Response({"detail": "Stato non valido"}, status=status.HTTP_400_BAD_REQUEST)
+        if next_status not in statuses:
+            return _bad_request("Stato non valido", "invalid_status")
+        expect_status = request.data.get("expect_status")
+        if expect_status in (None, ""):
+            expect_status = None
+        elif expect_status not in statuses:
+            return _bad_request("expect_status non valido: indica uno stato della coda.", "invalid_expect_status")
         try:
+            occurred_at = _occurred_at(request.data.get("occurred_at"))
             oil = _oil_inputs(request)
+        except _BadRequest as exc:
+            return _bad_request(str(exc), exc.code)
         except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return self._transition_response(request, pk, next_status, **oil)
+            return _bad_request(str(exc), "invalid_oil")
+        return self._transition_response(request, pk, next_status, expect_status=expect_status, occurred_at=occurred_at,
+                                         allow_already_applied=True, **oil)
+
+    @action(detail=False, methods=["get"], url_path="transitions", permission_classes=[roles_required(*QUEUE_OPERATORS)])
+    def transitions(self, request):
+        """``{transitions: {status: [next...]}, removable: [status...]}`` from the queue
+        service: the offline client computes its optimistic buttons from it."""
+        return Response(queue_service.transitions_map())
 
     @action(detail=True, methods=["post"], url_path="remove")
     def remove(self, request, pk=None):
@@ -397,7 +447,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         try:
             oil = _oil_inputs(request)
         except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return _bad_request(str(exc), "invalid_oil")
         result, error = self._queue_call(
             queue_service.advance, actor=request.user, **oil,
             expected_completed_id=request.data.get("expected_completed_id"),
@@ -412,6 +462,35 @@ def _oil_inputs(request):
     """The oil of a request (F1): ``oil_kg`` or ``oil_liters`` (both: ValueError, a 400), or the
     legacy ``oil_yield_l_per_kg``; quantized and bounded like the columns (services.oil)."""
     return oil_service.parse_inputs(request.data)
+
+
+def _bad_request(detail, code):
+    return Response({"detail": detail, "code": code}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class _BadRequest(ValueError):
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.code = code
+
+
+def _occurred_at(value):
+    """``occurred_at`` of a move: None when absent; an aware datetime within
+    services.queue.OCCURRED_AT_MAX_AGE / OCCURRED_AT_MAX_AHEAD of now; otherwise _BadRequest
+    (``occurred_at_invalid``, ``occurred_at_out_of_range``)."""
+    if value in (None, ""):
+        return None
+    try:
+        moment = parse_datetime(value.strip()) if isinstance(value, str) else None
+    except ValueError:  # well formed but impossible (month 13)
+        moment = None
+    if moment is None or moment.tzinfo is None:
+        raise _BadRequest("occurred_at: data e ora ISO 8601 con fuso orario (es. 2026-11-12T10:03:12+01:00).", "occurred_at_invalid")
+    now = timezone.now()
+    if not now - queue_service.OCCURRED_AT_MAX_AGE <= moment <= now + queue_service.OCCURRED_AT_MAX_AHEAD:
+        raise _BadRequest("occurred_at fuori dall'intervallo accettato (ultime 12 ore, al massimo 2 minuti avanti).",
+                          "occurred_at_out_of_range")
+    return moment
 
 
 def _group_from(data):
@@ -510,22 +589,30 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
     permission_classes = [roles_required(*QUEUE_OPERATORS)]
     http_method_names = ["get", "patch", "head", "options"]
 
-    def partial_update(self, request, *args, **kwargs):
+    def retrieve(self, request, *args, **kwargs):
         batch = self.get_object()
+        return with_etag(Response(self.get_serializer(batch).data), batch)
+
+    @idempotent(projection=idempotency.BATCH_PROJECTION)
+    def partial_update(self, request, *args, **kwargs):
+        """Accepts ``Idempotency-Key`` and ``If-Match: "<version>"`` (412 ``version_mismatch``
+        when the oil changed meanwhile; 409 ``not_editable`` outside milling)."""
+        batch = self.get_object()
+        version = expected_version(request)
         try:
             oil = _oil_inputs(request)
         except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return _bad_request(str(exc), "invalid_oil")
         notes = request.data.get("notes")
         if notes is not None and not isinstance(notes, str):
-            return Response({"detail": "notes deve essere un testo."}, status=status.HTTP_400_BAD_REQUEST)
+            return _bad_request("notes deve essere un testo.", "invalid_notes")
         try:
-            batch = queue_service.record_oil(batch.id, actor=request.user, notes=notes, **oil)
+            batch = queue_service.record_oil(batch.id, actor=request.user, notes=notes, expected_version=version, **oil)
         except queue_service.QueueError as exc:
-            return Response({"detail": str(exc)}, status=exc.status)
+            return Response(exc.as_dict(), status=exc.status)
         except oil_service.OilError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(self.get_serializer(batch).data)
+            return _bad_request(str(exc), "invalid_oil")
+        return with_etag(Response(self.get_serializer(batch).data), batch)
 
     def update(self, request, *args, **kwargs):
         return self.partial_update(request, *args, **kwargs)
