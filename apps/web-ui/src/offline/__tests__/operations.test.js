@@ -260,7 +260,7 @@ describe('conflicts', () => {
       label: { key: 'offline.ops.set_status', params: { number: 12, status: 'completed', liters: '52.4' } },
       lastError: { code: 'has_oil', batchId: 4, batchVersion: 3 },
     }
-    const change = { type: 'batch.record_oil', request: { method: 'PATCH', path: '/milling-batches/4/', body: { oil_liters: '52.4' }, ifMatch: 3 }, label: { key: 'offline.ops.record_oil', params: { number: 12, liters: '52.4' } } }
+    const change = { type: 'batch.record_oil', record: 'batch:4', request: { method: 'PATCH', path: '/milling-batches/4/', body: { oil_liters: '52.4' }, ifMatch: 3 }, label: { key: 'offline.ops.record_oil', params: { number: 12, liters: '52.4' } } }
     expect(applyMine(item, { status: 'completed', allowed_transitions: ['collected'], batch: null })).toEqual(change)
     // the GET of the dialog is fresher than the 409
     expect(applyMine(item, { status: 'completed', batch: { id: 4, version: 5, oil_liters: '50.0' } }).request.ifMatch).toBe(5)
@@ -347,7 +347,7 @@ describe('operations made in the same millisecond (two quick taps)', () => {
 describe('enqueue contract (WP1)', () => {
   it("sends the suggestion's weighings; a 400 nothing_to_enqueue is an error the operator sees", async () => {
     const { submit, calls, outbox } = harness(() => { throw refusal(400, { code: 'nothing_to_enqueue', detail: 'Nessuna pesata libera.' }) })
-    await expect(submit('queue.enqueue_weighings', { customerId: 3 }, { user: tablet })).rejects.toThrow(/weighingIds/)
+    await expect(submit('queue.enqueue_weighings', { customerId: 3 }, { user: tablet })).rejects.toMatchObject({ name: 'OfflineError', reason: 'missing_weighing_ids' })
     await expect(submit('queue.enqueue_weighings', { customerId: 3, weighingIds: [11, 12], group: { is_organic: false } }, { user: tablet })).rejects.toMatchObject({ status: 400, code: 'nothing_to_enqueue' })
     expect(calls[0].body).toEqual({ customer_id: 3, weighing_ids: [11, 12], is_organic: false })
     expect(await outbox.all()).toEqual([])

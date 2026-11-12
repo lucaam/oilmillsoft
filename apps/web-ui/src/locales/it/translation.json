@@ -358,6 +358,7 @@
       "confirm": "Conferma la scelta"
     },
     "codes": {
+      "outbox_user_mismatch": "Su questo dispositivo è entrato un altro utente: invio sospeso finché la sessione non è verificata.",
       "stale_status": "Lo stato della partita è cambiato nel frattempo.",
       "transition_not_allowed": "Il passaggio di stato non è più consentito.",
       "capacity_full": "Capacità di molitura raggiunta.",
@@ -378,6 +379,8 @@
       "conflict": "I dati sono cambiati nel frattempo."
     },
     "errors": {
+      "uncertain": "nessuna risposta in tempo: l'operazione potrebbe essere stata eseguita, controlla prima di riprovare",
+      "missing_weighing_ids": "il suggerimento non elenca le pesate da accodare: ricarica i suggerimenti",
       "network": "server non raggiungibile",
       "timeout": "il server non ha risposto in tempo",
       "offline": "non disponibile offline",

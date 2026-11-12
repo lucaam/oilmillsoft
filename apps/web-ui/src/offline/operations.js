@@ -120,9 +120,13 @@ export const OPERATIONS = Object.freeze({
   'queue.enqueue_weighings': {
     // the suggestion's deliveries: the server enqueues the free ones among them; 409
     // already_enqueued only when all of them are in one partita; 400 nothing_to_enqueue else
+    // Without the list (a suggestion read before WP1 sent `weighing_ids`) the operation is
+    // refused here, with a message: never the first `weighing_id` alone, which would leave the
+    // other deliveries out of the partita.
     validate: (params) => {
       need(params, 'customerId')
-      if (!Array.isArray(params.weighingIds) || params.weighingIds.length === 0) throw new TypeError('Offline operation: "weighingIds" is required')
+      const ids = params.weighingIds
+      if (!Array.isArray(ids) || ids.length === 0 || !ids.every((id) => Number.isInteger(id) && id > 0)) throw new OfflineError('missing_weighing_ids')
     },
     resource: (params) => `enqueue:customer:${params.customerId}`,
     request: (params) => ({
@@ -148,8 +152,11 @@ export const OPERATIONS = Object.freeze({
   },
   'batch.record_oil': {
     validate: (params) => need(params, 'ticketId', 'batchId'),
-    // the ticket's resource: after a completion still waiting, and coalesced into it
+    // ordered on the ticket (after a completion still waiting, and coalesced into it), but its
+    // precondition is about the BATCH: an If-Match chain only follows earlier batch PATCHes
+    // (the set-status answer has no batch version: chaining to it would send no If-Match)
     resource: (params) => `ticket:${params.ticketId}`,
+    record: (params) => `batch:${params.batchId}`,
     request: (params) => ({ method: 'PATCH', path: `/milling-batches/${params.batchId}/`, body: oilBody(params), ifMatch: params.version ?? null }),
     label: (params) => ({ key: 'offline.ops.record_oil', params: { number: params.queueNumber ?? '—', liters: params.oilLiters ?? params.oilKg ?? '—' } }),
     coalesce: coalesceOil,
@@ -305,6 +312,7 @@ export function applyMine(item, server) {
     if (wanted === 'completed' && oil && batchId && (code === 'has_oil' || server.status === wanted)) {
       return {
         type: 'batch.record_oil',
+        record: `batch:${batchId}`,
         request: { method: 'PATCH', path: `/milling-batches/${batchId}/`, body: oil, ifMatch: server.batch?.version ?? item.lastError?.batchVersion ?? null },
         label: { key: 'offline.ops.record_oil', params: { number: item.label?.params?.number ?? '—', liters: oil.oil_liters ?? oil.oil_kg } },
       }
@@ -397,6 +405,8 @@ export function createSubmit(outbox, { onConflict = () => {} } = {}) {
       userId: user.id,
       type,
       resource,
+      // the record a precondition is about, when it is not the resource that orders it
+      record: definition.record?.(params, context) ?? resource,
       dependsOn: [...(definition.dependsOn?.(params) ?? []), ...dependsOn],
       // with an earlier operation on the same record still waiting (assign then validate a
       // weighing), the outbox names the version that one leaves (add: chainIfMatch)

@@ -42,12 +42,13 @@ export function getOutbox() {
       })
     }
     instance = createOutbox({
-      send: ({ method, path, body, ifMatch, idempotencyKey, queuedAt }) => apiRequest(path, {
+      send: ({ method, path, body, ifMatch, idempotencyKey, queuedAt, userId }) => apiRequest(path, {
         method,
         body,
         ifMatch,
         idempotencyKey,
         queuedAt,
+        outboxUser: userId,
         offlineCapable: true,
       }),
       lease,
@@ -59,6 +60,11 @@ export function getOutbox() {
     })
   }
   return instance
+}
+
+// The user the server has now (null: nobody), told to the other tabs at once.
+export function announceUser(userId) {
+  getOutbox().announce(userId ?? null)
 }
 
 let submitInstance = null

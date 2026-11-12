@@ -329,6 +329,39 @@ describe('timeouts (review MEDIO 6)', () => {
     stop()
   })
 
+  it('caps uploads and imports without a key at 120 s, as an uncertain outcome, with a probe', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.stubGlobal('fetch', vi.fn(hanging))
+    const probes = vi.fn()
+    const stop = onProbeRequest(probes)
+    const form = new FormData()
+    form.append('mill_logo', new Blob(['png']), 'logo.png')
+    let settled = false
+    const uploading = apiFetch('/app-settings/', { method: 'PATCH', body: form }).catch((error) => error).finally(() => { settled = true })
+    await vi.advanceTimersByTimeAsync(119_000)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(1_000)
+    const error = await uploading
+    expect(error).toMatchObject({ name: 'NetworkError', reason: 'uncertain' })
+    expect(describeError(error, 'Logo non salvato')).toBe("Logo non salvato (nessuna risposta in tempo: l'operazione potrebbe essere stata eseguita, controlla prima di riprovare)")
+    expect(probes).toHaveBeenCalledTimes(1)
+    expect(networkStatus(getNetworkState())).toBe('online')
+
+    const seeding = apiFetch('/debug/seed-test-data/', { method: 'POST' }).catch((caught) => caught)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(await seeding).toMatchObject({ reason: 'uncertain' })
+    stop()
+  })
+
+  it('sends the outbox user as X-Outbox-User', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers(), json: async () => ({}) })
+    vi.stubGlobal('fetch', fetchMock)
+    await apiRequest('/x/', { method: 'POST', body: {}, idempotencyKey: 'k', outboxUser: 12 })
+    await apiRequest('/x/', { method: 'POST', body: {} })
+    expect(fetchMock.mock.calls[0][1].headers['X-Outbox-User']).toBe('12')
+    expect(fetchMock.mock.calls[1][1].headers).not.toHaveProperty('X-Outbox-User')
+  })
+
   it('takes a 503 in JSON as the backend answering (idempotency in progress), not as an outage', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503, headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '1' }), json: async () => ({ code: 'idempotency_in_progress' }) }))
     await expect(apiFetch('/x/', { method: 'POST', body: {}, idempotencyKey: 'k' })).rejects.toMatchObject({ status: 503, code: 'idempotency_in_progress' })

@@ -358,6 +358,7 @@
       "confirm": "Confirm the choice"
     },
     "codes": {
+      "outbox_user_mismatch": "Another user signed in on this device: sending is paused until the session is verified.",
       "stale_status": "The batch status changed in the meantime.",
       "transition_not_allowed": "The status change is no longer allowed.",
       "capacity_full": "Milling capacity reached.",
@@ -378,6 +379,8 @@
       "conflict": "The data changed in the meantime."
     },
     "errors": {
+      "uncertain": "no answer in time: the operation may have been applied, check before trying again",
+      "missing_weighing_ids": "the suggestion does not list the weighings to queue: reload the suggestions",
       "network": "server unreachable",
       "timeout": "the server did not answer in time",
       "offline": "not available offline",
