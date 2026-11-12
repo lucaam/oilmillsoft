@@ -27,9 +27,13 @@ def sync_oidc_groups() -> dict:
     The endpoint should be protected; its token is stored in AppConfiguration.oidc_sync_auth_token.
     """
     import requests
+    from django.conf import settings
     from django.contrib.auth import get_user_model
 
     from .models import AppConfiguration, UserProfile
+
+    if not getattr(settings, "OIDC_ENABLED", False):
+        return {"status": "disabled"}
 
     User = get_user_model()
     config = AppConfiguration.get_current()

@@ -27,12 +27,15 @@ from .common import (
     _has_any_role,
     _oidc_discovery_candidates,
     _resolve_oidc_user,
+    _role_forbidden,
     _sync_oidc_attributes,
+    require_sso,
 )
 
 
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
+@require_sso
 def oidc_login(request):
     config = AppConfiguration.get_current()
     if not config.oidc_enabled:
@@ -51,6 +54,7 @@ def oidc_login(request):
 
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
+@require_sso
 def oidc_callback(request):
     config = AppConfiguration.get_current()
     if not config.oidc_enabled:
@@ -95,6 +99,7 @@ def oidc_callback(request):
 
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
+@require_sso
 def oidc_pending_link(request):
     """
     Return information about a pending OIDC account-link stored in the session.
@@ -123,6 +128,7 @@ def oidc_pending_link(request):
 
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
+@require_sso
 def oidc_confirm_link(request):
     """
     Confirm the pending OIDC account link: set oidc_subject on the existing user,
@@ -153,6 +159,7 @@ def oidc_confirm_link(request):
 
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
+@require_sso
 def oidc_reject_link(request):
     """
     Reject the pending OIDC account link.
@@ -192,15 +199,18 @@ def oidc_reject_link(request):
 
 @api_view(["POST"])
 @permission_classes([permissions.IsAuthenticated])
+@require_sso
 def app_settings_sync(request):
-
-    # trigger async task
+    # Role sync rewrites every SSO user's role: superusers only (any user could trigger it).
+    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
+        return _role_forbidden("Solo i superuser possono avviare la sincronizzazione SSO.")
     task = sync_oidc_groups.delay()
     return Response({"task_id": task.id, "status": "scheduled"})
 
 
 @api_view(["POST"])
 @permission_classes([permissions.IsAuthenticated])
+@require_sso
 def oidc_discover(request):
     if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
         return Response({"detail": "Superuser access required"}, status=status.HTTP_403_FORBIDDEN)

@@ -208,7 +208,8 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
-if OIDC_SYNC_INTERVAL_SECONDS and OIDC_SYNC_INTERVAL_SECONDS > 0:
+# Only when SSO is enabled for the installation (the task rewrites user roles).
+if OIDC_ENABLED and OIDC_SYNC_INTERVAL_SECONDS and OIDC_SYNC_INTERVAL_SECONDS > 0:
     CELERY_BEAT_SCHEDULE["sync-oidc-groups"] = {
         "task": "oilmill.tasks.sync_oidc_groups",
         "schedule": OIDC_SYNC_INTERVAL_SECONDS,

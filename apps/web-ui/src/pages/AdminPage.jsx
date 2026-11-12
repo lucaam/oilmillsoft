@@ -548,13 +548,26 @@ export default function AdminPage({ user }) {
   const ssoTab = (
     <EuiForm component="form" onSubmit={handleOidcSave}>
       {errorCallOut(oidcError)}
+      {!user?.sso_available && (
+        <>
+          <EuiCallOut
+            color="warning"
+            iconType="lock"
+            data-test-subj="sso-unavailable"
+            title="SSO disattivato per questa installazione"
+          >
+            <p>Il login SSO è spento da <code>OILMILL_OIDC_ENABLED</code>: la configurazione resta salvata ma non viene usata.</p>
+          </EuiCallOut>
+          <EuiSpacer size="m" />
+        </>
+      )}
       <EuiDescribedFormGroup
         fullWidth
         title={<h2>Impostazioni SSO / OAuth</h2>}
         description="Configurazione del provider OpenID Connect per il login federato."
       >
         <EuiFormRow fullWidth>
-          <EuiSwitch label="Abilita login SSO / OAuth" disabled={appLoading} checked={oidc.oidc_enabled} onChange={(e) => setOidc({ ...oidc, oidc_enabled: e.target.checked })} />
+          <EuiSwitch label="Abilita login SSO / OAuth" disabled={appLoading || !user?.sso_available} checked={oidc.oidc_enabled} onChange={(e) => setOidc({ ...oidc, oidc_enabled: e.target.checked })} />
         </EuiFormRow>
         <EuiFormRow
           label="Provider URL (discovery endpoint)"

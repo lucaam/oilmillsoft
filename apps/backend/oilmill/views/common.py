@@ -752,3 +752,32 @@ class PublicUnlockRateThrottle(AnonRateThrottle):
 
     scope = "public_unlock"
 
+
+# ── SSO kill switch ─────────────────────────────────────────────────────────────
+import functools  # noqa: E402
+
+from django.conf import settings as django_settings  # noqa: E402
+from django.http import Http404  # noqa: E402
+
+
+def sso_available():
+    """SSO can be used only when enabled for the installation (OILMILL_OIDC_ENABLED)."""
+    return bool(getattr(django_settings, "OIDC_ENABLED", False))
+
+
+def sso_active(config=None):
+    config = config or AppConfiguration.get_current()
+    return sso_available() and bool(config.oidc_enabled)
+
+
+def require_sso(view_func):
+    """Hide OIDC endpoints (404) unless SSO is enabled for the installation."""
+
+    @functools.wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not sso_available():
+            raise Http404
+        return view_func(request, *args, **kwargs)
+
+    return wrapper
+

@@ -25,6 +25,8 @@ from .common import (
     _discover_oidc_provider,
     _get_default_preferences_for_role,
     _get_or_create_profile,
+    sso_active,
+    sso_available,
 )
 
 
@@ -40,7 +42,7 @@ def auth_state(request):
             {
                 "authenticated": False,
                 "has_users": has_users,
-                "oidc_enabled": config.oidc_enabled,
+                "oidc_enabled": sso_active(config),
                 "oidc_allow_local_login": config.oidc_allow_local_login,
             }
         )
@@ -51,11 +53,12 @@ def auth_state(request):
         {
             "authenticated": True,
             "has_users": has_users,
-            "oidc_enabled": config.oidc_enabled,
+            "oidc_enabled": sso_active(config),
             "oidc_allow_local_login": config.oidc_allow_local_login,
             "user": {
                 **UserProfileSerializer(profile).data,
                 "debug_endpoints_enabled": settings.ENABLE_DEBUG_ENDPOINTS,
+                "sso_available": sso_available(),
             },
         }
     )
@@ -84,7 +87,7 @@ def auth_login(request):
     # "SSO only" policy enforced here, not just hidden in the UI. Superusers keep a
     # break-glass local login in case the identity provider is misconfigured.
     config = AppConfiguration.get_current()
-    if settings.OIDC_ENABLED and config.oidc_enabled and not config.oidc_allow_local_login:
+    if sso_active(config) and not config.oidc_allow_local_login:
         if _get_or_create_profile(user).role != UserProfile.ROLE_SUPERUSER:
             return Response({"detail": "Accesso consentito solo tramite SSO."}, status=status.HTTP_403_FORBIDDEN)
 
@@ -159,7 +162,7 @@ def auth_logout(request):
     # perform local logout
     logout(request)
 
-    if config.oidc_enabled and config.oidc_provider_url:
+    if sso_active(config) and config.oidc_provider_url:
         try:
             provider_info = _discover_oidc_provider(config.oidc_provider_url)
             end_session = provider_info.get('end_session_endpoint') or provider_info.get('logout_endpoint')
