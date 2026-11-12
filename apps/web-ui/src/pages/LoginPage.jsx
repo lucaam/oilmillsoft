@@ -19,6 +19,7 @@ export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false
   const [password, setPassword] = useState('')
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
+  const [setupCode, setSetupCode] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   // When SSO is active and local login is disabled, allow users to reveal the form manually.
@@ -35,7 +36,7 @@ export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false
     const endpoint = hasUsers ? '/auth/login/' : '/auth/bootstrap-first-user/'
     const payload = hasUsers
       ? { username, password }
-      : { username, password, first_name: firstName, last_name: lastName }
+      : { username, password, first_name: firstName, last_name: lastName, setup_code: setupCode }
 
     try {
       const data = await apiFetch(endpoint, { method: 'POST', body: payload })
@@ -79,6 +80,20 @@ export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false
               <EuiForm component="form" onSubmit={handleSubmit}>
                 {!hasUsers && (
                   <>
+                    {/* printed by the backend at startup: only whoever runs the server can create
+                        the first superuser, not the first person reaching the page */}
+                    <EuiFormRow label={t('login.setup_code')} helpText={t('login.setup_code_help')} fullWidth>
+                      <EuiFieldText
+                        fullWidth
+                        required
+                        name="setup_code"
+                        autoComplete="off"
+                        data-test-subj="login-setup-code"
+                        value={setupCode}
+                        onChange={(e) => setSetupCode(e.target.value)}
+                        placeholder="XXXX-XXXX-XXXX"
+                      />
+                    </EuiFormRow>
                     <EuiFormRow label={t('users.first_name')} fullWidth>
                       <EuiFieldText fullWidth data-test-subj="login-first-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
                     </EuiFormRow>

@@ -21,10 +21,15 @@ Lo stack di produzione è `docker-compose.prod.yml`. All'esterno pubblica solo n
    docker compose -f docker-compose.prod.yml --env-file .env --profile scale --profile forklift up -d
    ```
    All'avvio il backend applica le migrazioni, raccoglie i file statici e registra i token dei dispositivi. Con debug spento rifiuta le chiavi di sviluppo.
-4. Crea il primo superuser:
-   ```sh
-   docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py createsuperuser
-   ```
+4. Crea il primo superuser. Hai due strade:
+   - dalla pagina di login, che al primo avvio propone di crearlo. Chiede il codice di configurazione che il backend stampa all'avvio finché non esiste nessun account:
+     ```sh
+     docker compose -f docker-compose.prod.yml --env-file .env logs backend | grep -A 3 "setup code"
+     ```
+   - dal server:
+     ```sh
+     docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py createsuperuser
+     ```
 5. Prova di accettazione:
    - login con ogni ruolo;
    - una pesata manuale;

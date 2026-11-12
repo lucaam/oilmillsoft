@@ -26,7 +26,7 @@ services:
     user: "0:0"
     volumes:
       - ./apps/backend:/app
-    command: sh -c "python manage.py migrate && python manage.py ensure_device_tokens && daphne -b 0.0.0.0 -p 8010 config.asgi:application"
+    command: sh -c "python manage.py migrate && python manage.py ensure_device_tokens && python manage.py first_run_setup && daphne -b 0.0.0.0 -p 8010 config.asgi:application"
     ports:
       - "8010:8010"
     healthcheck:

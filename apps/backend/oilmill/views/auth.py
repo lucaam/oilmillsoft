@@ -19,6 +19,8 @@ from ..models import (
 from ..serializers import (
     UserProfileSerializer,
 )
+from ..services import audit
+from ..services.accounts import people, setup_code_matches
 from ..throttling import LoginRateThrottle, clear_login_failures, client_ip, reserve_login_attempt
 
 User = get_user_model()
@@ -35,7 +37,8 @@ from .common import (
 @permission_classes([permissions.AllowAny])
 @ensure_csrf_cookie
 def auth_state(request):
-    has_users = User.objects.exists()
+    # people only: the devices' service users exist from the first start
+    has_users = people().exists()
     config = AppConfiguration.get_current()
 
     if not request.user.is_authenticated:
@@ -112,10 +115,19 @@ def auth_login(request):
 
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
+@throttle_classes([LoginRateThrottle])
 def bootstrap_first_user(request):
-    if User.objects.exists():
+    """First superuser of a fresh installation: only while no person has an account, and only
+    with the setup code printed in the backend log at startup (manage.py first_run_setup)."""
+    if people().exists():
         return Response(
             {"detail": "Bootstrap disponibile solo quando non esistono utenti."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    if not setup_code_matches(request.data.get("setup_code")):
+        return Response(
+            {"detail": "Codice di configurazione non valido: lo trovi nel log del backend all'avvio "
+                       "(docker compose logs backend)."},
             status=status.HTTP_403_FORBIDDEN,
         )
 
@@ -137,6 +149,13 @@ def bootstrap_first_user(request):
 
     try:
         with transaction.atomic():
+            # two first-run forms submitted together: the second waits here and is refused
+            AppConfiguration.objects.select_for_update().filter(pk=AppConfiguration.get_current().pk).first()
+            if people().exists():
+                return Response(
+                    {"detail": "Bootstrap disponibile solo quando non esistono utenti."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             user = User.objects.create_user(
                 username=username,
                 password=password,
@@ -157,6 +176,7 @@ def bootstrap_first_user(request):
                 profile.role = UserProfile.ROLE_SUPERUSER
                 profile.is_active = True
                 profile.save(update_fields=["role", "is_active", "updated_at"])
+            audit.record("user.created", {"username": user.username, "role": UserProfile.ROLE_SUPERUSER, "first_run": True}, actor=user, target=user)
     except IntegrityError:
         return Response(
             {"detail": "Errore durante la creazione del profilo utente. Riprova."},
