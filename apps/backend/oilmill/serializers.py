@@ -1,6 +1,9 @@
 import re
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from .customer_quality import customer_quality_issues
@@ -16,6 +19,8 @@ from .models import (
     Weighing,
     WeighingConfiguration,
 )
+
+User = get_user_model()
 
 PERSON_TAX_CODE_RE = re.compile(r"^[A-Z0-9]{16}$")
 NUMERIC_TAX_CODE_RE = re.compile(r"^[0-9]{11}$")  # codice fiscale of companies/organisations
@@ -385,16 +390,79 @@ class WeighingConfigurationSerializer(serializers.ModelSerializer):
         ]
 
 
+# Credentials stored in AppConfiguration: writable, never returned by the API.
+APP_SECRET_FIELDS = (
+    "oidc_client_secret",
+    "oidc_sync_auth_token",
+    "notification_smtp_password",
+    "notification_sms_auth_token",
+)
+LOGO_SIGNATURES = (
+    (b"\x89PNG\r\n\x1a\n", {".png"}),
+    (b"\xff\xd8\xff", {".jpg", ".jpeg"}),
+    (b"GIF87a", {".gif"}),
+    (b"GIF89a", {".gif"}),
+)
+LOGO_MAX_BYTES = 2 * 1024 * 1024
+
+
+def _is_webp(header: bytes) -> bool:
+    return header[:4] == b"RIFF" and header[8:12] == b"WEBP"
+
+
 class AppConfigurationSerializer(serializers.ModelSerializer):
     mill_logo_url = serializers.SerializerMethodField(read_only=True)
+    oidc_client_secret_is_set = serializers.SerializerMethodField()
+    oidc_sync_auth_token_is_set = serializers.SerializerMethodField()
+    notification_smtp_password_is_set = serializers.SerializerMethodField()
+    notification_sms_auth_token_is_set = serializers.SerializerMethodField()
 
     def get_mill_logo_url(self, obj):
         if not obj.mill_logo:
             return ""
         request = self.context.get("request")
         if request is not None:
-            return request.build_absolute_uri(obj.mill_logo.url)
+            from .public_payloads import public_absolute_url
+
+            return public_absolute_url(request, obj.mill_logo.url)
         return obj.mill_logo.url
+
+    def get_oidc_client_secret_is_set(self, obj):
+        return bool(obj.oidc_client_secret)
+
+    def get_oidc_sync_auth_token_is_set(self, obj):
+        return bool(obj.oidc_sync_auth_token)
+
+    def get_notification_smtp_password_is_set(self, obj):
+        return bool(obj.notification_smtp_password)
+
+    def get_notification_sms_auth_token_is_set(self, obj):
+        return bool(obj.notification_sms_auth_token)
+
+    def validate_mill_logo(self, value):
+        """Raster images only: an uploaded SVG/HTML is served from the backend origin and
+        could run script in the browser of whoever opens it (privilege escalation)."""
+        if not value:
+            return value
+        if value.size > LOGO_MAX_BYTES:
+            raise serializers.ValidationError("Logo troppo grande (massimo 2 MB).")
+        name = (value.name or "").lower()
+        extension = name[name.rfind("."):] if "." in name else ""
+        header = value.read(12)
+        value.seek(0)
+        if _is_webp(header) and extension == ".webp":
+            return value
+        for signature, extensions in LOGO_SIGNATURES:
+            if header.startswith(signature) and extension in extensions:
+                return value
+        raise serializers.ValidationError("Formato logo non ammesso: usare PNG, JPEG, WebP o GIF.")
+
+    def update(self, instance, validated_data):
+        # Secrets are write-only: an empty value (what the UI sends when untouched) keeps the stored one.
+        for field in APP_SECRET_FIELDS:
+            if validated_data.get(field, None) == "":
+                validated_data.pop(field)
+        return super().update(instance, validated_data)
 
     class Meta:
         model = AppConfiguration
@@ -444,9 +512,14 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "notification_sms_webhook_url",
             "notification_sms_auth_token",
             "notification_sms_sender",
+            "oidc_client_secret_is_set",
+            "oidc_sync_auth_token_is_set",
+            "notification_smtp_password_is_set",
+            "notification_sms_auth_token_is_set",
         ]
         extra_kwargs = {
             "mill_logo": {"required": False, "allow_null": True},
+            **{field: {"write_only": True, "required": False, "allow_blank": True} for field in APP_SECRET_FIELDS},
         }
 
 
@@ -633,6 +706,19 @@ class CreateUserSerializer(serializers.Serializer):
     last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
     email = serializers.EmailField(required=False, allow_blank=True)
     role = serializers.ChoiceField(choices=UserProfile.ROLE_CHOICES, default=UserProfile.ROLE_VIEWER)
+
+    def validate(self, data):
+        candidate = User(
+            username=data.get("username", ""),
+            first_name=data.get("first_name", ""),
+            last_name=data.get("last_name", ""),
+            email=data.get("email", ""),
+        )
+        try:
+            validate_password(data["password"], user=candidate)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"password": list(exc.messages)}) from None
+        return data
 
 
 class ScaleConfigurationSerializer(serializers.ModelSerializer):

@@ -12,25 +12,15 @@ export default defineConfig({
   },
   server: {
     port: 5176,
-    allowedHosts: ['web-ui', 'localhost', '127.0.0.1', '192.168.64.4'],
-    proxy: {
-      '/api': {
-        target: process.env.VITE_API_HOST || 'http://backend:8010',
-        changeOrigin: true,
-      },
-      '/admin': {
-        target: process.env.VITE_API_HOST || 'http://backend:8010',
-        changeOrigin: true,
-      },
-      '/healthz': {
-        target: process.env.VITE_API_HOST || 'http://backend:8010',
-        changeOrigin: true,
-      },
-      '/ws': {
-        target: process.env.VITE_API_HOST || 'http://backend:8010',
-        changeOrigin: true,
-        ws: true,
-      },
-    },
+    // Extra hosts (LAN IP of the dev machine) via VITE_ALLOWED_HOSTS=192.168.1.10,frantoio.lan
+    allowedHosts: ['web-ui', 'localhost', '127.0.0.1', ...(process.env.VITE_ALLOWED_HOSTS ?? '192.168.64.4').split(',').filter(Boolean)],
+    // xfwd: forward the original host/proto so the backend builds public links and QR codes
+    // for the address the user typed (not the internal backend:8010).
+    proxy: Object.fromEntries(['/api', '/admin', '/healthz', '/media', '/ws'].map((path) => [path, {
+      target: process.env.VITE_API_HOST || 'http://backend:8010',
+      changeOrigin: true,
+      xfwd: true,
+      ...(path === '/ws' ? { ws: true } : {}),
+    }])),
   },
 })

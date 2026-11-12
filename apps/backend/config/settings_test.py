@@ -5,7 +5,12 @@ partial-constraint behaviour must match production), but without external
 services: in-memory channel layer, eager Celery, fast password hashing.
 """
 
-from .settings import *  # noqa: F401,F403
+import os
+
+# The base settings refuse to start without a strong key when DEBUG is off.
+os.environ.setdefault("OILMILL_SECRET_KEY", "test-secret-key")
+
+from .settings import *  # noqa: E402,F401,F403
 
 SECRET_KEY = "test-secret-key"
 DEBUG = False
@@ -23,3 +28,9 @@ PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 # Tests must never reach the network (SMTP). Web push stays disabled because the
 # test environment does not set OILMILL_VAPID_* variables.
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+
+# Generous limits for the suite; throttling tests lower the rate explicitly.
+REST_FRAMEWORK = {
+    **REST_FRAMEWORK,  # noqa: F405
+    "DEFAULT_THROTTLE_RATES": {"login": "1000/min", "public_unlock": "1000/min"},
+}

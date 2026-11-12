@@ -24,6 +24,7 @@ from ..models import (
     WeighingConfiguration,
 )
 from ..permissions import INTAKE, STAFF
+from ..public_payloads import public_absolute_url
 from ..serializers import (
     AppConfigurationSerializer,
     ScaleConfigurationSerializer,
@@ -337,7 +338,7 @@ class AppSettingsView(APIView):
                 return Response(data)
         public_data = {
             "mill_name": config.mill_name,
-            "mill_logo_url": request.build_absolute_uri(config.mill_logo.url) if config.mill_logo else "",
+            "mill_logo_url": public_absolute_url(request, config.mill_logo.url) if config.mill_logo else "",
             "oidc_enabled": config.oidc_enabled,
             "oidc_provider_url": config.oidc_provider_url,
             "oidc_group_attribute": config.oidc_group_attribute,

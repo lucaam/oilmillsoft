@@ -15,11 +15,15 @@ def send_push_event(payload):
     except ImportError:
         return
 
+    # Generic text only: pushes go through third-party push services and appear on lock
+    # screens, so no names, tax codes or phone numbers (the app refetches the details).
     title = {
         "customer.created": "Nuovo cliente",
         "weighing.created": "Nuova pesata",
     }.get(payload.get("event"), "OilMill")
-    body = payload.get("message") or payload.get("full_name") or payload.get("customer_number") or "Nuovo evento operativo"
+    code = payload.get("customer_number")
+    body = f"Cliente {code}" if code else "Nuovo evento operativo"
+    data = {"event": payload.get("event"), "id": payload.get("id")}
     actor_id = payload.get("actor_id")
     subscriptions = PushSubscription.objects.exclude(user_id=actor_id) if actor_id else PushSubscription.objects.all()
 
@@ -30,7 +34,7 @@ def send_push_event(payload):
                     "endpoint": subscription.endpoint,
                     "keys": {"p256dh": subscription.p256dh, "auth": subscription.auth},
                 },
-                data=json.dumps({"title": title, "body": str(body), "tag": payload.get("event", "oilmill"), "data": payload}),
+                data=json.dumps({"title": title, "body": body, "tag": payload.get("event", "oilmill"), "data": data}),
                 vapid_private_key=private_key,
                 vapid_claims={"sub": subject},
             )

@@ -8,7 +8,7 @@ from django.core.mail import EmailMessage, get_connection
 from django.http import HttpResponse
 from qrcode.image.svg import SvgPathImage
 from rest_framework import permissions, status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.response import Response
 
 from ..models import (
@@ -18,7 +18,7 @@ from ..models import (
     UserProfile,
     Weighing,
 )
-from ..public_payloads import mask_customer_name, public_insights, public_prediction
+from ..public_payloads import mask_customer_name, public_absolute_url, public_insights, public_prediction
 from ..serializers import (
     UserProfileSerializer,
 )
@@ -26,6 +26,7 @@ from ..serializers import (
 User = get_user_model()
 from .common import (
     NOTIFICATION_TYPES,
+    PublicUnlockRateThrottle,
     _get_default_preferences_for_role,
     _get_or_create_profile,
     _get_request_username,
@@ -108,8 +109,8 @@ def public_queue(request):
                 "oil_liters": float(batch.oil_liters or 0) if batch else 0,
                 "weighing_id": t.weighing_id,
                 "completed_at": batch.completed_at.isoformat() if batch and batch.completed_at else None,
-                "public_unlock_url": request.build_absolute_uri(f"/public/unlock?ticket_id={t.id}"),
-                "public_weighing_url": request.build_absolute_uri(f"/public/weighing?weighing_id={t.weighing_id}") if t.weighing_id else None,
+                "public_unlock_url": public_absolute_url(request, f"/public/unlock?ticket_id={t.id}"),
+                "public_weighing_url": public_absolute_url(request, f"/public/weighing?weighing_id={t.weighing_id}") if t.weighing_id else None,
                 "estimated_start_at": pred.get("estimated_start_at") if pred else None,
                 "estimated_end_at": pred.get("estimated_end_at") if pred else None,
             }
@@ -119,7 +120,7 @@ def public_queue(request):
         "insights": public_insights(insights),
         "branding": {
             "mill_name": app_config.mill_name,
-            "mill_logo_url": request.build_absolute_uri(app_config.mill_logo.url) if app_config.mill_logo else "",
+            "mill_logo_url": public_absolute_url(request, app_config.mill_logo.url) if app_config.mill_logo else "",
         },
         "public_queue": {
             "carousel_enabled": bool(getattr(app_config, "public_queue_carousel_enabled", True)),
@@ -219,6 +220,7 @@ def send_customer_notification(request):
 
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
+@throttle_classes([PublicUnlockRateThrottle])
 def public_unlock(request):
     """Unlocks full customer name for a ticket when the caller provides the customer's birth year.
     Body: { ticket_id: int, birth_year: 1980 }
@@ -271,7 +273,7 @@ def public_weighing(request, weighing_id):
     return Response({
         "branding": {
             "mill_name": app_config.mill_name,
-            "mill_logo_url": request.build_absolute_uri(app_config.mill_logo.url) if app_config.mill_logo else "",
+            "mill_logo_url": public_absolute_url(request, app_config.mill_logo.url) if app_config.mill_logo else "",
         },
         "weighing": {
             "id": weighing.id,
@@ -285,7 +287,7 @@ def public_weighing(request, weighing_id):
             "queue_ticket_id": queue_ticket.id if queue_ticket else None,
             "queue_number": queue_ticket.queue_number if queue_ticket else None,
             "queue_status": queue_ticket.status if queue_ticket else None,
-            "public_unlock_url": request.build_absolute_uri(f"/public/unlock?ticket_id={queue_ticket.id}") if queue_ticket else None,
+            "public_unlock_url": public_absolute_url(request, f"/public/unlock?ticket_id={queue_ticket.id}") if queue_ticket else None,
         },
         "prediction": public_prediction(prediction),
     })
@@ -298,7 +300,7 @@ def public_weighing_qr(request, weighing_id):
     if weighing is None:
         return Response({"detail": "Pesata non trovata."}, status=status.HTTP_404_NOT_FOUND)
 
-    target_url = request.build_absolute_uri(f"/public/weighing?weighing_id={weighing_id}")
+    target_url = public_absolute_url(request, f"/public/weighing?weighing_id={weighing_id}")
     image = qrcode.make(target_url, image_factory=SvgPathImage)
     output = BytesIO()
     image.save(output)

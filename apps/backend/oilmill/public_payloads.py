@@ -5,6 +5,18 @@ sequential, so nothing built here may contain a customer's full name, tax code, 
 number, phone or address. Add fields only by extending the allow-lists below.
 """
 
+from django.conf import settings
+
+
+def public_absolute_url(request, path: str) -> str:
+    """Absolute URL for public links/QR codes: PUBLIC_BASE_URL when configured, otherwise
+    the request host (forwarded host behind the proxy, see USE_X_FORWARDED_HOST)."""
+    base = getattr(settings, "PUBLIC_BASE_URL", "")
+    if base:
+        return f"{base}{path}"
+    return request.build_absolute_uri(path)
+
+
 PUBLIC_PREDICTION_FIELDS = (
     "ticket_id",
     "queue_number",

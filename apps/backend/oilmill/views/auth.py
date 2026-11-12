@@ -2,11 +2,13 @@ from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import permissions, status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.response import Response
 
 from ..models import (
@@ -19,6 +21,7 @@ from ..serializers import (
 
 User = get_user_model()
 from .common import (
+    LoginRateThrottle,
     _discover_oidc_provider,
     _get_default_preferences_for_role,
     _get_or_create_profile,
@@ -60,6 +63,7 @@ def auth_state(request):
 
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
+@throttle_classes([LoginRateThrottle])
 def auth_login(request):
     username = (request.data.get("username") or "").strip()
     password = request.data.get("password") or ""
@@ -76,6 +80,13 @@ def auth_login(request):
             {"detail": "Credenziali non valide."},
             status=status.HTTP_401_UNAUTHORIZED,
         )
+
+    # "SSO only" policy enforced here, not just hidden in the UI. Superusers keep a
+    # break-glass local login in case the identity provider is misconfigured.
+    config = AppConfiguration.get_current()
+    if settings.OIDC_ENABLED and config.oidc_enabled and not config.oidc_allow_local_login:
+        if _get_or_create_profile(user).role != UserProfile.ROLE_SUPERUSER:
+            return Response({"detail": "Accesso consentito solo tramite SSO."}, status=status.HTTP_403_FORBIDDEN)
 
     login(request, user)
     profile = _get_or_create_profile(user)
@@ -103,11 +114,10 @@ def bootstrap_first_user(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    if len(password) < 8:
-        return Response(
-            {"detail": "La password deve avere almeno 8 caratteri."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+    try:
+        validate_password(password, user=User(username=username, first_name=first_name, last_name=last_name))
+    except DjangoValidationError as exc:
+        return Response({"detail": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
         with transaction.atomic():

@@ -7,9 +7,30 @@ from celery.schedules import crontab
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.getenv("OILMILL_SECRET_KEY", "unsafe-dev-key")
-DEBUG = os.getenv("OILMILL_DEBUG", "false").lower() == "true"
-ALLOWED_HOSTS = os.getenv("OILMILL_ALLOWED_HOSTS", "*").split(",")
+from django.core.exceptions import ImproperlyConfigured
+
+
+def env_bool(name, default=False):
+    return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def env_list(name, default=""):
+    return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
+
+
+DEBUG = env_bool("OILMILL_DEBUG", False)
+
+# Never run production with a well-known key: refuse to start instead.
+SECRET_KEY = os.getenv("OILMILL_SECRET_KEY", "")
+if not SECRET_KEY or SECRET_KEY in {"unsafe-dev-key", "dev-secret-key"}:
+    if DEBUG:
+        SECRET_KEY = SECRET_KEY or "unsafe-dev-key"
+    else:
+        raise ImproperlyConfigured("OILMILL_SECRET_KEY must be set to a strong value when OILMILL_DEBUG is off.")
+# Old keys still accepted for sessions/signatures during a key rotation.
+SECRET_KEY_FALLBACKS = env_list("OILMILL_SECRET_KEY_FALLBACKS")
+
+ALLOWED_HOSTS = env_list("OILMILL_ALLOWED_HOSTS", "*" if DEBUG else "localhost,127.0.0.1")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -114,14 +135,35 @@ if not OIDC_ROLE_MAP:
 LOGIN_REDIRECT_URL = OIDC_RP_LOGIN_REDIRECT_URL
 LOGOUT_REDIRECT_URL = os.getenv("OILMILL_LOGOUT_REDIRECT_URL", "/")
 
-CORS_ALLOW_ALL_ORIGINS = True
-CSRF_TRUSTED_ORIGINS = [
-    origin.strip()
-    for origin in os.getenv(
-        "OILMILL_CSRF_TRUSTED_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175,http://localhost:5176,http://127.0.0.1:5176",
-    ).split(",")
-    if origin.strip()
+# The UI is served from the same origin (Vite proxy in dev, nginx in production), so
+# cross-origin access is off unless explicitly allowed.
+CORS_ALLOWED_ORIGINS = env_list("OILMILL_CORS_ALLOWED_ORIGINS")
+CORS_ALLOW_ALL_ORIGINS = DEBUG and not CORS_ALLOWED_ORIGINS
+CSRF_TRUSTED_ORIGINS = env_list(
+    "OILMILL_CSRF_TRUSTED_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5176,http://127.0.0.1:5176",
+)
+
+# Behind the Vite proxy / nginx: honour the original Host (QR codes and public links
+# were built with the internal "backend:8010" host otherwise). Django still validates
+# the forwarded host against ALLOWED_HOSTS.
+USE_X_FORWARDED_HOST = env_bool("OILMILL_USE_X_FORWARDED_HOST", False)
+if env_bool("OILMILL_SECURE_PROXY_SSL_HEADER", False):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Absolute base for links printed or shown to the public (QR codes, unlock links).
+# Empty = derive it from the request.
+PUBLIC_BASE_URL = os.getenv("OILMILL_PUBLIC_BASE_URL", "").rstrip("/")
+
+SESSION_COOKIE_SECURE = env_bool("OILMILL_SECURE_COOKIES", False)
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+SECURE_HSTS_SECONDS = int(os.getenv("OILMILL_HSTS_SECONDS", "0"))
+SECURE_CONTENT_TYPE_NOSNIFF = True
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 8}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
 REDIS_URL = os.getenv("OILMILL_REDIS_URL", "redis://localhost:6379/0")
@@ -181,4 +223,12 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "oilmill.pagination.StandardPagination",
     "PAGE_SIZE": 25,
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # Session only: HTTP Basic would accept passwords on every API call (and bypass SSO-only).
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
+    "DEFAULT_THROTTLE_RATES": {
+        "login": os.getenv("OILMILL_THROTTLE_LOGIN", "10/min"),
+        "public_unlock": os.getenv("OILMILL_THROTTLE_PUBLIC_UNLOCK", "10/min"),
+    },
+    # Number of reverse proxies in front of Django (nginx/Vite) for client-IP detection.
+    "NUM_PROXIES": int(os.environ["OILMILL_NUM_PROXIES"]) if os.getenv("OILMILL_NUM_PROXIES") else None,
 }

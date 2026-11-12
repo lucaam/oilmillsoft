@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.http import Http404
 from rest_framework import permissions, status, viewsets
@@ -238,8 +240,10 @@ class UserManagementViewSet(viewsets.ViewSet):
             return _role_forbidden("Gli administrator non possono modificare account superuser.")
 
         new_password = request.data.get("password", "").strip()
-        if len(new_password) < 8:
-            return Response({"detail": "La nuova password deve avere almeno 8 caratteri."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            validate_password(new_password, user=profile.user)
+        except DjangoValidationError as exc:
+            return Response({"detail": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
         profile.user.set_password(new_password)
         profile.user.save(update_fields=["password"])

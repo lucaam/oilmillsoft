@@ -128,6 +128,10 @@ export default function AdminPage({ user }) {
   const [scaleError, setScaleError] = useState('')
 
   const [oidc, setOidc] = useState(defaultOidc)
+  // Stored secrets are never sent back by the API: leaving the field empty keeps them.
+  const [secretsSet, setSecretsSet] = useState({})
+  const secretPlaceholder = (field) => (secretsSet[field] ? '•••••••• (impostato)' : '')
+  const secretHint = (field) => (secretsSet[field] ? 'Valore già salvato: lascia vuoto per non modificarlo.' : undefined)
   const [notifications, setNotifications] = useState(defaultNotifications)
   const [appLoading, setAppLoading] = useState(true)
   const [oidcSaving, setOidcSaving] = useState(false)
@@ -158,11 +162,17 @@ export default function AdminPage({ user }) {
         mill_logo_file: null,
         clear_mill_logo: false,
       })
+      setSecretsSet({
+        oidc_client_secret: Boolean(d.oidc_client_secret_is_set),
+        notification_smtp_password: Boolean(d.notification_smtp_password_is_set),
+        notification_sms_auth_token: Boolean(d.notification_sms_auth_token_is_set),
+      })
       setOidc({
         oidc_enabled: !!d.oidc_enabled,
         oidc_provider_url: d.oidc_provider_url ?? '',
         oidc_client_id: d.oidc_client_id ?? '',
-        oidc_client_secret: d.oidc_client_secret ?? '',
+        // secrets are write-only: the API only says whether one is stored
+        oidc_client_secret: '',
         oidc_callback_url: d.oidc_callback_url ?? '',
         oidc_login_redirect_url: d.oidc_login_redirect_url ?? '/',
         oidc_group_attribute: d.oidc_group_attribute ?? 'groups',
@@ -177,12 +187,12 @@ export default function AdminPage({ user }) {
         notification_smtp_host: d.notification_smtp_host || '',
         notification_smtp_port: d.notification_smtp_port?.toString() ?? '587',
         notification_smtp_username: d.notification_smtp_username || '',
-        notification_smtp_password: d.notification_smtp_password || '',
+        notification_smtp_password: '',
         notification_smtp_use_tls: d.notification_smtp_use_tls !== false,
         notification_from_email: d.notification_from_email || '',
         notification_sms_enabled: !!d.notification_sms_enabled,
         notification_sms_webhook_url: d.notification_sms_webhook_url || '',
-        notification_sms_auth_token: d.notification_sms_auth_token || '',
+        notification_sms_auth_token: '',
         notification_sms_sender: d.notification_sms_sender || '',
       })
     } catch (e) {
@@ -564,8 +574,8 @@ export default function AdminPage({ user }) {
         <EuiFormRow label="Client ID" fullWidth>
           <EuiFieldText fullWidth isLoading={appLoading} value={oidc.oidc_client_id} onChange={setOidcField('oidc_client_id')} />
         </EuiFormRow>
-        <EuiFormRow label="Client Secret" fullWidth>
-          <EuiFieldPassword fullWidth type="dual" isLoading={appLoading} value={oidc.oidc_client_secret} onChange={setOidcField('oidc_client_secret')} />
+        <EuiFormRow label="Client Secret" fullWidth helpText={secretHint('oidc_client_secret')}>
+          <EuiFieldPassword fullWidth type="dual" isLoading={appLoading} value={oidc.oidc_client_secret} onChange={setOidcField('oidc_client_secret')} placeholder={secretPlaceholder('oidc_client_secret')} />
         </EuiFormRow>
         <EuiFormRow label="Callback URL" fullWidth>
           <EuiFieldText fullWidth type="url" isLoading={appLoading} value={oidc.oidc_callback_url} onChange={setOidcField('oidc_callback_url')} />
@@ -642,8 +652,8 @@ export default function AdminPage({ user }) {
         <EuiFormRow label="Username" fullWidth>
           <EuiFieldText fullWidth isLoading={appLoading} value={notifications.notification_smtp_username} onChange={setNotificationField('notification_smtp_username')} />
         </EuiFormRow>
-        <EuiFormRow label="Password" fullWidth>
-          <EuiFieldPassword fullWidth type="dual" isLoading={appLoading} value={notifications.notification_smtp_password} onChange={setNotificationField('notification_smtp_password')} />
+        <EuiFormRow label="Password" fullWidth helpText={secretHint('notification_smtp_password')}>
+          <EuiFieldPassword fullWidth type="dual" isLoading={appLoading} value={notifications.notification_smtp_password} onChange={setNotificationField('notification_smtp_password')} placeholder={secretPlaceholder('notification_smtp_password')} />
         </EuiFormRow>
         <EuiFormRow label="Email mittente" fullWidth>
           <EuiFieldText fullWidth type="email" isLoading={appLoading} value={notifications.notification_from_email} onChange={setNotificationField('notification_from_email')} />
@@ -659,8 +669,8 @@ export default function AdminPage({ user }) {
         <EuiFormRow label="Webhook URL" fullWidth>
           <EuiFieldText fullWidth type="url" isLoading={appLoading} value={notifications.notification_sms_webhook_url} onChange={setNotificationField('notification_sms_webhook_url')} />
         </EuiFormRow>
-        <EuiFormRow label="Auth token" fullWidth>
-          <EuiFieldPassword fullWidth type="dual" isLoading={appLoading} value={notifications.notification_sms_auth_token} onChange={setNotificationField('notification_sms_auth_token')} />
+        <EuiFormRow label="Auth token" fullWidth helpText={secretHint('notification_sms_auth_token')}>
+          <EuiFieldPassword fullWidth type="dual" isLoading={appLoading} value={notifications.notification_sms_auth_token} onChange={setNotificationField('notification_sms_auth_token')} placeholder={secretPlaceholder('notification_sms_auth_token')} />
         </EuiFormRow>
         <EuiFormRow label="Mittente" fullWidth>
           <EuiFieldText fullWidth isLoading={appLoading} value={notifications.notification_sms_sender} onChange={setNotificationField('notification_sms_sender')} />

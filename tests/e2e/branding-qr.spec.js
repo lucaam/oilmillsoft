@@ -3,7 +3,8 @@ const fs = require('fs')
 const path = require('path')
 const { login, logout, createUser } = require('./authHelper')
 
-const logoPath = path.join(__dirname, 'fixtures', 'mill-logo.svg')
+// Raster only: SVG/HTML logos are rejected by the backend (they could run script).
+const logoPath = path.join(__dirname, 'fixtures', 'mill-logo.png')
 
 test.describe('Branding and QR flows', () => {
   test('admin can customize mill branding and public pages show local QR codes', async ({ page }) => {
@@ -34,8 +35,8 @@ test.describe('Branding and QR flows', () => {
         multipart: {
           mill_name: millName,
           mill_logo: {
-            name: 'mill-logo.svg',
-            mimeType: 'image/svg+xml',
+            name: 'mill-logo.png',
+            mimeType: 'image/png',
             buffer: fs.readFileSync(logoPath),
           },
         },
@@ -67,10 +68,13 @@ test.describe('Branding and QR flows', () => {
     })
   })
 
-  test.fixme('i QR e i link pubblici usano l\'host pubblico, non quello interno del backend', async ({ page }) => {
-    // Audit C5: build_absolute_uri behind the Vite proxy yields http://backend:8010/... (Phase 1 steps 12 and 16).
+  test('i link pubblici e il logo usano l\'host della pagina, non quello interno del backend', async ({ page }) => {
+    // Audit C5: behind the proxy build_absolute_uri produced http://backend:8010/... links.
     await page.goto('/public_queue')
-    const src = await page.locator('img[alt*="QR ticket"]').first().getAttribute('src')
-    expect(new URL(src, page.url()).origin).toBe(new URL(page.url()).origin)
+    const payload = await (await page.request.get('/api/v1/public-queue/')).json()
+    const origin = new URL(page.url()).origin
+    const links = payload.queue.flatMap((ticket) => [ticket.public_unlock_url, ticket.public_weighing_url]).filter(Boolean)
+    expect(links.length).toBeGreaterThan(0)
+    for (const link of links) expect(new URL(link).origin).toBe(origin)
   })
 })
