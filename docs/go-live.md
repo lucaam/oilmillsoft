@@ -40,7 +40,9 @@ Se un router o un reverse proxy termina TLS davanti a nginx, imposta:
 - `OILMILL_HSTS_SECONDS`, solo quando HTTPS funziona stabilmente;
 - `OILMILL_CSRF_TRUSTED_ORIGINS` con `https://`.
 
-Il proxy esterno deve inoltrare l'header `X-Forwarded-Proto`.
+Il proxy esterno deve:
+- inoltrare l'header `X-Forwarded-Proto`;
+- reindirizzare HTTP su HTTPS. Il backend non lo fa da sé, ed è uno dei tre avvisi attesi di `manage.py check --deploy`, insieme a HSTS preload e HSTS sui sottodomini; il test `test_deploy_check.py` ammette solo questi.
 
 ## 3. Backup
 - Il backup notturno è cifrato e contiene database e caricamenti:
