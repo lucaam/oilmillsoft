@@ -10,7 +10,6 @@ import {
   EuiButton,
   EuiButtonEmpty,
   EuiCallOut,
-  EuiDescriptionList,
   EuiSpacer,
   EuiFlexGroup,
   EuiFlexItem,
@@ -19,7 +18,7 @@ import {
 
 export default function PublicUnlockPage() {
   const params = new URLSearchParams(window.location.search)
-  const ticketIdParam = params.get('ticket_id')
+  const token = params.get('t')
   const [birthYear, setBirthYear] = useState('')
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
@@ -29,8 +28,8 @@ export default function PublicUnlockPage() {
     e && e.preventDefault()
     setError(null)
     setResult(null)
-    if (!ticketIdParam) {
-      setError('ticket_id mancante nella URL')
+    if (!token) {
+      setError('Link non valido: manca il codice del QR.')
       return
     }
     if (!birthYear) {
@@ -40,11 +39,11 @@ export default function PublicUnlockPage() {
     try {
       setLoading(true)
       const config = getApiConfig()
-      const res = await fetch(`${config.api.base}/public-queue/unlock/`, {
+      const res = await fetch(`${config.api.base}/public/links/${encodeURIComponent(token)}/unlock/`, {
         method: 'POST',
         credentials: 'include',
         headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify({ ticket_id: Number(ticketIdParam), birth_year: Number(birthYear) }),
+        body: JSON.stringify({ birth_year: Number(birthYear) }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -66,19 +65,17 @@ export default function PublicUnlockPage() {
       <EuiTitle size="m"><h1>Sblocco nome pubblico</h1></EuiTitle>
       <EuiSpacer size="s" />
       <EuiText color="subdued"><p>Inserisci l'anno di nascita associato al ticket per visualizzare il nome completo.</p></EuiText>
-      {!ticketIdParam && (
+      {!token && (
         <>
           <EuiSpacer size="m" />
-          <EuiCallOut color="danger" title="URL invalida" size="s">
-            <p>Manca il parametro <strong>ticket_id</strong>.</p>
+          <EuiCallOut color="danger" title="Link non valido" size="s">
+            <p>Apri questa pagina dal QR code del tuo ticket.</p>
           </EuiCallOut>
         </>
       )}
-      {ticketIdParam && (
+      {token && (
         <EuiForm component="form" onSubmit={submit}>
           <EuiSpacer size="m" />
-          <EuiDescriptionList type="inline" compressed listItems={[{ title: 'Ticket', description: `#${ticketIdParam}` }]} />
-          <EuiSpacer size="s" />
           <EuiFormRow label="Anno di nascita (AAAA)">
             <EuiFieldNumber value={birthYear} onChange={(e) => setBirthYear(e.target.value)} />
           </EuiFormRow>

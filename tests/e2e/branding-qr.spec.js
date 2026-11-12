@@ -53,16 +53,14 @@ test.describe('Branding and QR flows', () => {
       // The E2E seed always contains a ticket ready for pickup (Zoë Ünal, #3).
       const qrImage = page.locator('img[alt*="QR ticket"]').first()
       await expect(qrImage).toBeVisible()
-      await expect(qrImage).toHaveAttribute('src', /\/api\/v1\/public-weighings\/\d+\/qr\//)
+      await expect(qrImage).toHaveAttribute('src', /\/api\/v1\/public\/links\/[\w-]{20,}\/qr\//)
     })
 
-    await test.step('Public weighing page is accessible for a seeded weighing', async () => {
-      const response = await page.request.get('/api/v1/weighings/?page_size=1')
-      expect(response.ok()).toBeTruthy()
-      const data = await response.json()
-      const weighing = (Array.isArray(data) ? data : data.results)[0]
-      expect(weighing?.id).toBeTruthy()
-      await page.goto(`/public/weighing?weighing_id=${weighing.id}`)
+    await test.step('Public weighing page opens from the QR token link', async () => {
+      const queue = await (await page.request.get('/api/v1/public-queue/')).json()
+      const token = queue.queue.find((ticket) => ticket.public_token)?.public_token
+      expect(token).toBeTruthy()
+      await page.goto(`/public/weighing?t=${token}`)
       await expect(page.locator('body')).toContainText(/Scheda pubblica pesata|public/i)
       await expect(page.locator('body')).toContainText(/Netto|Tara/i)
     })

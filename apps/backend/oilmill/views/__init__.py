@@ -20,10 +20,10 @@ from .oidc_views import (
 )
 from .profile_public import (
     current_user,
+    public_link_detail,
+    public_link_qr,
+    public_link_unlock,
     public_queue,
-    public_unlock,
-    public_weighing,
-    public_weighing_qr,
     push_subscription,
     send_customer_notification,
 )
@@ -71,9 +71,9 @@ __all__ = [
     "public_queue",
     "push_subscription",
     "send_customer_notification",
-    "public_unlock",
-    "public_weighing",
-    "public_weighing_qr",
+    "public_link_detail",
+    "public_link_qr",
+    "public_link_unlock",
     "auth_state",
     "auth_login",
     "bootstrap_first_user",

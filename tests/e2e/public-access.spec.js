@@ -6,7 +6,10 @@ test.describe('Public Access And Layout', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
   test('public routes are accessible without login and login page hides notifications', async ({ page }) => {
-    await page.goto('/public/unlock?ticket_id=4')
+    const queue = await (await page.request.get('/api/v1/public-queue/')).json()
+    const token = queue.queue.find((ticket) => ticket.public_token)?.public_token
+    expect(token).toBeTruthy()
+    await page.goto(`/public/unlock?t=${token}`)
     await expect(page.locator('body')).toContainText(/Sblocco nome pubblico|Unlock/i)
     await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toHaveCount(0)
 
@@ -56,6 +59,25 @@ test.describe('Public Access And Layout', () => {
     await expect(page.locator('[data-test-subj="public-ticket-card"]').first()).toBeVisible()
     for (const name of seededNames) await expect(page.locator('body')).not.toContainText(name)
     await expect(page.locator('body')).toContainText('Z*** Ü***')
+  })
+
+  test('lo sblocco del nome funziona solo dal link con token e con l\'anno giusto', async ({ page }) => {
+    // Seed: ticket #1 is Giuseppe D'Angelo, born 1975. Old ?ticket_id= links must not work.
+    const queue = await (await page.request.get('/api/v1/public-queue/')).json()
+    const ticket = queue.queue.find((item) => item.queue_number === 1)
+    expect(ticket.public_unlock_url).toContain(`t=${ticket.public_token}`)
+
+    await page.goto(`/public/unlock?t=${ticket.public_token}`)
+    await page.getByLabel('Anno di nascita (AAAA)').fill('1980')
+    await page.getByRole('button', { name: 'Verifica e sblocca' }).click()
+    await expect(page.locator('body')).toContainText(/non corrisponde/i)
+
+    await page.getByLabel('Anno di nascita (AAAA)').fill('1975')
+    await page.getByRole('button', { name: 'Verifica e sblocca' }).click()
+    await expect(page.locator('body')).toContainText("Giuseppe D'Angelo")
+
+    await page.goto('/public/unlock?ticket_id=1')
+    await expect(page.locator('body')).toContainText('Link non valido')
   })
 
   test('public queue shows customer code alongside visible customer details', async ({ page }) => {

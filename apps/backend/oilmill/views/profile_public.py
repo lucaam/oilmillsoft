@@ -4,6 +4,7 @@ from io import BytesIO
 import qrcode
 import requests
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.mail import EmailMessage, get_connection
 from django.http import HttpResponse
 from qrcode.image.svg import SvgPathImage
@@ -13,10 +14,10 @@ from rest_framework.response import Response
 
 from ..models import (
     AppConfiguration,
+    PublicLink,
     PushSubscription,
     QueueTicket,
     UserProfile,
-    Weighing,
 )
 from ..public_payloads import mask_customer_name, public_absolute_url, public_insights, public_prediction
 from ..serializers import (
@@ -89,6 +90,8 @@ def public_queue(request):
     # include completed (ready for pickup) in public view until collected
     tickets = QueueTicket.objects.select_related("customer", "batch", "weighing").filter(status__in=[QueueTicket.STATUS_QUEUED, QueueTicket.STATUS_MILLING, QueueTicket.STATUS_COMPLETED]).order_by("queue_number")
     app_config = AppConfiguration.get_current()
+    # Unguessable per-weighing links (QR codes): ids are sequential and must not be exposed.
+    links = {t.id: PublicLink.for_weighing(t.weighing).token for t in tickets if t.weighing_id}
     out = []
     for t in tickets:
         pred = preds_by_ticket.get(t.id)
@@ -107,10 +110,11 @@ def public_queue(request):
                 "olives_kg": float(t.olives_kg or 0),
                 "started_at": batch.started_at.isoformat() if batch and batch.started_at else None,
                 "oil_liters": float(batch.oil_liters or 0) if batch else 0,
-                "weighing_id": t.weighing_id,
+                "public_token": links.get(t.id),
                 "completed_at": batch.completed_at.isoformat() if batch and batch.completed_at else None,
-                "public_unlock_url": public_absolute_url(request, f"/public/unlock?ticket_id={t.id}"),
-                "public_weighing_url": public_absolute_url(request, f"/public/weighing?weighing_id={t.weighing_id}") if t.weighing_id else None,
+                "public_unlock_url": public_absolute_url(request, f"/public/unlock?t={links[t.id]}") if t.id in links else None,
+                "public_weighing_url": public_absolute_url(request, f"/public/weighing?t={links[t.id]}") if t.id in links else None,
+                "public_qr_url": f"/api/v1/public/links/{links[t.id]}/qr/" if t.id in links else None,
                 "estimated_start_at": pred.get("estimated_start_at") if pred else None,
                 "estimated_end_at": pred.get("estimated_end_at") if pred else None,
             }
@@ -218,76 +222,50 @@ def send_customer_notification(request):
     return Response({"ticket_id": ticket.id, "results": result})
 
 
-@api_view(["POST"])
-@permission_classes([permissions.AllowAny])
-@throttle_classes([PublicUnlockRateThrottle])
-def public_unlock(request):
-    """Unlocks full customer name for a ticket when the caller provides the customer's birth year.
-    Body: { ticket_id: int, birth_year: 1980 }
-    """
-    ticket_id = request.data.get("ticket_id")
-    birth_year = request.data.get("birth_year")
-    try:
-        ticket_id = int(ticket_id)
-    except Exception:
-        return Response({"detail": "ticket_id non valido"}, status=status.HTTP_400_BAD_REQUEST)
+UNLOCK_MAX_FAILURES = 5
+UNLOCK_LOCKOUT_SECONDS = 3600
 
-    ticket = QueueTicket.objects.select_related("customer").filter(pk=ticket_id).first()
-    if not ticket or not ticket.customer:
-        return Response({"detail": "Ticket o cliente non trovato"}, status=status.HTTP_404_NOT_FOUND)
 
-    cust = ticket.customer
-    if not cust.birth_date:
-        return Response({"detail": "Dati cliente non disponibili"}, status=status.HTTP_404_NOT_FOUND)
-
-    try:
-        year = int(birth_year)
-    except Exception:
-        return Response({"detail": "birth_year non valido"}, status=status.HTTP_400_BAD_REQUEST)
-
-    if cust.birth_date.year == year:
-        # record an audit event for public reveal
-        _record_audit_event("public.unlock", {"ticket_id": ticket.id, "customer_number": cust.customer_number})
-        return Response({"unlocked_name": cust.full_name})
-
-    return Response({"detail": "Anno di nascita non corrisponde"}, status=status.HTTP_403_FORBIDDEN)
+def _valid_link_or_error(token):
+    link = PublicLink.objects.select_related("weighing__customer", "weighing__queue_ticket").filter(token=token).first()
+    if link is None:
+        return None, Response({"detail": "Link non trovato."}, status=status.HTTP_404_NOT_FOUND)
+    if not link.is_valid():
+        return None, Response({"detail": "Link scaduto o revocato."}, status=status.HTTP_410_GONE)
+    return link, None
 
 
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
-def public_weighing(request, weighing_id):
-    weighing = Weighing.objects.select_related("customer", "queue_ticket").filter(pk=weighing_id).first()
-    if weighing is None:
-        return Response({"detail": "Pesata non trovata."}, status=status.HTTP_404_NOT_FOUND)
-
-    insights = build_operations_insights()
-    prediction = None
+def public_link_detail(request, token):
+    """Public status page of a weighing (QR code target): masked name, weights, queue ETA."""
+    link, error = _valid_link_or_error(token)
+    if error:
+        return error
+    weighing = link.weighing
     queue_ticket = getattr(weighing, "queue_ticket", None)
+    prediction = None
     if queue_ticket is not None:
+        insights = build_operations_insights()
         prediction = next((item for item in insights.get("predictions", []) if item.get("ticket_id") == queue_ticket.id), None)
 
     app_config = AppConfiguration.get_current()
     customer = weighing.customer
-    display_name = mask_customer_name(customer) if customer is not None else None
-
     return Response({
         "branding": {
             "mill_name": app_config.mill_name,
             "mill_logo_url": public_absolute_url(request, app_config.mill_logo.url) if app_config.mill_logo else "",
         },
         "weighing": {
-            "id": weighing.id,
             "occurred_at": weighing.occurred_at.isoformat(),
             "net_kg": float(weighing.net_kg or 0),
             "tare_kg": float(weighing.tare_kg or 0),
-            "source": weighing.source,
             "is_validated": weighing.is_validated,
             "customer_number": customer.customer_number if customer else None,
-            "customer_masked": display_name,
-            "queue_ticket_id": queue_ticket.id if queue_ticket else None,
+            "customer_masked": mask_customer_name(customer) if customer is not None else None,
             "queue_number": queue_ticket.queue_number if queue_ticket else None,
             "queue_status": queue_ticket.status if queue_ticket else None,
-            "public_unlock_url": public_absolute_url(request, f"/public/unlock?ticket_id={queue_ticket.id}") if queue_ticket else None,
+            "public_unlock_url": public_absolute_url(request, f"/public/unlock?t={link.token}") if customer else None,
         },
         "prediction": public_prediction(prediction),
     })
@@ -295,17 +273,49 @@ def public_weighing(request, weighing_id):
 
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
-def public_weighing_qr(request, weighing_id):
-    weighing = Weighing.objects.filter(pk=weighing_id).first()
-    if weighing is None:
-        return Response({"detail": "Pesata non trovata."}, status=status.HTTP_404_NOT_FOUND)
-
-    target_url = public_absolute_url(request, f"/public/weighing?weighing_id={weighing_id}")
+def public_link_qr(request, token):
+    link, error = _valid_link_or_error(token)
+    if error:
+        return error
+    target_url = public_absolute_url(request, f"/public/weighing?t={link.token}")
     image = qrcode.make(target_url, image_factory=SvgPathImage)
     output = BytesIO()
     image.save(output)
     response = HttpResponse(output.getvalue(), content_type="image/svg+xml")
-    # QR content is determined solely by weighing_id; cache aggressively.
-    response["Cache-Control"] = "public, max-age=86400, immutable"
-    response["ETag"] = f'"qr-{weighing_id}"'
+    # The encoded URL depends on the public host: cache, but not as immutable.
+    response["Cache-Control"] = "public, max-age=3600"
+    response["Vary"] = "Host, X-Forwarded-Host"
     return response
+
+
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+@throttle_classes([PublicUnlockRateThrottle])
+def public_link_unlock(request, token):
+    """Reveal the full name of the weighing's customer when the birth year matches.
+
+    Besides the per-IP throttle, a token is locked for an hour after 5 wrong answers
+    (about 100 plausible birth years exist, so guessing must not be cheap)."""
+    link, error = _valid_link_or_error(token)
+    if error:
+        return error
+    lock_key = f"public-unlock-failures:{link.token}"
+    failures = cache.get(lock_key, 0)
+    if failures >= UNLOCK_MAX_FAILURES:
+        return Response({"detail": "Troppi tentativi: riprova più tardi."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
+    customer = link.weighing.customer
+    if customer is None or not customer.birth_date:
+        return Response({"detail": "Dati cliente non disponibili"}, status=status.HTTP_404_NOT_FOUND)
+    try:
+        year = int(request.data.get("birth_year"))
+    except (TypeError, ValueError):
+        return Response({"detail": "birth_year non valido"}, status=status.HTTP_400_BAD_REQUEST)
+
+    if customer.birth_date.year == year:
+        cache.delete(lock_key)
+        _record_audit_event("public.unlock", {"weighing_id": link.weighing_id, "customer_number": customer.customer_number})
+        return Response({"unlocked_name": customer.full_name})
+
+    cache.set(lock_key, failures + 1, UNLOCK_LOCKOUT_SECONDS)
+    return Response({"detail": "Anno di nascita non corrisponde"}, status=status.HTTP_403_FORBIDDEN)

@@ -109,7 +109,7 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
         dict(customer_number="C0002", first_name="Anna", middle_name="Maria", last_name="De Luca",
              full_name="Anna Maria De Luca", is_member=False, street_number="2", email="anna.deluca@example.com"),
         dict(customer_number="C0003", first_name="Giuseppe", last_name="D'Angelo", full_name="Giuseppe D'Angelo",
-             is_member=True, street_number="3"),
+             birth_date="1975-03-15", is_member=True, street_number="3"),
         dict(customer_number="C0004", full_name="Società Agricola Olivi del Sud S.r.l.", vat_number="12345678903",
              customer_type=2, is_member=False, street_number="4"),
         dict(customer_number="C0005", first_name="Zoë", last_name="Ünal", full_name="Zoë Ünal", is_member=False,

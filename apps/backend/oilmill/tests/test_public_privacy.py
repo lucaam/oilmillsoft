@@ -57,10 +57,12 @@ def test_public_queue_exposes_only_masked_names(client, public_queue_data):
 
 
 def test_public_weighing_exposes_only_masked_names(client, public_queue_data):
-    customers, tickets = public_queue_data
-    weighing = tickets[0].weighing
+    from oilmill.models import PublicLink
 
-    payload = client.get(f"/api/v1/public-weighings/{weighing.id}/").json()
+    customers, tickets = public_queue_data
+    token = PublicLink.for_weighing(tickets[0].weighing).token
+
+    payload = client.get(f"/api/v1/public/links/{token}/").json()
 
     _assert_no_personal_data(payload, customers)
     assert payload["weighing"]["customer_masked"] == "G*** D***"

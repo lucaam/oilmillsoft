@@ -23,21 +23,22 @@ const STATUS_LABEL = {
 
 export default function PublicWeighingPage() {
   const params = useMemo(() => new URLSearchParams(window.location.search), [])
-  const weighingId = params.get('weighing_id')
+  // Unguessable link token from the QR code (?t=...); sequential ids are no longer accepted.
+  const token = params.get('t')
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     const load = async () => {
-      if (!weighingId) {
-        setError('weighing_id mancante nella URL')
+      if (!token) {
+        setError('Link non valido: manca il codice del QR.')
         setLoading(false)
         return
       }
       try {
         const config = getApiConfig()
-        const response = await fetch(`${config.api.base}/public-weighings/${weighingId}/`, { credentials: 'include' })
+        const response = await fetch(`${config.api.base}/public/links/${encodeURIComponent(token)}/`, { credentials: 'include' })
         const payload = await response.json().catch(() => null)
         if (!response.ok) {
           setError(payload?.detail || 'Impossibile caricare la pesata pubblica.')
@@ -52,7 +53,7 @@ export default function PublicWeighingPage() {
       }
     }
     load()
-  }, [weighingId])
+  }, [token])
 
   if (error) {
     return (

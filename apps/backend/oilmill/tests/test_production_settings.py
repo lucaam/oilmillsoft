@@ -74,12 +74,16 @@ def test_login_is_throttled(client, monkeypatch):
 
 
 def test_public_unlock_is_throttled(client, monkeypatch):
+    from oilmill.models import PublicLink
+    from oilmill.tests.factories import WeighingFactory
     from oilmill.views.common import PublicUnlockRateThrottle
 
     cache.clear()
     monkeypatch.setattr(PublicUnlockRateThrottle, "rate", "2/min", raising=False)
-    payload = json.dumps({"ticket_id": 1, "birth_year": 1980})
-    statuses = [client.post("/api/v1/public-queue/unlock/", payload, content_type="application/json").status_code for _ in range(3)]
+    token = PublicLink.for_weighing(WeighingFactory()).token
+    payload = json.dumps({"birth_year": 1980})
+    url = f"/api/v1/public/links/{token}/unlock/"
+    statuses = [client.post(url, payload, content_type="application/json").status_code for _ in range(3)]
     assert statuses[2] == 429
     cache.clear()
 

@@ -550,3 +550,44 @@ class DeviceToken(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name} ({self.key_prefix}…)"
+
+
+class PublicLink(models.Model):
+    """Unguessable public link to a weighing's status page (QR code on the TV/receipt).
+
+    Public pages used to take sequential ids (``?weighing_id=12``), so anybody could
+    enumerate every customer's weighings. The token is random (22 url-safe chars) and the
+    link stays valid until the oil is collected, then for ``VALID_AFTER_PICKUP`` more days
+    (or ``VALID_WITHOUT_TICKET`` for weighings that never reached the queue).
+    """
+
+    VALID_AFTER_PICKUP_DAYS = 30
+    VALID_WITHOUT_TICKET_DAYS = 60
+
+    token = models.CharField(max_length=32, unique=True)
+    weighing = models.OneToOneField(Weighing, on_delete=models.CASCADE, related_name="public_link")
+    created_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return f"PublicLink({self.token[:6]}…, weighing={self.weighing_id})"
+
+    @classmethod
+    def for_weighing(cls, weighing):
+        import secrets
+
+        link, _ = cls.objects.get_or_create(weighing=weighing, defaults={"token": secrets.token_urlsafe(16)})
+        return link
+
+    def is_valid(self, now=None) -> bool:
+        from datetime import timedelta
+
+        now = now or timezone.now()
+        if self.revoked_at is not None:
+            return False
+        ticket = getattr(self.weighing, "queue_ticket", None)
+        if ticket is None:
+            return now - self.created_at <= timedelta(days=self.VALID_WITHOUT_TICKET_DAYS)
+        if ticket.status == QueueTicket.STATUS_COLLECTED:
+            return now - ticket.updated_at <= timedelta(days=self.VALID_AFTER_PICKUP_DAYS)
+        return True

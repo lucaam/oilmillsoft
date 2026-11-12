@@ -2,26 +2,16 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   EuiBadge,
   EuiButton,
-  EuiButtonEmpty,
   EuiButtonIcon,
   EuiCard,
-  EuiCopy,
   EuiDescriptionList,
   EuiEmptyPrompt,
-  EuiFieldNumber,
   EuiFlexGrid,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
   EuiHealth,
   EuiImage,
   EuiListGroup,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
   EuiPageTemplate,
   EuiPanel,
   EuiProgress,
@@ -33,7 +23,7 @@ import {
   EuiText,
   EuiTitle,
 } from '@elastic/eui'
-import { getApiConfig, getJsonHeaders } from '../config'
+import { getApiConfig } from '../config'
 
 function maskCustomerName(customer) {
   const raw = customer?.full_name || customer?.customer_number || 'Cliente'
@@ -66,7 +56,9 @@ const MAX_COLUMNS = 4
 const formatTime = (date) => date.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
 const displayNameOf = (ticket) => ticket.customer?.full_name || ticket.customer?.masked || maskCustomerName(ticket.customer)
 
-function TicketCard({ ticket, position, pred, qrUrl, qrSize, showActions, onUnlock }) {
+// No unlock actions here: the TV is public. Customers unlock their own name on their phone
+// through the QR code (token link), never on the shared screen.
+function TicketCard({ ticket, position, pred, qrSize }) {
   const status = STATUS[ticket.status] || STATUS.queued
   const startAt = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
   const endAt = pred?.estimated_end_at ? new Date(pred.estimated_end_at) : null
@@ -74,7 +66,6 @@ function TicketCard({ ticket, position, pred, qrUrl, qrSize, showActions, onUnlo
   const displayCode = ticket.customer?.customer_number || ''
   const timeLabel = ticket.status === 'queued' ? 'Inizio stimato' : ticket.status === 'completed' ? 'Terminato alle' : 'Fine prevista'
   const timeValue = ticket.status === 'queued' ? startAt : ticket.status === 'completed' ? completedAt : endAt
-  const unlockUrl = `${window.location.origin}/public/unlock?ticket_id=${ticket.id}`
   const details = [
     { title: 'Cliente', description: displayNameOf(ticket) },
     ...(displayCode ? [{ title: 'Codice cliente', description: displayCode }] : []),
@@ -104,25 +95,12 @@ function TicketCard({ ticket, position, pred, qrUrl, qrSize, showActions, onUnlo
             <EuiDescriptionList type="column" compressed listItems={details} />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            {ticket.weighing_id
-              ? <EuiImage src={qrUrl} alt={`QR ticket ${ticket.queue_number}`} size={qrSize} />
+            {ticket.public_qr_url
+              ? <EuiImage src={ticket.public_qr_url} alt={`QR ticket ${ticket.queue_number}`} size={qrSize} />
               : <EuiSkeletonRectangle width={qrSize} height={qrSize} borderRadius="m" />}
           </EuiFlexItem>
         </EuiFlexGroup>
       )}
-      footer={showActions ? (
-        <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
-          <EuiFlexItem grow={false}><EuiButton size="s" onClick={() => onUnlock(ticket.id)}>Sblocca nome</EuiButton></EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiCopy textToCopy={unlockUrl} afterMessage="Link copiato">
-              {(copy) => <EuiButtonEmpty size="s" iconType="copy" onClick={copy}>Copia link</EuiButtonEmpty>}
-            </EuiCopy>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty size="s" iconType="external" href={unlockUrl} target="_blank">Apri sblocco</EuiButtonEmpty>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      ) : undefined}
     />
   )
 }
@@ -140,9 +118,6 @@ export default function PublicQueueViewPage() {
   const [loading, setLoading] = useState(true)
   const [now, setNow] = useState(new Date())
   const [lastUpdated, setLastUpdated] = useState(null)
-  const [unlockTicketId, setUnlockTicketId] = useState(null)
-  const [unlockYear, setUnlockYear] = useState('')
-  const [unlockError, setUnlockError] = useState('')
   const readyGridRef = useRef(null)
   const startedAtRef = useRef(Date.now())
 
@@ -193,7 +168,6 @@ export default function PublicQueueViewPage() {
   const qrSize = visible.length > 14 ? 120 : visible.length > 8 ? 140 : 156
   const cardMinWidth = qrSize + 200
   const cardMinHeight = qrSize + 120
-  const showTicketActions = visible.length <= 5
   const avgMilling = insights?.kpis?.avg_milling_minutes || 50
   const nextMinutes = Number(insights?.queue_snapshot?.predicted_next_start_in_minutes || 0)
   const maxCardsPerPage = Math.max(1, Number(carouselConfig.max_cards_per_page || 12))
@@ -266,31 +240,6 @@ export default function PublicQueueViewPage() {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [readyPagesCount])
-
-  const closeUnlock = () => { setUnlockTicketId(null); setUnlockYear(''); setUnlockError('') }
-
-  const submitUnlock = async (event) => {
-    event.preventDefault()
-    if (!unlockYear) return
-    try {
-      const res = await fetch(config.api.base + '/public-queue/unlock/', {
-        method: 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify({ ticket_id: unlockTicketId, birth_year: Number(unlockYear) }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        setUnlockError(data.detail || 'Anno non corretto')
-        return
-      }
-      setTickets((prev) => prev.map((t) => (t.id === unlockTicketId ? { ...t, customer: { ...t.customer, full_name: data.unlocked_name } } : t)))
-      closeUnlock()
-    } catch (e) {
-      console.error(e)
-      setUnlockError('Errore durante lo sblocco')
-    }
-  }
 
   const kpis = [
     { title: visible.length, description: 'Ticket totali' },
@@ -384,10 +333,7 @@ export default function PublicQueueViewPage() {
                           ticket={ticket}
                           position={idx + 1}
                           pred={predMap.get(ticket.queue_number)}
-                          qrUrl={`${config.api.base}/public-weighings/${ticket.weighing_id}/qr/`}
                           qrSize={qrSize}
-                          showActions={showTicketActions}
-                          onUnlock={setUnlockTicketId}
                         />
                       </EuiFlexItem>
                     ))}
@@ -455,22 +401,6 @@ export default function PublicQueueViewPage() {
         </EuiFlexGroup>
       </EuiPageTemplate.Section>
 
-      {unlockTicketId !== null && (
-        <EuiModal onClose={closeUnlock} maxWidth={420}>
-          <EuiModalHeader><EuiModalHeaderTitle>Sblocca nome cliente</EuiModalHeaderTitle></EuiModalHeader>
-          <EuiModalBody>
-            <EuiForm component="form" id="unlock-form" onSubmit={submitUnlock} isInvalid={Boolean(unlockError)} error={unlockError}>
-              <EuiFormRow label="Anno di nascita del cliente (AAAA)" isInvalid={Boolean(unlockError)}>
-                <EuiFieldNumber autoFocus min={1900} max={new Date().getFullYear()} value={unlockYear} onChange={(e) => { setUnlockYear(e.target.value); setUnlockError('') }} />
-              </EuiFormRow>
-            </EuiForm>
-          </EuiModalBody>
-          <EuiModalFooter>
-            <EuiButtonEmpty onClick={closeUnlock}>Annulla</EuiButtonEmpty>
-            <EuiButton type="submit" form="unlock-form" fill isDisabled={!unlockYear}>Sblocca</EuiButton>
-          </EuiModalFooter>
-        </EuiModal>
-      )}
     </>
   )
 }
