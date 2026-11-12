@@ -38,7 +38,7 @@ test.describe('Primo avvio reale (DB vuoto)', () => {
       await page.locator('[data-test-subj="login-setup-code"]').fill(SETUP_CODE)
       const goodResp = page.waitForResponse((r) => r.url().includes('/api/v1/auth/bootstrap-first-user/'))
       await page.locator('[data-test-subj="login-submit"]').click()
-      expect((await goodResp).status()).toBe(200)
+      expect((await goodResp).status()).toBe(201)  // bootstrap creates a new user → 201 Created
       // The UI transitions away from the first-run form.
       await expect(page.locator('input[name="username"]')).toHaveCount(0, { timeout: 10_000 })
     })
