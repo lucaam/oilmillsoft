@@ -254,3 +254,6 @@ tests/e2e/.auth/
 
 # uploads (mill logo): runtime data, never versioned
 apps/backend/media/
+
+# worktrees of the Claude Code agents (one per Phase 2 work package)
+.claude/worktrees/
