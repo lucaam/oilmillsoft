@@ -132,7 +132,7 @@ CORS_ALLOWED_ORIGINS = env_list("OILMILL_CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_ALL_ORIGINS = DEBUG and not CORS_ALLOWED_ORIGINS
 # Offline outbox (docs/architecture.md, "Contratto offline"): the client sends these headers
 # and reads these back when an origin is allowed cross-site.
-CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key", "if-match", "x-client-queued-at")
+CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key", "if-match", "x-client-queued-at", "x-outbox-user")
 CORS_EXPOSE_HEADERS = ["ETag", "Idempotent-Replayed", "Date"]
 # How long the client outbox keeps an operation: the oldest ``occurred_at`` a queue move may
 # carry (services.queue.occurred_at_max_age). Idempotency keys are kept longer, so a late

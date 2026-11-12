@@ -265,6 +265,62 @@ def test_a_503_returned_by_the_view_rolls_back_and_is_not_stored(tablet, monkeyp
     assert not MillingBatch.objects.filter(ticket=ticket).exists()
 
 
+# --- X-Outbox-User --------------------------------------------------------------------------------
+
+
+def test_an_outbox_operation_of_another_user_is_refused_before_any_write(client):
+    """Another tab logged in as someone else: the item queued for the previous user must not
+    go out with the new session."""
+    current = _login(client, UserProfile.ROLE_TABLET)
+    previous = UserFactory(role=UserProfile.ROLE_TABLET)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    events = AuditEvent.objects.count()
+    key = _key()
+
+    for headers in ({"X-Outbox-User": str(previous.id)}, {"X-Outbox-User": "not-an-id"}):
+        response = _send(client, "post", f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "milling"}, key=key, **headers)
+        assert response.status_code == 409
+        assert response.json()["code"] == "outbox_user_mismatch"
+
+    assert not IdempotencyKey.objects.exists()  # never stored: the right user may still send it
+    ticket.refresh_from_db()
+    assert ticket.status == QueueTicket.STATUS_QUEUED and not MillingBatch.objects.filter(ticket=ticket).exists()
+    assert AuditEvent.objects.count() == events
+    assert current.id != previous.id
+
+
+def test_the_outbox_user_check_also_guards_writes_without_a_key(office):
+    other = UserFactory(role=UserProfile.ROLE_OFFICE)
+    response = _send(office, "post", "/api/v1/customers/", PERSONAL, **{"X-Outbox-User": str(other.id)})
+    assert response.status_code == 409 and response.json()["code"] == "outbox_user_mismatch"
+    assert not Customer.objects.filter(last_name="Abbracciavento").exists()
+
+
+def test_an_outbox_operation_of_the_session_user_goes_through(client):
+    user = _login(client, UserProfile.ROLE_TABLET)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    key = _key()
+    response = _send(client, "post", f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "milling"}, key=key,
+                     **{"X-Outbox-User": str(user.id)})
+    assert response.status_code == 200, response.content
+    assert IdempotencyKey.objects.get(key=key).response_status == 200
+    ticket.refresh_from_db()
+    assert ticket.status == QueueTicket.STATUS_MILLING
+
+
+def test_an_expired_session_with_the_header_is_still_the_usual_403(client):
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    response = _send(client, "post", f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "milling"},
+                     key=_key(), **{"X-Outbox-User": "1"})
+    assert response.status_code == 403  # the client pauses the outbox and asks for the login
+
+
+def test_the_outbox_user_header_is_allowed_cross_origin():
+    from django.conf import settings
+
+    assert "x-outbox-user" in settings.CORS_ALLOW_HEADERS
+
+
 def test_a_key_without_an_outcome_is_a_retryable_503_never_stored(client):
     """Defensive path (key and outcome are written in one transaction): a key found without
     its outcome answers 503 with Retry-After, not a 409 the client would show as a conflict."""

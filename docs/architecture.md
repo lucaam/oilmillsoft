@@ -43,11 +43,12 @@ Contratto backend dell'outbox del client (Fase 2, WP1; specifica `docs/specs/fas
 | `Idempotency-Key` | richiesta | UUID v4 in forma canonica (`8-4-4-4-12`, minuscole o maiuscole) | Altro valore: 400 `idempotency_key_invalid`. Stessa chiave a ogni tentativo della stessa operazione. |
 | `If-Match` | richiesta | `"7"`, `W/"7"` o `7` | Assente o `*`: nessuna precondizione. Altro: 400 `invalid_precondition`. |
 | `X-Client-Queued-At` | richiesta | ISO 8601 con fuso | Solo per l'audit (`payload.client.queued_at`). Un valore non valido viene ignorato. |
+| `X-Outbox-User` | richiesta | id dell'utente per cui l'operazione è stata messa in coda | Sugli endpoint con `Idempotency-Key`. Se non coincide con l'utente della sessione: 409 `outbox_user_mismatch`. |
 | `ETag` | risposta | `"<version>"` | Su dettaglio (GET) e scritture di clienti, pesate e moliture. |
 | `Idempotent-Replayed` | risposta | `true` | Solo sulle risposte ripetute da una chiave già usata. |
 | `Date` | risposta | data HTTP | Offset dell'orologio del server. |
 
-`CORS_ALLOW_HEADERS` include i tre header di richiesta, `CORS_EXPOSE_HEADERS` i tre di risposta.
+`CORS_ALLOW_HEADERS` include i quattro header di richiesta, `CORS_EXPOSE_HEADERS` i tre di risposta.
 
 ### Idempotenza
 - **Endpoint con `Idempotency-Key`:**
@@ -70,6 +71,7 @@ Contratto backend dell'outbox del client (Fase 2, WP1; specifica `docs/specs/fas
   - errori: `detail`, `code` e gli extra del conflitto; i messaggi di validazione per campo, senza testo che ripeta un valore della richiesta.
 - **Durata:** le chiavi si cancellano dopo `IDEMPOTENCY_TTL_HOURS` (72 h, `OILMILL_IDEMPOTENCY_TTL_HOURS`), più dell'outbox (48 h). Lo fa il task giornaliero `oilmill.tasks.purge_idempotency_keys` alle 4:00.
 - **Effetti collaterali:** websocket e push partono dopo il commit, una volta sola. Una risposta ripetuta non pubblica nulla.
+- **Utente dell'outbox:** con `X-Outbox-User`, se la sessione è di un altro utente (per esempio dopo un login in un'altra scheda) o il valore non è un id, la risposta è 409 `outbox_user_mismatch`. Arriva prima della chiave e di qualsiasi scrittura, e non viene memorizzata: l'utente giusto potrà inviarla con la stessa chiave. Il controllo segue autenticazione e permessi, quindi una sessione scaduta dà sempre 403. Senza l'header non cambia nulla.
 
 ### Versioni e precondizioni
 - `version` (intero, sola lettura) su `Customer`, `Weighing` e `MillingBatch`, quindi anche in `customer` e `batch` dentro i ticket della coda. Parte da 1 e cresce a ogni salvataggio. Una pesata esce da una partita rimossa con una versione nuova.
@@ -106,6 +108,7 @@ Forma: `{"detail": "<messaggio it>", "code": "<snake_case>", ...extra}`. Il clie
   - `occurred_at` è l'inizio della molitura (→ `milling`) o la fine (→ `completed`, mai prima dell'inizio). Formato ISO 8601 con fuso, da `OFFLINE_MAX_AGE_HOURS` fa (48 h, variabile `OILMILL_OFFLINE_MAX_AGE_HOURS`, quanto l'outbox conserva un'operazione) a 2 minuti avanti. Finisce nel payload di audit (`occurred_at`, `null` se assente). `IDEMPOTENCY_TTL_HOURS` deve superare questa durata, altrimenti l'avvio fallisce.
   - L'undo continua a rispondere 409 `stale_status` con il messaggio di prima.
 - **`GET /queue-tickets/transitions/`** (operatori della coda) restituisce `{transitions: {<stato>: [<stati successivi>]}, removable: [<stati>]}` da `services.queue.TRANSITIONS` e `REMOVABLE`. Le transizioni per ticket restano in `allowed_transitions`, che esclude collected → completed se esiste una consegna.
+- **`GET /queue-tickets/suggestions/`.** Ogni suggerimento ha `weighing_ids`: tutte le sue pesate, in ordine di id, da rimandare così a `enqueue-weighings`. `weighing_id`, la prima pesata, resta per i client più vecchi.
 - **`enqueue-weighings`.** Richiesta `{customer_id, weighing_ids?, is_organic?, certification?, certification_name?}`. La decisione si prende sotto i lock di riga delle pesate: una richiesta concorrente aspetta il commit dell'altra e ne vede il risultato.
   - **Con `weighing_ids`** (il client offline li manda sempre): da 1 a 500 id interi distinti, altrimenti 400 `invalid_weighing_ids`. Contano solo quegli id; le chiavi di gruppo del corpo sono ignorate.
     - Id di un altro cliente: 400 `invalid_weighing_ids` con quegli id. Un id che non esiste più conta come non libero.
