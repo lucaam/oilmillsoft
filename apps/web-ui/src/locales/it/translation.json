@@ -811,6 +811,11 @@
     "placeholder": "Cerca per codice o nome"
   },
   "shell": {
+    "touch_mode": "Modalità touch",
+    "touch_mode_auto": "Automatica",
+    "touch_mode_on": "Sempre attiva",
+    "touch_mode_off": "Disattivata",
+    "touch_mode_help": "Pulsanti grandi e nessuna informazione nascosta nei tooltip. Vale solo per questo dispositivo.",
     "open_navigation": "Apri navigazione",
     "close_navigation": "Chiudi navigazione",
     "show_navigation": "Mostra navigazione",
@@ -852,6 +857,9 @@
     }
   },
   "public_queue": {
+    "stale": "Dati non aggiornati da {{minutes}} min",
+    "load_error_title": "Coda non disponibile",
+    "load_error_text": "Il server non risponde: nuovo tentativo automatico ogni {{seconds}} secondi.",
     "subtitle": "Dashboard pubblica in tempo reale",
     "refresh": "Aggiorna",
     "customer": "Cliente",
@@ -1050,6 +1058,16 @@
     "timeout": "Il server non ha risposto in tempo."
   },
   "undo": {
+    "label": "Annulla",
+    "label_action": "Annulla: {{description}}",
+    "label_offline": "Annulla: non disponibile offline",
+    "title": "Annulla ultima azione",
+    "undoing": "Annullamento…",
+    "nothing": "Nessuna azione da annullare.",
+    "offline": "Senza rete non si può annullare. Un'operazione ancora in attesa si scarta dal pannello delle operazioni in sospeso.",
+    "confirm": "Annulla questa azione",
+    "done": "Azione annullata",
+    "generic": "l'ultima operazione",
     "failed": "Annullamento non riuscito."
   },
   "sso_link": {

@@ -2,31 +2,45 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
+import { writeTouchMode } from '../../hooks/useLayoutMode'
 
 const toasts = []
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
 }))
 
+// the device's connectivity (WP3 implements the provider with the same API)
+const connectivity = vi.hoisted(() => ({ current: { status: 'online', online: true, pending: 0, conflicts: 0 } }))
+vi.mock('../../offline/ConnectivityProvider', () => ({ useConnectivity: () => connectivity.current }))
+
 import UndoButton from '../UndoButton'
 
-const action = (description = 'Ripristina cliente C0001') => ({
-  type: 'customer_edit', page: 'customers', description,
+const action = (description = 'Ripristina cliente C0001', page = 'customers') => ({
+  type: 'customer_edit', page, description,
   undo: { endpoint: '/customers/1/', method: 'PATCH', body: { mobile: '' } },
 })
 
-function renderButton() {
-  return render(<EuiProvider colorMode="light"><UndoButton currentPage="customers" /></EuiProvider>)
+const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width })
+const initialWidth = window.innerWidth
+
+function renderButton(currentPage = 'customers') {
+  return render(<EuiProvider colorMode="light"><UndoButton currentPage={currentPage} /></EuiProvider>)
 }
+
+const okResponse = () => ({ ok: true, status: 200, json: async () => ({}) })
 
 afterEach(() => {
   toasts.length = 0
+  connectivity.current = { status: 'online', online: true, pending: 0, conflicts: 0 }
   act(() => undoStore.clearLastAction())
+  act(() => undoStore.bindUser(null))
+  window.localStorage.clear()
+  setWidth(initialWidth)
 })
 
 describe('UndoButton', () => {
   it('sends the registered undo request and clears it on success', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) })
+    const fetchMock = vi.fn().mockResolvedValue(okResponse())
     vi.stubGlobal('fetch', fetchMock)
     act(() => undoStore.setLastAction(action()))
     renderButton()
@@ -36,6 +50,8 @@ describe('UndoButton', () => {
     expect(url).toBe('/api/v1/customers/1/')
     expect(options.method).toBe('PATCH')
     expect(JSON.parse(options.body)).toEqual({ mobile: '' })
+    expect(toasts).toEqual([expect.objectContaining({ title: 'Azione annullata', text: 'Ripristina cliente C0001', color: 'success' })])
+    expect(screen.getByTestId('undo-button')).toBeDisabled()
   })
 
   it('drops an undo the server refuses (the record changed) and says why', async () => {
@@ -55,6 +71,7 @@ describe('UndoButton', () => {
     fireEvent.click(screen.getByTestId('undo-button'))
     await waitFor(() => expect(toasts).toHaveLength(1))
     expect(undoStore.getLastAction()?.description).toBe('Ripristina cliente C0001')
+    expect(screen.getByTestId('undo-button')).toBeEnabled()
   })
 
   it('never clears an action registered while the undo was running', async () => {
@@ -64,7 +81,88 @@ describe('UndoButton', () => {
     renderButton()
     fireEvent.click(screen.getByTestId('undo-button'))
     act(() => undoStore.setLastAction(action('second')))
-    await act(async () => resolve({ ok: true, status: 200, json: async () => ({}) }))
+    await act(async () => resolve(okResponse()))
     expect(undoStore.getLastAction()?.description).toBe('second')
+  })
+
+  it('says what it undoes in the button, and is disabled with nothing to undo', () => {
+    renderButton()
+    const button = screen.getByTestId('undo-button')
+    expect(button).toBeDisabled()
+    expect(button).toHaveTextContent(/^Annulla$/)
+    act(() => undoStore.setLastAction(action()))
+    expect(button).toBeEnabled()
+    expect(button).toHaveTextContent('Annulla: Ripristina cliente C0001')
+    expect(button.parentElement).toHaveClass('euiToolTipAnchor') // with a mouse, the full text on hover
+  })
+
+  it('is disabled offline, says so, and sends nothing', () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    connectivity.current = { status: 'offline', online: false, pending: 2, conflicts: 0 }
+    act(() => undoStore.setLastAction(action()))
+    renderButton()
+    const button = screen.getByTestId('undo-button')
+    expect(button).toBeDisabled()
+    expect(button).toHaveTextContent('Annulla: non disponibile offline')
+    fireEvent.click(button)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(undoStore.getLastAction()).not.toBeNull() // still there when the network is back
+  })
+
+  it("forgets the previous user's action after a logout and another login", () => {
+    act(() => undoStore.bindUser('e2e.admin'))
+    act(() => undoStore.setLastAction(action()))
+    renderButton()
+    expect(screen.getByTestId('undo-button')).toBeEnabled()
+    act(() => undoStore.bindUser(null)) // logout
+    act(() => undoStore.bindUser('e2e.office'))
+    expect(screen.getByTestId('undo-button')).toBeDisabled()
+  })
+
+  it('undoes the last action from any page, and reloads only the page that registered it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse()))
+    const refreshed = vi.fn()
+    window.addEventListener('oilmill:refresh-current-page', refreshed)
+    try {
+      act(() => undoStore.setLastAction(action('Elimina l\'utente mario', 'users')))
+      renderButton('queue')
+      fireEvent.click(screen.getByTestId('undo-button'))
+      await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+      expect(refreshed).not.toHaveBeenCalled() // the queue shows nothing the undo changed
+
+      act(() => undoStore.setLastAction(action('Riporta la partita #3 a «Pronta»', 'queue')))
+      fireEvent.click(screen.getByTestId('undo-button'))
+      await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1))
+      expect(refreshed.mock.calls[0][0].detail).toEqual({ page: 'queue', source: 'undo' })
+    } finally {
+      window.removeEventListener('oilmill:refresh-current-page', refreshed)
+    }
+  })
+
+  it('on a phone shows the description in a popover and undoes only from there', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    setWidth(390)
+    act(() => undoStore.setLastAction(action()))
+    renderButton()
+    const button = screen.getByTestId('undo-button')
+    expect(button).toHaveTextContent(/^Annulla$/) // no room for the description in the header
+    fireEvent.click(button)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(await screen.findByTestId('undo-description')).toHaveTextContent('Ripristina cliente C0001')
+    fireEvent.click(screen.getByTestId('undo-confirm'))
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('in touch mode has no tooltip-only information and 48 px targets', () => {
+    act(() => writeTouchMode('on'))
+    act(() => undoStore.setLastAction(action()))
+    renderButton()
+    const button = screen.getByTestId('undo-button')
+    expect(button).toHaveTextContent('Annulla: Ripristina cliente C0001')
+    expect(button.parentElement).not.toHaveClass('euiToolTipAnchor')
+    expect(window.getComputedStyle(button).minHeight).toBe('48px')
   })
 })

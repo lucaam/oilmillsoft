@@ -19,53 +19,62 @@ test.describe('Roles and responsive shell', () => {
   })
 
   test('desktop uses sidebar and mobile uses topbar burger menu', async ({ page }) => {
+    // J1 of fase-2-ux-offline.md §4.2; the undo stays in the header in both
+    const undoButton = page.locator('[data-test-subj="undo-button"]')
     await page.setViewportSize({ width: 1600, height: 1000 })
     await page.goto('/#/dashboard')
     await expect(page.locator('nav.euiSideNav')).toBeVisible()
     await expect(page.getByRole('link', { name: /Dashboard/i })).toBeVisible()
+    await expect(undoButton).toBeInViewport()
 
     await page.setViewportSize({ width: 430, height: 932 })
     await page.goto('/#/dashboard')
     await expect(page.getByRole('link', { name: /Dashboard/i })).toHaveCount(0)
+    await expect(page.locator('[data-test-subj="app-sidebar"]')).toHaveCount(0)
+    await expect(undoButton).toBeInViewport() // without opening the menu
     const burger = page.locator('[data-test-subj="shell-nav-toggle"]')
     await expect(burger).toHaveAccessibleName(/Open navigation|Apri navigazione/)
     await burger.click()
     await expect(page.getByRole('link', { name: /Dashboard/i })).toBeVisible()
     await expect(burger).toHaveAttribute('aria-expanded', 'true')
+    await page.locator('nav.euiSideNav').getByRole('link', { name: /^Customers$|^Clienti$/ }).click()
+    await expect(page).toHaveURL(/\/customers$/)
+    await expect(burger).toHaveAttribute('aria-expanded', 'false') // the menu closes on navigation
   })
 
-  test('role matrix exposes the expected navigation and denies restricted pages', async ({ page }) => {
-    const suffix = Date.now().toString().slice(-6)
-    // Same matrix as apps/backend/oilmill/permissions.py and apps/web-ui/src/routes.jsx
-    const accounts = [
-      { username: `role.admin.${suffix}`, password: 'Password123!', role: 'admin', visible: [/Stats/i, /Customers/i, /Weighings/i, /Active Queue/i, /Revenue Today/i, /Settings/i, /^Users$/i], hidden: [/Administration/i, /Debug/i], deniedRoute: '/#/admin' },
-      { username: `role.office.${suffix}`, password: 'Password123!', role: 'office', visible: [/Stats/i, /Customers/i, /Active Queue/i, /Revenue Today/i, /Public View/i, /Settings/i], hidden: [/Administration/i, /Debug/i, /^Users$/i], deniedRoute: '/#/users' },
-      { username: `role.tablet.${suffix}`, password: 'Password123!', role: 'tablet', visible: [/Active Queue/i, /Tablet View/i, /Public View/i, /Settings/i], hidden: [/Weighings/i, /Stats/i, /Administration/i], deniedRoute: '/#/weighings' },
-      { username: `role.forklift.${suffix}`, password: 'Password123!', role: 'forklift', visible: [/Weighings/i, /Tablet View/i], hidden: [/Active Queue/i, /Stats/i, /Administration/i], deniedRoute: '/#/queue' },
-    ]
+  // A5 of fase-2-ux-offline.md §4.2, one test per role: four users and four logins in a single
+  // test ran out of the 30 s budget on a loaded machine. Each user is created through the API
+  // (as the project's superuser) and logs in once through the UI.
+  // Same matrix as apps/backend/oilmill/permissions.py and apps/web-ui/src/routes.jsx
+  const ROLE_MATRIX = [
+    { role: 'admin', visible: [/Stats/i, /Customers/i, /Weighings/i, /Active Queue/i, /Revenue Today/i, /Settings/i, /^Users$/i], hidden: [/Administration/i, /Debug/i], deniedRoute: '/#/admin' },
+    { role: 'office', visible: [/Stats/i, /Customers/i, /Active Queue/i, /Revenue Today/i, /Public View/i, /Settings/i], hidden: [/Administration/i, /Debug/i, /^Users$/i], deniedRoute: '/#/users' },
+    { role: 'tablet', visible: [/Active Queue/i, /Tablet View/i, /Public View/i, /Settings/i], hidden: [/Weighings/i, /Stats/i, /Administration/i], deniedRoute: '/#/weighings' },
+    { role: 'forklift', visible: [/Weighings/i, /Tablet View/i], hidden: [/Active Queue/i, /Stats/i, /Administration/i], deniedRoute: '/#/queue' },
+  ]
 
-    for (const account of accounts) {
+  for (const account of ROLE_MATRIX) {
+    test(`role matrix exposes the expected navigation and denies restricted pages: ${account.role}`, async ({ page }) => {
+      const username = `role.${account.role}.${Date.now().toString().slice(-6)}`
+      const password = 'Password123!'
       await createUser(page, {
-        username: account.username,
-        password: account.password,
+        username,
+        password,
         first_name: 'Role',
         last_name: account.role,
-        email: `${account.username}@example.com`,
+        email: `${username}@example.com`,
         role: account.role,
       })
-    }
 
-    for (const account of accounts) {
-      await logout(page)
-      await login(page, account.username, account.password)
+      await login(page, username, password)
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto('/#/dashboard')
       await expectNavVisible(page, account.visible)
       await expectNavHidden(page, account.hidden)
       await page.goto(account.deniedRoute)
       await expect(page.locator('body')).toContainText(/Non hai permesso|You do not have permission/i)
-    }
-  })
+    })
+  }
 
   test('il mulettista dalla vista a schermo intero raggiunge le pesate ed esce', async ({ page }) => {
     // Audit H11: the forklift landing page (fullscreen) had no navigation and no logout.
@@ -73,8 +82,13 @@ test.describe('Roles and responsive shell', () => {
     await page.goto('/')
     await expect(page).toHaveURL(/\/tablet_customers/)
 
+    // the menu is a key pad of large tiles; the undo is in the header, outside the menu
+    await expect(page.locator('[data-test-subj="undo-button"]')).toBeInViewport()
     await page.locator('[data-test-subj="fullscreen-nav-menu"]').click()
-    await page.locator('[data-test-subj="fullscreen-nav-weighings"]').click()
+    const keypad = page.locator('[data-test-subj="fullscreen-nav-keypad"]')
+    await expect(keypad).toBeVisible()
+    await expect(keypad.locator('[data-test-subj="fullscreen-nav-queue"]')).toHaveCount(0) // not the forklift's
+    await keypad.locator('[data-test-subj="fullscreen-nav-weighings"]').click()
     await expect(page).toHaveURL(/\/weighings/)
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/Pesate|Weighings/i)
 

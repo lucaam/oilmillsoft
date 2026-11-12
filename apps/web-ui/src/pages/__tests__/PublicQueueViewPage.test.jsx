@@ -1,0 +1,130 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { EuiProvider } from '@elastic/eui'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// offline/readCache.js is WP3's (a stub until then): the TV only uses its API
+const readCache = vi.hoisted(() => ({ saveSnapshot: vi.fn(), loadSnapshot: vi.fn() }))
+vi.mock('../../offline/readCache', () => readCache)
+
+import PublicQueueViewPage from '../PublicQueueViewPage'
+
+const ticket = (id, status, extra = {}) => ({
+  id,
+  queue_number: id,
+  position: id,
+  status,
+  customer: { full_name: null, masked: `Z*** Ü*** ${id}`, customer_number: `C000${id}` },
+  olives_kg: 410.5,
+  started_at: status === 'milling' ? new Date().toISOString() : null,
+  oil_liters: 0,
+  completed_at: status === 'completed' ? new Date().toISOString() : null,
+  public_token: `token-${id}`,
+  public_weighing_url: `http://tv/public/weighing?t=token-${id}`,
+  public_qr_url: `/api/v1/public/links/token-${id}/qr/`,
+  ...extra,
+})
+
+const payload = {
+  queue: [ticket(1, 'milling'), ticket(2, 'completed'), ticket(3, 'queued')],
+  insights: { kpis: { avg_milling_minutes: 50 }, queue_snapshot: { predicted_next_start_in_minutes: 12.6 }, predictions: [] },
+  branding: { mill_name: 'Terravecchia', mill_logo_url: '' },
+  public_queue: { carousel_enabled: true, max_cards_per_page: 8, carousel_seconds: 15 },
+}
+
+const ok = (body) => ({ ok: true, status: 200, json: async () => body })
+const unavailable = () => ({ ok: false, status: 503, json: async () => null })
+const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width })
+const initialWidth = window.innerWidth
+
+const renderPage = () => render(<EuiProvider colorMode="light"><PublicQueueViewPage /></EuiProvider>)
+
+afterEach(() => {
+  vi.useRealTimers()
+  readCache.saveSnapshot.mockReset()
+  readCache.loadSnapshot.mockReset()
+  setWidth(initialWidth)
+})
+
+describe('PublicQueueViewPage', () => {
+  it('shows the queue and keeps a masked copy of the payload for a start without network', async () => {
+    readCache.saveSnapshot.mockResolvedValue(null)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok(payload)))
+    renderPage()
+    expect(await screen.findAllByTestId('public-ticket-card')).toHaveLength(2) // milling and ready
+    expect(screen.queryByTestId('public-stale')).not.toBeInTheDocument()
+    expect(screen.getByText('13 min')).toBeInTheDocument() // next start, formatted (not toFixed)
+
+    await waitFor(() => expect(readCache.saveSnapshot).toHaveBeenCalledTimes(1))
+    const [name, copy] = readCache.saveSnapshot.mock.calls[0]
+    expect(name).toBe('public:queue')
+    expect(copy.queue[0]).toEqual({
+      id: 1, queue_number: 1, position: 1, status: 'milling', olives_kg: 410.5, oil_liters: 0,
+      started_at: payload.queue[0].started_at, completed_at: null, public_qr_url: '/api/v1/public/links/token-1/qr/',
+      customer: { masked: 'Z*** Ü*** 1', customer_number: 'C0001' },
+    })
+    expect(JSON.stringify(copy)).not.toContain('full_name')
+  })
+
+  it('says the queue is unavailable when the first load fails and no copy exists, never "no tickets"', async () => {
+    readCache.loadSnapshot.mockResolvedValue(null)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(unavailable()))
+    renderPage()
+    expect(await screen.findByTestId('public-error')).toHaveTextContent('Coda non disponibile')
+    expect(screen.queryByText('Nessun ticket con QR attivo al momento')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('public-ticket-list')).not.toBeInTheDocument()
+    expect(readCache.loadSnapshot).toHaveBeenCalledWith('public:queue')
+  })
+
+  it('starts from the saved copy when the server does not answer, marked as old', async () => {
+    const savedAt = Date.now() - 10 * 60 * 1000
+    readCache.loadSnapshot.mockResolvedValue({ savedAt, data: payload })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    renderPage()
+    expect(await screen.findAllByTestId('public-ticket-card')).toHaveLength(2)
+    expect(await screen.findByTestId('public-stale')).toHaveTextContent('Dati non aggiornati da 10 min')
+    expect(screen.queryByTestId('public-error')).not.toBeInTheDocument()
+  })
+
+  it('marks the data as old once the last good refresh is two polls behind, and clears it after the next', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    readCache.saveSnapshot.mockResolvedValue(null)
+    const fetchMock = vi.fn().mockResolvedValue(ok(payload))
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await act(async () => {}) // the first load
+    expect(screen.getAllByTestId('public-ticket-card')).toHaveLength(2)
+
+    fetchMock.mockResolvedValue(unavailable())
+    await act(async () => { vi.advanceTimersByTime(30_000) }) // first failed poll
+    expect(screen.queryByTestId('public-stale')).not.toBeInTheDocument()
+    await act(async () => { vi.advanceTimersByTime(31_000) }) // second one: 61 s old
+    expect(screen.getByTestId('public-stale')).toHaveTextContent('Dati non aggiornati da 1 min')
+    expect(screen.getAllByTestId('public-ticket-card')).toHaveLength(2) // the last data stay on screen
+
+    fetchMock.mockResolvedValue(ok(payload))
+    await act(async () => { vi.advanceTimersByTime(30_000) })
+    await act(async () => {})
+    expect(screen.queryByTestId('public-stale')).not.toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('fits the TV screen, and scrolls as one page on a phone', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok(payload)))
+    readCache.saveSnapshot.mockResolvedValue(null)
+    setWidth(1920)
+    const { unmount } = renderPage()
+    await screen.findAllByTestId('public-ticket-card')
+    expect(screen.getByTestId('public-kiosk')).toHaveAttribute('data-layout', 'kiosk')
+    expect(window.getComputedStyle(screen.getByTestId('public-kiosk')).overflow).toBe('hidden')
+    unmount()
+
+    setWidth(390)
+    renderPage()
+    await screen.findAllByTestId('public-ticket-card')
+    const kiosk = screen.getByTestId('public-kiosk')
+    expect(kiosk).toHaveAttribute('data-layout', 'scroll')
+    expect(window.getComputedStyle(kiosk).overflow).not.toBe('hidden')
+    expect(window.getComputedStyle(screen.getByTestId('public-status-panel')).overflowY).not.toBe('auto')
+    expect(within(screen.getByTestId('public-status-panel')).getAllByTestId('public-ready-item')).toHaveLength(1)
+  })
+})

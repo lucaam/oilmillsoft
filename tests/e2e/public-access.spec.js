@@ -1,4 +1,29 @@
-const { test, expect } = require('@playwright/test')
+const { test, expect, devices } = require('@playwright/test')
+
+// defaultBrowserType cannot change inside a file (it needs another worker): Pixel 7 is Chromium anyway
+const { defaultBrowserType: _browser, ...PIXEL_7 } = devices['Pixel 7']
+const PUBLIC_QUEUE_API = '**/api/v1/public-queue/'
+
+// A public payload as the server builds it (masked names), with `ready` partite ready for pickup.
+function fakePublicQueue({ ready = 0, milling = 0, queued = 0 } = {}) {
+  const statuses = [...Array(milling).fill('milling'), ...Array(ready).fill('completed'), ...Array(queued).fill('queued')]
+  return {
+    queue: statuses.map((status, idx) => ({
+      id: idx + 1,
+      queue_number: idx + 1,
+      position: idx + 1,
+      status,
+      olives_kg: 200 + idx,
+      oil_liters: status === 'completed' ? 30 : 0,
+      started_at: status === 'queued' ? null : new Date(Date.now() - 20 * 60000).toISOString(),
+      completed_at: status === 'completed' ? new Date(Date.now() - (ready - idx) * 60000).toISOString() : null,
+      customer: { full_name: null, masked: `T*** ${idx + 1}`, customer_number: `T${String(idx + 1).padStart(3, '0')}` },
+    })),
+    insights: { kpis: { avg_milling_minutes: 50 }, queue_snapshot: { predicted_next_start_in_minutes: 10 }, predictions: [] },
+    branding: { mill_name: 'Terravecchia', mill_logo_url: '' },
+    public_queue: { carousel_enabled: true, max_cards_per_page: 4, carousel_seconds: 15 },
+  }
+}
 
 // "settings page can scroll vertically" moved to settings.spec.js (WP0 of fase-2-ux-offline.md).
 test.describe('Public Access And Layout', () => {
@@ -184,5 +209,69 @@ test.describe('Public Access And Layout', () => {
     await expect.poll(async () => {
       return await page.locator('[data-test-subj="public-carousel-page"]').first().innerText()
     }, { timeout: 5000 }).toMatch(/(Pagina|Page) [23]\/3/i)
+  })
+
+  test('la TV dice quando i dati non sono aggiornati e torna normale quando la coda risponde', async ({ page }) => {
+    // G5 of fase-2-ux-offline.md §4.2: one poll every 30 s, "stale" after two missed ones
+    await page.clock.install()
+    await page.goto('/public_queue')
+    const card = page.locator('[data-test-subj="public-ticket-card"]').first()
+    const stale = page.locator('[data-test-subj="public-stale"]')
+    await expect(card).toBeVisible()
+    await expect(stale).toHaveCount(0)
+
+    let refused = 0
+    await page.route(PUBLIC_QUEUE_API, (route) => {
+      refused += 1
+      return route.fulfill({ status: 503, contentType: 'text/plain', body: 'Service Unavailable' })
+    })
+    await page.clock.fastForward(30_000)
+    await expect.poll(() => refused).toBe(1)
+    await expect(stale).toHaveCount(0) // one missed poll is not news yet
+    await page.clock.fastForward(31_000)
+    await expect.poll(() => refused).toBe(2)
+    await expect(stale).toBeVisible()
+    await expect(stale).toContainText(/1 min/)
+    await expect(card).toBeVisible() // the last data stay on screen, marked as old
+    await expect(page.locator('[data-test-subj="public-error"]')).toHaveCount(0)
+
+    await page.unroute(PUBLIC_QUEUE_API)
+    const answered = page.waitForResponse((response) => response.url().includes('/api/v1/public-queue/') && response.status() === 200)
+    await page.clock.fastForward(30_000)
+    await answered
+    await expect(stale).toHaveCount(0)
+  })
+
+  test('senza risposta al primo caricamento la TV dice che la coda non è disponibile, non che è vuota', async ({ page }) => {
+    await page.route(PUBLIC_QUEUE_API, (route) => route.fulfill({ status: 503, contentType: 'text/plain', body: 'Service Unavailable' }))
+    await page.goto('/public_queue')
+    await expect(page.locator('[data-test-subj="public-error"]')).toBeVisible()
+    await expect(page.locator('body')).not.toContainText(/No tickets with an active QR|Nessun ticket con QR/)
+    await expect(page.locator('[data-test-subj="public-ticket-list"]')).toHaveCount(0)
+  })
+
+  test.describe('@phone', () => {
+    test.use(PIXEL_7)
+
+    test('@phone la coda pubblica sul telefono scorre fino ai pronti al ritiro', async ({ page }) => {
+      // G6: the kiosk layout (100vh, overflow hidden) cut the "ready" list on phones
+      await page.route(PUBLIC_QUEUE_API, (route) => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(fakePublicQueue({ ready: 30, milling: 2, queued: 6 })),
+      }))
+      await page.goto('/public_queue')
+      await expect(page.locator('[data-test-subj="public-kiosk"]')).toHaveAttribute('data-layout', 'scroll')
+      const ready = page.locator('[data-test-subj="public-status-panel"] [data-test-subj="public-ready-item"]')
+      await expect(ready).toHaveCount(30)
+      const lastReady = ready.last()
+      await expect(lastReady).not.toBeInViewport()
+
+      // the page itself scrolls, as with a finger: no inner box, nothing hidden
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await expect(lastReady).toBeInViewport()
+      await expect(lastReady).toContainText('T032')
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    })
   })
 })

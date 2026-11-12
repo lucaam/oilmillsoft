@@ -62,27 +62,49 @@ function listen(query, handler) {
   return () => query.removeListener?.(handler)
 }
 
-export default function useLayoutMode() {
-  const breakpoint = useCurrentEuiBreakpoint()
-  const [coarsePointer, setCoarsePointer] = useState(() => Boolean(coarsePointerQuery()?.matches))
+// Minimum size of a touch target (§2.4 "Regole touch": 48×48 px), for the `css` prop of a
+// button in touch mode: <EuiButton size="m" css={touch ? TOUCH_TARGET : undefined}>.
+export const TOUCH_TARGET = Object.freeze({ minHeight: 48, minWidth: 48 })
+
+// The stored preference ('auto' | 'on' | 'off'), kept in step with writeTouchMode() on this
+// page and with the other tabs (`storage` event).
+function useStoredTouchMode() {
   const [touchMode, setTouchMode] = useState(readTouchMode)
 
   useEffect(() => {
-    const query = coarsePointerQuery()
-    const onPointerChange = () => setCoarsePointer(Boolean(query?.matches))
     const onTouchMode = (event) => setTouchMode(TOUCH_MODES.includes(event?.detail) ? event.detail : readTouchMode())
     const onStorage = (event) => {
       if (event.key === null || event.key === TOUCH_MODE_STORAGE_KEY) setTouchMode(readTouchMode())
     }
-    const stopPointer = listen(query, onPointerChange)
     window.addEventListener(TOUCH_MODE_EVENT, onTouchMode)
     window.addEventListener('storage', onStorage)
-    onPointerChange() // it may have changed between the first render and this effect
+    setTouchMode(readTouchMode()) // it may have changed between the first render and this effect
     return () => {
-      stopPointer()
       window.removeEventListener(TOUCH_MODE_EVENT, onTouchMode)
       window.removeEventListener('storage', onStorage)
     }
+  }, [])
+
+  return touchMode
+}
+
+// The "Modalità touch" selector of the user menu: [mode, setMode], with mode 'auto' | 'on' |
+// 'off'. setMode saves it for this device and switches every useLayoutMode() at once.
+export function useTouchModePreference() {
+  return [useStoredTouchMode(), writeTouchMode]
+}
+
+export default function useLayoutMode() {
+  const breakpoint = useCurrentEuiBreakpoint()
+  const [coarsePointer, setCoarsePointer] = useState(() => Boolean(coarsePointerQuery()?.matches))
+  const touchMode = useStoredTouchMode()
+
+  useEffect(() => {
+    const query = coarsePointerQuery()
+    const onPointerChange = () => setCoarsePointer(Boolean(query?.matches))
+    const stopPointer = listen(query, onPointerChange)
+    onPointerChange() // it may have changed between the first render and this effect
+    return stopPointer
   }, [])
 
   return useMemo(() => layoutModeFor({ breakpoint, coarsePointer, touchMode }), [breakpoint, coarsePointer, touchMode])
