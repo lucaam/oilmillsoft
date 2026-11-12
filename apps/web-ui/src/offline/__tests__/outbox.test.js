@@ -344,13 +344,14 @@ describe('outbox: users and sessions', () => {
 
   it('pauses on a 401/403 without a session and resumes after the login; a 403 with the session fails', async () => {
     const onSessionLost = vi.fn()
-    let verdict = 'invalid'
+    // valid before the round, gone when the server answers 403, valid again after the login
+    const verifySession = vi.fn().mockResolvedValueOnce('valid').mockResolvedValueOnce('invalid').mockResolvedValue('valid')
     const { outbox, calls, item } = harness({
       respond: (_request, call) => {
         if (call <= 2) throw refusal(403, { detail: 'Authentication credentials were not provided.' })
         return ok({})
       },
-      verifySession: vi.fn(async () => verdict),
+      verifySession,
       onSessionLost,
     })
     await outbox.flush()
@@ -361,7 +362,6 @@ describe('outbox: users and sessions', () => {
     await outbox.flush()
     expect(calls).toHaveLength(1) // paused: nothing is sent until the session is back
 
-    verdict = 'valid'
     outbox.setPaused(false)
     await outbox.flush()
     expect(await stateOf(outbox, operation.id)).toMatchObject({ state: 'failed', lastError: { status: 403, code: 'forbidden' } })

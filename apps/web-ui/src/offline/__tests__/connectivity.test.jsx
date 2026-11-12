@@ -168,6 +168,39 @@ describe('ConnectivityProvider', () => {
   })
 })
 
+describe('review fixes in the UI', () => {
+  it('"Riprova" after network failures sends again with the SAME Idempotency-Key (ALTO 2)', async () => {
+    const fetchMock = stubApi({ 'POST /weighings/manual/': json({ id: 7, version: 1 }, 201) })
+    renderApp()
+    const created = await act(async () => addOperation({ type: 'weighing.create_manual', resource: 'weighing:op:1', request: { method: 'POST', path: '/weighings/manual/', body: { customer_id: 3, gross_kg: '400' }, ifMatch: null }, label: { key: 'offline.ops.create_weighing', params: { customer: 'C0003', kg: '400' } } }))
+    await act(async () => {
+      await getOutbox().setItem(created.id, { state: 'failed', retriable: true, everSent: true, attempts: 20, lastError: { status: 0, code: 'network', fields: [] } })
+    })
+    fireEvent.click(await screen.findByTestId('sync-banner-open-outbox'))
+    fireEvent.click(await screen.findByTestId('outbox-retry'))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/weighings/manual/'))).toBe(true))
+    const [, options] = fetchMock.mock.calls.find(([url]) => url.endsWith('/weighings/manual/'))
+    expect(options.headers['Idempotency-Key']).toBe(created.id)
+  })
+
+  it("clears the previous user's snapshots when another user signs in without a logout (BASSO 10)", async () => {
+    stubApi()
+    const view = (user) => (
+      <EuiProvider colorMode="light">
+        <MemoryRouter>
+          <ConnectivityProvider user={user} refreshUser={vi.fn()}><Probe /></ConnectivityProvider>
+        </MemoryRouter>
+      </EuiProvider>
+    )
+    const { rerender } = render(view(TABLET))
+    await act(async () => { await saveSnapshot('queue', []) })
+    expect((await objectStore('snapshots').getAll()).map((record) => record.key)).toEqual(['1:queue'])
+    rerender(view(null)) // the session expired
+    rerender(view({ id: 2, username: 'e2e.office', role: 'office' })) // someone else signs in
+    await waitFor(async () => expect(await objectStore('snapshots').getAll()).toEqual([]))
+  })
+})
+
 describe('OnlineOnly', () => {
   it('disables its action offline, keeps its data-test-subj and writes the reason', () => {
     stubApi()

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
-import { getNetworkState, networkStatus, resetNetworkForTests, toServerIso } from '../../offline/network'
+import { getNetworkState, networkStatus, onProbeRequest, resetNetworkForTests, toServerIso } from '../../offline/network'
 import {
   ApiError,
   NetworkError,
@@ -285,6 +285,54 @@ describe('apiFetch network outcomes', () => {
     expect(describeError(new NetworkError('timeout'), 'Salvataggio non riuscito')).toBe('Salvataggio non riuscito (il server non ha risposto in tempo)')
     expect(describeError(new OfflineError('offline'), 'Salvataggio non riuscito')).toBe('Salvataggio non riuscito (non disponibile offline)')
     expect(describeError(new ApiError('Errore 502', 502, null), 'Salvataggio non riuscito')).toBe('Salvataggio non riuscito (HTTP 502)')
+  })
+})
+
+describe('timeouts (review MEDIO 6)', () => {
+  const hanging = (_url, { signal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('never gives up on a write without an Idempotency-Key: a second press would send a second SMS', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.stubGlobal('fetch', vi.fn(hanging))
+    const controller = new AbortController()
+    let settled = false
+    const sending = apiFetch('/notifications/customer/', { method: 'POST', body: { ticket_id: 1 }, signal: controller.signal }).finally(() => { settled = true })
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(settled).toBe(false)
+    controller.abort()
+    await expect(sending).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('times out a read and an idempotent write after 15 s, asking for a probe instead of going unreachable', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.stubGlobal('fetch', vi.fn(hanging))
+    const probes = vi.fn()
+    const stop = onProbeRequest(probes)
+    const reading = apiFetch('/queue-tickets/').catch((error) => error)
+    const writing = apiFetch('/queue-tickets/1/set-status/', { method: 'POST', body: {}, idempotencyKey: 'k', offlineCapable: true }).catch((error) => error)
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(await reading).toMatchObject({ name: 'NetworkError', reason: 'timeout' })
+    expect(await writing).toMatchObject({ name: 'NetworkError', reason: 'timeout' })
+    expect(probes).toHaveBeenCalledTimes(2)
+    expect(networkStatus(getNetworkState())).toBe('online') // one slow answer is not an outage
+
+    const probing = apiFetch('/auth/state/', { timeoutMs: 5000, probe: true }).catch((error) => error)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await probing).toMatchObject({ reason: 'timeout' })
+    expect(networkStatus(getNetworkState())).toBe('unreachable') // the probe decides
+    stop()
+  })
+
+  it('takes a 503 in JSON as the backend answering (idempotency in progress), not as an outage', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503, headers: new Headers({ 'Content-Type': 'application/json', 'Retry-After': '1' }), json: async () => ({ code: 'idempotency_in_progress' }) }))
+    await expect(apiFetch('/x/', { method: 'POST', body: {}, idempotencyKey: 'k' })).rejects.toMatchObject({ status: 503, code: 'idempotency_in_progress' })
+    expect(networkStatus(getNetworkState())).toBe('online')
   })
 })
 

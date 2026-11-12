@@ -19,7 +19,7 @@ export function setRuntimeHooks(change) {
 // 'valid' only when the server still knows this very user
 async function verifySession(userId) {
   try {
-    const state = await apiFetch('/auth/state/', { timeoutMs: 8000 })
+    const state = await apiFetch('/auth/state/', { timeoutMs: 8000, probe: true })
     return state?.authenticated && state.user?.id === userId ? 'valid' : 'invalid'
   } catch {
     return 'unknown'
@@ -31,8 +31,16 @@ let instance = null
 export function getOutbox() {
   if (!instance) {
     const lease = createLease()
-    // a closing tab frees the lease at once (best effort: otherwise it expires in 15 s)
-    if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { lease.release() })
+    const signal = typeof window === 'undefined' ? null : createSignal()
+    // a closing tab frees the lease at once and tells the others (best effort: otherwise it
+    // expires in 15 s)
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', () => {
+        if (!lease.isHolder()) return
+        lease.release()
+        signal?.post('released')
+      })
+    }
     instance = createOutbox({
       send: ({ method, path, body, ifMatch, idempotencyKey, queuedAt }) => apiRequest(path, {
         method,
@@ -43,7 +51,7 @@ export function getOutbox() {
         offlineCapable: true,
       }),
       lease,
-      signal: typeof window === 'undefined' ? null : createSignal(),
+      signal,
       isOffline: isBrowserOffline,
       verifySession,
       onSessionLost: () => hooks.onSessionLost(),

@@ -70,11 +70,11 @@ describe('submit offline', () => {
   it('waits on the device and goes out with the same key when the network is back', async () => {
     resetNetworkForTests({ browserOnline: false })
     const { outbox, submit, calls } = harness()
-    const result = await submit('queue.enqueue_weighings', { customerId: 3, customerNumber: 'C0003', group: { is_organic: true, extra: 'x' } }, { user: tablet })
+    const result = await submit('queue.enqueue_weighings', { customerId: 3, customerNumber: 'C0003', weighingIds: [11, 12], group: { is_organic: true, extra: 'x' } }, { user: tablet })
     expect(result).toMatchObject({ queued: true })
     expect(calls).toHaveLength(0)
     const [item] = await stored()
-    expect(item).toMatchObject({ id: result.opId, userId: 2, state: 'pending', request: { body: { customer_id: 3, is_organic: true } }, label: { params: { customer: 'C0003' } } })
+    expect(item).toMatchObject({ id: result.opId, userId: 2, state: 'pending', request: { body: { customer_id: 3, weighing_ids: [11, 12], is_organic: true } }, label: { params: { customer: 'C0003' } } })
     expect(item.request.body).not.toHaveProperty('extra')
 
     resetNetworkForTests({ browserOnline: true })
@@ -251,5 +251,69 @@ describe('conflicts', () => {
     vi.stubGlobal('isSecureContext', false) // plain HTTP: no crypto.subtle
     expect(await fingerprintFields({ phone: '111' }, 'op')).toBeNull()
     expect((await mergeFields({ ...item, baseFingerprints: null }, { phone: '111', city: 'Lecce', email: 'x@y.it' })).overlaps).toEqual(['phone', 'city'])
+  })
+
+  it('turns "apply mine" on a completion whose partita has oil into a PATCH of its batch (52,4 L over 50,0)', () => {
+    const item = {
+      type: 'queue.set_status',
+      request: { method: 'POST', path: '/queue-tickets/7/set-status/', body: { status: 'completed', expect_status: 'milling', oil_liters: '52.4' } },
+      label: { key: 'offline.ops.set_status', params: { number: 12, status: 'completed', liters: '52.4' } },
+      lastError: { code: 'has_oil', batchId: 4, batchVersion: 3 },
+    }
+    const change = { type: 'batch.record_oil', request: { method: 'PATCH', path: '/milling-batches/4/', body: { oil_liters: '52.4' }, ifMatch: 3 }, label: { key: 'offline.ops.record_oil', params: { number: 12, liters: '52.4' } } }
+    expect(applyMine(item, { status: 'completed', allowed_transitions: ['collected'], batch: null })).toEqual(change)
+    // the GET of the dialog is fresher than the 409
+    expect(applyMine(item, { status: 'completed', batch: { id: 4, version: 5, oil_liters: '50.0' } }).request.ifMatch).toBe(5)
+    // without oil a completion already done has nothing to apply
+    expect(applyMine({ ...item, request: { body: { status: 'completed' } } }, { status: 'completed', batch: { id: 4, version: 5 } })).toBeNull()
+  })
+})
+
+describe('preconditions in a row (MEDIO 4)', () => {
+  it('names the version the earlier operation will leave: assign then validate do not share an If-Match', async () => {
+    resetNetworkForTests({ browserOnline: false })
+    const { outbox, submit, calls } = harness((request) => (request.path.endsWith('/assign-customer/') ? ok({ id: 9, version: 4 }) : ok({ id: 9, version: 5 })))
+    const assign = await submit('weighing.assign_customer', { weighingId: 9, version: 3, customerId: 4, customerNumber: 'C0004' }, { user: forklift })
+    const validate = await submit('weighing.validate', { weighingId: 9, version: 3 }, { user: forklift })
+    const item = (await stored()).find((entry) => entry.id === validate.opId)
+    expect(item.request.ifMatch).toBe(`{ref:${assign.opId}.version|3}`)
+
+    resetNetworkForTests({ browserOnline: true })
+    outbox.bindUser(forklift.id)
+    await outbox.flush()
+    expect(calls.map((call) => [call.path, call.ifMatch])).toEqual([['/weighings/9/assign-customer/', 3], ['/weighings/9/validate/', '4']])
+  })
+
+  it('falls back to the page\'s version when the earlier operation is discarded', async () => {
+    resetNetworkForTests({ browserOnline: false })
+    const { outbox, submit, calls } = harness(() => ok({ id: 9, version: 4 }))
+    const assign = await submit('weighing.assign_customer', { weighingId: 9, version: 3, customerId: 4 }, { user: forklift })
+    await submit('weighing.validate', { weighingId: 9, version: 3 }, { user: forklift })
+    await outbox.discard(assign.opId)
+    resetNetworkForTests({ browserOnline: true })
+    outbox.bindUser(forklift.id)
+    await outbox.flush()
+    expect(calls.map((call) => call.ifMatch)).toEqual(['3'])
+  })
+
+  it('chains after a creation too: create, assign and validate a weighing made offline', async () => {
+    resetNetworkForTests({ browserOnline: false })
+    const { submit } = harness()
+    const created = await submit('weighing.create_manual', { fields: { customer_id: 3, gross_kg: '400' } }, { user: office })
+    const assign = await submit('weighing.assign_customer', { weighingOpId: created.opId, customerId: 4 }, { user: office })
+    const validate = await submit('weighing.validate', { weighingOpId: created.opId }, { user: office })
+    const items = await stored()
+    expect(items.find((entry) => entry.id === assign.opId).request.ifMatch).toBe(`{ref:${created.opId}.version}`)
+    expect(items.find((entry) => entry.id === validate.opId).request.ifMatch).toBe(`{ref:${assign.opId}.version}`)
+  })
+})
+
+describe('enqueue contract (WP1)', () => {
+  it("sends the suggestion's weighings; a 400 nothing_to_enqueue is an error the operator sees", async () => {
+    const { submit, calls, outbox } = harness(() => { throw refusal(400, { code: 'nothing_to_enqueue', detail: 'Nessuna pesata libera.' }) })
+    await expect(submit('queue.enqueue_weighings', { customerId: 3 }, { user: tablet })).rejects.toThrow(/weighingIds/)
+    await expect(submit('queue.enqueue_weighings', { customerId: 3, weighingIds: [11, 12], group: { is_organic: false } }, { user: tablet })).rejects.toMatchObject({ status: 400, code: 'nothing_to_enqueue' })
+    expect(calls[0].body).toEqual({ customer_id: 3, weighing_ids: [11, 12], is_organic: false })
+    expect(await outbox.all()).toEqual([])
   })
 })

@@ -11,8 +11,9 @@ import { resetReadCacheForTests } from '../offline/readCache'
 import { resetRuntimeForTests } from '../offline/runtime'
 import { clearSessionCache } from '../offline/sessionCache'
 
-// getByTestId reads the project's test attribute (EUI's data-test-subj)
-configure({ testIdAttribute: 'data-test-subj' })
+// getByTestId reads the project's test attribute (EUI's data-test-subj); findBy/waitFor wait up
+// to 5 s: the default 1 s fails at random on a machine busy with builds and E2E stacks
+configure({ testIdAttribute: 'data-test-subj', asyncUtilTimeout: 5000 })
 
 // Tests assert on Italian copy (the app default) unless they switch language.
 i18n.changeLanguage('it')

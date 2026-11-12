@@ -3,12 +3,16 @@
 // so a retry after a lost answer never applies the operation twice.
 //   - one send at a time, oldest first; an item waits for the earlier items on its `resource`
 //     and for its `dependsOn` (which may carry `{ref:<opId>.<field>}` in path and If-Match);
-//   - network errors, timeouts, 408, 429 and 5xx retry with backoff 2-4-8-…-60 s, at most 20
-//     attempts; online/resync resets the counter;
+//   - network errors, timeouts, 408, 429, 5xx and Retry-After retry with backoff 2-4-8-…-60 s
+//     (or the server's Retry-After), at most 20 attempts; online/resync resets the counter;
+//     "Retry" after the 20th keeps the same key: a lost answer may have applied it;
 //   - answers are classified as in §3.6 (done · conflict · failed · paused);
+//   - before every round of sends the session is checked: it must still be the bound user's
+//     (another tab may have signed in someone else with the same cookie);
 //   - items of other users stay untouched: only their author sends them;
-//   - items expire after 48 h (24 h with personal data, whose body is then deleted); the body
-//     of a done item is deleted at once, the item stays 10 minutes for the outbox panel.
+//   - items expire after 48 h (24 h with personal data, whose body is then deleted), checked
+//     at every wake-up, also offline, paused or with nobody signed in; the body of a done item
+//     is deleted at once, the item stays 10 minutes for the outbox panel.
 // The engine is plain JavaScript: offline/runtime.js wires the device's instance, the tests
 // build their own with a fake `send` and clock.
 import { ApiError, NetworkError, OfflineError } from '../lib/api'
@@ -20,25 +24,51 @@ export const OUTBOX_LIMIT = 500
 export const MAX_ATTEMPTS = 20
 export const TTL_MS = 48 * HOUR_MS
 export const PERSONAL_TTL_MS = 24 * HOUR_MS
+// the backend accepts occurred_at from now - 48 h: an operation carrying the time of the fact
+// expires a little earlier, so its last attempts are not refused for the time alone
+export const OCCURRED_AT_WINDOW_MS = 48 * HOUR_MS
+export const OCCURRED_AT_MARGIN_MS = 10 * 60 * 1000
 export const DONE_RETENTION_MS = 10 * 60 * 1000
 // a claim outlives the request timeout (15 s): a tab that dies mid-send frees its item later
 export const CLAIM_MS = 45_000
+// the longest wait between two attempts (Retry-After included): beyond it the clock jumped
+export const MAX_RETRY_WAIT_MS = 5 * 60 * 1000
+// a session that could not be checked: look again in a while
+const SESSION_RETRY_MS = 10_000
 
 // 2 s after the first failure, then doubling up to a minute
 export function backoffMs(attempt) {
   return Math.min(60_000, 2000 * 2 ** Math.max(0, attempt - 1))
 }
 
+// When an item created at `createdAt` expires.
+export function expiryFor({ personal = false, createdAt, body = null }) {
+  if (personal) return createdAt + PERSONAL_TTL_MS
+  const timed = body && typeof body === 'object' && 'occurred_at' in body
+  return createdAt + (timed ? Math.min(TTL_MS, OCCURRED_AT_WINDOW_MS - OCCURRED_AT_MARGIN_MS) : TTL_MS)
+}
+
 const RETRY_STATUSES = new Set([408, 429])
+const RETRY_CODES = new Set(['idempotency_in_progress'])
 const AUTO_DONE_CODES = new Set(['already_enqueued'])
 const RETRIABLE_FAILURES = new Set(['capacity_full'])
+
+// Retry-After in seconds or as an HTTP date, in ms (null without the header)
+function retryAfterMs(headers) {
+  const value = headers?.get?.('Retry-After')
+  if (!value) return null
+  const seconds = Number(value)
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(value) - Date.now()
+  return Number.isFinite(ms) ? Math.min(MAX_RETRY_WAIT_MS, Math.max(0, ms)) : null
+}
 
 // §3.6: what an answer means for the item.
 //   done      2xx (also replayed or already_applied), 409 already_enqueued
 //   conflict  409 (stale_status, has_oil, transition_not_allowed, ...), 412 version_mismatch
-//   failed    400, 404, 410, 422, 409 capacity_full (retriable with a new key)
+//   failed    400 (also nothing_to_enqueue, occurred_at_out_of_range), 404, 410, 422,
+//             409 capacity_full (retriable with a new key)
 //   auth      401/403: the session is verified before deciding (paused or failed)
-//   retry     408, 429, 5xx
+//   retry     408, 429, 5xx, any Retry-After, idempotency_in_progress (never a conflict)
 export function classify({ status, data = null, headers = null }) {
   const code = (data && typeof data === 'object' && typeof data.code === 'string') ? data.code : null
   if (status >= 200 && status < 300) {
@@ -50,11 +80,14 @@ export function classify({ status, data = null, headers = null }) {
       replayed: headers?.get?.('Idempotent-Replayed') === 'true',
     }
   }
+  const wait = retryAfterMs(headers)
+  if (wait !== null || RETRY_CODES.has(code) || RETRY_STATUSES.has(status) || status >= 500) {
+    return { state: 'retry', status, code, retryAfterMs: wait }
+  }
   if (status === 409 && AUTO_DONE_CODES.has(code)) return { state: 'done', status, code, alreadyApplied: true, replayed: false }
   if (status === 409 && RETRIABLE_FAILURES.has(code)) return { state: 'failed', status, code, retriable: true }
   if (status === 409 || status === 412) return { state: 'conflict', status, code: code ?? (status === 412 ? 'version_mismatch' : 'conflict') }
   if (status === 401 || status === 403) return { state: 'auth', status, code }
-  if (RETRY_STATUSES.has(status) || status >= 500) return { state: 'retry', status, code }
   return { state: 'failed', status, code, retriable: false }
 }
 
@@ -64,7 +97,11 @@ export function classifyError(error) {
   return { state: 'failed', status: 0, code: 'client_error', retriable: false }
 }
 
+const integer = (value) => (Number.isInteger(value) ? value : null)
+
 // What stays of an answer: ids and numbers only, never the body (it may carry personal data).
+// `id` is the record answered (the weighing of /weighings/manual/, the partita of an enqueue);
+// `queueTicketId` the partita it is in.
 function summarize(outcome, data) {
   const body = data && typeof data === 'object' ? data : {}
   return {
@@ -73,29 +110,43 @@ function summarize(outcome, data) {
     alreadyApplied: Boolean(outcome.alreadyApplied),
     replayed: Boolean(outcome.replayed),
     eventId: body.event_id ?? null,
-    id: body.queue_ticket_id ?? body.id ?? null,
+    id: body.id ?? body.queue_ticket_id ?? body.ticket_id ?? null,
+    queueTicketId: body.queue_ticket_id ?? null,
     version: body.version ?? null,
     queueNumber: body.queue_number ?? null,
   }
 }
 
-// Field names of a 400, without the messages (they may quote the values).
+const STATUS_TEXT = /^[a-z_]{1,32}$/
+
+// Field names of a 400, without the messages (they may quote the values), and the numbers of a
+// conflict the dialog needs: the batch to correct ("apply mine" on a completion with oil), the
+// current status and version.
 function errorSummary(outcome, data) {
-  const fields = data && typeof data === 'object' && !Array.isArray(data)
-    ? Object.keys(data).filter((key) => !['detail', 'code'].includes(key))
-    : []
-  return { status: outcome.status, code: outcome.code ?? null, fields }
+  const body = data && typeof data === 'object' && !Array.isArray(data) ? data : {}
+  const conflictKeys = ['detail', 'code', 'batch_id', 'batch_version', 'current_status', 'current_version', 'updated_at']
+  return {
+    status: outcome.status,
+    code: outcome.code ?? null,
+    fields: Object.keys(body).filter((key) => !conflictKeys.includes(key)),
+    batchId: integer(body.batch_id),
+    batchVersion: integer(body.batch_version),
+    currentStatus: typeof body.current_status === 'string' && STATUS_TEXT.test(body.current_status) ? body.current_status : null,
+    currentVersion: integer(body.current_version),
+  }
 }
 
-const REF = /\{ref:([0-9a-f-]{36})\.([A-Za-z_]+)\}/g
+const REF = /\{ref:([0-9a-f-]{36})\.([A-Za-z_]+)(?:\|([^}]*))?\}/g
 
 // `{ref:<opId>.id}` -> the id in the answer of that operation; null while it is unknown.
+// `{ref:<opId>.version|7}`: 7 when that operation is gone (discarded, "keep the server's").
 export function resolveRefs(value, items) {
   if (typeof value !== 'string' || !value.includes('{ref:')) return value
   let resolved = true
-  const text = value.replace(REF, (_match, id, field) => {
-    const result = items.find((item) => item.id === id)?.result
-    const found = result?.[field]
+  const text = value.replace(REF, (_match, id, field, fallback) => {
+    const source = items.find((item) => item.id === id)
+    if (!source && fallback !== undefined) return fallback
+    const found = source?.result?.[field]
     if (found === null || found === undefined) {
       resolved = false
       return ''
@@ -110,11 +161,14 @@ const isEarlier = (a, b) => byOrder(a, b) < 0
 const ACTIVE = new Set(['pending', 'sending'])
 const STUCK = new Set(['conflict', 'failed', 'expired'])
 
-const inFlight = (item, at) => item.state === 'sending' && (item.claimedUntil ?? 0) > at
+// A claim ends at claimedUntil; one ending further away than a claim can last means the clock
+// of this device jumped back: it is over too.
+const claimOver = (item, at) => (item.claimedUntil ?? 0) <= at || item.claimedUntil > at + CLAIM_MS
+const inFlight = (item, at) => item.state === 'sending' && !claimOver(item, at)
 
 function claimable(item, at) {
-  if (item.state === 'pending') return !item.nextAttemptAt || item.nextAttemptAt <= at
-  return item.state === 'sending' && (item.claimedUntil ?? 0) <= at
+  if (item.state === 'pending') return !item.nextAttemptAt || item.nextAttemptAt <= at || item.nextAttemptAt > at + MAX_RETRY_WAIT_MS
+  return item.state === 'sending' && claimOver(item, at)
 }
 
 // Ready to send: claimable, not expired, earlier items of its resource done, dependencies done
@@ -146,8 +200,10 @@ export function createOutbox({
   lease = null,
   signal = null,
   isOffline = () => false,
-  // (userId) -> 'valid' | 'invalid' | 'unknown': the session behind a 401/403
-  verifySession = async () => 'unknown',
+  // (userId) -> 'valid' | 'invalid' | 'unknown': is the session still this user's? Asked before
+  // every round of sends and behind a 401/403.
+  verifySession = async () => 'valid',
+  // the session is not the bound user's any more (expired, or another user in another tab)
   onSessionLost = () => {},
   // (item, outcome) -> null | { drop: true } | { request }: the automatic merge of a 412
   autoResolve = null,
@@ -188,6 +244,15 @@ export function createOutbox({
     signal?.post('changed')
   }
 
+  function sessionLost() {
+    paused = true
+    try {
+      onSessionLost()
+    } catch (hookError) {
+      console.error(hookError)
+    }
+  }
+
   async function get(id) {
     const stored = await store.get(id).catch(() => null)
     if (stored) return stored
@@ -206,10 +271,20 @@ export function createOutbox({
         const change = coalesce(current, item)
         if (!change) return undefined
         applied = true
-        return { ...current, ...change, id: current.id, createdAt: current.createdAt, expiresAt: Math.max(current.expiresAt, item.expiresAt) }
+        const personal = Boolean(current.personal || item.personal)
+        return {
+          ...current,
+          ...change,
+          id: current.id,
+          createdAt: current.createdAt,
+          personal,
+          // personal data never stay past 24 h from when they were first written (UX-2)
+          expiresAt: personal ? Math.min(current.expiresAt, item.expiresAt) : Math.max(current.expiresAt, item.expiresAt),
+        }
       })
       if (applied) {
         changed()
+        scheduleWake(await all())
         return { ...merged, coalesced: true }
       }
     }
@@ -227,6 +302,7 @@ export function createOutbox({
     }
     await storeOf(record).put(record)
     changed()
+    scheduleWake([...items, record])
     return record
   }
 
@@ -246,9 +322,10 @@ export function createOutbox({
         lastError: null,
       }
     } else if (outcome.state === 'retry') {
+      const wait = outcome.retryAfterMs ?? backoffMs(base.attempts)
       change = base.attempts >= MAX_ATTEMPTS
         ? { ...base, state: 'failed', lastError: { status: outcome.status, code: 'network', fields: [] }, retriable: true }
-        : { ...base, state: 'pending', nextAttemptAt: at + backoffMs(base.attempts), lastError: { status: outcome.status, code: outcome.code ?? null, fields: [] } }
+        : { ...base, state: 'pending', nextAttemptAt: at + wait, lastError: { status: outcome.status, code: outcome.code ?? null, fields: [] } }
     } else if (outcome.state === 'paused') {
       change = { ...base, attempts: claim.attempts, state: 'pending', lastError: { status: outcome.status, code: 'session', fields: [] } }
     } else {
@@ -260,17 +337,20 @@ export function createOutbox({
   async function verify(claim, outcome, error) {
     const verdict = await verifySession(claim.userId).catch(() => 'unknown')
     if (verdict === 'invalid') {
-      paused = true
-      try {
-        onSessionLost()
-      } catch (hookError) {
-        console.error(hookError)
-      }
+      sessionLost()
       return { state: 'paused', status: outcome.status, code: 'session' }
     }
     // a rotated CSRF token is a 403 with a valid session: the next attempt reads the new one
     if (verdict === 'valid' && !/csrf/i.test(String(error?.data?.detail || ''))) return { ...outcome, state: 'failed', code: outcome.code ?? 'forbidden', retriable: false }
     return { ...outcome, state: 'retry' }
+  }
+
+  // The lease stays ours while an attempt lasts (send, session check, merge): renewed every
+  // third of its life.
+  function keepLease() {
+    if (!lease) return () => {}
+    const timer = setInterval(() => { lease.acquire() }, Math.max(1000, Math.floor((lease.ttlMs ?? 15_000) / 3)))
+    return () => clearInterval(timer)
   }
 
   // One attempt of one item: claim it (atomic, also between tabs), send, classify, settle.
@@ -284,46 +364,51 @@ export function createOutbox({
     })
     if (!claimed) return { state: 'busy', item }
     notify()
-    const path = resolveRefs(claim.request.path, items)
-    const ifMatch = resolveRefs(claim.request.ifMatch ?? null, items)
-    let response = null
-    let error = null
+    const stopLease = keepLease()
     try {
-      response = await send({
-        method: claim.request.method,
-        path,
-        body: claim.request.body ?? undefined,
-        ifMatch,
-        idempotencyKey: claim.id,
-        queuedAt: claim.queuedAt,
-      })
-    } catch (caught) {
-      error = caught
-    }
-    let outcome = response ? classify(response) : classifyError(error)
-    const data = response?.data ?? error?.data ?? null
-    if (outcome.state === 'auth') outcome = await verify(claim, outcome, error)
-    if (outcome.state === 'conflict' && autoResolve && !autoMerged) {
-      let decision = null
+      const path = resolveRefs(claim.request.path, items)
+      const ifMatch = resolveRefs(claim.request.ifMatch ?? null, items)
+      let response = null
+      let error = null
       try {
-        decision = await autoResolve({ ...claim, request: { ...claim.request, path, ifMatch } }, outcome)
-      } catch (resolveError) {
-        console.warn('[outbox] automatic merge failed', resolveError)
+        response = await send({
+          method: claim.request.method,
+          path,
+          body: claim.request.body ?? undefined,
+          ifMatch,
+          idempotencyKey: claim.id,
+          queuedAt: claim.queuedAt,
+        })
+      } catch (caught) {
+        error = caught
       }
-      if (decision?.drop) {
-        const settled = await settle(claim, { state: 'done', status: outcome.status, code: 'merged', alreadyApplied: true }, null)
-        changed()
-        return { state: 'done', outcome: { ...outcome, state: 'done', code: 'merged', alreadyApplied: true }, item: settled }
+      let outcome = response ? classify(response) : classifyError(error)
+      const data = response?.data ?? error?.data ?? null
+      if (outcome.state === 'auth') outcome = await verify(claim, outcome, error)
+      if (outcome.state === 'conflict' && autoResolve && !autoMerged) {
+        let decision = null
+        try {
+          decision = await autoResolve({ ...claim, request: { ...claim.request, path, ifMatch } }, outcome)
+        } catch (resolveError) {
+          console.warn('[outbox] automatic merge failed', resolveError)
+        }
+        if (decision?.drop) {
+          const settled = await settle(claim, { state: 'done', status: outcome.status, code: 'merged', alreadyApplied: true }, null)
+          changed()
+          return { state: 'done', outcome: { ...outcome, state: 'done', code: 'merged', alreadyApplied: true }, item: settled }
+        }
+        if (decision?.request) {
+          await storeOf(claim).update(claim.id, (current) => (current ? { ...current, state: 'pending', claimedBy: null, claimedUntil: null } : undefined))
+          const replacement = await replace(claim.id, { request: { ...claim.request, ...decision.request } })
+          return attempt(replacement, await all(), { autoMerged: true })
+        }
       }
-      if (decision?.request) {
-        await storeOf(claim).update(claim.id, (current) => (current ? { ...current, state: 'pending', claimedBy: null, claimedUntil: null } : undefined))
-        const replacement = await replace(claim.id, { request: { ...claim.request, ...decision.request } })
-        return attempt(replacement, await all(), { autoMerged: true })
-      }
+      const settled = await settle(claim, outcome, data)
+      changed()
+      return { state: outcome.state, outcome, response, error, item: settled }
+    } finally {
+      stopLease()
     }
-    const settled = await settle(claim, outcome, data)
-    changed()
-    return { state: outcome.state, outcome, response, error, item: settled }
   }
 
   // The first send of a new operation, for the page that is waiting (offline/operations.js):
@@ -357,6 +442,7 @@ export function createOutbox({
       }
     }
     if (touched) changed()
+    return touched
   }
 
   async function resetRetries() {
@@ -367,38 +453,75 @@ export function createOutbox({
     }
   }
 
-  function scheduleWake(items) {
+  // The next wake-up: the next attempt or freed claim of this user's items, when the lease
+  // comes free (`also`), and the expiry of ANY item on the device, even with nobody signed in,
+  // offline or paused: personal data must go at their 24 h (UX-2).
+  function scheduleWake(items, also = []) {
     if (!autoSchedule) return
     clearTimeout(wakeTimer)
     wakeTimer = null
-    if (userId == null || paused) return
     const at = now()
-    const times = mineOf(items)
-      .map((item) => (item.state === 'pending' ? item.nextAttemptAt : item.state === 'sending' ? item.claimedUntil : null))
-      .filter((time) => time && time > at)
-    if (times.length === 0) return
-    wakeTimer = setTimeout(() => { flush() }, Math.min(...times) - at + 50)
+    const times = [...also]
+    for (const item of items) {
+      if (item.state === 'done') times.push((item.doneAt ?? at) + DONE_RETENTION_MS)
+      else if (item.state !== 'expired' && item.expiresAt) times.push(item.expiresAt)
+    }
+    if (userId != null && !paused) {
+      for (const item of mineOf(items)) {
+        if (item.state === 'pending') times.push(item.nextAttemptAt)
+        else if (item.state === 'sending') times.push(item.claimedUntil)
+      }
+    }
+    const future = times.filter((time) => time && time > at)
+    if (future.length === 0) return
+    wakeTimer = setTimeout(() => { flush() }, Math.min(...future) - at + 50)
   }
 
-  // One pass: send what is ready, one item at a time, until nothing is ready or a retry says
-  // the network (or the server) is down.
+  // One pass: expire what is due (always), then send what is ready, one item at a time, until
+  // nothing is ready or a retry says the network (or the server) is down.
   async function pass() {
     let lastItems = []
+    const also = []
+    let leaseTaken = false
     try {
-      if (userId == null || paused || isOffline()) return
-      if (lease && !(await lease.acquire())) return
       await expireAndPurge()
+      if (userId == null || paused || isOffline()) return
       if (resetRequested) {
         resetRequested = false
         await resetRetries()
       }
+      let mine = mineOf(await all())
+      lastItems = mine
+      if (!mine.some((item) => isReady(item, mine, now()))) return
+      if (lease) {
+        leaseTaken = await lease.acquire()
+        if (!leaseTaken) {
+          // another tab sends: try again when its lease ends (it may have frozen)
+          also.push((lease.heldUntil?.() ?? now() + (lease.ttlMs ?? 15_000)) + 1)
+          return
+        }
+      }
+      // The cookie is the device's: another tab may have signed in another user. Never send
+      // this user's operations under someone else's session (wrong actor, double effects).
+      const verdict = await verifySession(userId).catch(() => 'unknown')
+      if (verdict === 'invalid') {
+        sessionLost()
+        return
+      }
+      if (verdict !== 'valid') {
+        also.push(now() + SESSION_RETRY_MS)
+        return
+      }
       for (let guard = 0; guard < OUTBOX_LIMIT * 2; guard += 1) {
-        const mine = mineOf(await all())
+        mine = mineOf(await all())
         lastItems = mine
         const next = mine.find((item) => isReady(item, mine, now()))
         if (!next) break
         if (!progress) progress = { done: 0, total: mine.filter((item) => ACTIVE.has(item.state)).length }
-        if (lease && !(await lease.acquire())) break
+        if (lease && !(await lease.acquire())) {
+          also.push((lease.heldUntil?.() ?? now()) + 1)
+          break
+        }
         const result = await attempt(next, mine)
         if (result.state === 'busy') continue
         progress = { ...progress, done: progress.done + 1 }
@@ -409,9 +532,12 @@ export function createOutbox({
       progress = null
       lastItems = await all().catch(() => lastItems)
       // idle: another tab may take over at once (a frozen tab would otherwise hold it)
-      if (lease && !mineOf(lastItems).some((item) => ACTIVE.has(item.state))) await lease.release()
+      if (lease && leaseTaken && !mineOf(lastItems).some((item) => ACTIVE.has(item.state))) {
+        await lease.release()
+        signal?.post('released')
+      }
       notify()
-      scheduleWake(lastItems)
+      scheduleWake(lastItems, also)
     }
   }
 
@@ -438,18 +564,20 @@ export function createOutbox({
     return running
   }
 
-  // A new attempt with a NEW key (§3.6: "apply mine", "retry", "resend" after expiry): the
-  // server would replay the stored answer for the old one. It keeps its place in the order;
-  // the operations depending on it follow the new id.
+  // A new attempt with a NEW key: only when the request changes (§3.6: "apply mine" with a new
+  // precondition, the merge of a customer, "retry" after capacity_full), or the server would
+  // replay the stored answer for the old one. It keeps its place in the order; the operations
+  // depending on it follow the new id. Personal data keep their expiry (never extended).
   async function replace(id, change = {}) {
     const item = await get(id)
     if (!item) return null
     const items = await all()
     const at = now()
+    const request = { ...item.request, ...(change.request || {}) }
     const next = {
       ...item,
       ...change,
-      request: { ...item.request, ...(change.request || {}) },
+      request,
       id: uuidv4(),
       replaces: id,
       fingerprintSalt: item.fingerprintSalt ?? item.id,
@@ -462,15 +590,15 @@ export function createOutbox({
       result: null,
       lastError: null,
       retriable: false,
-      expiresAt: at + (item.personal ? PERSONAL_TTL_MS : TTL_MS),
+      expiresAt: item.personal ? item.expiresAt : expiryFor({ createdAt: at, body: request.body }),
     }
     await storeOf(next).put(next)
     await storeOf(item).delete(id)
     const pattern = `{ref:${id}.`
-    for (const dependent of items.filter((other) => (other.dependsOn || []).includes(id))) {
+    for (const dependent of items.filter((other) => (other.dependsOn || []).includes(id) || String(other.request?.ifMatch ?? '').includes(pattern))) {
       await storeOf(dependent).update(dependent.id, (current) => (current ? {
         ...current,
-        dependsOn: current.dependsOn.map((dependency) => (dependency === id ? next.id : dependency)),
+        dependsOn: (current.dependsOn || []).map((dependency) => (dependency === id ? next.id : dependency)),
         request: {
           ...current.request,
           path: String(current.request.path).split(pattern).join(`{ref:${next.id}.`),
@@ -478,6 +606,31 @@ export function createOutbox({
         },
       } : undefined))
     }
+    changed()
+    return next
+  }
+
+  // "Retry" of an operation that failed for the network (or expired without being answered):
+  // the SAME key, because a lost answer may hide an operation already applied, which the
+  // server replays (it keeps keys 72 h). Personal data cannot be retried after their expiry.
+  async function retry(id) {
+    const item = await get(id)
+    if (!item) return null
+    // expired: never with personal data (deleted), never with the time of the fact (the server
+    // refuses an occurred_at older than 48 h)
+    if (item.state === 'expired' && (item.personal || !item.request?.body || 'occurred_at' in item.request.body)) return null
+    const at = now()
+    const next = await storeOf(item).update(id, (current) => (current ? {
+      ...current,
+      state: 'pending',
+      attempts: 0,
+      nextAttemptAt: null,
+      claimedBy: null,
+      claimedUntil: null,
+      lastError: null,
+      retriable: false,
+      expiresAt: current.state === 'expired' ? expiryFor({ createdAt: at, body: current.request.body }) : current.expiresAt,
+    } : undefined))
     changed()
     return next
   }
@@ -517,6 +670,7 @@ export function createOutbox({
     await store.put(stored)
     await volatile.delete(id)
     changed()
+    scheduleWake(await all())
     return stored
   }
 
@@ -541,7 +695,7 @@ export function createOutbox({
   }
 
   function displayState(item, items, at) {
-    if (item.state === 'pending' || (item.state === 'sending' && (item.claimedUntil ?? 0) <= at)) {
+    if (item.state === 'pending' || (item.state === 'sending' && claimOver(item, at))) {
       if (blocked(item, items)) return 'blocked'
       if (paused) return 'paused'
       return 'pending'
@@ -575,8 +729,16 @@ export function createOutbox({
     }
   }
 
+  const userSignal = (id) => `user:${id ?? 'none'}`
+
   const unsubscribeSignal = signal?.subscribe((type) => {
     notify()
+    if (typeof type === 'string' && type.startsWith('user:')) {
+      // another tab bound another user: this tab's session is probably not its user's any more.
+      // Stop sending and re-read the session (the provider rebinds and resumes).
+      if (type !== userSignal(userId) && userId != null) sessionLost()
+      return
+    }
     if (type === 'changed' || type === 'released') flush()
   })
 
@@ -589,12 +751,18 @@ export function createOutbox({
     sendNow,
     flush,
     replace,
+    retry,
     discard,
     remove,
     persist,
     setItem,
     clearUser,
-    purge: expireAndPurge,
+    // expire what is due now and plan the next expiry (start-up, also with nobody signed in)
+    async purge() {
+      const touched = await expireAndPurge()
+      scheduleWake(await all())
+      return touched
+    },
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -605,8 +773,10 @@ export function createOutbox({
       userId = next
       paused = false
       progress = null
+      // the other tabs re-read the session: the cookie is shared
+      signal?.post(userSignal(userId))
       notify()
-      if (userId != null) flush()
+      flush()
     },
     get userId() {
       return userId

@@ -60,6 +60,33 @@ test.describe('Offline core', () => {
     await expect(page.locator('[data-test-subj="sync-indicator"]')).toContainText('Online')
     await expect(page.locator('body')).toContainText('C0001')
 
+    // The read cache as the wave C pages will fill it: the seeded queue, weighings,
+    // suggestions and customers (names, tax codes, phones in the answers) through readThrough,
+    // with the app's own modules.
+    const saved = await page.evaluate(async () => {
+      const cache = await import('/src/offline/readCache.js')
+      const api = await import('/src/lib/api.js')
+      const sizes = {}
+      const read = async (name, fetcher) => {
+        const { data, fromCache } = await cache.readThrough(name, fetcher)
+        sizes[name] = { count: Array.isArray(data) ? data.length : (data.results || []).length, fromCache }
+      }
+      await read('queue', () => api.fetchAll('/queue-tickets/?scope=active'))
+      await read('weighings', () => api.apiFetch('/weighings/?page_size=50'))
+      await read('suggestions', () => api.apiFetch('/queue-tickets/suggestions/'))
+      await read('customer_index', () => api.fetchAll('/customers/'))
+      return sizes
+    })
+    expect(saved.queue.count).toBeGreaterThan(0)
+    expect(saved.weighings.count).toBeGreaterThan(0)
+    expect(saved.customer_index.count).toBeGreaterThan(5)
+    const written = await dumpIndexedDb(page)
+    const byName = Object.fromEntries(written.snapshots.map((record) => [record.name, record]))
+    expect(Object.keys(byName)).toEqual(expect.arrayContaining(['queue', 'weighings', 'suggestions', 'customer_index', 'session']))
+    expect(byName.queue.data[0].customer.masked).toMatch(/^\S\*\*\*( \S\*\*\*)?$/)
+    expect(JSON.stringify(byName.customer_index.data)).toContain('C0001')
+    expect(JSON.stringify(written)).not.toMatch(SEED_PERSONAL_DATA)
+
     await page.route(API, (route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<html>502 Bad Gateway</html>' }))
     try {
       await page.reload()
@@ -67,6 +94,17 @@ test.describe('Offline core', () => {
       await expect(banner(page)).toContainText(/Sessione da verificare|Session to verify/)
       await expect(indicator(page)).toContainText(/Server non raggiungibile|Server unreachable/)
       await expect(page.locator('input[name="username"]')).toHaveCount(0) // not the login page
+
+      // the cached queue is there for the offline start, masked, and the banner dates it
+      const offline = await page.evaluate(async () => {
+        const cache = await import('/src/offline/readCache.js')
+        const api = await import('/src/lib/api.js')
+        const { data, fromCache } = await cache.readThrough('queue', () => api.fetchAll('/queue-tickets/?scope=active'))
+        return { fromCache, masked: data.map((ticket) => ticket.customer?.masked) }
+      })
+      expect(offline.fromCache).toBe(true)
+      expect(offline.masked.length).toBe(saved.queue.count)
+      await expect(banner(page)).toContainText(/Dati del \d\d:\d\d, non aggiornati|Data from \d\d:\d\d, not up to date/)
 
       const dump = await dumpIndexedDb(page)
       const session = dump.snapshots.find((record) => record.key === 'device:session')
@@ -76,8 +114,15 @@ test.describe('Offline core', () => {
     } finally {
       await page.unroute(API)
     }
-    // the server is back: the session is verified and the banner goes
+    // the server is back: the session is verified; the page re-reads (as on oilmill:resync)
+    // and the banner goes
     await expect(indicator(page)).toContainText('Online', { timeout: 20_000 })
+    const fresh = await page.evaluate(async () => {
+      const cache = await import('/src/offline/readCache.js')
+      const api = await import('/src/lib/api.js')
+      return (await cache.readThrough('queue', () => api.fetchAll('/queue-tickets/?scope=active'))).fromCache
+    })
+    expect(fresh).toBe(false)
     await expect(banner(page)).toHaveCount(0)
     await expect(page.locator('body')).toContainText('C0001')
   })
