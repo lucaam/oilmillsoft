@@ -1,7 +1,7 @@
 const fs = require('fs')
 const path = require('path')
 const { test: setup, expect } = require('@playwright/test')
-const { apiLogin, ADMIN } = require('./authHelper')
+const { apiLogin, ADMIN, SEED_USERS } = require('./authHelper')
 
 const AUTH_DIR = path.join(__dirname, '.auth')
 
@@ -21,5 +21,14 @@ setup('stack is reachable through the web-ui proxy', async ({ request }) => {
 setup('authenticate the seeded superuser', async ({ page }) => {
   fs.mkdirSync(AUTH_DIR, { recursive: true })
   await apiLogin(page.request, ADMIN.username, ADMIN.password)
-  await page.context().storageState({ path: path.join(AUTH_DIR, 'admin.json') })
+  await page.context().storageState({ path: path.join(AUTH_DIR, 'superuser.json') })
 })
+
+// One storage state per seeded role: every project can start tests already logged in.
+for (const [role, user] of Object.entries(SEED_USERS)) {
+  setup(`authenticate seeded role: ${role}`, async ({ page }) => {
+    fs.mkdirSync(AUTH_DIR, { recursive: true })
+    await apiLogin(page.request, user.username, user.password)
+    await page.context().storageState({ path: path.join(AUTH_DIR, `${role}.json`) })
+  })
+}
