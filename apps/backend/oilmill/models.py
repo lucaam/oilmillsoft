@@ -69,6 +69,77 @@ class Customer(models.Model):
         return f"{self.customer_number} - {self.full_name}"
 
 
+class Campaign(models.Model):
+    """Olive-oil marketing campaign as used by the SIAN registry: 1 July – 30 June.
+
+    Queue numbers restart in every campaign. Exactly one campaign is current; when the
+    date moves past its end the next one is opened automatically (``Campaign.current``).
+    Not to be confused with the "campagna di raccolta" printed on labels.
+    """
+
+    label = models.CharField(max_length=16, unique=True)  # e.g. "2026/27"
+    start_date = models.DateField()
+    end_date = models.DateField()
+    is_current = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-start_date"]
+        constraints = [
+            models.UniqueConstraint(fields=["is_current"], condition=models.Q(is_current=True), name="uq_single_current_campaign"),
+        ]
+
+    def __str__(self) -> str:
+        return self.label
+
+    @staticmethod
+    def bounds_for(day):
+        from datetime import date
+
+        start_year = day.year if day.month >= 7 else day.year - 1
+        start = date(start_year, 7, 1)
+        end = date(start_year + 1, 6, 30)
+        return f"{start_year}/{(start_year + 1) % 100:02d}", start, end
+
+    @classmethod
+    def for_date(cls, day):
+        label, start, end = cls.bounds_for(day)
+        campaign, _ = cls.objects.get_or_create(label=label, defaults={"start_date": start, "end_date": end})
+        return campaign
+
+    @classmethod
+    def current(cls):
+        """The current campaign, rolling over to a new one after 30 June."""
+        from django.db import transaction
+
+        today = timezone.localdate()
+        campaign = cls.objects.filter(is_current=True).first()
+        if campaign is not None and campaign.start_date <= today <= campaign.end_date:
+            return campaign
+        with transaction.atomic():
+            target = cls.for_date(today)
+            cls.objects.filter(is_current=True).exclude(pk=target.pk).update(is_current=False)
+            if not target.is_current:
+                target.is_current = True
+                target.save(update_fields=["is_current"])
+            return target
+
+
+class Counter(models.Model):
+    """Named monotonic counters (queue numbers per campaign, queue positions, customer numbers).
+
+    Values are allocated by ``oilmill.services.numbering.allocate`` under a row lock, so
+    concurrent operations never get the same number (the old ``MAX()+1`` raced).
+    """
+
+    key = models.CharField(max_length=64, unique=True)
+    value = models.PositiveBigIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"{self.key}={self.value}"
+
+
 class QueueTicket(models.Model):
     STATUS_REGISTERED = "registered"
     STATUS_ACCEPTED = "accepted"
@@ -89,17 +160,41 @@ class QueueTicket(models.Model):
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="queue_tickets")
     weighing = models.OneToOneField("Weighing", on_delete=models.SET_NULL, null=True, blank=True, related_name="queue_ticket")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_REGISTERED)
+    # Ticket number shown to the customer: unique per campaign and never reused, also when
+    # the ticket goes back to the queue (it keeps its number and moves to the end).
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="queue_tickets")
     queue_number = models.PositiveIntegerField()
+    # Order of the queue (monotonic): re-queueing allocates a new position, not a new number.
+    position = models.PositiveBigIntegerField(db_index=True)
     olives_kg = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     milling_due_date = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["queue_number"]
+        ordering = ["position", "id"]
         constraints = [
-            models.UniqueConstraint(fields=["queue_number"], name="uq_queue_number")
+            models.UniqueConstraint(fields=["campaign", "queue_number"], name="uq_queue_number_per_campaign")
         ]
+
+    def save(self, *args, **kwargs):
+        # New tickets get campaign, number and position from the locked counters, so every
+        # creation path is race-free (it used to be MAX(queue_number)+1 in five places).
+        # Allocation and INSERT share one transaction: a failed INSERT gives the numbers back.
+        if not self._state.adding:
+            return super().save(*args, **kwargs)
+        from django.db import transaction
+
+        from .services.numbering import next_position, next_queue_number
+
+        with transaction.atomic():
+            if self.campaign_id is None:
+                self.campaign = Campaign.current()
+            if not self.queue_number:
+                self.queue_number = next_queue_number(self.campaign)
+            if self.position is None:
+                self.position = next_position()
+            super().save(*args, **kwargs)
 
 
 class MillingBatch(models.Model):
@@ -270,12 +365,38 @@ class UserProfile(models.Model):
 
 
 class AuditEvent(models.Model):
+    """Append-only operational history (read-only in the Django admin).
+
+    ``actor`` is who did it (user or device service user, ``actor_username`` keeps the name
+    if the account is deleted); ``target_type``/``target_id`` what was touched; ``before``
+    and ``after`` the relevant state. ``undoable``/``undone_at`` support state-checked undo.
+    Payloads must not contain personal data (names, tax codes, phones, addresses).
+    """
+
+    ACTOR_USER = "user"
+    ACTOR_DEVICE = "device"
+    ACTOR_ANONYMOUS = "anonymous"  # public endpoints
+    ACTOR_SYSTEM = "system"  # no request: tasks, commands, migrations
+
     event_type = models.CharField(max_length=64)
     payload = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="audit_events")
+    actor_username = models.CharField(max_length=150, blank=True, db_default="", default="")
+    actor_type = models.CharField(max_length=16, blank=True, db_default="", default="")
+    target_type = models.CharField(max_length=64, blank=True, db_default="", default="")
+    target_id = models.CharField(max_length=64, blank=True, db_default="", default="")
+    before = models.JSONField(null=True, blank=True)
+    after = models.JSONField(null=True, blank=True)
+    undoable = models.BooleanField(db_default=False, default=False)
+    undone_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["event_type", "created_at"], name="audit_event_type_created"),
+            models.Index(fields=["target_type", "target_id", "created_at"], name="audit_target_created"),
+        ]
 
 
 class Weighing(models.Model):

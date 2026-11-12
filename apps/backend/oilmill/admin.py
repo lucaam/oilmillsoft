@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AuditEvent, Customer, MillingBatch, QueueTicket, Weighing
+from .models import AuditEvent, Campaign, Counter, Customer, MillingBatch, QueueTicket, Weighing
 
 
 @admin.register(Customer)
@@ -11,9 +11,34 @@ class CustomerAdmin(admin.ModelAdmin):
 
 @admin.register(QueueTicket)
 class QueueTicketAdmin(admin.ModelAdmin):
-    list_display = ("queue_number", "customer", "status", "olives_kg", "updated_at")
-    list_filter = ("status",)
+    list_display = ("queue_number", "campaign", "customer", "status", "olives_kg", "updated_at")
+    list_filter = ("status", "campaign")
     search_fields = ("customer__full_name", "customer__customer_number")
+    # Allocated by services.numbering: editing them by hand would break the sequence.
+    readonly_fields = ("queue_number", "position", "campaign")
+
+
+class _ReadOnlyAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Campaign)
+class CampaignAdmin(_ReadOnlyAdmin):
+    """Campaigns are opened automatically on 1 July (``Campaign.current``)."""
+
+    list_display = ("label", "start_date", "end_date", "is_current")
+
+
+@admin.register(Counter)
+class CounterAdmin(_ReadOnlyAdmin):
+    list_display = ("key", "value", "updated_at")
 
 
 @admin.register(MillingBatch)
@@ -22,9 +47,12 @@ class MillingBatchAdmin(admin.ModelAdmin):
 
 
 @admin.register(AuditEvent)
-class AuditEventAdmin(admin.ModelAdmin):
-    list_display = ("event_type", "created_at")
-    readonly_fields = ("event_type", "payload", "created_at")
+class AuditEventAdmin(_ReadOnlyAdmin):
+    """Read-only: the audit trail must not be edited or deleted from the admin."""
+
+    list_display = ("event_type", "actor_username", "target_type", "target_id", "created_at")
+    list_filter = ("event_type", "actor_type")
+    search_fields = ("event_type", "actor_username", "target_id")
 
 
 @admin.register(Weighing)

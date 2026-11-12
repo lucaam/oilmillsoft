@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.db.models import Max
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.authentication import SessionAuthentication
@@ -28,6 +28,7 @@ from ..serializers import (
     WeighingManualCreateSerializer,
     WeighingSerializer,
 )
+from ..services.numbering import next_customer_number
 
 User = get_user_model()
 from .common import (
@@ -35,7 +36,6 @@ from .common import (
     _has_any_role,
     _record_audit_event,
     _role_forbidden,
-    next_customer_number_value,
 )
 
 
@@ -123,7 +123,8 @@ class WeighingViewSet(viewsets.ModelViewSet):
             if customer_number:
                 customer = customer_serializer.save()
             else:
-                customer = customer_serializer.save(customer_number=next_customer_number_value())
+                with transaction.atomic():  # a failed INSERT gives the allocated number back
+                    customer = customer_serializer.save(customer_number=next_customer_number())
         else:
             return Response(
                 {"detail": "Fornire customer_id oppure create_customer."},
@@ -139,6 +140,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
                 "customer_number": customer.customer_number,
                 "performed_by": _get_request_username(request),
             },
+            actor=request.user,
         )
         return Response(WeighingSerializer(weighing).data)
 
@@ -203,15 +205,14 @@ class WeighingViewSet(viewsets.ModelViewSet):
                 "net_kg": float(weighing.net_kg),
                 "performed_by": _get_request_username(request),
             },
+            actor=request.user,
         )
 
         if AppConfiguration.get_current().auto_enqueue_validated_weighings:
             if not hasattr(weighing, "queue_ticket") or weighing.queue_ticket is None:
-                max_queue = QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0
                 ticket = QueueTicket.objects.create(
                     customer=weighing.customer,
                     weighing=weighing,
-                    queue_number=max_queue + 1,
                     status=QueueTicket.STATUS_QUEUED,
                     olives_kg=weighing.net_kg,
                 )
@@ -224,6 +225,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
                         "performed_by": _get_request_username(request),
                         "auto_enqueue": True,
                     },
+                    actor=request.user,
                 )
 
         return Response(WeighingSerializer(weighing).data)
@@ -246,39 +248,43 @@ class WeighingViewSet(viewsets.ModelViewSet):
         if err:
             return err
         weighing = self.get_object()
-        if hasattr(weighing, "queue_ticket") and weighing.queue_ticket is not None:
-            return Response(
-                {"detail": "Weighing already enqueued", "queue_ticket_id": weighing.queue_ticket.id},
-                status=status.HTTP_200_OK,
+        with transaction.atomic():
+            # Lock the weighing: two concurrent clicks used to race into an IntegrityError (500).
+            # of=self: customer is nullable (LEFT JOIN) and Postgres refuses FOR UPDATE on it
+            weighing = Weighing.objects.select_for_update(of=("self",)).select_related("customer").get(pk=weighing.pk)
+            existing = QueueTicket.objects.filter(weighing=weighing).first()
+            if existing is not None:
+                return Response(
+                    {"detail": "Weighing already enqueued", "queue_ticket_id": existing.id},
+                    status=status.HTTP_200_OK,
+                )
+
+            if weighing.customer is None:
+                return Response({"detail": "Cannot enqueue weighing without customer"}, status=status.HTTP_400_BAD_REQUEST)
+
+            if not weighing.is_validated and weighing.source != "manual":
+                return Response(
+                    {"detail": "Solo pesate validate o inserite manualmente possono essere inserite in coda."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            ticket = QueueTicket.objects.create(
+                customer=weighing.customer,
+                weighing=weighing,
+                status=QueueTicket.STATUS_QUEUED,
+                olives_kg=weighing.net_kg,
             )
-
-        if weighing.customer is None:
-            return Response({"detail": "Cannot enqueue weighing without customer"}, status=status.HTTP_400_BAD_REQUEST)
-
-        if not weighing.is_validated and weighing.source != "manual":
-            return Response(
-                {"detail": "Solo pesate validate o inserite manualmente possono essere inserite in coda."},
-                status=status.HTTP_400_BAD_REQUEST,
+            _record_audit_event(
+                "queue.enqueued",
+                {
+                    "ticket_id": ticket.id,
+                    "customer_number": ticket.customer.customer_number,
+                    "queue_number": ticket.queue_number,
+                    "performed_by": _get_request_username(request),
+                    "auto_enqueue": False,
+                },
+                actor=request.user,
+                target=ticket,
             )
-
-        max_queue = QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0
-        ticket = QueueTicket.objects.create(
-            customer=weighing.customer,
-            weighing=weighing,
-            queue_number=max_queue + 1,
-            status=QueueTicket.STATUS_QUEUED,
-            olives_kg=weighing.net_kg,
-        )
-        _record_audit_event(
-            "queue.enqueued",
-            {
-                "ticket_id": ticket.id,
-                "customer_number": ticket.customer.customer_number,
-                "queue_number": ticket.queue_number,
-                "performed_by": _get_request_username(request),
-                "auto_enqueue": False,
-            },
-        )
         return Response({"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number}, status=status.HTTP_201_CREATED)
 
 

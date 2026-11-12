@@ -35,4 +35,54 @@ test.describe('Coda molitura', () => {
     await expect(page.locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: 'Cliente E2E 10' })).toBeVisible({ timeout: 10_000 })
     await office.dispose()
   })
+
+  test('un ticket rimesso in coda tiene il suo numero e torna in fondo, anche sulla TV', async ({ page }) => {
+    // Per-campaign numbering: a number is never reassigned, the order is the server-side
+    // position. Dedicated tickets (C0011, C0012) leave the seeded ones untouched.
+    const api = page.request
+    const headers = await csrfHeaders(api)
+    const setCapacity = (value) => api.patch('/api/v1/app-settings/', { data: { milling_capacity: value }, headers })
+    const setStatus = async (ticket, status) => {
+      const response = await api.post(`/api/v1/queue-tickets/${ticket.id}/set-status/`, { data: { status }, headers })
+      expect(response.ok(), `${status}: ${await response.text()}`).toBeTruthy()
+    }
+    const enqueue = async (customerNumber) => {
+      const search = await (await api.get(`/api/v1/customers/?search=${customerNumber}`)).json()
+      const customer = search.results.find((item) => item.customer_number === customerNumber)
+      const response = await api.post('/api/v1/queue-tickets/enqueue-customer/', { data: { customer_id: customer.id, olives_kg: 200 }, headers })
+      expect(response.ok()).toBeTruthy()
+      return response.json()
+    }
+    const order = (texts, ...needles) => needles.map((needle) => texts.findIndex((text) => text.includes(needle)))
+
+    expect((await setCapacity(3)).ok()).toBeTruthy()
+    const first = await enqueue('C0011')
+    const second = await enqueue('C0012')
+    try {
+      expect(second.queue_number).toBe(first.queue_number + 1)
+      await setStatus(first, 'milling')
+      await setStatus(first, 'queued') // back in the queue: same number, after the other ticket
+
+      await page.goto('/queue')
+      const cards = page.locator('[data-test-subj="queue-ticket-card"]')
+      await expect(cards.filter({ hasText: 'Cliente E2E 11' })).toContainText(`#${first.queue_number}`)
+      const [secondCard, firstCard] = order(await cards.allInnerTexts(), 'Cliente E2E 12', 'Cliente E2E 11')
+      expect(secondCard).toBeGreaterThanOrEqual(0)
+      expect(secondCard).toBeLessThan(firstCard)
+
+      // The TV lists the partite in milling by queue position, not by number.
+      await setStatus(second, 'milling')
+      await setStatus(first, 'milling')
+      await page.goto('/public_queue')
+      const millingRows = page.locator('h4').filter({ hasText: /C001[12]/ })
+      await expect(millingRows).toHaveCount(2)
+      const [secondRow, firstRow] = order(await millingRows.allInnerTexts(), 'C0012', 'C0011')
+      expect(secondRow).toBe(0)
+      expect(firstRow).toBe(1)
+      await expect(millingRows.nth(1)).toContainText(`#${first.queue_number}`)
+    } finally {
+      for (const ticket of [first, second]) await api.post(`/api/v1/queue-tickets/${ticket.id}/remove/`, { headers })
+      expect((await setCapacity(1)).ok()).toBeTruthy()
+    }
+  })
 })

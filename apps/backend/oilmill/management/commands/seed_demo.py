@@ -1,12 +1,13 @@
 from django.core.management.base import BaseCommand
 
-from oilmill.models import Customer, QueueTicket
+from oilmill.models import Campaign, Customer, QueueTicket
 
 
 class Command(BaseCommand):
     help = "Seed demo customers and queue tickets"
 
     def handle(self, *args, **options):
+        campaign = Campaign.current()  # ticket numbers restart every campaign
         for index in range(1, 6):
             # Create demo customers with structured name and address to satisfy serializer rules
             customer, _ = Customer.objects.get_or_create(
@@ -24,6 +25,7 @@ class Command(BaseCommand):
                 },
             )
             QueueTicket.objects.get_or_create(
+                campaign=campaign,
                 queue_number=index,
                 defaults={"customer": customer, "status": QueueTicket.STATUS_QUEUED},
             )

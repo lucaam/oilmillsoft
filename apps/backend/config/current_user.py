@@ -1,35 +1,33 @@
+"""The request being served by this thread, for code that has no ``request`` argument
+(model signals). Views pass the actor to the audit explicitly; signals read it from here.
+
+The middleware stores the *request*, and the user is read lazily: DRF assigns the user it
+authenticated (session or device token) back to the Django request, so signals see devices
+too, and nothing outside a request (shell, Celery, tests calling code directly) can inherit
+a previous request's user.
+"""
+
 from threading import local
 
 _local = local()
 
 
-def set_current_user(user):
-    _local.user = user
+def get_current_request():
+    return getattr(_local, "request", None)
 
 
 def get_current_user():
-    return getattr(_local, "user", None)
-
-
-def clear_current_user():
-    if hasattr(_local, "user"):
-        delattr(_local, "user")
+    request = get_current_request()
+    return getattr(request, "user", None) if request is not None else None
 
 
 class CurrentUserMiddleware:
-    """Middleware to store the current request user in thread-local storage.
-
-    This allows synchronous code (signals, model hooks) to access the
-    user that initiated the request.
-    """
-
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
+        _local.request = request
         try:
-            set_current_user(getattr(request, "user", None))
-            response = self.get_response(request)
-            return response
+            return self.get_response(request)
         finally:
-            clear_current_user()
+            _local.request = None

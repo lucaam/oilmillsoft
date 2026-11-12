@@ -69,6 +69,7 @@ class QueueTicketFactory(factory.django.DjangoModelFactory):
         model = QueueTicket
 
     customer = factory.SubFactory(CustomerFactory)
-    queue_number = factory.Sequence(lambda n: n + 1)
+    # queue_number/campaign/position: allocated by QueueTicket.save() like in production
+    # (pass queue_number=... only when a test needs a specific number)
     status = QueueTicket.STATUS_QUEUED
     olives_kg = Decimal("250.00")

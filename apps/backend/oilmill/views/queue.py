@@ -3,7 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import F, Max, Sum
+from django.db.models import F, Sum
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
@@ -13,6 +13,7 @@ from ..audit_retention import retention_cutoff
 from ..models import (
     AppConfiguration,
     AuditEvent,
+    Campaign,
     Customer,
     MillingBatch,
     QueueTicket,
@@ -28,6 +29,7 @@ from ..serializers import (
     StorageTankSerializer,
     TankMovementSerializer,
 )
+from ..services.numbering import next_position
 
 User = get_user_model()
 from .common import (
@@ -41,10 +43,11 @@ from .common import (
 
 
 class QueueTicketViewSet(viewsets.ModelViewSet):
-    queryset = QueueTicket.objects.select_related("customer", "batch").all()
+    queryset = QueueTicket.objects.select_related("customer", "batch", "campaign").all()
     serializer_class = QueueTicketSerializer
     permission_classes = [roles_required(*QUEUE_OPERATORS)]
-    filterset_fields = ["status", "queue_number", "customer__customer_number"]
+    # numbers restart every campaign: filter by ``campaign__label`` together with ``queue_number``
+    filterset_fields = ["status", "queue_number", "campaign__label", "customer__customer_number"]
 
     def perform_create(self, serializer):
         customer = serializer.validated_data.get("customer")
@@ -157,11 +160,10 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         except Customer.DoesNotExist:
             return Response({"detail": "Cliente non trovato"}, status=status.HTTP_404_NOT_FOUND)
 
-        max_queue = QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0
         due_date = _compute_milling_due_date(customer, AppConfiguration.get_current())
+        # campaign, number and position come from the locked counters (QueueTicket.save)
         ticket = QueueTicket.objects.create(
             customer=customer,
-            queue_number=max_queue + 1,
             status=QueueTicket.STATUS_QUEUED,
             olives_kg=olives_kg,
             milling_due_date=due_date,
@@ -176,6 +178,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                 "performed_by": _get_request_username(request),
                 "auto_enqueue": False,
             },
+            actor=request.user,
         )
         # Return created ticket info so callers (UI) can consume id/queue_number
         return Response({
@@ -263,6 +266,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                     "ticket_id": ticket_id,
                     "performed_by": _get_request_username(request),
                 },
+                actor=request.user,
             )
             return Response({"detail": "Inserimento in coda annullato."})
 
@@ -271,28 +275,40 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             ticket_id = payload.get("ticket_id")
             previous_status = payload.get("previous_status")
             previous_queue_number = payload.get("previous_queue_number")
+            previous_position = payload.get("previous_position")
             if ticket_id is None or previous_status is None:
                 return Response({"detail": "Evento non valido per undo."}, status=status.HTTP_400_BAD_REQUEST)
-            ticket = QueueTicket.objects.filter(pk=ticket_id).first()
-            if ticket is None:
-                return Response({"detail": "Ticket non trovato."}, status=status.HTTP_404_NOT_FOUND)
-            current_status = ticket.status
-            ticket.status = previous_status
-            if previous_queue_number is not None:
-                ticket.queue_number = previous_queue_number
-            ticket.save(update_fields=["status", "queue_number", "updated_at"])
-            if previous_status == QueueTicket.STATUS_QUEUED and current_status == QueueTicket.STATUS_MILLING:
-                if hasattr(ticket, "batch"):
-                    ticket.batch.delete()
-            _record_audit_event(
-                "queue.undo.status_changed",
-                {
-                    "ticket_id": ticket.id,
-                    "performed_by": _get_request_username(request),
-                    "restored_status": previous_status,
-                    "restored_queue_number": previous_queue_number,
-                },
-            )
+            with transaction.atomic():
+                ticket = QueueTicket.objects.select_for_update().filter(pk=ticket_id).first()
+                if ticket is None:
+                    return Response({"detail": "Ticket non trovato."}, status=status.HTTP_404_NOT_FOUND)
+                current_status = ticket.status
+                ticket.status = previous_status
+                # Events recorded before per-campaign numbering changed the number on requeue:
+                # restore it only while it is still free in the ticket's campaign.
+                if previous_queue_number is not None and not (
+                    QueueTicket.objects.filter(campaign_id=ticket.campaign_id, queue_number=previous_queue_number)
+                    .exclude(pk=ticket.pk)
+                    .exists()
+                ):
+                    ticket.queue_number = previous_queue_number
+                if previous_position is not None:
+                    ticket.position = previous_position  # back to its place in the queue
+                ticket.save(update_fields=["status", "queue_number", "position", "updated_at"])
+                if previous_status == QueueTicket.STATUS_QUEUED and current_status == QueueTicket.STATUS_MILLING:
+                    if hasattr(ticket, "batch"):
+                        ticket.batch.delete()
+                _record_audit_event(
+                    "queue.undo.status_changed",
+                    {
+                        "ticket_id": ticket.id,
+                        "performed_by": _get_request_username(request),
+                        "restored_status": previous_status,
+                        "restored_queue_number": ticket.queue_number,
+                    },
+                    actor=request.user,
+                    target=ticket,
+                )
             return Response({"detail": "Stato ticket ripristinato."})
 
         if event.event_type == "queue.removed":
@@ -305,11 +321,22 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             customer = Customer.objects.filter(customer_number=payload.get("customer_number")).first()
             if customer is None:
                 return Response({"detail": "Cliente originale non trovato."}, status=status.HTTP_400_BAD_REQUEST)
-            queue_number = payload.get("queue_number") or (QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0) + 1
+            # Back to its campaign and place in the queue; the number is restored only if it
+            # is still free there (otherwise a new one is allocated).
+            campaign = (
+                Campaign.objects.filter(label=payload.get("campaign")).first()
+                # removal events recorded before per-campaign numbering: campaign of the event date
+                or Campaign.for_date(timezone.localtime(event.created_at).date())
+            )
+            queue_number = payload.get("queue_number")
+            if not queue_number or QueueTicket.objects.filter(campaign=campaign, queue_number=queue_number).exists():
+                queue_number = None
             ticket = QueueTicket.objects.create(
                 id=ticket_id,
                 customer=customer,
+                campaign=campaign,
                 queue_number=queue_number,
+                position=payload.get("position"),
                 status=payload.get("status", QueueTicket.STATUS_QUEUED),
                 olives_kg=Decimal(str(payload.get("olives_kg", 0))),
                 milling_due_date=payload.get("milling_due_date"),
@@ -320,6 +347,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                     "ticket_id": ticket.id,
                     "performed_by": _get_request_username(request),
                 },
+                actor=request.user,
             )
             return Response({"detail": "Ticket rimosso ripristinato."})
 
@@ -412,15 +440,15 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             current_status = ticket.status
             previous_status = ticket.status
             previous_queue_number = ticket.queue_number
+            previous_position = ticket.position
             if next_status == QueueTicket.STATUS_QUEUED:
                 batch = getattr(ticket, "batch", None)
                 if batch:
                     batch.delete()
 
                 if current_status != QueueTicket.STATUS_QUEUED:
-                    # Stopgap until per-campaign counters: the unique constraint is global.
-                    max_queue = QueueTicket.objects.aggregate(max_num=Max("queue_number"))["max_num"] or 0
-                    ticket.queue_number = max_queue + 1
+                    # Back to the end of the queue, keeping its ticket number.
+                    ticket.position = next_position()
 
             if next_status == QueueTicket.STATUS_MILLING:
                 current_milling = QueueTicket.objects.filter(status=QueueTicket.STATUS_MILLING).exclude(pk=ticket.pk).count()
@@ -433,7 +461,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             ticket.status = next_status
             save_fields = ["status", "updated_at"]
             if next_status == QueueTicket.STATUS_QUEUED and current_status != QueueTicket.STATUS_QUEUED:
-                save_fields.append("queue_number")
+                save_fields.append("position")
             ticket.save(update_fields=save_fields)
 
             _record_audit_event(
@@ -445,8 +473,11 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                     "current_status": ticket.status,
                     "previous_queue_number": previous_queue_number,
                     "current_queue_number": ticket.queue_number,
+                    "previous_position": previous_position,
                     "performed_by": _get_request_username(request),
                 },
+                actor=request.user,
+                target=ticket,
             )
 
             if next_status == QueueTicket.STATUS_MILLING:
@@ -472,6 +503,8 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             "ticket_id": ticket.id,
             "customer_number": ticket.customer.customer_number,
             "queue_number": ticket.queue_number,
+            "campaign": ticket.campaign.label,
+            "position": ticket.position,
             "status": ticket.status,
             "olives_kg": float(ticket.olives_kg or 0),
             "milling_due_date": ticket.milling_due_date.isoformat() if ticket.milling_due_date else None,
@@ -486,7 +519,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                 "oil_yield_l_per_kg": float(batch.oil_yield_l_per_kg) if batch.oil_yield_l_per_kg is not None else None,
             }
             batch.delete()
-        _record_audit_event("queue.removed", payload)
+        _record_audit_event("queue.removed", payload, actor=request.user)
         ticket.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -515,7 +548,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                 QueueTicket.objects.select_for_update(of=("self",))
                 .filter(status=QueueTicket.STATUS_MILLING)
                 .select_related("customer", "batch")
-                .order_by(F("batch__started_at").asc(nulls_last=True), "queue_number")
+                .order_by(F("batch__started_at").asc(nulls_last=True), "position")
             )
             completed_ticket = milling[0] if milling else None
             if completed_ticket:
@@ -539,7 +572,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                     QueueTicket.objects.select_for_update(of=("self",))
                     .filter(status=QueueTicket.STATUS_QUEUED)
                     .select_related("customer")
-                    .order_by("queue_number")[:free_slots]
+                    .order_by("position")[:free_slots]
                 )
                 for ticket in next_tickets:
                     ticket.status = QueueTicket.STATUS_MILLING
@@ -572,6 +605,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                     "oil_liters": str(oil_liters) if oil_liters is not None else None,
                     "performed_by": _get_request_username(request),
                 },
+                actor=request.user,
             )
         return Response(result, status=status.HTTP_200_OK)
 

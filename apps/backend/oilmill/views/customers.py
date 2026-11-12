@@ -1,5 +1,6 @@
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models.deletion import ProtectedError
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -13,6 +14,7 @@ from ..permissions import FORKLIFT, STAFF, TABLET, roles_required
 from ..serializers import (
     CustomerSerializer,
 )
+from ..services.numbering import next_customer_number, peek_customer_number
 
 User = get_user_model()
 from .common import (
@@ -20,7 +22,6 @@ from .common import (
     _has_any_role,
     _parse_bool,
     _role_forbidden,
-    next_customer_number_value,
 )
 
 
@@ -149,7 +150,8 @@ class CustomerViewSet(viewsets.ModelViewSet):
         if customer_number:
             serializer.save()
             return
-        serializer.save(customer_number=next_customer_number_value())
+        with transaction.atomic():  # a failed INSERT gives the allocated number back
+            serializer.save(customer_number=next_customer_number())
 
     def destroy(self, request, *args, **kwargs):
         err = self._require_customer_manage(request)
@@ -185,6 +187,6 @@ class CustomerViewSet(viewsets.ModelViewSet):
         err = self._require_customer_read(request)
         if err:
             return err
-        return Response({"next_customer_number": next_customer_number_value()})
+        return Response({"next_customer_number": peek_customer_number()})
 
 

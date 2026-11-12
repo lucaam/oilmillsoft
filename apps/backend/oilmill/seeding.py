@@ -1,7 +1,7 @@
 """Data seeding shared by the debug endpoints and the management commands.
 
-- ``wipe_operational_data`` removes customers, weighings, queue, batches, tanks
-  and audit events (users and configuration are kept).
+- ``wipe_operational_data`` removes customers, weighings, queue, batches, tanks,
+  audit events, campaigns and numbering counters (users and configuration are kept).
 - ``seed_extended`` builds the large pseudo-random history used by the
   "seed test data" debug button (270 days, 180 customers).
 - ``seed_e2e`` builds the small *deterministic* dataset the Playwright suite
@@ -20,6 +20,8 @@ from django.utils import timezone
 from .models import (
     AppConfiguration,
     AuditEvent,
+    Campaign,
+    Counter,
     Customer,
     MillingBatch,
     QueueTicket,
@@ -50,6 +52,9 @@ def wipe_operational_data():
     Weighing.objects.all().delete()
     Customer.objects.all().delete()
     AuditEvent.objects.all().delete()
+    # numbering restarts too (ticket numbers per campaign, positions, customer numbers)
+    Counter.objects.all().delete()
+    Campaign.objects.all().delete()
 
 
 def _local_today_at(hour, minute=0):

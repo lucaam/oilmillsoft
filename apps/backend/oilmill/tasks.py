@@ -1,7 +1,7 @@
 from celery import shared_task
 
 from .audit_retention import purge_expired_audit_events
-from .models import AuditEvent
+from .services.audit import record as record_audit
 
 
 @shared_task
@@ -12,10 +12,7 @@ def purge_audit_events() -> int:
 
 @shared_task
 def process_sian_outbox(record_id: int) -> None:
-    AuditEvent.objects.create(
-        event_type="sian.outbox.stub",
-        payload={"record_id": record_id, "status": "queued"},
-    )
+    record_audit("sian.outbox.stub", {"record_id": record_id, "status": "queued"}, actor=None)
 
 
 @shared_task
@@ -81,5 +78,5 @@ def sync_oidc_groups() -> dict:
         except Exception as exc:
             errors.append({"user": u.username, "error": str(exc)})
 
-    AuditEvent.objects.create(event_type="oidc.sync", payload={"updated": updated, "errors": errors})
+    record_audit("oidc.sync", {"updated": updated, "errors": errors}, actor=None)
     return {"status": "ok", "updated": updated, "errors_count": len(errors)}

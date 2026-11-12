@@ -101,9 +101,11 @@ def test_history_rejects_a_non_numeric_limit(tablet_client):
     assert tablet_client.get("/api/v1/queue-tickets/history/?limit=abc").status_code == 400
 
 
-def test_requeueing_a_milling_ticket_gets_a_globally_unique_number(tablet_client):
+def test_requeueing_a_milling_ticket_keeps_its_number_and_goes_to_the_end(tablet_client):
     QueueTicketFactory(queue_number=1, status=QueueTicket.STATUS_COMPLETED)
     milling = _milling(queue_number=2, started_minutes_ago=5)
+    waiting = QueueTicketFactory(queue_number=3, status=QueueTicket.STATUS_QUEUED)
+    assert milling.position < waiting.position
 
     response = tablet_client.post(
         f"/api/v1/queue-tickets/{milling.id}/set-status/", {"status": "queued"}, content_type="application/json"
@@ -112,7 +114,9 @@ def test_requeueing_a_milling_ticket_gets_a_globally_unique_number(tablet_client
     assert response.status_code == 200, response.content
     milling.refresh_from_db()
     assert milling.status == QueueTicket.STATUS_QUEUED
-    assert milling.queue_number == 3
+    assert milling.queue_number == 2  # numbers are never reused nor reassigned
+    assert milling.position > waiting.position  # back to the end of the queue
+    assert list(QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED)) == [waiting, milling]
 
 
 @pytest.mark.parametrize(
@@ -186,3 +190,59 @@ def test_completing_a_ticket_without_batch_does_not_invent_a_start_time(tablet_c
     ticket.refresh_from_db()
     assert ticket.batch.started_at is None
     assert ticket.batch.completed_at is not None
+
+
+def test_undoing_a_removal_restores_number_campaign_and_place_in_the_queue(tablet_client):
+    first, middle, last = (QueueTicketFactory(queue_number=n, status=QueueTicket.STATUS_QUEUED) for n in (1, 2, 3))
+    original = (middle.queue_number, middle.campaign_id, middle.position)
+
+    assert tablet_client.post(f"/api/v1/queue-tickets/{middle.id}/remove/").status_code == 204
+    assert not QueueTicket.objects.filter(pk=middle.pk).exists()
+    removal = AuditEvent.objects.filter(event_type="queue.removed").latest("id")
+
+    response = tablet_client.post("/api/v1/queue-tickets/undo/", {"event_id": removal.id}, content_type="application/json")
+
+    assert response.status_code == 200, response.content
+    restored = QueueTicket.objects.get(pk=middle.pk)
+    assert (restored.queue_number, restored.campaign_id, restored.position) == original
+    assert list(QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED)) == [first, restored, last]
+
+
+def test_undoing_a_requeue_restores_the_place_in_the_queue(tablet_client):
+    _capacity(2)
+    running = _milling(queue_number=1, started_minutes_ago=5)
+    other = QueueTicketFactory(queue_number=2, status=QueueTicket.STATUS_QUEUED)
+    original_position = running.position
+
+    assert tablet_client.post(
+        f"/api/v1/queue-tickets/{running.id}/set-status/", {"status": "queued"}, content_type="application/json"
+    ).status_code == 200
+    event = AuditEvent.objects.filter(event_type="queue.status_changed").latest("id")
+    assert event.target_id == str(running.id)
+    assert event.actor_type == AuditEvent.ACTOR_USER
+
+    response = tablet_client.post("/api/v1/queue-tickets/undo/", {"event_id": event.id}, content_type="application/json")
+
+    assert response.status_code == 200, response.content
+    running.refresh_from_db()
+    assert running.status == QueueTicket.STATUS_MILLING
+    assert running.position == original_position < other.position
+    assert running.queue_number == 1
+
+
+def test_enqueueing_a_weighing_twice_returns_the_existing_ticket(client):
+    from oilmill.tests.factories import WeighingFactory
+
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    weighing = WeighingFactory()
+
+    first = client.post(f"/api/v1/weighings/{weighing.id}/enqueue/")
+    second = client.post(f"/api/v1/weighings/{weighing.id}/enqueue/")
+
+    assert first.status_code == 201, first.content
+    assert second.status_code == 200, second.content
+    assert second.json()["queue_ticket_id"] == first.json()["queue_ticket_id"]
+    ticket = QueueTicket.objects.get(pk=first.json()["queue_ticket_id"])
+    assert ticket.weighing == weighing and ticket.olives_kg == weighing.net_kg
+    event = AuditEvent.objects.get(event_type="queue.enqueued")
+    assert (event.target_type, event.target_id, event.actor_type) == ("queueticket", str(ticket.id), AuditEvent.ACTOR_USER)

@@ -88,7 +88,7 @@ def public_queue(request):
     preds_by_ticket = {p["ticket_id"]: p for p in insights.get("predictions", [])}
 
     # include completed (ready for pickup) in public view until collected
-    tickets = QueueTicket.objects.select_related("customer", "batch", "weighing").filter(status__in=[QueueTicket.STATUS_QUEUED, QueueTicket.STATUS_MILLING, QueueTicket.STATUS_COMPLETED]).order_by("queue_number")
+    tickets = QueueTicket.objects.select_related("customer", "batch", "weighing").filter(status__in=[QueueTicket.STATUS_QUEUED, QueueTicket.STATUS_MILLING, QueueTicket.STATUS_COMPLETED]).order_by("position")
     app_config = AppConfiguration.get_current()
     # Unguessable per-weighing links (QR codes): ids are sequential and must not be exposed.
     links = {t.id: PublicLink.for_weighing(t.weighing).token for t in tickets if t.weighing_id}
@@ -100,6 +100,7 @@ def public_queue(request):
             {
                 "id": t.id,
                 "queue_number": t.queue_number,
+                "position": t.position,
                 "status": t.status,
                 "customer": {
                     # never the full name on public screens (revealed only through the unlock flow)
@@ -218,7 +219,13 @@ def send_customer_notification(request):
             except Exception as exc:
                 result["sms"] = {"ok": False, "detail": str(exc)}
 
-    _record_audit_event("customer.notification_sent", {"ticket_id": ticket.id, "channels": channels, "result": result, "performed_by": _get_request_username(request)})
+    # Only the per-channel outcome: SMTP/SMS error texts can echo the recipient's address or number.
+    _record_audit_event(
+        "customer.notification_sent",
+        {"ticket_id": ticket.id, "channels": channels, "result": {name: bool(r.get("ok")) for name, r in result.items()}, "performed_by": _get_request_username(request)},
+        target=ticket,
+        actor=request.user,
+    )
     return Response({"ticket_id": ticket.id, "results": result})
 
 
@@ -314,7 +321,7 @@ def public_link_unlock(request, token):
 
     if customer.birth_date.year == year:
         cache.delete(lock_key)
-        _record_audit_event("public.unlock", {"weighing_id": link.weighing_id, "customer_number": customer.customer_number})
+        _record_audit_event("public.unlock", {"weighing_id": link.weighing_id, "customer_number": customer.customer_number}, actor=request.user)
         return Response({"unlocked_name": customer.full_name})
 
     cache.set(lock_key, failures + 1, UNLOCK_LOCKOUT_SECONDS)

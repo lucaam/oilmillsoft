@@ -337,7 +337,7 @@ export default function QueuePage({ user }) {
     } else if (batch && batch.oil_yield_l_per_kg != null) {
       defaultLiters = String(Number(ticket.olives_kg || 0) * Number(batch.oil_yield_l_per_kg))
     } else {
-      const pred = predictionByQueue.get(ticket.queue_number)
+      const pred = predictionByTicket.get(ticket.id)
       defaultLiters = pred?.predicted_liters ? String(pred.predicted_liters) : ''
     }
 
@@ -524,7 +524,7 @@ export default function QueuePage({ user }) {
     }
   }
 
-  const predictionByQueue = new Map((insights?.predictions || []).map((item) => [item.queue_number, item]))
+  const predictionByTicket = new Map((insights?.predictions || []).map((item) => [item.ticket_id, item]))
 
   const setBatchInput = (batchId, value) => {
     setCompletedBatchInputs((prev) => ({
@@ -650,7 +650,7 @@ export default function QueuePage({ user }) {
 
   const renderTicketCard = (ticket) => {
     const status = statusColors[ticket.status] || statusColors.registered
-    const prediction = predictionByQueue.get(ticket.queue_number)
+    const prediction = predictionByTicket.get(ticket.id)
     const details = [
       { title: 'Cliente', description: `${ticket.customer?.full_name || '-'}${ticket.customer?.customer_number ? ` (${ticket.customer.customer_number})` : ''}` },
       { title: 'Olive', description: `${ticket.olives_kg} kg` },

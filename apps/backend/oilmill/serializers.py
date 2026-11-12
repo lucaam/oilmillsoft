@@ -261,6 +261,7 @@ class CustomerSerializer(serializers.ModelSerializer):
 
 class QueueTicketSerializer(serializers.ModelSerializer):
     customer = CustomerSerializer(read_only=True)
+    campaign = serializers.SlugRelatedField(slug_field="label", read_only=True)
     weighing = serializers.PrimaryKeyRelatedField(read_only=True)
     batch = serializers.SerializerMethodField()
     customer_id = serializers.PrimaryKeyRelatedField(
@@ -292,11 +293,16 @@ class QueueTicketSerializer(serializers.ModelSerializer):
             "weighing_id",
             "status",
             "queue_number",
+            "position",
+            "campaign",
             "olives_kg",
             "milling_due_date",
             "created_at",
             "updated_at",
         ]
+        # Allocated by services.numbering (per-campaign counter / global position): a client
+        # must never pick them, or it could collide with the unique (campaign, number).
+        read_only_fields = ["queue_number", "position", "campaign"]
 
 
 class MillingBatchSerializer(serializers.ModelSerializer):

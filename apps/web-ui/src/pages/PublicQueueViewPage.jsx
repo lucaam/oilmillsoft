@@ -152,12 +152,13 @@ export default function PublicQueueViewPage() {
 
   const visible = useMemo(() =>
     tickets.filter((t) => ['queued', 'milling', 'completed'].includes(t.status))
-      .sort((a, b) => a.queue_number - b.queue_number),
+      // queue order is the server-side position (a requeued ticket keeps its number)
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0)),
   [tickets])
 
   const predMap = useMemo(() => {
     const m = new Map()
-    ;(insights?.predictions || []).forEach((item) => m.set(item.queue_number, item))
+    ;(insights?.predictions || []).forEach((item) => m.set(item.ticket_id, item))
     return m
   }, [insights])
 
@@ -332,7 +333,7 @@ export default function PublicQueueViewPage() {
                         <TicketCard
                           ticket={ticket}
                           position={idx + 1}
-                          pred={predMap.get(ticket.queue_number)}
+                          pred={predMap.get(ticket.id)}
                           qrSize={qrSize}
                         />
                       </EuiFlexItem>

@@ -9,7 +9,7 @@ from django.dispatch import receiver
 
 from config.current_user import get_current_user
 
-from .models import AuditEvent, Customer, QueueTicket, UserProfile, Weighing
+from .models import Customer, QueueTicket, UserProfile, Weighing
 from .push_notifications import send_push_event
 
 User = get_user_model()
@@ -26,13 +26,11 @@ def _publish(group: str, payload: dict) -> None:
     )
 
 
-def _record_audit(payload: dict) -> None:
-    # Savepoint: a failed audit insert must not poison the caller's transaction.
-    try:
-        with transaction.atomic():
-            AuditEvent.objects.create(event_type=payload["event"], payload=payload)
-    except Exception:
-        logger.exception("Audit write failed for %s", payload.get("event"))
+def _record_audit(payload: dict, target=None) -> None:
+    # Savepoint and actor handling in services.audit (never breaks the caller's transaction).
+    from .services.audit import record
+
+    record(payload["event"], payload, target=target)
 
 
 def _broadcast_after_commit(groups, payload: dict) -> None:
@@ -68,7 +66,7 @@ def broadcast_customer_created(sender, instance: Customer, created: bool, **kwar
     if user and getattr(user, "is_authenticated", False):
         payload["actor_id"] = user.id
 
-    _record_audit(payload)
+    _record_audit(payload, target=instance)
     _broadcast_after_commit(("customers", "operations"), payload)
 
 
@@ -86,7 +84,7 @@ def broadcast_weighing_event(sender, instance: Weighing, created: bool, **kwargs
     if user and getattr(user, "is_authenticated", False):
         payload["actor_id"] = user.id
 
-    _record_audit(payload)
+    _record_audit(payload, target=instance)
     _broadcast_after_commit(("operations",), payload)
 
 
@@ -104,7 +102,7 @@ def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs
     if user and getattr(user, "is_authenticated", False):
         payload["actor_id"] = user.id
 
-    _record_audit(payload)
+    _record_audit(payload, target=instance)
     _broadcast_after_commit(("operations",), payload)
 
 

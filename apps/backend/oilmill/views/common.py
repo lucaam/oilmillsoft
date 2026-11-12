@@ -7,8 +7,6 @@ from urllib.parse import urlencode
 
 import requests
 from django.contrib.auth import get_user_model
-from django.db import transaction
-from django.db.models import Max
 from django.http import JsonResponse
 from django.utils import timezone
 from rest_framework import status
@@ -17,8 +15,6 @@ from rest_framework.response import Response
 from ..customer_quality import customer_quality_issues
 from ..models import (
     AppConfiguration,
-    AuditEvent,
-    Customer,
     MillingBatch,
     QueueTicket,
     UserProfile,
@@ -33,14 +29,13 @@ def _get_app_config():
     return AppConfiguration.get_current()
 
 
-def _record_audit_event(event_type, payload):
-    # Savepoint: inside an atomic block a failed INSERT must not doom the caller's
-    # transaction (it silently rolled back whole queue operations answered with 200).
-    try:
-        with transaction.atomic():
-            AuditEvent.objects.create(event_type=event_type, payload=payload)
-    except Exception:
-        logger.exception("Audit write failed for %s", event_type)
+def _record_audit_event(event_type, payload, *, actor, **kwargs):
+    """Audit from a view: ``actor`` is mandatory (``request.user``). Savepoint inside
+    services.audit: a failed INSERT must not doom the caller's transaction (it silently
+    rolled back whole queue operations answered with 200)."""
+    from ..services.audit import record
+
+    return record(event_type, payload, actor=actor, **kwargs)
 
 
 def _get_request_username(request):
@@ -404,28 +399,6 @@ def _sync_oidc_attributes(user, profile, claims, config):
         profile_fields.append("updated_at")
         profile.save(update_fields=profile_fields)
 
-def next_customer_number_value():
-    max_value = 0
-    for value in Customer.objects.values_list("customer_number", flat=True):
-        parsed = _extract_int(value)
-        if parsed is not None:
-            max_value = max(max_value, parsed)
-
-    legacy_max = Customer.objects.aggregate(max_legacy=Max("legacy_id"))["max_legacy"] or 0
-    return str(max(max_value, int(legacy_max)) + 1)
-
-
-def _extract_int(value):
-    if value is None:
-        return None
-    match = re.search(r"(\d+)", str(value))
-    if not match:
-        return None
-    try:
-        return int(match.group(1))
-    except Exception:
-        return None
-
 
 def _compute_milling_due_date(customer, config):
     if not getattr(config, 'milling_due_days', 0):
@@ -553,7 +526,7 @@ def build_operations_insights(now=None):
     tickets = list(
         QueueTicket.objects.select_related("customer", "weighing", "batch")
         .all()
-        .order_by("queue_number")
+        .order_by("position")
     )
     batches = list(
         MillingBatch.objects.select_related("ticket", "ticket__weighing", "ticket__customer")
@@ -641,7 +614,7 @@ def build_operations_insights(now=None):
 
     milling_now = sorted(
         [t for t in tickets if t.status == QueueTicket.STATUS_MILLING],
-        key=lambda t: t.queue_number,
+        key=lambda t: t.position,
     )
     active_milling_count = len(milling_now)
     free_slots = max(milling_capacity - active_milling_count, 0)
@@ -660,7 +633,7 @@ def build_operations_insights(now=None):
 
     queued_tickets = sorted(
         [t for t in tickets if t.status == QueueTicket.STATUS_QUEUED],
-        key=lambda t: t.queue_number,
+        key=lambda t: t.position,
     )
 
     predictions = []
