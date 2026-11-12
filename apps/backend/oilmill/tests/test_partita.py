@@ -83,7 +83,7 @@ def test_removing_a_partita_frees_its_deliveries_and_undo_takes_them_back(client
     deliveries = [WeighingFactory(customer=customer) for _ in range(2)]
     ticket = create_partita(customer, deliveries, status=QueueTicket.STATUS_QUEUED)
 
-    assert client.post(f"/api/v1/queue-tickets/{ticket.id}/remove/").status_code == 204
+    assert client.post(f"/api/v1/queue-tickets/{ticket.id}/remove/").status_code == 200
     assert Weighing.objects.filter(pk__in=[w.pk for w in deliveries], queue_ticket__isnull=True).count() == 2
 
     removal = AuditEvent.objects.filter(event_type="queue.removed").latest("id")

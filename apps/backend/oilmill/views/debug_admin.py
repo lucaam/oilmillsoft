@@ -16,6 +16,7 @@ from ..models import (
     AppConfiguration,
     UserProfile,
 )
+from ..notification_prefs import default_preferences_for
 from ..realtime import disconnect_user
 from ..seeding import seed_extended, wipe_operational_data
 from ..serializers import (
@@ -148,10 +149,12 @@ class UserManagementViewSet(viewsets.ViewSet):
         )
         profile, _ = UserProfile.objects.get_or_create(user=new_user, defaults={"role": UserProfile.ROLE_VIEWER})
         profile.role = requested_role
+        # a new account starts with its role's notifications (it got the viewer's, or none)
+        profile.notification_preferences = default_preferences_for(requested_role)
         new_user.is_superuser = profile.role == UserProfile.ROLE_SUPERUSER
         new_user.is_staff = profile.role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}
         new_user.save(update_fields=["is_superuser", "is_staff"])
-        profile.save(update_fields=["role", "updated_at"])
+        profile.save(update_fields=["role", "notification_preferences", "updated_at"])
         _record_audit_event("user.created", {"username": new_user.username, "role": profile.role, "performed_by": _get_request_username(request)}, actor=request.user)
         return Response(UserProfileSerializer(profile).data, status=status.HTTP_201_CREATED)
 

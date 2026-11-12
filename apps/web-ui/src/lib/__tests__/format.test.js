@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
-import { formatDateTime, formatEuro, formatKg, formatTime, sumDecimals, toCsv, toNumber } from '../format'
+import { formatDateTime, formatEuro, formatKg, formatTime, millToday, sumDecimals, toCsv, toNumber } from '../format'
 
 describe('format', () => {
   it('parses the API decimal strings', () => {
@@ -46,5 +46,14 @@ describe('dates', () => {
     expect(formatDateTime('2026-11-12T08:05:00Z')).toBe('12/11/2026, 09:05')
     expect(formatDateTime(null)).toBe('—')
     expect(formatDateTime('not a date')).toBe('—')
+  })
+})
+
+describe('millToday', () => {
+  it('is the date in Rome, also around midnight and the summer time change', () => {
+    expect(millToday(new Date('2026-11-12T22:59:00Z'))).toBe('2026-11-12') // 23:59 in Rome
+    expect(millToday(new Date('2026-11-12T23:30:00Z'))).toBe('2026-11-13') // 00:30 in Rome
+    expect(millToday(new Date('2026-06-30T22:30:00Z'))).toBe('2026-07-01') // new campaign (CEST)
+    expect(millToday(new Date('2026-03-28T23:30:00Z'))).toBe('2026-03-29') // the DST night
   })
 })

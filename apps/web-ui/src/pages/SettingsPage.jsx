@@ -15,7 +15,7 @@ import {
   EuiSpacer,
   EuiSwitch,
 } from '@elastic/eui'
-import { getApiConfig, getJsonHeaders } from '../config'
+import { apiFetch, describeError } from '../lib/api'
 import undoStore from '../lib/undoStore'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 
@@ -42,16 +42,29 @@ const OPERATIONAL_FIELDS = {
   public_queue_max_cards_per_page: '12',
   public_queue_carousel_seconds: '15',
 }
-const NUMERIC_FIELDS = Object.keys(OPERATIONAL_FIELDS).filter((key) => typeof OPERATIONAL_FIELDS[key] === 'string' && key !== 'archived_view_mode')
+// Kilos, euros and minutes are decimals: sent as the typed string (never a float), integers
+// as numbers. A blank field is sent blank so the server refuses it: it used to become 0
+// (e.g. a price of 0 €/kg or a milling capacity of 0).
+const DECIMAL_FIELDS = [
+  'expected_weighing_to_queue_minutes', 'expected_queue_to_milling_minutes', 'expected_milling_minutes',
+  'expected_kg_per_hour', 'expected_kg_per_day', 'member_price_per_kg', 'non_member_price_per_kg',
+]
+const INTEGER_FIELDS = [
+  'milling_due_days', 'milling_capacity', 'audit_history_days', 'archived_view_limit',
+  'public_queue_max_cards_per_page', 'public_queue_carousel_seconds',
+]
 
-const NOTIFICATION_TYPES = {
-  'customer.created': 'Nuovo cliente',
-  'customer.updated': 'Aggiornamento cliente',
-  'weighing.created': 'Nuova pesata',
-  'weighing.updated': 'Pesata aggiornata',
-  'queue.created': 'Nuovo ticket in coda',
-  'queue.updated': 'Aggiornamento ticket coda',
+const decimalText = (value) => String(value ?? '').trim().replace(',', '.')
+
+function toPayloadValue(key, value) {
+  if (DECIMAL_FIELDS.includes(key)) return decimalText(value)
+  if (INTEGER_FIELDS.includes(key)) return decimalText(value) === '' ? '' : Number(decimalText(value))
+  return value
 }
+
+// Labels in notification_events.titles (the same events the notification panel shows).
+const NOTIFICATION_TYPES = ['customer.created', 'customer.updated', 'weighing.created', 'weighing.updated', 'queue.created', 'queue.updated']
+const notificationLabelKey = (type) => `notification_events.titles.${type.replace('.', '_')}`
 
 function toOperationalForm(data) {
   return Object.fromEntries(Object.entries(OPERATIONAL_FIELDS).map(([key, fallback]) => {
@@ -65,11 +78,11 @@ function getDefaultAutoCloseFullscreenViewsForRole(role) {
   return !['superuser', 'admin', 'office'].includes(role)
 }
 
-function SaveBar({ isLoading, label = 'Salva' }) {
+function SaveBar({ isLoading, isDisabled = false, label, testSubj }) {
   return (
     <EuiFlexGroup justifyContent="flexEnd">
       <EuiFlexItem grow={false}>
-        <EuiButton type="submit" fill isLoading={isLoading}>{label}</EuiButton>
+        <EuiButton type="submit" fill isLoading={isLoading} isDisabled={isDisabled} data-test-subj={testSubj}>{label}</EuiButton>
       </EuiFlexItem>
     </EuiFlexGroup>
   )
@@ -80,19 +93,22 @@ export default function SettingsPage({ user, refreshUser }) {
   const { addToast } = useNotificationContext()
   // Operational settings are saved by the backend only for superuser/admin (office got a 403).
   const isMillSettingsAdmin = ['superuser', 'admin'].includes(user?.role)
-  const config = getApiConfig()
 
   const [settings, setSettings] = useState(defaultSettings)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // Save only what was really loaded: until then the form holds placeholders (prices 0.00),
+  // and saving them would overwrite the stored values.
+  const [weighingLoaded, setWeighingLoaded] = useState(false)
+  const [appLoaded, setAppLoaded] = useState(false)
 
   const [appSettings, setAppSettings] = useState(OPERATIONAL_FIELDS)
   const [appLoading, setAppLoading] = useState(true)
   const [appSaving, setAppSaving] = useState(false)
   const [appError, setAppError] = useState('')
 
-  const [userPrefs, setUserPrefs] = useState(user?.notification_preferences || Object.keys(NOTIFICATION_TYPES))
+  const [userPrefs, setUserPrefs] = useState(user?.notification_preferences || NOTIFICATION_TYPES)
   const [prefsSaving, setPrefsSaving] = useState(false)
   const [prefsError, setPrefsError] = useState('')
   const [autoCloseFullscreenViews, setAutoCloseFullscreenViews] = useState(
@@ -109,7 +125,7 @@ export default function SettingsPage({ user, refreshUser }) {
       setLoading(false)
       setAppLoading(false)
     }
-    setUserPrefs(user?.notification_preferences || Object.keys(NOTIFICATION_TYPES))
+    setUserPrefs(user?.notification_preferences || NOTIFICATION_TYPES)
     setAutoCloseFullscreenViews(
       typeof user?.auto_close_fullscreen_views === 'boolean'
         ? user.auto_close_fullscreen_views
@@ -121,16 +137,14 @@ export default function SettingsPage({ user, refreshUser }) {
     setLoading(true)
     setError('')
     try {
-      const response = await fetch(`${config.api.base}/weighing-settings/`, { credentials: 'include' })
-      if (!response.ok) throw new Error('Impossibile caricare le impostazioni.')
-      const data = await response.json()
+      const data = await apiFetch('/weighing-settings/')
       setSettings({
-        box_tare_kg: data.box_tare_kg?.toString() ?? defaultSettings.box_tare_kg,
-        single_box_weight_limit_kg: data.single_box_weight_limit_kg?.toString() ?? defaultSettings.single_box_weight_limit_kg,
+        box_tare_kg: data?.box_tare_kg?.toString() ?? defaultSettings.box_tare_kg,
+        single_box_weight_limit_kg: data?.single_box_weight_limit_kg?.toString() ?? defaultSettings.single_box_weight_limit_kg,
       })
+      setWeighingLoaded(true)
     } catch (err) {
-      console.error(err)
-      setError(err.message || 'Errore durante il caricamento.')
+      setError(describeError(err, t('settings.weighing_load_failed')))
     } finally {
       setLoading(false)
     }
@@ -140,12 +154,10 @@ export default function SettingsPage({ user, refreshUser }) {
     setAppLoading(true)
     setAppError('')
     try {
-      const response = await fetch(`${config.api.base}/app-settings/`, { credentials: 'include' })
-      if (!response.ok) throw new Error('Impossibile caricare le impostazioni app.')
-      setAppSettings(toOperationalForm(await response.json()))
+      setAppSettings(toOperationalForm(await apiFetch('/app-settings/')))
+      setAppLoaded(true)
     } catch (err) {
-      console.error(err)
-      setAppError(err.message || 'Errore durante il caricamento.')
+      setAppError(describeError(err, t('settings.operational_load_failed')))
     } finally {
       setAppLoading(false)
     }
@@ -156,34 +168,25 @@ export default function SettingsPage({ user, refreshUser }) {
     setError('')
     setSaving(true)
     try {
-      const prevResp = await fetch(`${config.api.base}/weighing-settings/`, { credentials: 'include' })
-      const prev = prevResp.ok ? await prevResp.json().catch(() => null) : null
-
-      const response = await fetch(`${config.api.base}/weighing-settings/`, {
+      // the values to go back to, read just before the change (another office may have saved)
+      const prev = await apiFetch('/weighing-settings/').catch(() => null)
+      const data = await apiFetch('/weighing-settings/', {
         method: 'PATCH',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify({
-          box_tare_kg: parseFloat(settings.box_tare_kg),
-          single_box_weight_limit_kg: parseFloat(settings.single_box_weight_limit_kg),
-        }),
+        body: {
+          box_tare_kg: decimalText(settings.box_tare_kg),
+          single_box_weight_limit_kg: decimalText(settings.single_box_weight_limit_kg),
+        },
       })
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}))
-        throw new Error(errData.detail || 'Impossibile salvare le impostazioni.')
-      }
-      const data = await response.json()
       if (prev) {
-        undoStore.setLastAction({ type: 'settings_patch', page: 'settings', description: 'Ripristina impostazioni pesate', undo: { endpoint: '/weighing-settings/', method: 'PATCH', body: { box_tare_kg: prev.box_tare_kg, single_box_weight_limit_kg: prev.single_box_weight_limit_kg } } })
+        undoStore.setLastAction({ type: 'settings_patch', page: 'settings', description: t('settings.undo_weighing'), undo: { endpoint: '/weighing-settings/', method: 'PATCH', body: { box_tare_kg: prev.box_tare_kg, single_box_weight_limit_kg: prev.single_box_weight_limit_kg } } })
       }
       setSettings({
-        box_tare_kg: data.box_tare_kg?.toString() ?? settings.box_tare_kg,
-        single_box_weight_limit_kg: data.single_box_weight_limit_kg?.toString() ?? settings.single_box_weight_limit_kg,
+        box_tare_kg: data?.box_tare_kg?.toString() ?? settings.box_tare_kg,
+        single_box_weight_limit_kg: data?.single_box_weight_limit_kg?.toString() ?? settings.single_box_weight_limit_kg,
       })
-      addToast({ title: 'Impostazioni pesate salvate.', color: 'success' })
+      addToast({ title: t('settings.weighing_saved'), color: 'success' })
     } catch (err) {
-      console.error(err)
-      setError(err.message || 'Errore durante il salvataggio.')
+      setError(describeError(err, t('settings.weighing_save_failed')))
     } finally {
       setSaving(false)
     }
@@ -193,31 +196,18 @@ export default function SettingsPage({ user, refreshUser }) {
     e.preventDefault()
     setAppError('')
     setAppSaving(true)
-    const payload = Object.fromEntries(Object.entries(appSettings).map(([key, value]) => [key, NUMERIC_FIELDS.includes(key) ? Number(value) : value]))
+    const payload = Object.fromEntries(Object.entries(appSettings).map(([key, value]) => [key, toPayloadValue(key, value)]))
     try {
-      const prevResp = await fetch(`${config.api.base}/app-settings/`, { credentials: 'include' })
-      const prev = prevResp.ok ? await prevResp.json().catch(() => null) : null
-
-      const response = await fetch(`${config.api.base}/app-settings/`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify(payload),
-      })
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}))
-        throw new Error(errData.detail || 'Impossibile salvare le impostazioni app.')
-      }
-      const data = await response.json()
+      const prev = await apiFetch('/app-settings/').catch(() => null)
+      const data = await apiFetch('/app-settings/', { method: 'PATCH', body: payload })
       if (prev) {
         const undoBody = Object.fromEntries(Object.keys(OPERATIONAL_FIELDS).map((key) => [key, prev[key]]))
-        undoStore.setLastAction({ type: 'appsettings_patch', page: 'settings', description: 'Ripristina impostazioni operative', undo: { endpoint: '/app-settings/', method: 'PATCH', body: undoBody } })
+        undoStore.setLastAction({ type: 'appsettings_patch', page: 'settings', description: t('settings.undo_operational'), undo: { endpoint: '/app-settings/', method: 'PATCH', body: undoBody } })
       }
       setAppSettings(toOperationalForm(data))
-      addToast({ title: 'Impostazioni operative salvate.', color: 'success' })
+      addToast({ title: t('settings.operational_saved'), color: 'success' })
     } catch (err) {
-      console.error(err)
-      setAppError(err.message || 'Errore durante il salvataggio.')
+      setAppError(describeError(err, t('settings.operational_save_failed')))
     } finally {
       setAppSaving(false)
     }
@@ -228,24 +218,14 @@ export default function SettingsPage({ user, refreshUser }) {
     setPrefsError('')
     setPrefsSaving(true)
     try {
-      const resp = await fetch(`${config.api.base}/me/`, {
+      await apiFetch('/me/', {
         method: 'PATCH',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify({
-          notification_preferences: userPrefs,
-          auto_close_fullscreen_views: autoCloseFullscreenViews,
-        }),
+        body: { notification_preferences: userPrefs, auto_close_fullscreen_views: autoCloseFullscreenViews },
       })
-      if (!resp.ok) {
-        const d = await resp.json().catch(() => ({}))
-        throw new Error(d.detail || 'Errore salvando preferenze notifiche')
-      }
-      addToast({ title: 'Preferenze salvate', color: 'success' })
+      addToast({ title: t('settings.prefs_saved'), color: 'success' })
       if (typeof refreshUser === 'function') await refreshUser()
     } catch (err) {
-      console.error(err)
-      setPrefsError(err.message || 'Errore durante il salvataggio')
+      setPrefsError(describeError(err, t('settings.prefs_save_failed')))
     } finally {
       setPrefsSaving(false)
     }
@@ -254,35 +234,37 @@ export default function SettingsPage({ user, refreshUser }) {
   const setApp = (key) => (event) => setAppSettings({ ...appSettings, [key]: event.target.value })
   const numberField = (key, label, { helpText, ...props } = {}) => (
     <EuiFormRow label={label} fullWidth helpText={helpText}>
-      <EuiFieldNumber fullWidth isLoading={appLoading} value={appSettings[key]} onChange={setApp(key)} {...props} />
+      <EuiFieldNumber fullWidth data-test-subj={`settings-${key}`} isLoading={appLoading} value={appSettings[key]} onChange={setApp(key)} {...props} />
     </EuiFormRow>
   )
 
   return (
     <>
-      <EuiPageTemplate.Header pageTitle={t('nav.settings', 'Impostazioni')} />
+      <EuiPageTemplate.Header pageTitle={t('nav.settings')} />
       <EuiPageTemplate.Section restrictWidth={1100}>
         <EuiPanel hasBorder paddingSize="l">
           <EuiForm component="form" onSubmit={handleSaveUserPrefs} isInvalid={Boolean(prefsError)} error={prefsError}>
             <EuiDescribedFormGroup
               fullWidth
-              title={<h2>Preferenze personali</h2>}
-              description="Valgono solo per il tuo utente: viste a schermo intero e notifiche ricevute."
+              title={<h2>{t('settings.prefs_title')}</h2>}
+              description={t('settings.prefs_description')}
             >
-              <EuiFormRow fullWidth helpText="Aprendo le viste tablet clienti o vista pubblica l'interfaccia passa automaticamente a schermo intero.">
+              <EuiFormRow fullWidth helpText={t('settings.autoclose_help')}>
                 <EuiSwitch
-                  label="Schermo intero automatico su viste tablet/pubbliche"
+                  data-test-subj="settings-autoclose"
+                  label={t('settings.autoclose')}
                   checked={autoCloseFullscreenViews}
                   onChange={(e) => setAutoCloseFullscreenViews(e.target.checked)}
                 />
               </EuiFormRow>
-              <EuiFormRow label="Notifiche" fullWidth>
+              <EuiFormRow label={t('settings.notifications')} fullWidth>
                 <EuiFlexGroup direction="column" gutterSize="s">
-                  {Object.entries(NOTIFICATION_TYPES).map(([type, label]) => (
+                  {NOTIFICATION_TYPES.map((type) => (
                     <EuiFlexItem key={type} grow={false}>
                       <EuiSwitch
                         compressed
-                        label={label}
+                        data-test-subj={`settings-notify-${type}`}
+                        label={t(notificationLabelKey(type))}
                         checked={userPrefs.includes(type)}
                         onChange={() => setUserPrefs((prev) => (prev.includes(type) ? prev.filter((p) => p !== type) : [...prev, type]))}
                       />
@@ -291,7 +273,7 @@ export default function SettingsPage({ user, refreshUser }) {
                 </EuiFlexGroup>
               </EuiFormRow>
             </EuiDescribedFormGroup>
-            <SaveBar isLoading={prefsSaving} label="Salva preferenze" />
+            <SaveBar isLoading={prefsSaving} label={t('settings.prefs_save')} testSubj="settings-prefs-save" />
           </EuiForm>
         </EuiPanel>
 
@@ -303,17 +285,17 @@ export default function SettingsPage({ user, refreshUser }) {
                 {error && <><EuiCallOut color="danger" iconType="error" title={error} /><EuiSpacer size="m" /></>}
                 <EuiDescribedFormGroup
                   fullWidth
-                  title={<h2>Pesate e tara</h2>}
-                  description="Come calcolare la tara quando le pesate arrivano senza tara rimossa: sotto il limite si usa la tara di un solo cassone, oltre viene calcolato il numero di cassoni necessari."
+                  title={<h2>{t('settings.weighing_title')}</h2>}
+                  description={t('settings.weighing_description')}
                 >
-                  <EuiFormRow label="Tara per cassone" fullWidth>
-                    <EuiFieldNumber fullWidth append="kg" isLoading={loading} step={0.001} min={0} value={settings.box_tare_kg} onChange={(e) => setSettings({ ...settings, box_tare_kg: e.target.value })} />
+                  <EuiFormRow label={t('settings.box_tare')} fullWidth>
+                    <EuiFieldNumber fullWidth append="kg" data-test-subj="settings-box-tare" isLoading={loading} step={0.001} min={0} value={settings.box_tare_kg} onChange={(e) => setSettings({ ...settings, box_tare_kg: e.target.value })} />
                   </EuiFormRow>
-                  <EuiFormRow label="Limite peso per un solo cassone" fullWidth>
-                    <EuiFieldNumber fullWidth append="kg" isLoading={loading} step={0.001} min={0} value={settings.single_box_weight_limit_kg} onChange={(e) => setSettings({ ...settings, single_box_weight_limit_kg: e.target.value })} />
+                  <EuiFormRow label={t('settings.box_limit')} fullWidth>
+                    <EuiFieldNumber fullWidth append="kg" data-test-subj="settings-box-limit" isLoading={loading} step={0.001} min={0} value={settings.single_box_weight_limit_kg} onChange={(e) => setSettings({ ...settings, single_box_weight_limit_kg: e.target.value })} />
                   </EuiFormRow>
                 </EuiDescribedFormGroup>
-                <SaveBar isLoading={saving} />
+                <SaveBar isLoading={saving} isDisabled={loading || !weighingLoaded} label={t('settings.save')} testSubj="settings-weighing-save" />
               </EuiForm>
             </EuiPanel>
 
@@ -323,61 +305,64 @@ export default function SettingsPage({ user, refreshUser }) {
                 {appError && <><EuiCallOut color="danger" iconType="error" title={appError} /><EuiSpacer size="m" /></>}
                 <EuiDescribedFormGroup
                   fullWidth
-                  title={<h2>Molitura e tempi attesi</h2>}
-                  description="Valori base per le stime operative; possono essere sovrascritti manualmente da amministratori e staff d'ufficio."
+                  title={<h2>{t('settings.milling_title')}</h2>}
+                  description={t('settings.milling_description')}
                 >
-                  {numberField('milling_due_days', 'Giorni di scadenza molitura', { min: 0 })}
-                  {numberField('milling_capacity', 'Capacità molitura simultanea', { min: 1 })}
-                  {numberField('expected_milling_minutes', 'Durata molitura', { step: 0.1, min: 0, append: 'min' })}
-                  {numberField('expected_weighing_to_queue_minutes', 'Pesata → coda', { step: 0.1, min: 0, append: 'min' })}
-                  {numberField('expected_queue_to_milling_minutes', 'Coda → molitura', { step: 0.1, min: 0, append: 'min' })}
-                  {numberField('expected_kg_per_hour', 'Kg moliti all\u2019ora', { step: 0.01, min: 0, append: 'kg/h' })}
-                  {numberField('expected_kg_per_day', 'Kg moliti al giorno', { step: 0.01, min: 0, append: 'kg/g' })}
+                  {numberField('milling_due_days', t('settings.milling_due_days'), { min: 0, helpText: t('settings.milling_due_days_help') })}
+                  {numberField('milling_capacity', t('settings.milling_capacity'), { min: 1 })}
+                  {numberField('expected_milling_minutes', t('settings.expected_milling_minutes'), { step: 0.1, min: 0, append: 'min' })}
+                  {numberField('expected_weighing_to_queue_minutes', t('settings.expected_weighing_to_queue'), { step: 0.1, min: 0, append: 'min' })}
+                  {numberField('expected_queue_to_milling_minutes', t('settings.expected_queue_to_milling'), { step: 0.1, min: 0, append: 'min' })}
+                  {numberField('expected_kg_per_hour', t('settings.expected_kg_per_hour'), { step: 0.01, min: 0, append: 'kg/h' })}
+                  {numberField('expected_kg_per_day', t('settings.expected_kg_per_day'), { step: 0.01, min: 0, append: t('settings.kg_per_day_unit') })}
                 </EuiDescribedFormGroup>
 
-                <EuiDescribedFormGroup fullWidth title={<h2>Prezzi</h2>} description="Prezzo applicato di default alle pesate in base al tipo di cliente.">
-                  {numberField('member_price_per_kg', 'Prezzo socio', { step: 0.01, min: 0, append: '€/kg' })}
-                  {numberField('non_member_price_per_kg', 'Prezzo non socio', { step: 0.01, min: 0, append: '€/kg' })}
+                <EuiDescribedFormGroup fullWidth title={<h2>{t('settings.prices_title')}</h2>} description={t('settings.prices_description')}>
+                  {numberField('member_price_per_kg', t('settings.member_price'), { step: 0.01, min: 0, append: '€/kg' })}
+                  {numberField('non_member_price_per_kg', t('settings.non_member_price'), { step: 0.01, min: 0, append: '€/kg' })}
                 </EuiDescribedFormGroup>
 
-                <EuiDescribedFormGroup fullWidth title={<h2>Coda, archivio e storico</h2>} description="Le pesate chiuse da oltre 2 giorni finiscono nell'Archivio della coda.">
-                  <EuiFormRow fullWidth helpText="Le pesate validate vengono inserite automaticamente in coda in ordine di validazione.">
+                <EuiDescribedFormGroup fullWidth title={<h2>{t('settings.queue_title')}</h2>} description={t('settings.queue_description')}>
+                  <EuiFormRow fullWidth helpText={t('settings.auto_enqueue_help')}>
                     <EuiSwitch
-                      label="Accoda automaticamente le pesate validate"
+                      data-test-subj="settings-auto-enqueue"
+                      label={t('settings.auto_enqueue')}
                       disabled={appLoading}
                       checked={appSettings.auto_enqueue_validated_weighings}
                       onChange={(e) => setAppSettings({ ...appSettings, auto_enqueue_validated_weighings: e.target.checked })}
                     />
                   </EuiFormRow>
-                  <EuiFormRow label="Pesate archiviate: criterio" fullWidth>
+                  <EuiFormRow label={t('settings.archived_mode')} fullWidth>
                     <EuiSelect
                       fullWidth
+                      data-test-subj="settings-archived-mode"
                       isLoading={appLoading}
                       value={appSettings.archived_view_mode}
                       onChange={setApp('archived_view_mode')}
                       options={[
-                        { value: 'days', text: 'Ultimi N giorni' },
-                        { value: 'count', text: 'Ultime N pesate' },
+                        { value: 'days', text: t('settings.archived_mode_days') },
+                        { value: 'count', text: t('settings.archived_mode_count') },
                       ]}
                     />
                   </EuiFormRow>
-                  {numberField('archived_view_limit', appSettings.archived_view_mode === 'count' ? 'Pesate archiviate da mostrare' : 'Giorni di archivio da mostrare', { step: 1, min: 0 })}
-                  {numberField('audit_history_days', 'Conservazione storico azioni', { step: 1, min: 0, append: 'giorni' })}
+                  {numberField('archived_view_limit', appSettings.archived_view_mode === 'count' ? t('settings.archived_limit_count') : t('settings.archived_limit_days'), { step: 1, min: 0 })}
+                  {numberField('audit_history_days', t('settings.audit_history_days'), { step: 1, min: 0, append: t('settings.days_unit'), helpText: t('settings.audit_history_help') })}
                 </EuiDescribedFormGroup>
 
-                <EuiDescribedFormGroup fullWidth title={<h2>Vista pubblica</h2>} description="Comportamento della schermata pubblica mostrata sui TV.">
-                  <EuiFormRow fullWidth helpText="La schermata pubblica ruota automaticamente tra le pagine dei clienti pronti al ritiro.">
+                <EuiDescribedFormGroup fullWidth title={<h2>{t('settings.public_title')}</h2>} description={t('settings.public_description')}>
+                  <EuiFormRow fullWidth helpText={t('settings.carousel_help')}>
                     <EuiSwitch
-                      label="Carousel automatico ordini pronti"
+                      data-test-subj="settings-carousel"
+                      label={t('settings.carousel')}
                       disabled={appLoading}
                       checked={appSettings.public_queue_carousel_enabled}
                       onChange={(e) => setAppSettings({ ...appSettings, public_queue_carousel_enabled: e.target.checked })}
                     />
                   </EuiFormRow>
-                  {numberField('public_queue_max_cards_per_page', 'Max clienti pronti per schermata', { step: 1, min: 1, max: 100, helpText: 'Valore massimo: la griglia si adatta mantenendo i QR leggibili da TV.' })}
-                  {numberField('public_queue_carousel_seconds', 'Intervallo scorrimento', { step: 1, min: 1, max: 300, append: 's' })}
+                  {numberField('public_queue_max_cards_per_page', t('settings.max_cards'), { step: 1, min: 1, max: 100, helpText: t('settings.max_cards_help') })}
+                  {numberField('public_queue_carousel_seconds', t('settings.carousel_seconds'), { step: 1, min: 1, max: 300, append: 's' })}
                 </EuiDescribedFormGroup>
-                <SaveBar isLoading={appSaving} label="Salva impostazioni operative" />
+                <SaveBar isLoading={appSaving} isDisabled={appLoading || !appLoaded} label={t('settings.operational_save')} testSubj="settings-operational-save" />
               </EuiForm>
             </EuiPanel>
           </>

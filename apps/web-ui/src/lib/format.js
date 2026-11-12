@@ -11,7 +11,7 @@ export function toNumber(value) {
   return Number.isFinite(number) ? number : null
 }
 
-function formatNumber(value, { minimumFractionDigits = 0, maximumFractionDigits = 2 } = {}) {
+export function formatNumber(value, { minimumFractionDigits = 0, maximumFractionDigits = 2 } = {}) {
   const number = toNumber(value)
   if (number === null) return '—'
   return new Intl.NumberFormat(locale(), { minimumFractionDigits, maximumFractionDigits }).format(number)
@@ -20,6 +20,8 @@ function formatNumber(value, { minimumFractionDigits = 0, maximumFractionDigits 
 export const formatKg = (value, digits = 2) => `${formatNumber(value, { maximumFractionDigits: digits })} kg`
 export const formatLiters = (value, digits = 2) => `${formatNumber(value, { maximumFractionDigits: digits })} L`
 export const formatPricePerKg = (value) => `${formatEuro(value)}/kg`
+export const formatMinutes = (value, digits = 1) => `${formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits })} min`
+export const formatPercent = (value, digits = 1) => `${formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits })}%`
 
 export function formatEuro(value) {
   const number = toNumber(value)
@@ -37,6 +39,10 @@ export function formatDateTime(value, options = { dateStyle: 'short', timeStyle:
   if (Number.isNaN(date.getTime())) return '—'
   return new Intl.DateTimeFormat(locale(), { timeZone: MILL_TIME_ZONE, ...options }).format(date)
 }
+
+// Today in the mill's time zone as YYYY-MM-DD (date inputs, API date filters): the device's
+// own date was a day off around midnight on a PC set to another zone.
+export const millToday = (now = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: MILL_TIME_ZONE }).format(now)
 
 export const formatTime = (value, { seconds = false } = {}) => formatDateTime(value, {
   hour: '2-digit',

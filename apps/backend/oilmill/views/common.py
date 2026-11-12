@@ -15,6 +15,7 @@ from ..models import (
     AppConfiguration,
     UserProfile,
 )
+from ..notification_prefs import NOTIFICATION_TYPES, default_preferences_for  # noqa: F401 (re-exported)
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -185,27 +186,8 @@ def _get_oidc_claims(token_response, userinfo, config):
     return claims
 
 
-# Notification types and default per-role preferences
-NOTIFICATION_TYPES = [
-    'customer.created',
-    'customer.updated',
-    'weighing.created',
-    'weighing.updated',
-    'queue.created',
-    'queue.updated',
-]
-
-DEFAULT_PREFERENCES = {
-    UserProfile.ROLE_SUPERUSER: NOTIFICATION_TYPES,
-    UserProfile.ROLE_ADMIN: NOTIFICATION_TYPES,
-    UserProfile.ROLE_OFFICE: NOTIFICATION_TYPES,
-    UserProfile.ROLE_TABLET: ['customer.created', 'weighing.created', 'weighing.updated'],
-    UserProfile.ROLE_FORKLIFT: ['weighing.created', 'weighing.updated'],
-    UserProfile.ROLE_VIEWER: ['customer.created'],
-}
-
 def _get_default_preferences_for_role(role):
-    return DEFAULT_PREFERENCES.get(role, NOTIFICATION_TYPES)
+    return default_preferences_for(role)
 
 
 def _get_default_auto_close_fullscreen_views_for_role(role):

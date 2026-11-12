@@ -19,8 +19,8 @@ from ..models import (
     PublicLink,
     PushSubscription,
     QueueTicket,
-    UserProfile,
 )
+from ..permissions import STAFF, roles_required
 from ..public_payloads import mask_customer_name, public_absolute_url, public_insights, public_prediction
 from ..serializers import (
     UserProfileSerializer,
@@ -33,10 +33,8 @@ from .common import (
     _get_default_preferences_for_role,
     _get_or_create_profile,
     _get_request_username,
-    _has_any_role,
     _parse_bool,
     _record_audit_event,
-    _role_forbidden,
 )
 
 User = get_user_model()
@@ -169,11 +167,10 @@ def push_subscription(request):
 
 
 @api_view(["POST"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes([roles_required(*STAFF)])
 def send_customer_notification(request):
-    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
-        return _role_forbidden("Solo ufficio, amministratori e superuser possono inviare notifiche ai clienti.")
-
+    """Email and/or SMS to the customer of a completed partita: only when someone presses the
+    button (never automatic), through the channels configured in Administration."""
     ticket = QueueTicket.objects.select_related("customer", "batch").filter(pk=request.data.get("ticket_id")).first()
     if not ticket or ticket.status not in {QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED}:
         return Response({"detail": "La notifica è disponibile solo per moliture completate."}, status=status.HTTP_400_BAD_REQUEST)

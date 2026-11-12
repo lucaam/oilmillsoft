@@ -183,15 +183,19 @@ class CustomerSerializer(serializers.ModelSerializer):
             )[:200] or merged.get("full_name", "")
             merged["full_name"] = data["full_name"]
 
-        if any(field in data for field in ("street_type", "street_name", "street_number", "street_snc")):
-            # Rebuilt from the structured fields only when there is a street name: the street
-            # type alone ("Via") used to pass for an address when the street was wiped.
+        street_fields_changed = any(field in data for field in ("street_type", "street_name", "street_number", "street_snc"))
+        if street_fields_changed:
+            # The address follows the structured fields: rebuilt from them, or emptied when the
+            # street is wiped (the old composed address used to survive the wipe, and the street
+            # type alone, "Via", passed for an address).
             street_name = (merged.get("street_name") or "").strip()
             if street_name:
                 street_number = "SNC" if merged.get("street_snc") else (merged.get("street_number") or "")
                 address = " ".join(part for part in (merged.get("street_type") or "", street_name, street_number) if part).strip()
-                data["address"] = address[:255]
-                merged["address"] = data["address"]
+            else:
+                address = ""
+            data["address"] = address[:255]
+            merged["address"] = data["address"]
 
         if vat_number or NUMERIC_TAX_CODE_RE.fullmatch(tax_code):
             if not str(merged.get("full_name") or "").strip():
@@ -209,7 +213,9 @@ class CustomerSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"address": "Indirizzo mancante: fornire via e numero civico (o SNC) oppure l'indirizzo."}
                 )
-            if street_name and not has_number and not address_field:
+            # the number is checked on the structured fields as soon as they change (the address
+            # rebuilt without it used to satisfy the check)
+            if street_name and not has_number and (street_fields_changed or not address_field):
                 raise serializers.ValidationError(
                     {"address": "Indirizzo incompleto: indicare il numero civico oppure SNC."}
                 )

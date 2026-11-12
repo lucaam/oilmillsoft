@@ -28,11 +28,17 @@ describe('StatsPage', () => {
 
     renderPage()
 
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/operations/insights/'))
+    expect(fetchMock.mock.calls[0][0]).toContain('/operations/insights/')
     expect(await screen.findByText('812.5')).toBeInTheDocument()
     expect(screen.getByText('104.2')).toBeInTheDocument()
     expect(screen.getByText('47')).toBeInTheDocument()
     expect(screen.getByText('7')).toBeInTheDocument()
     expect(screen.getByText('3')).toBeInTheDocument()
+  })
+
+  it('explains a failed load instead of loading forever', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({ detail: 'Servizio non disponibile.' }) }))
+    renderPage()
+    expect(await screen.findByText('Servizio non disponibile.')).toBeInTheDocument()
   })
 })

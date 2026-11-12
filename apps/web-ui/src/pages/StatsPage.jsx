@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AreaSeries, Axis, Chart, Settings } from '@elastic/charts'
 import {
+  EuiCallOut,
   EuiDescriptionList,
   EuiFlexGrid,
   EuiFlexItem,
@@ -14,31 +15,31 @@ import {
   EuiStat,
   EuiTitle,
 } from '@elastic/eui'
-import { getApiConfig } from '../config'
+import { apiFetch, describeError } from '../lib/api'
 import useChartBaseTheme from '../lib/useChartBaseTheme'
 
 const TRENDS = [
-  { id: 'period_weights', title: 'Kg pesati', yKey: 'kg' },
-  { id: 'period_milling', title: 'Kg moliti', yKey: 'milling_kg' },
-  { id: 'period_oil', title: 'Litri prodotti', yKey: 'oil_liters' },
+  { id: 'period_weights', titleKey: 'stats.trend_weighed', yKey: 'kg' },
+  { id: 'period_milling', titleKey: 'stats.trend_milled', yKey: 'milling_kg' },
+  { id: 'period_oil', titleKey: 'stats.trend_oil', yKey: 'oil_liters' },
 ]
 
 export default function StatsPage() {
   const { t } = useTranslation()
   const [insights, setInsights] = useState(null)
-  const config = getApiConfig()
+  const [error, setError] = useState('')
   const chartBaseTheme = useChartBaseTheme()
 
   useEffect(() => {
     let mounted = true
-    fetch(`${config.api.base}/operations/insights/`)
-      .then((r) => r.json())
+    apiFetch('/operations/insights/')
       .then((data) => { if (mounted) setInsights(data) })
-      .catch(() => {})
+      // a failure used to leave the page on its loading skeletons forever
+      .catch((err) => { if (mounted) setError(describeError(err, t('stats.load_failed'))) })
     return () => { mounted = false }
-  }, [])
+  }, [t])
 
-  const loading = !insights
+  const loading = !insights && !error
   const kpis = insights?.kpis || {}
   const snapshot = insights?.queue_snapshot || {}
 
@@ -46,9 +47,15 @@ export default function StatsPage() {
     <>
       <EuiPageTemplate.Header
         pageTitle={t('stats.title')}
-        description="Panoramica rapida sull’andamento operativo corrente e sulle capacità di molitura."
+        description={t('stats.description')}
       />
       <EuiPageTemplate.Section>
+        {error && (
+          <>
+            <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="stats-error" />
+            <EuiSpacer size="m" />
+          </>
+        )}
         <EuiFlexGrid columns={3} gutterSize="m">
           <EuiFlexItem>
             <EuiPanel paddingSize="m" hasBorder>
@@ -69,26 +76,26 @@ export default function StatsPage() {
 
         <EuiSpacer size="l" />
 
-        <EuiTitle size="s"><h2>Trend ultimi 14 giorni</h2></EuiTitle>
+        <EuiTitle size="s"><h2>{t('stats.trends_title')}</h2></EuiTitle>
         <EuiSpacer size="m" />
         <EuiFlexGrid columns={3} gutterSize="m">
           {TRENDS.map((trend, index) => (
             <EuiFlexItem key={trend.id}>
               <EuiPanel paddingSize="m" hasBorder>
-                <EuiTitle size="xxs"><h3>{trend.title}</h3></EuiTitle>
+                <EuiTitle size="xxs"><h3>{t(trend.titleKey)}</h3></EuiTitle>
                 <EuiSpacer size="s" />
                 <EuiSkeletonRectangle
                   isLoading={loading}
                   width="100%"
                   height={240}
                   borderRadius="m"
-                  contentAriaLabel={index === 0 ? t('stats.loading') : trend.title}
+                  contentAriaLabel={index === 0 ? t('stats.loading') : t(trend.titleKey)}
                 >
                   <Chart size={{ height: 240 }}>
                     <Settings baseTheme={chartBaseTheme} />
                     <AreaSeries
                       id={trend.id}
-                      name={trend.title}
+                      name={t(trend.titleKey)}
                       // the API sends decimal strings: numbers only for the chart
                       data={(insights?.charts?.[trend.id] || []).map((row) => ({ ...row, [trend.yKey]: toNumber(row[trend.yKey]) ?? 0 }))}
                       xAccessor="label"

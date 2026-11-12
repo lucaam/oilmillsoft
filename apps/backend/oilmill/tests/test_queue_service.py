@@ -284,9 +284,12 @@ def test_restoring_a_removed_partita_leaves_invalidated_deliveries_out(tablet):
     customer = CustomerFactory()
     good, later_invalidated = (WeighingFactory(customer=customer, net_kg=Decimal(kg)) for kg in ("100.000", "50.000"))
     ticket = _post(tablet, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id}).json()
-    assert _post(tablet, f"/api/v1/queue-tickets/{ticket['id']}/remove/").status_code == 204
+    removed = _post(tablet, f"/api/v1/queue-tickets/{ticket['id']}/remove/")
+    assert removed.status_code == 200
     type(good).objects.filter(pk=later_invalidated.pk).update(is_validated=False, validated_at=None)
-    removal = AuditEvent.objects.filter(event_type="queue.removed").latest("id")
+    # the response names the audit event the page's undo uses
+    removal = AuditEvent.objects.get(pk=removed.json()["event_id"])
+    assert removal.event_type == "queue.removed"
 
     assert _undo(tablet, removal.id).status_code == 200
 
@@ -396,3 +399,25 @@ def test_a_suggestion_becomes_a_partita_with_the_same_deadline(tablet):
     ticket, _event = queue_service.enqueue_weighings(customer, queue_service.free_weighings(customer), actor=None)
     assert ticket.milling_due_date == first.validated_at + timedelta(days=3)
     assert suggested_due.startswith(ticket.milling_due_date.isoformat()[:16])
+
+
+def test_liters_decide_the_yield_and_zero_clears_it(tablet):
+    """Undoing the first liters entry sends the previous 0.00: no oil, no yield (it used to
+    come back as the liters recomputed from the rounded yield, e.g. 52.50 for 52.40)."""
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_MILLING, olives_kg=Decimal("500.00"))
+    batch = MillingBatch.objects.create(ticket=ticket, started_at=timezone.now())
+
+    queue_service.record_oil(batch.id, actor=None, oil_liters=Decimal("52.40"))
+    batch.refresh_from_db()
+    assert batch.oil_liters == Decimal("52.40")
+    assert batch.oil_yield_l_per_kg == Decimal("0.105")
+
+    queue_service.record_oil(batch.id, actor=None, oil_liters=Decimal("0"))
+    batch.refresh_from_db()
+    assert batch.oil_liters == Decimal("0.00")
+    assert batch.oil_yield_l_per_kg is None
+
+    # a yield alone still gives the liters
+    queue_service.record_oil(batch.id, actor=None, oil_yield=Decimal("0.150"))
+    batch.refresh_from_db()
+    assert batch.oil_liters == Decimal("75.00")

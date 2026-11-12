@@ -45,6 +45,8 @@ class WeighingViewSet(viewsets.ModelViewSet):
     serializer_class = WeighingSerializer
     permission_classes = [roles_required(*INTAKE)]
     filterset_fields = ["source", "customer__customer_number", "movement_type", "is_validated"]
+    # ?search= (the page shows the latest 50: older weighings are found on the server)
+    search_fields = ["customer__customer_number", "customer__full_name", "source", "source_ref"]
 
     def _require_weighings_access(self, request):
         if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_FORKLIFT):

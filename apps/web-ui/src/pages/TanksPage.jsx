@@ -5,6 +5,7 @@ import {
   EuiBadge,
   EuiButton,
   EuiButtonEmpty,
+  EuiCallOut,
   EuiDescriptionList,
   EuiEmptyPrompt,
   EuiFieldNumber,
@@ -27,8 +28,10 @@ import {
   EuiTitle,
   euiPaletteForStatus,
 } from '@elastic/eui'
-import { getApiConfig, getJsonHeaders } from '../config'
+import { apiFetch, describeError, fetchAll } from '../lib/api'
+import { formatDateTime, formatLiters, formatPercent, toNumber } from '../lib/format'
 import undoStore from '../lib/undoStore'
+import { useNotificationContext } from '../notifications/NotificationProvider'
 import DataTable from '../components/DataTable'
 import useDialog from '../hooks/useDialog'
 import useChartBaseTheme from '../lib/useChartBaseTheme'
@@ -50,10 +53,12 @@ const emptyMovementForm = { storage_tank_id: '', movement_type: 'load', liters: 
 export default function TanksPage() {
   const { t } = useTranslation()
   const { confirm, dialog } = useDialog()
+  const { addToast } = useNotificationContext()
   const chartBaseTheme = useChartBaseTheme()
   const [tanks, setTanks] = useState([])
   const [movements, setMovements] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [flyout, setFlyout] = useState(null)
   const [tankForm, setTankForm] = useState(emptyTankForm)
   const [movementForm, setMovementForm] = useState(emptyMovementForm)
@@ -67,17 +72,15 @@ export default function TanksPage() {
 
   const load = async () => {
     try {
-      const config = getApiConfig()
-      const [tanksRes, movementsRes] = await Promise.all([
-        fetch(`${config.api.base}/storage-tanks/`, { credentials: 'include' }),
-        fetch(`${config.api.base}/tank-movements/`, { credentials: 'include' }),
-      ])
-      const tanksData = tanksRes.ok ? await tanksRes.json() : []
-      const movementsData = movementsRes.ok ? await movementsRes.json() : []
-      setTanks(Array.isArray(tanksData) ? tanksData : tanksData.results || [])
-      setMovements(Array.isArray(movementsData) ? movementsData : movementsData.results || [])
+      // every tank, but only the latest movements (the section is "recent"; the whole history
+      // grew every campaign and was reloaded after each change)
+      const [tanksData, movementsPage] = await Promise.all([fetchAll('/storage-tanks/'), apiFetch('/tank-movements/?page_size=200')])
+      setTanks(tanksData)
+      setMovements(Array.isArray(movementsPage) ? movementsPage : movementsPage?.results || [])
+      setLoadError('')
     } catch (error) {
-      console.error('Failed to load tanks data:', error)
+      // a failed load used to look like "no tanks"
+      setLoadError(describeError(error, t('tanks.load_failed')))
     } finally {
       setLoading(false)
     }
@@ -91,45 +94,27 @@ export default function TanksPage() {
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
 
-  const describeError = async (response) => {
-    const data = await response.json().catch(() => ({}))
-    if (data?.detail) return data.detail
-    const messages = Object.entries(data || {}).map(([field, value]) => `${field}: ${Array.isArray(value) ? value.join(' ') : value}`)
-    return messages.join(' · ') || `Errore ${response.status}`
-  }
-
   const handleCreateTank = async (event) => {
     event.preventDefault()
     if (saving) return
     setSaving(true)
     setSaveError('')
     try {
-      const config = getApiConfig()
-      const response = await fetch(`${config.api.base}/storage-tanks/`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify(tankForm),
-      })
-      if (response.ok) {
-        const data = await response.json().catch(() => null)
-        if (data?.id) {
-          undoStore.setLastAction({
-            type: 'tank_create',
-            page: 'tanks',
-            description: `Elimina botte ${data.id}`,
-            undo: { endpoint: `/storage-tanks/${data.id}/`, method: 'DELETE' },
-          })
-        }
-        setTankForm(emptyTankForm)
-        setFlyout(null)
-        await load()
-        window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', { detail: { page: 'tanks', source: 'tank-create' } }))
-      } else {
-        setSaveError(await describeError(response))
+      const data = await apiFetch('/storage-tanks/', { method: 'POST', body: tankForm })
+      if (data?.id) {
+        undoStore.setLastAction({
+          type: 'tank_create',
+          page: 'tanks',
+          description: t('tanks.undo_create', { code: data.code || data.id }),
+          undo: { endpoint: `/storage-tanks/${data.id}/`, method: 'DELETE' },
+        })
       }
+      setTankForm(emptyTankForm)
+      setFlyout(null)
+      await load()
+      window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', { detail: { page: 'tanks', source: 'tank-create' } }))
     } catch (error) {
-      setSaveError(error.message)
+      setSaveError(describeError(error, t('tanks.save_failed')))
     } finally {
       setSaving(false)
     }
@@ -141,32 +126,21 @@ export default function TanksPage() {
     setSaving(true)
     setSaveError('')
     try {
-      const config = getApiConfig()
-      const response = await fetch(`${config.api.base}/tank-movements/`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify(movementForm),
-      })
-      if (response.ok) {
-        const data = await response.json().catch(() => null)
-        if (data?.id) {
-          undoStore.setLastAction({
-            type: 'movement_create',
-            page: 'tanks',
-            description: `Elimina movimento ${data.id}`,
-            undo: { endpoint: `/tank-movements/${data.id}/`, method: 'DELETE' },
-          })
-        }
-        setMovementForm(emptyMovementForm)
-        setFlyout(null)
-        await load()
-        window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', { detail: { page: 'tanks', source: 'movement-create' } }))
-      } else {
-        setSaveError(await describeError(response))
+      const data = await apiFetch('/tank-movements/', { method: 'POST', body: movementForm })
+      if (data?.id) {
+        undoStore.setLastAction({
+          type: 'movement_create',
+          page: 'tanks',
+          description: t('tanks.undo_movement', { id: data.id }),
+          undo: { endpoint: `/tank-movements/${data.id}/`, method: 'DELETE' },
+        })
       }
+      setMovementForm(emptyMovementForm)
+      setFlyout(null)
+      await load()
+      window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', { detail: { page: 'tanks', source: 'movement-create' } }))
     } catch (error) {
-      setSaveError(error.message)
+      setSaveError(describeError(error, t('tanks.movement_save_failed')))
     } finally {
       setSaving(false)
     }
@@ -185,39 +159,37 @@ export default function TanksPage() {
   }))
 
   const deleteMovements = async (list, clearSelection) => {
-    if (!(await confirm(list.length === 1 ? 'Eliminare questo movimento?' : `Eliminare ${list.length} movimenti?`, { title: 'Elimina movimenti', confirmText: 'Elimina', danger: true }))) return
-    try {
-      const config = getApiConfig()
-      await Promise.all(list.map((movement) => fetch(`${config.api.base}/tank-movements/${movement.id}/`, {
-        method: 'DELETE', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
-      })))
-      clearSelection?.()
-      await load()
-    } catch (error) {
-      console.error('Failed to delete movements:', error)
+    if (!(await confirm(list.length === 1 ? t('tanks.delete_movement_confirm') : t('tanks.delete_movements_confirm', { count: list.length }), { title: t('tanks.delete_movements_title'), confirmText: t('tanks.delete'), danger: true }))) return
+    // every deletion is checked: a refused one is reported (it used to vanish silently)
+    const results = await Promise.allSettled(list.map((movement) => apiFetch(`/tank-movements/${movement.id}/`, { method: 'DELETE' })))
+    const failed = results.filter((result) => result.status === 'rejected')
+    if (failed.length > 0) {
+      addToast({ title: t('tanks.delete_failed', { count: failed.length }), text: describeError(failed[0].reason, t('tanks.delete_movement_failed')), color: 'danger' })
     }
+    clearSelection?.()
+    await load()
   }
 
   const movementColumns = [
-    { field: 'tank_label', name: 'Botte' },
-    { field: 'type_label', name: 'Tipo' },
-    { field: 'liters', name: 'Litri', align: 'right', dataType: 'number', render: (value) => `${Number(value).toFixed(1)} L` },
-    { field: 'moved_at', name: 'Data', dataType: 'date', render: (value) => new Date(value).toLocaleString('it-IT') },
-    { field: 'notes', name: 'Note', render: (value) => value || '-' },
+    { field: 'tank_label', name: t('tanks.tank') },
+    { field: 'type_label', name: t('tanks.type') },
+    { field: 'liters', name: t('tanks.liters'), align: 'right', dataType: 'number', render: (value) => formatLiters(value, 1) },
+    { field: 'moved_at', name: t('tanks.date'), dataType: 'date', render: (value) => formatDateTime(value) },
+    { field: 'notes', name: t('tanks.notes'), render: (value) => value || '-' },
   ]
-  const movementActions = [{ name: 'Elimina', description: 'Elimina movimento', type: 'icon', icon: 'trash', color: 'danger', onClick: (movement) => deleteMovements([movement]) }]
+  const movementActions = [{ name: t('tanks.delete'), description: t('tanks.delete_movement'), type: 'icon', icon: 'trash', color: 'danger', 'data-test-subj': 'tanks-delete-movement', onClick: (movement) => deleteMovements([movement]) }]
 
   const tankMetric = (tank) => {
-    const fill = Math.max(0, Math.min(100, Number(tank.fill_percentage || 0)))
+    const fill = Math.max(0, Math.min(100, toNumber(tank.fill_percentage) ?? 0))
     return {
       title: tank.code,
       subtitle: tank.name,
-      value: Number(tank.current_liters || 0),
-      valueFormatter: (value) => `${value.toFixed(1)} L`,
-      domainMax: Math.max(Number(tank.capacity_liters) || 0, 1),
+      value: toNumber(tank.current_liters) ?? 0,
+      valueFormatter: (value) => formatLiters(value, 1),
+      domainMax: Math.max(toNumber(tank.capacity_liters) ?? 0, 1),
       progressBarDirection: 'vertical',
       color: metricColorFor(fill),
-      extra: { value: `${fill.toFixed(1)}%`, label: `di ${Number(tank.capacity_liters).toFixed(0)} L`, labelPosition: 'after' },
+      extra: { value: formatPercent(fill), label: t('tanks.of_capacity', { liters: formatLiters(tank.capacity_liters, 0) }), labelPosition: 'after' },
     }
   }
 
@@ -225,14 +197,20 @@ export default function TanksPage() {
     <>
       {dialog}
       <EuiPageTemplate.Header
-        pageTitle="Botti e Serbatoi"
-        description="Gestione della capacità, stato e movimenti di carico/scarico dell'olio."
+        pageTitle={t('tanks.title')}
+        description={t('tanks.description')}
         rightSideItems={[
-          <EuiButton key="tank" fill iconType="plus" onClick={() => { setSaveError(''); setFlyout('tank') }}>Nuova botte</EuiButton>,
-          <EuiButton key="movement" iconType="plus" onClick={() => { setSaveError(''); setFlyout('movement') }}>Registra movimento</EuiButton>,
+          <EuiButton key="tank" fill iconType="plus" data-test-subj="tanks-new" onClick={() => { setSaveError(''); setFlyout('tank') }}>{t('tanks.new_tank')}</EuiButton>,
+          <EuiButton key="movement" iconType="plus" data-test-subj="tanks-new-movement" onClick={() => { setSaveError(''); setFlyout('movement') }}>{t('tanks.new_movement')}</EuiButton>,
         ]}
       />
       <EuiPageTemplate.Section>
+        {loadError && (
+          <>
+            <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="tanks-error" />
+            <EuiSpacer size="m" />
+          </>
+        )}
         <EuiFlexGrid columns={4} gutterSize="m">
           {loading && [0, 1, 2, 3].map((index) => (
             <EuiFlexItem key={index}>
@@ -256,9 +234,9 @@ export default function TanksPage() {
                     type="column"
                     compressed
                     listItems={[
-                      { title: 'Materiale', description: tank.material || '-' },
-                      { title: 'Posizione', description: tank.location || '-' },
-                      { title: 'Note', description: tank.notes || '-' },
+                      { title: t('tanks.material'), description: tank.material || '-' },
+                      { title: t('tanks.location'), description: tank.location || '-' },
+                      { title: t('tanks.notes'), description: tank.notes || '-' },
                     ]}
                   />
                 </EuiPanel>
@@ -266,54 +244,56 @@ export default function TanksPage() {
             </EuiFlexItem>
           ))}
         </EuiFlexGrid>
-        {!loading && tanks.length === 0 && (
-          <EuiEmptyPrompt iconType="flask" title={<h2>Nessuna botte</h2>} body={<p>Crea la prima botte per iniziare a tracciare l&apos;olio.</p>} />
+        {!loading && !loadError && tanks.length === 0 && (
+          <EuiEmptyPrompt iconType="flask" title={<h2>{t('tanks.none')}</h2>} body={<p>{t('tanks.none_hint')}</p>} />
         )}
 
         <EuiSpacer size="xl" />
-        <EuiTitle size="s"><h2>Movimenti recenti</h2></EuiTitle>
+        <EuiTitle size="s"><h2>{t('tanks.recent_movements')}</h2></EuiTitle>
         <EuiSpacer size="m" />
         <DataTable
+          tableId="tank-movements"
           loading={loading}
           items={movementItems}
           columns={movementColumns}
           actions={movementActions}
-          bulkActions={[{ name: 'Elimina selezionati', icon: 'trash', color: 'danger', onClick: deleteMovements }]}
+          bulkActions={[{ name: t('tanks.delete_selected'), icon: 'trash', color: 'danger', 'data-test-subj': 'tanks-bulk-delete', onClick: deleteMovements }]}
           rowHeader="tank_label"
-          caption="Movimenti recenti"
-          searchPlaceholder="Cerca movimenti"
+          caption={t('tanks.recent_movements')}
+          searchPlaceholder={t('tanks.search_movements')}
           initialSort={{ field: 'moved_at', direction: 'desc' }}
-          noItemsMessage="Nessun movimento registrato."
+          noItemsMessage={t('tanks.no_movements')}
         />
       </EuiPageTemplate.Section>
 
       {flyout === 'tank' && (
         <EuiFlyout onClose={() => setFlyout(null)} size="s" aria-labelledby="tank-form-title" ownFocus>
           <EuiFlyoutHeader hasBorder>
-            <EuiTitle size="m"><h2 id="tank-form-title">Nuova botte</h2></EuiTitle>
+            <EuiTitle size="m"><h2 id="tank-form-title">{t('tanks.new_tank')}</h2></EuiTitle>
           </EuiFlyoutHeader>
           <EuiFlyoutBody>
             <EuiForm component="form" id="tank-form" onSubmit={handleCreateTank} isInvalid={Boolean(saveError)} error={saveError ? [saveError] : undefined}>
-              <EuiFormRow label="Codice botte" fullWidth><EuiFieldText fullWidth name="code" value={tankForm.code} onChange={(e) => setTankForm({ ...tankForm, code: e.target.value })} required /></EuiFormRow>
-              <EuiFormRow label="Nome" fullWidth><EuiFieldText fullWidth name="name" value={tankForm.name} onChange={(e) => setTankForm({ ...tankForm, name: e.target.value })} required /></EuiFormRow>
-              <EuiFormRow label="Capacità" fullWidth><EuiFieldNumber fullWidth append="L" value={tankForm.capacity_liters} onChange={(e) => setTankForm({ ...tankForm, capacity_liters: e.target.value })} step={0.01} required /></EuiFormRow>
-              <EuiFormRow label="Materiale" fullWidth><EuiFieldText fullWidth value={tankForm.material} onChange={(e) => setTankForm({ ...tankForm, material: e.target.value })} /></EuiFormRow>
-              <EuiFormRow label="Posizione" fullWidth><EuiFieldText fullWidth value={tankForm.location} onChange={(e) => setTankForm({ ...tankForm, location: e.target.value })} /></EuiFormRow>
-              <EuiFormRow label="Stato" fullWidth>
+              <EuiFormRow label={t('tanks.code')} fullWidth><EuiFieldText fullWidth name="code" data-test-subj="tanks-form-code" value={tankForm.code} onChange={(e) => setTankForm({ ...tankForm, code: e.target.value })} required /></EuiFormRow>
+              <EuiFormRow label={t('tanks.name')} fullWidth><EuiFieldText fullWidth name="name" data-test-subj="tanks-form-name" value={tankForm.name} onChange={(e) => setTankForm({ ...tankForm, name: e.target.value })} required /></EuiFormRow>
+              <EuiFormRow label={t('tanks.capacity')} fullWidth><EuiFieldNumber fullWidth append="L" data-test-subj="tanks-form-capacity" value={tankForm.capacity_liters} onChange={(e) => setTankForm({ ...tankForm, capacity_liters: e.target.value })} step={0.01} required /></EuiFormRow>
+              <EuiFormRow label={t('tanks.material')} fullWidth><EuiFieldText fullWidth data-test-subj="tanks-form-material" value={tankForm.material} onChange={(e) => setTankForm({ ...tankForm, material: e.target.value })} /></EuiFormRow>
+              <EuiFormRow label={t('tanks.location')} fullWidth><EuiFieldText fullWidth data-test-subj="tanks-form-location" value={tankForm.location} onChange={(e) => setTankForm({ ...tankForm, location: e.target.value })} /></EuiFormRow>
+              <EuiFormRow label={t('tanks.status')} fullWidth>
                 <EuiSelect
                   fullWidth
+                  data-test-subj="tanks-form-status"
                   value={tankForm.status}
                   onChange={(e) => setTankForm({ ...tankForm, status: e.target.value })}
                   options={Object.entries(statusLabels).map(([value, text]) => ({ value, text }))}
                 />
               </EuiFormRow>
-              <EuiFormRow label="Note" fullWidth><EuiFieldText fullWidth value={tankForm.notes} onChange={(e) => setTankForm({ ...tankForm, notes: e.target.value })} /></EuiFormRow>
+              <EuiFormRow label={t('tanks.notes')} fullWidth><EuiFieldText fullWidth data-test-subj="tanks-form-notes" value={tankForm.notes} onChange={(e) => setTankForm({ ...tankForm, notes: e.target.value })} /></EuiFormRow>
             </EuiForm>
           </EuiFlyoutBody>
           <EuiFlyoutFooter>
             <EuiFlexGroup justifyContent="spaceBetween">
-              <EuiFlexItem grow={false}><EuiButtonEmpty onClick={() => setFlyout(null)}>Annulla</EuiButtonEmpty></EuiFlexItem>
-              <EuiFlexItem grow={false}><EuiButton type="submit" form="tank-form" fill isLoading={saving} isDisabled={saving}>Salva botte</EuiButton></EuiFlexItem>
+              <EuiFlexItem grow={false}><EuiButtonEmpty data-test-subj="tanks-form-cancel" onClick={() => setFlyout(null)}>{t('common.cancel')}</EuiButtonEmpty></EuiFlexItem>
+              <EuiFlexItem grow={false}><EuiButton type="submit" form="tank-form" fill isLoading={saving} isDisabled={saving} data-test-subj="tanks-form-save">{t('tanks.save_tank')}</EuiButton></EuiFlexItem>
             </EuiFlexGroup>
           </EuiFlyoutFooter>
         </EuiFlyout>
@@ -322,13 +302,14 @@ export default function TanksPage() {
       {flyout === 'movement' && (
         <EuiFlyout onClose={() => setFlyout(null)} size="s" aria-labelledby="movement-form-title" ownFocus>
           <EuiFlyoutHeader hasBorder>
-            <EuiTitle size="m"><h2 id="movement-form-title">Registra movimento</h2></EuiTitle>
+            <EuiTitle size="m"><h2 id="movement-form-title">{t('tanks.new_movement')}</h2></EuiTitle>
           </EuiFlyoutHeader>
           <EuiFlyoutBody>
             <EuiForm component="form" id="movement-form" onSubmit={handleCreateMovement} isInvalid={Boolean(saveError)} error={saveError ? [saveError] : undefined}>
               <EuiFormRow label={t('tanks.select_tank')} fullWidth>
                 <EuiSelect
                   fullWidth
+                  data-test-subj="tanks-movement-tank"
                   value={movementForm.storage_tank_id}
                   onChange={(e) => setMovementForm({ ...movementForm, storage_tank_id: e.target.value })}
                   hasNoInitialSelection={!movementForm.storage_tank_id}
@@ -336,22 +317,23 @@ export default function TanksPage() {
                   required
                 />
               </EuiFormRow>
-              <EuiFormRow label="Tipo" fullWidth>
+              <EuiFormRow label={t('tanks.type')} fullWidth>
                 <EuiSelect
                   fullWidth
+                  data-test-subj="tanks-movement-type"
                   value={movementForm.movement_type}
                   onChange={(e) => setMovementForm({ ...movementForm, movement_type: e.target.value })}
                   options={Object.entries(movementTypeLabels).map(([value, text]) => ({ value, text }))}
                 />
               </EuiFormRow>
-              <EuiFormRow label="Litri" fullWidth><EuiFieldNumber fullWidth append="L" value={movementForm.liters} onChange={(e) => setMovementForm({ ...movementForm, liters: e.target.value })} step={0.01} required /></EuiFormRow>
-              <EuiFormRow label="Note" fullWidth><EuiFieldText fullWidth value={movementForm.notes} onChange={(e) => setMovementForm({ ...movementForm, notes: e.target.value })} /></EuiFormRow>
+              <EuiFormRow label={t('tanks.liters')} fullWidth><EuiFieldNumber fullWidth append="L" data-test-subj="tanks-movement-liters" value={movementForm.liters} onChange={(e) => setMovementForm({ ...movementForm, liters: e.target.value })} step={0.01} required /></EuiFormRow>
+              <EuiFormRow label={t('tanks.notes')} fullWidth><EuiFieldText fullWidth data-test-subj="tanks-movement-notes" value={movementForm.notes} onChange={(e) => setMovementForm({ ...movementForm, notes: e.target.value })} /></EuiFormRow>
             </EuiForm>
           </EuiFlyoutBody>
           <EuiFlyoutFooter>
             <EuiFlexGroup justifyContent="spaceBetween">
-              <EuiFlexItem grow={false}><EuiButtonEmpty onClick={() => setFlyout(null)}>Annulla</EuiButtonEmpty></EuiFlexItem>
-              <EuiFlexItem grow={false}><EuiButton type="submit" form="movement-form" fill isLoading={saving} isDisabled={saving}>Registra movimento</EuiButton></EuiFlexItem>
+              <EuiFlexItem grow={false}><EuiButtonEmpty data-test-subj="tanks-movement-cancel" onClick={() => setFlyout(null)}>{t('common.cancel')}</EuiButtonEmpty></EuiFlexItem>
+              <EuiFlexItem grow={false}><EuiButton type="submit" form="movement-form" fill isLoading={saving} isDisabled={saving} data-test-subj="tanks-movement-save">{t('tanks.new_movement')}</EuiButton></EuiFlexItem>
             </EuiFlexGroup>
           </EuiFlyoutFooter>
         </EuiFlyout>

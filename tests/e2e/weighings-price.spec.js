@@ -9,15 +9,17 @@ test.describe('Prezzo delle pesate', () => {
     const row = () => page.locator('[data-test-subj="weighing-row-e2e-W5"]')
     await expect(row()).toHaveCount(1)
 
-    await row().getByRole('spinbutton', { name: 'Prezzo al kg' }).fill('0.25')
-    await expect(row().getByRole('spinbutton', { name: 'Totale' })).toHaveValue('102.50')
+    await row().locator('[data-test-subj="weighing-price"]').fill('0.25')
+    await expect(row().locator('[data-test-subj="weighing-total"]')).toHaveValue('102.50')
 
     const saved = page.waitForResponse((resp) => /\/api\/v1\/weighings\/\d+\/$/.test(resp.url()) && resp.request().method() === 'PATCH')
-    await row().getByRole('button', { name: 'Salva' }).click()
-    expect((await saved).status()).toBe(200)
+    await row().locator('[data-test-subj="weighing-price-save"]').click()
+    const response = await saved
+    expect(response.status()).toBe(200)
+    expect(response.request().postDataJSON().applied_price_per_kg).toBe('0.25') // euros as a string
 
     await page.reload()
-    await expect(row().getByRole('spinbutton', { name: 'Prezzo al kg' })).toHaveValue('0.25')
+    await expect(row().locator('[data-test-subj="weighing-price"]')).toHaveValue('0.25')
   })
 
   test('l\'ufficio rigenera il link pubblico (QR) di una pesata', async ({ page }) => {
@@ -36,4 +38,15 @@ test.describe('Prezzo delle pesate', () => {
     expect(after).toBeTruthy()
     expect(after).not.toBe(before)
   })
+})
+
+
+test('la ricerca delle pesate interroga anche il server (non solo le ultime 50)', async ({ page }) => {
+  await page.goto('/weighings')
+  await expect(page.locator('[data-test-subj="weighing-row-e2e-W5"]')).toHaveCount(1)
+  const searched = page.waitForRequest((request) => /\/api\/v1\/weighings\/\?search=Angelo/.test(request.url()))
+  await page.locator('[data-test-subj="data-table-search"]').fill('Angelo')
+  await page.locator('[data-test-subj="data-table-search"]').press('Enter')
+  await searched
+  await expect(page.locator('[data-test-subj="weighing-row-e2e-W5"]')).toHaveCount(1) // Giuseppe D'Angelo
 })

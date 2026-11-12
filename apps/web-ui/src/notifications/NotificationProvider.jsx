@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { getApiConfig, getJsonHeaders } from '../config'
+import { getApiConfig } from '../config'
 import { ApiError, DATA_CHANGED_EVENT, apiFetch } from '../lib/api'
 import NotificationPanel from '../components/NotificationPanel'
 import { EuiGlobalToastList } from '@elastic/eui'
@@ -20,7 +20,7 @@ const DEFAULT_PREFERENCES = {
   admin: Object.keys(NOTIFICATION_TYPES),
   office: Object.keys(NOTIFICATION_TYPES),
   tablet: ['customer.created', 'weighing.created', 'weighing.updated'],
-  viewer: ['customer.created'],
+  viewer: [], // cannot open customers: a toast would lead nowhere
 }
 
 const PREFERENCES_STORAGE_KEY = 'oilmill_notification_preferences'
@@ -58,6 +58,9 @@ export function NotificationProvider({ children, user, enabled = true }) {
   const [notifications, setNotifications] = useState([])
   const [panelOpen, setPanelOpen] = useState(false)
   const [focusTarget, setFocusTarget] = useState(null)
+  // a new customer opens where the role works: the office's registry (search + highlight),
+  // the tablet/forklift's customers view
+  const customerPage = ['superuser', 'admin', 'office'].includes(user?.role) ? 'customers' : 'tablet_customers'
   const [permission, setPermission] = useState('default')
   const [preferences, setPreferences] = useState(Object.keys(NOTIFICATION_TYPES))
   const preferencesRef = useRef(preferences)
@@ -163,20 +166,9 @@ export function NotificationProvider({ children, user, enabled = true }) {
     if (!userEditedPreferencesRef.current) return
     const serverPreferences = JSON.stringify(user?.notification_preferences || null)
     if (user?.id && serverPreferences !== JSON.stringify(preferences)) {
-      const cfg = getApiConfig()
-      ;(async () => {
-        try {
-          const response = await fetch(`${cfg.api.base}/me/`, {
-            method: 'PATCH',
-            credentials: 'include',
-            headers: getJsonHeaders({ includeCsrf: true }),
-            body: JSON.stringify({ notification_preferences: preferences }),
-          })
-          if (!response.ok) console.warn('[NotificationProvider] saving notification preferences failed', response.status)
-        } catch (err) {
-          console.warn('[NotificationProvider] failed saving notification preferences', err)
-        }
-      })()
+      // background save: the panel already shows the choice, a failure is only logged
+      apiFetch('/me/', { method: 'PATCH', body: { notification_preferences: preferences } })
+        .catch((err) => console.warn('[NotificationProvider] saving notification preferences failed', err?.status || err))
     }
   }, [enabled, preferences, user?.id, storageKey])
 
@@ -239,7 +231,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
               : t('notification_events.messages.customer_created_generic', { number: payload.customer_number }),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'customer', page: 'tablet_customers', id: payload.id, label: payload.full_name || payload.customer_number }),
+            onClick: () => setFocusTarget({ type: 'customer', page: customerPage, id: payload.id, label: payload.full_name || payload.customer_number }),
             openPanelOnClick: false,
           })
           break
@@ -253,7 +245,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
               : t('notification_events.messages.customer_updated_generic', { number: payload.customer_number }),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'customer', page: 'tablet_customers', id: payload.id, label: payload.full_name || payload.customer_number }),
+            onClick: () => setFocusTarget({ type: 'customer', page: customerPage, id: payload.id, label: payload.full_name || payload.customer_number }),
             openPanelOnClick: false,
           })
           break
@@ -482,16 +474,11 @@ export function NotificationProvider({ children, user, enabled = true }) {
     setPermission(result)
     if (result === 'granted' && 'serviceWorker' in navigator && 'PushManager' in window && user?.id) {
       try {
-        const cfg = getApiConfig()
-        const keyResponse = await fetch(`${cfg.api.base}/notifications/push/`, { credentials: 'include' })
-        const { public_key: publicKey } = await keyResponse.json()
+        const { public_key: publicKey } = (await apiFetch('/notifications/push/')) || {}
         if (publicKey) {
           const registration = await navigator.serviceWorker.ready
           const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeBase64Url(publicKey) })
-          await fetch(`${cfg.api.base}/notifications/push/`, {
-            method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
-            body: JSON.stringify({ subscription: subscription.toJSON() }),
-          })
+          await apiFetch('/notifications/push/', { method: 'POST', body: { subscription: subscription.toJSON() } })
         }
       } catch (error) {
         console.warn('[NotificationProvider] push subscription failed', error)
@@ -509,8 +496,8 @@ export function NotificationProvider({ children, user, enabled = true }) {
     markAsRead(notification.id)
     const payload = notification.payload || {}
     const targets = {
-      'customer.created': 'tablet_customers',
-      'customer.updated': 'tablet_customers',
+      'customer.created': customerPage,
+      'customer.updated': customerPage,
       'weighing.created': 'weighings',
       'weighing.updated': 'weighings',
       'queue.created': 'queue',

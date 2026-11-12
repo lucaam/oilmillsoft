@@ -233,7 +233,7 @@ def test_undoing_a_removal_whose_deliveries_were_requeued_is_refused(client):
     _as(client, UserProfile.ROLE_TABLET)
     weighing = WeighingFactory()
     ticket = _queued(weighing)
-    assert client.post(f"/api/v1/queue-tickets/{ticket.id}/remove/").status_code == 204
+    assert client.post(f"/api/v1/queue-tickets/{ticket.id}/remove/").status_code == 200
     removal = AuditEvent.objects.filter(event_type="queue.removed").latest("id")
     _queued(Weighing.objects.get(pk=weighing.pk))  # the freed delivery went into a new partita
 
@@ -264,3 +264,18 @@ def test_editing_the_tare_derives_the_net_and_keeps_the_measured_gross(client):
     assert _patch(client, weighing, {"net_kg": "95.000"}).status_code == 200
     weighing.refresh_from_db()
     assert (weighing.gross_kg, weighing.tare_kg) == (Decimal("105.000"), Decimal("10.000"))
+
+
+def test_weighings_can_be_searched_beyond_the_first_page(client):
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    old_customer = CustomerFactory(full_name="Oleificio Antico", customer_number="C9001")
+    old = WeighingFactory(customer=old_customer, occurred_at=timezone.now() - timedelta(days=200))
+    for _ in range(3):
+        WeighingFactory()
+
+    page = client.get("/api/v1/weighings/?page=1&page_size=2").json()
+    assert old.id not in [row["id"] for row in page["results"]]
+
+    found = client.get("/api/v1/weighings/?search=Antico&page_size=200").json()["results"]
+    assert [row["id"] for row in found] == [old.id]
+    assert [row["id"] for row in client.get("/api/v1/weighings/?search=C9001").json()["results"]] == [old.id]

@@ -405,12 +405,16 @@ export default function PublicQueueViewPage() {
                   bordered
                   flush
                   size="s"
-                  listItems={readyNow.map((m) => ({
-                    key: `r-${m.id}`,
-                    label: `#${m.queue_number} - ${displayNameOf(m, t('public_queue.customer'))}${m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''} — ${toNumber(m.oil_liters) > 0 ? `${formatKg(m.olives_kg)} • ${formatLiters(m.oil_liters)}` : formatKg(m.olives_kg)}`,
-                    iconType: 'checkCircleFill',
-                    wrapText: true,
-                  }))}
+                  // who can pick up what, and since when: the first to finish at the top
+                  listItems={[...readyNow]
+                    .sort((a, b) => String(a.completed_at || '').localeCompare(String(b.completed_at || '')))
+                    .map((m) => ({
+                      key: `r-${m.id}`,
+                      label: `#${m.queue_number} - ${displayNameOf(m, t('public_queue.customer'))}${m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''} — ${toNumber(m.oil_liters) > 0 ? `${formatKg(m.olives_kg)} • ${formatLiters(m.oil_liters)}` : formatKg(m.olives_kg)}${m.completed_at ? ` — ${t('public_queue.ready_since', { time: formatTime(m.completed_at) })}` : ''}`,
+                      iconType: 'checkCircleFill',
+                      wrapText: true,
+                      'data-test-subj': 'public-ready-item',
+                    }))}
                 />
               )}
             </EuiPanel>

@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
-import { apiFetch } from '../lib/api'
+import { apiFetch, describeError, fetchAll, onDataChanged } from '../lib/api'
+import { formatDateTime } from '../lib/format'
+import { useNotificationContext } from '../notifications/NotificationProvider'
 import { getCountryOptions } from '../lib/countries'
 import DataTable from '../components/DataTable'
 import {
@@ -24,10 +25,9 @@ import {
   EuiFlyoutHeader,
   EuiForm,
   EuiFormRow,
+  EuiInlineEditText,
   EuiPageTemplate,
-  EuiPopover,
   EuiSelect,
-  EuiSelectable,
   EuiSpacer,
   EuiSwitch,
   EuiText,
@@ -220,6 +220,31 @@ function Field({ label, required, error, hint, children }) {
   )
 }
 
+// One field edited in the table: ✓ saves it (PATCH of that field only), ✗ cancels. A value
+// the server refuses stays in edit mode with the reason in a toast.
+function InlineField({ customer, field, label, canEdit, onSave }) {
+  const value = customer[field] ?? ''
+  if (!canEdit) return value || '-'
+  // keyed by the value: EuiInlineEditText reads it once, so a change made elsewhere (the full
+  // form, another office) stayed stale in the cell and the next edit started from it
+  return (
+    <EuiInlineEditText
+      key={`${customer.id}:${field}:${value}`}
+      size="s"
+      inputAriaLabel={label}
+      defaultValue={String(value)}
+      placeholder="-"
+      onSave={(next) => onSave(customer, field, next)}
+      readModeProps={{ 'data-test-subj': `customer-inline-${field}` }}
+      editModeProps={{
+        inputProps: { 'data-test-subj': `customer-inline-input-${field}` },
+        saveButtonProps: { 'data-test-subj': 'customer-inline-save' },
+        cancelButtonProps: { 'data-test-subj': 'customer-inline-cancel' },
+      }}
+    />
+  )
+}
+
 // ─── main component ────────────────────────────────────────────────────────
 
 const QUALITY_FILTERS = [
@@ -236,19 +261,16 @@ export default function CustomersPage({ user }) {
   const [qualityFilter, setQualityFilter] = useState('all')
   const [nextNumber, setNextNumber] = useState('')
   const { t, i18n } = useTranslation()
-  const config = getApiConfig()
+  const { addToast, focusTarget, clearFocusTarget } = useNotificationContext()
   const canManage = ['superuser', 'admin', 'office'].includes(user?.role)
+  // a notification about a customer: search the registry for it and highlight the row
+  const [searchQuery, setSearchQuery] = useState(undefined)
+  const [highlightedCustomerId, setHighlightedCustomerId] = useState(null)
 
   const [customers, setCustomers] = useState([])
   const [loading, setLoading] = useState(true)
   const [tableError, setTableError] = useState('')
-  const [selectedCustomers, setSelectedCustomers] = useState([])
   const [confirmDelete, setConfirmDelete] = useState(null)
-  const [columnPanelOpen, setColumnPanelOpen] = useState(false)
-  const [visibleColumns, setVisibleColumns] = useState({
-    customer_number: true, last_name: false, first_name: true, tax_code_vat: true, street_address: true,
-    city_province: true, phone: true, email: true, badge: false, conferitore: false, is_member: false, created_at: false,
-  })
 
   const [showForm, setShowForm] = useState(false)
   const [editingCustomerId, setEditingCustomerId] = useState(null)
@@ -279,34 +301,42 @@ export default function CustomersPage({ user }) {
   }
 
   // ── data loading ──
-  const fetchCustomers = async () => {
-    setLoading(true)
-    setTableError('')
+  const fetchCustomers = async ({ quiet = false } = {}) => {
+    if (!quiet) setLoading(true)
     try {
-      const pageSize = 50
-      const first = await fetch(`${config.api.base}/customers/?page=1&page_size=${pageSize}`, { credentials: 'include' })
-      if (!first.ok) throw new Error(t('customers.load_error', { defaultValue: 'Impossibile caricare i clienti.' }))
-      const firstData = await first.json()
-      let list = Array.isArray(firstData) ? firstData : firstData.results || []
-      const total = firstData.count ?? list.length
-      if (!Array.isArray(firstData) && total > list.length) {
-        const pages = Math.ceil(total / pageSize)
-        const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, index) => (
-          fetch(`${config.api.base}/customers/?page=${index + 2}&page_size=${pageSize}`, { credentials: 'include' }).then((r) => r.json())
-        )))
-        list = list.concat(rest.flatMap((pageData) => pageData.results || []))
-      }
-      setCustomers(list)
-      setSelectedCustomers([])
+      setCustomers(await fetchAll('/customers/'))
+      setTableError('')
     } catch (e) {
-      console.error(e)
-      setTableError(e.message)
+      setTableError(describeError(e, t('customers.load_error')))
     } finally {
       setLoading(false)
     }
   }
 
-  useEffect(() => { fetchCustomers() }, [])
+  useEffect(() => {
+    fetchCustomers()
+    // another office or the weighing area adds or edits a customer: refresh (ids only)
+    let reloadTimer = null
+    const unsubscribe = onDataChanged(['customer.'], () => {
+      window.clearTimeout(reloadTimer)
+      reloadTimer = window.setTimeout(() => fetchCustomers({ quiet: true }), 300)
+    })
+    return () => { unsubscribe(); window.clearTimeout(reloadTimer) }
+  }, [])
+
+  useEffect(() => {
+    if (!focusTarget || focusTarget.type !== 'customer') return undefined
+    const target = customers.find((customer) => customer.id === focusTarget.id)
+    if (!target) return undefined // not loaded yet: the refresh brings it
+    setSearchQuery(target.customer_number || target.full_name || '')
+    setHighlightedCustomerId(target.id)
+    const timer = window.setTimeout(() => {
+      setHighlightedCustomerId(null)
+      setSearchQuery(undefined) // a later notification for the same customer applies again
+      clearFocusTarget()
+    }, 6000)
+    return () => window.clearTimeout(timer)
+  }, [focusTarget, customers, clearFocusTarget])
 
   useEffect(() => {
     if (!italian) { setAddressSuggestions([]); return undefined }
@@ -320,11 +350,11 @@ export default function CustomersPage({ user }) {
     communeTimer.current = setTimeout(async () => {
       setCommuneLoading(true)
       try {
-        const r = await fetch(`${config.api.base}/istat/communes/?search=${encodeURIComponent(search)}`, { credentials: 'include' })
-        if (!r.ok) return
-        const d = await r.json()
+        const d = await apiFetch(`/istat/communes/?search=${encodeURIComponent(search)}`)
         setCommuneOptions(Array.isArray(d) ? d.slice(0, 20) : [])
-      } catch (e) { console.error(e) } finally { setCommuneLoading(false) }
+      } catch {
+        setCommuneOptions([])
+      } finally { setCommuneLoading(false) }
     }, 250)
   }
 
@@ -332,11 +362,9 @@ export default function CustomersPage({ user }) {
     if ((query || '').trim().length < 5) { setAddressSuggestions([]); return }
     try {
       setAddressSearching(true)
-      const r = await fetch(`${config.api.base}/address/suggestions/?q=${encodeURIComponent(query)}`, { credentials: 'include' })
-      const d = r.ok ? await r.json() : []
+      const d = await apiFetch(`/address/suggestions/?q=${encodeURIComponent(query)}`)
       setAddressSuggestions(Array.isArray(d) ? d : [])
-    } catch (e) {
-      console.error(e)
+    } catch {
       setAddressSuggestions([])
     } finally {
       setAddressSearching(false)
@@ -423,136 +451,126 @@ export default function CustomersPage({ user }) {
 
     setSaving(true)
     try {
-      const r = await fetch(`${config.api.base}/customers/${editing ? `${editing}/` : ''}`, {
-        method: editing ? 'PATCH' : 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify(payload),
-      })
-      if (!r.ok) {
-        const parsed = parseServerError(await r.json().catch(() => ({})))
+      let data
+      try {
+        data = await apiFetch(`/customers/${editing ? `${editing}/` : ''}`, { method: editing ? 'PATCH' : 'POST', body: payload })
+      } catch (requestError) {
+        if (!requestError?.data) throw requestError
+        const parsed = parseServerError(requestError.data)
         setServerErrors(parsed.fields)
         setFormIssues(parsed.issues)
-        setFormSubmitError(parsed.message || (parsed.issues.length ? t('customers.validation.server_fields', { defaultValue: 'Il server ha rifiutato questi campi:' }) : t('customers.validation.server_generic', { defaultValue: 'Salvataggio non riuscito: risposta inattesa dal server.' })))
+        setFormSubmitError(parsed.message || (parsed.issues.length ? t('customers.validation.server_fields') : t('customers.validation.server_generic')))
         return
       }
-      const data = await r.json().catch(() => null)
       setAddressValidation(data?.extra?.address_validation || null)
       if (editing) {
         const prev = customers.find((c) => c.id === editing)
         if (prev) {
           undoStore.setLastAction({
-            type: 'customer_edit', page: 'customers', description: `Ripristina cliente ${editing}`,
+            type: 'customer_edit', page: 'customers', description: t('customers.undo_edit', { number: prev.customer_number }),
             undo: { endpoint: `/customers/${editing}/`, method: 'PATCH', body: customerSnapshot(prev) },
           })
         }
       } else if (data?.id) {
         undoStore.setLastAction({
-          type: 'customer_create', customerId: data.id, page: 'customers', description: `Elimina cliente creato ${data.id}`,
+          type: 'customer_create', customerId: data.id, page: 'customers', description: t('customers.undo_create', { number: data.customer_number }),
           undo: { endpoint: `/customers/${data.id}/`, method: 'DELETE' },
         })
       }
       resetForm()
       await fetchCustomers()
     } catch (error) {
-      setFormSubmitError(error.message)
+      setFormSubmitError(describeError(error, t('customers.validation.server_generic')))
     } finally {
       setSaving(false)
     }
   }
 
-  // ── delete ──
-  const deleteCustomerNow = async (id) => {
+  // ── in-place edit (one field, confirmed with ✓) ──
+  const saveInlineField = async (customer, field, value) => {
+    const previous = customer[field] ?? ''
+    const next = String(value ?? '').trim()
+    if (next === String(previous)) return true
     try {
-      const prev = customers.find((c) => c.id === id) || null
-      if (prev) {
-        undoStore.setLastAction({
-          type: 'customer_delete', page: 'customers', description: `Ricrea cliente ${prev.id} - ${prev.full_name}`,
-          undo: { endpoint: '/customers/', method: 'POST', body: customerSnapshot(prev) },
-        })
-      }
-      const r = await fetch(`${config.api.base}/customers/${id}/`, {
-        method: 'DELETE', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
+      await apiFetch(`/customers/${customer.id}/`, { method: 'PATCH', body: { [field]: next } })
+      undoStore.setLastAction({
+        type: 'customer_edit', page: 'customers', description: t('customers.undo_edit', { number: customer.customer_number }),
+        undo: { endpoint: `/customers/${customer.id}/`, method: 'PATCH', body: { [field]: previous } },
       })
-      if (!r.ok) {
-        const errData = await r.json().catch(() => ({}))
-        setTableError(errData?.detail || 'Errore durante la cancellazione del cliente')
-        return
-      }
-      await fetchCustomers()
-    } catch (e) { console.error(e) }
-  }
-
-  const deleteSelectedCustomersNow = async (customerIds) => {
-    try {
-      const results = await Promise.allSettled(customerIds.map((id) =>
-        fetch(`${config.api.base}/customers/${id}/`, {
-          method: 'DELETE', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
-        }).then(async (r) => ({ ok: r.ok, id, body: await r.json().catch(() => null) }))
-      ))
-      const failed = results.filter((r) => r.status === 'fulfilled' && !r.value.ok)
-      if (failed.length) {
-        setTableError(`Alcune cancellazioni sono fallite: ${failed.map((f) => `#${f.value.id}: ${f.value.body?.detail || 'errore'}`).join('; ')}`)
-      }
-      await fetchCustomers()
-    } catch (e) { console.error(e) }
-  }
-
-  // ── table ──
-  const columnConfig = [
-    { id: 'customer_number', field: 'customer_number', label: 'Numero' },
-    { id: 'last_name', field: 'last_name', label: t('customers.columns.last_name') },
-    { id: 'first_name', field: 'first_name', label: 'Nome' },
-    { id: 'tax_code_vat', field: 'tax_code', label: 'CF / P.IVA' },
-    { id: 'street_address', field: 'street_name', label: 'Indirizzo' },
-    { id: 'city_province', field: 'city', label: 'Comune / Prov.' },
-    { id: 'phone', field: 'phone', label: 'Telefono' },
-    { id: 'email', field: 'email', label: 'Email' },
-    { id: 'badge', field: 'badge', label: 'Badge' },
-    { id: 'conferitore', field: 'conferitore', label: 'Conf.' },
-    { id: 'is_member', field: 'is_member', label: 'Socio' },
-    { id: 'created_at', field: 'created_at', label: 'Creato' },
-  ]
-
-  const renderCell = (customer, columnId) => {
-    switch (columnId) {
-      case 'customer_number': return customer.customer_number || '-'
-      case 'last_name': return customer.vat_number ? '-' : (customer.last_name || '-')
-      case 'first_name':
-        if (customer.vat_number) return <EuiText size="s">{customer.full_name || '-'}<br /><EuiText size="xs" color="subdued" component="span">Azienda</EuiText></EuiText>
-        if (customer.first_name) return <EuiText size="s">{customer.first_name}{customer.last_name && <><br /><EuiText size="xs" color="subdued" component="span">{customer.last_name}</EuiText></>}</EuiText>
-        return (customer.full_name || '').trim() || '-'
-      case 'tax_code_vat': return customer.tax_code || customer.vat_number || '-'
-      case 'street_address': return [customer.street_type, customer.street_name, customer.street_number].filter(Boolean).join(' ') || customer.address || '-'
-      case 'city_province': return [customer.city, customer.province].filter(Boolean).join(' ') || '-'
-      case 'phone': return customer.phone || customer.mobile || '-'
-      case 'email': return customer.email || '-'
-      case 'badge': return customer.badge || '-'
-      case 'conferitore': return customer.conferitore || '-'
-      case 'is_member': return customer.is_member ? 'Sì' : 'No'
-      case 'created_at': return customer.created_at ? new Date(customer.created_at).toLocaleDateString('it-IT') : '-'
-      default: return '-'
+      addToast({ title: t('customers.inline_saved'), color: 'success' })
+      fetchCustomers({ quiet: true })
+      return true
+    } catch (error) {
+      addToast({ title: describeError(error, t('customers.inline_failed')), color: 'danger' })
+      return false // stays in edit mode with the typed value
     }
   }
 
-  const tableColumns = columnConfig.filter((column) => visibleColumns[column.id]).map((column) => ({
-    field: column.field,
-    name: column.label,
-    sortable: true,
-    dataType: column.id === 'created_at' ? 'date' : undefined,
-    truncateText: column.id === 'street_address' || column.id === 'email',
-    render: (_value, customer) => renderCell(customer, column.id),
-  }))
-  if (canManage) {
-    tableColumns.push({
-      name: 'Azioni',
-      width: '6rem',
-      actions: [
-        { name: 'Modifica', description: 'Modifica cliente', type: 'icon', icon: 'pencil', onClick: openEdit },
-        { name: 'Elimina', description: 'Elimina cliente', type: 'icon', icon: 'trash', color: 'danger', onClick: (customer) => setConfirmDelete({ type: 'single', customerId: customer.id }) },
-      ],
-    })
+  // ── delete ──
+  const deleteCustomerNow = async (id) => {
+    const prev = customers.find((c) => c.id === id) || null
+    try {
+      await apiFetch(`/customers/${id}/`, { method: 'DELETE' })
+      // the undo exists only once the server has deleted it (a refused delete left one)
+      if (prev) {
+        undoStore.setLastAction({
+          type: 'customer_delete', page: 'customers', description: t('customers.undo_delete', { number: prev.customer_number }),
+          undo: { endpoint: '/customers/', method: 'POST', body: customerSnapshot(prev) },
+        })
+      }
+      await fetchCustomers({ quiet: true })
+    } catch (e) {
+      setTableError(describeError(e, t('customers.delete_failed')))
+    }
   }
+
+  const deleteSelectedCustomersNow = async (customerIds) => {
+    const results = await Promise.allSettled(customerIds.map((id) => apiFetch(`/customers/${id}/`, { method: 'DELETE' })))
+    const failed = results.filter((result) => result.status === 'rejected')
+    if (failed.length) {
+      setTableError(t('customers.bulk_delete_failed', { count: failed.length, reason: describeError(failed[0].reason, t('customers.delete_failed')) }))
+    }
+    await fetchCustomers({ quiet: true })
+  }
+
+  // ── table ──
+  // One field per column (street type, street, number, postcode, city... no longer joined);
+  // the column chooser of the shared table remembers the choice on this device.
+  const isCompany = (customer) => Number(customer.customer_type) === 2 || Boolean(customer.vat_number)
+  // minimum widths: with many columns the table scrolls sideways inside its box instead of
+  // squeezing the cells (the inline-edit buttons spilled over the next cell and took its clicks)
+  const inline = (field, label, minWidth = '8rem') => ({
+    field,
+    name: label,
+    sortable: true,
+    minWidth,
+    render: (_value, customer) => <InlineField customer={customer} field={field} label={label} canEdit={canManage} onSave={saveInlineField} />,
+  })
+  const tableColumns = [
+    { field: 'customer_number', name: t('customers.columns.number'), sortable: true, hideable: false, minWidth: '6rem' },
+    { ...inline('last_name', t('customers.columns.last_name')) },
+    { ...inline('first_name', t('customers.columns.first_name')) },
+    { field: 'full_name', name: t('customers.columns.company'), sortable: true, minWidth: '10rem', render: (value, customer) => (isCompany(customer) ? value || '-' : '-') },
+    { ...inline('tax_code', t('customers.columns.tax_code'), '11rem') },
+    { ...inline('vat_number', t('customers.columns.vat_number'), '9rem') },
+    { field: 'street_type', name: t('customers.columns.street_type'), sortable: true, minWidth: '6rem', render: (value) => value || '-' },
+    { ...inline('street_name', t('customers.columns.street_name'), '10rem') },
+    { ...inline('street_number', t('customers.columns.street_number'), '5rem') },
+    { ...inline('postal_code', t('customers.columns.postal_code'), '5.5rem') },
+    { field: 'city', name: t('customers.columns.city'), sortable: true, minWidth: '8rem', render: (value) => value || '-' },
+    { field: 'province', name: t('customers.columns.province'), sortable: true, minWidth: '4.5rem', render: (value) => value || '-' },
+    { ...inline('phone', t('customers.columns.phone'), '9rem') },
+    { ...inline('mobile', t('customers.columns.mobile'), '9rem') },
+    { ...inline('email', t('customers.columns.email'), '13rem') },
+    { field: 'badge', name: t('customers.columns.badge'), sortable: true, defaultHidden: true, render: (value) => value || '-' },
+    { field: 'conferitore', name: t('customers.columns.conferitore'), sortable: true, defaultHidden: true, render: (value) => value || '-' },
+    { field: 'is_member', name: t('customers.columns.member'), sortable: true, render: (value) => (value ? t('customers.columns.yes') : t('customers.columns.no')) },
+    { field: 'created_at', name: t('customers.columns.created_at'), sortable: true, dataType: 'date', defaultHidden: true, render: (value) => (value ? formatDateTime(value, { dateStyle: 'short' }) : '-') },
+  ]
+  const customerActions = canManage ? [
+    { name: t('customers.edit'), description: t('customers.edit_description'), type: 'icon', icon: 'pencil', 'data-test-subj': 'customer-edit', onClick: openEdit },
+    { name: t('customers.delete'), description: t('customers.delete_description'), type: 'icon', icon: 'trash', color: 'danger', 'data-test-subj': 'customer-delete', onClick: (customer) => setConfirmDelete({ type: 'single', customerId: customer.id }) },
+  ] : undefined
 
   const provinceOptions = [...new Set(customers.map((c) => c.province).filter(Boolean))].sort()
 
@@ -560,7 +578,7 @@ export default function CustomersPage({ user }) {
     <>
       {confirmDelete && (
         <EuiConfirmModal
-          title={confirmDelete.type === 'bulk' ? `Eliminare ${confirmDelete.customerIds.length} clienti?` : 'Eliminare questo cliente?'}
+          title={confirmDelete.type === 'bulk' ? t('customers.bulk_delete_confirm', { count: confirmDelete.customerIds.length }) : t('customers.delete_confirm')}
           onCancel={() => setConfirmDelete(null)}
           onConfirm={async () => {
             const next = confirmDelete
@@ -568,37 +586,20 @@ export default function CustomersPage({ user }) {
             if (next.type === 'bulk') await deleteSelectedCustomersNow(next.customerIds)
             else await deleteCustomerNow(next.customerId)
           }}
-          cancelButtonText="Annulla"
-          confirmButtonText="Elimina"
+          cancelButtonText={t('common.cancel')}
+          confirmButtonText={t('customers.delete')}
           defaultFocusedButton="confirm"
           buttonColor="danger"
         >
-          <p>L'operazione non può essere annullata automaticamente.</p>
+          <p>{t('customers.delete_hint')}</p>
         </EuiConfirmModal>
       )}
 
       <EuiPageTemplate.Header
         pageTitle={t('customers.title')}
-        description={`${customers.length} elementi disponibili`}
+        description={t('customers.count', { count: customers.length })}
         rightSideItems={[
-          ...(canManage ? [<EuiButton key="new" fill iconType="plus" onClick={openCreate}>{t('customers.form.new_customer')}</EuiButton>] : []),
-          <EuiPopover
-            key="columns"
-            isOpen={columnPanelOpen}
-            closePopover={() => setColumnPanelOpen(false)}
-            panelPaddingSize="none"
-            anchorPosition="downRight"
-            button={<EuiButton iconType="tableDensityNormal" onClick={() => setColumnPanelOpen((v) => !v)}>Colonne</EuiButton>}
-          >
-            <EuiSelectable
-              aria-label="Seleziona colonne visibili"
-              options={columnConfig.map((column) => ({ key: column.id, label: column.label, checked: visibleColumns[column.id] ? 'on' : undefined }))}
-              onChange={(options) => setVisibleColumns(Object.fromEntries(options.map((option) => [option.key, option.checked === 'on'])))}
-              listProps={{ bordered: false }}
-            >
-              {(list) => list}
-            </EuiSelectable>
-          </EuiPopover>,
+          ...(canManage ? [<EuiButton key="new" fill iconType="plus" data-test-subj="customers-new" onClick={openCreate}>{t('customers.form.new_customer')}</EuiButton>] : []),
         ]}
       />
 
@@ -838,21 +839,29 @@ export default function CustomersPage({ user }) {
       />
       <EuiSpacer size="s" />
       <DataTable
+        tableId="customers"
         items={customers.filter(QUALITY_FILTERS.find((filter) => filter.key === qualityFilter)?.predicate || (() => true))}
         columns={tableColumns}
-        rowHeader={tableColumns[0]?.field}
+        actions={customerActions}
+        rowHeader="customer_number"
         loading={loading}
-        caption="Elenco clienti"
-        searchPlaceholder="Cerca clienti"
-        noItemsMessage="Nessun cliente"
+        caption={t('customers.caption')}
+        searchPlaceholder={t('customers.search')}
+        searchQuery={searchQuery}
+        noItemsMessage={t('customers.none')}
         initialSort={{ field: 'customer_number', direction: 'asc' }}
         selectable={canManage}
-        bulkActions={canManage ? [{ name: 'Elimina selezionati', icon: 'trash', color: 'danger', onClick: (selected) => setConfirmDelete({ type: 'bulk', customerIds: selected.map((c) => c.id) }) }] : []}
+        bulkActions={canManage ? [{ name: t('customers.delete_selected'), icon: 'trash', color: 'danger', 'data-test-subj': 'customers-bulk-delete', onClick: (selected) => setConfirmDelete({ type: 'bulk', customerIds: selected.map((c) => c.id) }) }] : []}
         filters={[
-          { type: 'field_value_selection', field: 'is_member', name: 'Socio', multiSelect: false, options: [{ name: 'Soci', value: true }, { name: 'Non soci', value: false }] },
-          { type: 'field_value_selection', field: 'conferitore', name: 'Conferitore', multiSelect: false, options: [{ name: 'Sì', value: 'S' }, { name: 'No', value: 'N' }, { name: 'Y', value: 'Y' }] },
-          { type: 'field_value_selection', field: 'province', name: 'Provincia', multiSelect: false, searchThreshold: 10, options: provinceOptions.map((province) => ({ name: province, value: province })) },
+          { type: 'field_value_selection', field: 'is_member', name: t('customers.columns.member'), multiSelect: false, options: [{ name: t('customers.filters.members'), value: true }, { name: t('customers.filters.non_members'), value: false }] },
+          { type: 'field_value_selection', field: 'conferitore', name: t('customers.columns.conferitore'), multiSelect: false, options: [{ name: t('customers.columns.yes'), value: 'S' }, { name: t('customers.columns.no'), value: 'N' }, { name: 'Y', value: 'Y' }] },
+          { type: 'field_value_selection', field: 'province', name: t('customers.columns.province'), multiSelect: false, searchThreshold: 10, options: provinceOptions.map((province) => ({ name: province, value: province })) },
         ]}
+        rowProps={(customer) => ({
+          'data-customer-id': customer.id,
+          'data-test-subj': `customer-row-${customer.customer_number}`,
+          isSelected: highlightedCustomerId === customer.id,
+        })}
       />
       </EuiPageTemplate.Section>
     </>

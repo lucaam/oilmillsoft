@@ -30,6 +30,7 @@ from .models import (
     UserProfile,
     Weighing,
 )
+from .notification_prefs import default_preferences_for
 from .services.partita import create_partita
 from .services.queue import milling_due_date
 
@@ -80,9 +81,15 @@ def ensure_user(username, role, password, *, email=None, staff=False, reset_pass
         user.is_superuser = True
     user.save()
     profile, _ = UserProfile.objects.get_or_create(user=user, defaults={"role": role})
+    fields = ["role", "is_active", "updated_at"]
+    # the role's notifications for a new account or a new role; an existing choice (even "all
+    # off") is kept, so ensure_superuser does not switch them back on at every run
+    if created or profile.role != role:
+        profile.notification_preferences = default_preferences_for(role)
+        fields.append("notification_preferences")
     profile.role = role
     profile.is_active = True
-    profile.save(update_fields=["role", "is_active", "updated_at"])
+    profile.save(update_fields=fields)
     return user
 
 

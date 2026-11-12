@@ -196,7 +196,7 @@ def test_undoing_a_removal_restores_number_campaign_and_place_in_the_queue(table
     first, middle, last = (QueueTicketFactory(queue_number=n, status=QueueTicket.STATUS_QUEUED) for n in (1, 2, 3))
     original = (middle.queue_number, middle.campaign_id, middle.position)
 
-    assert tablet_client.post(f"/api/v1/queue-tickets/{middle.id}/remove/").status_code == 204
+    assert tablet_client.post(f"/api/v1/queue-tickets/{middle.id}/remove/").status_code == 200
     assert not QueueTicket.objects.filter(pk=middle.pk).exists()
     removal = AuditEvent.objects.filter(event_type="queue.removed").latest("id")
 

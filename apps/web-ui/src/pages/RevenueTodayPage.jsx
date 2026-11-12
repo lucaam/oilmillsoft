@@ -20,8 +20,8 @@ import {
   EuiText,
 } from '@elastic/eui'
 import DataTable from '../components/DataTable'
-import { apiFetch } from '../lib/api'
-import { formatEuro, formatKg, sumDecimals, toCsv, toNumber } from '../lib/format'
+import { apiFetch, describeError } from '../lib/api'
+import { formatEuro, formatKg, formatTime, millToday, sumDecimals, toCsv, toNumber } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 
 // The API sends decimal strings; numeric copies are added for sorting and totals.
@@ -40,7 +40,6 @@ function getSummary(rows) {
   return { totalAmount, totalKg, customersWithPrice, avgPrice }
 }
 
-const localToday = () => new Date().toLocaleDateString('sv-SE') // YYYY-MM-DD in local time
 
 export default function RevenueTodayPage({ user }) {
   const { t } = useTranslation()
@@ -51,8 +50,8 @@ export default function RevenueTodayPage({ user }) {
   const [quickFilter, setQuickFilter] = useState(null)
   const [groupWeighings, setGroupWeighings] = useState(true)
   const [collapsed, setCollapsed] = useState({})
-  const [dateFrom, setDateFrom] = useState(localToday)
-  const [dateTo, setDateTo] = useState(localToday)
+  const [dateFrom, setDateFrom] = useState(() => millToday())
+  const [dateTo, setDateTo] = useState(() => millToday())
   // repricing changes validated (billed) weighings: administrators only (audited)
   const canReprice = ['superuser', 'admin'].includes(user?.role)
 
@@ -95,10 +94,10 @@ export default function RevenueTodayPage({ user }) {
         ...prev,
         customers: (prev.customers || []).map((row) => (row.customer_id === customer.customer_id ? { ...row, ...updated } : row)),
       }))
-      addToast({ title: 'Prezzo aggiornato', color: 'success' })
+      addToast({ title: t('revenue_today.price_updated'), color: 'success' })
       return true
     } catch (requestError) {
-      addToast({ title: requestError.message || 'Errore durante la richiesta', color: 'danger' })
+      addToast({ title: describeError(requestError, t('revenue_today.price_update_failed')), color: 'danger' })
       return false
     }
   }
@@ -118,7 +117,7 @@ export default function RevenueTodayPage({ user }) {
   const displayed = applyQuickFilter(customers.slice())
   const isExpanded = (id) => (groupWeighings ? !collapsed[id] : Boolean(collapsed[id]))
   const weighingColumns = [
-    { field: 'occurred_at', name: t('revenue_today.weighings'), render: (value) => new Date(value).toLocaleTimeString('it-IT') },
+    { field: 'occurred_at', name: t('revenue_today.weighings'), render: (value) => formatTime(value, { seconds: true }) },
     { field: 'net_kg', name: 'kg', align: 'right', render: (value) => formatKg(value) },
     { field: 'amount', name: '€', align: 'right', render: (value, line) => formatEuro(value ?? line.estimated_price) },
   ]
@@ -159,9 +158,9 @@ export default function RevenueTodayPage({ user }) {
       sortable: true,
       render: (_value, customer) => (
         <EuiText size="s">
-          <strong>{customer.customer_name || 'Cliente senza nome'}</strong>
+          <strong>{customer.customer_name || t('revenue_today.unnamed_customer')}</strong>
           <br />
-          <EuiText size="xs" color="subdued" component="span">{customer.customer_number ? `Codice ${customer.customer_number}` : 'Codice non disponibile'}</EuiText>
+          <EuiText size="xs" color="subdued" component="span">{customer.customer_number ? t('revenue_today.customer_code', { code: customer.customer_number }) : t('revenue_today.no_customer_code')}</EuiText>
         </EuiText>
       ),
     },
@@ -234,7 +233,8 @@ export default function RevenueTodayPage({ user }) {
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiButtonGroup
-              legend="Filtri rapidi"
+              legend={t('revenue_today.quick_filters_legend')}
+              data-test-subj="revenue-quick-filters"
               type="multi"
               idToSelectedMap={quickFilter ? { [quickFilter]: true } : {}}
               options={QUICK_FILTERS.map((filter) => ({ id: filter.key, label: filter.label }))}
@@ -245,6 +245,7 @@ export default function RevenueTodayPage({ user }) {
             <EuiSwitch
               compressed
               label={t('revenue_today.group_weighings')}
+              data-test-subj="revenue-group-weighings"
               checked={groupWeighings}
               onChange={(event) => setGroupWeighings(event.target.checked)}
             />
@@ -254,6 +255,8 @@ export default function RevenueTodayPage({ user }) {
         <EuiSpacer size="m" />
 
         <DataTable
+
+          tableId="revenue"
           loading={loading}
           items={displayed}
           columns={revenueColumns}
@@ -262,8 +265,8 @@ export default function RevenueTodayPage({ user }) {
           itemId="customer_id"
           rowHeader="customer_name"
           itemIdToExpandedRowMap={expandedRowMap}
-          caption="Ricavi di oggi"
-          searchPlaceholder="Cerca clienti"
+          caption={t('revenue_today.caption')}
+          searchPlaceholder={t('revenue_today.search')}
           initialSort={{ field: 'amount_value', direction: 'desc' }}
           noItemsMessage={<EuiEmptyPrompt iconType="money" titleSize="xs" title={<h3>{t('revenue_today.none_today')}</h3>} />}
         />

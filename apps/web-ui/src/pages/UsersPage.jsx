@@ -220,6 +220,7 @@ export default function UsersPage({ user }) {
       />
       <EuiPageTemplate.Section>
         <DataTable
+          tableId="users"
           loading={loading}
           items={users}
           columns={userColumns}

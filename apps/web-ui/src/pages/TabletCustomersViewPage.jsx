@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { fetchAll, onDataChanged } from '../lib/api'
+import { describeError, fetchAll, onDataChanged } from '../lib/api'
+import { formatTime } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import DataTable from '../components/DataTable'
-import { EuiFieldSearch, EuiFlexGroup, EuiFlexItem, EuiFormRow, EuiPageTemplate, EuiSelect, EuiSpacer } from '@elastic/eui'
+import { EuiCallOut, EuiFieldSearch, EuiFlexGroup, EuiFlexItem, EuiFormRow, EuiPageTemplate, EuiSelect, EuiSpacer } from '@elastic/eui'
 
 import { useTranslation } from 'react-i18next';
 
@@ -48,6 +49,7 @@ export default function TabletCustomersViewPage() {
   const [customers, setCustomers] = useState([])
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState(null)
+  const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [order, setOrder] = useState('number')
   const [highlightedCustomerId, setHighlightedCustomerId] = useState(null)
@@ -64,8 +66,10 @@ export default function TabletCustomersViewPage() {
         const items = await fetchAll('/customers/', { signal: controller.signal })
         setCustomers(items)
         setLastUpdated(new Date())
-      } catch (error) {
-        if (error.name !== 'AbortError') console.error('Failed to load customers view:', error)
+        setError('')
+      } catch (loadError) {
+        // the tablet kept "loading" forever when the first load failed
+        if (loadError.name !== 'AbortError') setError(describeError(loadError, t('tablet_customers.load_failed')))
       } finally {
         if (!controller.signal.aborted) setLoading(false)
       }
@@ -149,10 +153,16 @@ export default function TabletCustomersViewPage() {
       <EuiPageTemplate.Header
         pageTitle={t('tablet_customers.title')}
         description={lastUpdated
-          ? t('tablet_customers.last_updated', { time: lastUpdated.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) })
+          ? t('tablet_customers.last_updated', { time: formatTime(lastUpdated, { seconds: true }) })
           : t('tablet_customers.initial_loading')}
       />
       <EuiPageTemplate.Section>
+        {error && (
+          <>
+            <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="tablet-customers-error" />
+            <EuiSpacer size="m" />
+          </>
+        )}
         <EuiFlexGroup gutterSize="m" alignItems="flexStart" wrap>
           <EuiFlexItem grow={3}>
             <EuiFormRow label={t('tablet_customers.search_label')} helpText={query.trim() ? t('tablet_customers.relevance_hint') : undefined} fullWidth>
@@ -183,14 +193,16 @@ export default function TabletCustomersViewPage() {
         <EuiSpacer size="m" />
 
         <DataTable
+
+          tableId="tablet-customers"
           loading={loading}
           items={customerItems}
           columns={customerColumns}
           searchable={false}
           selectable={false}
           rowHeader="full_name"
-          caption="Elenco clienti tablet"
-          noItemsMessage="Nessun cliente trovato."
+          caption={t('tablet_customers.caption')}
+          noItemsMessage={t('tablet_customers.none')}
           rowProps={(customer) => ({
             'data-customer-id': customer.id,
             isSelected: highlightedCustomerId === customer.id,

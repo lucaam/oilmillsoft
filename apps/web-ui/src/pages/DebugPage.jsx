@@ -1,12 +1,10 @@
 import React, { useState } from 'react'
-import { getApiConfig, getJsonHeaders } from '../config'
+import { apiFetch, describeError } from '../lib/api'
 import useDialog from '../hooks/useDialog'
 import { EuiPanel, EuiTitle, EuiText, EuiButton, EuiCallOut, EuiSpacer, EuiCodeBlock, EuiPageTemplate } from '@elastic/eui'
+import { useTranslation } from 'react-i18next'
 
-import { useTranslation } from 'react-i18next';
-
-
-export default function DebugPage({ user }) {
+export default function DebugPage() {
   const { t } = useTranslation()
   const { confirm, dialog } = useDialog()
   const [result, setResult] = useState(null)
@@ -15,31 +13,17 @@ export default function DebugPage({ user }) {
   const [activeAction, setActiveAction] = useState('')
 
   const runAction = async (endpoint, actionName) => {
-    if (!(await confirm('Sei SICURO? Questa operazione modificherà in modo massivo il database.', { title: 'Operazione distruttiva', confirmText: 'Continua', danger: true }))) return
-    if (!(await confirm('Conferma finale?', { title: 'Conferma finale', confirmText: 'Esegui', danger: true }))) return
+    if (!(await confirm(t('debug.confirm_destructive'), { title: t('debug.confirm_destructive_title'), confirmText: t('debug.continue'), danger: true }))) return
+    if (!(await confirm(t('debug.final_confirm'), { title: t('debug.final_confirm_title'), confirmText: t('debug.run'), danger: true }))) return
 
     setLoading(true)
     setActiveAction(actionName)
     setError(null)
     setResult(null)
-
     try {
-      const config = getApiConfig()
-      const response = await fetch(`${config.api.base}${endpoint}`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-      })
-
-      if (response.ok) {
-        const data = await response.json()
-        setResult(data)
-      } else {
-        const payload = await response.json().catch(() => ({}))
-        setError(payload.detail || `Errore: ${response.status}`)
-      }
+      setResult(await apiFetch(endpoint, { method: 'POST' }))
     } catch (err) {
-      setError(err.message)
+      setError(describeError(err, t('debug.failed')))
     } finally {
       setLoading(false)
       setActiveAction('')
@@ -52,56 +36,52 @@ export default function DebugPage({ user }) {
   return (
     <>
       {dialog}
-      <EuiPageTemplate.Header pageTitle="Debug Panel" description="Solo i superuser possono accedere a questa sezione." />
+      <EuiPageTemplate.Header pageTitle={t('debug.title')} description={t('debug.description')} />
       <EuiPageTemplate.Section>
-
-      <EuiPanel color="danger" paddingSize="m" hasBorder>
-        <EuiTitle size="s"><h2>Opzione 1: Pulisci DB production</h2></EuiTitle>
-        <EuiSpacer size="s" />
-        <EuiText size="s">
-          <p>
-            Cancella tutti i dati operativi (clienti, pesate, coda, batch, botti, movimenti, audit).
-            Il sistema rimane vuoto e pronto per uso production.
-          </p>
-        </EuiText>
-        <EuiSpacer size="m" />
-        <EuiButton color="danger" fill isLoading={loading && activeAction === 'reset-production'} onClick={handleResetProduction}>
-          Pulisci DB production
-        </EuiButton>
-      </EuiPanel>
-
-      <EuiSpacer size="m" />
-
-      <EuiPanel color="primary" paddingSize="m" hasBorder>
-        <EuiTitle size="s"><h2>Opzione 2: Seed DB test esteso</h2></EuiTitle>
-        <EuiSpacer size="s" />
-        <EuiText size="s">
-          <p>Ricrea un dataset ricco per test funzionali e statistiche storiche, con pesate validate retroattive.</p>
-          <p>Include: molti clienti, molte pesate validate su mesi storici, ticket coda recenti, batch, botti e movimenti.</p>
-        </EuiText>
-        <EuiSpacer size="m" />
-        <EuiButton fill isLoading={loading && activeAction === 'seed-extended'} onClick={handleSeedExtended}>
-          Seed DB test esteso
-        </EuiButton>
-      </EuiPanel>
-
-      {error && (
-        <>
+        <EuiPanel color="danger" paddingSize="m" hasBorder>
+          <EuiTitle size="s"><h2>{t('debug.reset_title')}</h2></EuiTitle>
+          <EuiSpacer size="s" />
+          <EuiText size="s">
+            <p>{t('debug.reset_body')}</p>
+          </EuiText>
           <EuiSpacer size="m" />
-          <EuiCallOut color="danger" title="Errore" iconType="error">{error}</EuiCallOut>
-        </>
-      )}
+          <EuiButton color="danger" fill isLoading={loading && activeAction === 'reset-production'} data-test-subj="debug-reset-production" onClick={handleResetProduction}>
+            {t('debug.reset_button')}
+          </EuiButton>
+        </EuiPanel>
 
-      {result && (
-        <>
+        <EuiSpacer size="m" />
+
+        <EuiPanel color="primary" paddingSize="m" hasBorder>
+          <EuiTitle size="s"><h2>{t('debug.seed_title')}</h2></EuiTitle>
+          <EuiSpacer size="s" />
+          <EuiText size="s">
+            <p>{t('debug.seed_body')}</p>
+            <p>{t('debug.seed_includes')}</p>
+          </EuiText>
           <EuiSpacer size="m" />
-          <EuiCallOut color="success" title={t('debug.reset_complete')} iconType="check">
-            <EuiCodeBlock language="json" isCopyable overflowHeight={300}>
-              {JSON.stringify(result, null, 2)}
-            </EuiCodeBlock>
-          </EuiCallOut>
-        </>
-      )}
+          <EuiButton fill isLoading={loading && activeAction === 'seed-extended'} data-test-subj="debug-seed-extended" onClick={handleSeedExtended}>
+            {t('debug.seed_button')}
+          </EuiButton>
+        </EuiPanel>
+
+        {error && (
+          <>
+            <EuiSpacer size="m" />
+            <EuiCallOut color="danger" title={t('debug.error')} iconType="error">{error}</EuiCallOut>
+          </>
+        )}
+
+        {result && (
+          <>
+            <EuiSpacer size="m" />
+            <EuiCallOut color="success" title={t('debug.reset_complete')} iconType="check">
+              <EuiCodeBlock language="json" isCopyable overflowHeight={300}>
+                {JSON.stringify(result, null, 2)}
+              </EuiCodeBlock>
+            </EuiCallOut>
+          </>
+        )}
       </EuiPageTemplate.Section>
     </>
   )

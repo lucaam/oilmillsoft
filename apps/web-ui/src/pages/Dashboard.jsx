@@ -1,10 +1,11 @@
-import { toNumber } from '../lib/format'
+import { formatDateTime, formatKg, formatLiters, formatMinutes, formatNumber, formatPercent, toNumber } from '../lib/format'
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Axis, BarSeries, Chart, Settings } from '@elastic/charts'
 import {
   EuiBasicTable,
   EuiButtonGroup,
+  EuiCallOut,
   EuiDescriptionList,
   EuiFlexGrid,
   EuiHealth,
@@ -20,7 +21,7 @@ import {
   EuiText,
   EuiTitle,
 } from '@elastic/eui'
-import { getApiConfig } from '../config'
+import { apiFetch, describeError } from '../lib/api'
 import { skeletonTable } from '../components/DataTable'
 import useChartBaseTheme from '../lib/useChartBaseTheme'
 
@@ -43,44 +44,44 @@ function MetricCard({ title, value, color, subtitle, isLoading }) {
 export default function Dashboard({ user }) {
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [period, setPeriod] = useState('week')
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const chartBaseTheme = useChartBaseTheme()
-  const locale = i18n.language === 'it' ? 'it-IT' : 'en-US'
 
   useEffect(() => {
     const fetchStats = async () => {
       setLoading(true)
+      setError('')
       try {
-        const config = getApiConfig()
-        const response = await fetch(`${config.api.base}/dashboard/summary/?period=${period}`, { credentials: 'include' })
-        setStats(response.ok ? await response.json() : null)
+        setStats(await apiFetch(`/dashboard/summary/?period=${period}`))
       } catch (err) {
-        console.error('Failed to load stats:', err)
+        setStats(null)
+        setError(describeError(err, t('dashboard.load_failed')))
       } finally {
         setLoading(false)
       }
     }
     fetchStats()
-  }, [period])
+  }, [period, t])
 
   const predictionColumns = [
     { field: 'queue_number', name: t('dashboard.table.queue'), dataType: 'number', render: (value) => `#${value}` },
     { field: 'customer_name', name: t('dashboard.table.customer') },
-    { field: 'estimated_wait_minutes', name: t('dashboard.table.estimated_wait'), render: (value) => `${value.toFixed(1)} min` },
-    { field: 'estimated_start_at', name: t('dashboard.table.estimated_start'), render: (value) => new Date(value).toLocaleString(locale) },
-    { field: 'estimated_end_at', name: t('dashboard.table.estimated_end'), render: (value) => new Date(value).toLocaleString(locale) },
+    { field: 'estimated_wait_minutes', name: t('dashboard.table.estimated_wait'), render: (value) => formatMinutes(value) },
+    { field: 'estimated_start_at', name: t('dashboard.table.estimated_start'), render: (value) => formatDateTime(value) },
+    { field: 'estimated_end_at', name: t('dashboard.table.estimated_end'), render: (value) => formatDateTime(value) },
   ]
 
   const tankColumns = [
-    { field: 'code', name: t('dashboard.table.tank', 'Botte'), render: (code, item) => <EuiText size="s"><strong>{code}</strong><br />{item.tank}</EuiText> },
+    { field: 'code', name: t('dashboard.table.tank'), render: (code, item) => <EuiText size="s"><strong>{code}</strong><br />{item.tank}</EuiText> },
     {
       field: 'fill_percentage',
       name: t('dashboard.tanks_fill'),
       width: '50%',
-      render: (value) => <EuiProgress value={Math.min(value, 100)} max={100} size="m" color="primary" label={`${value.toFixed(1)}%`} valueText />,
+      render: (value) => <EuiProgress value={Math.min(toNumber(value) ?? 0, 100)} max={100} size="m" color="primary" label={formatPercent(value)} valueText />,
     },
-    { field: 'liters', name: 'Litri', align: 'right', render: (value) => `${value.toFixed(0)} L` },
+    { field: 'liters', name: t('dashboard.table.liters'), align: 'right', render: (value) => formatLiters(value, 0) },
   ]
 
   const kpis = stats?.operations?.kpis || {}
@@ -98,6 +99,7 @@ export default function Dashboard({ user }) {
         rightSideItems={[
           <EuiButtonGroup
             key="period"
+            data-test-subj="dashboard-period"
             legend={t('dashboard.title')}
             options={PERIODS.map((p) => ({ id: p.key, label: t(p.labelKey) }))}
             idSelected={period}
@@ -106,17 +108,23 @@ export default function Dashboard({ user }) {
         ]}
       />
       <EuiPageTemplate.Section>
+        {error && (
+          <>
+            <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="dashboard-error" />
+            <EuiSpacer size="m" />
+          </>
+        )}
         <EuiFlexGrid columns={3} gutterSize="m">
           <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.metrics.customers')} value={totals.customers || 0} color="primary" /></EuiFlexItem>
           <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.metrics.weighings')} value={totals.weighings || 0} color="accent" /></EuiFlexItem>
           <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.metrics.queued')} value={totals.queued_tickets || 0} color="default" /></EuiFlexItem>
-          <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.metrics.olive_today')} value={`${(totals.olive_kg_today || 0).toFixed(0)} kg`} color="primary" /></EuiFlexItem>
-          <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.metrics.oil_produced')} value={`${(totals.oil_liters_total || 0).toFixed(1)} L`} color="accent" /></EuiFlexItem>
+          <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.metrics.olive_today')} value={formatKg(totals.olive_kg_today ?? 0, 0)} color="primary" /></EuiFlexItem>
+          <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.metrics.oil_produced')} value={formatLiters(totals.oil_liters_total ?? 0, 1)} color="accent" /></EuiFlexItem>
           <EuiFlexItem>
             <MetricCard
               isLoading={loading}
               title={t('dashboard.metrics.oil_in_tanks')}
-              value={`${(totals.oil_in_tanks_total || 0).toFixed(1)} L`}
+              value={formatLiters(totals.oil_in_tanks_total ?? 0, 1)}
               color="default"
               subtitle={t('dashboard.metrics.active_tanks', { count: totals.active_tanks || 0 })}
             />
@@ -161,9 +169,9 @@ export default function Dashboard({ user }) {
                     type="inline"
                     compressed
                     listItems={[
-                      { title: t('dashboard.stats_total'), description: `${periodStats.total_kg.toFixed(0)} kg` },
-                      { title: t('dashboard.stats_max'), description: `${periodStats.max_kg.toFixed(0)} kg` },
-                      { title: t('dashboard.stats_min'), description: `${periodStats.min_kg.toFixed(0)} kg` },
+                      { title: t('dashboard.stats_total'), description: formatKg(periodStats.total_kg, 0) },
+                      { title: t('dashboard.stats_max'), description: formatKg(periodStats.max_kg, 0) },
+                      { title: t('dashboard.stats_min'), description: formatKg(periodStats.min_kg, 0) },
                       { title: t('dashboard.stats_count'), description: String(periodStats.count) },
                     ]}
                   />
@@ -182,7 +190,7 @@ export default function Dashboard({ user }) {
                     xScaleType="ordinal"
                   />
                   <Axis id="x" position="bottom" />
-                  <Axis id="y" position="left" tickFormat={(value) => `${Number(value).toFixed(0)} kg`} />
+                  <Axis id="y" position="left" tickFormat={(value) => formatKg(value, 0)} />
                 </Chart>
               </EuiSkeletonRectangle>
             </EuiPanel>
@@ -211,16 +219,16 @@ export default function Dashboard({ user }) {
           <EuiText size="s" color="subdued"><p>{t('dashboard.prediction_desc')}</p></EuiText>
           <EuiSpacer size="m" />
           <EuiFlexGrid columns={4} gutterSize="s">
-            <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.prediction_metrics.weighing_to_queue')} value={`${(kpis.avg_weighing_to_queue_minutes || 0).toFixed(1)} min`} color="primary" /></EuiFlexItem>
-            <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.prediction_metrics.queue_to_milling')} value={`${(kpis.avg_queue_to_milling_minutes || 0).toFixed(1)} min`} color="default" /></EuiFlexItem>
-            <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.prediction_metrics.milling_duration')} value={`${(kpis.avg_milling_minutes || 0).toFixed(1)} min`} color="accent" /></EuiFlexItem>
-            <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.prediction_metrics.total_cycle')} value={`${(kpis.avg_total_cycle_minutes || 0).toFixed(1)} min`} color="primary" /></EuiFlexItem>
-            <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.prediction_metrics.avg_throughput')} value={`${(kpis.throughput_liters_per_hour || 0).toFixed(2)} L/h`} color="default" /></EuiFlexItem>
+            <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.prediction_metrics.weighing_to_queue')} value={formatMinutes(kpis.avg_weighing_to_queue_minutes ?? 0)} color="primary" /></EuiFlexItem>
+            <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.prediction_metrics.queue_to_milling')} value={formatMinutes(kpis.avg_queue_to_milling_minutes ?? 0)} color="default" /></EuiFlexItem>
+            <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.prediction_metrics.milling_duration')} value={formatMinutes(kpis.avg_milling_minutes ?? 0)} color="accent" /></EuiFlexItem>
+            <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.prediction_metrics.total_cycle')} value={formatMinutes(kpis.avg_total_cycle_minutes ?? 0)} color="primary" /></EuiFlexItem>
+            <EuiFlexItem><MetricCard isLoading={loading} title={t('dashboard.prediction_metrics.avg_throughput')} value={`${formatLiters(kpis.throughput_liters_per_hour ?? 0, 2)}/h`} color="default" /></EuiFlexItem>
           </EuiFlexGrid>
           <EuiSpacer size="m" />
           <EuiSkeletonText lines={1} isLoading={loading}>
             <EuiText>
-              <p>{t('dashboard.next_start', { minutes: (stats?.operations?.queue_snapshot?.predicted_next_start_in_minutes || 0).toFixed(1) })}</p>
+              <p>{t('dashboard.next_start', { minutes: formatNumber(stats?.operations?.queue_snapshot?.predicted_next_start_in_minutes ?? 0, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}</p>
             </EuiText>
           </EuiSkeletonText>
           <EuiSpacer size="s" />

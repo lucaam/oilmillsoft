@@ -128,8 +128,10 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         return super().partial_update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
-        # same rules and audit as the "remove" action (a plain delete freed milled deliveries)
-        return self.remove(request, pk=kwargs.get("pk"))
+        # same rules and audit as the "remove" action (a plain delete freed milled deliveries);
+        # a REST DELETE keeps answering 204 (the event id is for the page's undo, via remove)
+        response = self.remove(request, pk=kwargs.get("pk"))
+        return Response(status=status.HTTP_204_NO_CONTENT) if response.status_code == 200 else response
 
     @action(detail=True, methods=["post"], url_path="start-milling")
     def start_milling(self, request, pk=None):
@@ -340,9 +342,9 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         event, error = self._queue_call(queue_service.remove, pk, actor=request.user)
         if error:
             return error
-        response = Response(status=status.HTTP_204_NO_CONTENT)
-        response["X-Audit-Event-Id"] = str(event.id) if event else ""
-        return response
+        # the audit event in the body, like enqueue and set-status: the page registers its undo
+        # with it (a 204 with a custom header was unreadable through the shared API client)
+        return Response({"event_id": event.id if event else None})
 
     @action(detail=False, methods=["post"], url_path="advance-queue")
     def advance_queue(self, request):

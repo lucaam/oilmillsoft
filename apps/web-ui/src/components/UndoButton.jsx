@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react'
 import undoStore from '../lib/undoStore'
-import { getApiConfig, getJsonHeaders } from '../config'
+import { apiFetch, describeError } from '../lib/api'
+import { useNotificationContext } from '../notifications/NotificationProvider'
 import { EuiButton, EuiButtonIcon, EuiToolTip } from '@elastic/eui'
 import { useTranslation } from 'react-i18next'
 
 export default function UndoButton({ user, currentPage, compact = false }) {
   const { t } = useTranslation()
+  const { addToast } = useNotificationContext()
   const [lastAction, setLastAction] = useState(undoStore.getLastAction())
   const [busy, setBusy] = useState(false)
 
@@ -20,61 +22,25 @@ export default function UndoButton({ user, currentPage, compact = false }) {
     return lastAction.page === currentPage
   }
 
+  // Every page registers the undo as the request that reverses its action ({ endpoint,
+  // method, body }), only after the server accepted the action. A refused undo (4xx: the
+  // record changed or is gone) is dropped and explained; a network error keeps it for a retry.
   const handleClick = async () => {
-    if (!lastAction || busy) return
+    const action = lastAction
+    const undo = action?.undo
+    if (!undo?.endpoint || busy) return
     setBusy(true)
+    // only the action undone: one registered meanwhile (another click) stays
+    const clearThis = () => { if (undoStore.getLastAction() === action) undoStore.clearLastAction() }
     try {
-      const config = getApiConfig()
-      let succeeded = false
-      // If action contains explicit undo info, use it
-      if (lastAction.undo && lastAction.undo.endpoint) {
-        const { endpoint, method = 'POST', body } = lastAction.undo
-        const response = await fetch(`${config.api.base}${endpoint}`, {
-          method,
-          credentials: 'include',
-          headers: getJsonHeaders({ includeCsrf: true }),
-          body: body ? JSON.stringify(body) : undefined,
-        })
-        if (!response.ok) {
-          console.error('Undo failed', await response.text())
-          return
-        }
-        succeeded = true
-      } else if (lastAction.type === 'enqueue' && lastAction.ticketId) {
-        const response = await fetch(`${config.api.base}/queue-tickets/undo/`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: getJsonHeaders({ includeCsrf: true }),
-          body: JSON.stringify({ ticket_id: lastAction.ticketId }),
-        })
-        succeeded = response.ok
-      } else if (lastAction.type === 'batch_patch' && lastAction.batchId) {
-        const response = await fetch(`${config.api.base}/milling-batches/${lastAction.batchId}/`, {
-          method: 'PATCH',
-          credentials: 'include',
-          headers: getJsonHeaders({ includeCsrf: true }),
-          body: JSON.stringify({ oil_liters: lastAction.prevLiters }),
-        })
-        succeeded = response.ok
-      } else if (lastAction.type === 'weighing_validate' && lastAction.weighingId) {
-        const response = await fetch(`${config.api.base}/weighings/${lastAction.weighingId}/invalidate/`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: getJsonHeaders({ includeCsrf: true }),
-        })
-        succeeded = response.ok
-      } else {
-        console.warn('Unknown undo action', lastAction)
-      }
-
-      if (succeeded) {
-        undoStore.clearLastAction()
-        window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', {
-          detail: { page: currentPage, source: 'undo' },
-        }))
-      }
+      await apiFetch(undo.endpoint, { method: undo.method || 'POST', body: undo.body })
+      clearThis()
+      window.dispatchEvent(new CustomEvent('oilmill:refresh-current-page', {
+        detail: { page: currentPage, source: 'undo' },
+      }))
     } catch (err) {
-      console.error(err)
+      if (err?.status >= 400 && err.status < 500) clearThis()
+      addToast({ title: describeError(err, t('undo.failed')), color: 'danger' })
     } finally {
       setBusy(false)
     }
@@ -82,7 +48,7 @@ export default function UndoButton({ user, currentPage, compact = false }) {
 
   const title = lastAction?.description || ''
   const buttonLabel = busy ? t('queue.undoing') : t('queue.undo')
-  const disabled = !lastAction || !canUndoHere() || busy
+  const disabled = !lastAction?.undo?.endpoint || !canUndoHere() || busy
   const tooltipContent = canUndoHere() && lastAction ? title : t('queue.undo_last_action')
 
   return (
@@ -91,6 +57,7 @@ export default function UndoButton({ user, currentPage, compact = false }) {
         <EuiButtonIcon
           iconType="undo"
           aria-label={buttonLabel}
+          data-test-subj="undo-button"
           onClick={handleClick}
           isDisabled={disabled}
           isLoading={busy}
@@ -101,6 +68,7 @@ export default function UndoButton({ user, currentPage, compact = false }) {
         <EuiButton
           iconType="undo"
           size="s"
+          data-test-subj="undo-button"
           onClick={handleClick}
           isDisabled={disabled}
           isLoading={busy}

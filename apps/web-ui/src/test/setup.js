@@ -1,7 +1,10 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, vi } from 'vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import i18n from '../i18n'
+
+// getByTestId reads the project's test attribute (EUI's data-test-subj)
+configure({ testIdAttribute: 'data-test-subj' })
 
 // Tests assert on Italian copy (the app default) unless they switch language.
 i18n.changeLanguage('it')

@@ -30,7 +30,7 @@ import PublicWeighingPage from './pages/PublicWeighingPage'
 import PublicUnlockPage from './pages/PublicUnlockPage'
 import SSOLinkConfirmPage from './pages/SSOLinkConfirmPage'
 import { ROUTES, canAccess, landingPathFor, pathFor, routeForPath } from './routes'
-import { getApiConfig, getJsonHeaders } from './config'
+import { apiFetch } from './lib/api'
 import { NotificationProvider } from './notifications/NotificationProvider'
 import { registerServiceWorker } from './serviceWorkerRegistration'
 import { useTranslation } from 'react-i18next'
@@ -120,12 +120,12 @@ function FullscreenLayout({ branding, landingPath, user, onLogout }) {
         </EuiHeaderSection>
         <EuiHeaderSection side="right">
           <EuiHeaderSectionItem>
-            <EuiButtonEmpty size="s" iconType="chevronSingleLeft" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(landingPath))}>
+            <EuiButtonEmpty size="s" iconType="chevronSingleLeft" data-test-subj="fullscreen-back" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(landingPath))}>
               {t('common.back')}
             </EuiButtonEmpty>
           </EuiHeaderSectionItem>
           <EuiHeaderSectionItem>
-            <EuiButton size="s" iconType="home" onClick={() => navigate(landingPath)}>{t('common.home')}</EuiButton>
+            <EuiButton size="s" iconType="home" data-test-subj="fullscreen-home" onClick={() => navigate(landingPath)}>{t('common.home')}</EuiButton>
           </EuiHeaderSectionItem>
           {menuItems.length > 0 && (
             <EuiHeaderSectionItem>
@@ -160,7 +160,6 @@ function FullscreenLayout({ branding, landingPath, user, onLogout }) {
 }
 
 function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin, colorMode, toggleColorMode }) {
-  const config = getApiConfig()
   const navigate = useNavigate()
   const location = useLocation()
   const { unreadCount, openPanel, focusTarget } = useNotifications()
@@ -182,9 +181,7 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
   useEffect(() => {
     const loadBranding = async () => {
       try {
-        const response = await fetch(`${config.api.base}/app-settings/`, { credentials: 'include' })
-        if (!response.ok) return
-        const data = await response.json()
+        const data = await apiFetch('/app-settings/')
         setBranding({ mill_name: data?.mill_name || 'OilMill', mill_logo_url: data?.mill_logo_url || '' })
       } catch (loadError) {
         console.error(loadError)
@@ -193,7 +190,7 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
     loadBranding()
     window.addEventListener('oilmill:refresh-branding', loadBranding)
     return () => window.removeEventListener('oilmill:refresh-branding', loadBranding)
-  }, [config.api.base])
+  }, [])
 
   if (loading) return <PageLoading />
 
@@ -208,12 +205,7 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
 
   const handleLogout = async () => {
     try {
-      const resp = await fetch(`${config.api.base}/auth/logout/`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-      })
-      const data = await resp.json().catch(() => ({}))
+      const data = await apiFetch('/auth/logout/', { method: 'POST' })
       if (data?.redirect) {
         window.location.href = data.redirect
         return

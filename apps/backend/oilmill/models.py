@@ -215,9 +215,12 @@ class MillingBatch(models.Model):
 
         if self.ticket and self.ticket.olives_kg:
             olives = Decimal(str(self.ticket.olives_kg))
-            if self.oil_liters and (oil_yield_l_per_kg is None):
-                self.oil_yield_l_per_kg = (self.oil_liters / olives).quantize(Decimal('0.001'))
-            elif self.oil_yield_l_per_kg is not None and (oil_liters is None or self.oil_liters == 0):
+            if oil_liters is not None and oil_yield_l_per_kg is None:
+                # the liters typed decide the yield; 0 = no oil recorded (the yield goes too).
+                # Recomputing the liters from the 3-decimal yield turned an undo back to the
+                # first entry (0.00) into e.g. 52.50 L instead of nothing.
+                self.oil_yield_l_per_kg = (self.oil_liters / olives).quantize(Decimal('0.001')) if self.oil_liters else None
+            elif oil_liters is None and self.oil_yield_l_per_kg is not None:
                 self.oil_liters = (self.oil_yield_l_per_kg * olives).quantize(Decimal('0.01'))
 
 

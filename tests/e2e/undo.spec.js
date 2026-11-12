@@ -20,16 +20,17 @@ test('create customer then undo from header', async ({ page }) => {
   await page.getByPlaceholder('12 oppure 12/A').fill('12')
   await page.getByRole('button', { name: /Salva|Save/i }).first().click()
 
-  await expect(page.getByRole('cell', { name: `${firstName} ${lastName}` })).toBeVisible()
+  const created = page.locator('tbody tr', { hasText: firstName })
+  await expect(created).toBeVisible()
   // wait for the undo button to become enabled
   const undoBtn = page.getByRole('button', { name: /Annulla|Undo/i }).first()
   await expect(undoBtn).toBeVisible()
   await undoBtn.click()
 
   // after undo the page refreshes in-app: the created row disappears and stays gone after reload
-  await expect(page.getByRole('cell', { name: `${firstName} ${lastName}` })).toHaveCount(0)
+  await expect(created).toHaveCount(0)
   await page.reload()
   // wait until the reloaded list shows the seeded data before asserting the row is gone
-  await expect(page.getByRole('cell', { name: 'Mario Rossi' })).toBeVisible()
-  await expect(page.getByRole('cell', { name: `${firstName} ${lastName}` })).toHaveCount(0)
+  await expect(page.locator('[data-test-subj="customer-row-C0001"]')).toBeVisible()
+  await expect(page.locator('tbody tr', { hasText: firstName })).toHaveCount(0)
 });

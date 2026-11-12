@@ -10,7 +10,7 @@ async function createCustomer(page, { firstName, lastName }) {
   await page.getByPlaceholder('Garibaldi').fill('Garibaldi')
   await page.getByPlaceholder('12 oppure 12/A').fill('12')
   await page.getByRole('button', { name: /Salva|Save/i }).first().click()
-  await expect(page.locator('tbody tr').filter({ hasText: new RegExp(`${firstName}\\s*${lastName}`) })).toHaveCount(1)
+  await expect(page.locator('tbody tr').filter({ hasText: firstName })).toHaveCount(1)
 }
 
 test.describe('Shell and Admin Flows', () => {
@@ -72,7 +72,7 @@ test.describe('Shell and Admin Flows', () => {
       const undoButton = page.getByRole('button', { name: /Annulla|Undo/i }).first()
       const beforeUndoNavCount = navEvents.length
       await undoButton.click()
-      await expect(page.locator('main')).not.toContainText(`${firstName} ${lastName}`)
+      await expect(page.locator('tbody tr', { hasText: firstName })).toHaveCount(0)
       expect(navEvents.length).toBe(beforeUndoNavCount)
     })
   })
@@ -111,7 +111,7 @@ test.describe('Shell and Admin Flows', () => {
     await test.step('Delete the user', async () => {
       const row = page.locator('tbody tr', { hasText: username }).first()
       await row.getByRole('button', { name: /Elimina utente|Delete user/i }).click()
-      await page.getByRole('button', { name: /^(Elimina|Delete)$/ }).click()
+      await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
       await expect(page.locator('tbody tr', { hasText: username })).toHaveCount(0)
     })
   })
@@ -148,7 +148,7 @@ test.describe('Shell and Admin Flows', () => {
     expect((await api.delete(`/api/v1/users/${created[0].id}/delete/`, { headers })).status()).toBeLessThan(300)
 
     await page.locator('[data-test-subj="users-bulk-delete"]').click()
-    await page.getByRole('button', { name: /^(Elimina|Delete)$/ }).click()
+    await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
     await expect(page.locator('.euiToast')).toContainText(/Eliminazioni non riuscite: 1|Deletions that failed: 1/)
     await expect(page.locator('.euiToast')).toContainText('Utente non trovato.')
     await expect(page.locator('tbody tr', { hasText: created[1].username })).toHaveCount(0)
@@ -164,7 +164,7 @@ test.describe('Shell and Admin Flows', () => {
       { route: '/#/audit', text: /Movimenti|Audit/i },
       { route: '/#/tablet_customers', text: /Vista Tablet Clienti|Tablet Customers View/i },
       { route: '/#/revenue_today', text: /Ricavi stimati|Estimated revenue/i },
-      { route: '/#/debug', text: /Debug Panel|Reset Database/i },
+      { route: '/#/debug', text: /Debug panel|Pannello debug/i },
     ]
 
     for (const check of routeChecks) {

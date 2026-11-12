@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getApiConfig, getJsonHeaders } from '../config'
+import { Trans, useTranslation } from 'react-i18next'
+import { apiFetch, describeError } from '../lib/api'
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -17,7 +18,7 @@ import {
  * account or to continue as a separate SSO account.
  */
 export default function SSOLinkConfirmPage({ onAuthSuccess }) {
-  const config = getApiConfig()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [info, setInfo] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -30,16 +31,19 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
   }
 
   useEffect(() => {
-    fetch(`${config.api.base}/auth/oidc/pending-link/`, { credentials: 'include' })
-      .then((r) => r.json())
+    apiFetch('/auth/oidc/pending-link/')
       .then((data) => {
         setInfo(data)
-        if (!data.pending) {
+        if (!data?.pending) {
           // No pending link: already completed or session expired.
           finish()
         }
       })
-      .catch(() => setError('Impossibile caricare le informazioni sul collegamento SSO.'))
+      .catch((err) => {
+        // 404: SSO switched off (OILMILL_OIDC_ENABLED) — nothing to confirm here
+        if (err?.status === 404) finish()
+        else setError(describeError(err, t('sso_link.load_failed')))
+      })
       .finally(() => setLoading(false))
   }, [])
 
@@ -47,19 +51,10 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
     setSubmitting(true)
     setError('')
     try {
-      const r = await fetch(`${config.api.base}/auth/oidc/confirm-link/`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-      })
-      const data = await r.json().catch(() => ({}))
-      if (!r.ok) {
-        setError(data.detail || 'Errore durante il collegamento.')
-        return
-      }
-      await finish(data.user || null)
+      const data = await apiFetch('/auth/oidc/confirm-link/', { method: 'POST' })
+      await finish(data?.user || null)
     } catch (err) {
-      setError(err.message)
+      setError(describeError(err, t('sso_link.link_failed')))
     } finally {
       setSubmitting(false)
     }
@@ -69,19 +64,10 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
     setSubmitting(true)
     setError('')
     try {
-      const r = await fetch(`${config.api.base}/auth/oidc/reject-link/`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-      })
-      const data = await r.json().catch(() => ({}))
-      if (!r.ok) {
-        setError(data.detail || 'Accesso negato.')
-        return
-      }
-      await finish(data.user || null)
+      const data = await apiFetch('/auth/oidc/reject-link/', { method: 'POST' })
+      await finish(data?.user || null)
     } catch (err) {
-      setError(err.message)
+      setError(describeError(err, t('sso_link.reject_failed')))
     } finally {
       setSubmitting(false)
     }
@@ -97,18 +83,17 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
         color="plain"
         hasBorder
         iconType="link"
-        title={<h1>Collega account SSO</h1>}
+        title={<h1>{t('sso_link.title')}</h1>}
         body={(
-          <EuiSkeletonText lines={4} isLoading={loading} contentAriaLabel="account SSO">
+          <EuiSkeletonText lines={4} isLoading={loading} contentAriaLabel={t('sso_link.title')}>
             <p>
-              L'identità SSO con email <strong>{info?.sso_email}</strong>
-              {info?.sso_name && <> ({info.sso_name})</>} corrisponde all'account locale esistente{' '}
-              <strong>{info?.existing_username}</strong>.
+              <Trans
+                i18nKey="sso_link.match"
+                values={{ email: info?.sso_email || '', name: info?.sso_name ? ` (${info.sso_name})` : '', username: info?.existing_username || '' }}
+                components={{ strong: <strong /> }}
+              />
             </p>
-            <p>
-              Vuoi collegare questi due account? Dopo il collegamento, il login SSO utilizzerà
-              automaticamente l'account locale esistente.
-            </p>
+            <p>{t('sso_link.question')}</p>
             {error && (
               <>
                 <EuiSpacer size="m" />
@@ -118,11 +103,11 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
           </EuiSkeletonText>
         )}
         actions={[
-          <EuiButton key="link" fill isLoading={submitting} isDisabled={loading} onClick={handleConfirm}>
-            Sì, collega gli account
+          <EuiButton key="link" fill isLoading={submitting} isDisabled={loading} data-test-subj="sso-link-confirm" onClick={handleConfirm}>
+            {t('sso_link.confirm')}
           </EuiButton>,
-          <EuiButtonEmpty key="separate" isDisabled={submitting || loading} onClick={handleReject}>
-            No, usa un account SSO separato
+          <EuiButtonEmpty key="separate" isDisabled={submitting || loading} data-test-subj="sso-link-separate" onClick={handleReject}>
+            {t('sso_link.separate')}
           </EuiButtonEmpty>,
         ]}
       />

@@ -19,7 +19,7 @@ import {
   EuiAccordion,
   EuiDescriptionList,
 } from '@elastic/eui'
-import i18n from '../i18n'
+import { formatDateTime } from '../lib/format'
 
 export default function NotificationPanel({
   open,
@@ -158,7 +158,7 @@ export default function NotificationPanel({
                       </EuiFlexItem>
                       <EuiFlexItem grow={false}>
                         <EuiText size="xs" color="subdued">
-                          {new Date(notification.createdAt).toLocaleString(i18n.language === 'it' ? 'it-IT' : 'en-US', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                          {formatDateTime(notification.createdAt, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                         </EuiText>
                       </EuiFlexItem>
                     </EuiFlexGroup>

@@ -11,6 +11,7 @@ from django.dispatch import receiver
 from config.current_user import get_current_user
 
 from .models import Customer, QueueTicket, UserProfile, Weighing
+from .notification_prefs import default_preferences_for
 from .push_notifications import send_push_event
 
 User = get_user_model()
@@ -110,7 +111,10 @@ def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs
 @receiver(post_save, sender=User)
 def create_user_profile(sender, instance, created: bool, **kwargs):
     if created:
-        UserProfile.objects.get_or_create(user=instance, defaults={"role": UserProfile.ROLE_VIEWER})
+        role = UserProfile.ROLE_SUPERUSER if instance.is_superuser else UserProfile.ROLE_VIEWER
+        UserProfile.objects.get_or_create(
+            user=instance, defaults={"role": role, "notification_preferences": default_preferences_for(role)}
+        )
 
 
 @receiver(user_logged_in)

@@ -96,9 +96,18 @@ test.describe('Coda molitura', () => {
       await card.locator('[data-test-subj="queue-action-milling"]').click()
       await expect(card.locator('[data-test-subj="queue-action-completed"]')).toBeVisible()
       await card.locator('[data-test-subj="queue-action-completed"]').click()
-      await card.getByPlaceholder('Inserisci litri').fill('52.4')
-      await card.getByRole('button', { name: 'Salva' }).click()
-      await expect(card.getByPlaceholder('Inserisci litri')).toHaveValue('52.4')
+      // the field of the partita just completed has the cursor: the liters are typed directly
+      await expect(card.locator('[data-test-subj="queue-batch-liters"]')).toBeFocused()
+      await card.locator('[data-test-subj="queue-batch-liters"]').fill('52.4')
+      await card.locator('[data-test-subj="queue-batch-save"]').click()
+      // saved: shown locked with the yield computed from the liters (333.5 kg -> 0.157 L/kg)
+      await expect(card.locator('[data-test-subj="queue-batch-oil"]')).toContainText(/52[.,]4 L/)
+      await expect(card.locator('[data-test-subj="queue-batch-oil"]')).toContainText(/0[.,]157/)
+      await card.locator('[data-test-subj="queue-batch-unlock"]').click()
+      await expect(card.locator('[data-test-subj="queue-batch-liters"]')).toHaveValue('52.4')
+      await expect(card.locator('[data-test-subj="queue-batch-liters"]')).toBeFocused()
+      await card.locator('[data-test-subj="queue-batch-cancel"]').click()
+      await expect(card.locator('[data-test-subj="queue-batch-liters"]')).toHaveCount(0)
 
       await card.locator('[data-test-subj="queue-action-collected"]').click()
       await expect(card).toContainText(/Ritirato|Collected/)
@@ -160,9 +169,39 @@ test.describe('Coda molitura', () => {
       // only partite not yet milled can be removed: back in the queue first
       for (const ticket of [first, second]) {
         await setStatus(ticket, 'queued').catch(() => {})
-        expect((await api.post(`/api/v1/queue-tickets/${ticket.id}/remove/`, { headers })).status()).toBe(204)
+        expect((await api.post(`/api/v1/queue-tickets/${ticket.id}/remove/`, { headers })).status()).toBe(200)
       }
       expect((await setCapacity(1)).ok()).toBeTruthy()
     }
   })
+})
+
+
+test("l'email al cliente si invia solo a mano e un canale non configurato lo dice", async ({ page }) => {
+  // Anna Maria De Luca: seeded collected, with an email; SMTP is not configured on this stack
+  await page.goto('/queue')
+  const card = page.locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: 'Anna Maria De Luca' })
+  await expect(card).toBeVisible()
+  await card.locator('[data-test-subj="queue-notify-email"]').click()
+  await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
+  const toast = page.locator('.euiToast').filter({ hasText: /Invio non riuscito|Sending failed/ })
+  await expect(toast).toBeVisible()
+  await expect(toast).toContainText('non configurato')
+})
+
+test("l'annulla della coda non annulla un'azione fatta in un'altra pagina", async ({ page }) => {
+  const list = await (await page.request.get('/api/v1/weighings/?is_validated=false&page_size=100')).json()
+  const weighing = list.results.find((item) => item.customer && item.customer.customer_number !== 'C0001')
+  expect(weighing).toBeTruthy()
+  try {
+    await page.goto('/weighings')
+    const row = page.locator(`[data-test-subj="weighing-row-${weighing.source_ref || weighing.id}"]`)
+    await row.locator('[data-test-subj="weighing-validate"]').click()
+    await expect(row).toContainText(/Validata|Validated/)
+    // in-app navigation: the registered undo (invalidate that weighing) survives
+    await page.getByRole('link', { name: /Coda Attiva|Active Queue/ }).click()
+    await expect(page.locator('[data-test-subj="queue-undo-last"]')).toBeDisabled()
+  } finally {
+    await page.request.post(`/api/v1/weighings/${weighing.id}/invalidate/`, { headers: await csrfHeaders(page.request) })
+  }
 })

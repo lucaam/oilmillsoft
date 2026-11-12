@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { getApiConfig, getJsonHeaders } from '../config'
+import { apiFetch, describeError } from '../lib/api'
 import DataTable from '../components/DataTable'
 import { formatDateTime } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
@@ -74,22 +74,12 @@ export default function AuditPage({ user }) {
     setLoading(true)
     setError('')
     try {
-      const config = getApiConfig()
-      const url = new URL(`${config.api.base}/audit-events/`, window.location.origin)
-      url.searchParams.set('limit', '120')
-      if (filterType !== 'all') {
-        url.searchParams.set('event_type', filterType)
-      }
-      const response = await fetch(url.toString(), { credentials: 'include' })
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}))
-        throw new Error(errData.detail || 'Impossibile caricare i movimenti.')
-      }
-      const data = await response.json()
+      const params = new URLSearchParams({ limit: '120' })
+      if (filterType !== 'all') params.set('event_type', filterType)
+      const data = await apiFetch(`/audit-events/?${params}`)
       setEvents(Array.isArray(data) ? data : [])
     } catch (err) {
-      console.error('Audit fetch failed:', err)
-      setError(err.message || 'Errore durante il caricamento.')
+      setError(describeError(err, t('audit.load_failed')))
     } finally {
       setLoading(false)
     }
@@ -99,22 +89,11 @@ export default function AuditPage({ user }) {
     setBusyId(eventId)
     setError('')
     try {
-      const config = getApiConfig()
-      const response = await fetch(`${config.api.base}/queue-tickets/undo/`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify({ event_id: eventId }),
-      })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        throw new Error(data.detail || 'Impossibile annullare l evento.')
-      }
-      addToast({ title: t('audit.undo'), text: 'Evento annullato', color: 'success' })
+      await apiFetch('/queue-tickets/undo/', { method: 'POST', body: { event_id: eventId } })
+      addToast({ title: t('audit.undo'), text: t('audit.undone'), color: 'success' })
       await fetchEvents()
     } catch (err) {
-      console.error('Undo failed:', err)
-      addToast({ title: err.message || 'Errore durante l annullamento.', color: 'danger' })
+      addToast({ title: describeError(err, t('audit.undo_failed')), color: 'danger' })
     } finally {
       setBusyId(null)
     }
@@ -139,18 +118,18 @@ export default function AuditPage({ user }) {
   }
 
   const auditColumns = [
-    { field: 'description', name: t('audit.event', { defaultValue: 'Evento' }), minWidth: '24rem' },
-    { field: 'operator', name: t('audit.operator', { defaultValue: 'Operatore' }), render: (value) => value || '-' },
-    { field: 'created_at', name: t('audit.date', { defaultValue: 'Data' }), dataType: 'date', render: (value) => formatDateTime(value, { dateStyle: 'short', timeStyle: 'medium' }) },
+    { field: 'description', name: t('audit.event'), minWidth: '24rem' },
+    { field: 'operator', name: t('audit.operator'), render: (value) => value || '-' },
+    { field: 'created_at', name: t('audit.date'), dataType: 'date', render: (value) => formatDateTime(value, { dateStyle: 'short', timeStyle: 'medium' }) },
   ]
-  const auditActions = [{ name: t('audit.undo'), description: t('audit.undo'), type: 'icon', icon: 'undo', available: isUndoable, enabled: () => busyId === null, onClick: (event) => handleUndo(event.id) }]
+  const auditActions = [{ name: t('audit.undo'), description: t('audit.undo'), type: 'icon', icon: 'undo', 'data-test-subj': 'audit-undo', available: isUndoable, enabled: () => busyId === null, onClick: (event) => handleUndo(event.id) }]
 
   return (
     <>
       <EuiPageTemplate.Header
         pageTitle={t('audit.title')}
         description={t('audit.subtitle')}
-        rightSideItems={[<EuiButton key="refresh" iconType="refresh" onClick={fetchEvents} isLoading={loading}>{t('audit.refresh')}</EuiButton>]}
+        rightSideItems={[<EuiButton key="refresh" iconType="refresh" data-test-subj="audit-refresh" onClick={fetchEvents} isLoading={loading}>{t('audit.refresh')}</EuiButton>]}
       />
       <EuiPageTemplate.Section>
         {error && (
@@ -164,6 +143,7 @@ export default function AuditPage({ user }) {
           <EuiFlexItem grow={false}>
             <EuiFormRow label={t('audit.filter_label')}>
               <EuiSelect
+                data-test-subj="audit-filter"
                 value={filterType}
                 onChange={(e) => setFilterType(e.target.value)}
                 options={[{ value: 'all', text: t('audit.all_events') }, ...types.filter((type) => type !== 'all').map((eventType) => ({ value: eventType, text: eventType }))]}
@@ -188,14 +168,15 @@ export default function AuditPage({ user }) {
           <EuiEmptyPrompt iconType="listCheck" titleSize="xs" title={<h3>{t('audit.none_found')}</h3>} />
         ) : (
           <DataTable
+            tableId="audit"
             loading={loading}
             items={auditItems}
             columns={auditColumns}
             actions={auditActions}
-            bulkActions={[{ name: t('audit.undo'), icon: 'undo', color: 'warning', onClick: handleBulkUndo }]}
+            bulkActions={[{ name: t('audit.undo'), icon: 'undo', color: 'warning', 'data-test-subj': 'audit-bulk-undo', onClick: handleBulkUndo }]}
             rowHeader="description"
             caption={t('audit.title')}
-            searchPlaceholder="Cerca eventi"
+            searchPlaceholder={t('audit.search')}
             initialSort={{ field: 'created_at', direction: 'desc' }}
           />
         )}
