@@ -7,6 +7,7 @@ Questo piano mette in ordine le tre specifiche. Il dettaglio di ogni pacchetto (
 | [fase-2-ux-offline.md](fase-2-ux-offline.md) | Coda a corsie, un solo modello di lista, tablet e telefono, offline-first con outbox e conflitti, catalogo E2E (74 casi) | WP0–WP9 |
 | [fase-2-funzioni-competitor.md](fase-2-funzioni-competitor.md) | Olio in kg e resa, provenienza, listino servizi e addebiti, ricevuta con QR e PIN, portale cliente, molenda, statistiche di campagna, modelli "olio pronto" | fondamenta + F1–F8 |
 | [fase-2-pagamenti-e-limiti.md](fase-2-pagamenti-e-limiti.md) | Crediti e incassi, avvisi e solleciti, soglie normative con fonti, mappatura SIAN | WP-PAG, WP-LIM, WP-NOT |
+| [amministrazione-sian.md](amministrazione-sian.md) | Tetto di autoconsumo per cliente, giacenze per proprietario (T0B), confezionamento con lotti e DDT, registro SIAN con bozze e revisione, riconciliazione fiscale, nocciolino | ADM-1…ADM-6 |
 
 ## Punto di partenza
 - **Fase 1.** Chiusa e committata in locale (fino a `de8fc4d`), sul branch `fase-1/stabilizzazione`. Push e merge su `main` restano da autorizzare.
@@ -56,6 +57,8 @@ Al massimo cinque agenti in parallelo. Ogni ondata termina con:
 - WP-NOT: notifiche ufficio e solleciti manuali.
 
 I crediti dipendono da F3 e F6. Se mancano, ripiegano sul calcolo pesate × prezzo, come fanno oggi i ricavi.
+
+**Stato (12/11/2026).** Le ondate A e B sono chiuse su `fase-2/integrazione` (6ddb54c), insieme ai pacchetti SSO e simulatori. La specifica [amministrazione-sian.md](amministrazione-sian.md) propone di unire le ondate D ed E con i pacchetti ADM-1…ADM-6; l'ordine va deciso dal titolare.
 
 ## Regole per ogni pacchetto
 - **Proprietà dei file.** Un pacchetto modifica solo i file che possiede: le matrici sono nelle specifiche. Le chiavi di traduzione vanno solo nei namespace del pacchetto, in `it` ed `en`.

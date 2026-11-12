@@ -412,7 +412,7 @@ I prompt generici presupponevano `MovimentoMagazzino`, `Stabilimento`, `Prodotto
 | T1, carico olive conto terzi, giornaliero per soggetto | `Weighing` validata (`net_kg`) | — |
 | T2, avvio alla molitura | `MillingBatch.started_at` | — |
 | T3, produzione con restituzione immediata; T4, olio preso in carico | `MillingBatch` completato | `oil_kg` (F1), destinazione |
-| T0A/T0B, operazione unica, obbligatoria per l'olio "atto a divenire DOP/IGP" | partita e batch | flag DOP/IGP (F2) |
+| T0A "carico olive e produzione olio con restituzione immediata" (al posto di T1+T2+T3, senza silos); T0B "… stoccato presso il frantoio" (al posto di T1+T2+T4, silos obbligatorio). Si possono usare sempre e sono obbligatori per l'olio "atto a divenire DOP/IGP"; nessuna soglia di quantità (guida §8.13.1; vedi [amministrazione-sian.md](amministrazione-sian.md) §1.1) | partita e batch | `MillingBatch.sian_mode`, botte per T0B, flag DOP/IGP (F2) |
 | T6, restituzione dello sfuso stoccato; T9, del confezionato | `TankMovement` di scarico | kg, cliente, documento giustificativo |
 | T12/T16, movimenti interni dell'olio di terzi; M1, dell'olio proprio | `TankMovement` | serbatoio di origine e di destinazione |
 | Cessione o molenda: T3 o T6 al proprietario, poi C0 o C4 (§8.13.13) | `OilSettlement` (F6) | collegamento al carico |
