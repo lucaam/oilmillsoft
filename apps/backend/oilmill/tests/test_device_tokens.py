@@ -111,3 +111,20 @@ def test_development_device_keys_are_refused_with_debug_off(monkeypatch, setting
     settings.DEBUG = True  # development stack: accepted
     call_command("ensure_device_tokens")
     assert DeviceToken.objects.filter(name="forklift", is_active=True).exists()
+
+
+def test_devices_ping_and_the_dashboard_shows_which_ones_are_silent(client, devices):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    scale, forklift = devices
+    assert client.post("/api/v1/devices/heartbeat/").status_code in (401, 403)  # devices only
+    assert client.post("/api/v1/devices/heartbeat/", HTTP_AUTHORIZATION=f"Device {SCALE_KEY}").status_code == 204
+    DeviceToken.objects.filter(pk=forklift.pk).update(last_used_at=timezone.now() - timedelta(hours=2))
+
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    listed = {item["name"]: item for item in client.get("/api/v1/dashboard/summary/").json()["devices"]}
+
+    assert listed["scale"]["stale"] is False and listed["scale"]["minutes_since_last_seen"] == 0
+    assert listed["forklift"]["stale"] is True and listed["forklift"]["minutes_since_last_seen"] >= 120

@@ -1,0 +1,77 @@
+# Messa in produzione
+
+Lo stack di produzione è `docker-compose.prod.yml`. All'esterno pubblica solo nginx (servizio `web`), che serve l'interfaccia, inoltra `/api`, `/ws` e `/admin` al backend e serve i file statici e i caricamenti. Postgres, Redis e il backend restano sulla rete interna.
+
+## 1. Prima installazione
+1. Prerequisiti:
+   - un server Linux con Docker e il plugin compose;
+   - `gpg` per i backup;
+   - un nome DNS o un IP fisso nella LAN.
+2. Prepara le impostazioni: `cp .env.example .env`, poi compila tutti i valori marcati REQUIRED:
+   - `OILMILL_SECRET_KEY`, `POSTGRES_PASSWORD`;
+   - gli host;
+   - i token dei dispositivi.
+
+   Il significato delle variabili è descritto in [ENV_CONFIG.md](../ENV_CONFIG.md). Il file `.env` non va mai versionato.
+3. Avvia lo stack:
+   ```sh
+   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+   # con la bilancia e/o il muletto:
+   docker compose -f docker-compose.prod.yml --env-file .env --profile scale --profile forklift up -d
+   ```
+   All'avvio il backend applica le migrazioni, raccoglie i file statici e registra i token dei dispositivi. Con debug spento rifiuta le chiavi di sviluppo.
+4. Crea il primo superuser:
+   ```sh
+   docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py createsuperuser
+   ```
+5. Prova di accettazione:
+   - login con ogni ruolo;
+   - una pesata manuale;
+   - un frame della bilancia (un carico stabile deve produrre una sola pesata);
+   - una partita con due pesate, molitura con i litri, ritiro;
+   - sulla TV, il QR deve puntare all'host pubblico (`OILMILL_PUBLIC_BASE_URL`);
+   - nella dashboard i dispositivi devono risultare "visto N min fa".
+
+## 2. HTTPS
+Se un router o un reverse proxy termina TLS davanti a nginx, imposta:
+- `OILMILL_SECURE_PROXY_SSL_HEADER=true`;
+- `OILMILL_SECURE_COOKIES=true`;
+- `OILMILL_HSTS_SECONDS`, solo quando HTTPS funziona stabilmente;
+- `OILMILL_CSRF_TRUSTED_ORIGINS` con `https://`.
+
+Il proxy esterno deve inoltrare l'header `X-Forwarded-Proto`.
+
+## 3. Backup
+- Il backup notturno è cifrato e contiene database e caricamenti:
+  ```sh
+  # /etc/cron.d/oilmill
+  30 2 * * * root cd /opt/oilmillsoft && OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass scripts/backup.sh /srv/backups
+  ```
+- Conserva la passphrase fuori dal server: senza di essa il backup è inutilizzabile.
+- Copia `/srv/backups` su un secondo supporto, ad esempio un NAS o un disco esterno a rotazione.
+- **Il restore va provato ogni mese** su una copia dello stack:
+  ```sh
+  OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass scripts/restore.sh /srv/backups/oilmill-AAAAMMGG-HHMMSS.tar.gpg --yes
+  ```
+  Il restore sostituisce i dati correnti.
+
+## 4. Aggiornamenti
+```sh
+git pull
+scripts/backup.sh /srv/backups            # sempre prima di aggiornare
+docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+```
+Le migrazioni si applicano all'avvio del backend. Per tornare indietro:
+1. torna al commit precedente (`git checkout <tag>`);
+2. ricostruisci;
+3. se una migrazione ha toccato i dati, ripristina il backup fatto prima dell'aggiornamento.
+
+## 5. Esercizio
+- **Dispositivi.** La dashboard mostra quando ciascuno è stato visto l'ultima volta; i dispositivi inviano un segnale ogni 5 minuti. Un dispositivo in rosso è muto da più di 12 minuti.
+- **Bilancia.** Le pesate non ancora confermate restano nello spool (volume `scale_spool`) e vengono reinviate da sole. Quelle rifiutate dal backend finiscono in `scale-rejected.jsonl` nello stesso volume.
+- **Duplicati.** `docker compose ... exec backend python manage.py weighing_duplicates` mostra i duplicati; con `--resolve` elimina solo le copie sicure.
+- **Account bloccato da tentativi errati.** `docker compose ... exec backend python manage.py unlock_login <utente>`.
+- **Log.** Si leggono con `docker compose ... logs -f backend worker beat`. Il livello si regola con `OILMILL_LOG_LEVEL`.
+- **Attività periodiche** (servizio `beat`):
+  - pulizia dell'audit secondo la conservazione impostata;
+  - sessioni scadute ogni notte.

@@ -128,6 +128,7 @@ def dashboard_summary(request):
 
     return Response({
         "period": period,
+        "devices": device_status(),
         "totals": {
             "customers":         Customer.objects.count(),
             "weighings":         Weighing.objects.filter(is_validated=True).count(),
@@ -407,3 +408,34 @@ class ScaleConfigurationView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+
+class DeviceHeartbeatView(APIView):
+    """Devices ping every few minutes: the authentication refreshes DeviceToken.last_used_at,
+    so the dashboard can tell an idle scale from a dead one (they only call on a weighing)."""
+
+    authentication_classes = [DeviceTokenAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+DEVICE_STALE_AFTER = timedelta(minutes=12)  # devices ping every 5 minutes
+
+
+def device_status(now=None):
+    """Last contact of every field device, for the staff dashboard."""
+    now = now or timezone.now()
+    devices = []
+    for token in DeviceToken.objects.order_by("name"):
+        seen = token.last_used_at
+        devices.append({
+            "name": token.name,
+            "is_active": token.is_active,
+            "last_seen_at": seen.isoformat() if seen else None,
+            "minutes_since_last_seen": round((now - seen).total_seconds() / 60) if seen else None,
+            "stale": token.is_active and (seen is None or now - seen > DEVICE_STALE_AFTER),
+        })
+    return devices
+

@@ -248,3 +248,6 @@ test-results/
 # Playwright artifacts
 playwright-report/
 tests/e2e/.auth/
+
+# the template of the production settings is versioned (docs/go-live.md)
+!.env.example

@@ -11,6 +11,14 @@ def purge_audit_events() -> int:
 
 
 @shared_task
+def clear_expired_sessions() -> None:
+    """Daily: drop expired login sessions (database session backend keeps them otherwise)."""
+    from django.core.management import call_command
+
+    call_command("clearsessions")
+
+
+@shared_task
 def process_sian_outbox(record_id: int) -> None:
     record_audit("sian.outbox.stub", {"record_id": record_id, "status": "queued"}, actor=None)
 

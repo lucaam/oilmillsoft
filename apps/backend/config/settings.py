@@ -207,6 +207,29 @@ CELERY_BEAT_SCHEDULE = {
         "task": "oilmill.tasks.purge_audit_events",
         "schedule": crontab(hour=3, minute=15),
     },
+    "clear-expired-sessions": {
+        "task": "oilmill.tasks.clear_expired_sessions",
+        "schedule": crontab(hour=3, minute=45),
+    },
+}
+
+# Logs on stdout (docker collects them), one line per record; OILMILL_LOG_LEVEL for ours.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "line": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "line"},
+    },
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    "loggers": {
+        "oilmill": {"handlers": ["console"], "level": os.getenv("OILMILL_LOG_LEVEL", "INFO"), "propagate": False},
+        "django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        "django.security": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        "celery": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
 }
 
 # Only when SSO is enabled for the installation (the task rewrites user roles).

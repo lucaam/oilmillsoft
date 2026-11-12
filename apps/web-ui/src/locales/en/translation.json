@@ -70,6 +70,12 @@
       "estimated_wait": "Estimated wait",
       "estimated_start": "Estimated start",
       "estimated_end": "Estimated end"
+    },
+    "devices": {
+      "title": "Devices",
+      "last_seen": "seen {{minutes}} min ago",
+      "never_seen": "never seen",
+      "disabled": "disabled"
     }
   },
   "customers": {

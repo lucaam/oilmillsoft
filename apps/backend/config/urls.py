@@ -9,6 +9,7 @@ from oilmill.views import (
     AppSettingsView,
     AuditEventsView,
     CustomerViewSet,
+    DeviceHeartbeatView,
     ISTATCommuneListView,
     ISTATCountryListView,
     ISTATProvinceDetailView,
@@ -106,6 +107,7 @@ urlpatterns = [
     path("api/v1/address/suggestions/", address_suggestions, name="address-suggestions"),
     path("api/v1/weighing-settings/", WeighingSettingsView.as_view(), name="weighing-settings"),
     path("api/v1/admin/scale-config/", ScaleConfigurationView.as_view(), name="scale-config"),
+    path("api/v1/devices/heartbeat/", DeviceHeartbeatView.as_view(), name="device-heartbeat"),
     path("api/v1/", include(router.urls)),
 ]
 

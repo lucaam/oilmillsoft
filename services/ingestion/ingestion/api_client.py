@@ -56,3 +56,12 @@ class BackendClient:
             if item.get("status") in ("conflict", "invalid"):  # both stored server-side in the logs/audit
                 print(f"[ingestion] {item['status']} on {item.get('source_ref')}: {item.get('detail')}", flush=True)
         return int(data.get("created", 0)), int(data.get("ignored", 0))
+
+    def heartbeat(self) -> None:
+        """Liveness ping (the dashboard shows when each device was last seen)."""
+        headers = {"Authorization": f"Device {self.device_token}"} if self.device_token else {}
+        try:
+            requests.post(f"{self.base_url}/api/v1/devices/heartbeat/", timeout=self.timeout_seconds, headers=headers)
+        except requests.RequestException:
+            pass
+

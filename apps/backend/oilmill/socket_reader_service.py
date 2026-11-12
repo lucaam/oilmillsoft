@@ -553,7 +553,17 @@ class ScaleReader:
             handle.write(json.dumps({**record, "reason": reason}) + "\n")
         logger.error(f"Weighing {record.get('source_ref')} refused by the backend: {reason}")
 
+    HEARTBEAT_SECONDS = 300
+
+    def _heartbeat(self) -> None:
+        """Tell the backend this reader is alive even without weighings (dashboard)."""
+        try:
+            requests.post(f"{self._backend_url}/devices/heartbeat/", timeout=5, headers=_device_headers())
+        except requests.RequestException:
+            pass  # the backend may be down: the spool takes care of the weighings
+
     def _send_forever(self, every_seconds: float = 30.0) -> None:
+        last_heartbeat = 0.0
         while not self._stop.is_set():
             self._wake.wait(every_seconds)
             self._wake.clear()
@@ -561,6 +571,9 @@ class ScaleReader:
                 self.deliver_pending()
             except Exception:
                 logger.exception("Spool delivery failed")
+            if time.monotonic() - last_heartbeat >= self.HEARTBEAT_SECONDS:
+                self._heartbeat()
+                last_heartbeat = time.monotonic()
 
 
 # ─── Entry point ──────────────────────────────────────────────────────────────

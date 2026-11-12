@@ -7,6 +7,7 @@ import {
   EuiButtonGroup,
   EuiDescriptionList,
   EuiFlexGrid,
+  EuiHealth,
   EuiFlexGroup,
   EuiFlexItem,
   EuiPageTemplate,
@@ -121,6 +122,31 @@ export default function Dashboard({ user }) {
             />
           </EuiFlexItem>
         </EuiFlexGrid>
+
+        {(stats?.devices || []).length > 0 && (
+          <>
+            <EuiSpacer size="m" />
+            {/* field devices ping every 5 minutes: a silent scale or forklift is shown at once */}
+            <EuiPanel paddingSize="m" hasBorder data-test-subj="dashboard-devices">
+              <EuiTitle size="xs"><h3>{t('dashboard.devices.title')}</h3></EuiTitle>
+              <EuiSpacer size="s" />
+              <EuiFlexGroup gutterSize="l" wrap responsive={false}>
+                {stats.devices.map((device) => (
+                  <EuiFlexItem grow={false} key={device.name}>
+                    <EuiHealth color={!device.is_active ? 'subdued' : device.stale ? 'danger' : 'success'}>
+                      <strong>{device.name}</strong>{' '}
+                      {!device.is_active
+                        ? t('dashboard.devices.disabled')
+                        : device.minutes_since_last_seen === null
+                          ? t('dashboard.devices.never_seen')
+                          : t('dashboard.devices.last_seen', { minutes: device.minutes_since_last_seen })}
+                    </EuiHealth>
+                  </EuiFlexItem>
+                ))}
+              </EuiFlexGroup>
+            </EuiPanel>
+          </>
+        )}
 
         <EuiSpacer size="l" />
 

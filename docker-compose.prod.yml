@@ -1,0 +1,151 @@
+# Production stack (see docs/go-live.md):
+#   cp .env.example .env   # and fill in every secret
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+#   docker compose -f docker-compose.prod.yml --env-file .env --profile scale --profile forklift up -d
+#
+# Only the web front end (nginx) is published. Postgres, Redis and the backend stay on the
+# internal network; nginx is the single trusted proxy (OILMILL_NUM_PROXIES=1). Services run
+# as the images' non-root users, with DEBUG off and no development defaults.
+name: oilmill
+
+x-backend: &backend
+  build:
+    context: ./apps/backend
+  image: oilmill-backend:prod
+  restart: unless-stopped
+  env_file: .env
+  environment: &backend-env
+    OILMILL_DEBUG: "false"
+    OILMILL_ENABLE_DEBUG_ENDPOINTS: "false"
+    OILMILL_NUM_PROXIES: "1"
+    OILMILL_USE_X_FORWARDED_HOST: "true"
+    OILMILL_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    OILMILL_REDIS_URL: redis://redis:6379/0
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    # Celery broker: never evict keys
+    command: redis-server --maxmemory 256mb --maxmemory-policy noeviction --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    <<: *backend
+    command: >-
+      sh -c "python manage.py migrate --noinput
+      && python manage.py collectstatic --noinput
+      && python manage.py ensure_device_tokens
+      && daphne -b 0.0.0.0 -p 8010 config.asgi:application"
+    volumes:
+      - media:/app/media
+      - static:/app/staticfiles
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/healthz').read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    <<: *backend
+    command: celery -A config worker -l info --concurrency=2
+    volumes:
+      - media:/app/media
+
+  # Periodic tasks of config.settings.CELERY_BEAT_SCHEDULE only (audit retention, expired
+  # sessions; the SSO group sync only when OILMILL_OIDC_ENABLED is on).
+  beat:
+    <<: *backend
+    command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web-ui/Dockerfile
+      target: prod
+    image: oilmill-web:prod
+    restart: unless-stopped
+    ports:
+      - "${OILMILL_HTTP_PORT:-80}:80"
+    volumes:
+      - static:/srv/static:ro
+      - media:/srv/media:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Scale reader (TCP or serial): --profile scale
+  socket-reader:
+    <<: *backend
+    profiles: ["scale"]
+    command: python -c "from oilmill.socket_reader_service import main; main()"
+    environment:
+      <<: *backend-env
+      SCALE_HOST: 0.0.0.0
+      SCALE_PORT: ${OILMILL_SCALE_PORT:-9001}
+      SCALE_ALLOWED_IPS: ${OILMILL_SCALE_ALLOWED_IPS}
+      SCALE_DEVICE_TOKEN: ${OILMILL_SCALE_DEVICE_TOKEN}
+      BACKEND_URL: http://backend:8010/api/v1
+      SCALE_SPOOL_PATH: /var/lib/oilmill/scale-spool.jsonl
+    ports:
+      - "${OILMILL_SCALE_PORT:-9001}:${OILMILL_SCALE_PORT:-9001}"
+    # serial scales: devices: ["/dev/ttyUSB0:/dev/ttyUSB0"]
+    volumes:
+      - scale_spool:/var/lib/oilmill
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Extrim K54 forklift log daemon: --profile forklift
+  forklift-daemon:
+    profiles: ["forklift"]
+    build:
+      context: ./services/ingestion
+    image: oilmill-ingestion:prod
+    restart: unless-stopped
+    environment:
+      INGEST_DEVICE_TOKEN: ${OILMILL_FORKLIFT_DEVICE_TOKEN}
+      BACKEND_URL: http://backend:8010
+      FORKLIFT_LOG_PATH: /data/forklift/extrim.log
+      INGEST_STATE_FILE: /data/state/forklift_offset.json
+    command: ["python", "-m", "ingestion.main", "daemon"]
+    volumes:
+      - ${OILMILL_FORKLIFT_LOG_DIR:-./data/forklift}:/data/forklift:ro
+      - forklift_state:/data/state
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  media:
+  static:
+  scale_spool:
+  forklift_state:

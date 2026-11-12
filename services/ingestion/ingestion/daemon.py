@@ -149,12 +149,22 @@ class ForkliftTailDaemon:
         if lines and batch_end != self.offset:
             self._commit(batch_end)
 
+    HEARTBEAT_SECONDS = 300
+
+    def _maybe_heartbeat(self) -> None:
+        now = time.monotonic()
+        if now - self._last_heartbeat >= self.HEARTBEAT_SECONDS and hasattr(self.client, "heartbeat"):
+            self.client.heartbeat()
+            self._last_heartbeat = now
+
     def run_forever(self) -> None:
         _log(f"start log={self.log_path} offset={self.offset}")
         backoff = self.poll_seconds
+        self._last_heartbeat = 0.0
         while True:
             try:
                 self.poll_once()
+                self._maybe_heartbeat()
                 backoff = self.poll_seconds
                 self._sleep(self.poll_seconds)
             except Exception as exc:  # never die: the backend may be down or restarting

@@ -42,6 +42,7 @@ from .reference import (
 )
 from .settings_dashboard import (
     AppSettingsView,
+    DeviceHeartbeatView,
     ScaleConfigurationView,
     TodaysCustomerChargeDetailView,
     WeighingSettingsView,
@@ -84,6 +85,7 @@ __all__ = [
     "TodaysCustomerChargeDetailView",
     "WeighingSettingsView",
     "AppSettingsView",
+    "DeviceHeartbeatView",
     "ScaleConfigurationView",
     "oidc_login",
     "oidc_callback",

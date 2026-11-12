@@ -17,3 +17,10 @@ CMD ["npx", "vite", "--host", "0.0.0.0", "--port", "5176"]
 FROM deps AS build
 COPY apps/web-ui apps/web-ui
 RUN npm run --workspace apps/web-ui build
+
+# Production front end: the built bundle behind nginx, which also proxies the backend
+# (/api, /ws, /admin), serves the collected static files and the uploads.
+FROM nginx:1.27-alpine AS prod
+COPY apps/web-ui/nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/apps/web-ui/dist /usr/share/nginx/html
+EXPOSE 80

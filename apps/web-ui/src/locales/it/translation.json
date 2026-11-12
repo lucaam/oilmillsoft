@@ -70,6 +70,12 @@
       "estimated_wait": "Attesa stimata",
       "estimated_start": "Inizio stimato",
       "estimated_end": "Fine stimata"
+    },
+    "devices": {
+      "title": "Dispositivi",
+      "last_seen": "visto {{minutes}} min fa",
+      "never_seen": "mai visto",
+      "disabled": "disattivato"
     }
   },
   "customers": {
