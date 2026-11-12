@@ -4,6 +4,7 @@ from django.urls import include, path, re_path
 from django.views.static import serve
 from rest_framework.routers import DefaultRouter
 
+from oilmill.admin_login import throttled_admin_login
 from oilmill.views import (
     AppSettingsView,
     AuditEventsView,
@@ -62,6 +63,8 @@ router.register("users", UserManagementViewSet, basename="user-management")
 
 urlpatterns = [
     path("", home),
+    # before admin.site.urls: throttled login + "SSO only" policy (oilmill.admin_login)
+    path("admin/login/", throttled_admin_login, name="admin-login"),
     path("admin/", admin.site.urls),
     path("healthz", health),
     path("api/v1/auth/state/", auth_state, name="auth-state"),

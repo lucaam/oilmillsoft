@@ -711,19 +711,6 @@ def home(request):
 
 
 # ── Throttles (rates in settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]) ──────
-from rest_framework.throttling import AnonRateThrottle  # noqa: E402
-
-
-class LoginRateThrottle(AnonRateThrottle):
-    """Brute-force protection for the username/password login."""
-
-    scope = "login"
-
-
-class PublicUnlockRateThrottle(AnonRateThrottle):
-    """The public unlock reveals a name from a birth year: ~100 plausible values per ticket."""
-
-    scope = "public_unlock"
 
 
 # ── SSO kill switch ─────────────────────────────────────────────────────────────

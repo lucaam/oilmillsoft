@@ -30,7 +30,8 @@ if not SECRET_KEY or SECRET_KEY in {"unsafe-dev-key", "dev-secret-key"}:
 # Old keys still accepted for sessions/signatures during a key rotation.
 SECRET_KEY_FALLBACKS = env_list("OILMILL_SECRET_KEY_FALLBACKS")
 
-ALLOWED_HOSTS = env_list("OILMILL_ALLOWED_HOSTS", "*" if DEBUG else "localhost,127.0.0.1")
+# "backend" is the compose service name used by the scale reader and the ingestion daemon.
+ALLOWED_HOSTS = env_list("OILMILL_ALLOWED_HOSTS", "*" if DEBUG else "localhost,127.0.0.1,backend")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -230,6 +231,22 @@ REST_FRAMEWORK = {
         "login": os.getenv("OILMILL_THROTTLE_LOGIN", "10/min"),
         "public_unlock": os.getenv("OILMILL_THROTTLE_PUBLIC_UNLOCK", "10/min"),
     },
-    # Number of reverse proxies in front of Django (nginx/Vite) for client-IP detection.
-    "NUM_PROXIES": int(os.environ["OILMILL_NUM_PROXIES"]) if os.getenv("OILMILL_NUM_PROXIES") else None,
+    # Trusted reverse proxies in front of Django (nginx, Vite) that append to X-Forwarded-For.
+    # 0 = use REMOTE_ADDR only: a client-supplied X-Forwarded-For must never pick its own
+    # throttling bucket (rotating the header used to reset the login limit).
+    "NUM_PROXIES": int(os.getenv("OILMILL_NUM_PROXIES", "0")),
+}
+
+# Wrong passwords per username in 15 minutes before the login refuses it (any client IP).
+LOGIN_MAX_FAILURES = int(os.getenv("OILMILL_LOGIN_MAX_FAILURES", "10"))
+
+# Shared cache (throttling state) on Redis; a Redis outage degrades to "no throttling
+# state" with a warning, never to a 500 (oilmill.cache.FailOpenRedisCache).
+CACHES = {
+    "default": {
+        "BACKEND": "oilmill.cache.FailOpenRedisCache",
+        "LOCATION": REDIS_URL,
+        "KEY_PREFIX": "oilmill",
+        "OPTIONS": {"socket_connect_timeout": 1, "socket_timeout": 1},
+    }
 }

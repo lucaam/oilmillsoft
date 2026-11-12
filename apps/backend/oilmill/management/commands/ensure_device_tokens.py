@@ -1,9 +1,13 @@
 import os
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from oilmill.device_auth import issue_device_token
 from oilmill.models import DeviceToken
+
+# Public development defaults (docker-compose.yml): never valid with debug off.
+DEVELOPMENT_KEYS = {"dev-scale-token-0123456789abcdef", "dev-forklift-token-0123456789abcdef"}
 
 # name -> (env var holding the key, allowed Weighing.source values, scopes)
 DEVICES = {
@@ -25,6 +29,8 @@ class Command(BaseCommand):
             if not key:
                 self.stdout.write(f"{env_var} not set: device '{name}' unchanged")
                 continue
+            if key in DEVELOPMENT_KEYS and not settings.DEBUG:
+                raise CommandError(f"{env_var} is the public development key: set a real key when OILMILL_DEBUG is off.")
             try:
                 issue_device_token(name, key, allowed_sources=sources, scopes=scopes)
             except ValueError as exc:

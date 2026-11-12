@@ -19,10 +19,10 @@ from ..realtime import disconnect_user
 from ..serializers import (
     UserProfileSerializer,
 )
+from ..throttling import LoginRateThrottle, clear_login_failures, login_blocked, record_login_failure
 
 User = get_user_model()
 from .common import (
-    LoginRateThrottle,
     _discover_oidc_provider,
     _get_default_preferences_for_role,
     _get_or_create_profile,
@@ -78,20 +78,31 @@ def auth_login(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    # Per-username failures, on top of the per-IP throttle: a distributed guess on one
+    # account (or a rotated X-Forwarded-For) still hits the limit.
+    if login_blocked(username):
+        return Response(
+            {"detail": "Troppi tentativi di accesso: riprova tra qualche minuto."},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+    # "SSO only" policy, decided *before* checking the password so the answer is the same
+    # for right and wrong passwords (no password oracle). Superusers keep a break-glass
+    # local login in case the identity provider is misconfigured.
+    config = AppConfiguration.get_current()
+    if sso_active(config) and not config.oidc_allow_local_login:
+        if not UserProfile.objects.filter(user__username=username, role=UserProfile.ROLE_SUPERUSER).exists():
+            return Response({"detail": "Accesso consentito solo tramite SSO."}, status=status.HTTP_403_FORBIDDEN)
+
     user = authenticate(request, username=username, password=password)
     if user is None:
+        record_login_failure(username)
         return Response(
             {"detail": "Credenziali non valide."},
             status=status.HTTP_401_UNAUTHORIZED,
         )
 
-    # "SSO only" policy enforced here, not just hidden in the UI. Superusers keep a
-    # break-glass local login in case the identity provider is misconfigured.
-    config = AppConfiguration.get_current()
-    if sso_active(config) and not config.oidc_allow_local_login:
-        if _get_or_create_profile(user).role != UserProfile.ROLE_SUPERUSER:
-            return Response({"detail": "Accesso consentito solo tramite SSO."}, status=status.HTTP_403_FORBIDDEN)
-
+    clear_login_failures(username)
     login(request, user)
     profile = _get_or_create_profile(user)
 

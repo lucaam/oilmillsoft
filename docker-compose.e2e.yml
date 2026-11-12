@@ -14,6 +14,7 @@ services:
       # every spec logs in from the same container IP
       OILMILL_THROTTLE_LOGIN: 1000/min
       OILMILL_THROTTLE_PUBLIC_UNLOCK: 1000/min
+      OILMILL_LOGIN_MAX_FAILURES: "1000"
     volumes:
       # uploads (branding logos) must not land in the bind-mounted source tree
       - e2e_media:/app/media

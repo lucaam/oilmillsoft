@@ -23,11 +23,11 @@ from ..public_payloads import mask_customer_name, public_absolute_url, public_in
 from ..serializers import (
     UserProfileSerializer,
 )
+from ..throttling import PublicUnlockRateThrottle
 
 User = get_user_model()
 from .common import (
     NOTIFICATION_TYPES,
-    PublicUnlockRateThrottle,
     _get_default_preferences_for_role,
     _get_or_create_profile,
     _get_request_username,

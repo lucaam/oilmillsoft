@@ -51,7 +51,31 @@ The backend uses environment variables defined in `docker-compose.yml`:
 - `OILMILL_DEBUG`: Enable debug mode (set to `false` in production)
 - `OILMILL_ALLOWED_HOSTS`: Comma-separated list of allowed hosts
 - `OILMILL_DATABASE_URL`: PostgreSQL connection string
-- `OILMILL_REDIS_URL`: Redis connection string
+- `OILMILL_REDIS_URL`: Redis connection string (Celery broker, channel layer, shared cache for throttling)
+
+### Secrets and keys
+
+- `OILMILL_SECRET_KEY`: required when `OILMILL_DEBUG` is off (the backend refuses to start with an empty or development key).
+- `OILMILL_SECRET_KEY_FALLBACKS`: comma-separated previous keys, to rotate `OILMILL_SECRET_KEY` without logging everybody out.
+- `OILMILL_SCALE_DEVICE_TOKEN`, `OILMILL_FORKLIFT_DEVICE_TOKEN`: keys of the scale reader and of the forklift daemon (at least 24 characters, e.g. `python -c "import secrets; print(secrets.token_urlsafe(32))"`). They are applied at startup by `manage.py ensure_device_tokens`; the devices send them as `Authorization: Device <key>`. The development defaults in `docker-compose.yml` are refused when `OILMILL_DEBUG` is off.
+
+### Reverse proxy, hosts and public links
+
+- `OILMILL_CSRF_TRUSTED_ORIGINS`: comma-separated browser origins (scheme + host + port) allowed to send authenticated writes and to open websockets.
+- `OILMILL_CORS_ALLOWED_ORIGINS`: only if the UI is served from another origin.
+- `OILMILL_NUM_PROXIES`: number of trusted reverse proxies that append the client IP to `X-Forwarded-For` (Vite in development = `1`, nginx in production = `1`). Default `0`: the header is ignored and `REMOTE_ADDR` is used, so a client cannot choose its own rate-limit bucket. Never publish the backend port when this is above 0.
+- `OILMILL_USE_X_FORWARDED_HOST`: trust the proxy's `X-Forwarded-Host` (needed for correct absolute links behind Vite or nginx).
+- `OILMILL_SECURE_PROXY_SSL_HEADER`: trust `X-Forwarded-Proto: https` from the proxy (TLS terminated by nginx).
+- `OILMILL_PUBLIC_BASE_URL`: public address used in QR codes and public links, e.g. `https://frantoio.example.it`.
+- `OILMILL_SECURE_COOKIES`, `OILMILL_HSTS_SECONDS`: secure cookies and HSTS once the site is served over HTTPS.
+
+### Login and public endpoints
+
+- `OILMILL_THROTTLE_LOGIN` (default `10/min`): login attempts per client IP, for the API and the Django admin, logged-in sessions included.
+- `OILMILL_LOGIN_MAX_FAILURES` (default `10`): wrong passwords per username in 15 minutes, from any IP, before the login refuses that username.
+- `OILMILL_THROTTLE_PUBLIC_UNLOCK` (default `10/min`): attempts per client IP on the public name unlock (each public link also has its own lockout, stored in the database).
+- `OILMILL_ENABLE_DEBUG_ENDPOINTS` (default `false`): data reset and seed endpoints, development and E2E only.
+- `OILMILL_OIDC_ENABLED` (default `false`): SSO kill switch; while off every OIDC endpoint answers 404.
 
 ### Optional OIDC / SSO configuration
 
@@ -88,7 +112,7 @@ redis-cli -h localhost ping
 
 1. **Production deployment**: Change `OILMILL_SECRET_KEY` to a secure random value
 2. **Set `OILMILL_DEBUG=false`** in production environments
-3. **Update `OILMILL_ALLOWED_HOSTS`** to your actual domain names
+3. **Update `OILMILL_ALLOWED_HOSTS`** to your actual domain names (the default with debug off is `localhost,127.0.0.1,backend`; `backend` is the name the scale reader and the ingestion daemon use inside compose)
 4. **Celery worker runs as non-root** (user ID 1000) for security
 5. **Redis memory limits** set to 256MB max to prevent excessive memory usage
 

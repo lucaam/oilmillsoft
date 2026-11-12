@@ -60,7 +60,7 @@ def test_logo_upload_accepts_only_raster_images(settings, tmp_path, name, conten
 
 
 def test_login_is_throttled(client, monkeypatch):
-    from oilmill.views.common import LoginRateThrottle
+    from oilmill.throttling import LoginRateThrottle
 
     cache.clear()
     monkeypatch.setattr(LoginRateThrottle, "rate", "3/min", raising=False)
@@ -76,7 +76,7 @@ def test_login_is_throttled(client, monkeypatch):
 def test_public_unlock_is_throttled(client, monkeypatch):
     from oilmill.models import PublicLink
     from oilmill.tests.factories import WeighingFactory
-    from oilmill.views.common import PublicUnlockRateThrottle
+    from oilmill.throttling import PublicUnlockRateThrottle
 
     cache.clear()
     monkeypatch.setattr(PublicUnlockRateThrottle, "rate", "2/min", raising=False)

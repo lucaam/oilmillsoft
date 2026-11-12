@@ -1,6 +1,10 @@
 from django.contrib import admin
 
+from .admin_login import PolicyAwareAdminAuthenticationForm
 from .models import AuditEvent, Campaign, Counter, Customer, MillingBatch, QueueTicket, Weighing
+
+# Same "SSO only" policy as the API login (the throttling is in admin_login).
+admin.site.login_form = PolicyAwareAdminAuthenticationForm
 
 
 @admin.register(Customer)

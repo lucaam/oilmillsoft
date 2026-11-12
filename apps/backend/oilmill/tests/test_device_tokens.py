@@ -96,3 +96,18 @@ def test_ensure_device_tokens_from_env_is_idempotent(monkeypatch):
 def test_staff_session_can_still_ingest_for_scripts(client):
     client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
     assert _ingest(client, [_record("manual-import", "m-1")]).status_code == 201
+
+
+def test_development_device_keys_are_refused_with_debug_off(monkeypatch, settings):
+    from django.core.management.base import CommandError
+
+    settings.DEBUG = False
+    monkeypatch.setenv("OILMILL_FORKLIFT_DEVICE_TOKEN", "dev-forklift-token-0123456789abcdef")
+    monkeypatch.delenv("OILMILL_SCALE_DEVICE_TOKEN", raising=False)
+    with pytest.raises(CommandError, match="development key"):
+        call_command("ensure_device_tokens")
+    assert not DeviceToken.objects.filter(name="forklift").exists()
+
+    settings.DEBUG = True  # development stack: accepted
+    call_command("ensure_device_tokens")
+    assert DeviceToken.objects.filter(name="forklift", is_active=True).exists()
