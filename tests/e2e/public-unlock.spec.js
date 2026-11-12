@@ -13,6 +13,9 @@ test.describe('Sblocco pubblico: blocco e rigenerazione del link', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
   test('G4: tentativi errati fino al blocco, poi il link viene rigenerato', async ({ page, browser }) => {
+    // 6 lockout attempts + reissue step + old-token step + new-token step can exceed 30 s under load.
+    test.setTimeout(60_000)
+
     // Find the public token for ticket #1 (Giuseppe D'Angelo).
     const queue = await (await page.request.get('/api/v1/public-queue/')).json()
     const ticket = queue.queue.find((item) => item.queue_number === 1)
