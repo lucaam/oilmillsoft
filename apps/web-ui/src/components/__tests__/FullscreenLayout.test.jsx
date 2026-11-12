@@ -1,11 +1,21 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import undoStore from '../../lib/undoStore'
+import { writeTouchMode } from '../../hooks/useLayoutMode'
+
+vi.mock('../../notifications/NotificationProvider', () => ({
+  useNotificationContext: () => ({ addToast: vi.fn() }),
+}))
+
 import FullscreenLayout from '../FullscreenLayout'
 
-// The fullscreen views (tablet, forklift, TV) moved out of main.jsx unchanged: the page's
-// title in the header, back, home, the menu of the role's other pages, and the logout.
+const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width })
+const initialWidth = window.innerWidth
+
+// The fullscreen views (tablet, forklift, TV): the page's title in the header, the undo, back,
+// home, a key pad with the role's other pages, and the logout.
 function renderAt(path, user, onLogout = vi.fn()) {
   render(
     <EuiProvider colorMode="light">
@@ -22,25 +32,66 @@ function renderAt(path, user, onLogout = vi.fn()) {
   return onLogout
 }
 
+afterEach(() => {
+  window.localStorage.clear()
+  setWidth(initialWidth)
+  act(() => undoStore.clearLastAction())
+})
+
 describe('FullscreenLayout', () => {
-  it("shows the page and the role's other pages, never the current one", () => {
+  it("shows the page and the role's other pages as key pad tiles, never the current one", () => {
+    setWidth(1280)
     renderAt('/tablet_customers', { role: 'forklift' })
     expect(screen.getByText('vista tablet')).toBeInTheDocument()
     expect(screen.getByText('Vista Tablet')).toBeInTheDocument() // nav.tablet_customers in the header
 
     fireEvent.click(screen.getByTestId('fullscreen-nav-menu'))
-    expect(screen.getByTestId('fullscreen-nav-weighings')).toBeInTheDocument()
+    const keypad = screen.getByTestId('fullscreen-nav-keypad')
+    expect(within(keypad).getByTestId('fullscreen-nav-weighings')).toHaveClass('euiKeyPadMenuItem')
     expect(screen.queryByTestId('fullscreen-nav-tablet_customers')).not.toBeInTheDocument()
     expect(screen.queryByTestId('fullscreen-nav-queue')).not.toBeInTheDocument() // not the forklift's
     expect(screen.queryByTestId('fullscreen-nav-price_list')).not.toBeInTheDocument()
+    expect(within(keypad).queryByTestId('fullscreen-logout')).not.toBeInTheDocument() // in the header
 
     fireEvent.click(screen.getByTestId('fullscreen-nav-weighings'))
     expect(screen.getByText('pesate')).toBeInTheDocument()
   })
 
   it('logs out from the header', () => {
+    setWidth(1280)
     const onLogout = renderAt('/tablet_customers', { role: 'tablet' })
     fireEvent.click(screen.getByTestId('fullscreen-logout'))
     expect(onLogout).toHaveBeenCalledTimes(1)
+  })
+
+  it('has the undo of the last action in the header, without opening the menu', () => {
+    setWidth(1280)
+    act(() => undoStore.setLastAction({ type: 'status_change', page: 'queue', description: 'Riporta la partita #3 a «In coda»', undo: { endpoint: '/queue-tickets/undo/', body: { event_id: 7 } } }))
+    renderAt('/tablet_customers', { role: 'tablet' })
+    expect(screen.getByTestId('undo-button')).toBeEnabled()
+    expect(screen.getByTestId('undo-button')).toHaveTextContent('Annulla: Riporta la partita #3 a «In coda»')
+  })
+
+  it('below 992 px moves back, home and logout into the key pad', () => {
+    setWidth(800)
+    const onLogout = renderAt('/tablet_customers', { role: 'tablet' })
+    expect(screen.queryByTestId('fullscreen-logout')).not.toBeInTheDocument()
+    expect(screen.getByTestId('undo-button')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('fullscreen-nav-menu'))
+    const keypad = screen.getByTestId('fullscreen-nav-keypad')
+    for (const subj of ['fullscreen-back', 'fullscreen-home', 'fullscreen-logout', 'fullscreen-nav-queue']) {
+      expect(within(keypad).getByTestId(subj)).toBeInTheDocument()
+    }
+    fireEvent.click(within(keypad).getByTestId('fullscreen-logout'))
+    expect(onLogout).toHaveBeenCalledTimes(1)
+  })
+
+  it('in touch mode makes the header buttons 48 px', () => {
+    setWidth(1280)
+    act(() => writeTouchMode('on'))
+    renderAt('/tablet_customers', { role: 'forklift' })
+    for (const subj of ['fullscreen-back', 'fullscreen-home', 'fullscreen-nav-menu', 'fullscreen-logout', 'undo-button']) {
+      expect(window.getComputedStyle(screen.getByTestId(subj)).minHeight).toBe('48px')
+    }
   })
 })

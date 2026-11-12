@@ -1,7 +1,14 @@
 import { act, render, screen } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import useLayoutMode, { TOUCH_MODE_STORAGE_KEY, layoutModeFor, readTouchMode, writeTouchMode } from '../useLayoutMode'
+import useLayoutMode, {
+  TOUCH_MODE_STORAGE_KEY,
+  TOUCH_TARGET,
+  layoutModeFor,
+  readTouchMode,
+  useTouchModePreference,
+  writeTouchMode,
+} from '../useLayoutMode'
 
 describe('layoutModeFor', () => {
   // EUI breakpoints: xs 0, s 575, m 768, l 992, xl 1200
@@ -108,5 +115,45 @@ describe('useLayoutMode', () => {
     expect(mode()).toBe('tablet true false columns')
     act(() => writeTouchMode('off'))
     expect(mode()).toBe('desktop false false columns')
+  })
+})
+
+function PreferenceProbe() {
+  const [touchMode, setTouchMode] = useTouchModePreference()
+  const { touch } = useLayoutMode()
+  return (
+    <>
+      <output data-test-subj="preference">{`${touchMode} ${touch}`}</output>
+      <button type="button" data-test-subj="choose-off" onClick={() => setTouchMode('off')}>off</button>
+    </>
+  )
+}
+
+describe('useTouchModePreference', () => {
+  afterEach(() => window.localStorage.clear())
+  const preference = () => screen.getByTestId('preference').textContent
+
+  it('is the stored choice; choosing saves it and switches every layout of the page', () => {
+    coarsePointer(true) // a touch screen
+    render(<EuiProvider colorMode="light"><PreferenceProbe /></EuiProvider>)
+    expect(preference()).toBe('auto true')
+    act(() => screen.getByTestId('choose-off').click())
+    expect(preference()).toBe('off false')
+    expect(window.localStorage.getItem(TOUCH_MODE_STORAGE_KEY)).toBe('off')
+  })
+
+  it('follows a choice made in another tab', () => {
+    coarsePointer(false)
+    render(<EuiProvider colorMode="light"><PreferenceProbe /></EuiProvider>)
+    expect(preference()).toBe('auto false')
+    act(() => {
+      window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'on')
+      window.dispatchEvent(new StorageEvent('storage', { key: TOUCH_MODE_STORAGE_KEY }))
+    })
+    expect(preference()).toBe('on true')
+  })
+
+  it('names the 48 px minimum of a touch target', () => {
+    expect(TOUCH_TARGET).toEqual({ minHeight: 48, minWidth: 48 })
   })
 })

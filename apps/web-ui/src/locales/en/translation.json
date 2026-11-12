@@ -811,6 +811,11 @@
     "placeholder": "Search by code or name"
   },
   "shell": {
+    "touch_mode": "Touch mode",
+    "touch_mode_auto": "Automatic",
+    "touch_mode_on": "Always on",
+    "touch_mode_off": "Off",
+    "touch_mode_help": "Large buttons and nothing hidden in tooltips. Applies to this device only.",
     "open_navigation": "Open navigation",
     "close_navigation": "Close navigation",
     "show_navigation": "Show navigation",
@@ -852,6 +857,9 @@
     }
   },
   "public_queue": {
+    "stale": "Data not updated for {{minutes}} min",
+    "load_error_title": "Queue not available",
+    "load_error_text": "The server is not answering: it is tried again every {{seconds}} seconds.",
     "subtitle": "Live public dashboard",
     "refresh": "Refresh",
     "customer": "Customer",
@@ -1050,6 +1058,16 @@
     "timeout": "The server did not answer in time."
   },
   "undo": {
+    "label": "Undo",
+    "label_action": "Undo: {{description}}",
+    "label_offline": "Undo: not available offline",
+    "title": "Undo last action",
+    "undoing": "Undoing…",
+    "nothing": "Nothing to undo.",
+    "offline": "Without a network nothing can be undone. An operation still waiting is discarded from the pending operations panel.",
+    "confirm": "Undo this action",
+    "done": "Action undone",
+    "generic": "the last operation",
     "failed": "The undo failed."
   },
   "sso_link": {

@@ -1,8 +1,8 @@
 const { test, expect } = require('@playwright/test')
-const { login } = require('./authHelper')
+const { SEED_USERS, login, loginAs } = require('./authHelper')
 
-// The application shell (header, sidebar, undo, language) and the admin pages. The users tests
-// that lived here are in users.spec.js (WP0 of fase-2-ux-offline.md).
+// The application shell (header, sidebar, the single undo, language) and the admin pages. The
+// users tests that lived here are in users.spec.js (WP0 of fase-2-ux-offline.md).
 
 async function createCustomer(page, { firstName, lastName }) {
   await page.getByRole('button', { name: /New customer|Nuovo cliente/i }).click()
@@ -16,19 +16,38 @@ async function createCustomer(page, { firstName, lastName }) {
   await expect(page.locator('tbody tr').filter({ hasText: firstName })).toHaveCount(1)
 }
 
+// the crate tare and limit (updated_at changes at every save, even with the same values)
+async function weighingSettings(request) {
+  const response = await request.get('/api/v1/weighing-settings/')
+  expect(response.ok(), 'GET /weighing-settings/').toBeTruthy()
+  const { box_tare_kg: boxTare, single_box_weight_limit_kg: boxLimit } = await response.json()
+  return { box_tare_kg: boxTare, single_box_weight_limit_kg: boxLimit }
+}
+
+async function customersNamed(request, name) {
+  const response = await request.get(`/api/v1/customers/?search=${encodeURIComponent(name)}`)
+  expect(response.ok()).toBeTruthy()
+  const data = await response.json()
+  return (data.results ?? data).filter((customer) => customer.first_name === name)
+}
+
 test.describe('Shell and Admin Flows', () => {
   test.beforeEach(async ({ page }) => {
     await login(page)
   })
 
-  test('sidebar collapse keeps actions clickable and notifications can be managed', async ({ page }) => {
+  test("l'annulla unico dell'header toglie il cliente appena creato senza ricaricare la pagina", async ({ page, request }) => {
+    // E1 and J6 of fase-2-ux-offline.md §4.2
     const suffix = Date.now().toString().slice(-6)
     const firstName = `Notify${suffix}`
     const lastName = 'Shell'
+    const undoButton = page.locator('[data-test-subj="undo-button"]')
 
     await test.step('Create a customer to generate undo state and a notification', async () => {
       await page.goto('/customers')
+      await expect(undoButton).toBeDisabled() // nothing done yet in this session
       await createCustomer(page, { firstName, lastName })
+      expect(await customersNamed(request, firstName)).toHaveLength(1)
     })
 
     await test.step('Open notification panel and clear notifications', async () => {
@@ -41,43 +60,106 @@ test.describe('Shell and Admin Flows', () => {
       await page.getByRole('button', { name: /Close this dialog/i }).click()
     })
 
-    await test.step('Sidebar keeps undo inside the rail and header keeps notifications', async () => {
+    await test.step('The undo is in the header and says what it undoes; the sidebar has none', async () => {
       const sidebar = page.locator('[data-test-subj="app-sidebar"]')
-      const undoButton = sidebar.getByRole('button', { name: /Annulla|Undo/i }).first()
-      await expect(undoButton).toBeVisible()
-      await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toBeVisible()
-
-      const sidebarBox = await sidebar.boundingBox()
+      await expect(undoButton).toBeEnabled()
+      await expect(undoButton).toHaveText(/^(Undo|Annulla): (Delete customer|Elimina il cliente) \S+$/)
+      await expect(sidebar.locator('[data-test-subj="undo-button"]')).toHaveCount(0)
+      await expect(page.locator('[data-test-subj="undo-button"]')).toHaveCount(1)
       const undoBox = await undoButton.boundingBox()
-      expect(sidebarBox).toBeTruthy()
-      expect(undoBox).toBeTruthy()
-      expect(undoBox.x).toBeGreaterThanOrEqual(sidebarBox.x)
-      expect(undoBox.x + undoBox.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width + 4)
+      const headerBox = await page.locator('.euiHeader').first().boundingBox()
+      expect(undoBox.y).toBeGreaterThanOrEqual(headerBox.y)
+      expect(undoBox.y + undoBox.height).toBeLessThanOrEqual(headerBox.y + headerBox.height + 1)
+      await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toBeVisible()
+    })
 
+    await test.step('Hiding the sidebar keeps the undo in the header', async () => {
+      const sidebar = page.locator('[data-test-subj="app-sidebar"]')
       const toggle = page.locator('[data-test-subj="shell-sidebar-toggle"]')
       await expect(toggle).toHaveAttribute('aria-pressed', 'true')
       await toggle.click()
       await expect(sidebar).toHaveCount(0)
       await expect(toggle).toHaveAccessibleName(/Show navigation|Mostra navigazione/)
+      await expect(undoButton).toBeInViewport()
+      await expect(undoButton).toBeEnabled()
       await toggle.click()
       await expect(sidebar).toBeVisible()
       await expect(toggle).toHaveAccessibleName(/Hide navigation|Nascondi navigazione/)
     })
 
-    await test.step('Use undo without a full page navigation', async () => {
+    await test.step('Undo without a full page navigation; the customer stays deleted after a reload', async () => {
       const navEvents = []
       page.on('framenavigated', (frame) => {
-        if (frame === page.mainFrame()) {
-          navEvents.push(frame.url())
-        }
+        if (frame === page.mainFrame()) navEvents.push(frame.url())
       })
-
-      const undoButton = page.getByRole('button', { name: /Annulla|Undo/i }).first()
-      const beforeUndoNavCount = navEvents.length
+      const undone = page.waitForResponse((response) => response.request().method() === 'DELETE' && response.url().includes('/api/v1/customers/'))
       await undoButton.click()
+      expect((await undone).ok()).toBeTruthy()
       await expect(page.locator('tbody tr', { hasText: firstName })).toHaveCount(0)
-      expect(navEvents.length).toBe(beforeUndoNavCount)
+      expect(navEvents).toEqual([])
+      await expect(undoButton).toBeDisabled() // nothing left to undo
+      expect(await customersNamed(request, firstName)).toHaveLength(0)
+
+      await page.reload()
+      await expect(page.locator('[data-test-subj="customer-row-C0001"]')).toBeVisible()
+      await expect(page.locator('tbody tr', { hasText: firstName })).toHaveCount(0)
     })
+  })
+
+  test("dopo un errore e dopo il cambio di utente non c'è nulla da annullare", async ({ page }) => {
+    // E9 of fase-2-ux-offline.md §4.2. Saving the weighing settings with their current values
+    // registers an undo and changes nothing: the seed stays as it is.
+    // A session of its own: the logout below must not end the project's shared one (admin.json).
+    await loginAs(page, 'admin')
+    const undoButton = page.locator('[data-test-subj="undo-button"]')
+    const save = page.locator('[data-test-subj="settings-weighing-save"]')
+    const settingsBefore = await weighingSettings(page.request)
+
+    await page.goto('/settings')
+    await expect(page.locator('[data-test-subj="settings-box-tare"]')).not.toHaveValue('')
+    await expect(save).toBeEnabled()
+    await expect(undoButton).toBeDisabled()
+
+    await test.step('A refused save registers no undo', async () => {
+      await page.route('**/api/v1/weighing-settings/', (route) => (
+        route.request().method() === 'PATCH'
+          ? route.fulfill({ status: 500, contentType: 'application/json', body: '{}' })
+          : route.continue()
+      ))
+      const refused = page.waitForResponse((response) => response.url().includes('/api/v1/weighing-settings/') && response.request().method() === 'PATCH')
+      await save.click()
+      expect((await refused).status()).toBe(500)
+      await expect(page.locator('.euiCallOut--danger')).toContainText('HTTP 500')
+      await expect(undoButton).toBeDisabled()
+      await page.unroute('**/api/v1/weighing-settings/')
+    })
+
+    await test.step('A saved change can be undone by its author', async () => {
+      const saved = page.waitForResponse((response) => response.url().includes('/api/v1/weighing-settings/') && response.request().method() === 'PATCH')
+      await save.click()
+      expect((await saved).ok()).toBeTruthy()
+      await expect(undoButton).toBeEnabled()
+      await expect(undoButton).toContainText(/Restore the weighing settings|Ripristina le impostazioni delle pesate/)
+    })
+
+    await test.step('Another user logging in on the same page has nothing to undo', async () => {
+      // the same JavaScript session throughout: a reload would empty the undo by itself
+      await page.evaluate(() => { window.__sameSession = true })
+      await page.locator('[data-test-subj="shell-user-menu"]').click()
+      await page.locator('[data-test-subj="shell-logout"]').click()
+      await expect(page.locator('input[name="username"]')).toBeVisible()
+      await page.locator('input[name="username"]').fill(SEED_USERS.office.username)
+      await page.locator('input[name="password"]').fill(SEED_USERS.office.password)
+      const loggedIn = page.waitForResponse((response) => response.url().includes('/api/v1/auth/login/'))
+      await page.locator('button[type="submit"]').click()
+      expect((await loggedIn).status()).toBe(200)
+      await expect(page.locator('[data-test-subj="shell-user-menu"]')).toBeVisible()
+      expect(await page.evaluate(() => window.__sameSession)).toBe(true)
+      await expect(undoButton).toBeDisabled()
+      await expect(undoButton).toHaveText(/^(Undo|Annulla)$/)
+    })
+
+    expect(await weighingSettings(page.request)).toEqual(settingsBefore) // read as the office now
   })
 
   test('la lingua scelta nel menu utente resta dopo il reload', async ({ page }) => {
