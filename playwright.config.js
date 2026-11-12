@@ -43,7 +43,9 @@ module.exports = defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1440, height: 900 },
-        storageState: AUTH('admin'),
+        // Default identity is the superuser so that superuser-only pages (AdminPage) work
+        // without an explicit loginAs call.  Per-test roles are set via loginAs().
+        storageState: AUTH('superuser'),
       },
     }] : []),
 
@@ -58,7 +60,7 @@ module.exports = defineConfig({
         ...devices['Desktop Chrome'],
         viewport: { width: 1280, height: 800 },
         hasTouch: true,
-        storageState: AUTH('admin'),
+        storageState: AUTH('superuser'),
       },
     }] : []),
 
@@ -71,7 +73,7 @@ module.exports = defineConfig({
       grep: /@phone/,
       use: {
         ...devices['Pixel 7'],
-        storageState: AUTH('admin'),
+        storageState: AUTH('superuser'),
       },
     }] : []),
 

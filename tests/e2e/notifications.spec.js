@@ -1,6 +1,28 @@
 const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 
+// Smoke tests that prove the tablet and phone Playwright projects pick up @-tagged tests.
+// Each test lives in its own describe so the describe title does not bleed the sibling tag
+// into the other project's grep filter.
+
+test.describe('Smoke tablet', () => {
+  // tag in test title only — matches grep: /@tablet/ in the tablet project
+  test('@tablet: la coda pubblica è accessibile su viewport tablet', async ({ page }) => {
+    await page.goto('/public-queue')
+    await expect(page.locator('body')).toBeVisible()
+    await expect(page.getByRole('heading').first()).toBeVisible()
+  })
+})
+
+test.describe('Smoke phone', () => {
+  // tag in test title only — matches grep: /@phone/ in the phone project
+  test('@phone: la coda pubblica è accessibile su viewport phone', async ({ page }) => {
+    await page.goto('/public-queue')
+    await expect(page.locator('body')).toBeVisible()
+    await expect(page.getByRole('heading').first()).toBeVisible()
+  })
+})
+
 test.describe('Preferenze notifiche', () => {
   test('aprire una pagina non sovrascrive le preferenze salvate sul server', async ({ page }) => {
     // Audit H3: the initial "all types" state was PATCHed before the server values were applied.
