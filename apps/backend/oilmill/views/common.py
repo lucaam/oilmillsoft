@@ -523,24 +523,29 @@ def _avg_or_default(values, default_value):
 def build_operations_insights(now=None):
     now = now or timezone.now()
 
+    from ..services.partita import first_weighing
+
     tickets = list(
-        QueueTicket.objects.select_related("customer", "weighing", "batch")
-        .all()
+        QueueTicket.objects.select_related("customer", "batch")
+        .prefetch_related("weighings")
         .order_by("position")
     )
     batches = list(
-        MillingBatch.objects.select_related("ticket", "ticket__weighing", "ticket__customer")
-        .all()
+        MillingBatch.objects.select_related("ticket", "ticket__customer")
+        .prefetch_related("ticket__weighings")
         .order_by("-started_at")
     )
+    # A partita holds N deliveries: timings start from the first one.
+    first_delivery = {t.id: first_weighing(t) for t in tickets}
+    batch_first_delivery = {b.id: first_weighing(b.ticket) for b in batches if b.ticket}
 
-    weighing_to_queue = [_minutes_between(t.weighing.occurred_at, t.created_at) for t in tickets if t.weighing]
+    weighing_to_queue = [_minutes_between(first_delivery[t.id].occurred_at, t.created_at) for t in tickets if first_delivery[t.id]]
     queue_to_milling = [_minutes_between(b.ticket.created_at, b.started_at) for b in batches if b.ticket and b.started_at]
     milling_duration = [_minutes_between(b.started_at, b.completed_at) for b in batches if b.started_at and b.completed_at]
     total_cycle = [
-        _minutes_between(b.ticket.weighing.occurred_at, b.completed_at)
+        _minutes_between(batch_first_delivery[b.id].occurred_at, b.completed_at)
         for b in batches
-        if b.ticket and b.ticket.weighing and b.completed_at
+        if batch_first_delivery.get(b.id) and b.completed_at
     ]
 
     config = AppConfiguration.get_current()
@@ -576,9 +581,8 @@ def build_operations_insights(now=None):
     for offset in range(14):
         day = period_start + timedelta(days=offset)
         day_weighings = [
-            ticket.weighing for ticket in tickets
-            if ticket.weighing and ticket.weighing.is_validated
-            and timezone.localtime(ticket.weighing.occurred_at).date() == day
+            weighing for ticket in tickets for weighing in ticket.weighings.all()
+            if weighing.is_validated and timezone.localtime(weighing.occurred_at).date() == day
         ]
         day_batches = [
             batch for batch in completed_with_duration
@@ -648,8 +652,8 @@ def build_operations_insights(now=None):
         eta_complete = eta_start + timedelta(minutes=avg_milling_minutes)
 
         from_weighing_to_start = None
-        if ticket.weighing:
-            from_weighing_to_start = _minutes_between(ticket.weighing.occurred_at, eta_start)
+        if first_delivery.get(ticket.id):
+            from_weighing_to_start = _minutes_between(first_delivery[ticket.id].occurred_at, eta_start)
 
         predictions.append(
             {

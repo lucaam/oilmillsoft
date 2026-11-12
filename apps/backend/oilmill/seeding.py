@@ -30,6 +30,7 @@ from .models import (
     UserProfile,
     Weighing,
 )
+from .services.partita import create_partita
 
 User = get_user_model()
 
@@ -179,12 +180,11 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
     batches = {}
     for queue_number, weighing_key, status_code, batch_spec in ticket_specs:
         weighing = weighings[weighing_key]
-        ticket = QueueTicket.objects.create(
-            customer=weighing.customer,
-            weighing=weighing,
+        ticket = create_partita(
+            weighing.customer,
+            [weighing],
             queue_number=queue_number,
             status=status_code,
-            olives_kg=weighing.net_kg,
             milling_due_date=weighing.occurred_at + timedelta(days=config.milling_due_days),
         )
         if batch_spec:
@@ -315,12 +315,11 @@ def seed_extended(actor=None):
                 else:
                     status_code = QueueTicket.STATUS_COLLECTED if slot % 4 == 0 else QueueTicket.STATUS_COMPLETED
 
-                ticket = QueueTicket.objects.create(
-                    customer=customer,
-                    weighing=weighing,
+                ticket = create_partita(
+                    customer,
+                    [weighing],
                     queue_number=queue_number,
                     status=status_code,
-                    olives_kg=net_kg,
                     milling_due_date=occurred_at + timedelta(days=int(app_config.milling_due_days or 4)),
                 )
                 queue_tickets.append(ticket)

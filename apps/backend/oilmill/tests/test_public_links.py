@@ -21,7 +21,7 @@ def _clean_cache():
 def _ticket_with_weighing(status=QueueTicket.STATUS_QUEUED, birth_year=1980):
     customer = CustomerFactory(birth_date=f"{birth_year}-05-04")
     weighing = WeighingFactory(customer=customer)
-    ticket = QueueTicketFactory(customer=customer, weighing=weighing, status=status)
+    ticket = QueueTicketFactory(customer=customer, weighings=[weighing], status=status)
     return ticket, weighing
 
 

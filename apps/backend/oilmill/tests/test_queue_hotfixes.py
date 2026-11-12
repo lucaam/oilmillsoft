@@ -243,6 +243,6 @@ def test_enqueueing_a_weighing_twice_returns_the_existing_ticket(client):
     assert second.status_code == 200, second.content
     assert second.json()["queue_ticket_id"] == first.json()["queue_ticket_id"]
     ticket = QueueTicket.objects.get(pk=first.json()["queue_ticket_id"])
-    assert ticket.weighing == weighing and ticket.olives_kg == weighing.net_kg
+    assert list(ticket.weighings.all()) == [weighing] and ticket.olives_kg == weighing.net_kg
     event = AuditEvent.objects.get(event_type="queue.enqueued")
     assert (event.target_type, event.target_id, event.actor_type) == ("queueticket", str(ticket.id), AuditEvent.ACTOR_USER)

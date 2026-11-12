@@ -158,7 +158,6 @@ class QueueTicket(models.Model):
     ]
 
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="queue_tickets")
-    weighing = models.OneToOneField("Weighing", on_delete=models.SET_NULL, null=True, blank=True, related_name="queue_ticket")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_REGISTERED)
     # Ticket number shown to the customer: unique per campaign and never reused, also when
     # the ticket goes back to the queue (it keeps its number and moves to the end).
@@ -420,6 +419,12 @@ class Weighing(models.Model):
         related_name="validated_weighings",
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # Partita: the queue ticket this delivery is milled in. A partita groups N weighings of
+    # one customer (the invariant is enforced by oilmill.services.partita). Removing the
+    # ticket gives the weighings back to the suggestions.
+    queue_ticket = models.ForeignKey(
+        "QueueTicket", on_delete=models.SET_NULL, null=True, blank=True, related_name="weighings"
+    )
 
     class Meta:
         ordering = ["-occurred_at"]
@@ -722,7 +727,7 @@ class PublicLink(models.Model):
         now = now or timezone.now()
         if self.revoked_at is not None:
             return False
-        ticket = getattr(self.weighing, "queue_ticket", None)
+        ticket = self.weighing.queue_ticket  # the partita of this delivery, if any
         if ticket is None:
             return now - self.created_at <= timedelta(days=self.VALID_WITHOUT_TICKET_DAYS)
         if ticket.status == QueueTicket.STATUS_COLLECTED:

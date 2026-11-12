@@ -25,7 +25,7 @@ def public_queue_data():
     tickets = []
     for number, (customer, status_code) in enumerate(zip(customers, statuses, strict=True), start=1):
         weighing = WeighingFactory(customer=customer)
-        ticket = QueueTicketFactory(customer=customer, weighing=weighing, queue_number=number, status=status_code)
+        ticket = QueueTicketFactory(customer=customer, weighings=[weighing], queue_number=number, status=status_code)
         if status_code != QueueTicket.STATUS_QUEUED:
             MillingBatch.objects.create(ticket=ticket, started_at=timezone.now() - timedelta(minutes=20))
         tickets.append(ticket)
@@ -60,7 +60,7 @@ def test_public_weighing_exposes_only_masked_names(client, public_queue_data):
     from oilmill.models import PublicLink
 
     customers, tickets = public_queue_data
-    token = PublicLink.for_weighing(tickets[0].weighing).token
+    token = PublicLink.for_weighing(tickets[0].weighings.get()).token
 
     payload = client.get(f"/api/v1/public/links/{token}/").json()
 

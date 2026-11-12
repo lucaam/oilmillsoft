@@ -67,9 +67,18 @@ class WeighingFactory(factory.django.DjangoModelFactory):
 class QueueTicketFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = QueueTicket
+        skip_postgeneration_save = True  # the hook saves the weighings, not the ticket
 
     customer = factory.SubFactory(CustomerFactory)
     # queue_number/campaign/position: allocated by QueueTicket.save() like in production
     # (pass queue_number=... only when a test needs a specific number)
     status = QueueTicket.STATUS_QUEUED
     olives_kg = Decimal("250.00")
+
+    @factory.post_generation
+    def weighings(self, create, extracted, **kwargs):
+        """``QueueTicketFactory(weighings=[w1, w2])``: the deliveries of the partita."""
+        if create and extracted:
+            for weighing in extracted:
+                weighing.queue_ticket = self
+                weighing.save(update_fields=["queue_ticket"])

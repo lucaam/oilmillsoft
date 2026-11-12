@@ -25,6 +25,7 @@ from ..public_payloads import mask_customer_name, public_absolute_url, public_in
 from ..serializers import (
     UserProfileSerializer,
 )
+from ..services.partita import first_weighing
 from ..throttling import PublicUnlockRateThrottle
 
 User = get_user_model()
@@ -90,10 +91,17 @@ def public_queue(request):
     preds_by_ticket = {p["ticket_id"]: p for p in insights.get("predictions", [])}
 
     # include completed (ready for pickup) in public view until collected
-    tickets = QueueTicket.objects.select_related("customer", "batch", "weighing").filter(status__in=[QueueTicket.STATUS_QUEUED, QueueTicket.STATUS_MILLING, QueueTicket.STATUS_COMPLETED]).order_by("position")
+    tickets = (
+        QueueTicket.objects.select_related("customer", "batch")
+        .prefetch_related("weighings")
+        .filter(status__in=[QueueTicket.STATUS_QUEUED, QueueTicket.STATUS_MILLING, QueueTicket.STATUS_COMPLETED])
+        .order_by("position")
+    )
     app_config = AppConfiguration.get_current()
     # Unguessable per-weighing links (QR codes): ids are sequential and must not be exposed.
-    links = {t.id: PublicLink.for_weighing(t.weighing).token for t in tickets if t.weighing_id}
+    # A partita shows the link of its first delivery.
+    first_deliveries = {t.id: first_weighing(t) for t in tickets}
+    links = {ticket_id: PublicLink.for_weighing(weighing).token for ticket_id, weighing in first_deliveries.items() if weighing}
     out = []
     for t in tickets:
         pred = preds_by_ticket.get(t.id)

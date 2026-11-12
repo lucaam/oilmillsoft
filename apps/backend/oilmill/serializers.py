@@ -272,17 +272,11 @@ class CustomerSerializer(serializers.ModelSerializer):
 class QueueTicketSerializer(serializers.ModelSerializer):
     customer = CustomerSerializer(read_only=True)
     campaign = serializers.SlugRelatedField(slug_field="label", read_only=True)
-    weighing = serializers.PrimaryKeyRelatedField(read_only=True)
+    # The deliveries milled in this partita (attached through oilmill.services.partita).
+    weighings = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
     batch = serializers.SerializerMethodField()
     customer_id = serializers.PrimaryKeyRelatedField(
         source="customer", queryset=Customer.objects.all(), write_only=True
-    )
-    weighing_id = serializers.PrimaryKeyRelatedField(
-        source="weighing",
-        queryset=Weighing.objects.all(),
-        write_only=True,
-        required=False,
-        allow_null=True,
     )
 
     def get_batch(self, obj):
@@ -297,10 +291,9 @@ class QueueTicketSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "customer",
-            "weighing",
+            "weighings",
             "batch",
             "customer_id",
-            "weighing_id",
             "status",
             "queue_number",
             "position",
@@ -552,11 +545,15 @@ class WeighingSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         instance = getattr(self, "instance", None)
-        if instance is not None and instance.is_validated:
-            incoming_customer = attrs.get("customer", instance.customer)
-            if incoming_customer != instance.customer:
+        if instance is not None and "customer" in attrs and attrs["customer"] != instance.customer:
+            if instance.is_validated:
                 raise serializers.ValidationError({
                     "customer_id": "Non puoi cambiare il cliente di una pesata gia validata."
+                })
+            if instance.queue_ticket_id is not None:
+                # a partita holds the deliveries of one customer only
+                raise serializers.ValidationError({
+                    "customer_id": "La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente."
                 })
         return attrs
 

@@ -341,6 +341,10 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                 olives_kg=Decimal(str(payload.get("olives_kg", 0))),
                 milling_due_date=payload.get("milling_due_date"),
             )
+            # the partita gets back the deliveries that are still free and of the same customer
+            Weighing.objects.filter(
+                pk__in=payload.get("weighing_ids") or [], queue_ticket__isnull=True, customer=customer
+            ).update(queue_ticket=ticket)
             _record_audit_event(
                 "queue.undo.removed",
                 {
@@ -505,6 +509,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             "queue_number": ticket.queue_number,
             "campaign": ticket.campaign.label,
             "position": ticket.position,
+            "weighing_ids": list(ticket.weighings.values_list("id", flat=True)),
             "status": ticket.status,
             "olives_kg": float(ticket.olives_kg or 0),
             "milling_due_date": ticket.milling_due_date.isoformat() if ticket.milling_due_date else None,

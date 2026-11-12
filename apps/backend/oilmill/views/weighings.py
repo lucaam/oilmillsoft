@@ -29,6 +29,7 @@ from ..serializers import (
     WeighingSerializer,
 )
 from ..services.numbering import next_customer_number
+from ..services.partita import PartitaError, create_partita
 
 User = get_user_model()
 from .common import (
@@ -121,6 +122,12 @@ class WeighingViewSet(viewsets.ModelViewSet):
         if weighing.is_validated:
             return Response(
                 {"detail": "Non puoi modificare il cliente di una pesata validata."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if weighing.queue_ticket_id is not None:
+            # a partita holds the deliveries of one customer only
+            return Response(
+                {"detail": "La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -234,13 +241,8 @@ class WeighingViewSet(viewsets.ModelViewSet):
         )
 
         if AppConfiguration.get_current().auto_enqueue_validated_weighings:
-            if not hasattr(weighing, "queue_ticket") or weighing.queue_ticket is None:
-                ticket = QueueTicket.objects.create(
-                    customer=weighing.customer,
-                    weighing=weighing,
-                    status=QueueTicket.STATUS_QUEUED,
-                    olives_kg=weighing.net_kg,
-                )
+            if weighing.queue_ticket_id is None:
+                ticket = create_partita(weighing.customer, [weighing], status=QueueTicket.STATUS_QUEUED)
                 _record_audit_event(
                     "queue.enqueued",
                     {
@@ -273,37 +275,37 @@ class WeighingViewSet(viewsets.ModelViewSet):
         if err:
             return err
         weighing = self.get_object()
-        with transaction.atomic():
-            # Lock the weighing: two concurrent clicks used to race into an IntegrityError (500).
-            # of=self: customer is nullable (LEFT JOIN) and Postgres refuses FOR UPDATE on it
-            weighing = Weighing.objects.select_for_update(of=("self",)).select_related("customer").get(pk=weighing.pk)
-            existing = QueueTicket.objects.filter(weighing=weighing).first()
-            if existing is not None:
-                return Response(
-                    {"detail": "Weighing already enqueued", "queue_ticket_id": existing.id},
-                    status=status.HTTP_200_OK,
-                )
-
-            if weighing.customer is None:
-                return Response({"detail": "Cannot enqueue weighing without customer"}, status=status.HTTP_400_BAD_REQUEST)
-
-            if not weighing.is_validated and weighing.source != "manual":
-                return Response(
-                    {"detail": "Solo pesate validate o inserite manualmente possono essere inserite in coda."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            ticket = QueueTicket.objects.create(
-                customer=weighing.customer,
-                weighing=weighing,
-                status=QueueTicket.STATUS_QUEUED,
-                olives_kg=weighing.net_kg,
+        if weighing.queue_ticket_id is not None:
+            return Response(
+                {"detail": "Weighing already enqueued", "queue_ticket_id": weighing.queue_ticket_id},
+                status=status.HTTP_200_OK,
             )
+        if weighing.customer is None:
+            return Response({"detail": "Cannot enqueue weighing without customer"}, status=status.HTTP_400_BAD_REQUEST)
+        if not weighing.is_validated and weighing.source != "manual":
+            return Response(
+                {"detail": "Solo pesate validate o inserite manualmente possono essere inserite in coda."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        with transaction.atomic():
+            try:
+                # locks the weighing: two concurrent clicks used to race into an IntegrityError (500)
+                ticket = create_partita(weighing.customer, [weighing], status=QueueTicket.STATUS_QUEUED)
+            except PartitaError as exc:
+                weighing.refresh_from_db()
+                if weighing.queue_ticket_id is not None:  # the other click won
+                    return Response(
+                        {"detail": "Weighing already enqueued", "queue_ticket_id": weighing.queue_ticket_id},
+                        status=status.HTTP_200_OK,
+                    )
+                return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
             _record_audit_event(
                 "queue.enqueued",
                 {
                     "ticket_id": ticket.id,
                     "customer_number": ticket.customer.customer_number,
                     "queue_number": ticket.queue_number,
+                    "weighing_ids": [weighing.id],
                     "performed_by": _get_request_username(request),
                     "auto_enqueue": False,
                 },
