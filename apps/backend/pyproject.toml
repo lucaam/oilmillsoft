@@ -23,6 +23,8 @@ dependencies = [
   "qrcode>=8.2",
   "pywebpush>=2.0.0",
   "pyserial>=3.5",
+  # PDF engine (F4 delivery receipts; later the Phase 3 documents)
+  "reportlab>=4.2,<6",
 ]
 
 [project.optional-dependencies]
