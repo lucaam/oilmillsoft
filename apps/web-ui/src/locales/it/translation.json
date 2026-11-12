@@ -381,5 +381,25 @@
     "body": "La schermata non può essere visualizzata. Ricarica la pagina; se il problema persiste contatta l'assistenza.",
     "reload": "Ricarica la pagina",
     "auto_reload": "Ricarico automaticamente tra {{seconds}} secondi…"
+  },
+  "public_unlock": {
+    "title": "Sblocco nome pubblico",
+    "intro": "Inserisci la tua data di nascita per vedere il nome completo associato al ticket.",
+    "invalid_link_title": "Link non valido",
+    "invalid_link_body": "Apri questa pagina dal QR code del tuo ticket.",
+    "birth_date_label": "Data di nascita",
+    "submit": "Verifica e sblocca",
+    "open_queue": "Apri coda pubblica",
+    "missing_token": "Link non valido: manca il codice del QR.",
+    "missing_date": "Inserisci la data di nascita.",
+    "request_error": "Errore durante la richiesta.",
+    "unlocked": "Nome sbloccato",
+    "name_label": "Nome"
+  },
+  "weighings_reissue": {
+    "action": "Rigenera link pubblico",
+    "description": "Nuovo QR per il cliente: il vecchio smette di funzionare e lo sblocco del nome si azzera",
+    "done": "Link pubblico rigenerato",
+    "error": "Impossibile rigenerare il link pubblico"
   }
 }

@@ -61,23 +61,26 @@ test.describe('Public Access And Layout', () => {
     await expect(page.locator('body')).toContainText('Z*** Ü***')
   })
 
-  test('lo sblocco del nome funziona solo dal link con token e con l\'anno giusto', async ({ page }) => {
-    // Seed: ticket #1 is Giuseppe D'Angelo, born 1975. Old ?ticket_id= links must not work.
+  test('lo sblocco del nome funziona solo dal link con token e con la data di nascita completa', async ({ page }) => {
+    // Seed: ticket #1 is Giuseppe D'Angelo, born 1975-03-15. The TV shows the token as a QR
+    // code to everybody: no unlock link on the TV, and the year alone is not enough.
     const queue = await (await page.request.get('/api/v1/public-queue/')).json()
     const ticket = queue.queue.find((item) => item.queue_number === 1)
-    expect(ticket.public_unlock_url).toContain(`t=${ticket.public_token}`)
+    expect(ticket.public_unlock_url).toBeUndefined()
+    const detail = await (await page.request.get(`/api/v1/public/links/${ticket.public_token}/`)).json()
+    expect(detail.weighing.public_unlock_url).toContain(`t=${ticket.public_token}`)
 
     await page.goto(`/public/unlock?t=${ticket.public_token}`)
-    await page.getByLabel('Anno di nascita (AAAA)').fill('1980')
-    await page.getByRole('button', { name: 'Verifica e sblocca' }).click()
+    await page.locator('[data-test-subj="public-unlock-birth-date"]').fill('1975-03-16')
+    await page.locator('[data-test-subj="public-unlock-submit"]').click()
     await expect(page.locator('body')).toContainText(/non corrisponde/i)
 
-    await page.getByLabel('Anno di nascita (AAAA)').fill('1975')
-    await page.getByRole('button', { name: 'Verifica e sblocca' }).click()
+    await page.locator('[data-test-subj="public-unlock-birth-date"]').fill('1975-03-15')
+    await page.locator('[data-test-subj="public-unlock-submit"]').click()
     await expect(page.locator('body')).toContainText("Giuseppe D'Angelo")
 
     await page.goto('/public/unlock?ticket_id=1')
-    await expect(page.locator('body')).toContainText('Link non valido')
+    await expect(page.locator('body')).toContainText(/Link non valido|Invalid link/)
   })
 
   test('public queue shows customer code alongside visible customer details', async ({ page }) => {

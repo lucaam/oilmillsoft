@@ -14,11 +14,13 @@ from ..models import (
     AuditEvent,
     Customer,
     DeviceToken,
+    PublicLink,
     QueueTicket,
     UserProfile,
     Weighing,
 )
 from ..permissions import FORKLIFT, INTAKE, STAFF, has_role, roles_required
+from ..public_payloads import public_absolute_url
 from ..serializers import (
     CustomerSerializer,
     WeighingIngestSerializer,
@@ -185,6 +187,18 @@ class WeighingViewSet(viewsets.ModelViewSet):
             return err
         weighing, error = self._lifecycle(lifecycle.invalidate, self.get_object().pk, actor=request.user)
         return error or Response(WeighingSerializer(weighing).data)
+
+    @action(detail=True, methods=["post"], url_path="reissue-public-link")
+    def reissue_public_link(self, request, pk=None):
+        """New QR link for the weighing (the old one stops working, the unlock lockout is
+        cleared): for a customer whose unlock was blocked by someone else's guesses."""
+        if not has_role(request.user, *STAFF):
+            return _role_forbidden("Solo l'ufficio può rigenerare i link pubblici.")
+        weighing = self.get_object()
+        link = PublicLink.for_weighing(weighing)
+        link.reissue()
+        _record_audit_event("public_link.reissued", {"weighing_id": weighing.id}, actor=request.user, target=link)
+        return Response({"public_weighing_url": public_absolute_url(request, f"/public/weighing?t={link.token}")})
 
     @action(detail=True, methods=["post"], url_path="enqueue")
     def enqueue(self, request, pk=None):

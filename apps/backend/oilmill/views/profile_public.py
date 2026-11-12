@@ -1,5 +1,5 @@
 import os
-from datetime import timedelta
+from datetime import date, timedelta
 from io import BytesIO
 
 import qrcode
@@ -123,7 +123,6 @@ def public_queue(request):
                 "oil_liters": float(batch.oil_liters or 0) if batch else 0,
                 "public_token": links.get(t.id),
                 "completed_at": batch.completed_at.isoformat() if batch and batch.completed_at else None,
-                "public_unlock_url": public_absolute_url(request, f"/public/unlock?t={links[t.id]}") if t.id in links else None,
                 "public_weighing_url": public_absolute_url(request, f"/public/weighing?t={links[t.id]}") if t.id in links else None,
                 "public_qr_url": f"/api/v1/public/links/{links[t.id]}/qr/" if t.id in links else None,
                 "estimated_start_at": pred.get("estimated_start_at") if pred else None,
@@ -239,8 +238,8 @@ def send_customer_notification(request):
     return Response({"ticket_id": ticket.id, "results": result})
 
 
-# Name unlock (birth year, ~75 plausible values): 5 wrong answers lock the link for an
-# hour; 15 since the last success disable the unlock until the office reissues the link.
+# Name unlock (full date of birth): 5 wrong answers lock the link for an hour; 15 since the
+# last success disable the unlock until the office reissues the link (Pesate page).
 UNLOCK_MAX_FAILURES = 5
 UNLOCK_LOCKOUT = timedelta(hours=1)
 UNLOCK_MAX_TOTAL_FAILURES = 15
@@ -312,7 +311,10 @@ def public_link_qr(request, token):
 @permission_classes([permissions.AllowAny])
 @throttle_classes([PublicUnlockRateThrottle])
 def public_link_unlock(request, token):
-    """Reveal the full name of the weighing's customer when the birth year matches.
+    """Reveal the full name of the weighing's customer when the full date of birth matches.
+
+    The token is not a secret (the TV shows it as a QR code to everybody): the year alone
+    could be guessed in a few tries, the date cannot within the lockout below.
 
     Besides the per-IP throttle, a token is locked for an hour after 5 wrong answers
     (about 100 plausible birth years exist, so guessing must not be cheap)."""
@@ -320,9 +322,9 @@ def public_link_unlock(request, token):
     if error:
         return error
     try:
-        year = int(request.data.get("birth_year"))
-    except (TypeError, ValueError):
-        return Response({"detail": "birth_year non valido"}, status=status.HTTP_400_BAD_REQUEST)
+        birth_date = date.fromisoformat(str(request.data.get("birth_date") or "").strip())
+    except ValueError:
+        return Response({"detail": "Data di nascita non valida (AAAA-MM-GG)."}, status=status.HTTP_400_BAD_REQUEST)
 
     now = timezone.now()
     with transaction.atomic():
@@ -341,7 +343,7 @@ def public_link_unlock(request, token):
         if customer is None or not customer.birth_date:
             return Response({"detail": "Dati cliente non disponibili"}, status=status.HTTP_404_NOT_FOUND)
 
-        if customer.birth_date.year == year:
+        if customer.birth_date == birth_date:
             if link.unlock_failures or link.unlock_locked_until:
                 link.unlock_failures = 0
                 link.unlock_locked_until = None
@@ -353,4 +355,4 @@ def public_link_unlock(request, token):
         if link.unlock_failures % UNLOCK_MAX_FAILURES == 0:
             link.unlock_locked_until = now + UNLOCK_LOCKOUT
         link.save(update_fields=["unlock_failures", "unlock_locked_until"])
-    return Response({"detail": "Anno di nascita non corrisponde"}, status=status.HTTP_403_FORBIDDEN)
+    return Response({"detail": "Data di nascita non corrisponde"}, status=status.HTTP_403_FORBIDDEN)

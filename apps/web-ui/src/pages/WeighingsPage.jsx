@@ -3,7 +3,7 @@ import moment from 'moment'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
-import { onDataChanged } from '../lib/api'
+import { apiFetch, onDataChanged } from '../lib/api'
 import useDialog from '../hooks/useDialog'
 import DataTable from '../components/DataTable'
 import {
@@ -196,7 +196,7 @@ export default function WeighingsPage({ user }) {
   const canDeleteValidated = ['superuser', 'admin'].includes(user?.role)
   const canEditPrice = (weighing) => canPrice && (!weighing.is_validated || canDeleteValidated)
   const canDelete = (weighing) => canPrice && (!weighing.is_validated || canDeleteValidated)
-  const { focusTarget, clearFocusTarget } = useNotificationContext()
+  const { focusTarget, clearFocusTarget, addToast } = useNotificationContext()
   const [highlightedWeighingId, setHighlightedWeighingId] = useState(null)
 
   useEffect(() => {
@@ -351,6 +351,19 @@ export default function WeighingsPage({ user }) {
       }
       await fetchWeighings()
     } catch (e) { console.error(e) } finally { setBusyId(null) }
+  }
+
+  // A customer's name unlock can be blocked by someone else's wrong guesses (the QR is on
+  // the public TV): a new link clears it. The old QR stops working.
+  const handleReissuePublicLink = async (id) => {
+    setBusyId(id)
+    setActionError('')
+    try {
+      await apiFetch(`/weighings/${id}/reissue-public-link/`, { method: 'POST' })
+      addToast({ title: t('weighings_reissue.done'), color: 'success' })
+    } catch (e) {
+      setActionError(e?.message || t('weighings_reissue.error'))
+    } finally { setBusyId(null) }
   }
 
   const handleDelete = async (id) => {
@@ -546,6 +559,7 @@ export default function WeighingsPage({ user }) {
         { name: 'Annulla coda', description: (weighing) => `Annulla inserimento in coda #${weighing.queue_ticket_number || weighing.queue_ticket_id}`, type: 'icon', icon: 'undo', color: 'warning', available: (weighing) => weighing.queue_ticket_id && weighing.queue_ticket_status === 'queued', enabled: (weighing) => undoBusyId !== weighing.queue_ticket_id, onClick: (weighing) => handleUndoQueueTicket(weighing.queue_ticket_id) },
         // the office (not the forklift); after 15 minutes the backend asks for an administrator
         { name: 'Annulla validazione', description: 'Annulla validazione', type: 'icon', icon: 'cross', color: 'warning', available: (weighing) => canPrice && weighingStatus(weighing) === 'validated', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleInvalidate(weighing.id) },
+        { name: t('weighings_reissue.action'), description: t('weighings_reissue.description'), type: 'icon', icon: 'refresh', 'data-test-subj': 'weighing-reissue-public-link', available: () => canPrice, enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleReissuePublicLink(weighing.id) },
         { name: 'Elimina', description: 'Elimina pesata', type: 'icon', icon: 'trash', color: 'danger', isPrimary: true, available: (weighing) => canDelete(weighing), enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleDelete(weighing.id) },
   ] : []
 

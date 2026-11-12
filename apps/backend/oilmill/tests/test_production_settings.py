@@ -81,7 +81,7 @@ def test_public_unlock_is_throttled(client, monkeypatch):
     cache.clear()
     monkeypatch.setattr(PublicUnlockRateThrottle, "rate", "2/min", raising=False)
     token = PublicLink.for_weighing(WeighingFactory()).token
-    payload = json.dumps({"birth_year": 1980})
+    payload = json.dumps({"birth_date": "1980-01-01"})
     url = f"/api/v1/public/links/{token}/unlock/"
     statuses = [client.post(url, payload, content_type="application/json").status_code for _ in range(3)]
     assert statuses[2] == 429

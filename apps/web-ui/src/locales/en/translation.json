@@ -381,5 +381,25 @@
     "body": "This screen cannot be displayed. Reload the page; if the problem persists, contact support.",
     "reload": "Reload page",
     "auto_reload": "Reloading automatically in {{seconds}} seconds…"
+  },
+  "public_unlock": {
+    "title": "Unlock public name",
+    "intro": "Enter your date of birth to see the full name linked to the ticket.",
+    "invalid_link_title": "Invalid link",
+    "invalid_link_body": "Open this page from your ticket's QR code.",
+    "birth_date_label": "Date of birth",
+    "submit": "Verify and unlock",
+    "open_queue": "Open public queue",
+    "missing_token": "Invalid link: the QR code is missing.",
+    "missing_date": "Enter your date of birth.",
+    "request_error": "The request failed.",
+    "unlocked": "Name unlocked",
+    "name_label": "Name"
+  },
+  "weighings_reissue": {
+    "action": "Reissue public link",
+    "description": "New QR for the customer: the old one stops working and the name unlock is reset",
+    "done": "Public link reissued",
+    "error": "Could not reissue the public link"
   }
 }

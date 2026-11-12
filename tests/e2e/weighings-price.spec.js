@@ -19,4 +19,21 @@ test.describe('Prezzo delle pesate', () => {
     await page.reload()
     await expect(row().getByRole('spinbutton', { name: 'Prezzo al kg' })).toHaveValue('0.25')
   })
+
+  test('l\'ufficio rigenera il link pubblico (QR) di una pesata', async ({ page }) => {
+    // Security review: anyone can read the TV's QR tokens and burn a link's unlock attempts;
+    // the office gives the customer a fresh link from here.
+    const tokenOf = async () => (await (await page.request.get('/api/v1/public-queue/')).json()).queue.find((item) => item.queue_number === 1).public_token
+    const before = await tokenOf()
+
+    await page.goto('/weighings')
+    const row = page.locator('[data-test-subj="weighing-row-e2e-W5"]')
+    await row.locator('[data-test-subj="euiCollapsedItemActionsButton"]').click()
+    await page.getByRole('menuitem', { name: /Rigenera link pubblico|Reissue public link/ }).click()
+    await expect(page.locator('body')).toContainText(/Link pubblico rigenerato|Public link reissued/)
+
+    const after = await tokenOf()
+    expect(after).toBeTruthy()
+    expect(after).not.toBe(before)
+  })
 })
