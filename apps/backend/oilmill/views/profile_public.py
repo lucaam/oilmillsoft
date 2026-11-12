@@ -25,10 +25,9 @@ from ..public_payloads import mask_customer_name, public_absolute_url, public_in
 from ..serializers import (
     UserProfileSerializer,
 )
+from ..services.insights import build_operations_insights
 from ..services.partita import first_weighing
 from ..throttling import PublicUnlockRateThrottle
-
-User = get_user_model()
 from .common import (
     NOTIFICATION_TYPES,
     _get_default_preferences_for_role,
@@ -38,8 +37,9 @@ from .common import (
     _parse_bool,
     _record_audit_event,
     _role_forbidden,
-    build_operations_insights,
 )
+
+User = get_user_model()
 
 
 @api_view(['GET', 'PATCH'])

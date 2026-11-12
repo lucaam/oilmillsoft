@@ -329,3 +329,35 @@ Review indipendente dei commit `c9b27d0..a84896c` (permessi, settings di produzi
 - Loghi SVG caricati prima del controllo raster e ancora serviti da `/media/`: step F23, header `Content-Security-Policy` e `nosniff` su `/media/` in nginx.
 - Stringhe senza `t()` in UsersPage, AdminPage e nelle pagine pubbliche: step F22.
 - Sblocco del nome: la seconda review ha mostrato che il token è pubblico, perché compare nel QR sulla TV. Da `4bab4d5` serve la data di nascita completa, e l'ufficio può rigenerare il link dalla pagina Pesate. Il PIN stampato sulla ricevuta resta l'obiettivo della Fase 3.
+
+---
+
+## 11. Debito tecnico a fine Fase 1 (2026-11-12)
+Rispetto al §8. Il riepilogo delle modifiche è in [docs/release-notes/2026-11-12-fase-1.md](../release-notes/2026-11-12-fase-1.md).
+
+**Risolto**
+- **Logica di dominio in `oilmill/services/`.** `views/common.py` è sceso da 776 a ~470 righe.
+  - Moduli: `audit`, `numbering`, `partita`, `weighings`, `ingest`, `queue`, `analytics`, `insights`.
+  - Ognuno ha un'unica definizione di numerazione, prezzo di default, avvio e completamento della molitura, mascheramento e scadenza della molitura.
+- **Codice morto rimosso:**
+  - `oilmill/oidc.py`;
+  - `UserProfile.can_*`;
+  - settings `OIDC_*` da variabili d'ambiente;
+  - `repair_customer_table`;
+  - `scale_command` e `duplicate_window_seconds`, con la migrazione 0046 e il lettore della bilancia;
+  - la stima dei ricavi in float mai restituita dagli insights;
+  - il `perform_create` dei ticket, che non veniva mai chiamato.
+- **Loghi.** I 15 loghi non sono più versionati: `apps/backend/media/` è in `.gitignore`.
+- **Lettore della bilancia.** In produzione, con `SCALE_ALLOWED_IPS` vuota, il lettore rifiuta ogni connessione; `*` accetta esplicitamente qualsiasi host. Prima chiunque in rete poteva inviare pesate sulla porta pubblicata.
+- **Documentazione aggiornata:**
+  - README, ENV_CONFIG (con le variabili dello stack di produzione), ADVANCED_FEATURES;
+  - README dell'ingestion (sottocomando `once`, porta 8010, chiave del dispositivo);
+  - esempio nginx della coda pubblica: IP reale del cliente per i limiti, admin e websocket bloccati.
+
+**Aperto**
+- **Client OIDC.** È ancora in `views/common.py` e verrà riscritto con authlib nella Fase 2.
+- **`process_sian_outbox`.** È ancora vuoto e servirà per il registro SIAN (Fase 4).
+- **Insights.** `services/insights.py` carica ancora tutti i ticket e tutte le moliture a ogni chiamata, compresa la coda pubblica. Va limitato alla campagna corrente e alle ultime moliture prima che lo storico cresca.
+- **Frontend.**
+  - Le `fetch` dirette non ancora passate da `src/lib/api.js`.
+  - Stringhe senza `t()` in AdminPage, LoginPage, UsersPage e nelle pagine pubbliche.

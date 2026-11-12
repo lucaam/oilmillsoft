@@ -17,7 +17,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     daemon = subparsers.add_parser("daemon", help="Continuously tail forklift log and push to backend")
     daemon.add_argument("--forklift-log", default=os.getenv("FORKLIFT_LOG_PATH", "/data/forklift/extrim.log"))
-    daemon.add_argument("--backend-url", default=os.getenv("BACKEND_URL", "http://backend:8000"))
+    daemon.add_argument("--backend-url", default=os.getenv("BACKEND_URL", "http://backend:8010"))
     daemon.add_argument("--state-file", default=os.getenv("INGEST_STATE_FILE", "./data/state/forklift_offset.json"))
     daemon.add_argument("--poll-seconds", type=float, default=float(os.getenv("INGEST_POLL_SECONDS", "2")))
     daemon.add_argument("--batch-size", type=int, default=int(os.getenv("INGEST_BATCH_SIZE", "100")))

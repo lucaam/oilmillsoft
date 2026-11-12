@@ -9,8 +9,8 @@ from django.utils import timezone
 
 from oilmill.models import AppConfiguration, AuditEvent, MillingBatch, QueueTicket, UserProfile
 from oilmill.services import queue as queue_service
+from oilmill.services.insights import build_operations_insights
 from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, UserFactory, WeighingFactory
-from oilmill.views.common import build_operations_insights
 
 pytestmark = pytest.mark.django_db
 

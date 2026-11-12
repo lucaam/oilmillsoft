@@ -16,20 +16,16 @@ The frontend app `web-ui` supports these environment variables:
 
 ### Configuration Files
 
-Each frontend app has a `.env` file with defaults:
+No `.env` file is needed. To override the defaults, create `apps/web-ui/.env.local` or set the variables before running `npm run dev`, for example:
 
 ```
-VITE_API_HOST=localhost:8010
-VITE_API_PROTO=http
-VITE_WS_PROTO=ws
+VITE_API_HOST=http://localhost:8010
 ```
-
-You can override these by creating `.env.local` or setting environment variables before running `npm run dev`.
 
 ### For Docker Compose
 
 When running `docker compose up`:
-- The frontend app automatically detects the backend via DNS (service name `backend:8000`)
+- The Vite dev server proxies `/api`, `/ws`, `/admin`, `/media` and `/healthz` to `http://backend:8010`, the backend service on the compose network. `VITE_API_HOST` changes the proxy target.
 - From the host machine, services are accessible on:
   - Backend API: `http://localhost:8010`
   - Main web UI: `http://localhost:5176`
@@ -78,24 +74,22 @@ The backend uses environment variables defined in `docker-compose.yml`:
 - `OILMILL_ENABLE_DEBUG_ENDPOINTS` (default `false`): data reset and seed endpoints, development and E2E only.
 - `OILMILL_OIDC_ENABLED` (default `false`): SSO kill switch; while off every OIDC endpoint answers 404.
 
-### Optional OIDC / SSO configuration
+### Production stack (`.env` of `docker-compose.prod.yml`)
 
-To enable generic OAuth/OIDC login with providers such as Authentik or Authelia, set:
+The template is [.env.example](.env.example). Besides the variables above:
+- `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`: the database (the backend's `OILMILL_DATABASE_URL` is built from them).
+- `OILMILL_HTTP_PORT` (default `80`): the port nginx publishes.
+- `OILMILL_SCALE_PORT` (default `9001`): TCP port of the scale reader, published with `--profile scale`.
+- `OILMILL_SCALE_ALLOWED_IPS`: IPs allowed to connect to the scale reader in `tcp_listen` mode (comma-separated; `*` = any host). **Required with the scale:**
+  - empty in production: every connection is refused;
+  - empty in development: any host is accepted, with a warning.
+- `OILMILL_FORKLIFT_LOG_DIR` (default `./data/forklift`): host folder with the Extrim K54 log (`extrim.log`), mounted read-only by the forklift daemon (`--profile forklift`).
+- `OILMILL_VAPID_PUBLIC_KEY`, `OILMILL_VAPID_PRIVATE_KEY`, `OILMILL_VAPID_SUBJECT`: web push keys (optional).
+- `OILMILL_LOG_LEVEL` (default `INFO`): level of the backend logs.
 
-- `OILMILL_OIDC_ENABLED=true`
-- `OILMILL_OIDC_PROVIDER_URL`: OpenID Connect discovery endpoint, e.g. `https://auth.example.com/.well-known/openid-configuration`
-- `OILMILL_OIDC_CLIENT_ID`: OAuth client ID
-- `OILMILL_OIDC_CLIENT_SECRET`: OAuth client secret
-- `OILMILL_OIDC_CALLBACK_URL`: Redirect URI registered in the provider, e.g. `http://localhost:8010/api/v1/auth/oidc/callback/`
-- `OILMILL_OIDC_LOGIN_REDIRECT_URL`: frontend URL to return to after login, default `/`
-- `OILMILL_OIDC_GROUP_ATTRIBUTE`: claim name that contains group membership, default `groups`
-- `OILMILL_OIDC_ROLE_MAP`: JSON mapping of provider groups to internal roles, for example:
+### SSO (OIDC)
 
-```json
-{"admin": ["admin", "administrators"], "office": ["office", "staff"], "tablet": ["tablet", "operators"], "viewer": ["viewer"]}
-```
-
-The provider groups are mapped to internal app roles, and the backend keeps those roles in `UserProfile` so permissions are preserved.
+SSO is configured in the application (Administration → SSO settings, stored in the database), not through environment variables. `OILMILL_OIDC_ENABLED` is the installation kill switch: while it is `false` (the default) every OIDC endpoint answers 404 and the login page hides the SSO button, whatever the stored settings say. The SSO login is being rewritten (Phase 2 of the roadmap); keep it off.
 
 ## Health Checks
 
@@ -115,7 +109,7 @@ redis-cli -h localhost ping
 2. **Set `OILMILL_DEBUG=false`** in production environments
 3. **Update `OILMILL_ALLOWED_HOSTS`** to your actual domain names (the default with debug off is `localhost,127.0.0.1,backend`; `backend` is the name the scale reader and the ingestion daemon use inside compose)
 4. **Celery worker runs as non-root** (user ID 1000) for security
-5. **Redis memory limits** set to 256MB max to prevent excessive memory usage
+5. **Redis** runs with `noeviction` (it is the Celery broker: keys must never be dropped) and a 256MB limit
 
 ## Troubleshooting
 

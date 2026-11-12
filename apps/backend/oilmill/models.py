@@ -333,27 +333,6 @@ class UserProfile(models.Model):
     def is_admin_role(self) -> bool:
         return self.role in {self.ROLE_SUPERUSER, self.ROLE_ADMIN}
 
-    def can_manage_customers(self) -> bool:
-        return self.role in {self.ROLE_SUPERUSER, self.ROLE_ADMIN, self.ROLE_OFFICE}
-
-    def can_manage_weighings(self) -> bool:
-        return self.role in {self.ROLE_SUPERUSER, self.ROLE_ADMIN, self.ROLE_OFFICE, self.ROLE_FORKLIFT}
-
-    def can_manage_queue(self) -> bool:
-        return self.role in {self.ROLE_SUPERUSER, self.ROLE_ADMIN, self.ROLE_TABLET}
-
-    def can_view_stats(self) -> bool:
-        return self.role in {self.ROLE_SUPERUSER, self.ROLE_OFFICE}
-
-    def can_manage_settings(self) -> bool:
-        return self.role == self.ROLE_ADMIN
-
-    def can_access_administration(self) -> bool:
-        return self.role == self.ROLE_SUPERUSER
-
-    def can_view_all(self) -> bool:
-        return self.role == self.ROLE_SUPERUSER
-
     def get_default_auto_close_fullscreen_views(self) -> bool:
         # Admin/superuser/office keep fullscreen auto-close disabled by default.
         return self.role not in {self.ROLE_SUPERUSER, self.ROLE_ADMIN, self.ROLE_OFFICE}
@@ -631,18 +610,11 @@ class ScaleConfiguration(models.Model):
     data_bits = models.PositiveSmallIntegerField(default=8)
     stop_bits = models.CharField(max_length=3, default="1", help_text="1, 1.5 o 2")
 
-    # Parsing / filtering
-    scale_command = models.CharField(
-        max_length=10, default="RALL",
-        help_text="Comando atteso dalla bilancia: RALL, READ o PID"
-    )
+    # Parsing / filtering (frames are recognised by their length; one weighing per load:
+    # the reader's WeightCapture replaced the old time-window dedupe)
     only_stable = models.BooleanField(
         default=True,
         help_text="Processa solo frame stabili (stability=ST)"
-    )
-    duplicate_window_seconds = models.PositiveSmallIntegerField(
-        default=3,
-        help_text="Ignora pesate duplicate entro N secondi"
     )
 
     created_at = models.DateTimeField(auto_now_add=True)

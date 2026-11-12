@@ -8,8 +8,8 @@ import pytest
 from django.utils import timezone
 
 from oilmill.models import AppConfiguration, AuditEvent, UserProfile, Weighing
+from oilmill.services.insights import build_operations_insights
 from oilmill.tests.factories import CustomerFactory, UserFactory, WeighingFactory
-from oilmill.views.common import build_operations_insights
 
 pytestmark = pytest.mark.django_db
 

@@ -251,3 +251,6 @@ tests/e2e/.auth/
 
 # the template of the production settings is versioned (docs/go-live.md)
 !.env.example
+
+# uploads (mill logo): runtime data, never versioned
+apps/backend/media/

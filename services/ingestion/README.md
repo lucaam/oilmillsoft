@@ -8,12 +8,14 @@ Service responsibilities:
 
 ## Run
 
+### One-off import (legacy files to JSONL)
+
 ```bash
 cd services/ingestion
 python -m venv .venv
 source .venv/bin/activate
 pip install -e .[dev]
-python -m ingestion.main \
+python -m ingestion.main once \
 	--forklift-log /path/to/logtest.Txt \
 	--forklift-backup /path/to/backup_file.txt \
 	--excel /path/to/conferimenti.xlsx \
@@ -22,19 +24,38 @@ python -m ingestion.main \
 	--out-dir ./data/ingestion
 ```
 
-## Continuous Daemon Mode (production-like)
+### Forklift daemon (continuous)
 
-The application can continuously capture data from the forklift log and push them to backend APIs.
+The daemon follows the Extrim K54 log and sends each event to the backend through ingest contract v2 ([docs/ingest-contract.md](../../docs/ingest-contract.md)). The field the log calls "netto" is the gross weight.
+- **Authentication.** The daemon authenticates with the forklift's device key. Anonymous ingest is refused.
+- **Resilience.** It saves its position after every acknowledged batch, survives log rotation, and never stops on backend errors (it retries with backoff).
 
 ```bash
-python -m ingestion.main daemon \
+INGEST_DEVICE_TOKEN=<OILMILL_FORKLIFT_DEVICE_TOKEN> python -m ingestion.main daemon \
 	--forklift-log /data/forklift/extrim.log \
-	--backend-url http://backend:8000 \
-	--state-file /data/forklift/state.json \
+	--backend-url http://backend:8010 \
+	--state-file /data/state/forklift_offset.json \
 	--poll-seconds 2
 ```
 
-In Docker Compose this mode is already enabled by default for the `ingestion` service.
+| Option | Variable | Default |
+|---|---|---|
+| `--forklift-log` | `FORKLIFT_LOG_PATH` | `/data/forklift/extrim.log` |
+| `--backend-url` | `BACKEND_URL` | `http://backend:8010` |
+| `--state-file` | `INGEST_STATE_FILE` | `./data/state/forklift_offset.json` |
+| `--poll-seconds` | `INGEST_POLL_SECONDS` | `2` |
+| `--batch-size` | `INGEST_BATCH_SIZE` | `100` |
+| (device key) | `INGEST_DEVICE_TOKEN` | none: required |
+
+Where it runs:
+- **Development:** the `ingestion` service of `docker-compose.yml`, with the development key.
+- **Production:** the `forklift-daemon` service of `docker-compose.prod.yml` (`--profile forklift`), with `OILMILL_FORKLIFT_DEVICE_TOKEN` from `.env`.
+
+### Tests
+
+```bash
+docker compose --profile test run --rm ingestion-test   # ruff + pytest
+```
 
 ## Output
 

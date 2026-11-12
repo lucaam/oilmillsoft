@@ -58,9 +58,7 @@ const defaultScale = {
   parity: 'N',
   data_bits: '8',
   stop_bits: '1',
-  scale_command: 'RALL',
   only_stable: true,
-  duplicate_window_seconds: '3',
 }
 
 const defaultOidc = {
@@ -218,9 +216,7 @@ export default function AdminPage({ user }) {
         parity: d.parity ?? 'N',
         data_bits: String(d.data_bits ?? 8),
         stop_bits: String(d.stop_bits ?? 1),
-        scale_command: d.scale_command ?? 'RALL',
         only_stable: d.only_stable !== false,
-        duplicate_window_seconds: String(d.duplicate_window_seconds ?? 3),
       })
     } catch (e) { setScaleError(e.message) } finally { setScaleLoading(false) }
   }
@@ -258,9 +254,7 @@ export default function AdminPage({ user }) {
           parity: scale.parity,
           data_bits: Number(scale.data_bits),
           stop_bits: scale.stop_bits,
-          scale_command: scale.scale_command,
           only_stable: scale.only_stable,
-          duplicate_window_seconds: Number(scale.duplicate_window_seconds),
         }),
       })
       if (!r.ok) { const err = await r.json().catch(() => ({})); throw new Error(err.detail || 'Errore salvando la configurazione bilancia.') }
@@ -514,22 +508,6 @@ export default function AdminPage({ user }) {
       </EuiDescribedFormGroup>
 
       <EuiDescribedFormGroup fullWidth title={<h3>Opzioni parser</h3>} description="Impostazioni per il riconoscimento e il filtraggio dei frame ricevuti dalla bilancia.">
-        <EuiFormRow label="Formato frame" helpText="Dipende dal modello e dalla configurazione della bilancia." fullWidth>
-          <EuiSelect
-            fullWidth
-            isLoading={scaleLoading}
-            value={scale.scale_command}
-            onChange={setScaleField('scale_command')}
-            options={[
-              { value: 'RALL', text: 'RALL — 83 caratteri (lordo + tara)' },
-              { value: 'READ', text: 'READ — 17 caratteri (peso netto)' },
-              { value: 'PID', text: 'PID — 48 caratteri (lordo + tara)' },
-            ]}
-          />
-        </EuiFormRow>
-        <EuiFormRow label="Finestra deduplicazione" helpText="Ignora frame identici entro N secondi." fullWidth>
-          <EuiFieldNumber fullWidth isLoading={scaleLoading} min={0} max={60} append="secondi" value={scale.duplicate_window_seconds} onChange={setScaleField('duplicate_window_seconds')} />
-        </EuiFormRow>
         <EuiFormRow helpText="Scarta le letture instabili o in sovrappeso." fullWidth>
           <EuiSwitch
             label="Solo frame stabili (stability = ST)"

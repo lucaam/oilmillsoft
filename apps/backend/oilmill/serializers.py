@@ -139,7 +139,8 @@ class CustomerSerializer(serializers.ModelSerializer):
 
         - fiscal ids: Italian CF = 16 chars (person) or 11 digits (company), P.IVA = 11 digits.
           Checksums never block a save: they are reported by ``data_quality``.
-        - customer_type, when not given: 2 (company) with a P.IVA or a numeric CF, otherwise 1.
+        - customer_type, when not given but a CF or P.IVA is: 2 (company) with a P.IVA or a numeric
+          CF, otherwise 1. Without either (e.g. quick_create) it stays empty.
         - names: persons need first and last name, companies a company name.
         - address: required, unless ``quick_create`` (completed later, flagged by data_quality).
         - ``extra`` is merged into the stored value, never replaced (it holds legacy data).
@@ -821,8 +822,6 @@ class ScaleConfigurationSerializer(serializers.ModelSerializer):
             "parity",
             "data_bits",
             "stop_bits",
-            "scale_command",
             "only_stable",
-            "duplicate_window_seconds",
             "updated_at",
         ]

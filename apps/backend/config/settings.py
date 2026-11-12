@@ -1,4 +1,3 @@
-import json
 import os
 from pathlib import Path
 
@@ -107,33 +106,9 @@ AUTHENTICATION_BACKENDS = [
 ]
 
 OIDC_ENABLED = os.getenv("OILMILL_OIDC_ENABLED", "false").lower() == "true"
-OIDC_RP_CLIENT_ID = os.getenv("OILMILL_OIDC_CLIENT_ID", "")
-OIDC_RP_CLIENT_SECRET = os.getenv("OILMILL_OIDC_CLIENT_SECRET", "")
-OIDC_OP_DISCOVERY_ENDPOINT = os.getenv("OILMILL_OIDC_PROVIDER_URL", "")
-OIDC_RP_SIGN_ALGO = os.getenv("OILMILL_OIDC_SIGN_ALGO", "RS256")
-OIDC_RP_CALLBACK_URL = os.getenv("OILMILL_OIDC_CALLBACK_URL", "")
-OIDC_RP_LOGIN_REDIRECT_URL = os.getenv("OILMILL_OIDC_LOGIN_REDIRECT_URL", "/")
-OIDC_GROUP_ATTRIBUTE = os.getenv("OILMILL_OIDC_GROUP_ATTRIBUTE", "groups")
-OIDC_ROLE_MAP = {}
-
-try:
-    raw_oidc_map = os.getenv("OILMILL_OIDC_ROLE_MAP", "")
-    if raw_oidc_map:
-        parsed = json.loads(raw_oidc_map)
-        if isinstance(parsed, dict):
-            OIDC_ROLE_MAP = parsed
-except json.JSONDecodeError:
-    OIDC_ROLE_MAP = {}
-
-if not OIDC_ROLE_MAP:
-    OIDC_ROLE_MAP = {
-        "admin": ["admin", "administrator", "admins"],
-        "office": ["office", "office_staff", "staff"],
-        "tablet": ["tablet", "tablet_operator", "operator"],
-        "viewer": ["viewer", "read_only", "readonly"],
-    }
-
-LOGIN_REDIRECT_URL = OIDC_RP_LOGIN_REDIRECT_URL
+# SSO is configured in the admin settings (AppConfiguration); OILMILL_OIDC_ENABLED is only
+# the installation kill switch (off: every OIDC endpoint answers 404).
+LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = os.getenv("OILMILL_LOGOUT_REDIRECT_URL", "/")
 
 # The UI is served from the same origin (Vite proxy in dev, nginx in production), so

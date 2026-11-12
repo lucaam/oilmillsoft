@@ -1,60 +1,47 @@
-# Oil Mill Platform MVP
+# OilMillSoft
 
-Monorepo for an on-prem oil mill platform rebuilt with a Django-first backend.
+On-premises management software for an olive mill: weighings, queue of partite and milling, customers and members, oil storage, revenue, and public queue screens for customers.
 
-- Office management and customer registry
-- Realtime tablet view for newly registered customers
-- Internal and public queue views for milling status
-- Forklift Extrim K54 log ingestion and traceability
-- Bootstrapping from legacy Excel and Access (ACCDB)
-- SIAN outbound placeholder integration
+- **Intake.** Weighings from the scale (TCP/serial reader), from the Extrim K54 forklift (log daemon) and by hand, with crate tare and validation.
+- **Queue and milling.** A partita is the deliveries of one customer milled together. Numbers restart every campaign (1 July – 30 June); the queue is ordered by position. The milling records oil and yield; ETAs are shown on the TV and on the customer's QR page.
+- **Office.** Customer registry with tax-code/VAT checks and data-quality filters, revenue per customer over any date range (CSV for Excel), roles and audit trail.
+- **Realtime.** Pages refresh through authenticated websockets (ids only, never personal data); field devices report a heartbeat to the dashboard.
 
-## Repository Structure
+What comes next (documents, SIAN register, by-products, bottling, cooperative) is in [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Repository
 
 ```
-apps/
-  backend/           # Django + DRF + Channels + Celery backend
-  web-ui/            # Main web UI (React + Vite)
-services/
-  ingestion/         # Legacy import + forklift log parsers
-infra/
-  reverse-proxy/     # Nginx templates for LAN/public exposure
-docs/
-  architecture.md    # Architecture and phased roadmap
+apps/backend/        Django 5 + DRF + Channels + Celery (business logic in oilmill/services/)
+apps/web-ui/         React 18 + Vite + Elastic UI (src/lib: API client, formatting, undo)
+services/ingestion/  legacy imports (ACCDB, Excel, CSV) and the forklift log daemon
+tests/e2e/           Playwright end-to-end suite
+docs/                audit, roadmap, ingest contract, go-live runbook, guidelines
 ```
 
-## Day-1 Runbook
-
-1. Start everything:
+## Development
 
 ```bash
-docker compose up --build
+docker compose up --build        # Linux with a VPN: add -f docker-compose.linux.yml
 ```
 
-On Linux hosts where a VPN routes or blocks Docker bridge traffic, use the Linux networking override:
+- Backend `http://localhost:8010`, UI `http://localhost:5176`.
+- Development device keys are set in the compose file.
+- Create the first account with `docker compose exec backend python manage.py createsuperuser`.
+
+## Tests
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.linux.yml up --build
+docker compose --profile test run --rm backend-test      # ruff + makemigrations --check + pytest (PostgreSQL)
+docker compose --profile test run --rm ingestion-test    # ingestion parsers and daemon
+npm ci && npm run -w apps/web-ui lint && npm run -w apps/web-ui test -- --run && npm run -w apps/web-ui build
+scripts/run_e2e.sh                                       # isolated stack (project oilmill-e2e), seeded data
 ```
 
-This starts:
+## Production
 
-- Backend API on `http://localhost:8010`
-- Main web UI on `http://localhost:5176`
-- PostgreSQL, Redis, Celery worker and ingestion service
+`docker-compose.prod.yml` publishes only nginx, plus the scale's TCP port with `--profile scale` (restricted to `OILMILL_SCALE_ALLOWED_IPS`). Settings come from `.env`, whose template is [.env.example](.env.example). The runbook is [docs/go-live.md](docs/go-live.md): installation, HTTPS, encrypted backups and restore tests, updates. Environment variables are listed in [ENV_CONFIG.md](ENV_CONFIG.md); the device ingest API is described in [docs/ingest-contract.md](docs/ingest-contract.md).
 
-If another process is already using `8000`, this setup still works because backend is published on `8010`.
+## Contributing
 
-2. Optional helper commands:
-
-```bash
-docker compose down
-docker compose logs -f backend
-```
-
-## Next Steps
-
-- Finalize dedupe policy and manual merge workflow
-- Build import jobs for ACCDB + Excel with confidence scoring
-- Harden role permissions and audit trails
-- Implement public queue masking rules and SIAN outbox worker
+See [docs/development-guidelines.md](docs/development-guidelines.md) and [CLAUDE.md](CLAUDE.md), which covers the invariants: Decimal quantities, local dates, locks, audit, personal data, migrations, i18n and tests.

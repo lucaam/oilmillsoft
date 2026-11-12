@@ -53,11 +53,32 @@ def test_frame_parser_recognises_read_profile():
 
 
 def test_peer_allow_list():
-    open_reader, _ = _reader(allowed_ips=set())
+    open_reader, _ = _reader(allowed_ips=set(), allow_any_peer=True)
     assert open_reader.is_allowed_peer("192.168.1.50")
-    locked, _ = _reader(allowed_ips={"192.168.1.20"})
+    locked, _ = _reader(allowed_ips={"192.168.1.20"}, allow_any_peer=False)
     assert locked.is_allowed_peer("192.168.1.20")
     assert not locked.is_allowed_peer("192.168.1.50")
+
+
+@pytest.mark.parametrize(
+    "value, debug, allowed, any_peer",
+    [
+        ("", "true", set(), True),  # development: open, with a warning
+        ("", "false", set(), False),  # production without a list: nobody (the port is published)
+        ("", "", set(), False),  # OILMILL_DEBUG unset = production
+        ("*", "false", set(), True),  # explicitly any host
+        ("192.168.1.20, 192.168.1.21", "true", {"192.168.1.20", "192.168.1.21"}, False),
+    ],
+)
+def test_scale_allow_list_configuration(monkeypatch, value, debug, allowed, any_peer):
+    monkeypatch.setenv("SCALE_ALLOWED_IPS", value)
+    monkeypatch.setenv("OILMILL_DEBUG", debug)
+    cfg = _build_config({})
+    assert cfg["allowed_ips"] == allowed
+    assert cfg["allow_any_peer"] is any_peer
+    reader = ScaleReader(cfg=cfg, backend_url="http://backend.invalid/api/v1")
+    assert reader.is_allowed_peer("192.168.1.20") is (any_peer or "192.168.1.20" in allowed)
+    assert reader.is_allowed_peer("10.0.0.9") is any_peer
 
 
 # --- references, contract v2 and the local spool (step D19c) ---------------------------------

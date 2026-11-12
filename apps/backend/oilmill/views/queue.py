@@ -33,7 +33,6 @@ from ..services.partita import PartitaError
 
 User = get_user_model()
 from .common import (
-    _compute_milling_due_date,
     _has_any_role,
     _record_audit_event,
     _role_forbidden,
@@ -49,14 +48,6 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
     permission_classes = [roles_required(*QUEUE_OPERATORS)]
     # numbers restart every campaign: filter by ``campaign__label`` together with ``queue_number``
     filterset_fields = ["status", "queue_number", "campaign__label", "customer__customer_number"]
-
-    def perform_create(self, serializer):
-        customer = serializer.validated_data.get("customer")
-        if customer:
-            due_date = _compute_milling_due_date(customer, AppConfiguration.get_current())
-            serializer.save(milling_due_date=due_date)
-            return
-        serializer.save()
 
     def list(self, request, *args, **kwargs):
         err = self._require_queue_manager(request)

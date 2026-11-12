@@ -1,9 +1,6 @@
-import heapq
 import logging
 import re
 import secrets
-from datetime import timedelta
-from decimal import Decimal
 from urllib.parse import urlencode
 
 import requests
@@ -16,10 +13,7 @@ from rest_framework.response import Response
 from ..customer_quality import customer_quality_issues
 from ..models import (
     AppConfiguration,
-    MillingBatch,
-    QueueTicket,
     UserProfile,
-    Weighing,
 )
 
 User = get_user_model()
@@ -401,27 +395,6 @@ def _sync_oidc_attributes(user, profile, claims, config):
         profile.save(update_fields=profile_fields)
 
 
-def _compute_milling_due_date(customer, config):
-    if not getattr(config, 'milling_due_days', 0):
-        return None
-
-    oldest = (
-        Weighing.objects.filter(
-            customer=customer,
-            is_validated=True,
-            queue_ticket__isnull=True,
-            validated_at__isnull=False,
-        )
-        .order_by("validated_at")
-        .values_list("validated_at", flat=True)
-        .first()
-    )
-    if not oldest:
-        return None
-
-    return oldest + timedelta(days=config.milling_due_days)
-
-
 def _is_valid_mobile(value):
     if not value:
         return False
@@ -453,201 +426,6 @@ def _filter_customers_by_quality(queryset, correction_code=None):
             continue
         selected_ids.append(customer.id)
     return queryset.filter(id__in=selected_ids)
-
-
-def _minutes_between(start_dt, end_dt):
-    if not start_dt or not end_dt:
-        return None
-    minutes = (end_dt - start_dt).total_seconds() / 60
-    if minutes < 0:
-        return None
-    return round(minutes, 1)
-
-
-def _avg_or_default(values, default_value):
-    cleaned = [v for v in values if v is not None]
-    if not cleaned:
-        return float(default_value)
-    return round(sum(cleaned) / len(cleaned), 1)
-
-
-def build_operations_insights(now=None):
-    now = now or timezone.now()
-
-    from ..services.partita import first_weighing
-
-    tickets = list(
-        QueueTicket.objects.select_related("customer", "batch")
-        .prefetch_related("weighings")
-        .order_by("position")
-    )
-    batches = list(
-        MillingBatch.objects.select_related("ticket", "ticket__customer")
-        .prefetch_related("ticket__weighings")
-        .order_by("-started_at")
-    )
-    # A partita holds N deliveries: timings start from the first one.
-    first_delivery = {t.id: first_weighing(t) for t in tickets}
-    batch_first_delivery = {b.id: first_weighing(b.ticket) for b in batches if b.ticket}
-
-    weighing_to_queue = [_minutes_between(first_delivery[t.id].occurred_at, t.created_at) for t in tickets if first_delivery[t.id]]
-    queue_to_milling = [_minutes_between(b.ticket.created_at, b.started_at) for b in batches if b.ticket and b.started_at]
-    milling_duration = [_minutes_between(b.started_at, b.completed_at) for b in batches if b.started_at and b.completed_at]
-    total_cycle = [
-        _minutes_between(batch_first_delivery[b.id].occurred_at, b.completed_at)
-        for b in batches
-        if batch_first_delivery.get(b.id) and b.completed_at
-    ]
-
-    config = AppConfiguration.get_current()
-    avg_weighing_to_queue_actual = _avg_or_default(weighing_to_queue, 15)
-    avg_queue_to_milling_actual = _avg_or_default(queue_to_milling, 25)
-    avg_milling_minutes_actual = _avg_or_default(milling_duration, 50)
-
-    avg_weighing_to_queue = float(getattr(config, "expected_weighing_to_queue_minutes", avg_weighing_to_queue_actual) or avg_weighing_to_queue_actual)
-    avg_queue_to_milling = float(getattr(config, "expected_queue_to_milling_minutes", avg_queue_to_milling_actual) or avg_queue_to_milling_actual)
-    avg_milling_minutes = float(getattr(config, "expected_milling_minutes", avg_milling_minutes_actual) or avg_milling_minutes_actual)
-    avg_cycle_minutes = _avg_or_default(total_cycle, avg_weighing_to_queue + avg_queue_to_milling + avg_milling_minutes)
-
-    completed_with_duration = [
-        b for b in batches if b.started_at and b.completed_at and _minutes_between(b.started_at, b.completed_at)
-    ]
-    total_liters = sum(float(b.oil_liters or 0) for b in completed_with_duration)
-    total_milling_hours = sum(_minutes_between(b.started_at, b.completed_at) for b in completed_with_duration) / 60 if completed_with_duration else 0
-    throughput_lph_actual = round(total_liters / total_milling_hours, 2) if total_milling_hours > 0 else 0
-
-    # compute kg throughput and estimated revenue for completed batches
-    total_kg_processed = 0
-    for b in completed_with_duration:
-        try:
-            olives = float(getattr(b.ticket, "olives_kg", 0) or 0)
-        except Exception:
-            olives = 0
-        total_kg_processed += olives
-
-    throughput_kgph_actual = round(total_kg_processed / total_milling_hours, 2) if total_milling_hours > 0 else 0
-
-    from ..services.analytics import kg_by_day
-
-    period_start = timezone.localtime(now).date() - timedelta(days=13)
-    # every validated weighing of the day, as the dashboard and the revenue page (it counted
-    # only the deliveries already in a partita)
-    weighed_by_day = kg_by_day(period_start, period_start + timedelta(days=13))
-    period_rows = []
-    for offset in range(14):
-        day = period_start + timedelta(days=offset)
-        day_batches = [
-            batch for batch in completed_with_duration
-            if timezone.localtime(batch.completed_at).date() == day
-        ]
-        period_rows.append({
-            "date": day.isoformat(),
-            "label": day.strftime("%d/%m"),
-            "kg": str(weighed_by_day.get(day, Decimal("0"))),
-            "milling_kg": round(sum(float(item.ticket.olives_kg or 0) for item in day_batches), 2),
-            "oil_liters": round(sum(float(item.oil_liters or 0) for item in day_batches), 2),
-            "completed_count": len(day_batches),
-        })
-
-    config = AppConfiguration.get_current()
-    milling_capacity = max(1, getattr(config, "milling_capacity", 1))
-    throughput_lph = throughput_lph_actual
-
-    # estimated revenue based on configured prices per kg
-    try:
-        member_price = float(getattr(config, "member_price_per_kg", 0) or 0)
-        non_member_price = float(getattr(config, "non_member_price_per_kg", 0) or 0)
-    except Exception:
-        member_price = 0
-        non_member_price = 0
-
-    estimated_revenue_total = 0
-    for b in completed_with_duration:
-        customer = getattr(b.ticket, "customer", None)
-        olives = float(getattr(b.ticket, "olives_kg", 0) or 0)
-        price = member_price if (customer and getattr(customer, "is_member", False)) else non_member_price
-        estimated_revenue_total += olives * price
-
-    milling_now = sorted(
-        [t for t in tickets if t.status == QueueTicket.STATUS_MILLING],
-        key=lambda t: t.position,
-    )
-    active_milling_count = len(milling_now)
-    free_slots = max(milling_capacity - active_milling_count, 0)
-
-    # Minutes until each milling line is free: running millings by their expected end, idle
-    # lines now. Every queued partita (in queue order) takes the line that frees first and
-    # keeps it for an average milling: right for any capacity, with or without running
-    # millings (the closed formulas were off by one cycle in some of those cases).
-    remaining_times = []
-    for t in milling_now:
-        batch = getattr(t, "batch", None)
-        if batch and batch.started_at:
-            elapsed = _minutes_between(batch.started_at, now) or 0
-            remaining_times.append(max(round(avg_milling_minutes - elapsed, 1), 0))
-        else:
-            remaining_times.append(avg_milling_minutes)
-    line_free_at = sorted(remaining_times)[:milling_capacity] + [0] * max(milling_capacity - len(remaining_times), 0)
-    heapq.heapify(line_free_at)
-
-    queued_tickets = sorted(
-        [t for t in tickets if t.status == QueueTicket.STATUS_QUEUED],
-        key=lambda t: t.position,
-    )
-
-    predictions = []
-    for ticket in queued_tickets:
-        wait_minutes = heapq.heappop(line_free_at)
-        heapq.heappush(line_free_at, wait_minutes + avg_milling_minutes)
-        eta_start = now + timedelta(minutes=wait_minutes)
-        eta_complete = eta_start + timedelta(minutes=avg_milling_minutes)
-
-        from_weighing_to_start = None
-        if first_delivery.get(ticket.id):
-            from_weighing_to_start = _minutes_between(first_delivery[ticket.id].occurred_at, eta_start)
-
-        predictions.append(
-            {
-                "ticket_id": ticket.id,
-                "queue_number": ticket.queue_number,
-                "customer_number": ticket.customer.customer_number,
-                "customer_name": ticket.customer.full_name,
-                "estimated_wait_minutes": round(wait_minutes, 1),
-                "estimated_start_at": eta_start.isoformat(),
-                "estimated_end_at": eta_complete.isoformat(),
-                "estimated_total_from_weighing_minutes": from_weighing_to_start,
-            }
-        )
-
-    return {
-        "kpis": {
-            "avg_weighing_to_queue_minutes": avg_weighing_to_queue,
-            "avg_queue_to_milling_minutes": avg_queue_to_milling,
-            "avg_milling_minutes": avg_milling_minutes,
-            "avg_total_cycle_minutes": avg_cycle_minutes,
-            "throughput_liters_per_hour": throughput_lph,
-            "throughput_kg_per_hour_actual": throughput_kgph_actual,
-            "avg_weighing_to_queue_minutes_actual": avg_weighing_to_queue_actual,
-            "avg_queue_to_milling_minutes_actual": avg_queue_to_milling_actual,
-            "avg_milling_minutes_actual": avg_milling_minutes_actual,
-            "throughput_liters_per_hour_actual": throughput_lph_actual,
-            "expected_kg_per_hour": float(getattr(config, "expected_kg_per_hour", 0) or 0),
-            "expected_kg_per_day": float(getattr(config, "expected_kg_per_day", 0) or 0),
-        },
-        "queue_snapshot": {
-            "queued": len(queued_tickets),
-            "milling": len(milling_now),
-            "milling_capacity": milling_capacity,
-            "free_milling_slots": free_slots,
-            "predicted_next_start_in_minutes": 0 if free_slots > 0 and queued_tickets else round(predictions[0]["estimated_wait_minutes"], 1) if predictions else 0,
-        },
-        "predictions": predictions,
-        "charts": {
-            "period_weights": period_rows,
-            "period_milling": period_rows,
-            "period_oil": period_rows,
-        },
-    }
 
 
 def health(request):

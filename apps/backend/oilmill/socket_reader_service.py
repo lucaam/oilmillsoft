@@ -236,6 +236,11 @@ def _parse_allowed_ips(value: str) -> set:
     return {item.strip() for item in (value or "").split(",") if item.strip()}
 
 
+def _debug_enabled() -> bool:
+    # same reading as config.settings.env_bool("OILMILL_DEBUG")
+    return os.getenv("OILMILL_DEBUG", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 # ─── Config fetcher ───────────────────────────────────────────────────────────
 
 def _device_headers() -> dict:
@@ -264,6 +269,8 @@ def _fetch_remote_config(backend_url: str, max_attempts: int = 15, delay: float 
 
 
 def _build_config(remote: dict) -> dict:
+    allowed_ips = _parse_allowed_ips(os.getenv("SCALE_ALLOWED_IPS", ""))
+
     def _get(key: str, env_key: str, default):
         val = remote.get(key)
         if val is not None and val != "":
@@ -284,11 +291,13 @@ def _build_config(remote: dict) -> dict:
         "data_bits":                int(_get("data_bits",            "SCALE_DATA_BITS",    8)),
         "stop_bits":                float(_get("stop_bits",          "SCALE_STOP_BITS",    1)),
         "only_stable":              bool(remote.get("only_stable", True)),
-        "duplicate_window_seconds": int(_get("duplicate_window_seconds", "SCALE_DEDUP_SECONDS", 3)),
         # Readings below this band mean "platform empty" and re-arm the capture.
         "zero_band_kg":             float(os.getenv("SCALE_ZERO_BAND_KG", "2.0")),
-        # tcp_listen: comma-separated IPs allowed to connect (empty = any, logged as a warning).
-        "allowed_ips":              _parse_allowed_ips(os.getenv("SCALE_ALLOWED_IPS", "")),
+        # tcp_listen: comma-separated IPs allowed to connect, "*" = any host. Empty means any
+        # host only in development (OILMILL_DEBUG); in production every connection is refused:
+        # the port is published and anyone on the network could send weights as the scale.
+        "allowed_ips":              allowed_ips - {"*"},
+        "allow_any_peer":           "*" in allowed_ips or (not allowed_ips and _debug_enabled()),
     }
 
 
@@ -318,8 +327,9 @@ class ScaleReader:
         return capture
 
     def is_allowed_peer(self, ip: str) -> bool:
-        allowed = self._cfg.get("allowed_ips") or set()
-        return not allowed or ip in allowed
+        if self._cfg.get("allow_any_peer"):
+            return True
+        return ip in (self._cfg.get("allowed_ips") or set())
 
     def run(self) -> None:
         mode = self._cfg["transport_mode"]
@@ -343,8 +353,13 @@ class ScaleReader:
         srv.listen(5)
         srv.settimeout(1.0)
         logger.info(f"Listening on {host}:{port} — waiting for scale to connect")
-        if not self._cfg.get("allowed_ips"):
-            logger.warning("SCALE_ALLOWED_IPS not set: any host on the network can send weights")
+        if self._cfg.get("allow_any_peer"):
+            logger.warning("SCALE_ALLOWED_IPS empty or '*': any host on the network can send weights")
+        elif not self._cfg.get("allowed_ips"):
+            logger.error(
+                "SCALE_ALLOWED_IPS not set: every connection is refused. Set it to the scale "
+                "indicator's IP (comma-separated list, or '*' to accept any host)."
+            )
         try:
             while not self._stop.is_set():
                 try:
@@ -595,7 +610,7 @@ def main() -> None:
 
     logger.info(
         f"Parser: only_stable={cfg['only_stable']}  "
-        f"dedup_window={cfg['duplicate_window_seconds']}s"
+        f"zero_band={cfg['zero_band_kg']}kg (one weighing per load)"
     )
 
     ScaleReader(cfg=cfg, backend_url=backend_url).run()

@@ -10,7 +10,8 @@ Lo stack di produzione è `docker-compose.prod.yml`. All'esterno pubblica solo n
 2. Prepara le impostazioni: `cp .env.example .env`, poi compila tutti i valori marcati REQUIRED:
    - `OILMILL_SECRET_KEY`, `POSTGRES_PASSWORD`;
    - gli host;
-   - i token dei dispositivi.
+   - i token dei dispositivi;
+   - con la bilancia in modalità `tcp_listen`, `OILMILL_SCALE_ALLOWED_IPS` con l'IP dell'indicatore. Con la lista vuota il lettore rifiuta tutte le connessioni.
 
    Il significato delle variabili è descritto in [ENV_CONFIG.md](../ENV_CONFIG.md). Il file `.env` non va mai versionato.
 3. Avvia lo stack:
@@ -68,7 +69,7 @@ Le migrazioni si applicano all'avvio del backend. Per tornare indietro:
 
 ## 5. Esercizio
 - **Dispositivi.** La dashboard mostra quando ciascuno è stato visto l'ultima volta; i dispositivi inviano un segnale ogni 5 minuti. Un dispositivo in rosso è muto da più di 12 minuti.
-- **Bilancia.** Le pesate non ancora confermate restano nello spool (volume `scale_spool`) e vengono reinviate da sole. Quelle rifiutate dal backend finiscono in `scale-rejected.jsonl` nello stesso volume.
+- **Bilancia.** Se il log del lettore dice "SCALE_ALLOWED_IPS not set" o "Rejected connection", l'IP dell'indicatore non è in `OILMILL_SCALE_ALLOWED_IPS`. Le pesate non ancora confermate restano nello spool (volume `scale_spool`) e vengono reinviate da sole. Quelle rifiutate dal backend finiscono in `scale-rejected.jsonl` nello stesso volume.
 - **Duplicati.** `docker compose ... exec backend python manage.py weighing_duplicates` mostra i duplicati; con `--resolve` elimina solo le copie sicure.
 - **Account bloccato da tentativi errati.** `docker compose ... exec backend python manage.py unlock_login <utente>`.
 - **Log.** Si leggono con `docker compose ... logs -f backend worker beat`. Il livello si regola con `OILMILL_LOG_LEVEL`.

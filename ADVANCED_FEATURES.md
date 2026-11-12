@@ -1,383 +1,126 @@
-# Advanced Customer Management Features
+# Customer registry and weighing devices — reference
 
-## Overview
+This document covers four areas:
+- the rules the backend enforces on the customer registry;
+- the lookup endpoints for provinces, communes, countries and addresses;
+- how legacy fields are stored;
+- how the weighing devices deliver their data.
 
-This document describes three advanced features added to the customer management system:
-
-1. **CF/P.IVA Cross-Validation** - Intelligent tax code validation
-2. **ISTAT Lookup Endpoints** - Province and country autocomplete
-3. **Automatic Legacy Field Mapping** - Seamless data import from legacy systems
-
----
-
-## 1. CF/P.IVA Cross-Validation
-
-### Purpose
-Ensure logical consistency between Codice Fiscale (CF) and Partita IVA (P.IVA) based on customer type (individual vs business).
-
-### Rules
-
-- **Codice Fiscale (CF)**
-  - 16 alphanumeric characters
-  - Indicates: Persona Fisica (individual)
-  - Format: Standard Italian tax ID
-
-- **Partita IVA (P.IVA)**
-  - 11 numeric digits
-  - Indicates: Azienda (company/business)
-  - Format: Italian business tax ID
-
-- **Both can coexist** for organizations with dual tax status
-- **Automatic customer_type detection**: If both are provided, `customer_type` is set to:
-  - `1` = Persona Fisica (CF)
-  - `2` = Azienda (P.IVA)
-
-### Validation Logic
-
-```python
-# In CustomerSerializer.validate()
-if tax_code and vat_number:
-    is_person = is_italian_person(tax_code)  # len == 16
-    is_company = is_italian_company(vat_number)  # len == 11 digits
-    
-    # Both must be correctly formatted if both provided
-    if not is_person or not is_company:
-        raise ValidationError("CF must be 16 chars, P.IVA must be 11 digits")
-    
-    # Auto-detect type
-    data["customer_type"] = 2 if is_company else 1
-```
-
-### Example Requests
-
-```bash
-# Valid: Individual
-curl -X POST http://localhost:8010/api/v1/customers/ \
-  -H "Content-Type: application/json" \
-  -d '{
-    "customer_number": "IND001",
-    "full_name": "Mario Rossi",
-    "tax_code": "RSSMRA80A01H501X",
-    "phone": "+39123456789"
-  }'
-
-# Valid: Company
-curl -X POST http://localhost:8010/api/v1/customers/ \
-  -H "Content-Type: application/json" \
-  -d '{
-    "customer_number": "BIZ001",
-    "full_name": "Acme Inc.",
-    "vat_number": "12345678901",
-    "phone": "+39123456789"
-  }'
-
-# Valid: Dual status
-curl -X POST http://localhost:8010/api/v1/customers/ \
-  -H "Content-Type: application/json" \
-  -d '{
-    "customer_number": "DUAL001",
-    "full_name": "Marco Bianchi S.p.A.",
-    "tax_code": "BNCMRC75B10H501Z",
-    "vat_number": "98765432109",
-    "phone": "+39123456789"
-  }'
-```
+The API uses session authentication with CSRF, so try the endpoints from the browser or from DRF's browsable API (`http://localhost:8010/api/v1/...`).
 
 ---
 
-## 2. ISTAT Lookup Endpoints
+## 1. Tax ids and validation
 
-### Purpose
-Provide Italian administrative location data (provinces, communes, countries) for form autocomplete and validation.
+`CustomerSerializer.validate()` checks every create and every partial update against the record **as it will be saved**: the stored values merged with the incoming ones.
 
-### Endpoints
+### Rules that block a save (400, with the field)
 
-#### GET /api/v1/istat/provinces/
-List all Italian provinces with optional search filter.
+| Customer | Codice fiscale (`tax_code`) | Partita IVA (`vat_number`) |
+|---|---|---|
+| Italian (`country_code` = IT or empty) | 16 characters (person) **or** 11 digits (company) | 11 digits |
+| Foreign | letters and digits only | letters and digits only |
 
-**Parameters:**
-- `search` (optional): Filter by province code or name (case-insensitive)
+- **Names.**
+  - A person needs `first_name` and `last_name`; `full_name` is rebuilt from them.
+  - A company needs the business name in `full_name`. Editing the contact's first name does not overwrite it.
+  - A record counts as a company when it has a P.IVA or an 11-digit CF.
+- **Address.**
+  - Required: either a street name with a number (or `street_snc`), or `address`.
+  - The only exception is quick creation from the desk or the weighing area (`"quick_create": true`, accepted on creation only). The record is saved without an address and flagged as incomplete.
+- **`customer_type`.** When it is not sent but a CF or a P.IVA is, it is set to 2 (company) with a P.IVA or a numeric CF, otherwise to 1 (person). A customer saved with neither, e.g. a quick creation, keeps it empty.
+- **Re-validation.** Tax ids are checked again only when the CF, the P.IVA or the country changes, so an unrelated edit of an old record is not blocked.
 
-**Response:**
+### Problems reported, never blocking
+
+`data_quality` reports these problems in every customer response:
+- wrong checksums;
+- a CF that does not match name and birth date (omocodia included);
+- a missing address, phone or email;
+- a phone or email in a bad format;
+- missing names.
+
 ```json
-[
-  {
-    "code": "BR",
-    "name": "Brindisi",
-    "region": "Puglia"
-  },
-  {
-    "code": "BA",
-    "name": "Bari",
-    "region": "Puglia"
-  }
-]
+"data_quality": {"needs_correction": true, "issues": ["invalid_vat_number", "missing_address"]}
 ```
 
-**Examples:**
-```bash
-# All provinces
-curl http://localhost:8010/api/v1/istat/provinces/
+The customers list can be filtered on these problems:
+- `?needs_correction=true`;
+- `?needs_correction=true&correction_code=missing_address`, for one kind of problem;
+- `?needs_correction=false&correction_code=…`, for the records without that problem.
 
-# Filter by code
-curl "http://localhost:8010/api/v1/istat/provinces/?search=BR"
-
-# Filter by name
-curl "http://localhost:8010/api/v1/istat/provinces/?search=Brindisi"
-```
-
-#### GET /api/v1/istat/provinces/{code}/
-Get details about a specific province.
-
-**Response:**
-```json
-{
-  "code": "BR",
-  "name": "Brindisi",
-  "region": "Puglia"
-}
-```
-
-#### GET /api/v1/istat/countries/
-List all countries with ISO 3166-1 alpha-2 codes.
-
-**Parameters:**
-- `search` (optional): Filter by code or country name
-
-**Response:**
-```json
-[
-  {
-    "code": "IT",
-    "name": "Italia"
-  },
-  {
-    "code": "CH",
-    "name": "Svizzera"
-  }
-]
-```
-
-### Frontend Integration
-
-The frontend imports `istat.js` which provides helper functions:
-
-```javascript
-import { fetchProvinces, fetchCountries, fetchProvinceDetail } from "./istat.js";
-
-// Fetch all provinces
-const provinces = await fetchProvinces();
-
-// Fetch with search filter
-const br_provinces = await fetchProvinces("BR");
-
-// Fetch specific province details
-const province_detail = await fetchProvinceDetail("BR");
-
-// Fetch countries
-const countries = await fetchCountries();
-```
-
-### Form Autocomplete Example
-
-The office console form uses HTML5 `<datalist>` for province and country autocomplete:
-
-```html
-<input list="province-list" />
-<datalist id="province-list">
-  {provinces.map(p => <option value={p.code}>{p.name}</option>)}
-</datalist>
-```
+The customers page has quick filters for the same reports.
 
 ---
 
-## 3. Automatic Legacy Field Mapping
+## 2. Lookup endpoints
 
-### Purpose
-Automatically populate the `extra` JSON field with legacy customer data from TB1 system, enabling seamless data import.
+| Endpoint | Access | Result |
+|---|---|---|
+| `GET /api/v1/istat/provinces/?search=` | public | `[{code, name, region}]`, filtered by code or name prefix |
+| `GET /api/v1/istat/provinces/{code}/` | public | `{code, name, region}`, or 404 |
+| `GET /api/v1/istat/communes/?search=&province=` | public | `[{code, name, province}]`, at most 50; accent-insensitive search |
+| `GET /api/v1/istat/countries/?search=` | public | `[{code, name}]` with ISO 3166-1 alpha-2 codes |
+| `GET /api/v1/address/suggestions/?q=` | authenticated | address suggestions matched to ISTAT communes |
 
-### Legacy Fields Supported
+How address suggestions work:
+- The backend calls Nominatim (OpenStreetMap) only when the operator asks for suggestions in the form, and only for queries of at least 5 characters.
+- It never calls Nominatim when a customer is saved.
+- It gives up after 3 seconds and returns an empty list on any error.
 
-- `legacy_id`: Original TB1 customer ID
-- `legacy_code`: Original TB1 customer code
-- `customer_type`: Customer classification (1=individual, 2=company)
-- `customer_flag`: Custom flags/tags from legacy system
-
-### Auto-Population Logic
-
-When a customer is created/updated, the serializer automatically captures legacy data:
-
-```python
-# In CustomerSerializer.validate()
-extra = data.get("extra", {}) or {}
-
-if data.get("legacy_id"):
-    extra["legacy_id"] = data["legacy_id"]
-if data.get("legacy_code"):
-    extra["legacy_code"] = data["legacy_code"]
-if data.get("customer_type"):
-    extra["customer_type"] = data["customer_type"]
-if data.get("customer_flag"):
-    extra["customer_flag"] = data["customer_flag"]
-
-data["extra"] = extra
-```
-
-### Ingestion Integration
-
-The ingestion service (`WeighingIngestView`) can now leverage the `extra` field:
-
-```python
-# When creating/updating customers, legacy data is automatically stored in extra
-customer = Customer.objects.create(
-    legacy_id=123,
-    legacy_code=456,
-    extra={
-        "legacy_id": 123,
-        "legacy_code": 456,
-        "customer_type": 2,
-        "customer_flag": "premium"
-    }
-)
-
-# Query customers by legacy data
-Customer.objects.filter(legacy_id=123)
-Customer.objects.filter(extra__legacy_id=123)  # JSONField lookup
-```
-
-### Example Request with Legacy Data
-
-```bash
-curl -X POST http://localhost:8010/api/v1/customers/ \
-  -H "Content-Type: application/json" \
-  -d '{
-    "customer_number": "C001",
-    "full_name": "Migrated Customer",
-    "legacy_id": 5432,
-    "legacy_code": 7890,
-    "customer_type": 1,
-    "customer_flag": "migrated_2025",
-    "phone": "+39123456789"
-  }'
-```
-
-Response includes the populated `extra` field:
-```json
-{
-  "id": 42,
-  "customer_number": "C001",
-  "full_name": "Migrated Customer",
-  "legacy_id": 5432,
-  "legacy_code": 7890,
-  "customer_type": 1,
-  "customer_flag": "migrated_2025",
-  "extra": {
-    "legacy_id": 5432,
-    "legacy_code": 7890,
-    "customer_type": 1,
-    "customer_flag": "migrated_2025"
-  },
-  ...
-}
-```
+The reference data come from `oilmill/istat_data.py`. The provinces include the ones created after 2009 (FM, MB, BT, SU, ...).
 
 ---
 
-## Continuous Weighing Device Integration
+## 3. Legacy fields
 
-### Socket Reader Service
-
-A new `socket-reader` service listens for continuous data from digital scales:
-
-**Port:** 9001 (configurable via `SCALE_PORT`)
-
-**Data Format:**
-```
-<weight> kg;<tare> kg;<customer_code>[;<customer_name>]\r\n\r\n
-```
-
-**Example:**
-```
-90.5 kg;10.0 kg;C001;John Doe\r\n\r\n
-```
-
-**Features:**
-- Automatic duplicate detection
-- Error recovery with logging
-- Sends data to `/api/v1/weighings/ingest/` endpoint
-- Parses weight/tare with multiple unit support (kg, g, lbs)
-
-**Docker Integration:**
-```yaml
-socket-reader:
-  build: ./apps/backend
-  ports:
-    - "9001:9001"
-  environment:
-    SCALE_HOST: 0.0.0.0
-    SCALE_PORT: 9001
-    BACKEND_URL: http://backend:8000/api/v1
-```
+- **Where they are kept.** `legacy_id`, `legacy_code`, `customer_type` and `customer_flag` are also copied into the `extra` JSON field.
+- **Updates.** An update **merges** the incoming `extra` into the stored one, so legacy data is never lost on a later edit.
+- **Queries.** `Customer.objects.filter(legacy_id=123)` and `Customer.objects.filter(extra__legacy_id=123)`.
+- **Imports.** Legacy imports (Access, Excel, CSV) are in `services/ingestion`.
+- **Unknown customer codes.** The device ingest does **not** create customers. A weighing with an unknown code arrives without a customer, and the office assigns it from the weighings page.
 
 ---
 
-## Testing the Features
+## 4. Weighing devices
 
-### Test CF/P.IVA Validation
+### Scale reader (`socket-reader`)
 
-```bash
-# Test valid CF
-curl -X POST http://localhost:8010/api/v1/customers/ \
-  -H "Content-Type: application/json" \
-  -d '{"customer_number":"T1","full_name":"Test","tax_code":"RSSMRA80A01H501X"}'
+The reader takes the scale's frames over TCP (`tcp_listen`/`tcp_connect`) or a serial port, as configured in Administration → Scale. It recognises the RALL (83 characters, gross + tare + alibi), PID (48) and READ (17) frames by their length.
 
-# Test invalid CF (too short)
-curl -X POST http://localhost:8010/api/v1/customers/ \
-  -H "Content-Type: application/json" \
-  -d '{"customer_number":"T2","full_name":"Test","tax_code":"SHORT"}'
-# → 400 Bad Request: Codice fiscale non valido: servono 16 caratteri.
-```
+- **One weighing per load.** The first stable weight above the zero band is captured. The next capture becomes possible only after the platform goes back below the band, so a load that stays on the platform produces exactly one weighing.
+- **References.** Each weighing gets `scale:<scale number>:<capture time>`. The alibi number goes into `raw`.
+- **Delivery.** Each weighing is first written to a local spool and then sent with ingest contract v2. If the backend is unreachable or the configuration is wrong, nothing is lost.
+- **Access** (`tcp_listen` mode). `SCALE_ALLOWED_IPS` (`OILMILL_SCALE_ALLOWED_IPS` in `.env`) is a comma-separated list of the hosts allowed to connect, or `*` for any host.
+  - **Empty in production:** the reader refuses every connection and logs an error. The scale port is published, so anyone on the network could otherwise send weights as the scale.
+  - **Empty in development** (`OILMILL_DEBUG` on): any host is accepted, with a warning.
 
-### Test ISTAT Lookup
+Contract, references and delivery guarantees are described in [docs/ingest-contract.md](docs/ingest-contract.md).
 
-```bash
-# Search provinces
-curl "http://localhost:8010/api/v1/istat/provinces/?search=BR" | python -m json.tool
+### Forklift (Extrim K54)
 
-# List all countries
-curl http://localhost:8010/api/v1/istat/countries/ | python -m json.tool
-```
+The `forklift-daemon` service of `services/ingestion` follows the K54 log. The field the log calls "netto" is the **gross** weight. The daemon sends gross weight and tare (0 = no tare) with a reference built from the event, saves its position after every acknowledged batch, and survives log rotation and backend outages.
 
-### Test Frontend Autocomplete
+### Heartbeat
 
-Open the office console at `http://localhost:5173`, navigate to "Nuovo Cliente", and start typing in the Provincia field. You should see province suggestions appear.
+Both devices call `POST /api/v1/devices/heartbeat/` every 5 minutes. The dashboard shows when each device was last seen.
 
 ---
 
-## Data Model
+## Customer fields
 
-### Customer Fields Summary
+| Field | Type | Notes |
+|---|---|---|
+| `customer_number` | string | unique; letters, digits, `.`, `-`, `_` (max 32); the next free number is suggested |
+| `full_name` | string | person's full name (rebuilt from the parts) or business name |
+| `first_name`, `middle_name`, `last_name` | string | persons |
+| `tax_code` | string | 16 characters (person) or 11 digits (company) for Italian customers |
+| `vat_number` | string | 11 digits for Italian customers |
+| `customer_type` | integer | 1 = person, 2 = company (derived from the CF/P.IVA when not sent; empty without either) |
+| `province` | string | ISTAT province code |
+| `country_code` | string | ISO 3166-1 alpha-2, default `IT` |
+| `legacy_id`, `legacy_code`, `customer_flag` | — | legacy data, also kept in `extra` |
+| `extra` | JSON | merged on update |
+| `data_quality` | read-only | `{needs_correction, issues[]}` |
 
-| Field | Type | Required | Notes |
-|-------|------|----------|-------|
-| customer_number | String | ✓ | Unique identifier |
-| full_name | String | ✓ | Customer name or business name |
-| tax_code | String | CF only if person | 16 characters |
-| vat_number | String | P.IVA only if company | 11 digits |
-| legacy_id | Integer | Optional | TB1 customer ID |
-| legacy_code | Integer | Optional | TB1 customer code |
-| customer_type | Integer | Optional | Auto-detected: 1=person, 2=company |
-| customer_flag | String | Optional | Custom tags |
-| province | String | Optional | 2-3 char ISTAT code |
-| country_code | String | Default "IT" | ISO 3166-1 alpha-2 |
-| extra | JSON | Auto-populated | Legacy field storage |
-
----
-
-## Future Enhancements
-
-1. **Commune Lookup**: Complete ISTAT commune (comune) database integration
-2. **Batch Import**: CSV/Excel import with auto-validation
-3. **Legacy System Sync**: Real-time sync with TB1 database
-4. **Address Validation**: Google Maps or Nominatim integration for address validation
-5. **Multi-language Support**: Localization for form labels and error messages
+Dedupe and merge of customers, and the reconciled legacy import, are planned for Phase 2 (see [docs/ROADMAP.md](docs/ROADMAP.md)).

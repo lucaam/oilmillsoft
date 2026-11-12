@@ -124,7 +124,8 @@ services:
     environment:
       SCALE_HOST: 0.0.0.0
       SCALE_PORT: 9001
-      SCALE_ALLOWED_IPS: ${OILMILL_SCALE_ALLOWED_IPS:-}
+      # development: any host may connect (production refuses every connection without a list)
+      SCALE_ALLOWED_IPS: ${OILMILL_SCALE_ALLOWED_IPS:-*}
       SCALE_DEVICE_TOKEN: ${OILMILL_SCALE_DEVICE_TOKEN:-dev-scale-token-0123456789abcdef}
       BACKEND_URL: http://backend:8010/api/v1
     volumes:

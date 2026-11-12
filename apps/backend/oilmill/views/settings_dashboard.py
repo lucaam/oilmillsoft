@@ -34,6 +34,7 @@ from ..serializers import (
     WeighingConfigurationSerializer,
 )
 from ..services import analytics
+from ..services.insights import build_operations_insights
 from ..services.weighings import LifecycleError
 
 User = get_user_model()
@@ -41,7 +42,6 @@ from .common import (
     _get_or_create_profile,
     _has_any_role,
     _role_forbidden,
-    build_operations_insights,
     sso_active,
 )
 
