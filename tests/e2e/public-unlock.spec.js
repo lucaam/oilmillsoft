@@ -1,7 +1,7 @@
 // G4 – Public unlock lockout and link regeneration.
-// The seed has ticket #1 (Giuseppe D'Angelo, born 1975-03-15) in "queued" status.
-// A wrong date triggers the lockout; the office regenerates the link; the old token is invalid
-// and the new one works.
+// Uses the dedicated G4 fixture: customer C0009 (Giovanna Quarti, born 1980-06-15),
+// weighing e2e-WG4, ticket queue_number=6.  This fixture is NOT shared with other specs,
+// because G4 mutates unlock_failures and replaces the public_token via reissue.
 const { test, expect } = require('@playwright/test')
 const { loginAs, csrfHeaders } = require('./authHelper')
 
@@ -16,10 +16,10 @@ test.describe('Sblocco pubblico: blocco e rigenerazione del link', () => {
     // 6 lockout attempts + reissue step + old-token step + new-token step can exceed 30 s under load.
     test.setTimeout(60_000)
 
-    // Find the public token for ticket #1 (Giuseppe D'Angelo).
+    // Find the public token for ticket #6 (Giovanna Quarti, G4 fixture).
     const queue = await (await page.request.get('/api/v1/public-queue/')).json()
-    const ticket = queue.queue.find((item) => item.queue_number === 1)
-    expect(ticket, 'ticket #1 in queue').toBeTruthy()
+    const ticket = queue.queue.find((item) => item.queue_number === 6)
+    expect(ticket, 'G4 fixture ticket #6 in queue').toBeTruthy()
     const token = ticket.public_token
     expect(token, 'public_token present').toBeTruthy()
 
@@ -35,9 +35,9 @@ test.describe('Sblocco pubblico: blocco e rigenerazione del link', () => {
         await page.locator('[data-test-subj="public-unlock-submit"]').click()
         await expect(page.locator('body')).toContainText(/non corrisponde/i)
       }
-      // 6th attempt: the lockout is now active → different error message (429).
+      // 6th attempt: use the CORRECT date to prove that lockout is count-based, not date-based.
       await page.goto(unlockUrl)
-      await page.locator('[data-test-subj="public-unlock-birth-date"]').fill('1990-01-01')
+      await page.locator('[data-test-subj="public-unlock-birth-date"]').fill('1980-06-15')
       await page.locator('[data-test-subj="public-unlock-submit"]').click()
       await expect(page.locator('body')).toContainText(/Troppi tentativi|riprova più tardi/i)
     })
@@ -50,13 +50,13 @@ test.describe('Sblocco pubblico: blocco e rigenerazione del link', () => {
       const officePage = await officeCtx.newPage()
       try {
         await loginAs(officePage, 'office')
-        // Find the weighing linked to ticket #1 (the first weighing of C0003).
-        const weighingResp = await officePage.request.get('/api/v1/weighings/?customer__customer_number=C0003&page_size=50')
+        // Find the weighing linked to ticket #6 (the G4 fixture weighing of C0009).
+        const weighingResp = await officePage.request.get('/api/v1/weighings/?customer__customer_number=C0009&page_size=50')
         expect(weighingResp.ok()).toBeTruthy()
         const weighings = (await weighingResp.json()).results ?? await weighingResp.json()
-        // The weighing of C0003 (Giuseppe D'Angelo, ticket #1) is the one with source_ref e2e-W5.
-        const weighing = weighings.find((w) => w.source_ref === 'e2e-W5')
-        expect(weighing, 'weighing e2e-W5 for C0003').toBeTruthy()
+        // The weighing of C0009 (Giovanna Quarti, ticket #6) has source_ref e2e-WG4.
+        const weighing = weighings.find((w) => w.source_ref === 'e2e-WG4')
+        expect(weighing, 'weighing e2e-WG4 for C0009').toBeTruthy()
 
         const reissueResp = await officePage.request.post(
           `/api/v1/weighings/${weighing.id}/reissue-public-link/`,
@@ -76,7 +76,7 @@ test.describe('Sblocco pubblico: blocco e rigenerazione del link', () => {
     await test.step('The old token now returns a not-found error (reissue replaced the token)', async () => {
       await page.goto(unlockUrl)
       // The unlock page always shows the form on load; validity is checked on submit.
-      await page.locator('[data-test-subj="public-unlock-birth-date"]').fill('1990-01-01')
+      await page.locator('[data-test-subj="public-unlock-birth-date"]').fill('1980-06-15')
       await page.locator('[data-test-subj="public-unlock-submit"]').click()
       // After reissue(), the old token row no longer exists → 404 "Link non trovato."
       await expect(page.locator('body')).toContainText(/Link non trovato|not found|scaduto/i)
@@ -84,9 +84,9 @@ test.describe('Sblocco pubblico: blocco e rigenerazione del link', () => {
 
     await test.step('The new token allows a correct unlock', async () => {
       await page.goto(`/public/unlock?t=${newToken}`)
-      await page.locator('[data-test-subj="public-unlock-birth-date"]').fill('1975-03-15')
+      await page.locator('[data-test-subj="public-unlock-birth-date"]').fill('1980-06-15')
       await page.locator('[data-test-subj="public-unlock-submit"]').click()
-      await expect(page.locator('body')).toContainText("Giuseppe D'Angelo")
+      await expect(page.locator('body')).toContainText('Giovanna Quarti')
     })
   })
 })

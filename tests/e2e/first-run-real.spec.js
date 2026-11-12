@@ -28,7 +28,8 @@ test.describe('Primo avvio reale (DB vuoto)', () => {
       const badResp = page.waitForResponse((r) => r.url().includes('/api/v1/auth/bootstrap-first-user/'))
       await page.locator('[data-test-subj="login-submit"]').click()
       expect((await badResp).status()).toBe(403)
-      await expect(page.locator('body')).toContainText(/Codice|code/i)
+      // The error callout (not the field label) must be visible to prove the UI surfaced the 403.
+      await expect(page.locator('[data-test-subj="login-error"]')).toBeVisible()
       // The API confirms no person has been created yet.
       const state = await (await request.get('/api/v1/auth/state/')).json()
       expect(state.has_users).toBe(false)

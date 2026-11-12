@@ -26,7 +26,7 @@ module.exports = defineConfig({
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:5176',
     headless: true,
-    // Traces are kept on the first retry (or on failure if retries=0 is kept on failure).
+    // Traces are kept on failure (retries=0, so the only run is always the "first").
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -40,6 +40,8 @@ module.exports = defineConfig({
       name: 'chromium',
       testIgnore: [/global\.setup\.js/, /first-run-real\.spec\.js/],
       dependencies: ['setup'],
+      // Exclude @tablet/@phone tests: those are viewport-specific and run in the tablet/phone projects.
+      grepInvert: /@tablet|@phone/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1440, height: 900 },
