@@ -5,6 +5,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
 from oilmill.customer_quality import customer_quality_issues
+from oilmill.device_auth import issue_device_token
 from oilmill.models import Customer, MillingBatch, QueueTicket, UserProfile, Weighing
 
 User = get_user_model()
@@ -149,7 +150,10 @@ class RefactFlowTests(APITestCase):
         self.assertEqual(post_validate_patch.status_code, 400)
 
     def test_scale_weighing_without_customer_can_be_assigned(self):
-        ingest = self.client.post(
+        # scale_device records come from the scale reader itself (device token), never a session
+        issue_device_token("scale", "scale-key-0123456789abcdefghij", allowed_sources=["scale_device"], scopes=["ingest"])
+        device = APIClient(HTTP_AUTHORIZATION="Device scale-key-0123456789abcdefghij")
+        ingest = device.post(
             "/api/v1/weighings/ingest/",
             {
                 "records": [

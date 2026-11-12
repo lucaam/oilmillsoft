@@ -538,15 +538,7 @@ class WeighingSerializer(serializers.ModelSerializer):
     queue_ticket_id = serializers.IntegerField(source="queue_ticket.id", read_only=True, default=None)
     queue_ticket_number = serializers.IntegerField(source="queue_ticket.queue_number", read_only=True, default=None)
     queue_ticket_status = serializers.CharField(source="queue_ticket.status", read_only=True, default=None)
-    public_view_url = serializers.SerializerMethodField(read_only=True)
     applied_price_per_kg = serializers.DecimalField(max_digits=8, decimal_places=2, allow_null=True, required=False)
-
-    def get_public_view_url(self, obj):
-        request = self.context.get("request")
-        path = f"/public/weighing?weighing_id={obj.id}"
-        if request is not None:
-            return request.build_absolute_uri(path)
-        return path
 
     def validate(self, attrs):
         instance = getattr(self, "instance", None)
@@ -578,9 +570,11 @@ class WeighingSerializer(serializers.ModelSerializer):
             "queue_ticket_id",
             "queue_ticket_number",
             "queue_ticket_status",
-            "public_view_url",
             "created_at",
         ]
+        # Validation only through the validate/invalidate actions (a create with
+        # is_validated=true used to skip them).
+        read_only_fields = ["is_validated", "validated_at"]
 
 
 class WeighingManualCreateSerializer(serializers.ModelSerializer):
@@ -671,6 +665,13 @@ class WeighingIngestItemSerializer(serializers.Serializer):
     tare_kg = serializers.FloatField(required=False, allow_null=True)
     movement_type = serializers.IntegerField(required=False, default=1)
     raw = serializers.JSONField(required=False, default=dict)
+
+    def validate_raw(self, value):
+        if value is None:
+            return {}
+        if not isinstance(value, dict):  # dict(raw) used to crash with a 500
+            raise serializers.ValidationError("raw deve essere un oggetto JSON.")
+        return value
 
 
 class WeighingIngestSerializer(serializers.Serializer):

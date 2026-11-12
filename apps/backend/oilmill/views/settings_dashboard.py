@@ -26,7 +26,7 @@ from ..models import (
     Weighing,
     WeighingConfiguration,
 )
-from ..permissions import INTAKE, STAFF
+from ..permissions import ADMINS, INTAKE, STAFF, public_read
 from ..public_payloads import public_absolute_url
 from ..serializers import (
     AppConfigurationSerializer,
@@ -40,6 +40,7 @@ from .common import (
     _has_any_role,
     _role_forbidden,
     build_operations_insights,
+    sso_active,
 )
 
 
@@ -313,7 +314,9 @@ class WeighingSettingsView(APIView):
 
 
 class AppSettingsView(APIView):
-    permission_classes = [permissions.AllowAny]
+    # Public GET (branding for the login page and the TV), writes for administrators;
+    # SSO/notification secrets additionally need a superuser (checked per field below).
+    permission_classes = [public_read(*ADMINS)]
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def _require_settings_admin(self, request):
@@ -342,7 +345,7 @@ class AppSettingsView(APIView):
         public_data = {
             "mill_name": config.mill_name,
             "mill_logo_url": public_absolute_url(request, config.mill_logo.url) if config.mill_logo else "",
-            "oidc_enabled": config.oidc_enabled,
+            "oidc_enabled": sso_active(config),  # the kill switch wins over the stored flag
             "oidc_provider_url": config.oidc_provider_url,
             "oidc_group_attribute": config.oidc_group_attribute,
             "oidc_scopes": config.oidc_scopes,

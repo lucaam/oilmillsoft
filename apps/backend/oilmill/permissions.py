@@ -67,3 +67,15 @@ def roles_required(*roles, read=()):
         (RolePermission,),
         {"roles": tuple(roles), "read_roles": tuple(read)},
     )
+
+
+def public_read(*roles):
+    """Anyone may read (the view returns a public payload to anonymous users); writes need
+    ``roles``. ``permission_classes = [public_read(*ADMINS)]``"""
+
+    class PublicRead(RolePermission):
+        def has_permission(self, request, view):
+            return request.method in SAFE_METHODS or super().has_permission(request, view)
+
+    PublicRead.roles = tuple(roles)
+    return PublicRead

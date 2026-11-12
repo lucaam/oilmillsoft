@@ -19,6 +19,8 @@ from rest_framework.permissions import BasePermission
 from .models import DeviceToken, UserProfile
 
 KEYWORD = "Device"
+# Weighing.source values written by the field devices (see ensure_device_tokens).
+DEVICE_SOURCES = frozenset({"scale_device", "forklift.log"})
 PREFIX_LENGTH = 8
 HEARTBEAT_EVERY = timedelta(minutes=1)
 
@@ -41,10 +43,19 @@ def issue_device_token(name, key, *, allowed_sources=(), scopes=()):
     if created:
         user.set_unusable_password()
         user.save(update_fields=["password"])
-    UserProfile.objects.update_or_create(user=user, defaults={"role": UserProfile.ROLE_FORKLIFT, "is_active": True})
+    UserProfile.objects.update_or_create(user=user, defaults={"role": UserProfile.ROLE_FORKLIFT})
+    # A token deactivated by an administrator stays deactivated across restarts: only a new
+    # token starts active (re-enable it from the Django admin).
     token, _ = DeviceToken.objects.update_or_create(
         name=name,
         defaults={
+            "user": user,
+            "key_prefix": key[:PREFIX_LENGTH],
+            "key_hash": hash_key(key),
+            "allowed_sources": list(allowed_sources),
+            "scopes": list(scopes),
+        },
+        create_defaults={
             "user": user,
             "key_prefix": key[:PREFIX_LENGTH],
             "key_hash": hash_key(key),
@@ -54,6 +65,14 @@ def issue_device_token(name, key, *, allowed_sources=(), scopes=()):
         },
     )
     return token
+
+
+def device_sources():
+    """Sources reserved to devices: the built-in ones plus any token's allowed sources."""
+    sources = set(DEVICE_SOURCES)
+    for allowed in DeviceToken.objects.values_list("allowed_sources", flat=True):
+        sources.update(allowed or [])
+    return sources
 
 
 class DeviceTokenAuthentication(authentication.BaseAuthentication):

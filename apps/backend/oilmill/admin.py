@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 from .admin_login import PolicyAwareAdminAuthenticationForm
-from .models import AuditEvent, Campaign, Counter, Customer, MillingBatch, QueueTicket, Weighing
+from .models import AuditEvent, Campaign, Counter, Customer, DeviceToken, MillingBatch, QueueTicket, Weighing
 
 # Same "SSO only" policy as the API login (the throttling is in admin_login).
 admin.site.login_form = PolicyAwareAdminAuthenticationForm
@@ -64,3 +64,20 @@ class WeighingAdmin(admin.ModelAdmin):
     list_display = ("occurred_at", "customer", "net_kg", "tare_kg", "source", "movement_type")
     list_filter = ("source", "movement_type")
     search_fields = ("customer__customer_number", "source_ref")
+
+
+@admin.register(DeviceToken)
+class DeviceTokenAdmin(admin.ModelAdmin):
+    """Revoke or re-enable a device (``is_active``). Keys are issued by
+    ``manage.py ensure_device_tokens`` from the environment, never typed here."""
+
+    list_display = ("name", "key_prefix", "is_active", "last_used_at", "created_at")
+    list_filter = ("is_active",)
+    fields = ("name", "user", "key_prefix", "allowed_sources", "scopes", "is_active", "last_used_at", "created_at")
+    readonly_fields = ("name", "user", "key_prefix", "allowed_sources", "scopes", "last_used_at", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # deactivate instead: the audit trail references the device user

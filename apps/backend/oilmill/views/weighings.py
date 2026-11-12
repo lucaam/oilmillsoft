@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..audit_retention import retention_cutoff
-from ..device_auth import DeviceTokenAuthentication, device_scope
+from ..device_auth import DeviceTokenAuthentication, device_scope, device_sources
 from ..models import (
     AppConfiguration,
     AuditEvent,
@@ -63,7 +63,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
         return super().retrieve(request, *args, **kwargs)
 
     def create(self, request, *args, **kwargs):
-        err = self._require_weighings_access(request)
+        err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request, creating=True)
         if err:
             return err
 
@@ -76,20 +76,37 @@ class WeighingViewSet(viewsets.ModelViewSet):
             )
         return super().create(request, *args, **kwargs)
 
-    def _forbid_forklift_pricing(self, request):
-        # Forklift drivers record weights; prices belong to the office.
-        if has_role(request.user, FORKLIFT) and "applied_price_per_kg" in request.data:
-            return _role_forbidden("Il mulettista non può modificare i prezzi.")
+    def _forbid_forklift_pricing(self, request, creating=False):
+        """Forklift drivers record weights; prices belong to the office. On create an empty
+        price is fine (the default price applies); on update any price field is a change."""
+        if not has_role(request.user, FORKLIFT) or "applied_price_per_kg" not in request.data:
+            return None
+        if creating and request.data.get("applied_price_per_kg") in (None, ""):
+            return None
+        return _role_forbidden("Il mulettista non può impostare i prezzi.")
+
+    def _forbid_forklift_editing_validated(self, request):
+        # A validated weighing is billed: the forklift may only correct pending ones.
+        if has_role(request.user, FORKLIFT) and self.get_object().is_validated:
+            return _role_forbidden("Il mulettista non può modificare una pesata validata.")
         return None
 
     def update(self, request, *args, **kwargs):
-        err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request)
+        err = (
+            self._require_weighings_access(request)
+            or self._forbid_forklift_pricing(request)
+            or self._forbid_forklift_editing_validated(request)
+        )
         if err:
             return err
         return super().update(request, *args, **kwargs)
 
     def partial_update(self, request, *args, **kwargs):
-        err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request)
+        err = (
+            self._require_weighings_access(request)
+            or self._forbid_forklift_pricing(request)
+            or self._forbid_forklift_editing_validated(request)
+        )
         if err:
             return err
         return super().partial_update(request, *args, **kwargs)
@@ -117,6 +134,14 @@ class WeighingViewSet(viewsets.ModelViewSet):
             except Customer.DoesNotExist:
                 return Response({"detail": "Cliente non trovato."}, status=status.HTTP_404_NOT_FOUND)
         elif isinstance(create_customer_payload, dict):
+            if not has_role(request.user, *STAFF):
+                # Intake roles (forklift) may only register a name: membership (member
+                # price), fiscal data and contacts belong to the office.
+                create_customer_payload = {
+                    "first_name": create_customer_payload.get("first_name", ""),
+                    "last_name": create_customer_payload.get("last_name", ""),
+                    "quick_create": True,
+                }
             customer_serializer = CustomerSerializer(data=create_customer_payload, context={"request": request})
             customer_serializer.is_valid(raise_exception=True)
             customer_number = (customer_serializer.validated_data.get("customer_number") or "").strip()
@@ -157,7 +182,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["post"], url_path="manual")
     def manual_create(self, request):
-        err = self._require_weighings_access(request)
+        err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request, creating=True)
         if err:
             return err
         serializer = WeighingManualCreateSerializer(data=request.data)
@@ -331,10 +356,17 @@ class WeighingIngestView(APIView):
         serializer = WeighingIngestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
+        sources = {item["source"] for item in serializer.validated_data["records"]}
         if token is not None:
-            foreign = sorted({item["source"] for item in serializer.validated_data["records"]} - set(token.allowed_sources or []))
+            foreign = sorted(sources - set(token.allowed_sources or []))
             if foreign:
                 return _role_forbidden(f"Il dispositivo '{token.name}' non può inviare pesate con source {foreign}.")
+        else:
+            # Device sources are reserved to the devices: a session could otherwise write
+            # "scale_device" records and take their (source, source_ref) dedupe keys.
+            reserved = sorted(sources & device_sources())
+            if reserved:
+                return _role_forbidden(f"Le sorgenti {reserved} sono riservate ai dispositivi.")
 
         created_count = 0
         ignored_count = 0

@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.db.models import ProtectedError
 from django.http import Http404
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
@@ -88,6 +89,12 @@ def _seed_test_data_response(request):
     return Response(seed_extended(actor=request.user))
 
 
+def _manageable_profiles():
+    """People only: device service users (scale, forklift daemon) are managed through their
+    DeviceToken; deleting one failed with a 500 and a reset turned it into a login account."""
+    return UserProfile.objects.select_related("user").filter(user__device_token__isnull=True)
+
+
 class UserManagementViewSet(viewsets.ViewSet):
     """
     Superuser/admin viewset for listing, creating, updating role/status, and deleting users.
@@ -112,7 +119,7 @@ class UserManagementViewSet(viewsets.ViewSet):
         err = self._require_user_manager(request)
         if err:
             return err
-        profiles = UserProfile.objects.select_related("user").all().order_by("user__username")
+        profiles = _manageable_profiles().order_by("user__username")
         serializer = UserProfileSerializer(profiles, many=True)
         return Response(serializer.data)
 
@@ -155,7 +162,7 @@ class UserManagementViewSet(viewsets.ViewSet):
             return err
 
         try:
-            profile = UserProfile.objects.select_related("user").get(pk=pk)
+            profile = _manageable_profiles().get(pk=pk)
         except UserProfile.DoesNotExist:
             return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
 
@@ -214,7 +221,7 @@ class UserManagementViewSet(viewsets.ViewSet):
             return err
 
         try:
-            profile = UserProfile.objects.select_related("user").get(pk=pk)
+            profile = _manageable_profiles().get(pk=pk)
         except UserProfile.DoesNotExist:
             return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
 
@@ -226,9 +233,18 @@ class UserManagementViewSet(viewsets.ViewSet):
         if profile.role == UserProfile.ROLE_SUPERUSER and _is_last_active_superuser(profile):
             return Response({"detail": "Deve restare almeno un superuser attivo."}, status=status.HTTP_400_BAD_REQUEST)
 
-        _record_audit_event("user.deleted", {"username": profile.user.username, "role": profile.role, "performed_by": _get_request_username(request)}, actor=request.user)
-        disconnect_user(profile.user.id)
-        profile.user.delete()
+        username, role, user_id = profile.user.username, profile.role, profile.user.id
+        try:
+            with transaction.atomic():
+                profile.user.delete()
+                # audited only once the delete succeeded (it was written before a failing one)
+                _record_audit_event("user.deleted", {"username": username, "role": role, "performed_by": _get_request_username(request)}, actor=request.user)
+        except ProtectedError:
+            return Response(
+                {"detail": "Utente collegato a dati che non possono essere eliminati: disattivalo invece."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        disconnect_user(user_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"], url_path="reset-password")
@@ -238,7 +254,7 @@ class UserManagementViewSet(viewsets.ViewSet):
             return err
 
         try:
-            profile = UserProfile.objects.select_related("user").get(pk=pk)
+            profile = _manageable_profiles().get(pk=pk)
         except UserProfile.DoesNotExist:
             return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
 
@@ -253,6 +269,8 @@ class UserManagementViewSet(viewsets.ViewSet):
 
         profile.user.set_password(new_password)
         profile.user.save(update_fields=["password"])
+        # HTTP sessions die with the old password hash; open sockets must be closed too.
+        disconnect_user(profile.user.id)
         _record_audit_event("user.password_reset", {"username": profile.user.username, "performed_by": _get_request_username(request)}, actor=request.user)
         return Response({"detail": "Password aggiornata."})
 
