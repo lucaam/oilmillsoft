@@ -237,8 +237,10 @@ REST_FRAMEWORK = {
     "NUM_PROXIES": int(os.getenv("OILMILL_NUM_PROXIES", "0")),
 }
 
-# Wrong passwords per username in 15 minutes before the login refuses it (any client IP).
+# Wrong passwords in 15 minutes before the login refuses a username (oilmill.throttling):
+# per (username, client IP), and per username from any IP (``manage.py unlock_login``).
 LOGIN_MAX_FAILURES = int(os.getenv("OILMILL_LOGIN_MAX_FAILURES", "10"))
+LOGIN_MAX_FAILURES_TOTAL = int(os.getenv("OILMILL_LOGIN_MAX_FAILURES_TOTAL", "50"))
 
 # Shared cache (throttling state) on Redis; a Redis outage degrades to "no throttling
 # state" with a warning, never to a 500 (oilmill.cache.FailOpenRedisCache).

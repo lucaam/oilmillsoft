@@ -63,7 +63,7 @@ The backend uses environment variables defined in `docker-compose.yml`:
 
 - `OILMILL_CSRF_TRUSTED_ORIGINS`: comma-separated browser origins (scheme + host + port) allowed to send authenticated writes and to open websockets.
 - `OILMILL_CORS_ALLOWED_ORIGINS`: only if the UI is served from another origin.
-- `OILMILL_NUM_PROXIES`: number of trusted reverse proxies that append the client IP to `X-Forwarded-For` (Vite in development = `1`, nginx in production = `1`). Default `0`: the header is ignored and `REMOTE_ADDR` is used, so a client cannot choose its own rate-limit bucket. Never publish the backend port when this is above 0.
+- `OILMILL_NUM_PROXIES`: number of trusted reverse proxies that append the client IP to `X-Forwarded-For` (nginx in production = `1`). Default `0`: the header is ignored and `REMOTE_ADDR` is used, so a client cannot choose its own rate-limit bucket. Set it above 0 only when the backend port is not reachable directly (the development compose publishes 8010, so it keeps 0).
 - `OILMILL_USE_X_FORWARDED_HOST`: trust the proxy's `X-Forwarded-Host` (needed for correct absolute links behind Vite or nginx).
 - `OILMILL_SECURE_PROXY_SSL_HEADER`: trust `X-Forwarded-Proto: https` from the proxy (TLS terminated by nginx).
 - `OILMILL_PUBLIC_BASE_URL`: public address used in QR codes and public links, e.g. `https://frantoio.example.it`.
@@ -72,7 +72,8 @@ The backend uses environment variables defined in `docker-compose.yml`:
 ### Login and public endpoints
 
 - `OILMILL_THROTTLE_LOGIN` (default `10/min`): login attempts per client IP, for the API and the Django admin, logged-in sessions included.
-- `OILMILL_LOGIN_MAX_FAILURES` (default `10`): wrong passwords per username in 15 minutes, from any IP, before the login refuses that username.
+- `OILMILL_LOGIN_MAX_FAILURES` (default `10`): wrong passwords per username *and client IP* in 15 minutes before the login refuses that username from that IP. Usernames are compared normalised (NFKC, case-insensitive).
+- `OILMILL_LOGIN_MAX_FAILURES_TOTAL` (default `50`): wrong passwords per username from any IP in 15 minutes (distributed guessing). Anyone can deliberately keep an account locked this way: `python manage.py unlock_login <username>` clears it.
 - `OILMILL_THROTTLE_PUBLIC_UNLOCK` (default `10/min`): attempts per client IP on the public name unlock (each public link also has its own lockout, stored in the database).
 - `OILMILL_ENABLE_DEBUG_ENDPOINTS` (default `false`): data reset and seed endpoints, development and E2E only.
 - `OILMILL_OIDC_ENABLED` (default `false`): SSO kill switch; while off every OIDC endpoint answers 404.

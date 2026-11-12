@@ -1,9 +1,11 @@
 """Brute-force protection of the password login (security review A1)."""
 
 import json
+from io import StringIO
 
 import pytest
 from django.core.cache import cache
+from django.core.management import call_command
 from django.test import override_settings
 
 from oilmill.models import AppConfiguration, UserProfile
@@ -48,16 +50,38 @@ def test_rotating_x_forwarded_for_does_not_reset_the_limit(client, monkeypatch):
     assert statuses == [401, 401, 401, 429]
 
 
-@override_settings(LOGIN_MAX_FAILURES=3)
-def test_wrong_passwords_lock_the_username_whatever_the_client_ip(client):
+@override_settings(LOGIN_MAX_FAILURES=3, LOGIN_MAX_FAILURES_TOTAL=5)
+def test_distributed_guessing_locks_the_username_from_any_ip(client):
     victim = UserFactory(role=UserProfile.ROLE_ADMIN)
     bystander = UserFactory(role=UserProfile.ROLE_OFFICE)
 
-    for n in range(3):
+    for n in range(5):
         assert _login(client, victim.username, f"guess-{n}", REMOTE_ADDR=f"10.0.1.{n}").status_code == 401
 
     assert _login(client, victim.username, PASSWORD, REMOTE_ADDR="10.0.2.1").status_code == 429  # even the right one
     assert _login(client, bystander.username, PASSWORD).status_code == 200  # other accounts unaffected
+
+    call_command("unlock_login", victim.username, stdout=StringIO())
+    assert _login(client, victim.username, PASSWORD, REMOTE_ADDR="10.0.2.1").status_code == 200
+
+
+@override_settings(LOGIN_MAX_FAILURES=3, LOGIN_MAX_FAILURES_TOTAL=50)
+def test_one_attacker_ip_cannot_lock_the_real_user_out(client):
+    # Security review: 10 wrong passwords every 15 minutes kept any account locked forever.
+    victim = UserFactory(role=UserProfile.ROLE_ADMIN)
+    for n in range(5):
+        _login(client, victim.username, f"guess-{n}", REMOTE_ADDR="10.6.6.6")
+    assert _login(client, victim.username, PASSWORD, REMOTE_ADDR="10.6.6.6").status_code == 429
+    assert _login(client, victim.username, PASSWORD, REMOTE_ADDR="10.0.0.20").status_code == 200  # the real user
+
+
+@override_settings(LOGIN_MAX_FAILURES=3)
+def test_unicode_and_case_variants_share_the_failure_budget(client, django_user_model):
+    # The admin form normalises usernames (NFKC): "𝐛𝐨𝐬𝐬" logged in as "boss" with a fresh budget.
+    _staff(django_user_model, "boss", UserProfile.ROLE_SUPERUSER)
+    for variant in ("boss", "BOSS", "ｂｏｓｓ"):
+        _login(client, variant, "guess")
+    assert _admin_login(client, "𝐛𝐨𝐬𝐬", PASSWORD).status_code == 429
 
 
 @override_settings(LOGIN_MAX_FAILURES=3)
@@ -89,7 +113,14 @@ def test_sso_only_answers_the_same_for_right_and_wrong_passwords(client, sso_onl
     assert _login(client, office.username, "wrong").status_code == 403
     assert _login(client, office.username, PASSWORD).status_code == 403
     assert _login(client, "nobody", "wrong").status_code == 403
+    assert _login(client, root.username, "wrong").status_code == 403  # superuser names do not leak either
     assert _login(client, root.username, PASSWORD).status_code == 200  # break-glass
+
+
+def test_createsuperuser_accounts_keep_the_break_glass_login(client, django_user_model, sso_only):
+    # README: the first account is made with createsuperuser, whose profile role is "viewer".
+    django_user_model.objects.create_superuser("rescue", "rescue@example.com", PASSWORD)
+    assert _login(client, "rescue", PASSWORD).status_code == 200
 
 
 def _staff(django_user_model, username, role):
@@ -133,7 +164,10 @@ def test_the_django_admin_login_applies_the_sso_only_policy(client, django_user_
     _staff(django_user_model, "boss", UserProfile.ROLE_SUPERUSER)
 
     refused = _admin_login(client, "manager", PASSWORD)
-    assert refused.status_code == 200 and "SSO" in refused.content.decode()
+    wrong = _admin_login(client, "manager", "wrong-password")
+    wrong_superuser = _admin_login(client, "boss", "wrong-password")
+    for page in (refused, wrong, wrong_superuser):  # same answer: no password or name oracle
+        assert page.status_code == 200 and "solo tramite SSO" in page.content.decode()
     assert client.get("/admin/").status_code == 302  # not logged in: redirected to the login
     assert _admin_login(client, "boss", PASSWORD).status_code == 302
 

@@ -12,8 +12,8 @@ services:
       OILMILL_ALLOWED_HOSTS: "*"
       OILMILL_ENABLE_DEBUG_ENDPOINTS: "true"
       OILMILL_USE_X_FORWARDED_HOST: "true"
-      # One trusted proxy (Vite, xfwd) appends the client IP to X-Forwarded-For.
-      OILMILL_NUM_PROXIES: "1"
+      # OILMILL_NUM_PROXIES stays 0 here: port 8010 is published, so X-Forwarded-For can be
+      # forged by anyone reaching it directly (behind nginx in production: 1, port closed).
       # Device credentials for the ingest API (development defaults; set real ones in .env).
       OILMILL_SCALE_DEVICE_TOKEN: ${OILMILL_SCALE_DEVICE_TOKEN:-dev-scale-token-0123456789abcdef}
       OILMILL_FORKLIFT_DEVICE_TOKEN: ${OILMILL_FORKLIFT_DEVICE_TOKEN:-dev-forklift-token-0123456789abcdef}
