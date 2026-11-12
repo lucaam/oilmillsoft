@@ -156,7 +156,7 @@ describe('ALTO 3: personal data go at 24 h whatever the outbox is doing', () => 
   ])('expires and deletes the body with %s, on its own timer (no flush, no purge)', async (_name, { userId, offline }) => {
     vi.useFakeTimers({ now: START, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
     const store = memoryStore('id')
-    const outbox = createOutbox({ send: vi.fn(async () => ok({})), store, isOffline: () => offline })
+    const outbox = createOutbox({ send: vi.fn(async () => ok({})), store, isOffline: () => offline, counter: memoryStore('key') })
     outbox.bindUser(userId)
     await vi.advanceTimersByTimeAsync(0)
     await outbox.add(operation({ type: 'customer.create', resource: 'customer:op:1', personal: true, expiresAt: START + PERSONAL_TTL_MS, request: { method: 'POST', path: '/customers/', body: { full_name: 'Mario Rossi', tax_code: 'RSSMRA80A01H501U' }, ifMatch: null } }))
@@ -250,9 +250,10 @@ describe('BASSO 8: lease and claims', () => {
     // tab A holds the lease and froze
     await createLease({ owner: 'a', store: meta }).acquire()
     const send = vi.fn(async () => ok({}))
-    const tabB = createOutbox({ send, store, lease: createLease({ owner: 'b', store: meta }), signal: newSignal(), owner: 'b' })
+    const tabB = createOutbox({ send, store, lease: createLease({ owner: 'b', store: meta }), signal: newSignal(), owner: 'b', counter: memoryStore('key') })
     tabB.bindUser(1)
     await tabB.add(operation())
+    tabB.flush() // as submit() does after queuing: B finds the lease taken
     await vi.advanceTimersByTimeAsync(0)
     expect(send).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(15_100) // A's lease ends: B's own timer, no other trigger
@@ -266,7 +267,7 @@ describe('BASSO 8: lease and claims', () => {
     const meta = memoryStore('key')
     let answer
     const send = () => new Promise((resolve) => { answer = resolve })
-    const tabA = createOutbox({ send, store: memoryStore('id'), lease: createLease({ owner: 'a', store: meta }), autoSchedule: false, owner: 'a' })
+    const tabA = createOutbox({ send, store: memoryStore('id'), lease: createLease({ owner: 'a', store: meta }), autoSchedule: false, owner: 'a', counter: memoryStore('key') })
     tabA.bindUser(1)
     await tabA.add(operation())
     const flushing = tabA.flush()

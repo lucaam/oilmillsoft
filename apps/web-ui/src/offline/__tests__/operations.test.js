@@ -308,6 +308,42 @@ describe('preconditions in a row (MEDIO 4)', () => {
   })
 })
 
+describe('operations made in the same millisecond (two quick taps)', () => {
+  it('keep the order they were made in, and each If-Match names the one just before', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-11-12T10:00:00+01:00'), toFake: ['Date'] }) // the clock never moves
+    try {
+      resetNetworkForTests({ browserOnline: false })
+      const { outbox, submit, calls } = harness((request, call) => ok({ id: 9, version: 3 + call }))
+      const made = []
+      for (const params of [
+        { weighingId: 9, version: 3, customerId: 4 },
+        { weighingId: 9, version: 3, customerId: 5 },
+        { weighingId: 9, version: 3, customerId: 6 },
+      ]) made.push((await submit('weighing.assign_customer', params, { user: forklift })).opId)
+      made.push((await submit('weighing.validate', { weighingId: 9, version: 3 }, { user: forklift })).opId)
+      // and two at once, racing: the second waits for the first to be added
+      const [racingA, racingB] = await Promise.all([
+        submit('weighing.assign_customer', { weighingId: 9, version: 3, customerId: 7 }, { user: forklift }),
+        submit('weighing.assign_customer', { weighingId: 9, version: 3, customerId: 8 }, { user: forklift }),
+      ])
+      made.push(racingA.opId, racingB.opId)
+
+      const items = await outbox.all()
+      expect(new Set(items.map((item) => item.createdAt)).size).toBe(1)
+      expect(items.map((item) => item.id)).toEqual(made)
+      expect(items.map((item) => item.request.ifMatch)).toEqual([3, ...made.slice(0, -1).map((id) => `{ref:${id}.version|3}`)])
+
+      resetNetworkForTests({ browserOnline: true })
+      outbox.bindUser(forklift.id)
+      await outbox.flush()
+      expect(calls.map((call) => call.body.customer_id ?? 'validate')).toEqual([4, 5, 6, 'validate', 7, 8])
+      expect(calls.map((call) => String(call.ifMatch))).toEqual(['3', '4', '5', '6', '7', '8'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('enqueue contract (WP1)', () => {
   it("sends the suggestion's weighings; a 400 nothing_to_enqueue is an error the operator sees", async () => {
     const { submit, calls, outbox } = harness(() => { throw refusal(400, { code: 'nothing_to_enqueue', detail: 'Nessuna pesata libera.' }) })
