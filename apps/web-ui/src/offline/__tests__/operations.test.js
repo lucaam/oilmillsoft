@@ -1,0 +1,255 @@
+import { describe, expect, it, vi } from 'vitest'
+import { ApiError, NetworkError, OfflineError } from '../../lib/api'
+import { objectStore } from '../db'
+import { UUID_V4 } from '../ids'
+import { isBrowserOffline, resetNetworkForTests } from '../network'
+import { OPERATIONS, applyMine, autoResolve, createSubmit, mergeFields } from '../operations'
+import { createOutbox } from '../outbox'
+
+const office = { id: 1, role: 'office' }
+const tablet = { id: 2, role: 'tablet' }
+const forklift = { id: 3, role: 'forklift' }
+const ok = (data = {}, status = 200) => ({ status, data, headers: new Headers() })
+const refusal = (status, data = {}) => new ApiError(data.detail || 'refused', status, data, new Headers())
+const json = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
+
+function harness(respond = () => ok({ event_id: 9 })) {
+  const calls = []
+  const onConflict = vi.fn()
+  const send = vi.fn(async (request) => {
+    calls.push(request)
+    return respond(request, calls.length)
+  })
+  const outbox = createOutbox({ send, autoSchedule: false, isOffline: isBrowserOffline, autoResolve })
+  const submit = createSubmit(outbox, { onConflict })
+  return { outbox, submit, calls, onConflict }
+}
+
+const stored = () => objectStore('outbox').getAll()
+
+describe('submit online', () => {
+  it('sends at once with a v4 Idempotency-Key and answers with the server response; nothing stays', async () => {
+    const { outbox, submit, calls } = harness(() => ok({ status: 'milling', ticket_id: 7, event_id: 9, already_applied: false }))
+    const result = await submit('queue.set_status', { ticketId: 7, status: 'milling', expectStatus: 'queued', queueNumber: 12 }, { user: tablet })
+
+    expect(result).toMatchObject({ ok: true, queued: false, status: 200, data: { event_id: 9 }, alreadyApplied: false })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ method: 'POST', path: '/queue-tickets/7/set-status/', idempotencyKey: result.opId, ifMatch: null })
+    expect(calls[0].idempotencyKey).toMatch(UUID_V4)
+    expect(calls[0].body).toMatchObject({ status: 'milling', expect_status: 'queued' })
+    expect(calls[0].body.occurred_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d$/)
+    expect(calls[0].queuedAt).toBe(calls[0].body.occurred_at)
+    expect(await outbox.all()).toEqual([])
+  })
+
+  it('throws the ApiError of a refusal and keeps nothing', async () => {
+    const { outbox, submit } = harness(() => { throw refusal(400, { gross_kg: ['Obbligatorio.'] }) })
+    await expect(submit('weighing.create_manual', { fields: { customer_id: 3 } }, { user: forklift })).rejects.toMatchObject({ name: 'ApiError', status: 400 })
+    expect(await outbox.all()).toEqual([])
+  })
+
+  it('opens the conflict dialog and keeps the operation to resolve', async () => {
+    const { outbox, submit, onConflict } = harness(() => { throw refusal(409, { code: 'stale_status', current_status: 'completed' }) })
+    const result = await submit('queue.set_status', { ticketId: 7, status: 'milling', expectStatus: 'queued' }, { user: tablet })
+    expect(result).toMatchObject({ conflict: true, code: 'stale_status' })
+    expect(onConflict).toHaveBeenCalledWith(result.opId)
+    expect(await outbox.get(result.opId)).toMatchObject({ state: 'conflict' })
+  })
+
+  it('waits behind an earlier operation of the same partita instead of overtaking it', async () => {
+    const { submit, calls } = harness(() => { throw new NetworkError('network') })
+    const first = await submit('queue.set_status', { ticketId: 7, status: 'milling' }, { user: tablet })
+    const second = await submit('queue.set_status', { ticketId: 7, status: 'completed', oilLiters: '52.4' }, { user: tablet })
+    expect(first).toMatchObject({ queued: true })
+    expect(second).toMatchObject({ queued: true })
+    expect(calls).toHaveLength(1) // only the first went out
+  })
+})
+
+describe('submit offline', () => {
+  it('waits on the device and goes out with the same key when the network is back', async () => {
+    resetNetworkForTests({ browserOnline: false })
+    const { outbox, submit, calls } = harness()
+    const result = await submit('queue.enqueue_weighings', { customerId: 3, customerNumber: 'C0003', group: { is_organic: true, extra: 'x' } }, { user: tablet })
+    expect(result).toMatchObject({ queued: true })
+    expect(calls).toHaveLength(0)
+    const [item] = await stored()
+    expect(item).toMatchObject({ id: result.opId, userId: 2, state: 'pending', request: { body: { customer_id: 3, is_organic: true } }, label: { params: { customer: 'C0003' } } })
+    expect(item.request.body).not.toHaveProperty('extra')
+
+    resetNetworkForTests({ browserOnline: true })
+    outbox.bindUser(tablet.id) // the ConnectivityProvider binds the signed-in user
+    await outbox.flush()
+    expect(calls.map((call) => call.idempotencyKey)).toEqual([result.opId])
+  })
+
+  it('puts the liters into a completion still waiting: one request (I6)', async () => {
+    resetNetworkForTests({ browserOnline: false })
+    const { outbox, submit, calls } = harness(() => ok({ status: 'completed', ticket_id: 7, event_id: 3 }))
+    const complete = await submit('queue.set_status', { ticketId: 7, status: 'completed', expectStatus: 'milling', oilLiters: '50.0', queueNumber: 12 }, { user: tablet })
+    const liters = await submit('batch.record_oil', { ticketId: 7, batchId: 4, version: 2, oilLiters: '52.4', queueNumber: 12 }, { user: tablet })
+    expect(liters).toMatchObject({ queued: true, opId: complete.opId, coalesced: true })
+    resetNetworkForTests({ browserOnline: true })
+    outbox.bindUser(tablet.id)
+    await outbox.flush()
+    expect(calls).toHaveLength(1)
+    expect(calls[0].body).toMatchObject({ status: 'completed', oil_liters: '52.4' })
+  })
+
+  it('coalesces two offline edits of a customer into one PATCH with both fields', async () => {
+    resetNetworkForTests({ browserOnline: false })
+    const { submit } = harness()
+    const first = await submit('customer.update', { customerId: 4, version: 3, customerNumber: 'C0004', changes: { phone: '333' }, base: { phone: '111' } }, { user: office })
+    const second = await submit('customer.update', { customerId: 4, version: 3, customerNumber: 'C0004', changes: { email: 'a@b.it' }, base: { email: '' } }, { user: office })
+    expect(second.opId).toBe(first.opId)
+    const [item] = await stored()
+    expect(item.request).toMatchObject({ method: 'PATCH', path: '/customers/4/', ifMatch: 3, body: { phone: '333', email: 'a@b.it' } })
+    expect(item.label).toEqual({ key: 'offline.ops.update_customer', params: { customer: 'C0004', count: 2 } })
+    expect(item.personal).toBe(true)
+    // 24 h for personal data, from the last edit
+    expect(item.expiresAt - item.createdAt).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000)
+    expect(item.expiresAt - item.createdAt).toBeLessThan(24 * 60 * 60 * 1000 + 5000)
+  })
+})
+
+describe('personal data (§3.8)', () => {
+  it('reach IndexedDB only when the first send fails for the network', async () => {
+    const seenDuringSend = []
+    let fail = false
+    const { outbox, submit } = harness(async () => {
+      seenDuringSend.push(JSON.stringify(await stored()))
+      if (fail) throw new NetworkError('network')
+      return ok({ id: 50, customer_number: 'C0050', version: 1 }, 201)
+    })
+    const created = await submit('customer.create', { fields: { first_name: 'Mario', last_name: 'Rossi', tax_code: 'RSSMRA80A01H501U', email: '' } }, { user: office })
+    expect(created).toMatchObject({ ok: true, data: { id: 50 } })
+    expect(seenDuringSend[0]).not.toMatch(/Rossi/) // in memory while in flight
+    expect(JSON.stringify(await stored())).not.toMatch(/Rossi/)
+    expect(await outbox.all()).toEqual([])
+
+    fail = true
+    const waiting = await submit('customer.create', { fields: { first_name: 'Anna', last_name: 'Verdi' } }, { user: office })
+    expect(waiting).toMatchObject({ queued: true })
+    const [item] = await stored()
+    expect(item).toMatchObject({ personal: true, request: { body: { first_name: 'Anna', last_name: 'Verdi' } } })
+    expect(item).not.toHaveProperty('volatile')
+    expect(item).not.toHaveProperty('baseValues')
+  })
+
+  it('a new customer sends only the filled fields', () => {
+    const request = OPERATIONS['customer.create'].request({ fields: { first_name: 'Mario', last_name: 'Rossi', phone: '', email: null, notes: undefined } }, { id: 'x' })
+    expect(request.body).toEqual({ first_name: 'Mario', last_name: 'Rossi' })
+  })
+
+  it('are refused offline to the roles that may not keep them on the device', async () => {
+    const { submit, outbox } = harness(() => { throw new NetworkError('network') })
+    await expect(submit('customer.update', { customerId: 4, changes: { phone: '1' } }, { user: tablet })).rejects.toBeInstanceOf(NetworkError)
+    expect(await outbox.all()).toEqual([])
+    resetNetworkForTests({ browserOnline: false })
+    await expect(submit('customer.create', { fields: { first_name: 'A' } }, { user: tablet })).rejects.toBeInstanceOf(OfflineError)
+    // the forklift's quick creation keeps only first and last name, and may wait
+    const quick = await submit('weighing.assign_customer', { weighingId: 9, createCustomer: { first_name: 'Ugo', last_name: 'Neri', tax_code: 'X', phone: '1' } }, { user: forklift })
+    expect(quick).toMatchObject({ queued: true })
+    const [item] = await stored()
+    expect(item.request.body).toEqual({ create_customer: { first_name: 'Ugo', last_name: 'Neri' } })
+    expect(item.personal).toBe(true)
+  })
+
+  it('labels carry numbers and codes, never names', async () => {
+    resetNetworkForTests({ browserOnline: false })
+    const { submit } = harness()
+    await submit('customer.create', { fields: { customer_number: 'C0099', first_name: 'Mario', last_name: 'Rossi' } }, { user: office })
+    await submit('weighing.assign_customer', { weighingId: 9, customerId: 4, customerNumber: 'C0004' }, { user: forklift })
+    for (const item of await stored()) expect(JSON.stringify(item.label)).not.toMatch(/Mario|Rossi/)
+  })
+})
+
+describe('catalog', () => {
+  it('never sends a price with a manual weighing', () => {
+    const request = OPERATIONS['weighing.create_manual'].request({ fields: { customer_id: 3, gross_kg: '400', box_count: 5, applied_price_per_kg: '0.15', tare_kg: '16.5' } }, { id: 'x', occurredAt: '2026-11-12T10:00:00.000+01:00' })
+    expect(request).toEqual({ method: 'POST', path: '/weighings/manual/', body: { customer_id: 3, gross_kg: '400', box_count: 5, tare_kg: '16.5', occurred_at: '2026-11-12T10:00:00.000+01:00' } })
+  })
+
+  it('validates a weighing created offline through its creation (dependency and refs)', async () => {
+    resetNetworkForTests({ browserOnline: false })
+    const { submit } = harness()
+    const created = await submit('weighing.create_manual', { fields: { customer_id: 3, gross_kg: '400' }, customerNumber: 'C0003' }, { user: forklift })
+    const validated = await submit('weighing.validate', { weighingOpId: created.opId }, { user: forklift })
+    const item = (await stored()).find((entry) => entry.id === validated.opId)
+    expect(item).toMatchObject({
+      resource: `weighing:op:${created.opId}`,
+      dependsOn: [created.opId],
+      request: { path: `/weighings/{ref:${created.opId}.id}/validate/`, ifMatch: `{ref:${created.opId}.version}` },
+    })
+  })
+
+  it('asks for what the server needs', async () => {
+    const { submit } = harness()
+    await expect(submit('queue.set_status', { status: 'milling' }, { user: tablet })).rejects.toThrow(/ticketId/)
+    await expect(submit('customer.update', { customerId: 4, changes: {} }, { user: office })).rejects.toThrow(/changes/)
+    await expect(submit('queue.set_status', { ticketId: 1, status: 'milling' }, { user: null })).rejects.toMatchObject({ reason: 'no_session' })
+    await expect(submit('nope', {}, { user: office })).rejects.toThrow(/Unknown/)
+  })
+
+  it('sends oil in kilos or in liters, never both', () => {
+    expect(OPERATIONS['batch.record_oil'].request({ ticketId: 1, batchId: 2, oilKg: '48.1', oilLiters: '52.5' }).body).toEqual({ oil_kg: '48.1' })
+    expect(OPERATIONS['batch.record_oil'].request({ ticketId: 1, batchId: 2, oilLiters: '52.5' }).body).toEqual({ oil_liters: '52.5' })
+  })
+})
+
+describe('conflicts', () => {
+  it('offers "apply mine" for a transition only when the server allows it now', () => {
+    const item = { type: 'queue.set_status', request: { body: { status: 'milling', expect_status: 'queued' } }, lastError: { code: 'stale_status' } }
+    expect(applyMine(item, { status: 'completed', allowed_transitions: ['milling', 'collected'] })).toEqual({ request: { body: { status: 'milling', expect_status: 'completed' } } })
+    expect(applyMine(item, { status: 'collected', allowed_transitions: ['completed'] })).toBeNull()
+    expect(applyMine(item, { status: 'milling', allowed_transitions: ['completed', 'queued'] })).toBeNull()
+  })
+
+  it('offers "apply mine" for a 412 with the current version, not on a validated weighing', () => {
+    const oil = { type: 'batch.record_oil', request: { body: { oil_liters: '52.4' } }, lastError: { code: 'version_mismatch' } }
+    expect(applyMine(oil, { batch: { version: 6 } })).toEqual({ request: { ifMatch: 6 } })
+    const validate = { type: 'weighing.validate', request: { body: {} }, lastError: { code: 'version_mismatch' } }
+    expect(applyMine(validate, { is_validated: false, version: 4 })).toEqual({ request: { ifMatch: 4 } })
+    expect(applyMine(validate, { is_validated: true, version: 4 })).toBeNull()
+    expect(applyMine({ ...validate, lastError: { code: 'weighing_validated' } }, { is_validated: false })).toBeNull()
+  })
+
+  it('merges a customer by itself when the server changed other fields (412)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ id: 4, version: 5, phone: '111', email: 'new@example.com' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { submit, calls, onConflict } = harness((_request, call) => {
+      if (call === 1) throw refusal(412, { code: 'version_mismatch', current_version: 5 })
+      return ok({ id: 4, version: 6 })
+    })
+    const result = await submit('customer.update', { customerId: 4, version: 3, changes: { phone: '333' }, base: { phone: '111' } }, { user: office })
+    expect(result).toMatchObject({ ok: true, data: { version: 6 } })
+    expect(onConflict).not.toHaveBeenCalled()
+    expect(calls[1]).toMatchObject({ ifMatch: 5, body: { phone: '333' } })
+    expect(calls[1].idempotencyKey).not.toBe(calls[0].idempotencyKey) // a stored 412 would be replayed
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/customers/4/')
+    expect(JSON.stringify(await stored())).not.toMatch(/333|111/)
+  })
+
+  it('leaves the dialog the fields both sides changed', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ id: 4, version: 5, phone: '222' })))
+    const { submit, onConflict, outbox } = harness(() => { throw refusal(412, { code: 'version_mismatch' }) })
+    const result = await submit('customer.update', { customerId: 4, version: 3, changes: { phone: '333' }, base: { phone: '111' } }, { user: office })
+    expect(result).toMatchObject({ conflict: true })
+    expect(onConflict).toHaveBeenCalledWith(result.opId)
+    // in memory only: a conflict of an online edit never wrote the customer's data to disk
+    expect(await stored()).toEqual([])
+    expect((await outbox.get(result.opId)).state).toBe('conflict')
+  })
+
+  it('compares with fingerprints on disk, and sends every overlap to the dialog without them', async () => {
+    vi.stubGlobal('isSecureContext', true)
+    const { fingerprintFields } = await import('../fingerprint')
+    const item = { id: 'op', request: { body: { phone: '333', city: 'Bari', email: 'x@y.it' } }, baseFingerprints: await fingerprintFields({ phone: '111', city: 'Roma', email: '' }, 'op') }
+    expect(JSON.stringify(item.baseFingerprints)).not.toMatch(/111|Roma/)
+    expect(await mergeFields(item, { phone: '111', city: 'Lecce', email: 'x@y.it' })).toEqual({ body: { phone: '333' }, overlaps: ['city'], auto: ['phone'], same: ['email'] })
+
+    vi.stubGlobal('isSecureContext', false) // plain HTTP: no crypto.subtle
+    expect(await fingerprintFields({ phone: '111' }, 'op')).toBeNull()
+    expect((await mergeFields({ ...item, baseFingerprints: null }, { phone: '111', city: 'Lecce', email: 'x@y.it' })).overlaps).toEqual(['phone', 'city'])
+  })
+})

@@ -49,6 +49,23 @@ Il proxy esterno deve:
 - inoltrare l'header `X-Forwarded-Proto`;
 - reindirizzare HTTP su HTTPS. Il backend non lo fa da sé, ed è uno dei tre avvisi attesi di `manage.py check --deploy`, insieme a HSTS preload e HSTS sui sottodomini; il test `test_deploy_check.py` ammette solo questi.
 
+### Offline senza HTTPS (scelta del titolare, 2026-11-12)
+L'installazione sulla LAN resta in HTTP. Il browser la considera un contesto non sicuro, quindi mancano service worker, `crypto.randomUUID`, Web Locks e `crypto.subtle`. L'offline funziona lo stesso (`docs/specs/fase-2-ux-offline.md` §3), con questi limiti:
+- **Solo a pagina aperta.** La cache di lettura (IndexedDB, dati minimizzati) e le operazioni in attesa restano sul dispositivo. L'invio parte appena il server risponde, finché la pagina è aperta, oppure al primo caricamento con la rete.
+- **Niente ricaricamento senza rete.** Senza service worker un reload offline mostra la pagina d'errore del browser. Va detto agli operatori: con la rete assente non si ricarica la pagina e non si chiude la scheda.
+- **Avvio con il server giù.** Se nginx risponde ma il backend no (502), l'app parte con la sessione salvata sul dispositivo ("sessione da verificare") e la rilegge appena il server torna.
+- **Conflitti sui clienti.** Senza `crypto.subtle` non si salvano le impronte dei valori di partenza. Una modifica fatta offline su un cliente cambiato nel frattempo va sempre alla finestra di scelta per campo, senza fusione automatica.
+- **Più schede.** Al posto di Web Locks un lease in IndexedDB fa inviare una sola scheda alla volta.
+- **Uscita.** Offline il logout è disabilitato. Al logout le operazioni con dati dei clienti vengono eliminate. Le altre restano, a scelta dell'utente, e le invia solo lui al rientro.
+
+**Opzione futura: HTTPS sulla LAN.** Serve un nome DNS interno con un certificato riconosciuto dai tablet, ad esempio da una CA locale installata sui dispositivi. Con HTTPS si aggiungono:
+- l'app shell nel service worker, cioè il ricaricamento offline;
+- le notifiche push;
+- le impronte per la fusione automatica dei clienti;
+- Web Locks.
+
+Il lavoro relativo (service worker, precache, flusso "aggiornamento disponibile") è descritto nella specifica §3.2 e non è implementato.
+
 ## 3. Backup
 - Il backup notturno è cifrato e contiene database e caricamenti:
   ```sh

@@ -1,14 +1,55 @@
 // Shared API client: every page should go through these helpers instead of hand-written
 // fetch() calls, so credentials, CSRF, error messages and pagination are handled once.
+// Offline contract (docs/specs/fase-2-ux-offline.md §3.2, §3.4):
+//   - three errors: ApiError (an HTTP answer), NetworkError (no answer: network or timeout,
+//     status 0), OfflineError (refused here, never sent: status 0);
+//   - a write that is not `offlineCapable` is refused with an OfflineError while the device is
+//     offline: deletions, prices, settings and notices never wait in a queue (§3.1);
+//   - options for the outbox: `idempotencyKey` (Idempotency-Key), `ifMatch` (If-Match: "<v>"),
+//     `queuedAt` (X-Client-Queued-At); `timeoutMs` (15 s by default, 0 for none);
+//   - every outcome goes to offline/network.js, which tells online, offline and unreachable
+//     apart and keeps the offset of the server's clock (the Date header).
 import { getApiConfig, getCsrfToken, getJsonHeaders } from '../config'
 import i18n from '../i18n'
+import { isBrowserOffline, reportNetworkFailure, reportResponse } from '../offline/network'
+
+export const DEFAULT_TIMEOUT_MS = 15_000
+// uploads (logos, legacy imports) and downloads (PDF) are bigger than a JSON answer, and the
+// development tools (/debug/: reset, seed) work for a long time
+export const TRANSFER_TIMEOUT_MS = 120_000
+const LONG_PATHS = /^(\/api\/v1)?\/debug\//
 
 export class ApiError extends Error {
-  constructor(message, status, data) {
+  constructor(message, status, data, headers = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.data = data
+    // stable code of the backend's conflicts and refusals (stale_status, version_mismatch, ...)
+    this.code = data && typeof data === 'object' && typeof data.code === 'string' ? data.code : null
+    this.headers = headers
+  }
+}
+
+// No answer at all: the network is down, the server does not respond, or it took longer than
+// the timeout ('network' | 'timeout'). The request may or may not have reached the server.
+export class NetworkError extends Error {
+  constructor(reason = 'network', cause = null) {
+    super(reason === 'timeout' ? 'Request timed out' : 'Network unreachable')
+    this.name = 'NetworkError'
+    this.status = 0
+    this.reason = reason
+    this.cause = cause
+  }
+}
+
+// Refused on this device without sending anything ('offline' | 'outbox_full' | 'no_session').
+export class OfflineError extends Error {
+  constructor(reason = 'offline') {
+    super(reason === 'outbox_full' ? 'Too many operations waiting on this device' : 'Not available offline')
+    this.name = 'OfflineError'
+    this.status = 0
+    this.reason = reason
   }
 }
 
@@ -36,23 +77,37 @@ export function errorMessage(data, status) {
   const fallback = i18n.t('common.error_status', { status })
   if (!data || typeof data !== 'object') return fallback
   if (typeof data.detail === 'string') return data.detail
-  const parts = Object.entries(data).map(([field, value]) => `${field}: ${Array.isArray(value) ? value.join(' ') : value}`)
+  const parts = Object.entries(data)
+    .filter(([field]) => field !== 'code')
+    .map(([field, value]) => `${field}: ${Array.isArray(value) ? value.join(' ') : value}`)
   return parts.join(' · ') || fallback
 }
 
 // What to tell the user about a failed request: the backend's own explanation when it gave
 // one (DRF detail or field errors), otherwise the page's message for that action, with the
-// HTTP status for support (a proxy error page, a backend restarting, the network down).
+// HTTP status for support (a proxy error page, a backend restarting), or with what went wrong
+// on the way: the network, the timeout, or "not available offline".
 export function describeError(error, fallback) {
+  if (error instanceof NetworkError) return `${fallback} (${i18n.t(`offline.errors.${error.reason === 'timeout' ? 'timeout' : 'network'}`)})`
+  if (error instanceof OfflineError) return `${fallback} (${i18n.t(`offline.errors.${error.reason === 'outbox_full' ? 'outbox_full' : 'offline'}`)})`
   const data = error instanceof ApiError ? error.data : null
   if (data && typeof data === 'object' && Object.keys(data).length > 0) return error.message
   return error instanceof ApiError && error.status ? `${fallback} (HTTP ${error.status})` : fallback
 }
 
+// The translated text of a stable error code (offline.codes.<code>), or null.
+export function errorCodeMessage(code) {
+  if (!code) return null
+  const key = `offline.codes.${code}`
+  return i18n.exists(key) ? i18n.t(key) : null
+}
+
+const isWriteMethod = (method) => !['GET', 'HEAD', 'OPTIONS'].includes(method)
+
 // `body`: a plain object is sent as JSON; a FormData (file uploads) as multipart, with the
 // browser's own Content-Type (boundary) and the CSRF header.
-function requestInit({ method, body, signal, headers }) {
-  const isWrite = !['GET', 'HEAD'].includes(method)
+function requestInit({ method, body, signal, headers, idempotencyKey, ifMatch, queuedAt }) {
+  const isWrite = isWriteMethod(method)
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData
   let baseHeaders = {}
   if (isForm) {
@@ -61,41 +116,93 @@ function requestInit({ method, body, signal, headers }) {
   } else if (isWrite || body !== undefined) {
     baseHeaders = getJsonHeaders({ includeCsrf: isWrite })
   }
+  const offlineHeaders = {}
+  if (idempotencyKey) offlineHeaders['Idempotency-Key'] = idempotencyKey
+  if (ifMatch !== null && ifMatch !== undefined && ifMatch !== '') offlineHeaders['If-Match'] = `"${String(ifMatch).replace(/^W\//, '').replace(/"/g, '')}"`
+  if (queuedAt) offlineHeaders['X-Client-Queued-At'] = queuedAt
   return {
     method,
     credentials: 'include',
     signal,
-    headers: { ...baseHeaders, ...headers },
+    headers: { ...baseHeaders, ...offlineHeaders, ...headers },
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   }
 }
 
 async function refused(response) {
   const data = await response.json().catch(() => null)
-  return new ApiError(errorMessage(data, response.status), response.status, data)
+  return new ApiError(errorMessage(data, response.status), response.status, data, response.headers ?? null)
 }
 
-export async function apiFetch(path, { method = 'GET', body, signal, headers } = {}) {
-  const response = await fetch(apiUrl(path), requestInit({ method, body, signal, headers }))
+const abortError = () => (typeof DOMException === 'function'
+  ? new DOMException('The operation was aborted.', 'AbortError')
+  : Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }))
+
+// fetch with the caller's AbortSignal and our own timeout. The caller's abort stays an
+// AbortError (pages ignore it); the timeout and the network become a NetworkError.
+async function send(path, options) {
+  const { method = 'GET', body, signal, timeoutMs } = options
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData
+  const limit = timeoutMs ?? (isForm || options.transfer || LONG_PATHS.test(path) ? TRANSFER_TIMEOUT_MS : DEFAULT_TIMEOUT_MS)
+  if (signal?.aborted) throw abortError()
+  const controller = new AbortController()
+  let timedOut = false
+  const forwardAbort = () => controller.abort()
+  signal?.addEventListener?.('abort', forwardAbort)
+  const timer = limit > 0 ? setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, limit) : null
+  const startedAt = Date.now()
+  try {
+    const response = await fetch(apiUrl(path), requestInit({ ...options, method, signal: controller.signal }))
+    reportResponse({ status: response.status, date: response.headers?.get?.('Date') ?? null, startedAt, endedAt: Date.now() })
+    return response
+  } catch (error) {
+    if (signal?.aborted && !timedOut) throw error?.name === 'AbortError' ? error : abortError()
+    const networkError = new NetworkError(timedOut ? 'timeout' : 'network', error)
+    reportNetworkFailure(networkError.reason)
+    throw networkError
+  } finally {
+    if (timer) clearTimeout(timer)
+    signal?.removeEventListener?.('abort', forwardAbort)
+  }
+}
+
+function refuseOffline({ method = 'GET', offlineCapable = false }) {
+  if (isWriteMethod(method) && !offlineCapable && isBrowserOffline()) throw new OfflineError('offline')
+}
+
+// The whole answer: { status, data, headers } (the outbox reads Idempotent-Replayed and ETag).
+// A refusal throws an ApiError with the status, the DRF payload and the headers.
+export async function apiRequest(path, options = {}) {
+  refuseOffline(options)
+  const response = await send(path, options)
   if (!response.ok) throw await refused(response)
-  return response.status === 204 ? null : response.json().catch(() => null)
+  const data = response.status === 204 ? null : await response.json().catch(() => null)
+  return { status: response.status, data, headers: response.headers ?? null }
+}
+
+export async function apiFetch(path, options = {}) {
+  return (await apiRequest(path, options)).data
 }
 
 // A file from the API (PDF receipts): the body as a Blob and the response headers (e.g. the
 // receipt number and PIN). Same credentials, CSRF and errors as apiFetch: a refusal is DRF JSON.
-export async function apiFetchBlob(path, { method = 'GET', body, signal, headers } = {}) {
-  const response = await fetch(apiUrl(path), requestInit({ method, body, signal, headers }))
+export async function apiFetchBlob(path, options = {}) {
+  refuseOffline(options)
+  const response = await send(path, { transfer: true, ...options })
   if (!response.ok) throw await refused(response)
   return { blob: await response.blob(), headers: response.headers }
 }
 
 // Every item of a paginated list endpoint (follows DRF `next` links).
-export async function fetchAll(path, { pageSize = 200, signal } = {}) {
+export async function fetchAll(path, { pageSize = 200, signal, timeoutMs } = {}) {
   const separator = path.includes('?') ? '&' : '?'
   let next = `${path}${separator}page_size=${pageSize}`
   const items = []
   while (next) {
-    const data = await apiFetch(next, { signal })
+    const data = await apiFetch(next, { signal, timeoutMs })
     if (Array.isArray(data)) return data
     items.push(...(data?.results || []))
     next = nextPagePath(data?.next)
@@ -106,12 +213,26 @@ export async function fetchAll(path, { pageSize = 200, signal } = {}) {
 // Realtime: the NotificationProvider re-emits every websocket event as a DOM event, so pages
 // can refetch what changed (payloads carry ids only, never personal data).
 export const DATA_CHANGED_EVENT = 'oilmill:data-changed'
+// After a gap (the network or the websocket came back, docs/specs/fase-2-ux-offline.md §3.2):
+// what changed meanwhile was never announced, so every page reloads.
+export const RESYNC_EVENT = 'oilmill:resync'
 
+export function onResync(handler) {
+  const listener = () => handler({ event: 'resync' })
+  window.addEventListener(RESYNC_EVENT, listener)
+  return () => window.removeEventListener(RESYNC_EVENT, listener)
+}
+
+// The page's handler runs for the events of its prefixes and after every resync.
 export function onDataChanged(prefixes, handler) {
   const listener = (event) => {
     const type = event.detail?.event || ''
     if (prefixes.some((prefix) => type.startsWith(prefix))) handler(event.detail)
   }
   window.addEventListener(DATA_CHANGED_EVENT, listener)
-  return () => window.removeEventListener(DATA_CHANGED_EVENT, listener)
+  const stopResync = onResync(handler)
+  return () => {
+    window.removeEventListener(DATA_CHANGED_EVENT, listener)
+    stopResync()
+  }
 }
