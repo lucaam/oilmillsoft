@@ -9,7 +9,7 @@ conflicts never overwrite the stored weighing and are audited for the office.
 import logging
 from decimal import Decimal
 
-from django.db import IntegrityError, transaction
+from django.db import DataError, IntegrityError, transaction
 
 from ..models import AppConfiguration, Customer, Weighing, WeighingConfiguration
 from .audit import record as audit
@@ -17,7 +17,7 @@ from .audit import record as audit
 logger = logging.getLogger(__name__)
 
 GRAM = Decimal("0.001")
-CREATED, DUPLICATE, CONFLICT = "created", "duplicate", "conflict"
+CREATED, DUPLICATE, CONFLICT, INVALID = "created", "duplicate", "conflict", "invalid"
 
 
 def tare_and_net(gross, *, tare=None, net=None, box_count=None, config=None):
@@ -105,12 +105,16 @@ def ingest(records, *, actor):
         try:
             with transaction.atomic():
                 weighing = Weighing.objects.create(**values)
-        except IntegrityError:
-            if not source_ref:
-                raise
-            # the same reference arrived concurrently (two retries in flight)
-            existing = Weighing.objects.get(source=item["source"], source_ref=source_ref)
-            results.append(_outcome(index, existing, values, actor))
+        except (IntegrityError, DataError) as exc:
+            # the same reference arrived concurrently (two retries in flight) ...
+            existing = Weighing.objects.filter(source=item["source"], source_ref=source_ref).first() if source_ref else None
+            if existing is not None:
+                results.append(_outcome(index, existing, values, actor))
+                continue
+            # ... or the database refused this record: say so instead of a 500 the producer
+            # would resend forever
+            logger.warning("Ingest record %s/%s refused by the database: %s", item["source"], source_ref, exc)
+            results.append({"index": index, "source_ref": source_ref, "status": INVALID, "detail": "Record rifiutato dal database."})
             continue
         results.append({"index": index, "source_ref": source_ref, "status": CREATED, "id": weighing.id})
     return results

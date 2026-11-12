@@ -66,6 +66,8 @@ def test_weights_follow_the_contract(client, device, fields, expected):
         {"gross_kg": "-1"},
         {"tare_kg": "5"},  # no weight at all
         {"gross_kg": "nan"},
+        {"gross_kg": "5000000"},  # its crate count overflowed the column: a 500 forever
+        {"gross_kg": "100", "movement_type": -1},
     ],
 )
 def test_inconsistent_weights_are_rejected(client, device, fields):
@@ -185,3 +187,18 @@ def test_the_dedupe_command_removes_only_safe_copies():
     assert remaining == {kept.pk, validated.pk, scale[0].pk, later}
     assert safe.pk not in remaining
     assert AuditEvent.objects.filter(event_type="weighing.duplicate_removed").count() == 3
+
+
+@pytest.mark.django_db
+def test_the_dedupe_command_finds_one_event_under_two_references():
+    # e.g. a K54 backup imported over weighings received with the old offset references
+    when = datetime(2026, 11, 1, 8, tzinfo=timezone.utc)
+    customer = CustomerFactory()
+    old = WeighingFactory(customer=customer, source="forklift.log", source_ref="offset:120:abc", occurred_at=when, gross_kg=Decimal("261.000"), is_validated=True)
+    new = WeighingFactory(customer=customer, source="forklift.log", source_ref="k54:0123456789abcdef0123", occurred_at=when, gross_kg=Decimal("261.000"), is_validated=False)
+
+    call_command("weighing_duplicates", "--resolve", stdout=StringIO())
+
+    assert list(Weighing.objects.values_list("pk", flat=True)) == [old.pk]  # the validated one stays
+    assert not Weighing.objects.filter(pk=new.pk).exists()
+

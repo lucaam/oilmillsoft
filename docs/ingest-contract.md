@@ -38,8 +38,7 @@ If both `tare_kg` and `net_kg` are present they must agree (`gross - tare = net`
 | Producer | `source` | `source_ref` |
 |---|---|---|
 | Extrim K54 live log and backup file | `forklift.log` | `k54:` + hash of time, gross, tare and customer code. The same in the log, the backup and any re-import, and it survives log rotation |
-| Scale with alibi memory | `scale_device` | `scale:<scale number>:alibi:<alibi number>` |
-| Scale without alibi | `scale_device` | `scale:<scale number>:<capture time>` |
+| Scale reader | `scale_device` | `scale:<scale number>:<capture time>`. The alibi number only goes into `raw`: in RALL frames it is the last stored record, the same for consecutive loads |
 | LAVORO workbook | `excel.lavoro` | `xlsx:<file hash>:row:<row>`. The weights are net, so it sends `tare_kg = 0` |
 | Pesate CSV | `csv.pesate` | `csv:<file hash>:line:<line>`. Net weights, `tare_kg = 0` |
 
@@ -57,16 +56,24 @@ Each record gets one status:
 - `created`: the record is new.
 - `duplicate`: the same reference with the same data. This is a retry and can be sent again safely.
 - `conflict`: the same reference with different data. The stored weighing is not modified, and the backend writes an audit event (`weighing.ingest_conflict`) for the office.
+- `invalid`: the database refused the record. It is logged by the backend; resending it changes nothing.
 
-`ignored` equals `duplicates + conflicts` and is kept for version 1 clients.
+`ignored` equals `duplicates + conflicts + invalid` and is kept for version 1 clients.
+
+**How producers treat errors.** Only 400 and 422 mean that a record is wrong. In that case the producer resends the batch one record at a time, and only the refused ones go to the dead-letter file. Every other answer keeps the records and retries them later: 401 or 403 (a rotated or deactivated token), 404 (a wrong `BACKEND_URL`), 5xx, timeouts.
+
+**Known limits of the references**
+- K54: two weighings in the same second with the same weights and customer would be one event. In the autumn change-over hour (local times repeat) this becomes possible in principle. A single forklift cannot produce two loads in the same second.
+- Excel/CSV: the hash covers the whole file, so a file that is saved again or corrected is imported as new. Import a file once and make corrections from the office.
+- Before the contract v2 the forklift daemon used offset-based references. If a backup is imported over that history, `python manage.py weighing_duplicates --resolve` removes the copies of the same event (never validated or queued ones).
 
 ## Delivery guarantees on the device side
 
 **Forklift daemon**
 - It saves the file offset after every acknowledged batch, so after a crash it resumes from there and the backend recognises the resent lines as duplicates.
-- A 4xx on a batch makes it resend the records one at a time. The ones refused are written to the dead-letter file, so they never block the stream.
+- A 400 or 422 on a batch makes it resend the records one at a time. The ones refused are written to the dead-letter file, so they never block the stream.
 
 **Scale reader**
-- Weights the backend has not acknowledged stay in a local spool (`SCALE_SPOOL_PATH`, by default `/var/lib/oilmill/scale-spool.jsonl`, on the `scale_spool` volume).
-- The spool is resent in order before every new weighing, and every 30 seconds.
-- Weighings refused with a 4xx go to `scale-rejected.jsonl`.
+- Every captured weight is first written to a local spool (`SCALE_SPOOL_PATH`, by default `/var/lib/oilmill/scale-spool.jsonl`, on the `scale_spool` volume). Writes use `fsync`, and an unreadable line is moved to `.corrupt` so it does not block the rest.
+- A dedicated thread sends the spool in order, in chunks of 50: right after each new weighing, and every 30 seconds. It holds no lock while it waits for the backend, so reading from the scale never stops.
+- Weighings refused with 400 or 422 go to `scale-rejected.jsonl`.

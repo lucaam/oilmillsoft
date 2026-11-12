@@ -53,6 +53,6 @@ class BackendClient:
         response.raise_for_status()
         data = response.json()
         for item in data.get("results", []):
-            if item.get("status") == "conflict":
-                print(f"[ingestion] conflict on {item.get('source_ref')}: {item.get('detail')}", flush=True)
+            if item.get("status") in ("conflict", "invalid"):  # both stored server-side in the logs/audit
+                print(f"[ingestion] {item['status']} on {item.get('source_ref')}: {item.get('detail')}", flush=True)
         return int(data.get("created", 0)), int(data.get("ignored", 0))

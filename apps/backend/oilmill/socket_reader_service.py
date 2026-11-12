@@ -153,46 +153,74 @@ class WeightCapture:
 
 
 def scale_ref(parsed: Dict[str, str], occurred_at: str) -> str:
-    """Reference of a captured weight for the backend (unique per source).
+    """Reference of a captured weight for the backend (unique per source): scale number and
+    capture time. Fixed when the weight is captured and stored with it in the spool, so every
+    resend of the same weighing carries it.
 
-    Legal-for-trade scales number every weighing in their alibi memory: with it, a retry or
-    a re-read of the same weighing is the same event. Without it (all zeros or missing), the
-    scale number and the capture time.
+    Not the alibi number: in the RALL frames the indicator reports the id of the *last*
+    record stored in its alibi memory, which changes only on a PID/print, so consecutive loads
+    would share it and the second one would be refused as a conflict. The alibi stays in raw.
     """
     scale = parsed.get("ScaleNumber", "").strip() or "0"
-    alibi = parsed.get("Alibi", "").strip()
-    if alibi.strip("0"):
-        return f"scale:{scale}:alibi:{alibi}"
     return f"scale:{scale}:{occurred_at}"
 
 
-RETRYABLE_STATUSES = {408, 425, 429}
+# Only these mean "this record is wrong": anything else (401/403 token rotated or switched
+# off, 404 wrong BACKEND_URL, 5xx, timeouts) is a configuration or availability problem and
+# the weighings must wait in the spool, not be set aside.
+BAD_RECORD_STATUSES = {400, 422}
+SEND_CHUNK = 50
 
 
 class Spool:
     """Captured weights the backend has not acknowledged yet (JSON lines on disk), so a
-    backend restart or a network outage never loses a weighing; resent in order, and the
-    backend's (source, source_ref) deduplication makes resending safe."""
+    backend restart, a network outage or a wrong configuration never loses a weighing;
+    resent in order, and the backend's (source, source_ref) deduplication makes resending
+    safe. Appends and rewrites are fsync'ed; unreadable lines are moved to ``.corrupt``."""
 
     def __init__(self, path: str):
         self.path = path
         self.lock = threading.Lock()
 
+    def _ensure_dir(self):
+        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+
     def load(self) -> list:
+        records, corrupt = [], []
         try:
-            with open(self.path, encoding="utf-8") as handle:
-                return [json.loads(line) for line in handle if line.strip()]
+            with open(self.path, encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    if not line.strip():
+                        continue
+                    try:
+                        records.append(json.loads(line))
+                    except ValueError:
+                        corrupt.append(line)
         except FileNotFoundError:
             return []
+        if corrupt:  # e.g. a power cut while writing: keep the rest flowing
+            with open(f"{self.path}.corrupt", "a", encoding="utf-8") as handle:
+                handle.writelines(corrupt)
+            logger.error(f"{len(corrupt)} unreadable spool line(s) moved to {self.path}.corrupt")
+            self.save(records)
+        return records
 
     def save(self, records: list) -> None:
-        directory = os.path.dirname(self.path) or "."
-        os.makedirs(directory, exist_ok=True)
+        self._ensure_dir()
         tmp = f"{self.path}.tmp"
         with open(tmp, "w", encoding="utf-8") as handle:
             for record in records:
                 handle.write(json.dumps(record) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp, self.path)  # atomic: a crash never leaves half a file
+
+    def append(self, record: dict) -> None:
+        self._ensure_dir()
+        with open(self.path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
 
     def clear(self) -> None:
         self.save([])
@@ -266,6 +294,7 @@ class ScaleReader:
         self._backend_url = backend_url
         self._stop = threading.Event()
         self._spool = Spool(spool_path or os.getenv("SCALE_SPOOL_PATH", "/var/lib/oilmill/scale-spool.jsonl"))
+        self._wake = threading.Event()
         self._dead_letter_path = os.getenv("SCALE_DEAD_LETTER_PATH", os.path.join(os.path.dirname(self._spool.path) or ".", "scale-rejected.jsonl"))
         # One capture state per scale number, shared by connection threads.
         self._captures: Dict[str, WeightCapture] = {}
@@ -289,7 +318,7 @@ class ScaleReader:
     def run(self) -> None:
         mode = self._cfg["transport_mode"]
         logger.info(f"Starting in mode={mode!r}")
-        threading.Thread(target=self._retry_spool_forever, daemon=True).start()
+        threading.Thread(target=self._send_forever, daemon=True).start()
         if mode == "tcp_listen":
             self._tcp_listen()
         elif mode == "tcp_connect":
@@ -449,52 +478,68 @@ class ScaleReader:
                 "scale_number": parsed.get("ScaleNumber", "").strip(),
             },
         }
-        self.deliver([record])
+        # The frame-reading thread only appends (fsync'ed) and wakes the sender: a slow or
+        # unreachable backend never blocks the serial/TCP reading.
+        with self._spool.lock:
+            self._spool.append(record)
+        self._wake.set()
 
-    # ── delivery with a local spool ─────────────────────────────────────────
+    # ── delivery from the spool (sender thread) ───────────────────────────────
     def _post(self, records: list):
         url = f"{self._backend_url}/weighings/ingest/"
-        return requests.post(url, json={"records": records}, timeout=5, headers=_device_headers())
+        return requests.post(url, json={"records": records}, timeout=10, headers=_device_headers())
 
-    def deliver(self, records: list) -> None:
-        """Send what is spooled first (in order), then ``records``. Transient failures keep
-        everything in the spool; records the backend refuses (4xx) are set aside in the
-        dead-letter file, one by one, so a bad record never blocks the others."""
+    def _drop_sent(self, count: int) -> None:
+        # appends only add at the end: the first ``count`` records are the ones just sent
         with self._spool.lock:
-            pending = self._spool.load() + records
-            if not pending:
+            self._spool.save(self._spool.load()[count:])
+
+    def deliver_pending(self) -> None:
+        """Send the spool in chunks, in order, until it is empty or the backend is not
+        available (then the rest waits for the next attempt)."""
+        while True:
+            with self._spool.lock:
+                chunk = self._spool.load()[:SEND_CHUNK]
+            if not chunk:
                 return
             try:
-                response = self._post(pending)
+                response = self._post(chunk)
             except requests.RequestException as exc:
-                self._spool.save(pending)
-                logger.error(f"Backend unreachable ({exc}): {len(pending)} weighing(s) kept in the spool")
+                logger.error(f"Backend unreachable ({exc}): {len(chunk)}+ weighing(s) wait in the spool")
                 return
-            if response.status_code >= 500 or response.status_code in RETRYABLE_STATUSES:
-                self._spool.save(pending)
-                logger.warning(f"Ingest failed {response.status_code}: {len(pending)} weighing(s) kept in the spool")
+            if response.status_code in BAD_RECORD_STATUSES:
+                if not self._isolate(chunk):
+                    return
+                continue
+            if not response.ok:
+                logger.error(f"Ingest refused with {response.status_code} (configuration?): weighings kept in the spool")
                 return
-            if response.ok:
-                self._spool.clear()
-                data = response.json()
-                logger.info(f"Ingest OK — created={data.get('created')} duplicates={data.get('duplicates')} conflicts={data.get('conflicts')}")
-                return
-            self._isolate(pending)
+            self._set_aside_invalid(chunk, response)
+            self._drop_sent(len(chunk))
+            data = response.json()
+            logger.info(f"Ingest OK — created={data.get('created')} duplicates={data.get('duplicates')} conflicts={data.get('conflicts')}")
 
-    def _isolate(self, pending: list) -> None:
-        keep = []
-        for index, record in enumerate(pending):
+    def _set_aside_invalid(self, chunk: list, response) -> None:
+        for item in (response.json() or {}).get("results", []):
+            if item.get("status") == "invalid" and 0 <= item.get("index", -1) < len(chunk):
+                self._dead_letter(chunk[item["index"]], item.get("detail", "invalid"))
+
+    def _isolate(self, chunk: list) -> bool:
+        """One by one after a 400/422: bad records to the dead-letter file, good ones sent.
+        False when the backend became unavailable meanwhile (stop, retry later)."""
+        for record in chunk:
             try:
                 response = self._post([record])
             except requests.RequestException:
-                keep.extend(pending[index:])
-                break
-            if response.status_code >= 500 or response.status_code in RETRYABLE_STATUSES:
-                keep.extend(pending[index:])
-                break
-            if not response.ok:
+                return False
+            if response.status_code in BAD_RECORD_STATUSES:
                 self._dead_letter(record, f"HTTP {response.status_code}: {response.text[:300]}")
-        self._spool.save(keep)
+            elif not response.ok:
+                return False
+            else:
+                self._set_aside_invalid([record], response)
+            self._drop_sent(1)
+        return True
 
     def _dead_letter(self, record: dict, reason: str) -> None:
         os.makedirs(os.path.dirname(self._dead_letter_path) or ".", exist_ok=True)
@@ -502,12 +547,14 @@ class ScaleReader:
             handle.write(json.dumps({**record, "reason": reason}) + "\n")
         logger.error(f"Weighing {record.get('source_ref')} refused by the backend: {reason}")
 
-    def _retry_spool_forever(self, every_seconds: float = 30.0) -> None:
-        while not self._stop.wait(every_seconds):
+    def _send_forever(self, every_seconds: float = 30.0) -> None:
+        while not self._stop.is_set():
+            self._wake.wait(every_seconds)
+            self._wake.clear()
             try:
-                self.deliver([])
+                self.deliver_pending()
             except Exception:
-                logger.exception("Spool retry failed")
+                logger.exception("Spool delivery failed")
 
 
 # ─── Entry point ──────────────────────────────────────────────────────────────

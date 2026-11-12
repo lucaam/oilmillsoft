@@ -721,11 +721,13 @@ class WeighingIngestItemSerializer(serializers.Serializer):
     source_ref = serializers.CharField(max_length=120, required=False, allow_blank=True)
     occurred_at = serializers.DateTimeField()
     customer_code = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
-    gross_kg = KgField(required=False, allow_null=True)
-    tare_kg = KgField(required=False, allow_null=True)
-    net_kg = KgField(required=False, allow_null=True)
+    # bounded: a single load above 100 t is a device error, and its crate count would
+    # overflow the column (the record then failed with a 500 forever)
+    gross_kg = KgField(required=False, allow_null=True, max_value=Decimal("100000"))
+    tare_kg = KgField(required=False, allow_null=True, max_value=Decimal("100000"))
+    net_kg = KgField(required=False, allow_null=True, max_value=Decimal("100000"))
     box_count = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=999)
-    movement_type = serializers.IntegerField(required=False, default=1)
+    movement_type = serializers.IntegerField(required=False, default=1, min_value=0, max_value=32767)
     raw = serializers.JSONField(required=False, default=dict)
 
     def validate_raw(self, value):

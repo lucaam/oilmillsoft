@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from oilmill.socket_reader_service import ScaleReader, WeightCapture, _build_config, _parse_frame
 
 
@@ -72,12 +74,15 @@ class _Response:
         return self._body
 
 
-def test_scale_references_use_the_alibi_memory_when_the_scale_has_it():
+def test_scale_references_are_the_capture_time_not_the_alibi():
+    # D19 review: in RALL frames the alibi is the LAST stored record, shared by consecutive
+    # loads: the second one was refused as a conflict and lost.
     from oilmill.socket_reader_service import scale_ref
 
-    with_alibi = {"ScaleNumber": "1", "Alibi": "000000004711"}
-    assert scale_ref(with_alibi, "2026-11-12T09:00:00+00:00") == scale_ref(with_alibi, "2026-11-12T09:00:05+00:00") == "scale:1:alibi:000000004711"
-    assert scale_ref({"ScaleNumber": "1", "Alibi": "000000000000"}, "2026-11-12T09:00:00+00:00") == "scale:1:2026-11-12T09:00:00+00:00"
+    frame = {"ScaleNumber": "1", "Alibi": "000000004711"}
+    first = scale_ref(frame, "2026-11-12T09:00:00+00:00")
+    second = scale_ref(frame, "2026-11-12T09:04:00+00:00")
+    assert first == "scale:1:2026-11-12T09:00:00+00:00" and first != second
 
 
 def _spooled_reader(tmp_path, monkeypatch, responses):
@@ -96,14 +101,20 @@ def _spooled_reader(tmp_path, monkeypatch, responses):
     return reader, sent
 
 
+def _capture(reader, gross, ref, tare=None):
+    reader._ingest(gross, tare, "2026-11-12T09:00:00+00:00", ref, "frame", {})
+
+
 def test_a_backend_outage_keeps_the_weighings_and_resends_them_in_order(tmp_path, monkeypatch):
     import requests
 
     reader, sent = _spooled_reader(tmp_path, monkeypatch, [requests.ConnectionError("down"), _Response(201, {"created": 2})])
-    reader._ingest(412.5, None, "2026-11-12T09:00:00+00:00", "scale:1:a", "frame-1", {})
+    _capture(reader, 412.5, "scale:1:a")
+    reader.deliver_pending()
     assert [r["source_ref"] for r in reader._spool.load()] == ["scale:1:a"]  # kept
 
-    reader._ingest(298.0, 11.0, "2026-11-12T09:05:00+00:00", "scale:1:b", "frame-2", {})
+    _capture(reader, 298.0, "scale:1:b", tare=11.0)
+    reader.deliver_pending()
 
     assert [[r["source_ref"] for r in batch] for batch in sent] == [["scale:1:a"], ["scale:1:a", "scale:1:b"]]
     assert sent[1][1]["gross_kg"] == "298.000" and sent[1][1]["tare_kg"] == "11.000"  # contract v2
@@ -116,9 +127,40 @@ def test_a_refused_weighing_is_set_aside_without_blocking_the_others(tmp_path, m
         [_Response(400, {"records": ["invalid"]}), _Response(400, {"detail": "bad"}), _Response(201, {"created": 1})],
     )
     reader._spool.save([{"source": "scale_device", "source_ref": "scale:1:bad", "gross_kg": "-1"}])
-    reader._ingest(412.5, None, "2026-11-12T09:00:00+00:00", "scale:1:good", "frame", {})
+    _capture(reader, 412.5, "scale:1:good")
+    reader.deliver_pending()
 
     assert reader._spool.load() == []
     rejected = [json.loads(line) for line in (tmp_path / "scale-rejected.jsonl").read_text().splitlines()]
     assert [r["source_ref"] for r in rejected] == ["scale:1:bad"]
     assert [batch[0]["source_ref"] for batch in sent[1:]] == ["scale:1:bad", "scale:1:good"]  # one by one
+
+
+@pytest.mark.parametrize("status", [401, 403, 404, 503])
+def test_configuration_errors_never_throw_weighings_away(tmp_path, monkeypatch, status):
+    # D19 review: a rotated token (401) dead-lettered the whole spool.
+    reader, sent = _spooled_reader(tmp_path, monkeypatch, [_Response(status, {"detail": "no"})])
+    _capture(reader, 412.5, "scale:1:a")
+    reader.deliver_pending()
+    assert [r["source_ref"] for r in reader._spool.load()] == ["scale:1:a"]
+    assert not (tmp_path / "scale-rejected.jsonl").exists()
+
+
+def test_an_unreadable_spool_line_does_not_stop_the_others(tmp_path, monkeypatch):
+    reader, sent = _spooled_reader(tmp_path, monkeypatch, [_Response(201, {"created": 1})])
+    (tmp_path / "spool.jsonl").write_text('{"source_ref": "scale:1:ok", "source": "scale_device"}\n{broken\n', encoding="utf-8")
+    reader.deliver_pending()
+    assert [r["source_ref"] for r in sent[0]] == ["scale:1:ok"]
+    assert (tmp_path / "spool.jsonl.corrupt").read_text() == "{broken\n"
+
+
+def test_a_big_backlog_is_sent_in_chunks(tmp_path, monkeypatch):
+    from oilmill import socket_reader_service
+
+    monkeypatch.setattr(socket_reader_service, "SEND_CHUNK", 2)
+    reader, sent = _spooled_reader(tmp_path, monkeypatch, [_Response(201, {"created": 2}), _Response(201, {"created": 1})])
+    for ref in ("a", "b", "c"):
+        _capture(reader, 100.0, f"scale:1:{ref}")
+    reader.deliver_pending()
+    assert [len(batch) for batch in sent] == [2, 1]
+    assert reader._spool.load() == []

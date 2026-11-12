@@ -288,13 +288,15 @@ class WeighingIngestView(APIView):
         created = sum(1 for item in results if item["status"] == "created")
         duplicates = sum(1 for item in results if item["status"] == "duplicate")
         conflicts = sum(1 for item in results if item["status"] == "conflict")
+        invalid = sum(1 for item in results if item["status"] == "invalid")
         return Response(
             {
                 "contract": 2,
                 "created": created,
                 "duplicates": duplicates,
                 "conflicts": conflicts,
-                "ignored": duplicates + conflicts,  # contract v1 field
+                "invalid": invalid,
+                "ignored": duplicates + conflicts + invalid,  # contract v1 field
                 "results": results,
             },
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,

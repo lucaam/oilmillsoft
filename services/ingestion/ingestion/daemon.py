@@ -13,7 +13,9 @@ from ingestion.models import WeighingRecord
 from ingestion.sources.forklift import parse_extrim_log_line
 
 # HTTP statuses worth retrying: the request may succeed later as-is.
-RETRYABLE_STATUSES = {401, 403, 408, 409, 425, 429}
+# Only these mean "this record is wrong" (dead letter): anything else (401/403 token, 404
+# wrong BACKEND_URL, 5xx, timeouts) is configuration or availability, so retry with backoff.
+BAD_RECORD_STATUSES = {400, 422}
 
 
 def _log(message: str) -> None:
@@ -114,7 +116,7 @@ class ForkliftTailDaemon:
             return
         except requests.HTTPError as exc:
             status = exc.response.status_code if exc.response is not None else None
-            if status is None or status >= 500 or status in RETRYABLE_STATUSES:
+            if status not in BAD_RECORD_STATUSES:
                 raise
         # A 4xx on the batch: isolate the bad records instead of retrying forever.
         for record in batch:
@@ -122,7 +124,7 @@ class ForkliftTailDaemon:
                 self.client.post_weighings([record])
             except requests.HTTPError as exc:
                 status = exc.response.status_code if exc.response is not None else None
-                if status is None or status >= 500 or status in RETRYABLE_STATUSES:
+                if status not in BAD_RECORD_STATUSES:
                     raise
                 self._dead_letter(record, f"HTTP {status}: {exc.response.text[:300]}")
 

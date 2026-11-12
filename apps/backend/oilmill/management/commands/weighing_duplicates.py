@@ -5,7 +5,9 @@ Two kinds of duplicates exist:
 - *same reference*: ``(source, source_ref)`` stored twice before the unique constraint was
   restored; migration 0045 renamed the extra copies to ``<ref>#dup-<id>``;
 - *scale repeats*: the old scale reader created a weighing every few seconds while a load
-  stayed on the platform (same scale and weight, seconds apart, different references).
+  stayed on the platform (same scale and weight, seconds apart, different references);
+- *same event, different reference*: one producer event under two references (e.g. a K54
+  backup imported over weighings received with the old offset-based references).
 
 ``--resolve`` deletes only safe copies: not validated, not in a partita and (for the same
 reference) with the same weight, time and customer as the record that is kept. Everything
@@ -63,6 +65,29 @@ def scale_repeats(window_seconds=60):
     return groups
 
 
+def same_event_copies():
+    """{kept: [copies]}: one producer event stored under two references, e.g. a K54 backup
+    imported after the upgrade over weighings received with the old offset references."""
+    from django.db.models import Count
+
+    groups = {}
+    keys = (
+        Weighing.objects.exclude(source="scale_device")  # the scale has its own rule above
+        .values("source", "occurred_at", "gross_kg", "net_kg", "customer_id")
+        .annotate(n=Count("id"))
+        .filter(n__gt=1)
+    )
+    for key in keys:
+        rows = list(
+            Weighing.objects.filter(
+                source=key["source"], occurred_at=key["occurred_at"], gross_kg=key["gross_kg"],
+                net_kg=key["net_kg"], customer_id=key["customer_id"],
+            ).order_by("-is_validated", "queue_ticket_id", "id")
+        )
+        groups[rows[0]] = rows[1:]
+    return groups
+
+
 def _untouched(weighing):
     return not weighing.is_validated and weighing.queue_ticket_id is None
 
@@ -85,10 +110,20 @@ class Command(BaseCommand):
             ("same reference", reference_duplicates(), lambda copy, kept: _untouched(copy) and copy.net_kg == kept.net_kg
              and copy.occurred_at == kept.occurred_at and copy.customer_id == kept.customer_id),
             ("scale repeats", scale_repeats(options["scale_window"]), lambda copy, kept: _untouched(copy)),
+            ("same event, different reference", same_event_copies(), lambda copy, kept: _untouched(copy)),
         ]
+        handled = set()  # a weighing belongs to the first section that lists it
         for title, groups, is_safe in sections:
+            groups = {
+                kept: [copy for copy in copies if copy.pk not in handled]
+                for kept, copies in groups.items()
+                if kept.pk not in handled
+            }
+            groups = {kept: copies for kept, copies in groups.items() if copies}
             self.stdout.write(self.style.MIGRATE_HEADING(f"{title}: {len(groups)} group(s)"))
             for kept, copies in groups.items():
+                handled.add(kept.pk)
+                handled.update(copy.pk for copy in copies)
                 self.stdout.write(f"  keep   #{kept.pk} {kept.source}/{kept.source_ref} {kept.net_kg} kg {kept.occurred_at:%Y-%m-%d %H:%M:%S} ({_state(kept)})")
                 for copy in copies:
                     safe = is_safe(copy, kept)
