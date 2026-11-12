@@ -6,13 +6,13 @@ import undoStore from '../lib/undoStore'
 import { apiFetch, onDataChanged } from '../lib/api'
 import useDialog from '../hooks/useDialog'
 import DataTable from '../components/DataTable'
+import CustomerComboBox from '../components/CustomerComboBox'
 import {
   EuiBadge,
   EuiButton,
   EuiButtonEmpty,
   EuiCallOut,
   EuiCheckbox,
-  EuiComboBox,
   EuiDatePicker,
   EuiFieldNumber,
   EuiFieldText,
@@ -125,10 +125,9 @@ function PriceEditor({ weighing, onSaved }) {
   )
 }
 
-function CustomerCell({ weighing, customers, busy, onAssign, onQuickCreate }) {
+function CustomerCell({ weighing, busy, onAssign, onQuickCreate }) {
   const [draft, setDraft] = useState('')
   const current = draft || (weighing.customer?.id ? String(weighing.customer.id) : '')
-  const options = customers.map((c) => ({ value: String(c.id), text: `${c.customer_number} - ${c.full_name}` }))
 
   return (
     <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
@@ -142,7 +141,7 @@ function CustomerCell({ weighing, customers, busy, onAssign, onQuickCreate }) {
         <EuiFlexItem grow={false}>
           <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
             <EuiFlexItem grow={false}>
-              <EuiSelect compressed value={current} onChange={(e) => setDraft(e.target.value)} hasNoInitialSelection={!current} options={options} aria-label="Cliente" />
+              <CustomerComboBox compressed fullWidth={false} value={current} onChange={(id) => setDraft(id ? String(id) : '')} aria-label="Cliente" />
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
               <EuiButton size="s" isDisabled={busy || !current} isLoading={busy} onClick={() => onAssign(weighing.id, current)}>
@@ -169,7 +168,6 @@ export default function WeighingsPage({ user }) {
   const { t } = useTranslation()
   const { confirm, alert, dialog } = useDialog()
   const [weighings, setWeighings]       = useState([])
-  const [customers, setCustomers]       = useState([])
   const [loading, setLoading]           = useState(true)
   const [lastUpdated, setLastUpdated]   = useState(null)
   const [showForm, setShowForm]         = useState(false)
@@ -220,7 +218,6 @@ export default function WeighingsPage({ user }) {
   // it used to poll every 8 s regardless.
   useEffect(() => {
     fetchWeighings()
-    fetchCustomers()
     fetchSettings()
 
     let reloadTimer = null
@@ -249,13 +246,6 @@ export default function WeighingsPage({ user }) {
     } catch (e) { console.error(e) } finally { setLoading(false) }
   }
 
-  const fetchCustomers = async () => {
-    try {
-      const r = await fetch(`${config.api.base}/customers/?page_size=150`, { credentials: 'include' })
-      const d = await r.json()
-      setCustomers(Array.isArray(d) ? d : d.results || [])
-    } catch (e) { console.error(e) }
-  }
 
   const fetchSettings = async () => {
     setSettingsLoading(true)
@@ -456,7 +446,7 @@ export default function WeighingsPage({ user }) {
         setActionError(err?.detail || 'Creazione e associazione cliente non riuscita.')
         return
       }
-      await Promise.all([fetchCustomers(), fetchWeighings()])
+      await fetchWeighings()
     } catch (e) {
       console.error(e)
       setActionError(e.message)
@@ -533,7 +523,7 @@ export default function WeighingsPage({ user }) {
       name: 'Cliente',
       width: '28rem',
       minWidth: '18rem',
-      render: (_value, weighing) => <CustomerCell weighing={weighing} customers={customers} busy={assignBusyId === weighing.id} onAssign={handleAssignCustomer} onQuickCreate={(id) => setQuickCreate({ weighingId: id, first: '', last: '' })} />,
+      render: (_value, weighing) => <CustomerCell weighing={weighing} busy={assignBusyId === weighing.id} onAssign={handleAssignCustomer} onQuickCreate={(id) => setQuickCreate({ weighingId: id, first: '', last: '' })} />,
     },
     { field: 'occurred_at', name: 'Data / Ora', dataType: 'date', width: '11rem', minWidth: '11rem', render: (value) => new Date(value).toLocaleString('it-IT') },
     { field: 'net_kg', name: 'Netto (kg)', dataType: 'number', width: '7rem', minWidth: '7rem', align: 'right', render: (value) => Number(value).toFixed(3) },
@@ -553,7 +543,6 @@ export default function WeighingsPage({ user }) {
   ] : []
 
   const closeForm = () => { setShowForm(false); setForm(emptyManual); setFormError('') }
-  const customerOptions = customers.map((c) => ({ value: c.id, label: `${c.customer_number} - ${c.full_name}` }))
   const occurredAt = form.occurred_at ? moment(form.occurred_at) : null
 
   return (
@@ -632,13 +621,7 @@ export default function WeighingsPage({ user }) {
           <EuiFlyoutBody>
             <EuiForm component="form" id="manual-weighing-form" onSubmit={handleManualCreate} isInvalid={Boolean(formError)} error={formError}>
               <EuiFormRow label="Cliente" fullWidth>
-                <EuiComboBox
-                  fullWidth
-                  singleSelection={{ asPlainText: true }}
-                  options={customerOptions}
-                  selectedOptions={customerOptions.filter((option) => String(option.value) === String(form.customer_id))}
-                  onChange={(selected) => setForm({ ...form, customer_id: selected[0]?.value ?? '' })}
-                />
+                <CustomerComboBox value={form.customer_id} onChange={(id) => setForm({ ...form, customer_id: id })} data-test-subj="manual-weighing-customer" />
               </EuiFormRow>
               <EuiFlexGrid columns={2} gutterSize="m">
                 <EuiFlexItem>

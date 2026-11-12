@@ -3,6 +3,7 @@ import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
 import { apiFetch, onDataChanged } from '../lib/api'
 import useDialog from '../hooks/useDialog'
+import CustomerComboBox from '../components/CustomerComboBox'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import {
   EuiAccordion,
@@ -12,7 +13,6 @@ import {
   EuiButtonIcon,
   EuiCallOut,
   EuiCard,
-  EuiComboBox,
   EuiDescriptionList,
   EuiEmptyPrompt,
   EuiFieldNumber,
@@ -54,7 +54,6 @@ export default function QueuePage({ user }) {
   }
   const [archivedServerQueue, setArchivedServerQueue] = useState([])
   const [insights, setInsights] = useState(null)
-  const [customers, setCustomers] = useState([])
   const [suggestions, setSuggestions] = useState([])
   const [enqueueCustomerId, setEnqueueCustomerId] = useState('')
   const [enqueueKg, setEnqueueKg] = useState('0')
@@ -120,11 +119,10 @@ export default function QueuePage({ user }) {
     let normalizedQueue = []
     try {
       const config = getApiConfig()
-      const [queueRes, archivedRes, insightsRes, customersRes] = await Promise.all([
+      const [queueRes, archivedRes, insightsRes] = await Promise.all([
         fetch(`${config.api.base}/queue-tickets/?scope=active`, { credentials: 'include' }),
         fetch(`${config.api.base}/queue-tickets/?scope=archived`, { credentials: 'include' }),
         fetch(`${config.api.base}/operations/insights/`, { credentials: 'include' }),
-        fetch(`${config.api.base}/customers/?page_size=150`, { credentials: 'include' }),
       ])
 
       const queueData = await queueRes.json()
@@ -141,11 +139,6 @@ export default function QueuePage({ user }) {
         setInsights(insightsData)
       }
 
-      if (customersRes.ok) {
-        const customersData = await customersRes.json()
-        const normalized = Array.isArray(customersData) ? customersData : customersData.results || []
-        setCustomers(normalized)
-      }
 
       try {
         const sugRes = await fetch(`${config.api.base}/queue-tickets/suggestions/`, { credentials: 'include' })
@@ -658,7 +651,6 @@ export default function QueuePage({ user }) {
   ]
 
   const visibleSuggestions = (suggestions || []).filter((s) => !dismissedSuggestions.includes(s.customer_id)).slice(0, 8)
-  const customerOptions = customers.map((customer) => ({ value: customer.id, label: `${customer.customer_number} - ${customer.full_name}` }))
 
   return (
     <>
@@ -703,13 +695,7 @@ export default function QueuePage({ user }) {
                   <EuiFlexGroup gutterSize="s" alignItems="flexEnd" wrap>
                     <EuiFlexItem grow={3}>
                       <EuiFormRow label="Cliente" helpText={t('queue.management_help')} fullWidth>
-                        <EuiComboBox
-                          fullWidth
-                          singleSelection={{ asPlainText: true }}
-                          options={customerOptions}
-                          selectedOptions={customerOptions.filter((option) => String(option.value) === String(enqueueCustomerId))}
-                          onChange={(selected) => setEnqueueCustomerId(selected[0]?.value ?? '')}
-                        />
+                        <CustomerComboBox value={enqueueCustomerId} onChange={setEnqueueCustomerId} data-test-subj="queue-quick-enqueue-customer" />
                       </EuiFormRow>
                     </EuiFlexItem>
                     <EuiFlexItem grow={1}>
