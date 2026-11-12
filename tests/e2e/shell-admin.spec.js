@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test')
-const { login } = require('./authHelper')
+const { csrfHeaders, login } = require('./authHelper')
 
 async function createCustomer(page, { firstName, lastName }) {
   await page.getByRole('button', { name: /New customer|Nuovo cliente/i }).click()
@@ -51,10 +51,14 @@ test.describe('Shell and Admin Flows', () => {
       expect(undoBox.x).toBeGreaterThanOrEqual(sidebarBox.x)
       expect(undoBox.x + undoBox.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width + 4)
 
-      await page.getByRole('button', { name: /Hide navigation/i }).click()
+      const toggle = page.locator('[data-test-subj="shell-sidebar-toggle"]')
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+      await toggle.click()
       await expect(sidebar).toHaveCount(0)
-      await page.getByRole('button', { name: /Show navigation/i }).click()
+      await expect(toggle).toHaveAccessibleName(/Show navigation|Mostra navigazione/)
+      await toggle.click()
       await expect(sidebar).toBeVisible()
+      await expect(toggle).toHaveAccessibleName(/Hide navigation|Nascondi navigazione/)
     })
 
     await test.step('Use undo without a full page navigation', async () => {
@@ -79,10 +83,10 @@ test.describe('Shell and Admin Flows', () => {
 
     await test.step('Create a user', async () => {
       await page.goto('/users')
-      await page.getByRole('button', { name: /Nuovo utente|New user/i }).click()
-      await page.getByPlaceholder('Es. mario.rossi').fill(username)
-      await page.locator('input[type="password"]').first().fill('Password123!')
-      await page.getByRole('button', { name: /Crea utente|Create user/i }).click()
+      await page.locator('[data-test-subj="users-new"]').click()
+      await page.locator('[data-test-subj="users-create-username"]').fill(username)
+      await page.locator('[data-test-subj="users-create-password"]').fill('Password123!')
+      await page.locator('[data-test-subj="users-create-submit"]').click()
       await expect(page.locator('tbody tr', { hasText: username })).toBeVisible()
     })
 
@@ -98,18 +102,57 @@ test.describe('Shell and Admin Flows', () => {
 
     await test.step('Reset password for the user', async () => {
       const row = page.locator('tbody tr', { hasText: username }).first()
-      await row.getByRole('button', { name: 'Reset password' }).click()
-      await page.locator('input[type="password"]').last().fill('Password456!')
+      await row.getByRole('button', { name: /Reimposta password|Reset password/ }).click()
+      await page.locator('[data-test-subj="users-reset-new-password"]').fill('Password456!')
       await page.getByRole('button', { name: /Aggiorna password|Update password/i }).click()
-      await expect(page.locator('body')).not.toContainText(/Reset password per|Reset password for/i)
+      await expect(page.locator('[data-test-subj="users-reset-submit"]')).toHaveCount(0)
     })
 
     await test.step('Delete the user', async () => {
       const row = page.locator('tbody tr', { hasText: username }).first()
       await row.getByRole('button', { name: /Elimina utente|Delete user/i }).click()
-      await page.getByRole('button', { name: 'Elimina', exact: true }).click()
+      await page.getByRole('button', { name: /^(Elimina|Delete)$/ }).click()
       await expect(page.locator('tbody tr', { hasText: username })).toHaveCount(0)
     })
+  })
+
+  test('la lingua scelta nel menu utente resta dopo il reload', async ({ page }) => {
+    await page.goto('/#/dashboard')
+    const sidebar = page.locator('[data-test-subj="app-sidebar"]')
+    await expect(sidebar).toContainText('Weighings') // the E2E browser is English
+    await page.locator('[data-test-subj="shell-user-menu"]').click()
+    await page.locator('[data-test-subj="shell-language"]').selectOption('it')
+    await expect(sidebar).toContainText('Pesate')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'it')
+
+    await page.reload()
+    await expect(sidebar).toContainText('Pesate')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'it')
+  })
+
+  test("l'eliminazione multipla segnala quelle rifiutate e completa le altre", async ({ page }) => {
+    const suffix = Date.now().toString().slice(-6)
+    const api = page.request
+    const headers = await csrfHeaders(api)
+    const created = []
+    for (const name of ['bulk.a', 'bulk.b']) {
+      const response = await api.post('/api/v1/users/', { data: { username: `${name}.${suffix}`, password: 'Password123!', role: 'viewer' }, headers })
+      expect(response.ok()).toBeTruthy()
+      created.push(await response.json())
+    }
+    await page.goto('/users')
+    for (const user of created) {
+      await page.locator('tbody tr', { hasText: user.username }).locator('input[type="checkbox"]').check()
+    }
+    // meanwhile another office PC deletes one of them: that deletion answers 404
+    expect((await api.delete(`/api/v1/users/${created[0].id}/delete/`, { headers })).status()).toBeLessThan(300)
+
+    await page.locator('[data-test-subj="users-bulk-delete"]').click()
+    await page.getByRole('button', { name: /^(Elimina|Delete)$/ }).click()
+    await expect(page.locator('.euiToast')).toContainText(/Eliminazioni non riuscite: 1|Deletions that failed: 1/)
+    await expect(page.locator('.euiToast')).toContainText('Utente non trovato.')
+    await expect(page.locator('tbody tr', { hasText: created[1].username })).toHaveCount(0)
+    expect((await (await api.get('/api/v1/users/')).json()).some((user) => user.id === created[1].id)).toBe(false)
   })
 
   test('admin routes render without runtime errors', async ({ page }) => {
@@ -144,8 +187,8 @@ test.describe('Shell and Admin Flows', () => {
     await expect(page.locator('body')).toContainText(/Totale stimato|Estimated total/i)
 
     await page.goto('/#/admin')
-    await expect(page.locator('body')).toContainText(/Configurazione Bilancia/i)
-    await expect(page.locator('body')).toContainText(/Impostazioni SSO/i)
+    await expect(page.locator('body')).toContainText(/Configurazione bilancia|Scale configuration/i)
+    await expect(page.locator('body')).toContainText(/Impostazioni SSO|SSO settings/i)
 
     await page.goto('/#/tablet_customers')
     await expect(page.locator('body')).toContainText(/Tablet Customers View|Vista Tablet Clienti/i)

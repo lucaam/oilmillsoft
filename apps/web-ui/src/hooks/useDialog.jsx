@@ -1,9 +1,11 @@
 import React, { useCallback, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { EuiConfirmModal, EuiText } from '@elastic/eui'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 
 // confirm() opens an EuiConfirmModal (render `dialog` in the page); alert() shows a toast.
 export default function useDialog() {
+  const { t } = useTranslation()
   const { addToast } = useNotificationContext()
   const [state, setState] = useState(null)
   const resolver = useRef(null)
@@ -19,13 +21,20 @@ export default function useDialog() {
     resolver.current = null
   }
 
-  const confirm = useCallback((message, { title = 'Conferma', confirmText = 'Conferma', cancelText = 'Annulla', danger = false } = {}) => (
-    open({ kind: 'confirm', message, title, confirmText, cancelText, danger })
-  ), [open])
+  const confirm = useCallback((message, { title, confirmText, cancelText, danger = false } = {}) => (
+    open({
+      kind: 'confirm',
+      message,
+      title: title ?? t('common.confirm'),
+      confirmText: confirmText ?? t('common.confirm'),
+      cancelText: cancelText ?? t('common.cancel'),
+      danger,
+    })
+  ), [open, t])
 
-  const alert = useCallback(async (message, { title = 'Attenzione', color = 'warning' } = {}) => {
-    addToast({ title, text: message, color })
-  }, [addToast])
+  const alert = useCallback(async (message, { title, color = 'warning' } = {}) => {
+    addToast({ title: title ?? t('common.warning'), text: message, color })
+  }, [addToast, t])
 
   let dialog = null
   if (state?.kind === 'confirm') {

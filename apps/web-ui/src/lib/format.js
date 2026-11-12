@@ -27,6 +27,23 @@ export function formatEuro(value) {
   return new Intl.NumberFormat(locale(), { style: 'currency', currency: 'EUR' }).format(number)
 }
 
+// Dates and times for people, always in the mill's time zone: a kiosk or phone set to UTC
+// (common on TV sticks) showed every time one or two hours off.
+export const MILL_TIME_ZONE = 'Europe/Rome'
+
+export function formatDateTime(value, options = { dateStyle: 'short', timeStyle: 'short' }) {
+  if (value === null || value === undefined || value === '') return '—'
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return new Intl.DateTimeFormat(locale(), { timeZone: MILL_TIME_ZONE, ...options }).format(date)
+}
+
+export const formatTime = (value, { seconds = false } = {}) => formatDateTime(value, {
+  hour: '2-digit',
+  minute: '2-digit',
+  ...(seconds ? { second: '2-digit' } : {}),
+})
+
 // Sum of decimal strings, exact to the cent/gram (adds integers of thousandths).
 export function sumDecimals(values, places = 3) {
   const factor = 10 ** places

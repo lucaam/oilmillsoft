@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   EuiBadge,
   EuiButton,
@@ -23,12 +24,13 @@ import {
   EuiText,
   EuiTitle,
 } from '@elastic/eui'
-import { getApiConfig } from '../config'
+import { apiFetch } from '../lib/api'
+import { formatDateTime, formatKg, formatLiters, formatTime, toNumber } from '../lib/format'
 
-function maskCustomerName(customer) {
-  const raw = customer?.full_name || customer?.customer_number || 'Cliente'
+function maskCustomerName(customer, fallback) {
+  const raw = customer?.full_name || customer?.customer_number || fallback
   const parts = raw.split(' ').filter(Boolean)
-  if (parts.length === 0) return 'Cliente'
+  if (parts.length === 0) return fallback
 
   const maskToken = (token) => {
     if (!token) return ''
@@ -44,33 +46,29 @@ function maskCustomerName(customer) {
   return maskToken(parts[0]) + ' ' + maskToken(parts[parts.length - 1])
 }
 
-const STATUS = {
-  milling: { label: 'In molitura', health: 'warning' },
-  queued: { label: 'In attesa', health: 'subdued' },
-  completed: { label: 'Pronto', health: 'success' },
-}
+const STATUS_HEALTH = { milling: 'warning', queued: 'subdued', completed: 'success' }
 
 // EuiFlexGrid supports at most 4 columns.
 const MAX_COLUMNS = 4
 
-const formatTime = (date) => date.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
-const displayNameOf = (ticket) => ticket.customer?.full_name || ticket.customer?.masked || maskCustomerName(ticket.customer)
+const displayNameOf = (ticket, fallback) => ticket.customer?.full_name || ticket.customer?.masked || maskCustomerName(ticket.customer, fallback)
 
 // No unlock actions here: the TV is public. Customers unlock their own name on their phone
 // through the QR code (token link), never on the shared screen.
 function TicketCard({ ticket, position, pred, qrSize }) {
-  const status = STATUS[ticket.status] || STATUS.queued
+  const { t } = useTranslation()
+  const statusKey = STATUS_HEALTH[ticket.status] ? ticket.status : 'queued'
   const startAt = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
   const endAt = pred?.estimated_end_at ? new Date(pred.estimated_end_at) : null
   const completedAt = ticket.completed_at ? new Date(ticket.completed_at) : null
   const displayCode = ticket.customer?.customer_number || ''
-  const timeLabel = ticket.status === 'queued' ? 'Inizio stimato' : ticket.status === 'completed' ? 'Terminato alle' : 'Fine prevista'
+  const timeLabel = ticket.status === 'queued' ? t('public_queue.estimated_start') : ticket.status === 'completed' ? t('public_queue.finished_at') : t('public_queue.expected_end')
   const timeValue = ticket.status === 'queued' ? startAt : ticket.status === 'completed' ? completedAt : endAt
   const details = [
-    { title: 'Cliente', description: displayNameOf(ticket) },
-    ...(displayCode ? [{ title: 'Codice cliente', description: displayCode }] : []),
-    { title: 'Olive', description: `${ticket.olives_kg} kg` },
-    ...(ticket.status === 'queued' ? [{ title: 'Posizione in coda', description: String(position) }] : []),
+    { title: t('public_queue.customer'), description: displayNameOf(ticket, t('public_queue.customer')) },
+    ...(displayCode ? [{ title: t('public_queue.customer_code'), description: displayCode }] : []),
+    { title: t('public_queue.olives'), description: formatKg(ticket.olives_kg) },
+    ...(ticket.status === 'queued' ? [{ title: t('public_queue.position'), description: String(position) }] : []),
     ...(timeValue ? [{ title: timeLabel, description: formatTime(timeValue) }] : []),
   ]
 
@@ -86,7 +84,7 @@ function TicketCard({ ticket, position, pred, qrSize }) {
       title={(
         <EuiFlexGroup gutterSize="s" alignItems="center" justifyContent="spaceBetween" responsive={false}>
           <EuiFlexItem grow={false}>#{ticket.queue_number}</EuiFlexItem>
-          <EuiFlexItem grow={false}><EuiHealth color={status.health}>{status.label}</EuiHealth></EuiFlexItem>
+          <EuiFlexItem grow={false}><EuiHealth color={STATUS_HEALTH[statusKey]}>{t(`public_queue.status_${statusKey}`)}</EuiHealth></EuiFlexItem>
         </EuiFlexGroup>
       )}
       description={(
@@ -96,7 +94,7 @@ function TicketCard({ ticket, position, pred, qrSize }) {
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             {ticket.public_qr_url
-              ? <EuiImage src={ticket.public_qr_url} alt={`QR ticket ${ticket.queue_number}`} size={qrSize} />
+              ? <EuiImage src={ticket.public_qr_url} alt={t('public_queue.qr_alt', { number: ticket.queue_number })} size={qrSize} />
               : <EuiSkeletonRectangle width={qrSize} height={qrSize} borderRadius="m" />}
           </EuiFlexItem>
         </EuiFlexGroup>
@@ -106,7 +104,7 @@ function TicketCard({ ticket, position, pred, qrSize }) {
 }
 
 export default function PublicQueueViewPage() {
-  const config = getApiConfig()
+  const { t } = useTranslation()
   const DEFAULT_CAROUSEL = { carousel_enabled: true, max_cards_per_page: 12, carousel_seconds: 15 }
   const [tickets, setTickets] = useState([])
   const [insights, setInsights] = useState(null)
@@ -123,22 +121,20 @@ export default function PublicQueueViewPage() {
 
   const loadQueue = async () => {
     try {
-      const queueRes = await fetch(config.api.base + '/public-queue/', { credentials: 'include' })
-      if (queueRes.ok) {
-        const d = await queueRes.json().catch(() => null)
-        setTickets(Array.isArray(d?.queue) ? d.queue : d?.results || [])
-        setInsights(d?.insights || null)
-        if (d?.branding) {
-          setBranding({ mill_name: d.branding.mill_name || 'OilMill', mill_logo_url: d.branding.mill_logo_url || '' })
-        }
-        if (d?.public_queue) {
-          setCarouselConfig({
-            carousel_enabled: d.public_queue.carousel_enabled !== false,
-            max_cards_per_page: Math.max(1, Number(d.public_queue.max_cards_per_page || DEFAULT_CAROUSEL.max_cards_per_page)),
-            carousel_seconds: Math.max(1, Number(d.public_queue.carousel_seconds || DEFAULT_CAROUSEL.carousel_seconds)),
-          })
-        }
+      const d = await apiFetch('/public-queue/')
+      setTickets(Array.isArray(d?.queue) ? d.queue : d?.results || [])
+      setInsights(d?.insights || null)
+      if (d?.branding) {
+        setBranding({ mill_name: d.branding.mill_name || 'OilMill', mill_logo_url: d.branding.mill_logo_url || '' })
       }
+      if (d?.public_queue) {
+        setCarouselConfig({
+          carousel_enabled: d.public_queue.carousel_enabled !== false,
+          max_cards_per_page: Math.max(1, Number(d.public_queue.max_cards_per_page || DEFAULT_CAROUSEL.max_cards_per_page)),
+          carousel_seconds: Math.max(1, Number(d.public_queue.carousel_seconds || DEFAULT_CAROUSEL.carousel_seconds)),
+        })
+      }
+      // only after a successful refresh (a failed one used to look fresh on the TV)
       setLastUpdated(new Date())
     } catch (e) { console.error(e) } finally { setLoading(false) }
   }
@@ -262,32 +258,32 @@ export default function PublicQueueViewPage() {
   }, [readyPagesCount])
 
   const kpis = [
-    { title: visible.length, description: 'Ticket totali' },
-    { title: queuedNow.length, description: 'In attesa' },
-    { title: millingNow.length, description: 'In molitura' },
-    { title: readyNow.length, description: 'Pronti al ritiro' },
-    { title: nextMinutes > 0 ? `${nextMinutes.toFixed(0)} min` : '--', description: 'Prossimo avvio' },
+    { key: 'total', title: visible.length, description: t('public_queue.kpi_total') },
+    { key: 'queued', title: queuedNow.length, description: t('public_queue.status_queued') },
+    { key: 'milling', title: millingNow.length, description: t('public_queue.status_milling') },
+    { key: 'ready', title: readyNow.length, description: t('public_queue.kpi_ready') },
+    { key: 'next', title: nextMinutes > 0 ? `${nextMinutes.toFixed(0)} min` : '--', description: t('public_queue.kpi_next_start') },
   ]
 
   return (
     <div css={{ minHeight: '100vh', maxHeight: '100vh', overflow: 'hidden' }} data-test-subj="public-kiosk">
       <EuiPageTemplate.Header
-        pageTitle={branding.mill_name || 'OilMill'}
+        pageTitle={branding.mill_name || t('brand')}
         iconType={branding.mill_logo_url || 'logoElastic'}
-        description="Dashboard pubblica in tempo reale"
+        description={t('public_queue.subtitle')}
         rightSideItems={[
-          <EuiButton key="refresh" iconType="refresh" isLoading={loading} onClick={() => { setLoading(true); loadQueue() }}>Aggiorna</EuiButton>,
-          <EuiBadge key="clock" color="hollow" iconType="clock">
-            {now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+          <EuiButton key="refresh" iconType="refresh" isLoading={loading} data-test-subj="public-refresh" onClick={() => { setLoading(true); loadQueue() }}>{t('public_queue.refresh')}</EuiButton>,
+          <EuiBadge key="clock" color="hollow" iconType="clock" data-test-subj="public-clock">
+            {formatTime(now, { seconds: true })}
             {' • '}
-            {now.toLocaleDateString('it-IT', { weekday: 'short', day: '2-digit', month: 'short' })}
+            {formatDateTime(now, { weekday: 'short', day: '2-digit', month: 'short' })}
           </EuiBadge>,
         ]}
       />
       <EuiPageTemplate.Section>
         <EuiFlexGroup gutterSize="m" wrap>
           {kpis.map((kpi) => (
-            <EuiFlexItem key={kpi.description}>
+            <EuiFlexItem key={kpi.key}>
               <EuiPanel hasBorder paddingSize="s">
                 <EuiStat title={kpi.title} description={kpi.description} titleSize="m" isLoading={loading} />
               </EuiPanel>
@@ -301,19 +297,19 @@ export default function PublicQueueViewPage() {
           <EuiFlexItem grow={3}>
             <EuiPanel hasBorder paddingSize="m">
               <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" gutterSize="s" responsive={false} wrap>
-                <EuiFlexItem grow={false}><EuiTitle size="s"><h2>Molitura e ritiro</h2></EuiTitle></EuiFlexItem>
+                <EuiFlexItem grow={false}><EuiTitle size="s"><h2>{t('public_queue.spotlight_title')}</h2></EuiTitle></EuiFlexItem>
                 <EuiFlexItem grow={false}>
                   <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
                     <EuiFlexItem grow={false}>
-                      <EuiButtonIcon iconType="chevronSingleLeft" display="base" aria-label="Pagina precedente" isDisabled={readyPagesCount <= 1} onClick={() => goToCarouselPage(-1)} />
+                      <EuiButtonIcon iconType="chevronSingleLeft" display="base" aria-label={t('public_queue.previous_page')} data-test-subj="public-carousel-previous" isDisabled={readyPagesCount <= 1} onClick={() => goToCarouselPage(-1)} />
                     </EuiFlexItem>
                     <EuiFlexItem grow={false}>
-                      <EuiButtonIcon iconType="chevronSingleRight" display="base" aria-label="Pagina successiva" isDisabled={readyPagesCount <= 1} onClick={() => goToCarouselPage(1)} />
+                      <EuiButtonIcon iconType="chevronSingleRight" display="base" aria-label={t('public_queue.next_page')} data-test-subj="public-carousel-next" isDisabled={readyPagesCount <= 1} onClick={() => goToCarouselPage(1)} />
                     </EuiFlexItem>
                     <EuiFlexItem grow={false}>
                       <EuiBadge color="hollow" data-test-subj="public-carousel-page">
-                        Pagina {spotlightNow.length > 0 ? safeCarouselPage + 1 : 1}/{readyPagesCount}
-                        {carouselCountdown !== null ? ` • cambio tra ${carouselCountdown}s` : ''}
+                        {t('public_queue.page', { page: spotlightNow.length > 0 ? safeCarouselPage + 1 : 1, pages: readyPagesCount })}
+                        {carouselCountdown !== null ? ` • ${t('public_queue.next_in', { seconds: carouselCountdown })}` : ''}
                       </EuiBadge>
                     </EuiFlexItem>
                   </EuiFlexGroup>
@@ -322,17 +318,17 @@ export default function PublicQueueViewPage() {
               <EuiText size="xs" color="subdued">
                 <p>
                   {carouselEnabled && readyPagesCount > 1
-                    ? 'La schermata ruota automaticamente: usa anche i pulsanti o le frecce tastiera per avanzare manualmente.'
-                    : `Ultimo aggiornamento: ${lastUpdated ? lastUpdated.toLocaleTimeString('it-IT') : '--:--:--'}`}
+                    ? t('public_queue.rotation_hint')
+                    : t('public_queue.last_update', { time: lastUpdated ? formatTime(lastUpdated, { seconds: true }) : '--:--:--' })}
                 </p>
               </EuiText>
               {carouselEnabled && readyPagesCount > 1 && (
-                <EuiProgress value={Math.max(3, carouselProgress * 100)} max={100} size="xs" color="accent" aria-label="Avanzamento rotazione pagina" />
+                <EuiProgress value={Math.max(3, carouselProgress * 100)} max={100} size="xs" color="accent" aria-label={t('public_queue.rotation_progress')} />
               )}
               <EuiSpacer size="m" />
               <div ref={readyGridRef} data-test-subj="public-ticket-list">
                 {!loading && spotlightNow.length === 0 ? (
-                  <EuiEmptyPrompt iconType="package" titleSize="xs" title={<h3>Nessun ticket con QR attivo al momento</h3>} />
+                  <EuiEmptyPrompt iconType="package" titleSize="xs" title={<h3>{t('public_queue.no_tickets')}</h3>} />
                 ) : (
                   <EuiFlexGrid columns={gridColumns} gutterSize="m">
                     {loading && Array.from({ length: gridColumns }, (_, index) => (
@@ -367,14 +363,14 @@ export default function PublicQueueViewPage() {
             {/* kiosk: the status column fits the screen and scrolls inside (the "Pronto" list overflowed the TV) */}
             <EuiPanel hasBorder paddingSize="m" css={{ maxHeight: 'calc(100vh - 160px)', overflowY: 'auto' }} data-test-subj="public-status-panel">
               <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" gutterSize="s" responsive={false} wrap>
-                <EuiFlexItem grow={false}><EuiTitle size="s"><h2>Stato lavorazione</h2></EuiTitle></EuiFlexItem>
-                <EuiFlexItem grow={false}><EuiBadge color="hollow">{queuedNow.length} in attesa • {millingNow.length} in molitura</EuiBadge></EuiFlexItem>
+                <EuiFlexItem grow={false}><EuiTitle size="s"><h2>{t('public_queue.status_title')}</h2></EuiTitle></EuiFlexItem>
+                <EuiFlexItem grow={false}><EuiBadge color="hollow">{t('public_queue.status_counts', { queued: queuedNow.length, milling: millingNow.length })}</EuiBadge></EuiFlexItem>
               </EuiFlexGroup>
               <EuiSpacer size="m" />
 
-              <EuiTitle size="xs"><h3><EuiHealth color="warning">In molitura</EuiHealth></h3></EuiTitle>
+              <EuiTitle size="xs"><h3><EuiHealth color="warning">{t('public_queue.status_milling')}</EuiHealth></h3></EuiTitle>
               <EuiSpacer size="s" />
-              {millingNow.length === 0 && <EuiText size="s" color="subdued"><p>Nessuna partita in lavorazione</p></EuiText>}
+              {millingNow.length === 0 && <EuiText size="s" color="subdued"><p>{t('public_queue.none_milling')}</p></EuiText>}
               {millingNow.map((m) => {
                 const start = m.started_at ? new Date(m.started_at) : null
                 const elapsed = start ? Math.max(0, (now - start) / 60000) : 0
@@ -383,15 +379,15 @@ export default function PublicQueueViewPage() {
                 return (
                   <React.Fragment key={`m-${m.id}`}>
                     <EuiPanel hasBorder paddingSize="s">
-                      <EuiTitle size="xxs"><h4>{`#${m.queue_number} - ${displayNameOf(m)}${code}`}</h4></EuiTitle>
+                      <EuiTitle size="xxs"><h4>{`#${m.queue_number} - ${displayNameOf(m, t('public_queue.customer'))}${code}`}</h4></EuiTitle>
                       <EuiSpacer size="xs" />
                       <EuiProgress
                         value={pct}
                         max={100}
                         size="s"
                         color="warning"
-                        label={`${m.olives_kg} kg olive`}
-                        valueText={start ? `Avviata alle ${formatTime(start)}` : 'Avvio in corso'}
+                        label={t('public_queue.olives_kg', { kg: formatKg(m.olives_kg) })}
+                        valueText={start ? t('public_queue.started_at', { time: formatTime(start) }) : t('public_queue.starting')}
                       />
                     </EuiPanel>
                     <EuiSpacer size="s" />
@@ -400,10 +396,10 @@ export default function PublicQueueViewPage() {
               })}
 
               <EuiSpacer size="m" />
-              <EuiTitle size="xs"><h3><EuiHealth color="success">Pronto</EuiHealth></h3></EuiTitle>
+              <EuiTitle size="xs"><h3><EuiHealth color="success">{t('public_queue.status_completed')}</EuiHealth></h3></EuiTitle>
               <EuiSpacer size="s" />
               {readyNow.length === 0 ? (
-                <EuiText size="s" color="subdued"><p>Nessun ordine pronto</p></EuiText>
+                <EuiText size="s" color="subdued"><p>{t('public_queue.none_ready')}</p></EuiText>
               ) : (
                 <EuiListGroup
                   bordered
@@ -411,7 +407,7 @@ export default function PublicQueueViewPage() {
                   size="s"
                   listItems={readyNow.map((m) => ({
                     key: `r-${m.id}`,
-                    label: `#${m.queue_number} - ${displayNameOf(m)}${m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''} — ${m.oil_liters > 0 ? `${m.olives_kg} kg • ${m.oil_liters} L` : `${m.olives_kg} kg`}`,
+                    label: `#${m.queue_number} - ${displayNameOf(m, t('public_queue.customer'))}${m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''} — ${toNumber(m.oil_liters) > 0 ? `${formatKg(m.olives_kg)} • ${formatLiters(m.oil_liters)}` : formatKg(m.olives_kg)}`,
                     iconType: 'checkCircleFill',
                     wrapText: true,
                   }))}

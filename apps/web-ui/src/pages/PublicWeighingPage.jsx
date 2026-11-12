@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   EuiButton,
   EuiCallOut,
@@ -12,16 +13,22 @@ import {
   EuiStat,
   EuiTitle,
 } from '@elastic/eui'
-import { getApiConfig } from '../config'
+import { apiFetch, describeError } from '../lib/api'
+import { formatDateTime, formatKg } from '../lib/format'
 
-const STATUS_LABEL = {
-  queued: 'In attesa',
-  milling: 'In molitura',
-  completed: 'Pronto',
-  collected: 'Ritirato',
+const QUEUE_STATUSES = ['queued', 'milling', 'completed', 'collected']
+// Weighing sources: manual, scale_device, forklift.log/forklift.backup, legacy imports
+// (excel.*, csv.*, accdb).
+function sourceKey(source) {
+  if (!source) return null
+  if (source === 'manual') return 'manual'
+  if (source.startsWith('scale')) return 'scale'
+  if (source.startsWith('forklift')) return 'forklift'
+  return 'import'
 }
 
 export default function PublicWeighingPage() {
+  const { t } = useTranslation()
   const params = useMemo(() => new URLSearchParams(window.location.search), [])
   // Unguessable link token from the QR code (?t=...); sequential ids are no longer accepted.
   const token = params.get('t')
@@ -32,28 +39,21 @@ export default function PublicWeighingPage() {
   useEffect(() => {
     const load = async () => {
       if (!token) {
-        setError('Link non valido: manca il codice del QR.')
+        setError(t('public_unlock.missing_token'))
         setLoading(false)
         return
       }
       try {
-        const config = getApiConfig()
-        const response = await fetch(`${config.api.base}/public/links/${encodeURIComponent(token)}/`, { credentials: 'include' })
-        const payload = await response.json().catch(() => null)
-        if (!response.ok) {
-          setError(payload?.detail || 'Impossibile caricare la pesata pubblica.')
-          return
-        }
-        setData(payload)
+        setData(await apiFetch(`/public/links/${encodeURIComponent(token)}/`))
       } catch (loadError) {
-        console.error(loadError)
-        setError('Errore durante il caricamento della pesata pubblica.')
+        // the backend explains expired or revoked links; anything else gets the page's message
+        setError(describeError(loadError, t('public_weighing.load_failed')))
       } finally {
         setLoading(false)
       }
     }
     load()
-  }, [token])
+  }, [token, t])
 
   if (error) {
     return (
@@ -66,50 +66,54 @@ export default function PublicWeighingPage() {
   const branding = data?.branding || {}
   const weighing = data?.weighing || {}
   const prediction = data?.prediction || null
-  const status = weighing.queue_status ? (STATUS_LABEL[weighing.queue_status] || weighing.queue_status) : (weighing.is_validated ? 'Validata' : 'Da validare')
+  let status = weighing.is_validated ? t('public_weighing.validated') : t('public_weighing.to_validate')
+  if (weighing.queue_status) {
+    status = QUEUE_STATUSES.includes(weighing.queue_status) ? t(`public_weighing.status_${weighing.queue_status}`) : weighing.queue_status
+  }
+  const source = sourceKey(weighing.source) ? t(`public_weighing.source_${sourceKey(weighing.source)}`) : '-'
 
   const details = [
-    { title: 'Data/Ora', description: weighing.occurred_at ? new Date(weighing.occurred_at).toLocaleString('it-IT') : '-' },
-    { title: 'Fonte', description: weighing.source || '-' },
-    { title: 'Codice cliente', description: weighing.customer_number || '-' },
-    ...(prediction?.estimated_start_at ? [{ title: 'Inizio stimato', description: new Date(prediction.estimated_start_at).toLocaleString('it-IT') }] : []),
-    ...(prediction?.estimated_end_at ? [{ title: 'Fine stimata', description: new Date(prediction.estimated_end_at).toLocaleString('it-IT') }] : []),
+    { title: t('public_weighing.occurred_at'), description: formatDateTime(weighing.occurred_at) },
+    { title: t('public_weighing.source'), description: source },
+    { title: t('public_queue.customer_code'), description: weighing.customer_number || '-' },
+    ...(prediction?.estimated_start_at ? [{ title: t('public_queue.estimated_start'), description: formatDateTime(prediction.estimated_start_at) }] : []),
+    ...(prediction?.estimated_end_at ? [{ title: t('public_queue.expected_end'), description: formatDateTime(prediction.estimated_end_at) }] : []),
   ]
 
   return (
     <>
       <EuiPageTemplate.Header
         restrictWidth={960}
-        pageTitle={branding.mill_name || 'OilMill'}
+        pageTitle={branding.mill_name || t('brand')}
         iconType={branding.mill_logo_url || 'logoElastic'}
-        description="Scheda pubblica pesata"
+        description={t('public_weighing.subtitle')}
       />
       <EuiPageTemplate.Section restrictWidth={960}>
         <EuiFlexGrid columns={3} gutterSize="m">
           <EuiFlexItem>
-            <EuiPanel hasBorder paddingSize="m"><EuiStat title={`#${weighing.id ?? ''}`} description="Pesata" isLoading={loading} /></EuiPanel>
+            <EuiPanel hasBorder paddingSize="m"><EuiStat title={`#${weighing.id ?? ''}`} description={t('public_weighing.weighing')} isLoading={loading} /></EuiPanel>
           </EuiFlexItem>
           <EuiFlexItem>
-            <EuiPanel hasBorder paddingSize="m"><EuiStat title={status} titleColor="primary" titleSize="m" description="Stato" isLoading={loading} /></EuiPanel>
+            <EuiPanel hasBorder paddingSize="m"><EuiStat title={status} titleColor="primary" titleSize="m" description={t('public_weighing.status')} isLoading={loading} /></EuiPanel>
           </EuiFlexItem>
           <EuiFlexItem>
-            <EuiPanel hasBorder paddingSize="m"><EuiStat title={weighing.queue_number ? `#${weighing.queue_number}` : '-'} description="Numero coda" isLoading={loading} /></EuiPanel>
+            <EuiPanel hasBorder paddingSize="m"><EuiStat title={weighing.queue_number ? `#${weighing.queue_number}` : '-'} description={t('public_weighing.queue_number')} isLoading={loading} /></EuiPanel>
           </EuiFlexItem>
           <EuiFlexItem>
-            <EuiPanel hasBorder paddingSize="m"><EuiStat title={`${Number(weighing.net_kg || 0).toFixed(3)} kg`} description="Netto" isLoading={loading} /></EuiPanel>
+            <EuiPanel hasBorder paddingSize="m"><EuiStat title={formatKg(weighing.net_kg, 3)} description={t('public_weighing.net')} isLoading={loading} /></EuiPanel>
           </EuiFlexItem>
           <EuiFlexItem>
-            <EuiPanel hasBorder paddingSize="m"><EuiStat title={`${Number(weighing.tare_kg || 0).toFixed(3)} kg`} description="Tara" isLoading={loading} /></EuiPanel>
+            <EuiPanel hasBorder paddingSize="m"><EuiStat title={formatKg(weighing.tare_kg, 3)} description={t('public_weighing.tare')} isLoading={loading} /></EuiPanel>
           </EuiFlexItem>
           <EuiFlexItem>
-            <EuiPanel hasBorder paddingSize="m"><EuiStat titleSize="s" title={weighing.customer_masked || weighing.customer_number || 'Non associato'} description="Cliente" isLoading={loading} /></EuiPanel>
+            <EuiPanel hasBorder paddingSize="m"><EuiStat titleSize="s" title={weighing.customer_masked || weighing.customer_number || t('public_weighing.no_customer')} description={t('public_queue.customer')} isLoading={loading} /></EuiPanel>
           </EuiFlexItem>
         </EuiFlexGrid>
 
         <EuiSpacer size="l" />
 
         <EuiPanel hasBorder paddingSize="m">
-          <EuiTitle size="s"><h2>Dettagli</h2></EuiTitle>
+          <EuiTitle size="s"><h2>{t('public_weighing.details')}</h2></EuiTitle>
           <EuiSpacer size="m" />
           <EuiSkeletonText lines={3} isLoading={loading}>
             <EuiDescriptionList type="responsiveColumn" compressed listItems={details} />
@@ -117,8 +121,8 @@ export default function PublicWeighingPage() {
           {weighing.public_unlock_url && (
             <>
               <EuiSpacer size="m" />
-              <EuiButton iconType="external" href={weighing.public_unlock_url} target="_blank">
-                Apri sblocco nome cliente
+              <EuiButton iconType="external" href={weighing.public_unlock_url} target="_blank" data-test-subj="public-weighing-unlock">
+                {t('public_weighing.open_unlock')}
               </EuiButton>
             </>
           )}

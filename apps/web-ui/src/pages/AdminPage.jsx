@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -24,29 +25,14 @@ import {
   EuiText,
   EuiTextArea,
 } from '@elastic/eui'
-import { getApiConfig, getJsonHeaders } from '../config'
+import { apiFetch, describeError } from '../lib/api'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 
-const TRANSPORT_OPTIONS = [
-  {
-    value: 'tcp_listen',
-    title: 'TCP Server (push)',
-    desc: 'Il software apre una porta e aspetta che la bilancia si connetta.',
-    hint: 'Modalità più comune. La bilancia deve essere configurata per connettersi all\'IP del server.',
-  },
-  {
-    value: 'tcp_connect',
-    title: 'TCP Client (pull)',
-    desc: 'Il software si connette all\'IP della bilancia.',
-    hint: 'Utile quando la bilancia ha un IP fisso WiFi o LAN e accetta connessioni in entrata.',
-  },
-  {
-    value: 'serial',
-    title: 'Porta seriale (RS-232)',
-    desc: 'Connessione via cavo seriale o adattatore USB-Serial.',
-    hint: 'Richiede che il device /dev/ttyUSB0 (Linux) o COM1 (Windows) sia accessibile nel container.',
-  },
-]
+// Labels in admin.scale.transport.<value>.{title,desc,hint}
+const TRANSPORT_OPTIONS = ['tcp_listen', 'tcp_connect', 'serial']
+
+// The backend accepts these logo formats only (no SVG: it could carry script).
+const LOGO_TYPES = 'image/png,image/jpeg,image/webp,image/gif'
 
 const defaultScale = {
   transport_mode: 'tcp_listen',
@@ -104,19 +90,19 @@ const defaultNotifications = {
   notification_sms_sender: '',
 }
 
-function SaveBar({ isLoading, label, children }) {
+function SaveBar({ isLoading, label, testSubj, children }) {
   return (
     <EuiFlexGroup justifyContent="flexEnd" alignItems="center" gutterSize="m" wrap>
       {children && <EuiFlexItem grow={false}>{children}</EuiFlexItem>}
       <EuiFlexItem grow={false}>
-        <EuiButton type="submit" fill isLoading={isLoading}>{label}</EuiButton>
+        <EuiButton type="submit" fill isLoading={isLoading} data-test-subj={testSubj}>{label}</EuiButton>
       </EuiFlexItem>
     </EuiFlexGroup>
   )
 }
 
 export default function AdminPage({ user }) {
-  const config = getApiConfig()
+  const { t } = useTranslation()
   const { addToast } = useNotificationContext()
   const isAdmin = user?.role === 'superuser'
 
@@ -128,8 +114,8 @@ export default function AdminPage({ user }) {
   const [oidc, setOidc] = useState(defaultOidc)
   // Stored secrets are never sent back by the API: leaving the field empty keeps them.
   const [secretsSet, setSecretsSet] = useState({})
-  const secretPlaceholder = (field) => (secretsSet[field] ? '•••••••• (impostato)' : '')
-  const secretHint = (field) => (secretsSet[field] ? 'Valore già salvato: lascia vuoto per non modificarlo.' : undefined)
+  const secretPlaceholder = (field) => (secretsSet[field] ? t('admin.secret_placeholder') : '')
+  const secretHint = (field) => (secretsSet[field] ? t('admin.secret_hint') : undefined)
   const [notifications, setNotifications] = useState(defaultNotifications)
   const [appLoading, setAppLoading] = useState(true)
   const [oidcSaving, setOidcSaving] = useState(false)
@@ -151,9 +137,7 @@ export default function AdminPage({ user }) {
   const fetchAppSettings = async () => {
     setAppLoading(true)
     try {
-      const r = await fetch(`${config.api.base}/app-settings/`, { credentials: 'include' })
-      if (!r.ok) throw new Error('Impossibile caricare le impostazioni applicative.')
-      const d = await r.json()
+      const d = await apiFetch('/app-settings/')
       setBranding({
         mill_name: d.mill_name || 'OilMill',
         mill_logo_url: d.mill_logo_url || '',
@@ -194,7 +178,7 @@ export default function AdminPage({ user }) {
         notification_sms_sender: d.notification_sms_sender || '',
       })
     } catch (e) {
-      setBrandingError(e.message)
+      setBrandingError(describeError(e, t('admin.load_failed')))
     } finally {
       setAppLoading(false)
     }
@@ -203,9 +187,7 @@ export default function AdminPage({ user }) {
   const fetchScale = async () => {
     setScaleLoading(true)
     try {
-      const r = await fetch(`${config.api.base}/admin/scale-config/`, { credentials: 'include' })
-      if (!r.ok) throw new Error('Impossibile caricare la configurazione bilancia.')
-      const d = await r.json()
+      const d = await apiFetch('/admin/scale-config/')
       setScale({
         transport_mode: d.transport_mode ?? 'tcp_listen',
         scale_host: d.scale_host ?? '',
@@ -218,33 +200,19 @@ export default function AdminPage({ user }) {
         stop_bits: String(d.stop_bits ?? 1),
         only_stable: d.only_stable !== false,
       })
-    } catch (e) { setScaleError(e.message) } finally { setScaleLoading(false) }
+    } catch (e) { setScaleError(describeError(e, t('admin.scale.load_failed'))) } finally { setScaleLoading(false) }
   }
 
-  const patchAppSettings = async (body, fallbackError) => {
-    const r = await fetch(`${config.api.base}/app-settings/`, {
-      method: 'PATCH',
-      credentials: 'include',
-      headers: getJsonHeaders({ includeCsrf: true }),
-      body: JSON.stringify(body),
-    })
-    if (!r.ok) {
-      const err = await r.json().catch(() => ({}))
-      throw new Error(err.detail || fallbackError)
-    }
-    return r.json()
-  }
+  const patchAppSettings = (body) => apiFetch('/app-settings/', { method: 'PATCH', body })
 
   const handleScaleSave = async (e) => {
     e.preventDefault()
     setScaleError('')
     setScaleSaving(true)
     try {
-      const r = await fetch(`${config.api.base}/admin/scale-config/`, {
+      await apiFetch('/admin/scale-config/', {
         method: 'PATCH',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify({
+        body: {
           transport_mode: scale.transport_mode,
           scale_host: scale.scale_host,
           scale_port: Number(scale.scale_port),
@@ -255,11 +223,10 @@ export default function AdminPage({ user }) {
           data_bits: Number(scale.data_bits),
           stop_bits: scale.stop_bits,
           only_stable: scale.only_stable,
-        }),
+        },
       })
-      if (!r.ok) { const err = await r.json().catch(() => ({})); throw new Error(err.detail || 'Errore salvando la configurazione bilancia.') }
-      addToast({ title: 'Configurazione bilancia salvata', text: 'Per applicarla subito: docker compose restart socket-reader', color: 'success' })
-    } catch (e) { setScaleError(e.message) } finally { setScaleSaving(false) }
+      addToast({ title: t('admin.scale.saved'), text: t('admin.scale.saved_hint'), color: 'success' })
+    } catch (e) { setScaleError(describeError(e, t('admin.scale.save_failed'))) } finally { setScaleSaving(false) }
   }
 
   const handleOidcSave = async (e) => {
@@ -269,32 +236,25 @@ export default function AdminPage({ user }) {
     try {
       parsedRoleMap = JSON.parse(oidc.oidc_role_map || '{}')
     } catch {
-      setOidcError('Il campo mappa ruoli deve essere un JSON valido.')
+      setOidcError(t('admin.sso.role_map_invalid'))
       return
     }
     setOidcSaving(true)
     try {
-      await patchAppSettings({ ...oidc, oidc_role_map: parsedRoleMap }, 'Errore salvando le impostazioni SSO.')
-      addToast({ title: 'Impostazioni SSO salvate.', color: 'success' })
-    } catch (err) { setOidcError(err.message) } finally { setOidcSaving(false) }
+      await patchAppSettings({ ...oidc, oidc_role_map: parsedRoleMap })
+      addToast({ title: t('admin.sso.saved'), color: 'success' })
+    } catch (err) { setOidcError(describeError(err, t('admin.sso.save_failed'))) } finally { setOidcSaving(false) }
   }
 
   const handleOidcDiscovery = async () => {
     setOidcError('')
     if (!oidc.oidc_provider_url?.trim()) {
-      setOidcError('Inserisci prima il Provider URL per avviare l\'auto-discovery.')
+      setOidcError(t('admin.sso.provider_url_required'))
       return
     }
     setOidcDiscovering(true)
     try {
-      const r = await fetch(`${config.api.base}/auth/oidc/discover/`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify({ provider_url: oidc.oidc_provider_url }),
-      })
-      const data = await r.json().catch(() => ({}))
-      if (!r.ok) throw new Error(data.detail || 'Auto-discovery OIDC fallita.')
+      const data = await apiFetch('/auth/oidc/discover/', { method: 'POST', body: { provider_url: oidc.oidc_provider_url } })
       const suggested = data.suggested || {}
       setOidc((prev) => ({
         ...prev,
@@ -303,9 +263,9 @@ export default function AdminPage({ user }) {
         oidc_group_attribute: suggested.oidc_group_attribute || prev.oidc_group_attribute,
         oidc_scopes: suggested.oidc_scopes || prev.oidc_scopes,
       }))
-      addToast({ title: 'Discovery completata', text: `${data.issuer || data.resolved_discovery_url || 'provider'}: verifica i campi e salva.`, color: 'success' })
+      addToast({ title: t('admin.sso.discovery_done'), text: t('admin.sso.discovery_check', { provider: data.issuer || data.resolved_discovery_url || 'provider' }), color: 'success' })
     } catch (err) {
-      setOidcError(err.message || 'Errore durante auto-discovery OIDC.')
+      setOidcError(describeError(err, t('admin.sso.discovery_failed')))
     } finally {
       setOidcDiscovering(false)
     }
@@ -313,14 +273,10 @@ export default function AdminPage({ user }) {
 
   const handleOidcSync = async () => {
     try {
-      const r = await fetch(`${config.api.base}/app-settings/sync/`, {
-        method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
-      })
-      if (!r.ok) { const err = await r.json().catch(() => ({})); throw new Error(err.detail || 'Errore') }
-      const d = await r.json()
-      addToast({ title: 'Sincronizzazione avviata', text: d.task_id || JSON.stringify(d), color: 'success' })
+      const d = await apiFetch('/app-settings/sync/', { method: 'POST' })
+      addToast({ title: t('admin.sso.sync_started'), text: d?.task_id || '', color: 'success' })
     } catch (err) {
-      addToast({ title: 'Errore sincronizzazione', text: err.message, color: 'danger' })
+      addToast({ title: describeError(err, t('admin.sso.sync_failed')), color: 'danger' })
     }
   }
 
@@ -329,9 +285,9 @@ export default function AdminPage({ user }) {
     setNotificationsError('')
     setNotificationsSaving(true)
     try {
-      await patchAppSettings({ ...notifications, notification_smtp_port: Number(notifications.notification_smtp_port) }, 'Errore salvando le notifiche cliente.')
-      addToast({ title: 'Notifiche cliente salvate.', color: 'success' })
-    } catch (err) { setNotificationsError(err.message) } finally { setNotificationsSaving(false) }
+      await patchAppSettings({ ...notifications, notification_smtp_port: Number(notifications.notification_smtp_port) })
+      addToast({ title: t('admin.notifications.saved'), color: 'success' })
+    } catch (err) { setNotificationsError(describeError(err, t('admin.notifications.save_failed'))) } finally { setNotificationsSaving(false) }
   }
 
   const handleBrandingSave = async (e) => {
@@ -339,32 +295,14 @@ export default function AdminPage({ user }) {
     setBrandingError('')
     setBrandingSaving(true)
     try {
-      let r
+      let body = { mill_name: branding.mill_name || 'OilMill' }
       if (branding.mill_logo_file || branding.clear_mill_logo) {
-        const formData = new FormData()
-        formData.append('mill_name', branding.mill_name || 'OilMill')
-        if (branding.mill_logo_file) formData.append('mill_logo', branding.mill_logo_file)
-        if (branding.clear_mill_logo) formData.append('clear_mill_logo', 'true')
-        const csrfToken = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1]
-        r = await fetch(`${config.api.base}/app-settings/`, {
-          method: 'PATCH',
-          credentials: 'include',
-          headers: csrfToken ? { 'X-CSRFToken': decodeURIComponent(csrfToken) } : undefined,
-          body: formData,
-        })
-      } else {
-        r = await fetch(`${config.api.base}/app-settings/`, {
-          method: 'PATCH',
-          credentials: 'include',
-          headers: getJsonHeaders({ includeCsrf: true }),
-          body: JSON.stringify({ mill_name: branding.mill_name || 'OilMill' }),
-        })
+        body = new FormData()
+        body.append('mill_name', branding.mill_name || 'OilMill')
+        if (branding.mill_logo_file) body.append('mill_logo', branding.mill_logo_file)
+        if (branding.clear_mill_logo) body.append('clear_mill_logo', 'true')
       }
-      if (!r.ok) {
-        const err = await r.json().catch(() => ({}))
-        throw new Error(err.detail || 'Errore salvando branding frantoio.')
-      }
-      const data = await r.json()
+      const data = await apiFetch('/app-settings/', { method: 'PATCH', body })
       setBranding({
         mill_name: data.mill_name || 'OilMill',
         mill_logo_url: data.mill_logo_url || '',
@@ -372,16 +310,16 @@ export default function AdminPage({ user }) {
         clear_mill_logo: false,
       })
       window.dispatchEvent(new CustomEvent('oilmill:refresh-branding'))
-      addToast({ title: 'Branding frantoio aggiornato.', color: 'success' })
+      addToast({ title: t('admin.branding.saved'), color: 'success' })
     } catch (err) {
-      setBrandingError(err.message)
+      setBrandingError(describeError(err, t('admin.branding.save_failed')))
     } finally {
       setBrandingSaving(false)
     }
   }
 
   if (!isAdmin) {
-    return <EuiPageTemplate.EmptyPrompt iconType="lock" title={<h2>Accesso riservato</h2>} body={<p>Questa pagina è riservata agli amministratori.</p>} />
+    return <EuiPageTemplate.EmptyPrompt iconType="lock" title={<h2>{t('admin.restricted_title')}</h2>} body={<p>{t('admin.restricted_body')}</p>} />
   }
 
   const setScaleField = (key) => (e) => setScale({ ...scale, [key]: e.target.value })
@@ -394,35 +332,37 @@ export default function AdminPage({ user }) {
       {errorCallOut(brandingError)}
       <EuiDescribedFormGroup
         fullWidth
-        title={<h2>Branding Frantoio</h2>}
-        description="Imposta nome e logo usati nella navbar, nelle viste pubbliche e nel dashboard."
+        title={<h2>{t('admin.branding.title')}</h2>}
+        description={t('admin.branding.description')}
       >
-        <EuiFormRow label="Nome frantoio" fullWidth>
-          <EuiFieldText fullWidth isLoading={appLoading} value={branding.mill_name} onChange={(e) => setBranding({ ...branding, mill_name: e.target.value })} placeholder="OilMill" />
+        <EuiFormRow label={t('admin.branding.name')} fullWidth>
+          <EuiFieldText fullWidth data-test-subj="admin-mill-name" isLoading={appLoading} value={branding.mill_name} onChange={(e) => setBranding({ ...branding, mill_name: e.target.value })} placeholder="OilMill" />
         </EuiFormRow>
-        <EuiFormRow label="Logo frantoio" fullWidth>
+        <EuiFormRow label={t('admin.branding.logo')} helpText={t('admin.branding.logo_help')} fullWidth>
           <EuiFilePicker
             fullWidth
-            accept="image/*"
+            data-test-subj="admin-mill-logo"
+            initialPromptText={t('admin.branding.logo_prompt')}
+            accept={LOGO_TYPES}
             display="default"
             isLoading={appLoading}
             onChange={(files) => setBranding({ ...branding, mill_logo_file: files?.[0] || null, clear_mill_logo: false })}
           />
         </EuiFormRow>
         {branding.mill_logo_url && !branding.clear_mill_logo && (
-          <EuiFormRow label="Logo attuale" fullWidth>
+          <EuiFormRow label={t('admin.branding.current_logo')} fullWidth>
             <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
-              <EuiFlexItem grow={false}><EuiImage src={branding.mill_logo_url} alt="Logo frantoio" size="s" hasShadow /></EuiFlexItem>
+              <EuiFlexItem grow={false}><EuiImage src={branding.mill_logo_url} alt={t('admin.branding.logo')} size="s" hasShadow /></EuiFlexItem>
               <EuiFlexItem grow={false}>
-                <EuiButtonEmpty size="s" color="danger" iconType="trash" onClick={() => setBranding({ ...branding, clear_mill_logo: true, mill_logo_file: null })}>
-                  Rimuovi logo
+                <EuiButtonEmpty size="s" color="danger" iconType="trash" data-test-subj="admin-remove-logo" onClick={() => setBranding({ ...branding, clear_mill_logo: true, mill_logo_file: null })}>
+                  {t('admin.branding.remove_logo')}
                 </EuiButtonEmpty>
               </EuiFlexItem>
             </EuiFlexGroup>
           </EuiFormRow>
         )}
       </EuiDescribedFormGroup>
-      <SaveBar isLoading={brandingSaving} label="Salva branding frantoio" />
+      <SaveBar isLoading={brandingSaving} label={t('admin.branding.save')} testSubj="admin-branding-save" />
     </EuiForm>
   )
 
@@ -431,23 +371,24 @@ export default function AdminPage({ user }) {
       {errorCallOut(scaleError)}
       <EuiDescribedFormGroup
         fullWidth
-        title={<h2>Configurazione Bilancia</h2>}
-        description="Connessione al servizio di lettura dati (EGT / Extrim). Le modifiche si applicano al prossimo avvio del container socket-reader."
+        title={<h2>{t('admin.scale.title')}</h2>}
+        description={t('admin.scale.description')}
       >
-        <EuiFormRow label="Modalità connessione" fullWidth>
+        <EuiFormRow label={t('admin.scale.transport_mode')} fullWidth>
           <EuiFlexGroup direction="column" gutterSize="s">
-            {TRANSPORT_OPTIONS.map((opt) => (
-              <EuiFlexItem key={opt.value}>
+            {TRANSPORT_OPTIONS.map((mode) => (
+              <EuiFlexItem key={mode}>
                 <EuiCheckableCard
-                  id={`transport-${opt.value}`}
+                  id={`transport-${mode}`}
+                  data-test-subj={`admin-transport-${mode}`}
                   name="transport_mode"
-                  label={<strong>{opt.title}</strong>}
-                  checked={scale.transport_mode === opt.value}
+                  label={<strong>{t(`admin.scale.transport.${mode}.title`)}</strong>}
+                  checked={scale.transport_mode === mode}
                   disabled={scaleLoading}
-                  onChange={() => setScale({ ...scale, transport_mode: opt.value })}
+                  onChange={() => setScale({ ...scale, transport_mode: mode })}
                 >
-                  <EuiText size="s"><p>{opt.desc}</p></EuiText>
-                  <EuiText size="xs" color="subdued"><p>{opt.hint}</p></EuiText>
+                  <EuiText size="s"><p>{t(`admin.scale.transport.${mode}.desc`)}</p></EuiText>
+                  <EuiText size="xs" color="subdued"><p>{t(`admin.scale.transport.${mode}.hint`)}</p></EuiText>
                 </EuiCheckableCard>
               </EuiFlexItem>
             ))}
@@ -455,70 +396,72 @@ export default function AdminPage({ user }) {
         </EuiFormRow>
       </EuiDescribedFormGroup>
 
-      <EuiDescribedFormGroup fullWidth title={<h3>Parametri connessione</h3>} description="Indirizzi e porte in base alla modalità scelta.">
+      <EuiDescribedFormGroup fullWidth title={<h3>{t('admin.scale.connection_title')}</h3>} description={t('admin.scale.connection_description')}>
         {scale.transport_mode === 'tcp_listen' && (
           <>
-            <EuiFormRow label="Interfaccia di ascolto" helpText="0.0.0.0 = tutte le interfacce di rete" fullWidth>
-              <EuiFieldText fullWidth isLoading={scaleLoading} value={scale.listen_host} onChange={setScaleField('listen_host')} placeholder="0.0.0.0" />
+            <EuiFormRow label={t('admin.scale.listen_host')} helpText={t('admin.scale.listen_host_help')} fullWidth>
+              <EuiFieldText fullWidth data-test-subj="admin-scale-listen-host" isLoading={scaleLoading} value={scale.listen_host} onChange={setScaleField('listen_host')} placeholder="0.0.0.0" />
             </EuiFormRow>
-            <EuiFormRow label="Porta TCP" fullWidth>
-              <EuiFieldNumber fullWidth isLoading={scaleLoading} min={1} max={65535} value={scale.scale_port} onChange={setScaleField('scale_port')} />
+            <EuiFormRow label={t('admin.scale.tcp_port')} fullWidth>
+              <EuiFieldNumber fullWidth data-test-subj="admin-scale-port" isLoading={scaleLoading} min={1} max={65535} value={scale.scale_port} onChange={setScaleField('scale_port')} />
             </EuiFormRow>
           </>
         )}
         {scale.transport_mode === 'tcp_connect' && (
           <>
-            <EuiFormRow label="Indirizzo IP bilancia" helpText="IP WiFi/LAN della bilancia" fullWidth>
-              <EuiFieldText fullWidth isLoading={scaleLoading} value={scale.scale_host} onChange={setScaleField('scale_host')} placeholder="192.168.1.100" />
+            <EuiFormRow label={t('admin.scale.scale_host')} helpText={t('admin.scale.scale_host_help')} fullWidth>
+              <EuiFieldText fullWidth data-test-subj="admin-scale-host" isLoading={scaleLoading} value={scale.scale_host} onChange={setScaleField('scale_host')} placeholder="192.168.1.100" />
             </EuiFormRow>
-            <EuiFormRow label="Porta TCP" fullWidth>
-              <EuiFieldNumber fullWidth isLoading={scaleLoading} min={1} max={65535} value={scale.scale_port} onChange={setScaleField('scale_port')} />
+            <EuiFormRow label={t('admin.scale.tcp_port')} fullWidth>
+              <EuiFieldNumber fullWidth data-test-subj="admin-scale-port" isLoading={scaleLoading} min={1} max={65535} value={scale.scale_port} onChange={setScaleField('scale_port')} />
             </EuiFormRow>
           </>
         )}
         {scale.transport_mode === 'serial' && (
           <>
-            <EuiFormRow label="Porta seriale" fullWidth>
-              <EuiFieldText fullWidth isLoading={scaleLoading} value={scale.serial_port} onChange={setScaleField('serial_port')} placeholder="/dev/ttyUSB0  oppure  COM1" />
+            <EuiFormRow label={t('admin.scale.serial_port')} fullWidth>
+              <EuiFieldText fullWidth data-test-subj="admin-scale-serial-port" isLoading={scaleLoading} value={scale.serial_port} onChange={setScaleField('serial_port')} placeholder={t('admin.scale.serial_port_placeholder')} />
             </EuiFormRow>
-            <EuiFormRow label="Baud rate" fullWidth>
-              <EuiSelect fullWidth isLoading={scaleLoading} value={scale.baudrate} onChange={setScaleField('baudrate')} options={[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200].map((b) => ({ value: b, text: String(b) }))} />
+            <EuiFormRow label={t('admin.scale.baudrate')} fullWidth>
+              <EuiSelect fullWidth data-test-subj="admin-scale-baudrate" isLoading={scaleLoading} value={scale.baudrate} onChange={setScaleField('baudrate')} options={[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200].map((b) => ({ value: b, text: String(b) }))} />
             </EuiFormRow>
-            <EuiFormRow label="Parità" fullWidth>
+            <EuiFormRow label={t('admin.scale.parity')} fullWidth>
               <EuiSelect
                 fullWidth
+                data-test-subj="admin-scale-parity"
                 isLoading={scaleLoading}
                 value={scale.parity}
                 onChange={setScaleField('parity')}
                 options={[
-                  { value: 'N', text: 'N — None' },
-                  { value: 'E', text: 'E — Even' },
-                  { value: 'O', text: 'O — Odd' },
+                  { value: 'N', text: t('admin.scale.parity_none') },
+                  { value: 'E', text: t('admin.scale.parity_even') },
+                  { value: 'O', text: t('admin.scale.parity_odd') },
                 ]}
               />
             </EuiFormRow>
-            <EuiFormRow label="Data bits" fullWidth>
-              <EuiSelect fullWidth isLoading={scaleLoading} value={scale.data_bits} onChange={setScaleField('data_bits')} options={[{ value: '7', text: '7' }, { value: '8', text: '8' }]} />
+            <EuiFormRow label={t('admin.scale.data_bits')} fullWidth>
+              <EuiSelect fullWidth data-test-subj="admin-scale-data-bits" isLoading={scaleLoading} value={scale.data_bits} onChange={setScaleField('data_bits')} options={[{ value: '7', text: '7' }, { value: '8', text: '8' }]} />
             </EuiFormRow>
-            <EuiFormRow label="Stop bits" fullWidth>
-              <EuiSelect fullWidth isLoading={scaleLoading} value={scale.stop_bits} onChange={setScaleField('stop_bits')} options={[{ value: '1', text: '1' }, { value: '1.5', text: '1.5' }, { value: '2', text: '2' }]} />
+            <EuiFormRow label={t('admin.scale.stop_bits')} fullWidth>
+              <EuiSelect fullWidth data-test-subj="admin-scale-stop-bits" isLoading={scaleLoading} value={scale.stop_bits} onChange={setScaleField('stop_bits')} options={[{ value: '1', text: '1' }, { value: '1.5', text: '1.5' }, { value: '2', text: '2' }]} />
             </EuiFormRow>
           </>
         )}
       </EuiDescribedFormGroup>
 
-      <EuiDescribedFormGroup fullWidth title={<h3>Opzioni parser</h3>} description="Impostazioni per il riconoscimento e il filtraggio dei frame ricevuti dalla bilancia.">
-        <EuiFormRow helpText="Scarta le letture instabili o in sovrappeso." fullWidth>
+      <EuiDescribedFormGroup fullWidth title={<h3>{t('admin.scale.parser_title')}</h3>} description={t('admin.scale.parser_description')}>
+        <EuiFormRow helpText={t('admin.scale.only_stable_help')} fullWidth>
           <EuiSwitch
-            label="Solo frame stabili (stability = ST)"
+            data-test-subj="admin-scale-only-stable"
+            label={t('admin.scale.only_stable')}
             disabled={scaleLoading}
             checked={scale.only_stable}
             onChange={(e) => setScale({ ...scale, only_stable: e.target.checked })}
           />
         </EuiFormRow>
       </EuiDescribedFormGroup>
-      <SaveBar isLoading={scaleSaving} label="Salva configurazione bilancia">
-        <EuiText size="s" color="subdued">Riavvia il container per applicare: <EuiCode>docker compose restart socket-reader</EuiCode></EuiText>
+      <SaveBar isLoading={scaleSaving} label={t('admin.scale.save')} testSubj="admin-scale-save">
+        <EuiText size="s" color="subdued">{t('admin.scale.restart_hint')} <EuiCode>docker compose restart socket-reader</EuiCode></EuiText>
       </SaveBar>
     </EuiForm>
   )
@@ -532,63 +475,65 @@ export default function AdminPage({ user }) {
             color="warning"
             iconType="lock"
             data-test-subj="sso-unavailable"
-            title="SSO disattivato per questa installazione"
+            title={t('admin.sso.disabled_title')}
           >
-            <p>Il login SSO è spento da <code>OILMILL_OIDC_ENABLED</code>: la configurazione resta salvata ma non viene usata.</p>
+            <p><Trans i18nKey="admin.sso.disabled_body" components={{ code: <code /> }} /></p>
           </EuiCallOut>
           <EuiSpacer size="m" />
         </>
       )}
       <EuiDescribedFormGroup
         fullWidth
-        title={<h2>Impostazioni SSO / OAuth</h2>}
-        description="Configurazione del provider OpenID Connect per il login federato."
+        title={<h2>{t('admin.sso.title')}</h2>}
+        description={t('admin.sso.description')}
       >
         <EuiFormRow fullWidth>
-          <EuiSwitch label="Abilita login SSO / OAuth" disabled={appLoading || !user?.sso_available} checked={oidc.oidc_enabled} onChange={(e) => setOidc({ ...oidc, oidc_enabled: e.target.checked })} />
+          <EuiSwitch data-test-subj="admin-sso-enabled" label={t('admin.sso.enable')} disabled={appLoading || !user?.sso_available} checked={oidc.oidc_enabled} onChange={(e) => setOidc({ ...oidc, oidc_enabled: e.target.checked })} />
         </EuiFormRow>
         <EuiFormRow
-          label="Provider URL (discovery endpoint)"
-          helpText="Auto-discovery recupera endpoint, callback consigliata, claim gruppi e scope."
+          label={t('admin.sso.provider_url')}
+          helpText={t('admin.sso.provider_url_help')}
           fullWidth
         >
           <EuiFieldText
             fullWidth
+            data-test-subj="admin-sso-provider-url"
             type="url"
             isLoading={appLoading}
             value={oidc.oidc_provider_url}
             onChange={setOidcField('oidc_provider_url')}
             placeholder="https://sso.example.com/realms/oilmill"
-            append={<EuiButtonEmpty size="s" iconType="search" isLoading={oidcDiscovering} onClick={handleOidcDiscovery}>Auto-discovery</EuiButtonEmpty>}
+            append={<EuiButtonEmpty size="s" iconType="search" data-test-subj="admin-sso-discover" isLoading={oidcDiscovering} onClick={handleOidcDiscovery}>{t('admin.sso.discover')}</EuiButtonEmpty>}
           />
         </EuiFormRow>
-        <EuiFormRow label="Client ID" fullWidth>
-          <EuiFieldText fullWidth isLoading={appLoading} value={oidc.oidc_client_id} onChange={setOidcField('oidc_client_id')} />
+        <EuiFormRow label={t('admin.sso.client_id')} fullWidth>
+          <EuiFieldText fullWidth data-test-subj="admin-sso-client-id" isLoading={appLoading} value={oidc.oidc_client_id} onChange={setOidcField('oidc_client_id')} />
         </EuiFormRow>
-        <EuiFormRow label="Client Secret" fullWidth helpText={secretHint('oidc_client_secret')}>
-          <EuiFieldPassword fullWidth type="dual" isLoading={appLoading} value={oidc.oidc_client_secret} onChange={setOidcField('oidc_client_secret')} placeholder={secretPlaceholder('oidc_client_secret')} />
+        <EuiFormRow label={t('admin.sso.client_secret')} fullWidth helpText={secretHint('oidc_client_secret')}>
+          <EuiFieldPassword fullWidth data-test-subj="admin-sso-client-secret" type="dual" isLoading={appLoading} value={oidc.oidc_client_secret} onChange={setOidcField('oidc_client_secret')} placeholder={secretPlaceholder('oidc_client_secret')} />
         </EuiFormRow>
-        <EuiFormRow label="Callback URL" fullWidth>
-          <EuiFieldText fullWidth type="url" isLoading={appLoading} value={oidc.oidc_callback_url} onChange={setOidcField('oidc_callback_url')} />
+        <EuiFormRow label={t('admin.sso.callback_url')} fullWidth>
+          <EuiFieldText fullWidth data-test-subj="admin-sso-callback-url" type="url" isLoading={appLoading} value={oidc.oidc_callback_url} onChange={setOidcField('oidc_callback_url')} />
         </EuiFormRow>
-        <EuiFormRow label="Redirect dopo login" fullWidth>
-          <EuiFieldText fullWidth isLoading={appLoading} value={oidc.oidc_login_redirect_url} onChange={setOidcField('oidc_login_redirect_url')} />
+        <EuiFormRow label={t('admin.sso.login_redirect')} fullWidth>
+          <EuiFieldText fullWidth data-test-subj="admin-sso-login-redirect" isLoading={appLoading} value={oidc.oidc_login_redirect_url} onChange={setOidcField('oidc_login_redirect_url')} />
         </EuiFormRow>
-        <EuiFormRow label="Claim gruppo" fullWidth>
-          <EuiFieldText fullWidth isLoading={appLoading} value={oidc.oidc_group_attribute} onChange={setOidcField('oidc_group_attribute')} />
+        <EuiFormRow label={t('admin.sso.group_claim')} fullWidth>
+          <EuiFieldText fullWidth data-test-subj="admin-sso-group-claim" isLoading={appLoading} value={oidc.oidc_group_attribute} onChange={setOidcField('oidc_group_attribute')} />
         </EuiFormRow>
-        <EuiFormRow label="Scope" fullWidth>
-          <EuiFieldText fullWidth isLoading={appLoading} value={oidc.oidc_scopes} onChange={setOidcField('oidc_scopes')} />
+        <EuiFormRow label={t('admin.sso.scopes')} fullWidth>
+          <EuiFieldText fullWidth data-test-subj="admin-sso-scopes" isLoading={appLoading} value={oidc.oidc_scopes} onChange={setOidcField('oidc_scopes')} />
         </EuiFormRow>
-        <EuiFormRow label="Mappa gruppi → ruoli (JSON)" helpText="Chiavi: superuser, admin, office, tablet, forklift, viewer. Valori: lista di nomi gruppo dal provider." fullWidth>
-          <EuiTextArea fullWidth rows={8} isLoading={appLoading} value={oidc.oidc_role_map} onChange={setOidcField('oidc_role_map')} />
+        <EuiFormRow label={t('admin.sso.role_map')} helpText={t('admin.sso.role_map_help')} fullWidth>
+          <EuiTextArea fullWidth data-test-subj="admin-sso-role-map" rows={8} isLoading={appLoading} value={oidc.oidc_role_map} onChange={setOidcField('oidc_role_map')} />
         </EuiFormRow>
       </EuiDescribedFormGroup>
 
-      <EuiDescribedFormGroup fullWidth title={<h3>Policy accesso SSO</h3>} description="Regole per utenti locali e nuovi utenti provenienti dal provider.">
+      <EuiDescribedFormGroup fullWidth title={<h3>{t('admin.sso.policy_title')}</h3>} description={t('admin.sso.policy_description')}>
         <EuiFormRow fullWidth>
           <EuiSwitch
-            label="Consenti login locale (username/password) quando SSO è abilitato"
+            data-test-subj="admin-sso-allow-local"
+            label={t('admin.sso.allow_local')}
             disabled={appLoading}
             checked={oidc.oidc_allow_local_login}
             onChange={(e) => setOidc({ ...oidc, oidc_allow_local_login: e.target.checked })}
@@ -596,33 +541,30 @@ export default function AdminPage({ user }) {
         </EuiFormRow>
         <EuiFormRow fullWidth>
           <EuiSwitch
-            label="Crea automaticamente nuovi utenti SSO (con ruolo viewer)"
+            data-test-subj="admin-sso-auto-create"
+            label={t('admin.sso.auto_create')}
             disabled={appLoading}
             checked={oidc.oidc_auto_create_users}
             onChange={(e) => setOidc({ ...oidc, oidc_auto_create_users: e.target.checked })}
           />
         </EuiFormRow>
         <EuiFormRow
-          label="Utente SSO con email corrispondente a un account locale"
-          helpText="Determina cosa succede quando l'email del provider SSO corrisponde a un utente locale esistente."
+          label={t('admin.sso.existing_user')}
+          helpText={t('admin.sso.existing_user_help')}
           fullWidth
         >
           <EuiSelect
             fullWidth
+            data-test-subj="admin-sso-existing-user"
             isLoading={appLoading}
             value={oidc.oidc_existing_user_policy}
             onChange={setOidcField('oidc_existing_user_policy')}
-            options={[
-              { value: 'link_confirm', text: "Chiedi conferma all'utente per collegare gli account" },
-              { value: 'link_auto', text: 'Collega automaticamente per email (senza conferma)' },
-              { value: 'deny', text: "Nega l'accesso SSO" },
-              { value: 'create_separate', text: 'Crea un account SSO separato' },
-            ]}
+            options={['link_confirm', 'link_auto', 'deny', 'create_separate'].map((policy) => ({ value: policy, text: t(`admin.sso.policy.${policy}`) }))}
           />
         </EuiFormRow>
       </EuiDescribedFormGroup>
-      <SaveBar isLoading={oidcSaving} label="Salva impostazioni SSO">
-        <EuiButton iconType="refresh" onClick={handleOidcSync}>Sincronizza gruppi ora</EuiButton>
+      <SaveBar isLoading={oidcSaving} label={t('admin.sso.save')} testSubj="admin-sso-save">
+        <EuiButton iconType="refresh" data-test-subj="admin-sso-sync" onClick={handleOidcSync}>{t('admin.sso.sync')}</EuiButton>
       </SaveBar>
     </EuiForm>
   )
@@ -630,57 +572,57 @@ export default function AdminPage({ user }) {
   const notificationsTab = (
     <EuiForm component="form" onSubmit={handleNotificationsSave}>
       {errorCallOut(notificationsError)}
-      <EuiDescribedFormGroup fullWidth title={<h2>Email (SMTP)</h2>} description="Canale email usato per gli invii manuali dalla coda.">
+      <EuiDescribedFormGroup fullWidth title={<h2>{t('admin.notifications.email_title')}</h2>} description={t('admin.notifications.email_description')}>
         <EuiFormRow fullWidth>
-          <EuiSwitch label="Abilita email" disabled={appLoading} checked={notifications.notification_email_enabled} onChange={(e) => setNotifications({ ...notifications, notification_email_enabled: e.target.checked })} />
+          <EuiSwitch data-test-subj="admin-email-enabled" label={t('admin.notifications.email_enable')} disabled={appLoading} checked={notifications.notification_email_enabled} onChange={(e) => setNotifications({ ...notifications, notification_email_enabled: e.target.checked })} />
         </EuiFormRow>
-        <EuiFormRow label="Host" fullWidth>
-          <EuiFieldText fullWidth isLoading={appLoading} value={notifications.notification_smtp_host} onChange={setNotificationField('notification_smtp_host')} />
+        <EuiFormRow label={t('admin.notifications.smtp_host')} fullWidth>
+          <EuiFieldText fullWidth data-test-subj="admin-smtp-host" isLoading={appLoading} value={notifications.notification_smtp_host} onChange={setNotificationField('notification_smtp_host')} />
         </EuiFormRow>
-        <EuiFormRow label="Porta" fullWidth>
-          <EuiFieldNumber fullWidth isLoading={appLoading} value={notifications.notification_smtp_port} onChange={setNotificationField('notification_smtp_port')} />
+        <EuiFormRow label={t('admin.notifications.smtp_port')} fullWidth>
+          <EuiFieldNumber fullWidth data-test-subj="admin-smtp-port" isLoading={appLoading} value={notifications.notification_smtp_port} onChange={setNotificationField('notification_smtp_port')} />
         </EuiFormRow>
-        <EuiFormRow label="Username" fullWidth>
-          <EuiFieldText fullWidth isLoading={appLoading} value={notifications.notification_smtp_username} onChange={setNotificationField('notification_smtp_username')} />
+        <EuiFormRow label={t('admin.notifications.smtp_username')} fullWidth>
+          <EuiFieldText fullWidth data-test-subj="admin-smtp-username" isLoading={appLoading} value={notifications.notification_smtp_username} onChange={setNotificationField('notification_smtp_username')} />
         </EuiFormRow>
-        <EuiFormRow label="Password" fullWidth helpText={secretHint('notification_smtp_password')}>
-          <EuiFieldPassword fullWidth type="dual" isLoading={appLoading} value={notifications.notification_smtp_password} onChange={setNotificationField('notification_smtp_password')} placeholder={secretPlaceholder('notification_smtp_password')} />
+        <EuiFormRow label={t('admin.notifications.smtp_password')} fullWidth helpText={secretHint('notification_smtp_password')}>
+          <EuiFieldPassword fullWidth data-test-subj="admin-smtp-password" type="dual" isLoading={appLoading} value={notifications.notification_smtp_password} onChange={setNotificationField('notification_smtp_password')} placeholder={secretPlaceholder('notification_smtp_password')} />
         </EuiFormRow>
-        <EuiFormRow label="Email mittente" fullWidth>
-          <EuiFieldText fullWidth type="email" isLoading={appLoading} value={notifications.notification_from_email} onChange={setNotificationField('notification_from_email')} />
+        <EuiFormRow label={t('admin.notifications.from_email')} fullWidth>
+          <EuiFieldText fullWidth data-test-subj="admin-from-email" type="email" isLoading={appLoading} value={notifications.notification_from_email} onChange={setNotificationField('notification_from_email')} />
         </EuiFormRow>
         <EuiFormRow fullWidth>
-          <EuiSwitch label="Usa TLS" disabled={appLoading} checked={notifications.notification_smtp_use_tls} onChange={(e) => setNotifications({ ...notifications, notification_smtp_use_tls: e.target.checked })} />
+          <EuiSwitch data-test-subj="admin-smtp-tls" label={t('admin.notifications.use_tls')} disabled={appLoading} checked={notifications.notification_smtp_use_tls} onChange={(e) => setNotifications({ ...notifications, notification_smtp_use_tls: e.target.checked })} />
         </EuiFormRow>
       </EuiDescribedFormGroup>
-      <EuiDescribedFormGroup fullWidth title={<h2>SMS</h2>} description="Gateway SMS tramite webhook.">
+      <EuiDescribedFormGroup fullWidth title={<h2>{t('admin.notifications.sms_title')}</h2>} description={t('admin.notifications.sms_description')}>
         <EuiFormRow fullWidth>
-          <EuiSwitch label="Abilita SMS" disabled={appLoading} checked={notifications.notification_sms_enabled} onChange={(e) => setNotifications({ ...notifications, notification_sms_enabled: e.target.checked })} />
+          <EuiSwitch data-test-subj="admin-sms-enabled" label={t('admin.notifications.sms_enable')} disabled={appLoading} checked={notifications.notification_sms_enabled} onChange={(e) => setNotifications({ ...notifications, notification_sms_enabled: e.target.checked })} />
         </EuiFormRow>
-        <EuiFormRow label="Webhook URL" fullWidth>
-          <EuiFieldText fullWidth type="url" isLoading={appLoading} value={notifications.notification_sms_webhook_url} onChange={setNotificationField('notification_sms_webhook_url')} />
+        <EuiFormRow label={t('admin.notifications.sms_webhook')} fullWidth>
+          <EuiFieldText fullWidth data-test-subj="admin-sms-webhook" type="url" isLoading={appLoading} value={notifications.notification_sms_webhook_url} onChange={setNotificationField('notification_sms_webhook_url')} />
         </EuiFormRow>
-        <EuiFormRow label="Auth token" fullWidth helpText={secretHint('notification_sms_auth_token')}>
-          <EuiFieldPassword fullWidth type="dual" isLoading={appLoading} value={notifications.notification_sms_auth_token} onChange={setNotificationField('notification_sms_auth_token')} placeholder={secretPlaceholder('notification_sms_auth_token')} />
+        <EuiFormRow label={t('admin.notifications.sms_token')} fullWidth helpText={secretHint('notification_sms_auth_token')}>
+          <EuiFieldPassword fullWidth data-test-subj="admin-sms-token" type="dual" isLoading={appLoading} value={notifications.notification_sms_auth_token} onChange={setNotificationField('notification_sms_auth_token')} placeholder={secretPlaceholder('notification_sms_auth_token')} />
         </EuiFormRow>
-        <EuiFormRow label="Mittente" fullWidth>
-          <EuiFieldText fullWidth isLoading={appLoading} value={notifications.notification_sms_sender} onChange={setNotificationField('notification_sms_sender')} />
+        <EuiFormRow label={t('admin.notifications.sms_sender')} fullWidth>
+          <EuiFieldText fullWidth data-test-subj="admin-sms-sender" isLoading={appLoading} value={notifications.notification_sms_sender} onChange={setNotificationField('notification_sms_sender')} />
         </EuiFormRow>
       </EuiDescribedFormGroup>
-      <SaveBar isLoading={notificationsSaving} label="Salva notifiche cliente" />
+      <SaveBar isLoading={notificationsSaving} label={t('admin.notifications.save')} testSubj="admin-notifications-save" />
     </EuiForm>
   )
 
   const tabs = [
-    { id: 'branding', name: 'Branding', content: brandingTab },
-    { id: 'scale', name: 'Configurazione Bilancia', content: scaleTab },
-    { id: 'sso', name: 'Impostazioni SSO', content: ssoTab },
-    { id: 'notifications', name: 'Notifiche cliente', content: notificationsTab },
-  ].map((tab) => ({ ...tab, content: <><EuiSpacer size="l" /><EuiPanel hasBorder paddingSize="l">{tab.content}</EuiPanel></> }))
+    { id: 'branding', name: t('admin.tabs.branding'), content: brandingTab },
+    { id: 'scale', name: t('admin.tabs.scale'), content: scaleTab },
+    { id: 'sso', name: t('admin.tabs.sso'), content: ssoTab },
+    { id: 'notifications', name: t('admin.tabs.notifications'), content: notificationsTab },
+  ].map((tab) => ({ ...tab, 'data-test-subj': `admin-tab-${tab.id}`, content: <><EuiSpacer size="l" /><EuiPanel hasBorder paddingSize="l">{tab.content}</EuiPanel></> }))
 
   return (
     <>
-      <EuiPageTemplate.Header pageTitle="Amministrazione" description="Configurazione di sistema riservata al superuser." />
+      <EuiPageTemplate.Header pageTitle={t('admin.title')} description={t('admin.description')} />
       <EuiPageTemplate.Section restrictWidth={1100}>
         <EuiTabbedContent tabs={tabs} initialSelectedTab={tabs[0]} autoFocus="selected" />
       </EuiPageTemplate.Section>

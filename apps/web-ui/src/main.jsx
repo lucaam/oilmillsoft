@@ -33,9 +33,8 @@ import { ROUTES, canAccess, landingPathFor, pathFor, routeForPath } from './rout
 import { getApiConfig, getJsonHeaders } from './config'
 import { NotificationProvider } from './notifications/NotificationProvider'
 import { registerServiceWorker } from './serviceWorkerRegistration'
-import './i18n'
 import { useTranslation } from 'react-i18next'
-import i18n from './i18n'
+import { chooseLanguage } from './i18n'
 
 function resolveFullscreenViews(user) {
   if (typeof user?.auto_close_fullscreen_views === 'boolean') return user.auto_close_fullscreen_views
@@ -252,8 +251,7 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
             handleLogout={handleLogout}
             colorMode={colorMode}
             toggleColorMode={toggleColorMode}
-            language={i18n.language}
-            onLanguageChange={(language) => i18n.changeLanguage(language)}
+            onLanguageChange={chooseLanguage}
           />
         )}
       >

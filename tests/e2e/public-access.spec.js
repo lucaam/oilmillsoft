@@ -14,11 +14,11 @@ test.describe('Public Access And Layout', () => {
     await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toHaveCount(0)
 
     await page.goto('/#/public_queue')
-    await expect(page.locator('body')).toContainText(/Dashboard pubblica in tempo reale|Pronti al ritiro|Stato lavorazione/i)
+    await expect(page.locator('body')).toContainText(/Dashboard pubblica in tempo reale|Pronti al ritiro|Stato lavorazione|Live public dashboard|Ready for pickup|Milling status/i)
     await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toHaveCount(0)
 
     await page.goto('/')
-    await expect(page.locator('body')).toContainText(/Accedi con le tue credenziali|login/i)
+    await expect(page.locator('body')).toContainText(/Accedi con le tue credenziali|Sign in with your credentials/i)
     await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toHaveCount(0)
   })
 
@@ -84,9 +84,18 @@ test.describe('Public Access And Layout', () => {
   })
 
   test('public queue shows customer code alongside visible customer details', async ({ page }) => {
+    // ?lang= pins the TV language whatever the browser's: the E2E browser is English
+    await page.goto('/#/public_queue?lang=it')
+    await expect(page.locator('[data-test-subj="public-ticket-card"]').first()).toContainText('Codice cliente')
+    await expect(page.locator('body')).toContainText('Stato lavorazione')
+
+    // not remembered: without the parameter the screen follows the browser again, and
+    // <html lang> follows the language (index.html says "it")
     await page.goto('/#/public_queue')
-    await expect(page.locator('body')).toContainText(/Pronti al ritiro|Stato lavorazione|Dashboard pubblica in tempo reale/i)
-    await expect(page.locator('body')).toContainText(/Codice cliente/i)
+    await page.reload() // a hash change alone does not restart the app
+    await expect(page.locator('[data-test-subj="public-ticket-card"]').first()).toContainText('Customer code')
+    await expect(page.locator('body')).toContainText('Milling status')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   })
 
   test('public queue keeps cards readable when many completed orders are present', async ({ page }) => {
@@ -148,7 +157,7 @@ test.describe('Public Access And Layout', () => {
     expect(metrics.count).toBeLessThanOrEqual(8)
     expect(metrics.minHeight).toBeGreaterThan(30)
     expect(metrics.maxHeight).toBeGreaterThanOrEqual(metrics.minHeight)
-    await expect(page.locator('body')).toContainText(/Pagina 1\/\d+|cambio tra \d+s/i)
+    await expect(page.locator('body')).toContainText(/(Pagina|Page) 1\/\d+|(cambio tra|next in) \d+s/i)
   })
 
   test('public queue carousel rotates ready pages automatically', async ({ page }) => {
@@ -194,11 +203,11 @@ test.describe('Public Access And Layout', () => {
     })
 
     await page.goto('/#/public_queue')
-    await expect(page.locator('body')).toContainText(/Pagina 1\/3/i)
+    await expect(page.locator('body')).toContainText(/(Pagina|Page) 1\/3/i)
     await expect(page.locator('[data-test-subj="public-ticket-card"]').first()).toContainText(/ROT\*\*\* 1/i)
 
     await expect.poll(async () => {
       return await page.locator('[data-test-subj="public-carousel-page"]').first().innerText()
-    }, { timeout: 5000 }).toMatch(/Pagina 2\/3|Pagina 3\/3/i)
+    }, { timeout: 5000 }).toMatch(/(Pagina|Page) [23]\/3/i)
   })
 })

@@ -69,7 +69,8 @@
       "customer": "Cliente",
       "estimated_wait": "Attesa stimata",
       "estimated_start": "Inizio stimato",
-      "estimated_end": "Fine stimata"
+      "estimated_end": "Fine stimata",
+      "tank": "Botte"
     },
     "devices": {
       "title": "Dispositivi",
@@ -100,7 +101,8 @@
       "postal_code_it": "Il CAP deve avere 5 cifre",
       "conferitore": "Valori ammessi: S, N, Y",
       "fix_errors": "Correggi i campi evidenziati prima di salvare.",
-      "server_fields": "Il server ha rifiutato alcuni campi."
+      "server_fields": "Il server ha rifiutato alcuni campi.",
+      "server_generic": "Salvataggio non riuscito: risposta inattesa dal server."
     },
     "form": {
       "birth_date": "Data di nascita",
@@ -142,7 +144,9 @@
       "additional_section": "Dati aggiuntivi",
       "badge": "Badge",
       "conferitore": "Conferitore",
-      "is_member": "Socio"
+      "is_member": "Socio",
+      "postal_code": "CAP",
+      "postal_code_hint": "5 cifre"
     },
     "quality": {
       "legend": "Qualità anagrafica",
@@ -153,7 +157,8 @@
       "needs_correction": "Da correggere",
       "next_number_hint": "Vuoto = assegnato automaticamente (il prossimo è {{number}})",
       "auto_number_hint": "Vuoto = assegnato automaticamente"
-    }
+    },
+    "load_error": "Impossibile caricare i clienti."
   },
   "notifications_panel": {
     "title": "Centro notifiche",
@@ -208,7 +213,7 @@
     "create_user": "Crea utente",
     "creating": "Creazione...",
     "cancel": "Annulla",
-    "reset_password_for": "Reset password per {{username}}",
+    "reset_password_for": "Reimposta la password di {{username}}",
     "new_password_placeholder": "Nuova password",
     "update_password": "Aggiorna password",
     "username_col": "Username",
@@ -220,7 +225,27 @@
     "active_label": "Attivo",
     "disabled_label": "Disabilitato",
     "delete_confirm": "Eliminare l'utente {{username}}?",
-    "delete_user_title": "Elimina utente"
+    "delete_user_title": "Elimina utente",
+    "load_failed": "Impossibile caricare gli utenti",
+    "create_failed": "Creazione dell'utente non riuscita",
+    "request_failed": "Operazione non riuscita",
+    "undo_create": "Elimina l'utente {{username}}",
+    "undo_role": "Ripristina il ruolo di {{username}}",
+    "undo_active": "Ripristina lo stato di {{username}}",
+    "delete": "Elimina",
+    "bulk_none": "Nessuno degli utenti selezionati può essere eliminato.",
+    "bulk_none_title": "Eliminazione non consentita",
+    "bulk_confirm": "Eliminare gli utenti selezionati ({{count}})?",
+    "bulk_title": "Elimina utenti",
+    "bulk_failed": "Eliminazioni non riuscite: {{count}}",
+    "reset_failed": "Reimpostazione della password non riuscita",
+    "reset_password": "Reimposta password",
+    "caption": "Elenco utenti",
+    "search": "Cerca utenti",
+    "none": "Nessun utente trovato.",
+    "delete_selected": "Elimina selezionati",
+    "username_placeholder": "Es. mario.rossi",
+    "password_hint": "Almeno 8 caratteri"
   },
   "common": {
     "no_data": "No data",
@@ -233,7 +258,14 @@
     "back": "Indietro",
     "home": "Home",
     "menu": "Menu",
-    "navigation": "Navigazione"
+    "navigation": "Navigazione",
+    "actions": "Azioni",
+    "search": "Cerca...",
+    "no_items": "Nessun elemento",
+    "confirm": "Conferma",
+    "cancel": "Annulla",
+    "warning": "Attenzione",
+    "error_status": "Errore {{status}}"
   },
   "language": {
     "it": "Italiano",
@@ -394,7 +426,9 @@
       "queue_undo_enqueued": "Annullato inserimento in coda ticket #{{ticket}}",
       "queue_undo_status_changed": "Ripristinato stato ticket #{{ticket}} a {{status}}",
       "queue_undo_removed": "Ripristinato ticket #{{ticket}}"
-    }
+    },
+    "event": "Evento",
+    "date": "Data"
   },
   "tablet_customers": {
     "title": "Vista Tablet Clienti",
@@ -447,5 +481,225 @@
   },
   "customer_picker": {
     "placeholder": "Cerca per codice o nome"
+  },
+  "shell": {
+    "open_navigation": "Apri navigazione",
+    "close_navigation": "Chiudi navigazione",
+    "show_navigation": "Mostra navigazione",
+    "hide_navigation": "Nascondi navigazione",
+    "user_menu": "Menu utente",
+    "language": "Lingua",
+    "dark_mode": "Tema scuro"
+  },
+  "login": {
+    "title": "Accesso a OilMill",
+    "first_run": "Primo avvio: crea il primo utente, che sarà il superuser.",
+    "prompt": "Accedi con le tue credenziali",
+    "sso": "Accedi con SSO",
+    "password_new": "Password (almeno 8 caratteri)",
+    "wait": "Attendere...",
+    "submit": "Accedi",
+    "create_first": "Crea il primo utente",
+    "back_to_sso": "Torna all'accesso SSO",
+    "local": "Accedi con credenziali locali",
+    "failed": "Accesso non riuscito"
+  },
+  "public_queue": {
+    "subtitle": "Dashboard pubblica in tempo reale",
+    "refresh": "Aggiorna",
+    "customer": "Cliente",
+    "customer_code": "Codice cliente",
+    "olives": "Olive",
+    "olives_kg": "{{kg}} di olive",
+    "position": "Posizione in coda",
+    "estimated_start": "Inizio stimato",
+    "expected_end": "Fine prevista",
+    "finished_at": "Terminato alle",
+    "status_queued": "In attesa",
+    "status_milling": "In molitura",
+    "status_completed": "Pronto",
+    "qr_alt": "QR ticket {{number}}",
+    "kpi_total": "Ticket totali",
+    "kpi_ready": "Pronti al ritiro",
+    "kpi_next_start": "Prossimo avvio",
+    "spotlight_title": "Molitura e ritiro",
+    "previous_page": "Pagina precedente",
+    "next_page": "Pagina successiva",
+    "page": "Pagina {{page}}/{{pages}}",
+    "next_in": "cambio tra {{seconds}}s",
+    "rotation_hint": "La schermata ruota da sola: si può avanzare anche con i pulsanti o con le frecce della tastiera.",
+    "last_update": "Ultimo aggiornamento: {{time}}",
+    "rotation_progress": "Avanzamento della rotazione",
+    "no_tickets": "Nessun ticket con QR attivo al momento",
+    "status_title": "Stato lavorazione",
+    "status_counts": "{{queued}} in attesa • {{milling}} in molitura",
+    "none_milling": "Nessuna partita in lavorazione",
+    "started_at": "Avviata alle {{time}}",
+    "starting": "Avvio in corso",
+    "none_ready": "Nessun ordine pronto"
+  },
+  "public_weighing": {
+    "subtitle": "Scheda pubblica della pesata",
+    "load_failed": "Impossibile caricare la pesata.",
+    "validated": "Validata",
+    "to_validate": "Da validare",
+    "status_queued": "In attesa",
+    "status_milling": "In molitura",
+    "status_completed": "Pronto",
+    "status_collected": "Ritirato",
+    "source_manual": "Manuale",
+    "source_scale": "Bilancia",
+    "source_forklift": "Muletto",
+    "source_import": "Importazione",
+    "occurred_at": "Data e ora",
+    "source": "Fonte",
+    "weighing": "Pesata",
+    "status": "Stato",
+    "queue_number": "Numero in coda",
+    "net": "Netto",
+    "tare": "Tara",
+    "no_customer": "Non associato",
+    "details": "Dettagli",
+    "open_unlock": "Mostra il nome del cliente"
+  },
+  "admin": {
+    "title": "Amministrazione",
+    "description": "Configurazione di sistema riservata al superuser.",
+    "restricted_title": "Accesso riservato",
+    "restricted_body": "Questa pagina è riservata al superuser.",
+    "load_failed": "Impossibile caricare le impostazioni.",
+    "secret_placeholder": "•••••••• (impostato)",
+    "secret_hint": "Valore già salvato: lascia vuoto per non modificarlo.",
+    "tabs": {
+      "branding": "Branding",
+      "scale": "Configurazione bilancia",
+      "sso": "Impostazioni SSO",
+      "notifications": "Notifiche cliente"
+    },
+    "branding": {
+      "title": "Branding del frantoio",
+      "description": "Nome e logo mostrati nella barra in alto, nelle viste pubbliche e nella dashboard.",
+      "name": "Nome del frantoio",
+      "logo": "Logo del frantoio",
+      "logo_help": "PNG, JPEG, WebP o GIF, massimo 2 MB.",
+      "logo_prompt": "Scegli o trascina un'immagine",
+      "current_logo": "Logo attuale",
+      "remove_logo": "Rimuovi logo",
+      "save": "Salva branding",
+      "saved": "Branding del frantoio aggiornato.",
+      "save_failed": "Salvataggio del branding non riuscito."
+    },
+    "scale": {
+      "title": "Configurazione bilancia",
+      "description": "Collegamento del lettore della bilancia (EGT / Extrim). Le modifiche valgono dal prossimo avvio del servizio socket-reader.",
+      "transport_mode": "Modalità di collegamento",
+      "transport": {
+        "tcp_listen": {
+          "title": "Server TCP (push)",
+          "desc": "Il software apre una porta e aspetta che la bilancia si colleghi.",
+          "hint": "La modalità più comune: la bilancia va configurata per collegarsi all'IP del server."
+        },
+        "tcp_connect": {
+          "title": "Client TCP (pull)",
+          "desc": "Il software si collega all'IP della bilancia.",
+          "hint": "Utile quando la bilancia ha un IP fisso (WiFi o LAN) e accetta connessioni in entrata."
+        },
+        "serial": {
+          "title": "Porta seriale (RS-232)",
+          "desc": "Collegamento con cavo seriale o adattatore USB-seriale.",
+          "hint": "Il dispositivo /dev/ttyUSB0 (Linux) o COM1 (Windows) deve essere accessibile dal container."
+        }
+      },
+      "connection_title": "Parametri di collegamento",
+      "connection_description": "Indirizzi e porte secondo la modalità scelta.",
+      "listen_host": "Interfaccia di ascolto",
+      "listen_host_help": "0.0.0.0 = tutte le interfacce di rete",
+      "tcp_port": "Porta TCP",
+      "scale_host": "Indirizzo IP della bilancia",
+      "scale_host_help": "IP WiFi o LAN della bilancia",
+      "serial_port": "Porta seriale",
+      "serial_port_placeholder": "/dev/ttyUSB0 oppure COM1",
+      "baudrate": "Baud rate",
+      "parity": "Parità",
+      "parity_none": "N — nessuna",
+      "parity_even": "E — pari",
+      "parity_odd": "O — dispari",
+      "data_bits": "Bit di dati",
+      "stop_bits": "Bit di stop",
+      "parser_title": "Lettura dei frame",
+      "parser_description": "Come vengono filtrati i frame ricevuti dalla bilancia. Il formato (RALL, PID, READ) si riconosce dalla lunghezza e un carico fermo produce una sola pesata.",
+      "only_stable": "Solo frame stabili (stability = ST)",
+      "only_stable_help": "Scarta le letture instabili o in sovraccarico.",
+      "save": "Salva configurazione bilancia",
+      "saved": "Configurazione bilancia salvata",
+      "saved_hint": "Vale dal prossimo avvio del lettore della bilancia (servizio socket-reader).",
+      "save_failed": "Salvataggio della configurazione bilancia non riuscito.",
+      "load_failed": "Impossibile caricare la configurazione bilancia.",
+      "restart_hint": "Per applicarla riavvia il lettore:"
+    },
+    "sso": {
+      "disabled_title": "SSO disattivato per questa installazione",
+      "disabled_body": "Il login SSO è spento da <code>OILMILL_OIDC_ENABLED</code>: la configurazione resta salvata ma non viene usata.",
+      "title": "Impostazioni SSO / OAuth",
+      "description": "Provider OpenID Connect per l'accesso federato.",
+      "enable": "Abilita l'accesso SSO / OAuth",
+      "provider_url": "URL del provider (discovery)",
+      "provider_url_help": "La discovery recupera endpoint, callback consigliata, claim dei gruppi e scope.",
+      "provider_url_required": "Inserisci prima l'URL del provider per avviare la discovery.",
+      "discover": "Discovery",
+      "discovery_done": "Discovery completata",
+      "discovery_check": "{{provider}}: controlla i campi e salva.",
+      "discovery_failed": "Discovery OIDC non riuscita.",
+      "client_id": "Client ID",
+      "client_secret": "Client secret",
+      "callback_url": "URL di callback",
+      "login_redirect": "Pagina dopo l'accesso",
+      "group_claim": "Claim dei gruppi",
+      "scopes": "Scope",
+      "role_map": "Mappa gruppi → ruoli (JSON)",
+      "role_map_help": "Chiavi: superuser, admin, office, tablet, forklift, viewer. Valori: elenco dei nomi di gruppo del provider.",
+      "role_map_invalid": "La mappa dei ruoli deve essere un JSON valido.",
+      "policy_title": "Regole di accesso SSO",
+      "policy_description": "Regole per gli utenti locali e per i nuovi utenti che arrivano dal provider.",
+      "allow_local": "Consenti l'accesso locale (utente e password) quando l'SSO è attivo",
+      "auto_create": "Crea automaticamente i nuovi utenti SSO (con ruolo viewer)",
+      "existing_user": "Utente SSO con la stessa email di un account locale",
+      "existing_user_help": "Cosa succede quando l'email del provider coincide con quella di un utente locale.",
+      "policy": {
+        "link_confirm": "Chiedi conferma all'utente prima di collegare gli account",
+        "link_auto": "Collega automaticamente per email (senza conferma)",
+        "deny": "Nega l'accesso SSO",
+        "create_separate": "Crea un account SSO separato"
+      },
+      "save": "Salva impostazioni SSO",
+      "saved": "Impostazioni SSO salvate.",
+      "save_failed": "Salvataggio delle impostazioni SSO non riuscito.",
+      "sync": "Sincronizza i gruppi ora",
+      "sync_started": "Sincronizzazione avviata",
+      "sync_failed": "Sincronizzazione non riuscita"
+    },
+    "notifications": {
+      "email_title": "Email (SMTP)",
+      "email_description": "Canale email per gli invii manuali dalla coda.",
+      "email_enable": "Abilita email",
+      "smtp_host": "Host",
+      "smtp_port": "Porta",
+      "smtp_username": "Utente",
+      "smtp_password": "Password",
+      "from_email": "Email del mittente",
+      "use_tls": "Usa TLS",
+      "sms_title": "SMS",
+      "sms_description": "Gateway SMS tramite webhook.",
+      "sms_enable": "Abilita SMS",
+      "sms_webhook": "URL del webhook",
+      "sms_token": "Token di autenticazione",
+      "sms_sender": "Mittente",
+      "save": "Salva notifiche cliente",
+      "saved": "Notifiche cliente salvate.",
+      "save_failed": "Salvataggio delle notifiche cliente non riuscito."
+    }
+  },
+  "navigation": {
+    "title": "Navigazione principale"
   }
 }

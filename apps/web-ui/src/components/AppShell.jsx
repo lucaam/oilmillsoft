@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router-dom'
 import {
   EuiAvatar,
@@ -34,9 +35,9 @@ export default function AppShell({
   handleLogout,
   colorMode,
   toggleColorMode,
-  language,
   onLanguageChange,
 }) {
+  const { t, i18n } = useTranslation()
   const compactViewport = useIsWithinBreakpoints(['xs', 's', 'm'])
   const [navOpen, setNavOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
@@ -53,7 +54,9 @@ export default function AppShell({
                 button={(
                   <EuiHeaderSectionItemButton
                     iconType={navOpen ? 'cross' : 'menu'}
-                    aria-label={navOpen ? 'Close navigation' : 'Open navigation'}
+                    data-test-subj="shell-nav-toggle"
+                    aria-expanded={navOpen}
+                    aria-label={navOpen ? t('shell.close_navigation') : t('shell.open_navigation')}
                     onClick={() => setNavOpen((value) => !value)}
                   />
                 )}
@@ -66,7 +69,8 @@ export default function AppShell({
             ) : (
               <EuiHeaderSectionItemButton
                 iconType="menu"
-                aria-label={sidebarOpen ? 'Hide navigation' : 'Show navigation'}
+                data-test-subj="shell-sidebar-toggle"
+                aria-label={sidebarOpen ? t('shell.hide_navigation') : t('shell.show_navigation')}
                 aria-pressed={sidebarOpen}
                 onClick={() => setSidebarOpen((value) => !value)}
               />
@@ -74,7 +78,7 @@ export default function AppShell({
           </EuiHeaderSectionItem>
           <EuiHeaderSectionItem>
             <EuiHeaderLogo iconType={branding.mill_logo_url || 'logoElastic'}>
-              {branding.mill_name || 'OilMill'}
+              {branding.mill_name || t('brand')}
             </EuiHeaderLogo>
           </EuiHeaderSectionItem>
         </EuiHeaderSection>
@@ -82,7 +86,8 @@ export default function AppShell({
           <EuiHeaderSectionItem>
             <EuiHeaderSectionItemButton
               iconType="bell"
-              aria-label="Notifications"
+              aria-label={t('notifications')}
+              data-test-subj="shell-notifications"
               onClick={openPanel}
               notification={unreadCount > 0 ? unreadCount : undefined}
             />
@@ -90,7 +95,7 @@ export default function AppShell({
           <EuiHeaderSectionItem>
             <EuiPopover
               button={(
-                <EuiHeaderSectionItemButton aria-label="User menu" onClick={() => setUserMenuOpen((value) => !value)}>
+                <EuiHeaderSectionItemButton aria-label={t('shell.user_menu')} data-test-subj="shell-user-menu" onClick={() => setUserMenuOpen((value) => !value)}>
                   <EuiAvatar name={userName || 'U'} size="s" />
                 </EuiHeaderSectionItemButton>
               )}
@@ -103,24 +108,25 @@ export default function AppShell({
                 <EuiFlexItem grow={false}><EuiAvatar name={userName || 'U'} size="l" /></EuiFlexItem>
                 <EuiFlexItem>
                   <EuiTitle size="xxs"><h3>{userName}</h3></EuiTitle>
-                  <EuiText size="xs" color="subdued">{user?.role}</EuiText>
+                  <EuiText size="xs" color="subdued">{user?.role ? t(`role_${user.role}`, { defaultValue: user.role }) : ''}</EuiText>
                 </EuiFlexItem>
               </EuiFlexGroup>
               <EuiHorizontalRule margin="m" />
-              <EuiFormRow label="Language" display="rowCompressed">
+              <EuiFormRow label={t('shell.language')} display="rowCompressed">
                 <EuiSelect
                   compressed
-                  value={language}
+                  data-test-subj="shell-language"
+                  value={i18n.language}
                   onChange={(event) => onLanguageChange(event.target.value)}
-                  options={[{ value: 'it', text: 'Italiano' }, { value: 'en', text: 'English' }]}
+                  options={[{ value: 'it', text: t('language.it') }, { value: 'en', text: t('language.en') }]}
                 />
               </EuiFormRow>
               <EuiFormRow display="rowCompressed">
-                <EuiSwitch compressed label="Dark mode" checked={colorMode === 'dark'} onChange={toggleColorMode} />
+                <EuiSwitch compressed label={t('shell.dark_mode')} data-test-subj="shell-dark-mode" checked={colorMode === 'dark'} onChange={toggleColorMode} />
               </EuiFormRow>
               <EuiHorizontalRule margin="m" />
               {compactViewport && <><UndoButton user={user} currentPage={currentPage} /><EuiHorizontalRule margin="m" /></>}
-              <EuiButton fullWidth iconType="logOut" onClick={handleLogout}>Log out</EuiButton>
+              <EuiButton fullWidth iconType="logOut" data-test-subj="shell-logout" onClick={handleLogout}>{t('logout')}</EuiButton>
             </EuiPopover>
           </EuiHeaderSectionItem>
         </EuiHeaderSection>

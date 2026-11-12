@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import DataTable from '../components/DataTable'
+import { formatDateTime } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import {
   EuiBadge,
@@ -140,7 +141,7 @@ export default function AuditPage({ user }) {
   const auditColumns = [
     { field: 'description', name: t('audit.event', { defaultValue: 'Evento' }), minWidth: '24rem' },
     { field: 'operator', name: t('audit.operator', { defaultValue: 'Operatore' }), render: (value) => value || '-' },
-    { field: 'created_at', name: t('audit.date', { defaultValue: 'Data' }), dataType: 'date', render: (value) => new Date(value).toLocaleString('it-IT') },
+    { field: 'created_at', name: t('audit.date', { defaultValue: 'Data' }), dataType: 'date', render: (value) => formatDateTime(value, { dateStyle: 'short', timeStyle: 'medium' }) },
   ]
   const auditActions = [{ name: t('audit.undo'), description: t('audit.undo'), type: 'icon', icon: 'undo', available: isUndoable, enabled: () => busyId === null, onClick: (event) => handleUndo(event.id) }]
 

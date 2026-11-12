@@ -27,8 +27,11 @@ test.describe('Roles and responsive shell', () => {
     await page.setViewportSize({ width: 430, height: 932 })
     await page.goto('/#/dashboard')
     await expect(page.getByRole('link', { name: /Dashboard/i })).toHaveCount(0)
-    await page.getByRole('button', { name: /open navigation/i }).click()
+    const burger = page.locator('[data-test-subj="shell-nav-toggle"]')
+    await expect(burger).toHaveAccessibleName(/Open navigation|Apri navigazione/)
+    await burger.click()
     await expect(page.getByRole('link', { name: /Dashboard/i })).toBeVisible()
+    await expect(burger).toHaveAttribute('aria-expanded', 'true')
   })
 
   test('role matrix exposes the expected navigation and denies restricted pages', async ({ page }) => {

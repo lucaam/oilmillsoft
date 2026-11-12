@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getApiConfig, getJsonHeaders } from '../config'
+import { apiFetch, describeError, fetchAll } from '../lib/api'
 import undoStore from '../lib/undoStore'
 import useDialog from '../hooks/useDialog'
 import DataTable from '../components/DataTable'
@@ -69,15 +69,9 @@ export default function UsersPage({ user }) {
 
   const fetchUsers = async () => {
     try {
-      const config = getApiConfig()
-      const response = await fetch(`${config.api.base}/users/`, {
-        credentials: 'include',
-      })
-      if (!response.ok) return
-      const data = await response.json()
-      setUsers(Array.isArray(data) ? data : [])
+      setUsers(await fetchAll('/users/'))
     } catch (err) {
-      console.error('Failed to load users:', err)
+      addToast({ title: describeError(err, t('users.load_failed')), color: 'danger' })
     } finally {
       setLoading(false)
     }
@@ -92,28 +86,16 @@ export default function UsersPage({ user }) {
     setCreateError('')
     setSaving(true)
     try {
-      const config = getApiConfig()
-      const response = await fetch(`${config.api.base}/users/`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify(createForm),
-      })
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}))
-        setCreateError(data?.detail || JSON.stringify(data) || 'Errore creazione utente.')
-        return
-      }
-      const data = await response.json().catch(() => null)
+      const data = await apiFetch('/users/', { method: 'POST', body: createForm })
       if (data?.id) {
-        undoStore.setLastAction({ type: 'user_create', page: 'users', description: `Elimina utente ${data.username}`, undo: { endpoint: `/users/${data.id}/delete/`, method: 'DELETE' } })
+        undoStore.setLastAction({ type: 'user_create', page: 'users', description: t('users.undo_create', { username: data.username }), undo: { endpoint: `/users/${data.id}/delete/`, method: 'DELETE' } })
       }
       setCreateForm(emptyCreate)
       setShowCreate(false)
       addToast({ title: t('users.create_user'), text: data?.username, color: 'success' })
       await fetchUsers()
     } catch (err) {
-      setCreateError(err.message)
+      setCreateError(describeError(err, t('users.create_failed')))
     } finally {
       setSaving(false)
     }
@@ -122,19 +104,13 @@ export default function UsersPage({ user }) {
   // Send a user-management request; on failure show the backend reason (e.g. "you cannot
   // change your own role", "at least one superuser must stay active").
   const sendUserRequest = async (url, method, body) => {
-    const config = getApiConfig()
-    const response = await fetch(`${config.api.base}${url}`, {
-      method,
-      credentials: 'include',
-      headers: getJsonHeaders({ includeCsrf: true }),
-      body: body ? JSON.stringify(body) : undefined,
-    })
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}))
-      addToast({ title: data?.detail || `Operazione non riuscita (${response.status})`, color: 'danger' })
+    try {
+      await apiFetch(url, { method, body })
+      return true
+    } catch (err) {
+      addToast({ title: describeError(err, t('users.request_failed')), color: 'danger' })
       return false
     }
-    return true
   }
 
   const handleRoleChange = async (profileId, newRole) => {
@@ -142,7 +118,7 @@ export default function UsersPage({ user }) {
     try {
       if (!(await sendUserRequest(`/users/${profileId}/update-role/`, 'PATCH', { role: newRole }))) return
       // undo only after the change really happened
-      if (prev) undoStore.setLastAction({ type: 'user_role_change', page: 'users', description: `Ripristina ruolo ${prev.username}`, undo: { endpoint: `/users/${profileId}/update-role/`, method: 'PATCH', body: { role: prev.role } } })
+      if (prev) undoStore.setLastAction({ type: 'user_role_change', page: 'users', description: t('users.undo_role', { username: prev.username }), undo: { endpoint: `/users/${profileId}/update-role/`, method: 'PATCH', body: { role: prev.role } } })
     } catch (err) {
       addToast({ title: err.message, color: 'danger' })
     } finally {
@@ -154,7 +130,7 @@ export default function UsersPage({ user }) {
     const prev = users.find((u) => u.id === profileId)
     try {
       if (!(await sendUserRequest(`/users/${profileId}/update-role/`, 'PATCH', { is_active: !isActive }))) return
-      if (prev) undoStore.setLastAction({ type: 'user_toggle_active', page: 'users', description: `Ripristina attivo ${prev.username}`, undo: { endpoint: `/users/${profileId}/update-role/`, method: 'PATCH', body: { is_active: prev.is_active } } })
+      if (prev) undoStore.setLastAction({ type: 'user_toggle_active', page: 'users', description: t('users.undo_active', { username: prev.username }), undo: { endpoint: `/users/${profileId}/update-role/`, method: 'PATCH', body: { is_active: prev.is_active } } })
     } catch (err) {
       addToast({ title: err.message, color: 'danger' })
     } finally {
@@ -163,7 +139,7 @@ export default function UsersPage({ user }) {
   }
 
   const handleDelete = async (profileId, username) => {
-    if (!(await confirm(t('users.delete_confirm', { username }), { title: t('users.delete_user_title'), confirmText: 'Elimina', danger: true }))) return
+    if (!(await confirm(t('users.delete_confirm', { username }), { title: t('users.delete_user_title'), confirmText: t('users.delete'), danger: true }))) return
     try {
       // No undo for deletions: a deleted account cannot be recreated without its password.
       await sendUserRequest(`/users/${profileId}/delete/`, 'DELETE')
@@ -177,43 +153,30 @@ export default function UsersPage({ user }) {
   const handleBulkDelete = async (selected, clearSelection) => {
     const deletable = selected.filter((target) => target.username !== user?.username && (isSuperuser || target.role !== 'superuser'))
     if (deletable.length === 0) {
-      await alert('Nessuno degli utenti selezionati può essere eliminato.', { title: 'Eliminazione non consentita' })
+      await alert(t('users.bulk_none'), { title: t('users.bulk_none_title') })
       return
     }
-    if (!(await confirm(`Eliminare ${deletable.length} utenti?`, { title: 'Elimina utenti', confirmText: 'Elimina', danger: true }))) return
-    try {
-      const config = getApiConfig()
-      await Promise.all(deletable.map((target) => fetch(`${config.api.base}/users/${target.id}/delete/`, {
-        method: 'DELETE', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
-      })))
-      clearSelection()
-      await fetchUsers()
-    } catch (err) {
-      console.error('Failed to delete users:', err)
+    if (!(await confirm(t('users.bulk_confirm', { count: deletable.length }), { title: t('users.bulk_title'), confirmText: t('users.delete'), danger: true }))) return
+    // every deletion is checked: a refused one (e.g. the last superuser) is reported
+    const results = await Promise.allSettled(deletable.map((target) => apiFetch(`/users/${target.id}/delete/`, { method: 'DELETE' })))
+    const failed = results.filter((result) => result.status === 'rejected')
+    if (failed.length > 0) {
+      addToast({ title: t('users.bulk_failed', { count: failed.length }), text: describeError(failed[0].reason, t('users.request_failed')), color: 'danger' })
     }
+    clearSelection()
+    await fetchUsers()
   }
 
   const handleResetPassword = async (e) => {
     e.preventDefault()
     setResetError('')
     try {
-      const config = getApiConfig()
-      const response = await fetch(`${config.api.base}/users/${resetTarget.id}/reset-password/`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify({ password: resetPassword }),
-      })
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}))
-        setResetError(data?.detail || 'Errore reset password.')
-        return
-      }
+      await apiFetch(`/users/${resetTarget.id}/reset-password/`, { method: 'POST', body: { password: resetPassword } })
       setResetTarget(null)
       setResetPassword('')
       addToast({ title: t('users.update_password'), color: 'success' })
     } catch (err) {
-      setResetError(err.message)
+      setResetError(describeError(err, t('users.reset_failed')))
     }
   }
 
@@ -227,17 +190,17 @@ export default function UsersPage({ user }) {
       </EuiFlexGroup>
     ) },
     { field: 'last_name', name: t('users.name_col'), sortable: true, render: (_value, target) => [target.first_name, target.last_name].filter(Boolean).join(' ') || target.email || '-' },
-    { field: 'role', name: t('users.role_col'), sortable: true, render: (_value, target) => <EuiSelect compressed value={target.role} disabled={!canManageUser(target)} onChange={(event) => handleRoleChange(target.id, event.target.value)} options={manageableRoles.map(([value, key]) => ({ value, text: t(key) }))} /> },
+    { field: 'role', name: t('users.role_col'), sortable: true, render: (_value, target) => <EuiSelect compressed data-test-subj="users-role-select" value={target.role} disabled={!canManageUser(target)} onChange={(event) => handleRoleChange(target.id, event.target.value)} options={manageableRoles.map(([value, key]) => ({ value, text: t(key) }))} /> },
     { field: 'is_active', name: t('users.active_col'), sortable: true, render: (_value, target) => {
       const locked = target.username === user?.username || !canManageUser(target)
       const label = target.is_active ? t('users.active_label') : t('users.disabled_label')
       return locked
         ? <EuiBadge color={target.is_active ? 'success' : 'danger'}>{label}</EuiBadge>
-        : <EuiBadge color={target.is_active ? 'success' : 'danger'} onClick={() => handleToggleActive(target.id, target.is_active)} onClickAriaLabel={label}>{label}</EuiBadge>
+        : <EuiBadge color={target.is_active ? 'success' : 'danger'} data-test-subj="users-toggle-active" onClick={() => handleToggleActive(target.id, target.is_active)} onClickAriaLabel={label}>{label}</EuiBadge>
     } },
     { name: t('users.actions_col'), actions: [
-      { name: 'Reset password', description: 'Reset password', type: 'icon', icon: 'lock', enabled: canManageUser, onClick: (target) => setResetTarget(target) },
-      { name: t('users.delete_user_title'), description: t('users.delete_user_title'), type: 'icon', icon: 'trash', color: 'danger', enabled: (target) => target.username !== user?.username && canManageUser(target), onClick: (target) => handleDelete(target.id, target.username) },
+      { name: t('users.reset_password'), description: t('users.reset_password'), type: 'icon', icon: 'lock', 'data-test-subj': 'users-reset-password', enabled: canManageUser, onClick: (target) => setResetTarget(target) },
+      { name: t('users.delete_user_title'), description: t('users.delete_user_title'), type: 'icon', icon: 'trash', color: 'danger', 'data-test-subj': 'users-delete', enabled: (target) => target.username !== user?.username && canManageUser(target), onClick: (target) => handleDelete(target.id, target.username) },
     ] },
   ]
 
@@ -250,7 +213,7 @@ export default function UsersPage({ user }) {
       <EuiPageTemplate.Header
         pageTitle={t('users.title')}
         rightSideItems={[
-          <EuiButton key="new" fill iconType="plus" onClick={() => { setShowCreate(true); setCreateError('') }}>
+          <EuiButton key="new" fill iconType="plus" data-test-subj="users-new" onClick={() => { setShowCreate(true); setCreateError('') }}>
             {t('users.new_user')}
           </EuiButton>,
         ]}
@@ -261,11 +224,11 @@ export default function UsersPage({ user }) {
           items={users}
           columns={userColumns}
           rowHeader="username"
-          caption="Elenco utenti"
-          searchPlaceholder="Cerca utenti"
-          noItemsMessage="Nessun utente trovato."
+          caption={t('users.caption')}
+          searchPlaceholder={t('users.search')}
+          noItemsMessage={t('users.none')}
           initialSort={{ field: 'username', direction: 'asc' }}
-          bulkActions={[{ name: 'Elimina selezionati', icon: 'trash', color: 'danger', onClick: handleBulkDelete }]}
+          bulkActions={[{ name: t('users.delete_selected'), icon: 'trash', color: 'danger', 'data-test-subj': 'users-bulk-delete', onClick: handleBulkDelete }]}
         />
       </EuiPageTemplate.Section>
 
@@ -280,15 +243,17 @@ export default function UsersPage({ user }) {
                 <EuiFieldText
                   fullWidth
                   required
+                  data-test-subj="users-create-username"
                   value={createForm.username}
                   onChange={(e) => setCreateForm({ ...createForm, username: e.target.value.trim() })}
-                  placeholder="Es. mario.rossi"
+                  placeholder={t('users.username_placeholder')}
                 />
               </EuiFormRow>
-              <EuiFormRow label={t('users.password')} helpText="Minimo 8 caratteri" fullWidth>
+              <EuiFormRow label={t('users.password')} helpText={t('users.password_hint')} fullWidth>
                 <EuiFieldPassword
                   fullWidth
                   required
+                  data-test-subj="users-create-password"
                   type="dual"
                   value={createForm.password}
                   onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
@@ -298,26 +263,27 @@ export default function UsersPage({ user }) {
               <EuiFormRow label={t('users.role')} fullWidth>
                 <EuiSelect
                   fullWidth
+                  data-test-subj="users-create-role"
                   value={createForm.role}
                   onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
                   options={manageableRoles.map(([value, key]) => ({ value, text: t(key) }))}
                 />
               </EuiFormRow>
               <EuiFormRow label={t('users.first_name')} fullWidth>
-                <EuiFieldText fullWidth value={createForm.first_name} onChange={(e) => setCreateForm({ ...createForm, first_name: e.target.value })} />
+                <EuiFieldText fullWidth data-test-subj="users-create-first-name" value={createForm.first_name} onChange={(e) => setCreateForm({ ...createForm, first_name: e.target.value })} />
               </EuiFormRow>
               <EuiFormRow label={t('users.last_name')} fullWidth>
-                <EuiFieldText fullWidth value={createForm.last_name} onChange={(e) => setCreateForm({ ...createForm, last_name: e.target.value })} />
+                <EuiFieldText fullWidth data-test-subj="users-create-last-name" value={createForm.last_name} onChange={(e) => setCreateForm({ ...createForm, last_name: e.target.value })} />
               </EuiFormRow>
               <EuiFormRow label={t('users.email')} fullWidth>
-                <EuiFieldText fullWidth type="email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} />
+                <EuiFieldText fullWidth type="email" data-test-subj="users-create-email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} />
               </EuiFormRow>
             </EuiForm>
           </EuiFlyoutBody>
           <EuiFlyoutFooter>
             <EuiFlexGroup justifyContent="spaceBetween">
-              <EuiFlexItem grow={false}><EuiButtonEmpty onClick={closeCreate}>{t('users.cancel')}</EuiButtonEmpty></EuiFlexItem>
-              <EuiFlexItem grow={false}><EuiButton type="submit" form="create-user-form" fill isLoading={saving}>{t('users.create_user')}</EuiButton></EuiFlexItem>
+              <EuiFlexItem grow={false}><EuiButtonEmpty data-test-subj="users-create-cancel" onClick={closeCreate}>{t('users.cancel')}</EuiButtonEmpty></EuiFlexItem>
+              <EuiFlexItem grow={false}><EuiButton type="submit" form="create-user-form" fill isLoading={saving} data-test-subj="users-create-submit">{t('users.create_user')}</EuiButton></EuiFlexItem>
             </EuiFlexGroup>
           </EuiFlyoutFooter>
         </EuiFlyout>
@@ -335,6 +301,7 @@ export default function UsersPage({ user }) {
                   fullWidth
                   required
                   type="dual"
+                  data-test-subj="users-reset-new-password"
                   value={resetPassword}
                   onChange={(e) => setResetPassword(e.target.value)}
                   autoComplete="new-password"
@@ -343,8 +310,8 @@ export default function UsersPage({ user }) {
             </EuiForm>
           </EuiModalBody>
           <EuiModalFooter>
-            <EuiButtonEmpty onClick={closeReset}>{t('users.cancel')}</EuiButtonEmpty>
-            <EuiButton type="submit" form="reset-password-form" fill>{t('users.update_password')}</EuiButton>
+            <EuiButtonEmpty data-test-subj="users-reset-cancel" onClick={closeReset}>{t('users.cancel')}</EuiButtonEmpty>
+            <EuiButton type="submit" form="reset-password-form" fill data-test-subj="users-reset-submit">{t('users.update_password')}</EuiButton>
           </EuiModalFooter>
         </EuiModal>
       )}

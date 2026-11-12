@@ -61,8 +61,11 @@ test.describe('Branding and QR flows', () => {
       const token = queue.queue.find((ticket) => ticket.public_token)?.public_token
       expect(token).toBeTruthy()
       await page.goto(`/public/weighing?t=${token}`)
-      await expect(page.locator('body')).toContainText(/Scheda pubblica pesata|public/i)
-      await expect(page.locator('body')).toContainText(/Netto|Tara/i)
+      await expect(page.locator('body')).toContainText(/Scheda pubblica della pesata|Public weighing sheet/)
+      // the stats' labels and the kilos formatted for people
+      await expect(page.getByText(/^(Netto|Net)$/).first()).toBeVisible()
+      await expect(page.getByText(/^(Tara|Tare)$/).first()).toBeVisible()
+      await expect(page.locator('body')).toContainText(/\d kg/)
     })
   })
 

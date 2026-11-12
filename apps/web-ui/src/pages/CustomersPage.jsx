@@ -775,7 +775,7 @@ export default function CustomersPage({ user }) {
                     <Field label={t('customers.form.comune_code_label', 'Codice comune')} error={err('comune_code')} hint="Compilato dal comune">
                       <EuiFieldText fullWidth value={formData.comune_code} readOnly />
                     </Field>
-                    <Field label={t('customers.form.postal_code', 'CAP')} error={err('postal_code')} hint="5 cifre">
+                    <Field label={t('customers.form.postal_code')} error={err('postal_code')} hint={t('customers.form.postal_code_hint')}>
                       <EuiFieldText fullWidth value={formData.postal_code} maxLength={5} isInvalid={Boolean(err('postal_code'))} onBlur={() => touch('postal_code')}
                         onChange={(e) => set('postal_code', e.target.value.replace(/\D/g, ''))} placeholder="10093" />
                     </Field>
@@ -789,7 +789,7 @@ export default function CustomersPage({ user }) {
                       <EuiFieldText fullWidth value={formData.province} maxLength={3} isInvalid={Boolean(err('province'))} onBlur={() => touch('province')}
                         onChange={(e) => set('province', e.target.value.toUpperCase())} />
                     </Field>
-                    <Field label={t('customers.form.postal_code', 'CAP')} error={err('postal_code')}>
+                    <Field label={t('customers.form.postal_code')} error={err('postal_code')}>
                       <EuiFieldText fullWidth value={formData.postal_code} maxLength={10} isInvalid={Boolean(err('postal_code'))} onBlur={() => touch('postal_code')}
                         onChange={(e) => set('postal_code', e.target.value.toUpperCase())} />
                     </Field>

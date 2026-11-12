@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { EuiButton, EuiInMemoryTable, EuiSkeletonText, EuiSpacer, useEuiTheme } from '@elastic/eui'
 
 const PAGE_SIZES = [25, 50, 100]
@@ -24,11 +25,11 @@ export default function DataTable({
   itemId = 'id',
   rowHeader,
   caption,
-  searchPlaceholder = 'Cerca...',
+  searchPlaceholder,
   searchable = true,
   filters,
   initialSort,
-  noItemsMessage = 'Nessun elemento',
+  noItemsMessage,
   toolbar,
   loading = false,
   skeletonRows = 8,
@@ -36,7 +37,9 @@ export default function DataTable({
   stickyHeader = true,
   ...rest
 }) {
+  const { t } = useTranslation()
   const { euiTheme } = useEuiTheme()
+  const searchText = searchPlaceholder ?? t('common.search')
   const [selectedIds, setSelectedIds] = useState([])
   // Controlled pagination: EuiInMemoryTable resets to page 1 whenever `items` changes
   // identity (every poll), unless the current page index is passed back in.
@@ -47,7 +50,7 @@ export default function DataTable({
   const selectedItems = items.filter((item) => selectedIds.includes(item[itemId]))
   const clearSelection = () => setSelectedIds([])
 
-  const allColumns = actions?.length ? [...columns, { name: 'Azioni', width: '7rem', actions }] : columns
+  const allColumns = actions?.length ? [...columns, { name: t('common.actions'), width: '7rem', actions }] : columns
 
   if (loading && items.length === 0) {
     const skeleton = skeletonTable(allColumns, skeletonRows, itemId)
@@ -61,7 +64,7 @@ export default function DataTable({
           tableCaption={caption}
           responsiveBreakpoint={false}
           scrollableInline
-          search={searchable ? { box: { placeholder: searchPlaceholder, disabled: true } } : undefined}
+          search={searchable ? { box: { placeholder: searchText, disabled: true } } : undefined}
           loading
         />
       </>
@@ -70,7 +73,7 @@ export default function DataTable({
 
   const bulkButtons = selectedItems.length > 0 && bulkActions.length > 0
     ? bulkActions.map((bulk) => (
-      <EuiButton key={bulk.name} color={bulk.color || 'primary'} iconType={bulk.icon} onClick={() => bulk.onClick(selectedItems, clearSelection)}>
+      <EuiButton key={bulk.name} color={bulk.color || 'primary'} iconType={bulk.icon} data-test-subj={bulk['data-test-subj'] || 'data-table-bulk-action'} onClick={() => bulk.onClick(selectedItems, clearSelection)}>
         {bulk.name} ({selectedItems.length})
       </EuiButton>
     ))
@@ -97,7 +100,7 @@ export default function DataTable({
         responsiveBreakpoint={false}
         scrollableInline={!stickyHeader}
         search={searchable ? {
-          box: { incremental: true, placeholder: searchPlaceholder },
+          box: { incremental: true, placeholder: searchText },
           filters,
           toolsLeft: bulkButtons,
           onChange: () => { setPageIndex(0); return true },
@@ -113,7 +116,7 @@ export default function DataTable({
         }}
         selection={selectable ? { selected: selectedItems, onSelectionChange: (selection) => setSelectedIds(selection.map((item) => item[itemId])) } : undefined}
         childrenBetween={!searchable && bulkButtons ? <>{bulkButtons}<EuiSpacer size="s" /></> : undefined}
-        noItemsMessage={noItemsMessage}
+        noItemsMessage={noItemsMessage ?? t('common.no_items')}
         loading={loading}
         {...rest}
       />
