@@ -68,13 +68,13 @@ class RefactFlowTests(APITestCase):
 
         url = f"/api/v1/queue-tickets/{ticket.id}/set-status/"
         invalid = self.client.post(url, {"status": QueueTicket.STATUS_COLLECTED}, format="json")
-        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(invalid.status_code, 409)  # transition not allowed from this state
 
         to_milling = self.client.post(url, {"status": QueueTicket.STATUS_MILLING}, format="json")
         self.assertEqual(to_milling.status_code, 200)
 
         from_milling_to_collected = self.client.post(url, {"status": QueueTicket.STATUS_COLLECTED}, format="json")
-        self.assertEqual(from_milling_to_collected.status_code, 400)
+        self.assertEqual(from_milling_to_collected.status_code, 409)
 
         to_completed = self.client.post(url, {"status": QueueTicket.STATUS_COMPLETED}, format="json")
         self.assertEqual(to_completed.status_code, 200)

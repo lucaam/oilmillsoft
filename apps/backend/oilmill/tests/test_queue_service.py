@@ -1,0 +1,186 @@
+"""Step E20: queue service (transitions, batches, undo by event, "accoda tutte", ETA)."""
+
+import json
+from datetime import timedelta
+from decimal import Decimal
+
+import pytest
+from django.utils import timezone
+
+from oilmill.models import AppConfiguration, AuditEvent, MillingBatch, QueueTicket, UserProfile
+from oilmill.services import queue as queue_service
+from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, UserFactory, WeighingFactory
+from oilmill.views.common import build_operations_insights
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def tablet(client):
+    client.force_login(UserFactory(role=UserProfile.ROLE_TABLET))
+    return client
+
+
+def _capacity(value):
+    config = AppConfiguration.get_current()
+    config.milling_capacity = value
+    config.save()
+
+
+def _post(client, url, payload=None):
+    return client.post(url, json.dumps(payload or {}), content_type="application/json")
+
+
+def _status(client, ticket, status, **extra):
+    return _post(client, f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": status, **extra})
+
+
+def _undo(client, event_id):
+    return _post(client, "/api/v1/queue-tickets/undo/", {"event_id": event_id})
+
+
+# --- transitions --------------------------------------------------------------------------
+
+
+def test_the_api_lists_the_allowed_moves_and_status_is_not_writable(tablet):
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    item = tablet.get(f"/api/v1/queue-tickets/{ticket.id}/").json()
+    assert item["allowed_transitions"] == ["milling"]
+
+    tablet.patch(f"/api/v1/queue-tickets/{ticket.id}/", json.dumps({"status": "collected"}), content_type="application/json")
+    ticket.refresh_from_db()
+    assert ticket.status == QueueTicket.STATUS_QUEUED  # only the transition endpoints move it
+
+
+def test_a_full_milling_cycle_keeps_the_batch_consistent(tablet):
+    _capacity(2)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED, olives_kg=Decimal("500.00"))
+
+    assert _status(tablet, ticket, "milling").status_code == 200
+    batch = MillingBatch.objects.get(ticket=ticket)
+    assert batch.started_at is not None and batch.completed_at is None
+
+    assert _status(tablet, ticket, "completed", oil_liters="80.00").status_code == 200
+    batch.refresh_from_db()
+    assert batch.completed_at is not None and batch.oil_liters == Decimal("80.00")
+
+    assert _status(tablet, ticket, "milling").status_code == 200  # reopened
+    batch.refresh_from_db()
+    assert batch.completed_at is None and batch.oil_liters == Decimal("80.00")  # the oil stays
+
+    refused = _status(tablet, ticket, "queued")
+    assert refused.status_code == 409 and "olio" in refused.json()["detail"]
+    assert MillingBatch.objects.filter(ticket=ticket).exists()  # never deleted with oil recorded
+
+    assert _status(tablet, ticket, "completed", oil_liters="82.50").status_code == 200
+    assert _status(tablet, ticket, "collected").status_code == 200
+    assert _post(tablet, f"/api/v1/queue-tickets/{ticket.id}/remove/").status_code == 409  # oil recorded
+
+
+def test_back_in_the_queue_drops_an_empty_batch_and_keeps_the_number(tablet):
+    _capacity(1)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    _status(tablet, ticket, "milling")
+    number = QueueTicket.objects.get(pk=ticket.pk).queue_number
+
+    assert _status(tablet, ticket, "queued").status_code == 200
+
+    ticket.refresh_from_db()
+    assert ticket.queue_number == number
+    assert not MillingBatch.objects.filter(ticket=ticket).exists()
+
+
+# --- undo by event ------------------------------------------------------------------------
+
+
+def test_undo_applies_once_and_only_while_the_state_matches(tablet):
+    _capacity(2)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    response = _status(tablet, ticket, "milling")
+    event_id = response.json()["event_id"]
+
+    assert _undo(tablet, event_id).status_code == 200
+    ticket.refresh_from_db()
+    assert ticket.status == QueueTicket.STATUS_QUEUED
+    assert _undo(tablet, event_id).status_code == 409  # already undone
+
+    moved = _status(tablet, ticket, "milling").json()["event_id"]
+    _status(tablet, ticket, "completed")  # something happened afterwards
+    assert _undo(tablet, moved).status_code == 409
+    ticket.refresh_from_db()
+    assert ticket.status == QueueTicket.STATUS_COMPLETED
+
+
+def test_undoing_an_enqueue_frees_the_deliveries_only_while_still_queued(tablet):
+    _capacity(2)
+    customer = CustomerFactory()
+    weighings = [WeighingFactory(customer=customer) for _ in range(2)]
+    first = _post(tablet, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id}).json()
+
+    assert _undo(tablet, first["event_id"]).status_code == 200
+    assert not QueueTicket.objects.filter(pk=first["id"]).exists()
+    assert all(w.queue_ticket_id is None for w in type(weighings[0]).objects.filter(pk__in=[w.pk for w in weighings]))
+
+    second = _post(tablet, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id}).json()
+    _status(tablet, QueueTicket.objects.get(pk=second["id"]), "milling")
+    assert _undo(tablet, second["event_id"]).status_code == 409
+    assert QueueTicket.objects.filter(pk=second["id"]).exists()
+
+
+def test_advancing_is_not_undoable_through_the_queue_undo(tablet):
+    QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    event_id = _post(tablet, "/api/v1/queue-tickets/advance-queue/").json()["event_id"]
+    assert _undo(tablet, event_id).status_code == 400
+
+
+# --- enqueue all the deliveries of a customer (audit M12) -------------------------------------
+
+
+def test_the_suggestion_enqueues_every_validated_delivery_in_one_partita(tablet):
+    config = AppConfiguration.get_current()
+    config.milling_due_days = 4
+    config.save()
+    customer = CustomerFactory()
+    validated_at = timezone.now() - timedelta(hours=5)
+    deliveries = [
+        WeighingFactory(customer=customer, net_kg=Decimal("312.500"), validated_at=validated_at),
+        WeighingFactory(customer=customer, net_kg=Decimal("187.250"), validated_at=validated_at + timedelta(hours=1)),
+    ]
+    WeighingFactory(customer=customer, is_validated=False)  # pending: not milled yet
+
+    response = _post(tablet, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id})
+
+    assert response.status_code == 201, response.content
+    ticket = QueueTicket.objects.get(pk=response.json()["id"])
+    assert set(ticket.weighings.all()) == set(deliveries)
+    assert ticket.olives_kg == Decimal("499.75")
+    assert ticket.milling_due_date == validated_at + timedelta(days=4)
+    assert AuditEvent.objects.get(pk=response.json()["event_id"]).undoable
+    again = _post(tablet, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id})
+    assert again.status_code == 400  # nothing left to enqueue
+
+
+# --- ETA ----------------------------------------------------------------------------------------
+
+
+def test_the_first_waiting_partita_starts_when_the_running_milling_ends():
+    # The formula added a whole extra milling cycle to every waiting ticket.
+    _capacity(1)
+    config = AppConfiguration.get_current()
+    config.expected_milling_minutes = 60
+    config.save()
+    now = timezone.now()
+    running = QueueTicketFactory(status=QueueTicket.STATUS_MILLING)
+    MillingBatch.objects.create(ticket=running, started_at=now - timedelta(minutes=50))  # ~10 minutes left
+    first, second = (QueueTicketFactory(status=QueueTicket.STATUS_QUEUED) for _ in range(2))
+
+    predictions = {p["ticket_id"]: p["estimated_wait_minutes"] for p in build_operations_insights(now=now)["predictions"]}
+
+    assert predictions[first.id] == pytest.approx(10, abs=1)
+    assert predictions[second.id] == pytest.approx(70, abs=1)
+
+
+def test_the_queue_service_refuses_illegal_moves_directly():
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    with pytest.raises(queue_service.QueueError):
+        queue_service.transition(ticket.id, QueueTicket.STATUS_COLLECTED, actor=None)

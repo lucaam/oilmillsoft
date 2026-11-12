@@ -15,7 +15,6 @@ from ..models import (
     Customer,
     DeviceToken,
     PublicLink,
-    QueueTicket,
     UserProfile,
     Weighing,
 )
@@ -27,14 +26,14 @@ from ..serializers import (
     WeighingManualCreateSerializer,
     WeighingSerializer,
 )
+from ..services import queue as queue_service
 from ..services import weighings as lifecycle
 from ..services.ingest import ingest as ingest_records
 from ..services.numbering import next_customer_number
-from ..services.partita import PartitaError, create_partita
+from ..services.partita import PartitaError
 
 User = get_user_model()
 from .common import (
-    _get_request_username,
     _has_any_role,
     _record_audit_event,
     _role_forbidden,
@@ -208,33 +207,22 @@ class WeighingViewSet(viewsets.ModelViewSet):
         weighing = self.get_object()
         if weighing.customer is None:
             return Response({"detail": "Cannot enqueue weighing without customer"}, status=status.HTTP_400_BAD_REQUEST)
-        with transaction.atomic():
-            try:
-                # locks the weighing and checks it under the lock (validated or manual, not
-                # queued yet): two concurrent clicks used to race into a 500
-                ticket = create_partita(weighing.customer, [weighing], require_eligible=True, status=QueueTicket.STATUS_QUEUED)
-            except PartitaError as exc:
-                weighing.refresh_from_db()
-                if weighing.queue_ticket_id is not None:  # already enqueued (e.g. the other click)
-                    return Response(
-                        {"detail": "Weighing already enqueued", "queue_ticket_id": weighing.queue_ticket_id},
-                        status=status.HTTP_200_OK,
-                    )
-                return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-            _record_audit_event(
-                "queue.enqueued",
-                {
-                    "ticket_id": ticket.id,
-                    "customer_number": ticket.customer.customer_number,
-                    "queue_number": ticket.queue_number,
-                    "weighing_ids": [weighing.id],
-                    "performed_by": _get_request_username(request),
-                    "auto_enqueue": False,
-                },
-                actor=request.user,
-                target=ticket,
-            )
-        return Response({"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number}, status=status.HTTP_201_CREATED)
+        try:
+            # locks the weighing and checks it under the lock (validated or manual, not queued
+            # yet): two concurrent clicks used to race into a 500
+            ticket, event = queue_service.enqueue_weighings(weighing.customer, [weighing], actor=request.user)
+        except PartitaError as exc:
+            weighing.refresh_from_db()
+            if weighing.queue_ticket_id is not None:  # already enqueued (e.g. the other click)
+                return Response(
+                    {"detail": "Weighing already enqueued", "queue_ticket_id": weighing.queue_ticket_id},
+                    status=status.HTTP_200_OK,
+                )
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number, "event_id": event.id},
+            status=status.HTTP_201_CREATED,
+        )
 
 class AuditEventsView(APIView):
     permission_classes = [roles_required(*STAFF)]

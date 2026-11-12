@@ -311,7 +311,12 @@
       "completed": "Completato",
       "collected": "Ritirato"
     },
-    "advance_completed": "Partita #{{queue}} completata."
+    "advance_completed": "Partita #{{queue}} completata.",
+    "reopen": "Riapri molitura",
+    "undo_collected": "Annulla ritiro",
+    "status_filter": "Filtra per stato",
+    "filter_all": "Tutti gli stati",
+    "large_buttons": "Pulsanti grandi (tablet)"
   },
   "tanks": {
     "select_tank": "Seleziona botte",

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
-import { onDataChanged } from '../lib/api'
+import { apiFetch, onDataChanged } from '../lib/api'
 import useDialog from '../hooks/useDialog'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import {
@@ -16,6 +16,7 @@ import {
   EuiDescriptionList,
   EuiEmptyPrompt,
   EuiFieldNumber,
+  EuiFieldSearch,
   EuiFlexGrid,
   EuiFlexGroup,
   EuiFlexItem,
@@ -24,10 +25,12 @@ import {
   EuiIcon,
   EuiPageTemplate,
   EuiPanel,
+  EuiSelect,
   EuiSkeletonRectangle,
   EuiSkeletonText,
   EuiSkeletonTitle,
   EuiSpacer,
+  EuiSwitch,
   EuiText,
   EuiTitle,
   EuiToolTip,
@@ -41,6 +44,14 @@ export default function QueuePage({ user }) {
   const { confirm, dialog } = useDialog()
   const { addToast } = useNotificationContext()
   const [queue, setQueue] = useState([])
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  // tablet in the milling area: bigger buttons (a display preference, no personal data)
+  const [largeButtons, setLargeButtons] = useState(() => localStorage.getItem('oilmill-queue-large-buttons') === '1')
+  const toggleLargeButtons = (checked) => {
+    setLargeButtons(checked)
+    localStorage.setItem('oilmill-queue-large-buttons', checked ? '1' : '0')
+  }
   const [archivedServerQueue, setArchivedServerQueue] = useState([])
   const [insights, setInsights] = useState(null)
   const [customers, setCustomers] = useState([])
@@ -65,7 +76,10 @@ export default function QueuePage({ user }) {
   const [actionBusyId, setActionBusyId] = useState(null)
   const [undoBusyId, setUndoBusyId] = useState(null)
   const [dismissedSuggestions, setDismissedSuggestions] = useState([])
-  const [lastAction, setLastAction] = useState(null)
+  // Mirrors the shared undo store (it was a local state nobody set: the button was always off).
+  const [lastAction, setLastActionState] = useState(() => undoStore.getLastAction())
+  useEffect(() => undoStore.subscribe(setLastActionState), [])
+  const setLastAction = (action) => (action ? undoStore.setLastAction(action) : undoStore.clearLastAction())
   const [batchSavingId, setBatchSavingId] = useState(null)
   const [completedBatchInputs, setCompletedBatchInputs] = useState({})
   const [completedBatchErrors, setCompletedBatchErrors] = useState({})
@@ -153,7 +167,13 @@ export default function QueuePage({ user }) {
   const activeQueue = queue.filter((ticket) => !isArchived(ticket))
   const archivedQueue = [...queue.filter(isArchived), ...archivedServerQueue]
 
-  const filteredQueue = activeQueue
+  const normalizedSearch = search.trim().toLowerCase()
+  const filteredQueue = activeQueue.filter((ticket) => {
+    if (statusFilter !== 'all' && ticket.status !== statusFilter) return false
+    if (!normalizedSearch) return true
+    const haystack = [`#${ticket.queue_number}`, String(ticket.queue_number), ticket.customer?.full_name, ticket.customer?.customer_number]
+    return haystack.some((value) => String(value || '').toLowerCase().includes(normalizedSearch))
+  })
   const filteredArchivedQueue = archivedQueue
 
   const archiveTicket = (ticketId) => {
@@ -195,11 +215,12 @@ export default function QueuePage({ user }) {
           olives_kg: Number(enqueueKg || 0),
         }),
       })
+      const data = await response.json().catch(() => ({}))
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}))
         setActionError(data?.detail || 'Inserimento in coda non riuscito.')
         return
       }
+      registerUndo('enqueue', data?.event_id, data?.id, `Annulla inserimento ticket #${data?.queue_number}`)
       setEnqueueCustomerId('')
       setEnqueueKg('0')
       await fetchQueueAndSupportData()
@@ -208,36 +229,13 @@ export default function QueuePage({ user }) {
     }
   }
 
-  const enqueueCustomerDirect = (customerId, olivesKg = 0) => runEnqueue(async () => {
+  // A suggestion becomes ONE partita with every validated delivery of the customer (it used to
+  // enqueue only the first weighing and leave the others suggested: audit M12).
+  const enqueueSuggestion = (customerId) => runEnqueue(async () => {
     try {
       setActionError('')
-      const config = getApiConfig()
-      const response = await fetch(`${config.api.base}/queue-tickets/enqueue-customer/`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify({
-          customer_id: Number(customerId),
-          olives_kg: Number(olivesKg || 0),
-        }),
-      })
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}))
-        setActionError(data?.detail || 'Inserimento in coda non riuscito.')
-        return
-      }
-      // read created ticket to allow undo
-      const data = await response.json().catch(() => null)
-      if (data?.id) {
-        undoStore.setLastAction({
-          type: 'enqueue',
-          ticketId: data.id,
-          page: 'queue',
-          description: `Inserito ticket ${data.id}`,
-          undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { ticket_id: data.id } },
-        })
-      }
-      // hide suggestion locally immediately
+      const data = await apiFetch('/queue-tickets/enqueue-weighings/', { method: 'POST', body: { customer_id: Number(customerId) } })
+      registerUndo('enqueue', data?.event_id, data?.id, `Annulla inserimento ticket #${data?.queue_number}`)
       setDismissedSuggestions((prev) => (prev.includes(customerId) ? prev : [...prev, customerId]))
       await fetchQueueAndSupportData()
     } catch (err) {
@@ -245,58 +243,22 @@ export default function QueuePage({ user }) {
     }
   })
 
-  const enqueueWeighing = (weighingId, customerId) => runEnqueue(async () => {
-    try {
-      setActionError('')
-      const config = getApiConfig()
-      const response = await fetch(`${config.api.base}/weighings/${weighingId}/enqueue/`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-      })
-      const data = await response.json().catch(() => null)
-      if (!response.ok) {
-        setActionError(data?.detail || 'Inserimento pesata in coda non riuscito.')
-        return
-      }
-      // If weighing already enqueued, backend returns 200 with detail/queue_ticket_id
-      if (response.status === 200 && data?.queue_ticket_id) {
-        setActionError('Pesata già in coda (ticket ' + data.queue_ticket_id + ')')
-        // still dismiss suggestion to avoid duplicate enqueue attempts
-        setDismissedSuggestions((prev) => (prev.includes(customerId) ? prev : [...prev, customerId]))
-        return
-      }
-      // created
-      if (response.status === 201 || data?.queue_ticket_id) {
-        undoStore.setLastAction({
-          type: 'enqueue',
-          ticketId: data?.queue_ticket_id,
-          page: 'queue',
-          description: `Inserito ticket ${data?.queue_ticket_id}`,
-          undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { ticket_id: data?.queue_ticket_id } },
-        })
-        setDismissedSuggestions((prev) => (prev.includes(customerId) ? prev : [...prev, customerId]))
-        await fetchQueueAndSupportData()
-      }
-    } catch (err) {
-      setActionError(err.message)
-    }
-  })
+
+  // The undo is registered only once the server accepted the operation, with the id of the
+  // audit event it wrote: the server undoes exactly that (and refuses if the ticket changed).
+  const registerUndo = (type, eventId, ticketId, description) => {
+    if (!eventId) return
+    undoStore.setLastAction({
+      type, ticketId, page: 'queue', description,
+      undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: Number(eventId) } },
+    })
+  }
 
   const setTicketStatus = async (ticketId, nextStatus, body = {}) => {
     try {
       setActionBusyId(ticketId)
       setActionError('')
-      // capture previous status for undo
       const prev = queue.find((t) => t.id === ticketId)
-      if (prev) undoStore.setLastAction({
-        type: 'status_change',
-        ticketId,
-        prevStatus: prev.status,
-        page: 'queue',
-        description: `Ripristina stato ticket ${ticketId} a ${prev.status}`,
-        undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { ticket_id: ticketId } },
-      })
       const config = getApiConfig()
       const response = await fetch(`${config.api.base}/queue-tickets/${ticketId}/set-status/`, {
         method: 'POST',
@@ -304,11 +266,12 @@ export default function QueuePage({ user }) {
         headers: getJsonHeaders({ includeCsrf: true }),
         body: JSON.stringify({ status: nextStatus, ...body }),
       })
+      const result = await response.json().catch(() => ({}))
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}))
-        setActionError(data?.detail || 'Aggiornamento stato non riuscito.')
+        setActionError(result?.detail || 'Aggiornamento stato non riuscito.')
         return
       }
+      registerUndo('status_change', result?.event_id, ticketId, `Ripristina stato ticket #${prev?.queue_number ?? ticketId} a ${prev?.status ?? ''}`)
       // fetch fresh queue and preserve entered liters when marking completed
       const newQueue = await fetchQueueAndSupportData()
       if (nextStatus === 'completed' && body && Object.prototype.hasOwnProperty.call(body, 'oil_liters')) {
@@ -332,7 +295,7 @@ export default function QueuePage({ user }) {
     // liters string so the post-save form is prefilled for UX.
     const batch = ticket.batch
     let defaultLiters = ''
-    if (batch && batch.oil_liters != null) {
+    if (batch && Number(batch.oil_liters) > 0) { // 0 = not recorded yet: show the placeholder
       defaultLiters = String(batch.oil_liters)
     } else if (batch && batch.oil_yield_l_per_kg != null) {
       defaultLiters = String(Number(ticket.olives_kg || 0) * Number(batch.oil_yield_l_per_kg))
@@ -345,7 +308,8 @@ export default function QueuePage({ user }) {
     const updatedTicket = (newQueue || []).find((t) => t.id === ticket.id)
     const batchId = updatedTicket?.batch?.id
     if (batchId != null) {
-      setCompletedBatchInputs((prev) => ({ ...prev, [batchId]: defaultLiters }))
+      // never overwrite what the operator typed while the request was running
+      setCompletedBatchInputs((prev) => (prev[batchId] ? prev : { ...prev, [batchId]: defaultLiters }))
     }
   }
 
@@ -365,15 +329,7 @@ export default function QueuePage({ user }) {
     try {
       setBatchSavingId(batchId)
       setActionError('')
-      // capture previous liters for undo
       const prevBatch = insights?.milling_batches?.find((b) => b.id === batchId) || null
-      if (prevBatch) undoStore.setLastAction({
-        type: 'batch_patch',
-        batchId,
-        prevLiters: prevBatch.oil_liters ?? null,
-        page: 'queue',
-        description: `Ripristina litri batch ${batchId}`,
-      })
       const config = getApiConfig()
       const response = await fetch(`${config.api.base}/milling-batches/${batchId}/`, {
         method: 'PATCH',
@@ -386,6 +342,14 @@ export default function QueuePage({ user }) {
         setCompletedBatchErrors((prev) => ({ ...prev, [batchId]: (data?.detail || 'Salvataggio litri non riuscito.') }))
         return
       }
+      // the undo exists only for a change the server accepted
+      if (prevBatch) undoStore.setLastAction({
+        type: 'batch_patch',
+        batchId,
+        prevLiters: prevBatch.oil_liters ?? null,
+        page: 'queue',
+        description: `Ripristina litri batch ${batchId}`,
+      })
       // preserve the user-entered input exactly as string so the input doesn't jump
       setCompletedBatchInputs((prev) => ({ ...prev, [batchId]: String(parsedValue) }))
       // clear any batch-specific error on success
@@ -407,16 +371,7 @@ export default function QueuePage({ user }) {
     try {
       setActionBusyId(ticketId)
       setActionError('')
-      // capture ticket for undo
       const prev = queue.find((t) => t.id === ticketId)
-      if (prev) undoStore.setLastAction({
-        type: 'remove',
-        ticketId,
-        ticketData: prev,
-        page: 'queue',
-        description: `Ripristina ticket rimosso ${ticketId}`,
-        undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { ticket_id: ticketId } },
-      })
       const config = getApiConfig()
       const response = await fetch(`${config.api.base}/queue-tickets/${ticketId}/remove/`, {
         method: 'POST',
@@ -428,6 +383,7 @@ export default function QueuePage({ user }) {
         setActionError(data?.detail || 'Rimozione ticket non riuscita.')
         return
       }
+      registerUndo('remove', response.headers.get('X-Audit-Event-Id'), ticketId, `Ripristina ticket rimosso #${prev?.queue_number ?? ticketId}`)
       await fetchQueueAndSupportData()
     } catch (err) {
       setActionError(err.message)
@@ -481,8 +437,14 @@ export default function QueuePage({ user }) {
         }
         setLastAction(null)
         await fetchQueueAndSupportData()
+      } else if (lastAction.undo?.body?.event_id) {
+        // exactly the operation that was registered (409 if the ticket changed since)
+        setUndoBusyId(lastAction.ticketId || 'event')
+        await apiFetch('/queue-tickets/undo/', { method: 'POST', body: { event_id: lastAction.undo.body.event_id } })
+        setLastAction(null)
+        await fetchQueueAndSupportData()
       } else if (lastAction.ticketId) {
-        // reuse existing undoTicket for ticket-related undo
+        // older actions without an event id: the ticket's last undoable operation
         await undoTicket(lastAction.ticketId)
         setLastAction(null)
       }
@@ -546,7 +508,7 @@ export default function QueuePage({ user }) {
       return null
     }
 
-    const inputValue = completedBatchInputs[batch.id] ?? (batch.oil_liters != null ? String(batch.oil_liters) : '')
+    const inputValue = completedBatchInputs[batch.id] ?? (Number(batch.oil_liters) > 0 ? String(batch.oil_liters) : '')
     const error = completedBatchErrors[batch.id]
 
     return (
@@ -608,27 +570,35 @@ export default function QueuePage({ user }) {
     return <EuiButton size="s" fullWidth color="text" iconType="archive" onClick={() => archiveTicket(ticket.id)}>{t('queue.archive')}</EuiButton>
   }
 
+  // Buttons follow the server's allowed transitions (services.queue.TRANSITIONS): no more
+  // buttons for moves the backend refuses.
+  const transitionButton = (ticket, nextStatus, busy) => {
+    const common = { size: largeButtons ? 'm' : 's', fullWidth: true, isLoading: busy, 'data-test-subj': `queue-action-${nextStatus}` }
+    switch (nextStatus) {
+      case 'milling':
+        return ticket.status === 'completed'
+          ? <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, 'milling')}>{t('queue.reopen')}</EuiButton>
+          : <EuiButton {...common} fill onClick={() => setTicketStatus(ticket.id, 'milling')}>{t('queue.start_milling')}</EuiButton>
+      case 'queued':
+        return <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, 'queued')}>{t('queue.back_to_queue')}</EuiButton>
+      case 'completed':
+        return ticket.status === 'collected'
+          ? <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, 'completed')}>{t('queue.undo_collected')}</EuiButton>
+          : <EuiButton {...common} color="success" onClick={() => startCompletionEditing(ticket)}>{t('queue.complete')}</EuiButton>
+      case 'collected':
+        return <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, 'collected')}>{t('queue.collected')}</EuiButton>
+      default:
+        return <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, nextStatus)}>{t(`queue.status.${nextStatus}`)}</EuiButton>
+    }
+  }
+
   const renderTicketActions = (ticket) => {
     const busy = actionBusyId === ticket.id
     return (
       <EuiFlexGrid columns={2} gutterSize="s">
-        <EuiFlexItem>
-          {ticket.status === 'milling' ? (
-            <EuiButton size="s" fullWidth isLoading={busy} onClick={() => setTicketStatus(ticket.id, 'queued')}>{t('queue.back_to_queue')}</EuiButton>
-          ) : (
-            <EuiButton size="s" fullWidth fill isLoading={busy} isDisabled={ticket.status === 'completed' || ticket.status === 'collected'} onClick={() => setTicketStatus(ticket.id, 'milling')}>{t('queue.start_milling')}</EuiButton>
-          )}
-        </EuiFlexItem>
-        {ticket.status !== 'completed' && (
-          <EuiFlexItem>
-            <EuiButton size="s" fullWidth color="success" isDisabled={busy} onClick={() => startCompletionEditing(ticket)}>{t('queue.complete')}</EuiButton>
-          </EuiFlexItem>
-        )}
-        {ticket.status !== 'collected' && (
-          <EuiFlexItem>
-            <EuiButton size="s" fullWidth isDisabled={busy} onClick={() => setTicketStatus(ticket.id, 'collected')}>{t('queue.collected')}</EuiButton>
-          </EuiFlexItem>
-        )}
+        {(ticket.allowed_transitions || []).map((nextStatus) => (
+          <EuiFlexItem key={nextStatus}>{transitionButton(ticket, nextStatus, busy)}</EuiFlexItem>
+        ))}
         {['completed', 'collected'].includes(ticket.status) && <EuiFlexItem>{renderArchiveAction(ticket)}</EuiFlexItem>}
         <EuiFlexItem>
           <EuiFlexGroup gutterSize="s" responsive={false} justifyContent="flexEnd">
@@ -775,7 +745,7 @@ export default function QueuePage({ user }) {
                         icon={<EuiIcon type="plusCircle" color="primary" size="l" />}
                         title={`${s.customer_number} - ${s.full_name}`}
                         description={`${s.total_kg} kg da pesare`}
-                        onClick={() => (s.weighing_id ? enqueueWeighing(s.weighing_id, s.customer_id) : enqueueCustomerDirect(s.customer_id, Math.round(s.total_kg * 100) / 100))}
+                        onClick={() => enqueueSuggestion(s.customer_id)}
                       />
                     </EuiFlexItem>
                   ))}
@@ -798,6 +768,40 @@ export default function QueuePage({ user }) {
             )}
 
             <EuiSpacer size="l" />
+            <EuiFlexGroup gutterSize="m" alignItems="center" wrap>
+              <EuiFlexItem grow={3}>
+                <EuiFieldSearch
+                  fullWidth
+                  placeholder={t('queue.search_placeholder')}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  data-test-subj="queue-search"
+                  aria-label={t('queue.search_placeholder')}
+                />
+              </EuiFlexItem>
+              <EuiFlexItem grow={1}>
+                <EuiSelect
+                  fullWidth
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                  data-test-subj="queue-status-filter"
+                  aria-label={t('queue.status_filter')}
+                  options={[
+                    { value: 'all', text: t('queue.filter_all') },
+                    ...['queued', 'milling', 'completed', 'collected'].map((value) => ({ value, text: t(`queue.status.${value}`) })),
+                  ]}
+                />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiSwitch
+                  label={t('queue.large_buttons')}
+                  checked={largeButtons}
+                  onChange={(event) => toggleLargeButtons(event.target.checked)}
+                  data-test-subj="queue-large-buttons"
+                />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+            <EuiSpacer size="m" />
             {filteredQueue.length === 0 ? (
               <EuiEmptyPrompt iconType="queue" titleSize="xs" title={<h3>{t('queue.no_tickets')}</h3>} />
             ) : (

@@ -1,5 +1,4 @@
 import logging
-import math
 import re
 import secrets
 from datetime import timedelta
@@ -421,42 +420,6 @@ def _compute_milling_due_date(customer, config):
     return oldest + timedelta(days=config.milling_due_days)
 
 
-QUEUE_TRANSITIONS = {
-    QueueTicket.STATUS_REGISTERED: {
-        QueueTicket.STATUS_REGISTERED,
-        QueueTicket.STATUS_ACCEPTED,
-        QueueTicket.STATUS_QUEUED,
-    },
-    QueueTicket.STATUS_ACCEPTED: {
-        QueueTicket.STATUS_REGISTERED,
-        QueueTicket.STATUS_ACCEPTED,
-        QueueTicket.STATUS_QUEUED,
-        QueueTicket.STATUS_MILLING,
-    },
-    QueueTicket.STATUS_QUEUED: {
-        QueueTicket.STATUS_REGISTERED,
-        QueueTicket.STATUS_ACCEPTED,
-        QueueTicket.STATUS_QUEUED,
-        QueueTicket.STATUS_MILLING,
-    },
-    QueueTicket.STATUS_MILLING: {
-        QueueTicket.STATUS_ACCEPTED,
-        QueueTicket.STATUS_QUEUED,
-        QueueTicket.STATUS_MILLING,
-        QueueTicket.STATUS_COMPLETED,
-    },
-    QueueTicket.STATUS_COMPLETED: {
-        QueueTicket.STATUS_MILLING,
-        QueueTicket.STATUS_COMPLETED,
-        QueueTicket.STATUS_COLLECTED,
-    },
-    QueueTicket.STATUS_COLLECTED: {
-        QueueTicket.STATUS_COMPLETED,
-        QueueTicket.STATUS_COLLECTED,
-    },
-}
-
-
 def _is_valid_mobile(value):
     if not value:
         return False
@@ -488,20 +451,6 @@ def _filter_customers_by_quality(queryset, correction_code=None):
             continue
         selected_ids.append(customer.id)
     return queryset.filter(id__in=selected_ids)
-
-
-def _queue_transition_error(ticket, next_status):
-    current_status = ticket.status
-    allowed = QUEUE_TRANSITIONS.get(current_status, {current_status})
-    if next_status not in allowed:
-        return (
-            f"Transizione non consentita: {current_status} -> {next_status}. "
-            "Usare il flusso operativo coda -> molitura -> completato -> ritirato "
-            "(con ritorni solo agli stati precedenti consentiti)."
-        )
-    if next_status == QueueTicket.STATUS_COLLECTED and current_status != QueueTicket.STATUS_COMPLETED:
-        return "Un ticket puo essere ritirato solo dopo essere stato completato in molitura."
-    return None
 
 
 def _minutes_between(start_dt, end_dt):
@@ -642,12 +591,13 @@ def build_operations_insights(now=None):
 
     predictions = []
     for index, ticket in enumerate(queued_tickets):
-        if free_slots > 0 and index < free_slots:
+        # The first ``free_slots`` start now; the next one when the first running milling ends,
+        # then one more every average milling per line. (ceil((i + 1) / capacity) added a
+        # whole extra cycle to every waiting ticket.)
+        if index < free_slots:
             wait_minutes = 0
-        elif free_slots > 0:
-            wait_minutes = next_slot_minutes + avg_milling_minutes * math.ceil((index - free_slots + 1) / milling_capacity)
         else:
-            wait_minutes = next_slot_minutes + avg_milling_minutes * math.ceil((index + 1) / milling_capacity)
+            wait_minutes = next_slot_minutes + avg_milling_minutes * ((index - free_slots) // milling_capacity)
         eta_start = now + timedelta(minutes=wait_minutes)
         eta_complete = eta_start + timedelta(minutes=avg_milling_minutes)
 

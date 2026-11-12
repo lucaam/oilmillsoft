@@ -311,7 +311,12 @@
       "completed": "Completed",
       "collected": "Collected"
     },
-    "advance_completed": "Batch #{{queue}} completed."
+    "advance_completed": "Batch #{{queue}} completed.",
+    "reopen": "Reopen milling",
+    "undo_collected": "Undo pickup",
+    "status_filter": "Filter by status",
+    "filter_all": "All statuses",
+    "large_buttons": "Large buttons (tablet)"
   },
   "tanks": {
     "select_tank": "Select tank",

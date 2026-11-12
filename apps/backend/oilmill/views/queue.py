@@ -2,8 +2,7 @@ from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.contrib.auth import get_user_model
-from django.db import transaction
-from django.db.models import F, Prefetch, ProtectedError, Sum
+from django.db.models import Prefetch, ProtectedError, Sum
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
@@ -13,7 +12,6 @@ from ..audit_retention import retention_cutoff
 from ..models import (
     AppConfiguration,
     AuditEvent,
-    Campaign,
     Customer,
     MillingBatch,
     QueueTicket,
@@ -29,16 +27,13 @@ from ..serializers import (
     StorageTankSerializer,
     TankMovementSerializer,
 )
-from ..services.numbering import next_position
-from ..services.partita import total_kg
+from ..services import queue as queue_service
+from ..services.partita import PartitaError
 
 User = get_user_model()
 from .common import (
     _compute_milling_due_date,
-    _get_request_username,
     _has_any_role,
-    _queue_transition_error,
-    _record_audit_event,
     _role_forbidden,
 )
 
@@ -124,23 +119,22 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         if err:
             return err
         self.get_object()  # 404 when missing
-        with transaction.atomic():
-            capacity = _lock_milling_capacity()
-            ticket = QueueTicket.objects.select_for_update().get(pk=pk)
-            transition_error = _queue_transition_error(ticket, QueueTicket.STATUS_MILLING)
-            if transition_error:
-                return Response({"detail": transition_error}, status=status.HTTP_400_BAD_REQUEST)
-            current_milling = QueueTicket.objects.filter(status=QueueTicket.STATUS_MILLING).exclude(pk=pk).count()
-            if current_milling >= capacity:
-                return Response(
-                    {"detail": f"Capacità di molitura raggiunta ({capacity})."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+        return self._transition_response(request, pk, QueueTicket.STATUS_MILLING)
 
-            ticket.status = QueueTicket.STATUS_MILLING
-            ticket.save(update_fields=["status", "updated_at"])
-            MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": timezone.now()})
-        return Response({"status": "milling", "ticket_id": ticket.id})
+    def _queue_call(self, operation, *args, **kwargs):
+        try:
+            return operation(*args, **kwargs), None
+        except queue_service.QueueError as exc:
+            return None, Response({"detail": str(exc)}, status=exc.status)
+        except PartitaError as exc:
+            return None, Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+    def _transition_response(self, request, pk, next_status, **kwargs):
+        result, error = self._queue_call(queue_service.transition, pk, next_status, actor=request.user, **kwargs)
+        if error:
+            return error
+        ticket, event = result
+        return Response({"status": ticket.status, "ticket_id": ticket.id, "event_id": event.id if event else None})
 
     def _require_queue_manager(self, request):
         if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET):
@@ -149,51 +143,56 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["post"], url_path="enqueue-customer")
     def enqueue_customer(self, request):
+        """A partita typed by hand (kilos given, no weighings recorded)."""
         err = self._require_queue_manager(request)
         if err:
             return err
-
-        customer_id = request.data.get("customer_id")
-        olives_kg = request.data.get("olives_kg", 0)
-
-        if not customer_id:
-            return Response({"detail": "customer_id obbligatorio"}, status=status.HTTP_400_BAD_REQUEST)
-
+        customer, error = self._customer_from(request)
+        if error:
+            return error
         try:
-            customer = Customer.objects.get(pk=customer_id)
-        except Customer.DoesNotExist:
-            return Response({"detail": "Cliente non trovato"}, status=status.HTTP_404_NOT_FOUND)
+            olives_kg = _optional_non_negative_decimal(request.data.get("olives_kg"), "olives_kg", "0.01", "99999999.99") or Decimal("0")
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        result, error = self._queue_call(queue_service.enqueue_manual, customer, olives_kg, actor=request.user)
+        if error:
+            return error
+        return self._enqueued_response(*result)
 
-        due_date = _compute_milling_due_date(customer, AppConfiguration.get_current())
-        # campaign, number and position come from the locked counters (QueueTicket.save)
-        ticket = QueueTicket.objects.create(
-            customer=customer,
-            status=QueueTicket.STATUS_QUEUED,
-            olives_kg=olives_kg,
-            milling_due_date=due_date,
+    @action(detail=False, methods=["post"], url_path="enqueue-weighings")
+    def enqueue_weighings(self, request):
+        """One partita with every validated delivery of the customer not yet in the queue
+        (the suggestions' "accoda": it used to enqueue only the first weighing)."""
+        err = self._require_queue_manager(request)
+        if err:
+            return err
+        customer, error = self._customer_from(request)
+        if error:
+            return error
+        weighings = queue_service.free_weighings(customer)
+        if not weighings:
+            return Response({"detail": "Il cliente non ha pesate validate da accodare."}, status=status.HTTP_400_BAD_REQUEST)
+        result, error = self._queue_call(queue_service.enqueue_weighings, customer, weighings, actor=request.user)
+        if error:
+            return error
+        return self._enqueued_response(*result)
+
+    def _customer_from(self, request):
+        customer_id = request.data.get("customer_id")
+        if not customer_id:
+            return None, Response({"detail": "customer_id obbligatorio"}, status=status.HTTP_400_BAD_REQUEST)
+        customer = Customer.objects.filter(pk=customer_id).first()
+        if customer is None:
+            return None, Response({"detail": "Cliente non trovato"}, status=status.HTTP_404_NOT_FOUND)
+        return customer, None
+
+    @staticmethod
+    def _enqueued_response(ticket, event):
+        return Response(
+            {"id": ticket.id, "queue_ticket_id": ticket.id, "queue_number": ticket.queue_number, "status": ticket.status,
+             "olives_kg": str(ticket.olives_kg), "weighing_ids": list(ticket.weighings.values_list("id", flat=True)), "event_id": event.id},
+            status=status.HTTP_201_CREATED,
         )
-        _record_audit_event(
-            "queue.enqueued",
-            {
-                "ticket_id": ticket.id,
-                "customer_number": customer.customer_number,
-                "queue_number": ticket.queue_number,
-                "status": ticket.status,
-                "performed_by": _get_request_username(request),
-                "auto_enqueue": False,
-            },
-            actor=request.user,
-        )
-        # Return created ticket info so callers (UI) can consume id/queue_number
-        return Response({
-            "id": ticket.id,
-            "queue_ticket_id": ticket.id,
-            "queue_number": ticket.queue_number,
-            "status": ticket.status,
-        }, status=status.HTTP_201_CREATED)
-
-
-
 
     @action(detail=False, methods=["get"], url_path="history")
     def history(self, request):
@@ -223,161 +222,27 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["post"], url_path="undo")
     def undo(self, request):
+        """Undo a queue operation by its audit event id (``ticket_id``: its last undoable
+        event, for older clients). Applied only while the ticket is still as the event left
+        it, otherwise 409."""
         err = self._require_queue_manager(request)
         if err:
             return err
-
         event_id = request.data.get("event_id")
-        ticket_id = request.data.get("ticket_id")
-
-        if not event_id and ticket_id is None:
-            return Response({"detail": "event_id o ticket_id obbligatorio."}, status=status.HTTP_400_BAD_REQUEST)
-
-        event = None
-        if event_id:
-            try:
-                event = AuditEvent.objects.get(pk=event_id)
-            except AuditEvent.DoesNotExist:
-                return Response({"detail": "Evento non trovato"}, status=status.HTTP_404_NOT_FOUND)
-        else:
+        if not event_id:
+            ticket_id = request.data.get("ticket_id")
+            if ticket_id is None:
+                return Response({"detail": "event_id o ticket_id obbligatorio."}, status=status.HTTP_400_BAD_REQUEST)
             try:
                 ticket_id = int(ticket_id)
             except (TypeError, ValueError):
                 return Response({"detail": "ticket_id non valido."}, status=status.HTTP_400_BAD_REQUEST)
-            event = AuditEvent.objects.filter(
-                event_type__startswith="queue.",
-                payload__ticket_id=ticket_id,
-            ).order_by("-created_at").first()
+            event = queue_service.latest_undoable_event(ticket_id)
             if event is None:
                 return Response({"detail": "Nessun evento coda annullabile trovato per questo ticket."}, status=status.HTTP_404_NOT_FOUND)
-
-        if not event.event_type.startswith("queue."):
-            return Response({"detail": "Solo eventi coda possono essere annullati."}, status=status.HTTP_400_BAD_REQUEST)
-
-        if event.event_type == "queue.enqueued":
-            ticket_id = event.payload.get("ticket_id")
-            if ticket_id is None:
-                return Response({"detail": "Evento mancante ticket_id."}, status=status.HTTP_400_BAD_REQUEST)
-            ticket = QueueTicket.objects.filter(pk=ticket_id).first()
-            if ticket is None:
-                return Response({"detail": "Ticket non trovato o già rimosso."}, status=status.HTTP_404_NOT_FOUND)
-            if ticket.status != QueueTicket.STATUS_QUEUED:
-                return Response({"detail": "Solo ticket in coda possono essere annullati."}, status=status.HTTP_400_BAD_REQUEST)
-            ticket.delete()
-            _record_audit_event(
-                "queue.undo.enqueued",
-                {
-                    "ticket_id": ticket_id,
-                    "performed_by": _get_request_username(request),
-                },
-                actor=request.user,
-            )
-            return Response({"detail": "Inserimento in coda annullato."})
-
-        if event.event_type == "queue.status_changed":
-            payload = event.payload or {}
-            ticket_id = payload.get("ticket_id")
-            previous_status = payload.get("previous_status")
-            previous_queue_number = payload.get("previous_queue_number")
-            previous_position = payload.get("previous_position")
-            if ticket_id is None or previous_status is None:
-                return Response({"detail": "Evento non valido per undo."}, status=status.HTTP_400_BAD_REQUEST)
-            with transaction.atomic():
-                ticket = QueueTicket.objects.select_for_update().filter(pk=ticket_id).first()
-                if ticket is None:
-                    return Response({"detail": "Ticket non trovato."}, status=status.HTTP_404_NOT_FOUND)
-                current_status = ticket.status
-                ticket.status = previous_status
-                # Events recorded before per-campaign numbering changed the number on requeue:
-                # restore it only while it is still free in the ticket's campaign.
-                if previous_queue_number is not None and not (
-                    QueueTicket.objects.filter(campaign_id=ticket.campaign_id, queue_number=previous_queue_number)
-                    .exclude(pk=ticket.pk)
-                    .exists()
-                ):
-                    ticket.queue_number = previous_queue_number
-                if previous_position is not None:
-                    ticket.position = previous_position  # back to its place in the queue
-                ticket.save(update_fields=["status", "queue_number", "position", "updated_at"])
-                if previous_status == QueueTicket.STATUS_QUEUED and current_status == QueueTicket.STATUS_MILLING:
-                    if hasattr(ticket, "batch"):
-                        ticket.batch.delete()
-                _record_audit_event(
-                    "queue.undo.status_changed",
-                    {
-                        "ticket_id": ticket.id,
-                        "performed_by": _get_request_username(request),
-                        "restored_status": previous_status,
-                        "restored_queue_number": ticket.queue_number,
-                    },
-                    actor=request.user,
-                    target=ticket,
-                )
-            return Response({"detail": "Stato ticket ripristinato."})
-
-        if event.event_type == "queue.removed":
-            payload = event.payload or {}
-            ticket_id = payload.get("ticket_id")
-            if ticket_id is None:
-                return Response({"detail": "Evento non valido per undo."}, status=status.HTTP_400_BAD_REQUEST)
-            if QueueTicket.objects.filter(pk=ticket_id).exists():
-                return Response({"detail": "Il ticket esiste già."}, status=status.HTTP_400_BAD_REQUEST)
-            customer = Customer.objects.filter(customer_number=payload.get("customer_number")).first()
-            if customer is None:
-                return Response({"detail": "Cliente originale non trovato."}, status=status.HTTP_400_BAD_REQUEST)
-            # Back to its campaign and place in the queue; the number is restored only if it
-            # is still free there (otherwise a new one is allocated).
-            campaign = (
-                Campaign.objects.filter(label=payload.get("campaign")).first()
-                # removal events recorded before per-campaign numbering: campaign of the event date
-                or Campaign.for_date(timezone.localtime(event.created_at).date())
-            )
-            queue_number = payload.get("queue_number")
-            if not queue_number or QueueTicket.objects.filter(campaign=campaign, queue_number=queue_number).exists():
-                queue_number = None
-            removed_weighing_ids = payload.get("weighing_ids") or []
-            with transaction.atomic():
-                # lock the deliveries first (same order as services.partita), then recreate
-                free = list(
-                    Weighing.objects.select_for_update(of=("self",))
-                    .filter(pk__in=removed_weighing_ids, queue_ticket__isnull=True, customer=customer)
-                    .order_by("id")
-                )
-                if removed_weighing_ids and not free:
-                    return Response(
-                        {"detail": "Le pesate di questa partita sono già in un'altra partita: non c'è niente da ripristinare."},
-                        status=status.HTTP_409_CONFLICT,
-                    )
-                restored_status = payload.get("status", QueueTicket.STATUS_QUEUED)
-                ticket = QueueTicket.objects.create(
-                    id=ticket_id,
-                    customer=customer,
-                    campaign=campaign,
-                    queue_number=queue_number,
-                    position=payload.get("position"),
-                    status=restored_status,
-                    olives_kg=Decimal(str(payload.get("olives_kg", 0))),
-                    milling_due_date=payload.get("milling_due_date"),
-                )
-                for weighing in free:  # save(): signals and broadcasts like any other change
-                    weighing.queue_ticket = ticket
-                    weighing.save(update_fields=["queue_ticket"])
-                if free and restored_status == QueueTicket.STATUS_QUEUED:
-                    ticket.olives_kg = total_kg(ticket)  # some deliveries may not have come back
-                    ticket.save(update_fields=["olives_kg", "updated_at"])
-                _record_audit_event(
-                    "queue.undo.removed",
-                    {
-                        "ticket_id": ticket.id,
-                        "weighing_ids": [weighing.id for weighing in free],
-                        "performed_by": _get_request_username(request),
-                    },
-                    actor=request.user,
-                    target=ticket,
-                )
-            return Response({"detail": "Ticket rimosso ripristinato."})
-
-        return Response({"detail": "Questo tipo di evento non è annullabile."}, status=status.HTTP_400_BAD_REQUEST)
+            event_id = event.id
+        detail, error = self._queue_call(queue_service.undo, event_id, actor=request.user)
+        return error or Response({"detail": detail})
 
     @action(detail=False, methods=["get"], url_path="suggestions")
     def suggestions(self, request):
@@ -439,116 +304,28 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         err = self._require_queue_manager(request)
         if err:
             return err
-
         self.get_object()  # 404 when missing
         next_status = (request.data.get("status") or "").strip()
-
-        allowed = {value for value, _label in QueueTicket.STATUS_CHOICES}
-        if next_status not in allowed:
+        if next_status not in {value for value, _label in QueueTicket.STATUS_CHOICES}:
             return Response({"detail": "Stato non valido"}, status=status.HTTP_400_BAD_REQUEST)
-
         try:
-            oil_liters = _optional_non_negative_decimal(request.data.get("oil_liters"), "oil_liters", "0.01", "99999999.99")
-            oil_yield = _optional_non_negative_decimal(
-                request.data.get("oil_yield_l_per_kg"), "oil_yield_l_per_kg", "0.001", "999.999"
-            )
+            oil_liters, oil_yield = _oil_inputs(request)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-
-        with transaction.atomic():
-            # Same lock as advance/start: capacity checks and number allocation stay consistent.
-            capacity = _lock_milling_capacity()
-            ticket = QueueTicket.objects.select_for_update().select_related("customer").get(pk=pk)
-            transition_error = _queue_transition_error(ticket, next_status)
-            if transition_error:
-                return Response({"detail": transition_error}, status=status.HTTP_400_BAD_REQUEST)
-
-            current_status = ticket.status
-            previous_status = ticket.status
-            previous_queue_number = ticket.queue_number
-            previous_position = ticket.position
-            if next_status == QueueTicket.STATUS_QUEUED:
-                batch = getattr(ticket, "batch", None)
-                if batch:
-                    batch.delete()
-
-                if current_status != QueueTicket.STATUS_QUEUED:
-                    # Back to the end of the queue, keeping its ticket number.
-                    ticket.position = next_position()
-
-            if next_status == QueueTicket.STATUS_MILLING:
-                current_milling = QueueTicket.objects.filter(status=QueueTicket.STATUS_MILLING).exclude(pk=ticket.pk).count()
-                if current_milling >= capacity:
-                    return Response(
-                        {"detail": f"Capacità di molitura raggiunta ({capacity})."},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-
-            ticket.status = next_status
-            save_fields = ["status", "updated_at"]
-            if next_status == QueueTicket.STATUS_QUEUED and current_status != QueueTicket.STATUS_QUEUED:
-                save_fields.append("position")
-            ticket.save(update_fields=save_fields)
-
-            _record_audit_event(
-                "queue.status_changed",
-                {
-                    "ticket_id": ticket.id,
-                    "customer_number": ticket.customer.customer_number,
-                    "previous_status": previous_status,
-                    "current_status": ticket.status,
-                    "previous_queue_number": previous_queue_number,
-                    "current_queue_number": ticket.queue_number,
-                    "previous_position": previous_position,
-                    "performed_by": _get_request_username(request),
-                },
-                actor=request.user,
-                target=ticket,
-            )
-
-            if next_status == QueueTicket.STATUS_MILLING:
-                MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": timezone.now()})
-            if next_status == QueueTicket.STATUS_COMPLETED:
-                batch = getattr(ticket, "batch", None)
-                if batch and not batch.completed_at:
-                    batch.completed_at = timezone.now()
-                    if oil_liters is not None or oil_yield is not None:
-                        batch.apply_yield_data(oil_liters=oil_liters, oil_yield_l_per_kg=oil_yield)
-                    batch.save(update_fields=["completed_at", "oil_liters", "oil_yield_l_per_kg"])
-
-        return Response({"status": ticket.status, "ticket_id": ticket.id})
+        return self._transition_response(request, pk, next_status, oil_liters=oil_liters, oil_yield=oil_yield)
 
     @action(detail=True, methods=["post"], url_path="remove")
     def remove(self, request, pk=None):
         err = self._require_queue_manager(request)
         if err:
             return err
-
-        ticket = self.get_object()
-        payload = {
-            "ticket_id": ticket.id,
-            "customer_number": ticket.customer.customer_number,
-            "queue_number": ticket.queue_number,
-            "campaign": ticket.campaign.label,
-            "position": ticket.position,
-            "weighing_ids": list(ticket.weighings.values_list("id", flat=True)),
-            "status": ticket.status,
-            "olives_kg": float(ticket.olives_kg or 0),
-            "milling_due_date": ticket.milling_due_date.isoformat() if ticket.milling_due_date else None,
-            "performed_by": _get_request_username(request),
-        }
-        batch = getattr(ticket, "batch", None)
-        if batch:
-            payload["batch"] = {
-                "started_at": batch.started_at.isoformat() if batch.started_at else None,
-                "completed_at": batch.completed_at.isoformat() if batch.completed_at else None,
-                "oil_liters": float(batch.oil_liters or 0),
-                "oil_yield_l_per_kg": float(batch.oil_yield_l_per_kg) if batch.oil_yield_l_per_kg is not None else None,
-            }
-            batch.delete()
-        _record_audit_event("queue.removed", payload, actor=request.user)
-        ticket.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        self.get_object()  # 404 when missing
+        event, error = self._queue_call(queue_service.remove, pk, actor=request.user)
+        if error:
+            return error
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        response["X-Audit-Event-Id"] = str(event.id) if event else ""
+        return response
 
     @action(detail=False, methods=["post"], url_path="advance-queue")
     def advance_queue(self, request):
@@ -557,84 +334,19 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         err = self._require_queue_manager(request)
         if err:
             return err
-
         try:
-            # Column limits: MillingBatch.oil_liters (10, 2) and oil_yield_l_per_kg (6, 3).
-            oil_liters = _optional_non_negative_decimal(request.data.get("oil_liters"), "oil_liters", "0.01", "99999999.99")
-            oil_yield = _optional_non_negative_decimal(
-                request.data.get("oil_yield_l_per_kg"), "oil_yield_l_per_kg", "0.001", "999.999"
-            )
+            oil_liters, oil_yield = _oil_inputs(request)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        result, event = queue_service.advance(actor=request.user, oil_liters=oil_liters, oil_yield=oil_yield)
+        return Response({**result, "event_id": event.id if event else None}, status=status.HTTP_200_OK)
 
-        with transaction.atomic():
-            capacity = _lock_milling_capacity()
-            now = timezone.now()
 
-            milling = list(
-                QueueTicket.objects.select_for_update(of=("self",))
-                .filter(status=QueueTicket.STATUS_MILLING)
-                .select_related("customer", "batch")
-                .order_by(F("batch__started_at").asc(nulls_last=True), "position")
-            )
-            completed_ticket = milling[0] if milling else None
-            if completed_ticket:
-                completed_ticket.status = QueueTicket.STATUS_COMPLETED
-                completed_ticket.save(update_fields=["status", "updated_at"])
-                batch = getattr(completed_ticket, "batch", None)
-                if batch is None:
-                    # Start time unknown (e.g. batch removed by a requeue): do not invent one,
-                    # a fake zero-length batch would skew the milling statistics.
-                    batch = MillingBatch(ticket=completed_ticket, started_at=None)
-                batch.completed_at = now
-                if oil_liters is not None or oil_yield is not None:
-                    batch.apply_yield_data(oil_liters=oil_liters, oil_yield_l_per_kg=oil_yield)
-                batch.save()
-
-            still_milling = milling[1:] if completed_ticket else milling
-            free_slots = max(capacity - len(still_milling), 0)
-            started = []
-            if free_slots:
-                next_tickets = list(
-                    QueueTicket.objects.select_for_update(of=("self",))
-                    .filter(status=QueueTicket.STATUS_QUEUED)
-                    .select_related("customer")
-                    .order_by("position")[:free_slots]
-                )
-                for ticket in next_tickets:
-                    ticket.status = QueueTicket.STATUS_MILLING
-                    ticket.save(update_fields=["status", "updated_at"])
-                    batch, created = MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": now})
-                    if not created and batch.started_at is None:
-                        batch.started_at = now
-                        batch.save(update_fields=["started_at"])
-                    started.append(ticket)
-
-            result = {
-                "completed_id": completed_ticket.id if completed_ticket else None,
-                "completed_queue_number": completed_ticket.queue_number if completed_ticket else None,
-                "completed_customer": completed_ticket.customer.full_name if completed_ticket else None,
-                "started_ids": [ticket.id for ticket in started],
-                "started_queue_numbers": [ticket.queue_number for ticket in started],
-                "started_customers": [ticket.customer.full_name for ticket in started],
-                "milling_capacity": capacity,
-                "active_milling": len(still_milling) + len(started),
-            }
-            if not completed_ticket and not started:
-                return Response({**result, "detail": "Nessun ticket in coda da avanzare."}, status=status.HTTP_200_OK)
-
-            _record_audit_event(
-                "queue.advance",
-                {
-                    "completed_id": result["completed_id"],
-                    "started_ids": result["started_ids"],
-                    "started_queue_numbers": result["started_queue_numbers"],
-                    "oil_liters": str(oil_liters) if oil_liters is not None else None,
-                    "performed_by": _get_request_username(request),
-                },
-                actor=request.user,
-            )
-        return Response(result, status=status.HTTP_200_OK)
+def _oil_inputs(request):
+    # Column limits: MillingBatch.oil_liters (10, 2) and oil_yield_l_per_kg (6, 3).
+    oil_liters = _optional_non_negative_decimal(request.data.get("oil_liters"), "oil_liters", "0.01", "99999999.99")
+    oil_yield = _optional_non_negative_decimal(request.data.get("oil_yield_l_per_kg"), "oil_yield_l_per_kg", "0.001", "999.999")
+    return oil_liters, oil_yield
 
 
 def _optional_non_negative_decimal(value, field_name, quantum, max_value):
@@ -654,14 +366,8 @@ def _optional_non_negative_decimal(value, field_name, quantum, max_value):
 
 
 def _lock_milling_capacity():
-    """Take the milling-capacity lock (AppConfiguration row) for the current transaction.
-
-    Every path that moves tickets into milling must hold it, otherwise two concurrent
-    operations can both see a free slot and exceed the configured capacity."""
-    config = AppConfiguration.get_current()
-    config = AppConfiguration.objects.select_for_update().get(pk=config.pk)
-    return max(1, config.milling_capacity or 1)
-
+    """Kept for callers outside the queue service: see services.queue.lock_capacity."""
+    return queue_service.lock_capacity()
 
 class RoleProtectedModelViewSet(viewsets.ModelViewSet):
     read_roles = ()

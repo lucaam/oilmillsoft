@@ -275,6 +275,13 @@ class QueueTicketSerializer(serializers.ModelSerializer):
     # The deliveries milled in this partita (attached through oilmill.services.partita).
     weighings = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
     batch = serializers.SerializerMethodField()
+    # the moves the UI may offer (services.queue.TRANSITIONS); status changes only through them
+    allowed_transitions = serializers.SerializerMethodField()
+
+    def get_allowed_transitions(self, obj):
+        from .services.queue import allowed_transitions
+
+        return allowed_transitions(obj)
     customer_id = serializers.PrimaryKeyRelatedField(
         source="customer", queryset=Customer.objects.all(), write_only=True
     )
@@ -305,6 +312,7 @@ class QueueTicketSerializer(serializers.ModelSerializer):
             "batch",
             "customer_id",
             "status",
+            "allowed_transitions",
             "queue_number",
             "position",
             "campaign",
@@ -315,7 +323,7 @@ class QueueTicketSerializer(serializers.ModelSerializer):
         ]
         # Allocated by services.numbering (per-campaign counter / global position): a client
         # must never pick them, or it could collide with the unique (campaign, number).
-        read_only_fields = ["queue_number", "position", "campaign"]
+        read_only_fields = ["queue_number", "position", "campaign", "status"]
 
 
 class MillingBatchSerializer(serializers.ModelSerializer):

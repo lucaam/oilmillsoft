@@ -161,11 +161,11 @@ def test_start_milling_and_set_status_respect_the_capacity(tablet_client):
     _milling(queue_number=1, started_minutes_ago=10)
     waiting = QueueTicketFactory(queue_number=2, status=QueueTicket.STATUS_QUEUED)
 
-    assert tablet_client.post(f"/api/v1/queue-tickets/{waiting.id}/start-milling/").status_code == 400
+    assert tablet_client.post(f"/api/v1/queue-tickets/{waiting.id}/start-milling/").status_code == 409
     response = tablet_client.post(
         f"/api/v1/queue-tickets/{waiting.id}/set-status/", {"status": "milling"}, content_type="application/json"
     )
-    assert response.status_code == 400
+    assert response.status_code == 409  # capacity reached: a conflict with the current state
     waiting.refresh_from_db()
     assert waiting.status == QueueTicket.STATUS_QUEUED
 

@@ -151,7 +151,7 @@ def assign_customer(pk, customer, *, actor):
 def validate(pk, *, actor, auto_enqueue=False):
     """Validate (idempotent); optionally enqueue the weighing as a new partita. Returns
     (weighing, ticket or None)."""
-    from .partita import PartitaError, create_partita
+    from .partita import PartitaError
 
     with transaction.atomic():
         weighing = _locked(pk)
@@ -176,18 +176,12 @@ def validate(pk, *, actor, auto_enqueue=False):
         )
         ticket = None
         if auto_enqueue and weighing.queue_ticket_id is None:
+            from .queue import enqueue_weighings
+
             try:
-                ticket = create_partita(weighing.customer, [weighing], status=QueueTicket.STATUS_QUEUED)
+                ticket, _event = enqueue_weighings(weighing.customer, [weighing], actor=actor, auto=True)
             except PartitaError:
                 ticket = None  # enqueued meanwhile by someone else: nothing to do
-            else:
-                audit(
-                    "queue.enqueued",
-                    {"ticket_id": ticket.id, "customer_number": ticket.customer.customer_number,
-                     "queue_number": ticket.queue_number, "weighing_ids": [weighing.id], "auto_enqueue": True},
-                    actor=actor,
-                    target=ticket,
-                )
         weighing.refresh_from_db()
         return weighing, ticket
 

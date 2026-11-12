@@ -67,6 +67,51 @@ test.describe('Coda molitura', () => {
     }
   })
 
+  test('due pesate di un cliente: una partita, molitura con olio, ritiro, annulla e doppio clic', async ({ page }) => {
+    // Step E20: one partita per customer, buttons driven by the server's allowed transitions,
+    // undo by event id. Weighings dated yesterday: today's revenue stays as seeded.
+    const api = page.request
+    const headers = await csrfHeaders(api)
+    const setCapacity = (value) => api.patch('/api/v1/app-settings/', { data: { milling_capacity: value }, headers })
+    const search = await (await api.get('/api/v1/customers/?search=C0014')).json()
+    const customer = search.results.find((item) => item.customer_number === 'C0014')
+    const yesterday = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
+    for (const gross of ['200', '150']) {
+      const created = await api.post('/api/v1/weighings/manual/', { data: { customer_id: customer.id, occurred_at: yesterday, gross_kg: gross, movement_type: 1 }, headers })
+      expect(created.ok(), await created.text()).toBeTruthy()
+      expect((await api.post(`/api/v1/weighings/${(await created.json()).id}/validate/`, { headers })).ok()).toBeTruthy()
+    }
+    expect((await setCapacity(3)).ok()).toBeTruthy()
+    try {
+      await page.goto('/queue')
+      const suggestion = page.locator('[data-test-subj="queue-suggestion-card"]').filter({ hasText: 'C0014' })
+      await suggestion.dblclick() // a double click still makes one partita
+
+      const card = page.locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: 'Cliente E2E 14' })
+      await expect(card).toHaveCount(1)
+      // 200 kg gross = 2 crates (11 kg) -> 189; 150 kg = 1 crate (5.5 kg) -> 144.5
+      await expect(card).toContainText('333.5')
+      await expect(card.locator('[data-test-subj="queue-action-collected"]')).toHaveCount(0) // not offered while queued
+
+      await card.locator('[data-test-subj="queue-action-milling"]').click()
+      await expect(card.locator('[data-test-subj="queue-action-completed"]')).toBeVisible()
+      await card.locator('[data-test-subj="queue-action-completed"]').click()
+      await card.getByPlaceholder('Inserisci litri').fill('52.4')
+      await card.getByRole('button', { name: 'Salva' }).click()
+      await expect(card.getByPlaceholder('Inserisci litri')).toHaveValue('52.4')
+
+      await card.locator('[data-test-subj="queue-action-collected"]').click()
+      await expect(card).toContainText(/Ritirato|Collected/)
+
+      // undo of the last action (the pickup) through its audit event
+      await page.getByRole('button', { name: /Annulla ultima azione|Undo last action/ }).click()
+      await expect(card).toContainText(/Completato|Completed/)
+      await expect(card.locator('[data-test-subj="queue-action-collected"]')).toBeVisible()
+    } finally {
+      expect((await setCapacity(1)).ok()).toBeTruthy()
+    }
+  })
+
   test('un ticket rimesso in coda tiene il suo numero e torna in fondo, anche sulla TV', async ({ page }) => {
     // Per-campaign numbering: a number is never reassigned, the order is the server-side
     // position. Dedicated tickets (C0011, C0012) leave the seeded ones untouched.
