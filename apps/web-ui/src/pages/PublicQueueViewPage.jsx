@@ -186,6 +186,25 @@ export default function PublicQueueViewPage() {
 
   useEffect(() => { setCarouselPage(0) }, [spotlightNow.length, effectivePageSize])
 
+  // Kiosk: keep the TV screen on (Screen Wake Lock API, where available), and take the lock
+  // again when the page becomes visible (browsers release it when the tab is hidden).
+  useEffect(() => {
+    let lock = null
+    const acquire = async () => {
+      try {
+        if (document.visibilityState === 'visible' && navigator.wakeLock?.request) lock = await navigator.wakeLock.request('screen')
+      } catch (error) {
+        console.warn('Wake lock not available', error)
+      }
+    }
+    acquire()
+    document.addEventListener('visibilitychange', acquire)
+    return () => {
+      document.removeEventListener('visibilitychange', acquire)
+      lock?.release?.().catch(() => {})
+    }
+  }, [])
+
   // Fit as many cards as the viewport allows below the grid's top edge, so the TV never scrolls.
   useEffect(() => {
     const element = readyGridRef.current
@@ -251,7 +270,7 @@ export default function PublicQueueViewPage() {
   ]
 
   return (
-    <>
+    <div css={{ minHeight: '100vh', maxHeight: '100vh', overflow: 'hidden' }} data-test-subj="public-kiosk">
       <EuiPageTemplate.Header
         pageTitle={branding.mill_name || 'OilMill'}
         iconType={branding.mill_logo_url || 'logoElastic'}
@@ -345,7 +364,8 @@ export default function PublicQueueViewPage() {
           </EuiFlexItem>
 
           <EuiFlexItem grow={1}>
-            <EuiPanel hasBorder paddingSize="m">
+            {/* kiosk: the status column fits the screen and scrolls inside (the "Pronto" list overflowed the TV) */}
+            <EuiPanel hasBorder paddingSize="m" css={{ maxHeight: 'calc(100vh - 160px)', overflowY: 'auto' }} data-test-subj="public-status-panel">
               <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" gutterSize="s" responsive={false} wrap>
                 <EuiFlexItem grow={false}><EuiTitle size="s"><h2>Stato lavorazione</h2></EuiTitle></EuiFlexItem>
                 <EuiFlexItem grow={false}><EuiBadge color="hollow">{queuedNow.length} in attesa • {millingNow.length} in molitura</EuiBadge></EuiFlexItem>
@@ -401,7 +421,6 @@ export default function PublicQueueViewPage() {
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiPageTemplate.Section>
-
-    </>
+    </div>
   )
 }

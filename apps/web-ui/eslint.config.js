@@ -36,6 +36,8 @@ export default [
       'react/no-unescaped-entities': ['error', { forbid: ['>', '}'] }],
       // Phase 1 starts in warning mode; tighten once the existing findings are fixed.
       'react-hooks/rules-of-hooks': 'warn',
+      // Emotion's css prop (vite: jsxImportSource @emotion/react)
+      'react/no-unknown-property': ['error', { ignore: ['css'] }],
       'react-hooks/exhaustive-deps': 'warn',
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' }],
     },

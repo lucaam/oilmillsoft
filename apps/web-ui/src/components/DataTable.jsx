@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { EuiButton, EuiInMemoryTable, EuiSkeletonText, EuiSpacer } from '@elastic/eui'
+import { EuiButton, EuiInMemoryTable, EuiSkeletonText, EuiSpacer, useEuiTheme } from '@elastic/eui'
 
 const PAGE_SIZES = [25, 50, 100]
 
@@ -33,8 +33,10 @@ export default function DataTable({
   loading = false,
   skeletonRows = 8,
   onTableChange,
+  stickyHeader = true,
   ...rest
 }) {
+  const { euiTheme } = useEuiTheme()
   const [selectedIds, setSelectedIds] = useState([])
   // Controlled pagination: EuiInMemoryTable resets to page 1 whenever `items` changes
   // identity (every poll), unless the current page index is passed back in.
@@ -74,9 +76,18 @@ export default function DataTable({
     ))
     : undefined
 
+  // Fixed header (lost in the EUI migration with TableShell): the table scrolls inside a box
+  // as tall as the window, and its header rows stick to the top of that box.
+  const stickyBox = {
+    maxHeight: 'calc(100vh - 220px)',
+    overflow: 'auto',
+    '& thead th, & thead td': { position: 'sticky', top: 0, zIndex: 1, background: euiTheme.colors.backgroundBasePlain },
+  }
+
   return (
     <>
       {toolbar && (<>{toolbar}<EuiSpacer size="s" /></>)}
+      <div css={stickyHeader ? stickyBox : undefined} data-test-subj="data-table-scroll">
       <EuiInMemoryTable
         items={items}
         columns={allColumns}
@@ -84,7 +95,7 @@ export default function DataTable({
         rowHeader={rowHeader}
         tableCaption={caption}
         responsiveBreakpoint={false}
-        scrollableInline
+        scrollableInline={!stickyHeader}
         search={searchable ? {
           box: { incremental: true, placeholder: searchPlaceholder },
           filters,
@@ -106,6 +117,7 @@ export default function DataTable({
         loading={loading}
         {...rest}
       />
+      </div>
     </>
   )
 }

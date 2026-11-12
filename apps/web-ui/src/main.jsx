@@ -18,6 +18,7 @@ import {
 } from '@elastic/eui'
 import '@elastic/charts/dist/theme_only_light.css'
 import '@fontsource-variable/inter'
+import { oilmillEuiThemeOverrides } from './theme/oilmillEuiTheme'
 import useCurrentUser from './hooks/useCurrentUser'
 import useNotifications from './hooks/useNotifications'
 import AppShell from './components/AppShell'
@@ -294,7 +295,8 @@ function AppRoot() {
   const toggleColorMode = () => setColorMode((mode) => (mode === 'dark' ? 'light' : 'dark'))
 
   return (
-    <EuiProvider colorMode={colorMode}>
+    // brand palette of the mill (lost in the EUI migration, restored from 2e1f86d)
+    <EuiProvider colorMode={colorMode} modify={oilmillEuiThemeOverrides}>
       <ErrorBoundary>
       <BrowserRouter>
         <LegacyHashRedirect />
