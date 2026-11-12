@@ -1,11 +1,28 @@
 from decimal import Decimal
+from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 
 User = get_user_model()
+
+
+def validate_http_url(value):
+    """An http(s) URL with a host and no credentials. Unlike Django's URLValidator it accepts
+    single-label hosts: the identity provider of the development and E2E stacks is
+    http://sso:5556/dex and their UI http://web-ui:5176."""
+    if not value:
+        return
+    try:
+        parsed = urlsplit(value)
+        parsed.port  # noqa: B018 (raises ValueError on a malformed port)
+    except ValueError:
+        raise ValidationError("Inserisci un URL http(s) valido.") from None
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        raise ValidationError("Inserisci un URL http(s) valido.")
 
 
 tax_code_validator = RegexValidator(
@@ -329,8 +346,6 @@ class UserProfile(models.Model):
     is_active = models.BooleanField(default=True)
     notification_preferences = models.JSONField(default=list, blank=True)
     auto_close_fullscreen_views = models.BooleanField(null=True, blank=True, default=None)
-    # Identifies the OIDC identity as "<issuer>|<sub>" – used for reliable SSO user lookup and account linking.
-    oidc_subject = models.CharField(max_length=512, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -354,6 +369,38 @@ class UserProfile(models.Model):
         if self.auto_close_fullscreen_views is None:
             return self.get_default_auto_close_fullscreen_views()
         return bool(self.auto_close_fullscreen_views)
+
+
+class SSOIdentity(models.Model):
+    """A person's identity at an OpenID Connect provider, linked to one local account.
+
+    Keyed by (issuer, subject): a ``sub`` is unique only within its issuer (OIDC Core
+    §2), so the pair is what identifies a person, never the email. Written only by
+    ``services.sso``: at the first SSO login of a new account, or once the person has proved
+    the local account's password (``confirm_link``). It replaces
+    ``UserProfile.oidc_subject`` (migration 0057), whose links came from the insecure flow of
+    Phase 1 and are not carried over.
+
+    ``user`` is CASCADE: the link means nothing without the account. One account may have
+    identities at more than one issuer (a provider migration).
+    """
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="sso_identities")
+    issuer = models.CharField(max_length=255)
+    subject = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_login_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        verbose_name = "SSO identity"
+        verbose_name_plural = "SSO identities"
+        constraints = [
+            models.UniqueConstraint(fields=["issuer", "subject"], name="sso_identity_issuer_subject_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user.username} @ {self.issuer}"
 
 
 class AuditEvent(models.Model):
@@ -644,19 +691,55 @@ class PartitaCharge(models.Model):
 
 
 class AppConfiguration(models.Model):
+    """Settings of the installation (one row, ``get_current``).
+
+    SSO (``services.sso``; written by ``manage.py configure_sso`` when the ``OILMILL_OIDC_*``
+    variables are set): the provider's issuer and our client, the groups claim and the
+    groups → role map applied at every login, the role of a person in no mapped group
+    (empty: refused; never admin or superuser), whether new SSO accounts are created and
+    whether the password login stays open. ``OILMILL_OIDC_ENABLED`` is the installation's
+    kill switch on top of ``oidc_enabled``.
+    """
+
+    OIDC_DEFAULT_ROLE_CHOICES = [
+        ("", "No role: refused"),
+        (UserProfile.ROLE_VIEWER, "Viewer"),
+        (UserProfile.ROLE_FORKLIFT, "Forklift Operator"),
+        (UserProfile.ROLE_TABLET, "Tablet Operator"),
+        (UserProfile.ROLE_OFFICE, "Office Staff"),
+    ]
+
     mill_name = models.CharField(max_length=120, default="OilMill")
     mill_logo = models.FileField(upload_to="branding/", blank=True, null=True)
     oidc_enabled = models.BooleanField(default=False)
-    oidc_provider_url = models.URLField(blank=True, default="")
+    oidc_provider_url = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        validators=[validate_http_url],
+        help_text="Issuer URL of the OpenID Connect provider (the 'iss' of its tokens).",
+    )
     oidc_client_id = models.CharField(max_length=255, blank=True, default="")
     oidc_client_secret = models.CharField(max_length=255, blank=True, default="")
-    oidc_callback_url = models.URLField(blank=True, default="")
+    oidc_callback_url = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        validators=[validate_http_url],
+        help_text="Redirect URI registered at the provider; empty: /api/v1/auth/oidc/callback/ of the request.",
+    )
     oidc_login_redirect_url = models.CharField(max_length=255, blank=True, default="/")
     oidc_group_attribute = models.CharField(max_length=64, default="groups")
     oidc_scopes = models.CharField(max_length=255, default="openid email profile groups")
     oidc_role_map = models.JSONField(default=dict, blank=True)
-    oidc_sync_endpoint = models.URLField(blank=True, default="")
-    oidc_sync_auth_token = models.CharField(max_length=512, blank=True, default="")
+    oidc_default_role = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        db_default="",
+        choices=OIDC_DEFAULT_ROLE_CHOICES,
+        help_text="Role of an SSO user in no mapped group; empty: the login is refused.",
+    )
     # SSO behaviour policies
     oidc_allow_local_login = models.BooleanField(
         default=True,
@@ -665,22 +748,6 @@ class AppConfiguration(models.Model):
     oidc_auto_create_users = models.BooleanField(
         default=True,
         help_text="Automatically create new accounts for SSO users not yet in the system.",
-    )
-    OIDC_EXISTING_USER_POLICY_LINK_AUTO = "link_auto"
-    OIDC_EXISTING_USER_POLICY_LINK_CONFIRM = "link_confirm"
-    OIDC_EXISTING_USER_POLICY_DENY = "deny"
-    OIDC_EXISTING_USER_POLICY_CREATE_SEPARATE = "create_separate"
-    OIDC_EXISTING_USER_POLICY_CHOICES = [
-        (OIDC_EXISTING_USER_POLICY_LINK_AUTO, "Link automatico per email"),
-        (OIDC_EXISTING_USER_POLICY_LINK_CONFIRM, "Link con conferma utente"),
-        (OIDC_EXISTING_USER_POLICY_DENY, "Nega accesso se email corrisponde"),
-        (OIDC_EXISTING_USER_POLICY_CREATE_SEPARATE, "Crea account SSO separato"),
-    ]
-    oidc_existing_user_policy = models.CharField(
-        max_length=20,
-        choices=OIDC_EXISTING_USER_POLICY_CHOICES,
-        default=OIDC_EXISTING_USER_POLICY_LINK_CONFIRM,
-        help_text="What to do when an SSO user's email matches an existing local account.",
     )
     milling_due_days = models.PositiveSmallIntegerField(default=4)
     milling_capacity = models.PositiveSmallIntegerField(default=1)
@@ -742,18 +809,6 @@ class AppConfiguration(models.Model):
         if config is None:
             config = cls.objects.create()
         return config
-
-    def get_role_map(self):
-        if self.oidc_role_map:
-            return self.oidc_role_map
-        return {
-            "superuser": ["superuser", "super_user", "platform_admin"],
-            "admin": ["admin", "administrator", "admins"],
-            "office": ["office", "office_staff", "staff"],
-            "tablet": ["tablet", "tablet_operator", "operator"],
-            "forklift": ["forklift", "forklift_operator", "mulettista"],
-            "viewer": ["viewer", "read_only", "readonly"],
-        }
 
 
 class PushSubscription(models.Model):

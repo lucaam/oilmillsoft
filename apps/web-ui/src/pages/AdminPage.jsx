@@ -47,6 +47,10 @@ const defaultScale = {
   only_stable: true,
 }
 
+// A person in no mapped group gets this role, or is refused (''). Never admin or superuser:
+// the backend refuses them as defaults (services/sso.py).
+const DEFAULT_ROLE_OPTIONS = ['', 'viewer', 'forklift', 'tablet', 'office']
+
 const defaultOidc = {
   oidc_enabled: false,
   oidc_provider_url: '',
@@ -58,15 +62,9 @@ const defaultOidc = {
   oidc_scopes: 'openid email profile groups',
   oidc_allow_local_login: true,
   oidc_auto_create_users: true,
-  oidc_existing_user_policy: 'link_confirm',
-  oidc_role_map: JSON.stringify({
-    superuser: ['superuser', 'super_user', 'platform_admin'],
-    admin: ['admin', 'administrator', 'admins'],
-    office: ['office', 'office_staff', 'staff'],
-    tablet: ['tablet', 'tablet_operator', 'operator'],
-    forklift: ['forklift', 'forklift_operator', 'mulettista'],
-    viewer: ['viewer', 'read_only', 'readonly'],
-  }, null, 2),
+  oidc_default_role: '',
+  // no built-in map: an empty one gives nobody a role (the old defaults were too permissive)
+  oidc_role_map: '{}',
 }
 
 const defaultBranding = {
@@ -112,6 +110,8 @@ export default function AdminPage({ user }) {
   const [scaleError, setScaleError] = useState('')
 
   const [oidc, setOidc] = useState(defaultOidc)
+  // OILMILL_OIDC_* set: manage.py configure_sso rewrites the SSO settings at every start
+  const [ssoManagedByEnv, setSsoManagedByEnv] = useState(false)
   // Stored secrets are never sent back by the API: leaving the field empty keeps them.
   const [secretsSet, setSecretsSet] = useState({})
   const secretPlaceholder = (field) => (secretsSet[field] ? t('admin.secret_placeholder') : '')
@@ -161,9 +161,10 @@ export default function AdminPage({ user }) {
         oidc_scopes: d.oidc_scopes ?? 'openid email profile groups',
         oidc_allow_local_login: d.oidc_allow_local_login !== false,
         oidc_auto_create_users: d.oidc_auto_create_users !== false,
-        oidc_existing_user_policy: d.oidc_existing_user_policy ?? 'link_confirm',
+        oidc_default_role: d.oidc_default_role ?? '',
         oidc_role_map: JSON.stringify(d.oidc_role_map ?? {}, null, 2),
       })
+      setSsoManagedByEnv(Boolean(d.sso_managed_by_env))
       setNotifications({
         notification_email_enabled: !!d.notification_email_enabled,
         notification_smtp_host: d.notification_smtp_host || '',
@@ -268,15 +269,6 @@ export default function AdminPage({ user }) {
       setOidcError(describeError(err, t('admin.sso.discovery_failed')))
     } finally {
       setOidcDiscovering(false)
-    }
-  }
-
-  const handleOidcSync = async () => {
-    try {
-      const d = await apiFetch('/app-settings/sync/', { method: 'POST' })
-      addToast({ title: t('admin.sso.sync_started'), text: d?.task_id || '', color: 'success' })
-    } catch (err) {
-      addToast({ title: describeError(err, t('admin.sso.sync_failed')), color: 'danger' })
     }
   }
 
@@ -482,6 +474,14 @@ export default function AdminPage({ user }) {
           <EuiSpacer size="m" />
         </>
       )}
+      {ssoManagedByEnv && (
+        <>
+          <EuiCallOut color="primary" iconType="info" data-test-subj="sso-managed-by-env" title={t('admin.sso.managed_title')}>
+            <p><Trans i18nKey="admin.sso.managed_body" components={{ code: <code /> }} /></p>
+          </EuiCallOut>
+          <EuiSpacer size="m" />
+        </>
+      )}
       <EuiDescribedFormGroup
         fullWidth
         title={<h2>{t('admin.sso.title')}</h2>}
@@ -512,7 +512,7 @@ export default function AdminPage({ user }) {
         <EuiFormRow label={t('admin.sso.client_secret')} fullWidth helpText={secretHint('oidc_client_secret')}>
           <EuiFieldPassword fullWidth data-test-subj="admin-sso-client-secret" type="dual" isLoading={appLoading} value={oidc.oidc_client_secret} onChange={setOidcField('oidc_client_secret')} placeholder={secretPlaceholder('oidc_client_secret')} />
         </EuiFormRow>
-        <EuiFormRow label={t('admin.sso.callback_url')} fullWidth>
+        <EuiFormRow label={t('admin.sso.callback_url')} helpText={t('admin.sso.callback_url_help')} fullWidth>
           <EuiFieldText fullWidth data-test-subj="admin-sso-callback-url" type="url" isLoading={appLoading} value={oidc.oidc_callback_url} onChange={setOidcField('oidc_callback_url')} />
         </EuiFormRow>
         <EuiFormRow label={t('admin.sso.login_redirect')} fullWidth>
@@ -526,6 +526,16 @@ export default function AdminPage({ user }) {
         </EuiFormRow>
         <EuiFormRow label={t('admin.sso.role_map')} helpText={t('admin.sso.role_map_help')} fullWidth>
           <EuiTextArea fullWidth data-test-subj="admin-sso-role-map" rows={8} isLoading={appLoading} value={oidc.oidc_role_map} onChange={setOidcField('oidc_role_map')} />
+        </EuiFormRow>
+        <EuiFormRow label={t('admin.sso.default_role')} helpText={t('admin.sso.default_role_help')} fullWidth>
+          <EuiSelect
+            fullWidth
+            data-test-subj="admin-sso-default-role"
+            isLoading={appLoading}
+            value={oidc.oidc_default_role}
+            onChange={setOidcField('oidc_default_role')}
+            options={DEFAULT_ROLE_OPTIONS.map((role) => ({ value: role, text: role ? t(`role_${role}`) : t('admin.sso.default_role_none') }))}
+          />
         </EuiFormRow>
       </EuiDescribedFormGroup>
 
@@ -548,24 +558,8 @@ export default function AdminPage({ user }) {
             onChange={(e) => setOidc({ ...oidc, oidc_auto_create_users: e.target.checked })}
           />
         </EuiFormRow>
-        <EuiFormRow
-          label={t('admin.sso.existing_user')}
-          helpText={t('admin.sso.existing_user_help')}
-          fullWidth
-        >
-          <EuiSelect
-            fullWidth
-            data-test-subj="admin-sso-existing-user"
-            isLoading={appLoading}
-            value={oidc.oidc_existing_user_policy}
-            onChange={setOidcField('oidc_existing_user_policy')}
-            options={['link_confirm', 'link_auto', 'deny', 'create_separate'].map((policy) => ({ value: policy, text: t(`admin.sso.policy.${policy}`) }))}
-          />
-        </EuiFormRow>
       </EuiDescribedFormGroup>
-      <SaveBar isLoading={oidcSaving} label={t('admin.sso.save')} testSubj="admin-sso-save">
-        <EuiButton iconType="refresh" data-test-subj="admin-sso-sync" onClick={handleOidcSync}>{t('admin.sso.sync')}</EuiButton>
-      </SaveBar>
+      <SaveBar isLoading={oidcSaving} label={t('admin.sso.save')} testSubj="admin-sso-save" />
     </EuiForm>
   )
 

@@ -18,12 +18,6 @@ export function getApiConfig() {
         customers: '/ws/customers/',
         operations: '/ws/operations/',
       },
-      oidc: {
-        // oidc_enabled is now read from auth/state/ (DB config) not from build-time env.
-        // This field is kept as a placeholder; the real value comes from useCurrentUser.
-        enabled: false,
-        loginPath: '/api/v1/auth/oidc/login/',
-      },
     }
   }
 
@@ -37,11 +31,6 @@ export function getApiConfig() {
     websocket: {
       customers: `${wsProto}://${apiHost}/ws/customers/`,
       operations: `${wsProto}://${apiHost}/ws/operations/`,
-    },
-    oidc: {
-      // oidc_enabled is now read from auth/state/ (DB config) not from build-time env.
-      enabled: false,
-      loginPath: '/api/v1/auth/oidc/login/',
     },
   }
 }

@@ -1,0 +1,107 @@
+# Dex, the identity provider of the development and E2E stacks only (dev/sso/README.md).
+# Never use it in production: the passwords below are public.
+#
+# The image's entrypoint renders every *.yaml given to "dex serve" with gomplate, so
+# DEX_ISSUER picks the issuer: the URL the browser uses, which is also the "iss" of the
+# tokens (http://localhost:5556/dex in development, http://sso:5556/dex in the E2E stack).
+issuer: {{ getenv "DEX_ISSUER" "http://localhost:5556/dex" }}
+
+storage:
+  type: memory
+
+web:
+  http: {{ getenv "DEX_WEB_HTTP" "0.0.0.0:5556" }}
+
+logger:
+  level: info
+  format: text
+
+oauth2:
+  responseTypes: [code]
+  skipApprovalScreen: true
+
+expiry:
+  idTokens: 1h
+  authRequests: 10m
+
+enablePasswordDB: true
+
+staticClients:
+  - id: oilmill
+    name: OilMillSoft
+    secret: oilmill-dev-secret
+    redirectURIs:
+      - http://localhost:5176/api/v1/auth/oidc/callback/
+      - http://127.0.0.1:5176/api/v1/auth/oidc/callback/
+      - http://web-ui:5176/api/v1/auth/oidc/callback/
+
+# Every user has the password "oilmill-sso-dev" (bcrypt, cost 10). The groups are mapped to
+# roles by OILMILL_OIDC_ROLE_MAP (dev/sso/compose.yml, docker-compose.e2e.yml).
+staticPasswords:
+  - email: superuser@oilmill.test
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    username: superuser
+    preferredUsername: sso.superuser
+    name: SSO Superuser
+    userID: 0b3c7a52-7a4e-4f4b-9a01-000000000001
+    groups: [oilmill-superuser]
+  - email: admin@oilmill.test
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    username: admin
+    preferredUsername: sso.admin
+    name: SSO Admin
+    userID: 0b3c7a52-7a4e-4f4b-9a01-000000000002
+    groups: [oilmill-admin]
+  - email: office@oilmill.test
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    username: office
+    preferredUsername: sso.office
+    name: SSO Ufficio
+    userID: 0b3c7a52-7a4e-4f4b-9a01-000000000003
+    groups: [oilmill-office]
+  - email: tablet@oilmill.test
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    username: tablet
+    preferredUsername: sso.tablet
+    name: SSO Tablet
+    userID: 0b3c7a52-7a4e-4f4b-9a01-000000000004
+    groups: [oilmill-tablet]
+  - email: forklift@oilmill.test
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    username: forklift
+    preferredUsername: sso.forklift
+    name: SSO Mulettista
+    userID: 0b3c7a52-7a4e-4f4b-9a01-000000000005
+    groups: [oilmill-forklift]
+  - email: viewer@oilmill.test
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    username: viewer
+    preferredUsername: sso.viewer
+    name: SSO Lettore
+    userID: 0b3c7a52-7a4e-4f4b-9a01-000000000006
+    groups: [oilmill-viewer]
+  # a group that no role is mapped to: refused (no default role is configured)
+  - email: nogroup@oilmill.test
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    username: nogroup
+    preferredUsername: sso.nogroup
+    name: SSO Senza Ruolo
+    userID: 0b3c7a52-7a4e-4f4b-9a01-000000000007
+    groups: [oilmill-guests]
+  # verified email of the local account "e2e.link" (seed_e2e): linked after its password
+  - email: link@oilmill.test
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    username: link
+    preferredUsername: sso.link
+    name: SSO Collegamento
+    userID: 0b3c7a52-7a4e-4f4b-9a01-000000000008
+    groups: [oilmill-office]
+  # unverified email of the local account "e2e.unverified" (seed_e2e): never linked
+  - email: unverified@oilmill.test
+    hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"
+    username: unverified
+    preferredUsername: sso.unverified
+    name: SSO Non Verificato
+    emailVerified: false
+    userID: 0b3c7a52-7a4e-4f4b-9a01-000000000009
+    groups: [oilmill-admin]

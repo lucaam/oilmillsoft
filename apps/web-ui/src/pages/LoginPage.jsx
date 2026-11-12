@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { apiUrl, apiFetch, describeError } from '../lib/api'
 import {
@@ -13,8 +14,24 @@ import {
   EuiSpacer,
 } from '@elastic/eui'
 
+// The backend's SSO callback sends the browser back with ?sso_error=<code> (services/sso.py):
+// only the code travels, the text is ours (login.sso_errors.*).
+const SSO_ERROR_CODE = /^[a-z_]{1,40}$/
+
 export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false, oidcAllowLocalLogin = true }) {
   const { t } = useTranslation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [ssoError] = useState(() => {
+    const code = searchParams.get('sso_error') || ''
+    return SSO_ERROR_CODE.test(code) ? code : ''
+  })
+  // shown once: a reload of the login page must not show it again
+  useEffect(() => {
+    if (!searchParams.has('sso_error')) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('sso_error')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [firstName, setFirstName] = useState('')
@@ -60,6 +77,15 @@ export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false
             <p>
               {!hasUsers ? t('login.first_run') : t('login.prompt')}
             </p>
+
+            {ssoError && (
+              <>
+                <EuiCallOut color="danger" iconType="error" size="s" data-test-subj="login-sso-error" title={t('login.sso_error_title')}>
+                  <p>{t(`login.sso_errors.${ssoError}`, { defaultValue: t('login.sso_errors.unknown') })}</p>
+                </EuiCallOut>
+                <EuiSpacer size="m" />
+              </>
+            )}
 
             {oidcEnabled && (
               <>

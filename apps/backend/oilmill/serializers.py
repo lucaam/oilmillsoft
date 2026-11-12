@@ -22,6 +22,7 @@ from .models import (
     Weighing,
     WeighingConfiguration,
 )
+from .services import sso
 
 User = get_user_model()
 
@@ -467,7 +468,6 @@ class WeighingConfigurationSerializer(serializers.ModelSerializer):
 # Credentials stored in AppConfiguration: writable, never returned by the API.
 APP_SECRET_FIELDS = (
     "oidc_client_secret",
-    "oidc_sync_auth_token",
     "notification_smtp_password",
     "notification_sms_auth_token",
 )
@@ -487,7 +487,8 @@ def _is_webp(header: bytes) -> bool:
 class AppConfigurationSerializer(serializers.ModelSerializer):
     mill_logo_url = serializers.SerializerMethodField(read_only=True)
     oidc_client_secret_is_set = serializers.SerializerMethodField()
-    oidc_sync_auth_token_is_set = serializers.SerializerMethodField()
+    # the SSO settings come from OILMILL_OIDC_* and are rewritten at every start
+    sso_managed_by_env = serializers.SerializerMethodField()
     notification_smtp_password_is_set = serializers.SerializerMethodField()
     notification_sms_auth_token_is_set = serializers.SerializerMethodField()
 
@@ -504,8 +505,26 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
     def get_oidc_client_secret_is_set(self, obj):
         return bool(obj.oidc_client_secret)
 
-    def get_oidc_sync_auth_token_is_set(self, obj):
-        return bool(obj.oidc_sync_auth_token)
+    def get_sso_managed_by_env(self, obj):
+        return sso.managed_by_environment()
+
+    def validate_oidc_role_map(self, value):
+        try:
+            return sso.clean_role_map(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+
+    def validate_oidc_scopes(self, value):
+        try:
+            return sso.clean_scopes(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+
+    def validate_oidc_login_redirect_url(self, value):
+        try:
+            return sso.clean_login_redirect(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
 
     def get_notification_smtp_password_is_set(self, obj):
         return bool(obj.notification_smtp_password)
@@ -549,16 +568,15 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "oidc_provider_url",
             "oidc_client_id",
             "oidc_client_secret",
-            "oidc_sync_endpoint",
-            "oidc_sync_auth_token",
             "oidc_callback_url",
             "oidc_login_redirect_url",
             "oidc_group_attribute",
             "oidc_scopes",
             "oidc_role_map",
+            "oidc_default_role",
             "oidc_allow_local_login",
             "oidc_auto_create_users",
-            "oidc_existing_user_policy",
+            "sso_managed_by_env",
             "milling_due_days",
             "milling_capacity",
             "expected_weighing_to_queue_minutes",
@@ -589,7 +607,6 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "notification_sms_auth_token",
             "notification_sms_sender",
             "oidc_client_secret_is_set",
-            "oidc_sync_auth_token_is_set",
             "notification_smtp_password_is_set",
             "notification_sms_auth_token_is_set",
         ]

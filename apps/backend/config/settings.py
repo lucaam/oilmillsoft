@@ -106,8 +106,15 @@ AUTHENTICATION_BACKENDS = [
 ]
 
 OIDC_ENABLED = os.getenv("OILMILL_OIDC_ENABLED", "false").lower() == "true"
-# SSO is configured in the admin settings (AppConfiguration); OILMILL_OIDC_ENABLED is only
-# the installation kill switch (off: every OIDC endpoint answers 404).
+# SSO is configured in the admin settings (AppConfiguration), or from the OILMILL_OIDC_*
+# variables by `manage.py configure_sso` at start; OILMILL_OIDC_ENABLED is only the
+# installation kill switch (off: every OIDC endpoint answers 404).
+# Development only (unset in production): the base URL the backend uses instead of the
+# issuer's for its own calls (discovery, token, JWKS, userinfo), when the browser and the
+# backend reach the provider at different addresses (dev/sso/README.md). The tokens' "iss"
+# is still checked against the public issuer.
+OIDC_BACKCHANNEL_URL = os.getenv("OILMILL_OIDC_BACKCHANNEL_URL", "").strip().rstrip("/")
+OIDC_HTTP_TIMEOUT_SECONDS = float(os.getenv("OILMILL_OIDC_HTTP_TIMEOUT_SECONDS", "10"))
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = os.getenv("OILMILL_LOGOUT_REDIRECT_URL", "/")
 
@@ -172,9 +179,6 @@ CHANNEL_LAYERS = {
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
 
-# Periodic OIDC sync interval (seconds). Set to 0 to disable.
-OIDC_SYNC_INTERVAL_SECONDS = int(os.getenv('OILMILL_OIDC_SYNC_INTERVAL_SECONDS', '3600'))
-
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULE = {
     # Audit retention (AppConfiguration.audit_history_days, 0 = keep everything).
@@ -207,13 +211,6 @@ LOGGING = {
     },
 }
 
-# Only when SSO is enabled for the installation (the task rewrites user roles).
-if OIDC_ENABLED and OIDC_SYNC_INTERVAL_SECONDS and OIDC_SYNC_INTERVAL_SECONDS > 0:
-    CELERY_BEAT_SCHEDULE["sync-oidc-groups"] = {
-        "task": "oilmill.tasks.sync_oidc_groups",
-        "schedule": OIDC_SYNC_INTERVAL_SECONDS,
-    }
-
 REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
@@ -228,6 +225,8 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": os.getenv("OILMILL_THROTTLE_LOGIN", "10/min"),
         "public_unlock": os.getenv("OILMILL_THROTTLE_PUBLIC_UNLOCK", "10/min"),
+        # SSO start and callback per client IP (oilmill.throttling.SSORateThrottle)
+        "sso": os.getenv("OILMILL_THROTTLE_SSO", "30/min"),
     },
     # Trusted reverse proxies in front of Django (nginx, Vite) that append to X-Forwarded-For.
     # 0 = use REMOTE_ADDR only: a client-supplied X-Forwarded-For must never pick its own

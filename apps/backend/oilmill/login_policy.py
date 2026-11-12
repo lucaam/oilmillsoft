@@ -10,13 +10,12 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 
 from .models import AppConfiguration, UserProfile
+from .services.sso import sso_active
 
 SSO_ONLY_MESSAGE = "Accesso consentito solo tramite SSO (salvo gli account di emergenza)."
 
 
 def sso_only_active() -> bool:
-    from .views.common import sso_active  # local import: the views import this module
-
     config = AppConfiguration.get_current()
     return sso_active(config) and not config.oidc_allow_local_login
 

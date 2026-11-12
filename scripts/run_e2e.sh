@@ -18,7 +18,8 @@ case "$PROJECT" in
   *) echo "Refusing to run: E2E_PROJECT must end with '-e2e' (got '$PROJECT')" >&2; exit 2 ;;
 esac
 COMPOSE=(docker compose -p "$PROJECT" -f docker-compose.yml -f docker-compose.e2e.yml)
-SERVICES=(postgres redis backend worker web-ui)
+# sso: Dex (dev/sso), the identity provider of the SSO specs
+SERVICES=(postgres redis sso backend worker web-ui)
 
 # The browser image must match the installed @playwright/test version exactly.
 PW_VERSION="$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")"
