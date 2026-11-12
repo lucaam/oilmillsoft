@@ -24,6 +24,8 @@ import {
 } from '@elastic/eui'
 import Navigation from './Navigation'
 import UndoButton from './UndoButton'
+import SyncBanner from '../offline/SyncBanner'
+import SyncIndicator from '../offline/SyncIndicator'
 
 export default function AppShell({
   branding,
@@ -83,6 +85,8 @@ export default function AppShell({
           </EuiHeaderSectionItem>
         </EuiHeaderSection>
         <EuiHeaderSection side="right">
+          {/* renders its own EuiHeaderSectionItem (nothing until WP3) */}
+          <SyncIndicator />
           <EuiHeaderSectionItem>
             <EuiHeaderSectionItemButton
               iconType="bell"
@@ -139,6 +143,7 @@ export default function AppShell({
             <UndoButton user={user} currentPage={currentPage} />
           </EuiPageTemplate.Sidebar>
         )}
+        <SyncBanner />
         {error && (
           <EuiPageTemplate.Section paddingSize="m">
             <EuiCallOut color="danger" iconType="error" title={error} />

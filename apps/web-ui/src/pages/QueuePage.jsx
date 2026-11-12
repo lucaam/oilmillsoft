@@ -1,10 +1,24 @@
 import React, { useState, useEffect, useRef } from 'react'
 import undoStore from '../lib/undoStore'
 import { apiFetch, describeError, fetchAll, onDataChanged } from '../lib/api'
-import { formatDateTime, formatKg, formatLiters, formatNumber, formatTime, toNumber } from '../lib/format'
+import { formatDateTime, formatKg, formatNumber, formatTime, toNumber } from '../lib/format'
 import useDialog from '../hooks/useDialog'
 import CustomerComboBox from '../components/CustomerComboBox'
 import { useNotificationContext } from '../notifications/NotificationProvider'
+// Phase 2 slots (fase-2-funzioni-competitor.md §5.5): each feature decides its own visibility
+import OilQuantityField from '../features/oil/OilQuantityField'
+import OilSummary from '../features/oil/OilSummary'
+import ChargesButton from '../features/pricing/ChargesButton'
+import DeliveryButton from '../features/molenda/DeliveryButton'
+import QueueProvenanceBadges from '../features/provenance/QueueProvenanceBadges'
+import NotifyActions from '../features/notifications/NotifyActions'
+import QueueNoticeToolbar from '../features/notifications/QueueNoticeToolbar'
+// fase-2-pagamenti-e-limiti.md §2.8 and R1: credits and compliance
+import CreditBadge from '../features/credits/CreditBadge'
+import RecordPaymentButton from '../features/credits/RecordPaymentButton'
+import usePickupGuard from '../features/credits/usePickupGuard'
+import ComplianceBadges from '../features/compliance/ComplianceBadges'
+import useMillingStartGuard from '../features/compliance/useMillingStartGuard'
 import {
   EuiAccordion,
   EuiBadge,
@@ -41,11 +55,18 @@ import { useTranslation } from 'react-i18next'
 // Kilos and liters go to the API as decimal strings, never floats.
 const decimalText = (value) => String(value ?? '').trim().replace(',', '.')
 
+// With the provenance (F2) a customer can have one suggestion per group (organic,
+// certification): each one is enqueued and dismissed on its own.
+const suggestionKey = (suggestion) => `${suggestion.customer_id}:${JSON.stringify(suggestion.group ?? null)}`
+
 
 export default function QueuePage({ user }) {
   const { t } = useTranslation()
   const { confirm, dialog } = useDialog()
   const { addToast } = useNotificationContext()
+  // asked before the transitions to "collected" and "milling" (they render their own warnings)
+  const pickupGuard = usePickupGuard({ user })
+  const millingStartGuard = useMillingStartGuard({ user })
   const [queue, setQueue] = useState([])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -87,7 +108,8 @@ export default function QueuePage({ user }) {
   const [unlockedBatchIds, setUnlockedBatchIds] = useState([])
   // the partita just completed (or just unlocked): its liters field gets the cursor
   const [focusBatchId, setFocusBatchId] = useState(null)
-  const [notifyBusyId, setNotifyBusyId] = useState(null)
+  // the oil typed per batch, { value, unit }: 'l' unless OilQuantityField reports 'kg' (sent as
+  // oil_liters or oil_kg); value and unit always change together
   const [completedBatchInputs, setCompletedBatchInputs] = useState({})
   const [completedBatchErrors, setCompletedBatchErrors] = useState({})
   const [loading, setLoading] = useState(true)
@@ -100,8 +122,6 @@ export default function QueuePage({ user }) {
     }
   })
   const canManageQueue = ['superuser', 'admin', 'office', 'tablet'].includes(user?.role)
-  // email/SMS to the customer: the office's (the backend refuses the tablet)
-  const canNotify = ['superuser', 'admin', 'office'].includes(user?.role)
 
   // Live board (audit H6: it never refreshed): reload when tickets or weighings change,
   // plus a slow poll as a fallback for a lost realtime connection.
@@ -208,13 +228,19 @@ export default function QueuePage({ user }) {
   }
 
   // A suggestion becomes ONE partita with every validated delivery of the customer (it used to
-  // enqueue only the first weighing and leave the others suggested: audit M12).
-  const enqueueSuggestion = (customerId) => runEnqueue(async () => {
+  // enqueue only the first weighing and leave the others suggested: audit M12). With the
+  // provenance (F2) the suggestion's group (organic, certification) goes back to the server,
+  // which enqueues only the deliveries of that group.
+  const enqueueSuggestion = (suggestion) => runEnqueue(async () => {
     try {
       setActionError('')
-      const data = await apiFetch('/queue-tickets/enqueue-weighings/', { method: 'POST', body: { customer_id: Number(customerId) } })
+      const data = await apiFetch('/queue-tickets/enqueue-weighings/', {
+        method: 'POST',
+        body: { ...(suggestion.group || {}), customer_id: Number(suggestion.customer_id) },
+      })
       registerUndo('enqueue', data?.event_id, data?.id, t('queue.undo_enqueue', { number: data?.queue_number }))
-      setDismissedSuggestions((prev) => (prev.includes(customerId) ? prev : [...prev, customerId]))
+      const key = suggestionKey(suggestion)
+      setDismissedSuggestions((prev) => (prev.includes(key) ? prev : [...prev, key]))
       await fetchQueueAndSupportData()
     } catch (err) {
       setActionError(describeError(err, t('queue.enqueue_failed')))
@@ -232,20 +258,26 @@ export default function QueuePage({ user }) {
     })
   }
 
-  const setTicketStatus = async (ticketId, nextStatus, body = {}) => {
+  // onResult: a feature reading the response of the transition (the pickup's `warnings`)
+  const setTicketStatus = async (ticketId, nextStatus, body = {}, { onResult } = {}) => {
     try {
       setActionBusyId(ticketId)
       setActionError('')
       const prev = queue.find((ticket) => ticket.id === ticketId)
       const result = await apiFetch(`/queue-tickets/${ticketId}/set-status/`, { method: 'POST', body: { status: nextStatus, ...body } })
       registerUndo('status_change', result?.event_id, ticketId, t('queue.undo_status', { number: prev?.queue_number ?? ticketId, status: prev ? t(`queue.status.${prev.status}`) : '' }))
+      try {
+        onResult?.(result)
+      } catch (featureError) {
+        console.error(featureError) // the transition happened: a feature's failure must not say otherwise
+      }
       // fetch fresh queue and preserve entered liters when marking completed
       const newQueue = await fetchQueueAndSupportData()
       if (nextStatus === 'completed' && body && Object.prototype.hasOwnProperty.call(body, 'oil_liters')) {
         const updatedTicket = (newQueue || []).find((item) => item.id === ticketId)
         const batchId = updatedTicket?.batch?.id
         if (batchId != null) {
-          setCompletedBatchInputs((prev) => ({ ...prev, [batchId]: String(body.oil_liters) }))
+          setCompletedBatchInputs((prev) => ({ ...prev, [batchId]: { value: String(body.oil_liters), unit: 'l' } }))
         }
       }
       return newQueue
@@ -276,13 +308,16 @@ export default function QueuePage({ user }) {
     const updatedTicket = (newQueue || []).find((item) => item.id === ticket.id)
     const batchId = updatedTicket?.batch?.id
     if (batchId != null) {
-      // never overwrite what the operator typed while the request was running
-      setCompletedBatchInputs((prev) => (prev[batchId] ? prev : { ...prev, [batchId]: defaultLiters }))
+      // never overwrite what the operator typed while the request was running; the prefill is
+      // in liters (a field preferring kilos converts it through onChange)
+      setCompletedBatchInputs((prev) => (prev[batchId]?.value ? prev : { ...prev, [batchId]: { value: defaultLiters, unit: 'l' } }))
     }
   }
 
   const saveBatchLiters = async (batchId, defaultValue = '') => {
-    const inputValue = completedBatchInputs[batchId] ?? defaultValue
+    const input = completedBatchInputs[batchId]
+    const inputValue = input?.value ?? defaultValue
+    const inputUnit = input?.unit ?? 'l'
     if (inputValue === '' || inputValue === undefined) {
       setCompletedBatchErrors((prev) => ({ ...prev, [batchId]: t('queue.liters_required') }))
       return
@@ -299,20 +334,25 @@ export default function QueuePage({ user }) {
       setActionError('')
       // the batch as shown on the page (insights has no batch list: the undo was never set)
       const prevBatch = queue.map((ticket) => ticket.batch).find((batch) => batch?.id === batchId) || null
-      await apiFetch(`/milling-batches/${batchId}/`, { method: 'PATCH', body: { oil_liters: decimalText(inputValue) } })
+      // the quantity in the unit it was typed in (OilQuantityField): kilos or liters, never both
+      const quantity = inputUnit === 'kg' ? { oil_kg: decimalText(inputValue) } : { oil_liters: decimalText(inputValue) }
+      await apiFetch(`/milling-batches/${batchId}/`, { method: 'PATCH', body: quantity })
       // the undo exists only for a change the server accepted
-      // undo = record the previous liters again (after the first entry: 0.00, i.e. no oil and no
-      // yield — the backend clears the yield for an explicit 0)
+      // undo = record the previous quantity again, in the unit it was measured in (after the
+      // first entry: 0.00, i.e. no oil and no yield — the backend clears the yield for an explicit 0)
+      const previousQuantity = prevBatch?.oil_measured_unit === 'kg' && prevBatch.oil_kg != null
+        ? { oil_kg: prevBatch.oil_kg }
+        : { oil_liters: prevBatch?.oil_liters }
       if (prevBatch && prevBatch.oil_liters !== null && prevBatch.oil_liters !== undefined) undoStore.setLastAction({
         type: 'batch_patch',
         batchId,
         prevLiters: prevBatch.oil_liters,
         page: 'queue',
         description: t('queue.undo_liters', { batch: batchId }),
-        undo: { endpoint: `/milling-batches/${batchId}/`, method: 'PATCH', body: { oil_liters: prevBatch.oil_liters } },
+        undo: { endpoint: `/milling-batches/${batchId}/`, method: 'PATCH', body: previousQuantity },
       })
       // preserve the user-entered input exactly as string so the input doesn't jump
-      setCompletedBatchInputs((prev) => ({ ...prev, [batchId]: String(parsedValue) }))
+      setCompletedBatchInputs((prev) => ({ ...prev, [batchId]: { value: String(parsedValue), unit: inputUnit } }))
       setUnlockedBatchIds((ids) => ids.filter((id) => id !== batchId))
       // clear any batch-specific error on success
       setCompletedBatchErrors((prev) => {
@@ -415,10 +455,10 @@ export default function QueuePage({ user }) {
 
   const predictionByTicket = new Map((insights?.predictions || []).map((item) => [item.ticket_id, item]))
 
-  const setBatchInput = (batchId, value) => {
+  const setBatchInput = (batchId, value, unit = 'l') => {
     setCompletedBatchInputs((prev) => ({
       ...prev,
-      [batchId]: value,
+      [batchId]: { value, unit },
     }))
     // clear error while user edits
     setCompletedBatchErrors((prev) => {
@@ -432,7 +472,7 @@ export default function QueuePage({ user }) {
   // Oil of a completed partita, always on the card. Liters already recorded are shown locked
   // (pencil to change them); the partita just completed opens with the cursor in the field,
   // so the operator types the liters straight away. The yield follows from the liters (shown
-  // while typing): it is never asked.
+  // while typing): it is never asked. Field and summary are the F1 slots (features/oil).
   const renderCompletedBatchEditor = (ticket) => {
     const batch = ticket.batch
     if (!batch || !(ticket.status === 'completed' || ticket.status === 'collected')) {
@@ -441,12 +481,10 @@ export default function QueuePage({ user }) {
 
     const recorded = (toNumber(batch.oil_liters) ?? 0) > 0
     const editing = !recorded || unlockedBatchIds.includes(batch.id)
-    const inputValue = completedBatchInputs[batch.id] ?? (recorded ? String(batch.oil_liters) : '')
+    const input = completedBatchInputs[batch.id]
+    const inputValue = input?.value ?? (recorded ? String(batch.oil_liters) : '')
+    const inputUnit = input?.unit ?? 'l'
     const error = completedBatchErrors[batch.id]
-    const olives = toNumber(ticket.olives_kg) ?? 0
-    const typed = toNumber(inputValue) ?? 0
-    const yieldValue = typed > 0 && olives > 0 ? typed / olives : toNumber(batch.oil_yield_l_per_kg)
-    const yieldText = yieldValue ? t('queue.yield', { value: formatNumber(yieldValue, { minimumFractionDigits: 3, maximumFractionDigits: 3 }) }) : undefined
     const lock = () => {
       setUnlockedBatchIds((ids) => ids.filter((id) => id !== batch.id))
       setBatchInput(batch.id, String(batch.oil_liters))
@@ -458,7 +496,7 @@ export default function QueuePage({ user }) {
           <EuiSpacer size="s" />
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} data-test-subj="queue-batch-oil">
             <EuiFlexItem>
-              <EuiText size="s"><strong>{formatLiters(batch.oil_liters)}</strong>{yieldText && <EuiText size="xs" color="subdued" component="span"> · {yieldText}</EuiText>}</EuiText>
+              <OilSummary ticket={ticket} batch={batch} />
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
               <EuiToolTip content={t('queue.edit_liters')}>
@@ -480,84 +518,34 @@ export default function QueuePage({ user }) {
     return (
       <>
         <EuiSpacer size="s" />
-        <EuiFormRow label={t('queue.oil_liters')} display="rowCompressed" isInvalid={Boolean(error)} error={error} helpText={yieldText} fullWidth>
-          <EuiFieldNumber
-            id={`completed-batch-liters-${batch.id}`}
-            data-test-subj="queue-batch-liters"
-            compressed
-            fullWidth
-            step={0.01}
-            min={0}
-            isInvalid={Boolean(error)}
-            value={inputValue}
-            onChange={(e) => setBatchInput(batch.id, e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                saveBatchLiters(batch.id)
-              } else if (e.key === 'Escape' && recorded) {
-                lock()
-              }
-            }}
-            placeholder={t('queue.liters_placeholder')}
-            // only the partita just completed or unlocked (every card used to grab the focus)
-            autoFocus={focusBatchId === batch.id}
-            onFocus={() => { if (focusBatchId === batch.id) setFocusBatchId(null) }}
-            append={[
-              <span key="unit">L</span>,
-              <EuiButtonIcon
-                key="save"
-                iconType="check"
-                display="fill"
-                size="xs"
-                aria-label={t('queue.save')}
-                data-test-subj="queue-batch-save"
-                isLoading={batchSavingId === batch.id}
-                onClick={() => saveBatchLiters(batch.id)}
-              />,
-              ...(recorded ? [<EuiButtonIcon key="cancel" iconType="cross" size="xs" aria-label={t('common.cancel')} data-test-subj="queue-batch-cancel" onClick={lock} />] : []),
-            ]}
-          />
-        </EuiFormRow>
+        <OilQuantityField
+          ticket={ticket}
+          batch={batch}
+          value={inputValue}
+          unit={inputUnit}
+          onChange={({ value, unit }) => setBatchInput(batch.id, value, unit)}
+          isInvalid={Boolean(error)}
+          error={error}
+          // only the partita just completed or unlocked (every card used to grab the focus)
+          autoFocus={focusBatchId === batch.id}
+          onFocus={() => { if (focusBatchId === batch.id) setFocusBatchId(null) }}
+          onSubmit={() => saveBatchLiters(batch.id)}
+          onCancel={recorded ? lock : undefined}
+          append={[
+            <EuiButtonIcon
+              key="save"
+              iconType="check"
+              display="fill"
+              size="xs"
+              aria-label={t('queue.save')}
+              data-test-subj="queue-batch-save"
+              isLoading={batchSavingId === batch.id}
+              onClick={() => saveBatchLiters(batch.id)}
+            />,
+            ...(recorded ? [<EuiButtonIcon key="cancel" iconType="cross" size="xs" aria-label={t('common.cancel')} data-test-subj="queue-batch-cancel" onClick={lock} />] : []),
+          ]}
+        />
       </>
-    )
-  }
-
-  // Manual only: someone presses the button (the backend reports a channel not configured).
-  const notifyCustomer = async (ticket, channel) => {
-    const name = ticket.customer?.full_name || ticket.customer?.customer_number || ''
-    if (!(await confirm(t(`queue.notify_confirm_${channel}`, { name }), { title: t('queue.notify_title'), confirmText: t('queue.notify_send') }))) return
-    setNotifyBusyId(ticket.id)
-    try {
-      const data = await apiFetch('/notifications/customer/', { method: 'POST', body: { ticket_id: ticket.id, channels: [channel] } })
-      const outcome = data?.results?.[channel]
-      if (outcome?.ok) addToast({ title: t(`queue.notify_sent_${channel}`, { name }), color: 'success' })
-      else addToast({ title: t('queue.notify_failed'), text: outcome?.detail || '', color: 'danger' })
-    } catch (err) {
-      addToast({ title: describeError(err, t('queue.notify_failed')), color: 'danger' })
-    } finally {
-      setNotifyBusyId(null)
-    }
-  }
-
-  const renderNotifyActions = (ticket) => {
-    if (!canNotify || !['completed', 'collected'].includes(ticket.status)) return null
-    const busy = notifyBusyId === ticket.id
-    const hasEmail = Boolean(ticket.customer?.email)
-    const hasMobile = Boolean(ticket.customer?.mobile)
-    return (
-      <EuiFlexGroup gutterSize="s" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiToolTip content={hasEmail ? t('queue.notify_email') : t('queue.notify_no_email')}>
-            <EuiButtonIcon display="base" size="s" iconType="email" aria-label={t('queue.notify_email')} isDisabled={!hasEmail || busy} isLoading={busy} onClick={() => notifyCustomer(ticket, 'email')} data-test-subj="queue-notify-email" />
-          </EuiToolTip>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiToolTip content={hasMobile ? t('queue.notify_sms') : t('queue.notify_no_mobile')}>
-            <EuiButtonIcon display="base" size="s" iconType="mobile" aria-label={t('queue.notify_sms')} isDisabled={!hasMobile || busy} isLoading={busy} onClick={() => notifyCustomer(ticket, 'sms')} data-test-subj="queue-notify-sms" />
-          </EuiToolTip>
-        </EuiFlexItem>
-      </EuiFlexGroup>
     )
   }
 
@@ -578,6 +566,29 @@ export default function QueuePage({ user }) {
     return <EuiButton size="s" fullWidth color="text" iconType="archive" data-test-subj="queue-archive" onClick={() => archiveTicket(ticket.id)}>{t('queue.archive')}</EuiButton>
   }
 
+  // A feature's guard before a transition: { proceed, body }. A guard that fails never blocks.
+  const askGuard = async (guard, ticket) => {
+    try {
+      return { proceed: true, ...(await guard(ticket)) }
+    } catch (guardError) {
+      console.error(guardError)
+      return { proceed: true }
+    }
+  }
+
+  // R1 (fase-2-pagamenti-e-limiti.md, decision P-4): starting the milling of a customer without
+  // a fascicolo asks for a confirmation with a reason, sent along with the transition.
+  const startMilling = async (ticket) => {
+    const { proceed, body } = await askGuard(millingStartGuard.beforeStart, ticket)
+    if (proceed) await setTicketStatus(ticket.id, 'milling', body || {})
+  }
+
+  // §2.8: the pickup with an open balance warns, and never blocks (decision P-3).
+  const collectTicket = async (ticket) => {
+    const { proceed } = await askGuard(pickupGuard.beforePickup, ticket)
+    if (proceed) await setTicketStatus(ticket.id, 'collected', {}, { onResult: (result) => pickupGuard.afterPickup(ticket, result) })
+  }
+
   // Buttons follow the server's allowed transitions (services.queue.TRANSITIONS): no more
   // buttons for moves the backend refuses.
   const transitionButton = (ticket, nextStatus, busy) => {
@@ -585,8 +596,8 @@ export default function QueuePage({ user }) {
     switch (nextStatus) {
       case 'milling':
         return ticket.status === 'completed'
-          ? <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, 'milling')}>{t('queue.reopen')}</EuiButton>
-          : <EuiButton {...common} fill onClick={() => setTicketStatus(ticket.id, 'milling')}>{t('queue.start_milling')}</EuiButton>
+          ? <EuiButton {...common} onClick={() => startMilling(ticket)}>{t('queue.reopen')}</EuiButton>
+          : <EuiButton {...common} fill onClick={() => startMilling(ticket)}>{t('queue.start_milling')}</EuiButton>
       case 'queued':
         return <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, 'queued')}>{t('queue.back_to_queue')}</EuiButton>
       case 'completed':
@@ -594,7 +605,7 @@ export default function QueuePage({ user }) {
           ? <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, 'completed')}>{t('queue.undo_collected')}</EuiButton>
           : <EuiButton {...common} color="success" onClick={() => startCompletionEditing(ticket)}>{t('queue.complete')}</EuiButton>
       case 'collected':
-        return <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, 'collected')}>{t('queue.collected')}</EuiButton>
+        return <EuiButton {...common} onClick={() => collectTicket(ticket)}>{t('queue.collected')}</EuiButton>
       default:
         return <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, nextStatus)}>{t(`queue.status.${nextStatus}`)}</EuiButton>
     }
@@ -608,9 +619,13 @@ export default function QueuePage({ user }) {
           <EuiFlexItem key={nextStatus}>{transitionButton(ticket, nextStatus, busy)}</EuiFlexItem>
         ))}
         {['completed', 'collected'].includes(ticket.status) && <EuiFlexItem>{renderArchiveAction(ticket)}</EuiFlexItem>}
+        {/* F3 and F6: each renders its own grid cell (EuiFlexItem) or nothing */}
+        <ChargesButton ticket={ticket} user={user} onChanged={fetchQueueAndSupportData} />
+        <DeliveryButton ticket={ticket} user={user} onChanged={fetchQueueAndSupportData} />
+        <RecordPaymentButton ticket={ticket} user={user} onChanged={fetchQueueAndSupportData} />
         <EuiFlexItem>
           <EuiFlexGroup gutterSize="s" responsive={false} justifyContent="flexEnd">
-            <EuiFlexItem grow={false}>{renderNotifyActions(ticket)}</EuiFlexItem>
+            <EuiFlexItem grow={false}><NotifyActions ticket={ticket} user={user} /></EuiFlexItem>
             <EuiFlexItem grow={false}>
               <EuiToolTip content={t('queue.undo')}>
                 <EuiButtonIcon display="base" size="s" iconType="undo" color="warning" aria-label={t('queue.undo')} isDisabled={busy || undoBusyId === ticket.id} onClick={() => undoTicket(ticket.id)} data-test-subj="queue-ticket-undo" />
@@ -634,7 +649,16 @@ export default function QueuePage({ user }) {
     const status = statusColors[ticket.status] || statusColors.registered
     const prediction = predictionByTicket.get(ticket.id)
     const details = [
-      { title: t('queue.customer'), description: `${ticket.customer?.full_name || '-'}${ticket.customer?.customer_number ? ` (${ticket.customer.customer_number})` : ''}` },
+      {
+        title: t('queue.customer'),
+        description: (
+          <>
+            {`${ticket.customer?.full_name || '-'}${ticket.customer?.customer_number ? ` (${ticket.customer.customer_number})` : ''}`}
+            <CreditBadge credit={ticket.customer_credit} user={user} context="queue" />
+            <ComplianceBadges compliance={ticket.compliance} user={user} context="queue" />
+          </>
+        ),
+      },
       { title: t('queue.olives'), description: formatKg(ticket.olives_kg) },
     ]
     if (prediction) {
@@ -650,7 +674,7 @@ export default function QueuePage({ user }) {
         title={(
           <EuiFlexGroup gutterSize="s" alignItems="center" justifyContent="spaceBetween" responsive={false}>
             <EuiFlexItem grow={false}>#{ticket.queue_number}</EuiFlexItem>
-            <EuiFlexItem grow={false}><EuiBadge color={status.badgeColor}>{status.label}</EuiBadge></EuiFlexItem>
+            <EuiFlexItem grow={false}><QueueProvenanceBadges provenance={ticket.provenance} /><EuiBadge color={status.badgeColor}>{status.label}</EuiBadge></EuiFlexItem>
           </EuiFlexGroup>
         )}
         description={<EuiDescriptionList type="column" compressed listItems={details} />}
@@ -669,7 +693,7 @@ export default function QueuePage({ user }) {
     { name: t('common.actions'), width: '10rem', render: (ticket) => (archivedTicketIds.includes(ticket.id) ? renderArchiveAction(ticket) : null) },
   ]
 
-  const visibleSuggestions = (suggestions || []).filter((s) => !dismissedSuggestions.includes(s.customer_id)).slice(0, 8)
+  const visibleSuggestions = (suggestions || []).filter((s) => !dismissedSuggestions.includes(suggestionKey(s))).slice(0, 8)
 
   return (
     <>
@@ -740,7 +764,7 @@ export default function QueuePage({ user }) {
                 <EuiSpacer size="s" />
                 <EuiFlexGrid columns={4} gutterSize="s">
                   {visibleSuggestions.map((s) => (
-                    <EuiFlexItem key={s.customer_id}>
+                    <EuiFlexItem key={suggestionKey(s)}>
                       <EuiCard
                         data-test-subj="queue-suggestion-card"
                         isDisabled={enqueueBusy}
@@ -749,10 +773,15 @@ export default function QueuePage({ user }) {
                         titleSize="xs"
                         icon={<EuiIcon type="plusCircle" color="primary" size="l" />}
                         title={`${s.customer_number} - ${s.full_name}`}
-                        description={s.is_overdue
-                          ? t('queue.suggestion_overdue', { kg: formatKg(s.total_kg), date: formatDateTime(s.due_date, { dateStyle: 'short' }) })
-                          : t('queue.suggestion_kg', { kg: formatKg(s.total_kg) })}
-                        onClick={() => enqueueSuggestion(s.customer_id)}
+                        description={(
+                          <>
+                            {s.is_overdue
+                              ? t('queue.suggestion_overdue', { kg: formatKg(s.total_kg), date: formatDateTime(s.due_date, { dateStyle: 'short' }) })
+                              : t('queue.suggestion_kg', { kg: formatKg(s.total_kg) })}
+                            <QueueProvenanceBadges provenance={s.group} />
+                          </>
+                        )}
+                        onClick={() => enqueueSuggestion(s)}
                       />
                     </EuiFlexItem>
                   ))}
@@ -773,6 +802,9 @@ export default function QueuePage({ user }) {
                 <EuiCallOut color="danger" iconType="error" title={actionError || loadError} data-test-subj="queue-error" />
               </>
             )}
+
+            {/* F8: "notify every ready partita", a block with its own spacing, or nothing */}
+            <QueueNoticeToolbar user={user} onChanged={fetchQueueAndSupportData} />
 
             <EuiSpacer size="l" />
             <EuiFlexGroup gutterSize="m" alignItems="center" wrap>
@@ -837,6 +869,8 @@ export default function QueuePage({ user }) {
           </>
         )}
       </EuiPageTemplate.Section>
+      {pickupGuard.element}
+      {millingStartGuard.element}
     </>
   )
 }

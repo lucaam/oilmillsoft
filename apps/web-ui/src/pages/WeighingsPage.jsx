@@ -8,6 +8,13 @@ import { formatDateTime, formatNumber, formatPricePerKg, formatTime, toNumber } 
 import useDialog from '../hooks/useDialog'
 import DataTable from '../components/DataTable'
 import CustomerComboBox from '../components/CustomerComboBox'
+// Phase 2 slots (fase-2-funzioni-competitor.md §5.5): row actions, their modal or flyout, and
+// what follows a weighing created by hand
+import useReceiptActions from '../features/receipts/useReceiptActions'
+import useProvenanceActions from '../features/provenance/useProvenanceActions'
+// fase-2-pagamenti-e-limiti.md §2.8: the customer's credit and regulatory warnings (STAFF)
+import CreditBadge from '../features/credits/CreditBadge'
+import ComplianceBadges from '../features/compliance/ComplianceBadges'
 import {
   EuiBadge,
   EuiButton,
@@ -65,6 +72,13 @@ function sourceKey(source) {
 // Kilos and euros go to the API as decimal strings, never floats.
 const decimalText = (value) => String(value ?? '').trim().replace(',', '.')
 const grams = (value) => formatNumber(value, { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+// Prices per kg have up to 4 decimals (a price per quintal divided by 100): the API's "0.1500"
+// is shown as "0.15", "0.1350" as "0.135"; never fewer than the cents.
+const priceText = (value) => {
+  if (value === null || value === undefined) return ''
+  const match = /^(-?\d+)\.(\d{2})(\d*)$/.exec(String(value))
+  return match ? `${match[1]}.${match[2]}${match[3].replace(/0+$/, '')}` : String(value)
+}
 
 // Bulk actions: every request is checked, the refused ones are reported (they used to vanish).
 async function settleAll(requests) {
@@ -72,10 +86,10 @@ async function settleAll(requests) {
   return results.filter((result) => result.status === 'rejected').map((result) => result.reason)
 }
 
-function PriceEditor({ weighing, onSaved }) {
+export function PriceEditor({ weighing, onSaved }) {
   const { t } = useTranslation()
   const netKg = toNumber(weighing.net_kg) || 0
-  const initialPrice = weighing.applied_price_per_kg != null ? String(weighing.applied_price_per_kg) : ''
+  const initialPrice = priceText(weighing.applied_price_per_kg)
   const initialTotal = initialPrice !== '' && netKg > 0 ? String((Number(initialPrice) * netKg).toFixed(2)) : ''
   const [price, setPrice] = useState(initialPrice)
   const [total, setTotal] = useState(initialTotal)
@@ -123,7 +137,7 @@ function PriceEditor({ weighing, onSaved }) {
   return (
     <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
       <EuiFlexItem>
-        <EuiFieldNumber compressed prepend="€/kg" aria-label={t('weighings.price_per_kg')} data-test-subj="weighing-price" step={0.01} min={0} value={price} onChange={(e) => handlePriceChange(e.target.value)} />
+        <EuiFieldNumber compressed prepend="€/kg" aria-label={t('weighings.price_per_kg')} data-test-subj="weighing-price" step={0.0001} min={0} value={price} onChange={(e) => handlePriceChange(e.target.value)} />
       </EuiFlexItem>
       <EuiFlexItem>
         <EuiFieldNumber compressed prepend={t('weighings.total_prefix')} aria-label={t('weighings.total')} data-test-subj="weighing-total" step={0.01} min={0} value={total} onChange={(e) => handleTotalChange(e.target.value)} placeholder={t('weighings.total_placeholder')} />
@@ -135,7 +149,7 @@ function PriceEditor({ weighing, onSaved }) {
   )
 }
 
-function CustomerCell({ weighing, busy, onAssign, onQuickCreate }) {
+function CustomerCell({ weighing, user, busy, onAssign, onQuickCreate }) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState('')
   const current = draft || (weighing.customer?.id ? String(weighing.customer.id) : '')
@@ -146,6 +160,12 @@ function CustomerCell({ weighing, busy, onAssign, onQuickCreate }) {
         {weighing.customer
           ? <EuiText size="s"><strong>{weighing.customer.customer_number}</strong> {weighing.customer.full_name}</EuiText>
           : <EuiText size="s" color="danger"><strong>{t('weighings.status_no_customer')}</strong></EuiText>}
+        {weighing.customer && (
+          <>
+            <CreditBadge credit={weighing.customer_credit} user={user} context="weighing" />
+            <ComplianceBadges compliance={weighing.compliance} user={user} context="weighing" />
+          </>
+        )}
         <EuiText size="xs" color="subdued">{t('weighings.weighing_number', { id: weighing.id })}</EuiText>
       </EuiFlexItem>
       {!weighing.is_validated && (
@@ -273,6 +293,22 @@ export default function WeighingsPage({ user }) {
     } finally { setLoading(false) }
   }
 
+  // F4 receipts and F2 provenance: row actions, their modal or flyout, and the weighing just
+  // created by hand. Each decides its own visibility.
+  const receiptActions = useReceiptActions({ user, onChanged: fetchWeighings })
+  const provenanceActions = useProvenanceActions({ user, onChanged: fetchWeighings })
+  // The weighing just created by hand: first the provenance (its flyout), then the receipt,
+  // which prints the provenance. A feature that fails never makes the creation look failed.
+  const announceWeighingCreated = async (weighing) => {
+    for (const feature of [provenanceActions, receiptActions]) {
+      try {
+        await feature.onWeighingCreated(weighing)
+      } catch (featureError) {
+        console.error(featureError)
+      }
+    }
+  }
+
   const fetchSettings = async () => {
     setSettingsLoading(true)
     try {
@@ -322,7 +358,10 @@ export default function WeighingsPage({ user }) {
           undo: { endpoint: `/weighings/${data.id}/`, method: 'DELETE' },
         })
       }
-      setForm(emptyManual); setShowForm(false); await fetchWeighings()
+      setForm(emptyManual); setShowForm(false)
+      // not awaited: the list refreshes while a flyout or a modal may stay open
+      if (data?.id) announceWeighingCreated(data)
+      await fetchWeighings()
     } catch (error) {
       setFormError(describeError(error, t('weighings.create_failed')))
     } finally { setSaving(false) }
@@ -514,7 +553,7 @@ export default function WeighingsPage({ user }) {
       name: t('weighings.customer'),
       width: '28rem',
       minWidth: '18rem',
-      render: (_value, weighing) => <CustomerCell weighing={weighing} busy={assignBusyId === weighing.id} onAssign={handleAssignCustomer} onQuickCreate={(id) => setQuickCreate({ weighingId: id, first: '', last: '' })} />,
+      render: (_value, weighing) => <CustomerCell weighing={weighing} user={user} busy={assignBusyId === weighing.id} onAssign={handleAssignCustomer} onQuickCreate={(id) => setQuickCreate({ weighingId: id, first: '', last: '' })} />,
     },
     { field: 'occurred_at', name: t('weighings.occurred_at'), dataType: 'date', width: '11rem', minWidth: '11rem', render: (value) => formatDateTime(value) },
     { field: 'net_kg', name: t('weighings.net_kg'), dataType: 'number', width: '7rem', minWidth: '7rem', align: 'right', render: (value) => grams(value) },
@@ -523,7 +562,7 @@ export default function WeighingsPage({ user }) {
     { field: 'price_value', name: t('weighings.price_column'), dataType: 'number', width: '19rem', minWidth: '19rem', render: (_value, weighing) => (canEditPrice(weighing) ? <PriceEditor weighing={weighing} onSaved={fetchWeighings} /> : formatPricePerKg(weighing.applied_price_per_kg ?? 0)) },
     { field: 'status_label', name: t('weighings.status'), width: '9rem', minWidth: '9rem', render: (_value, weighing) => { const key = weighingStatus(weighing); return <EuiText size="xs"><EuiBadge color={STATUS_COLOR[key]}>{statusLabel(key)}</EuiBadge>{weighing.is_validated && weighing.validated_by_username && <><br />{t('weighings.validated_by', { username: weighing.validated_by_username })}</>}</EuiText> } },
   ]
-  const weighingActions = canManage ? [
+  const weighingActions = [...(canManage ? [
         { name: t('weighings.validate'), description: t('weighings.validate_description'), type: 'icon', icon: 'check', color: 'success', isPrimary: true, 'data-test-subj': 'weighing-validate', available: (weighing) => weighingStatus(weighing) === 'unvalidated', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleValidate(weighing.id) },
         { name: t('weighings.enqueue'), description: t('weighings.enqueue'), type: 'icon', icon: 'chevronSingleRight', color: 'success', isPrimary: true, 'data-test-subj': 'weighing-enqueue', available: (weighing) => weighingStatus(weighing) === 'validated' && weighing.queue_ticket_status !== 'queued', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleEnqueueWeighing(weighing.id) },
         { name: t('weighings.unqueue'), description: (weighing) => t('weighings.unqueue_description', { number: weighing.queue_ticket_number || weighing.queue_ticket_id }), type: 'icon', icon: 'undo', color: 'warning', 'data-test-subj': 'weighing-unqueue', available: (weighing) => weighing.queue_ticket_id && weighing.queue_ticket_status === 'queued', enabled: (weighing) => undoBusyId !== weighing.queue_ticket_id, onClick: (weighing) => handleUndoQueueTicket(weighing.queue_ticket_id) },
@@ -531,7 +570,7 @@ export default function WeighingsPage({ user }) {
         { name: t('weighings.invalidate'), description: t('weighings.invalidate'), type: 'icon', icon: 'cross', color: 'warning', 'data-test-subj': 'weighing-invalidate', available: (weighing) => canPrice && weighingStatus(weighing) === 'validated', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleInvalidate(weighing.id) },
         { name: t('weighings_reissue.action'), description: t('weighings_reissue.description'), type: 'icon', icon: 'refresh', 'data-test-subj': 'weighing-reissue-public-link', available: () => canPrice, enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleReissuePublicLink(weighing.id) },
         { name: t('weighings.delete'), description: t('weighings.delete_title'), type: 'icon', icon: 'trash', color: 'danger', isPrimary: true, 'data-test-subj': 'weighing-delete', available: (weighing) => canDelete(weighing), enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleDelete(weighing.id) },
-  ] : []
+  ] : []), ...receiptActions.actions, ...provenanceActions.actions]
 
   const closeForm = () => { setShowForm(false); setForm(emptyManual); setFormError('') }
   const occurredAt = form.occurred_at ? moment(form.occurred_at) : null
@@ -756,6 +795,8 @@ export default function WeighingsPage({ user }) {
           </EuiModalFooter>
         </EuiModal>
       )}
+      {receiptActions.element}
+      {provenanceActions.element}
     </>
   )
 }

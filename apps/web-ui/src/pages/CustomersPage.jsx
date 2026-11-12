@@ -6,6 +6,12 @@ import { formatDateTime } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { getCountryOptions } from '../lib/countries'
 import DataTable from '../components/DataTable'
+// Phase 2 slot (fase-2-funzioni-competitor.md §5.5): notice consent of an existing customer
+import ConsentPanel from '../features/notifications/ConsentPanel'
+// fase-2-pagamenti-e-limiti.md §2.8: the credit badge and the "Contabilità" and "Conformità" tabs
+import CreditBadge from '../features/credits/CreditBadge'
+import CustomerAccountPanel, { customerAccountTab } from '../features/credits/CustomerAccountPanel'
+import CustomerCompliancePanel, { customerComplianceTab } from '../features/compliance/CustomerCompliancePanel'
 import {
   EuiButton,
   EuiButtonGroup,
@@ -30,6 +36,8 @@ import {
   EuiSelect,
   EuiSpacer,
   EuiSwitch,
+  EuiTab,
+  EuiTabs,
   EuiText,
   EuiTitle,
 } from '@elastic/eui'
@@ -290,6 +298,19 @@ export default function CustomersPage({ user }) {
   const communeTimer = useRef(null)
 
   const countryOptions = useMemo(() => getCountryOptions(i18n.language || 'it'), [i18n.language])
+  // the record being edited, as the server last sent it (none for a new customer)
+  const editingCustomer = editingCustomerId ? customers.find((customer) => customer.id === editingCustomerId) : undefined
+  // Tabs that features add to the flyout of an existing customer (fase-2-pagamenti-e-limiti.md
+  // §2.8): with none (WP0) the flyout is the form alone, as before. While a feature tab is
+  // open the form stays mounted (what was typed is kept) but hidden, and so is its save button.
+  const customerTabs = editingCustomer
+    ? [
+        { tab: customerAccountTab({ user, customer: editingCustomer }), Panel: CustomerAccountPanel },
+        { tab: customerComplianceTab({ user, customer: editingCustomer }), Panel: CustomerCompliancePanel },
+      ].filter((entry) => entry.tab)
+    : []
+  const [customerTabId, setCustomerTabId] = useState(null) // null: the form
+  const activeCustomerTab = customerTabs.find((entry) => entry.tab.id === customerTabId)
   const italian = isItalian(formData.country_code)
   const errors = useMemo(() => validateCustomer(formData, t), [formData, t])
 
@@ -381,6 +402,7 @@ export default function CustomersPage({ user }) {
     setFormSubmitError('')
     setFormIssues([])
     setEditingCustomerId(null)
+    setCustomerTabId(null)
     setAddressQuery('')
     setAddressSuggestions([])
     setCommuneOptions([])
@@ -626,9 +648,22 @@ export default function CustomersPage({ user }) {
             <EuiTitle size="s">
               <h2 id="customer-form-heading">{editingCustomerId ? t('customers.form.edit_customer') : t('customers.form.new_customer')}</h2>
             </EuiTitle>
+            {editingCustomer && <CreditBadge customer={editingCustomer} credit={editingCustomer.customer_credit} user={user} context="customer" />}
           </EuiFlyoutHeader>
           <EuiFlyoutBody>
-            {formSubmitError && (
+            {customerTabs.length > 0 && (
+              <>
+                <EuiTabs size="s">
+                  <EuiTab isSelected={!activeCustomerTab} onClick={() => setCustomerTabId(null)} data-test-subj="customer-form-tab">{t('fase2.customer_form_tab')}</EuiTab>
+                  {customerTabs.map(({ tab }) => (
+                    <EuiTab key={tab.id} isSelected={activeCustomerTab?.tab.id === tab.id} onClick={() => setCustomerTabId(tab.id)} data-test-subj={tab['data-test-subj']}>{t(tab.labelKey)}</EuiTab>
+                  ))}
+                </EuiTabs>
+                <EuiSpacer size="m" />
+              </>
+            )}
+            {activeCustomerTab && <activeCustomerTab.Panel customer={editingCustomer} user={user} onChanged={() => fetchCustomers({ quiet: true })} />}
+            {formSubmitError && !activeCustomerTab && (
               <>
                 <EuiCallOut color="danger" size="s" title={formSubmitError}>
                   {formIssues.length > 0 && (
@@ -640,7 +675,7 @@ export default function CustomersPage({ user }) {
                 <EuiSpacer size="m" />
               </>
             )}
-            <EuiForm component="form" id="customer-form" onSubmit={handleSubmit} noValidate>
+            <EuiForm component="form" id="customer-form" onSubmit={handleSubmit} noValidate hidden={Boolean(activeCustomerTab)}>
               <EuiDescribedFormGroup fullWidth title={<h3>Anagrafica</h3>} description="Dati identificativi del cliente.">
                 <Field label={t('customers.form.number_label', 'Numero cliente')} error={err('customer_number')}
                   hint={!editingCustomerId && nextNumber ? t('customers.quality.next_number_hint', { number: nextNumber }) : t('customers.quality.auto_number_hint')}>
@@ -815,15 +850,19 @@ export default function CustomersPage({ user }) {
                 </EuiFormRow>
               </EuiDescribedFormGroup>
             </EuiForm>
+            {/* F8, existing customers only; outside the form: its own save must not submit it */}
+            {editingCustomer && !activeCustomerTab && <ConsentPanel customer={editingCustomer} user={user} onChanged={() => fetchCustomers({ quiet: true })} />}
           </EuiFlyoutBody>
           <EuiFlyoutFooter>
             <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
               <EuiFlexItem grow={false}>
                 <EuiButtonEmpty onClick={resetForm}>{t('customers.form.cancel')}</EuiButtonEmpty>
               </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiButton type="submit" form="customer-form" fill isLoading={saving}>{t('customers.form.save')}</EuiButton>
-              </EuiFlexItem>
+              {!activeCustomerTab && (
+                <EuiFlexItem grow={false}>
+                  <EuiButton type="submit" form="customer-form" fill isLoading={saving}>{t('customers.form.save')}</EuiButton>
+                </EuiFlexItem>
+              )}
             </EuiFlexGroup>
           </EuiFlyoutFooter>
         </EuiFlyout>

@@ -13,6 +13,9 @@
   "brand": "OilMill",
   "access_denied": "You do not have permission to access this page",
   "nav": {
+    "credits": "Open credits",
+    "price_list": "Price list",
+    "notification_templates": "Notification templates",
     "dashboard": "Dashboard",
     "stats": "Stats",
     "customers": "Customers",
@@ -221,6 +224,43 @@
     "mark_read": "Mark as read",
     "mark_unread": "Mark as unread",
     "delete": "Delete"
+  },
+  "offline": {
+    "_owner": "WP3"
+  },
+  "oil": {
+    "_owner": "WP-OLIO"
+  },
+  "provenance": {
+    "_owner": "WP-PROV"
+  },
+  "price_list": {
+    "_owner": "WP-LIST"
+  },
+  "receipts": {
+    "_owner": "WP-RIC"
+  },
+  "portal": {
+    "_owner": "WP-PORT"
+  },
+  "molenda": {
+    "_owner": "WP-MOL"
+  },
+  "campaign_stats": {
+    "_owner": "WP-STAT"
+  },
+  "notices": {
+    "_owner": "WP-AVV"
+  },
+  "fase2": {
+    "customer_form_tab": "Details",
+    "_owner": "WP0-FE"
+  },
+  "credits": {
+    "_owner": "WP-PAG"
+  },
+  "compliance": {
+    "_owner": "WP-LIM"
   },
   "notification_events": {
     "titles": {

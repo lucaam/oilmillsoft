@@ -20,6 +20,8 @@ import {
   EuiText,
 } from '@elastic/eui'
 import DataTable from '../components/DataTable'
+// Phase 2 slot (fase-2-funzioni-competitor.md §5.5): the customer's partita lines (F3)
+import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
 import { apiFetch, describeError } from '../lib/api'
 import { formatEuro, formatKg, formatTime, millToday, sumDecimals, toCsv, toNumber } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
@@ -123,14 +125,16 @@ export default function RevenueTodayPage({ user }) {
   ]
   const expandedRowMap = Object.fromEntries(displayed.filter((customer) => isExpanded(customer.customer_id)).map((customer) => [
     customer.customer_id,
-    <EuiBasicTable
-      key={customer.customer_id}
-      compressed
-      items={customer.weighings || []}
-      columns={weighingColumns}
-      tableCaption={t('revenue_today.weighings')}
-      noItemsMessage="-"
-    />,
+    <React.Fragment key={customer.customer_id}>
+      <EuiBasicTable
+        compressed
+        items={customer.weighings || []}
+        columns={weighingColumns}
+        tableCaption={t('revenue_today.weighings')}
+        noItemsMessage="-"
+      />
+      <RevenuePartitaLines lines={customer.partita_lines} />
+    </React.Fragment>,
   ]))
   const summary = getSummary(displayed)
 

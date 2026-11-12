@@ -12,10 +12,14 @@ import SettingsPage from './pages/SettingsPage'
 import StatsPage from './pages/StatsPage'
 import AdminPage from './pages/AdminPage'
 import RevenueTodayPage from './pages/RevenueTodayPage'
+import PriceListPage from './pages/PriceListPage'
+import NotificationTemplatesPage from './pages/NotificationTemplatesPage'
+import CreditsPage from './pages/CreditsPage'
+import { ADMINS, ALL_ROLES, STAFF } from './capabilities'
 
-// Same matrix as apps/backend/oilmill/permissions.py: superuser ⊇ admin ⊇ office.
-const STAFF = ['superuser', 'admin', 'office']
-const ALL_ROLES = [...STAFF, 'tablet', 'forklift', 'viewer']
+// can(user, capability) and the CAPABILITIES map (src/capabilities.js, the mirror of
+// apps/backend/oilmill/permissions.py), also from here.
+export { CAPABILITIES, can } from './capabilities'
 
 // Single source of truth for paths, navigation entries and role access.
 export const ROUTES = [
@@ -31,7 +35,12 @@ export const ROUTES = [
   // personal preferences for everybody; the operational section is admin-only inside the page
   { id: 'settings', path: '/settings', icon: 'gear', roles: ALL_ROLES, Component: SettingsPage },
   { id: 'revenue_today', path: '/revenue_today', icon: 'money', roles: STAFF, Component: RevenueTodayPage },
-  { id: 'users', path: '/users', icon: 'usersRolesApp', roles: ['superuser', 'admin'], Component: UsersPage },
+  // Phase 2 placeholders: F3 and F8 (fase-2-funzioni-competitor.md §5.2) and the open credits
+  // (fase-2-pagamenti-e-limiti.md §2.8) fill them in
+  { id: 'price_list', path: '/price_list', icon: 'tag', roles: STAFF, Component: PriceListPage },
+  { id: 'credits', path: '/credits', icon: 'money', roles: STAFF, Component: CreditsPage },
+  { id: 'notification_templates', path: '/notification_templates', icon: 'mail', roles: ADMINS, Component: NotificationTemplatesPage },
+  { id: 'users', path: '/users', icon: 'usersRolesApp', roles: ADMINS, Component: UsersPage },
   { id: 'admin', path: '/administration', icon: 'advancedSettingsApp', roles: ['superuser'], Component: AdminPage },
   // Only when the backend exposes the (destructive) debug endpoints: dev and E2E stacks.
   { id: 'debug', path: '/debug', icon: 'bug', roles: ['superuser'], requires: 'debug_endpoints_enabled', Component: DebugPage },
