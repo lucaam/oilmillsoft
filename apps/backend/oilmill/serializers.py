@@ -274,9 +274,11 @@ class CustomerSerializer(serializers.ModelSerializer):
             "consent_updated_at",
             "preferred_language",
             "created_at",
+            "version",
         ]
-        # notice consent (F8): written only by its own endpoint, which audits it
-        read_only_fields = ["consent_email", "consent_sms", "consent_updated_at", "preferred_language"]
+        # notice consent (F8): written only by its own endpoint, which audits it; version:
+        # the If-Match of an edit (models.VersionedModel), never written by a client
+        read_only_fields = ["consent_email", "consent_sms", "consent_updated_at", "preferred_language", "version"]
         extra_kwargs = {
             "tax_code": {"validators": []},
             "vat_number": {"validators": []},
@@ -413,6 +415,7 @@ class MillingBatchSerializer(serializers.ModelSerializer):
             "yield_percent",
             "oil_yield_l_per_kg",
             "notes",
+            "version",  # If-Match of PATCH /milling-batches/{id}/
         ]
         read_only_fields = fields
 
@@ -718,10 +721,12 @@ class WeighingSerializer(serializers.ModelSerializer):
             "receipt_number",
             "public_token",
             "created_at",
+            "version",
         ]
         # Validation only through the validate/invalidate actions; device fields only through
-        # /ingest/ (a session could otherwise write "scale_device" records and their refs).
-        read_only_fields = ["is_validated", "validated_at", "gross_kg", "box_count", "source", "source_ref", "raw"]
+        # /ingest/ (a session could otherwise write "scale_device" records and their refs);
+        # version: the If-Match of the writes (models.VersionedModel).
+        read_only_fields = ["is_validated", "validated_at", "gross_kg", "box_count", "source", "source_ref", "raw", "version"]
 
 
 class KgField(serializers.DecimalField):

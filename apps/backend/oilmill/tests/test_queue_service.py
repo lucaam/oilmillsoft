@@ -168,7 +168,9 @@ def test_the_suggestion_enqueues_every_validated_delivery_in_one_partita(tablet)
     assert ticket.milling_due_date == validated_at + timedelta(days=4)
     assert AuditEvent.objects.get(pk=response.json()["event_id"]).undoable
     again = _post(tablet, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id})
-    assert again.status_code == 400  # nothing left to enqueue
+    # nothing left to enqueue: they are in that partita (a second tablet, or a replay)
+    assert again.status_code == 409
+    assert again.json()["code"] == "already_enqueued" and again.json()["queue_ticket_id"] == ticket.id
 
 
 # --- ETA ----------------------------------------------------------------------------------------

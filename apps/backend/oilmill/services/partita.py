@@ -21,7 +21,13 @@ GROUP_FIELDS = ("is_organic", "certification", "certification_name")
 
 
 class PartitaError(ValueError):
-    """The weighings cannot form (or join) this partita; the message is user-facing."""
+    """The weighings cannot form (or join) this partita; the message is user-facing.
+    ``queue_ticket_id``: the partita that already holds one of them (the queue answers 409
+    ``already_enqueued`` with it), None for the other refusals."""
+
+    def __init__(self, message, queue_ticket_id=None):
+        super().__init__(message)
+        self.queue_ticket_id = queue_ticket_id
 
 
 def partita_group_key(weighing) -> tuple:
@@ -80,7 +86,7 @@ def _check(customer_id, weighings, ticket=None, require_eligible=False):
         if weighing.customer_id != customer_id:
             raise PartitaError(f"La pesata {weighing.pk} è di un altro cliente: una partita raccoglie le pesate di un solo cliente.")
         if weighing.queue_ticket_id is not None and (ticket is None or weighing.queue_ticket_id != ticket.pk):
-            raise PartitaError(f"La pesata {weighing.pk} è già in un'altra partita.")
+            raise PartitaError(f"La pesata {weighing.pk} è già in un'altra partita.", queue_ticket_id=weighing.queue_ticket_id)
     # the deliveries already in the partita count too (they are fixed under the ticket lock)
     current = list(Weighing.objects.filter(queue_ticket=ticket).exclude(pk__in=[w.pk for w in weighings])) if ticket else []
     _check_group([*weighings, *current])

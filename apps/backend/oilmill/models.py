@@ -46,7 +46,26 @@ country_validator = RegexValidator(
 )
 
 
-class Customer(models.Model):
+class VersionedModel(models.Model):
+    """``version`` grows on every save: the If-Match precondition of concurrent and offline
+    edits (docs/architecture.md, "Contratto offline"). The services compare it under
+    select_for_update(); a queryset ``.update()`` on these models must write
+    ``version=F("version") + 1`` itself."""
+
+    version = models.PositiveIntegerField(default=1, db_default=1)
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            self.version += 1
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = {*kwargs["update_fields"], "version"}
+        super().save(*args, **kwargs)
+
+
+class Customer(VersionedModel):
     customer_number = models.CharField(max_length=32, unique=True)
     legacy_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
     legacy_code = models.PositiveIntegerField(null=True, blank=True)
@@ -225,7 +244,7 @@ class QueueTicket(models.Model):
             super().save(*args, **kwargs)
 
 
-class MillingBatch(models.Model):
+class MillingBatch(VersionedModel):
     """The milling of a partita and the oil it produced.
 
     Oil (F1): kilograms are the legal unit (SIAN), the litres come from the density in force
@@ -453,7 +472,7 @@ class Cultivar(models.Model):
         return self.name
 
 
-class Weighing(models.Model):
+class Weighing(VersionedModel):
     """A delivery weighed at the scale, by the forklift or by hand.
 
     ``gross_kg - tare_kg = net_kg``; the tare comes from the crates (``box_count`` ×
@@ -1107,3 +1126,27 @@ class CustomerNotification(models.Model):
 
     def __str__(self) -> str:
         return f"{self.event}/{self.channel} partita {self.ticket_id}: {self.status}"
+
+
+class IdempotencyKey(models.Model):
+    """Outcome of a write sent with ``Idempotency-Key`` (oilmill.idempotency): the same key of
+    the same user produces one mutation, and a retry gets the stored outcome back.
+    ``response_body`` is a projection without personal data (ids, versions, states, kg).
+    CASCADE: the keys are a retry cache of their user, worthless without it; purged after
+    ``IDEMPOTENCY_TTL_HOURS`` (tasks.purge_idempotency_keys)."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="idempotency_keys")
+    key = models.UUIDField()
+    method = models.CharField(max_length=8)
+    path = models.CharField(max_length=255)
+    fingerprint = models.CharField(max_length=64)  # sha256 of method, path, If-Match and canonical JSON body
+    response_status = models.PositiveSmallIntegerField(null=True, blank=True)
+    response_body = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "key"], name="uq_idempotency_user_key")]
+        indexes = [models.Index(fields=["created_at"], name="idempotency_created")]
+
+    def __str__(self) -> str:
+        return f"{self.method} {self.path} ({self.key})"

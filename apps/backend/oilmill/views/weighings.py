@@ -1,7 +1,9 @@
 
+import django_filters
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Prefetch
+from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import action
@@ -10,6 +12,7 @@ from rest_framework.views import APIView
 
 from ..audit_retention import retention_cutoff
 from ..device_auth import DeviceTokenAuthentication, device_scope, device_sources
+from ..idempotency import idempotent, weighing_projection
 from ..models import (
     AppConfiguration,
     AuditEvent,
@@ -21,17 +24,17 @@ from ..models import (
     WeighingParcel,
 )
 from ..permissions import FORKLIFT, INTAKE, STAFF, has_role, roles_required
+from ..preconditions import expected_version, with_etag
 from ..public_payloads import public_absolute_url
 from ..serializers import (
-    CustomerSerializer,
     WeighingIngestSerializer,
     WeighingManualCreateSerializer,
     WeighingSerializer,
 )
+from ..services import customers as customers_service
 from ..services import queue as queue_service
 from ..services import weighings as lifecycle
 from ..services.ingest import ingest as ingest_records
-from ..services.numbering import next_customer_number
 from ..services.partita import PartitaError
 
 User = get_user_model()
@@ -40,6 +43,18 @@ from .common import (
     _record_audit_event,
     _role_forbidden,
 )
+
+
+class WeighingFilter(django_filters.FilterSet):
+    """The list's filters, plus the period of the weighings: ``occurred_after`` (included)
+    and ``occurred_before`` (excluded), ISO 8601 date-times (without offset: Europe/Rome)."""
+
+    occurred_after = django_filters.IsoDateTimeFilter(field_name="occurred_at", lookup_expr="gte")
+    occurred_before = django_filters.IsoDateTimeFilter(field_name="occurred_at", lookup_expr="lt")
+
+    class Meta:
+        model = Weighing
+        fields = ["source", "customer__customer_number", "movement_type", "is_validated"]
 
 
 class WeighingViewSet(viewsets.ModelViewSet):
@@ -51,7 +66,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
     )
     serializer_class = WeighingSerializer
     permission_classes = [roles_required(*INTAKE)]
-    filterset_fields = ["source", "customer__customer_number", "movement_type", "is_validated"]
+    filterset_class = WeighingFilter
     # ?search= (the page shows the latest 50: older weighings are found on the server)
     search_fields = ["customer__customer_number", "customer__full_name", "source", "source_ref"]
 
@@ -70,7 +85,8 @@ class WeighingViewSet(viewsets.ModelViewSet):
         err = self._require_weighings_access(request)
         if err:
             return err
-        return super().retrieve(request, *args, **kwargs)
+        weighing = self.get_object()
+        return with_etag(Response(self.get_serializer(weighing).data), weighing)
 
     def create(self, request, *args, **kwargs):
         err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request, creating=True)
@@ -85,10 +101,11 @@ class WeighingViewSet(viewsets.ModelViewSet):
         return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
-        weighing = serializer.save(source="manual", source_ref="")
-        if weighing.applied_price_per_kg is None:
-            weighing.applied_price_per_kg = lifecycle.default_price(weighing.customer, lifecycle.price_day(weighing))
-            weighing.save(update_fields=["applied_price_per_kg"])
+        data = serializer.validated_data
+        price = {}
+        if data.get("applied_price_per_kg") is None:  # priced in the INSERT: a new weighing is version 1
+            price["applied_price_per_kg"] = lifecycle.default_price(data.get("customer"), timezone.localtime(data["occurred_at"]).date())
+        serializer.save(source="manual", source_ref="", **price)
 
     def _forbid_forklift_pricing(self, request, creating=False):
         """Forklift drivers record weights; prices belong to the office. On create an empty
@@ -103,38 +120,46 @@ class WeighingViewSet(viewsets.ModelViewSet):
         try:
             return operation(*args, **kwargs), None
         except lifecycle.LifecycleError as exc:
-            return None, Response({"detail": str(exc)}, status=exc.status)
+            return None, Response(exc.as_dict(), status=exc.status)
 
+    @idempotent(projection=weighing_projection)
     def update(self, request, *args, **kwargs):
+        """PATCH/PUT (the price, online only): optional ``Idempotency-Key`` and ``If-Match``."""
         err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request)
         if err:
             return err
         partial = kwargs.pop("partial", False)
+        version = expected_version(request)
         serializer = self.get_serializer(self.get_object(), data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         # under a row lock, saving only the changed fields (see services.weighings)
-        weighing, error = self._lifecycle(lifecycle.edit, serializer.instance.pk, dict(serializer.validated_data), actor=request.user)
-        return error or Response(self.get_serializer(weighing).data)
+        weighing, error = self._lifecycle(lifecycle.edit, serializer.instance.pk, dict(serializer.validated_data), actor=request.user,
+                                          expected_version=version)
+        return error or with_etag(Response(self.get_serializer(weighing).data), weighing)
 
     def partial_update(self, request, *args, **kwargs):
         kwargs["partial"] = True
         return self.update(request, *args, **kwargs)
 
     @action(detail=True, methods=["post"], url_path="assign-customer")
+    @idempotent(projection=weighing_projection)
     def assign_customer(self, request, pk=None):
+        """``customer_id`` or ``create_customer`` (quick creation). Accepts ``Idempotency-Key``
+        and ``If-Match``; 409 ``weighing_validated`` / ``weighing_in_partita``."""
         err = self._require_weighings_access(request)
         if err:
             return err
 
         weighing = self.get_object()
+        version = expected_version(request)
         customer_id = request.data.get("customer_id")
         create_customer_payload = request.data.get("create_customer")
         with transaction.atomic():  # a refused assignment must not leave a new customer behind
             if customer_id is not None:
                 try:
-                    customer = Customer.objects.get(pk=customer_id)
-                except Customer.DoesNotExist:
-                    return Response({"detail": "Cliente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+                    customer = Customer.objects.get(pk=int(customer_id))
+                except (Customer.DoesNotExist, TypeError, ValueError):
+                    return Response({"detail": "Cliente non trovato.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
             elif isinstance(create_customer_payload, dict):
                 if not has_role(request.user, *STAFF):
                     # Intake roles (forklift) may only register a name: membership (member
@@ -144,20 +169,18 @@ class WeighingViewSet(viewsets.ModelViewSet):
                         "last_name": create_customer_payload.get("last_name", ""),
                         "quick_create": True,
                     }
-                customer_serializer = CustomerSerializer(data=create_customer_payload, context={"request": request})
-                customer_serializer.is_valid(raise_exception=True)
-                customer_number = (customer_serializer.validated_data.get("customer_number") or "").strip()
-                customer = customer_serializer.save() if customer_number else customer_serializer.save(customer_number=next_customer_number())
+                customer = customers_service.create(create_customer_payload, actor=request.user, context={"request": request})
             else:
                 return Response(
-                    {"detail": "Fornire customer_id oppure create_customer."},
+                    {"detail": "Fornire customer_id oppure create_customer.", "code": "customer_required"},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            weighing, error = self._lifecycle(lifecycle.assign_customer, weighing.pk, customer, actor=request.user)
+            weighing, error = self._lifecycle(lifecycle.assign_customer, weighing.pk, customer, actor=request.user,
+                                              expected_version=version)
             if error:
                 transaction.set_rollback(True)
                 return error
-        return Response(WeighingSerializer(weighing).data)
+        return with_etag(Response(WeighingSerializer(weighing).data), weighing)
 
     def destroy(self, request, *args, **kwargs):
         err = self._require_weighings_access(request)
@@ -167,26 +190,38 @@ class WeighingViewSet(viewsets.ModelViewSet):
         return error or Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=["post"], url_path="manual")
+    @idempotent(projection=weighing_projection)
     def manual_create(self, request):
+        """A weighing typed by hand; ``occurred_at`` is the client's time of the weighing.
+        Accepts ``Idempotency-Key``."""
         err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request, creating=True)
         if err:
             return err
         serializer = WeighingManualCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        weighing = serializer.save()
-        if weighing.applied_price_per_kg is None:
-            weighing.applied_price_per_kg = lifecycle.default_price(weighing.customer, lifecycle.price_day(weighing))
-            weighing.save(update_fields=["applied_price_per_kg"])
-        return Response(WeighingSerializer(weighing).data, status=status.HTTP_201_CREATED)
+        data = serializer.validated_data
+        price = {}
+        if data.get("applied_price_per_kg") is None:  # priced in the INSERT: a new weighing is version 1
+            price["applied_price_per_kg"] = lifecycle.default_price(data["customer"], timezone.localtime(data["occurred_at"]).date())
+        weighing = serializer.save(**price)
+        return with_etag(Response(WeighingSerializer(weighing).data, status=status.HTTP_201_CREATED), weighing)
 
     @action(detail=True, methods=["post"], url_path="validate")
+    @idempotent(projection=weighing_projection)
     def validate_weighing(self, request, pk=None):
+        """Accepts ``Idempotency-Key`` and ``If-Match``; ``already_applied: true`` (before the
+        version check) when the weighing was validated already."""
         err = self._require_weighings_access(request)
         if err:
             return err
+        version = expected_version(request)
         auto_enqueue = AppConfiguration.get_current().auto_enqueue_validated_weighings
-        result, error = self._lifecycle(lifecycle.validate, self.get_object().pk, actor=request.user, auto_enqueue=auto_enqueue)
-        return error or Response(WeighingSerializer(result[0]).data)
+        result, error = self._lifecycle(lifecycle.validate, self.get_object().pk, actor=request.user, auto_enqueue=auto_enqueue,
+                                        expected_version=version)
+        if error:
+            return error
+        weighing = result[0]
+        return with_etag(Response({**WeighingSerializer(weighing).data, "already_applied": result.already_applied}), weighing)
 
     @action(detail=True, methods=["post"], url_path="invalidate")
     def invalidate_weighing(self, request, pk=None):
@@ -194,7 +229,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
         if err:
             return err
         weighing, error = self._lifecycle(lifecycle.invalidate, self.get_object().pk, actor=request.user)
-        return error or Response(WeighingSerializer(weighing).data)
+        return error or with_etag(Response(WeighingSerializer(weighing).data), weighing)
 
     @action(detail=True, methods=["post"], url_path="reissue-public-link", permission_classes=[roles_required(*STAFF)])
     def reissue_public_link(self, request, pk=None):

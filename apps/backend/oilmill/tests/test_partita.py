@@ -69,7 +69,8 @@ def test_a_weighing_in_a_partita_cannot_change_customer(client):
     patch = client.patch(f"/api/v1/weighings/{weighing.id}/", json.dumps({"customer_id": other.id}), content_type="application/json")
     assign = client.post(f"/api/v1/weighings/{weighing.id}/assign-customer/", json.dumps({"customer_id": other.id}), content_type="application/json")
 
-    assert patch.status_code == 400 and assign.status_code == 400
+    assert patch.status_code == 400  # the serializer refuses it
+    assert assign.status_code == 409 and assign.json()["code"] == "weighing_in_partita"  # a conflict to resolve (offline)
     weighing.refresh_from_db()
     assert weighing.customer == customer
 

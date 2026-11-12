@@ -21,7 +21,15 @@ from ..models import (
     QueueTicket,
 )
 from ..permissions import STAFF, roles_required
-from ..public_payloads import mask_customer_name, public_absolute_url, public_insights, public_prediction
+from ..public_payloads import (
+    HUNDREDTHS,
+    WEIGHING_KG,
+    decimal_text,
+    mask_customer_name,
+    public_absolute_url,
+    public_insights,
+    public_prediction,
+)
 from ..serializers import (
     UserProfileSerializer,
 )
@@ -116,9 +124,10 @@ def public_queue(request):
                     "masked": mask_customer_name(t.customer),
                     "customer_number": t.customer.customer_number if t.customer else None,
                 },
-                "olives_kg": float(t.olives_kg or 0),
+                # decimal strings like the columns ("410.50", "52.40"), never floats
+                "olives_kg": decimal_text(t.olives_kg, HUNDREDTHS),
                 "started_at": batch.started_at.isoformat() if batch and batch.started_at else None,
-                "oil_liters": float(batch.oil_liters or 0) if batch else 0,
+                "oil_liters": decimal_text(batch.oil_liters if batch else None, HUNDREDTHS),
                 "public_token": links.get(t.id),
                 "completed_at": batch.completed_at.isoformat() if batch and batch.completed_at else None,
                 "public_weighing_url": public_absolute_url(request, f"/public/weighing?t={links[t.id]}") if t.id in links else None,
@@ -181,9 +190,9 @@ def send_customer_notification(request):
 
     customer = ticket.customer
     customer_name = customer.full_name or f"{customer.first_name} {customer.last_name}".strip() or "cliente"
-    liters = float(ticket.batch.oil_liters or 0) if ticket.batch else 0
+    liters = decimal_text(ticket.batch.oil_liters if ticket.batch else None, HUNDREDTHS)  # Decimal, never a float
     subject = request.data.get("subject") or "Olio pronto per il ritiro"
-    body = request.data.get("message") or f"Buongiorno {customer_name}, la molitura è completata. Olio disponibile: {liters:.2f} L."
+    body = request.data.get("message") or f"Buongiorno {customer_name}, la molitura è completata. Olio disponibile: {liters} L."
     result = {}
 
     if "email" in channels:
@@ -274,8 +283,9 @@ def public_link_detail(request, token):
         },
         "weighing": {
             "occurred_at": weighing.occurred_at.isoformat(),
-            "net_kg": float(weighing.net_kg or 0),
-            "tare_kg": float(weighing.tare_kg or 0),
+            # kg to the gram as strings ("410.500"); a weighing without tare shows "0.000" as before
+            "net_kg": decimal_text(weighing.net_kg, WEIGHING_KG),
+            "tare_kg": decimal_text(weighing.tare_kg, WEIGHING_KG),
             "is_validated": weighing.is_validated,
             "customer_number": customer.customer_number if customer else None,
             "customer_masked": mask_customer_name(customer) if customer is not None else None,

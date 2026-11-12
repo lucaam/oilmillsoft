@@ -1,20 +1,22 @@
 
 from django.contrib.auth import get_user_model
-from django.db import transaction
 from django.db.models.deletion import ProtectedError
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from ..idempotency import CUSTOMER_PROJECTION, idempotent
 from ..models import (
     Customer,
     UserProfile,
 )
 from ..permissions import FORKLIFT, STAFF, TABLET, roles_required
+from ..preconditions import expected_version, with_etag
 from ..serializers import (
     CustomerSerializer,
 )
-from ..services.numbering import next_customer_number, peek_customer_number
+from ..services import customers as customers_service
+from ..services.numbering import peek_customer_number
 
 User = get_user_model()
 from .common import (
@@ -125,33 +127,41 @@ class CustomerViewSet(viewsets.ModelViewSet):
         err = self._require_customer_read(request)
         if err:
             return err
-        return super().retrieve(request, *args, **kwargs)
+        customer = self.get_object()
+        return with_etag(Response(self.get_serializer(customer).data), customer)
 
+    # Writes go through services.customers (row lock, If-Match, audit). Offline outbox:
+    # ``Idempotency-Key`` on create and edit, ``If-Match: "<version>"`` on the edit (412
+    # ``version_mismatch`` with ``current_version``); answers carry ``ETag``.
+
+    @idempotent(projection=CUSTOMER_PROJECTION)
     def create(self, request, *args, **kwargs):
         err = self._require_customer_manage(request)
         if err:
             return err
-        return super().create(request, *args, **kwargs)
+        customer = customers_service.create(request.data, actor=request.user, context=self.get_serializer_context())
+        return with_etag(Response(self.get_serializer(customer).data, status=status.HTTP_201_CREATED), customer)
 
+    @idempotent(projection=CUSTOMER_PROJECTION)
     def update(self, request, *args, **kwargs):
         err = self._require_customer_manage(request)
         if err:
             return err
-        return super().update(request, *args, **kwargs)
+        partial = kwargs.pop("partial", False)
+        version = expected_version(request)
+        customer = customers_service.update(
+            self.get_object().pk, request.data, actor=request.user, expected_version=version, partial=partial,
+            context=self.get_serializer_context(),
+        )
+        return with_etag(Response(self.get_serializer(customer).data), customer)
 
+    @idempotent(projection=CUSTOMER_PROJECTION)
     def partial_update(self, request, *args, **kwargs):
         err = self._require_customer_manage(request)
         if err:
             return err
-        return super().partial_update(request, *args, **kwargs)
-
-    def perform_create(self, serializer):
-        customer_number = (serializer.validated_data.get("customer_number") or "").strip()
-        if customer_number:
-            serializer.save()
-            return
-        with transaction.atomic():  # a failed INSERT gives the allocated number back
-            serializer.save(customer_number=next_customer_number())
+        kwargs["partial"] = True
+        return self.update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
         err = self._require_customer_manage(request)

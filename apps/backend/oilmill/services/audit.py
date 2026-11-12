@@ -3,19 +3,50 @@
 Views pass the actor explicitly (``actor=request.user``). Model signals have no request:
 they fall back to the user of the request this thread is serving (see
 ``config.current_user``); with no request at all the actor is "system".
+
+Operations sent by the offline outbox (docs/architecture.md, "Contratto offline") carry
+``Idempotency-Key`` and ``X-Client-Queued-At``: every event of such a request gets
+``payload["client"] = {"queued_at": <ISO>, "op": <UUID>}``, both normalized (a value that is
+not a date or a UUID v4 is left out: never free text from the client).
 """
 
 import logging
 
 from django.db import transaction
+from django.utils.dateparse import parse_datetime
 
-from config.current_user import get_current_user
+from config.current_user import get_current_request, get_current_user
 
 from ..models import AuditEvent
 
 logger = logging.getLogger(__name__)
 
 _FROM_REQUEST = object()
+QUEUED_AT_HEADER = "X-Client-Queued-At"
+
+
+def client_info(request=None):
+    """``{"queued_at", "op"}`` of the request this thread serves, None without either header."""
+    from ..idempotency import HEADER, IdempotencyKeyInvalid, parse_key
+
+    request = request if request is not None else get_current_request()
+    headers = getattr(request, "headers", None)
+    if not headers:
+        return None
+    info = {}
+    try:
+        queued_at = parse_datetime((headers.get(QUEUED_AT_HEADER) or "").strip())
+    except ValueError:
+        queued_at = None
+    if queued_at is not None and queued_at.tzinfo is not None:
+        info["queued_at"] = queued_at.isoformat()
+    try:
+        key = parse_key(headers.get(HEADER))
+    except IdempotencyKeyInvalid:
+        key = None
+    if key is not None:
+        info["op"] = str(key)
+    return info or None
 
 
 def actor_fields(user):
@@ -43,9 +74,13 @@ def record(event_type, payload=None, *, actor=_FROM_REQUEST, target=None, before
             if target is not None:
                 fields["target_type"] = target._meta.model_name
                 fields["target_id"] = str(target.pk)
+            payload = dict(payload or {})
+            client = client_info()
+            if client is not None:
+                payload["client"] = client
             return AuditEvent.objects.create(
                 event_type=event_type,
-                payload=payload or {},
+                payload=payload,
                 before=before,
                 after=after,
                 undoable=undoable,

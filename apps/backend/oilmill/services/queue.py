@@ -16,6 +16,16 @@ Milling batches follow the state, and a batch with oil recorded is never deleted
 
 A delivered partita (F6: an OilSettlement exists) never goes back from collected to
 completed through a transition or the generic undo: only the delivery's own undo does that.
+
+Offline replays (docs/architecture.md, "Contratto offline"): ``transition`` takes the state
+the client saw (``expect_status``: 409 ``stale_status`` when it changed, or "already applied"
+when it is already the wanted one) and the time of the fact (``occurred_at``); every
+``QueueError`` carries a stable ``code``.
+
+Websocket events (ids and states only): a ticket saved publishes ``queue.created`` or
+``queue.updated`` through its post_save signal (transitions, enqueue, the undo of a removal);
+what the ticket row does not see publishes here, once committed: the oil of a batch
+(``queue.updated``) and a deleted partita (``queue.removed``: removal, undo of an enqueue).
 """
 
 from datetime import timedelta
@@ -25,6 +35,7 @@ from django.db import models, transaction
 from django.db.models import F
 from django.utils import timezone
 
+from .. import realtime
 from ..models import (
     AppConfiguration,
     AuditEvent,
@@ -35,6 +46,7 @@ from ..models import (
     QueueTicket,
     Weighing,
 )
+from ..preconditions import check_version
 from . import oil as oil_service
 from .audit import record as audit
 from .numbering import next_position
@@ -53,12 +65,35 @@ UNDOABLE_EVENTS = ("queue.enqueued", "queue.status_changed", "queue.removed")
 # A partita leaves the queue only before milling: afterwards its deliveries are milled (and
 # the batch is the oil's history); put it back in the queue first.
 REMOVABLE = (Q.STATUS_REGISTERED, Q.STATUS_ACCEPTED, Q.STATUS_QUEUED)
+# The time of the fact a client may send with a move (``occurred_at``, offline replays): up to
+# 12 hours old (a shift without network), at most 2 minutes ahead (clock skew of a tablet).
+OCCURRED_AT_MAX_AGE = timedelta(hours=12)
+OCCURRED_AT_MAX_AHEAD = timedelta(minutes=2)
 
 
 class QueueError(Exception):
-    def __init__(self, message, status=409):
+    """A refused queue operation: HTTP ``status`` and a stable ``code`` (the client translates
+    it), with ``extra`` data for the response (ids, numbers and states only): not_found,
+    stale_status, transition_not_allowed, capacity_full, has_oil, not_editable,
+    not_removable, already_undone, not_undoable, already_advanced."""
+
+    def __init__(self, message, status=409, code="conflict", **extra):
         super().__init__(message)
         self.status = status
+        self.code = code
+        self.extra = extra
+
+    def as_dict(self):
+        return {"detail": str(self), "code": self.code, **self.extra}
+
+
+def transitions_map():
+    """The moves of the queue, for the client (GET /queue-tickets/transitions/): its
+    optimistic offline view computes the next buttons from here, never from a copy of its own."""
+    return {
+        "transitions": {status: list(moves) for status, moves in TRANSITIONS.items()},
+        "removable": list(REMOVABLE),
+    }
 
 
 def _has_settlement(ticket):
@@ -96,7 +131,7 @@ def _has_oil(batch):
 def _ticket_for_update(ticket_id):
     ticket = Q.objects.select_for_update().select_related("customer").filter(pk=ticket_id).first()
     if ticket is None:
-        raise QueueError("Ticket non trovato.", 404)
+        raise QueueError("Ticket non trovato.", 404, code="not_found")
     return ticket
 
 
@@ -135,48 +170,112 @@ def _record_on(batch, ticket, *, oil_kg=None, oil_liters=None, oil_yield=None):
     return oil_service.record(batch, olives_kg=ticket.olives_kg, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
 
 
+def _local_iso(moment):
+    return timezone.localtime(moment).isoformat() if moment else None
+
+
+def _stale(ticket, message, code="stale_status", batch=None):
+    """409 for a ticket that is no longer as the client saw it: its state now, and the batch to
+    correct the oil through (PATCH /milling-batches/{id}/ with If-Match)."""
+    extra = {"current_status": ticket.status, "updated_at": _local_iso(ticket.updated_at)}
+    if batch is not None:
+        extra.update(batch_id=batch.id, batch_version=batch.version)
+    return QueueError(message, code=code, **extra)
+
+
+def _same_oil(batch, *, oil_kg, oil_liters, oil_yield):
+    """Whether ``batch`` already holds the oil a request asks for (in the request's unit; the
+    values come quantized from services.oil.parse_inputs). No oil asked: always."""
+    if oil_kg is None and oil_liters is None and oil_yield is None:
+        return True
+    if batch is None:
+        return False
+    if oil_kg is not None:
+        return (batch.oil_kg or Decimal("0")) == oil_kg
+    if oil_liters is not None:
+        return (batch.oil_liters or Decimal("0")) == oil_liters
+    return batch.oil_yield_l_per_kg == oil_yield
+
+
+def _already_applied(ticket, *, oil_kg, oil_liters, oil_yield):
+    """A move replayed on a ticket that is already where it was going (two tablets starting
+    the same partita): applied, unless a completion asks for an oil other than the one recorded."""
+    if ticket.status != Q.STATUS_COMPLETED:
+        return
+    batch = MillingBatch.objects.filter(ticket=ticket).first()
+    if _same_oil(batch, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield):
+        return
+    if _has_oil(batch):
+        raise _stale(ticket, "La partita è già pronta con un altro olio registrato: correggi l'olio della molitura.", "has_oil", batch)
+    raise _stale(ticket, "La partita è già pronta, senza olio registrato: registra l'olio della molitura.", batch=batch)
+
+
 def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None, oil_kg=None, position=None,
-               event_type="queue.status_changed", expect_status=None):
-    """Move a ticket to ``next_status``; returns (ticket, audit event). ``expect_status``:
-    refuse (409) unless the ticket is still in that state (undo). The oil (``oil_kg`` or
-    ``oil_liters``) is recorded on milling → completed."""
+               event_type="queue.status_changed", expect_status=None, occurred_at=None, allow_already_applied=False):
+    """Move a ticket to ``next_status``; returns (ticket, audit event), or (ticket, None) when
+    the move was already applied (then ``ticket.already_applied`` is True). The oil
+    (``oil_kg`` or ``oil_liters``) is recorded on milling → completed.
+
+    - ``expect_status``: the state the client saw. When the ticket is in another one: 409
+      ``stale_status`` (with ``current_status``), unless it is already in ``next_status`` and
+      ``allow_already_applied`` (offline replays: nothing is written). The undo passes it
+      without ``allow_already_applied``.
+    - ``occurred_at``: when it happened (default now; the view bounds it), the start or the
+      end of the milling; an end before the start is a 400 ``occurred_at_before_start``.
+    """
+    undoing = event_type == "queue.undo.status_changed"
     with transaction.atomic():
         capacity = lock_capacity()
         ticket = _ticket_for_update(ticket_id)
         current = ticket.status
         if expect_status is not None and current != expect_status:
-            raise QueueError("Il ticket è cambiato dopo questa operazione: annullamento non applicabile.")
+            if allow_already_applied and current == next_status:
+                _already_applied(ticket, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
+                ticket.already_applied = True  # the event is None: nothing was written
+                return ticket, None
+            if undoing:
+                raise _stale(ticket, "Il ticket è cambiato dopo questa operazione: annullamento non applicabile.")
+            raise _stale(ticket, f"La partita è cambiata nel frattempo: ora è «{current}».")
         if next_status not in TRANSITIONS.get(current, ()):
-            raise QueueError(f"Transizione non consentita: {current} → {next_status}.")
+            raise QueueError(f"Transizione non consentita: {current} → {next_status}.", code="transition_not_allowed",
+                             current_status=current)
         if next_status == Q.STATUS_MILLING and Q.objects.filter(status=Q.STATUS_MILLING).exclude(pk=ticket.pk).count() >= capacity:
-            raise QueueError(f"Capacità di molitura raggiunta ({capacity}).")
+            raise QueueError(f"Capacità di molitura raggiunta ({capacity}).", code="capacity_full", milling_capacity=capacity)
         if current == Q.STATUS_COLLECTED and next_status == Q.STATUS_COMPLETED and OilSettlement.objects.filter(ticket=ticket).exists():
             # F6: the delivery closed the charges (and may have loaded the molenda into a tank)
-            raise QueueError("La partita ha una consegna registrata: annulla la consegna per riportarla a pronta.")
+            raise QueueError("La partita ha una consegna registrata: annulla la consegna per riportarla a pronta.",
+                             code="transition_not_allowed", current_status=current)
 
         before = _snapshot(ticket)
         now = timezone.now()
+        when = occurred_at or now
         batch = MillingBatch.objects.select_for_update().filter(ticket=ticket).first()
         fields = ["status", "updated_at"]
         if next_status == Q.STATUS_QUEUED and current == Q.STATUS_MILLING:
             if _has_oil(batch):
-                raise QueueError("La molitura ha già olio registrato: completala invece di rimetterla in coda.")
+                raise QueueError("La molitura ha già olio registrato: completala invece di rimetterla in coda.", code="has_oil",
+                                 current_status=current)
             if batch is not None:
                 batch.delete()
             ticket.position = position if position is not None else next_position()
             fields.append("position")
         elif next_status == Q.STATUS_MILLING:
             if batch is None:
-                MillingBatch.objects.create(ticket=ticket, started_at=now)
+                MillingBatch.objects.create(ticket=ticket, started_at=when)
             elif current == Q.STATUS_COMPLETED:
                 batch.completed_at = None  # reopened: the oil recorded so far stays
                 batch.save(update_fields=["completed_at"])
             elif batch.started_at is None:
-                batch.started_at = now
+                batch.started_at = when
                 batch.save(update_fields=["started_at"])
         elif next_status == Q.STATUS_COMPLETED and current == Q.STATUS_MILLING:
             batch = batch or MillingBatch(ticket=ticket, started_at=None)  # start unknown: not invented
-            batch.completed_at = now
+            if batch.started_at is not None and when < batch.started_at:
+                if occurred_at is not None:
+                    raise QueueError("La fine della molitura non può precedere il suo inizio.", 400, code="occurred_at_before_start",
+                                     started_at=_local_iso(batch.started_at))
+                when = batch.started_at  # a start sent a little ahead (clock skew of the tablet)
+            batch.completed_at = when
             _record_on(batch, ticket, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
             batch.save()
         if position is not None and "position" not in fields:  # undo: back to the old place
@@ -195,6 +294,7 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
                 "current_status": next_status,
                 "previous_position": before["position"],
                 **_oil_payload(oil_kg, oil_liters),
+                "occurred_at": _local_iso(occurred_at),  # the time of the fact sent by the client (offline)
             },
             actor=actor,
             target=ticket,
@@ -206,20 +306,47 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
         return ticket, event
 
 
-def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None, notes=None):
+def _actor_id(actor):
+    return actor.id if getattr(actor, "is_authenticated", False) else None
+
+
+def publish_ticket_updated(ticket, *, actor, **ids):
+    """``queue.updated`` for a change the ticket row does not see (its batch's oil): the
+    pages listening to ``queue.*`` refetch. Ids and states only."""
+    realtime.publish_after_commit("operations", {
+        "event": "queue.updated", "id": ticket.id, "queue_number": ticket.queue_number, "status": ticket.status,
+        "updated_at": _local_iso(ticket.updated_at), "actor_id": _actor_id(actor), **ids,
+    })
+
+
+def publish_ticket_removed(ticket_id, queue_number, weighing_ids, *, actor):
+    """``queue.removed``: the partita left the queue and its deliveries are free again (a
+    delete has no post_save signal, so nobody refreshed)."""
+    realtime.publish_after_commit("operations", {
+        "event": "queue.removed", "id": ticket_id, "queue_number": queue_number,
+        "weighing_ids": sorted(weighing_ids), "actor_id": _actor_id(actor),
+    })
+
+
+def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None, notes=None, expected_version=None):
     """Oil produced by a milling (kilos or litres, or the legacy yield), under lock and
     audited with kilos, litres, density and unit before and after. The density is the one
-    configured now and stays on the batch."""
+    configured now and stays on the batch. ``expected_version``: the batch's If-Match (412
+    when it changed meanwhile). Publishes ``queue.updated`` once committed."""
     with transaction.atomic():
         ticket_id = MillingBatch.objects.filter(pk=batch_id).values_list("ticket_id", flat=True).first()
         if ticket_id is None:
-            raise QueueError("Molitura non trovata.", 404)
+            raise QueueError("Molitura non trovata.", 404, code="not_found")
         # lock order of the queue: the ticket, then its batch (a transition takes them so)
         ticket = Q.objects.select_for_update().get(pk=ticket_id)
-        batch = MillingBatch.objects.select_for_update().get(pk=batch_id)
+        batch = MillingBatch.objects.select_for_update().filter(pk=batch_id).first()
+        if batch is None:  # dropped by a move back to the queue while this waited for the ticket
+            raise QueueError("Molitura non trovata.", 404, code="not_found")
         batch.ticket = ticket
         if batch.ticket.status not in (Q.STATUS_MILLING, Q.STATUS_COMPLETED, Q.STATUS_COLLECTED):
-            raise QueueError("L'olio si registra solo per una partita in molitura o completata.")
+            raise QueueError("L'olio si registra solo per una partita in molitura o completata.", code="not_editable",
+                             current_status=batch.ticket.status)
+        check_version(batch, expected_version)
         before = {**oil_service.snapshot(batch), "notes": batch.notes}
         fields = _record_on(batch, batch.ticket, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
         if notes is not None:
@@ -227,6 +354,7 @@ def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None,
             fields.append("notes")
         if fields:
             batch.save(update_fields=fields)
+            publish_ticket_updated(ticket, actor=actor, batch_id=batch.id)
         after = {**oil_service.snapshot(batch), "notes": batch.notes}
         audit(
             "milling.oil_recorded",
@@ -256,7 +384,7 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
         if expected_completed_id is not None and (completed is None or completed.id != int(expected_completed_id)):
             # a second tablet (or a retry) already advanced: never complete another partita
             # and record this request's oil on it
-            raise QueueError("La coda è già stata avanzata: ricarica la pagina.")
+            raise QueueError("La coda è già stata avanzata: ricarica la pagina.", code="already_advanced")
         if completed is not None:
             before_completed = _snapshot(completed)
             completed.status = Q.STATUS_COMPLETED
@@ -339,6 +467,27 @@ def free_weighings(customer, group=None):
     return [weighing for weighing in weighings if not group or matches_group(weighing, group)]
 
 
+def enqueued_partita(customer, group=None):
+    """The partita not milled yet (still removable) that already holds validated deliveries
+    of ``customer`` (of ``group``), the latest one: a second device, or a replay, asking to
+    enqueue them again gets it back (409 already_enqueued). None when there is none."""
+    weighings = (
+        Weighing.objects.filter(customer=customer, is_validated=True, queue_ticket__status__in=REMOVABLE)
+        .select_related("queue_ticket")
+        .order_by("-queue_ticket__created_at", "-queue_ticket_id")
+    )
+    for weighing in weighings:
+        if not group or matches_group(weighing, group):
+            return weighing.queue_ticket
+    return None
+
+
+def already_enqueued(ticket):
+    """409 ``already_enqueued`` with the partita that holds the deliveries."""
+    return QueueError(f"Le pesate sono già in coda nella partita #{ticket.queue_number}.", code="already_enqueued",
+                      queue_ticket_id=ticket.id, queue_number=ticket.queue_number, current_status=ticket.status)
+
+
 def enqueue_manual(customer, olives_kg, *, actor):
     """A partita typed by hand (no weighings recorded, e.g. olives weighed elsewhere)."""
     with transaction.atomic():
@@ -359,28 +508,32 @@ def enqueue_manual(customer, olives_kg, *, actor):
 
 
 def remove(ticket_id, *, actor, event_type="queue.removed", expect_status=None):
-    """Take a partita out of the queue (its deliveries go back to the suggestions)."""
+    """Take a partita out of the queue (its deliveries go back to the suggestions, a new
+    version each). Publishes ``queue.removed`` once committed."""
     with transaction.atomic():
         lock_capacity()  # same lock order as every queue operation: capacity, deliveries, ticket
         list(Weighing.objects.select_for_update(of=("self",)).filter(queue_ticket_id=ticket_id).order_by("id"))
         ticket = Q.objects.select_for_update().select_related("customer", "campaign").filter(pk=ticket_id).first()
         if ticket is None:
-            raise QueueError("Ticket non trovato.", 404)
+            raise QueueError("Ticket non trovato.", 404, code="not_found")
         if expect_status is not None and ticket.status != expect_status:
-            raise QueueError("La partita non è più in coda: non si può annullare l'inserimento.")
+            raise _stale(ticket, "La partita non è più in coda: non si può annullare l'inserimento.")
         if ticket.status not in REMOVABLE:
-            raise QueueError("Si possono rimuovere solo partite non ancora in molitura: rimettila in coda prima.")
+            raise QueueError("Si possono rimuovere solo partite non ancora in molitura: rimettila in coda prima.",
+                             code="not_removable", current_status=ticket.status)
         batch = MillingBatch.objects.select_for_update().filter(ticket=ticket).first()
         if _has_oil(batch):
-            raise QueueError("La partita ha olio registrato: non si può rimuovere.")
+            raise QueueError("La partita ha olio registrato: non si può rimuovere.", code="has_oil", current_status=ticket.status)
         # Charge lines and notices are CASCADE: a removal would drop billable lines (added from
         # milling on, F3; the milling may come back to the queue without oil) or the log of what
         # the customer was told. They are dealt with first (lines are deleted while the charges
         # are open), so the removal and its undo never lose or bring back half of them.
         if ticket.charges_closed_at is not None or ticket.charges.exists():
-            raise QueueError("La partita ha addebiti registrati: eliminali (con gli addebiti aperti) prima di rimuoverla dalla coda.")
+            raise QueueError("La partita ha addebiti registrati: eliminali (con gli addebiti aperti) prima di rimuoverla dalla coda.",
+                             code="not_removable", current_status=ticket.status)
         if ticket.notifications.exists():
-            raise QueueError("Il cliente ha già ricevuto avvisi per questa partita: non si può rimuovere dalla coda.")
+            raise QueueError("Il cliente ha già ricevuto avvisi per questa partita: non si può rimuovere dalla coda.",
+                             code="not_removable", current_status=ticket.status)
         payload = {
             "ticket_id": ticket.id,
             "customer_number": ticket.customer.customer_number,
@@ -395,17 +548,21 @@ def remove(ticket_id, *, actor, event_type="queue.removed", expect_status=None):
         event = audit(event_type, payload, actor=actor, target=ticket, before=_snapshot(ticket), undoable=event_type == "queue.removed")
         if batch is not None:
             batch.delete()
+        # the deliveries change (no partita any more): a new version, which the SET_NULL of
+        # the delete would not give them
+        Weighing.objects.filter(queue_ticket=ticket).update(queue_ticket=None, version=F("version") + 1)
         ticket.delete()
+        publish_ticket_removed(payload["ticket_id"], payload["queue_number"], payload["weighing_ids"], actor=actor)
         return event
 
 
 def _restore_removed(payload, event, *, actor):
     ticket_id = payload.get("ticket_id")
     if ticket_id is None or Q.objects.filter(pk=ticket_id).exists():
-        raise QueueError("Il ticket esiste già.", 400)
+        raise QueueError("Il ticket esiste già.", 400, code="not_undoable")
     customer = Customer.objects.filter(customer_number=payload.get("customer_number")).first()
     if customer is None:
-        raise QueueError("Cliente originale non trovato.", 400)
+        raise QueueError("Cliente originale non trovato.", 400, code="not_undoable")
     campaign = (
         Campaign.objects.filter(label=payload.get("campaign")).first()
         # removal events recorded before per-campaign numbering: campaign of the event date
@@ -423,11 +580,11 @@ def _restore_removed(payload, event, *, actor):
         .order_by("id")
     )
     if removed_ids and not free:
-        raise QueueError("Le pesate di questa partita sono già in un'altra partita: non c'è niente da ripristinare.")
+        raise QueueError("Le pesate di questa partita sono già in un'altra partita: non c'è niente da ripristinare.", code="not_undoable")
     if len({partita_group_key(weighing) for weighing in free}) > 1:
         # provenance edited while the partita was out of the queue: a partita never mixes
         # organic with conventional olives, nor DOP/IGP with others (services.partita)
-        raise QueueError("Le pesate di questa partita ora hanno provenienze diverse: accodale di nuovo separatamente.")
+        raise QueueError("Le pesate di questa partita ora hanno provenienze diverse: accodale di nuovo separatamente.", code="not_undoable")
     status = payload.get("status", Q.STATUS_QUEUED)
     ticket = Q.objects.create(
         id=ticket_id, customer=customer, campaign=campaign, queue_number=queue_number,
@@ -449,11 +606,11 @@ def undo(event_id, *, actor):
         lock_capacity()  # same lock order as every other queue operation
         event = AuditEvent.objects.select_for_update().filter(pk=event_id).first()
         if event is None:
-            raise QueueError("Evento non trovato.", 404)
+            raise QueueError("Evento non trovato.", 404, code="not_found")
         if event.event_type not in UNDOABLE_EVENTS or not event.undoable:
-            raise QueueError("Questo evento non è annullabile.", 400)
+            raise QueueError("Questo evento non è annullabile.", 400, code="not_undoable")
         if event.undone_at is not None:
-            raise QueueError("Operazione già annullata.")
+            raise QueueError("Operazione già annullata.", code="already_undone")
         payload = event.payload or {}
         ticket_id = payload.get("ticket_id")
         # the state checks happen under the locks taken by remove()/transition()
@@ -461,12 +618,12 @@ def undo(event_id, *, actor):
 
         if event.event_type == "queue.enqueued":
             if not exists:
-                raise QueueError("La partita non è più in coda: non si può annullare l'inserimento.")
+                raise QueueError("La partita non è più in coda: non si può annullare l'inserimento.", code="stale_status")
             remove(ticket_id, actor=actor, event_type="queue.undo.enqueued", expect_status=Q.STATUS_QUEUED)
             detail = "Inserimento in coda annullato."
         elif event.event_type == "queue.status_changed":
             if not exists:
-                raise QueueError("Ticket non trovato.", 404)
+                raise QueueError("Ticket non trovato.", 404, code="not_found")
             transition(ticket_id, payload.get("previous_status"), actor=actor, position=payload.get("previous_position"),
                        event_type="queue.undo.status_changed", expect_status=payload.get("current_status"))
             detail = "Stato ticket ripristinato."

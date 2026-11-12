@@ -12,6 +12,15 @@ def purge_audit_events() -> int:
 
 
 @shared_task
+def purge_idempotency_keys() -> int:
+    """Daily: drop the idempotency keys older than IDEMPOTENCY_TTL_HOURS (their stored
+    outcomes are retry caches, not history)."""
+    from .idempotency import purge_expired
+
+    return purge_expired()
+
+
+@shared_task
 def clear_expired_sessions() -> None:
     """Daily: drop expired login sessions (database session backend keeps them otherwise)."""
     from django.core.management import call_command
