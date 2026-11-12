@@ -8,7 +8,7 @@ const { loginAs } = require('./authHelper')
 test.describe('Smoke tablet', () => {
   // tag in test title only — matches grep: /@tablet/ in the tablet project
   test('@tablet: la coda pubblica è accessibile su viewport tablet', async ({ page }) => {
-    await page.goto('/public-queue')
+    await page.goto('/public_queue')
     await expect(page.locator('body')).toBeVisible()
     await expect(page.getByRole('heading').first()).toBeVisible()
   })
@@ -17,7 +17,7 @@ test.describe('Smoke tablet', () => {
 test.describe('Smoke phone', () => {
   // tag in test title only — matches grep: /@phone/ in the phone project
   test('@phone: la coda pubblica è accessibile su viewport phone', async ({ page }) => {
-    await page.goto('/public-queue')
+    await page.goto('/public_queue')
     await expect(page.locator('body')).toBeVisible()
     await expect(page.getByRole('heading').first()).toBeVisible()
   })
