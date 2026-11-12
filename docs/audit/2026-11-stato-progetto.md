@@ -312,3 +312,20 @@ Basse:
 - **`AuditEvent` con attore e target.** Colonne nullable o `db_default`; l'attore va passato esplicitamente dai servizi (il thread-local è anonimo con i token); eliminare i dati personali dai payload prima di allungare la retention.
 - **Contatori.** Inizializzazione da `MAX` esistente; allocatore `max(contatore, MAX)+1` con lock; numerazione per campagna (`queue:<campagna>`); allocazione dentro la transazione di business.
 - **Test solo su Postgres**: `select_for_update`, Decimal, DST e vincoli parziali si comportano diversamente su SQLite.
+
+---
+
+## 10. Review di sicurezza del blocco C (2026-11-12)
+Review indipendente dei commit `c9b27d0..a84896c` (permessi, settings di produzione, SSO, token dispositivo, websocket, link pubblici): nessun CRITICO, 3 ALTO, 3 MEDIO, 16 BASSO.
+
+**Risolti**
+- `6275515`: brute force sul login. Throttle per IP anche con sessione aperta; `NUM_PROXIES` a 0 di default, così `X-Forwarded-For` non sceglie il bucket; contatore di errori per username; policy "solo SSO" decisa prima della password; login dell'admin Django protetto allo stesso modo; cache su Redis fail-open; chiavi dispositivo di sviluppo rifiutate con debug spento.
+- `40c2a58`: mulettista senza prezzi in creazione e senza modifiche alle pesate validate; `is_validated` in sola lettura; sorgenti dei dispositivi riservate ai token; `raw` non oggetto → 400; utenti di servizio esclusi dalla gestione utenti; revoca dei token persistente; cancellazione utente con audit solo a esito positivo; impostazioni dell'app con permesso dichiarativo.
+- `8b73132`: blocco dello sblocco pubblico salvato su `PublicLink` con lock; socket chiusi per sessione al logout; riconnessione su 4401 se la sessione è valida; websocket compatibili con `SECRET_KEY_FALLBACKS`; doppia base API in `fetchAll`; pulizia dei dati personali dai vecchi eventi di audit e dal localStorage.
+- Commit successivo: `quick_create` solo in creazione, ricontrollo dei codici fiscali quando cambia il paese, ragione sociale preservata, guardia sull'ultimo superuser nella migrazione 0032.
+
+**Rinviati**
+- Invalidare e poi cancellare una pesata validata, senza audit (MEDIO): step D19, regole di ciclo di vita delle pesate.
+- Loghi SVG caricati prima del controllo raster e ancora serviti da `/media/`: step F23, header `Content-Security-Policy` e `nosniff` su `/media/` in nginx.
+- Stringhe senza `t()` in UsersPage, AdminPage e nelle pagine pubbliche: step F22.
+- Sblocco con l'anno di nascita: anche con il blocco nel database, l'anno resta indovinabile in pochi tentativi. Opzioni da decidere: data di nascita completa oppure PIN stampato sulla ricevuta (Fase 3).

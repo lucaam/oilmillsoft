@@ -11,8 +11,14 @@ from django.db import migrations
 def disable_users_with_inactive_profile(apps, schema_editor):
     UserProfile = apps.get_model("oilmill", "UserProfile")
     User = apps.get_model("auth", "User")
-    user_ids = UserProfile.objects.filter(is_active=False).values_list("user_id", flat=True)
-    User.objects.filter(pk__in=list(user_ids), is_active=True).update(is_active=False)
+    to_disable = set(UserProfile.objects.filter(is_active=False).values_list("user_id", flat=True))
+    superusers = set(User.objects.filter(is_active=True, is_superuser=True).values_list("id", flat=True))
+    superusers |= set(UserProfile.objects.filter(role="superuser", user__is_active=True).values_list("user_id", flat=True))
+    if superusers and superusers <= to_disable:
+        # Never lock everybody out: if every active superuser has a disabled profile, keep
+        # them enabled (an administrator can disable them explicitly afterwards).
+        to_disable -= superusers
+    User.objects.filter(pk__in=list(to_disable), is_active=True).update(is_active=False)
 
 
 class Migration(migrations.Migration):

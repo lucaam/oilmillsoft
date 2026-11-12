@@ -145,9 +145,14 @@ class CustomerSerializer(serializers.ModelSerializer):
         - ``extra`` is merged into the stored value, never replaced (it holds legacy data).
         - no external geocoding on save (address suggestions are an explicit, separate request).
         """
-        quick_create = bool(data.pop("quick_create", False))
-        self._validate_fiscal_ids(data)
+        # quick_create only on creation: on an update it allowed wiping the address.
+        quick_create = bool(data.pop("quick_create", False)) and self.instance is None
         merged = self._merged(data)
+        # Fiscal ids are checked on the merged record when any of them (or the country) changes:
+        # a PATCH of the country alone must not leave an id that is invalid for it. Unrelated
+        # edits do not re-validate legacy ids (data_quality reports them).
+        if self.instance is None or any(field in data for field in ("tax_code", "vat_number", "country_code")):
+            self._validate_fiscal_ids(merged)
 
         tax_code = (merged.get("tax_code") or "").strip()
         vat_number = (merged.get("vat_number") or "").strip()
@@ -167,18 +172,23 @@ class CustomerSerializer(serializers.ModelSerializer):
         data["extra"] = extra
 
         name_fields = ("first_name", "middle_name", "last_name")
-        if any(field in data for field in name_fields) and any(merged.get(field) for field in name_fields):
+        # Persons only: a company's full_name is its business name (a PATCH of the contact's
+        # first name turned "Oleificio Rossi S.r.l." into "Mario").
+        merged_type = data.get("customer_type", merged.get("customer_type"))
+        is_company_record = merged_type == CUSTOMER_TYPE_COMPANY or is_company
+        if not is_company_record and any(field in data for field in name_fields) and any(merged.get(field) for field in name_fields):
             data["full_name"] = " ".join(
                 str(merged.get(field) or "").strip() for field in name_fields if str(merged.get(field) or "").strip()
             )[:200] or merged.get("full_name", "")
             merged["full_name"] = data["full_name"]
 
         if any(field in data for field in ("street_type", "street_name", "street_number", "street_snc")):
-            street_number = "SNC" if merged.get("street_snc") else (merged.get("street_number") or "")
-            address = " ".join(
-                part for part in (merged.get("street_type") or "", merged.get("street_name") or "", street_number) if part
-            ).strip()
-            if address:
+            # Rebuilt from the structured fields only when there is a street name: the street
+            # type alone ("Via") used to pass for an address when the street was wiped.
+            street_name = (merged.get("street_name") or "").strip()
+            if street_name:
+                street_number = "SNC" if merged.get("street_snc") else (merged.get("street_number") or "")
+                address = " ".join(part for part in (merged.get("street_type") or "", street_name, street_number) if part).strip()
                 data["address"] = address[:255]
                 merged["address"] = data["address"]
 

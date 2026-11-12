@@ -110,3 +110,52 @@ def test_country_list_is_the_full_iso_set():
     assert len(COUNTRY_CODES) == 249
     assert COUNTRY_CODES["DE"] == "Germania"
     assert COUNTRY_CODES["US"]
+
+
+def test_quick_create_is_ignored_on_updates(office_client):
+    # Security review: honoured on PATCH, it allowed wiping the address.
+    customer = CustomerFactory()
+    response = _patch(office_client, customer, {"street_name": "", "street_number": "", "address": "", "quick_create": True})
+    assert response.status_code == 400
+    customer.refresh_from_db()
+    assert customer.street_name == "Roma"
+
+
+def test_changing_the_country_revalidates_the_stored_fiscal_ids(office_client):
+    customer = CustomerFactory(country_code="DE", tax_code="DE123456789X", province="", postal_code="80331", city="München")
+    response = _patch(office_client, customer, {"country_code": "IT"})
+    assert response.status_code == 400
+    assert "tax_code" in response.json()
+
+
+def test_unrelated_edits_do_not_revalidate_legacy_fiscal_ids(office_client):
+    customer = CustomerFactory(tax_code="LEGACY-BAD")  # imported data, reported by data_quality
+    assert _patch(office_client, customer, {"phone": "080123456"}).status_code == 200
+
+
+def test_a_company_name_survives_a_patch_of_the_contact_name(office_client):
+    company = CustomerFactory(first_name="", last_name="", full_name="Oleificio Rossi S.r.l.", vat_number="12345678903", customer_type=2)
+    response = _patch(office_client, company, {"first_name": "Mario"})
+    assert response.status_code == 200, response.content
+    company.refresh_from_db()
+    assert company.full_name == "Oleificio Rossi S.r.l."
+
+
+@pytest.mark.django_db
+def test_migration_0032_never_disables_the_last_superuser(django_user_model):
+    from importlib import import_module
+
+    from django.apps import apps
+
+    disable = import_module("oilmill.migrations.0032_sync_user_is_active").disable_users_with_inactive_profile
+    root = django_user_model.objects.create_superuser("root", "root@example.com", "Password123!")
+    clerk = django_user_model.objects.create_user("clerk", "clerk@example.com", "Password123!")
+    UserProfile.objects.filter(user__in=[root, clerk]).update(is_active=False)
+    UserProfile.objects.filter(user=root).update(role=UserProfile.ROLE_SUPERUSER)
+
+    disable(apps, None)
+
+    root.refresh_from_db()
+    clerk.refresh_from_db()
+    assert root.is_active is True  # the only superuser keeps access
+    assert clerk.is_active is False
