@@ -13,21 +13,24 @@ import StatsPage from './pages/StatsPage'
 import AdminPage from './pages/AdminPage'
 import RevenueTodayPage from './pages/RevenueTodayPage'
 
+// Same matrix as apps/backend/oilmill/permissions.py: superuser ⊇ admin ⊇ office.
 const STAFF = ['superuser', 'admin', 'office']
+const ALL_ROLES = [...STAFF, 'tablet', 'forklift', 'viewer']
 
 // Single source of truth for paths, navigation entries and role access.
 export const ROUTES = [
   { id: 'dashboard', path: '/dashboard', icon: 'home', roles: STAFF, redirectIfDenied: true, Component: Dashboard },
-  { id: 'stats', path: '/stats', icon: 'chartGauge', roles: ['superuser', 'office'], Component: StatsPage },
+  { id: 'stats', path: '/stats', icon: 'chartGauge', roles: STAFF, Component: StatsPage },
   { id: 'customers', path: '/customers', icon: 'users', roles: STAFF, Component: CustomersPage },
   { id: 'weighings', path: '/weighings', icon: 'scale', roles: [...STAFF, 'forklift'], Component: WeighingsPage },
   { id: 'tanks', path: '/tanks', icon: 'flask', roles: STAFF, Component: TanksPage },
-  { id: 'queue', path: '/queue', icon: 'queue', roles: ['superuser', 'admin', 'tablet'], Component: QueuePage },
+  { id: 'queue', path: '/queue', icon: 'queue', roles: [...STAFF, 'tablet'], Component: QueuePage },
   { id: 'audit', path: '/audit', icon: 'listCheck', roles: STAFF, Component: AuditPage },
   { id: 'tablet_customers', path: '/tablet_customers', icon: 'apps', roles: [...STAFF, 'tablet', 'forklift'], fullscreen: true, Component: TabletCustomersViewPage },
-  { id: 'public_queue', path: '/public_queue', icon: 'presentation', roles: ['superuser', 'admin', 'tablet', 'viewer'], fullscreen: true, Component: PublicQueueViewPage },
-  { id: 'settings', path: '/settings', icon: 'gear', roles: [...STAFF, 'viewer'], Component: SettingsPage },
-  { id: 'revenue_today', path: '/revenue_today', icon: 'money', roles: ['superuser', 'office'], Component: RevenueTodayPage },
+  { id: 'public_queue', path: '/public_queue', icon: 'presentation', roles: ALL_ROLES, fullscreen: true, Component: PublicQueueViewPage },
+  // personal preferences for everybody; the operational section is admin-only inside the page
+  { id: 'settings', path: '/settings', icon: 'gear', roles: ALL_ROLES, Component: SettingsPage },
+  { id: 'revenue_today', path: '/revenue_today', icon: 'money', roles: STAFF, Component: RevenueTodayPage },
   { id: 'users', path: '/users', icon: 'usersRolesApp', roles: ['superuser', 'admin'], Component: UsersPage },
   { id: 'admin', path: '/administration', icon: 'advancedSettingsApp', roles: ['superuser'], Component: AdminPage },
   // Only when the backend exposes the (destructive) debug endpoints: dev and E2E stacks.

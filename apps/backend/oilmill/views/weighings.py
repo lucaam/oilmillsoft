@@ -18,6 +18,7 @@ from ..models import (
     Weighing,
     WeighingConfiguration,
 )
+from ..permissions import ADMINS, FORKLIFT, INTAKE, STAFF, has_role, roles_required
 from ..serializers import (
     CustomerSerializer,
     WeighingIngestSerializer,
@@ -38,7 +39,7 @@ from .common import (
 class WeighingViewSet(viewsets.ModelViewSet):
     queryset = Weighing.objects.select_related("customer", "validated_by").all()
     serializer_class = WeighingSerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [roles_required(*INTAKE)]
     filterset_fields = ["source", "customer__customer_number", "movement_type", "is_validated"]
 
     def _require_weighings_access(self, request):
@@ -72,14 +73,20 @@ class WeighingViewSet(viewsets.ModelViewSet):
             )
         return super().create(request, *args, **kwargs)
 
+    def _forbid_forklift_pricing(self, request):
+        # Forklift drivers record weights; prices belong to the office.
+        if has_role(request.user, FORKLIFT) and "applied_price_per_kg" in request.data:
+            return _role_forbidden("Il mulettista non può modificare i prezzi.")
+        return None
+
     def update(self, request, *args, **kwargs):
-        err = self._require_weighings_access(request)
+        err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request)
         if err:
             return err
         return super().update(request, *args, **kwargs)
 
     def partial_update(self, request, *args, **kwargs):
-        err = self._require_weighings_access(request)
+        err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request)
         if err:
             return err
         return super().partial_update(request, *args, **kwargs)
@@ -136,6 +143,11 @@ class WeighingViewSet(viewsets.ModelViewSet):
         err = self._require_weighings_access(request)
         if err:
             return err
+        weighing = self.get_object()
+        if has_role(request.user, FORKLIFT):
+            return _role_forbidden("Il mulettista non può eliminare pesate.")
+        if weighing.is_validated and not has_role(request.user, *ADMINS):
+            return _role_forbidden("Solo gli amministratori possono eliminare una pesata validata.")
         return super().destroy(request, *args, **kwargs)
 
     @action(detail=False, methods=["post"], url_path="manual")
@@ -268,7 +280,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
 
 
 class AuditEventsView(APIView):
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
         if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):

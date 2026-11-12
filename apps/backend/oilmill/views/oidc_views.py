@@ -178,8 +178,9 @@ def oidc_reject_link(request):
     if not username:
         return Response({"detail": "Impossibile determinare username SSO."}, status=status.HTTP_400_BAD_REQUEST)
 
-    user, _ = User.objects.get_or_create(username=username)
-    user.is_active = True
+    user, created = User.objects.get_or_create(username=username)
+    if not created and not user.is_active:
+        return Response({"detail": "Account disabilitato."}, status=status.HTTP_403_FORBIDDEN)
     profile = _get_or_create_profile(user)
     profile.oidc_subject = data["oidc_key"]
     profile.save(update_fields=["oidc_subject", "updated_at"])

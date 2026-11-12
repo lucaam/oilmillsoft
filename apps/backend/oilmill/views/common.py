@@ -390,9 +390,7 @@ def _sync_oidc_attributes(user, profile, claims, config):
     if last_name and user.last_name != last_name:
         user.last_name = last_name
         changed_user = True
-    if not user.is_active:
-        user.is_active = True
-        changed_user = True
+    # Never re-enable an account an administrator disabled (the login path rejects it).
     if changed_user:
         user.save()
 
@@ -402,9 +400,6 @@ def _sync_oidc_attributes(user, profile, claims, config):
     if profile.role != role:
         profile.role = role
         profile_fields.append("role")
-    if not profile.is_active:
-        profile.is_active = True
-        profile_fields.append("is_active")
     if profile_fields:
         profile_fields.append("updated_at")
         profile.save(update_fields=profile_fields)

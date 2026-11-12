@@ -166,6 +166,20 @@ class UserManagementViewSet(viewsets.ViewSet):
         if (not self._is_superuser_actor(request)) and new_role == UserProfile.ROLE_SUPERUSER:
             return _role_forbidden("Gli administrator non possono assegnare il ruolo superuser.")
 
+        is_active = _parse_bool(request.data.get("is_active"))
+        demoting = bool(new_role) and new_role != profile.role and profile.role == UserProfile.ROLE_SUPERUSER
+        deactivating = is_active is False and profile.user.is_active
+        if profile.user == request.user and (deactivating or (new_role and new_role != profile.role)):
+            return Response(
+                {"detail": "Non puoi cambiare ruolo o disattivare il tuo stesso account."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if profile.role == UserProfile.ROLE_SUPERUSER and (demoting or deactivating) and _is_last_active_superuser(profile):
+            return Response(
+                {"detail": "Deve restare almeno un superuser attivo."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         if new_role:
             previous_role = profile.role
             profile.role = new_role
@@ -174,11 +188,14 @@ class UserManagementViewSet(viewsets.ViewSet):
             profile.user.save(update_fields=["is_superuser", "is_staff"])
             _record_audit_event("user.role_changed", {"username": profile.user.username, "previous_role": previous_role, "new_role": new_role, "performed_by": _get_request_username(request)})
 
-        is_active = request.data.get("is_active")
         if is_active is not None:
-            previous_active = profile.is_active
-            profile.is_active = bool(is_active)
-            _record_audit_event("user.active_changed", {"username": profile.user.username, "previous_is_active": previous_active, "new_is_active": profile.is_active, "performed_by": _get_request_username(request)})
+            previous_active = profile.user.is_active
+            # User.is_active is what Django enforces (login and existing sessions);
+            # the profile flag is kept as a mirror for the API.
+            profile.is_active = is_active
+            profile.user.is_active = is_active
+            profile.user.save(update_fields=["is_active"])
+            _record_audit_event("user.active_changed", {"username": profile.user.username, "previous_is_active": previous_active, "new_is_active": is_active, "performed_by": _get_request_username(request)})
 
         profile.save(update_fields=["role", "is_active", "updated_at"])
         return Response(UserProfileSerializer(profile).data)
@@ -199,6 +216,8 @@ class UserManagementViewSet(viewsets.ViewSet):
 
         if profile.user == request.user:
             return Response({"detail": "Non puoi eliminare te stesso."}, status=status.HTTP_400_BAD_REQUEST)
+        if profile.role == UserProfile.ROLE_SUPERUSER and _is_last_active_superuser(profile):
+            return Response({"detail": "Deve restare almeno un superuser attivo."}, status=status.HTTP_400_BAD_REQUEST)
 
         _record_audit_event("user.deleted", {"username": profile.user.username, "role": profile.role, "performed_by": _get_request_username(request)})
         profile.user.delete()
@@ -226,3 +245,17 @@ class UserManagementViewSet(viewsets.ViewSet):
         profile.user.save(update_fields=["password"])
         _record_audit_event("user.password_reset", {"username": profile.user.username, "performed_by": _get_request_username(request)})
         return Response({"detail": "Password aggiornata."})
+
+
+def _parse_bool(value):
+    """Accept JSON booleans and the usual form strings; None when not provided.
+    (bool("false") is True, so the raw value cannot be used directly.)"""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _is_last_active_superuser(profile):
+    return not UserProfile.objects.filter(role=UserProfile.ROLE_SUPERUSER, user__is_active=True).exclude(pk=profile.pk).exists()

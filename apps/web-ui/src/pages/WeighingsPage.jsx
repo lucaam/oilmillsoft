@@ -187,6 +187,11 @@ export default function WeighingsPage({ user }) {
   const [settingsLoading, setSettingsLoading] = useState(true)
   const config    = getApiConfig()
   const canManage = ['superuser', 'admin', 'office', 'forklift'].includes(user?.role)
+  // Same rules as the backend: prices and deletions belong to the office; deleting a
+  // validated weighing is reserved to administrators.
+  const canPrice = ['superuser', 'admin', 'office'].includes(user?.role)
+  const canDeleteValidated = ['superuser', 'admin'].includes(user?.role)
+  const canDelete = (weighing) => canPrice && (!weighing.is_validated || canDeleteValidated)
   const { focusTarget, clearFocusTarget } = useNotificationContext()
   const [highlightedWeighingId, setHighlightedWeighingId] = useState(null)
 
@@ -508,7 +513,7 @@ export default function WeighingsPage({ user }) {
     { field: 'net_kg', name: 'Netto (kg)', dataType: 'number', width: '7rem', minWidth: '7rem', align: 'right', render: (value) => Number(value).toFixed(3) },
     { field: 'tare_kg', name: 'Tara (kg)', dataType: 'number', width: '7rem', minWidth: '7rem', align: 'right', render: (value) => value ? Number(value).toFixed(3) : '-' },
     { field: 'source', name: 'Fonte', width: '7rem', minWidth: '7rem' },
-    { field: 'price_value', name: 'Prezzo/kg', dataType: 'number', width: '19rem', minWidth: '19rem', render: (_value, weighing) => canManage ? <PriceEditor weighing={weighing} onSaved={fetchWeighings} /> : `€ ${weighing.applied_price_per_kg ? Number(weighing.applied_price_per_kg).toFixed(2) : '0.00'}` },
+    { field: 'price_value', name: 'Prezzo/kg', dataType: 'number', width: '19rem', minWidth: '19rem', render: (_value, weighing) => canPrice ? <PriceEditor weighing={weighing} onSaved={fetchWeighings} /> : `€ ${weighing.applied_price_per_kg ? Number(weighing.applied_price_per_kg).toFixed(2) : '0.00'}` },
     { field: 'status_label', name: 'Stato', width: '9rem', minWidth: '9rem', render: (_value, weighing) => { const badge = STATUS_BADGE[weighingStatus(weighing)]; return <EuiText size="xs"><EuiBadge color={badge.color}>{badge.label}</EuiBadge>{weighing.is_validated && weighing.validated_by_username && <><br />da {weighing.validated_by_username}</>}</EuiText> } },
   ]
   const weighingActions = canManage ? [
@@ -516,7 +521,7 @@ export default function WeighingsPage({ user }) {
         { name: 'Inserisci in coda', description: 'Inserisci in coda', type: 'icon', icon: 'chevronSingleRight', color: 'success', isPrimary: true, available: (weighing) => weighingStatus(weighing) === 'validated' && weighing.queue_ticket_status !== 'queued', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleEnqueueWeighing(weighing.id) },
         { name: 'Annulla coda', description: (weighing) => `Annulla inserimento in coda #${weighing.queue_ticket_number || weighing.queue_ticket_id}`, type: 'icon', icon: 'undo', color: 'warning', available: (weighing) => weighing.queue_ticket_id && weighing.queue_ticket_status === 'queued', enabled: (weighing) => undoBusyId !== weighing.queue_ticket_id, onClick: (weighing) => handleUndoQueueTicket(weighing.queue_ticket_id) },
         { name: 'Annulla validazione', description: 'Annulla validazione', type: 'icon', icon: 'cross', color: 'warning', available: (weighing) => weighingStatus(weighing) === 'validated', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleInvalidate(weighing.id) },
-        { name: 'Elimina', description: 'Elimina pesata', type: 'icon', icon: 'trash', color: 'danger', isPrimary: true, enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleDelete(weighing.id) },
+        { name: 'Elimina', description: 'Elimina pesata', type: 'icon', icon: 'trash', color: 'danger', isPrimary: true, available: (weighing) => canDelete(weighing), enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleDelete(weighing.id) },
   ] : []
 
   const closeForm = () => { setShowForm(false); setForm(emptyManual); setFormError('') }
@@ -565,7 +570,7 @@ export default function WeighingsPage({ user }) {
           selectable={canManage}
           bulkActions={canManage ? [
             { name: 'Valida selezionate', icon: 'check', color: 'success', onClick: bulkValidate },
-            { name: 'Elimina selezionate', icon: 'trash', color: 'danger', onClick: bulkDelete },
+            ...(canPrice ? [{ name: 'Elimina selezionate', icon: 'trash', color: 'danger', onClick: bulkDelete }] : []),
           ] : []}
           filters={[{
             type: 'field_value_selection',

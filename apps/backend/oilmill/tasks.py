@@ -66,10 +66,10 @@ def sync_oidc_groups() -> dict:
                 role = UserProfile.ROLE_VIEWER
 
             profile, _ = UserProfile.objects.get_or_create(user=u)
-            if profile.role != role or not profile.is_active:
+            # Role sync only: never re-enable an account an administrator disabled.
+            if profile.role != role:
                 profile.role = role
-                profile.is_active = True
-                profile.save(update_fields=["role", "is_active", "updated_at"])
+                profile.save(update_fields=["role", "updated_at"])
                 u.is_superuser = role == UserProfile.ROLE_SUPERUSER
                 u.is_staff = role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}
                 u.save(update_fields=["is_superuser", "is_staff"])

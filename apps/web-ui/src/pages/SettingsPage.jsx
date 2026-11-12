@@ -78,7 +78,8 @@ function SaveBar({ isLoading, label = 'Salva' }) {
 export default function SettingsPage({ user, refreshUser }) {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
-  const isMillSettingsAdmin = ['superuser', 'admin', 'office'].includes(user?.role)
+  // Operational settings are saved by the backend only for superuser/admin (office got a 403).
+  const isMillSettingsAdmin = ['superuser', 'admin'].includes(user?.role)
   const config = getApiConfig()
 
   const [settings, setSettings] = useState(defaultSettings)

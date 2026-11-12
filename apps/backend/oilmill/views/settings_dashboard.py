@@ -23,6 +23,7 @@ from ..models import (
     Weighing,
     WeighingConfiguration,
 )
+from ..permissions import INTAKE, STAFF
 from ..serializers import (
     AppConfigurationSerializer,
     ScaleConfigurationSerializer,
@@ -213,7 +214,7 @@ def _build_customer_charge_row(cust_id, customer, today, default_price_per_kg, t
 @permission_classes([permissions.IsAuthenticated])
 def todays_customer_charges(request):
     # only office staff and admins can access revenue/charges
-    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_OFFICE):
+    if not _has_any_role(request.user, *STAFF):  # revenue: superuser, admin, office
         return Response({"detail": "Solo superuser e staff d'ufficio possono accedere a questa pagina."}, status=status.HTTP_403_FORBIDDEN)
 
     today = timezone.localdate()  # Europe/Rome "today", not the UTC date
@@ -248,7 +249,7 @@ class TodaysCustomerChargeDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def _require_revenue_access(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_OFFICE):
+        if not _has_any_role(request.user, *STAFF):  # revenue: superuser, admin, office
             return Response({"detail": "Solo superuser e staff d'ufficio possono accedere a questa pagina."}, status=status.HTTP_403_FORBIDDEN)
         return None
 
@@ -289,9 +290,10 @@ class WeighingSettingsView(APIView):
         return None
 
     def get(self, request):
-        err = self._require_settings_admin(request)
-        if err:
-            return err
+        # Read access for the intake roles too: the forklift needs the crate tare for the
+        # manual-weighing preview (it used hardcoded 5.5 kg / 150 kg after a 403).
+        if not _has_any_role(request.user, *INTAKE):
+            return _role_forbidden("Permessi insufficienti per le impostazioni pesata.")
         config = WeighingConfiguration.get_current()
         return Response(WeighingConfigurationSerializer(config).data)
 

@@ -21,6 +21,7 @@ from ..models import (
     UserProfile,
     Weighing,
 )
+from ..permissions import QUEUE_OPERATORS, roles_required
 from ..serializers import (
     MillingBatchSerializer,
     QueueTicketSerializer,
@@ -42,7 +43,7 @@ from .common import (
 class QueueTicketViewSet(viewsets.ModelViewSet):
     queryset = QueueTicket.objects.select_related("customer", "batch").all()
     serializer_class = QueueTicketSerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [roles_required(*QUEUE_OPERATORS)]
     filterset_fields = ["status", "queue_number", "customer__customer_number"]
 
     def perform_create(self, serializer):
@@ -640,7 +641,7 @@ class MillingBatchViewSet(RoleProtectedModelViewSet):
     serializer_class = MillingBatchSerializer
     permission_classes = [permissions.IsAuthenticated]
     read_roles = (UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET)
-    write_roles = (UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_TABLET)
+    write_roles = (UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET)
 
 
 class StorageTankViewSet(RoleProtectedModelViewSet):

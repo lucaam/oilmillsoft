@@ -77,7 +77,7 @@ export default function QueuePage({ user }) {
       return []
     }
   })
-  const canManageQueue = ['superuser', 'admin', 'tablet'].includes(user?.role)
+  const canManageQueue = ['superuser', 'admin', 'office', 'tablet'].includes(user?.role)
 
   useEffect(() => {
     fetchQueueAndSupportData()

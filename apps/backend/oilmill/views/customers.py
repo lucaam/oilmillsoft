@@ -1,7 +1,7 @@
 
 from django.contrib.auth import get_user_model
 from django.db.models.deletion import ProtectedError
-from rest_framework import permissions, status, viewsets
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -9,6 +9,7 @@ from ..models import (
     Customer,
     UserProfile,
 )
+from ..permissions import FORKLIFT, STAFF, TABLET, roles_required
 from ..serializers import (
     CustomerSerializer,
 )
@@ -26,7 +27,8 @@ from .common import (
 class CustomerViewSet(viewsets.ModelViewSet):
     queryset = Customer.objects.all()
     serializer_class = CustomerSerializer
-    permission_classes = [permissions.AllowAny]
+    # Desk staff manage customers; tablet/forklift only look them up.
+    permission_classes = [roles_required(*STAFF, read=(TABLET, FORKLIFT))]
     filterset_fields = [
         "customer_number",
         "legacy_id",

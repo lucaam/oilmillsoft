@@ -119,57 +119,58 @@ export default function UsersPage({ user }) {
     }
   }
 
+  // Send a user-management request; on failure show the backend reason (e.g. "you cannot
+  // change your own role", "at least one superuser must stay active").
+  const sendUserRequest = async (url, method, body) => {
+    const config = getApiConfig()
+    const response = await fetch(`${config.api.base}${url}`, {
+      method,
+      credentials: 'include',
+      headers: getJsonHeaders({ includeCsrf: true }),
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}))
+      addToast({ title: data?.detail || `Operazione non riuscita (${response.status})`, color: 'danger' })
+      return false
+    }
+    return true
+  }
+
   const handleRoleChange = async (profileId, newRole) => {
+    const prev = users.find((u) => u.id === profileId)
     try {
-      const config = getApiConfig()
-      await fetch(`${config.api.base}/users/${profileId}/update-role/`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify({ role: newRole }),
-      })
-      // record undo (restore previous role)
-      const prev = users.find((u) => u.id === profileId)
+      if (!(await sendUserRequest(`/users/${profileId}/update-role/`, 'PATCH', { role: newRole }))) return
+      // undo only after the change really happened
       if (prev) undoStore.setLastAction({ type: 'user_role_change', page: 'users', description: `Ripristina ruolo ${prev.username}`, undo: { endpoint: `/users/${profileId}/update-role/`, method: 'PATCH', body: { role: prev.role } } })
-      await fetchUsers()
     } catch (err) {
-      console.error('Failed to update role:', err)
+      addToast({ title: err.message, color: 'danger' })
+    } finally {
+      await fetchUsers()
     }
   }
 
   const handleToggleActive = async (profileId, isActive) => {
+    const prev = users.find((u) => u.id === profileId)
     try {
-      const config = getApiConfig()
-      await fetch(`${config.api.base}/users/${profileId}/update-role/`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify({ is_active: !isActive }),
-      })
-      const prev = users.find((u) => u.id === profileId)
+      if (!(await sendUserRequest(`/users/${profileId}/update-role/`, 'PATCH', { is_active: !isActive }))) return
       if (prev) undoStore.setLastAction({ type: 'user_toggle_active', page: 'users', description: `Ripristina attivo ${prev.username}`, undo: { endpoint: `/users/${profileId}/update-role/`, method: 'PATCH', body: { is_active: prev.is_active } } })
-      await fetchUsers()
     } catch (err) {
-      console.error('Failed to toggle active:', err)
+      addToast({ title: err.message, color: 'danger' })
+    } finally {
+      await fetchUsers()
     }
   }
 
   const handleDelete = async (profileId, username) => {
     if (!(await confirm(t('users.delete_confirm', { username }), { title: t('users.delete_user_title'), confirmText: 'Elimina', danger: true }))) return
     try {
-      const config = getApiConfig()
-      const prev = users.find((u) => u.id === profileId) || null
-      if (prev) {
-        undoStore.setLastAction({ type: 'user_delete', page: 'users', description: `Ricrea utente ${prev.username}`, undo: { endpoint: '/users/', method: 'POST', body: { username: prev.username, first_name: prev.first_name, last_name: prev.last_name, email: prev.email, role: prev.role } } })
-      }
-      await fetch(`${config.api.base}/users/${profileId}/delete/`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: getJsonHeaders({ includeCsrf: true }),
-      })
-      await fetchUsers()
+      // No undo for deletions: a deleted account cannot be recreated without its password.
+      await sendUserRequest(`/users/${profileId}/delete/`, 'DELETE')
     } catch (err) {
-      console.error('Failed to delete user:', err)
+      addToast({ title: err.message, color: 'danger' })
+    } finally {
+      await fetchUsers()
     }
   }
 

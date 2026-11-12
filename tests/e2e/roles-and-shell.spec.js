@@ -33,11 +33,12 @@ test.describe('Roles and responsive shell', () => {
 
   test('role matrix exposes the expected navigation and denies restricted pages', async ({ page }) => {
     const suffix = Date.now().toString().slice(-6)
+    // Same matrix as apps/backend/oilmill/permissions.py and apps/web-ui/src/routes.jsx
     const accounts = [
-      { username: `role.admin.${suffix}`, password: 'Password123!', role: 'admin', visible: [/Customers/i, /Weighings/i, /Active Queue/i, /Settings/i, /^Users$/i], hidden: [/Administration/i, /Debug/i], deniedRoute: '/#/admin' },
-      { username: `role.office.${suffix}`, password: 'Password123!', role: 'office', visible: [/Stats/i, /Customers/i, /Revenue Today/i, /Settings/i], hidden: [/Administration/i, /Debug/i, /^Users$/i, /Active Queue/i, /Public View/i], deniedRoute: '/#/queue' },
-      { username: `role.tablet.${suffix}`, password: 'Password123!', role: 'tablet', visible: [/Active Queue/i, /Tablet View/i, /Public View/i], hidden: [/Weighings/i, /Stats/i, /Settings/i, /Administration/i], deniedRoute: '/#/weighings' },
-      { username: `role.forklift.${suffix}`, password: 'Password123!', role: 'forklift', visible: [/Weighings/i, /Tablet View/i], hidden: [/Active Queue/i, /Stats/i, /Settings/i, /Administration/i, /Public View/i], deniedRoute: '/#/queue' },
+      { username: `role.admin.${suffix}`, password: 'Password123!', role: 'admin', visible: [/Stats/i, /Customers/i, /Weighings/i, /Active Queue/i, /Revenue Today/i, /Settings/i, /^Users$/i], hidden: [/Administration/i, /Debug/i], deniedRoute: '/#/admin' },
+      { username: `role.office.${suffix}`, password: 'Password123!', role: 'office', visible: [/Stats/i, /Customers/i, /Active Queue/i, /Revenue Today/i, /Public View/i, /Settings/i], hidden: [/Administration/i, /Debug/i, /^Users$/i], deniedRoute: '/#/users' },
+      { username: `role.tablet.${suffix}`, password: 'Password123!', role: 'tablet', visible: [/Active Queue/i, /Tablet View/i, /Public View/i, /Settings/i], hidden: [/Weighings/i, /Stats/i, /Administration/i], deniedRoute: '/#/weighings' },
+      { username: `role.forklift.${suffix}`, password: 'Password123!', role: 'forklift', visible: [/Weighings/i, /Tablet View/i], hidden: [/Active Queue/i, /Stats/i, /Administration/i], deniedRoute: '/#/queue' },
     ]
 
     for (const account of accounts) {
@@ -76,6 +77,28 @@ test.describe('Roles and responsive shell', () => {
 
     await page.goto('/tablet_customers')
     await page.locator('[data-test-subj="fullscreen-logout"]').click()
+    await expect(page.locator('input[name="username"]')).toBeVisible()
+  })
+
+  test('un utente disattivato non riesce più ad accedere', async ({ page }) => {
+    // Audit S4: UserProfile.is_active was never enforced.
+    const suffix = Date.now().toString().slice(-6)
+    const username = `disabled.${suffix}`
+    const created = await createUser(page, { username, password: 'Password123!', first_name: 'Dis', last_name: 'Abled', email: `${username}@example.com`, role: 'office' })
+
+    const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'csrftoken')?.value
+    const disable = await page.request.patch(`/api/v1/users/${created.id}/update-role/`, {
+      data: { is_active: false },
+      headers: csrf ? { 'X-CSRFToken': csrf } : {},
+    })
+    expect(disable.ok()).toBeTruthy()
+
+    await logout(page)
+    await page.locator('input[name="username"]').fill(username)
+    await page.locator('input[name="password"]').fill('Password123!')
+    const attempt = page.waitForResponse((resp) => resp.url().includes('/api/v1/auth/login/'))
+    await page.locator('button[type="submit"]').click()
+    expect((await attempt).status()).not.toBe(200)
     await expect(page.locator('input[name="username"]')).toBeVisible()
   })
 })
