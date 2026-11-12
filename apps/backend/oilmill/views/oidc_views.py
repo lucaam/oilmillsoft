@@ -1,274 +1,136 @@
+"""OIDC endpoints; the flow is in services.sso.
+
+With the installation's kill switch off (OILMILL_OIDC_ENABLED) every endpoint answers 404,
+and the login steps also while SSO is not enabled in the settings. The browser steps (start
+and callback) always end with a redirect to the UI: ``/?sso_error=<code>`` on a refusal, the
+link page when an existing account must be proved first. Clients only ever get an error
+code and its message, never an exception's text.
+"""
+
+import functools
 from urllib.parse import urlencode
 
-from django.contrib.auth import get_user_model, login
-from django.shortcuts import redirect
-from rest_framework import permissions, status
-from rest_framework.decorators import api_view, permission_classes
+from django.http import Http404, HttpResponseRedirect
+from django.utils.http import url_has_allowed_host_and_scheme
+from rest_framework import permissions
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.response import Response
 
-from ..models import (
-    AppConfiguration,
-    UserProfile,
-)
-from ..serializers import (
-    UserProfileSerializer,
-)
-from ..tasks import sync_oidc_groups
+from ..models import AppConfiguration
+from ..permissions import SUPERUSER, roles_required
+from ..serializers import UserProfileSerializer
+from ..services import sso
+from ..throttling import LoginRateThrottle, SSORateThrottle
+from .common import _get_or_create_profile
 
-User = get_user_model()
-from .common import (
-    _build_oidc_authorization_url,
-    _discover_oidc_provider,
-    _exchange_oidc_code,
-    _fetch_oidc_userinfo,
-    _get_oidc_claims,
-    _get_oidc_username,
-    _get_or_create_profile,
-    _has_any_role,
-    _oidc_discovery_candidates,
-    _resolve_oidc_user,
-    _role_forbidden,
-    _sync_oidc_attributes,
-    require_sso,
-)
+LINK_PAGE = "/confirm-oidc-link"
 
 
+def require_sso(view_func):
+    """404 for every OIDC endpoint unless SSO is enabled for the installation. Outside the
+    DRF view, so neither authentication nor throttling runs first."""
+
+    @functools.wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not sso.sso_available():
+            raise Http404
+        return view_func(request, *args, **kwargs)
+
+    return wrapper
+
+
+def _active_config():
+    config = AppConfiguration.get_current()
+    if not sso.sso_active(config):
+        raise Http404
+    return config
+
+
+def _ui_redirect(path, **params):
+    return HttpResponseRedirect(f"{path}?{urlencode(params)}" if params else path)
+
+
+def _after_login_path(config):
+    """A path of this application only: the setting must never become an open redirect."""
+    target = (config.oidc_login_redirect_url or "/").strip()
+    if not target.startswith("/") or not url_has_allowed_host_and_scheme(target, allowed_hosts=set()):
+        return "/"
+    return target
+
+
+@require_sso
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
-@require_sso
+@throttle_classes([SSORateThrottle])
 def oidc_login(request):
-    config = AppConfiguration.get_current()
-    if not config.oidc_enabled:
-        return Response({"detail": "SSO non è abilitato."}, status=status.HTTP_404_NOT_FOUND)
-
-    if not config.oidc_provider_url or not config.oidc_client_id or not config.oidc_client_secret or not config.oidc_callback_url:
-        return Response({"detail": "Configurazione SSO incompleta."}, status=status.HTTP_400_BAD_REQUEST)
-
+    config = _active_config()
     try:
-        authorization_url = _build_oidc_authorization_url(request, config)
-    except Exception as exc:
-        return Response({"detail": f"Errore di configurazione OIDC: {exc}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        url = sso.start_login(request, config)
+    except sso.SSOError as error:
+        return _ui_redirect("/", sso_error=error.code)
+    return HttpResponseRedirect(url)
 
-    return redirect(authorization_url)
 
-
+@require_sso
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
-@require_sso
+@throttle_classes([SSORateThrottle])
 def oidc_callback(request):
-    config = AppConfiguration.get_current()
-    if not config.oidc_enabled:
-        return Response({"detail": "SSO non è abilitato."}, status=status.HTTP_404_NOT_FOUND)
-
-    state = request.GET.get("state")
-    if state != request.session.get("oidc_state"):
-        return Response({"detail": "Stato di autenticazione non valido."}, status=status.HTTP_400_BAD_REQUEST)
-
-    code = request.GET.get("code")
-    if not code:
-        return Response({"detail": "Codice di autorizzazione mancante."}, status=status.HTTP_400_BAD_REQUEST)
-
-    frontend_base = config.oidc_login_redirect_url or "/"
-
+    config = _active_config()
     try:
-        token_data = _exchange_oidc_code(config, code)
-        access_token = token_data.get("access_token")
-        if not access_token:
-            raise ValueError("Nessun access token ricevuto dal provider.")
-
-        userinfo = _fetch_oidc_userinfo(config, access_token)
-        claims = _get_oidc_claims(token_data, userinfo, config)
-        user, action = _resolve_oidc_user(claims, config, request=request)
-
-        if action == "pending_link":
-            # Store the claims in session; redirect browser to the confirm-link page.
-            # The session key "pending_oidc_link" was already written by _resolve_oidc_user.
-            return redirect("{}#/confirm-oidc-link".format(frontend_base.rstrip("/")))
-
-        login(request, user)
-    except PermissionError as exc:
-        return redirect("{}#/login?oidc_error={}".format(
-            frontend_base.rstrip("/"),
-            urlencode({"msg": str(exc)}),
-        ))
-    except Exception as exc:
-        return Response({"detail": f"Errore OIDC: {exc}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-    return redirect(frontend_base)
+        outcome = sso.complete_login(request, config)
+    except sso.SSOError as error:
+        sso.record_refusal(request, error, config)
+        return _ui_redirect("/", sso_error=error.code)
+    if outcome.pending_link:
+        return _ui_redirect(LINK_PAGE)
+    return _ui_redirect(_after_login_path(config))
 
 
+@require_sso
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
-@require_sso
 def oidc_pending_link(request):
-    """
-    Return information about a pending OIDC account-link stored in the session.
-    The browser is redirected here after a successful SSO flow when the user's
-    email matches an existing local account and the policy is 'link_confirm'.
-    """
-    data = request.session.get("pending_oidc_link")
-    if not data:
-        return Response({"pending": False})
-
-    claims = data.get("claims", {})
-    try:
-        existing = User.objects.get(pk=data["existing_user_id"])
-    except User.DoesNotExist:
-        del request.session["pending_oidc_link"]
-        return Response({"pending": False})
-
-    return Response({
-        "pending": True,
-        "sso_email": (claims.get("email") or "").strip(),
-        "sso_name": "{} {}".format(claims.get("given_name", ""), claims.get("family_name", "")).strip(),
-        "existing_username": existing.username,
-        "existing_email": existing.email,
-    })
+    """Whether this browser has an SSO identity waiting to be linked. Nothing about the
+    account it would be linked to (username, email) is ever returned."""
+    _active_config()
+    return Response({"pending": sso.pending_link(request) is not None})
 
 
+@require_sso
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
-@require_sso
+@throttle_classes([LoginRateThrottle])
 def oidc_confirm_link(request):
-    """
-    Confirm the pending OIDC account link: set oidc_subject on the existing user,
-    then log in.
-    """
-    data = request.session.get("pending_oidc_link")
-    if not data:
-        return Response({"detail": "Nessun collegamento SSO in sospeso."}, status=status.HTTP_400_BAD_REQUEST)
-
+    """``{"password"}`` of the existing account: the identity is linked and logged in."""
+    config = _active_config()
+    password = request.data.get("password")
     try:
-        existing = User.objects.get(pk=data["existing_user_id"])
-    except User.DoesNotExist:
-        del request.session["pending_oidc_link"]
-        return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
-
-    profile = _get_or_create_profile(existing)
-    profile.oidc_subject = data["oidc_key"]
-    profile.save(update_fields=["oidc_subject", "updated_at"])
-
-    config = AppConfiguration.get_current()
-    _sync_oidc_attributes(existing, profile, data["claims"], config)
-
-    del request.session["pending_oidc_link"]
-    login(request, existing)
-
-    return Response({"user": UserProfileSerializer(profile).data})
+        user = sso.confirm_link(request, password if isinstance(password, str) else "", config)
+    except sso.SSOError as error:
+        sso.record_refusal(request, error, config)
+        return Response({"detail": error.message, "code": error.code}, status=error.status)
+    return Response({"user": UserProfileSerializer(_get_or_create_profile(user)).data})
 
 
+@require_sso
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
-@require_sso
 def oidc_reject_link(request):
-    """
-    Reject the pending OIDC account link.
-    Depending on oidc_auto_create_users:
-      - True  → create a new separate SSO account and log in
-      - False → deny access
-    """
-    data = request.session.get("pending_oidc_link")
-    if not data:
-        return Response({"detail": "Nessun collegamento SSO in sospeso."}, status=status.HTTP_400_BAD_REQUEST)
-
-    del request.session["pending_oidc_link"]
-
-    config = AppConfiguration.get_current()
-    if not getattr(config, "oidc_auto_create_users", True):
-        return Response(
-            {"detail": "Accesso negato: la creazione automatica di account è disabilitata."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
-    claims = data["claims"]
-    username = _get_oidc_username(claims)
-    if not username:
-        return Response({"detail": "Impossibile determinare username SSO."}, status=status.HTTP_400_BAD_REQUEST)
-
-    user, created = User.objects.get_or_create(username=username)
-    if not created and not user.is_active:
-        return Response({"detail": "Account disabilitato."}, status=status.HTTP_403_FORBIDDEN)
-    profile = _get_or_create_profile(user)
-    profile.oidc_subject = data["oidc_key"]
-    profile.save(update_fields=["oidc_subject", "updated_at"])
-    _sync_oidc_attributes(user, profile, claims, config)
-
-    login(request, user)
-    return Response({"user": UserProfileSerializer(profile).data})
+    """The person does not link: the pending identity is dropped (no account is created)."""
+    _active_config()
+    sso.cancel_link(request)
+    return Response({"status": "cancelled"})
 
 
-@api_view(["POST"])
-@permission_classes([permissions.IsAuthenticated])
 @require_sso
-def app_settings_sync(request):
-    # Role sync rewrites every SSO user's role: superusers only (any user could trigger it).
-    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
-        return _role_forbidden("Solo i superuser possono avviare la sincronizzazione SSO.")
-    task = sync_oidc_groups.delay()
-    return Response({"task_id": task.id, "status": "scheduled"})
-
-
 @api_view(["POST"])
-@permission_classes([permissions.IsAuthenticated])
-@require_sso
+@permission_classes([roles_required(SUPERUSER)])
 def oidc_discover(request):
-    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
-        return Response({"detail": "Superuser access required"}, status=status.HTTP_403_FORBIDDEN)
-
-    provider_url = (request.data.get("provider_url") or "").strip()
-    if not provider_url:
-        return Response({"detail": "provider_url obbligatorio"}, status=status.HTTP_400_BAD_REQUEST)
-
+    """Superusers: read a provider's discovery document and suggest the settings."""
     config = AppConfiguration.get_current()
-    last_error = None
-    provider_info = None
-    resolved_url = None
-
-    for candidate in _oidc_discovery_candidates(provider_url):
-        try:
-            provider_info = _discover_oidc_provider(candidate)
-            resolved_url = candidate
-            break
-        except Exception as exc:
-            last_error = exc
-
-    if provider_info is None:
-        return Response({"detail": f"Discovery OIDC fallita: {last_error}"}, status=status.HTTP_400_BAD_REQUEST)
-
-    claims_supported = provider_info.get("claims_supported") or []
-    scopes_supported = provider_info.get("scopes_supported") or []
-
-    preferred_group_attr = "groups"
-    if isinstance(claims_supported, list):
-        if "groups" in claims_supported:
-            preferred_group_attr = "groups"
-        elif "roles" in claims_supported:
-            preferred_group_attr = "roles"
-        elif config.oidc_group_attribute:
-            preferred_group_attr = config.oidc_group_attribute
-
-    preferred_scopes = ["openid", "email", "profile", preferred_group_attr]
-    if isinstance(scopes_supported, list) and scopes_supported:
-        preferred_scopes = [scope for scope in preferred_scopes if scope in scopes_supported]
-        if "openid" not in preferred_scopes and "openid" in scopes_supported:
-            preferred_scopes.insert(0, "openid")
-
-    callback_url = request.build_absolute_uri("/api/v1/auth/oidc/callback/")
-
-    return Response({
-        "resolved_discovery_url": resolved_url,
-        "issuer": provider_info.get("issuer", ""),
-        "authorization_endpoint": provider_info.get("authorization_endpoint", ""),
-        "token_endpoint": provider_info.get("token_endpoint", ""),
-        "userinfo_endpoint": provider_info.get("userinfo_endpoint", ""),
-        "end_session_endpoint": provider_info.get("end_session_endpoint", ""),
-        "jwks_uri": provider_info.get("jwks_uri", ""),
-        "scopes_supported": scopes_supported,
-        "claims_supported": claims_supported,
-        "suggested": {
-            "oidc_provider_url": resolved_url or provider_url,
-            "oidc_callback_url": callback_url,
-            "oidc_group_attribute": preferred_group_attr,
-            "oidc_scopes": " ".join(preferred_scopes) if preferred_scopes else (config.oidc_scopes or "openid email profile groups"),
-        },
-    })
+    try:
+        result = sso.discover(request.data.get("provider_url"), request, config)
+    except sso.SSOError as error:
+        return Response({"detail": error.message, "code": error.code}, status=400)
+    return Response(result)

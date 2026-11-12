@@ -72,7 +72,7 @@ The backend uses environment variables defined in `docker-compose.yml`:
 - `OILMILL_LOGIN_MAX_FAILURES_TOTAL` (default `50`): wrong passwords per username from any IP in 15 minutes (distributed guessing). Anyone can deliberately keep an account locked this way: `python manage.py unlock_login <username>` clears it.
 - `OILMILL_THROTTLE_PUBLIC_UNLOCK` (default `10/min`): attempts per client IP on the public name unlock (each public link also has its own lockout, stored in the database).
 - `OILMILL_ENABLE_DEBUG_ENDPOINTS` (default `false`): data reset and seed endpoints, development and E2E only.
-- `OILMILL_OIDC_ENABLED` (default `false`): SSO kill switch; while off every OIDC endpoint answers 404.
+- `OILMILL_OIDC_ENABLED` (default `false`): SSO kill switch; while off every OIDC endpoint answers 404 (see "SSO (OIDC)" below).
 
 ### Production stack (`.env` of `docker-compose.prod.yml`)
 
@@ -89,7 +89,17 @@ The template is [.env.example](.env.example). Besides the variables above:
 
 ### SSO (OIDC)
 
-SSO is configured in the application (Administration → SSO settings, stored in the database), not through environment variables. `OILMILL_OIDC_ENABLED` is the installation kill switch: while it is `false` (the default) every OIDC endpoint answers 404 and the login page hides the SSO button, whatever the stored settings say. The SSO login is being rewritten (Phase 2 of the roadmap); keep it off.
+OpenID Connect, authorization code with PKCE (authlib). The provider-side setup, the development identity provider (Dex) and the security rules are in [dev/sso/README.md](dev/sso/README.md).
+
+- `OILMILL_OIDC_ENABLED` (default `false`): the installation's kill switch. While off, every OIDC endpoint answers 404 and the login page hides the SSO button, whatever the stored settings say.
+- The settings live in the database (Administration → SSO). With `OILMILL_OIDC_ISSUER` set, `manage.py configure_sso` (run at every backend start) writes them from these variables; unset optional ones take their defaults, and edits in the admin page last until the next start:
+  - `OILMILL_OIDC_ISSUER`, `OILMILL_OIDC_CLIENT_ID`, `OILMILL_OIDC_CLIENT_SECRET` (required together);
+  - `OILMILL_OIDC_CALLBACK_URL` (default: `/api/v1/auth/oidc/callback/` on the address in use);
+  - `OILMILL_OIDC_SCOPES` (default `openid email profile groups`), `OILMILL_OIDC_GROUPS_CLAIM` (default `groups`);
+  - `OILMILL_OIDC_ROLE_MAP` (JSON `{"office": ["oilmill-office"], ...}`), `OILMILL_OIDC_DEFAULT_ROLE` (empty = refused; `viewer`, `forklift`, `tablet` or `office`);
+  - `OILMILL_OIDC_ALLOW_LOCAL_LOGIN`, `OILMILL_OIDC_AUTO_CREATE_USERS` (default `true`), `OILMILL_OIDC_LOGIN_REDIRECT_URL` (default `/`).
+- `OILMILL_OIDC_BACKCHANNEL_URL`: development only, unset in production (see the README).
+- `OILMILL_OIDC_HTTP_TIMEOUT_SECONDS` (default `10`), `OILMILL_THROTTLE_SSO` (default `30/min`, SSO start and callback per client IP).
 
 ## Health Checks
 

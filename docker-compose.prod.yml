@@ -62,6 +62,7 @@ services:
       sh -c "python manage.py migrate --noinput
       && python manage.py collectstatic --noinput
       && python manage.py ensure_device_tokens
+      && python manage.py configure_sso
       && python manage.py first_run_setup
       && daphne -b 0.0.0.0 -p 8010 config.asgi:application"
     volumes:

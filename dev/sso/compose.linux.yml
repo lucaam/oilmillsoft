@@ -1,0 +1,18 @@
+# Development SSO with the host networking variant (docker-compose.linux.yml), after
+# dev/sso/compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.linux.yml \
+#     -f dev/sso/compose.yml -f dev/sso/compose.linux.yml up --build
+#
+# Every service is on the host network: the backend reaches Dex at the browser's address
+# (localhost:5556), so no back-channel. Dex listens on 127.0.0.1 only.
+services:
+  sso:
+    network_mode: host
+    ports: !reset []
+    environment:
+      DEX_WEB_HTTP: 127.0.0.1:5556
+
+  backend:
+    environment:
+      OILMILL_OIDC_BACKCHANNEL_URL: ""

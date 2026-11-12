@@ -11,6 +11,7 @@ from .models import (
     MillingBatch,
     PublicLink,
     QueueTicket,
+    SSOIdentity,
     Weighing,
 )
 from .services.audit import record as audit
@@ -163,4 +164,31 @@ class PublicLinkAdmin(admin.ModelAdmin):
             link.reissue()
             audit("public_link.reissued", {"weighing_id": link.weighing_id}, actor=request.user, target=link)
         self.message_user(request, f"Link rigenerati: {len(links)}")
+
+
+@admin.register(SSOIdentity)
+class SSOIdentityAdmin(admin.ModelAdmin):
+    """SSO identities, created only by services.sso. Deleting one unlinks it: at the next SSO
+    login that person is offered the link again (verified email and local password)."""
+
+    list_display = ("user", "issuer", "created_at", "last_login_at")
+    list_filter = ("issuer",)
+    search_fields = ("user__username",)
+    fields = ("user", "issuer", "subject", "created_at", "last_login_at")
+    readonly_fields = fields
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def delete_model(self, request, obj):
+        user, payload = obj.user, {"issuer": obj.issuer, "identity_id": obj.pk}
+        super().delete_model(request, obj)
+        audit("sso.unlinked", payload, actor=request.user, target=user)
+
+    def delete_queryset(self, request, queryset):
+        for identity in list(queryset.select_related("user")):
+            self.delete_model(request, identity)
 

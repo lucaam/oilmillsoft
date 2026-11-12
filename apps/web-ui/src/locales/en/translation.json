@@ -832,7 +832,24 @@
     "local": "Sign in with a local account",
     "failed": "Sign-in failed",
     "setup_code": "Setup code",
-    "setup_code_help": "Printed by the backend at startup: docker compose logs backend"
+    "setup_code_help": "Printed by the backend at startup: docker compose logs backend",
+    "sso_error_title": "SSO sign-in failed",
+    "sso_errors": {
+      "not_configured": "SSO is not configured: ask the administrator.",
+      "provider_unreachable": "The SSO provider does not answer: try again shortly.",
+      "provider_error": "The SSO provider did not complete the sign-in: try again.",
+      "state_invalid": "The sign-in request expired or is not valid: try again.",
+      "token_invalid": "The SSO provider sent an invalid token: access denied.",
+      "account_disabled": "Your account is disabled: ask the administrator.",
+      "no_role": "Your SSO account has no role in OilMill: ask the administrator to add you to a group.",
+      "email_not_verified": "The SSO provider has not verified this account's email: access denied.",
+      "email_in_use": "An OilMill account already uses this email and cannot be linked from here: ask the administrator.",
+      "not_provisioned": "Your SSO account is not enabled in OilMill: ask the administrator.",
+      "link_expired": "The link expired: sign in with SSO again.",
+      "wrong_password": "Wrong password.",
+      "too_many_attempts": "Too many attempts: try again later.",
+      "unknown": "SSO sign-in failed: try again."
+    }
   },
   "public_queue": {
     "subtitle": "Live public dashboard",
@@ -974,8 +991,8 @@
       "title": "SSO / OAuth settings",
       "description": "OpenID Connect provider for federated sign-in.",
       "enable": "Enable SSO / OAuth sign-in",
-      "provider_url": "Provider URL (discovery)",
-      "provider_url_help": "Discovery fetches the endpoints, the suggested callback, the groups claim and the scopes.",
+      "provider_url": "Provider issuer (URL)",
+      "provider_url_help": "The issuer URL, the \"iss\" of the tokens. Discovery fetches the endpoints, the groups claim and the scopes.",
       "provider_url_required": "Enter the provider URL first to run the discovery.",
       "discover": "Discovery",
       "discovery_done": "Discovery completed",
@@ -988,26 +1005,21 @@
       "group_claim": "Groups claim",
       "scopes": "Scopes",
       "role_map": "Groups → roles map (JSON)",
-      "role_map_help": "Keys: superuser, admin, office, tablet, forklift, viewer. Values: lists of the provider's group names.",
+      "role_map_help": "Keys: superuser, admin, office, tablet, forklift, viewer. Values: the provider's groups, e.g. {\"office\": [\"oilmill-office\"]}. The role is refreshed at every sign-in; with several groups the highest role wins.",
       "role_map_invalid": "The roles map must be valid JSON.",
       "policy_title": "SSO access rules",
-      "policy_description": "Rules for local users and for new users coming from the provider.",
+      "policy_description": "Local sign-in and new users. An existing account with the same email is linked only with its password, and only if the provider verified the email.",
       "allow_local": "Allow local sign-in (username and password) when SSO is on",
-      "auto_create": "Create new SSO users automatically (with the viewer role)",
-      "existing_user": "SSO user with the same email as a local account",
-      "existing_user_help": "What happens when the provider's email matches a local user's.",
-      "policy": {
-        "link_confirm": "Ask the user to confirm before linking the accounts",
-        "link_auto": "Link automatically by email (no confirmation)",
-        "deny": "Deny SSO sign-in",
-        "create_separate": "Create a separate SSO account"
-      },
+      "auto_create": "Create new SSO users automatically (with their groups' role)",
       "save": "Save SSO settings",
       "saved": "SSO settings saved.",
       "save_failed": "The SSO settings could not be saved.",
-      "sync": "Sync groups now",
-      "sync_started": "Sync started",
-      "sync_failed": "Sync failed"
+      "callback_url_help": "Register it as is at the provider. Empty: /api/v1/auth/oidc/callback/ on the address in use.",
+      "default_role": "Role of people in no mapped group",
+      "default_role_help": "Never admin or superuser: those roles come from groups only.",
+      "default_role_none": "None: access denied",
+      "managed_title": "Settings managed by the environment",
+      "managed_body": "The <code>OILMILL_OIDC_*</code> variables rewrite these settings at every backend start: changes made here last until the next restart."
     },
     "notifications": {
       "email_title": "Email (SMTP)",
@@ -1041,14 +1053,14 @@
     "failed": "The undo failed."
   },
   "sso_link": {
-    "title": "Link the SSO account",
-    "load_failed": "The SSO link details could not be loaded.",
-    "link_failed": "The accounts could not be linked.",
-    "reject_failed": "Access denied.",
-    "match": "The SSO identity with email <strong>{{email}}</strong>{{name}} matches the existing local account <strong>{{username}}</strong>.",
-    "question": "Link these two accounts? Afterwards, SSO sign-in will use the existing local account.",
-    "confirm": "Yes, link the accounts",
-    "separate": "No, use a separate SSO account"
+    "title": "Link your SSO account",
+    "body": "An OilMill account with the same email as your SSO account already exists. To link them, enter that account's password: from then on, SSO sign-in uses the existing account.",
+    "password": "Password of the existing account",
+    "confirm": "Link and sign in",
+    "cancel": "Cancel",
+    "back_to_login": "Back to sign-in",
+    "load_failed": "The SSO link could not be loaded.",
+    "link_failed": "The accounts could not be linked."
   },
   "table": {
     "columns": "Columns",

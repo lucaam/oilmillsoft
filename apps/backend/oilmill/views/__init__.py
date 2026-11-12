@@ -10,7 +10,6 @@ from .debug_admin import (
     debug_seed_test_data,
 )
 from .oidc_views import (
-    app_settings_sync,
     oidc_callback,
     oidc_confirm_link,
     oidc_discover,
@@ -92,7 +91,6 @@ __all__ = [
     "oidc_pending_link",
     "oidc_confirm_link",
     "oidc_reject_link",
-    "app_settings_sync",
     "oidc_discover",
     "debug_reset_and_seed",
     "debug_reset_production_clean",

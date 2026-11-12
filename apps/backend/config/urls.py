@@ -25,7 +25,6 @@ from oilmill.views import (
     WeighingSettingsView,
     WeighingViewSet,
     address_suggestions,
-    app_settings_sync,
     auth_login,
     auth_logout,
     auth_state,
@@ -85,7 +84,6 @@ urlpatterns = [
     path("api/v1/me/", current_user, name="current-user"),
     path("api/v1/dashboard/summary/", dashboard_summary, name="dashboard-summary"),
     path("api/v1/app-settings/", AppSettingsView.as_view(), name="app-settings"),
-    path("api/v1/app-settings/sync/", app_settings_sync, name="app-settings-sync"),
     path("api/v1/operations/insights/", operations_insights, name="operations-insights"),
     # ?date_from=&date_to= (default today); the "today-" paths are the former names
     path("api/v1/revenue/customers/", todays_customer_charges, name="revenue-customers"),

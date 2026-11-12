@@ -36,6 +36,7 @@ from ..serializers import (
 from ..services import analytics
 from ..services.insights import build_operations_insights
 from ..services.pricing import PRICE_STEP
+from ..services.sso import sso_active
 from ..services.weighings import LifecycleError
 
 User = get_user_model()
@@ -43,7 +44,6 @@ from .common import (
     _get_or_create_profile,
     _has_any_role,
     _role_forbidden,
-    sso_active,
 )
 
 
@@ -293,19 +293,12 @@ class AppSettingsView(APIView):
             if profile.role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}:
                 return Response(AppConfigurationSerializer(config, context={"request": request}).data)
             if profile.role == UserProfile.ROLE_OFFICE:
-                data = AppConfigurationSerializer(config, context={"request": request}).data
-                data.pop("oidc_client_secret", None)
-                data.pop("oidc_sync_auth_token", None)
-                data.pop("notification_smtp_password", None)
-                data.pop("notification_sms_auth_token", None)
-                return Response(data)
+                # the secrets are write-only in the serializer already
+                return Response(AppConfigurationSerializer(config, context={"request": request}).data)
         public_data = {
             "mill_name": config.mill_name,
             "mill_logo_url": public_absolute_url(request, config.mill_logo.url) if config.mill_logo else "",
             "oidc_enabled": sso_active(config),  # the kill switch wins over the stored flag
-            "oidc_provider_url": config.oidc_provider_url,
-            "oidc_group_attribute": config.oidc_group_attribute,
-            "oidc_scopes": config.oidc_scopes,
             "public_queue_carousel_enabled": config.public_queue_carousel_enabled,
             "public_queue_max_cards_per_page": config.public_queue_max_cards_per_page,
             "public_queue_carousel_seconds": config.public_queue_carousel_seconds,
@@ -313,30 +306,9 @@ class AppSettingsView(APIView):
         return Response(public_data)
 
     def patch(self, request):
-        if any(field in request.data for field in [
-            "oidc_enabled",
-            "oidc_provider_url",
-            "oidc_client_id",
-            "oidc_client_secret",
-            "oidc_callback_url",
-            "oidc_login_redirect_url",
-            "oidc_group_attribute",
-            "oidc_scopes",
-            "oidc_role_map",
-            "oidc_sync_endpoint",
-            "oidc_sync_auth_token",
-            "notification_smtp_password",
-            "notification_sms_auth_token",
-            "notification_smtp_host",
-            "notification_smtp_port",
-            "notification_smtp_username",
-            "notification_smtp_use_tls",
-            "notification_from_email",
-            "notification_email_enabled",
-            "notification_sms_enabled",
-            "notification_sms_webhook_url",
-            "notification_sms_sender",
-        ]):
+        # Every SSO setting (provider, roles, the "SSO only" policy) and every notification
+        # channel setting is for superusers: they decide who logs in and with which role.
+        if any(str(field).startswith(("oidc_", "notification_")) for field in request.data):
             err = self._require_superuser(request)
             if err:
                 return err

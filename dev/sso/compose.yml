@@ -1,0 +1,43 @@
+# Development SSO: Dex as the identity provider and OilMillSoft configured to use it
+# (dev/sso/README.md: users, passwords, wiring).
+#
+#   docker compose -f docker-compose.yml -f dev/sso/compose.yml up --build
+#
+# or once in .env: COMPOSE_FILE=docker-compose.yml:dev/sso/compose.yml. With the host
+# networking variant add docker-compose.linux.yml and dev/sso/compose.linux.yml, in this order.
+# Paths are relative to the repository root (the directory of the first compose file).
+services:
+  sso:
+    build:
+      context: ./dev/sso
+    restart: unless-stopped
+    environment:
+      # the address the browser uses, and the "iss" of the tokens
+      DEX_ISSUER: http://localhost:5556/dex
+    ports:
+      - "127.0.0.1:5556:5556"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5556/dex/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  backend:
+    # manage.py configure_sso (in the backend's start command) writes these into the settings
+    environment:
+      OILMILL_OIDC_ENABLED: "true"
+      OILMILL_OIDC_ISSUER: http://localhost:5556/dex
+      # localhost:5556 is the host for the browser, not for this container: the backend's own
+      # calls (discovery, token, keys) go to the service name; "iss" stays the issuer above
+      OILMILL_OIDC_BACKCHANNEL_URL: http://sso:5556/dex
+      OILMILL_OIDC_CLIENT_ID: oilmill
+      OILMILL_OIDC_CLIENT_SECRET: oilmill-dev-secret
+      # no OILMILL_OIDC_CALLBACK_URL: derived from the address in the browser (localhost or
+      # 127.0.0.1, both registered in dex.yaml), so the session cookie is always the same one
+      OILMILL_OIDC_ROLE_MAP: >-
+        {"superuser": ["oilmill-superuser"], "admin": ["oilmill-admin"], "office": ["oilmill-office"],
+        "tablet": ["oilmill-tablet"], "forklift": ["oilmill-forklift"], "viewer": ["oilmill-viewer"]}
+      OILMILL_OIDC_ALLOW_LOCAL_LOGIN: "true"
+    depends_on:
+      sso:
+        condition: service_healthy

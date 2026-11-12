@@ -51,6 +51,13 @@ class PublicUnlockRateThrottle(ClientIPRateThrottle):
     scope = "public_unlock"
 
 
+class SSORateThrottle(ClientIPRateThrottle):
+    """The SSO redirects (start and callback): a callback asks the provider for tokens and
+    writes the audit, so it must not be callable in a loop."""
+
+    scope = "sso"
+
+
 def normalize_username(username: str) -> str:
     return unicodedata.normalize("NFKC", (username or "").strip()).casefold()
 

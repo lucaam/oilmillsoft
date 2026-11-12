@@ -29,6 +29,7 @@ docker compose up --build        # Linux with a VPN: add -f docker-compose.linux
 - Development device keys are set in the compose file.
 - First start: the login page offers to create the first superuser. It asks for the setup code the backend prints at startup (`docker compose logs backend`). Alternatively: `docker compose exec backend python manage.py createsuperuser`.
 - Background activity (forklift, scale, customers, office) for watching the pages refresh: the opt-in simulators in [dev/simulators/](dev/simulators/README.md).
+- SSO with a local identity provider (Dex, test users per role): `docker compose -f docker-compose.yml -f dev/sso/compose.yml up --build`, see [dev/sso/README.md](dev/sso/README.md), which also covers real providers in production.
 
 ## Tests
 

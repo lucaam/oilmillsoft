@@ -50,14 +50,35 @@ test.describe('Pagina Amministrazione', () => {
     expect(cleared.mill_logo_url || '').toBe('')
   })
 
-  test('con SSO spento la scheda SSO lo dice e non permette di attivarlo', async ({ page }) => {
-    await page.goto('/#/admin')
-    await page.locator('[data-test-subj="admin-tab-sso"]').click()
-    // the variable is rendered as code (the <Trans> markup is not printed as text)
-    await expect(page.locator('[data-test-subj="sso-unavailable"] code')).toHaveText('OILMILL_OIDC_ENABLED')
-    // settings loaded (this switch is disabled only while loading) ...
-    await expect(page.locator('[data-test-subj="admin-sso-allow-local"]')).toBeEnabled()
-    // ... and the SSO switch stays locked by the kill switch
-    await expect(page.locator('[data-test-subj="admin-sso-enabled"]')).toBeDisabled()
+  // The E2E stack configures SSO from OILMILL_OIDC_* (docker-compose.e2e.yml): the kill-switch
+  // case (SSO off for the installation) is covered by AdminPage.test.jsx.
+  test("con l'SSO configurato dall'ambiente la scheda SSO lo dice e salva il ruolo predefinito", async ({ page }) => {
+    const api = page.request
+    try {
+      await page.goto('/#/admin')
+      await page.locator('[data-test-subj="admin-tab-sso"]').click()
+      // the variables are rendered as code (the <Trans> markup is not printed as text)
+      await expect(page.locator('[data-test-subj="sso-managed-by-env"] code')).toHaveText('OILMILL_OIDC_*')
+      await expect(page.locator('[data-test-subj="sso-unavailable"]')).toHaveCount(0)
+      // settings loaded (this switch is disabled only while loading), SSO on
+      await expect(page.locator('[data-test-subj="admin-sso-allow-local"]')).toBeEnabled()
+      await expect(page.locator('[data-test-subj="admin-sso-enabled"]')).toBeEnabled()
+      await expect(page.locator('[data-test-subj="admin-sso-enabled"]')).toBeChecked()
+      await expect(page.locator('[data-test-subj="admin-sso-provider-url"]')).toHaveValue('http://sso:5556/dex')
+      await expect(page.locator('[data-test-subj="admin-sso-client-secret"]')).toHaveValue('') // write-only
+
+      await page.locator('[data-test-subj="admin-sso-default-role"]').selectOption('viewer')
+      await page.locator('[data-test-subj="admin-sso-save"]').click()
+      await expect(page.locator('.euiToast')).toContainText(/Impostazioni SSO salvate|SSO settings saved/)
+      await page.reload()
+      await page.locator('[data-test-subj="admin-tab-sso"]').click()
+      await expect(page.locator('[data-test-subj="admin-sso-default-role"]')).toHaveValue('viewer')
+      const stored = await (await api.get('/api/v1/app-settings/')).json()
+      expect(stored).toMatchObject({ oidc_default_role: 'viewer', oidc_client_secret_is_set: true, oidc_provider_url: 'http://sso:5556/dex' })
+    } finally {
+      // the SSO specs need the refusal of people in no mapped group
+      const restore = await api.patch('/api/v1/app-settings/', { data: { oidc_default_role: '' }, headers: await csrfHeaders(api) })
+      expect(restore.ok()).toBeTruthy()
+    }
   })
 })

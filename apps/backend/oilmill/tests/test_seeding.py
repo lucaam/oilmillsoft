@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 import pytest
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.utils import timezone
@@ -12,15 +13,17 @@ from oilmill.models import (
     MillingBatch,
     PriceList,
     QueueTicket,
+    SSOIdentity,
     StorageTank,
     TankMovement,
     UserProfile,
     Weighing,
 )
-from oilmill.seeding import E2E_FILLER_CUSTOMERS, E2E_USERS, seed_e2e
+from oilmill.seeding import E2E_FILLER_CUSTOMERS, E2E_SSO_EMAIL_USERS, E2E_USERS, seed_e2e
 from oilmill.tests.factories import CustomerFactory, UserFactory
 
 pytestmark = pytest.mark.django_db
+User = get_user_model()
 
 
 def _assert_e2e_dataset():
@@ -40,7 +43,11 @@ def _assert_e2e_dataset():
     assert StorageTank.objects.count() == 2
     assert TankMovement.objects.filter(milling_batch=completed.batch).count() == 1
     roles = dict(UserProfile.objects.filter(user__username__startswith="e2e.").values_list("user__username", "role"))
-    assert roles == dict(E2E_USERS)
+    assert roles == {**dict(E2E_USERS), **{username: role for username, role, _ in E2E_SSO_EMAIL_USERS}}
+    # the accounts of the SSO link tests carry the Dex users' emails and start unlinked
+    sso_accounts = {username: email for username, _, email in E2E_SSO_EMAIL_USERS}
+    assert dict(User.objects.filter(username__in=sso_accounts).values_list("username", "email")) == sso_accounts
+    assert not SSOIdentity.objects.filter(user__username__in=sso_accounts).exists()
     # Phase 2: prices with 4 decimals, the oil in kilos (F1) and the E2E price list (F3, F6)
     assert str(Weighing.objects.get(source_ref="e2e-W1").applied_price_per_kg) == "0.1500"  # member
     assert str(Weighing.objects.get(source_ref="e2e-W3").applied_price_per_kg) == "0.2000"  # non-member

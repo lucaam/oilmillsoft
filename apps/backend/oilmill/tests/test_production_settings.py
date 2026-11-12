@@ -28,7 +28,7 @@ def _patch_settings(client, payload):
 def test_secrets_are_write_only_and_blank_keeps_the_stored_value(superuser_client):
     assert _patch_settings(superuser_client, {"notification_smtp_password": "s3cret!", "oidc_client_secret": "cid"}).status_code == 200
     data = superuser_client.get("/api/v1/app-settings/").json()
-    for field in ("notification_smtp_password", "oidc_client_secret", "oidc_sync_auth_token", "notification_sms_auth_token"):
+    for field in ("notification_smtp_password", "oidc_client_secret", "notification_sms_auth_token"):
         assert field not in data
     assert data["notification_smtp_password_is_set"] is True
     assert data["notification_sms_auth_token_is_set"] is False

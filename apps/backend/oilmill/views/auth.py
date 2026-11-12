@@ -1,11 +1,8 @@
-from urllib.parse import urlencode
-
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.http import JsonResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import permissions, status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
@@ -21,15 +18,13 @@ from ..serializers import (
 )
 from ..services import audit
 from ..services.accounts import people, setup_code_matches
+from ..services.sso import sso_active, sso_available
 from ..throttling import LoginRateThrottle, clear_login_failures, client_ip, reserve_login_attempt
 
 User = get_user_model()
 from .common import (
-    _discover_oidc_provider,
     _get_default_preferences_for_role,
     _get_or_create_profile,
-    sso_active,
-    sso_available,
 )
 
 
@@ -191,22 +186,9 @@ def bootstrap_first_user(request):
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
 def auth_logout(request):
-    config = AppConfiguration.get_current()
-    # perform local logout; the user_logged_out receiver (signals.py) closes the sockets of
-    # this session only: the same account may stay logged in on other tablets
+    # Local logout, SSO sessions included: the provider's own session is not ended (no
+    # RP-initiated logout, see dev/sso/README.md). The user_logged_out receiver (signals.py)
+    # closes the sockets of this session only: the same account may stay logged in on other
+    # tablets.
     logout(request)
-
-    if sso_active(config) and config.oidc_provider_url:
-        try:
-            provider_info = _discover_oidc_provider(config.oidc_provider_url)
-            end_session = provider_info.get('end_session_endpoint') or provider_info.get('logout_endpoint')
-            if end_session:
-                # try to redirect user to provider logout
-                post_logout = config.oidc_login_redirect_url or '/'
-                params = {'post_logout_redirect_uri': post_logout}
-                logout_url = f"{end_session}?{urlencode(params)}"
-                return JsonResponse({'redirect': logout_url})
-        except Exception:
-            pass
-
     return Response({"status": "ok"})

@@ -34,6 +34,7 @@ from .models import (
     PriceList,
     PriceListItem,
     QueueTicket,
+    SSOIdentity,
     StorageTank,
     TankMovement,
     UserProfile,
@@ -54,6 +55,13 @@ E2E_USERS = [
     ("e2e.tablet", UserProfile.ROLE_TABLET),
     ("e2e.forklift", UserProfile.ROLE_FORKLIFT),
     ("e2e.viewer", UserProfile.ROLE_VIEWER),
+]
+# Local accounts with the email of a Dex user (dev/sso/dex.yaml), unlinked at every seed:
+# "link" has a verified email (linked after the local password), "unverified" does not
+# (never linked: the no-takeover case).
+E2E_SSO_EMAIL_USERS = [
+    ("e2e.link", UserProfile.ROLE_VIEWER, "link@oilmill.test"),
+    ("e2e.unverified", UserProfile.ROLE_VIEWER, "unverified@oilmill.test"),
 ]
 E2E_FILLER_CUSTOMERS = 30  # > one API page (25) so pagination bugs surface
 
@@ -152,6 +160,10 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
 
     for username, role in E2E_USERS:
         ensure_user(username, role, password)
+    for username, role, email in E2E_SSO_EMAIL_USERS:
+        user = ensure_user(username, role, password)
+        User.objects.filter(pk=user.pk).update(email=email)
+    SSOIdentity.objects.filter(user__username__in=[username for username, _, _ in E2E_SSO_EMAIL_USERS]).delete()
 
     config = AppConfiguration.get_current()
     config.member_price_per_kg = Decimal("0.15")

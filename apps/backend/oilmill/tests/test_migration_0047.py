@@ -14,9 +14,11 @@ migration = importlib.import_module("oilmill.migrations.0047_default_notificatio
 
 
 def _historical_apps():
-    # the models as the migration sees them (not the current ones)
+    # historical models (as a migration gets them), of the schema the test database has: the
+    # 0047 state still names columns that later migrations dropped (oidc_subject, 0057), and
+    # the function reads only the role and the preferences
     executor = MigrationExecutor(connection)
-    return executor.loader.project_state(("oilmill", "0047_default_notification_preferences")).apps
+    return executor.loader.project_state(executor.loader.graph.leaf_nodes("oilmill")).apps
 
 
 def test_empty_preferences_get_the_role_defaults_chosen_ones_and_devices_stay():

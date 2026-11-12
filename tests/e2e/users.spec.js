@@ -3,6 +3,16 @@ const { csrfHeaders, login } = require('./authHelper')
 
 // Users management (A3, A4 of the catalog in fase-2-ux-offline.md §4.2). Moved unchanged from
 // shell-admin.spec.js in WP0.
+
+// A row is found by search, not by position: other specs and the seed add accounts that sort
+// before it and push it past the first page. The box is left before acting on the row: its
+// blur re-renders the table, which would swallow a click on the row in the same moment.
+async function searchFor(page, text) {
+  const search = page.locator('[data-test-subj="data-table-search"]')
+  await search.fill(text)
+  await search.blur()
+}
+
 test.describe('Users', () => {
   test.beforeEach(async ({ page }) => {
     await login(page)
@@ -18,6 +28,7 @@ test.describe('Users', () => {
       await page.locator('[data-test-subj="users-create-username"]').fill(username)
       await page.locator('[data-test-subj="users-create-password"]').fill('Password123!')
       await page.locator('[data-test-subj="users-create-submit"]').click()
+      await searchFor(page, username)
       await expect(page.locator('tbody tr', { hasText: username })).toBeVisible()
     })
 
@@ -26,6 +37,9 @@ test.describe('Users', () => {
       await row.locator('select').first().selectOption('office')
       await expect(row.locator('select').first()).toHaveValue('office')
       await page.reload()
+      // search once the list is loaded: a query typed while it loads is not applied
+      await expect(page.locator('tbody tr', { hasText: 'e2e.admin' })).toBeVisible()
+      await searchFor(page, username)
       await expect(page.locator('tbody tr', { hasText: username }).first().locator('select').first()).toHaveValue('office')
       await row.getByRole('button', { name: /Attivo|Active/i }).click()
       await expect(row).toContainText(/Disabilitato|Disabled/i)
