@@ -11,10 +11,14 @@ On top of it the login counts wrong passwords per username, in two windows of 15
 - per username from any IP: ``LOGIN_MAX_FAILURES_TOTAL`` (default 50), against distributed
   guessing. ``manage.py unlock_login <username>`` clears it.
 
+A window starts at its first failure and is never extended: attempts refused because a
+limit is reached are not counted (otherwise one request every few minutes would keep an
+account locked for ever, the real user's retries included).
+
 Usernames are compared NFKC-normalised and case-folded, like Django's login form does
 (otherwise "𝐛𝐨𝐬𝐬" would have its own budget and still log in as "boss"). Each attempt is
-reserved *before* checking the password (atomic INCR + EXPIRE), so parallel guesses cannot
-all pass a check-then-act test.
+reserved *before* checking the password (SET NX EX + INCR in one MULTI), so parallel guesses
+cannot all pass a check-then-act test, and a key never lives without its TTL.
 
 The client IP is ``REMOTE_ADDR`` unless ``OILMILL_NUM_PROXIES`` (DRF ``NUM_PROXIES``) says
 how many trusted proxies append to ``X-Forwarded-For``: the header alone is never trusted.
@@ -73,12 +77,12 @@ def _bump(key: str) -> int:
     redis_cache = getattr(cache, "_cache", None)
     get_client = getattr(redis_cache, "get_client", None)
     try:
-        if get_client is not None:  # Redis: INCR + EXPIRE in one MULTI (no key left without TTL)
+        if get_client is not None:  # Redis: the TTL is set only when the window starts
             full_key = cache.make_and_validate_key(key)
             with get_client(full_key, write=True).pipeline() as pipe:
+                pipe.set(full_key, 0, ex=LOGIN_FAILURE_WINDOW_SECONDS, nx=True)
                 pipe.incr(full_key)
-                pipe.expire(full_key, LOGIN_FAILURE_WINDOW_SECONDS)
-                count, _ = pipe.execute()
+                _, count = pipe.execute()
             return int(count)
         cache.add(key, 0, LOGIN_FAILURE_WINDOW_SECONDS)  # in-process caches (tests)
         return int(cache.incr(key))
@@ -87,12 +91,27 @@ def _bump(key: str) -> int:
         return 0
 
 
+def failures(username: str, ip: str):
+    """(any-IP failures, this-IP failures) in the current windows."""
+    total_key, ip_key = _keys(username, ip)
+    try:
+        current = cache.get_many([total_key, ip_key])
+    except Exception:
+        logger.warning("Login failure counter unavailable", exc_info=True)
+        current = {}
+    return int(current.get(total_key) or 0), int(current.get(ip_key) or 0)
+
+
 def reserve_login_attempt(username: str, ip: str) -> bool:
-    """Count this attempt as a failure until it succeeds; False when over a limit."""
+    """Count this attempt as a failure until it succeeds; False when over a limit (and then
+    nothing is counted: the window is not extended by refused attempts)."""
     if not username:
         return True
-    total_key, ip_key = _keys(username, ip)
     max_total, max_ip = _limits()
+    total, per_ip = failures(username, ip)
+    if total >= max_total or per_ip >= max_ip:
+        return False
+    total_key, ip_key = _keys(username, ip)
     total, per_ip = _bump(total_key), _bump(ip_key)
     return total <= max_total and per_ip <= max_ip
 

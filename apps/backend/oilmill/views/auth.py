@@ -11,7 +11,7 @@ from rest_framework import permissions, status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.response import Response
 
-from ..login_policy import SSO_ONLY_MESSAGE, is_break_glass_account, sso_only_active
+from ..login_policy import SSO_ONLY_MESSAGE, is_break_glass_account, spend_password_check_time, sso_only_active
 from ..models import (
     AppConfiguration,
     UserProfile,
@@ -91,6 +91,7 @@ def auth_login(request):
     # superuser's wrong password (no password or superuser-name oracle).
     sso_only = sso_only_active()
     if sso_only and not is_break_glass_account(username):
+        spend_password_check_time(password)  # same timing as a superuser's wrong password
         return Response({"detail": SSO_ONLY_MESSAGE}, status=status.HTTP_403_FORBIDDEN)
 
     user = authenticate(request, username=username, password=password)

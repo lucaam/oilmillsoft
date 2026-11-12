@@ -30,3 +30,11 @@ def is_break_glass_account(username: str) -> bool:
         Q(username=username) & (Q(is_superuser=True) | Q(profile__role=UserProfile.ROLE_SUPERUSER)),
         is_active=True,
     ).exists()
+
+
+def spend_password_check_time(password: str) -> None:
+    """Hash once, like a real check: refusing before ``authenticate()`` must take as long
+    as a wrong password, or the timing would tell superuser names apart (Django's
+    ModelBackend does the same for unknown usernames)."""
+    get_user_model()().set_password(password or "")
+

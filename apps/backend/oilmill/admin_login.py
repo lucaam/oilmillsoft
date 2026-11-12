@@ -10,7 +10,7 @@ from django.contrib.admin.forms import AdminAuthenticationForm
 from django.core.exceptions import ValidationError
 from django.http import HttpResponse
 
-from .login_policy import SSO_ONLY_MESSAGE, is_break_glass_account, sso_only_active
+from .login_policy import SSO_ONLY_MESSAGE, is_break_glass_account, spend_password_check_time, sso_only_active
 from .throttling import LoginRateThrottle, clear_login_failures, client_ip, reserve_login_attempt
 
 
@@ -21,6 +21,7 @@ class PolicyAwareAdminAuthenticationForm(AdminAuthenticationForm):
         if not sso_only_active():
             return super().clean()
         if not is_break_glass_account(self.cleaned_data.get("username")):
+            spend_password_check_time(self.cleaned_data.get("password"))  # no timing oracle
             raise ValidationError(SSO_ONLY_MESSAGE, code="sso_only")
         try:
             return super().clean()

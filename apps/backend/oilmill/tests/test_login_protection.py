@@ -198,3 +198,25 @@ def test_login_keeps_working_when_redis_is_down(client):
     with override_settings(CACHES=UNREACHABLE_REDIS):
         assert _login(client, user.username, "wrong").status_code == 401
         assert _login(client, user.username, PASSWORD).status_code == 200
+
+
+@override_settings(LOGIN_MAX_FAILURES=3, LOGIN_MAX_FAILURES_TOTAL=50)
+def test_refused_attempts_do_not_extend_the_lock(client):
+    # D19 review: every refused attempt was counted (and extended the TTL): one request every
+    # few minutes kept an account locked for ever.
+    from oilmill.throttling import failures
+
+    user = UserFactory(role=UserProfile.ROLE_OFFICE)
+    for n in range(3):
+        _login(client, user.username, f"guess-{n}")
+    for _ in range(5):
+        assert _login(client, user.username, PASSWORD).status_code == 429
+    assert failures(user.username, "127.0.0.1") == (3, 3)  # the refusals were not counted
+
+
+def test_refusing_a_non_superuser_still_spends_a_password_hash(client, sso_only, monkeypatch):
+    calls = []
+    monkeypatch.setattr("oilmill.views.auth.spend_password_check_time", lambda password: calls.append(password))
+    office = UserFactory(role=UserProfile.ROLE_OFFICE)
+    assert _login(client, office.username, "a-guess").status_code == 403
+    assert calls == ["a-guess"]
