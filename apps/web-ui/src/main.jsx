@@ -1,19 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiContextMenuItem,
-  EuiContextMenuPanel,
-  EuiEmptyPrompt,
-  EuiHeader,
-  EuiHeaderSection,
-  EuiHeaderSectionItem,
-  EuiHeaderLogo,
   EuiLoadingLogo,
   EuiPageTemplate,
-  EuiPopover,
   EuiProvider,
 } from '@elastic/eui'
 import '@elastic/charts/dist/theme_only_light.css'
@@ -23,6 +13,9 @@ import useCurrentUser from './hooks/useCurrentUser'
 import useNotifications from './hooks/useNotifications'
 import AppShell from './components/AppShell'
 import ErrorBoundary from './components/ErrorBoundary'
+import FullscreenLayout from './components/FullscreenLayout'
+import { ConnectivityProvider } from './offline/ConnectivityProvider'
+import { afterLogout, beforeLogout } from './offline/logoutGuard'
 import undoStore from './lib/undoStore'
 import LoginPage from './pages/LoginPage'
 import PublicQueueViewPage from './pages/PublicQueueViewPage'
@@ -87,76 +80,14 @@ function AccessDenied() {
   )
 }
 
-// Fullscreen views (tablet, forklift, TV) still need a way to reach the other pages the
-// role can use and to log out: without it a forklift driver was trapped on the tablet view.
-function FullscreenLayout({ branding, landingPath, user, onLogout }) {
-  const { t } = useTranslation()
-  const navigate = useNavigate()
-  const location = useLocation()
-  const route = routeForPath(location.pathname)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const menuItems = ROUTES
-    .filter((item) => canAccess(item, user?.role, user) && item.path !== location.pathname)
-    .map((item) => (
-      <EuiContextMenuItem
-        key={item.id}
-        icon={item.icon}
-        data-test-subj={`fullscreen-nav-${item.id}`}
-        onClick={() => { setMenuOpen(false); navigate(item.path) }}
-      >
-        {t(`nav.${item.id}`)}
-      </EuiContextMenuItem>
-    ))
-
-  return (
-    <>
-      <EuiHeader position="fixed">
-        <EuiHeaderSection side="left">
-          <EuiHeaderSectionItem>
-            <EuiHeaderLogo iconType={branding.mill_logo_url || 'logoElastic'}>
-              {route ? t(`nav.${route.id}`) : branding.mill_name}
-            </EuiHeaderLogo>
-          </EuiHeaderSectionItem>
-        </EuiHeaderSection>
-        <EuiHeaderSection side="right">
-          <EuiHeaderSectionItem>
-            <EuiButtonEmpty size="s" iconType="chevronSingleLeft" data-test-subj="fullscreen-back" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(landingPath))}>
-              {t('common.back')}
-            </EuiButtonEmpty>
-          </EuiHeaderSectionItem>
-          <EuiHeaderSectionItem>
-            <EuiButton size="s" iconType="home" data-test-subj="fullscreen-home" onClick={() => navigate(landingPath)}>{t('common.home')}</EuiButton>
-          </EuiHeaderSectionItem>
-          {menuItems.length > 0 && (
-            <EuiHeaderSectionItem>
-              <EuiPopover
-                button={(
-                  <EuiButtonEmpty size="s" iconType="menu" data-test-subj="fullscreen-nav-menu" onClick={() => setMenuOpen((open) => !open)}>
-                    {t('common.menu')}
-                  </EuiButtonEmpty>
-                )}
-                isOpen={menuOpen}
-                closePopover={() => setMenuOpen(false)}
-                panelPaddingSize="none"
-                anchorPosition="downRight"
-                aria-label={t('common.navigation')}
-              >
-                <EuiContextMenuPanel size="m" items={menuItems} />
-              </EuiPopover>
-            </EuiHeaderSectionItem>
-          )}
-          <EuiHeaderSectionItem>
-            <EuiButtonEmpty size="s" iconType="exit" color="danger" data-test-subj="fullscreen-logout" onClick={onLogout}>
-              {t('logout')}
-            </EuiButtonEmpty>
-          </EuiHeaderSectionItem>
-        </EuiHeaderSection>
-      </EuiHeader>
-      <EuiPageTemplate panelled={false} grow restrictWidth={false} minHeight="100vh">
-        <Outlet />
-      </EuiPageTemplate>
-    </>
-  )
+// offline/logoutGuard.js (WP3) around the logout; a failing guard never blocks a logout.
+async function runLogoutGuard(hook, user) {
+  try {
+    return await hook({ user })
+  } catch (guardError) {
+    console.error(guardError)
+    return true
+  }
 }
 
 function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin, colorMode, toggleColorMode }) {
@@ -204,8 +135,12 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
   }
 
   const handleLogout = async () => {
+    // false: the user chose to stay (operations not sent yet would be lost)
+    if ((await runLogoutGuard(beforeLogout, user)) === false) return
     try {
       const data = await apiFetch('/auth/logout/', { method: 'POST' })
+      // the session is over: this user's offline data goes too
+      await runLogoutGuard(afterLogout, user)
       if (data?.redirect) {
         window.location.href = data.redirect
         return
@@ -290,6 +225,7 @@ function AppRoot() {
       <ErrorBoundary>
       <BrowserRouter>
         <LegacyHashRedirect />
+        <ConnectivityProvider user={user} refreshUser={refreshUser}>
         <NotificationProvider user={user} enabled={Boolean(user)}>
           <Routes>
             <Route path="/public/unlock" element={<PublicLayout><PublicUnlockPage /></PublicLayout>} />
@@ -313,6 +249,7 @@ function AppRoot() {
             />
           </Routes>
         </NotificationProvider>
+        </ConnectivityProvider>
       </BrowserRouter>
       </ErrorBoundary>
     </EuiProvider>

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
-import { ApiError, apiFetch, apiUrl, describeError, errorMessage, fetchAll, nextPagePath } from '../api'
+import { ApiError, apiFetch, apiFetchBlob, apiUrl, describeError, errorMessage, fetchAll, nextPagePath } from '../api'
 
 const page = (results, next = null) => ({ ok: true, status: 200, json: async () => ({ results, next }) })
 
@@ -92,6 +92,72 @@ describe('apiFetch bodies', () => {
     expect(options.body).toBe(form)
     expect(options.headers['Content-Type']).toBeUndefined()
     expect(options.headers['X-CSRFToken']).toBe('abc123')
+  })
+})
+
+describe('apiFetch results', () => {
+  it('returns the JSON of a success, and null for 204 No Content', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: 7 }) })
+      .mockResolvedValueOnce({ ok: true, status: 204, json: async () => { throw new Error('no body') } }))
+    await expect(apiFetch('/customers/7/')).resolves.toEqual({ id: 7 })
+    await expect(apiFetch('/customers/7/', { method: 'DELETE' })).resolves.toBeNull()
+  })
+})
+
+describe('apiFetchBlob', () => {
+  it('returns the file and the response headers (receipt number, PIN)', async () => {
+    document.cookie = 'csrftoken=abc123'
+    const pdf = new Blob(['%PDF-1.7'], { type: 'application/pdf' })
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      blob: async () => pdf,
+      headers: new Headers({ 'Content-Type': 'application/pdf', 'X-Receipt-Number': '12', 'X-Receipt-Pin': '048213' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { blob, headers } = await apiFetchBlob('/weighings/5/receipt/', { method: 'POST', body: { format: 't80', copy: 'customer', lang: 'it' } })
+
+    expect(blob).toBe(pdf)
+    expect(headers.get('X-Receipt-Number')).toBe('12')
+    expect(headers.get('X-Receipt-Pin')).toBe('048213')
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/v1/weighings/5/receipt/')
+    expect(options.method).toBe('POST')
+    expect(options.credentials).toBe('include')
+    expect(JSON.parse(options.body)).toEqual({ format: 't80', copy: 'customer', lang: 'it' })
+    expect(options.headers['X-CSRFToken']).toBe('abc123')
+    expect(options.headers['Content-Type']).toBe('application/json')
+  })
+
+  it('reads a GET without a body or a JSON content type, with extra headers', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, blob: async () => new Blob(['x']), headers: new Headers() })
+    vi.stubGlobal('fetch', fetchMock)
+    await apiFetchBlob('/public/links/abc/portal/receipt/', { headers: { 'X-Portal-Key': 'k1' } })
+    const [, options] = fetchMock.mock.calls[0]
+    expect(options.method).toBe('GET')
+    expect(options.body).toBeUndefined()
+    expect(options.headers).toEqual({ 'X-Portal-Key': 'k1' })
+  })
+
+  it('throws the DRF refusal as an ApiError, like apiFetch', async () => {
+    const blob = vi.fn()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 409, json: async () => ({ detail: 'La pesata non ha un cliente.' }), blob }))
+    await expect(apiFetchBlob('/weighings/5/receipt/', { method: 'POST', body: {} })).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 409,
+      message: 'La pesata non ha un cliente.',
+    })
+    expect(blob).not.toHaveBeenCalled()
+  })
+
+  it('keeps the status of a refusal that is not JSON (a proxy error page)', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 502, json: async () => { throw new SyntaxError('html') } }))
+    const error = await apiFetchBlob('/weighings/5/receipt/').catch((caught) => caught)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error.status).toBe(502)
+    expect(error.data).toBeNull()
   })
 })
 

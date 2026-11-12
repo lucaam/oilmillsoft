@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test')
-const { login, logout, createUser } = require('./authHelper')
 
+// "settings page can scroll vertically" moved to settings.spec.js (WP0 of fase-2-ux-offline.md).
 test.describe('Public Access And Layout', () => {
   // Public screens are used by anonymous visitors (TV, customers' phones).
   test.use({ storageState: { cookies: [], origins: [] } })
@@ -20,31 +20,6 @@ test.describe('Public Access And Layout', () => {
     await page.goto('/')
     await expect(page.locator('body')).toContainText(/Accedi con le tue credenziali|Sign in with your credentials/i)
     await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toHaveCount(0)
-  })
-
-  test('settings page can scroll vertically', async ({ page }) => {
-    await login(page)
-    const suffix = Date.now().toString().slice(-6)
-    await createUser(page, {
-      username: `settings.admin.${suffix}`,
-      password: 'Password123!',
-      first_name: 'Settings',
-      last_name: 'Admin',
-      email: `settings.admin.${suffix}@example.com`,
-      role: 'admin',
-    })
-    await logout(page)
-    await login(page, `settings.admin.${suffix}`, 'Password123!')
-    await page.goto('/#/settings')
-    await expect(page.getByRole('heading', { name: /Impostazioni|Settings/i }).first()).toBeVisible()
-
-    // On a short viewport the settings content must overflow and be scrollable.
-    await page.setViewportSize({ width: 1280, height: 480 })
-    await page.mouse.move(640, 300)
-    await page.mouse.wheel(0, 1500)
-    await expect
-      .poll(() => page.evaluate(() => Math.max(window.scrollY, document.querySelector('main')?.scrollTop ?? 0)))
-      .toBeGreaterThan(0)
   })
 
   test('la coda pubblica non espone mai i nomi completi dei clienti', async ({ page }) => {

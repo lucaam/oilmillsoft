@@ -6,6 +6,8 @@ import { formatDateTime } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { getCountryOptions } from '../lib/countries'
 import DataTable from '../components/DataTable'
+// Phase 2 slot (fase-2-funzioni-competitor.md §5.5): notice consent of an existing customer
+import ConsentPanel from '../features/notifications/ConsentPanel'
 import {
   EuiButton,
   EuiButtonGroup,
@@ -290,6 +292,8 @@ export default function CustomersPage({ user }) {
   const communeTimer = useRef(null)
 
   const countryOptions = useMemo(() => getCountryOptions(i18n.language || 'it'), [i18n.language])
+  // the record being edited, as the server last sent it (none for a new customer)
+  const editingCustomer = editingCustomerId ? customers.find((customer) => customer.id === editingCustomerId) : undefined
   const italian = isItalian(formData.country_code)
   const errors = useMemo(() => validateCustomer(formData, t), [formData, t])
 
@@ -815,6 +819,8 @@ export default function CustomersPage({ user }) {
                 </EuiFormRow>
               </EuiDescribedFormGroup>
             </EuiForm>
+            {/* F8, existing customers only; outside the form: its own save must not submit it */}
+            {editingCustomer && <ConsentPanel customer={editingCustomer} user={user} onChanged={() => fetchCustomers({ quiet: true })} />}
           </EuiFlyoutBody>
           <EuiFlyoutFooter>
             <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>

@@ -40,8 +40,6 @@ export function errorMessage(data, status) {
   return parts.join(' · ') || fallback
 }
 
-// `body`: a plain object is sent as JSON; a FormData (file uploads) as multipart, with the
-// browser's own Content-Type (boundary) and the CSRF header.
 // What to tell the user about a failed request: the backend's own explanation when it gave
 // one (DRF detail or field errors), otherwise the page's message for that action, with the
 // HTTP status for support (a proxy error page, a backend restarting, the network down).
@@ -51,7 +49,9 @@ export function describeError(error, fallback) {
   return error instanceof ApiError && error.status ? `${fallback} (HTTP ${error.status})` : fallback
 }
 
-export async function apiFetch(path, { method = 'GET', body, signal, headers } = {}) {
+// `body`: a plain object is sent as JSON; a FormData (file uploads) as multipart, with the
+// browser's own Content-Type (boundary) and the CSRF header.
+function requestInit({ method, body, signal, headers }) {
   const isWrite = !['GET', 'HEAD'].includes(method)
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData
   let baseHeaders = {}
@@ -61,16 +61,32 @@ export async function apiFetch(path, { method = 'GET', body, signal, headers } =
   } else if (isWrite || body !== undefined) {
     baseHeaders = getJsonHeaders({ includeCsrf: isWrite })
   }
-  const response = await fetch(apiUrl(path), {
+  return {
     method,
     credentials: 'include',
     signal,
     headers: { ...baseHeaders, ...headers },
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
-  })
-  const data = response.status === 204 ? null : await response.json().catch(() => null)
-  if (!response.ok) throw new ApiError(errorMessage(data, response.status), response.status, data)
-  return data
+  }
+}
+
+async function refused(response) {
+  const data = await response.json().catch(() => null)
+  return new ApiError(errorMessage(data, response.status), response.status, data)
+}
+
+export async function apiFetch(path, { method = 'GET', body, signal, headers } = {}) {
+  const response = await fetch(apiUrl(path), requestInit({ method, body, signal, headers }))
+  if (!response.ok) throw await refused(response)
+  return response.status === 204 ? null : response.json().catch(() => null)
+}
+
+// A file from the API (PDF receipts): the body as a Blob and the response headers (e.g. the
+// receipt number and PIN). Same credentials, CSRF and errors as apiFetch: a refusal is DRF JSON.
+export async function apiFetchBlob(path, { method = 'GET', body, signal, headers } = {}) {
+  const response = await fetch(apiUrl(path), requestInit({ method, body, signal, headers }))
+  if (!response.ok) throw await refused(response)
+  return { blob: await response.blob(), headers: response.headers }
 }
 
 // Every item of a paginated list endpoint (follows DRF `next` links).
