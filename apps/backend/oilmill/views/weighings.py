@@ -1,7 +1,6 @@
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import action
@@ -19,13 +18,14 @@ from ..models import (
     UserProfile,
     Weighing,
 )
-from ..permissions import ADMINS, FORKLIFT, INTAKE, STAFF, has_role, roles_required
+from ..permissions import FORKLIFT, INTAKE, STAFF, has_role, roles_required
 from ..serializers import (
     CustomerSerializer,
     WeighingIngestSerializer,
     WeighingManualCreateSerializer,
     WeighingSerializer,
 )
+from ..services import weighings as lifecycle
 from ..services.ingest import ingest as ingest_records
 from ..services.numbering import next_customer_number
 from ..services.partita import PartitaError, create_partita
@@ -66,15 +66,19 @@ class WeighingViewSet(viewsets.ModelViewSet):
         err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request, creating=True)
         if err:
             return err
-
-        source = (request.data.get("source") or "").strip().lower()
-        is_manual_source = source in {"", "manual"}
-        if is_manual_source and not request.data.get("customer_id"):
+        # API creates are manual weighings (device sources go through /ingest/ only).
+        if not request.data.get("customer_id"):
             return Response(
                 {"detail": "Non e possibile creare manualmente una pesata senza cliente."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return super().create(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        weighing = serializer.save(source="manual", source_ref="")
+        if weighing.applied_price_per_kg is None:
+            weighing.applied_price_per_kg = lifecycle.default_price(weighing.customer)
+            weighing.save(update_fields=["applied_price_per_kg"])
 
     def _forbid_forklift_pricing(self, request, creating=False):
         """Forklift drivers record weights; prices belong to the office. On create an empty
@@ -85,31 +89,26 @@ class WeighingViewSet(viewsets.ModelViewSet):
             return None
         return _role_forbidden("Il mulettista non può impostare i prezzi.")
 
-    def _forbid_forklift_editing_validated(self, request):
-        # A validated weighing is billed: the forklift may only correct pending ones.
-        if has_role(request.user, FORKLIFT) and self.get_object().is_validated:
-            return _role_forbidden("Il mulettista non può modificare una pesata validata.")
-        return None
+    def _lifecycle(self, operation, *args, **kwargs):
+        try:
+            return operation(*args, **kwargs), None
+        except lifecycle.LifecycleError as exc:
+            return None, Response({"detail": str(exc)}, status=exc.status)
 
     def update(self, request, *args, **kwargs):
-        err = (
-            self._require_weighings_access(request)
-            or self._forbid_forklift_pricing(request)
-            or self._forbid_forklift_editing_validated(request)
-        )
+        err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request)
         if err:
             return err
-        return super().update(request, *args, **kwargs)
+        partial = kwargs.pop("partial", False)
+        serializer = self.get_serializer(self.get_object(), data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        # under a row lock, saving only the changed fields (see services.weighings)
+        weighing, error = self._lifecycle(lifecycle.edit, serializer.instance.pk, dict(serializer.validated_data), actor=request.user)
+        return error or Response(self.get_serializer(weighing).data)
 
     def partial_update(self, request, *args, **kwargs):
-        err = (
-            self._require_weighings_access(request)
-            or self._forbid_forklift_pricing(request)
-            or self._forbid_forklift_editing_validated(request)
-        )
-        if err:
-            return err
-        return super().partial_update(request, *args, **kwargs)
+        kwargs["partial"] = True
+        return self.update(request, *args, **kwargs)
 
     @action(detail=True, methods=["post"], url_path="assign-customer")
     def assign_customer(self, request, pk=None):
@@ -118,73 +117,44 @@ class WeighingViewSet(viewsets.ModelViewSet):
             return err
 
         weighing = self.get_object()
-        if weighing.is_validated:
-            return Response(
-                {"detail": "Non puoi modificare il cliente di una pesata validata."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if weighing.queue_ticket_id is not None:
-            # a partita holds the deliveries of one customer only
-            return Response(
-                {"detail": "La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        customer = None
         customer_id = request.data.get("customer_id")
         create_customer_payload = request.data.get("create_customer")
-
-        if customer_id is not None:
-            try:
-                customer = Customer.objects.get(pk=customer_id)
-            except Customer.DoesNotExist:
-                return Response({"detail": "Cliente non trovato."}, status=status.HTTP_404_NOT_FOUND)
-        elif isinstance(create_customer_payload, dict):
-            if not has_role(request.user, *STAFF):
-                # Intake roles (forklift) may only register a name: membership (member
-                # price), fiscal data and contacts belong to the office.
-                create_customer_payload = {
-                    "first_name": create_customer_payload.get("first_name", ""),
-                    "last_name": create_customer_payload.get("last_name", ""),
-                    "quick_create": True,
-                }
-            customer_serializer = CustomerSerializer(data=create_customer_payload, context={"request": request})
-            customer_serializer.is_valid(raise_exception=True)
-            customer_number = (customer_serializer.validated_data.get("customer_number") or "").strip()
-            if customer_number:
-                customer = customer_serializer.save()
+        with transaction.atomic():  # a refused assignment must not leave a new customer behind
+            if customer_id is not None:
+                try:
+                    customer = Customer.objects.get(pk=customer_id)
+                except Customer.DoesNotExist:
+                    return Response({"detail": "Cliente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+            elif isinstance(create_customer_payload, dict):
+                if not has_role(request.user, *STAFF):
+                    # Intake roles (forklift) may only register a name: membership (member
+                    # price), fiscal data and contacts belong to the office.
+                    create_customer_payload = {
+                        "first_name": create_customer_payload.get("first_name", ""),
+                        "last_name": create_customer_payload.get("last_name", ""),
+                        "quick_create": True,
+                    }
+                customer_serializer = CustomerSerializer(data=create_customer_payload, context={"request": request})
+                customer_serializer.is_valid(raise_exception=True)
+                customer_number = (customer_serializer.validated_data.get("customer_number") or "").strip()
+                customer = customer_serializer.save() if customer_number else customer_serializer.save(customer_number=next_customer_number())
             else:
-                with transaction.atomic():  # a failed INSERT gives the allocated number back
-                    customer = customer_serializer.save(customer_number=next_customer_number())
-        else:
-            return Response(
-                {"detail": "Fornire customer_id oppure create_customer."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        weighing.customer = customer
-        weighing.save(update_fields=["customer"])
-        _record_audit_event(
-            "weighing.customer_assigned",
-            {
-                "weighing_id": weighing.id,
-                "customer_number": customer.customer_number,
-                "performed_by": _get_request_username(request),
-            },
-            actor=request.user,
-        )
+                return Response(
+                    {"detail": "Fornire customer_id oppure create_customer."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            weighing, error = self._lifecycle(lifecycle.assign_customer, weighing.pk, customer, actor=request.user)
+            if error:
+                transaction.set_rollback(True)
+                return error
         return Response(WeighingSerializer(weighing).data)
 
     def destroy(self, request, *args, **kwargs):
         err = self._require_weighings_access(request)
         if err:
             return err
-        weighing = self.get_object()
-        if has_role(request.user, FORKLIFT):
-            return _role_forbidden("Il mulettista non può eliminare pesate.")
-        if weighing.is_validated and not has_role(request.user, *ADMINS):
-            return _role_forbidden("Solo gli amministratori possono eliminare una pesata validata.")
-        return super().destroy(request, *args, **kwargs)
+        _, error = self._lifecycle(lifecycle.delete, self.get_object().pk, actor=request.user)
+        return error or Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=["post"], url_path="manual")
     def manual_create(self, request):
@@ -194,15 +164,9 @@ class WeighingViewSet(viewsets.ModelViewSet):
         serializer = WeighingManualCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         weighing = serializer.save()
-        # ensure applied price is set on manual creates if not provided
-        try:
-            if getattr(weighing, 'applied_price_per_kg', None) is None:
-                config = AppConfiguration.get_current()
-                default_price = float(getattr(config, 'member_price_per_kg', 0) or 0) if (weighing.customer and getattr(weighing.customer, 'is_member', False)) else float(getattr(config, 'non_member_price_per_kg', 0) or 0)
-                weighing.applied_price_per_kg = default_price
-                weighing.save(update_fields=['applied_price_per_kg'])
-        except Exception:
-            pass
+        if weighing.applied_price_per_kg is None:
+            weighing.applied_price_per_kg = lifecycle.default_price(weighing.customer)
+            weighing.save(update_fields=["applied_price_per_kg"])
         return Response(WeighingSerializer(weighing).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="validate")
@@ -210,63 +174,17 @@ class WeighingViewSet(viewsets.ModelViewSet):
         err = self._require_weighings_access(request)
         if err:
             return err
-        weighing = self.get_object()
-        if weighing.customer is None:
-            return Response(
-                {"detail": "Impossibile validare: la pesata non ha un cliente associato."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        weighing.is_validated = True
-        weighing.validated_at = timezone.now()
-        weighing.validated_by = request.user if request.user.is_authenticated else None
-        # if weighing doesn't have an applied price, set default from app config
-        try:
-            config = AppConfiguration.get_current()
-            default_price = float(getattr(config, 'member_price_per_kg', 0) or 0) if (weighing.customer and getattr(weighing.customer, 'is_member', False)) else float(getattr(config, 'non_member_price_per_kg', 0) or 0)
-            if getattr(weighing, 'applied_price_per_kg', None) is None:
-                weighing.applied_price_per_kg = default_price
-        except Exception:
-            pass
-        weighing.save(update_fields=["is_validated", "validated_at", "validated_by", "applied_price_per_kg"])
-        _record_audit_event(
-            "weighing.validated",
-            {
-                "weighing_id": weighing.id,
-                "customer_number": weighing.customer.customer_number,
-                "net_kg": float(weighing.net_kg),
-                "performed_by": _get_request_username(request),
-            },
-            actor=request.user,
-        )
-
-        if AppConfiguration.get_current().auto_enqueue_validated_weighings:
-            if weighing.queue_ticket_id is None:
-                ticket = create_partita(weighing.customer, [weighing], status=QueueTicket.STATUS_QUEUED)
-                _record_audit_event(
-                    "queue.enqueued",
-                    {
-                        "ticket_id": ticket.id,
-                        "customer_number": ticket.customer.customer_number,
-                        "queue_number": ticket.queue_number,
-                        "performed_by": _get_request_username(request),
-                        "auto_enqueue": True,
-                    },
-                    actor=request.user,
-                )
-
-        return Response(WeighingSerializer(weighing).data)
+        auto_enqueue = AppConfiguration.get_current().auto_enqueue_validated_weighings
+        result, error = self._lifecycle(lifecycle.validate, self.get_object().pk, actor=request.user, auto_enqueue=auto_enqueue)
+        return error or Response(WeighingSerializer(result[0]).data)
 
     @action(detail=True, methods=["post"], url_path="invalidate")
     def invalidate_weighing(self, request, pk=None):
         err = self._require_weighings_access(request)
         if err:
             return err
-        weighing = self.get_object()
-        weighing.is_validated = False
-        weighing.validated_at = None
-        weighing.validated_by = None
-        weighing.save(update_fields=["is_validated", "validated_at", "validated_by"])
-        return Response(WeighingSerializer(weighing).data)
+        weighing, error = self._lifecycle(lifecycle.invalidate, self.get_object().pk, actor=request.user)
+        return error or Response(WeighingSerializer(weighing).data)
 
     @action(detail=True, methods=["post"], url_path="enqueue")
     def enqueue(self, request, pk=None):
@@ -274,30 +192,21 @@ class WeighingViewSet(viewsets.ModelViewSet):
         if err:
             return err
         weighing = self.get_object()
-        if weighing.queue_ticket_id is not None:
-            return Response(
-                {"detail": "Weighing already enqueued", "queue_ticket_id": weighing.queue_ticket_id},
-                status=status.HTTP_200_OK,
-            )
         if weighing.customer is None:
             return Response({"detail": "Cannot enqueue weighing without customer"}, status=status.HTTP_400_BAD_REQUEST)
-        if not weighing.is_validated and weighing.source != "manual":
-            return Response(
-                {"detail": "Solo pesate validate o inserite manualmente possono essere inserite in coda."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
         with transaction.atomic():
             try:
-                # locks the weighing: two concurrent clicks used to race into an IntegrityError (500)
-                ticket = create_partita(weighing.customer, [weighing], status=QueueTicket.STATUS_QUEUED)
+                # locks the weighing and checks it under the lock (validated or manual, not
+                # queued yet): two concurrent clicks used to race into a 500
+                ticket = create_partita(weighing.customer, [weighing], require_eligible=True, status=QueueTicket.STATUS_QUEUED)
             except PartitaError as exc:
                 weighing.refresh_from_db()
-                if weighing.queue_ticket_id is not None:  # the other click won
+                if weighing.queue_ticket_id is not None:  # already enqueued (e.g. the other click)
                     return Response(
                         {"detail": "Weighing already enqueued", "queue_ticket_id": weighing.queue_ticket_id},
                         status=status.HTTP_200_OK,
                     )
-                return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+                return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
             _record_audit_event(
                 "queue.enqueued",
                 {
@@ -312,7 +221,6 @@ class WeighingViewSet(viewsets.ModelViewSet):
                 target=ticket,
             )
         return Response({"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number}, status=status.HTTP_201_CREATED)
-
 
 class AuditEventsView(APIView):
     permission_classes = [roles_required(*STAFF)]

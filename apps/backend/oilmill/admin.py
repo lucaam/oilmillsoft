@@ -71,9 +71,12 @@ class AuditEventAdmin(_ReadOnlyAdmin):
 
 
 @admin.register(Weighing)
-class WeighingAdmin(admin.ModelAdmin):
-    list_display = ("occurred_at", "customer", "net_kg", "tare_kg", "source", "movement_type")
-    list_filter = ("source", "movement_type")
+class WeighingAdmin(_ReadOnlyAdmin):
+    """Read-only: weighings change through the app, which locks them, keeps the partita
+    rules and audits every edit (services.weighings)."""
+
+    list_display = ("occurred_at", "customer", "gross_kg", "tare_kg", "net_kg", "source", "is_validated", "queue_ticket")
+    list_filter = ("source", "movement_type", "is_validated")
     search_fields = ("customer__customer_number", "source_ref")
 
 

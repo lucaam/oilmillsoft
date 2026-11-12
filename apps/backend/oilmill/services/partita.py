@@ -27,10 +27,12 @@ def _locked(weighings):
     return list(Weighing.objects.select_for_update(of=("self",)).filter(pk__in=ids).order_by("id"))
 
 
-def _check(customer_id, weighings, ticket=None):
+def _check(customer_id, weighings, ticket=None, require_eligible=False):
     if not weighings:
         raise PartitaError("Nessuna pesata da accodare.")
     for weighing in weighings:
+        if require_eligible and not weighing.is_validated and weighing.source != "manual":
+            raise PartitaError("Solo pesate validate o inserite manualmente possono essere inserite in coda.")
         if weighing.customer_id != customer_id:
             raise PartitaError(f"La pesata {weighing.pk} è di un altro cliente: una partita raccoglie le pesate di un solo cliente.")
         if weighing.queue_ticket_id is not None and (ticket is None or weighing.queue_ticket_id != ticket.pk):
@@ -42,13 +44,14 @@ def total_kg(ticket) -> Decimal:
     return Decimal(total).quantize(KG, rounding=ROUND_HALF_UP)
 
 
-def create_partita(customer, weighings, **ticket_fields) -> QueueTicket:
-    """New queue ticket for ``weighings`` (all of ``customer``, none already queued)."""
+def create_partita(customer, weighings, require_eligible=False, **ticket_fields) -> QueueTicket:
+    """New queue ticket for ``weighings`` (all of ``customer``, none already queued; with
+    ``require_eligible`` also validated or manual, checked under the lock)."""
     with transaction.atomic():
         locked = _locked(weighings)
         if len(locked) != len(weighings):
             raise PartitaError("Pesata non trovata.")
-        _check(customer.pk, locked)
+        _check(customer.pk, locked, require_eligible=require_eligible)
         ticket = QueueTicket.objects.create(
             customer=customer,
             olives_kg=sum((w.net_kg for w in locked), Decimal("0")).quantize(KG, rounding=ROUND_HALF_UP),
@@ -63,10 +66,10 @@ def create_partita(customer, weighings, **ticket_fields) -> QueueTicket:
 def attach_weighings(ticket, weighings) -> QueueTicket:
     """Add more deliveries of the same customer to an open (queued) partita."""
     with transaction.atomic():
+        locked = _locked(weighings)  # lock order: weighings, then the ticket
         ticket = QueueTicket.objects.select_for_update().get(pk=ticket.pk)
         if ticket.status != QueueTicket.STATUS_QUEUED:
             raise PartitaError("Si possono aggiungere pesate solo a una partita ancora in coda.")
-        locked = _locked(weighings)
         _check(ticket.customer_id, locked, ticket=ticket)
         for weighing in locked:
             if weighing.queue_ticket_id != ticket.pk:

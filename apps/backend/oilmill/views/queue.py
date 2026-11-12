@@ -3,7 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import F, ProtectedError, Sum
+from django.db.models import F, Prefetch, ProtectedError, Sum
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
@@ -30,6 +30,7 @@ from ..serializers import (
     TankMovementSerializer,
 )
 from ..services.numbering import next_position
+from ..services.partita import total_kg
 
 User = get_user_model()
 from .common import (
@@ -43,7 +44,10 @@ from .common import (
 
 
 class QueueTicketViewSet(viewsets.ModelViewSet):
-    queryset = QueueTicket.objects.select_related("customer", "batch", "campaign").all()
+    # weighings: ids only for the serializer's list (it was one query per ticket)
+    queryset = QueueTicket.objects.select_related("customer", "batch", "campaign").prefetch_related(
+        Prefetch("weighings", queryset=Weighing.objects.only("id", "queue_ticket_id"))
+    )
     serializer_class = QueueTicketSerializer
     permission_classes = [roles_required(*QUEUE_OPERATORS)]
     # numbers restart every campaign: filter by ``campaign__label`` together with ``queue_number``
@@ -331,28 +335,46 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             queue_number = payload.get("queue_number")
             if not queue_number or QueueTicket.objects.filter(campaign=campaign, queue_number=queue_number).exists():
                 queue_number = None
-            ticket = QueueTicket.objects.create(
-                id=ticket_id,
-                customer=customer,
-                campaign=campaign,
-                queue_number=queue_number,
-                position=payload.get("position"),
-                status=payload.get("status", QueueTicket.STATUS_QUEUED),
-                olives_kg=Decimal(str(payload.get("olives_kg", 0))),
-                milling_due_date=payload.get("milling_due_date"),
-            )
-            # the partita gets back the deliveries that are still free and of the same customer
-            Weighing.objects.filter(
-                pk__in=payload.get("weighing_ids") or [], queue_ticket__isnull=True, customer=customer
-            ).update(queue_ticket=ticket)
-            _record_audit_event(
-                "queue.undo.removed",
-                {
-                    "ticket_id": ticket.id,
-                    "performed_by": _get_request_username(request),
-                },
-                actor=request.user,
-            )
+            removed_weighing_ids = payload.get("weighing_ids") or []
+            with transaction.atomic():
+                # lock the deliveries first (same order as services.partita), then recreate
+                free = list(
+                    Weighing.objects.select_for_update(of=("self",))
+                    .filter(pk__in=removed_weighing_ids, queue_ticket__isnull=True, customer=customer)
+                    .order_by("id")
+                )
+                if removed_weighing_ids and not free:
+                    return Response(
+                        {"detail": "Le pesate di questa partita sono già in un'altra partita: non c'è niente da ripristinare."},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+                restored_status = payload.get("status", QueueTicket.STATUS_QUEUED)
+                ticket = QueueTicket.objects.create(
+                    id=ticket_id,
+                    customer=customer,
+                    campaign=campaign,
+                    queue_number=queue_number,
+                    position=payload.get("position"),
+                    status=restored_status,
+                    olives_kg=Decimal(str(payload.get("olives_kg", 0))),
+                    milling_due_date=payload.get("milling_due_date"),
+                )
+                for weighing in free:  # save(): signals and broadcasts like any other change
+                    weighing.queue_ticket = ticket
+                    weighing.save(update_fields=["queue_ticket"])
+                if free and restored_status == QueueTicket.STATUS_QUEUED:
+                    ticket.olives_kg = total_kg(ticket)  # some deliveries may not have come back
+                    ticket.save(update_fields=["olives_kg", "updated_at"])
+                _record_audit_event(
+                    "queue.undo.removed",
+                    {
+                        "ticket_id": ticket.id,
+                        "weighing_ids": [weighing.id for weighing in free],
+                        "performed_by": _get_request_username(request),
+                    },
+                    actor=request.user,
+                    target=ticket,
+                )
             return Response({"detail": "Ticket rimosso ripristinato."})
 
         return Response({"detail": "Questo tipo di evento non è annullabile."}, status=status.HTTP_400_BAD_REQUEST)

@@ -286,6 +286,16 @@ class QueueTicketSerializer(serializers.ModelSerializer):
             return None
         return MillingBatchSerializer(batch).data
 
+    def validate(self, attrs):
+        # A partita with deliveries: its customer is theirs and its kilos are their total.
+        instance = self.instance
+        if instance is not None and instance.weighings.exists():
+            if "customer" in attrs and attrs["customer"] != instance.customer:
+                raise serializers.ValidationError({"customer_id": "La partita contiene pesate di questo cliente: non si può cambiare cliente."})
+            if "olives_kg" in attrs and attrs["olives_kg"] != instance.olives_kg:
+                raise serializers.ValidationError({"olives_kg": "Il peso della partita è la somma delle sue pesate."})
+        return attrs
+
     class Meta:
         model = QueueTicket
         fields = [
@@ -581,9 +591,9 @@ class WeighingSerializer(serializers.ModelSerializer):
             "queue_ticket_status",
             "created_at",
         ]
-        # Validation only through the validate/invalidate actions (a create with
-        # is_validated=true used to skip them).
-        read_only_fields = ["is_validated", "validated_at", "gross_kg", "box_count"]
+        # Validation only through the validate/invalidate actions; device fields only through
+        # /ingest/ (a session could otherwise write "scale_device" records and their refs).
+        read_only_fields = ["is_validated", "validated_at", "gross_kg", "box_count", "source", "source_ref", "raw"]
 
 
 class KgField(serializers.DecimalField):

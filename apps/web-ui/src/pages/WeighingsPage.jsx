@@ -191,7 +191,10 @@ export default function WeighingsPage({ user }) {
   // Same rules as the backend: prices and deletions belong to the office; deleting a
   // validated weighing is reserved to administrators.
   const canPrice = ['superuser', 'admin', 'office'].includes(user?.role)
+  // A validated weighing is billed: administrators only edit or delete it (the backend
+  // enforces the same rules and audits every change).
   const canDeleteValidated = ['superuser', 'admin'].includes(user?.role)
+  const canEditPrice = (weighing) => canPrice && (!weighing.is_validated || canDeleteValidated)
   const canDelete = (weighing) => canPrice && (!weighing.is_validated || canDeleteValidated)
   const { focusTarget, clearFocusTarget } = useNotificationContext()
   const [highlightedWeighingId, setHighlightedWeighingId] = useState(null)
@@ -336,10 +339,16 @@ export default function WeighingsPage({ user }) {
 
   const handleInvalidate = async (id) => {
     setBusyId(id)
+    setActionError('')
     try {
-      await fetch(`${config.api.base}/weighings/${id}/invalidate/`, {
+      const r = await fetch(`${config.api.base}/weighings/${id}/invalidate/`, {
         method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
       })
+      if (!r.ok) {
+        // e.g. 403 after the 15-minute window (administrators only) or 409 partita in milling
+        const err = await r.json().catch(() => ({}))
+        setActionError(err?.detail || 'Impossibile annullare la validazione.')
+      }
       await fetchWeighings()
     } catch (e) { console.error(e) } finally { setBusyId(null) }
   }
@@ -528,14 +537,15 @@ export default function WeighingsPage({ user }) {
     { field: 'net_kg', name: 'Netto (kg)', dataType: 'number', width: '7rem', minWidth: '7rem', align: 'right', render: (value) => Number(value).toFixed(3) },
     { field: 'tare_kg', name: 'Tara (kg)', dataType: 'number', width: '7rem', minWidth: '7rem', align: 'right', render: (value) => value ? Number(value).toFixed(3) : '-' },
     { field: 'source', name: 'Fonte', width: '7rem', minWidth: '7rem' },
-    { field: 'price_value', name: 'Prezzo/kg', dataType: 'number', width: '19rem', minWidth: '19rem', render: (_value, weighing) => canPrice ? <PriceEditor weighing={weighing} onSaved={fetchWeighings} /> : `€ ${weighing.applied_price_per_kg ? Number(weighing.applied_price_per_kg).toFixed(2) : '0.00'}` },
+    { field: 'price_value', name: 'Prezzo/kg', dataType: 'number', width: '19rem', minWidth: '19rem', render: (_value, weighing) => canEditPrice(weighing) ? <PriceEditor weighing={weighing} onSaved={fetchWeighings} /> : `€ ${weighing.applied_price_per_kg ? Number(weighing.applied_price_per_kg).toFixed(2) : '0.00'}` },
     { field: 'status_label', name: 'Stato', width: '9rem', minWidth: '9rem', render: (_value, weighing) => { const badge = STATUS_BADGE[weighingStatus(weighing)]; return <EuiText size="xs"><EuiBadge color={badge.color}>{badge.label}</EuiBadge>{weighing.is_validated && weighing.validated_by_username && <><br />da {weighing.validated_by_username}</>}</EuiText> } },
   ]
   const weighingActions = canManage ? [
         { name: 'Valida', description: 'Valida pesata', type: 'icon', icon: 'check', color: 'success', isPrimary: true, available: (weighing) => weighingStatus(weighing) === 'unvalidated', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleValidate(weighing.id) },
         { name: 'Inserisci in coda', description: 'Inserisci in coda', type: 'icon', icon: 'chevronSingleRight', color: 'success', isPrimary: true, available: (weighing) => weighingStatus(weighing) === 'validated' && weighing.queue_ticket_status !== 'queued', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleEnqueueWeighing(weighing.id) },
         { name: 'Annulla coda', description: (weighing) => `Annulla inserimento in coda #${weighing.queue_ticket_number || weighing.queue_ticket_id}`, type: 'icon', icon: 'undo', color: 'warning', available: (weighing) => weighing.queue_ticket_id && weighing.queue_ticket_status === 'queued', enabled: (weighing) => undoBusyId !== weighing.queue_ticket_id, onClick: (weighing) => handleUndoQueueTicket(weighing.queue_ticket_id) },
-        { name: 'Annulla validazione', description: 'Annulla validazione', type: 'icon', icon: 'cross', color: 'warning', available: (weighing) => weighingStatus(weighing) === 'validated', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleInvalidate(weighing.id) },
+        // the office (not the forklift); after 15 minutes the backend asks for an administrator
+        { name: 'Annulla validazione', description: 'Annulla validazione', type: 'icon', icon: 'cross', color: 'warning', available: (weighing) => canPrice && weighingStatus(weighing) === 'validated', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleInvalidate(weighing.id) },
         { name: 'Elimina', description: 'Elimina pesata', type: 'icon', icon: 'trash', color: 'danger', isPrimary: true, available: (weighing) => canDelete(weighing), enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleDelete(weighing.id) },
   ] : []
 

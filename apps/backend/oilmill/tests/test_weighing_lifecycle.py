@@ -1,0 +1,251 @@
+"""Step D19b: life cycle of a weighing (edit, validate, invalidate, delete) and the partita
+invariants under concurrency (reviews of D18 and of the security follow-ups)."""
+
+import json
+from datetime import timedelta
+from decimal import Decimal
+
+import pytest
+from django.utils import timezone
+
+from oilmill.models import AppConfiguration, AuditEvent, MillingBatch, QueueTicket, UserProfile, Weighing
+from oilmill.services.partita import create_partita
+from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, UserFactory, WeighingFactory
+from oilmill.views.weighings import WeighingViewSet
+
+pytestmark = pytest.mark.django_db
+
+
+def _as(client, role):
+    user = UserFactory(role=role)
+    client.force_login(user)
+    return user
+
+
+def _patch(client, weighing, payload):
+    return client.patch(f"/api/v1/weighings/{weighing.id}/", json.dumps(payload), content_type="application/json")
+
+
+def _post(client, url, payload=None):
+    return client.post(url, json.dumps(payload or {}), content_type="application/json")
+
+
+def _queued(*weighings):
+    return create_partita(weighings[0].customer, list(weighings), status=QueueTicket.STATUS_QUEUED)
+
+
+# --- edits ------------------------------------------------------------------------------------
+
+
+def test_only_administrators_edit_a_validated_weighing_and_every_edit_is_audited(client):
+    weighing = WeighingFactory(is_validated=True, applied_price_per_kg=Decimal("0.20"))
+    _as(client, UserProfile.ROLE_OFFICE)
+    assert _patch(client, weighing, {"applied_price_per_kg": "0.10"}).status_code == 403
+
+    admin = _as(client, UserProfile.ROLE_ADMIN)
+    assert _patch(client, weighing, {"applied_price_per_kg": "0.15"}).status_code == 200
+
+    weighing.refresh_from_db()
+    assert weighing.applied_price_per_kg == Decimal("0.15")
+    event = AuditEvent.objects.get(event_type="weighing.edited")
+    assert (event.actor, event.before, event.after) == (admin, {"applied_price_per_kg": "0.20"}, {"applied_price_per_kg": "0.15"})
+
+
+def test_a_stale_edit_never_takes_a_weighing_out_of_its_partita(client, monkeypatch):
+    # D18 review: PATCH did a full save from the instance loaded before a concurrent enqueue,
+    # writing queue_ticket = NULL back (the partita kept its kilos, the weighing went back
+    # to the suggestions and could be enqueued twice).
+    _as(client, UserProfile.ROLE_OFFICE)
+    weighing = WeighingFactory(is_validated=False, source="manual")
+    original = WeighingViewSet.get_object
+
+    def load_then_concurrent_enqueue(view):
+        instance = original(view)
+        _queued(Weighing.objects.get(pk=instance.pk))  # another request, in between
+        return instance
+
+    monkeypatch.setattr(WeighingViewSet, "get_object", load_then_concurrent_enqueue)
+    response = _patch(client, weighing, {"occurred_at": (timezone.now() - timedelta(hours=1)).isoformat()})
+
+    assert response.status_code == 200, response.content
+    assert Weighing.objects.get(pk=weighing.pk).queue_ticket_id is not None
+
+
+def test_reweighing_updates_an_open_partita_and_is_refused_once_milling(client):
+    _as(client, UserProfile.ROLE_OFFICE)
+    first = WeighingFactory(is_validated=False, source="manual", net_kg=Decimal("100.000"), tare_kg=Decimal("5.000"))
+    second = WeighingFactory(customer=first.customer, is_validated=False, source="manual", net_kg=Decimal("50.000"))
+    ticket = _queued(first, second)
+
+    assert _patch(client, first, {"net_kg": "120.000"}).status_code == 200
+    first.refresh_from_db()
+    ticket.refresh_from_db()
+    assert first.gross_kg == Decimal("125.000")  # gross - tare = net stays true
+    assert ticket.olives_kg == Decimal("170.00")
+
+    QueueTicket.objects.filter(pk=ticket.pk).update(status=QueueTicket.STATUS_MILLING)
+    assert _patch(client, first, {"net_kg": "1.000"}).status_code == 409
+    assert Weighing.objects.get(pk=first.pk).net_kg == Decimal("120.000")
+
+
+def test_api_creates_are_manual_whatever_the_source_sent(client):
+    _as(client, UserProfile.ROLE_FORKLIFT)
+    customer = CustomerFactory()
+    payload = {"customer_id": customer.id, "source": "scale_device", "source_ref": "scale:42", "raw": {"x": 1},
+               "occurred_at": "2026-11-12T09:00:00+01:00", "net_kg": "300.000"}
+    response = _post(client, "/api/v1/weighings/", payload)
+    assert response.status_code == 201, response.content
+    weighing = Weighing.objects.get(pk=response.json()["id"])
+    assert (weighing.source, weighing.source_ref, weighing.raw) == ("manual", "", {})
+
+
+# --- validation -------------------------------------------------------------------------------
+
+
+def test_validating_twice_changes_nothing_and_auto_enqueue_makes_one_partita(client):
+    config = AppConfiguration.get_current()
+    config.auto_enqueue_validated_weighings = True
+    config.save()
+    first_user = _as(client, UserProfile.ROLE_OFFICE)
+    weighing = WeighingFactory(is_validated=False)
+
+    first = _post(client, f"/api/v1/weighings/{weighing.id}/validate/")
+    assert first.status_code == 200 and first.json()["queue_ticket_id"] is not None  # fresh data
+    validated_at = Weighing.objects.get(pk=weighing.pk).validated_at
+
+    _as(client, UserProfile.ROLE_ADMIN)
+    again = _post(client, f"/api/v1/weighings/{weighing.id}/validate/")
+    assert again.status_code == 200
+    weighing.refresh_from_db()
+    assert (weighing.validated_at, weighing.validated_by) == (validated_at, first_user)
+    assert QueueTicket.objects.filter(customer=weighing.customer).count() == 1
+    assert AuditEvent.objects.filter(event_type="weighing.validated").count() == 1
+
+
+# --- invalidation (M1 and the forklift finding) ----------------------------------------------
+
+
+def test_the_forklift_cannot_invalidate(client):
+    _as(client, UserProfile.ROLE_FORKLIFT)
+    weighing = WeighingFactory(is_validated=True, validated_at=timezone.now())
+    assert _post(client, f"/api/v1/weighings/{weighing.id}/invalidate/").status_code == 403
+    assert Weighing.objects.get(pk=weighing.pk).is_validated
+
+
+def test_the_office_undoes_a_recent_validation_only(client):
+    _as(client, UserProfile.ROLE_OFFICE)
+    recent = WeighingFactory(is_validated=True, validated_at=timezone.now() - timedelta(minutes=5))
+    old = WeighingFactory(is_validated=True, validated_at=timezone.now() - timedelta(hours=3))
+
+    assert _post(client, f"/api/v1/weighings/{recent.id}/invalidate/").status_code == 200
+    assert _post(client, f"/api/v1/weighings/{old.id}/invalidate/").status_code == 403
+
+    admin = _as(client, UserProfile.ROLE_ADMIN)
+    assert _post(client, f"/api/v1/weighings/{old.id}/invalidate/").status_code == 200
+    event = AuditEvent.objects.filter(event_type="weighing.invalidated").latest("id")
+    assert event.actor == admin and event.before["is_validated"] is True and event.after["is_validated"] is False
+
+
+def test_invalidating_takes_the_weighing_out_of_a_queued_partita(client):
+    _as(client, UserProfile.ROLE_OFFICE)
+    alone = WeighingFactory(is_validated=True, validated_at=timezone.now())
+    ticket = _queued(alone)
+    pair = [WeighingFactory(customer=alone.customer, is_validated=True, validated_at=timezone.now(), net_kg=Decimal(kg)) for kg in ("100.000", "40.000")]
+    shared = _queued(*pair)
+
+    assert _post(client, f"/api/v1/weighings/{alone.id}/invalidate/").status_code == 200
+    assert not QueueTicket.objects.filter(pk=ticket.pk).exists()  # left empty: removed
+    assert AuditEvent.objects.filter(event_type="queue.removed", target_id=str(ticket.pk)).exists()
+
+    assert _post(client, f"/api/v1/weighings/{pair[0].id}/invalidate/").status_code == 200
+    shared.refresh_from_db()
+    assert list(shared.weighings.all()) == [pair[1]] and shared.olives_kg == Decimal("40.00")
+
+
+def test_a_weighing_in_milling_cannot_be_invalidated_or_deleted(client):
+    _as(client, UserProfile.ROLE_ADMIN)
+    weighing = WeighingFactory(is_validated=True, validated_at=timezone.now())
+    ticket = _queued(weighing)
+    QueueTicket.objects.filter(pk=ticket.pk).update(status=QueueTicket.STATUS_MILLING)
+    MillingBatch.objects.create(ticket=ticket, started_at=timezone.now())
+
+    assert _post(client, f"/api/v1/weighings/{weighing.id}/invalidate/").status_code == 409
+    assert client.delete(f"/api/v1/weighings/{weighing.id}/").status_code == 409
+    assert Weighing.objects.get(pk=weighing.pk).is_validated
+
+
+# --- deletion ---------------------------------------------------------------------------------
+
+
+def test_deleting_is_audited_and_frees_a_queued_partita(client):
+    user = _as(client, UserProfile.ROLE_OFFICE)
+    weighing = WeighingFactory(is_validated=False, source="manual")
+    ticket = _queued(weighing)
+
+    assert client.delete(f"/api/v1/weighings/{weighing.id}/").status_code == 204
+
+    assert not Weighing.objects.filter(pk=weighing.pk).exists()
+    assert not QueueTicket.objects.filter(pk=ticket.pk).exists()
+    event = AuditEvent.objects.get(event_type="weighing.deleted")
+    assert event.actor == user and event.before["net_kg"] == str(weighing.net_kg)
+
+
+# --- enqueue races and the ticket endpoint ----------------------------------------------------
+
+
+def test_an_enqueue_that_loses_the_race_answers_already_enqueued(client, monkeypatch):
+    _as(client, UserProfile.ROLE_OFFICE)
+    weighing = WeighingFactory()
+    original = WeighingViewSet.get_object
+
+    def load_then_other_click(view):
+        instance = original(view)
+        _queued(Weighing.objects.get(pk=instance.pk))
+        return instance
+
+    monkeypatch.setattr(WeighingViewSet, "get_object", load_then_other_click)
+    response = _post(client, f"/api/v1/weighings/{weighing.id}/enqueue/")
+
+    assert response.status_code == 200 and response.json()["queue_ticket_id"] is not None
+    assert QueueTicket.objects.filter(customer=weighing.customer).count() == 1
+
+
+def test_a_partita_keeps_its_customer_and_kilos_through_the_ticket_api(client):
+    _as(client, UserProfile.ROLE_TABLET)
+    weighing = WeighingFactory()
+    ticket = _queued(weighing)
+    other = CustomerFactory()
+
+    assert _patch_ticket(client, ticket, {"customer_id": other.id}).status_code == 400
+    assert _patch_ticket(client, ticket, {"olives_kg": "999.00"}).status_code == 400
+    ticket.refresh_from_db()
+    assert (ticket.customer_id, ticket.olives_kg) == (weighing.customer_id, weighing.net_kg.quantize(Decimal("0.01")))
+
+    manual = QueueTicketFactory(olives_kg=Decimal("80.00"))  # enqueued by customer, no weighings
+    assert _patch_ticket(client, manual, {"olives_kg": "85.00"}).status_code == 200
+
+
+def _patch_ticket(client, ticket, payload):
+    return client.patch(f"/api/v1/queue-tickets/{ticket.id}/", json.dumps(payload), content_type="application/json")
+
+
+def test_undoing_a_removal_whose_deliveries_were_requeued_is_refused(client):
+    _as(client, UserProfile.ROLE_TABLET)
+    weighing = WeighingFactory()
+    ticket = _queued(weighing)
+    assert client.post(f"/api/v1/queue-tickets/{ticket.id}/remove/").status_code == 204
+    removal = AuditEvent.objects.filter(event_type="queue.removed").latest("id")
+    _queued(Weighing.objects.get(pk=weighing.pk))  # the freed delivery went into a new partita
+
+    response = _post(client, "/api/v1/queue-tickets/undo/", {"event_id": removal.id})
+
+    assert response.status_code == 409
+    assert not QueueTicket.objects.filter(pk=ticket.pk).exists()  # no phantom partita
+
+
+def test_ticket_lists_do_not_query_once_per_ticket(client, django_assert_max_num_queries):
+    _as(client, UserProfile.ROLE_TABLET)
+    for _ in range(12):
+        _queued(WeighingFactory())
+    with django_assert_max_num_queries(12):  # it was one query per ticket on top
+        assert client.get("/api/v1/queue-tickets/?scope=active").status_code == 200
