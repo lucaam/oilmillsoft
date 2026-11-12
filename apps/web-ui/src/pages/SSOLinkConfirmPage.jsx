@@ -15,7 +15,8 @@ import {
 } from '@elastic/eui'
 
 // Refusals after which the pending link is gone: only "back to sign-in" is left.
-const FINAL_CODES = new Set(['link_expired', 'too_many_attempts', 'email_in_use', 'no_role'])
+// (account_disabled comes only after the right password: the backend never tells it before)
+const FINAL_CODES = new Set(['link_expired', 'too_many_attempts', 'email_in_use', 'no_role', 'account_disabled'])
 
 /**
  * /confirm-oidc-link: the SSO identity has the (verified) email of an existing account. It is

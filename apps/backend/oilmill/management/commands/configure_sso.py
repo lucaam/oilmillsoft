@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 
 from django.conf import settings
@@ -8,6 +9,8 @@ from django.db import transaction
 
 from oilmill.models import AppConfiguration, validate_http_url
 from oilmill.services import audit, sso
+
+logger = logging.getLogger("oilmill.configure_sso")
 
 # The client secret of dev/sso/dex.yaml is public: never valid with debug off.
 DEVELOPMENT_SECRETS = {"oilmill-dev-secret"}
@@ -46,10 +49,18 @@ class Command(BaseCommand):
         "every backend start. Without OILMILL_OIDC_ISSUER it does nothing. With it the "
         "variables describe the whole SSO configuration (unset optional ones take their "
         "defaults), so every run gives the same result: change them in the environment, the "
-        "admin page's edits last until the next start. OILMILL_OIDC_ENABLED stays the kill switch."
+        "admin page's edits last until the next start. OILMILL_OIDC_ENABLED stays the kill switch. "
+        "A wrong variable is reported loudly and leaves the stored settings unchanged, but the "
+        "command still exits 0: it runs in the backend's start command, which must not stop "
+        "(during the campaign) for an SSO typo. --strict fails instead."
     )
 
+    def add_arguments(self, parser):
+        parser.add_argument("--strict", action="store_true", help="exit with an error on a wrong variable")
+
     def handle(self, *args, **options):
+        if getattr(settings, "OIDC_BACKCHANNEL_URL", "") and not settings.DEBUG:
+            self._report("OILMILL_OIDC_BACKCHANNEL_URL is for development only: ignored with OILMILL_DEBUG off.")
         issuer = sso.issuer_of(_env("OILMILL_OIDC_ISSUER"))
         if not issuer:
             stray = [name for name in CONFIG_VARIABLES if _env(name)]
@@ -58,7 +69,13 @@ class Command(BaseCommand):
             else:
                 self.stdout.write("OILMILL_OIDC_ISSUER not set: SSO settings unchanged")
             return
-        desired = self._desired(issuer)
+        try:
+            desired = self._desired(issuer)
+        except CommandError as exc:
+            if options["strict"]:
+                raise
+            self._report(f"{exc} SSO settings NOT changed: fix the variable and restart the backend.")
+            return
         with transaction.atomic():
             config = AppConfiguration.objects.select_for_update().get(pk=AppConfiguration.get_current().pk)
             changed = sorted(field for field, value in desired.items() if getattr(config, field) != value)
@@ -71,6 +88,11 @@ class Command(BaseCommand):
             # field names only: never the secret's value
             audit.record("sso.configured", {"issuer": issuer, "changed": changed}, actor=None)
         self.stdout.write(self.style.SUCCESS(f"SSO configured for {issuer}: {', '.join(changed)}"))
+
+    def _report(self, message):
+        """Loud: in the backend's log (docker compose logs backend) and on stderr."""
+        logger.error("configure_sso: %s", message)
+        self.stderr.write(self.style.ERROR(f"!!! SSO CONFIGURATION ERROR: {message}"))
 
     def _desired(self, issuer):
         client_id = _env("OILMILL_OIDC_CLIENT_ID")
@@ -85,6 +107,8 @@ class Command(BaseCommand):
                 validate_http_url(url)
             except ValidationError:
                 raise CommandError(f"{name}: expected an http(s) URL.") from None
+        if sso.transport_error(issuer):
+            raise CommandError(f"OILMILL_OIDC_ISSUER: {sso.INSECURE_PROVIDER_MESSAGE}")
         try:
             role_map = sso.clean_role_map(json.loads(_env("OILMILL_OIDC_ROLE_MAP", "{}")))
         except ValueError as exc:  # json.JSONDecodeError is a ValueError

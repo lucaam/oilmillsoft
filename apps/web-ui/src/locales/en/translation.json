@@ -842,13 +842,13 @@
       "token_invalid": "The SSO provider sent an invalid token: access denied.",
       "account_disabled": "Your account is disabled: ask the administrator.",
       "no_role": "Your SSO account has no role in OilMill: ask the administrator to add you to a group.",
-      "email_not_verified": "The SSO provider has not verified this account's email: access denied.",
       "email_in_use": "An OilMill account already uses this email and cannot be linked from here: ask the administrator.",
       "not_provisioned": "Your SSO account is not enabled in OilMill: ask the administrator.",
       "link_expired": "The link expired: sign in with SSO again.",
       "wrong_password": "Wrong password.",
       "too_many_attempts": "Too many attempts: try again later.",
-      "unknown": "SSO sign-in failed: try again."
+      "unknown": "SSO sign-in failed: try again.",
+      "insecure_provider": "The SSO provider must use https: ask the administrator."
     }
   },
   "public_queue": {

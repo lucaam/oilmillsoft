@@ -97,8 +97,11 @@ OpenID Connect, authorization code with PKCE (authlib). The provider-side setup,
   - `OILMILL_OIDC_CALLBACK_URL` (default: `/api/v1/auth/oidc/callback/` on the address in use);
   - `OILMILL_OIDC_SCOPES` (default `openid email profile groups`), `OILMILL_OIDC_GROUPS_CLAIM` (default `groups`);
   - `OILMILL_OIDC_ROLE_MAP` (JSON `{"office": ["oilmill-office"], ...}`), `OILMILL_OIDC_DEFAULT_ROLE` (empty = refused; `viewer`, `forklift`, `tablet` or `office`);
-  - `OILMILL_OIDC_ALLOW_LOCAL_LOGIN`, `OILMILL_OIDC_AUTO_CREATE_USERS` (default `true`), `OILMILL_OIDC_LOGIN_REDIRECT_URL` (default `/`).
-- `OILMILL_OIDC_BACKCHANNEL_URL`: development only, unset in production (see the README).
+  - `OILMILL_OIDC_ALLOW_LOCAL_LOGIN`, `OILMILL_OIDC_AUTO_CREATE_USERS` (default `true`), `OILMILL_OIDC_LOGIN_REDIRECT_URL` (default `/`);
+  - a wrong variable is logged as `SSO CONFIGURATION ERROR` and leaves the stored settings unchanged; the backend still starts (`configure_sso --strict` fails instead).
+- `OILMILL_SSO_SESSION_HOURS` (default `12`): an SSO session ends this long after the login, activity or not, so a person disabled at the provider loses access within it.
+- `OILMILL_OIDC_ALLOW_INSECURE_ISSUER` (default `false`): with debug off the provider must be `https` (loopback excepted), because over plain http anyone on the network can forge the tokens. `true` accepts a plain-http provider on a trusted LAN.
+- `OILMILL_OIDC_BACKCHANNEL_URL`: development only; ignored with debug off (see the README).
 - `OILMILL_OIDC_HTTP_TIMEOUT_SECONDS` (default `10`), `OILMILL_THROTTLE_SSO` (default `30/min`, SSO start and callback per client IP).
 
 ## Health Checks

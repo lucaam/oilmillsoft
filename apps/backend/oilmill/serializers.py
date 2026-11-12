@@ -508,6 +508,14 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
     def get_sso_managed_by_env(self, obj):
         return sso.managed_by_environment()
 
+    def validate_oidc_provider_url(self, value):
+        if sso.transport_error(sso.issuer_of(value)):
+            raise serializers.ValidationError(
+                "Con il debug spento il provider SSO deve usare https: in chiaro chiunque in rete può "
+                "falsificare i token (per una LAN fidata: OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true)."
+            )
+        return value
+
     def validate_oidc_role_map(self, value):
         try:
             return sso.clean_role_map(value)

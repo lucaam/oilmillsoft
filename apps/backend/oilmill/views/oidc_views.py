@@ -13,7 +13,9 @@ from urllib.parse import urlencode
 from django.http import Http404, HttpResponseRedirect
 from django.utils.http import url_has_allowed_host_and_scheme
 from rest_framework import permissions
+from rest_framework.authentication import CSRFCheck
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from ..models import AppConfiguration
@@ -44,6 +46,18 @@ def _active_config():
     if not sso.sso_active(config):
         raise Http404
     return config
+
+
+def _enforce_csrf(request):
+    """CSRF on the link steps although nobody is logged in yet: DRF checks it only for
+    authenticated sessions, and these POSTs act on this browser's pending link (the token
+    comes from the cookie of /auth/state/, sent back as X-CSRFToken). Same check as DRF's
+    SessionAuthentication.enforce_csrf."""
+    check = CSRFCheck(lambda _request: None)
+    check.process_request(request._request)  # reads the CSRF cookie into the request
+    reason = check.process_view(request._request, None, (), {})
+    if reason:
+        raise PermissionDenied(f"CSRF Failed: {reason}")
 
 
 def _ui_redirect(path, **params):
@@ -104,6 +118,7 @@ def oidc_pending_link(request):
 def oidc_confirm_link(request):
     """``{"password"}`` of the existing account: the identity is linked and logged in."""
     config = _active_config()
+    _enforce_csrf(request)
     password = request.data.get("password")
     try:
         user = sso.confirm_link(request, password if isinstance(password, str) else "", config)
@@ -119,6 +134,7 @@ def oidc_confirm_link(request):
 def oidc_reject_link(request):
     """The person does not link: the pending identity is dropped (no account is created)."""
     _active_config()
+    _enforce_csrf(request)
     sso.cancel_link(request)
     return Response({"status": "cancelled"})
 
