@@ -1081,6 +1081,17 @@
     "link_failed": "The accounts could not be linked."
   },
   "table": {
+    "quick_filters": "Quick filters",
+    "count_one": "{{count}} item",
+    "count_other": "{{count}} items",
+    "count_filtered": "{{shown}} of {{total}}",
+    "reset": "Reset filters",
+    "remove_filter": "Remove the filter {{filter}}",
+    "no_results": "No results with these filters",
+    "load_error": "The list could not be loaded",
+    "retry": "Retry",
+    "stale": "Data from {{time}}",
+    "primary_action": "Main action",
     "columns": "Columns",
     "choose_columns": "Choose the columns to show"
   }

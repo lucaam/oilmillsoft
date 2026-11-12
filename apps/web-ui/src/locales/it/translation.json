@@ -1081,6 +1081,17 @@
     "link_failed": "Collegamento non riuscito."
   },
   "table": {
+    "quick_filters": "Filtri rapidi",
+    "count_one": "{{count}} elemento",
+    "count_other": "{{count}} elementi",
+    "count_filtered": "{{shown}} di {{total}}",
+    "reset": "Azzera filtri",
+    "remove_filter": "Togli il filtro {{filter}}",
+    "no_results": "Nessun risultato con questi filtri",
+    "load_error": "Impossibile caricare l'elenco",
+    "retry": "Riprova",
+    "stale": "Dati delle {{time}}",
+    "primary_action": "Azione principale",
     "columns": "Colonne",
     "choose_columns": "Scegli le colonne da mostrare"
   }

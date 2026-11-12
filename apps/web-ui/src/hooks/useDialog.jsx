@@ -1,9 +1,11 @@
-import React, { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EuiConfirmModal, EuiText } from '@elastic/eui'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 
 // confirm() opens an EuiConfirmModal (render `dialog` in the page); alert() shows a toast.
+// A `danger` confirmation starts with the focus on "Cancel": Enter or a stray tap on a tablet
+// keeps the data, deleting takes a deliberate choice.
 export default function useDialog() {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
@@ -46,7 +48,7 @@ export default function useDialog() {
         cancelButtonText={state.cancelText}
         confirmButtonText={state.confirmText}
         buttonColor={state.danger ? 'danger' : 'primary'}
-        defaultFocusedButton="confirm"
+        defaultFocusedButton={state.danger ? 'cancel' : 'confirm'}
       >
         <EuiText><p>{state.message}</p></EuiText>
       </EuiConfirmModal>
