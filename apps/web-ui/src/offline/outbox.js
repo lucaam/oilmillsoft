@@ -156,7 +156,12 @@ export function resolveRefs(value, items) {
   return resolved ? text : null
 }
 
-const byOrder = (a, b) => (a.createdAt - b.createdAt) || String(a.id).localeCompare(String(b.id))
+// The order of the operations is their sequence number: one counter per device, taken in the
+// same IndexedDB transaction by every tab, so two operations queued in the same millisecond
+// (two quick taps) keep the order they were made in. createdAt and the id only order the
+// items written before the counter existed (sequence 0).
+const byOrder = (a, b) => ((a.seq ?? 0) - (b.seq ?? 0)) || (a.createdAt - b.createdAt) || String(a.id).localeCompare(String(b.id))
+const SEQUENCE_KEY = 'outbox-sequence'
 const isEarlier = (a, b) => byOrder(a, b) < 0
 const ACTIVE = new Set(['pending', 'sending'])
 const STUCK = new Set(['conflict', 'failed', 'expired'])
@@ -209,6 +214,8 @@ export function createOutbox({
   autoResolve = null,
   autoSchedule = true,
   owner = tabId(),
+  // where the device's sequence number lives (offline/db.js `meta`)
+  counter = objectStore('meta'),
 } = {}) {
   if (typeof send !== 'function') throw new TypeError('createOutbox needs send()')
   let userId = null
@@ -260,10 +267,34 @@ export function createOutbox({
     return inMemory ? { ...inMemory, volatile: true } : null
   }
 
-  async function add(item, { coalesce = null, allowPersist = true } = {}) {
+  // The next sequence number of the device (atomic between tabs: one readwrite transaction).
+  async function nextSequence() {
+    const record = await counter.update(SEQUENCE_KEY, (current) => ({ key: SEQUENCE_KEY, value: (current?.value ?? 0) + 1 }))
+    return record.value
+  }
+
+  // One add at a time in this tab: the earlier operation of a resource (coalescing, the
+  // If-Match chain) is the one added before, never one racing with it.
+  let adding = Promise.resolve()
+  function add(item, options) {
+    const run = adding.then(() => addNow(item, options))
+    adding = run.catch(() => undefined)
+    return run
+  }
+
+  // chainIfMatch: with an earlier operation of the same user and record still waiting, the
+  // precondition names the version that one leaves, `{ref:<op>.version|<page version>}` (the
+  // page's version if that one is discarded; a ref to a creation gives way to the later one).
+  async function addNow(item, { coalesce = null, allowPersist = true, chainIfMatch = false } = {}) {
     const items = await all()
     if (items.filter((other) => other.state !== 'done').length >= OUTBOX_LIMIT) throw new OfflineError('outbox_full')
     const last = items.filter((other) => other.userId === item.userId && other.resource === item.resource).at(-1)
+    const earlier = items.filter((other) => other.userId === item.userId && other.resource === item.resource && other.state !== 'done').at(-1)
+    const ifMatch = item.request?.ifMatch
+    if (chainIfMatch && earlier && ifMatch !== null && ifMatch !== undefined && ifMatch !== '') {
+      const chained = typeof ifMatch === 'string' && ifMatch.includes('{ref:') ? `{ref:${earlier.id}.version}` : `{ref:${earlier.id}.version|${ifMatch}}`
+      item = { ...item, request: { ...item.request, ifMatch: chained } }
+    }
     if (coalesce && last && !last.volatile && (!item.volatile || allowPersist)) {
       let applied = false
       const merged = await store.update(last.id, (current) => {
@@ -299,6 +330,7 @@ export function createOutbox({
       result: null,
       lastError: null,
       ...item,
+      seq: await nextSequence(),
     }
     await storeOf(record).put(record)
     changed()

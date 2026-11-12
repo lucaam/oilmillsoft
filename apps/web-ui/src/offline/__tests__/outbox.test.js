@@ -382,6 +382,27 @@ describe('outbox: users and sessions', () => {
   })
 })
 
+describe('outbox: order inside one millisecond', () => {
+  it('orders by the device sequence, shared by the tabs, not by the time or the random id', async () => {
+    const store = objectStore('outbox')
+    const send = vi.fn(async () => ok({}))
+    const tabA = createOutbox({ send, store, autoSchedule: false, owner: 'a' })
+    const tabB = createOutbox({ send, store, autoSchedule: false, owner: 'b' })
+    tabA.bindUser(1)
+    await tabA.flush()
+    const at = START
+    const make = (n) => ({ id: uuidv4(), userId: 1, type: 'queue.set_status', resource: 'ticket:1', request: { method: 'POST', path: `/x/${n}/`, body: {}, ifMatch: null }, label: {}, createdAt: at, expiresAt: at + TTL_MS })
+    const added = []
+    for (let n = 0; n < 8; n += 1) added.push(await (n % 2 ? tabB : tabA).add(make(n)))
+    const sequences = added.map((item) => item.seq)
+    expect(new Set(sequences).size).toBe(8)
+    expect([...sequences].sort((a, b) => a - b)).toEqual(sequences)
+    expect((await tabA.all()).map((item) => item.id)).toEqual(added.map((item) => item.id))
+    await tabA.flush()
+    expect(send.mock.calls.map(([request]) => request.path)).toEqual(added.map((_item, n) => `/x/${n}/`))
+  })
+})
+
 describe('outbox: one sender per device', () => {
   it('lets only the holder of the lease send; another tab takes over when it expires', async () => {
     const clock = { now: START }

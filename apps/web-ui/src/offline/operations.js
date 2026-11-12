@@ -369,18 +369,6 @@ export function requestPersistentStorage() {
   }
 }
 
-// The version a precondition must name. With an earlier operation on the same record still
-// waiting (assign then validate a weighing, two edits of a customer already attempted), the
-// version the record will have after it: `{ref:<thatOp>.version}`, resolved when it answers.
-// The page's version (or a ref to a creation) stays only when nothing is waiting before it.
-async function chainedIfMatch(outbox, userId, resource, ifMatch) {
-  if (ifMatch === null || ifMatch === undefined || ifMatch === '') return null
-  const earlier = (await outbox.all()).filter((other) => other.userId === userId && other.resource === resource && other.state !== 'done').at(-1)
-  if (!earlier) return ifMatch
-  // the page's own version when that operation is discarded; none for a ref (one level only)
-  return typeof ifMatch === 'string' && ifMatch.includes('{ref:') ? `{ref:${earlier.id}.version}` : `{ref:${earlier.id}.version|${ifMatch}}`
-}
-
 export function createSubmit(outbox, { onConflict = () => {} } = {}) {
   const queued = (item, paused = false) => {
     requestPersistentStorage()
@@ -410,7 +398,9 @@ export function createSubmit(outbox, { onConflict = () => {} } = {}) {
       type,
       resource,
       dependsOn: [...(definition.dependsOn?.(params) ?? []), ...dependsOn],
-      request: { ...request, body, ifMatch: await chainedIfMatch(outbox, user.id, resource, request.ifMatch ?? null) },
+      // with an earlier operation on the same record still waiting (assign then validate a
+      // weighing), the outbox names the version that one leaves (add: chainIfMatch)
+      request: { ...request, body, ifMatch: request.ifMatch ?? null },
       label: definition.label(params),
       personal,
       baseFingerprints: base ? await fingerprintFields(base, id) : null,
@@ -427,6 +417,7 @@ export function createSubmit(outbox, { onConflict = () => {} } = {}) {
     const stored = await outbox.add(inMemory ? { ...item, volatile: true, baseValues: base } : item, {
       coalesce: definition.coalesce ?? null,
       allowPersist: mayPersist,
+      chainIfMatch: true,
     })
     if (offline) return queued(stored)
 
