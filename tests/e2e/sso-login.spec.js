@@ -57,14 +57,21 @@ test.describe('SSO login with Dex', () => {
   })
 
   test("un'email non verificata non prende mai l'account locale con la stessa email", async ({ page }) => {
-    // Dex's unverified@oilmill.test (group oilmill-admin) and the local account e2e.unverified
+    // Dex's unverified@oilmill.test (group oilmill-admin) has the email of the local account
+    // e2e.unverified: the unverified email is ignored, as if no account had it (no
+    // enumeration), so the person gets a separate account without that email, never that one
     await ssoLogin(page, 'unverified@oilmill.test')
 
-    await expect(page.locator('[data-test-subj="login-sso-error"]')).toContainText(/non ha verificato|has not verified/i)
+    await expect(page).toHaveURL(/\/dashboard$/)
     await expect(page.locator('[data-test-subj="sso-link-password"]')).toHaveCount(0)
-    expect((await authState(page)).authenticated).toBe(false)
+    const state = await authState(page)
+    expect(state.user).toMatchObject({ username: 'sso.unverified', role: 'admin', email: '' })
+    expect(state.user.username).not.toBe('e2e.unverified')
     const pending = await page.request.get('/api/v1/auth/oidc/pending-link/')
     expect(await pending.json()).toEqual({ pending: false })
+    // the local account keeps its email and its role (the new admin account can read it)
+    const users = await (await page.request.get('/api/v1/users/')).json()
+    expect(users.find((user) => user.username === 'e2e.unverified')).toMatchObject({ email: 'unverified@oilmill.test', role: 'viewer' })
   })
 
   test("l'accesso con utente e password resta possibile accanto all'SSO", async ({ page }) => {

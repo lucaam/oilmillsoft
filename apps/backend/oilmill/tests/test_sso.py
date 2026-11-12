@@ -2,6 +2,7 @@
 
 import json
 import time
+from datetime import timedelta
 from io import StringIO
 from urllib.parse import parse_qs, urlsplit
 
@@ -14,6 +15,7 @@ from django.core.management.base import CommandError
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import Client, override_settings
+from django.utils import timezone
 from joserfc.jwk import OctKey
 
 from oilmill.models import AppConfiguration, AuditEvent, SSOIdentity, UserProfile
@@ -230,6 +232,17 @@ def test_login_csrf_a_login_started_in_another_browser_is_refused(provider):
     assert provider.token_requests() == []
 
 
+def test_an_expired_state_is_refused_before_any_token_request(client, provider, monkeypatch):
+    code, state = provider.authorize(start(client))
+    later = time.time() + sso.STATE_TTL_SECONDS + 1
+    monkeypatch.setattr(sso.time, "time", lambda: later)
+
+    assert_refused(client.get(CALLBACK, {"code": code, "state": state}), "state_invalid")
+
+    assert provider.token_requests() == []
+    assert not [key for key in client.session.keys() if key.startswith("_state_")]  # spent
+
+
 def test_a_cancelled_login_spends_the_state(client, provider):
     _, state = provider.authorize(start(client))
     assert_refused(client.get(CALLBACK, {"error": "access_denied", "state": state}), "provider_error")
@@ -261,10 +274,24 @@ def test_an_id_token_signed_with_another_key_is_refused(client, provider):
     assert_refused(sso_login(client, provider), "token_invalid")
 
 
-def test_an_hmac_token_keyed_by_the_client_secret_is_refused(client, provider):
-    provider.signing_key = OctKey.import_key(fake.CLIENT_SECRET)
+def test_an_hmac_token_is_refused_by_the_algorithm_allow_list(client, provider, monkeypatch):
+    # the worst case: the provider advertises HS256 and its JWKS holds the matching oct key,
+    # so the token's signature itself is valid; only the allow-list stands in the way
+    hmac_key = OctKey.import_key(fake.CLIENT_SECRET, parameters={"kid": "hmac-key"})
+    provider.extra_keys = [hmac_key.as_dict(private=True)]
+    provider.algorithms = ["RS256", "HS256"]
+    provider.signing_key = hmac_key
     provider.id_token_header = {"alg": "HS256"}
+    warnings = []
+    monkeypatch.setattr(sso.logger, "warning", lambda message, *args: warnings.append(message % args))
+
     assert_refused(sso_login(client, provider), "token_invalid")
+    assert warnings == ["SSO ID token refused (UnsupportedAlgorithmError)"]
+
+    # control: with HS256 in the allow-list the very same kind of token is accepted
+    monkeypatch.setattr(sso, "ASYMMETRIC_ALGORITHMS", (*sso.ASYMMETRIC_ALGORITHMS, "HS256"))
+    cache.clear()  # the discovery cached the filtered algorithms
+    assert sso_login(Client(), provider)["Location"] == "/"
 
 
 def test_a_token_response_without_an_id_token_is_refused(client, provider):
@@ -342,6 +369,7 @@ def test_userinfo_never_overrides_the_id_token(client, provider):
 
 def test_the_backchannel_carries_the_backends_calls_and_iss_stays_public(client, settings, monkeypatch):
     settings.OIDC_ENABLED = True
+    settings.DEBUG = True  # development only
     settings.OIDC_BACKCHANNEL_URL = "http://sso:5556/dex"
     idp = fake.FakeProvider("http://localhost:5556/dex", backchannel_base="http://sso:5556/dex")
     idp.install(monkeypatch)
@@ -358,6 +386,56 @@ def test_the_backchannel_carries_the_backends_calls_and_iss_stays_public(client,
 
     idp.claim_overrides = {"iss": "http://sso:5556/dex"}  # the internal address is not the issuer
     assert_refused(sso_login(Client(), idp, sub="p-9"), "token_invalid")
+
+
+def test_the_backchannel_is_refused_with_debug_off(client, provider, settings, monkeypatch):
+    settings.DEBUG = False
+    settings.OIDC_BACKCHANNEL_URL = "http://idp-internal.example.test/realms/oilmill"
+    errors = []
+    monkeypatch.setattr(sso.logger, "error", lambda message, *args: errors.append(message % args))
+
+    assert sso_login(client, provider)["Location"] == "/"
+
+    assert provider.requests and all(url.startswith(fake.ISSUER) for _, url, _ in provider.requests)
+    assert any("OILMILL_OIDC_BACKCHANNEL_URL" in error for error in errors)
+
+
+@pytest.mark.parametrize(
+    "issuer,allowed",
+    [
+        ("http://sso.lan.example/dex", False),
+        ("http://127.0.0.1:5556/dex", True),  # loopback
+        ("http://localhost:5556/dex", True),
+        ("https://sso.lan.example/dex", True),
+    ],
+)
+def test_with_debug_off_the_provider_must_be_https(client, settings, monkeypatch, issuer, allowed):
+    settings.OIDC_ENABLED, settings.DEBUG, settings.OIDC_ALLOW_INSECURE_ISSUER = True, False, False
+    idp = fake.FakeProvider(issuer)
+    idp.install(monkeypatch)
+    _configure(issuer=issuer)
+
+    location = client.get(LOGIN)["Location"]
+
+    if allowed:
+        assert location.startswith(f"{issuer}/auth?")
+    else:
+        assert location == "/?sso_error=insecure_provider"
+        assert idp.requests == []  # not even the discovery went out in clear
+
+
+def test_a_plain_http_provider_needs_the_explicit_opt_in(client, settings, monkeypatch):
+    settings.OIDC_ENABLED, settings.DEBUG, settings.OIDC_ALLOW_INSECURE_ISSUER = True, False, True
+    idp = fake.FakeProvider("http://sso.lan.example/dex")
+    idp.install(monkeypatch)
+    _configure(issuer="http://sso.lan.example/dex")
+    assert sso_login(client, idp)["Location"] == "/"
+
+
+def test_an_https_provider_advertising_http_endpoints_is_refused(client, provider, monkeypatch):
+    discovery = {**fake.FakeProvider.discovery(provider), "token_endpoint": "http://idp.example.test/realms/oilmill/token"}
+    monkeypatch.setattr(provider, "discovery", lambda: discovery)
+    assert client.get(LOGIN)["Location"] == "/?sso_error=insecure_provider"
 
 
 # ── accounts: disabled, unmapped, existing ──────────────────────────────────────────────
@@ -377,13 +455,24 @@ def test_a_disabled_account_is_never_reactivated_or_logged_in(client, provider):
     assert AuditEvent.objects.get(event_type="sso.refused").target_id == str(user.pk)
 
 
-def test_the_email_of_a_disabled_account_is_refused_without_a_new_account(client, provider):
+def test_a_disabled_account_is_named_only_after_its_password(client, provider):
     disabled = UserFactory(email="mario@example.test")
     User.objects.filter(pk=disabled.pk).update(is_active=False)
     accounts = User.objects.count()
 
-    assert_refused(sso_login(client, provider, email="mario@example.test"), "account_disabled")
-    assert User.objects.count() == accounts
+    # the callback answers exactly as for an active account: the link page
+    assert sso_login(client, provider, email="mario@example.test")["Location"] == "/confirm-oidc-link"
+    assert client.get(PENDING).json() == {"pending": True}
+    wrong = confirm(client, "not-the-password")
+    assert (wrong.status_code, wrong.json()["code"]) == (400, "wrong_password")
+
+    right = confirm(client, PASSWORD)  # proved: now the person may learn it
+    assert (right.status_code, right.json()["code"]) == (400, "account_disabled")
+
+    assert username_of(client) is None
+    assert User.objects.get(pk=disabled.pk).is_active is False
+    assert not SSOIdentity.objects.exists() and User.objects.count() == accounts
+    assert client.get(PENDING).json() == {"pending": False}
 
 
 def test_a_person_in_no_mapped_group_is_refused_and_no_account_is_created(client, provider):
@@ -491,15 +580,29 @@ def test_a_verified_email_of_an_existing_account_needs_its_password(client, prov
 
 
 @pytest.mark.parametrize("email_verified", [False, None, "false"], ids=["false", "missing", "string-false"])
-def test_an_unverified_email_of_an_existing_account_is_refused(client, provider, email_verified):
+def test_an_unverified_email_is_ignored_whoever_has_it(provider, email_verified):
+    # the same answer with and without an account behind the address: nothing to enumerate,
+    # and the existing account is never reached (a separate account without the email)
     local = UserFactory(email="boss@example.test", role=UserProfile.ROLE_ADMIN)
+    outcomes = {}
+    for email in ("boss@example.test", "nobody@example.test"):
+        browser = Client()
+        response = sso_login(browser, provider, sub=f"intruder-{email}", email=email, email_verified=email_verified,
+                             preferred_username=f"intruder.{email.split('@')[0]}")
+        outcomes[email] = (response["Location"], browser.get(PENDING).json())
+        created = User.objects.get(username=username_of(browser))
+        assert created.pk != local.pk and created.email == ""  # never stored either
 
-    assert_refused(sso_login(client, provider, email="boss@example.test", email_verified=email_verified), "email_not_verified")
-
-    assert client.get(PENDING).json() == {"pending": False}  # no password to try either
-    assert username_of(client) is None
+    assert outcomes["boss@example.test"] == outcomes["nobody@example.test"] == ("/", {"pending": False})
     assert not SSOIdentity.objects.filter(user=local).exists()
     assert User.objects.filter(email__iexact="boss@example.test").count() == 1
+
+
+def test_an_unverified_email_gets_the_same_refusal_with_new_accounts_off(provider):
+    _configure(oidc_auto_create_users=False)
+    UserFactory(email="boss@example.test")
+    for email in ("boss@example.test", "nobody@example.test"):
+        assert_refused(sso_login(Client(), provider, email=email, email_verified=False), "not_provisioned")
 
 
 def test_an_unverified_email_is_not_stored_on_a_new_account(client, provider):
@@ -517,6 +620,88 @@ def test_the_link_is_dropped_after_too_many_wrong_passwords(client, provider):
     assert client.get(PENDING).json() == {"pending": False}
     assert confirm(client, PASSWORD).json()["code"] == "link_expired"
     assert not SSOIdentity.objects.exists()
+
+
+def test_link_attempts_are_counted_in_the_cache_not_in_the_session(client, provider):
+    UserFactory(email="boss@example.test")
+    sso_login(client, provider, email="boss@example.test")
+    stale = dict(client.session[sso.PENDING_LINK_SESSION_KEY])
+
+    for n in range(sso.MAX_LINK_ATTEMPTS - 1):
+        assert confirm(client, f"guess-{n}").json()["code"] == "wrong_password"
+    # a parallel request saving the session it read before: the count is not reset
+    session = client.session
+    session[sso.PENDING_LINK_SESSION_KEY] = stale
+    session.save()
+
+    assert confirm(client, "last-guess").json()["code"] == "too_many_attempts"
+    assert cache.get(sso._link_attempts_key(stale)) == sso.MAX_LINK_ATTEMPTS
+
+
+def test_attempts_taken_by_parallel_requests_leave_no_password_check(client, provider, monkeypatch):
+    UserFactory(email="boss@example.test")
+    sso_login(client, provider, email="boss@example.test")
+    key = sso._link_attempts_key(client.session[sso.PENDING_LINK_SESSION_KEY])
+    cache.set(key, sso.MAX_LINK_ATTEMPTS, sso.PENDING_LINK_TTL_SECONDS)  # all spent meanwhile
+    checks = []
+    monkeypatch.setattr(User, "check_password", lambda self, raw: checks.append(raw) or True)
+
+    response = confirm(client, PASSWORD)
+
+    assert (response.status_code, response.json()["code"]) == (429, "too_many_attempts")
+    assert checks == [] and not SSOIdentity.objects.exists()
+
+
+def test_the_link_steps_need_the_csrf_token(provider):
+    # anonymous POSTs: DRF would check CSRF only for a logged-in session
+    UserFactory(email="boss@example.test")
+    browser = Client(enforce_csrf_checks=True)
+    browser.get("/api/v1/auth/state/")  # the csrftoken cookie, as the UI gets it
+    sso_login(browser, provider, email="boss@example.test")
+    payload = json.dumps({"password": PASSWORD})
+
+    assert browser.post(CONFIRM, payload, content_type="application/json").status_code == 403
+    assert browser.post(REJECT).status_code == 403
+    assert browser.get(PENDING).json() == {"pending": True}  # untouched, no attempt spent
+    assert username_of(browser) is None
+
+    token = browser.cookies["csrftoken"].value
+    linked = browser.post(CONFIRM, payload, content_type="application/json", HTTP_X_CSRFTOKEN=token)
+    assert linked.status_code == 200, linked.content
+    assert SSOIdentity.objects.filter(user__email="boss@example.test").exists()
+
+
+def test_rejecting_the_link_works_with_the_csrf_token(provider):
+    UserFactory(email="boss@example.test")
+    browser = Client(enforce_csrf_checks=True)
+    browser.get("/api/v1/auth/state/")
+    sso_login(browser, provider, email="boss@example.test")
+    response = browser.post(REJECT, HTTP_X_CSRFTOKEN=browser.cookies["csrftoken"].value)
+    assert response.json() == {"status": "cancelled"}
+    assert browser.get(PENDING).json() == {"pending": False}
+
+
+def test_an_sso_session_ends_at_a_fixed_time_whatever_the_activity(client, provider, settings, monkeypatch):
+    settings.SSO_SESSION_HOURS = 12
+    logged_in_at = timezone.now()
+    sso_login(client, provider)
+    ends = client.session.get_expiry_date()
+    assert abs((ends - (logged_in_at + timedelta(hours=12))).total_seconds()) < 60
+    assert isinstance(client.session["_session_expiry"], str)  # a date: seconds would slide
+
+    real_now = timezone.now
+    monkeypatch.setattr(timezone, "now", lambda: real_now() + timedelta(hours=11))
+    assert username_of(client) is not None  # used at 11 h (sessions are saved at every request)...
+    assert client.session.get_expiry_date() == ends  # ...without moving the end
+
+    monkeypatch.setattr(timezone, "now", lambda: real_now() + timedelta(hours=12, minutes=1))
+    assert username_of(client) is None  # the provider has to be asked again
+
+
+def test_the_password_login_keeps_its_own_session_length(client):
+    user = UserFactory(role=UserProfile.ROLE_OFFICE)
+    client.post("/api/v1/auth/login/", json.dumps({"username": user.username, "password": PASSWORD}), content_type="application/json")
+    assert "_session_expiry" not in client.session
 
 
 @override_settings(LOGIN_MAX_FAILURES=3)
@@ -608,7 +793,10 @@ def test_sso_settings_are_for_superusers_and_validated(client, provider):
         assert patch({field: value}).status_code == 403, field
 
     client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
-    assert patch({"oidc_provider_url": "http://sso:5556/dex", "oidc_callback_url": "http://web-ui:5176/api/v1/auth/oidc/callback/"}).status_code == 200
+    # debug off: a plain http provider needs the opt-in (a single-label host is fine)
+    assert patch({"oidc_provider_url": "http://sso:5556/dex"}).status_code == 400
+    with override_settings(OIDC_ALLOW_INSECURE_ISSUER=True):
+        assert patch({"oidc_provider_url": "http://sso:5556/dex", "oidc_callback_url": "http://web-ui:5176/api/v1/auth/oidc/callback/"}).status_code == 200
     assert patch({"oidc_default_role": "admin"}).status_code == 400
     assert patch({"oidc_default_role": "superuser"}).status_code == 400
     assert patch({"oidc_role_map": {"owner": ["x"]}}).status_code == 400
@@ -675,10 +863,10 @@ def test_an_identity_is_unique_per_issuer_and_subject():
 # ── configure_sso ───────────────────────────────────────────────────────────────────────
 
 SSO_ENV = {
-    "OILMILL_OIDC_ISSUER": "http://sso:5556/dex/",
+    "OILMILL_OIDC_ISSUER": "https://sso.example.test/dex/",
     "OILMILL_OIDC_CLIENT_ID": "oilmill",
     "OILMILL_OIDC_CLIENT_SECRET": "a-real-secret-value",
-    "OILMILL_OIDC_CALLBACK_URL": "http://web-ui:5176/api/v1/auth/oidc/callback/",
+    "OILMILL_OIDC_CALLBACK_URL": "http://frantoio.lan:8080/api/v1/auth/oidc/callback/",  # our own address may be http
     "OILMILL_OIDC_ROLE_MAP": json.dumps({"office": ["oilmill-office"], "tablet": "oilmill-tablet"}),
     "OILMILL_OIDC_DEFAULT_ROLE": "viewer",
     "OILMILL_OIDC_ALLOW_LOCAL_LOGIN": "false",
@@ -705,10 +893,21 @@ def sso_env(monkeypatch):
     return apply
 
 
-def _configure_sso():
+def _configure_sso(*args):
     out = StringIO()
-    call_command("configure_sso", stdout=out, stderr=out)
+    call_command("configure_sso", *args, stdout=out, stderr=out)
     return out.getvalue()
+
+
+OIDC_FIELDS = (
+    "oidc_enabled", "oidc_provider_url", "oidc_client_id", "oidc_client_secret", "oidc_callback_url", "oidc_scopes",
+    "oidc_group_attribute", "oidc_role_map", "oidc_default_role", "oidc_allow_local_login", "oidc_auto_create_users",
+    "oidc_login_redirect_url", "updated_at",
+)
+
+
+def _oidc_settings():
+    return AppConfiguration.objects.values(*OIDC_FIELDS).get(pk=AppConfiguration.get_current().pk)
 
 
 def test_configure_sso_does_nothing_without_the_variables(sso_env):
@@ -728,9 +927,9 @@ def test_configure_sso_writes_the_settings_once(sso_env):
 
     config = AppConfiguration.get_current()
     assert config.oidc_enabled is True
-    assert config.oidc_provider_url == "http://sso:5556/dex"  # trailing slash dropped
+    assert config.oidc_provider_url == "https://sso.example.test/dex"  # trailing slash dropped
     assert (config.oidc_client_id, config.oidc_client_secret) == ("oilmill", "a-real-secret-value")
-    assert config.oidc_callback_url == "http://web-ui:5176/api/v1/auth/oidc/callback/"
+    assert config.oidc_callback_url == "http://frantoio.lan:8080/api/v1/auth/oidc/callback/"
     assert config.oidc_role_map == {"office": ["oilmill-office"], "tablet": ["oilmill-tablet"]}
     assert (config.oidc_default_role, config.oidc_allow_local_login, config.oidc_auto_create_users) == ("viewer", False, True)
     assert (config.oidc_scopes, config.oidc_group_attribute, config.oidc_login_redirect_url) == (sso.DEFAULT_SCOPES, "groups", "/")
@@ -764,25 +963,48 @@ def test_configure_sso_reports_other_variables_set_without_the_issuer(sso_env, m
         pytest.param({"OILMILL_OIDC_DEFAULT_ROLE": "admin"}, id="admin-default-role"),
         pytest.param({"OILMILL_OIDC_ALLOW_LOCAL_LOGIN": "maybe"}, id="not-a-boolean"),
         pytest.param({"OILMILL_OIDC_ISSUER": "ftp://sso/dex"}, id="not-http"),
+        pytest.param({"OILMILL_OIDC_ISSUER": "http://sso.lan.example/dex"}, id="plain-http-with-debug-off"),
         pytest.param({"OILMILL_OIDC_LOGIN_REDIRECT_URL": "https://evil.example/"}, id="open-redirect"),
         pytest.param({"OILMILL_OIDC_SCOPES": "email"}, id="no-openid"),
     ],
 )
-def test_configure_sso_refuses_a_bad_configuration(sso_env, overrides):
+def test_a_bad_variable_is_reported_and_changes_nothing_but_the_start_goes_on(sso_env, overrides):
+    sso_env()
+    _configure_sso()  # a working configuration first
+    before = _oidc_settings()
     sso_env(**overrides)
+
+    output = _configure_sso()  # no exception: the backend's start command goes on
+
+    assert "SSO CONFIGURATION ERROR" in output and "NOT changed" in output
+    assert _oidc_settings() == before
     with pytest.raises(CommandError):
-        _configure_sso()
+        _configure_sso("--strict")
+    assert _oidc_settings() == before
+
+
+def test_a_bad_variable_on_a_fresh_installation_leaves_sso_off(sso_env):
+    sso_env(OILMILL_OIDC_ROLE_MAP="{not json")
+    assert "SSO CONFIGURATION ERROR" in _configure_sso()
     assert AppConfiguration.get_current().oidc_enabled is False
 
 
 def test_configure_sso_refuses_the_dev_secret_with_debug_off(sso_env, settings):
     sso_env(OILMILL_OIDC_CLIENT_SECRET="oilmill-dev-secret")
     settings.DEBUG = False
-    with pytest.raises(CommandError):
-        _configure_sso()
+    assert "public development secret" in _configure_sso()
+    assert AppConfiguration.get_current().oidc_client_secret == ""
     settings.DEBUG = True
     _configure_sso()
     assert AppConfiguration.get_current().oidc_client_secret == "oilmill-dev-secret"
+
+
+def test_configure_sso_reports_a_backchannel_with_debug_off(sso_env, settings):
+    sso_env()
+    settings.DEBUG, settings.OIDC_BACKCHANNEL_URL = False, "http://sso:5556/dex"
+    output = _configure_sso()
+    assert "OILMILL_OIDC_BACKCHANNEL_URL is for development only" in output
+    assert AppConfiguration.get_current().oidc_enabled is True  # the rest is applied
 
 
 def test_the_admin_page_knows_when_the_environment_manages_sso(client, sso_env):

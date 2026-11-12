@@ -67,17 +67,20 @@ describe('SSOLinkConfirmPage', () => {
     expect(onAuthSuccess).not.toHaveBeenCalled()
   })
 
-  it('ends with a way back to the login when the link is gone', async () => {
+  it.each([
+    ['too_many_attempts', 429, 'Troppi tentativi: riprova più tardi.'],
+    ['account_disabled', 400, 'Il tuo account è disattivato'], // only after the right password
+  ])('ends with a way back to the login when the link is gone (%s)', async (code, status, text) => {
     mockApi({
       'GET /api/v1/auth/oidc/pending-link/': reply(200, { pending: true }),
-      'POST /api/v1/auth/oidc/confirm-link/': reply(429, { detail: 'Troppi tentativi', code: 'too_many_attempts' }),
+      'POST /api/v1/auth/oidc/confirm-link/': reply(status, { detail: 'x', code }),
     })
     renderPage()
 
     fireEvent.change(await screen.findByTestId('sso-link-password'), { target: { value: 'guess' } })
     fireEvent.click(screen.getByTestId('sso-link-confirm'))
 
-    expect(await screen.findByTestId('sso-link-error')).toHaveTextContent('Troppi tentativi: riprova più tardi.')
+    expect(await screen.findByTestId('sso-link-error')).toHaveTextContent(text)
     expect(screen.queryByTestId('sso-link-password')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('sso-link-back'))
     expect(await screen.findByTestId('home')).toBeInTheDocument()

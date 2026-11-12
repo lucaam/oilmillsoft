@@ -79,23 +79,29 @@ def _limits():
     return int(getattr(settings, "LOGIN_MAX_FAILURES_TOTAL", 50)), int(getattr(settings, "LOGIN_MAX_FAILURES", 10))
 
 
-def _bump(key: str) -> int:
-    """Atomically count one more failure in the window; 0 when the cache is unavailable."""
+def count_attempt(key: str, window_seconds: int) -> int:
+    """Atomically count one more attempt in a window that starts with the first one (also
+    for the SSO link, services.sso); 0 when the cache is unavailable (fail-open)."""
     redis_cache = getattr(cache, "_cache", None)
     get_client = getattr(redis_cache, "get_client", None)
     try:
         if get_client is not None:  # Redis: the TTL is set only when the window starts
             full_key = cache.make_and_validate_key(key)
             with get_client(full_key, write=True).pipeline() as pipe:
-                pipe.set(full_key, 0, ex=LOGIN_FAILURE_WINDOW_SECONDS, nx=True)
+                pipe.set(full_key, 0, ex=window_seconds, nx=True)
                 pipe.incr(full_key)
                 _, count = pipe.execute()
             return int(count)
-        cache.add(key, 0, LOGIN_FAILURE_WINDOW_SECONDS)  # in-process caches (tests)
+        cache.add(key, 0, window_seconds)  # in-process caches (tests)
         return int(cache.incr(key))
     except Exception:  # fail-open, like oilmill.cache: never a 500 because of Redis
-        logger.warning("Login failure counter unavailable", exc_info=True)
+        logger.warning("Attempt counter unavailable", exc_info=True)
         return 0
+
+
+def _bump(key: str) -> int:
+    """Count one more login failure in the window."""
+    return count_attempt(key, LOGIN_FAILURE_WINDOW_SECONDS)
 
 
 def failures(username: str, ip: str):

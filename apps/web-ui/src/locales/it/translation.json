@@ -842,13 +842,13 @@
       "token_invalid": "Il provider SSO ha inviato un token non valido: accesso negato.",
       "account_disabled": "Il tuo account è disattivato: chiedi all'amministratore.",
       "no_role": "Il tuo account SSO non ha un ruolo in OilMill: chiedi all'amministratore di aggiungerti a un gruppo.",
-      "email_not_verified": "Il provider SSO non ha verificato l'email di questo account: accesso negato.",
       "email_in_use": "Un account di OilMill usa già questa email e non può essere collegato da qui: chiedi all'amministratore.",
       "not_provisioned": "Il tuo account SSO non è abilitato in OilMill: chiedi all'amministratore.",
       "link_expired": "Il collegamento è scaduto: accedi di nuovo con l'SSO.",
       "wrong_password": "Password non corretta.",
       "too_many_attempts": "Troppi tentativi: riprova più tardi.",
-      "unknown": "Accesso SSO non riuscito: riprova."
+      "unknown": "Accesso SSO non riuscito: riprova.",
+      "insecure_provider": "Il provider SSO deve usare https: chiedi all'amministratore."
     }
   },
   "public_queue": {

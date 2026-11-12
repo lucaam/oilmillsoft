@@ -1,37 +1,48 @@
 """OpenID Connect single sign-on: authorization code with PKCE, on authlib.
 
 1. ``start_login``: authlib's Django client builds the authorization URL with ``state``,
-   ``nonce`` and a PKCE S256 challenge, and keeps them in this browser's session.
-2. ``complete_login``: the callback's ``state`` must be one this session issued, and authlib
-   consumes it: a missing, unknown or reused state is refused before any token request. The
-   code is exchanged with the PKCE verifier, then the ID token is verified: JWKS signature
-   (asymmetric algorithms only), ``iss`` (the public issuer), ``aud`` (our client),
-   ``exp``/``iat`` and ``nonce``. Userinfo only fills the claims the ID token lacks, for the
-   same ``sub``.
-3. A person is identified by (issuer, sub) only (``SSOIdentity``). An unknown identity whose
-   email belongs to an existing account is never linked by the email: it takes
-   ``email_verified`` and that account's password (``confirm_link``), and nothing about the
-   account is revealed before. An unverified email is never stored.
+   ``nonce`` and a PKCE S256 challenge, and keeps them in this browser's session for
+   STATE_TTL_SECONDS (checked here: authlib stores the expiry but does not enforce it).
+2. ``complete_login``: the callback's ``state`` must be one this session issued, still fresh,
+   and authlib consumes it: a missing, unknown, expired or reused state is refused before any
+   token request. The code is exchanged with the PKCE verifier, then the ID token is
+   verified: JWKS signature (asymmetric algorithms only), ``iss`` (the public issuer), ``aud``
+   (our client), ``exp``/``iat`` and ``nonce``. Userinfo only fills the claims the ID token
+   lacks, for the same ``sub``.
+3. A person is identified by (issuer, sub) only (``SSOIdentity``). An unverified email is
+   ignored, whoever has it: never matched, linked or stored (the answer is the same whether
+   an account has that email or not). A verified email that belongs to existing accounts is
+   never enough either: the link takes that account's password (``confirm_link``, attempts
+   counted atomically in the cache), and nothing about the account, not even whether it is
+   disabled, is revealed before the password.
 4. The role comes from the groups claim at every login (``oidc_role_map``, the most
    privileged match wins); no mapped group: ``oidc_default_role`` or a refusal. Superuser
    only through a group mapped to it, and the last active superuser is never demoted. A
    disabled account is never reactivated or logged in.
+5. An SSO session ends SSO_SESSION_HOURS after the login, activity or not: a person the
+   provider disabled is asked again, and refused, within that time.
 
 Every refusal is an ``SSOError`` whose code reaches the client (the UI translates it); the
 details go to the server log only. Audit without personal data (ids, issuer, outcome):
 ``sso.login``, ``sso.link`` and ``sso.refused``.
 
-Development only: ``settings.OIDC_BACKCHANNEL_URL`` replaces the issuer's base URL in the
-backend's own calls (discovery, token, JWKS, userinfo) when the browser and the backend reach
-the provider at different addresses; the ``iss`` check keeps the public issuer.
+With debug off the provider must be https (loopback excepted) unless
+``OIDC_ALLOW_INSECURE_ISSUER`` opts in. Development only: ``OIDC_BACKCHANNEL_URL`` replaces
+the issuer's base URL in the backend's own calls (discovery, token, JWKS, userinfo) when the
+browser and the backend reach the provider at different addresses; the ``iss`` check keeps
+the public issuer. With debug off it is ignored.
 """
 
 import hashlib
+import ipaddress
 import logging
 import os
 import re
+import secrets
 import time
 from dataclasses import dataclass
+from datetime import timedelta
+from urllib.parse import urlsplit
 
 import requests
 from authlib.integrations.base_client.errors import MismatchingStateError, OAuthError
@@ -48,7 +59,7 @@ from joserfc.errors import JoseError
 from ..models import AppConfiguration, SSOIdentity, UserProfile, validate_http_url
 from ..notification_prefs import default_preferences_for
 from ..permissions import ADMIN, ADMINS, FORKLIFT, OFFICE, SUPERUSER, TABLET, VIEWER
-from ..throttling import clear_login_failures, client_ip, reserve_login_attempt
+from ..throttling import clear_login_failures, client_ip, count_attempt, reserve_login_attempt
 from . import audit
 from .accounts import people
 
@@ -79,7 +90,7 @@ MESSAGES = {
     "token_invalid": "Il provider SSO ha inviato un token non valido: accesso negato.",
     "account_disabled": "Account disattivato: chiedi all'amministratore.",
     "no_role": "Il tuo account SSO non ha un ruolo in OilMill: chiedi all'amministratore.",
-    "email_not_verified": "Il provider SSO non ha verificato l'email di questo account: accesso negato.",
+    "insecure_provider": "Il provider SSO deve usare https: chiedi all'amministratore.",
     "email_in_use": "Un account di OilMill usa già questa email e non può essere collegato da qui: chiedi all'amministratore.",
     "not_provisioned": "Il tuo account SSO non è abilitato in OilMill: chiedi all'amministratore.",
     "link_expired": "Il collegamento è scaduto: accedi di nuovo con l'SSO.",
@@ -182,9 +193,50 @@ def clean_login_redirect(value) -> str:
     return value
 
 
+INSECURE_PROVIDER_MESSAGE = (
+    "With debug off the SSO provider must use https (loopback excepted): over plain http anyone "
+    "on the network can swap its keys or tokens. OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true accepts "
+    "it on a trusted LAN (dev/sso/README.md)."
+)
+
+
+def _is_loopback(host) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def transport_error(url):
+    """None when ``url`` may carry SSO traffic: https, a loopback http address, debug on, or
+    the explicit opt-in (OILMILL_OIDC_ALLOW_INSECURE_ISSUER). Otherwise the reason (English,
+    for logs and command output)."""
+    if not url or settings.DEBUG or getattr(settings, "OIDC_ALLOW_INSECURE_ISSUER", False):
+        return None
+    parts = urlsplit(url)
+    if parts.scheme == "https" or (parts.scheme == "http" and _is_loopback(parts.hostname or "")):
+        return None
+    return INSECURE_PROVIDER_MESSAGE
+
+
+def _backchannel_base() -> str:
+    """The development back-channel; refused (ignored, loudly) with debug off."""
+    base = getattr(settings, "OIDC_BACKCHANNEL_URL", "")
+    if base and not settings.DEBUG:
+        logger.error("OILMILL_OIDC_BACKCHANNEL_URL is for development only: ignored with debug off")
+        return ""
+    return base
+
+
 def _require_configured(config):
-    if not (issuer_of(config.oidc_provider_url) and config.oidc_client_id and config.oidc_client_secret):
+    issuer = issuer_of(config.oidc_provider_url)
+    if not (issuer and config.oidc_client_id and config.oidc_client_secret):
         raise SSOError("not_configured")
+    if transport_error(issuer):
+        logger.error("SSO refused: %s", INSECURE_PROVIDER_MESSAGE)
+        raise SSOError("insecure_provider")
 
 
 def _timeout() -> float:
@@ -208,8 +260,12 @@ def provider_metadata(issuer, *, use_backchannel=True, refresh=False) -> dict:
     """The provider's discovery document, checked and with the back-channel applied.
 
     The advertised issuer must be the configured one (OIDC Discovery §4.3): a document
-    served for another issuer is refused. Cached for a few minutes."""
-    base = getattr(settings, "OIDC_BACKCHANNEL_URL", "") if use_backchannel else ""
+    served for another issuer is refused, and so are plain http endpoints with debug off
+    (``transport_error``). Cached for a few minutes."""
+    if transport_error(issuer):
+        logger.error("SSO refused: %s", INSECURE_PROVIDER_MESSAGE)
+        raise SSOError("insecure_provider")
+    base = _backchannel_base() if use_backchannel else ""
     key = _cache_key("metadata", issuer, base)
     if not refresh:
         cached = cache.get(key)
@@ -249,6 +305,11 @@ def provider_metadata(issuer, *, use_backchannel=True, refresh=False) -> dict:
         "scopes_supported": _strings(document.get("scopes_supported")),
         "claims_supported": _strings(document.get("claims_supported")),
     }
+    # an https issuer may still advertise http endpoints: the keys and tokens travel there
+    for name in ("authorization_endpoint", "token_endpoint", "jwks_uri", "userinfo_endpoint"):
+        if transport_error(metadata[name]):
+            logger.error("SSO refused: %s (%s of %s)", INSECURE_PROVIDER_MESSAGE, name, issuer)
+            raise SSOError("insecure_provider")
     cache.set(key, metadata, METADATA_CACHE_SECONDS)
     return metadata
 
@@ -294,6 +355,14 @@ def start_login(request, config) -> str:
     return authorization["url"]
 
 
+def _state_is_fresh(request, state) -> bool:
+    """The state was issued to this session less than STATE_TTL_SECONDS ago. authlib 1.9.5
+    keeps ``{"data", "exp"}`` under ``_state_<client>_<state>`` in the session but never
+    compares ``exp`` without a cache (``FrameworkIntegration.get_state_data``)."""
+    stored = request.session.get(f"_state_{CLIENT_NAME}_{state}") if state else None
+    return isinstance(stored, dict) and float(stored.get("exp") or 0) > time.time()
+
+
 def _claims_options(metadata, config):
     # fresh dicts every time: authlib pops the "validate" hooks out of them
     return {
@@ -311,13 +380,17 @@ def complete_login(request, config) -> LoginOutcome:
     _require_configured(config)
     issuer = issuer_of(config.oidc_provider_url)
     metadata = provider_metadata(issuer)
-    jwks_key = _cache_key("jwks", issuer, getattr(settings, "OIDC_BACKCHANNEL_URL", ""))
+    jwks_key = _cache_key("jwks", issuer, _backchannel_base())
     client = _client(config, metadata, jwks=cache.get(jwks_key))
+    state = request.GET.get("state")
     if request.GET.get("error"):
         # cancelled or refused at the provider: the state is spent all the same
-        client.framework.clear_state_data(request.session, request.GET.get("state"))
+        client.framework.clear_state_data(request.session, state)
         logger.info("SSO: the provider answered %s", str(request.GET.get("error"))[:64])
         raise SSOError("provider_error")
+    if not _state_is_fresh(request, state):
+        client.framework.clear_state_data(request.session, state)
+        raise SSOError("state_invalid")
     try:
         token = client.authorize_access_token(
             request, claims_options=_claims_options(metadata, config), leeway=CLOCK_LEEWAY_SECONDS
@@ -405,9 +478,10 @@ def _email_verified(claims) -> bool:
 
 
 def _link_candidates(email, issuer):
-    """Active accounts with this email that a password can prove and that have no identity
-    at this issuer yet."""
-    accounts = people().filter(email__iexact=email, is_active=True).exclude(sso_identities__issuer=issuer)
+    """Accounts with this email that a password can prove and that have no identity at this
+    issuer yet. Disabled ones included: whether one is disabled is told only after its
+    password (``confirm_link``), never to whoever merely claims the email."""
+    accounts = people().filter(email__iexact=email).exclude(sso_identities__issuer=issuer)
     return [user for user in accounts if user.password and user.has_usable_password()]
 
 
@@ -417,6 +491,7 @@ def _resolve(request, config, claims) -> LoginOutcome:
 
     identity = SSOIdentity.objects.select_related("user").filter(issuer=issuer, subject=subject).first()
     if identity is not None:
+        # the provider has just authenticated the linked person: they may learn their own state
         user = identity.user
         if not user.is_active:
             raise SSOError("account_disabled", user=user)
@@ -426,25 +501,22 @@ def _resolve(request, config, claims) -> LoginOutcome:
         _finish_login(request, user, identity, role)
         return LoginOutcome(user=user)
 
-    email = _email(claims)
-    verified = _email_verified(claims)
+    # An unverified email is ignored, whoever has it: never matched, linked or stored. The
+    # answer is then the same whether an account has that address or not (no enumeration).
+    email = _email(claims) if _email_verified(claims) else ""
     if email and people().filter(email__iexact=email).exists():
-        # an existing account: never taken over by an email, verified or not
-        if not verified:
-            raise SSOError("email_not_verified")
-        if not people().filter(email__iexact=email, is_active=True).exists():
-            raise SSOError("account_disabled")
+        # an existing account: never taken over by the email alone
         if not _link_candidates(email, issuer):
             raise SSOError("email_in_use")
         if role_for_groups(groups, config) is None:
             raise SSOError("no_role")
         request.session[PENDING_LINK_SESSION_KEY] = {
+            "link_id": secrets.token_urlsafe(16),  # keys the attempt counter (cache)
             "issuer": issuer,
             "subject": subject,
             "email": email.lower(),
             "groups": groups,
             "expires_at": time.time() + PENDING_LINK_TTL_SECONDS,
-            "attempts": 0,
         }
         return LoginOutcome(pending_link=True)
 
@@ -453,7 +525,7 @@ def _resolve(request, config, claims) -> LoginOutcome:
     role = role_for_groups(groups, config)
     if role is None:
         raise SSOError("no_role")
-    user, identity, created = _create_account(claims, issuer, subject, email if verified else "", role)
+    user, identity, created = _create_account(claims, issuer, subject, email, role)
     if not user.is_active:  # an identity created meanwhile for a disabled account
         raise SSOError("account_disabled", user=user)
     _finish_login(request, user, identity, role, created=created)
@@ -552,6 +624,10 @@ def _finish_login(request, user, identity, role, *, created=False, linked=False)
             payload["role_kept"] = "last_superuser"
         audit.record("sso.login", payload, actor=user, target=user)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    # An absolute end (a datetime: a number of seconds would slide with every request, the
+    # sessions being saved at each one): after it the provider is asked again, so a person
+    # disabled there loses access within SSO_SESSION_HOURS even with the tablet in use.
+    request.session.set_expiry(timezone.now() + timedelta(hours=float(getattr(settings, "SSO_SESSION_HOURS", 12))))
 
 
 # ── linking an existing account ─────────────────────────────────────────────────────────
@@ -559,12 +635,16 @@ def _finish_login(request, user, identity, role, *, created=False, linked=False)
 
 def pending_link(request):
     data = request.session.get(PENDING_LINK_SESSION_KEY)
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or not data.get("link_id"):
         return None
     if float(data.get("expires_at") or 0) < time.time():
         request.session.pop(PENDING_LINK_SESSION_KEY, None)
         return None
     return data
+
+
+def _link_attempts_key(data):
+    return "sso:link-attempts:" + hashlib.sha256(str(data["link_id"]).encode()).hexdigest()
 
 
 def cancel_link(request):
@@ -574,12 +654,18 @@ def cancel_link(request):
 def confirm_link(request, password, config):
     """Link the pending identity to the account whose password this is, and log it in.
 
-    The candidates are the active accounts with the identity's (verified) email: the person
-    proves one with its password, under the login's brute-force limits, and the pending link
-    is dropped after MAX_LINK_ATTEMPTS wrong passwords."""
+    The candidates are the accounts with the identity's (verified) email: the person proves
+    one with its password, under the login's brute-force limits. Attempts are counted in the
+    cache with an atomic increment, reserved before the password is checked, so parallel
+    requests cannot share one count; the link is dropped at the MAX_LINK_ATTEMPTS-th wrong
+    password. A disabled account is named as such only after its password."""
     data = pending_link(request)
     if data is None:
         raise SSOError("link_expired")
+    attempt = count_attempt(_link_attempts_key(data), PENDING_LINK_TTL_SECONDS)
+    if attempt > MAX_LINK_ATTEMPTS:
+        cancel_link(request)
+        raise SSOError("too_many_attempts", status=429)
     issuer = data["issuer"]
     candidates = _link_candidates(data["email"], issuer)
     if not candidates:
@@ -591,14 +677,15 @@ def confirm_link(request, password, config):
             raise SSOError("too_many_attempts", status=429)
     matches = [user for user in candidates if user.check_password(password or "")]
     if len(matches) != 1:
-        attempts = int(data.get("attempts") or 0) + 1
-        if attempts >= MAX_LINK_ATTEMPTS:
+        if attempt >= MAX_LINK_ATTEMPTS:
             cancel_link(request)
             raise SSOError("too_many_attempts", status=429)
-        request.session[PENDING_LINK_SESSION_KEY] = {**data, "attempts": attempts}
         raise SSOError("wrong_password" if not matches else "email_in_use")
     user = matches[0]
     clear_login_failures(user.username, ip)
+    if not user.is_active:  # its password is proved: the person may now learn it
+        cancel_link(request)
+        raise SSOError("account_disabled", user=user)
     role = role_for_groups(data.get("groups") or [], config)
     if role is None:
         cancel_link(request)

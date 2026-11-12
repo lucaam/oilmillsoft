@@ -109,12 +109,19 @@ OIDC_ENABLED = os.getenv("OILMILL_OIDC_ENABLED", "false").lower() == "true"
 # SSO is configured in the admin settings (AppConfiguration), or from the OILMILL_OIDC_*
 # variables by `manage.py configure_sso` at start; OILMILL_OIDC_ENABLED is only the
 # installation kill switch (off: every OIDC endpoint answers 404).
-# Development only (unset in production): the base URL the backend uses instead of the
-# issuer's for its own calls (discovery, token, JWKS, userinfo), when the browser and the
-# backend reach the provider at different addresses (dev/sso/README.md). The tokens' "iss"
-# is still checked against the public issuer.
+# Development only (unset in production, ignored with debug off): the base URL the backend
+# uses instead of the issuer's for its own calls (discovery, token, JWKS, userinfo), when the
+# browser and the backend reach the provider at different addresses (dev/sso/README.md). The
+# tokens' "iss" is still checked against the public issuer.
 OIDC_BACKCHANNEL_URL = os.getenv("OILMILL_OIDC_BACKCHANNEL_URL", "").strip().rstrip("/")
 OIDC_HTTP_TIMEOUT_SECONDS = float(os.getenv("OILMILL_OIDC_HTTP_TIMEOUT_SECONDS", "10"))
+# With debug off the provider must be https (loopback excepted): over plain http anyone on the
+# network can swap the keys or the tokens and log in as anybody. An explicit opt-in for a
+# provider on a trusted LAN without TLS (dev/sso/README.md).
+OIDC_ALLOW_INSECURE_ISSUER = env_bool("OILMILL_OIDC_ALLOW_INSECURE_ISSUER", False)
+# An SSO session ends this many hours after the login, activity or not (the provider is asked
+# again: a person disabled there cannot keep a session for weeks).
+SSO_SESSION_HOURS = float(os.getenv("OILMILL_SSO_SESSION_HOURS", "12"))
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = os.getenv("OILMILL_LOGOUT_REDIRECT_URL", "/")
 

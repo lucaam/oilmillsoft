@@ -50,6 +50,8 @@ class FakeProvider:
         self.userinfo_overrides = {}
         self.signing_key = SIGNING_KEY  # a forger's key to test the signature check
         self.id_token_header = {}  # e.g. {"alg": "HS256"} with an OctKey as signing_key
+        self.algorithms = ["RS256"]  # id_token_signing_alg_values_supported
+        self.extra_keys = []  # more JWKS entries (e.g. an "oct" key)
         self.failures = {}  # path -> exception to raise, or (status, body)
         self.last_identity = {}
         self.last_access_token = ""
@@ -101,7 +103,7 @@ class FakeProvider:
         if path == "/.well-known/openid-configuration":
             return _response(request, 200, self.discovery())
         if path == "/keys":
-            return _response(request, 200, {"keys": [SIGNING_KEY.as_dict(private=False)]})
+            return _response(request, 200, {"keys": [SIGNING_KEY.as_dict(private=False), *self.extra_keys]})
         if path == "/token":
             return self._token(request, body)
         if path == "/userinfo":
@@ -115,7 +117,7 @@ class FakeProvider:
             "token_endpoint": f"{self.issuer}/token",
             "jwks_uri": f"{self.issuer}/keys",
             "userinfo_endpoint": f"{self.issuer}/userinfo",
-            "id_token_signing_alg_values_supported": ["RS256"],
+            "id_token_signing_alg_values_supported": self.algorithms,
             "code_challenge_methods_supported": ["S256"],
             "scopes_supported": ["openid", "email", "profile", "groups"],
             "claims_supported": ["iss", "sub", "aud", "email", "email_verified", "groups", "name"],
