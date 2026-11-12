@@ -32,7 +32,8 @@ import { loadSnapshot, saveSnapshot } from '../offline/readCache'
 
 // Anonymous websockets are refused by design: the TV polls, and says when its data is old.
 const POLL_MS = 30000
-// "Dati non aggiornati" once the last successful refresh is older than two polls
+// "Dati non aggiornati": data from the cache, a refresh that failed, or (a refresh that hangs)
+// a last good refresh older than two polls
 const STALE_AFTER_MS = 2 * POLL_MS
 // the read cache's name for the public payload (docs/specs/fase-2-ux-offline.md §3.8)
 const SNAPSHOT = 'public:queue'
@@ -149,6 +150,7 @@ export default function PublicQueueViewPage() {
   const [now, setNow] = useState(() => new Date())
   // the time of the data on screen: the last successful refresh, or the cached copy's
   const [lastUpdated, setLastUpdated] = useState(null)
+  const [fromCache, setFromCache] = useState(false)
   const readyGridRef = useRef(null)
   const startedAtRef = useRef(Date.now())
   const refreshRef = useRef(null)
@@ -158,8 +160,9 @@ export default function PublicQueueViewPage() {
     let controller = null
     let shown = false // data on screen, fresh or cached
 
-    const show = (payload, time) => {
+    const show = (payload, time, { cached = false } = {}) => {
       shown = true
+      setFromCache(cached)
       setTickets(Array.isArray(payload?.queue) ? payload.queue : payload?.results || [])
       setInsights(payload?.insights || null)
       if (payload?.branding) {
@@ -195,7 +198,7 @@ export default function PublicQueueViewPage() {
             console.warn('public queue: no copy for offline', cacheError)
             return null
           })
-          if (!disposed && cached?.data && !shown) show(cached.data, new Date(cached.savedAt))
+          if (!disposed && cached?.data && !shown) show(cached.data, new Date(cached.savedAt), { cached: true })
         }
       } finally {
         // a replaced request leaves the spinner to the one that replaced it
@@ -221,7 +224,8 @@ export default function PublicQueueViewPage() {
 
   const hasData = lastUpdated !== null
   const dataAgeMs = hasData ? now - lastUpdated : 0
-  const staleMinutes = hasData && dataAgeMs > STALE_AFTER_MS ? Math.floor(dataAgeMs / 60000) : null
+  const stale = hasData && (fromCache || loadFailed || dataAgeMs > STALE_AFTER_MS)
+  const staleMinutes = Math.floor(dataAgeMs / 60000)
 
   const visible = useMemo(() =>
     tickets.filter((t) => ['queued', 'milling', 'completed'].includes(t.status))
@@ -373,9 +377,9 @@ export default function PublicQueueViewPage() {
             {formatDateTime(now, { weekday: 'short', day: '2-digit', month: 'short' })}
           </EuiBadge>,
           // the screen keeps the last data it had: it says how old they are, never shows them as current
-          ...(staleMinutes !== null ? [
+          ...(stale ? [
             <EuiBadge key="stale" color="warning" iconType="warning" data-test-subj="public-stale">
-              {t('public_queue.stale', { minutes: staleMinutes })}
+              {staleMinutes >= 1 ? t('public_queue.stale', { minutes: staleMinutes }) : t('public_queue.stale_now')}
             </EuiBadge>,
           ] : []),
         ]}

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
+import i18n from '../../i18n'
 import { writeTouchMode } from '../../hooks/useLayoutMode'
 
 const toasts = []
@@ -13,7 +14,7 @@ vi.mock('../../notifications/NotificationProvider', () => ({
 const connectivity = vi.hoisted(() => ({ current: { status: 'online', online: true, pending: 0, conflicts: 0 } }))
 vi.mock('../../offline/ConnectivityProvider', () => ({ useConnectivity: () => connectivity.current }))
 
-import UndoButton from '../UndoButton'
+import UndoButton, { undoAction } from '../UndoButton'
 
 const action = (description = 'Ripristina cliente C0001', page = 'customers') => ({
   type: 'customer_edit', page, description,
@@ -96,18 +97,49 @@ describe('UndoButton', () => {
     expect(button.parentElement).toHaveClass('euiToolTipAnchor') // with a mouse, the full text on hover
   })
 
-  it('is disabled offline, says so, and sends nothing', () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
+  it('is disabled offline and says so', () => {
     connectivity.current = { status: 'offline', online: false, pending: 2, conflicts: 0 }
     act(() => undoStore.setLastAction(action()))
     renderButton()
     const button = screen.getByTestId('undo-button')
     expect(button).toBeDisabled()
     expect(button).toHaveTextContent('Annulla: non disponibile offline')
-    fireEvent.click(button)
+  })
+
+  it('sends nothing offline even when its action runs, and keeps the undo for later', async () => {
+    // the guard behind the disabled button: connectivity can drop between the render and the tap
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const registered = action()
+    act(() => undoStore.setLastAction(registered))
+    const pending = undoStore.getLastAction()
+    const addToast = vi.fn()
+    await expect(undoAction(pending, { online: false, currentPage: 'customers', addToast, t: i18n.t.bind(i18n) })).resolves.toBe('skipped')
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(undoStore.getLastAction()).not.toBeNull() // still there when the network is back
+    expect(addToast).not.toHaveBeenCalled()
+    expect(undoStore.getLastAction()).toBe(pending) // still there when the network is back
+
+    // and the same action online is sent
+    fetchMock.mockResolvedValue(okResponse())
+    await expect(undoAction(pending, { online: true, currentPage: 'customers', addToast, t: i18n.t.bind(i18n) })).resolves.toBe('done')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('offline on touch and on the phone writes the reason in the button, with no tooltip to read', () => {
+    connectivity.current = { status: 'offline', online: false, pending: 1, conflicts: 0 }
+    act(() => writeTouchMode('on'))
+    act(() => undoStore.setLastAction(action()))
+    const { unmount } = renderButton()
+    expect(screen.getByTestId('undo-button')).toBeDisabled()
+    expect(screen.getByTestId('undo-button')).toHaveTextContent('Annulla: non disponibile offline')
+    expect(screen.getByTestId('undo-offline-reason')).toHaveTextContent('Le attese si scartano dal pannello')
+    unmount()
+
+    setWidth(390)
+    renderButton()
+    expect(screen.getByTestId('undo-button')).toHaveTextContent('Annulla: offline')
+    expect(screen.getByTestId('undo-offline-reason')).toBeVisible()
   })
 
   it("forgets the previous user's action after a logout and another login", () => {
@@ -164,5 +196,37 @@ describe('UndoButton', () => {
     expect(button).toHaveTextContent('Annulla: Ripristina cliente C0001')
     expect(button.parentElement).not.toHaveClass('euiToolTipAnchor')
     expect(window.getComputedStyle(button).minHeight).toBe('48px')
+  })
+
+  it('in touch mode undoes with one tap when the description fits', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    act(() => writeTouchMode('on'))
+    act(() => undoStore.setLastAction(action()))
+    renderButton()
+    fireEvent.click(screen.getByTestId('undo-button'))
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('undo-confirm')).not.toBeInTheDocument()
+  })
+
+  it('in touch mode asks for confirmation, with the whole description, when the label is cut', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    act(() => writeTouchMode('on'))
+    const long = 'Riporta la partita #12 del cliente C0003 a «In coda», nella posizione precedente'
+    act(() => undoStore.setLastAction(action(long)))
+    renderButton()
+    const button = screen.getByTestId('undo-button')
+    // jsdom lays nothing out: the label as the browser measures it, cut by the ellipsis
+    const text = button.querySelector('.euiButtonEmpty__text')
+    Object.defineProperty(text, 'scrollWidth', { configurable: true, value: 420 })
+    Object.defineProperty(text, 'clientWidth', { configurable: true, value: 210 })
+    fireEvent.click(button)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(await screen.findByTestId('undo-description')).toHaveTextContent(long)
+    fireEvent.click(screen.getByTestId('undo-confirm'))
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

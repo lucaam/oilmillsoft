@@ -85,7 +85,15 @@ describe('PublicQueueViewPage', () => {
     expect(screen.queryByTestId('public-error')).not.toBeInTheDocument()
   })
 
-  it('marks the data as old once the last good refresh is two polls behind, and clears it after the next', async () => {
+  it('marks a copy from the cache as old even when it is only seconds old', async () => {
+    readCache.loadSnapshot.mockResolvedValue({ savedAt: Date.now() - 5000, data: payload })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    renderPage()
+    expect(await screen.findAllByTestId('public-ticket-card')).toHaveLength(2)
+    expect(await screen.findByTestId('public-stale')).toHaveTextContent(/^Dati non aggiornati$/)
+  })
+
+  it('marks the data as old as soon as a refresh fails, with their age past a minute, and clears it after a good one', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     readCache.saveSnapshot.mockResolvedValue(null)
     const fetchMock = vi.fn().mockResolvedValue(ok(payload))
@@ -93,11 +101,12 @@ describe('PublicQueueViewPage', () => {
     renderPage()
     await act(async () => {}) // the first load
     expect(screen.getAllByTestId('public-ticket-card')).toHaveLength(2)
+    expect(screen.queryByTestId('public-stale')).not.toBeInTheDocument()
 
     fetchMock.mockResolvedValue(unavailable())
-    await act(async () => { vi.advanceTimersByTime(30_000) }) // first failed poll
-    expect(screen.queryByTestId('public-stale')).not.toBeInTheDocument()
-    await act(async () => { vi.advanceTimersByTime(31_000) }) // second one: 61 s old
+    await act(async () => { vi.advanceTimersByTime(30_000) }) // a failed poll
+    expect(screen.getByTestId('public-stale')).toHaveTextContent(/^Dati non aggiornati$/)
+    await act(async () => { vi.advanceTimersByTime(31_000) }) // another one: 61 s old
     expect(screen.getByTestId('public-stale')).toHaveTextContent('Dati non aggiornati da 1 min')
     expect(screen.getAllByTestId('public-ticket-card')).toHaveLength(2) // the last data stay on screen
 
@@ -106,6 +115,20 @@ describe('PublicQueueViewPage', () => {
     await act(async () => {})
     expect(screen.queryByTestId('public-stale')).not.toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('marks the data as old when refreshes hang for two polls without failing', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    readCache.saveSnapshot.mockResolvedValue(null)
+    const fetchMock = vi.fn().mockResolvedValue(ok(payload))
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await act(async () => {})
+    fetchMock.mockReturnValue(new Promise(() => {})) // never answers, never fails
+    await act(async () => { vi.advanceTimersByTime(30_000) })
+    expect(screen.queryByTestId('public-stale')).not.toBeInTheDocument()
+    await act(async () => { vi.advanceTimersByTime(31_000) })
+    expect(screen.getByTestId('public-stale')).toHaveTextContent('Dati non aggiornati da 1 min')
   })
 
   it('fits the TV screen, and scrolls as one page on a phone', async () => {
