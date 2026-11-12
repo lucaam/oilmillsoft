@@ -13,6 +13,7 @@
   "brand": "OilMill",
   "access_denied": "You do not have permission to access this page",
   "nav": {
+    "credits": "Open credits",
     "price_list": "Price list",
     "notification_templates": "Notification templates",
     "dashboard": "Dashboard",
@@ -252,7 +253,14 @@
     "_owner": "WP-AVV"
   },
   "fase2": {
+    "customer_form_tab": "Details",
     "_owner": "WP0-FE"
+  },
+  "credits": {
+    "_owner": "WP-PAG"
+  },
+  "compliance": {
+    "_owner": "WP-LIM"
   },
   "notification_events": {
     "titles": {

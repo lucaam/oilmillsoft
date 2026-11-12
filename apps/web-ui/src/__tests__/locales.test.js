@@ -21,6 +21,9 @@ const PHASE_2_NAMESPACES = {
   campaign_stats: 'WP-STAT',
   notices: 'WP-AVV',
   fase2: 'WP0-FE',
+  // fase-2-pagamenti-e-limiti.md §2.8
+  credits: 'WP-PAG',
+  compliance: 'WP-LIM',
 }
 
 describe('translations', () => {
@@ -36,11 +39,12 @@ describe('translations', () => {
     }
   })
 
-  it('put the offline namespace right after notifications_panel, then the competitor ones', () => {
+  it('put the offline namespace right after notifications_panel, then the competitor and payments ones', () => {
+    const expected = Object.keys(PHASE_2_NAMESPACES)
     for (const locale of [itLocale, enLocale]) {
       const namespaces = Object.keys(locale)
       const start = namespaces.indexOf('notifications_panel')
-      expect(namespaces.slice(start + 1, start + 1 + 10)).toEqual(Object.keys(PHASE_2_NAMESPACES))
+      expect(namespaces.slice(start + 1, start + 1 + expected.length)).toEqual(expected)
     }
   })
 })

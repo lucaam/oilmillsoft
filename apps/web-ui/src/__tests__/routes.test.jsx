@@ -39,6 +39,11 @@ describe('routes.canAccess', () => {
     expect(allowed('notification_templates')).toEqual(['superuser', 'admin'])
   })
 
+  it('opens the credits to the office, never to the tablet, the forklift or the viewer', () => {
+    expect(route('credits').path).toBe('/credits')
+    expect(ROLES.filter((role) => canAccess(route('credits'), role))).toEqual(['superuser', 'admin', 'office'])
+  })
+
   it('has a menu label in Italian and English for every route', () => {
     for (const { id } of ROUTES) {
       expect(typeof itLocale.nav[id], `it nav.${id}`).toBe('string')
@@ -71,10 +76,16 @@ const EXPECTED = {
   'campaign_stats.read': STAFF,
   'receipt.print': [...STAFF, 'forklift'],
   'provenance.edit': [...STAFF, 'forklift'],
+  // fase-2-pagamenti-e-limiti.md §2.9
+  'credits.read': STAFF,
+  'payments.write': STAFF,
+  'credits.remind': STAFF,
+  'payments.void': ADMINS,
+  'thresholds.write': ['superuser'], // PATCH /regulatory-thresholds/: superuser (§2.3, §2.9)
 }
 
 describe('routes.can', () => {
-  it('declares exactly the capabilities of UX WP0 and WP0-FE', () => {
+  it('declares exactly the capabilities of UX WP0, WP0-FE and the payments spec', () => {
     expect(Object.keys(CAPABILITIES).sort()).toEqual(Object.keys(EXPECTED).sort())
   })
 
@@ -109,6 +120,7 @@ describe('Phase 2 placeholder pages', () => {
   it.each([
     ['price_list', 'Listino', 'price-list-placeholder'],
     ['notification_templates', 'Modelli di notifica', 'notice-templates-placeholder'],
+    ['credits', 'Crediti aperti', 'credits-placeholder'],
   ])('%s shows its title and calls no API', (id, title, testSubj) => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)

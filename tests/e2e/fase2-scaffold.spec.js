@@ -2,20 +2,23 @@ const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 const { anonymousContext, api } = require('./helpers/fase2')
 
-// Phase 2 foundations (fase-2-funzioni-competitor.md §5.2, WP0-FE): the two new menu entries
-// with their placeholder pages, by role, and the data helpers the Phase 2 specs build on.
+// Phase 2 foundations (fase-2-funzioni-competitor.md §5.2 WP0-FE, fase-2-pagamenti-e-limiti.md
+// §2.8): the new menu entries with their placeholder pages, by role, and the data helpers the
+// Phase 2 specs build on.
 const PRICE_LIST = /^(Listino|Price list)$/
+const CREDITS = /^(Crediti aperti|Open credits)$/
 const TEMPLATES = /^(Modelli di notifica|Notification templates)$/
 const DENIED = /Non hai permesso|You do not have permission/i
 
 test.describe('Fase 2: fondamenta', () => {
-  test("l'amministratore vede il listino e i modelli di notifica nel menu e li apre", async ({ page }) => {
+  test("l'amministratore vede listino, crediti aperti e modelli di notifica nel menu e li apre", async ({ page }) => {
     await loginAs(page, 'admin')
     await page.goto('/dashboard')
     const sidebar = page.locator('[data-test-subj="app-sidebar"]')
 
-    await test.step('Both entries are in the menu', async () => {
+    await test.step('The three entries are in the menu', async () => {
       await expect(sidebar.getByRole('link', { name: PRICE_LIST })).toBeVisible()
+      await expect(sidebar.getByRole('link', { name: CREDITS })).toBeVisible()
       await expect(sidebar.getByRole('link', { name: TEMPLATES })).toBeVisible()
     })
 
@@ -23,32 +26,49 @@ test.describe('Fase 2: fondamenta', () => {
       await sidebar.getByRole('link', { name: PRICE_LIST }).click()
       await expect(page).toHaveURL(/\/price_list$/)
       await expect(page.getByRole('heading', { name: PRICE_LIST })).toBeVisible()
+      await sidebar.getByRole('link', { name: CREDITS }).click()
+      await expect(page).toHaveURL(/\/credits$/)
+      await expect(page.getByRole('heading', { name: CREDITS })).toBeVisible()
       await sidebar.getByRole('link', { name: TEMPLATES }).click()
       await expect(page).toHaveURL(/\/notification_templates$/)
       await expect(page.getByRole('heading', { name: TEMPLATES })).toBeVisible()
     })
   })
 
-  test("l'ufficio vede solo il listino; i modelli di notifica sono degli amministratori", async ({ page }) => {
+  test("l'ufficio vede listino e crediti aperti; i modelli di notifica sono degli amministratori", async ({ page }) => {
     await loginAs(page, 'office')
     await page.goto('/dashboard')
     const sidebar = page.locator('[data-test-subj="app-sidebar"]')
     await expect(sidebar.getByRole('link', { name: PRICE_LIST })).toBeVisible()
+    await expect(sidebar.getByRole('link', { name: CREDITS })).toBeVisible()
     await expect(sidebar.getByRole('link', { name: TEMPLATES })).toHaveCount(0)
+    await sidebar.getByRole('link', { name: CREDITS }).click()
+    await expect(page.locator('[data-test-subj="credits-placeholder"]')).toBeVisible()
     await page.goto('/notification_templates')
     await expect(page.locator('body')).toContainText(DENIED)
   })
 
-  test('il tablet non vede le due voci e le pagine gli sono negate', async ({ page }) => {
+  test('il tablet non vede le nuove voci e le pagine gli sono negate', async ({ page }) => {
     await loginAs(page, 'tablet')
     await page.goto('/queue')
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/Coda Attiva|Active Queue/i)
     await expect(page.getByRole('link', { name: PRICE_LIST })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: CREDITS })).toHaveCount(0)
     await expect(page.getByRole('link', { name: TEMPLATES })).toHaveCount(0)
-    for (const path of ['/price_list', '/notification_templates']) {
+    for (const path of ['/price_list', '/credits', '/notification_templates']) {
       await page.goto(path)
       await expect(page.locator('body')).toContainText(DENIED)
     }
+  })
+
+  test('il mulettista non vede i crediti aperti, né nel menu né per indirizzo', async ({ page }) => {
+    await loginAs(page, 'forklift')
+    await page.goto('/weighings')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Pesate|Weighings/i)
+    await expect(page.locator('[data-test-subj="app-sidebar"]')).toBeVisible()
+    await expect(page.getByRole('link', { name: CREDITS })).toHaveCount(0)
+    await page.goto('/credits')
+    await expect(page.locator('body')).toContainText(DENIED)
   })
 
   test('gli helper di Fase 2 creano via API un cliente e una partita completata', async ({ page, browser }) => {

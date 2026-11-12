@@ -12,6 +12,9 @@ import CustomerComboBox from '../components/CustomerComboBox'
 // what follows a weighing created by hand
 import useReceiptActions from '../features/receipts/useReceiptActions'
 import useProvenanceActions from '../features/provenance/useProvenanceActions'
+// fase-2-pagamenti-e-limiti.md §2.8: the customer's credit and regulatory warnings (STAFF)
+import CreditBadge from '../features/credits/CreditBadge'
+import ComplianceBadges from '../features/compliance/ComplianceBadges'
 import {
   EuiBadge,
   EuiButton,
@@ -146,7 +149,7 @@ export function PriceEditor({ weighing, onSaved }) {
   )
 }
 
-function CustomerCell({ weighing, busy, onAssign, onQuickCreate }) {
+function CustomerCell({ weighing, user, busy, onAssign, onQuickCreate }) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState('')
   const current = draft || (weighing.customer?.id ? String(weighing.customer.id) : '')
@@ -157,6 +160,12 @@ function CustomerCell({ weighing, busy, onAssign, onQuickCreate }) {
         {weighing.customer
           ? <EuiText size="s"><strong>{weighing.customer.customer_number}</strong> {weighing.customer.full_name}</EuiText>
           : <EuiText size="s" color="danger"><strong>{t('weighings.status_no_customer')}</strong></EuiText>}
+        {weighing.customer && (
+          <>
+            <CreditBadge credit={weighing.customer_credit} user={user} context="weighing" />
+            <ComplianceBadges compliance={weighing.compliance} user={user} context="weighing" />
+          </>
+        )}
         <EuiText size="xs" color="subdued">{t('weighings.weighing_number', { id: weighing.id })}</EuiText>
       </EuiFlexItem>
       {!weighing.is_validated && (
@@ -544,7 +553,7 @@ export default function WeighingsPage({ user }) {
       name: t('weighings.customer'),
       width: '28rem',
       minWidth: '18rem',
-      render: (_value, weighing) => <CustomerCell weighing={weighing} busy={assignBusyId === weighing.id} onAssign={handleAssignCustomer} onQuickCreate={(id) => setQuickCreate({ weighingId: id, first: '', last: '' })} />,
+      render: (_value, weighing) => <CustomerCell weighing={weighing} user={user} busy={assignBusyId === weighing.id} onAssign={handleAssignCustomer} onQuickCreate={(id) => setQuickCreate({ weighingId: id, first: '', last: '' })} />,
     },
     { field: 'occurred_at', name: t('weighings.occurred_at'), dataType: 'date', width: '11rem', minWidth: '11rem', render: (value) => formatDateTime(value) },
     { field: 'net_kg', name: t('weighings.net_kg'), dataType: 'number', width: '7rem', minWidth: '7rem', align: 'right', render: (value) => grams(value) },

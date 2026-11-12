@@ -32,6 +32,13 @@ export const CAPABILITIES = Object.freeze({
   'campaign_stats.read': STAFF,
   'receipt.print': INTAKE,
   'provenance.edit': INTAKE, // the server narrows it by the weighing's state (F2)
+  // docs/specs/fase-2-pagamenti-e-limiti.md §2.9: amounts and credits for STAFF only (never
+  // the tablet, the forklift or the viewer)
+  'credits.read': STAFF,
+  'payments.write': STAFF,
+  'credits.remind': STAFF,
+  'payments.void': ADMINS,
+  'thresholds.write': Object.freeze(['superuser']), // GET ADMINS, PATCH superuser (§2.3, §2.9)
 })
 
 export function can(user, capability) {

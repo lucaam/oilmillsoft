@@ -13,6 +13,12 @@ import DeliveryButton from '../features/molenda/DeliveryButton'
 import QueueProvenanceBadges from '../features/provenance/QueueProvenanceBadges'
 import NotifyActions from '../features/notifications/NotifyActions'
 import QueueNoticeToolbar from '../features/notifications/QueueNoticeToolbar'
+// fase-2-pagamenti-e-limiti.md §2.8 and R1: credits and compliance
+import CreditBadge from '../features/credits/CreditBadge'
+import RecordPaymentButton from '../features/credits/RecordPaymentButton'
+import usePickupGuard from '../features/credits/usePickupGuard'
+import ComplianceBadges from '../features/compliance/ComplianceBadges'
+import useMillingStartGuard from '../features/compliance/useMillingStartGuard'
 import {
   EuiAccordion,
   EuiBadge,
@@ -58,6 +64,9 @@ export default function QueuePage({ user }) {
   const { t } = useTranslation()
   const { confirm, dialog } = useDialog()
   const { addToast } = useNotificationContext()
+  // asked before the transitions to "collected" and "milling" (they render their own warnings)
+  const pickupGuard = usePickupGuard({ user })
+  const millingStartGuard = useMillingStartGuard({ user })
   const [queue, setQueue] = useState([])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -249,13 +258,19 @@ export default function QueuePage({ user }) {
     })
   }
 
-  const setTicketStatus = async (ticketId, nextStatus, body = {}) => {
+  // onResult: a feature reading the response of the transition (the pickup's `warnings`)
+  const setTicketStatus = async (ticketId, nextStatus, body = {}, { onResult } = {}) => {
     try {
       setActionBusyId(ticketId)
       setActionError('')
       const prev = queue.find((ticket) => ticket.id === ticketId)
       const result = await apiFetch(`/queue-tickets/${ticketId}/set-status/`, { method: 'POST', body: { status: nextStatus, ...body } })
       registerUndo('status_change', result?.event_id, ticketId, t('queue.undo_status', { number: prev?.queue_number ?? ticketId, status: prev ? t(`queue.status.${prev.status}`) : '' }))
+      try {
+        onResult?.(result)
+      } catch (featureError) {
+        console.error(featureError) // the transition happened: a feature's failure must not say otherwise
+      }
       // fetch fresh queue and preserve entered liters when marking completed
       const newQueue = await fetchQueueAndSupportData()
       if (nextStatus === 'completed' && body && Object.prototype.hasOwnProperty.call(body, 'oil_liters')) {
@@ -551,6 +566,29 @@ export default function QueuePage({ user }) {
     return <EuiButton size="s" fullWidth color="text" iconType="archive" data-test-subj="queue-archive" onClick={() => archiveTicket(ticket.id)}>{t('queue.archive')}</EuiButton>
   }
 
+  // A feature's guard before a transition: { proceed, body }. A guard that fails never blocks.
+  const askGuard = async (guard, ticket) => {
+    try {
+      return { proceed: true, ...(await guard(ticket)) }
+    } catch (guardError) {
+      console.error(guardError)
+      return { proceed: true }
+    }
+  }
+
+  // R1 (fase-2-pagamenti-e-limiti.md, decision P-4): starting the milling of a customer without
+  // a fascicolo asks for a confirmation with a reason, sent along with the transition.
+  const startMilling = async (ticket) => {
+    const { proceed, body } = await askGuard(millingStartGuard.beforeStart, ticket)
+    if (proceed) await setTicketStatus(ticket.id, 'milling', body || {})
+  }
+
+  // §2.8: the pickup with an open balance warns, and never blocks (decision P-3).
+  const collectTicket = async (ticket) => {
+    const { proceed } = await askGuard(pickupGuard.beforePickup, ticket)
+    if (proceed) await setTicketStatus(ticket.id, 'collected', {}, { onResult: (result) => pickupGuard.afterPickup(ticket, result) })
+  }
+
   // Buttons follow the server's allowed transitions (services.queue.TRANSITIONS): no more
   // buttons for moves the backend refuses.
   const transitionButton = (ticket, nextStatus, busy) => {
@@ -558,8 +596,8 @@ export default function QueuePage({ user }) {
     switch (nextStatus) {
       case 'milling':
         return ticket.status === 'completed'
-          ? <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, 'milling')}>{t('queue.reopen')}</EuiButton>
-          : <EuiButton {...common} fill onClick={() => setTicketStatus(ticket.id, 'milling')}>{t('queue.start_milling')}</EuiButton>
+          ? <EuiButton {...common} onClick={() => startMilling(ticket)}>{t('queue.reopen')}</EuiButton>
+          : <EuiButton {...common} fill onClick={() => startMilling(ticket)}>{t('queue.start_milling')}</EuiButton>
       case 'queued':
         return <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, 'queued')}>{t('queue.back_to_queue')}</EuiButton>
       case 'completed':
@@ -567,7 +605,7 @@ export default function QueuePage({ user }) {
           ? <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, 'completed')}>{t('queue.undo_collected')}</EuiButton>
           : <EuiButton {...common} color="success" onClick={() => startCompletionEditing(ticket)}>{t('queue.complete')}</EuiButton>
       case 'collected':
-        return <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, 'collected')}>{t('queue.collected')}</EuiButton>
+        return <EuiButton {...common} onClick={() => collectTicket(ticket)}>{t('queue.collected')}</EuiButton>
       default:
         return <EuiButton {...common} onClick={() => setTicketStatus(ticket.id, nextStatus)}>{t(`queue.status.${nextStatus}`)}</EuiButton>
     }
@@ -584,6 +622,7 @@ export default function QueuePage({ user }) {
         {/* F3 and F6: each renders its own grid cell (EuiFlexItem) or nothing */}
         <ChargesButton ticket={ticket} user={user} onChanged={fetchQueueAndSupportData} />
         <DeliveryButton ticket={ticket} user={user} onChanged={fetchQueueAndSupportData} />
+        <RecordPaymentButton ticket={ticket} user={user} onChanged={fetchQueueAndSupportData} />
         <EuiFlexItem>
           <EuiFlexGroup gutterSize="s" responsive={false} justifyContent="flexEnd">
             <EuiFlexItem grow={false}><NotifyActions ticket={ticket} user={user} /></EuiFlexItem>
@@ -610,7 +649,16 @@ export default function QueuePage({ user }) {
     const status = statusColors[ticket.status] || statusColors.registered
     const prediction = predictionByTicket.get(ticket.id)
     const details = [
-      { title: t('queue.customer'), description: `${ticket.customer?.full_name || '-'}${ticket.customer?.customer_number ? ` (${ticket.customer.customer_number})` : ''}` },
+      {
+        title: t('queue.customer'),
+        description: (
+          <>
+            {`${ticket.customer?.full_name || '-'}${ticket.customer?.customer_number ? ` (${ticket.customer.customer_number})` : ''}`}
+            <CreditBadge credit={ticket.customer_credit} user={user} context="queue" />
+            <ComplianceBadges compliance={ticket.compliance} user={user} context="queue" />
+          </>
+        ),
+      },
       { title: t('queue.olives'), description: formatKg(ticket.olives_kg) },
     ]
     if (prediction) {
@@ -821,6 +869,8 @@ export default function QueuePage({ user }) {
           </>
         )}
       </EuiPageTemplate.Section>
+      {pickupGuard.element}
+      {millingStartGuard.element}
     </>
   )
 }
