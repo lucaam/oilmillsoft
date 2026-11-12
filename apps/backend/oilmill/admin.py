@@ -24,6 +24,17 @@ admin.site.login_form = PolicyAwareAdminAuthenticationForm
 class CustomerAdmin(admin.ModelAdmin):
     list_display = ("customer_number", "full_name", "phone", "tax_code", "created_at")
     search_fields = ("customer_number", "full_name", "phone", "tax_code")
+    # the If-Match of the app's edits: grown by every save, never typed
+    readonly_fields = ("version",)
+
+    def save_model(self, request, obj, form, change):
+        """Audited with the admin user, like the app's writes (services.customers): the
+        names of the changed fields, never their values."""
+        super().save_model(request, obj, form, change)
+        payload = {"customer_id": obj.pk, "customer_number": obj.customer_number, "version": obj.version}
+        if change:
+            payload["fields"] = sorted(form.changed_data)
+        audit("customer.updated" if change else "customer.created", payload, actor=request.user, target=obj)
 
 
 @admin.register(QueueTicket)

@@ -100,9 +100,12 @@ def test_the_right_version_saves_and_answers_the_next_one(office):
     assert response.json()["version"] == 2 and response.headers["ETag"] == '"2"'
     customer.refresh_from_db()
     assert (customer.mobile, customer.version) == ("3330001111", 2)
-    event = AuditEvent.objects.get(event_type="customer.edited")
+    # one audit event per edit, by the service with the explicit actor (the signal only broadcasts)
+    events = AuditEvent.objects.filter(target_type="customer", target_id=str(customer.pk))
+    assert [event.event_type for event in events] == ["customer.updated"]
+    event = events.get()
     assert event.payload == {"customer_id": customer.id, "customer_number": customer.customer_number, "fields": ["mobile"], "version": 2}
-    assert event.actor is not None  # the explicit actor
+    assert event.actor is not None and event.actor.profile.role == UserProfile.ROLE_OFFICE
     assert "3330001111" not in json.dumps(event.payload)
 
 
@@ -117,7 +120,7 @@ def test_an_edit_that_changes_nothing_keeps_the_version(office):
     customer = CustomerFactory(city="Bari")
     response = _send(office, "patch", f"/api/v1/customers/{customer.id}/", {"city": "Bari"}, if_match='"1"')
     assert response.status_code == 200 and response.json()["version"] == 1
-    assert not AuditEvent.objects.filter(event_type="customer.edited").exists()
+    assert not AuditEvent.objects.filter(event_type="customer.updated").exists()
 
 
 def test_the_version_is_read_only_and_in_the_etag(office):
@@ -137,7 +140,82 @@ def test_a_new_customer_starts_at_version_one(office):
     })
     assert response.status_code == 201, response.content
     assert response.json()["version"] == 1 and response.headers["ETag"] == '"1"'
-    assert Customer.objects.get(pk=response.json()["id"]).customer_number  # allocated by the service
+    customer = Customer.objects.get(pk=response.json()["id"])
+    assert customer.customer_number  # allocated by the service
+
+
+def test_the_creation_is_audited_once_with_the_actor_passed_by_the_service():
+    office = UserFactory(role=UserProfile.ROLE_OFFICE)
+    customer = customers_service.create(
+        {"first_name": "Anna", "last_name": "Verdi", "street_name": "Roma", "street_number": "3"}, actor=office,
+    )  # no request: the actor can only come from the argument
+    events = AuditEvent.objects.filter(target_type="customer", target_id=str(customer.pk))
+    assert [event.event_type for event in events] == ["customer.created"]
+    event = events.get()
+    assert (event.actor, event.actor_type) == (office, AuditEvent.ACTOR_USER)
+    assert event.payload == {"customer_id": customer.id, "customer_number": customer.customer_number, "version": 1}
+    assert "Verdi" not in json.dumps(event.payload)
+
+
+def test_the_version_is_read_only_in_the_admin_and_admin_edits_are_audited(client):
+    from django.contrib import admin as django_admin
+
+    superuser = UserFactory(role=UserProfile.ROLE_SUPERUSER, is_staff=True, is_superuser=True)
+    client.force_login(superuser)
+    customer = CustomerFactory()
+    page = client.get(f"/admin/oilmill/customer/{customer.pk}/change/")
+    assert page.status_code == 200
+    assert 'name="version"' not in page.content.decode()  # shown, not an input
+
+    for model in (Customer, Weighing, MillingBatch):
+        model_admin = django_admin.site._registry[model]
+        request = type("Request", (), {"user": superuser})()
+        assert "version" in model_admin.get_readonly_fields(request, None) or not model_admin.has_change_permission(request)
+
+    form = django_admin.site._registry[Customer].get_form(request, customer)(instance=customer)
+    assert "version" not in form.fields
+    model_admin = django_admin.site._registry[Customer]
+    changed = type("Form", (), {"changed_data": ["city"]})()
+    customer.city = "Gravina"
+    model_admin.save_model(type("Request", (), {"user": superuser})(), customer, changed, True)
+    event = AuditEvent.objects.get(event_type="customer.updated", target_id=str(customer.pk))
+    assert event.actor == superuser and event.payload["fields"] == ["city"] and event.payload["version"] == 2
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_saves_of_stale_copies_never_share_a_version():
+    """Two copies of one row loaded before either save (no lock): the database increments,
+    so the saves get 2 and 3, never 2 twice."""
+    import threading
+
+    from django.db import connection, transaction
+
+    customer = CustomerFactory()
+    copies = [Customer.objects.get(pk=customer.pk), Customer.objects.get(pk=customer.pk)]
+    first_saved = threading.Event()
+    results = {}
+
+    def save_first():
+        try:
+            with transaction.atomic():
+                copies[0].city = "Altamura"
+                copies[0].save(update_fields=["city"])
+                results["first"] = copies[0].version
+                first_saved.set()
+                # the second save waits on this row lock until we commit
+                connection.cursor().execute("SELECT pg_sleep(0.3)")
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=save_first)
+    thread.start()
+    assert first_saved.wait(timeout=10)
+    copies[1].mobile = "3330001111"
+    copies[1].save(update_fields=["mobile"])  # in memory still version 1
+    thread.join(timeout=10)
+
+    assert {results["first"], copies[1].version} == {2, 3}
+    assert Customer.objects.get(pk=customer.pk).version == 3
 
 
 @pytest.mark.parametrize("role", [UserProfile.ROLE_TABLET, UserProfile.ROLE_FORKLIFT, UserProfile.ROLE_VIEWER])

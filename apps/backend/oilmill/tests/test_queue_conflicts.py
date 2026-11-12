@@ -167,13 +167,27 @@ def test_without_occurred_at_the_move_happens_now(tablet):
     assert AuditEvent.objects.get(pk=response.json()["event_id"]).payload["occurred_at"] is None
 
 
-@pytest.mark.parametrize("delta", [timedelta(hours=-13), timedelta(minutes=3)])
+@pytest.mark.parametrize("delta", [timedelta(hours=-49), timedelta(minutes=3)])
 def test_occurred_at_outside_the_window_is_a_400(tablet, delta):
     ticket = QueueTicketFactory(status=Q.STATUS_QUEUED)
     response = _status(tablet, ticket, "milling", occurred_at=_iso(timezone.now() + delta))
     assert response.status_code == 400 and response.json()["code"] == "occurred_at_out_of_range"
     ticket.refresh_from_db()
     assert ticket.status == Q.STATUS_QUEUED
+
+
+def test_the_window_is_as_long_as_the_outbox_keeps_an_operation(tablet, settings):
+    """48 h by default (OILMILL_OFFLINE_MAX_AGE_HOURS): a retry after a long outage counts."""
+    assert settings.OFFLINE_MAX_AGE_HOURS == 48
+    ticket = QueueTicketFactory(status=Q.STATUS_QUEUED)
+    started = timezone.now() - timedelta(hours=47)
+    assert _status(tablet, ticket, "milling", occurred_at=_iso(started)).status_code == 200
+    assert MillingBatch.objects.get(ticket=ticket).started_at == started
+
+    settings.OFFLINE_MAX_AGE_HOURS = 6
+    other = QueueTicketFactory(status=Q.STATUS_QUEUED)
+    response = _status(tablet, other, "milling", occurred_at=_iso(timezone.now() - timedelta(hours=7)))
+    assert response.status_code == 400 and "ultime 6 ore" in response.json()["detail"]
 
 
 @pytest.mark.parametrize("value", ["2026-11-12T10:03:12", "ieri", "2026-13-40T10:00:00+01:00", 1731402192])
@@ -217,18 +231,175 @@ def test_enqueuing_deliveries_already_in_a_partita_answers_that_partita(tablet):
     assert QueueTicket.objects.filter(customer=customer).count() == 1
 
 
-def test_the_race_with_another_device_is_already_enqueued_too(tablet, monkeypatch):
-    """The view saw free deliveries, then another device enqueued them before the lock."""
-    customer = CustomerFactory()
-    weighing = WeighingFactory(customer=customer)
-    stale = list(queue_service.free_weighings(customer))
-    other, _event = queue_service.enqueue_weighings(customer, [weighing], actor=None)
-    monkeypatch.setattr(queue_service, "free_weighings", lambda customer, group=None: stale)
+# --- weighing_ids: only the deliveries asked for count ------------------------------------------------
 
-    response = _post(tablet, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id})
+ENQUEUE = "/api/v1/queue-tickets/enqueue-weighings/"
+
+
+def test_the_ids_asked_for_are_enqueued_and_the_taken_ones_ignored(tablet):
+    customer = CustomerFactory()
+    taken, w1, w2 = (WeighingFactory(customer=customer) for _ in range(3))
+    unrelated = WeighingFactory(customer=customer)  # free, but not asked for
+    holder, _event = queue_service.enqueue_weighings(customer, [taken], actor=None)
+
+    response = _post(tablet, ENQUEUE, {"customer_id": customer.id, "weighing_ids": [taken.id, w1.id, w2.id]})
+
+    assert response.status_code == 201, response.content
+    assert sorted(response.json()["weighing_ids"]) == sorted([w1.id, w2.id])
+    assert Weighing.objects.get(pk=taken.pk).queue_ticket_id == holder.id  # left where it was
+    assert Weighing.objects.get(pk=unrelated.pk).queue_ticket_id is None
+
+
+def test_all_the_ids_in_one_partita_is_already_enqueued(tablet):
+    customer = CustomerFactory()
+    weighings = [WeighingFactory(customer=customer) for _ in range(2)]
+    holder, _event = queue_service.enqueue_weighings(customer, weighings, actor=None)
+    queue_service.transition(holder.id, Q.STATUS_MILLING, actor=None)  # whatever its state now
+
+    response = _post(tablet, ENQUEUE, {"customer_id": customer.id, "weighing_ids": [w.id for w in weighings]})
 
     assert response.status_code == 409
-    assert response.json()["code"] == "already_enqueued" and response.json()["queue_ticket_id"] == other.id
+    body = response.json()
+    assert (body["code"], body["queue_ticket_id"], body["queue_number"]) == ("already_enqueued", holder.id, holder.queue_number)
+
+
+def test_an_invalidated_delivery_is_never_answered_with_another_partita(tablet):
+    """The review's case: W2 invalidated while the request was in the outbox, and the
+    customer has another partita: not 'already enqueued', W2 is in no partita."""
+    customer = CustomerFactory()
+    other = WeighingFactory(customer=customer)
+    queue_service.enqueue_weighings(customer, [other], actor=None)  # partita #12 of the same customer
+    w2 = WeighingFactory(customer=customer, is_validated=False)  # validated, then invalidated
+
+    response = _post(tablet, ENQUEUE, {"customer_id": customer.id, "weighing_ids": [w2.id]})
+
+    assert response.status_code == 400 and response.json()["code"] == "nothing_to_enqueue"
+    assert Weighing.objects.get(pk=w2.pk).queue_ticket_id is None
+
+
+@pytest.mark.parametrize("case", ["two_partite", "one_taken_one_invalidated", "one_deleted"])
+def test_ids_none_free_and_not_all_in_one_partita_are_nothing_to_enqueue(tablet, case):
+    customer = CustomerFactory()
+    a, b = WeighingFactory(customer=customer), WeighingFactory(customer=customer)
+    queue_service.enqueue_weighings(customer, [a], actor=None)
+    ids = [a.id, b.id]
+    if case == "two_partite":
+        queue_service.enqueue_weighings(customer, [b], actor=None)
+    elif case == "one_taken_one_invalidated":
+        Weighing.objects.filter(pk=b.pk).update(is_validated=False)
+    else:
+        b.delete()
+
+    response = _post(tablet, ENQUEUE, {"customer_id": customer.id, "weighing_ids": ids})
+
+    assert response.status_code == 400 and response.json()["code"] == "nothing_to_enqueue"
+
+
+def test_ids_of_another_customer_are_refused(tablet):
+    customer, stranger = CustomerFactory(), CustomerFactory()
+    own, foreign = WeighingFactory(customer=customer), WeighingFactory(customer=stranger)
+
+    response = _post(tablet, ENQUEUE, {"customer_id": customer.id, "weighing_ids": [own.id, foreign.id]})
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid_weighing_ids" and response.json()["weighing_ids"] == [foreign.id]
+    assert not QueueTicket.objects.filter(customer=customer).exists()
+
+
+def test_manual_deliveries_are_eligible_and_groups_never_mix(tablet):
+    customer = CustomerFactory()
+    manual = WeighingFactory(customer=customer, is_validated=False, source="manual")
+    organic = WeighingFactory(customer=customer, is_organic=True)
+
+    mixed = _post(tablet, ENQUEUE, {"customer_id": customer.id, "weighing_ids": [manual.id, organic.id]})
+    assert mixed.status_code == 400 and mixed.json()["code"] == "mixed_groups" and len(mixed.json()["groups"]) == 2
+
+    # the group keys of the body are ignored with weighing_ids: the ids decide
+    ok = _post(tablet, ENQUEUE, {"customer_id": customer.id, "weighing_ids": [manual.id], "is_organic": True})
+    assert ok.status_code == 201 and ok.json()["weighing_ids"] == [manual.id]
+
+
+@pytest.mark.parametrize("value", [[], "1,2", [1, "2"], [True], [0], [-3], list(range(1, 502))])
+def test_weighing_ids_must_be_a_list_of_ids(tablet, value):
+    customer = CustomerFactory()
+    response = _post(tablet, ENQUEUE, {"customer_id": customer.id, "weighing_ids": value})
+    assert response.status_code == 400 and response.json()["code"] == "invalid_weighing_ids"
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("second_asks_for", ["same", "same_and_one_more"])
+def test_the_race_with_another_device_is_decided_under_the_locks(monkeypatch, second_asks_for):
+    """Device A enqueues W1+W2 and holds their row locks; device B asks for the same ids
+    meanwhile. B waits for A's commit, then sees the partita: 409 already_enqueued; asking
+    also for a free W3, B enqueues W3 alone."""
+    import threading
+    import time
+
+    from django.db import connection
+    from django.test import Client
+
+    user = UserFactory(role=UserProfile.ROLE_TABLET)
+    customer = CustomerFactory()
+    w1, w2, w3 = (WeighingFactory(customer=customer) for _ in range(3))
+    original = queue_service.enqueue_weighings
+    entered = threading.Event()
+    saw_waiter = threading.Event()
+
+    def slow_enqueue(*args, **kwargs):
+        result = original(*args, **kwargs)
+        if not entered.is_set():
+            entered.set()
+            deadline = time.monotonic() + 20
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid()")
+                own = cursor.fetchone()[0]
+                while time.monotonic() < deadline:
+                    cursor.execute("SELECT pg_stat_clear_snapshot()")
+                    cursor.execute("SELECT count(*) FROM pg_stat_activity WHERE pid <> %s AND wait_event_type = 'Lock'", [own])
+                    if cursor.fetchone()[0]:
+                        saw_waiter.set()
+                        break
+                    time.sleep(0.02)
+        return result
+
+    monkeypatch.setattr(queue_service, "enqueue_weighings", slow_enqueue)
+    responses = {}
+
+    def send(name, ids):
+        try:
+            client = Client()
+            client.force_login(user)
+            responses[name] = _post(client, ENQUEUE, {"customer_id": customer.id, "weighing_ids": ids})
+        finally:
+            connection.close()
+
+    first = threading.Thread(target=send, args=("a", [w1.id, w2.id]))
+    first.start()
+    assert entered.wait(timeout=20)
+    asked = [w1.id, w2.id] if second_asks_for == "same" else [w1.id, w2.id, w3.id]
+    second = threading.Thread(target=send, args=("b", asked))
+    second.start()
+    first.join(timeout=30)
+    second.join(timeout=30)
+
+    assert saw_waiter.is_set()  # B really waited on A's locks
+    assert responses["a"].status_code == 201
+    holder = responses["a"].json()["id"]
+    if second_asks_for == "same":
+        assert responses["b"].status_code == 409
+        assert responses["b"].json()["code"] == "already_enqueued" and responses["b"].json()["queue_ticket_id"] == holder
+    else:
+        assert responses["b"].status_code == 201 and responses["b"].json()["weighing_ids"] == [w3.id]
+    assert QueueTicket.objects.filter(customer=customer).count() == (1 if second_asks_for == "same" else 2)
+
+
+def test_without_ids_a_partita_of_the_customer_still_answers_as_before(tablet):
+    """Older clients (no weighing_ids): the customer's validated deliveries, as before."""
+    customer = CustomerFactory()
+    weighing = WeighingFactory(customer=customer)
+    holder, _event = queue_service.enqueue_weighings(customer, [weighing], actor=None)
+    response = _post(tablet, ENQUEUE, {"customer_id": customer.id})
+    assert response.status_code == 409 and response.json()["queue_ticket_id"] == holder.id
 
 
 def test_nothing_to_enqueue_stays_a_400(tablet):

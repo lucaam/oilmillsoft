@@ -50,7 +50,7 @@ class VersionedModel(models.Model):
     """``version`` grows on every save: the If-Match precondition of concurrent and offline
     edits (docs/architecture.md, "Contratto offline"). The services compare it under
     select_for_update(); a queryset ``.update()`` on these models must write
-    ``version=F("version") + 1`` itself."""
+    ``version=F("version") + 1`` itself. Read-only in the admin (oilmill.admin)."""
 
     version = models.PositiveIntegerField(default=1, db_default=1)
 
@@ -58,11 +58,25 @@ class VersionedModel(models.Model):
         abstract = True
 
     def save(self, *args, **kwargs):
-        if not self._state.adding:
-            self.version += 1
-            if kwargs.get("update_fields") is not None:
-                kwargs["update_fields"] = {*kwargs["update_fields"], "version"}
-        super().save(*args, **kwargs)
+        if self._state.adding:
+            return super().save(*args, **kwargs)
+        # Incremented by the database, never from the value in memory: two saves of stale
+        # copies of a row (no lock taken) still get two different numbers. Read back in the
+        # same transaction, which holds the row lock of the UPDATE: our own number.
+        from django.db import transaction
+        from django.db.models import F
+
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = {*kwargs["update_fields"], "version"}
+        previous = self.version
+        try:
+            with transaction.atomic(using=kwargs.get("using") or self._state.db):
+                self.version = F("version") + 1
+                super().save(*args, **kwargs)
+                self.refresh_from_db(fields=["version"])
+        except BaseException:
+            self.version = previous
+            raise
 
 
 class Customer(VersionedModel):

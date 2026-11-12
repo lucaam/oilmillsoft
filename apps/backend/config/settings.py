@@ -134,9 +134,13 @@ CORS_ALLOW_ALL_ORIGINS = DEBUG and not CORS_ALLOWED_ORIGINS
 # and reads these back when an origin is allowed cross-site.
 CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key", "if-match", "x-client-queued-at")
 CORS_EXPOSE_HEADERS = ["ETag", "Idempotent-Replayed", "Date"]
-# Idempotency keys are kept longer than the outbox keeps an operation (48 h): a late retry
-# still finds its outcome (oilmill.idempotency, tasks.purge_idempotency_keys).
+# How long the client outbox keeps an operation: the oldest ``occurred_at`` a queue move may
+# carry (services.queue.occurred_at_max_age). Idempotency keys are kept longer, so a late
+# retry still finds its outcome (oilmill.idempotency, tasks.purge_idempotency_keys).
+OFFLINE_MAX_AGE_HOURS = int(os.getenv("OILMILL_OFFLINE_MAX_AGE_HOURS", "48"))
 IDEMPOTENCY_TTL_HOURS = int(os.getenv("OILMILL_IDEMPOTENCY_TTL_HOURS", "72"))
+if IDEMPOTENCY_TTL_HOURS <= OFFLINE_MAX_AGE_HOURS:
+    raise ImproperlyConfigured("OILMILL_IDEMPOTENCY_TTL_HOURS must be longer than OILMILL_OFFLINE_MAX_AGE_HOURS.")
 CSRF_TRUSTED_ORIGINS = env_list(
     "OILMILL_CSRF_TRUSTED_ORIGINS",
     "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5176,http://127.0.0.1:5176",

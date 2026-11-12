@@ -55,8 +55,10 @@ def _broadcast_after_commit(groups, payload: dict) -> None:
 
 @receiver(post_save, sender=Customer)
 def broadcast_customer_created(sender, instance: Customer, created: bool, **kwargs):
-    # No personal data: this payload goes to every connected client, to push services and to
-    # the audit log. Clients refetch the customer through the API (role-checked).
+    # No personal data: this payload goes to every connected client and to push services.
+    # Clients refetch the customer through the API (role-checked). Broadcast only: the audit
+    # is written where the customer is created or edited, with the actor passed explicitly
+    # (services.customers, the admin), once per change.
     payload = {
         "event": "customer.created" if created else "customer.updated",
         "id": instance.id,
@@ -68,7 +70,6 @@ def broadcast_customer_created(sender, instance: Customer, created: bool, **kwar
     if user and getattr(user, "is_authenticated", False):
         payload["actor_id"] = user.id
 
-    _record_audit(payload, target=instance)
     _broadcast_after_commit(("customers", "operations"), payload)
 
 

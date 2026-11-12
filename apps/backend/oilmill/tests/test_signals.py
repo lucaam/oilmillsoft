@@ -2,6 +2,7 @@ import pytest
 
 from oilmill import signals
 from oilmill.models import AuditEvent
+from oilmill.services import customers as customers_service
 from oilmill.tests.factories import CustomerFactory
 
 pytestmark = pytest.mark.django_db
@@ -27,7 +28,20 @@ def test_realtime_or_push_outage_never_breaks_the_write(monkeypatch, django_capt
     monkeypatch.setattr(signals, "send_push_event", redis_down)
 
     with django_capture_on_commit_callbacks(execute=True):
-        customer = CustomerFactory()
+        customer = customers_service.create(
+            {"first_name": "Anna", "last_name": "Verdi", "street_name": "Roma", "street_number": "1"}, actor=None,
+        )
 
     assert customer.pk is not None
-    assert AuditEvent.objects.filter(event_type="customer.created").exists()
+    assert AuditEvent.objects.filter(event_type="customer.created", target_id=str(customer.pk)).exists()
+
+
+def test_the_customer_signal_only_broadcasts(monkeypatch, django_capture_on_commit_callbacks):
+    """The audit of a customer is written once, with its actor, by whoever changes it
+    (services.customers, the admin): the signal no longer writes a second event."""
+    monkeypatch.setattr(signals, "_publish", lambda group, payload: None)
+    with django_capture_on_commit_callbacks(execute=True):
+        customer = CustomerFactory()
+        customer.city = "Gravina"
+        customer.save()
+    assert not AuditEvent.objects.filter(target_type="customer", target_id=str(customer.pk)).exists()

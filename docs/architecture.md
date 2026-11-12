@@ -61,7 +61,7 @@ Contratto backend dell'outbox del client (Fase 2, WP1; specifica `docs/specs/fas
 - **Stessa chiave, stessa richiesta** (metodo, path, `If-Match` e corpo JSON canonico): una sola mutazione. Le richieste successive ricevono lo stato memorizzato e la proiezione del corpo, con `Idempotent-Replayed: true`. Una richiesta concorrente con la stessa chiave aspetta il commit della prima e poi riceve la sua risposta.
 - **Stessa chiave, richiesta diversa:** 422 `idempotency_key_reused`, nessuna mutazione.
 - **Stati memorizzati:** 200, 201, 204, 400, 404, 409, 410, 412, 422. Gli altri (401, 403, 408, 429, 5xx) annullano tutto, compresa la chiave: il client può ritentare con la stessa chiave.
-- **Difensivo:** 409 `idempotency_in_progress` se la chiave esiste ma non ha un esito (in pratica non accade: chiave ed esito si scrivono nella stessa transazione). Va ritentato.
+- **Difensivo:** 503 `idempotency_in_progress` con `Retry-After: 2` se la chiave esiste ma non ha un esito. In pratica non accade, perché chiave ed esito si scrivono nella stessa transazione. Non viene memorizzato e non è un conflitto: si ritenta con la stessa chiave.
 - **Proiezioni memorizzate** (le risposte ripetute sono queste, il client rilegge comunque):
   - clienti: `{id, customer_number, version}`;
   - pesate: `{id, version, customer_id, is_validated, gross_kg, tare_kg, net_kg, box_count, occurred_at, queue_ticket_id}`, più `already_applied` per la validazione;
@@ -73,6 +73,7 @@ Contratto backend dell'outbox del client (Fase 2, WP1; specifica `docs/specs/fas
 
 ### Versioni e precondizioni
 - `version` (intero, sola lettura) su `Customer`, `Weighing` e `MillingBatch`, quindi anche in `customer` e `batch` dentro i ticket della coda. Parte da 1 e cresce a ogni salvataggio. Una pesata esce da una partita rimossa con una versione nuova.
+- L'incremento lo fa il database (`version = version + 1`), che poi viene riletto nella stessa transazione. Due salvataggi concorrenti della stessa riga, anche senza lock, ottengono numeri diversi. Nell'admin di Django `version` è in sola lettura.
 - `If-Match` errato: **412** `{"detail", "code": "version_mismatch", "current_version"}`. Nessuna scrittura e nessun evento di audit.
 - Il confronto avviene sulla riga bloccata. **I rifiuti di dominio vengono prima della versione**, così il client sa perché:
   - `assign-customer`: 409 `weighing_validated` o `weighing_in_partita`, poi 412;
@@ -87,7 +88,7 @@ Forma: `{"detail": "<messaggio it>", "code": "<snake_case>", ...extra}`. Il clie
 | Endpoint | Codici |
 |---|---|
 | `POST /queue-tickets/{id}/set-status/` | 200 `already_applied: true` · 409 `stale_status` (+`current_status`, `updated_at`; + `batch_id`, `batch_version` su un completamento), `transition_not_allowed` (+`current_status`), `capacity_full` (+`milling_capacity`), `has_oil` (+`current_status`; su un completamento anche `batch_id`, `batch_version`) · 400 `invalid_status`, `invalid_expect_status`, `occurred_at_invalid`, `occurred_at_out_of_range`, `occurred_at_before_start` (+`started_at`), `invalid_oil` · 404 `not_found` |
-| `POST /queue-tickets/enqueue-weighings/` | 409 `already_enqueued` (+`queue_ticket_id`, `queue_number`, `current_status`) · 400 `nothing_to_enqueue`, `mixed_groups` (+`groups`), `invalid_group`, `customer_required`, `invalid_partita` · 404 `not_found` |
+| `POST /queue-tickets/enqueue-weighings/` | 409 `already_enqueued` (+`queue_ticket_id`, `queue_number`, `current_status`) · 400 `nothing_to_enqueue`, `invalid_weighing_ids` (+`weighing_ids` se di un altro cliente), `mixed_groups` (+`groups`), `invalid_group`, `customer_required`, `invalid_partita` · 404 `not_found` |
 | `POST /queue-tickets/enqueue-customer/` | 400 `customer_required`, `invalid_kg` · 404 `not_found` |
 | `PATCH /milling-batches/{id}/` | 412 `version_mismatch` · 409 `not_editable` (+`current_status`) · 400 `invalid_oil`, `invalid_notes`, `invalid_precondition` · 404 `not_found` |
 | `POST /weighings/{id}/assign-customer/` | 412 · 409 `weighing_validated`, `weighing_in_partita` (+`queue_ticket_id`) · 400 `customer_required` · 404 `not_found` |
@@ -102,17 +103,29 @@ Forma: `{"detail": "<messaggio it>", "code": "<snake_case>", ...extra}`. Il clie
   - `expect_status` è lo stato visto dal client. Se il ticket è in un altro stato si ottiene 409 `stale_status`.
   - Se il ticket è già nello stato richiesto la risposta è 200 `already_applied: true` ed `event_id: null`, senza scritture né audit.
   - Fa eccezione il completamento con un olio diverso da quello registrato: 409 `has_oil`. Se la partita è stata completata senza olio: 409 `stale_status`. In entrambi i casi l'olio si corregge con `PATCH /milling-batches/{batch_id}/` e `If-Match: "<batch_version>"`.
-  - `occurred_at` (ISO 8601 con fuso, da 12 ore fa a 2 minuti avanti) è l'inizio della molitura (→ `milling`) o la fine (→ `completed`, mai prima dell'inizio). Finisce nel payload di audit (`occurred_at`, `null` se assente).
+  - `occurred_at` è l'inizio della molitura (→ `milling`) o la fine (→ `completed`, mai prima dell'inizio). Formato ISO 8601 con fuso, da `OFFLINE_MAX_AGE_HOURS` fa (48 h, variabile `OILMILL_OFFLINE_MAX_AGE_HOURS`, quanto l'outbox conserva un'operazione) a 2 minuti avanti. Finisce nel payload di audit (`occurred_at`, `null` se assente). `IDEMPOTENCY_TTL_HOURS` deve superare questa durata, altrimenti l'avvio fallisce.
   - L'undo continua a rispondere 409 `stale_status` con il messaggio di prima.
 - **`GET /queue-tickets/transitions/`** (operatori della coda) restituisce `{transitions: {<stato>: [<stati successivi>]}, removable: [<stati>]}` da `services.queue.TRANSITIONS` e `REMOVABLE`. Le transizioni per ticket restano in `allowed_transitions`, che esclude collected → completed se esiste una consegna.
-- **`enqueue-weighings`.** Se le pesate validate del cliente (del gruppo indicato) sono già in una partita non ancora molita (`registered`, `accepted`, `queued`), la risposta è 409 `already_enqueued` con quella partita. Lo stesso vale se un altro dispositivo le accoda tra la lettura e il lock. Il 400 `nothing_to_enqueue` resta per un cliente senza pesate validate libere, oppure con pesate in una partita già in molitura.
+- **`enqueue-weighings`.** Richiesta `{customer_id, weighing_ids?, is_organic?, certification?, certification_name?}`. La decisione si prende sotto i lock di riga delle pesate: una richiesta concorrente aspetta il commit dell'altra e ne vede il risultato.
+  - **Con `weighing_ids`** (il client offline li manda sempre): da 1 a 500 id interi distinti, altrimenti 400 `invalid_weighing_ids`. Contano solo quegli id; le chiavi di gruppo del corpo sono ignorate.
+    - Id di un altro cliente: 400 `invalid_weighing_ids` con quegli id. Un id che non esiste più conta come non libero.
+    - Almeno una pesata libera e accodabile (validata o manuale): le libere accodabili diventano una partita (201, `weighing_ids` dice quali). Quelle già in una partita o non più accodabili (invalidate, eliminate) sono ignorate.
+    - Nessuna libera: se **tutte** sono nella stessa partita, 409 `already_enqueued` con quella partita, in qualunque stato sia. Altrimenti 400 `nothing_to_enqueue`: per esempio una pesata invalidata, o pesate in partite diverse. Non si risponde mai con un'altra partita del cliente.
+  - **Senza `weighing_ids`** (comportamento di prima): le pesate validate libere del cliente, del gruppo indicato. Se non ce ne sono, 409 `already_enqueued` con la partita non ancora molita (`registered`, `accepted`, `queued`) che le contiene, altrimenti 400 `nothing_to_enqueue`.
+  - In entrambi i casi, pesate libere di provenienze diverse danno 400 `mixed_groups` con i `groups`.
 
 ### Pesate
 - `GET /weighings/?occurred_after=&occurred_before=`: periodo su `occurred_at`. `occurred_after` è incluso, `occurred_before` escluso. Formato ISO 8601; senza fuso vale Europe/Rome. Un valore non valido dà 400.
 - `POST /weighings/manual/`: `occurred_at` è l'ora della pesata inviata dal client. La pesata nasce con `version: 1`, con il prezzo già nell'INSERT.
 
 ### Audit
-Gli eventi scritti durante una richiesta con `Idempotency-Key` o `X-Client-Queued-At` hanno `payload.client = {"queued_at": "<ISO>", "op": "<chiave>"}`, con le sole chiavi valide. Non contiene mai testo libero né dati personali. La modifica di un cliente scrive `customer.edited` con `{customer_id, customer_number, fields, version}`: i nomi dei campi, mai i valori.
+Gli eventi scritti durante una richiesta con `Idempotency-Key` o `X-Client-Queued-At` hanno `payload.client = {"queued_at": "<ISO>", "op": "<chiave>"}`, con le sole chiavi valide. Non contiene mai testo libero né dati personali.
+
+Clienti: un solo evento per modifica, scritto da `services.customers` (o dall'admin) con l'attore passato esplicitamente:
+- `customer.created` con `{customer_id, customer_number, version}`;
+- `customer.updated` con anche `fields`, i nomi dei campi cambiati, mai i valori.
+
+Il signal post_save del cliente pubblica solo l'evento websocket.
 
 ### Eventi websocket (gruppo `operations`)
 Contengono solo id, numeri e stati, con `actor_id` per non mostrare il toast a chi ha agito. Le pagine che ascoltano `queue.*` rileggono i dati.
@@ -122,6 +135,8 @@ Contengono solo id, numeri e stati, con `actor_id` per non mostrare il toast a c
 | `queue.created` / `queue.updated` | Ogni salvataggio del ticket (signal): transizioni, accodamento, undo di una rimozione | `id`, `customer_number`, `queue_number`, `status`, `updated_at`, `actor_id` |
 | `queue.updated` (nuovo) | Olio registrato o corretto (`PATCH /milling-batches/{id}/`, `services.queue.record_oil`) | `id` (ticket), `queue_number`, `status`, `updated_at`, `batch_id`, `actor_id` |
 | `queue.removed` (nuovo) | Partita rimossa (`remove`, `DELETE`, undo di un accodamento, ultima pesata invalidata o eliminata) | `id`, `queue_number`, `weighing_ids`, `actor_id` |
+
+`weighing.created` e `weighing.updated` portano ancora `net_kg` come numero JSON. `NotificationProvider.jsx` lo interpola nel testo del toast e `AuditPage.jsx` lo passa alla traduzione, senza `format.js`: va cambiato insieme a quelle pagine.
 
 ### Payload pubblici
 Le quantità degli endpoint anonimi sono stringhe decimali quantizzate come le colonne, non numeri JSON (`public_payloads.decimal_text`):
@@ -134,5 +149,7 @@ Le pagine pubbliche li leggono con `toNumber` di `src/lib/format.js`, che accett
 - L'impronta della chiave include anche `If-Match`: stessa chiave con un'altra versione dà 422, non la ripetizione del 412.
 - La proiezione delle moliture include anche `oil_kg` (F1).
 - `assign-customer` controlla la versione dopo i rifiuti di dominio (409), come `validate` con `already_applied`.
-- Nuovi codici oltre a quelli elencati in §3.5: `already_enqueued` (+`current_status`), `not_editable` anche per le pesate in una partita in molitura, `occurred_at_invalid` (formato o fuso mancante, distinto da `occurred_at_out_of_range`), e i codici dei 400 (`invalid_status`, `invalid_expect_status`, `invalid_oil`, `invalid_kg`, `invalid_group`, `customer_required`, `nothing_to_enqueue`, `mixed_groups`, `invalid_partita`, `invalid_weights`, `invalid_notes`). Inoltre `idempotency_in_progress`, `forbidden` e `validation_window_expired`.
+- Nuovi codici oltre a quelli elencati in §3.5: `already_enqueued` (+`current_status`), `not_editable` anche per le pesate in una partita in molitura, `occurred_at_invalid` (formato o fuso mancante, distinto da `occurred_at_out_of_range`), e i codici dei 400 (`invalid_status`, `invalid_expect_status`, `invalid_oil`, `invalid_kg`, `invalid_group`, `customer_required`, `nothing_to_enqueue`, `mixed_groups`, `invalid_partita`, `invalid_weights`, `invalid_notes`, `invalid_weighing_ids`). Inoltre `idempotency_in_progress` (503), `forbidden` e `validation_window_expired`.
+- La finestra di `occurred_at` è di 48 ore e configurabile (`OILMILL_OFFLINE_MAX_AGE_HOURS`), non 12 ore come in §3.5: coincide con la durata dell'outbox, così un nuovo tentativo dopo una lunga interruzione non va perso.
+- `enqueue-weighings` accetta `weighing_ids` (dopo la review). Con gli id, `already_enqueued` richiede che tutte le pesate indicate siano nella stessa partita.
 - Il completamento ripetuto con un olio diverso non è `already_applied` ma un conflitto (`has_oil` o `stale_status`, con `batch_id` e `batch_version`): l'olio dell'altro dispositivo non viene perso e non viene sovrascritto.
