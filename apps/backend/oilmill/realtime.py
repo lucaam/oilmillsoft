@@ -35,6 +35,17 @@ def disconnect_user(user_id, code=CLOSE_UNAUTHENTICATED) -> None:
     _force_disconnect(user_group(user_id), code, f"user {user_id}")
 
 
-def disconnect_session(session_key, code=CLOSE_UNAUTHENTICATED) -> None:
-    """Close the sockets opened with this session only (logout on one tablet)."""
-    _force_disconnect(session_group(session_key), code, "a session")
+# Random id of a login session's sockets, stored in the session at login. Unlike the session
+# key it survives key rotations (cycle_key, a match on SECRET_KEY_FALLBACKS): a logout must
+# close the sockets opened before the rotation too.
+SOCKET_GROUP_SESSION_KEY = "oilmill_socket_group"
+
+
+def session_socket_id(session):
+    """Group id of the sockets of ``session`` (sessions older than the stored id: its key)."""
+    return session.get(SOCKET_GROUP_SESSION_KEY) or session.session_key
+
+
+def disconnect_session(socket_id, code=CLOSE_UNAUTHENTICATED) -> None:
+    """Close the sockets opened with this login session only (logout on one tablet)."""
+    _force_disconnect(session_group(socket_id), code, "a session")

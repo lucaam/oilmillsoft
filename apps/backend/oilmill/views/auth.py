@@ -16,7 +16,6 @@ from ..models import (
     AppConfiguration,
     UserProfile,
 )
-from ..realtime import disconnect_session
 from ..serializers import (
     UserProfileSerializer,
 )
@@ -172,12 +171,9 @@ def bootstrap_first_user(request):
 @permission_classes([permissions.AllowAny])
 def auth_logout(request):
     config = AppConfiguration.get_current()
-    session_key = request.session.session_key if request.user.is_authenticated else None
-    # perform local logout
+    # perform local logout; the user_logged_out receiver (signals.py) closes the sockets of
+    # this session only: the same account may stay logged in on other tablets
     logout(request)
-    if session_key:
-        # this session's sockets only: the same account may stay logged in on other tablets
-        disconnect_session(session_key)
 
     if sso_active(config) and config.oidc_provider_url:
         try:

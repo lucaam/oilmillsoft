@@ -16,8 +16,10 @@ def disable_users_with_inactive_profile(apps, schema_editor):
     superusers |= set(UserProfile.objects.filter(role="superuser", user__is_active=True).values_list("user_id", flat=True))
     if superusers and superusers <= to_disable:
         # Never lock everybody out: if every active superuser has a disabled profile, keep
-        # them enabled (an administrator can disable them explicitly afterwards).
+        # them enabled (an administrator can disable them explicitly afterwards), with a
+        # consistent profile flag (the Users page would show them as disabled).
         to_disable -= superusers
+        UserProfile.objects.filter(user_id__in=superusers).update(is_active=True)
     User.objects.filter(pk__in=list(to_disable), is_active=True).update(is_active=False)
 
 

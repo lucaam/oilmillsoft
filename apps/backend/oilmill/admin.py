@@ -13,6 +13,7 @@ from .models import (
     QueueTicket,
     Weighing,
 )
+from .services.audit import record as audit
 
 # Same "SSO only" policy as the API login (the throttling is in admin_login).
 admin.site.login_form = PolicyAwareAdminAuthenticationForm
@@ -96,6 +97,12 @@ class DeviceTokenAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False  # deactivate instead: the audit trail references the device user
 
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if "is_active" in form.changed_data:
+            event = "device.activated" if obj.is_active else "device.deactivated"
+            audit(event, {"device": obj.name}, actor=request.user, target=obj)
+
 
 @admin.register(PublicLink)
 class PublicLinkAdmin(admin.ModelAdmin):
@@ -120,12 +127,18 @@ class PublicLinkAdmin(admin.ModelAdmin):
 
     @admin.action(description="Revoca i link selezionati")
     def revoke(self, request, queryset):
-        updated = queryset.filter(revoked_at__isnull=True).update(revoked_at=timezone.now())
-        self.message_user(request, f"Link revocati: {updated}")
+        links = list(queryset.filter(revoked_at__isnull=True))
+        for link in links:
+            link.revoked_at = timezone.now()
+            link.save(update_fields=["revoked_at"])
+            audit("public_link.revoked", {"weighing_id": link.weighing_id}, actor=request.user, target=link)
+        self.message_user(request, f"Link revocati: {len(links)}")
 
     @admin.action(description="Rigenera i link selezionati (nuovo QR, sblocco azzerato)")
     def reissue(self, request, queryset):
-        for link in queryset:
+        links = list(queryset)
+        for link in links:
             link.reissue()
-        self.message_user(request, f"Link rigenerati: {queryset.count()}")
+            audit("public_link.reissued", {"weighing_id": link.weighing_id}, actor=request.user, target=link)
+        self.message_user(request, f"Link rigenerati: {len(links)}")
 

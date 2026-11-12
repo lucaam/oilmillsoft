@@ -35,6 +35,12 @@ def session_group(session_key) -> str:
     return "session-" + hashlib.sha256(str(session_key).encode("utf-8")).hexdigest()[:32]
 
 
+def _socket_id(session):
+    from .realtime import session_socket_id  # realtime imports this module
+
+    return session_socket_id(session)
+
+
 class RealtimeConsumer(AsyncWebsocketConsumer):
     group_name = ""
     allowed_roles: tuple = ()
@@ -51,9 +57,10 @@ class RealtimeConsumer(AsyncWebsocketConsumer):
             return
         self.user_id = user.id
         self.groups_joined = [self.group_name, user_group(user.id)]
-        session_key = getattr(self.scope.get("session"), "session_key", None)
-        if session_key:
-            self.groups_joined.append(session_group(session_key))
+        session = self.scope.get("session")
+        socket_id = await database_sync_to_async(_socket_id)(session) if session is not None else None
+        if socket_id:
+            self.groups_joined.append(session_group(socket_id))
         for group in self.groups_joined:
             await self.channel_layer.group_add(group, self.channel_name)
 

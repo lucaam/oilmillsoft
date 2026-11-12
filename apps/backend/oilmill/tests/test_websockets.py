@@ -188,3 +188,45 @@ def test_a_session_signed_with_an_unknown_key_is_anonymous_but_not_flushed(setti
     _run(scenario)
     # the HTTP side owns the session lifecycle (it flushes it on the next request)
     assert Session.objects.filter(session_key=client.cookies["sessionid"].value).exists()
+
+
+def test_a_logout_after_a_session_key_rotation_still_closes_the_sockets():
+    # Security review: the group was keyed on session_key, which Django rotates (cycle_key,
+    # fallback keys): sockets opened before the rotation survived the logout.
+    from channels.db import database_sync_to_async
+
+    office = UserFactory(role=UserProfile.ROLE_OFFICE)
+    client = Client()
+    client.force_login(office)
+    cookie = _session_cookie(client)
+
+    async def scenario():
+        socket = await _connected(cookie)
+
+        def rotate_then_logout():
+            session = client.session
+            session.cycle_key()
+            client.cookies["sessionid"] = session.session_key
+            return client.post("/api/v1/auth/logout/")
+
+        assert (await database_sync_to_async(rotate_then_logout)()).status_code == 200
+        assert (await socket.receive_output()) == {"type": "websocket.close", "code": 4401}
+
+    _run(scenario)
+
+
+def test_the_django_admin_logout_closes_the_sockets_of_its_session():
+    from channels.db import database_sync_to_async
+
+    admin_user = UserFactory(role=UserProfile.ROLE_SUPERUSER)
+    type(admin_user).objects.filter(pk=admin_user.pk).update(is_staff=True, is_superuser=True)
+    client = Client()
+    client.force_login(admin_user)
+
+    async def scenario():
+        socket = await _connected(_session_cookie(client))
+        response = await database_sync_to_async(client.post)("/admin/logout/")
+        assert response.status_code in (200, 302)
+        assert (await socket.receive_output()) == {"type": "websocket.close", "code": 4401}
+
+    _run(scenario)

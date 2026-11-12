@@ -158,4 +158,5 @@ def test_migration_0032_never_disables_the_last_superuser(django_user_model):
     root.refresh_from_db()
     clerk.refresh_from_db()
     assert root.is_active is True  # the only superuser keeps access
+    assert UserProfile.objects.get(user=root).is_active is True  # and is shown as active
     assert clerk.is_active is False

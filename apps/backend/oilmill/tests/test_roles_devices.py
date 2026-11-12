@@ -182,3 +182,25 @@ def test_app_settings_are_public_to_read_and_admin_only_to_write(client):
     assert AppConfiguration.get_current().mill_name == "Frantoio"
     with override_settings(OIDC_ENABLED=True):
         assert client.get("/api/v1/app-settings/").status_code == 200
+
+
+def test_admin_actions_on_links_and_devices_are_audited(client, django_user_model):
+    from oilmill.models import PublicLink
+
+    root = django_user_model.objects.create_superuser("root", "root@example.com", "Password123!")
+    client.force_login(root)
+    link = PublicLink.for_weighing(WeighingFactory())
+    old_token = link.token
+
+    response = client.post("/admin/oilmill/publiclink/", {"action": "reissue", "_selected_action": [link.pk]})
+    assert response.status_code == 302
+    link.refresh_from_db()
+    assert link.token != old_token
+    assert AuditEvent.objects.filter(event_type="public_link.reissued", actor=root, target_id=str(link.pk)).exists()
+
+    token = issue_device_token("forklift", DEVICE_KEY, allowed_sources=["forklift.log"], scopes=["ingest"])
+    response = client.post(f"/admin/oilmill/devicetoken/{token.pk}/change/", {"_save": "Salva"})  # is_active unchecked
+    assert response.status_code == 302, response.content[:500]
+    token.refresh_from_db()
+    assert token.is_active is False
+    assert AuditEvent.objects.filter(event_type="device.deactivated", actor=root, target_id=str(token.pk)).exists()

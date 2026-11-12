@@ -3,6 +3,7 @@ import logging
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.contrib.auth import get_user_model
+from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
@@ -110,3 +111,28 @@ def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs
 def create_user_profile(sender, instance, created: bool, **kwargs):
     if created:
         UserProfile.objects.get_or_create(user=instance, defaults={"role": UserProfile.ROLE_VIEWER})
+
+
+@receiver(user_logged_in)
+def give_the_session_a_socket_group(sender, request, user, **kwargs):
+    session = getattr(request, "session", None)
+    if session is not None:
+        import secrets
+
+        from .realtime import SOCKET_GROUP_SESSION_KEY
+
+        session[SOCKET_GROUP_SESSION_KEY] = secrets.token_hex(16)
+
+
+@receiver(user_logged_out)
+def close_the_sockets_of_the_session(sender, request, user, **kwargs):
+    """Every logout (API, Django admin, SSO) closes the sockets of that session only."""
+    session = getattr(request, "session", None)
+    if session is None:
+        return
+    from .realtime import disconnect_session, session_socket_id
+
+    socket_id = session_socket_id(session)
+    if socket_id:
+        disconnect_session(socket_id)
+
