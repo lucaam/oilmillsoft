@@ -25,4 +25,19 @@ test('crea cliente via UI', async ({ page }) => {
 
   await page.getByRole('button', { name: /Salva|Save/i }).first().click()
   await expect(page.getByRole('cell', { name: `${firstName} ${lastName}` })).toBeVisible()
+
 });
+
+test('i filtri di qualità mostrano i clienti senza dati e il prossimo numero libero', async ({ page }) => {
+  // Lost in the EUI migration: registry quality quick filters and the next-number hint.
+  await page.goto('/customers')
+  const rows = page.locator('tbody tr')
+  await expect(rows.filter({ hasText: 'De Luca' }).first()).toBeVisible()
+
+  await page.locator('[data-test-subj="customers-quality-missing_email"]').click()
+  await expect(rows.filter({ hasText: 'C0001' })).toHaveCount(1) // Mario Rossi, seeded without email
+  await expect(rows.filter({ hasText: 'De Luca' })).toHaveCount(0) // seeded with an email
+
+  await page.getByRole('button', { name: /Nuovo cliente|New customer/ }).click()
+  await expect(page.locator('body')).toContainText(/il prossimo è \d+|next is \d+/)
+})

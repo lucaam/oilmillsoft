@@ -137,6 +137,16 @@
       "badge": "Badge",
       "conferitore": "Conferitore",
       "is_member": "Socio"
+    },
+    "quality": {
+      "legend": "Qualità anagrafica",
+      "all": "Tutti",
+      "missing_fiscal": "Senza CF/P.IVA",
+      "missing_mobile": "Senza cellulare",
+      "missing_email": "Senza email",
+      "needs_correction": "Da correggere",
+      "next_number_hint": "Vuoto = assegnato automaticamente (il prossimo è {{number}})",
+      "auto_number_hint": "Vuoto = assegnato automaticamente"
     }
   },
   "notifications_panel": {

@@ -137,6 +137,16 @@
       "badge": "Badge",
       "conferitore": "Contributor",
       "is_member": "Member"
+    },
+    "quality": {
+      "legend": "Registry quality",
+      "all": "All",
+      "missing_fiscal": "No tax code/VAT",
+      "missing_mobile": "No mobile",
+      "missing_email": "No email",
+      "needs_correction": "To be corrected",
+      "next_number_hint": "Empty = assigned automatically (next is {{number}})",
+      "auto_number_hint": "Empty = assigned automatically"
     }
   },
   "notifications_panel": {

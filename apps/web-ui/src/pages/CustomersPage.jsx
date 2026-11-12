@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
+import { apiFetch } from '../lib/api'
 import { getCountryOptions } from '../lib/countries'
 import DataTable from '../components/DataTable'
 import {
   EuiButton,
+  EuiButtonGroup,
   EuiButtonEmpty,
   EuiCallOut,
   EuiCheckbox,
@@ -220,7 +222,19 @@ function Field({ label, required, error, hint, children }) {
 
 // ─── main component ────────────────────────────────────────────────────────
 
+const QUALITY_FILTERS = [
+  { key: 'all', predicate: () => true },
+  { key: 'missing_fiscal', predicate: (customer) => !(customer.tax_code || customer.vat_number) },
+  { key: 'missing_mobile', predicate: (customer) => !customer.mobile },
+  { key: 'missing_email', predicate: (customer) => !customer.email },
+  { key: 'needs_correction', predicate: (customer) => Boolean(customer.data_quality?.needs_correction) },
+]
+
 export default function CustomersPage({ user }) {
+  // Quick filters on the registry quality (lost in the EUI migration); "da correggere" uses
+  // the server's data_quality report (checksums, missing address, ...).
+  const [qualityFilter, setQualityFilter] = useState('all')
+  const [nextNumber, setNextNumber] = useState('')
   const { t, i18n } = useTranslation()
   const config = getApiConfig()
   const canManage = ['superuser', 'admin', 'office'].includes(user?.role)
@@ -347,6 +361,10 @@ export default function CustomersPage({ user }) {
   const openCreate = () => {
     resetForm()
     setShowForm(true)
+    // the number the server will assign if the field stays empty: shown, not prefilled (two
+    // operators would both submit it and the second save would fail)
+    setNextNumber('')
+    apiFetch('/customers/next-number/').then((data) => setNextNumber(data?.next_customer_number || '')).catch(() => {})
   }
 
   const openEdit = (customer) => {
@@ -623,7 +641,8 @@ export default function CustomersPage({ user }) {
             )}
             <EuiForm component="form" id="customer-form" onSubmit={handleSubmit} noValidate>
               <EuiDescribedFormGroup fullWidth title={<h3>Anagrafica</h3>} description="Dati identificativi del cliente.">
-                <Field label={t('customers.form.number_label', 'Numero cliente')} error={err('customer_number')} hint="Vuoto = assegnato automaticamente">
+                <Field label={t('customers.form.number_label', 'Numero cliente')} error={err('customer_number')}
+                  hint={!editingCustomerId && nextNumber ? t('customers.quality.next_number_hint', { number: nextNumber }) : t('customers.quality.auto_number_hint')}>
                   <EuiFieldText fullWidth value={formData.customer_number} maxLength={32} isInvalid={Boolean(err('customer_number'))} onBlur={() => touch('customer_number')}
                     onChange={(e) => set('customer_number', e.target.value.trim())} placeholder="C0001" />
                 </Field>
@@ -809,8 +828,17 @@ export default function CustomersPage({ user }) {
         </EuiFlyout>
       )}
 
+      <EuiButtonGroup
+        legend={t('customers.quality.legend')}
+        type="single"
+        idSelected={qualityFilter}
+        onChange={(id) => setQualityFilter(id)}
+        options={QUALITY_FILTERS.map((filter) => ({ id: filter.key, label: t(`customers.quality.${filter.key}`), 'data-test-subj': `customers-quality-${filter.key}` }))}
+        buttonSize="compressed"
+      />
+      <EuiSpacer size="s" />
       <DataTable
-        items={customers}
+        items={customers.filter(QUALITY_FILTERS.find((filter) => filter.key === qualityFilter)?.predicate || (() => true))}
         columns={tableColumns}
         rowHeader={tableColumns[0]?.field}
         loading={loading}
