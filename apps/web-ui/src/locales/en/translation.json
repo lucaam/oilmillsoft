@@ -265,6 +265,23 @@
       "top10": "Top 10 amount",
       "missing_price": "Missing price/kg",
       "has_weighings": "Has weighings"
+    },
+    "date_from": "From",
+    "date_to": "To",
+    "load_error": "Could not load the revenue",
+    "summary_line": "{{customers}} customers • {{kg}} in total",
+    "stats": {
+      "total": "Estimated total",
+      "olives": "Olives weighed (validated)",
+      "with_price": "Customers with a price",
+      "avg_price": "Average price"
+    },
+    "csv": {
+      "customer_number": "customer code",
+      "customer": "customer",
+      "total_kg": "kg",
+      "price_per_kg": "price €/kg",
+      "amount": "amount €"
     }
   },
   "settings": {

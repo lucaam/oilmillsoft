@@ -26,13 +26,15 @@ from ..models import (
     Weighing,
     WeighingConfiguration,
 )
-from ..permissions import ADMINS, INTAKE, STAFF, public_read
+from ..permissions import ADMINS, INTAKE, STAFF, public_read, roles_required
 from ..public_payloads import public_absolute_url
 from ..serializers import (
     AppConfigurationSerializer,
     ScaleConfigurationSerializer,
     WeighingConfigurationSerializer,
 )
+from ..services import analytics
+from ..services.weighings import LifecycleError
 
 User = get_user_model()
 from .common import (
@@ -80,20 +82,17 @@ def dashboard_summary(request):
             period_weights.append({
                 "date":  f"{today.isoformat()}T{h:02d}:00",
                 "label": f"{h:02d}:00",
-                "kg":    float(total_kg),
+                "kg":    str(total_kg),
             })
     else:
+        # same definition as the revenue page and the statistics (services.analytics)
+        by_day = analytics.kg_by_day(period_start, today)
         for offset in range(period_days):
             day = today - timedelta(days=period_days - 1 - offset)
-            total_kg = (
-                weighings_window
-                .filter(occurred_at__date=day)
-                .aggregate(total=Sum("net_kg"))["total"] or Decimal("0")
-            )
             period_weights.append({
                 "date":  day.isoformat(),
                 "label": day.strftime(bucket_fmt),
-                "kg":    float(total_kg),
+                "kg":    str(by_day.get(day, Decimal("0"))),
             })
 
     # ─── totals for the period ────────────────────────────────────
@@ -186,103 +185,65 @@ def operations_insights(request):
     return Response(data)
 
 
-def _build_customer_charge_row(cust_id, customer, today, default_price_per_kg, total_kg=None):
-    # list weighings for this customer today
-    weighings = Weighing.objects.filter(occurred_at__date=today, customer_id=cust_id, is_validated=True).order_by("occurred_at")
-    weighings_list = [
-        {
-            "id": w.id,
-            "occurred_at": w.occurred_at.isoformat(),
-            "net_kg": float(w.net_kg),
-            "price_per_kg": float(w.applied_price_per_kg) if getattr(w, 'applied_price_per_kg', None) is not None else default_price_per_kg,
-            "estimated_price": round(float(w.net_kg) * (float(w.applied_price_per_kg) if getattr(w, 'applied_price_per_kg', None) is not None else default_price_per_kg), 2),
-        }
-        for w in weighings
-    ]
-    if total_kg is None:
-        total_kg = sum(w['net_kg'] for w in weighings_list)
-    # compute amount due summing per-weighing estimated prices (honours per-weighing discounts)
-    amount_due = round(sum(w.get('estimated_price', 0) for w in weighings_list), 2)
+MAX_RANGE_DAYS = 366
 
-    return {
-        "customer_id": cust_id,
-        "customer_number": customer.customer_number if customer else None,
-        "customer_name": customer.full_name if customer else None,
-        "total_kg": total_kg,
-        "price_per_kg": default_price_per_kg,
-        "amount_due": amount_due,
-        "weighings": weighings_list,
-    }
+
+def _revenue_range(params):
+    """(date_from, date_to) from ISO dates (default: today, local), or an error Response."""
+    from datetime import date as _date
+
+    today = timezone.localdate()  # Europe/Rome "today", not the UTC date
+    try:
+        date_from = _date.fromisoformat(params.get("date_from")) if params.get("date_from") else today
+        date_to = _date.fromisoformat(params.get("date_to")) if params.get("date_to") else date_from
+    except (TypeError, ValueError):
+        return None, Response({"detail": "Date non valide (AAAA-MM-GG)."}, status=status.HTTP_400_BAD_REQUEST)
+    if date_to < date_from or (date_to - date_from).days >= MAX_RANGE_DAYS:
+        return None, Response({"detail": "Intervallo di date non valido (massimo un anno)."}, status=status.HTTP_400_BAD_REQUEST)
+    return (date_from, date_to), None
 
 
 @api_view(["GET"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes([roles_required(*STAFF)])  # revenue: superuser, admin, office
 def todays_customer_charges(request):
-    # only office staff and admins can access revenue/charges
-    if not _has_any_role(request.user, *STAFF):  # revenue: superuser, admin, office
-        return Response({"detail": "Solo superuser e staff d'ufficio possono accedere a questa pagina."}, status=status.HTTP_403_FORBIDDEN)
-
-    today = timezone.localdate()  # Europe/Rome "today", not the UTC date
-    config = AppConfiguration.get_current()
-    member_price = float(getattr(config, "member_price_per_kg", 0) or 0)
-    non_member_price = float(getattr(config, "non_member_price_per_kg", 0) or 0)
-
-    # aggregate totals per customer for today
-    customers_summary = []
-    aggregates = (
-        Weighing.objects.filter(occurred_at__date=today, is_validated=True)
-        .values("customer")
-        .annotate(total_kg=Sum("net_kg"))
-    )
-
-    customer_map = {c.id: c for c in Customer.objects.filter(id__in=[a["customer"] for a in aggregates if a.get("customer")])}
-
-    for agg in aggregates:
-        cust_id = agg.get("customer")
-        total_kg = float(agg.get("total_kg") or 0)
-        customer = customer_map.get(cust_id)
-        price_per_kg = member_price if (customer and getattr(customer, "is_member", False)) else non_member_price
-        customers_summary.append(_build_customer_charge_row(cust_id, customer, today, price_per_kg, total_kg=total_kg))
-
+    """Revenue per customer over a date range (default today): validated weighings only."""
+    date_range, error = _revenue_range(request.query_params)
+    if error:
+        return error
+    rows = analytics.revenue_by_customer(*date_range)
     return Response({
-        "date": today.isoformat(),
-        "customers": customers_summary,
+        "date": date_range[0].isoformat(),  # former field: the first day
+        "date_from": date_range[0].isoformat(),
+        "date_to": date_range[1].isoformat(),
+        "customers": rows,
+        "totals": analytics.totals(rows),
     })
 
 
 class TodaysCustomerChargeDetailView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
-
-    def _require_revenue_access(self, request):
-        if not _has_any_role(request.user, *STAFF):  # revenue: superuser, admin, office
-            return Response({"detail": "Solo superuser e staff d'ufficio possono accedere a questa pagina."}, status=status.HTTP_403_FORBIDDEN)
-        return None
+    # Repricing changes validated (billed) weighings: administrators only, each line audited
+    # (services.analytics.reprice → services.weighings.edit).
+    permission_classes = [roles_required(*ADMINS)]
 
     def patch(self, request, customer_id):
-        err = self._require_revenue_access(request)
-        if err:
-            return err
-
         try:
-            price_per_kg = Decimal(str(request.data.get("price_per_kg")))
+            price_per_kg = Decimal(str(request.data.get("price_per_kg"))).quantize(Decimal("0.01"))
         except (TypeError, ValueError, ArithmeticError):
             return Response({"detail": "price_per_kg non valido."}, status=status.HTTP_400_BAD_REQUEST)
-
-        try:
-            customer = Customer.objects.get(id=customer_id)
-        except Customer.DoesNotExist:
+        if price_per_kg < 0 or price_per_kg > Decimal("999999.99"):
+            return Response({"detail": "price_per_kg fuori intervallo."}, status=status.HTTP_400_BAD_REQUEST)
+        date_range, error = _revenue_range(request.data)
+        if error:
+            return error
+        if not Customer.objects.filter(id=customer_id).exists():
             return Response({"detail": "Cliente non trovato."}, status=status.HTTP_404_NOT_FOUND)
-
-        today = timezone.localdate()  # Europe/Rome "today", not the UTC date
-        todays_weighings = Weighing.objects.filter(occurred_at__date=today, customer_id=customer_id, is_validated=True)
-        if not todays_weighings.exists():
-            return Response({"detail": "Nessuna pesata odierna per questo cliente."}, status=status.HTTP_404_NOT_FOUND)
-
-        # applying the new price re-prices all of today's weighings for this customer,
-        # so the total (amount_due) reflects the change immediately.
-        todays_weighings.update(applied_price_per_kg=price_per_kg)
-
-        row = _build_customer_charge_row(customer_id, customer, today, float(price_per_kg))
+        try:
+            ids = analytics.reprice(customer_id, price_per_kg, *date_range, actor=request.user)
+        except LifecycleError as exc:
+            return Response({"detail": str(exc)}, status=exc.status)
+        if not ids:
+            return Response({"detail": "Nessuna pesata validata per questo cliente nel periodo."}, status=status.HTTP_404_NOT_FOUND)
+        row = next(row for row in analytics.revenue_by_customer(*date_range) if row["customer_id"] == customer_id)
         return Response(row)
 
 

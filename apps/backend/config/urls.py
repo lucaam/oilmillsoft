@@ -84,6 +84,9 @@ urlpatterns = [
     path("api/v1/app-settings/", AppSettingsView.as_view(), name="app-settings"),
     path("api/v1/app-settings/sync/", app_settings_sync, name="app-settings-sync"),
     path("api/v1/operations/insights/", operations_insights, name="operations-insights"),
+    # ?date_from=&date_to= (default today); the "today-" paths are the former names
+    path("api/v1/revenue/customers/", todays_customer_charges, name="revenue-customers"),
+    path("api/v1/revenue/customers/<int:customer_id>/", TodaysCustomerChargeDetailView.as_view(), name="revenue-customer-detail"),
     path("api/v1/revenue/today-customers/", todays_customer_charges, name="revenue-today-customers"),
     path("api/v1/revenue/today-customers/<int:customer_id>/", TodaysCustomerChargeDetailView.as_view(), name="revenue-today-customer-detail"),
     path("api/v1/debug/reset-and-seed/", debug_reset_and_seed, name="debug-reset-seed"),

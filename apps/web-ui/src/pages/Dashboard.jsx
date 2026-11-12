@@ -1,3 +1,4 @@
+import { toNumber } from '../lib/format'
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Axis, BarSeries, Chart, Settings } from '@elastic/charts'
@@ -149,7 +150,7 @@ export default function Dashboard({ user }) {
                   <BarSeries
                     id="period-weights"
                     name="kg"
-                    data={stats?.charts?.period_weights || []}
+                    data={(stats?.charts?.period_weights || []).map((row) => ({ ...row, kg: toNumber(row.kg) ?? 0 }))}
                     xAccessor="label"
                     yAccessors={['kg']}
                     xScaleType="ordinal"

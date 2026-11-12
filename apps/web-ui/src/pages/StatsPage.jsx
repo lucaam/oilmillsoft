@@ -1,3 +1,4 @@
+import { toNumber } from '../lib/format'
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AreaSeries, Axis, Chart, Settings } from '@elastic/charts'
@@ -88,7 +89,8 @@ export default function StatsPage() {
                     <AreaSeries
                       id={trend.id}
                       name={trend.title}
-                      data={insights?.charts?.[trend.id] || []}
+                      // the API sends decimal strings: numbers only for the chart
+                      data={(insights?.charts?.[trend.id] || []).map((row) => ({ ...row, [trend.yKey]: toNumber(row[trend.yKey]) ?? 0 }))}
                       xAccessor="label"
                       yAccessors={[trend.yKey]}
                       xScaleType="ordinal"

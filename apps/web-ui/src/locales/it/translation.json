@@ -265,6 +265,23 @@
       "top10": "Top 10 importo",
       "missing_price": "Senza prezzo/kg",
       "has_weighings": "Con pesate"
+    },
+    "date_from": "Dal",
+    "date_to": "Al",
+    "load_error": "Impossibile caricare i ricavi",
+    "summary_line": "{{customers}} clienti • {{kg}} complessivi",
+    "stats": {
+      "total": "Totale stimato",
+      "olives": "Olive pesate (validate)",
+      "with_price": "Clienti con prezzo",
+      "avg_price": "Prezzo medio"
+    },
+    "csv": {
+      "customer_number": "codice cliente",
+      "customer": "cliente",
+      "total_kg": "kg",
+      "price_per_kg": "prezzo €/kg",
+      "amount": "importo €"
     }
   },
   "settings": {

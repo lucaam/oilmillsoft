@@ -2,6 +2,7 @@ import logging
 import re
 import secrets
 from datetime import timedelta
+from decimal import Decimal
 from urllib.parse import urlencode
 
 import requests
@@ -525,14 +526,15 @@ def build_operations_insights(now=None):
 
     throughput_kgph_actual = round(total_kg_processed / total_milling_hours, 2) if total_milling_hours > 0 else 0
 
+    from ..services.analytics import kg_by_day
+
     period_start = timezone.localtime(now).date() - timedelta(days=13)
+    # every validated weighing of the day, as the dashboard and the revenue page (it counted
+    # only the deliveries already in a partita)
+    weighed_by_day = kg_by_day(period_start, period_start + timedelta(days=13))
     period_rows = []
     for offset in range(14):
         day = period_start + timedelta(days=offset)
-        day_weighings = [
-            weighing for ticket in tickets for weighing in ticket.weighings.all()
-            if weighing.is_validated and timezone.localtime(weighing.occurred_at).date() == day
-        ]
         day_batches = [
             batch for batch in completed_with_duration
             if timezone.localtime(batch.completed_at).date() == day
@@ -540,7 +542,7 @@ def build_operations_insights(now=None):
         period_rows.append({
             "date": day.isoformat(),
             "label": day.strftime("%d/%m"),
-            "kg": round(sum(float(item.net_kg or 0) for item in day_weighings), 2),
+            "kg": str(weighed_by_day.get(day, Decimal("0"))),
             "milling_kg": round(sum(float(item.ticket.olives_kg or 0) for item in day_batches), 2),
             "oil_liters": round(sum(float(item.oil_liters or 0) for item in day_batches), 2),
             "completed_count": len(day_batches),

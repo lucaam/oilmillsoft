@@ -141,7 +141,7 @@ test.describe('Shell and Admin Flows', () => {
 
     await page.goto('/#/revenue_today')
     await expect(page.locator('body')).toContainText(/Estimated revenue|Ricavi stimati/i)
-    await expect(page.locator('body')).toContainText(/Totale stimato/i)
+    await expect(page.locator('body')).toContainText(/Totale stimato|Estimated total/i)
 
     await page.goto('/#/admin')
     await expect(page.locator('body')).toContainText(/Configurazione Bilancia/i)
