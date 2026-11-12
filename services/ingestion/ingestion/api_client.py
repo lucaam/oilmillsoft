@@ -15,8 +15,15 @@ class BackendClient:
         self.device_token = (device_token if device_token is not None else os.getenv("INGEST_DEVICE_TOKEN", "")).strip()
 
     def post_weighings(self, records: list[WeighingRecord]) -> tuple[int, int]:
+        """Send records with the ingest contract v2; returns (created, not created).
+
+        Not created = duplicates (a retry of what the backend already stored) and conflicts
+        (same reference, different data: the backend keeps its copy and audits it)."""
         if not records:
             return 0, 0
+
+        def kg(value):
+            return None if value is None else str(value)
 
         payload = {
             "records": [
@@ -25,8 +32,10 @@ class BackendClient:
                     "source_ref": row.source_ref,
                     "occurred_at": row.occurred_at.isoformat(),
                     "customer_code": row.customer_code,
-                    "net_kg": row.net_kg,
-                    "tare_kg": row.tare_kg,
+                    "gross_kg": kg(row.gross_kg),
+                    "tare_kg": kg(row.tare_kg),
+                    "net_kg": kg(row.net_kg),
+                    "box_count": row.box_count,
                     "movement_type": row.movement_type,
                     "raw": row.raw,
                 }
@@ -43,4 +52,7 @@ class BackendClient:
         )
         response.raise_for_status()
         data = response.json()
+        for item in data.get("results", []):
+            if item.get("status") == "conflict":
+                print(f"[ingestion] conflict on {item.get('source_ref')}: {item.get('detail')}", flush=True)
         return int(data.get("created", 0)), int(data.get("ignored", 0))

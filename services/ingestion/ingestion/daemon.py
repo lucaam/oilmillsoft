@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import time
@@ -73,11 +72,6 @@ class ForkliftTailDaemon:
         tmp.write_text(json.dumps({"offset": offset, "inode": self.inode}), encoding="utf-8")
         os.replace(tmp, self.state_path)  # atomic: a crash never leaves a torn state file
 
-    @staticmethod
-    def _source_ref(raw_line: str, offset: int) -> str:
-        digest = hashlib.sha1(raw_line.encode("utf-8", errors="ignore")).hexdigest()[:12]
-        return f"offset:{offset}:{digest}"
-
     # ── reading ──────────────────────────────────────────────────────────────
     def _read_new_lines(self) -> list[tuple[int, int, str]]:
         """Complete lines after the committed offset as (start, end, text)."""
@@ -137,7 +131,8 @@ class ForkliftTailDaemon:
         batch_end = self.offset
         lines = self._read_new_lines()
         for start, end, text in lines:
-            record, issue = parse_extrim_log_line(text, line_number=None, source_ref=self._source_ref(text, start))
+            # reference from the event content (parser default): stable across log rotations
+            record, issue = parse_extrim_log_line(text, line_number=None)
             if issue is not None:
                 _log(f"skip line at {start}: {issue.reason}")
             elif record is not None:

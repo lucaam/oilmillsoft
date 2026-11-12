@@ -129,6 +129,8 @@ services:
       BACKEND_URL: http://backend:8010/api/v1
     volumes:
       - ./apps/backend:/app
+      # weighings not yet acknowledged by the backend survive restarts (oilmill.socket_reader_service.Spool)
+      - scale_spool:/var/lib/oilmill
     depends_on:
       backend:
         condition: service_healthy
@@ -181,5 +183,6 @@ services:
       - redis_data:/data
 
 volumes:
+  scale_spool:
   postgres_data:
   redis_data:

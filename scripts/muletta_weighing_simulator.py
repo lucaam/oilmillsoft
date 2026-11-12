@@ -33,15 +33,15 @@ def build_record(customer_code, occurred_at):
     net_kg = max(round(gross_kg - tare_kg, 2), 0.1)
     source_ref = f"muletta_{customer_code}_{occurred_at.strftime('%Y%m%d%H%M%S')}_{random.randint(1000, 9999)}"
 
-    # Same contract as the Extrim K54 daemon: the ingest API reads "net_kg" as the GROSS
-    # weight and subtracts "tare_kg" (sending the net here subtracted the tare twice).
+    # Ingest contract v2 (as the forklift daemon): gross and tare as decimal strings, the
+    # backend computes net = gross - tare.
     return {
         "source": "forklift.log",
         "source_ref": source_ref,
         "occurred_at": occurred_at.isoformat(),
         "customer_code": customer_code,
-        "net_kg": gross_kg,
-        "tare_kg": tare_kg,
+        "gross_kg": f"{gross_kg:.3f}",
+        "tare_kg": f"{tare_kg:.3f}",
         "movement_type": 1,
         "raw": {
             "gross_kg": gross_kg,

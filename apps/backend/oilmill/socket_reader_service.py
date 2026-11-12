@@ -22,6 +22,7 @@ Environment variables are used as fallback defaults.
 """
 
 import datetime
+import json
 import logging
 import os
 import re
@@ -151,6 +152,52 @@ class WeightCapture:
         return None
 
 
+def scale_ref(parsed: Dict[str, str], occurred_at: str) -> str:
+    """Reference of a captured weight for the backend (unique per source).
+
+    Legal-for-trade scales number every weighing in their alibi memory: with it, a retry or
+    a re-read of the same weighing is the same event. Without it (all zeros or missing), the
+    scale number and the capture time.
+    """
+    scale = parsed.get("ScaleNumber", "").strip() or "0"
+    alibi = parsed.get("Alibi", "").strip()
+    if alibi.strip("0"):
+        return f"scale:{scale}:alibi:{alibi}"
+    return f"scale:{scale}:{occurred_at}"
+
+
+RETRYABLE_STATUSES = {408, 425, 429}
+
+
+class Spool:
+    """Captured weights the backend has not acknowledged yet (JSON lines on disk), so a
+    backend restart or a network outage never loses a weighing; resent in order, and the
+    backend's (source, source_ref) deduplication makes resending safe."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self.lock = threading.Lock()
+
+    def load(self) -> list:
+        try:
+            with open(self.path, encoding="utf-8") as handle:
+                return [json.loads(line) for line in handle if line.strip()]
+        except FileNotFoundError:
+            return []
+
+    def save(self, records: list) -> None:
+        directory = os.path.dirname(self.path) or "."
+        os.makedirs(directory, exist_ok=True)
+        tmp = f"{self.path}.tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            for record in records:
+                handle.write(json.dumps(record) + "\n")
+        os.replace(tmp, self.path)  # atomic: a crash never leaves half a file
+
+    def clear(self) -> None:
+        self.save([])
+
+
 def _parse_allowed_ips(value: str) -> set:
     return {item.strip() for item in (value or "").split(",") if item.strip()}
 
@@ -214,10 +261,12 @@ def _build_config(remote: dict) -> dict:
 # ─── Core reader ──────────────────────────────────────────────────────────────
 
 class ScaleReader:
-    def __init__(self, cfg: dict, backend_url: str):
+    def __init__(self, cfg: dict, backend_url: str, spool_path: Optional[str] = None):
         self._cfg = cfg
         self._backend_url = backend_url
         self._stop = threading.Event()
+        self._spool = Spool(spool_path or os.getenv("SCALE_SPOOL_PATH", "/var/lib/oilmill/scale-spool.jsonl"))
+        self._dead_letter_path = os.getenv("SCALE_DEAD_LETTER_PATH", os.path.join(os.path.dirname(self._spool.path) or ".", "scale-rejected.jsonl"))
         # One capture state per scale number, shared by connection threads.
         self._captures: Dict[str, WeightCapture] = {}
         self._lock = threading.Lock()
@@ -240,6 +289,7 @@ class ScaleReader:
     def run(self) -> None:
         mode = self._cfg["transport_mode"]
         logger.info(f"Starting in mode={mode!r}")
+        threading.Thread(target=self._retry_spool_forever, daemon=True).start()
         if mode == "tcp_listen":
             self._tcp_listen()
         elif mode == "tcp_connect":
@@ -377,46 +427,87 @@ class ScaleReader:
 
         tare = _tare_kg(parsed)
         occurred_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        source_ref = f"scale:{occurred_at}:{captured}"
-        self._ingest(captured, tare, occurred_at, source_ref, raw, parsed)
+        self._ingest(captured, tare, occurred_at, scale_ref(parsed, occurred_at), raw, parsed)
 
     def _ingest(self, gross_kg: float, tare_kg: Optional[float],
                 occurred_at: str, source_ref: str,
                 raw_frame: str, parsed: dict) -> None:
-        payload = {
-            "records": [
-                {
-                    "source": "scale_device",
-                    "source_ref": source_ref,
-                    "occurred_at": occurred_at,
-                    # The backend ingest API receives "net_kg" as the gross weight
-                    # and subtracts tare_kg internally to compute the true net weight.
-                    "net_kg": gross_kg,
-                    "tare_kg": tare_kg,
-                    "movement_type": 1,
-                    "raw": {
-                        "frame": raw_frame,
-                        "command": parsed.get("command"),
-                        "stability": parsed.get("Stability", "").strip(),
-                        "alibi": parsed.get("Alibi", "").strip(),
-                        "scale_number": parsed.get("ScaleNumber", "").strip(),
-                    },
-                }
-            ]
+        record = {
+            "source": "scale_device",
+            "source_ref": source_ref,
+            "occurred_at": occurred_at,
+            # ingest contract v2: the scale sends the gross weight and, when it has one,
+            # the tare; without it the backend computes the crates' tare
+            "gross_kg": f"{gross_kg:.3f}",
+            "tare_kg": f"{tare_kg:.3f}" if tare_kg is not None else None,
+            "movement_type": 1,
+            "raw": {
+                "frame": raw_frame,
+                "command": parsed.get("command"),
+                "stability": parsed.get("Stability", "").strip(),
+                "alibi": parsed.get("Alibi", "").strip(),
+                "scale_number": parsed.get("ScaleNumber", "").strip(),
+            },
         }
-        try:
-            url = f"{self._backend_url}/weighings/ingest/"
-            resp = requests.post(url, json=payload, timeout=5, headers=_device_headers())
-            if resp.ok:
-                d = resp.json()
-                logger.info(
-                    f"Ingest OK — gross={gross_kg}kg tare={tare_kg}kg "
-                    f"created={d.get('created')} ignored={d.get('ignored')}"
-                )
-            else:
-                logger.warning(f"Ingest failed {resp.status_code}: {resp.text[:200]}")
-        except Exception as exc:
-            logger.error(f"Ingest error: {exc}")
+        self.deliver([record])
+
+    # ── delivery with a local spool ─────────────────────────────────────────
+    def _post(self, records: list):
+        url = f"{self._backend_url}/weighings/ingest/"
+        return requests.post(url, json={"records": records}, timeout=5, headers=_device_headers())
+
+    def deliver(self, records: list) -> None:
+        """Send what is spooled first (in order), then ``records``. Transient failures keep
+        everything in the spool; records the backend refuses (4xx) are set aside in the
+        dead-letter file, one by one, so a bad record never blocks the others."""
+        with self._spool.lock:
+            pending = self._spool.load() + records
+            if not pending:
+                return
+            try:
+                response = self._post(pending)
+            except requests.RequestException as exc:
+                self._spool.save(pending)
+                logger.error(f"Backend unreachable ({exc}): {len(pending)} weighing(s) kept in the spool")
+                return
+            if response.status_code >= 500 or response.status_code in RETRYABLE_STATUSES:
+                self._spool.save(pending)
+                logger.warning(f"Ingest failed {response.status_code}: {len(pending)} weighing(s) kept in the spool")
+                return
+            if response.ok:
+                self._spool.clear()
+                data = response.json()
+                logger.info(f"Ingest OK — created={data.get('created')} duplicates={data.get('duplicates')} conflicts={data.get('conflicts')}")
+                return
+            self._isolate(pending)
+
+    def _isolate(self, pending: list) -> None:
+        keep = []
+        for index, record in enumerate(pending):
+            try:
+                response = self._post([record])
+            except requests.RequestException:
+                keep.extend(pending[index:])
+                break
+            if response.status_code >= 500 or response.status_code in RETRYABLE_STATUSES:
+                keep.extend(pending[index:])
+                break
+            if not response.ok:
+                self._dead_letter(record, f"HTTP {response.status_code}: {response.text[:300]}")
+        self._spool.save(keep)
+
+    def _dead_letter(self, record: dict, reason: str) -> None:
+        os.makedirs(os.path.dirname(self._dead_letter_path) or ".", exist_ok=True)
+        with open(self._dead_letter_path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps({**record, "reason": reason}) + "\n")
+        logger.error(f"Weighing {record.get('source_ref')} refused by the backend: {reason}")
+
+    def _retry_spool_forever(self, every_seconds: float = 30.0) -> None:
+        while not self._stop.wait(every_seconds):
+            try:
+                self.deliver([])
+            except Exception:
+                logger.exception("Spool retry failed")
 
 
 # ─── Entry point ──────────────────────────────────────────────────────────────

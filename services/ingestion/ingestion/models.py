@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -17,12 +18,21 @@ class CustomerRecord(BaseModel):
 
 
 class WeighingRecord(BaseModel):
+    """One weighing for the backend ingest contract v2: gross - tare = net.
+
+    ``tare_kg``: explicit tare (0 = no tare, as the Extrim K54 sends it); ``None`` lets the
+    backend compute it from the crates (``box_count``, or crates derived from the gross).
+    ``source_ref`` identifies the event at its producer: the backend stores it once.
+    """
+
     source: str
     source_ref: str | None = None
     occurred_at: datetime
     customer_code: str | None = None
-    net_kg: float
-    tare_kg: float | None = None
+    gross_kg: Decimal
+    tare_kg: Decimal | None = None
+    net_kg: Decimal | None = None
+    box_count: int | None = None
     movement_type: int = 1
     raw: dict[str, Any] = Field(default_factory=dict)
 

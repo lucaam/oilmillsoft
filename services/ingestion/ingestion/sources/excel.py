@@ -1,17 +1,29 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 from datetime import datetime
 
 from openpyxl import load_workbook
 
 from ingestion.models import ImportIssue, WeighingRecord
-from ingestion.normalize import parse_date_ddmmyyyy, parse_decimal, parse_excel_datetime
+from ingestion.normalize import parse_date_ddmmyyyy, parse_excel_datetime, parse_kg
+
+
+def file_digest(path: str) -> str:
+    """Short content hash: re-importing the same file gives the same references (duplicates
+    for the backend), a corrected file gives new ones."""
+    digest = hashlib.sha1()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 16), b""):
+            digest.update(chunk)
+    return digest.hexdigest()[:12]
 
 
 def parse_lavoro_workbook(path: str, sheet_name: str = "LAVORO") -> tuple[list[WeighingRecord], list[ImportIssue]]:
     workbook = load_workbook(filename=path, data_only=True)
     sheet = workbook[sheet_name]
+    digest = file_digest(path)
 
     records: list[WeighingRecord] = []
     issues: list[ImportIssue] = []
@@ -34,7 +46,7 @@ def parse_lavoro_workbook(path: str, sheet_name: str = "LAVORO") -> tuple[list[W
             )
             continue
 
-        net_kg = parse_decimal(net_value)
+        net_kg = parse_kg(net_value)
         if net_kg is None:
             issues.append(
                 ImportIssue(source="excel.lavoro", line_number=row_index, reason="invalid_net_weight", raw_line=str(net_value))
@@ -55,10 +67,12 @@ def parse_lavoro_workbook(path: str, sheet_name: str = "LAVORO") -> tuple[list[W
         records.append(
             WeighingRecord(
                 source="excel.lavoro",
-                source_ref=f"row:{row_index}",
+                source_ref=f"xlsx:{digest}:row:{row_index}",
                 occurred_at=occurred_at,
                 customer_code=customer_code,
-                net_kg=net_kg,
+                # legacy registers hold the net weight: no tare to subtract again
+                gross_kg=net_kg,
+                tare_kg=0,
                 movement_type=movement,
                 raw={
                     "date": str(date_value),
@@ -77,6 +91,7 @@ def parse_pesate_csv(path: str) -> tuple[list[WeighingRecord], list[ImportIssue]
     records: list[WeighingRecord] = []
     issues: list[ImportIssue] = []
 
+    digest = file_digest(path)
     with open(path, encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle, delimiter=";")
         for index, row in enumerate(reader, start=2):
@@ -104,7 +119,7 @@ def parse_pesate_csv(path: str) -> tuple[list[WeighingRecord], list[ImportIssue]
                 continue
 
             net_token = raw_weight.split(" ")[0]
-            net_kg = parse_decimal(net_token)
+            net_kg = parse_kg(net_token)
             if net_kg is None:
                 issues.append(
                     ImportIssue(source="csv.pesate", line_number=index, reason="invalid_weight", raw_line=str(row))
@@ -116,10 +131,11 @@ def parse_pesate_csv(path: str) -> tuple[list[WeighingRecord], list[ImportIssue]
             records.append(
                 WeighingRecord(
                     source="csv.pesate",
-                    source_ref=f"line:{index}",
+                    source_ref=f"csv:{digest}:line:{index}",
                     occurred_at=datetime.combine(date_value, datetime.min.time()),
                     customer_code=customer_code,
-                    net_kg=net_kg,
+                    gross_kg=net_kg,  # net weights in the legacy export: no tare to subtract
+                    tare_kg=0,
                     movement_type=1,
                     raw=raw_payload,
                 )

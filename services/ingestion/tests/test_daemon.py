@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 
 import pytest
 import requests
@@ -23,7 +24,7 @@ class FakeClient:
         if self.fail_times:
             self.fail_times -= 1
             raise requests.ConnectionError("backend down")
-        bad = [r for r in records if r.net_kg in self.reject]
+        bad = [r for r in records if r.gross_kg in self.reject]
         if bad:
             response = requests.Response()
             response.status_code = 400
@@ -53,12 +54,12 @@ def test_partial_line_is_consumed_only_once_complete(paths):
     daemon = _daemon(paths, client)
     log.write_text(_line("412.5") + "11/11/2026 09:16:00 01 RX0000001300.0,2")  # second line still being written
     daemon.poll_once()
-    assert [r.net_kg for r in client.received] == [412.5]
+    assert [float(r.gross_kg) for r in client.received] == [412.5]
 
     with log.open("a") as handle:
         handle.write("2.0 12345\n")
     daemon.poll_once()
-    assert [r.net_kg for r in client.received] == [412.5, 300.0]
+    assert [float(r.gross_kg) for r in client.received] == [412.5, 300.0]
 
 
 def test_offset_is_kept_when_the_backend_is_down_and_data_is_retried(paths):
@@ -72,7 +73,7 @@ def test_offset_is_kept_when_the_backend_is_down_and_data_is_retried(paths):
     assert daemon.offset == 0  # nothing acknowledged
 
     daemon.poll_once()  # backend is back
-    assert [r.net_kg for r in client.received] == [412.5]
+    assert [float(r.gross_kg) for r in client.received] == [412.5]
     assert _committed_offset(paths) == len(_line("412.5").encode())
 
 
@@ -95,20 +96,20 @@ def test_run_forever_survives_errors_with_backoff(paths):
     with pytest.raises(Stop):
         daemon.run_forever()
     assert sleeps[:2] == [2, 4]  # exponential backoff while the backend is down
-    assert [r.net_kg for r in client.received] == [412.5]
+    assert [float(r.gross_kg) for r in client.received] == [412.5]
 
 
 def test_rejected_record_is_dead_lettered_and_does_not_block_the_stream(paths):
     log, state = paths
     log.write_text(_line("412.5") + _line("999.0") + _line("300.0"))
-    client = FakeClient(reject={999.0})
+    client = FakeClient(reject={Decimal("999.000")})
     daemon = _daemon(paths, client)
 
     daemon.poll_once()
 
-    assert [r.net_kg for r in client.received] == [412.5, 300.0]
+    assert [float(r.gross_kg) for r in client.received] == [412.5, 300.0]
     dead = [json.loads(line) for line in daemon.dead_letter_path.read_text().splitlines()]
-    assert [entry["net_kg"] for entry in dead] == [999.0]
+    assert [entry["gross_kg"] for entry in dead] == ["999.000"]
     assert _committed_offset(paths) == log.stat().st_size
 
 
@@ -122,4 +123,4 @@ def test_truncated_or_rotated_log_restarts_from_the_beginning(paths):
     log.unlink()
     log.write_text(_line("150.0"))  # new file (rotation): new inode, shorter
     daemon.poll_once()
-    assert [r.net_kg for r in client.received] == [412.5, 300.0, 150.0]
+    assert [float(r.gross_kg) for r in client.received] == [412.5, 300.0, 150.0]

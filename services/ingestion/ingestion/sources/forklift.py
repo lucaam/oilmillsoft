@@ -1,10 +1,22 @@
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime
 from pathlib import Path
 
 from ingestion.models import ImportIssue, WeighingRecord
-from ingestion.normalize import parse_date_ddmmyyyy, parse_decimal, parse_time_hhmmss
+from ingestion.normalize import parse_date_ddmmyyyy, parse_kg, parse_time_hhmmss
+
+
+def event_ref(occurred_at: datetime, gross_kg, tare_kg, customer_code) -> str:
+    """Reference of a K54 weighing from its content (time to the second, weights, customer).
+
+    The live log, the backup file and any re-import of either give the same reference, so
+    the backend stores the event once; byte offsets (the old reference) changed when the log
+    rotated and turned the same weighing into a new one.
+    """
+    key = f"{occurred_at.isoformat()}|{gross_kg}|{tare_kg}|{customer_code or ''}"
+    return "k54:" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:20]
 
 
 def _extract_customer_code(tokens: list[str]) -> str | None:
@@ -38,19 +50,22 @@ def parse_extrim_log_line(
         return None, ImportIssue(source="forklift.log", line_number=line_number, reason="invalid_payload", raw_line=raw_line)
 
     parts = payload[9:].split(",")
-    netto = parse_decimal(parts[0] if parts else None)
-    tara = parse_decimal(parts[1] if len(parts) > 1 else None)
+    # The K54 field the old code called "netto" is the GROSS weight; "tara" is the tare it
+    # measured (0 = none). net = gross - tare is computed by the backend.
+    gross = parse_kg(parts[0] if parts else None)
+    tara = parse_kg(parts[1] if len(parts) > 1 else None)
 
-    if netto is None:
-        return None, ImportIssue(source="forklift.log", line_number=line_number, reason="missing_net_weight", raw_line=raw_line)
+    if gross is None:
+        return None, ImportIssue(source="forklift.log", line_number=line_number, reason="missing_gross_weight", raw_line=raw_line)
 
-    ref = source_ref if source_ref else (f"line:{line_number}" if line_number is not None else "")
+    occurred_at = datetime.combine(parsed_date, parsed_time)
+    customer_code = _extract_customer_code(tokens)
     record = WeighingRecord(
         source="forklift.log",
-        source_ref=ref,
-        occurred_at=datetime.combine(parsed_date, parsed_time),
-        customer_code=_extract_customer_code(tokens),
-        net_kg=netto,
+        source_ref=source_ref or event_ref(occurred_at, gross, tara, customer_code),
+        occurred_at=occurred_at,
+        customer_code=customer_code,
+        gross_kg=gross,
         tare_kg=tara,
         raw={"line": raw_line},
     )
@@ -85,27 +100,30 @@ def parse_extrim_backup(path: str) -> tuple[list[WeighingRecord], list[ImportIss
 
         parsed_date = parse_date_ddmmyyyy(fields[1])
         parsed_time = parse_time_hhmmss(fields[2])
-        netto = parse_decimal(fields[5])
-        tara = parse_decimal(fields[6])
+        gross = parse_kg(fields[5])  # K54 "netto" = gross weight, as in the live log
+        tara = parse_kg(fields[6])
 
         code = fields[13].strip() if fields[13].strip().isdigit() else fields[12].strip()
         customer_code = code if code.isdigit() else None
 
-        if parsed_date is None or parsed_time is None or netto is None:
+        if parsed_date is None or parsed_time is None or gross is None:
             issues.append(
                 ImportIssue(source="forklift.backup", line_number=line_number, reason="missing_required_fields", raw_line=raw_line)
             )
             continue
 
+        occurred_at = datetime.combine(parsed_date, parsed_time)
         records.append(
             WeighingRecord(
-                source="forklift.backup",
-                source_ref=f"line:{line_number}",
-                occurred_at=datetime.combine(parsed_date, parsed_time),
+                # same source and reference as the live log: a backup re-import of an
+                # event already received is a duplicate, not a second weighing
+                source="forklift.log",
+                source_ref=event_ref(occurred_at, gross, tara, customer_code),
+                occurred_at=occurred_at,
                 customer_code=customer_code,
-                net_kg=netto,
+                gross_kg=gross,
                 tare_kg=tara,
-                raw={"line": raw_line},
+                raw={"line": raw_line, "file": "backup"},
             )
         )
 

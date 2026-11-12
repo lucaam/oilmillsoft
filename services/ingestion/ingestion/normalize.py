@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 
 def parse_decimal(value: str | int | float | None) -> float | None:
@@ -68,3 +69,15 @@ def parse_excel_datetime(value: object) -> datetime | None:
         if parsed is not None:
             return datetime.combine(parsed, time(0, 0, 0))
     return None
+
+
+def parse_kg(value: str | int | float | None) -> Decimal | None:
+    """Kilograms as Decimal to the gram (the backend contract): "412,5" -> Decimal("412.500")."""
+    number = parse_decimal(value)
+    if number is None:
+        return None
+    try:
+        return Decimal(str(number)).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+    except InvalidOperation:
+        return None
+

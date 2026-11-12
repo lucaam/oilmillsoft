@@ -328,4 +328,4 @@ Review indipendente dei commit `c9b27d0..a84896c` (permessi, settings di produzi
 - Invalidare e poi cancellare una pesata validata, senza audit (MEDIO): step D19, regole di ciclo di vita delle pesate.
 - Loghi SVG caricati prima del controllo raster e ancora serviti da `/media/`: step F23, header `Content-Security-Policy` e `nosniff` su `/media/` in nginx.
 - Stringhe senza `t()` in UsersPage, AdminPage e nelle pagine pubbliche: step F22.
-- Sblocco con l'anno di nascita: anche con il blocco nel database, l'anno resta indovinabile in pochi tentativi. Opzioni da decidere: data di nascita completa oppure PIN stampato sulla ricevuta (Fase 3).
+- Sblocco del nome: la seconda review ha mostrato che il token è pubblico, perché compare nel QR sulla TV. Da `4bab4d5` serve la data di nascita completa, e l'ufficio può rigenerare il link dalla pagina Pesate. Il PIN stampato sulla ricevuta resta l'obiettivo della Fase 3.
