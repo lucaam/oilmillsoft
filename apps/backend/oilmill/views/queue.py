@@ -313,11 +313,14 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         """FIFO list of the partite to form: validated deliveries not in the queue yet, one
         suggestion per (customer, provenance group) with total kg and earliest validation.
         ``group`` ({is_organic, certification, certification_name}) goes back to
-        enqueue-weighings as it is (F2: organic or certified olives are milled apart)."""
+        enqueue-weighings as it is (F2: organic or certified olives are milled apart), and so
+        does ``weighing_ids``: every delivery of the suggestion, by id (the offline client
+        enqueues exactly those; ``weighing_id``, the first one, stays for older callers)."""
         err = self._require_queue_manager(request)
         if err:
             return err
 
+        from django.contrib.postgres.aggregates import ArrayAgg
         from django.db.models import Count, Min
 
         qs = Weighing.objects.filter(is_validated=True, queue_ticket__isnull=True, customer__isnull=False)
@@ -326,6 +329,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             first_validated=Min("validated_at"),
             first_weighing_id=Min("id"),
             weighings_count=Count("id"),
+            weighing_ids=ArrayAgg("id"),
         ).order_by()
         # merged by the service's group key (blanks and a name without certification do not
         # make a group of their own)
@@ -338,6 +342,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                 continue
             merged["total_kg"] = (merged["total_kg"] or 0) + (row["total_kg"] or 0)
             merged["weighings_count"] += row["weighings_count"]
+            merged["weighing_ids"] = [*merged["weighing_ids"], *row["weighing_ids"]]
             merged["first_weighing_id"] = min(merged["first_weighing_id"], row["first_weighing_id"])
             if row["first_validated"] is not None and (merged["first_validated"] is None or row["first_validated"] < merged["first_validated"]):
                 merged["first_validated"] = row["first_validated"]
@@ -365,7 +370,8 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                     "full_name": cust.full_name,
                     "total_kg": str(Decimal(item.get("total_kg") or 0).quantize(Decimal("0.001"))),
                     "first_validated": first_validated,
-                    "weighing_id": item.get("first_weighing_id"),
+                    "weighing_id": item.get("first_weighing_id"),  # older callers
+                    "weighing_ids": sorted(item.get("weighing_ids") or []),
                     "weighings_count": item.get("weighings_count", 0),
                     "due_date": due_date,
                     "is_overdue": bool(due_date and due_date <= timezone.now()),

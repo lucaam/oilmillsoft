@@ -393,6 +393,31 @@ def test_the_race_with_another_device_is_decided_under_the_locks(monkeypatch, se
     assert QueueTicket.objects.filter(customer=customer).count() == (1 if second_asks_for == "same" else 2)
 
 
+def test_every_suggestion_carries_all_its_weighing_ids(tablet):
+    """The offline client enqueues exactly a suggestion's weighing_ids (only the first one,
+    weighing_id, was the original bug); weighing_id stays for older callers."""
+    customer = CustomerFactory()
+    plain = [WeighingFactory(customer=customer) for _ in range(2)]
+    # a name without certification is no group of its own: merged with the plain ones
+    plain.append(WeighingFactory(customer=customer, certification_name="Terra di Bari"))
+    organic = WeighingFactory(customer=customer, is_organic=True)
+    WeighingFactory(customer=customer, is_validated=False)  # pending: in no suggestion
+    queued = WeighingFactory(customer=customer)
+    queue_service.enqueue_weighings(customer, [queued], actor=None)  # in a partita: in no suggestion
+
+    rows = [row for row in tablet.get("/api/v1/queue-tickets/suggestions/").json() if row["customer_id"] == customer.id]
+
+    by_group = {row["group"]["is_organic"]: row for row in rows}
+    assert by_group[False]["weighing_ids"] == sorted(w.id for w in plain)
+    assert by_group[False]["weighing_id"] == min(w.id for w in plain)
+    assert by_group[False]["weighings_count"] == 3
+    assert by_group[True]["weighing_ids"] == [organic.id]
+
+    response = _post(tablet, ENQUEUE, {"customer_id": customer.id, "weighing_ids": by_group[False]["weighing_ids"]})
+    assert response.status_code == 201 and sorted(response.json()["weighing_ids"]) == sorted(w.id for w in plain)
+    assert Weighing.objects.get(pk=organic.pk).queue_ticket_id is None
+
+
 def test_without_ids_a_partita_of_the_customer_still_answers_as_before(tablet):
     """Older clients (no weighing_ids): the customer's validated deliveries, as before."""
     customer = CustomerFactory()

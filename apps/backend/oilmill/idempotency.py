@@ -39,6 +39,7 @@ logger = logging.getLogger(__name__)
 
 HEADER = "Idempotency-Key"
 REPLAYED_HEADER = "Idempotent-Replayed"
+OUTBOX_USER_HEADER = "X-Outbox-User"
 # 401/403/408/429/5xx are not stored: rolled back, the client retries with the same key
 STORED = frozenset({200, 201, 204, 400, 404, 409, 410, 412, 422})
 UUID_V4 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
@@ -212,6 +213,25 @@ def _execute(view, request, method, args, kwargs, key, projection):
         return response
 
 
+def outbox_user_mismatch(request):
+    """``X-Outbox-User: <user id>``: the user an outbox operation was queued for. In the
+    seconds after a login in another tab, a tab could still send it with the new session:
+    refused (409 ``outbox_user_mismatch``) before any key or write, never stored. Without the
+    header: None (as before). Runs after DRF's authentication and permissions, so an expired
+    session is still the usual 403."""
+    value = request.headers.get(OUTBOX_USER_HEADER)
+    if value is None:
+        return None
+    user_id = getattr(request.user, "id", None) if getattr(request.user, "is_authenticated", False) else None
+    if user_id is not None and value.strip() == str(user_id):
+        return None
+    return Response(
+        {"detail": "Operazione in attesa di un altro utente: non viene inviata con questa sessione.",
+         "code": "outbox_user_mismatch"},
+        status=status.HTTP_409_CONFLICT,
+    )
+
+
 def idempotent(projection=None):
     """Decorator of a DRF action. ``projection``: what is stored of a successful body, as a
     tuple of keys or a callable ``data -> dict``; None stores the whole body (only for bodies
@@ -221,6 +241,9 @@ def idempotent(projection=None):
     def decorator(method):
         @wraps(method)
         def wrapper(view, request, *args, **kwargs):
+            refused = outbox_user_mismatch(request)
+            if refused is not None:
+                return refused
             if getattr(request, "_idempotency_active", False):
                 return method(view, request, *args, **kwargs)
             key = parse_key(request.headers.get(HEADER))
