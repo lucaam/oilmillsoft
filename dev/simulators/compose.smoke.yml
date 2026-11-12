@@ -1,0 +1,22 @@
+# Only for dev/simulators/smoke.sh, on its own project (oilmill-sim-smoke): no published ports,
+# and the forklift log in a volume of that project, never in ./data/forklift, the folder the
+# development stack's daemon reads. `down -v` removes everything.
+services:
+  backend:
+    ports: !reset []
+    volumes:
+      - smoke_media:/app/media  # uploads never land in the bind-mounted sources
+  socket-reader:
+    ports: !reset []
+  web-ui:
+    ports: !reset []
+  ingestion:
+    volumes:
+      - smoke_forklift:/data/forklift  # replaces ./data/forklift (same target)
+  sim-forklift:
+    volumes:
+      - smoke_forklift:/data/forklift
+
+volumes:
+  smoke_forklift:
+  smoke_media:

@@ -67,6 +67,22 @@ jobs:
       - run: ruff check .
       - run: pytest -q
 
+  simulators:
+    # the generators against the real K54 parser, socket reader and CF/P.IVA checks
+    name: Development simulators (ruff, pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dev/simulators
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install '.[dev]'
+      - run: ruff check .
+      - run: pytest -q
+
   frontend:
     name: Web UI (lint, unit tests, build)
     runs-on: ubuntu-latest

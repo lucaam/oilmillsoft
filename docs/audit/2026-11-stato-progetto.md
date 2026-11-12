@@ -90,7 +90,7 @@ Cinque problemi bloccano tutto il resto:
 ### Alta
 - ✔ **Contratto dei pesi ambiguo** (`BE/views/weighings.py:349-363`). Il backend tratta `net_kg` come **lordo** e sottrae la tara.
   - Il socket reader invia il lordo (`BE/socket_reader_service.py:340-343`) e il muletto K54 invia il lordo, che il parser chiama `netto`: per loro il calcolo è corretto.
-  - Il simulatore invia netto + tara (`scripts/muletta_weighing_simulator.py:30-41`).
+  - Il simulatore invia netto + tara (`scripts/muletta_weighing_simulator.py:30-41`). Script rimosso: lo sostituisce `dev/simulators/`, che scrive righe K54 nel log seguito dal daemon.
   - Excel/CSV inviano il netto senza tara (`ING/sources/excel.py:55-62`), quindi doppia sottrazione. Oggi il bug è latente: nessun codice invia davvero Excel al backend.
   - "Tara 0" ha significati diversi per sorgente: dal muletto arriva come `0.0` e non si sottrae nulla, dal socket arriva come None e si applica la tara cassette.
 - ✔ **Socket reader duplica le pesate** (`BE/socket_reader_service.py:312-328`). `_last_at` non si aggiorna sui frame scartati e `source_ref` contiene il timestamp, così un carico stabile produce una pesata ogni 3 s.
