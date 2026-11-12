@@ -1,5 +1,5 @@
 import re
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
@@ -566,6 +566,8 @@ class WeighingSerializer(serializers.ModelSerializer):
             "source",
             "source_ref",
             "occurred_at",
+            "gross_kg",
+            "box_count",
             "net_kg",
             "applied_price_per_kg",
             "tare_kg",
@@ -581,7 +583,27 @@ class WeighingSerializer(serializers.ModelSerializer):
         ]
         # Validation only through the validate/invalidate actions (a create with
         # is_validated=true used to skip them).
-        read_only_fields = ["is_validated", "validated_at"]
+        read_only_fields = ["is_validated", "validated_at", "gross_kg", "box_count"]
+
+
+class KgField(serializers.DecimalField):
+    """Kilograms to the gram, never negative. Devices send floats (412.50000000001):
+    rounded to the gram instead of rejecting the whole batch."""
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("max_digits", 10)
+        kwargs.setdefault("decimal_places", 3)
+        kwargs.setdefault("min_value", Decimal("0"))
+        super().__init__(**kwargs)
+
+    def to_internal_value(self, data):
+        if isinstance(data, bool):
+            self.fail("invalid")
+        try:
+            data = Decimal(str(data).strip()).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+        except (ArithmeticError, ValueError, TypeError):
+            self.fail("invalid")
+        return super().to_internal_value(data)
 
 
 class WeighingManualCreateSerializer(serializers.ModelSerializer):
@@ -589,8 +611,8 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
     customer_id = serializers.PrimaryKeyRelatedField(
         source="customer", queryset=Customer.objects.all()
     )
-    gross_kg = serializers.FloatField(required=False, allow_null=True)
-    box_count = serializers.IntegerField(required=False, min_value=1)
+    gross_kg = KgField(required=False, allow_null=True)
+    box_count = serializers.IntegerField(required=False, min_value=1, max_value=999)
     tare_confirmed = serializers.BooleanField(required=False, default=False)
     applied_price_per_kg = serializers.DecimalField(max_digits=8, decimal_places=2, required=False, allow_null=True)
 
@@ -614,17 +636,18 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
         }
 
     def validate(self, data):
-        gross_kg = data.pop("gross_kg", None)
-        box_count = data.pop("box_count", None)
+        gross_kg = data.get("gross_kg")
+        box_count = data.get("box_count")
         tare_confirmed = data.pop("tare_confirmed", False)
         provided_tare = data.get("tare_kg")
 
         if gross_kg is None:
             if data.get("net_kg") is None:
                 raise serializers.ValidationError("Inserisci il peso lordo o il peso netto della pesata.")
+            data["box_count"] = None  # no gross weight: crates cannot be derived
             return data
 
-        gross = Decimal(str(gross_kg))
+        gross = gross_kg
         if gross <= 0:
             raise serializers.ValidationError({"gross_kg": "Il peso lordo deve essere maggiore di zero."})
 
@@ -636,10 +659,10 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"tare_confirmed": "Conferma la tara manuale per continuare."}
                 )
-        elif box_count is not None:
-            tare = settings.calculate_tare(gross, box_count=box_count)
+            data["box_count"] = None  # tare typed by hand: the crate count is unknown
         else:
-            tare = settings.calculate_tare(gross)
+            data["box_count"] = box_count or settings.box_count_for(gross)
+            tare = settings.calculate_tare(gross, box_count=data["box_count"])
 
         net = gross - tare
         if net <= 0:
@@ -647,8 +670,9 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
                 {"gross_kg": "Il peso netto dopo la tara deve essere maggiore di zero."}
             )
 
-        data["tare_kg"] = float(tare)
-        data["net_kg"] = float(net)
+        data["gross_kg"] = gross
+        data["tare_kg"] = Decimal(tare).quantize(Decimal("0.001"))
+        data["net_kg"] = Decimal(net).quantize(Decimal("0.001"))
         return data
 
     def validate_net_kg(self, value):
@@ -664,12 +688,25 @@ class WeighingManualCreateSerializer(serializers.ModelSerializer):
 
 
 class WeighingIngestItemSerializer(serializers.Serializer):
+    """One record of the ingest contract, version 2.
+
+    - ``gross_kg``: gross weight (lordo), required;
+    - the tare, in order of precedence: ``tare_kg`` (an explicit 0 means "no tare", as the
+      forklift sends it), else ``gross_kg - net_kg`` when ``net_kg`` is given, else
+      ``box_count`` crates × box tare, else crates computed from the gross weight;
+    - ``net_kg`` together with ``tare_kg`` must match ``gross_kg - tare_kg``.
+    Version 1 sent only ``net_kg`` carrying the *gross* weight (the K54 "netto" field) and an
+    optional ``tare_kg``: still accepted with that meaning.
+    """
+
     source = serializers.CharField(max_length=40)
     source_ref = serializers.CharField(max_length=120, required=False, allow_blank=True)
     occurred_at = serializers.DateTimeField()
     customer_code = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
-    net_kg = serializers.FloatField()
-    tare_kg = serializers.FloatField(required=False, allow_null=True)
+    gross_kg = KgField(required=False, allow_null=True)
+    tare_kg = KgField(required=False, allow_null=True)
+    net_kg = KgField(required=False, allow_null=True)
+    box_count = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=999)
     movement_type = serializers.IntegerField(required=False, default=1)
     raw = serializers.JSONField(required=False, default=dict)
 
@@ -679,6 +716,21 @@ class WeighingIngestItemSerializer(serializers.Serializer):
         if not isinstance(value, dict):  # dict(raw) used to crash with a 500
             raise serializers.ValidationError("raw deve essere un oggetto JSON.")
         return value
+
+    def validate(self, attrs):
+        gross, tare, net = attrs.get("gross_kg"), attrs.get("tare_kg"), attrs.get("net_kg")
+        if gross is None:
+            if net is None:
+                raise serializers.ValidationError({"gross_kg": "Peso lordo obbligatorio."})
+            attrs["gross_kg"], attrs["net_kg"] = net, None  # contract v1: net_kg was the gross weight
+            return attrs
+        if tare is not None and tare > gross:
+            raise serializers.ValidationError({"tare_kg": "La tara supera il peso lordo."})
+        if net is not None and net > gross:
+            raise serializers.ValidationError({"net_kg": "Il netto supera il peso lordo."})
+        if tare is not None and net is not None and gross - tare != net:
+            raise serializers.ValidationError({"net_kg": "Lordo, tara e netto non sono coerenti (lordo - tara = netto)."})
+        return attrs
 
 
 class WeighingIngestSerializer(serializers.Serializer):

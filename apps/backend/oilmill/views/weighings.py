@@ -1,4 +1,3 @@
-from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -19,7 +18,6 @@ from ..models import (
     QueueTicket,
     UserProfile,
     Weighing,
-    WeighingConfiguration,
 )
 from ..permissions import ADMINS, FORKLIFT, INTAKE, STAFF, has_role, roles_required
 from ..serializers import (
@@ -28,6 +26,7 @@ from ..serializers import (
     WeighingManualCreateSerializer,
     WeighingSerializer,
 )
+from ..services.ingest import ingest as ingest_records
 from ..services.numbering import next_customer_number
 from ..services.partita import PartitaError, create_partita
 
@@ -370,73 +369,25 @@ class WeighingIngestView(APIView):
             if reserved:
                 return _role_forbidden(f"Le sorgenti {reserved} sono riservate ai dispositivi.")
 
-        created_count = 0
-        ignored_count = 0
+        records = serializer.validated_data["records"]
+        if token is not None and any(not item.get("source_ref") for item in records):
+            # devices retry after timeouts: without a reference every retry would be a new weighing
+            return Response({"detail": "Ogni record di un dispositivo deve avere source_ref."}, status=status.HTTP_400_BAD_REQUEST)
 
-        for item in serializer.validated_data["records"]:
-            customer = None
-            customer_code = item.get("customer_code")
-            if customer_code:
-                # Unknown codes are kept on the weighing for the office to assign; never
-                # create placeholder customers from device data.
-                customer = Customer.objects.filter(customer_number=customer_code).first()
-
-            source_ref = item.get("source_ref", "")
-            gross_kg = Decimal(str(item["net_kg"]))
-            provided_tare = item.get("tare_kg")
-            weighting_config = WeighingConfiguration.get_current()
-
-            if provided_tare is not None:
-                tare_kg = Decimal(str(provided_tare))
-            else:
-                tare_kg = weighting_config.calculate_tare(gross_kg)
-
-            if tare_kg < 0:
-                tare_kg = Decimal("0")
-
-            net_kg = gross_kg - tare_kg
-            if net_kg < 0:
-                net_kg = Decimal("0")
-
-            raw = dict(item.get("raw") or {})
-            if customer_code and customer is None:
-                raw["unmatched_customer_code"] = customer_code
-            defaults = {
-                "customer": customer,
-                "occurred_at": item["occurred_at"],
-                "net_kg": net_kg,
-                "tare_kg": tare_kg,
-                "movement_type": item.get("movement_type", 1),
-                "raw": raw,
-            }
-
-            # ensure applied price is set on ingest if not provided by source
-            try:
-                config = AppConfiguration.get_current()
-                member_price = Decimal(str(getattr(config, "member_price_per_kg", 0) or 0))
-                non_member_price = Decimal(str(getattr(config, "non_member_price_per_kg", 0) or 0))
-                default_price = member_price if (customer and getattr(customer, "is_member", False)) else non_member_price
-                defaults["applied_price_per_kg"] = default_price
-            except Exception:
-                pass
-
-            if source_ref:
-                _, created = Weighing.objects.get_or_create(
-                    source=item["source"],
-                    source_ref=source_ref,
-                    defaults=defaults,
-                )
-                if created:
-                    created_count += 1
-                else:
-                    ignored_count += 1
-            else:
-                Weighing.objects.create(source=item["source"], source_ref="", **defaults)
-                created_count += 1
-
+        results = ingest_records(records, actor=request.user)
+        created = sum(1 for item in results if item["status"] == "created")
+        duplicates = sum(1 for item in results if item["status"] == "duplicate")
+        conflicts = sum(1 for item in results if item["status"] == "conflict")
         return Response(
-            {"created": created_count, "ignored": ignored_count},
-            status=status.HTTP_201_CREATED,
+            {
+                "contract": 2,
+                "created": created,
+                "duplicates": duplicates,
+                "conflicts": conflicts,
+                "ignored": duplicates + conflicts,  # contract v1 field
+                "results": results,
+            },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
 
 

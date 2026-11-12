@@ -279,7 +279,8 @@ class TankMovement(models.Model):
         (TYPE_ADJUSTMENT, "Adjustment"),
     ]
 
-    storage_tank = models.ForeignKey(StorageTank, on_delete=models.CASCADE, related_name="movements")
+    # PROTECT: deleting a tank used to delete its movements, i.e. the oil traceability.
+    storage_tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, related_name="movements")
     milling_batch = models.ForeignKey(MillingBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="tank_movements")
     movement_type = models.CharField(max_length=20, choices=MOVEMENT_CHOICES)
     liters = models.DecimalField(max_digits=10, decimal_places=2)
@@ -399,10 +400,20 @@ class AuditEvent(models.Model):
 
 
 class Weighing(models.Model):
-    customer = models.ForeignKey(Customer, on_delete=models.SET_NULL, null=True, blank=True, related_name="weighings")
+    """A delivery weighed at the scale, by the forklift or by hand.
+
+    ``gross_kg - tare_kg = net_kg``; the tare comes from the crates (``box_count`` ×
+    box tare) unless the source gives it. ``(source, source_ref)`` identifies the record
+    at its producer: an ingest with the same pair is a duplicate, never a new weighing.
+    """
+
+    # PROTECT (still nullable: "da assegnare"): deleting a customer used to orphan billed weighings.
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="weighings")
     source = models.CharField(max_length=40)
     source_ref = models.CharField(max_length=120, blank=True, default="")
     occurred_at = models.DateTimeField()
+    gross_kg = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    box_count = models.PositiveSmallIntegerField(null=True, blank=True)
     net_kg = models.DecimalField(max_digits=10, decimal_places=3)
     # Applied milling price (€/kg) for this weighing. If null, fallback to app config price.
     applied_price_per_kg = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
@@ -428,6 +439,12 @@ class Weighing(models.Model):
 
     class Meta:
         ordering = ["-occurred_at"]
+        constraints = [
+            # dropped in migration 0016 and restored after deduplicating (0045)
+            models.UniqueConstraint(
+                fields=["source", "source_ref"], condition=~models.Q(source_ref=""), name="uq_weighing_source_ref"
+            ),
+        ]
 
 
 class WeighingConfiguration(models.Model):
@@ -447,28 +464,23 @@ class WeighingConfiguration(models.Model):
             config = cls.objects.create()
         return config
 
-    def calculate_tare(self, gross_kg, box_count=None):
+    def box_count_for(self, gross_kg) -> int:
+        """Crates of a load when the operator did not count them: ceil(gross / limit), min 1."""
         from decimal import ROUND_UP
 
-        box_tare = self.box_tare_kg if hasattr(self.box_tare_kg, 'quantize') else Decimal(str(self.box_tare_kg))
-        single_box_limit = self.single_box_weight_limit_kg if hasattr(self.single_box_weight_limit_kg, 'quantize') else Decimal(str(self.single_box_weight_limit_kg))
+        gross = Decimal(str(gross_kg))
+        limit = Decimal(str(self.single_box_weight_limit_kg))
+        if limit <= 0 or gross <= limit:
+            return 1
+        return int((gross / limit).to_integral_value(rounding=ROUND_UP))
 
+    def calculate_tare(self, gross_kg, box_count=None):
+        """Tare of ``box_count`` crates (default: crates computed from the gross weight)."""
+        box_tare = Decimal(str(self.box_tare_kg))
         if gross_kg is None:
             return box_tare
-
-        gross = gross_kg if hasattr(gross_kg, 'quantize') else Decimal(str(gross_kg))
-        if box_count is not None:
-            if int(box_count) < 1:
-                box_count = 1
-            return box_tare * Decimal(int(box_count))
-
-        if gross <= single_box_limit:
-            return box_tare
-
-        box_count = (gross / single_box_limit).to_integral_value(rounding=ROUND_UP)
-        if box_count < 1:
-            box_count = Decimal(1)
-        return box_tare * box_count
+        boxes = max(int(box_count), 1) if box_count is not None else self.box_count_for(gross_kg)
+        return box_tare * boxes
 
 
 class AppConfiguration(models.Model):
