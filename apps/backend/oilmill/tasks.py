@@ -2,6 +2,7 @@ from celery import shared_task
 
 from .audit_retention import purge_expired_audit_events
 from .services.audit import record as record_audit
+from .services.notices import send_notification_task  # noqa: F401 (registered for the worker: F8)
 
 
 @shared_task

@@ -53,6 +53,8 @@ from oilmill.views import (
     todays_customer_charges,
 )
 
+FEATURE_URL_MODULES = ("provenance", "pricing", "receipts", "portal", "molenda", "campaign_stats", "notices")
+
 router = DefaultRouter()
 router.register("customers", CustomerViewSet, basename="customer")
 router.register("queue-tickets", QueueTicketViewSet, basename="queue-ticket")
@@ -108,6 +110,9 @@ urlpatterns = [
     path("api/v1/weighing-settings/", WeighingSettingsView.as_view(), name="weighing-settings"),
     path("api/v1/admin/scale-config/", ScaleConfigurationView.as_view(), name="scale-config"),
     path("api/v1/devices/heartbeat/", DeviceHeartbeatView.as_view(), name="device-heartbeat"),
+    # Phase 2 features (docs/specs/fase-2-funzioni-competitor.md §3.2): each module owns its
+    # urlpatterns, relative to /api/v1/, matched before the router.
+    *(path("api/v1/", include(f"oilmill.views.{module}")) for module in FEATURE_URL_MODULES),
     path("api/v1/", include(router.urls)),
 ]
 

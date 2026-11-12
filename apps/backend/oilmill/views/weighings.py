@@ -1,6 +1,7 @@
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Prefetch
 from rest_framework import permissions, status, viewsets
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import action
@@ -17,6 +18,7 @@ from ..models import (
     PublicLink,
     UserProfile,
     Weighing,
+    WeighingParcel,
 )
 from ..permissions import FORKLIFT, INTAKE, STAFF, has_role, roles_required
 from ..public_payloads import public_absolute_url
@@ -41,7 +43,12 @@ from .common import (
 
 
 class WeighingViewSet(viewsets.ModelViewSet):
-    queryset = Weighing.objects.select_related("customer", "validated_by").all()
+    # provenance, receipt and public link (read-only Phase 2 fields) without a query per row
+    queryset = (
+        Weighing.objects.select_related("customer", "validated_by", "queue_ticket", "cultivar", "receipt", "public_link")
+        .prefetch_related(Prefetch("parcels", queryset=WeighingParcel.objects.only("id", "weighing_id")))
+        .all()
+    )
     serializer_class = WeighingSerializer
     permission_classes = [roles_required(*INTAKE)]
     filterset_fields = ["source", "customer__customer_number", "movement_type", "is_validated"]
@@ -80,7 +87,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         weighing = serializer.save(source="manual", source_ref="")
         if weighing.applied_price_per_kg is None:
-            weighing.applied_price_per_kg = lifecycle.default_price(weighing.customer)
+            weighing.applied_price_per_kg = lifecycle.default_price(weighing.customer, lifecycle.price_day(weighing))
             weighing.save(update_fields=["applied_price_per_kg"])
 
     def _forbid_forklift_pricing(self, request, creating=False):
@@ -168,7 +175,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         weighing = serializer.save()
         if weighing.applied_price_per_kg is None:
-            weighing.applied_price_per_kg = lifecycle.default_price(weighing.customer)
+            weighing.applied_price_per_kg = lifecycle.default_price(weighing.customer, lifecycle.price_day(weighing))
             weighing.save(update_fields=["applied_price_per_kg"])
         return Response(WeighingSerializer(weighing).data, status=status.HTTP_201_CREATED)
 

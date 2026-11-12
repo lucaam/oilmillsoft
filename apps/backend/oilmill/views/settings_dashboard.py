@@ -1,5 +1,5 @@
 from datetime import timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib.auth import get_user_model
 from django.db import models as django_models
@@ -35,6 +35,7 @@ from ..serializers import (
 )
 from ..services import analytics
 from ..services.insights import build_operations_insights
+from ..services.pricing import PRICE_STEP
 from ..services.weighings import LifecycleError
 
 User = get_user_model()
@@ -227,11 +228,12 @@ class TodaysCustomerChargeDetailView(APIView):
     permission_classes = [roles_required(*ADMINS)]
 
     def patch(self, request, customer_id):
+        # 4 decimals like Weighing.applied_price_per_kg (F3: 13.50 €/q.le = 0.1350 €/kg)
         try:
-            price_per_kg = Decimal(str(request.data.get("price_per_kg"))).quantize(Decimal("0.01"))
+            price_per_kg = Decimal(str(request.data.get("price_per_kg"))).quantize(PRICE_STEP, rounding=ROUND_HALF_UP)
         except (TypeError, ValueError, ArithmeticError):
             return Response({"detail": "price_per_kg non valido."}, status=status.HTTP_400_BAD_REQUEST)
-        if price_per_kg < 0 or price_per_kg > Decimal("999999.99"):
+        if not price_per_kg.is_finite() or price_per_kg < 0 or price_per_kg > Decimal("999999.9999"):
             return Response({"detail": "price_per_kg fuori intervallo."}, status=status.HTTP_400_BAD_REQUEST)
         date_range, error = _revenue_range(request.data)
         if error:
@@ -249,25 +251,18 @@ class TodaysCustomerChargeDetailView(APIView):
 
 
 class WeighingSettingsView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    """Crate tare and weight limit. Read: the intake roles (the forklift needs the crate tare
+    for the manual-weighing preview; it used hardcoded 5.5 kg / 150 kg after a 403). Write:
+    administrators only, like the operational section of the settings page (UI capability
+    ``settings.operational``): the office could save them while the page hid them."""
 
-    def _require_settings_admin(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
-            return _role_forbidden("Solo superuser, amministratori e ufficio possono gestire le impostazioni operative.")
-        return None
+    permission_classes = [roles_required(*ADMINS, read=INTAKE)]
 
     def get(self, request):
-        # Read access for the intake roles too: the forklift needs the crate tare for the
-        # manual-weighing preview (it used hardcoded 5.5 kg / 150 kg after a 403).
-        if not _has_any_role(request.user, *INTAKE):
-            return _role_forbidden("Permessi insufficienti per le impostazioni pesata.")
         config = WeighingConfiguration.get_current()
         return Response(WeighingConfigurationSerializer(config).data)
 
     def patch(self, request):
-        err = self._require_settings_admin(request)
-        if err:
-            return err
         config = WeighingConfiguration.get_current()
         serializer = WeighingConfigurationSerializer(config, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)

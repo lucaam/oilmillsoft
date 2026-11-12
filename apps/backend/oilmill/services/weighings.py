@@ -20,7 +20,7 @@ from decimal import Decimal
 from django.db import models, transaction
 from django.utils import timezone
 
-from ..models import AppConfiguration, QueueTicket, Weighing
+from ..models import DeliveryReceipt, QueueTicket, Weighing
 from ..permissions import ADMINS, STAFF, user_role
 from .audit import record as audit
 from .partita import total_kg
@@ -84,9 +84,34 @@ def _leave_partita(weighing, *, actor, reason):
     ticket.delete()  # a partita without deliveries makes no sense in the queue
 
 
-def default_price(customer):
-    config = AppConfiguration.get_current()
-    return config.member_price_per_kg if customer is not None and customer.is_member else config.non_member_price_per_kg
+def default_price(customer, day=None):
+    """Milling price per kg of a delivery of ``customer`` on ``day`` (local date, default
+    today): services.pricing decides (the price list, F3)."""
+    from .pricing import default_milling_price
+
+    return default_milling_price(customer, day or timezone.localdate())
+
+
+def price_day(weighing):
+    """The local date that prices a delivery: the day it was weighed."""
+    return timezone.localtime(weighing.occurred_at).date() if weighing.occurred_at else timezone.localdate()
+
+
+def provenance_snapshot(weighing):
+    """Provenance of a delivery as plain data, parcels included (audit snapshots: never on a
+    public endpoint, the portal or a socket)."""
+    return {
+        "cultivar": weighing.cultivar.name if weighing.cultivar_id else None,
+        "harvest_date": weighing.harvest_date.isoformat() if weighing.harvest_date else None,
+        "harvest_method": weighing.harvest_method,
+        "is_organic": weighing.is_organic,
+        "certification": weighing.certification,
+        "certification_name": weighing.certification_name,
+        "parcels": [
+            {"comune_code": p.comune_code, "sezione": p.sezione, "foglio": p.foglio, "particella": p.particella}
+            for p in weighing.parcels.all()
+        ],
+    }
 
 
 def edit(pk, changes, *, actor):
@@ -177,7 +202,7 @@ def validate(pk, *, actor, auto_enqueue=False):
         weighing.validated_by = actor if getattr(actor, "is_authenticated", False) else None
         fields = ["is_validated", "validated_at", "validated_by"]
         if weighing.applied_price_per_kg is None:
-            weighing.applied_price_per_kg = default_price(weighing.customer)
+            weighing.applied_price_per_kg = default_price(weighing.customer, price_day(weighing))
             fields.append("applied_price_per_kg")
         weighing.save(update_fields=fields)
         audit(
@@ -240,6 +265,12 @@ def delete(pk, *, actor):
             ["source", "source_ref", "occurred_at", "gross_kg", "tare_kg", "net_kg", "is_validated", "queue_ticket", "applied_price_per_kg"],
         )
         snapshot["customer_number"] = weighing.customer.customer_number if weighing.customer else None
+        # what goes with the row: its provenance (parcels included, F2) and the number of its
+        # delivery receipt (F4: numbers may have gaps, the audit tells why)
+        snapshot["provenance"] = provenance_snapshot(weighing)
+        receipt = DeliveryReceipt.objects.select_related("campaign").filter(weighing=weighing).first()
+        snapshot["receipt_number"] = receipt.number if receipt else None
+        snapshot["receipt_campaign"] = receipt.campaign.label if receipt else None
         _leave_partita(weighing, actor=actor, reason="weighing.deleted")
         audit("weighing.deleted", {"weighing_id": weighing.id, **snapshot}, actor=actor, target=weighing, before=snapshot)
         weighing.delete()

@@ -12,7 +12,10 @@ Milling batches follow the state, and a batch with oil recorded is never deleted
   recorded so far is kept);
 - milling → queued (back in the queue, same number, last position) drops a batch without
   oil, and is refused once oil was recorded;
-- milling → completed closes it, with the oil and the yield when given.
+- milling → completed closes it, with the oil when given (kilos or litres, services.oil).
+
+A delivered partita (F6: an OilSettlement exists) never goes back from collected to
+completed through a transition or the generic undo: only the delivery's own undo does that.
 """
 
 from datetime import timedelta
@@ -22,10 +25,20 @@ from django.db import models, transaction
 from django.db.models import F
 from django.utils import timezone
 
-from ..models import AppConfiguration, AuditEvent, Campaign, Customer, MillingBatch, QueueTicket, Weighing
+from ..models import (
+    AppConfiguration,
+    AuditEvent,
+    Campaign,
+    Customer,
+    MillingBatch,
+    OilSettlement,
+    QueueTicket,
+    Weighing,
+)
+from . import oil as oil_service
 from .audit import record as audit
 from .numbering import next_position
-from .partita import create_partita, total_kg
+from .partita import create_partita, matches_group, total_kg
 
 Q = QueueTicket
 TRANSITIONS = {
@@ -65,7 +78,8 @@ def _has_oil(batch):
     nullable link): either way the batch is the oil's history and is never deleted."""
     if batch is None:
         return False
-    return (batch.oil_liters or Decimal("0")) > 0 or batch.tank_movements.exists()
+    recorded = (batch.oil_liters or Decimal("0")) > 0 or (batch.oil_kg or Decimal("0")) > 0
+    return recorded or batch.tank_movements.exists()
 
 
 def _ticket_for_update(ticket_id):
@@ -96,10 +110,25 @@ def milling_due_date(weighings):
 # --- transitions --------------------------------------------------------------------------
 
 
-def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None, position=None,
+def _oil_payload(oil_kg, oil_liters):
+    """The oil a request gave, for the audit payload (None when not given)."""
+    return {
+        "oil_liters": str(oil_liters) if oil_liters is not None else None,
+        "oil_kg": str(oil_kg) if oil_kg is not None else None,
+    }
+
+
+def _record_on(batch, ticket, *, oil_kg=None, oil_liters=None, oil_yield=None):
+    """The oil of a request on ``batch`` (unsaved), with the density configured now; returns
+    the fields to save."""
+    return oil_service.record(batch, olives_kg=ticket.olives_kg, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
+
+
+def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None, oil_kg=None, position=None,
                event_type="queue.status_changed", expect_status=None):
     """Move a ticket to ``next_status``; returns (ticket, audit event). ``expect_status``:
-    refuse (409) unless the ticket is still in that state (undo)."""
+    refuse (409) unless the ticket is still in that state (undo). The oil (``oil_kg`` or
+    ``oil_liters``) is recorded on milling → completed."""
     with transaction.atomic():
         capacity = lock_capacity()
         ticket = _ticket_for_update(ticket_id)
@@ -110,6 +139,9 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
             raise QueueError(f"Transizione non consentita: {current} → {next_status}.")
         if next_status == Q.STATUS_MILLING and Q.objects.filter(status=Q.STATUS_MILLING).exclude(pk=ticket.pk).count() >= capacity:
             raise QueueError(f"Capacità di molitura raggiunta ({capacity}).")
+        if current == Q.STATUS_COLLECTED and next_status == Q.STATUS_COMPLETED and OilSettlement.objects.filter(ticket=ticket).exists():
+            # F6: the delivery closed the charges (and may have loaded the molenda into a tank)
+            raise QueueError("La partita ha una consegna registrata: annulla la consegna per riportarla a pronta.")
 
         before = _snapshot(ticket)
         now = timezone.now()
@@ -134,8 +166,7 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
         elif next_status == Q.STATUS_COMPLETED and current == Q.STATUS_MILLING:
             batch = batch or MillingBatch(ticket=ticket, started_at=None)  # start unknown: not invented
             batch.completed_at = now
-            if oil_liters is not None or oil_yield is not None:
-                batch.apply_yield_data(oil_liters=oil_liters, oil_yield_l_per_kg=oil_yield)
+            _record_on(batch, ticket, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
             batch.save()
         if position is not None and "position" not in fields:  # undo: back to the old place
             ticket.position = position
@@ -152,7 +183,7 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
                 "previous_status": current,
                 "current_status": next_status,
                 "previous_position": before["position"],
-                "oil_liters": str(oil_liters) if oil_liters is not None else None,
+                **_oil_payload(oil_kg, oil_liters),
             },
             actor=actor,
             target=ticket,
@@ -164,31 +195,43 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
         return ticket, event
 
 
-def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, notes=None):
-    """Oil produced by a milling (litres and/or yield), under lock and audited: the generic
-    batch API used to save the whole row without either."""
+def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None, notes=None):
+    """Oil produced by a milling (kilos or litres, or the legacy yield), under lock and
+    audited with kilos, litres, density and unit before and after. The density is the one
+    configured now and stays on the batch."""
     with transaction.atomic():
-        batch = MillingBatch.objects.select_for_update().select_related("ticket").filter(pk=batch_id).first()
-        if batch is None:
+        ticket_id = MillingBatch.objects.filter(pk=batch_id).values_list("ticket_id", flat=True).first()
+        if ticket_id is None:
             raise QueueError("Molitura non trovata.", 404)
+        # lock order of the queue: the ticket, then its batch (a transition takes them so)
+        ticket = Q.objects.select_for_update().get(pk=ticket_id)
+        batch = MillingBatch.objects.select_for_update().get(pk=batch_id)
+        batch.ticket = ticket
         if batch.ticket.status not in (Q.STATUS_MILLING, Q.STATUS_COMPLETED, Q.STATUS_COLLECTED):
             raise QueueError("L'olio si registra solo per una partita in molitura o completata.")
-        before = {"oil_liters": str(batch.oil_liters), "oil_yield_l_per_kg": str(batch.oil_yield_l_per_kg), "notes": batch.notes}
-        if oil_liters is not None or oil_yield is not None:
-            batch.apply_yield_data(oil_liters=oil_liters, oil_yield_l_per_kg=oil_yield)
-        fields = ["oil_liters", "oil_yield_l_per_kg"]
+        before = {**oil_service.snapshot(batch), "notes": batch.notes}
+        fields = _record_on(batch, batch.ticket, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
         if notes is not None:
             batch.notes = notes
             fields.append("notes")
-        batch.save(update_fields=fields)
-        after = {"oil_liters": str(batch.oil_liters), "oil_yield_l_per_kg": str(batch.oil_yield_l_per_kg), "notes": batch.notes}
-        audit("milling.oil_recorded", {"batch_id": batch.id, "ticket_id": batch.ticket_id}, actor=actor, target=batch.ticket, before=before, after=after)
+        if fields:
+            batch.save(update_fields=fields)
+        after = {**oil_service.snapshot(batch), "notes": batch.notes}
+        audit(
+            "milling.oil_recorded",
+            {"batch_id": batch.id, "ticket_id": batch.ticket_id, "unit": batch.oil_measured_unit},
+            actor=actor,
+            target=batch.ticket,
+            before=before,
+            after=after,
+        )
         return batch
 
 
-def advance(*, actor, oil_liters=None, oil_yield=None, expected_completed_id=None):
-    """Complete the longest-running milling (recording its oil when given) and start as many
-    queued partite as the free capacity allows. Returns (result dict, audit event or None)."""
+def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_completed_id=None):
+    """Complete the longest-running milling (recording its oil when given: kilos or litres)
+    and start as many queued partite as the free capacity allows. Returns (result dict, audit
+    event or None)."""
     with transaction.atomic():
         capacity = lock_capacity()
         now = timezone.now()
@@ -209,11 +252,10 @@ def advance(*, actor, oil_liters=None, oil_yield=None, expected_completed_id=Non
             completed.save(update_fields=["status", "updated_at"])
             batch = getattr(completed, "batch", None) or MillingBatch(ticket=completed, started_at=None)
             batch.completed_at = now
-            if oil_liters is not None or oil_yield is not None:
-                batch.apply_yield_data(oil_liters=oil_liters, oil_yield_l_per_kg=oil_yield)
+            _record_on(batch, completed, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
             batch.save()
             audit("queue.advanced", {"ticket_id": completed.id, "previous_status": Q.STATUS_MILLING, "current_status": Q.STATUS_COMPLETED,
-                                     "oil_liters": str(oil_liters) if oil_liters is not None else None},
+                                     **_oil_payload(oil_kg, oil_liters)},
                   actor=actor, target=completed, before=before_completed, after=_snapshot(completed))
 
         running = len(milling) - (1 if completed is not None else 0)
@@ -249,7 +291,7 @@ def advance(*, actor, oil_liters=None, oil_yield=None, expected_completed_id=Non
         event = audit(
             "queue.advance",
             {"completed_id": result["completed_id"], "started_ids": result["started_ids"],
-             "started_queue_numbers": result["started_queue_numbers"], "oil_liters": str(oil_liters) if oil_liters is not None else None},
+             "started_queue_numbers": result["started_queue_numbers"], **_oil_payload(oil_kg, oil_liters)},
             actor=actor,
         )
         return result, event
@@ -274,9 +316,12 @@ def enqueue_weighings(customer, weighings, *, actor, auto=False):
         return ticket, event
 
 
-def free_weighings(customer):
-    """Deliveries of ``customer`` ready to be milled: validated and not in a partita yet."""
-    return list(Weighing.objects.filter(customer=customer, is_validated=True, queue_ticket__isnull=True).order_by("occurred_at", "id"))
+def free_weighings(customer, group=None):
+    """Deliveries of ``customer`` ready to be milled: validated and not in a partita yet.
+    ``group``: only those of that provenance group (``{is_organic, certification,
+    certification_name}``, every key optional; services.partita.partita_group_key)."""
+    weighings = Weighing.objects.filter(customer=customer, is_validated=True, queue_ticket__isnull=True).order_by("occurred_at", "id")
+    return [weighing for weighing in weighings if not group or matches_group(weighing, group)]
 
 
 def enqueue_manual(customer, olives_kg, *, actor):

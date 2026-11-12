@@ -63,6 +63,10 @@ def revenue_by_customer(date_from, date_to):
             "price_per_kg": str(fallback),
             "amount_due": str(sum((Decimal(line["amount"]) for line in lines), Decimal("0"))),
             "weighings": lines,
+            # F3 (WP-LIST): the charge lines of the customer's partite dated in the range other
+            # than the base milling line (minimum top-up, services), included in amount_due.
+            # Empty until the price list package adds them.
+            "partita_lines": [],
         })
     rows.sort(key=lambda row: Decimal(row["amount_due"]), reverse=True)
     return rows

@@ -1,8 +1,22 @@
+from decimal import Decimal
+
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.utils import timezone
 
-from oilmill.models import Customer, MillingBatch, QueueTicket, StorageTank, TankMovement, UserProfile, Weighing
+from oilmill.models import (
+    AppConfiguration,
+    Campaign,
+    Customer,
+    MillingBatch,
+    PriceList,
+    QueueTicket,
+    StorageTank,
+    TankMovement,
+    UserProfile,
+    Weighing,
+)
 from oilmill.seeding import E2E_FILLER_CUSTOMERS, E2E_USERS, seed_e2e
 from oilmill.tests.factories import CustomerFactory, UserFactory
 
@@ -27,12 +41,39 @@ def _assert_e2e_dataset():
     assert TankMovement.objects.filter(milling_batch=completed.batch).count() == 1
     roles = dict(UserProfile.objects.filter(user__username__startswith="e2e.").values_list("user__username", "role"))
     assert roles == dict(E2E_USERS)
+    # Phase 2: prices with 4 decimals, the oil in kilos (F1) and the E2E price list (F3, F6)
+    assert str(Weighing.objects.get(source_ref="e2e-W1").applied_price_per_kg) == "0.1500"  # member
+    assert str(Weighing.objects.get(source_ref="e2e-W3").applied_price_per_kg) == "0.2000"  # non-member
+    assert (completed.batch.oil_liters, completed.batch.oil_kg) == (Decimal("41.25"), Decimal("37.79"))  # x 0.9160
+    assert (completed.batch.oil_measured_unit, completed.batch.oil_density_kg_per_l) == ("l", Decimal("0.9160"))
+    collected = QueueTicket.objects.get(status=QueueTicket.STATUS_COLLECTED)
+    assert collected.batch.oil_kg == Decimal("27.21")  # 29.70 L
+    assert MillingBatch.objects.get(ticket__status=QueueTicket.STATUS_MILLING).oil_kg is None  # no oil yet
+    assert AppConfiguration.get_current().oil_density_kg_per_l == Decimal("0.9160")
+    price_list = PriceList.objects.get()
+    assert (price_list.name, price_list.valid_from) == ("Listino E2E", Campaign.bounds_for(timezone.localdate())[1])
+    assert (price_list.molenda_mode, price_list.molenda_percent, price_list.oil_value_per_kg) == (
+        PriceList.MOLENDA_PERCENT, Decimal("10.00"), Decimal("9.00"),
+    )
+    items = {item.code: (item.kind, item.unit, item.price_member, item.price_non_member) for item in price_list.items.all()}
+    assert items == {
+        "MOL": ("milling", "kg", Decimal("0.1500"), Decimal("0.2000")),
+        "LAV": ("washing", "quintal", Decimal("1.0000"), Decimal("1.5000")),
+        "LAT5": ("container", "piece", Decimal("4.0000"), Decimal("4.0000")),
+        "STO": ("storage", "kg_month", Decimal("0.0500"), Decimal("0.0500")),
+    }
+    # nothing is charged automatically: the revenue totals of the seed stay as before
+    assert not price_list.items.filter(auto_apply=True).exists()
+    assert not price_list.items.filter(minimum_quantity__isnull=False).exists()
 
 
 def test_seed_e2e_builds_deterministic_dataset_and_is_repeatable():
     CustomerFactory.create_batch(3)  # pre-existing data is wiped
     seed_e2e(password="Secret123!")
     _assert_e2e_dataset()
+    config = AppConfiguration.get_current()
+    config.oil_density_kg_per_l = Decimal("0.9200")  # e.g. left by an E2E spec
+    config.save()
     seed_e2e(password="Secret123!")
     _assert_e2e_dataset()
 

@@ -10,8 +10,10 @@ import logging
 from decimal import Decimal
 
 from django.db import DataError, IntegrityError, transaction
+from django.utils import timezone
 
 from ..models import AppConfiguration, Customer, Weighing, WeighingConfiguration
+from . import pricing
 from .audit import record as audit
 
 logger = logging.getLogger(__name__)
@@ -66,8 +68,6 @@ def ingest(records, *, actor):
     """Store the validated ``records``; one outcome per record, in order."""
     config = WeighingConfiguration.get_current()
     app_config = AppConfiguration.get_current()
-    member_price = app_config.member_price_per_kg
-    non_member_price = app_config.non_member_price_per_kg
     results = []
     for index, item in enumerate(records):
         customer = None
@@ -94,7 +94,11 @@ def ingest(records, *, actor):
             "box_count": box_count,
             "movement_type": item.get("movement_type", 1),
             "raw": raw,
-            "applied_price_per_kg": member_price if customer is not None and customer.is_member else non_member_price,
+            # the price of the day it was weighed, from the same seam as the validation (the
+            # price list once F3 completes it, decision C-1): the validation keeps a set price
+            "applied_price_per_kg": pricing.default_milling_price(
+                customer, timezone.localtime(item["occurred_at"]).date(), config=app_config
+            ),
         }
 
         if source_ref:

@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -28,8 +29,9 @@ from ..serializers import (
     StorageTankSerializer,
     TankMovementSerializer,
 )
+from ..services import oil as oil_service
 from ..services import queue as queue_service
-from ..services.partita import PartitaError
+from ..services.partita import GROUP_FIELDS, PartitaError, partita_group_key
 
 User = get_user_model()
 from .common import (
@@ -40,9 +42,15 @@ from .common import (
 
 
 class QueueTicketViewSet(viewsets.ModelViewSet):
-    # weighings: ids only for the serializer's list (it was one query per ticket)
-    queryset = QueueTicket.objects.select_related("customer", "batch", "campaign").prefetch_related(
-        Prefetch("weighings", queryset=Weighing.objects.only("id", "queue_ticket_id"))
+    # weighings: ids and provenance only, for the serializer's list and the partita's
+    # provenance (it was one query per ticket)
+    queryset = QueueTicket.objects.select_related("customer", "batch", "campaign", "settlement").prefetch_related(
+        Prefetch(
+            "weighings",
+            queryset=Weighing.objects.select_related("cultivar").only(
+                "id", "queue_ticket_id", "is_organic", "certification", "certification_name", "cultivar__name"
+            ),
+        )
     )
     serializer_class = QueueTicketSerializer
     permission_classes = [roles_required(*QUEUE_OPERATORS)]
@@ -146,7 +154,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             return operation(*args, **kwargs), None
         except queue_service.QueueError as exc:
             return None, Response({"detail": str(exc)}, status=exc.status)
-        except PartitaError as exc:
+        except (PartitaError, oil_service.OilError) as exc:
             return None, Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
     def _transition_response(self, request, pk, next_status, **kwargs):
@@ -182,16 +190,33 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=["post"], url_path="enqueue-weighings")
     def enqueue_weighings(self, request):
         """One partita with every validated delivery of the customer not yet in the queue
-        (the suggestions' "accoda": it used to enqueue only the first weighing)."""
+        (the suggestions' "accoda": it used to enqueue only the first weighing).
+
+        A partita never mixes provenance groups (F2): the body may carry a suggestion's
+        ``group`` keys at the top level (``is_organic``, ``certification``,
+        ``certification_name``; other keys are ignored) and only those deliveries are
+        enqueued. Without them the deliveries must form a single group, else 400 with the
+        ``groups`` to choose from."""
         err = self._require_queue_manager(request)
         if err:
             return err
         customer, error = self._customer_from(request)
         if error:
             return error
-        weighings = queue_service.free_weighings(customer)
+        try:
+            group = _group_from(request.data)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        weighings = queue_service.free_weighings(customer, group)
         if not weighings:
             return Response({"detail": "Il cliente non ha pesate validate da accodare."}, status=status.HTTP_400_BAD_REQUEST)
+        keys = sorted({partita_group_key(weighing) for weighing in weighings})
+        if len(keys) > 1:
+            return Response(
+                {"detail": "Le pesate del cliente hanno provenienze diverse (biologico, DOP/IGP): indica il gruppo da accodare.",
+                 "groups": [dict(zip(GROUP_FIELDS, key, strict=True)) for key in keys]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         result, error = self._queue_call(queue_service.enqueue_weighings, customer, weighings, actor=request.user)
         if error:
             return error
@@ -265,11 +290,14 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         detail, error = self._queue_call(queue_service.undo, event_id, actor=request.user)
         return error or Response({"detail": detail})
 
+    SUGGESTIONS_LIMIT = 20
+
     @action(detail=False, methods=["get"], url_path="suggestions")
     def suggestions(self, request):
-        """Return a FIFO-ordered list of customers with validated weighings
-        that are not yet in the queue. Aggregates total kg and earliest validated time.
-        """
+        """FIFO list of the partite to form: validated deliveries not in the queue yet, one
+        suggestion per (customer, provenance group) with total kg and earliest validation.
+        ``group`` ({is_organic, certification, certification_name}) goes back to
+        enqueue-weighings as it is (F2: organic or certified olives are milled apart)."""
         err = self._require_queue_manager(request)
         if err:
             return err
@@ -277,24 +305,36 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         from django.db.models import Count, Min
 
         qs = Weighing.objects.filter(is_validated=True, queue_ticket__isnull=True, customer__isnull=False)
-        agg = (
-            qs.values("customer")
-            .annotate(
-                total_kg=Sum("net_kg"),
-                first_validated=Min("validated_at"),
-                first_weighing_id=Min("id"),
-                weighings_count=Count("id"),
-            )
-            .order_by("first_validated")[:20]
-        )
+        rows = qs.values("customer", *GROUP_FIELDS).annotate(
+            total_kg=Sum("net_kg"),
+            first_validated=Min("validated_at"),
+            first_weighing_id=Min("id"),
+            weighings_count=Count("id"),
+        ).order_by()
+        # merged by the service's group key (blanks and a name without certification do not
+        # make a group of their own)
+        groups = {}
+        for row in rows:
+            key = (row["customer"], partita_group_key(SimpleNamespace(**{field: row[field] for field in GROUP_FIELDS})))
+            merged = groups.get(key)
+            if merged is None:
+                groups[key] = dict(row)
+                continue
+            merged["total_kg"] = (merged["total_kg"] or 0) + (row["total_kg"] or 0)
+            merged["weighings_count"] += row["weighings_count"]
+            merged["first_weighing_id"] = min(merged["first_weighing_id"], row["first_weighing_id"])
+            if row["first_validated"] is not None and (merged["first_validated"] is None or row["first_validated"] < merged["first_validated"]):
+                merged["first_validated"] = row["first_validated"]
+        ordered = sorted(
+            groups.items(),
+            key=lambda item: (item[1]["first_validated"] is None, item[1]["first_validated"] or timezone.now(), item[1]["first_weighing_id"]),
+        )[: self.SUGGESTIONS_LIMIT]
 
         config = AppConfiguration.get_current()
-        customer_ids = [item["customer"] for item in agg]
-        customers = {c.id: c for c in Customer.objects.filter(id__in=customer_ids)}
+        customers = {c.id: c for c in Customer.objects.filter(id__in={customer_id for (customer_id, _key), _row in ordered})}
 
         results = []
-        for item in agg:
-            cid = item["customer"]
+        for (cid, key), item in ordered:
             cust = customers.get(cid)
             if not cust:
                 continue
@@ -313,6 +353,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                     "weighings_count": item.get("weighings_count", 0),
                     "due_date": due_date,
                     "is_overdue": bool(due_date and due_date <= timezone.now()),
+                    "group": dict(zip(GROUP_FIELDS, key, strict=True)),
                 }
             )
 
@@ -328,10 +369,10 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         if next_status not in {value for value, _label in QueueTicket.STATUS_CHOICES}:
             return Response({"detail": "Stato non valido"}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            oil_liters, oil_yield = _oil_inputs(request)
+            oil = _oil_inputs(request)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return self._transition_response(request, pk, next_status, oil_liters=oil_liters, oil_yield=oil_yield)
+        return self._transition_response(request, pk, next_status, **oil)
 
     @action(detail=True, methods=["post"], url_path="remove")
     def remove(self, request, pk=None):
@@ -354,11 +395,11 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         if err:
             return err
         try:
-            oil_liters, oil_yield = _oil_inputs(request)
+            oil = _oil_inputs(request)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         result, error = self._queue_call(
-            queue_service.advance, actor=request.user, oil_liters=oil_liters, oil_yield=oil_yield,
+            queue_service.advance, actor=request.user, **oil,
             expected_completed_id=request.data.get("expected_completed_id"),
         )
         if error:
@@ -368,10 +409,36 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
 
 
 def _oil_inputs(request):
-    # Column limits: MillingBatch.oil_liters (10, 2) and oil_yield_l_per_kg (6, 3).
-    oil_liters = _optional_non_negative_decimal(request.data.get("oil_liters"), "oil_liters", "0.01", "99999999.99")
-    oil_yield = _optional_non_negative_decimal(request.data.get("oil_yield_l_per_kg"), "oil_yield_l_per_kg", "0.001", "999.999")
-    return oil_liters, oil_yield
+    """The oil of a request (F1): ``oil_kg`` or ``oil_liters`` (both: ValueError, a 400), or the
+    legacy ``oil_yield_l_per_kg``; quantized and bounded like the columns (services.oil)."""
+    return oil_service.parse_inputs(request.data)
+
+
+def _group_from(data):
+    """The provenance group of an enqueue request (``suggestion.group`` sent back at the top
+    level): only the keys present, validated; None when there is none."""
+    group = {}
+    if "is_organic" in data:
+        value = data.get("is_organic")
+        if isinstance(value, bool):
+            group["is_organic"] = value
+        elif str(value).strip().lower() in ("true", "1", "yes"):
+            group["is_organic"] = True
+        elif str(value).strip().lower() in ("false", "0", "no", ""):
+            group["is_organic"] = False
+        else:
+            raise ValueError("is_organic deve essere true o false.")
+    if "certification" in data:
+        value = data.get("certification") or ""
+        if not isinstance(value, str) or value.strip().lower() not in ("", Weighing.CERTIFICATION_DOP, Weighing.CERTIFICATION_IGP):
+            raise ValueError("certification deve essere vuota, 'dop' o 'igp'.")
+        group["certification"] = value.strip().lower()
+    if "certification_name" in data:
+        value = data.get("certification_name") or ""
+        if not isinstance(value, str) or len(value.strip()) > 120:
+            raise ValueError("certification_name: testo di al massimo 120 caratteri.")
+        group["certification_name"] = value.strip()
+    return group or None
 
 
 def _optional_non_negative_decimal(value, field_name, quantum, max_value):
@@ -428,32 +495,33 @@ class RoleProtectedModelViewSet(viewsets.ModelViewSet):
         return err or super().destroy(request, *args, **kwargs)
 
 
-class MillingBatchViewSet(RoleProtectedModelViewSet):
-    """Read the millings; PATCH records the oil (litres, yield, notes) through the queue
-    service, under lock and audited. Batches are created and closed by the queue
-    transitions and never deleted: a DELETE erased the oil and the milling history."""
+class MillingBatchViewSet(viewsets.ModelViewSet):
+    """Read the millings; PATCH records the oil (``oil_kg`` or ``oil_liters``, or the legacy
+    yield, and notes) through the queue service, under lock and audited (F1). Batches are
+    created and closed by the queue transitions and never deleted: a DELETE erased the oil
+    and the milling history. Queue operators only (it was IsAuthenticated with the roles
+    checked in the methods)."""
 
     queryset = MillingBatch.objects.select_related("ticket", "ticket__customer").all()
     serializer_class = MillingBatchSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [roles_required(*QUEUE_OPERATORS)]
     http_method_names = ["get", "patch", "head", "options"]
-    read_roles = (UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET)
-    write_roles = read_roles
 
     def partial_update(self, request, *args, **kwargs):
-        err = self._require_roles(request, self.write_roles, "registrare l'olio")
-        if err:
-            return err
         batch = self.get_object()
         try:
-            oil_liters, oil_yield = _oil_inputs(request)
+            oil = _oil_inputs(request)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         notes = request.data.get("notes")
+        if notes is not None and not isinstance(notes, str):
+            return Response({"detail": "notes deve essere un testo."}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            batch = queue_service.record_oil(batch.id, actor=request.user, oil_liters=oil_liters, oil_yield=oil_yield, notes=notes)
+            batch = queue_service.record_oil(batch.id, actor=request.user, notes=notes, **oil)
         except queue_service.QueueError as exc:
             return Response({"detail": str(exc)}, status=exc.status)
+        except oil_service.OilError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(batch).data)
 
     def update(self, request, *args, **kwargs):

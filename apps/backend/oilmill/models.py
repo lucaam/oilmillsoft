@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.core.validators import RegexValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 
@@ -60,6 +60,14 @@ class Customer(models.Model):
     street_snc = models.BooleanField(default=False)
     email = models.EmailField(blank=True)
     extra = models.JSONField(default=dict, blank=True)
+    # Consent to the notices (F8), per channel, and the language of the messages. Off for the
+    # existing customers until the office records it (decision C-4); written only through the
+    # dedicated consent endpoint, which audits it.
+    LANGUAGE_CHOICES = [("it", "Italiano"), ("en", "English")]
+    consent_email = models.BooleanField(default=False, db_default=False)
+    consent_sms = models.BooleanField(default=False, db_default=False)
+    consent_updated_at = models.DateTimeField(null=True, blank=True)
+    preferred_language = models.CharField(max_length=2, choices=LANGUAGE_CHOICES, default="it", db_default="it")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -167,6 +175,10 @@ class QueueTicket(models.Model):
     position = models.PositiveBigIntegerField(db_index=True)
     olives_kg = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     milling_due_date = models.DateTimeField(null=True, blank=True)
+    # Charges of the partita (F3, services.pricing): closed = the automatic lines are
+    # materialized and no line changes until an administrator reopens them.
+    charges_closed_at = models.DateTimeField(null=True, blank=True)
+    charges_closed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -197,31 +209,29 @@ class QueueTicket(models.Model):
 
 
 class MillingBatch(models.Model):
+    """The milling of a partita and the oil it produced.
+
+    Oil (F1): kilograms are the legal unit (SIAN), the litres come from the density in force
+    when the oil was recorded, kept in ``oil_density_kg_per_l`` (changing the configuration
+    never recomputes a recorded batch); ``oil_measured_unit`` is the unit actually measured
+    ("" = no oil). Written only by ``oilmill.services.oil`` through the queue service.
+    """
+
+    UNIT_KG = "kg"
+    UNIT_LITERS = "l"
+    UNIT_CHOICES = [(UNIT_KG, "kg"), (UNIT_LITERS, "L")]
+
     ticket = models.OneToOneField(QueueTicket, on_delete=models.PROTECT, related_name="batch")
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     oil_liters = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    oil_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    oil_density_kg_per_l = models.DecimalField(max_digits=5, decimal_places=4, null=True, blank=True)
+    oil_measured_unit = models.CharField(max_length=2, choices=UNIT_CHOICES, blank=True, default="", db_default="")
+    # litres per kg of olives (3 decimals), kept for older clients: the yield % (oil kg /
+    # olives kg) is computed (services.oil.yield_percent)
     oil_yield_l_per_kg = models.DecimalField(max_digits=6, decimal_places=3, null=True, blank=True)
     notes = models.TextField(blank=True)
-
-    def apply_yield_data(self, oil_liters=None, oil_yield_l_per_kg=None):
-        from decimal import Decimal
-
-        if oil_liters is not None:
-            self.oil_liters = Decimal(str(oil_liters))
-
-        if oil_yield_l_per_kg is not None:
-            self.oil_yield_l_per_kg = Decimal(str(oil_yield_l_per_kg))
-
-        if self.ticket and self.ticket.olives_kg:
-            olives = Decimal(str(self.ticket.olives_kg))
-            if oil_liters is not None and oil_yield_l_per_kg is None:
-                # the liters typed decide the yield; 0 = no oil recorded (the yield goes too).
-                # Recomputing the liters from the 3-decimal yield turned an undo back to the
-                # first entry (0.00) into e.g. 52.50 L instead of nothing.
-                self.oil_yield_l_per_kg = (self.oil_liters / olives).quantize(Decimal('0.001')) if self.oil_liters else None
-            elif oil_liters is None and self.oil_yield_l_per_kg is not None:
-                self.oil_liters = (self.oil_yield_l_per_kg * olives).quantize(Decimal('0.01'))
 
 
 class StorageTank(models.Model):
@@ -381,6 +391,21 @@ class AuditEvent(models.Model):
         ]
 
 
+class Cultivar(models.Model):
+    """Olive variety of a delivery (F2). Reference data seeded by migration 0051 and managed by
+    the administrators: a cultivar in use is deactivated, never deleted (PROTECT)."""
+
+    name = models.CharField(max_length=80, unique=True)
+    is_active = models.BooleanField(default=True, db_default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class Weighing(models.Model):
     """A delivery weighed at the scale, by the forklift or by hand.
 
@@ -388,6 +413,14 @@ class Weighing(models.Model):
     box tare) unless the source gives it. ``(source, source_ref)`` identifies the record
     at its producer: an ingest with the same pair is a duplicate, never a new weighing.
     """
+
+    HARVEST_HAND = "hand"
+    HARVEST_MECHANICAL = "mechanical"
+    HARVEST_GROUND = "ground"
+    HARVEST_METHOD_CHOICES = [(HARVEST_HAND, "Hand"), (HARVEST_MECHANICAL, "Mechanical"), (HARVEST_GROUND, "Ground")]
+    CERTIFICATION_DOP = "dop"
+    CERTIFICATION_IGP = "igp"
+    CERTIFICATION_CHOICES = [(CERTIFICATION_DOP, "DOP"), (CERTIFICATION_IGP, "IGP")]
 
     # PROTECT (still nullable: "da assegnare"): deleting a customer used to orphan billed weighings.
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="weighings")
@@ -397,8 +430,9 @@ class Weighing(models.Model):
     gross_kg = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
     box_count = models.PositiveSmallIntegerField(null=True, blank=True)
     net_kg = models.DecimalField(max_digits=10, decimal_places=3)
-    # Applied milling price (€/kg) for this weighing. If null, fallback to app config price.
-    applied_price_per_kg = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    # Applied milling price (€/kg, 4 decimals: 13.50 €/q.le is exactly 0.1350 €/kg), set at
+    # validation from services.pricing. If null, fallback to app config price.
+    applied_price_per_kg = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
     tare_kg = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
     movement_type = models.PositiveSmallIntegerField(default=1)
     raw = models.JSONField(default=dict)
@@ -418,6 +452,16 @@ class Weighing(models.Model):
     queue_ticket = models.ForeignKey(
         "QueueTicket", on_delete=models.SET_NULL, null=True, blank=True, related_name="weighings"
     )
+    # Provenance (F2), written by services.provenance. Organic farming and certification are
+    # the partita's group key: a partita never mixes them (services.partita).
+    cultivar = models.ForeignKey(Cultivar, on_delete=models.PROTECT, null=True, blank=True, related_name="weighings")
+    harvest_date = models.DateField(null=True, blank=True)
+    harvest_method = models.CharField(
+        max_length=12, choices=HARVEST_METHOD_CHOICES, blank=True, default="", db_default=""
+    )
+    is_organic = models.BooleanField(default=False, db_default=False)
+    certification = models.CharField(max_length=3, choices=CERTIFICATION_CHOICES, blank=True, default="", db_default="")
+    certification_name = models.CharField(max_length=120, blank=True, default="", db_default="")  # e.g. "Terra di Bari"
 
     class Meta:
         ordering = ["-occurred_at"]
@@ -425,6 +469,28 @@ class Weighing(models.Model):
             # dropped in migration 0016 and restored after deduplicating (0045)
             models.UniqueConstraint(
                 fields=["source", "source_ref"], condition=~models.Q(source_ref=""), name="uq_weighing_source_ref"
+            ),
+        ]
+        indexes = [models.Index(fields=["occurred_at"], name="weighing_occurred_at")]  # campaign ranges (F7)
+
+
+class WeighingParcel(models.Model):
+    """Cadastral parcel the olives of a delivery come from (F2): ISTAT municipality code,
+    section, sheet (foglio) and parcel (particella). Traceability data: never on public
+    endpoints, the customer portal or websocket payloads."""
+
+    weighing = models.ForeignKey(Weighing, on_delete=models.CASCADE, related_name="parcels")
+    comune_code = models.CharField(max_length=6)
+    sezione = models.CharField(max_length=4, blank=True, default="", db_default="")
+    foglio = models.CharField(max_length=8)
+    particella = models.CharField(max_length=12)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["weighing", "comune_code", "sezione", "foglio", "particella"], name="uq_weighing_parcel"
             ),
         ]
 
@@ -463,6 +529,118 @@ class WeighingConfiguration(models.Model):
             return box_tare
         boxes = max(int(box_count), 1) if box_count is not None else self.box_count_for(gross_kg)
         return box_tare * boxes
+
+
+class PriceList(models.Model):
+    """Dated list of the mill's prices (F3): the list in force on a day is the one with the
+    latest ``valid_from`` not after it (services.pricing). Without any list the milling price
+    comes from AppConfiguration, as before Phase 2. It also holds the molenda parameters (F6).
+    Prices exclude VAT (Phase 3)."""
+
+    MOLENDA_PERCENT = "percent"  # a percentage of the oil produced
+    MOLENDA_VALUE = "value"  # the amount converted at a value of the oil per kg
+    MOLENDA_MODE_CHOICES = [(MOLENDA_PERCENT, "Percentage of the oil"), (MOLENDA_VALUE, "Value of the oil")]
+
+    name = models.CharField(max_length=80)
+    valid_from = models.DateField(unique=True)
+    notes = models.TextField(blank=True, default="")
+    molenda_mode = models.CharField(max_length=8, choices=MOLENDA_MODE_CHOICES, blank=True, default="", db_default="")
+    molenda_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    oil_value_per_kg = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["-valid_from"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.valid_from})"
+
+
+class PriceListItem(models.Model):
+    """A priced service of a list (F3): price per unit for members and non-members (4
+    decimals), optional minimum (quantity in the item's unit, or amount), ``auto_apply`` lines
+    computed on the partita's kilos. At most one active milling item per list."""
+
+    KIND_MILLING = "milling"
+    KIND_WASHING = "washing"
+    KIND_DEFOLIATION = "defoliation"
+    KIND_STORAGE = "storage"
+    KIND_CONTAINER = "container"
+    KIND_OTHER = "other"
+    KIND_CHOICES = [
+        (KIND_MILLING, "Milling"),
+        (KIND_WASHING, "Washing"),
+        (KIND_DEFOLIATION, "Defoliation"),
+        (KIND_STORAGE, "Storage"),
+        (KIND_CONTAINER, "Container"),
+        (KIND_OTHER, "Other"),
+    ]
+    UNIT_KG = "kg"
+    UNIT_QUINTAL = "quintal"
+    UNIT_HOUR = "hour"
+    UNIT_PIECE = "piece"
+    UNIT_FLAT = "flat"
+    UNIT_KG_MONTH = "kg_month"
+    UNIT_CHOICES = [
+        (UNIT_KG, "kg"),
+        (UNIT_QUINTAL, "Quintal"),
+        (UNIT_HOUR, "Hour"),
+        (UNIT_PIECE, "Piece"),
+        (UNIT_FLAT, "Flat rate"),
+        (UNIT_KG_MONTH, "kg per month"),
+    ]
+
+    price_list = models.ForeignKey(PriceList, on_delete=models.CASCADE, related_name="items")
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES)
+    code = models.CharField(max_length=32)
+    name = models.CharField(max_length=120)
+    unit = models.CharField(max_length=10, choices=UNIT_CHOICES)
+    price_member = models.DecimalField(max_digits=10, decimal_places=4)
+    price_non_member = models.DecimalField(max_digits=10, decimal_places=4)
+    minimum_quantity = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    minimum_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    auto_apply = models.BooleanField(default=False, db_default=False)
+    is_active = models.BooleanField(default=True, db_default=True)
+    position = models.PositiveSmallIntegerField(default=0, db_default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["price_list", "code"], name="uq_price_list_item_code"),
+            models.UniqueConstraint(
+                fields=["price_list"],
+                condition=models.Q(kind="milling", is_active=True),
+                name="uq_price_list_active_milling",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} - {self.name}"
+
+
+class PartitaCharge(models.Model):
+    """A charge line of a partita (F3): automatic (milling, minimum top-up, ``auto_apply``
+    items; materialized when the charges close) or added by hand. Description, unit and price
+    are a snapshot, so later list changes never alter it; ``settled_in_oil`` marks the lines
+    paid with the molenda (F6). ``item`` is null only for a line not priced by a list (the
+    AppConfiguration fallback)."""
+
+    ticket = models.ForeignKey(QueueTicket, on_delete=models.CASCADE, related_name="charges")
+    item = models.ForeignKey(PriceListItem, on_delete=models.PROTECT, null=True, blank=True, related_name="charges")
+    description = models.CharField(max_length=120)
+    unit = models.CharField(max_length=10, choices=PriceListItem.UNIT_CHOICES)
+    quantity = models.DecimalField(max_digits=10, decimal_places=3)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=4)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    is_automatic = models.BooleanField(default=False, db_default=False)
+    minimum_applied = models.BooleanField(default=False, db_default=False)
+    settled_in_oil = models.BooleanField(default=False, db_default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["id"]
 
 
 class AppConfiguration(models.Model):
@@ -514,6 +692,22 @@ class AppConfiguration(models.Model):
     # Prices for milling (euro per kg)
     member_price_per_kg = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     non_member_price_per_kg = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    # Oil (F1): density used to convert the oil recorded from now on (kg/L, guida SIAN
+    # 0.916; each batch keeps the one it used) and the yield % below which the queue warns.
+    oil_density_kg_per_l = models.DecimalField(
+        max_digits=5,
+        decimal_places=4,
+        default=Decimal("0.9160"),
+        db_default=Decimal("0.9160"),
+        validators=[MinValueValidator(Decimal("0.8500")), MaxValueValidator(Decimal("0.9500"))],
+    )
+    expected_yield_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+    )
     audit_history_days = models.PositiveSmallIntegerField(default=30)
     ARCHIVE_VIEW_DAYS = "days"
     ARCHIVE_VIEW_COUNT = "count"
@@ -682,9 +876,14 @@ class PublicLink(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
     # Name-unlock attempts, in the database (the cache was per process and reset on restart):
-    # wrong answers since the last success, and the end of the current lockout.
+    # wrong answers since the last success, and the end of the current lockout. The receipt
+    # PIN (F4/F5) counts on the same counters.
     unlock_failures = models.PositiveSmallIntegerField(default=0, db_default=0)
     unlock_locked_until = models.DateTimeField(null=True, blank=True)
+    # PIN printed on the customer copy of the delivery receipt (F4): only its hash
+    # (services.pins); a new print issues a new PIN and the previous one stops working.
+    pin_hash = models.CharField(max_length=128, blank=True, default="", db_default="")
+    pin_issued_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return f"PublicLink({self.token[:6]}…, weighing={self.weighing_id})"
@@ -701,12 +900,17 @@ class PublicLink(models.Model):
         return link
 
     def reissue(self):
-        """New token (the printed/old QR stops working), lockout and revocation cleared."""
+        """New token (the printed/old QR stops working), lockout and revocation cleared, PIN
+        removed (with it every portal key: a new receipt print issues a new PIN)."""
         self.token = self.new_token()
         self.revoked_at = None
         self.unlock_failures = 0
         self.unlock_locked_until = None
-        self.save(update_fields=["token", "revoked_at", "unlock_failures", "unlock_locked_until"])
+        self.pin_hash = ""
+        self.pin_issued_at = None
+        self.save(
+            update_fields=["token", "revoked_at", "unlock_failures", "unlock_locked_until", "pin_hash", "pin_issued_at"]
+        )
 
     def is_valid(self, now=None) -> bool:
         from datetime import timedelta
@@ -720,3 +924,131 @@ class PublicLink(models.Model):
         if ticket.status == QueueTicket.STATUS_COLLECTED:
             return now - ticket.updated_at <= timedelta(days=self.VALID_AFTER_PICKUP_DAYS)
         return True
+
+
+class DeliveryReceipt(models.Model):
+    """Delivery receipt of a weighing (F4, not a fiscal document): numbered per campaign at the
+    first print (``numbering.allocate("receipt:<campaign>")``, the campaign of the weighing's
+    local date); reprints keep the number. Numbers may have gaps: a deleted weighing takes its
+    receipt along, and the number stays in the ``weighing.deleted`` audit event."""
+
+    weighing = models.OneToOneField(Weighing, on_delete=models.CASCADE, related_name="receipt")
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="receipts")
+    number = models.PositiveIntegerField()
+    first_printed_at = models.DateTimeField(auto_now_add=True)
+    last_printed_at = models.DateTimeField(null=True, blank=True)
+    print_count = models.PositiveIntegerField(default=0, db_default=0)
+
+    class Meta:
+        ordering = ["campaign", "number"]
+        constraints = [
+            models.UniqueConstraint(fields=["campaign", "number"], name="uq_receipt_number_per_campaign"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Ricevuta {self.number} ({self.campaign_id})"
+
+
+class OilSettlement(models.Model):
+    """The delivery of a partita's oil and how its charges were paid (F6): in cash, or partly
+    in oil (molenda, as a percentage of the oil or at a value per kg). Recorded once per
+    partita (``services.molenda``): it moves the partita to "collected" and closes the charges;
+    while it exists the partita cannot go back to "completed" (``services.queue.transition``)
+    except through the delivery's own undo. ``amount_due_cash`` is what the payments package
+    collects. Kilos and amounts with 2 decimals."""
+
+    PAYMENT_CASH = "cash"
+    PAYMENT_OIL = "oil"
+    PAYMENT_MODE_CHOICES = [(PAYMENT_CASH, "Cash"), (PAYMENT_OIL, "Oil (molenda)")]
+
+    ticket = models.OneToOneField(QueueTicket, on_delete=models.PROTECT, related_name="settlement")
+    payment_mode = models.CharField(max_length=8, choices=PAYMENT_MODE_CHOICES)
+    oil_produced_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    molenda_mode = models.CharField(
+        max_length=8, choices=PriceList.MOLENDA_MODE_CHOICES, blank=True, default="", db_default=""
+    )
+    molenda_rate = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)  # % or EUR/kg
+    molenda_kg_computed = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0"), db_default=Decimal("0")
+    )
+    molenda_kg = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"), db_default=Decimal("0"))
+    override_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    oil_returned_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    amount_total = models.DecimalField(max_digits=10, decimal_places=2)
+    amount_settled_in_oil = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0"), db_default=Decimal("0")
+    )
+    amount_due_cash = models.DecimalField(max_digits=10, decimal_places=2)
+    # the molenda loaded into the mill's tank, if any (removed with the delivery's undo)
+    tank_movement = models.ForeignKey(TankMovement, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    delivered_at = models.DateTimeField(default=timezone.now)
+    delivered_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    notes = models.TextField(blank=True, default="", db_default="")
+
+    def __str__(self) -> str:
+        return f"Consegna partita {self.ticket_id} ({self.payment_mode})"
+
+
+class NotificationTemplate(models.Model):
+    """Text of a customer notice (F8) for an event, a channel and a language, with the
+    placeholders of services.notices. ``event`` has no choices: the service validates it, so a
+    new event (e.g. ``payment_reminder``) needs no migration. Seeded by migration 0056."""
+
+    CHANNEL_EMAIL = "email"
+    CHANNEL_SMS = "sms"
+    CHANNEL_CHOICES = [(CHANNEL_EMAIL, "Email"), (CHANNEL_SMS, "SMS")]
+    EVENT_OIL_READY = "oil_ready"
+
+    event = models.CharField(max_length=32)
+    channel = models.CharField(max_length=8, choices=CHANNEL_CHOICES)
+    language = models.CharField(max_length=2, choices=Customer.LANGUAGE_CHOICES, default="it", db_default="it")
+    subject = models.CharField(max_length=150, blank=True, default="")
+    body = models.TextField()
+    is_active = models.BooleanField(default=True, db_default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["event", "channel", "language"]
+        constraints = [
+            models.UniqueConstraint(fields=["event", "channel", "language"], name="uq_notification_template"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.event}/{self.channel}/{self.language}"
+
+
+class CustomerNotification(models.Model):
+    """One notice to the customer of a partita (F8) and its outcome. Neither the text nor the
+    recipient is stored (personal data): template, channel, language, status and a stable
+    ``error_code`` (``no_consent``, ``smtp_error``...), never the provider's error text."""
+
+    STATUS_QUEUED = "queued"
+    STATUS_SENT = "sent"
+    STATUS_FAILED = "failed"
+    STATUS_SKIPPED = "skipped"
+    STATUS_CHOICES = [
+        (STATUS_QUEUED, "Queued"),
+        (STATUS_SENT, "Sent"),
+        (STATUS_FAILED, "Failed"),
+        (STATUS_SKIPPED, "Skipped"),
+    ]
+
+    ticket = models.ForeignKey(QueueTicket, on_delete=models.CASCADE, related_name="notifications")
+    template = models.ForeignKey(
+        NotificationTemplate, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    event = models.CharField(max_length=32)
+    channel = models.CharField(max_length=8, choices=NotificationTemplate.CHANNEL_CHOICES)
+    language = models.CharField(max_length=2, choices=Customer.LANGUAGE_CHOICES, default="it")
+    status = models.CharField(max_length=8, choices=STATUS_CHOICES)
+    error_code = models.CharField(max_length=40, blank=True, default="", db_default="")
+    requested_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.event}/{self.channel} partita {self.ticket_id}: {self.status}"

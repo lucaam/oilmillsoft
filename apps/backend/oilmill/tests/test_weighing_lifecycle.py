@@ -43,12 +43,20 @@ def test_only_administrators_edit_a_validated_weighing_and_every_edit_is_audited
     assert _patch(client, weighing, {"applied_price_per_kg": "0.10"}).status_code == 403
 
     admin = _as(client, UserProfile.ROLE_ADMIN)
-    assert _patch(client, weighing, {"applied_price_per_kg": "0.15"}).status_code == 200
+    response = _patch(client, weighing, {"applied_price_per_kg": "0.15"})
+    assert response.status_code == 200
+    assert response.json()["applied_price_per_kg"] == "0.1500"  # 4 decimals (F3: €/q.le / 100)
 
     weighing.refresh_from_db()
     assert weighing.applied_price_per_kg == Decimal("0.15")
     event = AuditEvent.objects.get(event_type="weighing.edited")
-    assert (event.actor, event.before, event.after) == (admin, {"applied_price_per_kg": "0.20"}, {"applied_price_per_kg": "0.15"})
+    assert (event.actor, event.before, event.after) == (admin, {"applied_price_per_kg": "0.2000"}, {"applied_price_per_kg": "0.1500"})
+
+    # a price per quintal is exact per kg (13.50 €/q.le), more than 4 decimals is refused
+    assert _patch(client, weighing, {"applied_price_per_kg": "0.1350"}).status_code == 200
+    weighing.refresh_from_db()
+    assert str(weighing.applied_price_per_kg) == "0.1350"
+    assert _patch(client, weighing, {"applied_price_per_kg": "0.13505"}).status_code == 400
 
 
 def test_a_stale_edit_never_takes_a_weighing_out_of_its_partita(client, monkeypatch):
