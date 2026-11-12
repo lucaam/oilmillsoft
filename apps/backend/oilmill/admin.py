@@ -70,7 +70,18 @@ class CounterAdmin(_ReadOnlyAdmin):
 
 @admin.register(MillingBatch)
 class MillingBatchAdmin(admin.ModelAdmin):
+    """Read-only: the oil is recorded through the app (services.queue.record_oil, audited)."""
+
     list_display = ("ticket", "started_at", "completed_at", "oil_liters")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(AuditEvent)

@@ -218,7 +218,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
                 )
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
-            {"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number, "event_id": event.id},
+            {"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number, "event_id": event.id if event else None},
             status=status.HTTP_201_CREATED,
         )
 
@@ -242,7 +242,7 @@ class AuditEventsView(APIView):
         events = qs.order_by("-created_at")[:limit]
         return Response([
             {"id": event.id, "event_type": event.event_type, "payload": event.payload, "created_at": event.created_at,
-             "undoable": event.undoable and event.undone_at is None}
+             "actor_username": event.actor_username, "undoable": event.undoable and event.undone_at is None}
             for event in events
         ])
 

@@ -1,3 +1,4 @@
+import heapq
 import logging
 import re
 import secrets
@@ -574,17 +575,20 @@ def build_operations_insights(now=None):
     active_milling_count = len(milling_now)
     free_slots = max(milling_capacity - active_milling_count, 0)
 
-    next_slot_minutes = 0
-    if milling_now:
-        remaining_times = []
-        for t in milling_now:
-            batch = getattr(t, "batch", None)
-            if batch and batch.started_at:
-                elapsed = _minutes_between(batch.started_at, now) or 0
-                remaining_times.append(max(round(avg_milling_minutes - elapsed, 1), 0))
-            else:
-                remaining_times.append(avg_milling_minutes)
-        next_slot_minutes = min(remaining_times) if remaining_times else 0
+    # Minutes until each milling line is free: running millings by their expected end, idle
+    # lines now. Every queued partita (in queue order) takes the line that frees first and
+    # keeps it for an average milling: right for any capacity, with or without running
+    # millings (the closed formulas were off by one cycle in some of those cases).
+    remaining_times = []
+    for t in milling_now:
+        batch = getattr(t, "batch", None)
+        if batch and batch.started_at:
+            elapsed = _minutes_between(batch.started_at, now) or 0
+            remaining_times.append(max(round(avg_milling_minutes - elapsed, 1), 0))
+        else:
+            remaining_times.append(avg_milling_minutes)
+    line_free_at = sorted(remaining_times)[:milling_capacity] + [0] * max(milling_capacity - len(remaining_times), 0)
+    heapq.heapify(line_free_at)
 
     queued_tickets = sorted(
         [t for t in tickets if t.status == QueueTicket.STATUS_QUEUED],
@@ -592,14 +596,9 @@ def build_operations_insights(now=None):
     )
 
     predictions = []
-    for index, ticket in enumerate(queued_tickets):
-        # The first ``free_slots`` start now; the next one when the first running milling ends,
-        # then one more every average milling per line. (ceil((i + 1) / capacity) added a
-        # whole extra cycle to every waiting ticket.)
-        if index < free_slots:
-            wait_minutes = 0
-        else:
-            wait_minutes = next_slot_minutes + avg_milling_minutes * ((index - free_slots) // milling_capacity)
+    for ticket in queued_tickets:
+        wait_minutes = heapq.heappop(line_free_at)
+        heapq.heappush(line_free_at, wait_minutes + avg_milling_minutes)
         eta_start = now + timedelta(minutes=wait_minutes)
         eta_complete = eta_start + timedelta(minutes=avg_milling_minutes)
 

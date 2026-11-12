@@ -426,7 +426,8 @@
   },
   "weighings_lifecycle": {
     "undo_validation": "Undo validation of weighing {{id}}",
-    "delete_error": "Could not delete the weighing"
+    "delete_error": "Could not delete the weighing",
+    "unqueue_error": "Could not take the weighing out of the queue"
   },
   "customer_picker": {
     "placeholder": "Search by code or name"

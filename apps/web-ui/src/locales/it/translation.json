@@ -426,7 +426,8 @@
   },
   "weighings_lifecycle": {
     "undo_validation": "Annulla validazione pesata {{id}}",
-    "delete_error": "Impossibile eliminare la pesata"
+    "delete_error": "Impossibile eliminare la pesata",
+    "unqueue_error": "Impossibile togliere la pesata dalla coda"
   },
   "customer_picker": {
     "placeholder": "Cerca per codice o nome"

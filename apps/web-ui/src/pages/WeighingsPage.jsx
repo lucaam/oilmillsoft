@@ -460,18 +460,12 @@ export default function WeighingsPage({ user }) {
     setUndoBusyId(queueTicketId)
     setActionError('')
     try {
-      const r = await fetch(`${config.api.base}/queue-tickets/undo/`, {
-        method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
-        body: JSON.stringify({ ticket_id: queueTicketId }),
-      })
-      const data = await r.json().catch(() => ({}))
-      if (!r.ok) {
-        setActionError(data?.detail || 'Errore annullamento coda.')
-      }
+      // "Annulla coda" = take the partita out of the queue (it was the generic undo of the
+      // ticket's LAST operation, which could put a requeued partita back into milling)
+      await apiFetch(`/queue-tickets/${queueTicketId}/remove/`, { method: 'POST' })
       await fetchWeighings()
     } catch (e) {
-      console.error(e)
-      setActionError(e.message)
+      setActionError(e?.message || t('weighings_lifecycle.unqueue_error'))
     } finally {
       setUndoBusyId(null)
     }

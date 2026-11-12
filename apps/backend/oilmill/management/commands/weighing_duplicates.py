@@ -65,26 +65,34 @@ def scale_repeats(window_seconds=60):
     return groups
 
 
+LEGACY_K54_REFS = ("offset:", "line:")
+
+
 def same_event_copies():
-    """{kept: [copies]}: one producer event stored under two references, e.g. a K54 backup
-    imported after the upgrade over weighings received with the old offset references."""
+    """{kept: [copies]}: one K54 event stored under the old reference (byte offset or line)
+    and the new content-based one (``k54:``), e.g. a backup imported after the upgrade.
+
+    Only that pattern: identical manual deliveries (same customer, minute and weight) or
+    day-precision import rows are distinct weighings and must never be merged."""
     from django.db.models import Count
 
     groups = {}
     keys = (
-        Weighing.objects.exclude(source="scale_device")  # the scale has its own rule above
-        .values("source", "occurred_at", "gross_kg", "net_kg", "customer_id")
+        Weighing.objects.filter(source="forklift.log")
+        .values("occurred_at", "gross_kg", "net_kg", "customer_id")
         .annotate(n=Count("id"))
         .filter(n__gt=1)
     )
     for key in keys:
-        rows = list(
-            Weighing.objects.filter(
-                source=key["source"], occurred_at=key["occurred_at"], gross_kg=key["gross_kg"],
-                net_kg=key["net_kg"], customer_id=key["customer_id"],
-            ).order_by("-is_validated", "queue_ticket_id", "id")
-        )
-        groups[rows[0]] = rows[1:]
+        event = {field: value for field, value in key.items() if field != "n"}
+        rows = list(Weighing.objects.filter(source="forklift.log", **event).exclude(source_ref="").order_by("-is_validated", "queue_ticket_id", "id"))
+        new_refs = [row for row in rows if row.source_ref.startswith("k54:")]
+        old_refs = [row for row in rows if row.source_ref.startswith(LEGACY_K54_REFS)]
+        if len(new_refs) != 1 or not old_refs or len(new_refs) + len(old_refs) != len(rows):
+            continue  # not the old/new reference pair: leave it alone
+        # keep the validated/queued one when there is one, else the new reference
+        ranked = sorted(rows, key=lambda w: (not w.is_validated, w.queue_ticket_id is None, not w.source_ref.startswith("k54:"), w.id))
+        groups[ranked[0]] = ranked[1:]
     return groups
 
 

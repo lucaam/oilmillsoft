@@ -235,3 +235,116 @@ def test_the_audit_list_tells_which_events_can_still_be_undone(client):
     queue_service.undo(event.id, actor=tablet_user)
     listed = {item["id"]: item["undoable"] for item in client.get("/api/v1/audit-events/?limit=50").json()}
     assert listed[event.id] is False  # already undone
+
+
+# --- E20 review follow-ups ----------------------------------------------------------------------
+
+
+def _milling_batch(tablet, ticket):
+    _status(tablet, ticket, "milling")
+    return MillingBatch.objects.get(ticket=ticket)
+
+
+def test_batches_are_never_deleted_and_the_oil_is_recorded_under_audit(tablet):
+    _capacity(2)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED, olives_kg=Decimal("400.00"))
+    batch = _milling_batch(tablet, ticket)
+
+    assert tablet.delete(f"/api/v1/milling-batches/{batch.id}/").status_code == 405
+    assert _post(tablet, "/api/v1/milling-batches/", {"ticket": ticket.id}).status_code == 405
+    response = tablet.patch(f"/api/v1/milling-batches/{batch.id}/", json.dumps({"oil_liters": "60.00"}), content_type="application/json")
+
+    assert response.status_code == 200, response.content
+    batch.refresh_from_db()
+    assert batch.oil_liters == Decimal("60.00") and batch.oil_yield_l_per_kg == Decimal("0.150")
+    event = AuditEvent.objects.get(event_type="milling.oil_recorded")
+    assert event.before["oil_liters"] != event.after["oil_liters"] == "60.00"
+
+
+def test_oil_moved_to_a_tank_counts_as_recorded(tablet):
+    from oilmill.models import StorageTank, TankMovement
+
+    _capacity(2)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    batch = _milling_batch(tablet, ticket)
+    tank = StorageTank.objects.create(code="T7", name="Botte 7", capacity_liters=Decimal("500"))
+    TankMovement.objects.create(storage_tank=tank, milling_batch=batch, movement_type=TankMovement.TYPE_LOAD, liters=Decimal("20"))
+
+    assert _status(tablet, ticket, "queued").status_code == 409
+    assert MillingBatch.objects.filter(pk=batch.pk).exists()
+
+
+def test_a_move_without_a_reverse_is_not_offered_as_undoable():
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_REGISTERED)
+    _ticket, event = queue_service.transition(ticket.id, QueueTicket.STATUS_QUEUED, actor=None)
+    assert event.undoable is False  # queued -> registered is not an allowed move
+
+
+def test_restoring_a_removed_partita_leaves_invalidated_deliveries_out(tablet):
+    customer = CustomerFactory()
+    good, later_invalidated = (WeighingFactory(customer=customer, net_kg=Decimal(kg)) for kg in ("100.000", "50.000"))
+    ticket = _post(tablet, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id}).json()
+    assert _post(tablet, f"/api/v1/queue-tickets/{ticket['id']}/remove/").status_code == 204
+    type(good).objects.filter(pk=later_invalidated.pk).update(is_validated=False, validated_at=None)
+    removal = AuditEvent.objects.filter(event_type="queue.removed").latest("id")
+
+    assert _undo(tablet, removal.id).status_code == 200
+
+    restored = QueueTicket.objects.get(pk=ticket["id"])
+    assert list(restored.weighings.all()) == [good]
+    assert restored.olives_kg == Decimal("100.00")
+
+
+@pytest.mark.parametrize(
+    "capacity,running_left,expected",
+    [
+        (1, [], [0, 60, 120]),
+        (2, [10], [0, 10, 60, 70]),
+        (2, [10, 50], [10, 50, 70, 110]),
+    ],
+)
+def test_eta_simulates_every_milling_line(capacity, running_left, expected):
+    _capacity(capacity)
+    config = AppConfiguration.get_current()
+    config.expected_milling_minutes = 60
+    config.save()
+    now = timezone.now()
+    for minutes_left in running_left:
+        running = QueueTicketFactory(status=QueueTicket.STATUS_MILLING)
+        MillingBatch.objects.create(ticket=running, started_at=now - timedelta(minutes=60 - minutes_left))
+    waiting = [QueueTicketFactory(status=QueueTicket.STATUS_QUEUED) for _ in expected]
+
+    predictions = {p["ticket_id"]: p["estimated_wait_minutes"] for p in build_operations_insights(now=now)["predictions"]}
+
+    assert [predictions[t.id] for t in waiting] == pytest.approx(expected, abs=1)
+
+
+def test_a_second_advance_for_the_same_click_is_refused(tablet):
+    _capacity(1)
+    first = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    _status(tablet, first, "milling")
+
+    ok = _post(tablet, "/api/v1/queue-tickets/advance-queue/", {"expected_completed_id": first.id, "oil_liters": "40"})
+    retry = _post(tablet, "/api/v1/queue-tickets/advance-queue/", {"expected_completed_id": first.id, "oil_liters": "40"})
+
+    assert ok.status_code == 200 and retry.status_code == 409
+    assert MillingBatch.objects.filter(oil_liters=Decimal("40.00")).count() == 1  # not written on the next one
+    assert AuditEvent.objects.filter(event_type="queue.advanced").count() == 2  # completed + started, each with a target
+
+
+def test_customer_and_kilos_of_a_manual_partita_are_fixed_before_milling_only(tablet):
+    _capacity(2)
+    created = _post(tablet, "/api/v1/queue-tickets/", {"customer_id": CustomerFactory().id, "olives_kg": "100"})
+    assert created.status_code == 201  # the generic create goes through the queue service
+    ticket = QueueTicket.objects.get(pk=created.json()["id"])
+    assert ticket.status == QueueTicket.STATUS_QUEUED and AuditEvent.objects.filter(event_type="queue.enqueued", target_id=str(ticket.id)).exists()
+
+    patch = lambda payload: tablet.patch(f"/api/v1/queue-tickets/{ticket.id}/", json.dumps(payload), content_type="application/json")  # noqa: E731
+    assert patch({"olives_kg": "120.00"}).status_code == 200
+    assert AuditEvent.objects.get(event_type="queue.edited").after == {"olives_kg": "120.00"}
+
+    _status(tablet, ticket, "milling")
+    assert patch({"olives_kg": "999.00"}).status_code == 409
+    ticket.refresh_from_db()
+    assert ticket.olives_kg == Decimal("120.00")

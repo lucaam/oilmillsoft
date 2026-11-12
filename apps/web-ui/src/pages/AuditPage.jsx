@@ -48,7 +48,7 @@ const renderAuditDescription = (event, t) => {
     case 'queue.undo.enqueued':
       return t('audit.events.queue_undo_enqueued', { ticket: payload.ticket_id })
     case 'queue.undo.status_changed':
-      return t('audit.events.queue_undo_status_changed', { ticket: payload.ticket_id, status: payload.restored_status })
+      return t('audit.events.queue_undo_status_changed', { ticket: payload.ticket_id, status: payload.current_status || payload.restored_status })
     case 'queue.undo.removed':
       return t('audit.events.queue_undo_removed', { ticket: payload.ticket_id })
     default:
@@ -127,7 +127,7 @@ export default function AuditPage({ user }) {
   const auditItems = events.map((event) => ({
     ...event,
     description: renderAuditDescription(event, t),
-    operator: event.payload?.performed_by || '',
+    operator: event.actor_username || event.payload?.performed_by || '',
   }))
 
   const handleBulkUndo = async (selected, clearSelection) => {

@@ -35,6 +35,7 @@ User = get_user_model()
 from .common import (
     _compute_milling_due_date,
     _has_any_role,
+    _record_audit_event,
     _role_forbidden,
 )
 
@@ -91,10 +92,9 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         return super().retrieve(request, *args, **kwargs)
 
     def create(self, request, *args, **kwargs):
-        err = self._require_queue_manager(request)
-        if err:
-            return err
-        return super().create(request, *args, **kwargs)
+        # a partita typed by hand, like enqueue-customer (numbering, due date and audit of
+        # the queue service: the generic create bypassed them)
+        return self.enqueue_customer(request)
 
     def update(self, request, *args, **kwargs):
         err = self._require_queue_manager(request)
@@ -107,11 +107,27 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             # under the row lock, and only the changed fields: a full save from the instance
             # loaded before a concurrent attach/transition wrote stale kilos or status back
             ticket = QueueTicket.objects.select_for_update().get(pk=serializer.instance.pk)
-            changes = {field: value for field, value in serializer.validated_data.items() if getattr(ticket, field) != value}
+            locked = self.get_serializer(ticket, data=request.data, partial=partial)
+            locked.is_valid(raise_exception=True)  # the invariants, against the locked row
+            changes = {field: value for field, value in locked.validated_data.items() if getattr(ticket, field) != value}
+            if {"customer", "olives_kg"} & set(changes) and ticket.status not in queue_service.REMOVABLE:
+                return Response(
+                    {"detail": "Cliente e kg di una partita si correggono solo prima della molitura."},
+                    status=status.HTTP_409_CONFLICT,
+                )
             if changes:
+                before = {field: str(getattr(ticket, field)) for field in changes}
                 for field, value in changes.items():
                     setattr(ticket, field, value)
                 ticket.save(update_fields=[*changes, "updated_at"])
+                _record_audit_event(
+                    "queue.edited",
+                    {"ticket_id": ticket.id, "fields": sorted(changes)},
+                    actor=request.user,
+                    target=ticket,
+                    before=before,
+                    after={field: str(getattr(ticket, field)) for field in changes},
+                )
         return Response(self.get_serializer(ticket).data)
 
     def partial_update(self, request, *args, **kwargs):
@@ -201,7 +217,8 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
     def _enqueued_response(ticket, event):
         return Response(
             {"id": ticket.id, "queue_ticket_id": ticket.id, "queue_number": ticket.queue_number, "status": ticket.status,
-             "olives_kg": str(ticket.olives_kg), "weighing_ids": list(ticket.weighings.values_list("id", flat=True)), "event_id": event.id},
+             "olives_kg": str(ticket.olives_kg), "weighing_ids": list(ticket.weighings.values_list("id", flat=True)),
+             "event_id": event.id if event else None},
             status=status.HTTP_201_CREATED,
         )
 
@@ -349,7 +366,13 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             oil_liters, oil_yield = _oil_inputs(request)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        result, event = queue_service.advance(actor=request.user, oil_liters=oil_liters, oil_yield=oil_yield)
+        result, error = self._queue_call(
+            queue_service.advance, actor=request.user, oil_liters=oil_liters, oil_yield=oil_yield,
+            expected_completed_id=request.data.get("expected_completed_id"),
+        )
+        if error:
+            return error
+        result, event = result
         return Response({**result, "event_id": event.id if event else None}, status=status.HTTP_200_OK)
 
 
@@ -415,11 +438,35 @@ class RoleProtectedModelViewSet(viewsets.ModelViewSet):
 
 
 class MillingBatchViewSet(RoleProtectedModelViewSet):
+    """Read the millings; PATCH records the oil (litres, yield, notes) through the queue
+    service, under lock and audited. Batches are created and closed by the queue
+    transitions and never deleted: a DELETE erased the oil and the milling history."""
+
     queryset = MillingBatch.objects.select_related("ticket", "ticket__customer").all()
     serializer_class = MillingBatchSerializer
     permission_classes = [permissions.IsAuthenticated]
+    http_method_names = ["get", "patch", "head", "options"]
     read_roles = (UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET)
-    write_roles = (UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET)
+    write_roles = read_roles
+
+    def partial_update(self, request, *args, **kwargs):
+        err = self._require_roles(request, self.write_roles, "registrare l'olio")
+        if err:
+            return err
+        batch = self.get_object()
+        try:
+            oil_liters, oil_yield = _oil_inputs(request)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        notes = request.data.get("notes")
+        try:
+            batch = queue_service.record_oil(batch.id, actor=request.user, oil_liters=oil_liters, oil_yield=oil_yield, notes=notes)
+        except queue_service.QueueError as exc:
+            return Response({"detail": str(exc)}, status=exc.status)
+        return Response(self.get_serializer(batch).data)
+
+    def update(self, request, *args, **kwargs):
+        return self.partial_update(request, *args, **kwargs)
 
 
 class StorageTankViewSet(RoleProtectedModelViewSet):

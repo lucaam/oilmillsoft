@@ -164,3 +164,11 @@ def test_a_big_backlog_is_sent_in_chunks(tmp_path, monkeypatch):
     reader.deliver_pending()
     assert [len(batch) for batch in sent] == [2, 1]
     assert reader._spool.load() == []
+
+
+def test_a_half_written_spool_line_does_not_swallow_the_next_weighing(tmp_path, monkeypatch):
+    reader, sent = _spooled_reader(tmp_path, monkeypatch, [_Response(201, {"created": 1})])
+    (tmp_path / "spool.jsonl").write_text('{"source_ref": "scale:1:cut', encoding="utf-8")  # power cut
+    _capture(reader, 412.5, "scale:1:next")
+    reader.deliver_pending()
+    assert [r["source_ref"] for r in sent[0]] == ["scale:1:next"]

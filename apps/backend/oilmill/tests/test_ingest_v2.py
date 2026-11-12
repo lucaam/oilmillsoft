@@ -202,3 +202,16 @@ def test_the_dedupe_command_finds_one_event_under_two_references():
     assert list(Weighing.objects.values_list("pk", flat=True)) == [old.pk]  # the validated one stays
     assert not Weighing.objects.filter(pk=new.pk).exists()
 
+
+
+@pytest.mark.django_db
+def test_the_dedupe_command_never_merges_distinct_identical_deliveries():
+    # E20 review: two real manual deliveries (same customer, minute and weight) were merged.
+    when = datetime(2026, 11, 1, 8, tzinfo=timezone.utc)
+    customer = CustomerFactory()
+    manual = [WeighingFactory(customer=customer, source="manual", source_ref="", occurred_at=when, is_validated=False) for _ in range(2)]
+    k54 = [WeighingFactory(customer=customer, source="forklift.log", source_ref=f"k54:{n:020d}", occurred_at=when, is_validated=False) for n in range(2)]
+
+    call_command("weighing_duplicates", "--resolve", stdout=StringIO())
+
+    assert Weighing.objects.filter(pk__in=[w.pk for w in manual + k54]).count() == 4

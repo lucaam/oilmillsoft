@@ -322,7 +322,8 @@ export default function QueuePage({ user }) {
     try {
       setBatchSavingId(batchId)
       setActionError('')
-      const prevBatch = insights?.milling_batches?.find((b) => b.id === batchId) || null
+      // the batch as shown on the page (insights has no batch list: the undo was never set)
+      const prevBatch = queue.map((ticket) => ticket.batch).find((batch) => batch?.id === batchId) || null
       const config = getApiConfig()
       const response = await fetch(`${config.api.base}/milling-batches/${batchId}/`, {
         method: 'PATCH',
@@ -453,10 +454,16 @@ export default function QueuePage({ user }) {
     setActionError('')
     try {
       const config = getApiConfig()
+      // the partita this click completes (the longest running): the server refuses with 409
+      // if another tablet advanced meanwhile, instead of completing the next one
+      const running = queue
+        .filter((ticket) => ticket.status === 'milling')
+        .sort((a, b) => (a.batch?.started_at || '9').localeCompare(b.batch?.started_at || '9') || a.position - b.position)
       const response = await fetch(`${config.api.base}/queue-tickets/advance-queue/`, {
         method: 'POST',
         credentials: 'include',
         headers: getJsonHeaders({ includeCsrf: true }),
+        body: JSON.stringify(running[0] ? { expected_completed_id: running[0].id } : {}),
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
@@ -600,11 +607,14 @@ export default function QueuePage({ user }) {
                 <EuiButtonIcon display="base" size="s" iconType="undo" color="warning" aria-label={t('queue.undo')} isDisabled={busy || undoBusyId === ticket.id} onClick={() => undoTicket(ticket.id)} />
               </EuiToolTip>
             </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiToolTip content={t('queue.remove')}>
-                <EuiButtonIcon display="base" size="s" iconType="trash" color="danger" aria-label={t('queue.remove')} isDisabled={busy} onClick={() => removeTicket(ticket.id)} />
-              </EuiToolTip>
-            </EuiFlexItem>
+            {/* only before milling: the server refuses afterwards (the milling is the oil's history) */}
+            {['registered', 'accepted', 'queued'].includes(ticket.status) && (
+              <EuiFlexItem grow={false}>
+                <EuiToolTip content={t('queue.remove')}>
+                  <EuiButtonIcon display="base" size="s" iconType="trash" color="danger" aria-label={t('queue.remove')} isDisabled={busy} onClick={() => removeTicket(ticket.id)} data-test-subj="queue-remove" />
+                </EuiToolTip>
+              </EuiFlexItem>
+            )}
           </EuiFlexGroup>
         </EuiFlexItem>
       </EuiFlexGrid>
@@ -774,7 +784,7 @@ export default function QueuePage({ user }) {
                   aria-label={t('queue.status_filter')}
                   options={[
                     { value: 'all', text: t('queue.filter_all') },
-                    ...['queued', 'milling', 'completed', 'collected'].map((value) => ({ value, text: t(`queue.status.${value}`) })),
+                    ...['registered', 'accepted', 'queued', 'milling', 'completed', 'collected'].map((value) => ({ value, text: t(`queue.status.${value}`) })),
                   ]}
                 />
               </EuiFlexItem>

@@ -217,7 +217,13 @@ class Spool:
 
     def append(self, record: dict) -> None:
         self._ensure_dir()
-        with open(self.path, "a", encoding="utf-8") as handle:
+        with open(self.path, "a+", encoding="utf-8") as handle:
+            # after a power cut the file can end in half a line: start a new one, or this
+            # record would be glued to it and set aside with it
+            if handle.tell() > 0:
+                handle.seek(handle.tell() - 1)
+                if handle.read(1) != "\n":
+                    handle.write("\n")
             handle.write(json.dumps(record) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
