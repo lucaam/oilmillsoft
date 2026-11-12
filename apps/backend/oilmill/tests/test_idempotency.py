@@ -11,7 +11,11 @@ import pytest
 from django.db import connection
 from django.test import Client
 from django.utils import timezone
+from rest_framework import serializers
 from rest_framework.exceptions import Throttled
+from rest_framework.parsers import JSONParser
+from rest_framework.request import Request
+from rest_framework.test import APIRequestFactory
 
 from oilmill import idempotency
 from oilmill.models import AuditEvent, Customer, IdempotencyKey, MillingBatch, QueueTicket, UserProfile
@@ -261,6 +265,25 @@ def test_a_503_returned_by_the_view_rolls_back_and_is_not_stored(tablet, monkeyp
     assert not MillingBatch.objects.filter(ticket=ticket).exists()
 
 
+def test_a_key_without_an_outcome_is_a_retryable_503_never_stored(client):
+    """Defensive path (key and outcome are written in one transaction): a key found without
+    its outcome answers 503 with Retry-After, not a 409 the client would show as a conflict."""
+    user = _login(client, UserProfile.ROLE_TABLET)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    key = _key()
+    IdempotencyKey.objects.create(user=user, key=key, method="POST", path="/x/", fingerprint="0" * 64)
+
+    response = _send(client, "post", f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "milling"}, key=key)
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "idempotency_in_progress"
+    assert response.headers["Retry-After"] == str(idempotency.IN_PROGRESS_RETRY_AFTER)
+    record = IdempotencyKey.objects.get(key=key)
+    assert (record.response_status, record.response_body) == (None, None)  # nothing stored
+    ticket.refresh_from_db()
+    assert ticket.status == QueueTicket.STATUS_QUEUED  # nothing done
+
+
 def test_a_412_is_stored(office):
     customer = CustomerFactory()
     key = _key()
@@ -289,17 +312,48 @@ def test_the_stored_customer_is_a_projection_without_personal_data(office):
             assert value not in text
 
 
-def test_a_stored_validation_error_never_echoes_the_request(office):
+class _LanguageSerializer(serializers.Serializer):
+    language = serializers.ChoiceField(choices=["it", "en"])
+
+
+# DRF's message in the active language: '"X" is not a valid choice.' / '"X" non è una scelta valida.'
+_CHOICE_ERROR = str(serializers.ChoiceField.default_error_messages["invalid_choice"]).format(input="Giuseppina Abbracciavento")
+
+
+def _drf_request(body):
+    return Request(APIRequestFactory().post("/api/v1/x/", body, format="json"), parsers=[JSONParser()])
+
+
+def _choice_error_stored():
+    """A ChoiceField error quotes the value it refused; what would be stored of it."""
+    request = _drf_request({"language": "Giuseppina Abbracciavento"})
+    serializer = _LanguageSerializer(data=request.data)
+    assert not serializer.is_valid()
+    assert serializer.errors["language"] == [_CHOICE_ERROR]  # the echo: the value is quoted in the message
+    return idempotency.project(serializer.errors, 400, None, request)
+
+
+def test_a_stored_validation_error_never_echoes_the_request():
+    stored = _choice_error_stored()
+    assert stored == {"language": [idempotency.SCRUBBED]}
+    assert "Abbracciavento" not in json.dumps(stored)
+
+
+def test_without_the_scrubbing_the_echo_would_be_stored(monkeypatch):
+    """The test above fails when the scrubbing is off: it is what removes the value."""
+    monkeypatch.setattr(idempotency, "_request_strings", lambda data: set())
+    assert _choice_error_stored() == {"language": [_CHOICE_ERROR]}
+
+
+def test_an_endpoint_error_quoting_the_request_is_scrubbed_when_stored(office):
+    """End to end: the manual weighing's customer_id error quotes the pk it was given."""
     key = _key()
-    body = {"first_name": "Giuseppina", "last_name": "", "tax_code": "XYZ", "email": "not-an-email",
-            "street_name": "Vico Tortuoso", "phone": "0805551234"}
-    response = _send(office, "post", "/api/v1/customers/", body, key=key)
+    response = _send(office, "post", "/api/v1/weighings/manual/",
+                     {"customer_id": "987654", "occurred_at": timezone.now().isoformat(), "gross_kg": "400"}, key=key)
     assert response.status_code == 400
+    assert "987654" in json.dumps(response.json())  # the client gets the full message once
     stored = IdempotencyKey.objects.get(key=key).response_body
-    assert set(stored) <= set(body) | {"non_field_errors", "detail", "code", "address"}
-    text = _stored_text(key)
-    for value in ("Giuseppina", "Vico Tortuoso", "0805551234", "not-an-email"):
-        assert value not in text
+    assert stored == {"customer_id": [idempotency.SCRUBBED]}
 
 
 def test_the_stored_weighing_keeps_only_ids_weights_and_states(client):

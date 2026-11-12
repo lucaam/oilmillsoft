@@ -14,7 +14,7 @@ from django.utils import timezone
 from oilmill.device_auth import issue_device_token
 from oilmill.models import AuditEvent, Campaign, Counter, Customer, QueueTicket, UserProfile
 from oilmill.services.numbering import allocate, next_queue_number, peek_customer_number
-from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, UserFactory
+from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, UserFactory, WeighingFactory
 
 FORKLIFT_KEY = "forklift-key-0123456789abcdefgh"
 
@@ -183,9 +183,11 @@ def test_audit_records_devices_as_such(client):
 @pytest.mark.django_db
 def test_audit_without_a_request_is_attributed_to_the_system(office_client):
     _quick_create(office_client, "Prima")  # a request must not leak its user to later work
-    CustomerFactory()
+    # a write audited by a signal, which reads the actor from the current request (the
+    # customer signal only broadcasts: services.customers passes the actor explicitly)
+    WeighingFactory()
 
-    event = AuditEvent.objects.filter(event_type="customer.created").order_by("-id").first()
+    event = AuditEvent.objects.filter(event_type="weighing.created").order_by("-id").first()
     assert event.actor is None
     assert event.actor_username == ""
     assert event.actor_type == AuditEvent.ACTOR_SYSTEM

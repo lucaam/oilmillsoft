@@ -45,9 +45,10 @@ UUID_V4 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 # keys of an error body that are kept when it is stored (with the field errors, below)
 ERROR_KEYS = frozenset({
     "detail", "code", "current_version", "current_status", "updated_at", "started_at", "queue_ticket_id", "queue_number",
-    "milling_capacity", "batch_id", "batch_version", "groups",
+    "milling_capacity", "batch_id", "batch_version", "groups", "weighing_ids",
 })
 SCRUBBED = "[omesso]"
+IN_PROGRESS_RETRY_AFTER = 2  # seconds (Retry-After of a 503 idempotency_in_progress)
 
 # What is stored of a successful body: closed lists, never personal data (the client reads
 # the record again after every write). The queue's bodies are stored whole: ids, numbers,
@@ -188,9 +189,11 @@ def _execute(view, request, method, args, kwargs, key, projection):
         except IntegrityError:
             record = IdempotencyKey.objects.filter(user=request.user, key=key).first()
             if record is None or record.response_status is None:  # purged meanwhile, or never stored
+                # a retryable 503 (not stored: nothing was written), never a conflict to resolve
                 return Response(
                     {"detail": "Richiesta con questa chiave in corso: riprova.", "code": "idempotency_in_progress"},
-                    status=status.HTTP_409_CONFLICT,
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    headers={"Retry-After": str(IN_PROGRESS_RETRY_AFTER)},
                 )
             if record.fingerprint != fingerprint:
                 return Response(

@@ -154,17 +154,15 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         return self._transition_response(request, pk, QueueTicket.STATUS_MILLING)
 
     def _queue_call(self, operation, *args, **kwargs):
-        """The service's refusals as ``{"detail", "code", ...extra}``; deliveries already in a
-        partita are a 409 ``already_enqueued`` with that partita."""
+        """The service's refusals as ``{"detail", "code", ...extra}``. Whether deliveries are
+        already enqueued is decided by services.queue.enqueue_request under their row locks
+        (409 ``already_enqueued`` only when they are all in that partita): a PartitaError
+        reaching here is a plain 400."""
         try:
             return operation(*args, **kwargs), None
         except queue_service.QueueError as exc:
             return None, Response(exc.as_dict(), status=exc.status)
         except PartitaError as exc:
-            holder = QueueTicket.objects.filter(pk=exc.queue_ticket_id).first() if exc.queue_ticket_id else None
-            if holder is not None:
-                conflict = queue_service.already_enqueued(holder)
-                return None, Response(conflict.as_dict(), status=conflict.status)
             return None, _bad_request(str(exc), "invalid_partita")
         except oil_service.OilError as exc:
             return None, _bad_request(str(exc), "invalid_oil")
@@ -214,9 +212,10 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         enqueued. Without them the deliveries must form a single group, else 400 with the
         ``groups`` to choose from.
 
-        Accepts ``Idempotency-Key``. Deliveries already in a partita not milled yet (another
-        device came first): 409 ``already_enqueued`` with ``queue_ticket_id`` and
-        ``queue_number``; 400 ``nothing_to_enqueue`` only without validated deliveries."""
+        Accepts ``Idempotency-Key`` and ``weighing_ids`` (the offline client always sends
+        them: only those deliveries count, the group keys are then ignored). The rules, 409
+        ``already_enqueued`` and 400 ``nothing_to_enqueue`` included, are in
+        services.queue.enqueue_request."""
         err = self._require_queue_manager(request)
         if err:
             return err
@@ -224,24 +223,14 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         if error:
             return error
         try:
-            group = _group_from(request.data)
+            weighing_ids = _weighing_ids_from(request.data)
+            group = None if weighing_ids is not None else _group_from(request.data)
+        except _BadRequest as exc:
+            return _bad_request(str(exc), exc.code)
         except ValueError as exc:
             return _bad_request(str(exc), "invalid_group")
-        weighings = queue_service.free_weighings(customer, group)
-        if not weighings:
-            holder = queue_service.enqueued_partita(customer, group)
-            if holder is not None:
-                conflict = queue_service.already_enqueued(holder)
-                return Response(conflict.as_dict(), status=conflict.status)
-            return _bad_request("Il cliente non ha pesate validate da accodare.", "nothing_to_enqueue")
-        keys = sorted({partita_group_key(weighing) for weighing in weighings})
-        if len(keys) > 1:
-            return Response(
-                {"detail": "Le pesate del cliente hanno provenienze diverse (biologico, DOP/IGP): indica il gruppo da accodare.",
-                 "code": "mixed_groups", "groups": [dict(zip(GROUP_FIELDS, key, strict=True)) for key in keys]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        result, error = self._queue_call(queue_service.enqueue_weighings, customer, weighings, actor=request.user)
+        result, error = self._queue_call(queue_service.enqueue_request, customer, actor=request.user,
+                                         weighing_ids=weighing_ids, group=group)
         if error:
             return error
         return self._enqueued_response(*result)
@@ -393,7 +382,7 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         (``Idempotency-Key``) add ``expect_status``, the state the client saw (409
         ``stale_status`` when it changed; 200 ``already_applied: true`` when the ticket is
         already in ``status``), and ``occurred_at``, the time of the fact (ISO 8601 with
-        offset, from 12 hours ago to 2 minutes ahead). Answers ``{status, ticket_id,
+        offset, from OFFLINE_MAX_AGE_HOURS ago to 2 minutes ahead). Answers ``{status, ticket_id,
         event_id, already_applied}``."""
         err = self._require_queue_manager(request)
         if err:
@@ -474,10 +463,27 @@ class _BadRequest(ValueError):
         self.code = code
 
 
+MAX_WEIGHING_IDS = 500
+
+
+def _weighing_ids_from(data):
+    """``weighing_ids`` of an enqueue: None when absent; a list of distinct positive integers
+    (at most MAX_WEIGHING_IDS); otherwise _BadRequest ``invalid_weighing_ids``."""
+    if "weighing_ids" not in data:
+        return None
+    value = data.get("weighing_ids")
+    if (
+        not isinstance(value, list) or not value or len(value) > MAX_WEIGHING_IDS
+        or any(isinstance(item, bool) or not isinstance(item, int) or item <= 0 for item in value)
+    ):
+        raise _BadRequest(f"weighing_ids: elenco di id di pesata (da 1 a {MAX_WEIGHING_IDS}).", "invalid_weighing_ids")
+    return sorted(set(value))
+
+
 def _occurred_at(value):
-    """``occurred_at`` of a move: None when absent; an aware datetime within
-    services.queue.OCCURRED_AT_MAX_AGE / OCCURRED_AT_MAX_AHEAD of now; otherwise _BadRequest
-    (``occurred_at_invalid``, ``occurred_at_out_of_range``)."""
+    """``occurred_at`` of a move: None when absent; an aware datetime from
+    services.queue.occurred_at_max_age() ago (OFFLINE_MAX_AGE_HOURS) to OCCURRED_AT_MAX_AHEAD
+    from now; otherwise _BadRequest (``occurred_at_invalid``, ``occurred_at_out_of_range``)."""
     if value in (None, ""):
         return None
     try:
@@ -487,8 +493,10 @@ def _occurred_at(value):
     if moment is None or moment.tzinfo is None:
         raise _BadRequest("occurred_at: data e ora ISO 8601 con fuso orario (es. 2026-11-12T10:03:12+01:00).", "occurred_at_invalid")
     now = timezone.now()
-    if not now - queue_service.OCCURRED_AT_MAX_AGE <= moment <= now + queue_service.OCCURRED_AT_MAX_AHEAD:
-        raise _BadRequest("occurred_at fuori dall'intervallo accettato (ultime 12 ore, al massimo 2 minuti avanti).",
+    max_age = queue_service.occurred_at_max_age()
+    if not now - max_age <= moment <= now + queue_service.OCCURRED_AT_MAX_AHEAD:
+        hours = int(max_age.total_seconds() // 3600)
+        raise _BadRequest(f"occurred_at fuori dall'intervallo accettato (ultime {hours} ore, al massimo 2 minuti avanti).",
                           "occurred_at_out_of_range")
     return moment
 

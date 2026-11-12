@@ -50,7 +50,7 @@ from ..preconditions import check_version
 from . import oil as oil_service
 from .audit import record as audit
 from .numbering import next_position
-from .partita import create_partita, matches_group, partita_group_key, total_kg
+from .partita import GROUP_FIELDS, create_partita, matches_group, partita_group_key, total_kg
 
 Q = QueueTicket
 TRANSITIONS = {
@@ -65,10 +65,16 @@ UNDOABLE_EVENTS = ("queue.enqueued", "queue.status_changed", "queue.removed")
 # A partita leaves the queue only before milling: afterwards its deliveries are milled (and
 # the batch is the oil's history); put it back in the queue first.
 REMOVABLE = (Q.STATUS_REGISTERED, Q.STATUS_ACCEPTED, Q.STATUS_QUEUED)
-# The time of the fact a client may send with a move (``occurred_at``, offline replays): up to
-# 12 hours old (a shift without network), at most 2 minutes ahead (clock skew of a tablet).
-OCCURRED_AT_MAX_AGE = timedelta(hours=12)
+# The time of the fact a client may send with a move (``occurred_at``, offline replays): as
+# old as the outbox keeps an operation (OFFLINE_MAX_AGE_HOURS, 48 h: a retry after a long
+# outage is still accepted), at most 2 minutes ahead (clock skew of a tablet).
 OCCURRED_AT_MAX_AHEAD = timedelta(minutes=2)
+
+
+def occurred_at_max_age():
+    from django.conf import settings
+
+    return timedelta(hours=settings.OFFLINE_MAX_AGE_HOURS)
 
 
 class QueueError(Exception):
@@ -486,6 +492,68 @@ def already_enqueued(ticket):
     """409 ``already_enqueued`` with the partita that holds the deliveries."""
     return QueueError(f"Le pesate sono già in coda nella partita #{ticket.queue_number}.", code="already_enqueued",
                       queue_ticket_id=ticket.id, queue_number=ticket.queue_number, current_status=ticket.status)
+
+
+def _eligible(weighing):
+    return weighing.is_validated or weighing.source == "manual"
+
+
+def _nothing_to_enqueue(detail="Il cliente non ha pesate validate da accodare."):
+    return QueueError(detail, 400, code="nothing_to_enqueue")
+
+
+def enqueue_request(customer, *, actor, weighing_ids=None, group=None):
+    """POST /queue-tickets/enqueue-weighings/: one partita with the free deliveries asked
+    for, decided under the deliveries' row locks (a concurrent enqueue is waited for, then
+    seen). Returns (ticket, audit event); refusals are QueueError.
+
+    - ``weighing_ids`` (the offline client always sends them): only those count. Ids of
+      another customer: 400 ``invalid_weighing_ids``; ids that no longer exist count as not
+      free. The free and eligible ones (validated or manual) become the partita, the others
+      are ignored. None free: 409 ``already_enqueued`` when all of them are in one partita
+      (the same operation replayed, or another device came first), else 400
+      ``nothing_to_enqueue``.
+    - Without them: the customer's validated free deliveries (of ``group``, if given). None
+      free: 409 ``already_enqueued`` with the partita not milled yet that holds them, else
+      400 ``nothing_to_enqueue``.
+    - Free deliveries of different provenance groups never share a partita: 400
+      ``mixed_groups`` with the ``groups`` to choose from.
+    """
+    with transaction.atomic():
+        if weighing_ids is not None:
+            # no join: after waiting for a concurrent enqueue, Postgres re-reads the locked rows
+            # but not the rows joined to them (its new partita would not be there)
+            requested = list(Weighing.objects.select_for_update().filter(pk__in=weighing_ids).order_by("id"))
+            foreign = sorted(w.id for w in requested if w.customer_id != customer.pk)
+            if foreign:
+                raise QueueError("Le pesate indicate sono di un altro cliente.", 400, code="invalid_weighing_ids",
+                                 weighing_ids=foreign)
+            free = [w for w in requested if w.queue_ticket_id is None and _eligible(w)]
+            if not free:
+                holders = {w.queue_ticket_id for w in requested}
+                if len(requested) == len(set(weighing_ids)) and len(holders) == 1 and None not in holders:
+                    raise already_enqueued(Q.objects.get(pk=holders.pop()))
+                raise _nothing_to_enqueue(
+                    "Nessuna delle pesate indicate è libera e validata: sono state invalidate, eliminate o accodate in partite diverse."
+                )
+        else:
+            candidates = (
+                Weighing.objects.select_for_update(of=("self",))
+                .filter(customer=customer, is_validated=True, queue_ticket__isnull=True).order_by("occurred_at", "id")
+            )
+            free = [w for w in candidates if not group or matches_group(w, group)]
+            if not free:
+                holder = enqueued_partita(customer, group)
+                if holder is not None:
+                    raise already_enqueued(holder)
+                raise _nothing_to_enqueue()
+        keys = sorted({partita_group_key(w) for w in free})
+        if len(keys) > 1:
+            raise QueueError(
+                "Le pesate del cliente hanno provenienze diverse (biologico, DOP/IGP): indica il gruppo da accodare.", 400,
+                code="mixed_groups", groups=[dict(zip(GROUP_FIELDS, key, strict=True)) for key in keys],
+            )
+        return enqueue_weighings(customer, free, actor=actor)
 
 
 def enqueue_manual(customer, olives_kg, *, actor):
