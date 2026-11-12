@@ -20,6 +20,12 @@ I riferimenti `file:riga` vengono dal working tree del 2026-11-12 alle 08:30, me
 - **E2E.** Catalogo di 74 casi. 23 coprono i 46 test esistenti, alcuni da rafforzare o adattare; 51 sono nuovi. Ci sono progetti Playwright per tablet, telefono, PWA e primo avvio reale.
 - **Lavoro.** Dieci work package con proprietà esclusiva dei file, in tre ondate dopo una preparazione sequenziale (WP0).
 
+### Decisioni del titolare (2026-11-12)
+- **Niente HTTPS sulla LAN, quindi niente service worker.** Il §3 si applica senza l'app shell offline:
+  - restano la cache di lettura in IndexedDB, l'outbox con `Idempotency-Key`, la riconciliazione e la gestione dei conflitti;
+  - l'invio avviene a pagina aperta o al primo caricamento con rete.
+- **Le altre voci qui sotto restano sulle raccomandazioni**, salvo indicazioni diverse.
+
 ### Decisioni da confermare con il titolare
 1. **HTTPS sulla LAN.** Il service worker richiede un contesto sicuro: senza HTTPS l'outbox funziona solo a pagina aperta e il ricaricamento offline non è possibile (§3.9).
 2. **Clienti offline.** Creare e modificare clienti offline lascia dati personali sul dispositivo per al massimo 24 ore, minimizzati (§3.8). Se non va bene, clienti solo online.

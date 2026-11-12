@@ -74,7 +74,16 @@ I crediti dipendono da F3 e F6. Se mancano, ripiegano sul calcolo pesate × prez
 - **Remoto.** Conventional Commits. Push, merge e PR solo su conferma del titolare.
 
 ## Decisioni
-Se il titolare non indica altro, valgono le raccomandate.
+**Prese dal titolare il 2026-11-12:**
+- **Avvio.** Si parte da fondamenta e infrastruttura (ondate A e B).
+- **Ritiro con saldo aperto.** Solo un avviso, nessun blocco (P-3).
+- **Offline senza HTTPS (UX-1 = No).**
+  - Niente service worker né ricaricamento senza rete.
+  - L'outbox resta in IndexedDB, disponibile anche in HTTP, e invia le operazioni quando la rete torna, a pagina aperta o al primo caricamento con rete.
+  - WP3 si limita a cache di lettura, outbox e riconciliazione.
+- **Listino.** Diventa la fonte del prezzo di molitura (C-1 = Sì).
+
+Per le altre decisioni, se il titolare non indica altro, valgono le raccomandate.
 
 | # | Decisione | Raccomandata |
 |---|---|---|
