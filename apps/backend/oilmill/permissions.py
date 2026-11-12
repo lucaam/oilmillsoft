@@ -100,21 +100,33 @@ class PortalKeyMissing(APIException):
         self.detail = {"detail": ErrorDetail(self.default_detail, code=self.default_code), "pin_required": True}
 
 
+class PortalLinkGone(APIException):
+    """410: the link was revoked, or expired with its partita (PublicLink.is_valid), as the
+    public link pages answer."""
+
+    status_code = status.HTTP_410_GONE
+    default_code = "link_gone"
+    default_detail = "Link scaduto o revocato."
+
+
 class PortalKeyRequired(BasePermission):
     """Customer portal (F5): public, but the request carries ``X-Portal-Key``, the key that
     services.pins gave for a correct PIN of the link named by the URL's ``token``. No user is
-    needed (anonymous customers); the key is the credential. Unknown token: 404; missing,
-    altered, expired or superseded key: 401 ``{"detail", "pin_required": true}``. The link is
-    left on ``request.portal_link`` for the view."""
+    needed (anonymous customers); the key is the credential. Unknown token: 404; revoked or
+    expired link: 410, whatever the key (a key outlives a revocation by up to its 30 minutes);
+    missing, altered, expired or superseded key: 401 ``{"detail", "pin_required": true}``. The
+    link is left on ``request.portal_link`` for the view."""
 
     def has_permission(self, request, view):
         from .models import PublicLink
         from .services.pins import verify_portal_key
 
         token = (getattr(view, "kwargs", None) or {}).get("token")
-        link = PublicLink.objects.filter(token=token).first() if token else None
+        link = PublicLink.objects.select_related("weighing__queue_ticket").filter(token=token).first() if token else None
         if link is None:
             raise NotFound("Link non trovato.")
+        if not link.is_valid():
+            raise PortalLinkGone()
         if not verify_portal_key(link, request.headers.get(PORTAL_KEY_HEADER)):
             raise PortalKeyMissing()
         request.portal_link = link

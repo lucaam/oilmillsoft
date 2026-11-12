@@ -139,7 +139,7 @@ def test_parcels_cultivars_and_charges_keep_their_relations():
     ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
     PartitaChargeFactory(ticket=ticket, item=None, description="Riga a mano", unit_price=Decimal("1.0000"))
     CustomerNotificationFactory(ticket=ticket)
-    ticket.delete()  # a partita leaves the queue only before milling: its lines go with it
+    ticket.delete()  # at the model level its lines go with it (services.queue.remove refuses a partita with lines)
     assert not PartitaCharge.objects.filter(ticket_id=ticket.pk).exists()
     assert not CustomerNotification.objects.filter(ticket_id=ticket.pk).exists()
     weighing.delete()
@@ -171,6 +171,17 @@ def test_a_partita_shows_its_provenance_charges_closing_and_delivery(client):
         amount_due_cash=Decimal("12.00"), delivered_at=timezone.make_aware(datetime(2026, 11, 12, 10, 30)),
     )
     QueueTicket.objects.filter(pk=collected.pk).update(charges_closed_at=timezone.now())
+    item = client.get(f"/api/v1/queue-tickets/{collected.id}/").json()
+    # F6 and fase-2-pagamenti-e-limiti.md §2.9: the tablet has no access to the delivery nor
+    # to what is due, in the list too; the moves still leave out "back to ready"
+    assert (item["settlement"], item["allowed_transitions"]) == (None, [])
+    listed = client.get("/api/v1/queue-tickets/", {"page_size": 200}).json()["results"]
+    assert next(row for row in listed if row["id"] == collected.id)["settlement"] is None
+    assert "amount_due_cash" not in json.dumps(listed)
+
+    _as(client, UserProfile.ROLE_OFFICE)
+    listed = client.get("/api/v1/queue-tickets/", {"page_size": 200}).json()["results"]
+    assert next(row for row in listed if row["id"] == collected.id)["settlement"]["amount_due_cash"] == "12.00"
     item = client.get(f"/api/v1/queue-tickets/{collected.id}/").json()
     assert item["settlement"] == {
         "payment_mode": "oil", "molenda_kg": "3.78", "oil_returned_kg": "34.01", "amount_due_cash": "12.00",

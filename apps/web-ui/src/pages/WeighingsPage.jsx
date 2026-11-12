@@ -4,7 +4,7 @@ import 'moment/locale/it'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import undoStore from '../lib/undoStore'
 import { apiFetch, describeError, onDataChanged } from '../lib/api'
-import { formatDateTime, formatNumber, formatPricePerKg, formatTime, toNumber } from '../lib/format'
+import { formatDateTime, formatNumber, formatPricePerKg, formatTime, lineAmount, priceText, toNumber } from '../lib/format'
 import useDialog from '../hooks/useDialog'
 import DataTable from '../components/DataTable'
 import CustomerComboBox from '../components/CustomerComboBox'
@@ -72,13 +72,6 @@ function sourceKey(source) {
 // Kilos and euros go to the API as decimal strings, never floats.
 const decimalText = (value) => String(value ?? '').trim().replace(',', '.')
 const grams = (value) => formatNumber(value, { minimumFractionDigits: 3, maximumFractionDigits: 3 })
-// Prices per kg have up to 4 decimals (a price per quintal divided by 100): the API's "0.1500"
-// is shown as "0.15", "0.1350" as "0.135"; never fewer than the cents.
-const priceText = (value) => {
-  if (value === null || value === undefined) return ''
-  const match = /^(-?\d+)\.(\d{2})(\d*)$/.exec(String(value))
-  return match ? `${match[1]}.${match[2]}${match[3].replace(/0+$/, '')}` : String(value)
-}
 
 // Bulk actions: every request is checked, the refused ones are reported (they used to vanish).
 async function settleAll(requests) {
@@ -90,7 +83,8 @@ export function PriceEditor({ weighing, onSaved }) {
   const { t } = useTranslation()
   const netKg = toNumber(weighing.net_kg) || 0
   const initialPrice = priceText(weighing.applied_price_per_kg)
-  const initialTotal = initialPrice !== '' && netKg > 0 ? String((Number(initialPrice) * netKg).toFixed(2)) : ''
+  // the amount as the backend bills it (half up at the cent), from the API's decimal strings
+  const initialTotal = initialPrice !== '' && netKg > 0 ? lineAmount(initialPrice, weighing.net_kg) : ''
   const [price, setPrice] = useState(initialPrice)
   const [total, setTotal] = useState(initialTotal)
   const [saving, setSaving] = useState(false)
@@ -101,7 +95,7 @@ export function PriceEditor({ weighing, onSaved }) {
     setPrice(value)
     const parsed = Number(value)
     if (!Number.isNaN(parsed) && netKg > 0) {
-      setTotal(String((parsed * netKg).toFixed(2)))
+      setTotal(lineAmount(value, weighing.net_kg))
     } else {
       setTotal('')
     }
@@ -113,7 +107,8 @@ export function PriceEditor({ weighing, onSaved }) {
     const parsed = Number(value)
     if (!Number.isNaN(parsed) && netKg > 0) {
       const computedPrice = parsed / netKg
-      setPrice(String(Number.isFinite(computedPrice) ? computedPrice.toFixed(2) : computedPrice))
+      // 4 decimals, as the API stores them: 55.35 € on 410 kg is 0.135 €/kg, not 0.14 (57.40 €)
+      setPrice(Number.isFinite(computedPrice) ? priceText(computedPrice.toFixed(4)) : String(computedPrice))
     } else {
       setPrice('')
     }
@@ -124,7 +119,7 @@ export function PriceEditor({ weighing, onSaved }) {
     try {
       const payload = {}
       if (price !== '' && !Number.isNaN(Number(price))) payload.applied_price_per_kg = decimalText(price)
-      else if (total !== '' && !Number.isNaN(Number(total)) && netKg > 0) payload.applied_price_per_kg = (Number(total) / netKg).toFixed(2)
+      else if (total !== '' && !Number.isNaN(Number(total)) && netKg > 0) payload.applied_price_per_kg = (Number(total) / netKg).toFixed(4)
 
       await apiFetch(`/weighings/${weighing.id}/`, { method: 'PATCH', body: payload })
       addToast({ title: t('weighings.price_saved'), color: 'success' })

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
-import { formatDateTime, formatEuro, formatKg, formatTime, millToday, sumDecimals, toCsv, toNumber } from '../format'
+import { formatDateTime, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../format'
 
 describe('format', () => {
   it('parses the API decimal strings', () => {
@@ -14,6 +14,30 @@ describe('format', () => {
     expect(formatKg('499.750')).toBe('499,75 kg')
     expect(formatEuro('74.97').replace(/\s/g, ' ')).toBe('74,97 €')
     expect(formatKg(null)).toBe('— kg')
+  })
+
+  it('shows prices per kg with their 4 decimals, never fewer than the cents', () => {
+    const plain = (text) => text.replace(/\s/g, ' ')
+    expect(plain(formatPricePerKg('0.1350'))).toBe('0,135 €/kg') // 13,50 €/q.le: was "0,14 €/kg"
+    expect(plain(formatPricePerKg('0.1500'))).toBe('0,15 €/kg')
+    expect(plain(formatPricePerKg('0.1234'))).toBe('0,1234 €/kg')
+    expect(plain(formatEuro('57.4'))).toBe('57,40 €') // amounts keep the cents
+    expect(priceText('0.1350')).toBe('0.135')
+    expect(priceText('0.1500')).toBe('0.15')
+    expect(priceText((55.35 / 410).toFixed(4))).toBe('0.135')
+    expect(priceText(null)).toBe('')
+  })
+
+  it('works out amounts at the cent half up, as the backend bills them', () => {
+    expect((0.1235 * 410).toFixed(2)).toBe('50.63') // the float maths the editor used
+    expect(lineAmount('0.1235', '410.000')).toBe('50.64')
+    expect(lineAmount('0.135', '410')).toBe('55.35')
+    expect(lineAmount('0.15', '312.500')).toBe('46.88') // 46.875: half up
+    expect(lineAmount('0,25', '410')).toBe('102.50')
+    expect(lineAmount('0.12345', '1')).toBe('0.12') // a 5th decimal rounds the price first
+    expect(lineAmount('', '410')).toBe('')
+    expect(lineAmount('abc', '410')).toBe('')
+    expect(formatEuro('12', { maximumFractionDigits: 0 }).replace(/\s/g, ' ')).toBe('12 €') // no RangeError
   })
 
   it('sums decimal strings without float drift', () => {

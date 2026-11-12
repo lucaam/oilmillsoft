@@ -451,7 +451,10 @@ def _optional_non_negative_decimal(value, field_name, quantum, max_value):
         raise ValueError(f"{field_name} deve essere un numero.") from None
     if not number.is_finite() or number < 0:
         raise ValueError(f"{field_name} deve essere un numero maggiore o uguale a zero.")
-    number = number.quantize(Decimal(quantum), rounding=ROUND_HALF_UP)
+    try:
+        number = number.quantize(Decimal(quantum), rounding=ROUND_HALF_UP)
+    except InvalidOperation:  # more digits than the decimal context (e.g. 1e30): far too big
+        raise ValueError(f"{field_name} supera il valore massimo consentito ({max_value}).") from None
     if number > Decimal(max_value):
         raise ValueError(f"{field_name} supera il valore massimo consentito ({max_value}).")
     return number

@@ -339,7 +339,7 @@ Gli addebiti di ogni partita sono in parte automatici e in parte inseriti a mano
 |---|---|---|---|
 | `PriceList` (nuovo) | `name` Char(80); `valid_from` Date unique; `notes` Text; `molenda_mode` Char(8): `percent`, `value`; `molenda_percent` Decimal(5,2); `oil_value_per_kg` Decimal(8,2); `created_at`; `created_by` FK User SET_NULL | modo `db_default=""`, gli altri null | i parametri della molenda li usa F6 |
 | `PriceListItem` (nuovo) | `price_list` FK CASCADE (`items`); `kind` Char(16): `milling`, `washing`, `defoliation`, `storage`, `container`, `other`; `code` Char(32); `name` Char(120); `unit` Char(10): `kg`, `quintal`, `hour`, `piece`, `flat`, `kg_month`; `price_member` e `price_non_member` Decimal(10,4); `minimum_quantity` Decimal(10,3); `minimum_amount` Decimal(10,2); `auto_apply` Bool; `is_active` Bool; `position` PositiveSmallInt | minimi null; `auto_apply` `db_default=False`; `is_active` `db_default=True` | vincoli: unique (`price_list`, `code`); unique parziale su `price_list` con `kind=milling` e `is_active` |
-| `PartitaCharge` (nuovo) | `ticket` FK QueueTicket CASCADE (`charges`); `item` FK PriceListItem PROTECT; `description` Char(120); `unit` Char(10); `quantity` Decimal(10,3); `unit_price` Decimal(10,4); `amount` Decimal(10,2); `is_automatic`, `minimum_applied` e `settled_in_oil` Bool; `created_at`; `created_by` FK SET_NULL | i Bool con `db_default=False` | CASCADE: una partita si elimina solo prima della molitura, e in quel momento le righe non esistono |
+| `PartitaCharge` (nuovo) | `ticket` FK QueueTicket CASCADE (`charges`); `item` FK PriceListItem PROTECT; `description` Char(120); `unit` Char(10); `quantity` Decimal(10,3); `unit_price` Decimal(10,4); `amount` Decimal(10,2); `is_automatic`, `minimum_applied` e `settled_in_oil` Bool; `created_at`; `created_by` FK SET_NULL | i Bool con `db_default=False` | CASCADE: una partita si elimina solo prima della molitura e senza righe. Con righe o addebiti chiusi la rimozione dalla coda risponde 409 (anche con notifiche al cliente) |
 | `QueueTicket.charges_closed_at` | DateTime | null | |
 | `QueueTicket.charges_closed_by` | FK User SET_NULL, `related_name="+"` | null | |
 | `Weighing.applied_price_per_kg` | AlterField da Decimal(8,2) a Decimal(10,4) | invariato | 13,50 €/q.le diventa esattamente 0,1350 €/kg |
@@ -355,7 +355,7 @@ Migrazione `0052_price_list_charges`. È reversibile: il reverse dell'AlterField
   - Se l'importo della molitura è sotto il minimo in euro, la riga vale la differenza.
   - Se ci sono entrambi i minimi si applica l'integrazione più alta.
 - **Voci `auto_apply`** (unità kg, q.le o forfait): diventano righe automatiche calcolate su `olives_kg`.
-- **Righe manuali**: voce più quantità nell'unità della voce (contenitori a pezzi, stoccaggio in kg × mese, ore). L'importo è quantità × prezzo, al centesimo. Si aggiungono solo con la partita in `milling`, `completed` o `collected` e con gli addebiti aperti.
+- **Righe manuali**: voce più quantità nell'unità della voce (contenitori a pezzi, stoccaggio in kg × mese, ore). L'importo è quantità × prezzo, al centesimo. Si aggiungono solo con la partita in `milling`, `completed` o `collected` e con gli addebiti aperti. Si eliminano, sempre con gli addebiti aperti, anche quando la partita è tornata in coda da una molitura senza olio: una partita con righe non si rimuove dalla coda (409), quindi prima si eliminano le righe.
 - **Chiusura** (STAFF): materializza le righe automatiche con lo snapshot di prezzi e descrizioni e imposta `charges_closed_at`. Da quel momento le righe non si modificano.
 - **Riapertura**: solo ADMINS. Elimina le righe automatiche e mantiene quelle manuali.
 - **Audit**: `charges.line_added`, `charges.line_removed`, `charges.closed`, `charges.reopened`, con before/after.
@@ -561,7 +561,7 @@ Funzione di servizio: `receipts.render_pdf(weighing, *, fmt, copy, lang, pin=Non
 | Metodo e path | Ruoli | Note |
 |---|---|---|
 | `POST /api/v1/public/links/<token>/pin/` | pubblico, con throttle | `{pin}`; risposte: 200 `{portal_key, expires_in}`, 403, 409, 410, 429 |
-| `GET /api/v1/public/links/<token>/portal/` | pubblico + `PortalKeyRequired` (header `X-Portal-Key`) | senza chiave: 401 `{pin_required: true}` |
+| `GET /api/v1/public/links/<token>/portal/` | pubblico + `PortalKeyRequired` (header `X-Portal-Key`) | link revocato o scaduto: 410, con qualsiasi chiave; senza chiave: 401 `{pin_required: true}` |
 | `GET /api/v1/public/links/<token>/portal/receipt/` | pubblico + `PortalKeyRequired` | PDF |
 
 **UI** (`PublicWeighingPage`)
@@ -660,7 +660,7 @@ Seam di WP0-BE in `services.queue.transition`: il passaggio `collected → compl
 | `GET /api/v1/queue-tickets/{id}/delivery/` | |
 | `POST /api/v1/queue-tickets/{id}/delivery/undo/` | |
 
-Serializer della partita (WP0-BE): `settlement {payment_mode, molenda_kg, oil_returned_kg, amount_due_cash, delivered_at}`, oppure null.
+Serializer della partita (WP0-BE): `settlement {payment_mode, molenda_kg, oil_returned_kg, amount_due_cash, delivered_at}`, oppure null. È null anche per chi non è STAFF (tablet, forklift, viewer), che non accede alla consegna. Con una consegna, `allowed_transitions` di una partita `collected` non contiene `completed`.
 
 **UI** (QueuePage, slot `DeliveryButton`)
 - Il pulsante `delivery-open` compare per lo STAFF sulle partite `completed` e su quelle `collected` senza consegna. Apre un EuiModal (`delivery-modal`) con:

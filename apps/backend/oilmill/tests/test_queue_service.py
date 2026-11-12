@@ -1,16 +1,27 @@
 """Step E20: queue service (transitions, batches, undo by event, "accoda tutte", ETA)."""
 
 import json
+import threading
+import time
 from datetime import timedelta
 from decimal import Decimal
 
 import pytest
+from django.db import connection, transaction
 from django.utils import timezone
 
-from oilmill.models import AppConfiguration, AuditEvent, MillingBatch, QueueTicket, UserProfile
+from oilmill.models import AppConfiguration, AuditEvent, MillingBatch, PartitaCharge, QueueTicket, UserProfile
 from oilmill.services import queue as queue_service
 from oilmill.services.insights import build_operations_insights
-from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, UserFactory, WeighingFactory
+from oilmill.tests.factories import (
+    CustomerFactory,
+    CustomerNotificationFactory,
+    OilSettlementFactory,
+    PartitaChargeFactory,
+    QueueTicketFactory,
+    UserFactory,
+    WeighingFactory,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -421,3 +432,112 @@ def test_liters_decide_the_yield_and_zero_clears_it(tablet):
     queue_service.record_oil(batch.id, actor=None, oil_yield=Decimal("0.150"))
     batch.refresh_from_db()
     assert batch.oil_liters == Decimal("75.00")
+
+
+# --- wave A review: deliveries, provenance and charges around remove/undo, advance vs oil ------
+
+
+def test_a_delivery_takes_back_to_ready_out_of_the_offered_moves(client):
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    delivered = OilSettlementFactory().ticket
+    plain = QueueTicketFactory(status=QueueTicket.STATUS_COLLECTED)
+
+    assert client.get(f"/api/v1/queue-tickets/{delivered.id}/").json()["allowed_transitions"] == []
+    assert client.get(f"/api/v1/queue-tickets/{plain.id}/").json()["allowed_transitions"] == ["completed"]
+    # the button the page would draw matches what the service accepts
+    with pytest.raises(queue_service.QueueError):
+        queue_service.transition(delivered.id, QueueTicket.STATUS_COMPLETED, actor=None)
+
+
+def test_undoing_a_removal_never_mixes_provenances(tablet):
+    customer = CustomerFactory()
+    first, second = (WeighingFactory(customer=customer) for _ in range(2))
+    ticket = _post(tablet, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id}).json()
+    removal = _post(tablet, f"/api/v1/queue-tickets/{ticket['id']}/remove/").json()["event_id"]
+    # the provenance of one delivery is corrected while the partita is out of the queue
+    type(second).objects.filter(pk=second.pk).update(is_organic=True)
+
+    response = _undo(tablet, removal)
+
+    assert response.status_code == 409
+    assert not QueueTicket.objects.filter(pk=ticket["id"]).exists()
+    assert set(type(first).objects.filter(pk__in=[first.pk, second.pk]).values_list("queue_ticket", flat=True)) == {None}
+    assert AuditEvent.objects.get(pk=removal).undone_at is None  # can be retried once corrected
+
+
+def test_a_partita_with_charges_or_notices_never_leaves_the_queue(tablet):
+    _capacity(2)
+    customer = CustomerFactory()
+    WeighingFactory(customer=customer)
+    ticket = QueueTicket.objects.get(pk=_post(tablet, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id}).json()["id"])
+    # a line added during the milling (F3), which then goes back to the queue without oil
+    assert _status(tablet, ticket, "milling").status_code == 200
+    line = PartitaChargeFactory(ticket=ticket)
+    assert _status(tablet, ticket, "queued").status_code == 200
+
+    refused = _post(tablet, f"/api/v1/queue-tickets/{ticket.id}/remove/")
+    assert refused.status_code == 409
+    assert QueueTicket.objects.filter(pk=ticket.pk).exists() and PartitaCharge.objects.filter(pk=line.pk).exists()
+    assert not AuditEvent.objects.filter(event_type="queue.removed").exists()
+
+    # closed charges (even without lines) and the notices sent keep it in the queue too
+    PartitaCharge.objects.filter(pk=line.pk).delete()
+    QueueTicket.objects.filter(pk=ticket.pk).update(charges_closed_at=timezone.now())
+    assert _post(tablet, f"/api/v1/queue-tickets/{ticket.id}/remove/").status_code == 409
+    QueueTicket.objects.filter(pk=ticket.pk).update(charges_closed_at=None)
+    notice = CustomerNotificationFactory(ticket=ticket)
+    assert _post(tablet, f"/api/v1/queue-tickets/{ticket.id}/remove/").status_code == 409
+
+    notice.delete()  # nothing left that the removal would lose: it goes
+    assert _post(tablet, f"/api/v1/queue-tickets/{ticket.id}/remove/").status_code == 200
+    assert not QueueTicket.objects.filter(pk=ticket.pk).exists()
+
+
+def test_absurd_kilos_for_a_manual_partita_are_a_400_not_a_500(tablet):
+    customer = CustomerFactory()
+    response = _post(tablet, "/api/v1/queue-tickets/enqueue-customer/", {"customer_id": customer.id, "olives_kg": "1e30"})
+    assert response.status_code == 400
+    assert "olives_kg" in response.json()["detail"]
+    assert not QueueTicket.objects.filter(customer=customer).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_advance_never_writes_back_the_oil_recorded_while_it_waited():
+    _capacity(1)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_MILLING, olives_kg=Decimal("275.00"))
+    batch = MillingBatch.objects.create(ticket=ticket, started_at=timezone.now())
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_backend_pid()")
+        advancing_pid = cursor.fetchone()[0]  # this thread's connection runs advance()
+    recorded = threading.Event()
+    saw_advance_waiting = threading.Event()
+
+    def record_oil_until_advance_waits():
+        try:
+            with transaction.atomic():  # the recording commits only once advance waits for the ticket
+                queue_service.record_oil(batch.id, actor=None, oil_liters=Decimal("41.25"))
+                recorded.set()
+                deadline = time.monotonic() + 20
+                with connection.cursor() as cursor:
+                    while time.monotonic() < deadline:
+                        cursor.execute("SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = %s", [advancing_pid])
+                        row = cursor.fetchone()
+                        if row and row[0]:
+                            saw_advance_waiting.set()
+                            break
+                        time.sleep(0.02)
+        finally:
+            connection.close()  # every thread has its own connection
+
+    recorder = threading.Thread(target=record_oil_until_advance_waits)
+    recorder.start()
+    assert recorded.wait(timeout=20)
+    result, _event = queue_service.advance(actor=None)
+    recorder.join(timeout=20)
+
+    # the interleaving really happened: advance read the batch while the recording was open
+    assert saw_advance_waiting.is_set() and not recorder.is_alive()
+    assert result["completed_id"] == ticket.id
+    batch.refresh_from_db()
+    assert batch.completed_at is not None
+    assert (batch.oil_liters, batch.oil_kg, batch.oil_measured_unit) == (Decimal("41.25"), Decimal("37.79"), "l")

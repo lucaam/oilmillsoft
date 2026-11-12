@@ -23,7 +23,7 @@ import DataTable from '../components/DataTable'
 // Phase 2 slot (fase-2-funzioni-competitor.md §5.5): the customer's partita lines (F3)
 import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
 import { apiFetch, describeError } from '../lib/api'
-import { formatEuro, formatKg, formatTime, millToday, sumDecimals, toCsv, toNumber } from '../lib/format'
+import { formatEuro, formatKg, formatTime, millToday, priceText, sumDecimals, toCsv, toNumber } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 
 // The API sends decimal strings; numeric copies are added for sorting and totals.
@@ -89,7 +89,7 @@ export default function RevenueTodayPage({ user }) {
     try {
       const updated = await apiFetch(`/revenue/customers/${customer.customer_id}/`, {
         method: 'PATCH',
-        body: { price_per_kg: nextValue.toFixed(2), date_from: dateFrom, date_to: dateTo },
+        body: { price_per_kg: nextValue.toFixed(4), date_from: dateFrom, date_to: dateTo }, // 4 decimals, as stored
       })
       // merge the recomputed row (price_per_kg, amount_due, weighings) so totals update immediately
       setData((prev) => ({
@@ -179,13 +179,13 @@ export default function RevenueTodayPage({ user }) {
         <EuiInlineEditText
           size="s"
           inputAriaLabel={t('revenue_today.price_per_kg')}
-          defaultValue={Number(value || 0).toFixed(2)}
+          defaultValue={priceText(customer.price_per_kg ?? '0.00')}
           readModeProps={{ iconType: 'pencil', iconSide: 'right' }}
-          editModeProps={{ inputProps: { prepend: '€', type: 'number', step: 0.01, min: 0 } }}
+          editModeProps={{ inputProps: { prepend: '€', type: 'number', step: 0.0001, min: 0 } }}
           onSave={(next) => savePrice(customer, next)}
           data-test-subj="revenue-price-editor"
         />
-      ) : formatEuro(customer.price_per_kg)),
+      ) : formatEuro(customer.price_per_kg, { maximumFractionDigits: 4 })),
     },
     { field: 'amount_value', name: t('revenue_today.amount'), align: 'right', dataType: 'number', sortable: true, render: (_value, customer) => formatEuro(customer.amount_due) },
   ]
@@ -217,7 +217,7 @@ export default function RevenueTodayPage({ user }) {
           </EuiFlexItem>
           <EuiFlexItem>
             <EuiPanel paddingSize="m" hasBorder>
-              <EuiStat title={formatEuro(summary.avgPrice)} description={t('revenue_today.stats.avg_price')} titleColor="default" isLoading={loading} />
+              <EuiStat title={formatEuro(summary.avgPrice, { maximumFractionDigits: 4 })} description={t('revenue_today.stats.avg_price')} titleColor="default" isLoading={loading} />
             </EuiPanel>
           </EuiFlexItem>
         </EuiFlexGrid>

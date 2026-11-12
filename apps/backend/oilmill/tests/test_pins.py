@@ -163,3 +163,20 @@ def test_the_portal_permission_refuses_a_key_superseded_by_a_reprint(link):
     pins.issue_pin(link)
     response = _call(link.token, key)
     assert response.status_code == 401 and response.data["pin_required"] is True
+
+
+def test_the_portal_permission_refuses_a_revoked_or_expired_link_whatever_the_key(link):
+    pins.issue_pin(link)
+    key = pins.portal_key(link)
+    # the admin's revocation keeps the PIN, so the key still verifies on its own
+    PublicLink.objects.filter(pk=link.pk).update(revoked_at=timezone.now())
+    assert pins.verify_portal_key(PublicLink.objects.get(pk=link.pk), key)
+
+    revoked = _call(link.token, key)
+    assert revoked.status_code == 410 and "pin_required" not in revoked.data
+
+    stale = PublicLink.for_weighing(WeighingFactory())  # a delivery never queued: valid for a while
+    PublicLink.objects.filter(pk=stale.pk).update(created_at=timezone.now() - timedelta(days=PublicLink.VALID_WITHOUT_TICKET_DAYS + 1))
+    pins.issue_pin(stale)
+    assert _call(stale.token, pins.portal_key(stale)).status_code == 410
+    assert _call(stale.token).status_code == 410  # no key needed to learn it is gone, as the public pages say

@@ -38,7 +38,7 @@ from ..models import (
 from . import oil as oil_service
 from .audit import record as audit
 from .numbering import next_position
-from .partita import create_partita, matches_group, total_kg
+from .partita import create_partita, matches_group, partita_group_key, total_kg
 
 Q = QueueTicket
 TRANSITIONS = {
@@ -61,8 +61,19 @@ class QueueError(Exception):
         self.status = status
 
 
+def _has_settlement(ticket):
+    try:
+        return ticket.settlement is not None  # select_related by the queue viewset: no query per row
+    except OilSettlement.DoesNotExist:
+        return False
+
+
 def allowed_transitions(ticket):
-    return list(TRANSITIONS.get(ticket.status, ()))
+    moves = list(TRANSITIONS.get(ticket.status, ()))
+    if ticket.status == Q.STATUS_COLLECTED and _has_settlement(ticket):
+        # F6: transition refuses it (409); the delivery is undone by its own action
+        moves.remove(Q.STATUS_COMPLETED)
+    return moves
 
 
 def lock_capacity() -> int:
@@ -250,7 +261,11 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
             before_completed = _snapshot(completed)
             completed.status = Q.STATUS_COMPLETED
             completed.save(update_fields=["status", "updated_at"])
-            batch = getattr(completed, "batch", None) or MillingBatch(ticket=completed, started_at=None)
+            # the batch locked after its ticket, as transition and record_oil take them: the
+            # row joined above is the statement's snapshot, older than an oil recording that
+            # committed while this waited for the ticket (saving it would write that oil back)
+            batch = MillingBatch.objects.select_for_update().filter(ticket=completed).first()
+            batch = batch or MillingBatch(ticket=completed, started_at=None)
             batch.completed_at = now
             _record_on(batch, completed, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
             batch.save()
@@ -358,6 +373,14 @@ def remove(ticket_id, *, actor, event_type="queue.removed", expect_status=None):
         batch = MillingBatch.objects.select_for_update().filter(ticket=ticket).first()
         if _has_oil(batch):
             raise QueueError("La partita ha olio registrato: non si può rimuovere.")
+        # Charge lines and notices are CASCADE: a removal would drop billable lines (added from
+        # milling on, F3; the milling may come back to the queue without oil) or the log of what
+        # the customer was told. They are dealt with first (lines are deleted while the charges
+        # are open), so the removal and its undo never lose or bring back half of them.
+        if ticket.charges_closed_at is not None or ticket.charges.exists():
+            raise QueueError("La partita ha addebiti registrati: eliminali (con gli addebiti aperti) prima di rimuoverla dalla coda.")
+        if ticket.notifications.exists():
+            raise QueueError("Il cliente ha già ricevuto avvisi per questa partita: non si può rimuovere dalla coda.")
         payload = {
             "ticket_id": ticket.id,
             "customer_number": ticket.customer.customer_number,
@@ -401,6 +424,10 @@ def _restore_removed(payload, event, *, actor):
     )
     if removed_ids and not free:
         raise QueueError("Le pesate di questa partita sono già in un'altra partita: non c'è niente da ripristinare.")
+    if len({partita_group_key(weighing) for weighing in free}) > 1:
+        # provenance edited while the partita was out of the queue: a partita never mixes
+        # organic with conventional olives, nor DOP/IGP with others (services.partita)
+        raise QueueError("Le pesate di questa partita ora hanno provenienze diverse: accodale di nuovo separatamente.")
     status = payload.get("status", Q.STATUS_QUEUED)
     ticket = Q.objects.create(
         id=ticket_id, customer=customer, campaign=campaign, queue_number=queue_number,

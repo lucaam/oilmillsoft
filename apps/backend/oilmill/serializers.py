@@ -319,7 +319,22 @@ class QueueTicketSerializer(serializers.ModelSerializer):
 
         return provenance_of(obj)
 
+    def _reader_is_staff(self):
+        """Once per serializer: with many=True one child instance serializes every row, and
+        the role is read from the database."""
+        if not hasattr(self, "_staff_reader"):
+            from .permissions import STAFF, has_role
+
+            request = self.context.get("request")
+            self._staff_reader = request is not None and has_role(request.user, *STAFF)
+        return self._staff_reader
+
     def get_settlement(self, obj):
+        # F6: no access to the delivery outside the office (tablet, forklift, viewer), and no
+        # debt status on the tablet (fase-2-pagamenti-e-limiti.md §2.9): null, as without one.
+        # allowed_transitions already leaves out the moves a delivery forbids.
+        if not self._reader_is_staff():
+            return None
         try:
             settlement = obj.settlement
         except OilSettlement.DoesNotExist:

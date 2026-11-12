@@ -84,6 +84,9 @@ def test_the_service_rounds_half_up_to_the_hundredth():
         {"oil_kg": True},
         {"oil_kg": "NaN"},
         {"oil_kg": "99999999.99"},  # its litres would not fit the column
+        {"oil_kg": "1e30"},  # too many digits to quantize: was a 500
+        {"oil_liters": "1E+40"},
+        {"oil_yield_l_per_kg": "1e30"},
     ],
 )
 def test_invalid_oil_is_refused_and_nothing_is_written(client, payload):

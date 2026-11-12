@@ -19,14 +19,50 @@ export function formatNumber(value, { minimumFractionDigits = 0, maximumFraction
 
 export const formatKg = (value, digits = 2) => `${formatNumber(value, { maximumFractionDigits: digits })} kg`
 export const formatLiters = (value, digits = 2) => `${formatNumber(value, { maximumFractionDigits: digits })} L`
-export const formatPricePerKg = (value) => `${formatEuro(value)}/kg`
+// Prices per kg have up to 4 decimals (a price per quintal divided by 100): 0.1350 is
+// "0,135 €/kg", never rounded to the cents the amounts do not use.
+export const formatPricePerKg = (value) => `${formatEuro(value, { maximumFractionDigits: 4 })}/kg`
 export const formatMinutes = (value, digits = 1) => `${formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits })} min`
 export const formatPercent = (value, digits = 1) => `${formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits })}%`
 
-export function formatEuro(value) {
+export function formatEuro(value, { maximumFractionDigits = 2 } = {}) {
   const number = toNumber(value)
   if (number === null) return '—'
-  return new Intl.NumberFormat(locale(), { style: 'currency', currency: 'EUR' }).format(number)
+  const minimumFractionDigits = Math.min(2, maximumFractionDigits) // min > max is a RangeError
+  return new Intl.NumberFormat(locale(), { style: 'currency', currency: 'EUR', minimumFractionDigits, maximumFractionDigits }).format(number)
+}
+
+// A decimal text ("0.1235", "410", "0,5") as an integer of 10^-digits units, rounded half up
+// (BigInt: exact for any column size). null when it is not a number.
+function scaledInteger(value, digits) {
+  const match = /^(-?)(\d*)(?:[.,](\d*))?$/.exec(String(value ?? '').trim())
+  if (!match || (match[2] === '' && !match[3])) return null
+  const [, sign, whole, fraction = ''] = match
+  let units = BigInt((whole || '0') + fraction.padEnd(digits, '0').slice(0, digits))
+  if (fraction.length > digits && Number(fraction[digits]) >= 5) units += 1n
+  return sign ? -units : units
+}
+
+// price per kg x kilos at the cent, rounded half up like the backend's amounts (Decimal
+// HALF_UP): float maths gave 50.63 for 0.1235 x 410 kg where the backend bills 50.64.
+// Prices have up to 4 decimals, kilos 3: "50.64", or '' when either is not a number.
+export function lineAmount(pricePerKg, kg) {
+  const price = scaledInteger(pricePerKg, 4)
+  const kilos = scaledInteger(kg, 3)
+  if (price === null || kilos === null) return ''
+  const product = price * kilos // 10^-7 EUR
+  const negative = product < 0n
+  const cents = ((negative ? -product : product) + 50000n) / 100000n
+  const text = `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`
+  return negative && cents !== 0n ? `-${text}` : text
+}
+
+// The text of a price per kg in an input: the API's "0.1500" is "0.15", "0.1350" is "0.135";
+// never fewer than the cents. Numbers get the same (a computed price: toFixed(4) first).
+export function priceText(value) {
+  if (value === null || value === undefined) return ''
+  const match = /^(-?\d+)\.(\d{2})(\d*)$/.exec(String(value))
+  return match ? `${match[1]}.${match[2]}${match[3].replace(/0+$/, '')}` : String(value)
 }
 
 // Dates and times for people, always in the mill's time zone: a kiosk or phone set to UTC

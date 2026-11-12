@@ -73,7 +73,10 @@ def parse_decimal(value, field_name, quantum=CENT, max_value=MAX_QUANTITY):
         raise OilError(f"{field_name} deve essere un numero.") from None
     if not number.is_finite() or number < 0:
         raise OilError(f"{field_name} deve essere un numero maggiore o uguale a zero.")
-    number = _quantize(number, quantum)
+    try:
+        number = _quantize(number, quantum)
+    except InvalidOperation:  # more digits than the decimal context (e.g. 1e30): far too big
+        raise OilError(f"{field_name} supera il valore massimo consentito ({max_value}).") from None
     if number > max_value:
         raise OilError(f"{field_name} supera il valore massimo consentito ({max_value}).")
     return number
