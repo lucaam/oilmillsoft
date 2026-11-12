@@ -238,7 +238,7 @@ export default function ConflictModal({ opId, onClose }) {
                   { id: 'conflict-choice-server', label: t('offline.conflict.keep_server'), 'data-test-subj': 'conflict-keep-server' },
                   {
                     id: 'conflict-choice-mine',
-                    label: mineChange ? t('offline.conflict.apply_mine', { consequence: consequence(t, item, server) }) : t('offline.conflict.apply_mine_unavailable'),
+                    label: mineChange ? t('offline.conflict.apply_mine', { consequence: consequence(t, item, server, mineChange) }) : t('offline.conflict.apply_mine_unavailable'),
                     disabled: !mineChange,
                     'data-test-subj': 'conflict-apply-mine',
                   },
@@ -267,7 +267,11 @@ export default function ConflictModal({ opId, onClose }) {
 }
 
 // What "apply mine" does, in words: "riapre la molitura (ora: Pronta)", "52,4 L al posto di 50 L".
-function consequence(t, item, server) {
+function consequence(t, item, server, change) {
+  if (change?.type === 'batch.record_oil') {
+    const body = change.request.body || {}
+    return t('offline.conflict.consequence_oil', { mine: formatLiters(body.oil_liters ?? body.oil_kg), server: formatLiters(server?.batch?.oil_liters) })
+  }
   if (item.type === 'queue.set_status') {
     return t('offline.conflict.consequence_status', { from: statusLabel(t, server?.status), to: statusLabel(t, item.request.body?.status) })
   }

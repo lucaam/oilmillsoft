@@ -4,8 +4,8 @@ import { RESYNC_EVENT, apiFetch } from '../lib/api'
 import ConflictModal from './ConflictModal'
 import LogoutDialog from './LogoutDialog'
 import OutboxFlyout from './OutboxFlyout'
-import { getNetworkState, networkStatus, subscribeNetwork } from './network'
-import { bindReadCacheUser, clearStaleMarks, getStaleSince, purgeExpiredSnapshots, subscribeStale } from './readCache'
+import { getNetworkState, networkStatus, onProbeRequest, subscribeNetwork } from './network'
+import { bindReadCacheUser, clearStaleMarks, clearUserSnapshots, getStaleSince, purgeExpiredSnapshots, subscribeStale } from './readCache'
 import { getOutbox, setRuntimeHooks } from './runtime'
 import { clearSessionCache } from './sessionCache'
 
@@ -113,11 +113,18 @@ export function ConnectivityProvider({ children, user = null, refreshUser }) {
     }
   }, [outbox])
 
-  // a new user: their outbox; what the previous one saw in this session goes
-  const previousUser = useRef(userId)
+  // A new user, with or without a logout in between (an expired session, then someone else
+  // signs in): their outbox; what the previous one saw goes, in memory and on disk.
+  const lastUser = useRef(userId)
   useEffect(() => {
-    if (previousUser.current !== null && previousUser.current !== userId) clearSessionCache()
-    previousUser.current = userId
+    if (userId !== null) {
+      const previous = lastUser.current
+      if (previous !== null && previous !== userId) {
+        clearSessionCache()
+        clearUserSnapshots(previous)
+      }
+      lastUser.current = userId
+    }
     outbox.bindUser(userId)
   }, [outbox, userId])
 
@@ -143,15 +150,26 @@ export function ConnectivityProvider({ children, user = null, refreshUser }) {
 
   // The probe goes through the same proxy as the API (/healthz would answer while the API is
   // down) and also tells whether the session is still this user's.
-  const probe = useCallback(async () => {
-    try {
-      const state = await apiFetch('/auth/state/', { timeoutMs: 5000 })
-      const current = userRef.current
-      if (current && (current.session_unverified || !state?.authenticated || state.user?.id !== current.id)) refreshRef.current?.()
-    } catch {
-      // the failure is already in offline/network.js
-    }
+  // One probe at a time; its own timeout is the one that marks the server unreachable.
+  const probing = useRef(null)
+  const probe = useCallback(() => {
+    if (probing.current) return probing.current
+    probing.current = (async () => {
+      try {
+        const state = await apiFetch('/auth/state/', { timeoutMs: 5000, probe: true })
+        const current = userRef.current
+        if (current && (current.session_unverified || !state?.authenticated || state.user?.id !== current.id)) refreshRef.current?.()
+      } catch {
+        // the failure is already in offline/network.js
+      } finally {
+        probing.current = null
+      }
+    })()
+    return probing.current
   }, [])
+
+  // a request timed out somewhere: is the server down, or was it just slow?
+  useEffect(() => onProbeRequest(() => { probe() }), [probe])
 
   const base = networkStatus(network)
   useEffect(() => {

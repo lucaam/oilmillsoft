@@ -3,8 +3,9 @@
 // online · offline · unreachable · syncing, and the outbox asks it before sending.
 // It never imports lib/api.js (api.js imports this module).
 //   offline: the browser says there is no network (navigator.onLine === false);
-//   unreachable: there is a network but the API does not answer (TypeError, timeout,
-//     502/503/504 from the proxy), until a request or the probe gets an answer again.
+//   unreachable: there is a network but the API does not answer (a failed connection, the
+//     probe's timeout, 502/503/504 from the proxy), until a request or the probe gets an
+//     answer again. One request's timeout only asks for a probe (requestProbe).
 // It also keeps the offset of the server's clock (the `Date` header), so the times of the
 // operations sent later (occurred_at, X-Client-Queued-At) are the server's.
 
@@ -71,9 +72,11 @@ function clockOffset(dateHeader, startedAt, endedAt) {
 }
 
 // An HTTP answer arrived (any status). 502/503/504 come from the proxy: the backend is down.
-export function reportResponse({ status, date, startedAt = Date.now(), endedAt = Date.now() } = {}) {
+// A 503 in JSON is the backend itself answering (idempotency_in_progress): it is up.
+export function reportResponse({ status, date, contentType = null, startedAt = Date.now(), endedAt = Date.now() } = {}) {
   const change = {}
-  if (UNREACHABLE_STATUSES.has(status)) {
+  const fromBackend = status === 503 && /json/i.test(contentType || '')
+  if (UNREACHABLE_STATUSES.has(status) && !fromBackend) {
     Object.assign(change, { reachable: false, lastFailureAt: endedAt, failureReason: `http_${status}` })
   } else {
     Object.assign(change, { reachable: true, lastSuccessAt: endedAt, failureReason: null })
@@ -84,9 +87,27 @@ export function reportResponse({ status, date, startedAt = Date.now(), endedAt =
   update(change)
 }
 
-// The request never got an answer: network error or timeout ('network' | 'timeout').
+// The request never got an answer: network error, or the probe's own timeout.
 export function reportNetworkFailure(reason = 'network') {
   update({ reachable: false, lastFailureAt: Date.now(), failureReason: reason, browserOnline: browserOnline() })
+}
+
+// One request timed out: not a verdict on the whole server. The ConnectivityProvider probes,
+// and the probe's outcome decides (onProbeRequest).
+const probeListeners = new Set()
+export function requestProbe() {
+  probeListeners.forEach((listener) => {
+    try {
+      listener()
+    } catch (error) {
+      console.error('[network] probe listener failed', error)
+    }
+  })
+}
+
+export function onProbeRequest(listener) {
+  probeListeners.add(listener)
+  return () => probeListeners.delete(listener)
 }
 
 export function setRealtime(mode) {

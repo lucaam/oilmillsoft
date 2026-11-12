@@ -6,12 +6,13 @@
 //   - a write that is not `offlineCapable` is refused with an OfflineError while the device is
 //     offline: deletions, prices, settings and notices never wait in a queue (§3.1);
 //   - options for the outbox: `idempotencyKey` (Idempotency-Key), `ifMatch` (If-Match: "<v>"),
-//     `queuedAt` (X-Client-Queued-At); `timeoutMs` (15 s by default, 0 for none);
+//     `queuedAt` (X-Client-Queued-At); `timeoutMs` (15 s for reads and idempotent writes,
+//     none for the other writes; 0 for none), `probe` (the connectivity probe);
 //   - every outcome goes to offline/network.js, which tells online, offline and unreachable
 //     apart and keeps the offset of the server's clock (the Date header).
 import { getApiConfig, getCsrfToken, getJsonHeaders } from '../config'
 import i18n from '../i18n'
-import { isBrowserOffline, reportNetworkFailure, reportResponse } from '../offline/network'
+import { isBrowserOffline, reportNetworkFailure, reportResponse, requestProbe } from '../offline/network'
 
 export const DEFAULT_TIMEOUT_MS = 15_000
 // uploads (logos, legacy imports) and downloads (PDF) are bigger than a JSON answer, and the
@@ -138,12 +139,24 @@ const abortError = () => (typeof DOMException === 'function'
   ? new DOMException('The operation was aborted.', 'AbortError')
   : Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }))
 
+// The client timeout of a request without `timeoutMs`. Only where giving up is safe: reads,
+// and writes with an Idempotency-Key (the retry replays them). Any other write has none: it
+// may still be running on the server (an e-mail or SMS sent synchronously), and a second press
+// after a timeout would do it twice.
+function defaultTimeout(path, { method = 'GET', body, idempotencyKey, transfer }) {
+  if (isWriteMethod(method) && !idempotencyKey) return 0
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData
+  return isForm || transfer || LONG_PATHS.test(path) ? TRANSFER_TIMEOUT_MS : DEFAULT_TIMEOUT_MS
+}
+
 // fetch with the caller's AbortSignal and our own timeout. The caller's abort stays an
 // AbortError (pages ignore it); the timeout and the network become a NetworkError.
+// A failed connection marks the server unreachable; a timeout alone does not (one slow answer
+// is not an outage): it asks the ConnectivityProvider to probe, and the probe decides
+// (`probe: true` on the probe's own request).
 async function send(path, options) {
-  const { method = 'GET', body, signal, timeoutMs } = options
-  const isForm = typeof FormData !== 'undefined' && body instanceof FormData
-  const limit = timeoutMs ?? (isForm || options.transfer || LONG_PATHS.test(path) ? TRANSFER_TIMEOUT_MS : DEFAULT_TIMEOUT_MS)
+  const { method = 'GET', signal, timeoutMs } = options
+  const limit = timeoutMs ?? defaultTimeout(path, options)
   if (signal?.aborted) throw abortError()
   const controller = new AbortController()
   let timedOut = false
@@ -156,12 +169,19 @@ async function send(path, options) {
   const startedAt = Date.now()
   try {
     const response = await fetch(apiUrl(path), requestInit({ ...options, method, signal: controller.signal }))
-    reportResponse({ status: response.status, date: response.headers?.get?.('Date') ?? null, startedAt, endedAt: Date.now() })
+    reportResponse({
+      status: response.status,
+      date: response.headers?.get?.('Date') ?? null,
+      contentType: response.headers?.get?.('Content-Type') ?? null,
+      startedAt,
+      endedAt: Date.now(),
+    })
     return response
   } catch (error) {
     if (signal?.aborted && !timedOut) throw error?.name === 'AbortError' ? error : abortError()
     const networkError = new NetworkError(timedOut ? 'timeout' : 'network', error)
-    reportNetworkFailure(networkError.reason)
+    if (timedOut && !options.probe) requestProbe()
+    else reportNetworkFailure(networkError.reason)
     throw networkError
   } finally {
     if (timer) clearTimeout(timer)

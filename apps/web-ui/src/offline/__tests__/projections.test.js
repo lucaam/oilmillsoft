@@ -89,7 +89,7 @@ describe('projections (fase-2-ux-offline.md §3.8)', () => {
 
   it('suggestions, insights, customer index, settings and session keep only their keys', () => {
     const [suggestion] = project('suggestions', [{ customer_id: 1, customer_number: 'C0001', full_name: 'Mario Rossi', total_kg: '499.750', first_validated: 'x', weighing_id: 3, weighings_count: 2, due_date: '2026-11-14', is_overdue: false, group: { is_organic: true, certification: '', certification_name: '', parcel: 'Mario' } }])
-    expect(suggestion).toEqual({ customer_id: 1, customer_number: 'C0001', total_kg: '499.750', weighings_count: 2, due_date: '2026-11-14', is_overdue: false, masked: 'M*** R***', group: { is_organic: true, certification: '', certification_name: '' } })
+    expect(suggestion).toEqual({ customer_id: 1, customer_number: 'C0001', total_kg: '499.750', weighings_count: 2, weighing_ids: null, due_date: '2026-11-14', is_overdue: false, masked: 'M*** R***', group: { is_organic: true, certification: '', certification_name: '' } })
 
     const insights = project('insights', { kpis: { avg_milling_minutes: 40, revenue: 100 }, queue_snapshot: { queued: 2, milling: 1, milling_capacity: 1, free_milling_slots: 0, predicted_next_start_in_minutes: 12, names: ['Mario'] }, predictions: [{ ticket_id: 10, queue_number: 12, customer_name: 'Mario Rossi', estimated_wait_minutes: 5, estimated_start_at: 'a', estimated_end_at: 'b' }], charts: { x: 1 } })
     expect(Object.keys(insights).sort()).toEqual(['kpis', 'predictions', 'queue_snapshot'])
@@ -197,7 +197,8 @@ describe('read cache', () => {
     bindReadCacheUser(7)
     const fresh = await readThrough('queue', async () => [TICKET])
     expect(fresh).toEqual({ data: [TICKET], fromCache: false, savedAt: null })
-    await vi.waitFor(async () => expect(await objectStore('snapshots').get('7:queue')).not.toBeNull())
+    // stored before readThrough resolves: a logout right after finds it and deletes it
+    expect(await objectStore('snapshots').get('7:queue')).not.toBeNull()
 
     const cached = await readThrough('queue', async () => { throw new NetworkError('network') })
     expect(cached.fromCache).toBe(true)
@@ -206,5 +207,18 @@ describe('read cache', () => {
     // a refusal is not "offline": the page shows its error
     await expect(readThrough('queue', async () => { throw new ApiError('Vietato', 403, {}) })).rejects.toMatchObject({ status: 403 })
     await expect(readThrough('suggestions', async () => { throw new NetworkError('network') })).rejects.toBeInstanceOf(NetworkError)
+  })
+
+  it('drops a save still in flight when the user is cleaned up (logout, another user)', async () => {
+    bindReadCacheUser(7)
+    await saveSnapshot('settings', { box_tare_kg: '3.300' })
+    // a merged snapshot reads before it writes: the logout's clean-up lands in between
+    const late = saveSnapshot('settings', { milling_capacity: 2 })
+    const index = addToCustomerIndex([MARIO])
+    await clearUserSnapshots(7)
+    expect(await late).toBeNull()
+    expect(await index).toBeNull()
+    expect(await objectStore('snapshots').getAll()).toEqual([])
+    expect(await saveSnapshot('queue', [TICKET])).toBeNull() // unbound: nothing for nobody
   })
 })

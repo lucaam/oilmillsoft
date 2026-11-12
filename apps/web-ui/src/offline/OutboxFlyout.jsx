@@ -62,8 +62,12 @@ export default function OutboxFlyout({ onClose, onResolve }) {
     }
   }
 
+  // The same key after network failures and for an expired operation: a lost answer may hide
+  // an operation already applied, which the server replays. A new key only after
+  // capacity_full, whose refusal the server keeps for that key.
   const retry = (item) => act(item.id, async () => {
-    await getOutbox().replace(item.id)
+    if (item.lastError?.code === 'capacity_full') await getOutbox().replace(item.id)
+    else await getOutbox().retry(item.id)
     getOutbox().flush({ resetBackoff: true })
   })
   const undo = (item) => act(item.id, async () => {
@@ -96,7 +100,9 @@ export default function OutboxFlyout({ onClose, onResolve }) {
     if (state === 'conflict') {
       buttons.push(<EuiButton key="resolve" size="s" color="danger" fill data-test-subj="outbox-resolve" onClick={() => onResolve(item.id)}>{t('offline.outbox.resolve')}</EuiButton>)
     }
-    if ((state === 'failed' && item.retriable) || (state === 'expired' && !item.personal && item.request?.body)) {
+    // expired: not with personal data (deleted) nor with the time of the fact (too old for the server)
+    const resendable = state === 'expired' && !item.personal && item.request?.body && !('occurred_at' in item.request.body)
+    if ((state === 'failed' && item.retriable) || resendable) {
       buttons.push(
         <EuiButton key="retry" size="s" data-test-subj="outbox-retry" isLoading={busy} onClick={() => (state === 'expired' ? setConfirming({ kind: 'resend', item }) : retry(item))}>
           {state === 'expired' ? t('offline.outbox.resend') : t('offline.outbox.retry')}

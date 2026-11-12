@@ -35,7 +35,7 @@ export const QUEUE_KEYS = Object.freeze([
   'id', 'queue_number', 'status', 'allowed_transitions', 'position', 'olives_kg', 'milling_due_date', 'updated_at',
 ])
 export const SUGGESTION_KEYS = Object.freeze([
-  'customer_id', 'customer_number', 'total_kg', 'weighings_count', 'due_date', 'is_overdue',
+  'customer_id', 'customer_number', 'total_kg', 'weighings_count', 'weighing_ids', 'due_date', 'is_overdue',
 ])
 export const SUGGESTION_GROUP_KEYS = Object.freeze(['is_organic', 'certification', 'certification_name'])
 export const WEIGHING_KEYS = Object.freeze([

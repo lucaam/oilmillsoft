@@ -21,7 +21,7 @@ import { ApiError, NetworkError, OfflineError, apiFetch } from '../lib/api'
 import { canonical, fingerprintFields, matchesFingerprint } from './fingerprint'
 import { uuidv4 } from './ids'
 import { isBrowserOffline, toServerIso } from './network'
-import { PERSONAL_TTL_MS, TTL_MS } from './outbox'
+import { expiryFor } from './outbox'
 
 const compact = (object) => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined && value !== null))
 const pickKeys = (source, keys) => Object.fromEntries(keys.filter((key) => source?.[key] !== undefined).map((key) => [key, source[key]]))
@@ -69,7 +69,8 @@ function coalesceOil(existing, incoming) {
   const oil = incoming.request.body
   if (existing.type === 'batch.record_oil') {
     return {
-      request: { ...existing.request, body: oil, ifMatch: existing.request.ifMatch ?? incoming.request.ifMatch },
+      // the version the first edit started from (the incoming one may point at this very item)
+      request: { ...existing.request, body: oil, ifMatch: existing.request.ifMatch },
       label: incoming.label,
     }
   }
@@ -117,12 +118,17 @@ export const OPERATIONS = Object.freeze({
     conflict: 'ticket',
   },
   'queue.enqueue_weighings': {
-    validate: (params) => need(params, 'customerId'),
+    // the suggestion's deliveries: the server enqueues the free ones among them; 409
+    // already_enqueued only when all of them are in one partita; 400 nothing_to_enqueue else
+    validate: (params) => {
+      need(params, 'customerId')
+      if (!Array.isArray(params.weighingIds) || params.weighingIds.length === 0) throw new TypeError('Offline operation: "weighingIds" is required')
+    },
     resource: (params) => `enqueue:customer:${params.customerId}`,
     request: (params) => ({
       method: 'POST',
       path: '/queue-tickets/enqueue-weighings/',
-      body: { customer_id: params.customerId, ...pickKeys(params.group, GROUP_FIELDS) },
+      body: { customer_id: params.customerId, weighing_ids: [...params.weighingIds], ...pickKeys(params.group, GROUP_FIELDS) },
     }),
     label: (params) => ({ key: 'offline.ops.enqueue_weighings', params: { customer: params.customerNumber ?? '—' } }),
     undo: queueUndo,
@@ -290,10 +296,22 @@ export function applyMine(item, server) {
   const code = item.lastError?.code ?? null
   if (!server) return null
   if (item.type === 'queue.set_status') {
-    const wanted = item.request.body?.status
+    const body = item.request.body || {}
+    const wanted = body.status
+    const oil = body.oil_kg != null ? { oil_kg: body.oil_kg } : body.oil_liters != null ? { oil_liters: body.oil_liters } : null
+    // a completion with its liters on a partita completed meanwhile (has_oil, or already in
+    // that state): "apply mine" corrects the oil of its batch, "52,4 L sovrascrive 50,0"
+    const batchId = server.batch?.id ?? item.lastError?.batchId ?? null
+    if (wanted === 'completed' && oil && batchId && (code === 'has_oil' || server.status === wanted)) {
+      return {
+        type: 'batch.record_oil',
+        request: { method: 'PATCH', path: `/milling-batches/${batchId}/`, body: oil, ifMatch: server.batch?.version ?? item.lastError?.batchVersion ?? null },
+        label: { key: 'offline.ops.record_oil', params: { number: item.label?.params?.number ?? '—', liters: oil.oil_liters ?? oil.oil_kg } },
+      }
+    }
     if (!wanted || server.status === wanted || !(server.allowed_transitions || []).includes(wanted)) return null
     if (!['stale_status', 'transition_not_allowed', 'has_oil', 'conflict'].includes(code)) return null
-    return { request: { body: { ...item.request.body, expect_status: server.status } } }
+    return { request: { body: { ...body, expect_status: server.status } } }
   }
   if (code !== 'version_mismatch') return null
   if (item.type === 'batch.record_oil') {
@@ -351,6 +369,18 @@ export function requestPersistentStorage() {
   }
 }
 
+// The version a precondition must name. With an earlier operation on the same record still
+// waiting (assign then validate a weighing, two edits of a customer already attempted), the
+// version the record will have after it: `{ref:<thatOp>.version}`, resolved when it answers.
+// The page's version (or a ref to a creation) stays only when nothing is waiting before it.
+async function chainedIfMatch(outbox, userId, resource, ifMatch) {
+  if (ifMatch === null || ifMatch === undefined || ifMatch === '') return null
+  const earlier = (await outbox.all()).filter((other) => other.userId === userId && other.resource === resource && other.state !== 'done').at(-1)
+  if (!earlier) return ifMatch
+  // the page's own version when that operation is discarded; none for a ref (one level only)
+  return typeof ifMatch === 'string' && ifMatch.includes('{ref:') ? `{ref:${earlier.id}.version}` : `{ref:${earlier.id}.version|${ifMatch}}`
+}
+
 export function createSubmit(outbox, { onConflict = () => {} } = {}) {
   const queued = (item, paused = false) => {
     requestPersistentStorage()
@@ -372,20 +402,22 @@ export function createSubmit(outbox, { onConflict = () => {} } = {}) {
     const mayPersist = !personal || can(user, definition.persistCapability)
     const request = definition.request(params, context)
     const base = definition.base?.(params) ?? null
+    const resource = definition.resource(params, context)
+    const body = request.body ?? {}
     const item = {
       id,
       userId: user.id,
       type,
-      resource: definition.resource(params, context),
+      resource,
       dependsOn: [...(definition.dependsOn?.(params) ?? []), ...dependsOn],
-      request: { ifMatch: null, ...request, body: request.body ?? {} },
+      request: { ...request, body, ifMatch: await chainedIfMatch(outbox, user.id, resource, request.ifMatch ?? null) },
       label: definition.label(params),
       personal,
       baseFingerprints: base ? await fingerprintFields(base, id) : null,
       fingerprintSalt: id,
       createdAt,
       queuedAt: context.occurredAt,
-      expiresAt: createdAt + (personal ? PERSONAL_TTL_MS : TTL_MS),
+      expiresAt: expiryFor({ personal, createdAt, body }),
     }
 
     const offline = isBrowserOffline()

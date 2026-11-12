@@ -13,27 +13,35 @@ export const LEASE_TTL_MS = 15_000
 export function createLease({ name = 'outbox', owner = tabId(), ttlMs = LEASE_TTL_MS, now = Date.now, store = objectStore('meta') } = {}) {
   const key = `lease:${name}`
   let holding = false
+  let heldUntil = null
+  // free: nobody holds it, it expired, or it ends further away than a lease can last (the
+  // clock of this device jumped back)
+  const free = (current, at) => !current || current.expiresAt <= at || current.expiresAt > at + ttlMs || current.owner === owner
   return {
     owner,
     // true when this tab holds the lease (taken now, renewed, or already ours)
     async acquire() {
       const at = now()
       try {
-        const record = await store.update(key, (current) => (
-          !current || current.expiresAt <= at || current.owner === owner ? { key, owner, expiresAt: at + ttlMs } : undefined
-        ))
+        const record = await store.update(key, (current) => (free(current, at) ? { key, owner, expiresAt: at + ttlMs } : undefined))
         holding = record?.owner === owner && record.expiresAt > at
+        heldUntil = record?.expiresAt ?? null
       } catch (error) {
         console.warn('[lease] cannot take the outbox lease', error)
         holding = false
+        heldUntil = at + ttlMs
       }
       return holding
     },
     async release() {
       holding = false
+      heldUntil = null
       await store.update(key, (current) => (current?.owner === owner ? null : undefined)).catch(() => undefined)
     },
     isHolder: () => holding,
+    // when the lease seen at the last acquire() ends: a tab that did not get it tries again then
+    heldUntil: () => heldUntil,
+    ttlMs,
   }
 }
 
@@ -49,7 +57,7 @@ export function createSignal(name = 'oilmill-outbox') {
     channel.onmessage = (event) => deliver(event.data?.type)
   } else if (typeof window !== 'undefined') {
     onStorage = (event) => {
-      if (event.key === storageKey && event.newValue) deliver(event.newValue.split(':')[1])
+      if (event.key === storageKey && event.newValue) deliver(event.newValue.slice(event.newValue.indexOf(':') + 1))
     }
     window.addEventListener('storage', onStorage)
   }

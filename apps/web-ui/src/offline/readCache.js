@@ -63,6 +63,11 @@ export function clearStaleMarks() {
 
 const expired = (record, now = Date.now()) => !record || !(record.savedAt > now - SNAPSHOT_TTL_MS)
 
+// A clean-up (logout, another user) bumps the user's generation: a save that started before it
+// is dropped instead of landing after it.
+const generations = new Map()
+const generationOf = (userId) => generations.get(userId) ?? 0
+
 export async function saveSnapshot(name, data) {
   if (!hasProjection(name)) {
     console.warn(`[readCache] snapshot "${name}" has no projection: not stored`)
@@ -70,14 +75,17 @@ export async function saveSnapshot(name, data) {
   }
   const key = keyFor(name)
   if (!key) return null
+  const owner = isPublicSnapshot(name) ? null : boundUserId
+  const generation = generationOf(owner)
   try {
     let projected = project(name, data)
     if (MERGED_SNAPSHOTS.has(name)) {
       const previous = await snapshots().get(key)
       if (!expired(previous)) projected = { ...previous.data, ...projected }
     }
+    if (generationOf(owner) !== generation) return null
     const savedAt = Date.now()
-    await snapshots().put({ key, userId: isPublicSnapshot(name) ? null : boundUserId, name, savedAt, data: projected })
+    await snapshots().put({ key, userId: owner, name, savedAt, data: projected })
     clearStale(name)
     return { savedAt: new Date(savedAt).toISOString() }
   } catch (error) {
@@ -115,7 +123,8 @@ const UNREACHABLE_STATUSES = new Set([502, 503, 504])
 export async function readThrough(name, fetcher) {
   try {
     const data = await fetcher()
-    saveSnapshot(name, data)
+    // awaited: nothing lands after a logout's clean-up (and a dropped save stays dropped)
+    await saveSnapshot(name, data)
     return { data, fromCache: false, savedAt: null }
   } catch (error) {
     const unreachable = error?.name === 'NetworkError' || error?.name === 'OfflineError' || UNREACHABLE_STATUSES.has(error?.status)
@@ -132,13 +141,16 @@ const INDEX_LIMIT = 20_000
 export async function addToCustomerIndex(customers) {
   const key = keyFor('customer_index')
   if (!key || !Array.isArray(customers) || customers.length === 0) return null
+  const owner = boundUserId
+  const generation = generationOf(owner)
   try {
     const previous = await snapshots().get(key)
     const known = new Map((expired(previous) ? [] : previous.data).map((entry) => [entry.id, entry]))
     project('customer_index', customers).forEach((entry) => known.set(entry.id, entry))
     const data = Array.from(known.values()).slice(-INDEX_LIMIT)
+    if (generationOf(owner) !== generation) return null
     // the save time of a full index stays: a few additions do not make it fresh
-    await snapshots().put({ key, userId: boundUserId, name: 'customer_index', savedAt: expired(previous) ? Date.now() : previous.savedAt, data })
+    await snapshots().put({ key, userId: owner, name: 'customer_index', savedAt: expired(previous) ? Date.now() : previous.savedAt, data })
     return true
   } catch (error) {
     console.warn('[readCache] customer index not updated', error)
@@ -176,9 +188,12 @@ export async function clearSessionSnapshot() {
   await snapshots().delete(SESSION_KEY).catch(() => undefined)
 }
 
-// Logout and change of user: every snapshot of that user goes (and the session, if theirs).
+// Logout and change of user (the ConnectivityProvider, also without a logout in between):
+// every snapshot of that user goes, and the saves of theirs still in flight are dropped.
 export async function clearUserSnapshots(userId) {
   if (userId == null) return
+  generations.set(userId, generationOf(userId) + 1)
+  if (boundUserId === userId) boundUserId = null
   const records = await snapshots().getAll().catch(() => [])
   await Promise.all(records
     .filter((record) => record.userId === userId)
@@ -198,6 +213,7 @@ export async function purgeExpiredSnapshots(now = Date.now()) {
 // Tests only.
 export function resetReadCacheForTests() {
   boundUserId = null
+  generations.clear()
   stale.clear()
   staleListeners.clear()
 }
