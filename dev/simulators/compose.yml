@@ -1,0 +1,156 @@
+# Development simulators: an opt-in override. Plain `docker compose up` never reads this file.
+#
+#   docker compose -f docker-compose.yml -f dev/simulators/compose.yml up -d --build
+#   docker compose -f docker-compose.yml -f dev/simulators/compose.yml --profile office up -d   # + office
+#
+# Paths are relative to the project directory (the repository root, folder of the first -f
+# file), not to this file. Host networking (docker-compose.linux.yml): add
+# dev/simulators/compose.linux.yml after this file. Everything else: dev/simulators/README.md.
+
+x-simulator: &simulator
+  build:
+    context: ./dev/simulators
+    network: host
+    args:
+      PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
+  # on-failure, not unless-stopped: a simulator that reached its SIM_*_COUNT exits 0 and stays down
+  restart: on-failure
+  # SIGTERM stops a simulator at once, unless it waits for a slow backend (10 s request timeout)
+  stop_grace_period: 30s
+
+x-simulator-env: &simulator-env
+  SIM_BACKEND_URL: ${SIM_BACKEND_URL:-http://backend:8010}
+  SIM_USERNAME: ${SIM_USERNAME:-simulatore}
+  # empty: the password sim-account generated, read from SIM_PASSWORD_FILE
+  SIM_PASSWORD: ${SIM_PASSWORD:-}
+  SIM_PASSWORD_FILE: /run/oilmill-sim/password
+  SIM_SEED: ${SIM_SEED:-}
+  SIM_DRY_RUN: ${SIM_DRY_RUN:-false}
+  SIM_VERBOSE: ${SIM_VERBOSE:-false}
+  TZ: Europe/Rome
+
+services:
+  # One-shot: the staff account (role office) of the API simulators, in the backend image.
+  sim-account:
+    build:
+      context: ./apps/backend
+      network: host
+      args:
+        PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
+    user: "0:0"  # reads the bind-mounted sources like the backend service
+    working_dir: /app
+    command: ["python", "/opt/oilmill-sim/account.py"]
+    environment:
+      OILMILL_SECRET_KEY: dev-secret-key
+      OILMILL_DEBUG: "true"
+      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
+      OILMILL_REDIS_URL: redis://redis:6379/0
+      PYTHONPATH: /app
+      SIM_USERNAME: ${SIM_USERNAME:-simulatore}
+      SIM_PASSWORD: ${SIM_PASSWORD:-}
+      SIM_PASSWORD_FILE: /run/oilmill-sim/password
+    volumes:
+      - ./apps/backend:/app
+      - ./dev/simulators/account.py:/opt/oilmill-sim/account.py:ro
+      - sim_account:/run/oilmill-sim
+    restart: "no"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Extrim K54: lines appended to the log the ingestion daemon tails (same folder).
+  sim-forklift:
+    <<: *simulator
+    command: ["forklift"]
+    user: "0:0"  # ./data/forklift belongs to root: the containers created it (the daemon writes its state there)
+    environment:
+      <<: *simulator-env
+      SIM_MIN_INTERVAL: ${SIM_FORKLIFT_MIN:-60}
+      SIM_MAX_INTERVAL: ${SIM_FORKLIFT_MAX:-240}
+      SIM_COUNT: ${SIM_FORKLIFT_COUNT:-0}
+      SIM_UNKNOWN_SHARE: ${SIM_FORKLIFT_UNKNOWN_SHARE:-0.15}
+      SIM_CODES_REFRESH: ${SIM_FORKLIFT_CODES_REFRESH:-300}
+      SIM_FORKLIFT_LOG: /data/forklift/extrim.log
+    volumes:
+      - ./data/forklift:/data/forklift
+      - sim_account:/run/oilmill-sim:ro
+    depends_on:
+      sim-account:
+        condition: service_completed_successfully
+      ingestion:
+        condition: service_started
+
+  # EGT indicator: RALL frames over TCP to the socket reader (tcp_listen, port 9001).
+  sim-scale:
+    <<: *simulator
+    command: ["scale"]
+    environment:
+      <<: *simulator-env
+      SIM_MIN_INTERVAL: ${SIM_SCALE_MIN:-120}
+      SIM_MAX_INTERVAL: ${SIM_SCALE_MAX:-360}
+      SIM_COUNT: ${SIM_SCALE_COUNT:-0}
+      SIM_SCALE_HOST: ${SIM_SCALE_HOST:-socket-reader}
+      SIM_SCALE_PORT: ${SIM_SCALE_PORT:-9001}
+      SIM_FRAME_HZ: ${SIM_SCALE_FRAME_HZ:-2}
+    depends_on:
+      socket-reader:
+        condition: service_started
+
+  # New customers through the API.
+  sim-customers:
+    <<: *simulator
+    command: ["customers"]
+    environment:
+      <<: *simulator-env
+      SIM_MIN_INTERVAL: ${SIM_CUSTOMERS_MIN:-120}
+      SIM_MAX_INTERVAL: ${SIM_CUSTOMERS_MAX:-300}
+      SIM_COUNT: ${SIM_CUSTOMERS_COUNT:-0}
+      SIM_COMPANY_SHARE: ${SIM_CUSTOMERS_COMPANY_SHARE:-0.2}
+      SIM_MEMBER_SHARE: ${SIM_CUSTOMERS_MEMBER_SHARE:-0.4}
+      SIM_INCOMPLETE_SHARE: ${SIM_CUSTOMERS_INCOMPLETE_SHARE:-0.25}
+    volumes:
+      - sim_account:/run/oilmill-sim:ro
+    depends_on:
+      sim-account:
+        condition: service_completed_successfully
+
+  # Office and tablet: validations, queue, millings with oil, collections. It changes every
+  # record of the database, so it is off by default (--profile office).
+  sim-office:
+    <<: *simulator
+    profiles: ["office"]
+    command: ["office"]
+    environment:
+      <<: *simulator-env
+      SIM_MIN_INTERVAL: ${SIM_OFFICE_MIN:-60}
+      SIM_MAX_INTERVAL: ${SIM_OFFICE_MAX:-180}
+      SIM_COUNT: ${SIM_OFFICE_COUNT:-0}
+      SIM_MIN_MILLING: ${SIM_OFFICE_MIN_MILLING:-300}
+      SIM_COLLECT_AFTER: ${SIM_OFFICE_COLLECT_AFTER:-600}
+      SIM_ASSIGN_AFTER: ${SIM_OFFICE_ASSIGN_AFTER:-900}
+    volumes:
+      - sim_account:/run/oilmill-sim:ro
+    depends_on:
+      sim-account:
+        condition: service_completed_successfully
+
+  # Tests of the generators against the real parsers (like ingestion-test):
+  #   docker compose -f docker-compose.yml -f dev/simulators/compose.yml --profile test run --rm simulators-test
+  # Read-only mounts, copied to /tmp: nothing is written into the sources.
+  simulators-test:
+    profiles: ["test"]
+    image: python:3.12-slim
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_INDEX_URL: ${OILMILL_PIP_INDEX_URL:-https://pypi.org/simple}
+    volumes:
+      - ./dev/simulators:/repo/dev/simulators:ro
+      - ./services/ingestion:/repo/services/ingestion:ro
+      - ./apps/backend/oilmill:/repo/apps/backend/oilmill:ro
+    command: >-
+      sh -c "cp -r /repo /tmp/repo && cd /tmp/repo/dev/simulators
+      && pip install -q --disable-pip-version-check '.[dev]'
+      && ruff check --no-cache . && pytest -q -p no:cacheprovider"
+
+volumes:
+  sim_account:

@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oilmill-sim"
+version = "0.1.0"
+description = "OilMillSoft development simulators: Extrim K54 forklift, EGT platform scale, customers, office"
+requires-python = ">=3.12"
+dependencies = [
+  "requests>=2.32.0"
+]
+
+[project.optional-dependencies]
+# pydantic: the ingestion parser the K54 lines are checked against (services/ingestion)
+dev = [
+  "pydantic>=2.11.0",
+  "pytest>=8.4.0",
+  "ruff>=0.12.0"
+]
+
+[project.scripts]
+oilmill-sim = "oilmill_sim.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["oilmill_sim*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 130
+
+[tool.ruff.lint]
+select = ["E9", "F", "B", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["oilmill_sim"]

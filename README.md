@@ -28,6 +28,7 @@ docker compose up --build        # Linux with a VPN: add -f docker-compose.linux
 - Backend `http://localhost:8010`, UI `http://localhost:5176`.
 - Development device keys are set in the compose file.
 - First start: the login page offers to create the first superuser. It asks for the setup code the backend prints at startup (`docker compose logs backend`). Alternatively: `docker compose exec backend python manage.py createsuperuser`.
+- Background activity (forklift, scale, customers, office) for watching the pages refresh: the opt-in simulators in [dev/simulators/](dev/simulators/README.md).
 
 ## Tests
 
