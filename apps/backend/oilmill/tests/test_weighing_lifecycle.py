@@ -249,3 +249,18 @@ def test_ticket_lists_do_not_query_once_per_ticket(client, django_assert_max_num
         _queued(WeighingFactory())
     with django_assert_max_num_queries(12):  # it was one query per ticket on top
         assert client.get("/api/v1/queue-tickets/?scope=active").status_code == 200
+
+
+def test_editing_the_tare_derives_the_net_and_keeps_the_measured_gross(client):
+    # D19 review: a tare PATCH rewrote the gross (the measurement) instead of the net.
+    _as(client, UserProfile.ROLE_OFFICE)
+    weighing = WeighingFactory(is_validated=False, source="manual", gross_kg=Decimal("105.000"), tare_kg=Decimal("5.000"), net_kg=Decimal("100.000"))
+
+    assert _patch(client, weighing, {"tare_kg": "15.000"}).status_code == 200
+    weighing.refresh_from_db()
+    assert (weighing.gross_kg, weighing.tare_kg, weighing.net_kg) == (Decimal("105.000"), Decimal("15.000"), Decimal("90.000"))
+
+    assert _patch(client, weighing, {"tare_kg": "200.000"}).status_code == 400  # above the gross
+    assert _patch(client, weighing, {"net_kg": "95.000"}).status_code == 200
+    weighing.refresh_from_db()
+    assert (weighing.gross_kg, weighing.tare_kg) == (Decimal("105.000"), Decimal("10.000"))

@@ -187,12 +187,10 @@ class WeighingViewSet(viewsets.ModelViewSet):
         weighing, error = self._lifecycle(lifecycle.invalidate, self.get_object().pk, actor=request.user)
         return error or Response(WeighingSerializer(weighing).data)
 
-    @action(detail=True, methods=["post"], url_path="reissue-public-link")
+    @action(detail=True, methods=["post"], url_path="reissue-public-link", permission_classes=[roles_required(*STAFF)])
     def reissue_public_link(self, request, pk=None):
         """New QR link for the weighing (the old one stops working, the unlock lockout is
         cleared): for a customer whose unlock was blocked by someone else's guesses."""
-        if not has_role(request.user, *STAFF):
-            return _role_forbidden("Solo l'ufficio può rigenerare i link pubblici.")
         weighing = self.get_object()
         link = PublicLink.for_weighing(weighing)
         link.reissue()
@@ -243,7 +241,8 @@ class AuditEventsView(APIView):
             qs = qs.filter(created_at__gte=cutoff)
         events = qs.order_by("-created_at")[:limit]
         return Response([
-            {"id": event.id, "event_type": event.event_type, "payload": event.payload, "created_at": event.created_at}
+            {"id": event.id, "event_type": event.event_type, "payload": event.payload, "created_at": event.created_at,
+             "undoable": event.undoable and event.undone_at is None}
             for event in events
         ])
 

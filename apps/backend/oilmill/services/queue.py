@@ -37,6 +37,9 @@ TRANSITIONS = {
     Q.STATUS_COLLECTED: (Q.STATUS_COMPLETED,),
 }
 UNDOABLE_EVENTS = ("queue.enqueued", "queue.status_changed", "queue.removed")
+# A partita leaves the queue only before milling: afterwards its deliveries are milled (and
+# the batch is the oil's history); put it back in the queue first.
+REMOVABLE = (Q.STATUS_REGISTERED, Q.STATUS_ACCEPTED, Q.STATUS_QUEUED)
 
 
 class QueueError(Exception):
@@ -251,6 +254,8 @@ def remove(ticket_id, *, actor, event_type="queue.removed", expect_status=None):
         ticket = Q.objects.select_for_update().select_related("customer", "campaign").get(pk=ticket_id)
         if expect_status is not None and ticket.status != expect_status:
             raise QueueError("La partita non è più in coda: non si può annullare l'inserimento.")
+        if ticket.status not in REMOVABLE:
+            raise QueueError("Si possono rimuovere solo partite non ancora in molitura: rimettila in coda prima.")
         batch = MillingBatch.objects.select_for_update().filter(ticket=ticket).first()
         if _has_oil(batch):
             raise QueueError("La partita ha olio registrato: non si può rimuovere.")

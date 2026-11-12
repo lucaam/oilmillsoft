@@ -157,7 +157,11 @@ test.describe('Coda molitura', () => {
       expect(firstRow).toBe(1)
       await expect(millingRows.nth(1)).toContainText(`#${first.queue_number}`)
     } finally {
-      for (const ticket of [first, second]) await api.post(`/api/v1/queue-tickets/${ticket.id}/remove/`, { headers })
+      // only partite not yet milled can be removed: back in the queue first
+      for (const ticket of [first, second]) {
+        await setStatus(ticket, 'queued').catch(() => {})
+        expect((await api.post(`/api/v1/queue-tickets/${ticket.id}/remove/`, { headers })).status()).toBe(204)
+      }
       expect((await setCapacity(1)).ok()).toBeTruthy()
     }
   })

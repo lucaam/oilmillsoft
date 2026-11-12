@@ -406,5 +406,9 @@
     "description": "Nuovo QR per il cliente: il vecchio smette di funzionare e lo sblocco del nome si azzera",
     "done": "Link pubblico rigenerato",
     "error": "Impossibile rigenerare il link pubblico"
+  },
+  "weighings_lifecycle": {
+    "undo_validation": "Annulla validazione pesata {{id}}",
+    "delete_error": "Impossibile eliminare la pesata"
   }
 }

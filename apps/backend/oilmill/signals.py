@@ -121,7 +121,9 @@ def give_the_session_a_socket_group(sender, request, user, **kwargs):
 
         from .realtime import SOCKET_GROUP_SESSION_KEY
 
-        session[SOCKET_GROUP_SESSION_KEY] = secrets.token_hex(16)
+        # setdefault: the same user logging in again keeps the session data, and the sockets
+        # of the other tabs must still close on logout
+        session.setdefault(SOCKET_GROUP_SESSION_KEY, secrets.token_hex(16))
 
 
 @receiver(user_logged_out)

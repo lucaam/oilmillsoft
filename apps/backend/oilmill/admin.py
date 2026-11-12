@@ -27,6 +27,17 @@ class CustomerAdmin(admin.ModelAdmin):
 
 @admin.register(QueueTicket)
 class QueueTicketAdmin(admin.ModelAdmin):
+    """Read-only: transitions, removals and undo go through the app (services.queue)."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
     list_display = ("queue_number", "campaign", "customer", "status", "olives_kg", "updated_at")
     list_filter = ("status", "campaign")
     search_fields = ("customer__full_name", "customer__customer_number")

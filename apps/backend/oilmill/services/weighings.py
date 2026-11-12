@@ -109,9 +109,22 @@ def edit(pk, changes, *, actor):
         for field, value in changes.items():
             setattr(weighing, field, value)
         fields = set(changes)
-        if {"net_kg", "tare_kg"} & fields:  # gross - tare = net stays true
-            weighing.gross_kg = weighing.net_kg + (weighing.tare_kg or Decimal("0"))
-            fields.add("gross_kg")
+        if {"net_kg", "tare_kg"} & fields:
+            # gross - tare = net stays true; the gross is what was weighed, so it changes only
+            # for legacy rows without one
+            if weighing.gross_kg is None:
+                weighing.gross_kg = weighing.net_kg + (weighing.tare_kg or Decimal("0"))
+                fields.add("gross_kg")
+            elif "tare_kg" in fields:
+                if weighing.tare_kg is None or weighing.tare_kg > weighing.gross_kg:
+                    raise LifecycleError("La tara deve essere tra 0 e il peso lordo.")
+                weighing.net_kg = weighing.gross_kg - weighing.tare_kg
+                fields.add("net_kg")
+            else:
+                if weighing.net_kg > weighing.gross_kg:
+                    raise LifecycleError("Il netto non può superare il peso lordo.")
+                weighing.tare_kg = weighing.gross_kg - weighing.net_kg
+                fields.add("tare_kg")
         weighing.save(update_fields=sorted(fields))
         if ticket is not None:
             ticket.olives_kg = total_kg(ticket)

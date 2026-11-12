@@ -230,3 +230,14 @@ def test_the_django_admin_logout_closes_the_sockets_of_its_session():
         assert (await socket.receive_output()) == {"type": "websocket.close", "code": 4401}
 
     _run(scenario)
+
+
+def test_logging_in_again_in_the_same_session_keeps_its_socket_group():
+    from oilmill.realtime import SOCKET_GROUP_SESSION_KEY
+
+    office = UserFactory(role=UserProfile.ROLE_OFFICE)
+    client = Client()
+    client.force_login(office)
+    first = client.session[SOCKET_GROUP_SESSION_KEY]
+    client.force_login(office)  # same user again: Django keeps the session data
+    assert client.session[SOCKET_GROUP_SESSION_KEY] == first

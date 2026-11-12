@@ -184,3 +184,54 @@ def test_the_queue_service_refuses_illegal_moves_directly():
     ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
     with pytest.raises(queue_service.QueueError):
         queue_service.transition(ticket.id, QueueTicket.STATUS_COLLECTED, actor=None)
+
+
+# --- D19 review follow-ups on the ticket API ----------------------------------------------------
+
+
+def test_a_ticket_patch_never_writes_back_a_stale_state(tablet, monkeypatch):
+    from oilmill.views.queue import QueueTicketViewSet
+
+    _capacity(2)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    original = QueueTicketViewSet.get_object
+
+    def load_then_concurrent_start(view):
+        instance = original(view)
+        queue_service.transition(instance.pk, QueueTicket.STATUS_MILLING, actor=None)  # another request
+        return instance
+
+    monkeypatch.setattr(QueueTicketViewSet, "get_object", load_then_concurrent_start)
+    due = (timezone.now() + timedelta(days=3)).isoformat()
+    response = tablet.patch(f"/api/v1/queue-tickets/{ticket.id}/", json.dumps({"milling_due_date": due}), content_type="application/json")
+
+    assert response.status_code == 200, response.content
+    ticket.refresh_from_db()
+    assert ticket.status == QueueTicket.STATUS_MILLING and ticket.milling_due_date is not None
+
+
+def test_only_partite_not_yet_milled_can_be_removed(tablet):
+    _capacity(2)
+    milling = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    _status(tablet, milling, "milling")
+    waiting = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    assert tablet.delete(f"/api/v1/queue-tickets/{milling.id}/").status_code == 409
+    assert _post(tablet, f"/api/v1/queue-tickets/{milling.id}/remove/").status_code == 409
+    assert tablet.delete(f"/api/v1/queue-tickets/{waiting.id}/").status_code == 204  # audited like remove
+    assert AuditEvent.objects.filter(event_type="queue.removed", target_id=str(waiting.id)).exists()
+
+
+def test_the_audit_list_tells_which_events_can_still_be_undone(client):
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    tablet_user = UserFactory(role=UserProfile.ROLE_TABLET)
+    _capacity(2)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    _ticket, event = queue_service.transition(ticket.id, QueueTicket.STATUS_MILLING, actor=tablet_user)
+    automatic = AuditEvent.objects.create(event_type="queue.removed", payload={"ticket_id": 999})  # not undoable
+
+    listed = {item["id"]: item["undoable"] for item in client.get("/api/v1/audit-events/?limit=50").json()}
+    assert listed[event.id] is True and listed[automatic.id] is False
+    queue_service.undo(event.id, actor=tablet_user)
+    listed = {item["id"]: item["undoable"] for item in client.get("/api/v1/audit-events/?limit=50").json()}
+    assert listed[event.id] is False  # already undone

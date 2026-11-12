@@ -2,6 +2,7 @@ from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Prefetch, ProtectedError, Sum
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
@@ -99,7 +100,19 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         err = self._require_queue_manager(request)
         if err:
             return err
-        return super().update(request, *args, **kwargs)
+        partial = kwargs.pop("partial", False)
+        serializer = self.get_serializer(self.get_object(), data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            # under the row lock, and only the changed fields: a full save from the instance
+            # loaded before a concurrent attach/transition wrote stale kilos or status back
+            ticket = QueueTicket.objects.select_for_update().get(pk=serializer.instance.pk)
+            changes = {field: value for field, value in serializer.validated_data.items() if getattr(ticket, field) != value}
+            if changes:
+                for field, value in changes.items():
+                    setattr(ticket, field, value)
+                ticket.save(update_fields=[*changes, "updated_at"])
+        return Response(self.get_serializer(ticket).data)
 
     def partial_update(self, request, *args, **kwargs):
         err = self._require_queue_manager(request)
@@ -108,10 +121,8 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         return super().partial_update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
-        err = self._require_queue_manager(request)
-        if err:
-            return err
-        return super().destroy(request, *args, **kwargs)
+        # same rules and audit as the "remove" action (a plain delete freed milled deliveries)
+        return self.remove(request, pk=kwargs.get("pk"))
 
     @action(detail=True, methods=["post"], url_path="start-milling")
     def start_milling(self, request, pk=None):

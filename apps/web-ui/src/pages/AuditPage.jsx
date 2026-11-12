@@ -119,7 +119,9 @@ export default function AuditPage({ user }) {
     }
   }
 
-  const undoableQueueEvents = events.filter((event) => undoableEvents.includes(event.event_type))
+  // the server decides (an automatic removal or an already undone event is not undoable)
+  const isUndoable = (event) => Boolean(event.undoable) && undoableEvents.includes(event.event_type)
+  const undoableQueueEvents = events.filter(isUndoable)
   const types = Array.from(new Set(['all', ...events.map((e) => e.event_type)])).sort()
 
   const auditItems = events.map((event) => ({
@@ -129,7 +131,7 @@ export default function AuditPage({ user }) {
   }))
 
   const handleBulkUndo = async (selected, clearSelection) => {
-    for (const event of selected.filter((item) => undoableEvents.includes(item.event_type))) {
+    for (const event of selected.filter(isUndoable)) {
       await handleUndo(event.id)
     }
     clearSelection()
@@ -140,7 +142,7 @@ export default function AuditPage({ user }) {
     { field: 'operator', name: t('audit.operator', { defaultValue: 'Operatore' }), render: (value) => value || '-' },
     { field: 'created_at', name: t('audit.date', { defaultValue: 'Data' }), dataType: 'date', render: (value) => new Date(value).toLocaleString('it-IT') },
   ]
-  const auditActions = [{ name: t('audit.undo'), description: t('audit.undo'), type: 'icon', icon: 'undo', available: (event) => undoableEvents.includes(event.event_type), enabled: () => busyId === null, onClick: (event) => handleUndo(event.id) }]
+  const auditActions = [{ name: t('audit.undo'), description: t('audit.undo'), type: 'icon', icon: 'undo', available: isUndoable, enabled: () => busyId === null, onClick: (event) => handleUndo(event.id) }]
 
   return (
     <>

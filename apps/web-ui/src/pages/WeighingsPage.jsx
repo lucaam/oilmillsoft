@@ -330,8 +330,9 @@ export default function WeighingsPage({ user }) {
       const r = await fetch(`${config.api.base}/weighings/${id}/validate/`, {
         method: 'POST', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
       })
-      if (r.ok) {
-        undoStore.setLastAction({ type: 'weighing_validate', weighingId: id, page: 'weighings', description: `Annulla validazione pesata ${id}`, undo: { endpoint: `/weighings/${id}/invalidate/`, method: 'POST' } })
+      // the undo (invalidation) is the office's: the forklift would always get a 403
+      if (r.ok && canPrice) {
+        undoStore.setLastAction({ type: 'weighing_validate', weighingId: id, page: 'weighings', description: t('weighings_lifecycle.undo_validation', { id }), undo: { endpoint: `/weighings/${id}/invalidate/`, method: 'POST' } })
       }
       await fetchWeighings()
     } catch (e) { console.error(e) } finally { setBusyId(null) }
@@ -369,27 +370,15 @@ export default function WeighingsPage({ user }) {
   const handleDelete = async (id) => {
     if (!(await confirm('Eliminare questa pesata?', { title: 'Elimina pesata', confirmText: 'Elimina', danger: true }))) return
     setBusyId(id)
+    setActionError('')
     try {
-      const prev = weighings.find((w) => w.id === id) || null
-      if (prev) {
-        undoStore.setLastAction({
-          type: 'weighing_delete',
-          page: 'weighings',
-          description: `Ricrea pesata ${id}`,
-          undo: { endpoint: '/weighings/manual/', method: 'POST', body: {
-            customer_id: prev.customer?.id || null,
-            occurred_at: prev.occurred_at,
-            gross_kg: prev.gross_kg,
-            tare_kg: prev.tare_kg,
-            movement_type: prev.movement_type,
-          } },
-        })
-      }
-      await fetch(`${config.api.base}/weighings/${id}/`, {
-        method: 'DELETE', credentials: 'include', headers: getJsonHeaders({ includeCsrf: true }),
-      })
+      // No "recreate" undo: it made a new, different weighing (the deletion is audited, with
+      // a snapshot of the deleted one, for the office).
+      await apiFetch(`/weighings/${id}/`, { method: 'DELETE' })
       await fetchWeighings()
-    } catch (e) { console.error(e) } finally { setBusyId(null) }
+    } catch (e) {
+      setActionError(e?.message || t('weighings_lifecycle.delete_error'))
+    } finally { setBusyId(null) }
   }
 
   const handleEnqueueWeighing = async (id) => {
