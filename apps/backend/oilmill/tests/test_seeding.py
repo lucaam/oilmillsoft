@@ -21,6 +21,7 @@ from oilmill.models import (
     Weighing,
 )
 from oilmill.seeding import E2E_FILLER_CUSTOMERS, E2E_SSO_EMAIL_USERS, E2E_USERS, seed_e2e
+from oilmill.serializers import CustomerSerializer
 from oilmill.tests.factories import CustomerFactory, UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -28,14 +29,16 @@ User = get_user_model()
 
 
 def _assert_e2e_dataset():
-    # 5 named + 55 filler + 1 quick-created (C0061) = 61
+    # 6 named (C0001-C0005, C0009) + 54 filler (C0006-C0060 minus C0009) + 1 quick (C0061) = 61.
+    # The formula 5 + E2E_FILLER_CUSTOMERS + 1 still equals 61 because E2E_FILLER_CUSTOMERS counts
+    # total filler *slots*, and C0009 occupies one slot as a named customer.
     assert Customer.objects.count() == 5 + E2E_FILLER_CUSTOMERS + 1
     assert Customer.objects.count() > 25, "must exceed one API page to expose pagination bugs"
-    # 8 base weighings + 4 unassigned (W9-W12) + 1 archive weighing = 13
-    assert Weighing.objects.count() == 13
-    # W4, W9, W10, W11, W12 have no customer (5 total)
+    # 9 base weighings (W1-W8 + WG4) + 4 unassigned (W9-W12) + 1 archive = 14
+    assert Weighing.objects.count() == 14
+    # W4, W9, W10, W11, W12 have no customer (5 total — WG4 has C0009)
     assert Weighing.objects.filter(customer__isnull=True).count() == 5
-    # W3 is pending; W4, W9-W12 are also not validated (6 total)
+    # W3 is pending; W4, W9-W12 are also not validated (6 total — WG4 is validated)
     assert Weighing.objects.filter(is_validated=False).count() == 6
     # W9-W12 are the source_ref-identified unassigned weighings for WP6
     assert list(Weighing.objects.filter(
@@ -44,9 +47,8 @@ def _assert_e2e_dataset():
         "e2e-W10", "e2e-W11", "e2e-W12", "e2e-W4", "e2e-W9",
     ]
     statuses = sorted(QueueTicket.objects.values_list("status", flat=True))
-    # 4 base tickets + 1 archive (collected) = 5 collected total? No: 1 queued, 1 milling,
-    # 1 completed, 2 collected (regular + archive)
-    assert statuses == sorted(["queued", "milling", "completed", "collected", "collected"])
+    # 5 base tickets + 1 archive: 2 queued (W5 + WG4), 1 milling, 1 completed, 2 collected
+    assert statuses == sorted(["queued", "queued", "milling", "completed", "collected", "collected"])
     completed = QueueTicket.objects.get(status=QueueTicket.STATUS_COMPLETED)
     assert completed.batch.completed_at is not None
     assert completed.batch.oil_liters > 0
@@ -60,10 +62,19 @@ def _assert_e2e_dataset():
     assert archive_ticket.status == QueueTicket.STATUS_COLLECTED
     assert archive_ticket.customer.customer_number == "C0001"
     assert (timezone.now() - archive_ticket.updated_at) > timedelta(days=2, hours=23)
-    # Quick-created customer: C0061, no address, data_quality.needs_correction (via API).
+    # The archive ticket must appear in scope=archived and NOT in scope=active (D9).
+    assert QueueTicket.objects.filter(
+        pk=archive_ticket.pk, status__in=[QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED],
+        updated_at__lt=timezone.now() - timedelta(days=2),
+    ).exists(), "archive ticket is older than 2 days (scope=archived)"
+    assert not QueueTicket.objects.filter(
+        pk=archive_ticket.pk, updated_at__gte=timezone.now() - timedelta(days=2),
+    ).exists(), "archive ticket must NOT be in scope=active window"
+    # Quick-created customer: C0061, no address, data_quality.needs_correction (via serializer).
     quick = Customer.objects.get(customer_number="C0061")
     assert quick.first_name == "Rapido"
     assert quick.street_name == ""  # no address
+    assert CustomerSerializer(quick).data["data_quality"]["needs_correction"] is True
     roles = dict(UserProfile.objects.filter(user__username__startswith="e2e.").values_list("user__username", "role"))
     assert roles == {**dict(E2E_USERS), **{username: role for username, role, _ in E2E_SSO_EMAIL_USERS}}
     # the accounts of the SSO link tests carry the Dex users' emails and start unlinked

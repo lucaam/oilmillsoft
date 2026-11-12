@@ -157,7 +157,7 @@ export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false
                 {error && (
                   <>
                     <EuiSpacer size="s" />
-                    <EuiCallOut color="danger" size="s" title={error} />
+                    <EuiCallOut color="danger" size="s" title={error} data-test-subj="login-error" />
                   </>
                 )}
 

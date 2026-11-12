@@ -38,6 +38,10 @@ cleanup() {
 trap cleanup EXIT
 
 echo "==> Starting isolated stack '$PROJECT'"
+# In fresh mode, tear down any leftover stack first (e.g. left by KEEP_STACK=1) so the DB is empty.
+if [ "${E2E_FRESH:-0}" = "1" ]; then
+  "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+fi
 "${COMPOSE[@]}" up -d --build --wait "${SERVICES[@]}"
 
 echo "==> Migrations"
@@ -65,11 +69,14 @@ else
 fi
 
 # Build the --project flags from E2E_PROJECTS (comma-separated project names).
+# Leading/trailing spaces in each name are trimmed for safety.
 PW_PROJECTS=()
 if [ -n "${E2E_PROJECTS:-}" ]; then
   IFS=',' read -ra _PROJECTS <<< "$E2E_PROJECTS"
   for _P in "${_PROJECTS[@]}"; do
-    PW_PROJECTS+=(--project "$_P")
+    _P="${_P#"${_P%%[![:space:]]*}"}"   # ltrim
+    _P="${_P%"${_P##*[![:space:]]}"}"   # rtrim
+    [ -n "$_P" ] && PW_PROJECTS+=(--project "$_P")
   done
 fi
 # In fresh mode, always run only the fresh project (unless the caller overrides via E2E_PROJECTS).
@@ -86,12 +93,12 @@ docker run --rm \
   -e CI="${CI:-}" \
   -e "E2E_FRESH=${E2E_FRESH:-0}" \
   -e "E2E_PROJECTS=${E2E_PROJECTS:-}" \
-  "${EXTRA_ENV[@]}" \
+  ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} \
   -e PLAYWRIGHT_BASE_URL=http://web-ui:5176 \
   -v "$ROOT_DIR:/work" \
   -w /work \
   "$PW_IMAGE" \
-  bash -c '[ -d node_modules/@playwright/test ] || npm ci --no-audit --no-fund; npx playwright test "$@"' _ "${PW_PROJECTS[@]}" "$@"
+  bash -c '[ -d node_modules/@playwright/test ] || npm ci --no-audit --no-fund; npx playwright test "$@"' _ ${PW_PROJECTS[@]+"${PW_PROJECTS[@]}"} "$@"
 status=$?
 set -e
 

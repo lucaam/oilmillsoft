@@ -198,13 +198,20 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
              customer_type=2, is_member=False, street_number="4"),
         dict(customer_number="C0005", first_name="Zoë", last_name="Ünal", full_name="Zoë Ünal", is_member=False,
              street_number="5", city="München", province="", postal_code="80331", comune_code="", country_code="DE"),
+        # C0009: dedicated fixture for the G4 public-unlock lockout test.
+        # Do NOT use this customer in other specs; it will have unlock_failures mutated by G4.
+        dict(customer_number="C0009", first_name="Giovanna", last_name="Quarti", full_name="Giovanna Quarti",
+             birth_date="1980-06-15", is_member=False, street_number="9"),
     ]
+    _named_numbers = {s["customer_number"] for s in specs}
     customers = {}
     for spec in specs:
         data = {**base_address, **spec}
         customers[spec["customer_number"]] = Customer.objects.create(**data)
     for index in range(6, 6 + E2E_FILLER_CUSTOMERS):
         number = f"C{index:04d}"
+        if number in _named_numbers:
+            continue  # already created as a named customer above
         customers[number] = Customer.objects.create(
             customer_number=number,
             first_name="Cliente",
@@ -229,6 +236,9 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
         ("W6", "C0004", 100, "520.000", True),  # -> ticket milling
         ("W7", "C0005", 120, "275.000", True),  # -> ticket completed (ready for pickup)
         ("W8", "C0002", 140, "198.000", True),  # -> ticket collected
+        # WG4: dedicated weighing for the G4 public-unlock lockout test (C0009 / Giovanna Quarti).
+        # Do NOT reuse in other specs — G4 mutates the public_token and unlock_failures.
+        ("WG4", "C0009", 85, "320.000", True),
         # Four weighings without a customer, reserved for WP6 (C1 assign-customer flow).
         # Via the API, manual weighings require a customer; these are created directly here.
         ("W9",  None, 160, "180.000", False),
@@ -260,6 +270,8 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
         (2, "W6", QueueTicket.STATUS_MILLING, (30, None, "0.00")),
         (3, "W7", QueueTicket.STATUS_COMPLETED, (120, 60, "41.25")),
         (4, "W8", QueueTicket.STATUS_COLLECTED, (240, 180, "29.70")),
+        # queue_number=6: G4 lockout test fixture — not shared with other specs.
+        (6, "WG4", QueueTicket.STATUS_QUEUED, None),
     ]
     batches = {}
     for queue_number, weighing_key, status_code, batch_spec in ticket_specs:
@@ -287,6 +299,7 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
     # A partita collected 3 days ago: inside the "active" scope (2-day window) it would appear
     # on the board; at 3 days it only appears in the Archive tab (D9).
     archive_customer = customers["C0001"]
+    archive_date = timezone.localdate() - timedelta(days=3)
     w_archive_extra = Weighing.objects.create(
         customer=archive_customer,
         source="e2e",
@@ -305,6 +318,9 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
         queue_number=5,
         status=QueueTicket.STATUS_COLLECTED,
         milling_due_date=None,
+        # Use the campaign that contains the archive date, not necessarily the current one
+        # (important if the E2E run straddles a campaign boundary, e.g. around July 1).
+        campaign=Campaign.for_date(archive_date),
     )
     three_days_ago = now - timedelta(days=3)
     archive_batch = MillingBatch(
@@ -350,8 +366,8 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
     return {
         "users": [username for username, _ in E2E_USERS],
         "customers": len(customers),
-        "weighings": len(weighings) + 1,  # +1 for the archive weighing
-        "queue_tickets": len(ticket_specs) + 1,  # +1 for the archive ticket
+        "weighings": len(weighings) + 1,  # +1 for the archive weighing (e2e-W-arch)
+        "queue_tickets": len(ticket_specs) + 1,  # +1 for the archive ticket (queue_number=5)
         "storage_tanks": 2,
         "price_lists": 1,
     }

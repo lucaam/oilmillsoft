@@ -143,28 +143,37 @@ async function customerByNumber(request, customerNumber) {
 }
 
 /**
- * Temporarily change one or more app settings, run `fn`, then restore them.
- * `fn` receives the original settings object.
+ * Temporarily change one or more settings on `endpoint`, run `fn`, then restore them.
+ * `fn` receives the original settings object.  Both PATCHes are asserted ok().
+ *
+ * The endpoint defaults to `/api/v1/app-settings/` (operational settings).
+ * Use `/api/v1/weighing-settings/` for fields such as `box_tare_kg`.
  *
  * Usage:
- *   await withSetting(page.request, { box_tare_kg: '6.000' }, async (original) => {
- *     // box_tare_kg is now 6.000 for the duration of fn
+ *   await withSetting(page.request, { milling_capacity: 2 }, async (original) => {
+ *     // milling_capacity is 2 for the duration of fn
  *   })
+ *   await withSetting(page.request, { box_tare_kg: '6.000' }, fn, '/api/v1/weighing-settings/')
  */
-async function withSetting(request, changes, fn) {
+async function withSetting(request, changes, fn, endpoint = '/api/v1/app-settings/') {
   const headers = await csrfHeaders(request)
-  const stored = await (await request.get('/api/v1/app-settings/')).json()
+  const storedResp = await request.get(endpoint)
+  expect(storedResp.ok(), `GET ${endpoint}`).toBeTruthy()
+  const stored = await storedResp.json()
   const restore = Object.fromEntries(Object.keys(changes).map((k) => [k, stored[k] ?? null]))
-  await request.patch('/api/v1/app-settings/', { data: changes, headers })
+  const setResp = await request.patch(endpoint, { data: changes, headers })
+  expect(setResp.ok(), `PATCH ${endpoint} (set)`).toBeTruthy()
   try {
     return await fn(stored)
   } finally {
-    await request.patch('/api/v1/app-settings/', { data: restore, headers: await csrfHeaders(request) })
+    const restoreResp = await request.patch(endpoint, { data: restore, headers: await csrfHeaders(request) })
+    expect(restoreResp.ok(), `PATCH ${endpoint} (restore)`).toBeTruthy()
   }
 }
 
 /**
  * Temporarily set the milling capacity to `n`, run `fn`, then restore it.
+ * Uses `/api/v1/app-settings/` (operational settings).
  *
  * Usage:
  *   await withCapacity(page.request, 2, async () => {
@@ -172,7 +181,7 @@ async function withSetting(request, changes, fn) {
  *   })
  */
 async function withCapacity(request, capacity, fn) {
-  return withSetting(request, { milling_capacity: capacity }, fn)
+  return withSetting(request, { milling_capacity: capacity }, fn, '/api/v1/app-settings/')
 }
 
 module.exports = {

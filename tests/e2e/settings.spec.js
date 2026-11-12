@@ -40,24 +40,25 @@ test.describe('Impostazioni', () => {
 // H3 – Tara per cassetta: impostando 6,000 l'anteprima della pesata manuale usa 6,000 a cassetta.
 // uses manual-weighing-tare-preview (conservato da WP6, vedi spec §5.3 WP4).
 test.describe('H3: Tara per cassetta', () => {
-  test('H3: tara 6,000 kg a cassetta nella pesata manuale e undo ripristina il valore', async ({ page }) => {
+  test('H3: tara 6,000 kg a cassetta nella pesata manuale; API ripristina il valore originale', async ({ page }) => {
     await loginAs(page, 'admin')
     const stored = await (await page.request.get('/api/v1/weighing-settings/')).json()
     const originalTare = stored.box_tare_kg
 
-    await test.step('Set box_tare_kg to 6.000', async () => {
-      await page.goto('/settings')
-      // Wait for the weighings-settings form to load (save button becomes enabled).
-      await expect(page.locator('[data-test-subj="settings-weighing-save"]')).toBeEnabled()
-      const tareFld = page.locator('[data-test-subj="settings-box-tare"]')
-      await tareFld.fill('6.000')
-      const saveResp = page.waitForResponse((r) => r.url().includes('/api/v1/weighing-settings/') && r.request().method() === 'PATCH')
-      await page.locator('[data-test-subj="settings-weighing-save"]').click()
-      expect((await saveResp).status()).toBe(200)
-      await expect(page.locator('.euiToast')).toContainText(/salvate|saved/i)
-    })
-
+    // Open try BEFORE the change so the restore always runs, even if the save toast fails.
     try {
+      await test.step('Set box_tare_kg to 6.000', async () => {
+        await page.goto('/settings')
+        // Wait for the weighings-settings form to load (save button becomes enabled).
+        await expect(page.locator('[data-test-subj="settings-weighing-save"]')).toBeEnabled()
+        const tareFld = page.locator('[data-test-subj="settings-box-tare"]')
+        await tareFld.fill('6.000')
+        const saveResp = page.waitForResponse((r) => r.url().includes('/api/v1/weighing-settings/') && r.request().method() === 'PATCH')
+        await page.locator('[data-test-subj="settings-weighing-save"]').click()
+        expect((await saveResp).status()).toBe(200)
+        await expect(page.locator('.euiToast')).toContainText(/salvate|saved/i)
+      })
+
       await test.step('Weighing preview uses 6.000 per crate', async () => {
         await page.goto('/weighings')
         // Open the manual weighing flyout.
@@ -112,28 +113,30 @@ test.describe('H4: preferenze personali per ufficio e visualizzatore', () => {
 
 // E8 – Undo of weighing and operational settings.
 test.describe('E8: undo delle impostazioni', () => {
-  test('E8: undo delle impostazioni pesata ripristina il valore via API', async ({ page }) => {
+  test('E8: l\'undo delle impostazioni operative ripristina milling_capacity via API', async ({ page }) => {
     await loginAs(page, 'admin')
     const stored = await (await page.request.get('/api/v1/app-settings/')).json()
     const originalCapacity = stored.milling_capacity
 
-    await test.step('Change milling_capacity', async () => {
-      await page.goto('/settings')
-      await expect(page.locator('[data-test-subj="settings-operational-save"]')).toBeEnabled()
-      const capacityFld = page.locator('[data-test-subj="settings-milling_capacity"]')
-      const newCapacity = originalCapacity === 1 ? 2 : 1
-      await capacityFld.fill(String(newCapacity))
-      const saveResp = page.waitForResponse((r) => r.url().includes('/api/v1/app-settings/') && r.request().method() === 'PATCH')
-      await page.locator('[data-test-subj="settings-operational-save"]').click()
-      expect((await saveResp).status()).toBe(200)
-      await expect(page.locator('.euiToast')).toContainText(/salvate|saved/i)
-    })
-
+    // Open try BEFORE the change so the restore always runs, even if the save toast fails.
     try {
+      await test.step('Change milling_capacity', async () => {
+        await page.goto('/settings')
+        await expect(page.locator('[data-test-subj="settings-operational-save"]')).toBeEnabled()
+        const capacityFld = page.locator('[data-test-subj="settings-milling_capacity"]')
+        const newCapacity = originalCapacity === 1 ? 2 : 1
+        await capacityFld.fill(String(newCapacity))
+        const saveResp = page.waitForResponse((r) => r.url().includes('/api/v1/app-settings/') && r.request().method() === 'PATCH')
+        await page.locator('[data-test-subj="settings-operational-save"]').click()
+        expect((await saveResp).status()).toBe(200)
+        await expect(page.locator('.euiToast')).toContainText(/salvate|saved/i)
+      })
+
       await test.step('Undo restores the previous milling_capacity', async () => {
         const undoBtn = page.locator('[data-test-subj="undo-button"]')
         await expect(undoBtn).toBeEnabled()
-        const undoResp = page.waitForResponse((r) => r.url().includes('/api/v1/'))
+        // Filter to the specific PATCH that undo fires on app-settings.
+        const undoResp = page.waitForResponse((r) => r.url().includes('/api/v1/app-settings/') && r.request().method() === 'PATCH')
         await undoBtn.click()
         await undoResp
         const after = await (await page.request.get('/api/v1/app-settings/')).json()
