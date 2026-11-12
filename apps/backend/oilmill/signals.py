@@ -55,15 +55,12 @@ def _broadcast_after_commit(groups, payload: dict) -> None:
 
 @receiver(post_save, sender=Customer)
 def broadcast_customer_created(sender, instance: Customer, created: bool, **kwargs):
+    # No personal data: this payload goes to every connected client, to push services and to
+    # the audit log. Clients refetch the customer through the API (role-checked).
     payload = {
         "event": "customer.created" if created else "customer.updated",
         "id": instance.id,
         "customer_number": instance.customer_number,
-        "full_name": instance.full_name,
-        "tax_code": instance.tax_code,
-        "vat_number": instance.vat_number,
-        "phone": instance.phone,
-        "address": instance.address,
         "created_at": instance.created_at.isoformat(),
     }
 

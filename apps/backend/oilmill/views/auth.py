@@ -15,6 +15,7 @@ from ..models import (
     AppConfiguration,
     UserProfile,
 )
+from ..realtime import disconnect_user
 from ..serializers import (
     UserProfileSerializer,
 )
@@ -159,8 +160,11 @@ def bootstrap_first_user(request):
 @permission_classes([permissions.AllowAny])
 def auth_logout(request):
     config = AppConfiguration.get_current()
+    user_id = request.user.id if request.user.is_authenticated else None
     # perform local logout
     logout(request)
+    if user_id is not None:
+        disconnect_user(user_id)  # close this user's realtime sockets too
 
     if sso_active(config) and config.oidc_provider_url:
         try:

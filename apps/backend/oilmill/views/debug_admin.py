@@ -10,10 +10,12 @@ from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
+from ..consumers import CLOSE_RECONNECT
 from ..models import (
     AppConfiguration,
     UserProfile,
 )
+from ..realtime import disconnect_user
 from ..seeding import seed_extended, wipe_operational_data
 from ..serializers import (
     CreateUserSerializer,
@@ -189,6 +191,7 @@ class UserManagementViewSet(viewsets.ViewSet):
             profile.user.is_staff = new_role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}
             profile.user.save(update_fields=["is_superuser", "is_staff"])
             _record_audit_event("user.role_changed", {"username": profile.user.username, "previous_role": previous_role, "new_role": new_role, "performed_by": _get_request_username(request)})
+            disconnect_user(profile.user.id, code=CLOSE_RECONNECT)  # channel permissions re-evaluated
 
         if is_active is not None:
             previous_active = profile.user.is_active
@@ -198,6 +201,8 @@ class UserManagementViewSet(viewsets.ViewSet):
             profile.user.is_active = is_active
             profile.user.save(update_fields=["is_active"])
             _record_audit_event("user.active_changed", {"username": profile.user.username, "previous_is_active": previous_active, "new_is_active": is_active, "performed_by": _get_request_username(request)})
+            if not is_active:
+                disconnect_user(profile.user.id)
 
         profile.save(update_fields=["role", "is_active", "updated_at"])
         return Response(UserProfileSerializer(profile).data)
@@ -222,6 +227,7 @@ class UserManagementViewSet(viewsets.ViewSet):
             return Response({"detail": "Deve restare almeno un superuser attivo."}, status=status.HTTP_400_BAD_REQUEST)
 
         _record_audit_event("user.deleted", {"username": profile.user.username, "role": profile.role, "performed_by": _get_request_username(request)})
+        disconnect_user(profile.user.id)
         profile.user.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 

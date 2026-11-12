@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
+import { DATA_CHANGED_EVENT } from '../lib/api'
 import NotificationPanel from '../components/NotificationPanel'
 import { EuiGlobalToastList } from '@elastic/eui'
 import { useTranslation } from 'react-i18next'
@@ -200,6 +201,9 @@ export function NotificationProvider({ children, user, enabled = true }) {
         return
       }
 
+      // Pages refetch what changed (independently of the user's toast preferences).
+      window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: payload.event, id: payload.id } }))
+
       if (!isNotificationEnabled(payload.event)) {
         return
       }
@@ -326,8 +330,15 @@ export function NotificationProvider({ children, user, enabled = true }) {
 
       // After logout/unmount the cleanup sets `disposed`: never reconnect a zombie socket
       // (that produced duplicate toasts after the next login).
-      socket.addEventListener('close', () => {
-        if (!disposed) scheduleReconnect()
+      socket.addEventListener('close', (event) => {
+        if (disposed) return
+        // 4401 = not authenticated / session ended, 4403 = not allowed: retrying is pointless.
+        // 4000 (permissions changed) and network drops reconnect with backoff.
+        if (event.code === 4401 || event.code === 4403) {
+          window.dispatchEvent(new CustomEvent('oilmill:auth-lost', { detail: { code: event.code } }))
+          return
+        }
+        scheduleReconnect()
       })
     }
 

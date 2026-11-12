@@ -283,6 +283,14 @@ function AppRoot() {
     if (!loading) undoStore.bindUser(user?.username ?? null)
   }, [loading, user?.username])
 
+  // The realtime channel closed because the session is gone (logout elsewhere, account
+  // disabled): re-read the auth state so the UI shows the login page.
+  useEffect(() => {
+    const onAuthLost = () => refreshUser()
+    window.addEventListener('oilmill:auth-lost', onAuthLost)
+    return () => window.removeEventListener('oilmill:auth-lost', onAuthLost)
+  }, [refreshUser])
+
   const toggleColorMode = () => setColorMode((mode) => (mode === 'dark' ? 'light' : 'dark'))
 
   return (

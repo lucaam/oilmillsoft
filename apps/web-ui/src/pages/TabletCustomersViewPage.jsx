@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { getApiConfig } from '../config'
+import { fetchAll, onDataChanged } from '../lib/api'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import DataTable from '../components/DataTable'
 import { EuiFieldSearch, EuiFlexGroup, EuiFlexItem, EuiFormRow, EuiPageTemplate, EuiSelect, EuiSpacer } from '@elastic/eui'
@@ -53,76 +53,36 @@ export default function TabletCustomersViewPage() {
   const [highlightedCustomerId, setHighlightedCustomerId] = useState(null)
   const { focusTarget, clearFocusTarget } = useNotificationContext()
 
+  // Every customer (the list used to stop at the first 25), refreshed when customers change
+  // (realtime events carry only ids) and every minute as a fallback.
   useEffect(() => {
-    let isMounted = true
+    const controller = new AbortController()
+    let reloadTimer = null
 
     const load = async () => {
-      if (!isMounted) return
       try {
-        const config = getApiConfig()
-        const response = await fetch(`${config.api.base}/customers/`, { credentials: 'include' })
-        if (!response.ok) return
-        const data = await response.json()
-        if (!isMounted) return
-        setCustomers(Array.isArray(data) ? data : data.results || [])
+        const items = await fetchAll('/customers/', { signal: controller.signal })
+        setCustomers(items)
         setLastUpdated(new Date())
       } catch (error) {
-        console.error('Failed to load customers view:', error)
+        if (error.name !== 'AbortError') console.error('Failed to load customers view:', error)
       } finally {
-        if (isMounted) {
-          setLoading(false)
-        }
+        if (!controller.signal.aborted) setLoading(false)
       }
     }
+    const scheduleReload = () => {
+      window.clearTimeout(reloadTimer)
+      reloadTimer = window.setTimeout(load, 300)
+    }
 
-    // initial load
     load()
-
-    // websocket for realtime updates (preferred over polling)
-    const config = getApiConfig()
-    const wsUrl = config?.websocket?.customers || `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws/customers/`
-    let socket = null
-    try {
-      socket = new WebSocket(wsUrl)
-      socket.addEventListener('message', (ev) => {
-        try {
-          const payload = JSON.parse(ev.data)
-          // support messages where the real payload is nested under `payload` or `data`
-          const data = payload.payload || payload.data || payload
-          const eventType = payload.event || data.event
-          if (!data || !eventType) return
-          switch (eventType) {
-            case 'customer.created':
-              setCustomers((prev) => {
-                if (prev.some((c) => c.id === data.id)) return prev
-                return [data, ...prev]
-              })
-              setLastUpdated(new Date())
-              break
-            case 'customer.updated':
-              setCustomers((prev) => prev.map((c) => (c.id === data.id ? { ...c, ...data } : c)))
-              setLastUpdated(new Date())
-              break
-            default:
-              // ignore other events
-              break
-          }
-        } catch (e) {
-          console.warn('Invalid customers websocket payload', e)
-        }
-      })
-    } catch (e) {
-      // fallback to polling every 15s for environments without websockets
-      const intervalId = setInterval(load, 15000)
-      return () => {
-        isMounted = false
-        clearInterval(intervalId)
-      }
-    }
-
+    const unsubscribe = onDataChanged(['customer.'], scheduleReload)
+    const intervalId = window.setInterval(load, 60000)
     return () => {
-      isMounted = false
-      if (socket) socket.close()
+      controller.abort()
+      unsubscribe()
+      window.clearTimeout(reloadTimer)
+      window.clearInterval(intervalId)
     }
   }, [])
 

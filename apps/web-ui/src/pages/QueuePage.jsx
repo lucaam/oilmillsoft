@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
+import { onDataChanged } from '../lib/api'
 import useDialog from '../hooks/useDialog'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import {
@@ -79,8 +80,26 @@ export default function QueuePage({ user }) {
   })
   const canManageQueue = ['superuser', 'admin', 'office', 'tablet'].includes(user?.role)
 
+  // Live board (audit H6: it never refreshed): reload when tickets or weighings change,
+  // plus a slow poll as a fallback for a lost realtime connection.
+  const fetchRef = useRef(null)
+  fetchRef.current = () => fetchQueueAndSupportData()
   useEffect(() => {
-    fetchQueueAndSupportData()
+    fetchRef.current()
+    let reloadTimer = null
+    const scheduleReload = () => {
+      window.clearTimeout(reloadTimer)
+      reloadTimer = window.setTimeout(() => fetchRef.current(), 300)
+    }
+    const unsubscribe = onDataChanged(['queue.', 'weighing.'], scheduleReload)
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') fetchRef.current()
+    }, 30000)
+    return () => {
+      unsubscribe()
+      window.clearTimeout(reloadTimer)
+      window.clearInterval(intervalId)
+    }
   }, [canManageQueue])
 
   const fetchQueueAndSupportData = async () => {

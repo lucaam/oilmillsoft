@@ -3,6 +3,7 @@ import moment from 'moment'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { getApiConfig, getJsonHeaders } from '../config'
 import undoStore from '../lib/undoStore'
+import { onDataChanged } from '../lib/api'
 import useDialog from '../hooks/useDialog'
 import DataTable from '../components/DataTable'
 import {
@@ -212,13 +213,27 @@ export default function WeighingsPage({ user }) {
     return () => clearTimeout(t)
   }, [focusTarget, clearFocusTarget])
 
+  // Event-driven refresh (realtime ids only) with a slow fallback poll while visible;
+  // it used to poll every 8 s regardless.
   useEffect(() => {
     fetchWeighings()
     fetchCustomers()
     fetchSettings()
 
-    const interval = setInterval(fetchWeighings, 8000)
-    return () => clearInterval(interval)
+    let reloadTimer = null
+    const scheduleReload = () => {
+      clearTimeout(reloadTimer)
+      reloadTimer = setTimeout(fetchWeighings, 300)
+    }
+    const unsubscribe = onDataChanged(['weighing.', 'queue.'], scheduleReload)
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') fetchWeighings()
+    }, 30000)
+    return () => {
+      unsubscribe()
+      clearTimeout(reloadTimer)
+      clearInterval(interval)
+    }
   }, [])
 
   const fetchWeighings = async () => {
