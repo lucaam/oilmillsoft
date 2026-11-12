@@ -63,7 +63,9 @@ E2E_SSO_EMAIL_USERS = [
     ("e2e.link", UserProfile.ROLE_VIEWER, "link@oilmill.test"),
     ("e2e.unverified", UserProfile.ROLE_VIEWER, "unverified@oilmill.test"),
 ]
-E2E_FILLER_CUSTOMERS = 30  # > one API page (25) so pagination bugs surface
+E2E_FILLER_CUSTOMERS = 55  # > one API page (25); reserved ranges per WP:
+# C0006-C0035 general filler, C0036-C0040 WP5 (queue), C0041-C0045 WP6 (weighings),
+# C0046-C0050 WP7 (customers), C0051-C0055 WP8 (other lists), C0056-C0060 WP3 (offline)
 
 
 def wipe_operational_data():
@@ -227,6 +229,12 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
         ("W6", "C0004", 100, "520.000", True),  # -> ticket milling
         ("W7", "C0005", 120, "275.000", True),  # -> ticket completed (ready for pickup)
         ("W8", "C0002", 140, "198.000", True),  # -> ticket collected
+        # Four weighings without a customer, reserved for WP6 (C1 assign-customer flow).
+        # Via the API, manual weighings require a customer; these are created directly here.
+        ("W9",  None, 160, "180.000", False),
+        ("W10", None, 180, "220.000", False),
+        ("W11", None, 200, "195.000", False),
+        ("W12", None, 220, "210.000", False),
     ]
     weighings = {}
     for key, customer_number, minutes, net_kg, validated in weighing_specs:
@@ -276,6 +284,52 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
             batch.save()
             batches[weighing_key] = batch
 
+    # A partita collected 3 days ago: inside the "active" scope (2-day window) it would appear
+    # on the board; at 3 days it only appears in the Archive tab (D9).
+    archive_customer = customers["C0001"]
+    w_archive_extra = Weighing.objects.create(
+        customer=archive_customer,
+        source="e2e",
+        source_ref="e2e-W-arch",
+        occurred_at=_local_today_at(6) - timedelta(days=3, minutes=0),
+        net_kg=Decimal("150.000"),
+        tare_kg=Decimal("11.000"),
+        movement_type=1,
+        applied_price_per_kg=price_for(archive_customer),
+        is_validated=True,
+        validated_at=_local_today_at(6) - timedelta(days=3) + timedelta(minutes=5),
+    )
+    archive_ticket = create_partita(
+        archive_customer,
+        [w_archive_extra],
+        queue_number=5,
+        status=QueueTicket.STATUS_COLLECTED,
+        milling_due_date=None,
+    )
+    three_days_ago = now - timedelta(days=3)
+    archive_batch = MillingBatch(
+        ticket=archive_ticket,
+        started_at=three_days_ago - timedelta(hours=2),
+        completed_at=three_days_ago - timedelta(hours=1),
+        notes="Seed E2E archivio",
+    )
+    oil_service.record(archive_batch, olives_kg=archive_ticket.olives_kg, oil_liters=Decimal("13.75"), density=oil_service.DEFAULT_DENSITY)
+    archive_batch.save()
+    # Force updated_at to be 3 days ago so the ticket falls in the archived scope (> 2 days old).
+    # auto_now=True is bypassed by .update() which writes directly.
+    QueueTicket.objects.filter(pk=archive_ticket.pk).update(updated_at=three_days_ago)
+
+    # A customer created via quick_create (only first + last name, no address).
+    # The serializer sets data_quality.needs_correction=True when the address is missing (C2).
+    quick_customer = Customer.objects.create(
+        customer_number="C0061",
+        first_name="Rapido",
+        last_name="Test",
+        full_name="Rapido Test",
+        # no address fields, no tax_code: intentional (quick_create path)
+    )
+    customers["C0061"] = quick_customer
+
     north = StorageTank.objects.create(
         code="T001", name="Botte Nord", capacity_liters=Decimal("1200.00"), material="Acciaio inox",
         location="Magazzino nord", status=StorageTank.STATUS_IN_USE,
@@ -296,8 +350,8 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
     return {
         "users": [username for username, _ in E2E_USERS],
         "customers": len(customers),
-        "weighings": len(weighings),
-        "queue_tickets": len(ticket_specs),
+        "weighings": len(weighings) + 1,  # +1 for the archive weighing
+        "queue_tickets": len(ticket_specs) + 1,  # +1 for the archive ticket
         "storage_tanks": 2,
         "price_lists": 1,
     }

@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -27,13 +28,25 @@ User = get_user_model()
 
 
 def _assert_e2e_dataset():
-    assert Customer.objects.count() == 5 + E2E_FILLER_CUSTOMERS
+    # 5 named + 55 filler + 1 quick-created (C0061) = 61
+    assert Customer.objects.count() == 5 + E2E_FILLER_CUSTOMERS + 1
     assert Customer.objects.count() > 25, "must exceed one API page to expose pagination bugs"
-    assert Weighing.objects.count() == 8
-    assert Weighing.objects.filter(customer__isnull=True).count() == 1
-    assert Weighing.objects.filter(is_validated=False).count() == 2
+    # 8 base weighings + 4 unassigned (W9-W12) + 1 archive weighing = 13
+    assert Weighing.objects.count() == 13
+    # W4, W9, W10, W11, W12 have no customer (5 total)
+    assert Weighing.objects.filter(customer__isnull=True).count() == 5
+    # W3 is pending; W4, W9-W12 are also not validated (6 total)
+    assert Weighing.objects.filter(is_validated=False).count() == 6
+    # W9-W12 are the source_ref-identified unassigned weighings for WP6
+    assert list(Weighing.objects.filter(
+        customer__isnull=True, is_validated=False,
+    ).order_by("source_ref").values_list("source_ref", flat=True)) == [
+        "e2e-W10", "e2e-W11", "e2e-W12", "e2e-W4", "e2e-W9",
+    ]
     statuses = sorted(QueueTicket.objects.values_list("status", flat=True))
-    assert statuses == sorted(["queued", "milling", "completed", "collected"])
+    # 4 base tickets + 1 archive (collected) = 5 collected total? No: 1 queued, 1 milling,
+    # 1 completed, 2 collected (regular + archive)
+    assert statuses == sorted(["queued", "milling", "completed", "collected", "collected"])
     completed = QueueTicket.objects.get(status=QueueTicket.STATUS_COMPLETED)
     assert completed.batch.completed_at is not None
     assert completed.batch.oil_liters > 0
@@ -42,6 +55,15 @@ def _assert_e2e_dataset():
     assert Weighing.objects.filter(is_validated=True, queue_ticket__isnull=True, customer__customer_number="C0001").count() == 2
     assert StorageTank.objects.count() == 2
     assert TankMovement.objects.filter(milling_batch=completed.batch).count() == 1
+    # The archived partita: ticket #5 of C0001, status=collected, updated_at 3+ days in the past.
+    archive_ticket = QueueTicket.objects.get(queue_number=5)
+    assert archive_ticket.status == QueueTicket.STATUS_COLLECTED
+    assert archive_ticket.customer.customer_number == "C0001"
+    assert (timezone.now() - archive_ticket.updated_at) > timedelta(days=2, hours=23)
+    # Quick-created customer: C0061, no address, data_quality.needs_correction (via API).
+    quick = Customer.objects.get(customer_number="C0061")
+    assert quick.first_name == "Rapido"
+    assert quick.street_name == ""  # no address
     roles = dict(UserProfile.objects.filter(user__username__startswith="e2e.").values_list("user__username", "role"))
     assert roles == {**dict(E2E_USERS), **{username: role for username, role, _ in E2E_SSO_EMAIL_USERS}}
     # the accounts of the SSO link tests carry the Dex users' emails and start unlinked
@@ -53,7 +75,9 @@ def _assert_e2e_dataset():
     assert str(Weighing.objects.get(source_ref="e2e-W3").applied_price_per_kg) == "0.2000"  # non-member
     assert (completed.batch.oil_liters, completed.batch.oil_kg) == (Decimal("41.25"), Decimal("37.79"))  # x 0.9160
     assert (completed.batch.oil_measured_unit, completed.batch.oil_density_kg_per_l) == ("l", Decimal("0.9160"))
-    collected = QueueTicket.objects.get(status=QueueTicket.STATUS_COLLECTED)
+    # The regular collected ticket is queue_number=4 (W8, C0002), the other is the archive one.
+    collected = QueueTicket.objects.get(queue_number=4)
+    assert collected.status == QueueTicket.STATUS_COLLECTED
     assert collected.batch.oil_kg == Decimal("27.21")  # 29.70 L
     assert MillingBatch.objects.get(ticket__status=QueueTicket.STATUS_MILLING).oil_kg is None  # no oil yet
     assert AppConfiguration.get_current().oil_density_kg_per_l == Decimal("0.9160")
