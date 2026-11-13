@@ -1,4 +1,4 @@
-"""Data seeding shared by the debug endpoints and the management commands.
+"""Data seeding of the development tools: the debug endpoints and ``manage.py seed_e2e``.
 
 - ``wipe_operational_data`` removes customers, weighings (with parcels and receipts), queue
   (with charges, deliveries and notices), batches, tanks, price lists, audit events,
@@ -20,7 +20,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
-from .models import (
+from oilmill.models import (
     AppConfiguration,
     AuditEvent,
     Campaign,
@@ -41,10 +41,10 @@ from .models import (
     Weighing,
     WeighingParcel,
 )
-from .notification_prefs import default_preferences_for
-from .services import oil as oil_service
-from .services.partita import create_partita
-from .services.queue import milling_due_date
+from oilmill.services import oil as oil_service
+from oilmill.services.accounts import ensure_user
+from oilmill.services.partita import create_partita
+from oilmill.services.queue import milling_due_date
 
 User = get_user_model()
 
@@ -127,33 +127,9 @@ def _local_today_at(hour, minute=0):
     return timezone.make_aware(datetime.combine(timezone.localdate(), time(hour, minute)))
 
 
-def ensure_user(username, role, password, *, email=None, staff=False, reset_password=True, first_name="E2E", last_name=None):
-    user, created = User.objects.get_or_create(
-        username=username,
-        defaults={
-            "email": email or f"{username}@example.com",
-            "first_name": first_name,
-            "last_name": role if last_name is None else last_name,
-        },
-    )
-    if created or reset_password:
-        user.set_password(password)
-    user.is_active = True
-    if staff:
-        user.is_staff = True
-        user.is_superuser = True
-    user.save()
-    profile, _ = UserProfile.objects.get_or_create(user=user, defaults={"role": role})
-    fields = ["role", "is_active", "updated_at"]
-    # the role's notifications for a new account or a new role; an existing choice (even "all
-    # off") is kept, so ensure_superuser does not switch them back on at every run
-    if created or profile.role != role:
-        profile.notification_preferences = default_preferences_for(role)
-        fields.append("notification_preferences")
-    profile.role = role
-    profile.is_active = True
-    profile.save(update_fields=fields)
-    return user
+def _ensure_e2e_user(username, role, password):
+    """An E2E account: first name "E2E", the role as last name, the seed's password."""
+    return ensure_user(username, role, password, first_name="E2E", last_name=role)
 
 
 @transaction.atomic
@@ -161,9 +137,9 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
     wipe_operational_data()
 
     for username, role in E2E_USERS:
-        ensure_user(username, role, password)
+        _ensure_e2e_user(username, role, password)
     for username, role, email in E2E_SSO_EMAIL_USERS:
-        user = ensure_user(username, role, password)
+        user = _ensure_e2e_user(username, role, password)
         User.objects.filter(pk=user.pk).update(email=email)
     SSOIdentity.objects.filter(user__username__in=[username for username, _, _ in E2E_SSO_EMAIL_USERS]).delete()
 

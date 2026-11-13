@@ -51,7 +51,7 @@ docker compose -f docker-compose.yml -f docker-compose.linux.yml \
 
 ## L'utente dei simulatori
 
-`customers`, `office` e la lettura dei codici cliente del muletto entrano come un utente di ruolo **ufficio** (`office`: clienti, pesate, coda e moliture, niente amministrazione). Lo crea, a ogni avvio, il servizio una tantum `sim-account`: gira nell'immagine del backend quando il backend è pronto e usa `oilmill.seeding.ensure_user`, come `manage.py ensure_superuser`. Il backend non cambia.
+`customers`, `office` e la lettura dei codici cliente del muletto entrano come un utente di ruolo **ufficio** (`office`: clienti, pesate, coda e moliture, niente amministrazione). Lo crea, a ogni avvio, il servizio una tantum `sim-account`: gira nell'immagine del backend quando il backend è pronto e usa `oilmill.services.accounts.ensure_user`, come `manage.py ensure_superuser`. Il backend non cambia.
 
 - Nome: `SIM_USERNAME` (default `simulatore`).
 - Password: `SIM_PASSWORD`, se la imposti. Altrimenti `sim-account` ne genera una casuale al primo avvio e la conserva nel volume `sim_account`, montato in sola lettura nei simulatori. Non c'è una password di default: il backend di sviluppo è pubblicato sulla rete locale e il suo database può contenere clienti veri. Per entrare tu con quell'utente: `docker compose -f docker-compose.yml -f dev/simulators/compose.yml exec sim-customers cat /run/oilmill-sim/password`.

@@ -170,9 +170,16 @@ AUTH_PASSWORD_VALIDATORS = [
 
 REDIS_URL = os.getenv("OILMILL_REDIS_URL", "redis://localhost:6379/0")
 
-# Destructive debug endpoints (wipe/seed data) answer 404 unless explicitly enabled.
-# Enabled only in the development and E2E compose stacks, never in production.
-ENABLE_DEBUG_ENDPOINTS = os.getenv("OILMILL_ENABLE_DEBUG_ENDPOINTS", "false").lower() == "true"
+# Development tools (the oilmill_dev app): the debug endpoints that wipe and seed the data, and
+# `manage.py seed_e2e`. Installed only on the development and E2E stacks, never in production:
+# they need OILMILL_DEBUG as well, and the production image does not contain the app.
+ENABLE_DEBUG_ENDPOINTS = env_bool("OILMILL_ENABLE_DEBUG_ENDPOINTS", False)
+if ENABLE_DEBUG_ENDPOINTS:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "OILMILL_ENABLE_DEBUG_ENDPOINTS needs OILMILL_DEBUG: the development tools never run in production."
+        )
+    INSTALLED_APPS.append("oilmill_dev")
 
 CHANNEL_LAYERS = {
     "default": {

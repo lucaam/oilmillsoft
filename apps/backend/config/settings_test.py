@@ -15,6 +15,11 @@ from .settings import *  # noqa: E402,F401,F403
 SECRET_KEY = "test-secret-key"
 DEBUG = False
 
+# The development tools are tested too; their endpoints still answer 404 until a test turns
+# ENABLE_DEBUG_ENDPOINTS on (oilmill_dev.views). Production never installs them (config.settings).
+if "oilmill_dev" not in INSTALLED_APPS:  # noqa: F405
+    INSTALLED_APPS = [*INSTALLED_APPS, "oilmill_dev"]  # noqa: F405
+
 CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 
 CELERY_TASK_ALWAYS_EAGER = True

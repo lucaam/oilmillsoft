@@ -828,7 +828,7 @@ def test_the_sso_redirects_are_rate_limited(client, provider, monkeypatch):
 
 
 def test_seed_e2e_unlinks_the_accounts_of_the_sso_link_tests():
-    from oilmill.seeding import seed_e2e
+    from oilmill_dev.seeding import seed_e2e
 
     seed_e2e(password=PASSWORD)
     link = User.objects.get(username="e2e.link")

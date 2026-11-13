@@ -3,7 +3,7 @@ import os
 
 from django.core.management.base import BaseCommand, CommandError
 
-from oilmill.seeding import DEFAULT_E2E_PASSWORD, seed_e2e
+from oilmill_dev.seeding import DEFAULT_E2E_PASSWORD, seed_e2e
 
 
 class Command(BaseCommand):

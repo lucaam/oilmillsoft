@@ -3,12 +3,6 @@
 from .auth import auth_login, auth_logout, auth_state, bootstrap_first_user
 from .common import health, home
 from .customers import CustomerViewSet
-from .debug_admin import (
-    UserManagementViewSet,
-    debug_reset_and_seed,
-    debug_reset_production_clean,
-    debug_seed_test_data,
-)
 from .oidc_views import (
     oidc_callback,
     oidc_confirm_link,
@@ -49,6 +43,7 @@ from .settings_dashboard import (
     operations_insights,
     todays_customer_charges,
 )
+from .users import UserManagementViewSet
 from .weighings import AuditEventsView, WeighingIngestView, WeighingViewSet
 
 __all__ = [
@@ -92,8 +87,5 @@ __all__ = [
     "oidc_confirm_link",
     "oidc_reject_link",
     "oidc_discover",
-    "debug_reset_and_seed",
-    "debug_reset_production_clean",
-    "debug_seed_test_data",
     "UserManagementViewSet",
 ]

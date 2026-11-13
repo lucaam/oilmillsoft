@@ -1,3 +1,4 @@
+from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.password_validation import validate_password
@@ -56,7 +57,8 @@ def auth_state(request):
             "oidc_allow_local_login": config.oidc_allow_local_login,
             "user": {
                 **UserProfileSerializer(profile).data,
-                "debug_endpoints_enabled": settings.ENABLE_DEBUG_ENDPOINTS,
+                # the Debug page (oilmill_dev): development and E2E stacks only
+                "debug_endpoints_enabled": settings.ENABLE_DEBUG_ENDPOINTS and apps.is_installed("oilmill_dev"),
                 "sso_available": sso_available(),
             },
         }

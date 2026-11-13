@@ -1,3 +1,4 @@
+from django.apps import apps
 from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path, re_path
@@ -31,9 +32,6 @@ from oilmill.views import (
     bootstrap_first_user,
     current_user,
     dashboard_summary,
-    debug_reset_and_seed,
-    debug_reset_production_clean,
-    debug_seed_test_data,
     health,
     home,
     oidc_callback,
@@ -90,9 +88,6 @@ urlpatterns = [
     path("api/v1/revenue/customers/<int:customer_id>/", TodaysCustomerChargeDetailView.as_view(), name="revenue-customer-detail"),
     path("api/v1/revenue/today-customers/", todays_customer_charges, name="revenue-today-customers"),
     path("api/v1/revenue/today-customers/<int:customer_id>/", TodaysCustomerChargeDetailView.as_view(), name="revenue-today-customer-detail"),
-    path("api/v1/debug/reset-and-seed/", debug_reset_and_seed, name="debug-reset-seed"),
-    path("api/v1/debug/reset-production-clean/", debug_reset_production_clean, name="debug-reset-production-clean"),
-    path("api/v1/debug/seed-test-data/", debug_seed_test_data, name="debug-seed-test-data"),
     path("api/v1/weighings/ingest/", WeighingIngestView.as_view()),
     path("api/v1/public-queue/", public_queue),
     # Public links use unguessable tokens (the old id-based URLs were enumerable).
@@ -111,6 +106,9 @@ urlpatterns = [
     # Phase 2 features (docs/specs/fase-2-funzioni-competitor.md §3.2): each module owns its
     # urlpatterns, relative to /api/v1/, matched before the router.
     *(path("api/v1/", include(f"oilmill.views.{module}")) for module in FEATURE_URL_MODULES),
+    # Development tools (debug reset and seed): only where the oilmill_dev app is installed,
+    # never in production (config.settings, OILMILL_ENABLE_DEBUG_ENDPOINTS).
+    *([path("api/v1/", include("oilmill_dev.urls"))] if apps.is_installed("oilmill_dev") else []),
     path("api/v1/", include(router.urls)),
 ]
 
