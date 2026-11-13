@@ -1,56 +1,215 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import undoStore from '../../lib/undoStore'
+import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
+
+// the whole page renders (table, flyouts): slow in jsdom when the suite runs in parallel
+configure({ asyncUtilTimeout: 10_000 })
 
 const toasts = []
 vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
+  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast), focusTarget: null, clearFocusTarget: vi.fn() }),
 }))
 
-import { PriceEditor } from '../WeighingsPage'
+import WeighingsPage from '../WeighingsPage'
 
-// Seed weighing e2e-W5: 410 kg. Prices per kg get 4 decimals with the price list (F3: a price
-// per quintal divided by 100); today's API still sends 2.
-const weighing = (price) => ({ id: 5, net_kg: '410.000', applied_price_per_kg: price, is_validated: false })
-const renderEditor = (price, onSaved = vi.fn()) => render(<EuiProvider colorMode="light"><PriceEditor weighing={weighing(price)} onSaved={onSaved} /></EuiProvider>)
+const OFFICE = { id: 2, username: 'e2e.office', role: 'office' }
+const FORKLIFT = { id: 4, username: 'e2e.forklift', role: 'forklift' }
+const C41 = { id: 41, customer_number: 'C0041', full_name: 'Cliente E2E 41', first_name: 'Cliente', last_name: 'E2E 41' }
+const WEIGHINGS = [
+  { id: 9, version: 3, source: 'e2e', source_ref: 'e2e-W9', customer: null, occurred_at: '2026-11-13T09:00:00+01:00', gross_kg: null, tare_kg: '11.000', net_kg: '180.000', box_count: null, movement_type: 1, is_validated: false, applied_price_per_kg: null, queue_ticket_id: null },
+  { id: 10, version: 2, source: 'manual', source_ref: '', customer: C41, occurred_at: '2026-11-13T09:30:00+01:00', gross_kg: '400.000', tare_kg: '16.500', net_kg: '383.500', box_count: 3, movement_type: 1, is_validated: false, applied_price_per_kg: '0.2000', queue_ticket_id: null },
+  { id: 11, version: 5, source: 'scale_device', source_ref: 'S-11', customer: C41, occurred_at: '2026-11-13T10:00:00+01:00', gross_kg: '421.000', tare_kg: '11.000', net_kg: '410.000', box_count: 2, movement_type: 1, is_validated: true, validated_by_username: 'e2e.admin', applied_price_per_kg: '0.1235', queue_ticket_id: 7, queue_ticket_number: 3, queue_ticket_status: 'queued' },
+]
+const answer = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
+
+let routes
+let fetchMock
+const requests = () => fetchMock.mock.calls.map(([url, options = {}]) => ({ url: String(url), method: options.method || 'GET', headers: options.headers || {}, body: options.body ? JSON.parse(options.body) : null }))
+
+beforeEach(() => {
+  routes = {}
+  fetchMock = vi.fn(async (url, options = {}) => {
+    const path = String(url).replace('/api/v1', '')
+    const method = options.method || 'GET'
+    const handler = routes[`${method} ${path.split('?')[0]}`]
+    // a route is the data of a 200, or a function giving the whole answer
+    if (handler) return typeof handler === 'function' ? handler(path, options) : answer(handler)
+    if (path.startsWith('/weighings/?')) return answer({ count: WEIGHINGS.length, next: null, results: WEIGHINGS })
+    if (path === '/weighing-settings/') return answer({ box_tare_kg: '5.500', single_box_weight_limit_kg: '150.000' })
+    if (path === '/customers/41/') return answer(C41)
+    if (path.startsWith('/customers/?')) return answer({ results: [C41], next: null })
+    if (path === '/auth/state/') return answer({ authenticated: true, user: OFFICE })
+    return answer({})
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  undoStore.clearLastAction()
+})
 
 afterEach(() => {
   toasts.length = 0
+  undoStore.clearLastAction()
 })
 
-describe('PriceEditor', () => {
-  it.each([
-    ['0.1500', '0.15', '61.50'], // 4-decimal API: the trailing zeros go
-    ['0.1350', '0.135', '55.35'],
-    ['0.25', '0.25', '102.50'], // 2-decimal API (today): unchanged
-    ['0.20', '0.20', '82.00'],
-    [null, '', ''],
-  ])('shows the API price %s as %s with the total %s', (apiPrice, shown, total) => {
-    renderEditor(apiPrice)
-    expect(screen.getByTestId('weighing-price')).toHaveDisplayValue(shown)
-    expect(screen.getByTestId('weighing-total')).toHaveDisplayValue(total)
+function Address() {
+  const location = useLocation()
+  return <output data-test-subj="address">{location.search}</output>
+}
+
+function renderPage({ user = OFFICE, url = '/weighings' } = {}) {
+  return render(
+    <EuiProvider colorMode="light">
+      <MemoryRouter initialEntries={[url]}>
+        <ConnectivityProvider user={user}>
+          <WeighingsPage user={user} />
+          <Address />
+        </ConnectivityProvider>
+      </MemoryRouter>
+    </EuiProvider>,
+  )
+}
+
+const row = (subject) => screen.findByTestId(`weighing-row-${subject}`)
+
+describe('WeighingsPage', { timeout: 30_000 }, () => {
+  it('reads today on the server and counts the chips on what it shows (no header badges)', async () => {
+    renderPage()
+    await row('e2e-W9')
+    const listCall = requests().find((request) => request.url.includes('/weighings/?'))
+    expect(listCall.url).toMatch(/occurred_after=\d{4}-\d\d-\d\dT00%3A00%3A00/)
+    expect(listCall.url).toContain('page_size=200')
+    expect(screen.getByTestId('data-table-chip-unvalidated')).toHaveTextContent('1')
+    expect(screen.getByTestId('data-table-chip-no_customer')).toHaveTextContent('1')
+    expect(screen.getByTestId('data-table-chip-validated')).toHaveTextContent('1')
+    expect(screen.getByTestId('data-table-chip-queued')).toHaveTextContent('1')
+    expect(screen.queryByTestId('weighings-count-validated')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('data-table-chip-no_customer'))
+    await waitFor(() => expect(screen.queryByTestId('weighing-row-S-11')).not.toBeInTheDocument())
+    expect(screen.getByTestId('weighing-row-e2e-W9')).toBeInTheDocument()
   })
 
-  it('accepts prices to the ten-thousandth of a euro', () => {
-    renderEditor('0.25')
-    expect(screen.getByTestId('weighing-price')).toHaveAttribute('step', '0.0001')
-    expect(screen.getByTestId('weighing-total')).toHaveAttribute('step', '0.01')
+  it('switches the period on the server and keeps it in the address', async () => {
+    renderPage()
+    await row('e2e-W9')
+    fetchMock.mockClear()
+    fireEvent.click(screen.getByTestId('weighings-period-all'))
+    await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('period=all'))
+    await waitFor(() => expect(requests().some((request) => request.url.includes('/weighings/?'))).toBe(true))
+    const listCall = requests().find((request) => request.url.includes('/weighings/?'))
+    expect(listCall.url).not.toContain('occurred_after')
   })
 
-  it('saves the typed price as a decimal string', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ id: 5 }) })
-    vi.stubGlobal('fetch', fetchMock)
-    const onSaved = vi.fn()
-    renderEditor('0.15', onSaved)
+  it('one primary action per row, by state: assign → validate → queue', async () => {
+    renderPage()
+    expect(within(await row('e2e-W9')).getByTestId('weighing-assign')).toBeInTheDocument()
+    expect(within(await row(10)).getByTestId('weighing-validate')).toBeInTheDocument()
+    const queued = await row('S-11')
+    expect(within(queued).queryByTestId('weighing-validate')).not.toBeInTheDocument()
+    expect(within(queued).queryByTestId('weighing-enqueue')).not.toBeInTheDocument() // already in partita #3
+    expect(queued).toHaveTextContent('#3')
+  })
 
-    fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '0.25' } })
-    expect(screen.getByTestId('weighing-total')).toHaveDisplayValue('102.50')
-    fireEvent.click(screen.getByTestId('weighing-price-save'))
+  it('validates with If-Match and registers the undo only after the answer', async () => {
+    let release
+    routes['POST /weighings/10/validate/'] = () => new Promise((resolve) => {
+      release = () => resolve(answer({ ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false }))
+    })
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+    await waitFor(() => expect(release).toBeTypeOf('function'))
+    expect(undoStore.getLastAction()).toBeNull() // nothing before the server answered
 
-    await waitFor(() => expect(onSaved).toHaveBeenCalled())
-    const [url, options] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/v1/weighings/5/')
-    expect(options.method).toBe('PATCH')
-    expect(JSON.parse(options.body)).toEqual({ applied_price_per_kg: '0.25' })
+    release()
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ type: 'weighing_validate', undo: { endpoint: '/weighings/10/invalidate/', method: 'POST' } }))
+    const call = requests().find((request) => request.url.endsWith('/weighings/10/validate/'))
+    expect(call.headers['If-Match']).toBe('"2"')
+    expect(call.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+  })
+
+  it('registers no undo when the validation fails, and says why', async () => {
+    routes['POST /weighings/10/validate/'] = () => answer({ detail: 'Impossibile validare', code: 'customer_required' }, 400)
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+    expect(await screen.findByTestId('weighings-error')).toHaveTextContent('Impossibile validare')
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('keeps the rows when a reload fails, with the error and a retry: never "no weighings"', async () => {
+    renderPage()
+    await row('e2e-W9')
+    routes['GET /weighings/'] = () => answer({ detail: 'boom' }, 500)
+    fireEvent.click(screen.getByTestId('weighings-refresh'))
+    expect(await screen.findByTestId('data-table-error')).toBeInTheDocument()
+    expect(screen.getByTestId('weighing-row-e2e-W9')).toBeInTheDocument()
+    expect(screen.queryByTestId('data-table-empty')).not.toBeInTheDocument()
+  })
+
+  it('opens the manual weighing for the customer of the link (?new=1&customer_id=)', async () => {
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('comboBoxSearchInput')).toHaveValue('C0041 - Cliente E2E 41'))
+    // no field has the focus: on a tablet it would open the keyboard
+    expect(document.activeElement?.tagName).not.toBe('INPUT')
+
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('manual-weighing-flyout')).not.toBeInTheDocument())
+    expect(screen.getByTestId('address')).not.toHaveTextContent('new=1')
+  })
+
+  it('creates a manual weighing with decimal strings and an Idempotency-Key; the undo deletes it', async () => {
+    routes['POST /weighings/manual/'] = () => answer({ id: 88, version: 1, customer: C41, gross_kg: '400.000', tare_kg: '16.500', net_kg: '383.500' }, 201)
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('comboBoxSearchInput')).toHaveValue('C0041 - Cliente E2E 41'))
+    fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-tare-preview')).toHaveValue('16.500'))
+    expect(within(flyout).getByTestId('manual-weighing-net-preview')).toHaveAttribute('data-net-kg', '383.500')
+
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled()) // the crate settings are in
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ type: 'weighing_create', undo: { endpoint: '/weighings/88/', method: 'DELETE' } }))
+    const call = requests().find((request) => request.url.endsWith('/weighings/manual/'))
+    expect(call.body).toMatchObject({ customer_id: 41, gross_kg: '400', movement_type: 1 })
+    expect(call.body).not.toHaveProperty('box_count') // the backend counts the crates
+    expect(call.body).not.toHaveProperty('applied_price_per_kg')
+    expect(call.body.occurred_at).toMatch(/[+-]\d\d:\d\d$/)
+    expect(call.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+  })
+
+  it('the forklift sees no price and cannot delete; its validation registers no undo', async () => {
+    routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false }
+    renderPage({ user: FORKLIFT })
+    const open = await row(10)
+    expect(screen.queryByTestId('weighing-price-open')).not.toBeInTheDocument()
+    expect(screen.queryByText('Prezzo/kg')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('weighings-bulk-delete')).not.toBeInTheDocument()
+
+    fireEvent.click(within(open).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    expect(within(detail).queryByTestId('weighing-price')).not.toBeInTheDocument()
+    expect(within(detail).queryByTestId('weighing-detail-delete')).not.toBeInTheDocument()
+    fireEvent.click(within(detail).getByTestId('weighing-detail-validate'))
+    await waitFor(() => expect(requests().some((request) => request.url.endsWith('/weighings/10/validate/'))).toBe(true))
+    await waitFor(() => expect(toasts.some((toast) => toast.color === 'success' || toast.color === 'warning') || requests().filter((request) => request.url.includes('/weighings/?')).length > 1).toBe(true))
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('edits the price in the detail flyout, out of the table cell', async () => {
+    routes['PATCH /weighings/10/'] = { ...WEIGHINGS[1], applied_price_per_kg: '0.2500', version: 3 }
+    renderPage()
+    const open = await row(10)
+    expect(within(open).queryByTestId('weighing-price')).not.toBeInTheDocument()
+    fireEvent.click(within(open).getByTestId('weighing-price-open'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    expect(within(detail).getByTestId('weighing-total')).toHaveDisplayValue('76.70') // 0.20 × 383.5
+    fireEvent.change(within(detail).getByTestId('weighing-price'), { target: { value: '0.25' } })
+    fireEvent.click(within(detail).getByTestId('weighing-price-save'))
+    await waitFor(() => expect(requests().some((request) => request.method === 'PATCH')).toBe(true))
+    const call = requests().find((request) => request.method === 'PATCH')
+    expect(call.headers['If-Match']).toBe('"2"')
+    expect(call.body).toEqual({ applied_price_per_kg: '0.25' })
   })
 })
