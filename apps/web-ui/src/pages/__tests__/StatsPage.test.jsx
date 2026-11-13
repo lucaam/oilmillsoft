@@ -1,4 +1,3 @@
-import React from 'react'
 import { render, screen } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import StatsPage from '../StatsPage'

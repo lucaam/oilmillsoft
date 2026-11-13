@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   EuiBadge,
@@ -322,12 +322,12 @@ export default function PublicQueueViewPage() {
     return () => window.clearInterval(interval)
   }, [carouselEnabled, carouselSeconds, readyPagesCount])
 
-  const goToCarouselPage = (direction) => {
+  const goToCarouselPage = useCallback((direction) => {
     if (readyPagesCount <= 1) return
     setCarouselPage((prev) => (prev + direction + readyPagesCount) % readyPagesCount)
     startedAtRef.current = Date.now()
     setCarouselProgress(0)
-  }
+  }, [readyPagesCount])
 
   useEffect(() => {
     if (readyPagesCount <= 1) return undefined
@@ -338,7 +338,7 @@ export default function PublicQueueViewPage() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [readyPagesCount])
+  }, [readyPagesCount, goToCarouselPage])
 
   const kpis = [
     { key: 'total', title: visible.length, description: t('public_queue.kpi_total') },
