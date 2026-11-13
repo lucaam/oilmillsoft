@@ -8,6 +8,7 @@ Questo piano mette in ordine le tre specifiche. Il dettaglio di ogni pacchetto (
 | [fase-2-funzioni-competitor.md](fase-2-funzioni-competitor.md) | Olio in kg e resa, provenienza, listino servizi e addebiti, ricevuta con QR e PIN, portale cliente, molenda, statistiche di campagna, modelli "olio pronto" | fondamenta + F1–F8 |
 | [fase-2-pagamenti-e-limiti.md](fase-2-pagamenti-e-limiti.md) | Crediti e incassi, avvisi e solleciti, soglie normative con fonti, mappatura SIAN | WP-PAG, WP-LIM, WP-NOT |
 | [amministrazione-sian.md](amministrazione-sian.md) | Tetto di autoconsumo per cliente, giacenze per proprietario (T0B), confezionamento con lotti e DDT, registro SIAN con bozze e revisione, riconciliazione fiscale, nocciolino | ADM-1…ADM-6 |
+| [amministrazione-sian-pacchetti.md](amministrazione-sian-pacchetti.md) | Pacchetti implementabili delle ondate E ed F, con le fondamenta E0 ed F0, la matrice dei file e cosa prevale sulle specifiche precedenti | E0, ADM-1, F6+ADM-2, WP-PAG+ADM-5, F5, WP-NOT; F0, ADM-3, ADM-4, ADM-6 |
 
 ## Punto di partenza
 - **Fase 1.** Chiusa e committata in locale (fino a `de8fc4d`), sul branch `fase-1/stabilizzazione`. Push e merge su `main` restano da autorizzare.
@@ -63,8 +64,9 @@ I crediti dipendono da F3 e F6. Se mancano, ripiegano sul calcolo pesate × prez
 **Piano deciso il 13/11/2026** (il titolare: procedere ondata per ondata fino alla fine):
 - **C:** WP5 con l'interfaccia di F1, WP6, WP7, WP8 con la dashboard, più la pulizia (codice inutile, sviluppo separato dalla produzione).
 - **D:** F2, F3, F4, F7, F8.
-- **E:** ADM-1 (assorbe WP-LIM), F6 con ADM-2, WP-PAG con ADM-5, F5, WP-NOT.
-- **F:** ADM-3, ADM-4 (bozze, revisione, export con adattatore; tracciato ufficiale e credenziali da ottenere), ADM-6.
+- **E:** prima le fondamenta E0 (schema `0060`–`0067`, politiche, seam, slot), poi in parallelo ADM-1 (assorbe WP-LIM), F6 con ADM-2, WP-PAG con ADM-5, F5, WP-NOT.
+- **F:** prima le fondamenta F0 (schema `0068`–`0072`), poi ADM-3, ADM-4 (bozze, revisione, export con adattatore; tracciato ufficiale e credenziali da ottenere), ADM-6.
+- Dettaglio in [amministrazione-sian-pacchetti.md](amministrazione-sian-pacchetti.md).
 
 ## Regole per ogni pacchetto
 - **Proprietà dei file.** Un pacchetto modifica solo i file che possiede: le matrici sono nelle specifiche. Le chiavi di traduzione vanno solo nei namespace del pacchetto, in `it` ed `en`.
