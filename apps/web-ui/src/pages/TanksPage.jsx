@@ -54,6 +54,16 @@ export const MOVEMENT_TYPES = ['load', 'unload', 'adjustment']
 const emptyTankForm = { code: '', name: '', capacity_liters: '', material: '', location: '', status: 'available', notes: '' }
 const emptyMovementForm = { storage_tank_id: '', movement_type: 'load', liters: '', notes: '' }
 
+// The level of a tank as numbers for the gauge: `current_liters`, `fill_percentage` and
+// `capacity_liters` may come as numbers or as decimal strings ("41.25"): toNumber reads both.
+export function tankLevel(tank) {
+  return {
+    fill: Math.max(0, Math.min(100, toNumber(tank?.fill_percentage) ?? 0)),
+    liters: toNumber(tank?.current_liters) ?? 0,
+    capacity: Math.max(toNumber(tank?.capacity_liters) ?? 0, 1),
+  }
+}
+
 // Tanks and their movements (docs/specs/fase-2-ux-offline.md §2.3, WP8). The movements are the
 // shared list: chips Loads / Unloads / Adjustments, filter Tank (every tank, not only those in
 // the loaded movements), delete in the row and in bulk, online only (§3.1). Creating a tank or
@@ -215,13 +225,13 @@ export default function TanksPage() {
   const tankOptions = useMemo(() => tanks.map((tank) => ({ value: tank.code, name: `${tank.code} · ${tank.name}` })), [tanks])
 
   const tankMetric = (tank) => {
-    const fill = Math.max(0, Math.min(100, toNumber(tank.fill_percentage) ?? 0))
+    const { fill, liters, capacity } = tankLevel(tank)
     return {
       title: tank.code,
       subtitle: tank.name,
-      value: toNumber(tank.current_liters) ?? 0,
+      value: liters,
       valueFormatter: (value) => formatLiters(value, 1),
-      domainMax: Math.max(toNumber(tank.capacity_liters) ?? 0, 1),
+      domainMax: capacity,
       progressBarDirection: 'vertical',
       color: metricColorFor(fill),
       extra: { value: formatPercent(fill), label: t('tanks.of_capacity', { liters: formatLiters(tank.capacity_liters, 0) }), labelPosition: 'after' },
@@ -309,7 +319,7 @@ export default function TanksPage() {
           actions={movementActions}
           quickFilters={MOVEMENT_TYPES.map((type) => ({ id: type, label: t(`tanks.chip_${type}`), clause: `movement_type:${type}` }))}
           filters={[{ type: 'field_value_selection', field: 'tank_code', name: t('tanks.tank'), multiSelect: false, options: tankOptions }]}
-          bulkActions={[{ name: t('tanks.delete_selected'), icon: 'trash', color: 'danger', 'data-test-subj': 'tanks-bulk-delete', onClick: deleteMovements }]}
+          bulkActions={[{ name: t('tanks.delete_selected'), icon: 'trash', color: 'danger', 'data-test-subj': 'tanks-bulk-delete', onClick: deleteMovements, disabled: offline.disabled, disabledReason: offline.reason }]}
           rowHeader="tank_label"
           caption={t('tanks.recent_movements')}
           searchProps={{ placeholder: t('tanks.search_movements') }}

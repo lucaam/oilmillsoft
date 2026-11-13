@@ -55,13 +55,14 @@ export default function useCustomerSave(user) {
     }, { user })
     if (!result) return null
     if (result.ok) {
-      // the starting values of the changed fields, back as they were
+      // the starting values of the changed fields, back as they were, only if nobody changed
+      // the customer since this save (If-Match: the version the save left)
       undoStore.setLastAction({
         type: 'customer_edit',
         page: 'customers',
         customerId: original.id,
         description: t('customers.undo_edit', { number }),
-        undo: { endpoint: `/customers/${original.id}/`, method: 'PATCH', body: { ...base } },
+        undo: { endpoint: `/customers/${original.id}/`, method: 'PATCH', body: { ...base }, ifMatch: result.data?.version ?? null },
       })
       addToast({ title: t('customers.saved.updated', { number }), color: 'success' })
     } else if (result.queued) {

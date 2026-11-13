@@ -51,6 +51,8 @@ let statusRequests
 let failStatus
 let failQueue
 let archived
+let advanceRequests
+let failInsights
 const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 
 beforeEach(() => {
@@ -63,6 +65,8 @@ beforeEach(() => {
   failStatus = null
   failQueue = false
   archived = []
+  advanceRequests = []
+  failInsights = false
   pickup.beforePickup.mockReset().mockResolvedValue({ proceed: true })
   pickup.afterPickup.mockReset()
   millingStart.beforeStart.mockReset().mockResolvedValue({ proceed: true })
@@ -73,10 +77,15 @@ beforeEach(() => {
       if (failStatus) return reply({ detail: 'boom' }, failStatus)
       return reply({ status: JSON.parse(options.body).status, ticket_id: Number(transition[1]), event_id: 501, already_applied: false, warnings: [{ code: 'open_balance' }] })
     }
+    if (url.includes('/advance-queue/')) {
+      advanceRequests.push(JSON.parse(options.body))
+      return reply({ completed_id: null, started_queue_numbers: [] })
+    }
     if (url.includes('scope=active')) return failQueue ? reply({ detail: 'down' }, 500) : reply(tickets)
     if (url.includes('scope=archived')) return reply(archived)
     if (url.includes('/suggestions/')) return reply([])
     if (url.includes('/transitions/')) return reply({ transitions: TRANSITIONS, removable: ['registered', 'accepted', 'queued'] })
+    if (url.includes('/operations/insights/') && failInsights) return reply({ detail: 'down' }, 500)
     if (url.includes('/operations/insights/')) {
       return reply({ kpis: { avg_milling_minutes: 50 }, queue_snapshot: { milling_capacity: capacity, free_milling_slots: 1 }, predictions: [{ ticket_id: 12, estimated_start_at: '2026-11-13T10:40:00+01:00' }] })
     }
@@ -272,5 +281,61 @@ describe('QueuePage transitions and the Phase 2 guards', { timeout: 20_000 }, ()
     await waitFor(() => expect(millingStart.beforeStart).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => { setTimeout(resolve, 0) })
     expect(statusRequests).toEqual([])
+  })
+})
+
+describe('QueuePage transitions map', { timeout: 20_000 }, () => {
+  it('reads the transitions map again after every resync (network or websocket back)', async () => {
+    await renderQueue()
+    const transitionReads = () => fetch.mock.calls.filter(([url]) => String(url).includes('/queue-tickets/transitions/')).length
+    await waitFor(() => expect(transitionReads()).toBe(1))
+    window.dispatchEvent(new CustomEvent('oilmill:resync', { detail: { source: 'network' } }))
+    await waitFor(() => expect(transitionReads()).toBe(2))
+  })
+})
+
+describe('QueuePage "Avanza…"', { timeout: 20_000 }, () => {
+  const advance = async () => {
+    fireEvent.click(screen.getByTestId('queue-advance'))
+    return screen.findByTestId('queue-advance-dialog')
+  }
+
+  it('always sends expected_completed_id, explicitly null when nothing should complete', async () => {
+    tickets = [ticket(12, 8, 'queued', 'C0022')]
+    await renderQueue()
+    const dialog = await advance()
+    expect(within(dialog).getByTestId('queue-advance-preview')).toHaveTextContent('Avvia #8 (C0022).')
+    fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
+    await waitFor(() => expect(advanceRequests).toHaveLength(1))
+    expect(advanceRequests[0]).toHaveProperty('expected_completed_id', null)
+  })
+
+  it('names the partita the server will complete even while this device has an operation on it', async () => {
+    failStatus = 500 // the completion of #9 stays waiting on this device (5xx: retried)
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const complete = await screen.findByTestId('queue-complete-dialog')
+    fireEvent.click(within(complete).getByTestId('queue-complete-skip'))
+    await waitFor(() => expect(within(card('C0023')).getByTestId('queue-card-pending')).toBeInTheDocument())
+
+    const dialog = await advance()
+    // the server still has #9 milling: the preview says so (the old preview left it out and
+    // sent no expectation, so the server completed a partita the dialog did not name)
+    expect(within(dialog).getByTestId('queue-advance-preview')).toHaveTextContent('Completa #9 (C0023)')
+    expect(within(dialog).getByTestId('queue-advance-waiting')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
+    await waitFor(() => expect(advanceRequests).toHaveLength(1))
+    expect(advanceRequests[0]).toEqual({ expected_completed_id: 13 })
+  })
+
+  it('does not assume a capacity of 1 when the insights are unavailable', async () => {
+    failInsights = true
+    tickets = [ticket(12, 8, 'queued', 'C0022'), ticket(15, 10, 'queued', 'C0025')]
+    await renderQueue()
+    const dialog = await advance()
+    const preview = within(dialog).getByTestId('queue-advance-preview')
+    expect(preview).toHaveTextContent('fino alla capienza')
+    expect(preview).not.toHaveTextContent('#8')
+    expect(within(dialog).getByTestId('queue-advance-confirm')).toBeEnabled()
   })
 })

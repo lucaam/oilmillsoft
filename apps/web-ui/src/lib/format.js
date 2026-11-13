@@ -57,6 +57,23 @@ export function lineAmount(pricePerKg, kg) {
   return negative && cents !== 0n ? `-${text}` : text
 }
 
+// The mean of decimal strings ("0.1500", "0.135") as a decimal string of `places` decimals,
+// rounded half up, with scaled integers (float maths gave 0.14250000000000002). null for an
+// empty list; the values that are not numbers are left out.
+export function averageDecimal(values, places = 4) {
+  const units = (values || []).map((value) => scaledInteger(value, places)).filter((value) => value !== null)
+  if (units.length === 0) return null
+  const total = units.reduce((sum, value) => sum + value, 0n)
+  const count = BigInt(units.length)
+  const negative = total < 0n
+  const absolute = negative ? -total : total
+  const mean = (absolute * 2n + count) / (count * 2n) // half up
+  const factor = 10n ** BigInt(places)
+  const whole = mean / factor
+  const fraction = places > 0 ? `.${String(mean % factor).padStart(places, '0')}` : ''
+  return `${negative && mean !== 0n ? '-' : ''}${whole}${fraction}`
+}
+
 // The text of a price per kg in an input: the API's "0.1500" is "0.15", "0.1350" is "0.135";
 // never fewer than the cents. Numbers get the same (a computed price: toFixed(4) first).
 export function priceText(value) {

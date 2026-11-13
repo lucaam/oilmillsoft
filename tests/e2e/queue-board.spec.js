@@ -163,6 +163,7 @@ test.describe('Bacheca della coda', () => {
       await dialog.locator('[data-test-subj="queue-advance-confirm"]').click()
       const refused = await second
       expect(refused.status()).toBe(409)
+      expect(refused.request().postDataJSON()).toEqual({ expected_completed_id: ticket.id })
       expect((await refused.json()).code).toBe('already_advanced')
       await expect(dialog.locator('[data-test-subj="queue-advance-error"]')).toContainText(/avanzata|advanced/i)
 
@@ -178,6 +179,65 @@ test.describe('Bacheca della coda', () => {
           await q.dispose(ticket)
         })
       }
+    }
+  })
+
+  test('D8b: con una completa in attesa su questo dispositivo "Avanza…" nomina la partita del server e invia sempre expected_completed_id', async ({ page }) => {
+    const q = queueApi(page)
+    const milling = (await q.active()).filter((item) => item.status === 'milling')
+      .sort((a, b) => String(a.batch?.started_at || '9').localeCompare(String(b.batch?.started_at || '9')))
+    expect(milling.length, 'the seed keeps one partita milling').toBeGreaterThan(0)
+    const oldest = milling[0]
+    const advanceBodies = []
+    try {
+      await page.goto('/queue')
+      // the completion of the oldest milling stays waiting on this device (5xx: retried)
+      await page.route('**/api/v1/queue-tickets/*/set-status/', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"boom"}' }))
+      const card = ticketCard(page, oldest)
+      await card.locator('[data-test-subj="queue-action-completed"]').click()
+      await page.locator('[data-test-subj="queue-complete-skip"]').click()
+      await expect(card.locator('[data-test-subj="queue-card-pending"]')).toBeVisible()
+
+      // the server is not asked to advance for real: only what the page would send is checked
+      await page.route('**/api/v1/queue-tickets/advance-queue/', (route) => {
+        advanceBodies.push(route.request().postDataJSON())
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ completed_id: null, started_queue_numbers: [] }) })
+      })
+      await page.locator('[data-test-subj="queue-advance"]').click()
+      const dialog = page.locator('[data-test-subj="queue-advance-dialog"]')
+      // before the fix the preview left out the partita with an operation and sent no key: the
+      // server completed a partita the dialog had not named
+      await expect(dialog.locator('[data-test-subj="queue-advance-preview"]')).toContainText(`#${oldest.queue_number} (${oldest.customer.customer_number})`)
+      await expect(dialog.locator('[data-test-subj="queue-advance-waiting"]')).toBeVisible()
+      await dialog.locator('[data-test-subj="queue-advance-confirm"]').click()
+      await expect.poll(() => advanceBodies.length).toBe(1)
+      expect(advanceBodies[0]).toHaveProperty('expected_completed_id', oldest.id)
+    } finally {
+      await page.unroute('**/api/v1/queue-tickets/advance-queue/').catch(() => {})
+      const card = ticketCard(page, oldest)
+      if (await card.locator('[data-test-subj="queue-card-discard"]').count()) await card.locator('[data-test-subj="queue-card-discard"]').click()
+      await page.unroute('**/api/v1/queue-tickets/*/set-status/').catch(() => {})
+    }
+    expect(await q.ticketStatus(oldest.id)).toBe('milling')
+  })
+
+  test('D8c: senza la capienza (insights non disponibili) "Avanza…" non ne assume una sola', async ({ page }) => {
+    const q = queueApi(page)
+    const ticket = await q.manualPartita('C0039', '180.00')
+    try {
+      await page.route('**/api/v1/operations/insights/', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"detail":"down"}' }))
+      await page.goto('/queue')
+      await expect(page.locator('[data-test-subj="queue-insights-unavailable"]')).toBeVisible()
+      await expect(lane(page, 'queued').locator(`[data-ticket-id="${ticket.id}"]`)).toBeVisible()
+      await page.locator('[data-test-subj="queue-advance"]').click()
+      const preview = page.locator('[data-test-subj="queue-advance-preview"]')
+      await expect(preview).toContainText(/fino alla capienza|up to the capacity/)
+      await expect(preview).not.toContainText(/nessuna partita da avviare|no batch to start/i)
+      await page.locator('[data-test-subj="queue-advance-cancel"]').click()
+      await expect(page.locator('[data-test-subj="queue-advance-dialog"]')).toHaveCount(0)
+    } finally {
+      await page.unroute('**/api/v1/operations/insights/').catch(() => {})
+      await q.dispose(ticket)
     }
   })
 

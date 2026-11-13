@@ -25,10 +25,8 @@ import { useOfflineOperation } from '../../offline/useOfflineOperation'
 // a modal), chosen from the registry or created on the spot with first and last name only
 // (the office completes the record later: "Da correggere"). Both go through
 // submit('weighing.assign_customer') with If-Match on the version the operator saw, online and
-// offline alike.
-// The office's quick creation is the exception, online only: the outbox body carries the two
-// names alone (§3.8) and the server takes that as a quick creation only for the intake roles;
-// for the office it asks for a full address (contract gap reported to WP1/WP3).
+// offline alike, for every role: the body carries the two names and `quick_create: true`
+// (§3.8), which the server accepts as a quick creation from the office too (no address asked).
 //   onDone({ ok, queued, conflict, data, customerNumber }) after the server or the outbox took it.
 export default function AssignCustomerModal({ weighing, onClose, onDone }) {
   const { t } = useTranslation()
@@ -41,7 +39,6 @@ export default function AssignCustomerModal({ weighing, onClose, onDone }) {
   const busy = submitting
   const big = touch || layout === 'phone'
   const touchCss = big ? TOUCH_TARGET : undefined
-  // the office's quick creation needs the server (see above)
   const weighingRef = weighing.provisional
     ? { weighingOpId: weighing.opId }
     : { weighingId: weighing.id, version: weighing.version ?? null }

@@ -1,6 +1,8 @@
 // The oil settings the queue needs (docs/specs/fase-2-funzioni-competitor.md F1): the density in
-// force and the expected yield %, from GET /app-settings/ (the administrators and the office
-// read them; the tablet gets the public fields only), and the unit this device measures in.
+// force and the expected yield %, from GET /app-settings/, and the unit this device measures in.
+// Every queue operator reads both fields (the tablet too, since wave C); an older backend gave
+// the tablet the public fields only: then the density is the default, marked as an estimate,
+// and no low-yield badge is shown.
 //   const { density, densityKnown, expectedYield } = useOilSettings()
 //   readOilUnit() / writeOilUnit('kg' | 'l')   the device preference `oilmill-oil-unit` (L by default)
 // The density shown before a recording is only an estimate for the help text: the server

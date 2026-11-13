@@ -86,8 +86,19 @@ test.describe('Prezzo delle pesate', () => {
     const refused = pricePatch(page)
     await detail.locator('[data-test-subj="weighing-price-save"]').click()
     expect((await refused).status()).toBe(412)
-    await expect(page.locator('[data-test-subj="weighing-price-error"]')).toContainText(/modificat|changed/i)
+    // the message is the flyout's: it stays after the reload, when the editor starts again
+    // from the server's price (the editor's own error used to vanish with that remount)
+    const conflict = detail.locator('[data-test-subj="weighing-price-conflict"]')
+    await expect(conflict).toContainText(/modificat|changed/i)
+    await expect(detail.locator('[data-test-subj="weighing-price"]')).toHaveValue('0.31')
+    await expect(conflict).toBeVisible()
     expect((await weighingByRef(page.request, 'e2e-W5')).applied_price_per_kg).toBe('0.3100')
+    // a save from the server's price clears it
+    await detail.locator('[data-test-subj="weighing-price"]').fill('0.32')
+    const saved = pricePatch(page)
+    await detail.locator('[data-test-subj="weighing-price-save"]').click()
+    expect((await saved).status()).toBe(200)
+    await expect(conflict).toHaveCount(0)
   })
 
   test('C4: l\'ufficio rigenera il link pubblico (QR) di una pesata', async ({ page }) => {

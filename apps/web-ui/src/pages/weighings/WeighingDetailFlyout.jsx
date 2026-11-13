@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   EuiButton,
   EuiButtonEmpty,
+  EuiCallOut,
   EuiDescriptionList,
   EuiFlexGroup,
   EuiFlexItem,
@@ -54,6 +56,14 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
   if (weighing.receipt_number) details.push({ title: t('weighings_lifecycle.receipt_title'), description: weighing.receipt_number })
 
   const editablePrice = canEditPrice(perms, weighing)
+  // the 412 of a price lives here: the editor remounts on the version the reload brings
+  const [priceConflict, setPriceConflict] = useState(null)
+  const [conflictOf, setConflictOf] = useState(weighing.id)
+  if (conflictOf !== weighing.id) {
+    // another weighing in the same flyout: the message was about the previous one
+    setConflictOf(weighing.id)
+    setPriceConflict(null)
+  }
   return (
     <EuiFlyout
       onClose={onClose}
@@ -82,9 +92,24 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
             <EuiHorizontalRule margin="m" />
             <EuiTitle size="xs"><h3>{t('weighings.price_column')}</h3></EuiTitle>
             <EuiSpacer size="s" />
+            {priceConflict && (
+              <>
+                <EuiCallOut
+                  size="s"
+                  color="warning"
+                  iconType="warning"
+                  title={priceConflict}
+                  onDismiss={() => setPriceConflict(null)}
+                  data-test-subj="weighing-price-conflict"
+                >
+                  <p>{t('weighings_lifecycle.price_conflict_hint')}</p>
+                </EuiCallOut>
+                <EuiSpacer size="s" />
+              </>
+            )}
             {editablePrice ? (
               // a new version (a save, another device) starts the editor again from the server
-              <PriceEditor key={`${weighing.id}:${weighing.version ?? ''}:${weighing.applied_price_per_kg ?? ''}`} weighing={weighing} onSaved={onPriceSaved} />
+              <PriceEditor key={`${weighing.id}:${weighing.version ?? ''}:${weighing.applied_price_per_kg ?? ''}`} weighing={weighing} onSaved={onPriceSaved} onConflict={setPriceConflict} />
             ) : (
               <EuiText size="s" data-test-subj="weighing-price-readonly">
                 <p>

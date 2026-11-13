@@ -253,7 +253,8 @@ export default function CustomersPage({ user }) {
     const original = serverRecord(row.id)
     if (!original) return t('customers.inline_failed')
     // the starting value is the server's: the If-Match version is the one it has
-    const base = { [field]: original[field] ?? '' }
+    // null stays null (a birth_date never set): an undo sending '' would be refused (400)
+    const base = { [field]: original[field] === undefined ? null : original[field] }
     try {
       const result = await save.update(original, { [field]: next }, base)
       if (!result) return t('customers.inline_busy')
@@ -431,6 +432,8 @@ export default function CustomersPage({ user }) {
     icon: 'trash',
     color: 'danger',
     'data-test-subj': 'customers-bulk-delete',
+    disabled: !online,
+    disabledReason: online ? null : t('offline.online_only.reason'),
     onClick: async (selected, clearSelection) => {
       if (await deleteCustomers(selected)) clearSelection()
     },

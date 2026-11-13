@@ -5,7 +5,7 @@ import {
   EuiButton,
   EuiCallOut,
   EuiEmptyPrompt,
-  EuiFieldNumber,
+  EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyout,
@@ -26,10 +26,12 @@ import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 // F2 slot: QueueProvenanceBadges { provenance } (here the suggestion's `group`): organic and
 // DOP/IGP badges, or null.
 import QueueProvenanceBadges from '../../features/provenance/QueueProvenanceBadges'
-import { suggestionKey } from './queueModel'
+import { decimalText, isDecimalText, suggestionKey } from './queueModel'
 
 // EUI gives the field and its layout a fixed 40 px height: 48 px on touch
-const TOUCH_FIELD = { '.euiFormControlLayout, .euiFieldNumber': { height: 48 } }
+const TOUCH_FIELD = { '.euiFormControlLayout, .euiFieldText': { height: 48 } }
+// kilos as the API takes them: up to 8 digits and 2 decimals, more than zero
+const KG_PATTERN = /^\d{1,8}(\.\d{1,2})?$/
 
 // "Aggiungi partita" (`queue-add-flyout`, opened by `queue-add-open`): every suggestion of the
 // server in FIFO order, each with its own "Accoda" (`queue-suggestion-enqueue`: the card itself
@@ -54,6 +56,7 @@ export default function AddToQueueFlyout({
   const [customerId, setCustomerId] = useState('')
   const [kg, setKg] = useState('')
   const [formError, setFormError] = useState(null)
+  const [kgError, setKgError] = useState(null)
   const target = touch ? TOUCH_TARGET : undefined
 
   const submitManual = async (event) => {
@@ -64,7 +67,18 @@ export default function AddToQueueFlyout({
       return
     }
     setFormError(null)
-    const done = await onEnqueueManual?.({ customerId: Number(customerId), kg })
+    // as CompleteDialog: an empty or unreadable quantity is never sent as 0 kg
+    const value = decimalText(kg)
+    if (value === '') {
+      setKgError(t('queue.board.kg_required'))
+      return
+    }
+    if (!isDecimalText(value) || !KG_PATTERN.test(value) || Number(value) <= 0) {
+      setKgError(t('queue.board.kg_invalid'))
+      return
+    }
+    setKgError(null)
+    const done = await onEnqueueManual?.({ customerId: Number(customerId), kg: value })
     if (done) {
       setCustomerId('')
       setKg('')
@@ -176,16 +190,19 @@ export default function AddToQueueFlyout({
             <EuiFormRow label={t('queue.customer')} fullWidth isInvalid={Boolean(formError)} error={formError}>
               <CustomerComboBox value={customerId} onChange={(value) => { setCustomerId(value); setFormError(null) }} data-test-subj="queue-quick-enqueue-customer" />
             </EuiFormRow>
-            <EuiFormRow label={t('queue.kg_placeholder')} fullWidth css={touch ? TOUCH_FIELD : undefined}>
-              <EuiFieldNumber
+            <EuiFormRow label={t('queue.kg_placeholder')} fullWidth css={touch ? TOUCH_FIELD : undefined} isInvalid={Boolean(kgError)} error={kgError}>
+              {/* text, not number: a number field reads "12,5" as empty in some browsers */}
+              <EuiFieldText
                 fullWidth
                 append="kg"
-                min={0}
-                step={0.01}
                 inputMode="decimal"
                 placeholder="0"
                 value={kg}
-                onChange={(event) => setKg(event.target.value)}
+                isInvalid={Boolean(kgError)}
+                onChange={(event) => {
+                  setKg(event.target.value)
+                  setKgError(null)
+                }}
                 data-test-subj="queue-quick-enqueue-kg"
               />
             </EuiFormRow>

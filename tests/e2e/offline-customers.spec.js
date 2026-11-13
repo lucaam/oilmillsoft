@@ -4,22 +4,16 @@ const { SEED_PERSONAL_DATA, dumpIndexedDb, goOffline, goOnline } = require('./he
 const { TEST_TAX_CODE, customerApi, form, formField, openEdit, reloadShowing, row, showRow, withCustomer } = require('./helpers/customers')
 
 // Customers offline (fase-2-ux-offline.md §3.1, §3.6, §3.8; I10 and I11 of §4.2). The
-// automatic merge of an offline edit compares fingerprints of the starting values, which need
-// crypto.subtle, i.e. a secure context, as with HTTPS on the LAN. The stack is plain HTTP
-// (http://web-ui:5176), so the browser opens it as http://localhost:5176, which browsers treat
-// as secure, with localhost resolved to the stack (--host-resolver-rules). The API calls of the
-// test ("the other office") go to the stack directly. Without HTTPS every overlap goes to the
-// dialog: customers-edit.spec.js checks that case.
+// automatic merge of an offline edit compares fingerprints of the starting values. The stack is
+// plain HTTP (http://web-ui:5176), as production is: no secure context, no crypto.subtle, and
+// the fingerprints come from the JavaScript SHA-256 of offline/fingerprint.js. The API calls of
+// the test ("the other office") go to the stack directly.
 const STACK = process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:5176'
 const stackUrl = new URL(STACK)
 const LOCAL = ['localhost', '127.0.0.1'].includes(stackUrl.hostname)
-test.use(LOCAL ? { storageState: { cookies: [], origins: [] } } : {
-  baseURL: `http://localhost:${stackUrl.port}`,
-  storageState: { cookies: [], origins: [] },
-  launchOptions: { args: [`--host-resolver-rules=MAP localhost ${stackUrl.hostname}`] },
-})
+test.use({ storageState: { cookies: [], origins: [] } })
 
-// API contexts on the stack itself (the page's own request context would ask Node for localhost)
+// API contexts of their own: the other offices, with their own sessions
 async function apiContext(user) {
   const context = await request.newContext({ baseURL: STACK, storageState: { cookies: [], origins: [] } })
   await apiLogin(context, user.username, user.password)
@@ -47,7 +41,8 @@ test.describe('Clienti offline', () => {
     await uiLogin(page)
     await page.goto('/customers')
     await expect(row(page, 'C0001')).toBeVisible()
-    expect(await page.evaluate(() => window.isSecureContext && Boolean(window.crypto?.subtle))).toBe(true)
+    // the E2E stack is plain HTTP, as production: what runs here is the JavaScript SHA-256
+    if (!LOCAL) expect(await page.evaluate(() => window.isSecureContext || Boolean(window.crypto?.subtle))).toBe(false)
   })
 
   test.afterEach(async () => {

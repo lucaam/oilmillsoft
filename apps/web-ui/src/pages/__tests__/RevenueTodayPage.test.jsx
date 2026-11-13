@@ -68,6 +68,14 @@ describe('revenue rows and periods', () => {
     expect(revenueRow(ANNA)).toMatchObject({ missing_price: true, has_weighings: true })
   })
 
+  it('uses the price the backend applied, or "prezzi diversi" when it says mixed_prices', () => {
+    // new shape: price_per_kg is the applied price (here unlike the lines, to tell them apart)
+    expect(revenueRow({ ...MARIO, price_per_kg: '0.1400', mixed_prices: false })).toMatchObject({ price_text: '0.14', mixed_prices: false, missing_price: false })
+    expect(revenueRow({ ...MARIO, price_per_kg: null, mixed_prices: true })).toMatchObject({ price_text: null, price_value: null, mixed_prices: true, missing_price: false })
+    expect(revenueRow({ ...MARIO, price_per_kg: null, mixed_prices: true, weighings: [] })).toMatchObject({ mixed_prices: true, missing_price: false })
+    expect(revenueRow({ ...ANNA, price_per_kg: '0.0000', mixed_prices: false })).toMatchObject({ missing_price: true })
+  })
+
   it('computes the presets in whole days', () => {
     expect(periodRange('today', '2026-11-13')).toEqual(['2026-11-13', '2026-11-13'])
     expect(periodRange('yesterday', '2026-03-01')).toEqual(['2026-02-28', '2026-02-28'])
@@ -137,9 +145,38 @@ describe('RevenueTodayPage', { timeout: 20_000 }, () => {
     expect(screen.queryByText('Nessun ricavo nel periodo')).toBeNull()
   })
 
-  it('refuses a range longer than the server allows without asking it', async () => {
+  it('refuses a range longer than the server allows without asking it, and stops loading', async () => {
     renderPage('admin', '/revenue_today?date_from=2025-01-01&date_to=2026-11-13')
     expect(await screen.findByTestId('revenue-range-invalid')).toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
+    // the first load of an invalid range never spins forever
+    await waitFor(() => expect(screen.queryByTestId('data-table-loading')).toBeNull())
+  })
+
+  it('shows the average of the prices exactly and "prezzi diversi" from the backend', async () => {
+    fetchMock.mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        customers: [
+          { ...MARIO, price_per_kg: '0.1500', mixed_prices: false },
+          { ...ANNA, customer_id: 3, customer_number: 'C0003', price_per_kg: '0.1350', mixed_prices: false, weighings: [{ ...ANNA.weighings[0], price_per_kg: '0.1350' }] },
+          { ...ANNA, price_per_kg: null, mixed_prices: true, weighings: [] },
+        ],
+        totals: { customers: 3, total_kg: '895.750', amount_due: '74.97' },
+      }),
+    }))
+    renderPage()
+    expect(await screen.findByTestId('revenue-row-C0002')).toHaveTextContent('Prezzi diversi')
+    // only the rows with one price count: (0.15 + 0.135) / 2 = 0.1425 (float: 0.14250000000000002)
+    expect(screen.getByTestId('revenue-stat-avg_price')).toHaveTextContent('0,1425 €/kg')
+  })
+
+  it('reloads when a weighing is deleted elsewhere (weighing.deleted)', async () => {
+    renderPage()
+    await screen.findByTestId('revenue-row-C0001')
+    const before = fetchMock.mock.calls.length
+    window.dispatchEvent(new CustomEvent('oilmill:data-changed', { detail: { event: 'weighing.deleted', id: 7 } }))
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(before))
   })
 })

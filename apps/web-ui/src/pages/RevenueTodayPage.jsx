@@ -38,6 +38,7 @@ import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
 import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
 import { apiFetch, describeError, onDataChanged } from '../lib/api'
 import {
+  averageDecimal,
   formatDateTime,
   formatEuro,
   formatKg,
@@ -79,14 +80,22 @@ export function periodRange(period, today = millToday()) {
 }
 const PERIODS = ['today', 'yesterday', 'week']
 
-// One row per customer. The row's own price_per_kg is the customer's default price; what the
-// weighings were billed at is on their lines (a repricing changes only those): the column shows
-// the price of the lines, or "several prices".
+// One row per customer, with the price the weighings were billed at:
+//   - the backend says it (`mixed_prices` in the row): `price_per_kg` is the applied price, or
+//     null with `mixed_prices: true` ("prezzi diversi");
+//   - an older backend (no `mixed_prices`): the row's price_per_kg is the customer's default
+//     price, so the price comes from the lines (a repricing changes only those).
 export function revenueRow(row) {
   const lines = Array.isArray(row.weighings) ? row.weighings : []
   const linePrices = [...new Set(lines.map((line) => priceText(line.price_per_kg)).filter((price) => price !== ''))]
-  const price = linePrices.length === 1 ? linePrices[0] : (linePrices.length === 0 ? priceText(row.price_per_kg) : null)
-  const priced = lines.some((line) => (toNumber(line.price_per_kg) ?? 0) > 0) || (lines.length === 0 && (toNumber(row.price_per_kg) ?? 0) > 0)
+  const fromServer = typeof row.mixed_prices === 'boolean'
+  const mixed = fromServer ? row.mixed_prices : linePrices.length > 1
+  let price
+  if (mixed) price = null
+  else if (fromServer) price = row.price_per_kg == null ? (linePrices[0] ?? null) : priceText(row.price_per_kg)
+  else price = linePrices.length === 1 ? linePrices[0] : priceText(row.price_per_kg)
+  const priced = lines.some((line) => (toNumber(line.price_per_kg) ?? 0) > 0)
+    || (lines.length === 0 && (mixed || (toNumber(price) ?? 0) > 0))
   return {
     ...row,
     // numeric copies for sorting only (the cells show the API's strings through format.js)
@@ -94,7 +103,7 @@ export function revenueRow(row) {
     amount_value: toNumber(row.amount_due) ?? 0,
     price_value: price === null ? null : (toNumber(price) ?? 0),
     price_text: price,
-    mixed_prices: linePrices.length > 1,
+    mixed_prices: mixed,
     missing_price: !priced,
     has_weighings: lines.length > 0,
   }
@@ -137,7 +146,12 @@ export default function RevenueTodayPage({ user }) {
   }, [setSearchParams])
 
   const load = useCallback(async () => {
-    if (rangeInvalid) return
+    if (rangeInvalid) {
+      // nothing is asked: the callout explains, the table must not spin forever
+      controllerRef.current?.abort()
+      setLoading(false)
+      return
+    }
     controllerRef.current?.abort()
     const controller = new AbortController()
     controllerRef.current = controller
@@ -158,7 +172,8 @@ export default function RevenueTodayPage({ user }) {
   useEffect(() => {
     load()
     let timer = null
-    // a weighing validated, priced or removed elsewhere changes the revenue
+    // a weighing validated, priced or deleted elsewhere (weighing.updated, weighing.deleted,
+    // ...) changes the revenue
     const stop = onDataChanged(['weighing.'], () => {
       window.clearTimeout(timer)
       timer = window.setTimeout(load, RELOAD_DELAY_MS)
@@ -175,7 +190,8 @@ export default function RevenueTodayPage({ user }) {
   const rows = useMemo(() => (Array.isArray(current?.customers) ? current.customers.map(revenueRow) : []), [current])
   const totals = current?.totals
   const pricedRows = rows.filter((row) => !row.missing_price && row.price_value !== null && row.price_value > 0)
-  const averagePrice = pricedRows.length ? pricedRows.reduce((sum, row) => sum + row.price_value, 0) / pricedRows.length : null
+  // the mean of the customers' prices with scaled integers (format.js), never float maths
+  const averagePrice = averageDecimal(pricedRows.map((row) => row.price_text), 4)
   const totalKg = totals?.total_kg ?? sumDecimals(rows.map((row) => row.total_kg), 3)
   const totalAmount = totals?.amount_due ?? sumDecimals(rows.map((row) => row.amount_due), 2)
   const statsLoading = loading && !current

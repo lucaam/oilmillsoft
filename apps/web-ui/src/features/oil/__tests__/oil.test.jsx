@@ -73,7 +73,14 @@ describe('OilQuantityField', () => {
     await waitFor(() => expect(screen.getByTestId('oil-help')).toHaveTextContent('pari a 52,17 L · resa 14,39 %'))
   })
 
-  it('says the density is an estimate when the role cannot read the settings (the tablet)', async () => {
+  it('uses the density the tablet now receives with the public fields: no estimate', async () => {
+    settings = { mill_name: 'Frantoio', oil_density_kg_per_l: '0.9200', expected_yield_percent: '16.00' }
+    wrap(<OilQuantityField ticket={ticket} batch={null} value="46" unit="kg" onChange={() => {}} />)
+    await waitFor(() => expect(screen.getByTestId('oil-help')).toHaveTextContent('pari a 50,00 L'))
+    expect(screen.getByTestId('oil-help')).not.toHaveTextContent('circa')
+  })
+
+  it('says the density is an estimate when the role cannot read the settings (an older backend)', async () => {
     settings = { mill_name: 'Frantoio' } // the public fields only
     wrap(<OilQuantityField ticket={ticket} batch={null} value="48" unit="kg" onChange={() => {}} />)
     await waitFor(() => expect(requests).toBe(1))
@@ -126,6 +133,12 @@ describe('OilSummary', () => {
     settings = { oil_density_kg_per_l: '0.9160', expected_yield_percent: '16.00' }
     wrap(<OilSummary ticket={ticket} batch={batch} />)
     expect(await screen.findByTestId('oil-yield-below')).toHaveTextContent("Resa sotto l'attesa (16,00 %)")
+  })
+
+  it('warns on the tablet too, with the expected yield it receives with the public fields', async () => {
+    settings = { mill_name: 'Frantoio', oil_density_kg_per_l: '0.9160', expected_yield_percent: '15.5' }
+    wrap(<OilSummary ticket={ticket} batch={batch} />)
+    expect(await screen.findByTestId('oil-yield-below')).toHaveTextContent("Resa sotto l'attesa (15,50 %)")
   })
 
   it('says when no oil was recorded, and shows nothing without a batch', () => {

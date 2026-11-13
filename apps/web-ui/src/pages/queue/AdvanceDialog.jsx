@@ -21,19 +21,24 @@ const who = (ticket) => `#${ticket.queue_number} (${ticket.customer?.customer_nu
 
 // "Avanza…" (`queue-advance-dialog`), online only: what it will do, read when it opened
 // ("Completa #11 (C0004) e avvia #12 (C0003)"), with the oil of the partita it completes
-// (optional). The request carries `expected_completed_id`: if another device advanced
-// meanwhile the server answers 409 and completes nothing else.
-export default function AdvanceDialog({ preview, busy = false, error = null, onConfirm, onClose }) {
+// (optional). The preview is the server's state (operations of this device still waiting are
+// not in it, `operationsWaiting` says so). The request always carries `expected_completed_id`
+// (null when nothing should complete): if another device advanced meanwhile the server
+// answers 409 and completes nothing else. Without the capacity (insights unavailable) the
+// dialog says that queued partite start "up to the capacity", never only one.
+export default function AdvanceDialog({ preview, operationsWaiting = false, busy = false, error = null, onConfirm, onClose }) {
   const { t } = useTranslation()
   const { touch } = useLayoutMode()
   const [oil, setOil] = useState({ value: '', unit: readOilUnit() })
   const [invalid, setInvalid] = useState(null)
   const target = touch ? TOUCH_TARGET : undefined
-  const { completed, started } = preview
-  const nothing = !completed && started.length === 0
+  const { completed, started, startsUnknown = false } = preview
+  const nothing = !completed && started.length === 0 && !startsUnknown
 
   let summary
   if (nothing) summary = t('queue.board.advance_nothing')
+  else if (startsUnknown && completed) summary = t('queue.board.advance_complete_capacity_unknown', { completed: who(completed) })
+  else if (startsUnknown) summary = t('queue.board.advance_start_capacity_unknown')
   else if (completed && started.length > 0) summary = t('queue.board.advance_both', { completed: who(completed), started: started.map(who).join(', ') })
   else if (completed) summary = t('queue.board.advance_complete_only', { completed: who(completed) })
   else summary = t('queue.board.advance_start_only', { started: started.map(who).join(', ') })
@@ -55,6 +60,12 @@ export default function AdvanceDialog({ preview, busy = false, error = null, onC
       </EuiModalHeader>
       <EuiModalBody>
         <EuiText size="s"><p data-test-subj="queue-advance-preview">{summary}</p></EuiText>
+        {operationsWaiting && (
+          <>
+            <EuiSpacer size="s" />
+            <EuiCallOut size="s" color="warning" iconType="clock" title={t('queue.board.advance_operations_waiting')} data-test-subj="queue-advance-waiting" />
+          </>
+        )}
         {completed && (
           <>
             <EuiSpacer size="s" />

@@ -103,6 +103,16 @@ describe('customerChanges: only what changed, with its starting value', () => {
     expect(changes).toEqual({})
   })
 
+  it('a field that was null keeps null as its starting value (the undo of a birth date sends null, never "")', () => {
+    const unset = { ...ROSSI, birth_date: null }
+    const { changes, base } = customerChanges(unset, buildPayload({ ...customerToForm(unset), birth_date: '1975-05-04' }))
+    expect(changes).toEqual({ birth_date: '1975-05-04' })
+    expect(base).toEqual({ birth_date: null })
+    expect(fieldChange(unset, 'birth_date', '1975-05-04')).toEqual({ changes: { birth_date: '1975-05-04' }, base: { birth_date: null } })
+    // an empty text stays the empty text the server has
+    expect(fieldChange(ROSSI, 'email', 'a@b.it').base).toEqual({ email: '' })
+  })
+
   it('the full name goes with a change of the names, from the record as it was', () => {
     const { changes, base } = customerChanges(ROSSI, buildPayload({ ...customerToForm(ROSSI), first_name: 'Marco' }))
     expect(changes).toEqual({ first_name: 'Marco', full_name: 'Marco Rossi' })

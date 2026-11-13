@@ -85,6 +85,8 @@ describe('status and rights (the rules of services/weighings.py)', () => {
     expect(canEnqueue(office, weighing({ is_validated: true }))).toBe(true)
     expect(canEnqueue(office, weighing())).toBe(false)
     expect(canEnqueue(office, weighing({ is_validated: true, queue_ticket_id: 4, queue_ticket_status: 'queued' }))).toBe(false)
+    // a change of customer still waiting: the partita would go to the server's customer
+    expect(canEnqueue(office, weighing({ is_validated: true, pending_customer: 'C0042' }))).toBe(false)
     expect(canAssign(office, weighing({ is_validated: true }))).toBe(false)
   })
 })

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
-import { formatDateTime, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../format'
+import { averageDecimal, formatDateTime, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../format'
 
 describe('format', () => {
   it('parses the API decimal strings', () => {
@@ -43,6 +43,18 @@ describe('format', () => {
   it('sums decimal strings without float drift', () => {
     expect(sumDecimals(['0.1', '0.2'])).toBe(0.3)
     expect(sumDecimals(['312.500', '187.250'])).toBe(499.75)
+  })
+
+  it('averages decimal strings with scaled integers, half up, as a string', () => {
+    // as floats: (0.15 + 0.135) / 2 = 0.14250000000000002
+    expect(averageDecimal(['0.1500', '0.135'])).toBe('0.1425')
+    expect(averageDecimal(['0.1', '0.2'], 4)).toBe('0.1500')
+    expect(averageDecimal(['0.1235', '0.1236'])).toBe('0.1236') // 0.12355 -> half up
+    expect(averageDecimal(['0.10', '0.10', '0.11'])).toBe('0.1033')
+    expect(averageDecimal(['1,5', 'x', null])).toBe('1.5000')
+    expect(averageDecimal([])).toBeNull()
+    expect(averageDecimal(['abc'])).toBeNull()
+    expect(formatPricePerKg(averageDecimal(['0.1500', '0.135'])).replace(/\s/g, ' ')).toBe('0,1425 €/kg')
   })
 
   it('writes CSV for Italian spreadsheets', () => {

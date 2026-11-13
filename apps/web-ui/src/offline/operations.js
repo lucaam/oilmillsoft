@@ -38,6 +38,15 @@ function need(params, ...keys) {
 export const MANUAL_WEIGHING_FIELDS = Object.freeze(['customer_id', 'gross_kg', 'box_count', 'tare_kg', 'tare_confirmed', 'net_kg', 'movement_type', 'occurred_at'])
 export const GROUP_FIELDS = Object.freeze(['is_organic', 'certification', 'certification_name'])
 
+// The oil of a label: the quantity and its unit ('kg' or 'l'), formatted by labels.js with the
+// formatter of that unit (a quantity in kg is never shown as litres).
+const oilLabel = (params) => (params.oilKg !== undefined && params.oilKg !== null
+  ? { oil: params.oilKg, oilUnit: 'kg' }
+  : params.oilLiters !== undefined && params.oilLiters !== null ? { oil: params.oilLiters, oilUnit: 'l' } : {})
+const oilLabelOfBody = (body) => (body?.oil_kg != null ? { oil: body.oil_kg, oilUnit: 'kg' } : body?.oil_liters != null ? { oil: body.oil_liters, oilUnit: 'l' } : {})
+// labels stored before the unit existed carry `liters`
+const withoutOil = ({ liters: _liters, oil: _oil, oilUnit: _unit, ...rest } = {}) => rest
+
 const queueUndo = (result) => (result?.eventId
   ? { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: result.eventId } }
   : null)
@@ -78,7 +87,7 @@ function coalesceOil(existing, incoming) {
     const { oil_liters: _liters, oil_kg: _kg, ...transition } = existing.request.body
     return {
       request: { ...existing.request, body: { ...transition, ...oil } },
-      label: { ...existing.label, params: { ...existing.label.params, liters: oil.oil_liters ?? oil.oil_kg } },
+      label: { ...existing.label, params: { ...withoutOil(existing.label.params), ...oilLabelOfBody(oil) } },
     }
   }
   return null
@@ -106,6 +115,9 @@ export const OPERATIONS = Object.freeze({
       method: 'POST',
       path: `/queue-tickets/${params.ticketId}/set-status/`,
       body: compact({
+        // the extra fields a guard adds (the override reason of a guarded start): never
+        // `status`, `expect_status` or the oil, which follow
+        ...(params.extra && typeof params.extra === 'object' ? params.extra : {}),
         status: params.status,
         expect_status: params.expectStatus,
         occurred_at: params.occurredAt ?? context.occurredAt,
@@ -113,7 +125,7 @@ export const OPERATIONS = Object.freeze({
         oil_kg: params.oilKg,
       }),
     }),
-    label: (params) => ({ key: 'offline.ops.set_status', params: compact({ number: params.queueNumber ?? '—', status: params.status, liters: params.oilLiters ?? params.oilKg }) }),
+    label: (params) => ({ key: 'offline.ops.set_status', params: compact({ number: params.queueNumber ?? '—', status: params.status, ...oilLabel(params) }) }),
     undo: queueUndo,
     conflict: 'ticket',
   },
@@ -158,7 +170,7 @@ export const OPERATIONS = Object.freeze({
     resource: (params) => `ticket:${params.ticketId}`,
     record: (params) => `batch:${params.batchId}`,
     request: (params) => ({ method: 'PATCH', path: `/milling-batches/${params.batchId}/`, body: oilBody(params), ifMatch: params.version ?? null }),
-    label: (params) => ({ key: 'offline.ops.record_oil', params: { number: params.queueNumber ?? '—', liters: params.oilLiters ?? params.oilKg ?? '—' } }),
+    label: (params) => ({ key: 'offline.ops.record_oil', params: { number: params.queueNumber ?? '—', oil: '—', ...oilLabel(params) } }),
     coalesce: coalesceOil,
     conflict: 'ticket',
   },
@@ -247,8 +259,8 @@ export const OPERATION_TYPES = Object.freeze(Object.keys(OPERATIONS))
 
 // Field by field against the server's current record: a field the server did not touch since
 // my starting value merges by itself; one it changed too is an overlap for the dialog; one it
-// already has is dropped. Without starting values (no fingerprints on plain HTTP) every
-// difference is an overlap.
+// already has is dropped. Without starting values (an operation stored before the JavaScript
+// SHA-256 existed, on plain HTTP) every difference is an overlap.
 export async function mergeFields(item, server) {
   const body = item.request?.body || {}
   const merged = {}
@@ -316,7 +328,7 @@ export function applyMine(item, server) {
         type: 'batch.record_oil',
         record: `batch:${batchId}`,
         request: { method: 'PATCH', path: `/milling-batches/${batchId}/`, body: oil, ifMatch: server.batch?.version ?? item.lastError?.batchVersion ?? null },
-        label: { key: 'offline.ops.record_oil', params: { number: item.label?.params?.number ?? '—', liters: oil.oil_liters ?? oil.oil_kg } },
+        label: { key: 'offline.ops.record_oil', params: { number: item.label?.params?.number ?? '—', ...oilLabelOfBody(oil) } },
       }
     }
     if (!wanted || server.status === wanted || !(server.allowed_transitions || []).includes(wanted)) return null

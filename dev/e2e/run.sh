@@ -76,12 +76,12 @@ if [ -n "${E2E_PROJECTS:-}" ]; then
   for _P in "${_PROJECTS[@]}"; do
     _P="${_P#"${_P%%[![:space:]]*}"}"   # ltrim
     _P="${_P%"${_P##*[![:space:]]}"}"   # rtrim
-    [ -n "$_P" ] && PW_PROJECTS+=(--project "$_P")
+    [ -n "$_P" ] && PW_PROJECTS+=("--project=$_P")
   done
 fi
 # In fresh mode, always run only the fresh project (unless the caller overrides via E2E_PROJECTS).
 if [ "${E2E_FRESH:-0}" = "1" ] && [ ${#PW_PROJECTS[@]} -eq 0 ]; then
-  PW_PROJECTS=(--project fresh)
+  PW_PROJECTS=(--project=fresh)
 fi
 
 echo "==> Playwright ${PW_VERSION}"

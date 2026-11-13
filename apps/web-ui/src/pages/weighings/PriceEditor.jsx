@@ -14,7 +14,10 @@ import { decimalInput, isDecimal, pricePerKgFromTotal } from './weighingMath'
 // lineAmount, the backend's rounding); a typed total gives the price with 4 decimals.
 // Saving is online only (prices reflect the server's state), with If-Match on the version the
 // operator saw: a weighing changed meanwhile answers 412 and nothing is overwritten.
-export default function PriceEditor({ weighing, onSaved }) {
+// `onConflict(message)`: who shows the 412. The flyout does, above the editor: the reload that
+// follows brings a new version, the editor remounts on it and its own error would vanish.
+// Without it the editor shows the message itself (`weighing-price-error`).
+export default function PriceEditor({ weighing, onSaved, onConflict }) {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
   const { touch } = useLayoutMode()
@@ -54,11 +57,13 @@ export default function PriceEditor({ weighing, onSaved }) {
         ifMatch: weighing.version ?? null,
       })
       addToast({ title: t('weighings.price_saved'), color: 'success' })
+      onConflict?.(null)
       onSaved?.()
     } catch (saveError) {
       // 412: someone else changed the weighing; the page reloads it, the operator decides again
       const changed = saveError?.code === 'version_mismatch'
-      setError(changed ? errorCodeMessage('version_mismatch') : describeError(saveError, t('weighings.price_save_failed')))
+      if (changed && onConflict) onConflict(errorCodeMessage('version_mismatch') ?? describeError(saveError, t('weighings.price_save_failed')))
+      else setError(changed ? errorCodeMessage('version_mismatch') : describeError(saveError, t('weighings.price_save_failed')))
       if (changed) onSaved?.({ conflict: true })
     } finally {
       setSaving(false)

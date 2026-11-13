@@ -266,18 +266,23 @@ export default function ConflictModal({ opId, onClose }) {
   )
 }
 
+// The oil of a request body in its unit: kilos with the kilos formatter, litres with the litres
+// one; the server's side in the same unit, so "48,1 kg al posto di 47 kg" compares like with like.
+function oilTexts(body, batch) {
+  if (body?.oil_kg != null) return { mine: formatKg(body.oil_kg), server: formatKg(batch?.oil_kg) }
+  return { mine: formatLiters(body?.oil_liters), server: formatLiters(batch?.oil_liters) }
+}
+
 // What "apply mine" does, in words: "riapre la molitura (ora: Pronta)", "52,4 L al posto di 50 L".
 function consequence(t, item, server, change) {
   if (change?.type === 'batch.record_oil') {
-    const body = change.request.body || {}
-    return t('offline.conflict.consequence_oil', { mine: formatLiters(body.oil_liters ?? body.oil_kg), server: formatLiters(server?.batch?.oil_liters) })
+    return t('offline.conflict.consequence_oil', oilTexts(change.request.body, server?.batch))
   }
   if (item.type === 'queue.set_status') {
     return t('offline.conflict.consequence_status', { from: statusLabel(t, server?.status), to: statusLabel(t, item.request.body?.status) })
   }
   if (item.type === 'batch.record_oil') {
-    const mine = item.request.body?.oil_liters ?? item.request.body?.oil_kg
-    return t('offline.conflict.consequence_oil', { mine: formatLiters(mine), server: formatLiters(server?.batch?.oil_liters) })
+    return t('offline.conflict.consequence_oil', oilTexts(item.request.body, server?.batch))
   }
   return t('offline.conflict.consequence_generic')
 }

@@ -253,8 +253,13 @@ describe('conflicts', () => {
     expect(JSON.stringify(item.baseFingerprints)).not.toMatch(/111|Roma/)
     expect(await mergeFields(item, { phone: '111', city: 'Lecce', email: 'x@y.it' })).toEqual({ body: { phone: '333' }, overlaps: ['city'], auto: ['phone'], same: ['email'] })
 
-    vi.stubGlobal('isSecureContext', false) // plain HTTP: no crypto.subtle
-    expect(await fingerprintFields({ phone: '111' }, 'op')).toBeNull()
+    // plain HTTP (production): no crypto.subtle, the same fingerprints from the JavaScript
+    // SHA-256, so the merge works there too
+    vi.stubGlobal('isSecureContext', false)
+    const plain = await fingerprintFields({ phone: '111', city: 'Roma', email: '' }, 'op')
+    expect(plain).toEqual(item.baseFingerprints)
+    expect(await mergeFields({ ...item, baseFingerprints: plain }, { phone: '111', city: 'Lecce', email: 'x@y.it' })).toEqual({ body: { phone: '333' }, overlaps: ['city'], auto: ['phone'], same: ['email'] })
+    // without any starting value every difference is an overlap
     expect((await mergeFields({ ...item, baseFingerprints: null }, { phone: '111', city: 'Lecce', email: 'x@y.it' })).overlaps).toEqual(['phone', 'city'])
   })
 
@@ -265,7 +270,7 @@ describe('conflicts', () => {
       label: { key: 'offline.ops.set_status', params: { number: 12, status: 'completed', liters: '52.4' } },
       lastError: { code: 'has_oil', batchId: 4, batchVersion: 3 },
     }
-    const change = { type: 'batch.record_oil', record: 'batch:4', request: { method: 'PATCH', path: '/milling-batches/4/', body: { oil_liters: '52.4' }, ifMatch: 3 }, label: { key: 'offline.ops.record_oil', params: { number: 12, liters: '52.4' } } }
+    const change = { type: 'batch.record_oil', record: 'batch:4', request: { method: 'PATCH', path: '/milling-batches/4/', body: { oil_liters: '52.4' }, ifMatch: 3 }, label: { key: 'offline.ops.record_oil', params: { number: 12, oil: '52.4', oilUnit: 'l' } } }
     expect(applyMine(item, { status: 'completed', allowed_transitions: ['collected'], batch: null })).toEqual(change)
     // the GET of the dialog is fresher than the 409
     expect(applyMine(item, { status: 'completed', batch: { id: 4, version: 5, oil_liters: '50.0' } }).request.ifMatch).toBe(5)

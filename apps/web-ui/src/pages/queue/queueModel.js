@@ -70,22 +70,36 @@ export function groupByLane(tickets) {
 
 // { used, total, full }: the partite milling against the configured capacity (insights'
 // queue_snapshot.milling_capacity). Unknown capacity: never "full" here, the server decides.
+// The capacity may come as a number or as a decimal string ("2"): both are read.
+const capacityNumber = (capacity) => {
+  if (capacity === null || capacity === undefined || capacity === '') return null
+  const number = Number(String(capacity).trim())
+  return Number.isInteger(number) && number > 0 ? number : null
+}
+
 export function capacityOf(tickets, capacity) {
   const used = (tickets || []).filter((ticket) => ticket.status === 'milling').length
-  const total = Number.isInteger(capacity) && capacity > 0 ? capacity : null
+  const total = capacityNumber(capacity)
   return { used, total, full: total !== null && used >= total }
 }
 
 // What "Avanza…" will do, as services.queue.advance does it: complete the milling that has run
 // the longest, then start as many queued partite (by position) as the free slots allow.
+// `tickets` must be the SERVER's state (never the optimistic one of this device's operations):
+// the preview names what the server will complete. Unknown capacity (insights unavailable):
+// `started` is [] and `startsUnknown` says that queued partite may start, never "only one".
 export function advancePreview(tickets, capacity) {
-  const milling = (tickets || []).filter((ticket) => ticket.status === 'milling').sort(byStart)
+  const real = (tickets || []).filter((ticket) => !ticket.provisional)
+  const milling = real.filter((ticket) => ticket.status === 'milling').sort(byStart)
   const completed = milling[0] ?? null
+  const queued = real.filter((ticket) => ticket.status === 'queued').sort(byPosition)
+  const total = capacityNumber(capacity)
+  if (total === null) {
+    return { completed, started: [], startsUnknown: queued.length > 0 }
+  }
   const running = milling.length - (completed ? 1 : 0)
-  const total = Number.isInteger(capacity) && capacity > 0 ? capacity : 1
   const free = Math.max(total - running, 0)
-  const started = (tickets || []).filter((ticket) => ticket.status === 'queued').sort(byPosition).slice(0, free)
-  return { completed, started }
+  return { completed, started: queued.slice(0, free), startsUnknown: false }
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000

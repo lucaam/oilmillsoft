@@ -21,7 +21,9 @@ import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
 // in the header of AppShell and FullscreenLayout, on every page and in every layout.
 //
 // Pages register what it undoes only after the server accepted their action:
-//   undoStore.setLastAction({ type, page, description, undo: { endpoint, method, body } })
+//   undoStore.setLastAction({ type, page, description, undo: { endpoint, method, body, ifMatch } })
+// `ifMatch` (the version the action left) makes the undo conditional: a 412 means the record
+// changed since, and the undo is dropped with its own message (nothing is overwritten).
 // `description` says what the undo does ("Elimina il cliente C0012") and the operator always
 // reads all of it before the undo runs:
 //   - mouse: in the button, all of it in the tooltip; one click undoes;
@@ -43,7 +45,8 @@ export async function undoAction(action, { online = true, currentPage, addToast,
   if (!undo?.endpoint || online === false) return 'skipped'
   const clearThis = () => { if (undoStore.getLastAction() === action) undoStore.clearLastAction() }
   try {
-    await apiFetch(undo.endpoint, { method: undo.method || 'POST', body: undo.body })
+    const ifMatch = undo.ifMatch ?? null
+    await apiFetch(undo.endpoint, { method: undo.method || 'POST', body: undo.body, ...(ifMatch !== null ? { ifMatch } : {}) })
     clearThis()
     addToast({ title: t('undo.done'), text: action.description, color: 'success' })
     // any other page has nothing stale, and reloading it would throw away what is being typed
@@ -55,6 +58,11 @@ export async function undoAction(action, { online = true, currentPage, addToast,
     return 'done'
   } catch (err) {
     if (err?.status >= 400 && err.status < 500) clearThis()
+    if (err?.status === 412) {
+      // changed by someone else after this action: undoing would overwrite their edit
+      addToast({ title: t('undo.stale'), text: action.description, color: 'warning' })
+      return 'failed'
+    }
     addToast({ title: describeError(err, t('undo.failed')), color: 'danger' })
     return 'failed'
   }

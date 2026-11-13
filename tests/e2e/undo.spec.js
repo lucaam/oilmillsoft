@@ -24,7 +24,7 @@ test('E1: la creazione di un cliente si annulla dall\'header, anche dopo il relo
     await page.getByPlaceholder('RSSMRA80A01H501U').fill('RSSMRA80A01H501U')
     await page.getByPlaceholder('+39 02 1234567').fill('021234567')
     await page.getByPlaceholder('Garibaldi').fill('Garibaldi')
-    await page.getByPlaceholder('12 oppure 12/A').fill('12')
+    await page.locator('[data-test-subj="customer-form-street_number"]').fill('12')
     await page.locator('[data-test-subj="customer-form-save"]').click()
     await expect(form(page)).toHaveCount(0)
 
