@@ -15,11 +15,9 @@ import {
   EuiSpacer,
   EuiText,
 } from '@elastic/eui'
-import { can } from '../../capabilities'
 import CustomerComboBox from '../../components/CustomerComboBox'
 import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
-import { apiFetch, describeError } from '../../lib/api'
-import OnlineOnly from '../../offline/OnlineOnly'
+import { describeError } from '../../lib/api'
 import { recall } from '../../offline/sessionCache'
 import { useOfflineOperation } from '../../offline/useOfflineOperation'
 
@@ -32,7 +30,7 @@ import { useOfflineOperation } from '../../offline/useOfflineOperation'
 // names alone (§3.8) and the server takes that as a quick creation only for the intake roles;
 // for the office it asks for a full address (contract gap reported to WP1/WP3).
 //   onDone({ ok, queued, conflict, data, customerNumber }) after the server or the outbox took it.
-export default function AssignCustomerModal({ weighing, user, onClose, onDone }) {
+export default function AssignCustomerModal({ weighing, onClose, onDone }) {
   const { t } = useTranslation()
   const { touch, layout } = useLayoutMode()
   const { submit, busy: submitting } = useOfflineOperation()
@@ -40,12 +38,10 @@ export default function AssignCustomerModal({ weighing, user, onClose, onDone })
   const [customerId, setCustomerId] = useState(weighing.customer?.id ? String(weighing.customer.id) : '')
   const [names, setNames] = useState({ first: '', last: '' })
   const [error, setError] = useState('')
-  const [sending, setSending] = useState(false)
-  const busy = submitting || sending
+  const busy = submitting
   const big = touch || layout === 'phone'
   const touchCss = big ? TOUCH_TARGET : undefined
   // the office's quick creation needs the server (see above)
-  const quickOnline = can(user, 'weighings.price')
   const weighingRef = weighing.provisional
     ? { weighingOpId: weighing.opId }
     : { weighingId: weighing.id, version: weighing.version ?? null }
@@ -67,22 +63,10 @@ export default function AssignCustomerModal({ weighing, user, onClose, onDone })
       setError(t('weighings.quick_customer_names_required'))
       return
     }
-    if (!quickOnline) {
-      const result = await submit('weighing.assign_customer', { ...weighingRef, createCustomer: { first_name: first, last_name: last } })
-      if (result) onDone?.({ ...result, customerNumber: null })
-      return
-    }
-    setSending(true)
-    try {
-      const data = await apiFetch(`/weighings/${weighing.id}/assign-customer/`, {
-        method: 'POST',
-        body: { create_customer: { first_name: first, last_name: last, quick_create: true } },
-        ifMatch: weighing.version ?? null,
-      })
-      onDone?.({ ok: true, data, customerNumber: data?.customer?.customer_number ?? null })
-    } finally {
-      setSending(false)
-    }
+    // every role queues the same name-only quick creation (the catalogue sends quick_create),
+    // so it also works offline for the office
+    const result = await submit('weighing.assign_customer', { ...weighingRef, createCustomer: { first_name: first, last_name: last } })
+    if (result) onDone?.({ ...result, customerNumber: result.data?.customer?.customer_number ?? null })
   }
 
   const save = async (event) => {
@@ -176,7 +160,7 @@ export default function AssignCustomerModal({ weighing, user, onClose, onDone })
       </EuiModalBody>
       <EuiModalFooter>
         <EuiButtonEmpty size={big ? 'm' : 's'} onClick={onClose} data-test-subj="assign-customer-cancel" css={touchCss}>{t('common.cancel')}</EuiButtonEmpty>
-        {mode === 'quick' && quickOnline ? <OnlineOnly>{submitButton}</OnlineOnly> : submitButton}
+        {submitButton}
       </EuiModalFooter>
     </EuiModal>
   )

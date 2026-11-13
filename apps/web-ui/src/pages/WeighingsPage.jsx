@@ -768,7 +768,7 @@ export default function WeighingsPage({ user }) {
         />
       )}
       {assignFor && (
-        <AssignCustomerModal weighing={assignFor} user={user} onClose={() => setAssignFor(null)} onDone={onAssigned} />
+        <AssignCustomerModal weighing={assignFor} onClose={() => setAssignFor(null)} onDone={onAssigned} />
       )}
       {detail && (
         <WeighingDetailFlyout

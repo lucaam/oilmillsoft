@@ -151,8 +151,13 @@ describe('personal data (§3.8)', () => {
     const quick = await submit('weighing.assign_customer', { weighingId: 9, createCustomer: { first_name: 'Ugo', last_name: 'Neri', tax_code: 'X', phone: '1' } }, { user: forklift })
     expect(quick).toMatchObject({ queued: true })
     const [item] = await stored()
-    expect(item.request.body).toEqual({ create_customer: { first_name: 'Ugo', last_name: 'Neri' } })
+    expect(item.request.body).toEqual({ create_customer: { first_name: 'Ugo', last_name: 'Neri', quick_create: true } })
     expect(item.personal).toBe(true)
+    // the office queues the same quick creation (the backend would refuse a full customer without an address)
+    const officeQuick = await submit('weighing.assign_customer', { weighingId: 10, createCustomer: { first_name: 'Ada', last_name: 'Riva' } }, { user: office })
+    expect(officeQuick).toMatchObject({ queued: true })
+    const officeItem = (await stored()).find((entry) => entry.request.path.includes('/weighings/10/'))
+    expect(officeItem.request.body).toEqual({ create_customer: { first_name: 'Ada', last_name: 'Riva', quick_create: true } })
   })
 
   it('labels carry numbers and codes, never names', async () => {

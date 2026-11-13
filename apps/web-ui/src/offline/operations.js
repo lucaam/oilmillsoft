@@ -190,7 +190,9 @@ export const OPERATIONS = Object.freeze({
         method: 'POST',
         path: `/weighings/${target.path}/assign-customer/`,
         body: params.createCustomer
-          ? { create_customer: { first_name: params.createCustomer.first_name ?? '', last_name: params.createCustomer.last_name ?? '' } }
+          // quick creation (name only) for every role: without the flag the backend validates a
+          // full customer for the office and refuses it (400 address)
+          ? { create_customer: { first_name: params.createCustomer.first_name ?? '', last_name: params.createCustomer.last_name ?? '', quick_create: true } }
           : { customer_id: params.customerId },
         ifMatch: target.ifMatch,
       }

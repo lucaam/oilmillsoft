@@ -125,8 +125,8 @@ test.describe('Pesate: tara, cliente, validazione', () => {
       await modal.locator('[data-test-subj="quick-customer-submit"]').click()
       const response = await assigned
       expect(response.status()).toBe(200)
-      // the outbox sends the two names only (§3.8), with a key and the version seen
-      expect(response.request().postDataJSON()).toEqual({ create_customer: { first_name: 'Rapida', last_name: 'Muletto' } })
+      // the outbox sends the two names only (§3.8), flagged as a quick creation, with a key and the version seen
+      expect(response.request().postDataJSON()).toEqual({ create_customer: { first_name: 'Rapida', last_name: 'Muletto', quick_create: true } })
       expect(response.request().headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
       await expect(modal).toHaveCount(0)
 
@@ -137,6 +137,45 @@ test.describe('Pesate: tara, cliente, validazione', () => {
       await expect(line).toContainText(stored.customer.customer_number)
       const customer = await (await admin.get(`/api/v1/customers/${customerId}/`)).json()
       expect(customer.data_quality.needs_correction).toBe(true) // "Da correggere": no address yet
+    } finally {
+      await resetWeighing(admin.request, w10.id)
+      if (customerId) {
+        const removed = await admin.delete(`/api/v1/customers/${customerId}/`)
+        expect([204, 404]).toContain(removed.status())
+      }
+      await admin.dispose()
+    }
+  })
+
+  test('C2b: anche l\'ufficio crea il cliente al volo da una pesata, con la stessa operazione (anche offline)', async ({ page }) => {
+    // The office used to bypass the outbox with an online-only call: the queued request lacked
+    // quick_create and the backend validated a full customer (400 address).
+    const admin = await apiAs('admin')
+    const w10 = await weighingByRef(admin.request, 'e2e-W10')
+    let customerId = null
+    try {
+      await loginAs(page, 'office')
+      await page.goto('/weighings')
+      const line = row(page, 'e2e-W10')
+      await line.locator('[data-test-subj="weighing-assign"]').click()
+      const modal = page.locator('[data-test-subj="assign-customer-modal"]')
+      await modal.locator('[data-test-subj="weighing-quick-customer"]').click()
+      await modal.locator('[data-test-subj="quick-customer-first-name"]').fill('Rapida')
+      await modal.locator('[data-test-subj="quick-customer-last-name"]').fill('Ufficio')
+      const assigned = page.waitForResponse((response) => response.url().endsWith(`/weighings/${w10.id}/assign-customer/`))
+      await modal.locator('[data-test-subj="quick-customer-submit"]').click()
+      const response = await assigned
+      expect(response.status()).toBe(200)
+      expect(response.request().postDataJSON()).toEqual({ create_customer: { first_name: 'Rapida', last_name: 'Ufficio', quick_create: true } })
+      expect(response.request().headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
+      await expect(modal).toHaveCount(0)
+
+      const stored = await weighingById(admin.request, w10.id)
+      expect(stored.customer).toBeTruthy()
+      customerId = stored.customer.id
+      expect(stored.customer.full_name).toBe('Rapida Ufficio')
+      const customer = await (await admin.get(`/api/v1/customers/${customerId}/`)).json()
+      expect(customer.data_quality.needs_correction).toBe(true)
     } finally {
       await resetWeighing(admin.request, w10.id)
       if (customerId) {
