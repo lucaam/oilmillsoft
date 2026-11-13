@@ -38,6 +38,8 @@ Le fatture di molitura restano fuori perimetro: le emette già Fatture in Cloud.
 
 Come le traduce questa specifica: §3, §4.1 (correzioni), §4.4 (revisione) e §4.5 (riconciliazione).
 
+**Pacchetti implementabili** (ondate E ed F: modello dati, API, UI, criteri, proprietà dei file): [amministrazione-sian-pacchetti.md](amministrazione-sian-pacchetti.md). Per l'implementazione prevale quel documento; le regole di dominio e le fonti restano qui.
+
 ---
 
 ## 1. Cosa dice la normativa
@@ -341,6 +343,7 @@ Sostituisce il file Excel.
 ---
 
 ## 8. Ordine e dipendenze
+L'ordine deciso il 13/11/2026 (ondate E ed F, con le fondamenta E0 ed F0) è in [amministrazione-sian-pacchetti.md](amministrazione-sian-pacchetti.md) §0 e §14; la proposta qui sotto resta come motivazione.
 - **Base.** L'ondata B è chiusa (6ddb54c) e lo stack di sviluppo è aggiornato.
 - **Ordine proposto:**
   1. **ADM-1**, la priorità dell'ufficio. Assorbe la parte "soglie" di WP-LIM.
