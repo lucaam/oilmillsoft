@@ -18,6 +18,7 @@ import {
 import { apiFetch, describeError } from '../lib/api'
 import undoStore from '../lib/undoStore'
 import { useNotificationContext } from '../notifications/NotificationProvider'
+import { invalidateOilSettings } from '../features/oil/oilSettings'
 
 const defaultSettings = {
   box_tare_kg: '5.500',
@@ -41,6 +42,9 @@ const OPERATIONAL_FIELDS = {
   public_queue_carousel_enabled: true,
   public_queue_max_cards_per_page: '12',
   public_queue_carousel_seconds: '15',
+  // F1 (fase-2-funzioni-competitor.md): kg per litre and the expected yield % (blank: none)
+  oil_density_kg_per_l: '0.9160',
+  expected_yield_percent: '',
 }
 // Kilos, euros and minutes are decimals: sent as the typed string (never a float), integers
 // as numbers. A blank field is sent blank so the server refuses it: it used to become 0
@@ -48,6 +52,7 @@ const OPERATIONAL_FIELDS = {
 const DECIMAL_FIELDS = [
   'expected_weighing_to_queue_minutes', 'expected_queue_to_milling_minutes', 'expected_milling_minutes',
   'expected_kg_per_hour', 'expected_kg_per_day', 'member_price_per_kg', 'non_member_price_per_kg',
+  'oil_density_kg_per_l',
 ]
 const INTEGER_FIELDS = [
   'milling_due_days', 'milling_capacity', 'audit_history_days', 'archived_view_limit',
@@ -57,6 +62,8 @@ const INTEGER_FIELDS = [
 const decimalText = (value) => String(value ?? '').trim().replace(',', '.')
 
 function toPayloadValue(key, value) {
+  // no expected yield is a choice (no warning), not a blank to refuse
+  if (key === 'expected_yield_percent') return decimalText(value) === '' ? null : decimalText(value)
   if (DECIMAL_FIELDS.includes(key)) return decimalText(value)
   if (INTEGER_FIELDS.includes(key)) return decimalText(value) === '' ? '' : Number(decimalText(value))
   return value
@@ -205,6 +212,7 @@ export default function SettingsPage({ user, refreshUser }) {
         undoStore.setLastAction({ type: 'appsettings_patch', page: 'settings', description: t('settings.undo_operational'), undo: { endpoint: '/app-settings/', method: 'PATCH', body: undoBody } })
       }
       setAppSettings(toOperationalForm(data))
+      invalidateOilSettings() // the queue's oil fields read the new density
       addToast({ title: t('settings.operational_saved'), color: 'success' })
     } catch (err) {
       setAppError(describeError(err, t('settings.operational_save_failed')))
@@ -315,6 +323,8 @@ export default function SettingsPage({ user, refreshUser }) {
                   {numberField('expected_queue_to_milling_minutes', t('settings.expected_queue_to_milling'), { step: 0.1, min: 0, append: 'min' })}
                   {numberField('expected_kg_per_hour', t('settings.expected_kg_per_hour'), { step: 0.01, min: 0, append: 'kg/h' })}
                   {numberField('expected_kg_per_day', t('settings.expected_kg_per_day'), { step: 0.01, min: 0, append: t('settings.kg_per_day_unit') })}
+                  {numberField('oil_density_kg_per_l', t('oil.settings_density'), { step: 0.0001, min: 0.85, max: 0.95, append: 'kg/L', inputMode: 'decimal', 'data-test-subj': 'settings-oil-density', helpText: t('oil.settings_density_help') })}
+                  {numberField('expected_yield_percent', t('oil.settings_expected_yield'), { step: 0.01, min: 0, max: 100, append: '%', inputMode: 'decimal', 'data-test-subj': 'settings-expected-yield', helpText: t('oil.settings_expected_yield_help') })}
                 </EuiDescribedFormGroup>
 
                 <EuiDescribedFormGroup fullWidth title={<h2>{t('settings.prices_title')}</h2>} description={t('settings.prices_description')}>

@@ -1,6 +1,9 @@
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import undoStore from '../../lib/undoStore'
+import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
+import { resetOilSettingsForTests } from '../../features/oil/oilSettings'
 
 // the whole page renders: slow in jsdom when the suite runs in parallel (this file only)
 configure({ asyncUtilTimeout: 10_000 })
@@ -20,68 +23,226 @@ vi.mock('../../features/compliance/useMillingStartGuard', () => ({ default: () =
 
 import QueuePage from '../QueuePage'
 
+const USER = { id: 4, role: 'office', username: 'e2e.office' }
+const TRANSITIONS = {
+  registered: ['accepted', 'queued'],
+  accepted: ['registered', 'queued'],
+  queued: ['milling'],
+  milling: ['queued', 'completed'],
+  completed: ['milling', 'collected'],
+  collected: ['completed'],
+}
 const customer = (number) => ({ id: Number(number.slice(1)), customer_number: number, full_name: `Cliente ${number}`, email: '', mobile: '' })
-const TICKETS = [
-  {
-    id: 11, queue_number: 7, position: 1, status: 'completed', olives_kg: '275.00', customer: customer('C0021'),
-    allowed_transitions: ['milling', 'collected'],
-    batch: { id: 31, oil_liters: '41.25', oil_yield_l_per_kg: '0.150', started_at: '2026-11-12T08:00:00+01:00' },
-  },
-  { id: 12, queue_number: 8, position: 2, status: 'queued', olives_kg: '120.00', customer: customer('C0022'), allowed_transitions: ['milling'], batch: null },
+const ticket = (id, number, status, code, extra = {}) => ({
+  id, queue_number: number, position: number, status, olives_kg: '333.50', customer: customer(code), allowed_transitions: TRANSITIONS[status], batch: null, weighings: [], ...extra,
+})
+const board = () => [
+  ticket(11, 7, 'completed', 'C0021', {
+    batch: { id: 31, version: 2, oil_liters: '41.25', oil_kg: '37.79', oil_measured_unit: 'l', yield_percent: '11.33', oil_yield_l_per_kg: '0.124', started_at: '2026-11-12T08:00:00+01:00', completed_at: '2026-11-12T09:00:00+01:00' },
+  }),
+  ticket(12, 8, 'queued', 'C0022'),
+  ticket(13, 9, 'milling', 'C0023', { batch: { id: 33, version: 1, oil_liters: null, started_at: '2026-11-13T09:00:00+01:00' } }),
+  ticket(14, 4, 'collected', 'C0024', { batch: { id: 34, version: 3, oil_liters: '29.70', oil_kg: '27.21', oil_measured_unit: 'l' } }),
 ]
 
+let tickets
+let capacity
 let statusRequests
-const consoleError = console.error
+let failStatus
+let failQueue
+let archived
+const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+
 beforeEach(() => {
-  // Pre-existing markup, kept as it is in WP0 (WP5 rewrites the card): the card's description
-  // list sits inside EuiCard's <p>. Every other error still shows.
-  vi.spyOn(console, 'error').mockImplementation((message, ...rest) => {
-    if (String(message).includes('validateDOMNesting')) return
-    consoleError(message, ...rest)
-  })
+  resetOilSettingsForTests()
+  undoStore.clearLastAction()
+  window.localStorage.clear()
+  tickets = board()
+  capacity = 2
   statusRequests = []
+  failStatus = null
+  failQueue = false
+  archived = []
   pickup.beforePickup.mockReset().mockResolvedValue({ proceed: true })
   pickup.afterPickup.mockReset()
   millingStart.beforeStart.mockReset().mockResolvedValue({ proceed: true })
   vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => {
-    const reply = (body) => ({ ok: true, status: 200, json: async () => body })
     const transition = /\/queue-tickets\/(\d+)\/set-status\/$/.exec(url)
     if (transition) {
-      statusRequests.push({ id: Number(transition[1]), body: JSON.parse(options.body) })
-      return reply({ status: JSON.parse(options.body).status, ticket_id: Number(transition[1]), event_id: 501, warnings: [{ code: 'open_balance' }] })
+      statusRequests.push({ id: Number(transition[1]), body: JSON.parse(options.body), key: options.headers?.['Idempotency-Key'] ?? null })
+      if (failStatus) return reply({ detail: 'boom' }, failStatus)
+      return reply({ status: JSON.parse(options.body).status, ticket_id: Number(transition[1]), event_id: 501, already_applied: false, warnings: [{ code: 'open_balance' }] })
     }
-    if (url.includes('scope=active')) return reply(TICKETS)
-    if (url.includes('scope=archived') || url.includes('/suggestions/')) return reply([])
+    if (url.includes('scope=active')) return failQueue ? reply({ detail: 'down' }, 500) : reply(tickets)
+    if (url.includes('scope=archived')) return reply(archived)
+    if (url.includes('/suggestions/')) return reply([])
+    if (url.includes('/transitions/')) return reply({ transitions: TRANSITIONS, removable: ['registered', 'accepted', 'queued'] })
+    if (url.includes('/operations/insights/')) {
+      return reply({ kpis: { avg_milling_minutes: 50 }, queue_snapshot: { milling_capacity: capacity, free_milling_slots: 1 }, predictions: [{ ticket_id: 12, estimated_start_at: '2026-11-13T10:40:00+01:00' }] })
+    }
+    if (url.includes('/app-settings/')) return reply({ oil_density_kg_per_l: '0.9160', expected_yield_percent: null })
+    if (url.includes('/auth/state/')) return reply({ authenticated: true, user: USER })
     return reply({})
   }))
 })
 
 afterEach(() => {
   vi.clearAllMocks()
+  undoStore.clearLastAction()
 })
 
-async function renderQueue() {
-  render(<EuiProvider colorMode="light"><QueuePage user={{ role: 'office', username: 'e2e.office' }} /></EuiProvider>)
-  const cards = await screen.findAllByTestId('queue-ticket-card')
-  const card = (number) => cards.find((item) => item.textContent.includes(number))
-  return { completed: card('C0021'), queued: card('C0022') }
+async function renderQueue(user = USER) {
+  render(
+    <EuiProvider colorMode="light">
+      <ConnectivityProvider user={user}>
+        <QueuePage user={user} />
+      </ConnectivityProvider>
+    </EuiProvider>,
+  )
+  await screen.findAllByTestId('queue-ticket-card')
+  const lane = (name) => screen.getByTestId(`queue-lane-${name}`)
+  const card = (code) => screen.getAllByTestId('queue-ticket-card').find((item) => item.textContent.includes(code))
+  return { lane, card }
 }
+
+describe('QueuePage board', { timeout: 20_000 }, () => {
+  it('puts each partita in its lane with the counts and the capacity, one primary action per card', async () => {
+    const { lane, card } = await renderQueue()
+    const codes = (name) => within(lane(name)).queryAllByTestId('queue-ticket-card').map((item) => item.textContent.match(/C00\d\d/)[0])
+    expect(codes('queued')).toEqual(['C0022'])
+    expect(codes('milling')).toEqual(['C0023'])
+    expect(codes('completed')).toEqual(['C0021'])
+    for (const [name, count] of [['queued', '1'], ['milling', '1'], ['completed', '1'], ['collected', '1']]) {
+      expect(screen.getByTestId(`queue-lane-count-${name}`)).toHaveTextContent(count)
+    }
+    expect(screen.getByTestId('queue-capacity')).toHaveTextContent('Capienza 1/2')
+    // the collected lane is closed by default
+    expect(codes('collected')).toEqual([])
+    fireEvent.click(screen.getByTestId('queue-lane-toggle-collected'))
+    expect(codes('collected')).toEqual(['C0024'])
+
+    const primaries = (item) => within(item).queryAllByTestId(/^queue-action-/)
+    expect(primaries(card('C0022')).map((node) => node.getAttribute('data-test-subj'))).toEqual(['queue-action-milling'])
+    expect(primaries(card('C0023')).map((node) => node.getAttribute('data-test-subj'))).toEqual(['queue-action-completed'])
+    expect(primaries(card('C0021')).map((node) => node.getAttribute('data-test-subj'))).toEqual(['queue-action-collected'])
+    expect(primaries(card('C0024'))).toEqual([])
+    expect(within(card('C0021')).getByTestId('queue-batch-oil')).toHaveTextContent('41,25 L · 37,79 kg · resa 11,33 %')
+    expect(within(card('C0022')).getByText(/avvio stimato/)).toBeInTheDocument()
+
+    // the other moves of the server are in the menu
+    fireEvent.click(within(card('C0021')).getByTestId('queue-card-menu'))
+    expect(await screen.findByTestId('queue-menu-milling')).toHaveTextContent('Riapri molitura')
+    expect(screen.getByTestId('queue-menu-edit-oil')).toBeInTheDocument()
+    expect(screen.queryByTestId('queue-menu-remove')).toBeNull() // milled: it cannot leave the queue
+  })
+
+  it('keeps "Avvia" disabled at full capacity, with the reason written under it', async () => {
+    capacity = 1
+    const { card } = await renderQueue()
+    expect(within(card('C0022')).getByTestId('queue-action-milling')).toBeDisabled()
+    expect(within(card('C0022')).getByTestId('queue-action-reason')).toHaveTextContent('Capienza piena 1/1')
+  })
+
+  it('starts the milling through the outbox (key, expected status) and registers the undo after the answer', async () => {
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(statusRequests[0]).toMatchObject({ id: 12, body: { status: 'milling', expect_status: 'queued' } })
+    expect(statusRequests[0].key).toMatch(/^[0-9a-f-]{36}$/)
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({
+      page: 'queue',
+      undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 501 } },
+    }))
+    expect(millingStart.beforeStart).toHaveBeenCalledWith(expect.objectContaining({ id: 12, status: 'queued' }))
+  })
+
+  it('shows a refused transition on its card and registers no undo', async () => {
+    failStatus = 500
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests.length).toBeGreaterThan(0))
+    // the outbox retries a 5xx by itself: the card says so, with its "waiting" badge
+    const error = await screen.findByTestId('queue-card-error')
+    expect(error).toHaveTextContent('HTTP 500')
+    expect(card('C0022')).toContainElement(error)
+    expect(within(card('C0022')).getByTestId('queue-card-pending')).toBeInTheDocument()
+    expect(within(card('C0022')).getByTestId('queue-card-discard')).toBeInTheDocument()
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('completes with the oil in ONE request (litres, then kilos)', async () => {
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const dialog = await screen.findByTestId('queue-complete-dialog')
+    const liters = within(dialog).getByTestId('queue-batch-liters')
+    expect(liters).toHaveFocus() // the operator opened it to type the oil
+    fireEvent.change(liters, { target: { value: '52.4' } })
+    fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(statusRequests[0].body).toMatchObject({ status: 'completed', expect_status: 'milling', oil_liters: '52.4' })
+    expect(statusRequests[0].body).not.toHaveProperty('oil_kg')
+    await waitFor(() => expect(screen.queryByTestId('queue-complete-dialog')).toBeNull())
+
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const again = await screen.findByTestId('queue-complete-dialog')
+    fireEvent.click(within(again).getByTestId('oil-unit-kg'))
+    fireEvent.change(within(again).getByTestId('queue-batch-kg'), { target: { value: '48' } })
+    fireEvent.click(within(again).getByTestId('queue-complete-submit'))
+    await waitFor(() => expect(statusRequests).toHaveLength(2))
+    expect(statusRequests[1].body).toMatchObject({ status: 'completed', oil_kg: '48' })
+    expect(statusRequests[1].body).not.toHaveProperty('oil_liters')
+    expect(window.localStorage.getItem('oilmill-oil-unit')).toBe('kg')
+  })
+
+  it('asks for the oil before "Completa e salva", and completes without it on request', async () => {
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const dialog = await screen.findByTestId('queue-complete-dialog')
+    fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
+    expect(await within(dialog).findByText('Inserisci i litri da salvare.')).toBeInTheDocument()
+    expect(statusRequests).toEqual([])
+    fireEvent.click(within(dialog).getByTestId('queue-complete-skip'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(statusRequests[0].body).not.toHaveProperty('oil_liters')
+  })
+
+  it('says the board did not load instead of showing an empty queue', async () => {
+    failQueue = true
+    render(<EuiProvider colorMode="light"><ConnectivityProvider user={USER}><QueuePage user={USER} /></ConnectivityProvider></EuiProvider>)
+    expect(await screen.findByTestId('queue-error')).toBeInTheDocument()
+    expect(screen.queryByTestId('queue-board')).toBeNull()
+    failQueue = false
+    fireEvent.click(screen.getByTestId('queue-retry'))
+    expect(await screen.findByTestId('queue-board')).toBeInTheDocument()
+  })
+
+  it('shows the server archive in its own tab and drops the per-device archive', async () => {
+    window.localStorage.setItem('oilmill.archivedQueueTickets', '[11]')
+    archived = [ticket(20, 5, 'collected', 'C0001', { updated_at: '2026-11-10T10:00:00+01:00', batch: { id: 40, oil_liters: '13.75', oil_kg: '12.60' } })]
+    await renderQueue()
+    expect(window.localStorage.getItem('oilmill.archivedQueueTickets')).toBeNull()
+    fireEvent.click(screen.getByTestId('queue-tab-archive'))
+    const row = await screen.findByTestId('queue-archive-row')
+    expect(row).toHaveTextContent('#5')
+    expect(row).toHaveTextContent('C0001')
+    expect(screen.queryByTestId('queue-board')).toBeNull()
+  })
+})
 
 describe('QueuePage transitions and the Phase 2 guards', { timeout: 20_000 }, () => {
   it('asks the pickup guard first, then collects and gives it the response', async () => {
-    const { completed } = await renderQueue()
-    fireEvent.click(within(completed).getByTestId('queue-action-collected'))
-
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-action-collected'))
     await waitFor(() => expect(pickup.afterPickup).toHaveBeenCalledTimes(1))
     expect(pickup.beforePickup).toHaveBeenCalledWith(expect.objectContaining({ id: 11 }))
-    expect(statusRequests).toEqual([{ id: 11, body: { status: 'collected' } }])
+    expect(statusRequests.map((request) => [request.id, request.body.status])).toEqual([[11, 'collected']])
     expect(pickup.afterPickup).toHaveBeenCalledWith(expect.objectContaining({ id: 11 }), expect.objectContaining({ warnings: [{ code: 'open_balance' }] }))
   })
 
   it('keeps the partita when the operator cancels the warning', async () => {
     pickup.beforePickup.mockResolvedValue({ proceed: false })
-    const { completed } = await renderQueue()
-    fireEvent.click(within(completed).getByTestId('queue-action-collected'))
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-action-collected'))
     await waitFor(() => expect(pickup.beforePickup).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => { setTimeout(resolve, 0) })
     expect(statusRequests).toEqual([])
@@ -90,23 +251,24 @@ describe('QueuePage transitions and the Phase 2 guards', { timeout: 20_000 }, ()
   it('never lets a failing guard block the pickup', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     pickup.beforePickup.mockRejectedValue(new Error('feature bug'))
-    const { completed } = await renderQueue()
-    fireEvent.click(within(completed).getByTestId('queue-action-collected'))
-    await waitFor(() => expect(statusRequests).toEqual([{ id: 11, body: { status: 'collected' } }]))
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-action-collected'))
+    await waitFor(() => expect(statusRequests.map((request) => request.body.status)).toEqual(['collected']))
   })
 
   it('starts the milling with the fields the guard adds (a confirmed override)', async () => {
     millingStart.beforeStart.mockResolvedValue({ proceed: true, body: { override_reason: 'fascicolo in arrivo' } })
-    const { queued } = await renderQueue()
-    fireEvent.click(within(queued).getByTestId('queue-action-milling'))
-    await waitFor(() => expect(statusRequests).toEqual([{ id: 12, body: { status: 'milling', override_reason: 'fascicolo in arrivo' } }]))
-    expect(millingStart.beforeStart).toHaveBeenCalledWith(expect.objectContaining({ id: 12, status: 'queued' }))
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(statusRequests[0]).toMatchObject({ id: 12, body: { status: 'milling', expect_status: 'queued', override_reason: 'fascicolo in arrivo' } })
+    expect(statusRequests[0].key).toMatch(/^[0-9a-f-]{36}$/)
   })
 
   it('does not start the milling when the operator cancels the confirmation', async () => {
     millingStart.beforeStart.mockResolvedValue({ proceed: false })
-    const { queued } = await renderQueue()
-    fireEvent.click(within(queued).getByTestId('queue-action-milling'))
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
     await waitFor(() => expect(millingStart.beforeStart).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => { setTimeout(resolve, 0) })
     expect(statusRequests).toEqual([])
