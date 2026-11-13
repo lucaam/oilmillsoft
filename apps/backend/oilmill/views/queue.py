@@ -553,10 +553,6 @@ def _optional_non_negative_decimal(value, field_name, quantum, max_value):
     return number
 
 
-def _lock_milling_capacity():
-    """Kept for callers outside the queue service: see services.queue.lock_capacity."""
-    return queue_service.lock_capacity()
-
 class RoleProtectedModelViewSet(viewsets.ModelViewSet):
     read_roles = ()
     write_roles = ()

@@ -239,12 +239,10 @@ export function NotificationProvider({ children, user, enabled = true }) {
           notify({
             type: 'success',
             title: t('notification_events.titles.customer_created'),
-            message: payload.full_name
-              ? t('notification_events.messages.customer_created_with_name', { name: payload.full_name })
-              : t('notification_events.messages.customer_created_generic', { number: payload.customer_number }),
+            message: t('notification_events.messages.customer_created_generic', { number: payload.customer_number }),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'customer', page: customerPage, id: payload.id, label: payload.full_name || payload.customer_number }),
+            onClick: () => setFocusTarget({ type: 'customer', page: customerPage, id: payload.id }),
             openPanelOnClick: false,
           })
           break
@@ -253,12 +251,10 @@ export function NotificationProvider({ children, user, enabled = true }) {
           notify({
             type: 'info',
             title: t('notification_events.titles.customer_updated'),
-            message: payload.full_name
-              ? t('notification_events.messages.customer_updated_with_name', { name: payload.full_name })
-              : t('notification_events.messages.customer_updated_generic', { number: payload.customer_number }),
+            message: t('notification_events.messages.customer_updated_generic', { number: payload.customer_number }),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'customer', page: customerPage, id: payload.id, label: payload.full_name || payload.customer_number }),
+            onClick: () => setFocusTarget({ type: 'customer', page: customerPage, id: payload.id }),
             openPanelOnClick: false,
           })
           break

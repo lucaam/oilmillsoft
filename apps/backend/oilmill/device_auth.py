@@ -1,13 +1,12 @@
 """Authentication of field devices (``Authorization: Device <key>``).
 
-Keys are random (``secrets.token_urlsafe``); only their SHA-256 hash is stored.
+Keys are random (``secrets.token_urlsafe(32)``, ENV_CONFIG.md); only their SHA-256 hash is stored.
 The first 8 characters are kept in clear as ``key_prefix`` to find the row, then
 the hash is compared in constant time.
 """
 
 import hashlib
 import hmac
-import secrets
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -27,10 +26,6 @@ HEARTBEAT_EVERY = timedelta(minutes=1)
 
 def hash_key(key: str) -> str:
     return hashlib.sha256(key.encode("utf-8")).hexdigest()
-
-
-def generate_key() -> str:
-    return secrets.token_urlsafe(32)
 
 
 @transaction.atomic

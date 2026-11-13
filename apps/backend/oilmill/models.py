@@ -388,12 +388,6 @@ class UserProfile(models.Model):
     def __str__(self) -> str:
         return f"{self.user.username} ({self.role})"
 
-    def is_superuser_role(self) -> bool:
-        return self.role == self.ROLE_SUPERUSER
-
-    def is_admin_role(self) -> bool:
-        return self.role in {self.ROLE_SUPERUSER, self.ROLE_ADMIN}
-
     def get_default_auto_close_fullscreen_views(self) -> bool:
         # Admin/superuser/office keep fullscreen auto-close disabled by default.
         return self.role not in {self.ROLE_SUPERUSER, self.ROLE_ADMIN, self.ROLE_OFFICE}

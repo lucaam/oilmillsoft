@@ -8,17 +8,12 @@ from rest_framework.response import Response
 
 from ..customer_quality import customer_quality_issues
 from ..models import (
-    AppConfiguration,
     UserProfile,
 )
 from ..notification_prefs import NOTIFICATION_TYPES, default_preferences_for  # noqa: F401 (re-exported)
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
-
-
-def _get_app_config():
-    return AppConfiguration.get_current()
 
 
 def _record_audit_event(event_type, payload, *, actor, **kwargs):
@@ -89,13 +84,6 @@ def _has_any_role(user, *roles):
 
 def _role_forbidden(detail):
     return Response({"detail": detail}, status=status.HTTP_403_FORBIDDEN)
-
-
-def _is_valid_mobile(value):
-    if not value:
-        return False
-    digits = "".join([ch for ch in str(value) if ch.isdigit()])
-    return 8 <= len(digits) <= 15
 
 
 def _customer_quality_issues(customer):

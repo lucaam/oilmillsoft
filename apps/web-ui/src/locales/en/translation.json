@@ -449,9 +449,7 @@
       "queue_updated": "Queue updated"
     },
     "messages": {
-      "customer_created_with_name": "{{name}} added to address book",
       "customer_created_generic": "Customer #{{number}} added",
-      "customer_updated_with_name": "{{name}} updated",
       "customer_updated_generic": "Customer #{{number}} updated",
       "weighing_created_with_number": "New weighing for customer {{number}}",
       "weighing_created_generic": "New weighing recorded",
