@@ -669,7 +669,7 @@ Il dialog di conflitto non salva mai i valori del server nell'outbox: li legge c
   - niente service worker (reload offline impossibile);
   - niente `crypto.randomUUID` (fallback: UUID v4 da `crypto.getRandomValues`);
   - niente Web Locks (fallback a lease);
-  - niente impronte.
+  - niente `crypto.subtle` (fallback: SHA-256 in JavaScript in `offline/fingerprint.js`, così le impronte e la fusione automatica funzionano anche in HTTP, §3.8).
 - Browser dei tablet: Chrome/Android aggiornato, oppure iPadOS 16.4 o successivo. La Background Sync non si usa, perché manca su Safari: l'invio avviene a pagina aperta, come accade per tablet e kiosk.
 - Limite di 500 operazioni in attesa per dispositivo. Oltre, le nuove operazioni offline vengono rifiutate con un messaggio.
 
