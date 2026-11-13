@@ -60,6 +60,12 @@ I crediti dipendono da F3 e F6. Se mancano, ripiegano sul calcolo pesate × prez
 
 **Stato (12/11/2026).** Le ondate A e B sono chiuse su `fase-2/integrazione` (6ddb54c), insieme ai pacchetti SSO e simulatori. La specifica [amministrazione-sian.md](amministrazione-sian.md) propone di unire le ondate D ed E con i pacchetti ADM-1…ADM-6; l'ordine va deciso dal titolare.
 
+**Piano deciso il 13/11/2026** (il titolare: procedere ondata per ondata fino alla fine):
+- **C:** WP5 con l'interfaccia di F1, WP6, WP7, WP8 con la dashboard, più la pulizia (codice inutile, sviluppo separato dalla produzione).
+- **D:** F2, F3, F4, F7, F8.
+- **E:** ADM-1 (assorbe WP-LIM), F6 con ADM-2, WP-PAG con ADM-5, F5, WP-NOT.
+- **F:** ADM-3, ADM-4 (bozze, revisione, export con adattatore; tracciato ufficiale e credenziali da ottenere), ADM-6.
+
 ## Regole per ogni pacchetto
 - **Proprietà dei file.** Un pacchetto modifica solo i file che possiede: le matrici sono nelle specifiche. Le chiavi di traduzione vanno solo nei namespace del pacchetto, in `it` ed `en`.
 - **Verifiche prima del merge:**
