@@ -6,8 +6,8 @@ import { useOilSettings } from './oilSettings'
 // The oil recorded for a partita (docs/specs/fase-2-funzioni-competitor.md F1 and §5.5): on the
 // "Pronte" cards inside `queue-batch-oil`, and in the archive. Owner: WP-OLIO.
 // Contract: { ticket, batch }: "52,40 L · 48,00 kg · resa 14,39 %" with the litres per kg under
-// it, and the `oil-yield-below` badge when the yield is under the expected one (the setting is
-// read by the roles that see it: the administrators and the office).
+// it, and the `oil-yield-below` badge when the yield is under the expected one (the setting
+// comes with /app-settings/ to every queue operator, the tablet included).
 // A batch without oil says so (`oil-not-recorded`).
 export default function OilSummary({ ticket, batch }) {
   const { t } = useTranslation()

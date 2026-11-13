@@ -287,7 +287,7 @@ export default function AuditPage() {
             { type: 'field_value_selection', field: 'operator', name: t('audit.operator'), multiSelect: false, searchThreshold: 8, options: operatorOptions },
           ]}
           onQueryChange={onQueryChange}
-          bulkActions={[{ name: t('audit.undo'), icon: 'undo', color: 'warning', 'data-test-subj': 'audit-bulk-undo', onClick: handleBulkUndo }]}
+          bulkActions={[{ name: t('audit.undo'), icon: 'undo', color: 'warning', 'data-test-subj': 'audit-bulk-undo', onClick: handleBulkUndo, disabled: offline.disabled, disabledReason: offline.reason }]}
           rowHeader="description"
           caption={t('audit.title')}
           searchProps={{ placeholder: t('audit.search') }}

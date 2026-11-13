@@ -27,7 +27,6 @@ import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { useConnectivity } from '../offline/ConnectivityProvider'
 import OnlineOnly from '../offline/OnlineOnly'
-import { uuidv4 } from '../offline/ids'
 import { getOutbox } from '../offline/runtime'
 import { recall } from '../offline/sessionCache'
 import { useOfflineOperation } from '../offline/useOfflineOperation'
@@ -43,7 +42,7 @@ import PartitaWeighingsModal from './queue/PartitaWeighingsModal'
 import QueueArchive from './queue/QueueArchive'
 import QueueBoard from './queue/QueueBoard'
 import useQueueData from './queue/useQueueData'
-import { LANES, advancePreview, capacityOf, decimalText, dueState, groupByLane, matchesSearch, suggestionKey } from './queue/queueModel'
+import { LANES, advancePreview, capacityOf, dueState, groupByLane, isDecimalText, matchesSearch, suggestionKey } from './queue/queueModel'
 
 // Device keys of the old page: the per-device archive (decision UX-3, the server's archive
 // stays) and the "large buttons" switch (the touch mode of the shell replaced it).
@@ -64,6 +63,8 @@ async function askGuard(guard, ticket) {
 
 const oilParams = (oil) => (oil ? (oil.unit === 'kg' ? { oilKg: oil.value } : { oilLiters: oil.value }) : {})
 const oilBody = (oil) => (oil ? (oil.unit === 'kg' ? { oil_kg: oil.value } : { oil_liters: oil.value }) : {})
+// this device has an operation on the partita that the server has not applied (yet)
+const hasOperation = (ticket) => Boolean(ticket.provisional || ticket.sync)
 
 // The quantity a correction of the oil goes back to: as it was measured, or "no oil" (0).
 function previousOil(batch) {
@@ -157,25 +158,16 @@ export default function QueuePage({ user }) {
   }
 
   // set-status through the outbox (online and offline alike). `extra`: fields a guard adds to
-  // the request (an override reason) that the offline catalog cannot carry: online only.
+  // the request (the override reason of useMillingStartGuard), carried in the same body.
   const transition = async (ticket, status, { oil = null, extra = null } = {}) => {
-    let result
-    if (extra && Object.keys(extra).length > 0) {
-      const answer = await apiFetch(`/queue-tickets/${ticket.id}/set-status/`, {
-        method: 'POST',
-        body: { status, expect_status: ticket.status, ...oilBody(oil), ...extra },
-        idempotencyKey: uuidv4(),
-      })
-      result = { ok: true, data: answer, alreadyApplied: Boolean(answer?.already_applied) }
-    } else {
-      result = await submit('queue.set_status', {
-        ticketId: ticket.id,
-        status,
-        expectStatus: ticket.status,
-        queueNumber: ticket.queue_number,
-        ...oilParams(oil),
-      }, { user })
-    }
+    const result = await submit('queue.set_status', {
+      ticketId: ticket.id,
+      status,
+      expectStatus: ticket.status,
+      queueNumber: ticket.queue_number,
+      ...oilParams(oil),
+      ...(extra && Object.keys(extra).length > 0 ? { extra } : {}),
+    }, { user })
     if (result?.ok && !result.alreadyApplied) {
       registerUndo('status_change', result.data?.event_id, t('queue.undo_status', { number: ticket.queue_number, status: t(`queue.status.${ticket.status}`) }))
     }
@@ -266,7 +258,8 @@ export default function QueuePage({ user }) {
             type: 'batch_patch',
             page: 'queue',
             description: t('queue.board.undo_oil', { number: ticket.queue_number }),
-            undo: { endpoint: `/milling-batches/${ticket.batch.id}/`, method: 'PATCH', body: before },
+            // only if nobody corrected the oil since (If-Match: the version this save left)
+            undo: { endpoint: `/milling-batches/${ticket.batch.id}/`, method: 'PATCH', body: before, ifMatch: result.data?.version ?? null },
           })
         }
         data.reload()
@@ -280,10 +273,15 @@ export default function QueuePage({ user }) {
   }
 
   // --- "Avanza…" (online only) ---
+  // The preview is the server's state of every partita, never the optimistic one of this
+  // device: the request always says which partita it expects to complete (`null`: none), and
+  // the server answers 409 instead of completing one the dialog did not name.
   const capacity = capacityOf(data.tickets, data.insights?.queue_snapshot?.milling_capacity)
+  const operationsWaiting = data.tickets.some(hasOperation)
   const openAdvance = () => {
     setAdvanceError(null)
-    setAdvance({ preview: advancePreview(data.tickets.filter((ticket) => !ticket.provisional && !ticket.sync), capacity.total) })
+    const serverCapacity = capacityOf(data.serverTickets, data.insights?.queue_snapshot?.milling_capacity)
+    setAdvance({ preview: advancePreview(data.serverTickets, serverCapacity.total) })
   }
   const confirmAdvance = async (oil) => {
     if (advanceBusy) return
@@ -293,7 +291,7 @@ export default function QueuePage({ user }) {
     try {
       const answer = await apiFetch('/queue-tickets/advance-queue/', {
         method: 'POST',
-        body: { ...(completed ? { expected_completed_id: completed.id } : {}), ...oilBody(oil) },
+        body: { expected_completed_id: completed ? completed.id : null, ...oilBody(oil) },
       })
       const started = answer?.started_queue_numbers || []
       let title = t('queue.advance_none')
@@ -342,12 +340,17 @@ export default function QueuePage({ user }) {
   }
   const enqueueManual = async ({ customerId, kg }) => {
     if (manualBusy) return false
+    // the flyout validated it: never 0 kg for an empty or unreadable quantity
+    if (!isDecimalText(kg)) {
+      setManualError(t('queue.board.kg_invalid'))
+      return false
+    }
     setManualBusy(true)
     setManualError(null)
     try {
       const result = await submit('queue.enqueue_manual', {
         customerId,
-        olivesKg: decimalText(kg) || '0',
+        olivesKg: kg,
         customerNumber: recall('customers', customerId)?.customer_number,
       }, { user })
       if (!result) return false
@@ -424,7 +427,7 @@ export default function QueuePage({ user }) {
     </EuiButton>,
     // online only (§3.1): it depends on the global order and the capacity
     <OnlineOnly key="advance">
-      <EuiButton iconType="play" size="m" data-test-subj="queue-advance" isLoading={advanceBusy} isDisabled={!data.loadedAt && !data.fromCache} onClick={openAdvance} css={target}>
+      <EuiButton iconType="play" size="m" data-test-subj="queue-advance" isLoading={advanceBusy} isDisabled={!data.loadedAt} onClick={openAdvance} css={target}>
         {t('queue.board.advance_open')}
       </EuiButton>
     </OnlineOnly>,
@@ -552,6 +555,7 @@ export default function QueuePage({ user }) {
       {advance && (
         <AdvanceDialog
           preview={advance.preview}
+          operationsWaiting={operationsWaiting}
           busy={advanceBusy}
           error={advanceError}
           onConfirm={confirmAdvance}

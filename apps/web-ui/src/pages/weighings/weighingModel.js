@@ -57,7 +57,9 @@ export const canEditPrice = (perms, weighing) => perms.price && !weighing.provis
 export const canDelete = (perms, weighing) => perms.price && !weighing.provisional && !isLocked(weighing) && (!weighing.is_validated || perms.editValidated)
 export const canAssign = (perms, weighing) => perms.manage && !weighing.provisional && !weighing.is_validated && !weighing.queue_ticket_id && !weighing.pending_validation
 export const canValidate = (perms, weighing) => perms.manage && weighingStatus(weighing) === 'unvalidated'
-export const canEnqueue = (perms, weighing) => perms.manage && !weighing.provisional && weighing.is_validated && !weighing.queue_ticket_id && Boolean(weighing.customer)
+// Never with a change of customer still waiting on this device (`pending_customer`): the
+// partita would go to the customer the server still has, not to the one being assigned.
+export const canEnqueue = (perms, weighing) => perms.manage && !weighing.provisional && weighing.is_validated && !weighing.queue_ticket_id && Boolean(weighing.customer) && !weighing.pending_customer
 export const canUnqueue = (perms, weighing) => perms.queue && !weighing.provisional && inWaitingPartita(weighing)
 export const canInvalidate = (perms, weighing) => perms.invalidate && !weighing.provisional && weighing.is_validated && !isLocked(weighing)
 export const canReissue = (perms, weighing) => perms.price && !weighing.provisional

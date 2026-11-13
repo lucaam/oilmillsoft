@@ -11,7 +11,7 @@ async function createCustomer(page, { firstName, lastName }) {
   await page.getByPlaceholder('RSSMRA80A01H501U').fill('RSSMRA80A01H501U')
   await page.getByPlaceholder('+39 02 1234567').fill('021234567')
   await page.getByPlaceholder('Garibaldi').fill('Garibaldi')
-  await page.getByPlaceholder('12 oppure 12/A').fill('12')
+  await page.locator('[data-test-subj="customer-form-street_number"]').fill('12')
   await page.getByRole('button', { name: /Salva|Save/i }).first().click()
   await expect(page.locator('tbody tr').filter({ hasText: firstName })).toHaveCount(1)
 }

@@ -4,6 +4,7 @@
 // e2e-W9 ... e2e-W12, restored in `finally`.
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
+const { goOffline, goOnline } = require('./helpers/offline')
 const {
   assignCustomer,
   customerByNumber,
@@ -128,7 +129,7 @@ test.describe('Pesate: tara, cliente, validazione', () => {
       // the outbox sends the two names only (§3.8), flagged as a quick creation, with a key and the version seen
       expect(response.request().postDataJSON()).toEqual({ create_customer: { first_name: 'Rapida', last_name: 'Muletto', quick_create: true } })
       expect(response.request().headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
-      await expect(modal).toHaveCount(0)
+      await expect(line.locator('[data-test-subj="row-sync-pending"]')).toHaveCount(0, { timeout: 15_000 })
 
       const stored = await weighingById(admin.request, w10.id)
       expect(stored.customer).toBeTruthy()
@@ -147,23 +148,33 @@ test.describe('Pesate: tara, cliente, validazione', () => {
     }
   })
 
-  test('C2b: anche l\'ufficio crea il cliente al volo da una pesata, con la stessa operazione (anche offline)', async ({ page }) => {
+  test('C2b: anche l\'ufficio crea il cliente al volo da una pesata, con la stessa operazione, anche offline', async ({ page, context }) => {
     // The office used to bypass the outbox with an online-only call: the queued request lacked
-    // quick_create and the backend validated a full customer (400 address).
+    // quick_create and the backend validated a full customer (400 address). Here the office is
+    // offline: the creation waits in the outbox and goes when the network is back.
     const admin = await apiAs('admin')
     const w10 = await weighingByRef(admin.request, 'e2e-W10')
     let customerId = null
     try {
       await loginAs(page, 'office')
       await page.goto('/weighings')
-      const line = row(page, 'e2e-W10')
+      await expect(row(page, 'e2e-W10')).toHaveCount(1)
+      // offline the list comes from the read cache, whose projection has no source_ref (§3.8):
+      // the row is then `weighing-row-<id>`
+      const line = page.locator(`[data-test-subj="weighing-row-e2e-W10"], [data-test-subj="weighing-row-${w10.id}"]`)
+      await goOffline(context, page)
       await line.locator('[data-test-subj="weighing-assign"]').click()
       const modal = page.locator('[data-test-subj="assign-customer-modal"]')
       await modal.locator('[data-test-subj="weighing-quick-customer"]').click()
       await modal.locator('[data-test-subj="quick-customer-first-name"]').fill('Rapida')
       await modal.locator('[data-test-subj="quick-customer-last-name"]').fill('Ufficio')
-      const assigned = page.waitForResponse((response) => response.url().endsWith(`/weighings/${w10.id}/assign-customer/`))
       await modal.locator('[data-test-subj="quick-customer-submit"]').click()
+      await expect(modal).toHaveCount(0)
+      await expect(line.locator('[data-test-subj="row-sync-pending"]')).toBeVisible()
+      expect((await weighingById(admin.request, w10.id)).customer).toBeFalsy() // nothing sent yet
+
+      const assigned = page.waitForResponse((response) => response.url().endsWith(`/weighings/${w10.id}/assign-customer/`), { timeout: 30_000 })
+      await goOnline(context, page)
       const response = await assigned
       expect(response.status()).toBe(200)
       expect(response.request().postDataJSON()).toEqual({ create_customer: { first_name: 'Rapida', last_name: 'Ufficio', quick_create: true } })
@@ -177,6 +188,7 @@ test.describe('Pesate: tara, cliente, validazione', () => {
       const customer = await (await admin.get(`/api/v1/customers/${customerId}/`)).json()
       expect(customer.data_quality.needs_correction).toBe(true)
     } finally {
+      await context.setOffline(false)
       await resetWeighing(admin.request, w10.id)
       if (customerId) {
         const removed = await admin.delete(`/api/v1/customers/${customerId}/`)

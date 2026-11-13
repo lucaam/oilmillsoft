@@ -655,7 +655,7 @@ Il dialog di conflitto non salva mai i valori del server nell'outbox: li legge c
   - per `customer.create`, il form senza i campi vuoti;
   - per l'assegnazione con creazione rapida, solo nome e cognome.
 
-  Le etichette usano numeri e codici, mai nomi. Le impronte dei valori di partenza (SHA-256 troncato a 8 byte, salato con l'`id` dell'operazione) servono solo alla fusione a tre vie e non sono reversibili in chiaro. Se `crypto.subtle` manca (contesto non sicuro), non si salvano impronte e ogni sovrapposizione va al dialog.
+  Le etichette usano numeri e codici, mai nomi. Le impronte dei valori di partenza (SHA-256 troncato a 8 byte, salato con l'`id` dell'operazione, che è salvato accanto) servono solo alla fusione a tre vie. Non sono una protezione: un valore a bassa entropia (una provincia, una data, un CAP) si ritrova provando i candidati con il sale salvato. Per questo si calcolano solo sul valore di partenza dei campi modificati, mai sugli altri, e restano soggette al TTL di 24 h delle operazioni con dati personali. Se `crypto.subtle` manca (contesto non sicuro, cioè HTTP semplice come in produzione), `offline/fingerprint.js` calcola lo stesso SHA-256 in JavaScript: le impronte ci sono anche lì e la fusione automatica funziona allo stesso modo.
 - **Ciclo di vita.**
   - Il corpo viene cancellato appena arriva l'esito.
   - TTL di 24 h per le operazioni con dati personali, poi il corpo viene cancellato.

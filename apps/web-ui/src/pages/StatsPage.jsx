@@ -1,4 +1,4 @@
-import { toNumber } from '../lib/format'
+import { formatNumber, toNumber } from '../lib/format'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AreaSeries, Axis, Chart, Settings } from '@elastic/charts'
@@ -24,6 +24,12 @@ const TRENDS = [
   { id: 'period_oil', titleKey: 'stats.trend_oil', yKey: 'oil_liters' },
 ]
 
+// The points of a trend chart: the API sends the y values (kg, milling_kg, oil_liters) as
+// numbers or as decimal strings ("499.750"); the chart needs numbers.
+export function trendData(rows, yKey) {
+  return (Array.isArray(rows) ? rows : []).map((row) => ({ ...row, [yKey]: toNumber(row?.[yKey]) ?? 0 }))
+}
+
 export default function StatsPage() {
   const { t } = useTranslation()
   const [insights, setInsights] = useState(null)
@@ -41,6 +47,8 @@ export default function StatsPage() {
 
   const loading = !insights && !error
   const kpis = insights?.kpis || {}
+  // numbers or decimal strings ("812.50") alike, in the user's language ("812,5")
+  const kpiText = (value) => formatNumber(value, { maximumFractionDigits: 1 })
   const snapshot = insights?.queue_snapshot || {}
 
   return (
@@ -59,17 +67,17 @@ export default function StatsPage() {
         <EuiFlexGrid columns={3} gutterSize="m">
           <EuiFlexItem>
             <EuiPanel paddingSize="m" hasBorder>
-              <EuiStat title={kpis.throughput_kg_per_hour_actual ?? '—'} description={t('stats.kpi_kg_hour_actual')} titleColor="primary" isLoading={loading} />
+              <EuiStat title={kpiText(kpis.throughput_kg_per_hour_actual)} description={t('stats.kpi_kg_hour_actual')} titleColor="primary" isLoading={loading} />
             </EuiPanel>
           </EuiFlexItem>
           <EuiFlexItem>
             <EuiPanel paddingSize="m" hasBorder>
-              <EuiStat title={kpis.throughput_liters_per_hour_actual ?? '—'} description={t('stats.kpi_liters_hour_actual')} titleColor="accent" isLoading={loading} />
+              <EuiStat title={kpiText(kpis.throughput_liters_per_hour_actual)} description={t('stats.kpi_liters_hour_actual')} titleColor="accent" isLoading={loading} />
             </EuiPanel>
           </EuiFlexItem>
           <EuiFlexItem>
             <EuiPanel paddingSize="m" hasBorder>
-              <EuiStat title={kpis.avg_milling_minutes_actual ?? '—'} description={t('stats.kpi_avg_milling_minutes')} titleColor="default" isLoading={loading} />
+              <EuiStat title={kpiText(kpis.avg_milling_minutes_actual)} description={t('stats.kpi_avg_milling_minutes')} titleColor="default" isLoading={loading} />
             </EuiPanel>
           </EuiFlexItem>
         </EuiFlexGrid>
@@ -97,7 +105,7 @@ export default function StatsPage() {
                       id={trend.id}
                       name={t(trend.titleKey)}
                       // the API sends decimal strings: numbers only for the chart
-                      data={(insights?.charts?.[trend.id] || []).map((row) => ({ ...row, [trend.yKey]: toNumber(row[trend.yKey]) ?? 0 }))}
+                      data={trendData(insights?.charts?.[trend.id], trend.yKey)}
                       xAccessor="label"
                       yAccessors={[trend.yKey]}
                       xScaleType="ordinal"

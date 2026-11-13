@@ -65,6 +65,29 @@ describe('UndoButton', () => {
     expect(undoStore.getLastAction()).toBeNull()
   })
 
+  it('sends If-Match with the version the action left, and none without it', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const versioned = { ...action(), undo: { ...action().undo, ifMatch: 7 } }
+    await undoAction(versioned, { online: true, currentPage: 'customers', addToast: () => {}, t: i18n.t.bind(i18n) })
+    expect(fetchMock.mock.calls[0][1].headers['If-Match']).toBe('"7"')
+    await undoAction(action(), { online: true, currentPage: 'customers', addToast: () => {}, t: i18n.t.bind(i18n) })
+    expect(fetchMock.mock.calls[1][1].headers).not.toHaveProperty('If-Match')
+  })
+
+  it('drops the undo on 412 (changed by someone else since) with its own message, overwriting nothing', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 412, json: async () => ({ detail: 'Versione cambiata.', code: 'version_mismatch', current_version: 9 }) })
+    vi.stubGlobal('fetch', fetchMock)
+    act(() => undoStore.setLastAction({ ...action(), undo: { ...action().undo, ifMatch: 7 } }))
+    renderButton()
+    fireEvent.click(screen.getByTestId('undo-button'))
+    await waitFor(() => expect(toasts).toHaveLength(1))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(toasts[0]).toMatchObject({ title: expect.stringMatching(/modificati da qualcun altro/), text: 'Ripristina cliente C0001', color: 'warning' })
+    expect(undoStore.getLastAction()).toBeNull()
+    expect(screen.getByTestId('undo-button')).toBeDisabled()
+  })
+
   it('keeps the undo for a retry when the network fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
     act(() => undoStore.setLastAction(action()))

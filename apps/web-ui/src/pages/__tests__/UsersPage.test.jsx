@@ -89,6 +89,31 @@ describe('UsersPage', { timeout: 20_000 }, () => {
     expect(undoStore.getLastAction()).toBeNull()
   })
 
+  it('never leaves "Nuovo utente" loading when another account change is still running', async () => {
+    let release
+    patchResponse = new Promise((resolve) => { release = () => resolve({ ok: true, status: 200, json: async () => ({ id: 2, role: 'tablet' }) }) })
+    renderPage()
+    fireEvent.click(within(await row('mario.office')).getByTestId('users-change-role'))
+    const modal = await screen.findByTestId('users-role-modal')
+    fireEvent.click(within(modal).getByLabelText('Tablet'))
+    fireEvent.click(within(modal).getByTestId('users-role-confirm'))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(true))
+
+    // the role change is still running: the creation is refused by exclusive(), silently
+    fireEvent.click(screen.getByTestId('users-new'))
+    const flyout = await screen.findByTestId('users-create-flyout')
+    fireEvent.change(within(flyout).getByTestId('users-create-username'), { target: { value: 'nuovo' } })
+    fireEvent.change(within(flyout).getByTestId('users-create-password'), { target: { value: 'Password123!' } })
+    fireEvent.submit(document.getElementById('create-user-form'))
+    expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+    const submit = within(flyout).getByTestId('users-create-submit')
+    release()
+    await waitFor(() => expect(screen.queryByTestId('users-role-modal')).toBeNull())
+    // before the fix `saving` stayed true: the button spun and stayed disabled for good
+    await waitFor(() => expect(submit).toBeEnabled())
+    expect(submit.querySelector('.euiLoadingSpinner')).toBeNull()
+  })
+
   it('does not offer to change or delete oneself, nor a superuser to an administrator', async () => {
     renderPage()
     expect(within(await row('e2e.admin')).getByTestId('users-change-role')).toBeDisabled()

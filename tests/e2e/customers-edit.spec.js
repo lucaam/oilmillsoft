@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs, login } = require('./authHelper')
-const { goOffline, goOnline } = require('./helpers/offline')
+const { dumpIndexedDb, goOffline, goOnline } = require('./helpers/offline')
 const { TEST_TAX_CODE, customerApi, form, formField, openEdit, recordWrites, reloadShowing, row, showRow, withCustomer } = require('./helpers/customers')
 
 // Editing a customer (fase-2-ux-offline.md §4.2): F2 from the flyout and from a cell, with the
@@ -183,8 +183,9 @@ test.describe('Modifica dei clienti', () => {
     }, ['email'])
   })
 
-  test('I10 senza HTTPS: offline non ci sono impronte, quindi anche un campo diverso va al dialog e nulla si perde', async ({ page, context }) => {
-    test.skip(await page.evaluate(() => window.isSecureContext), 'plain HTTP only (production): with HTTPS the fingerprints merge it by themselves (offline-customers.spec.js)')
+  test('I10 senza HTTPS: offline le impronte ci sono anche senza crypto.subtle, quindi un campo diverso si fonde da solo e nulla si perde', async ({ page, context }) => {
+    // plain HTTP (production) or a secure context alike: the fingerprints come from
+    // crypto.subtle or from the JavaScript SHA-256, with the same result
     await withCustomer(page.request, 'C0049', VALID, async (customer) => {
       await reloadShowing(page, 'C0049')
       const office = await apiAs('office')
@@ -196,17 +197,19 @@ test.describe('Modifica dei clienti', () => {
         await expect(form(page)).toHaveCount(0)
         await expect(row(page, 'C0049').locator('[data-test-subj="row-sync-pending"]')).toBeVisible()
 
+        // the edit kept a fingerprint of the starting e-mail, never the e-mail itself
+        const stored = ((await dumpIndexedDb(page)).outbox || []).filter((item) => item.type === 'customer.update').map((item) => item.baseFingerprints)
+        expect(stored).toHaveLength(1)
+        expect(stored[0]?.email?.h).toMatch(/^[0-9a-f]{16}$/)
+
         expect((await office.patch(`/api/v1/customers/${customer.id}/`, { phone: '0801110049' })).ok()).toBeTruthy()
         await goOnline(context, page)
-        await expect(row(page, 'C0049').locator('[data-test-subj="row-sync-conflict"]')).toBeVisible({ timeout: 20_000 })
-        await row(page, 'C0049').locator('[data-test-subj="customer-resolve"]').click()
-        const modal = page.locator('[data-test-subj="conflict-modal"]')
-        await modal.locator('[data-test-subj="conflict-field-email-mine"] input').check()
-        await modal.locator('[data-test-subj="conflict-confirm"]').click()
-        await expect(modal).toHaveCount(0)
-        await expect.poll(async () => customerApi(page.request).get(customer.id), { timeout: 15_000 })
+        // the server changed another field: merged by itself, no dialog
+        await expect.poll(async () => customerApi(page.request).get(customer.id), { timeout: 20_000 })
           .toMatchObject({ email: 'offline49@example.com', phone: '0801110049' })
+        await expect(row(page, 'C0049').locator('[data-test-subj="row-sync-pending"]')).toHaveCount(0, { timeout: 15_000 })
         await expect(row(page, 'C0049').locator('[data-test-subj="row-sync-conflict"]')).toHaveCount(0)
+        await expect(page.locator('[data-test-subj="conflict-modal"]')).toHaveCount(0)
       } finally {
         await context.setOffline(false)
         await office.dispose()

@@ -15,7 +15,9 @@ export const DERIVED_FIELDS = Object.freeze(['address'])
 // Every field an edit can carry, hence every row the conflict dialog can show.
 export const EDIT_FIELDS = Object.freeze([...FORM_FIELDS, 'full_name'])
 
-const rawValue = (customer, field) => (customer?.[field] === undefined || customer[field] === null ? '' : customer[field])
+// The value as the server has it: null stays null (a birth_date never set), '' stays ''. The
+// undo sends it back as it was: '' for a date would be refused (400).
+const rawValue = (customer, field) => (customer?.[field] === undefined ? null : customer[field])
 
 // The changes of a form against the customer as it was when the form opened:
 //   { changes: { field: new value }, base: { field: value at the start } }

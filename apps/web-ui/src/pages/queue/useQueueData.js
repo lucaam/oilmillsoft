@@ -5,7 +5,10 @@
 //                     enqueues not answered yet
 //   data.insights     ETAs and capacity (/operations/insights/), or null; data.insightsError
 //   data.suggestions  the partite to form (/queue-tickets/suggestions/), or []; data.suggestionsError
-//   data.transitions  { transitions: {status: [moves]}, removable } (GET /queue-tickets/transitions/)
+//   data.serverTickets the active partite as the server last said, without this device's
+//                     operations (what "Avanza…" will really act on)
+//   data.transitions  { transitions: {status: [moves]}, removable } (GET /queue-tickets/transitions/,
+//                     read again after every resync)
 //   data.loading, data.error (nothing to show: the board's load failed), data.refreshError
 //   (a later reload failed: the board keeps the last data), data.fromCache + data.savedAt (the
 //   read cache's snapshot: masked names), data.loadedAt, data.reload()
@@ -15,7 +18,7 @@
 // reload it, as does a slow poll; so does an operation of this device once answered.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { can } from '../../capabilities'
-import { apiFetch, fetchAll, onDataChanged } from '../../lib/api'
+import { apiFetch, fetchAll, onDataChanged, onResync } from '../../lib/api'
 import { readThrough } from '../../offline/readCache'
 import { recall, rememberCustomers } from '../../offline/sessionCache'
 import { usePendingOperations } from '../../offline/useOfflineOperation'
@@ -97,19 +100,24 @@ export default function useQueueData({ user }) {
     })
   }, [canManage])
 
-  // the moves of a state still waiting in the outbox (read once; kept in the read cache)
+  // the moves of a state still waiting in the outbox (kept in the read cache): read at mount
+  // and again after every resync (network or websocket back, `oilmill:resync`), so a map
+  // changed on the server while this device was away is never kept for the whole session
   useEffect(() => {
     if (!canManage) return undefined
     let cancelled = false
-    readThrough('settings', async () => ({ transitions: await apiFetch('/queue-tickets/transitions/') }))
+    const readTransitions = () => readThrough('settings', async () => ({ transitions: await apiFetch('/queue-tickets/transitions/') }))
       .then(({ data }) => {
         if (!cancelled && data?.transitions?.transitions) setTransitions(data.transitions)
       })
       .catch(() => {
         // without the map, a partita still waiting offers no further move until it is sent
       })
+    readTransitions()
+    const stop = onResync(readTransitions)
     return () => {
       cancelled = true
+      stop()
     }
   }, [canManage])
 
@@ -167,6 +175,8 @@ export default function useQueueData({ user }) {
   return {
     ...state,
     tickets,
+    // the server's state alone, without this device's operations (the preview of "Avanza…")
+    serverTickets: state.tickets,
     enqueuing,
     transitions,
     reload,

@@ -13,11 +13,16 @@ export function operationText(t, item) {
   const params = { ...raw }
   if (raw.status) params.status = statusLabel(t, raw.status)
   if (raw.kg != null && raw.kg !== '—') params.kg = formatKg(raw.kg)
-  const hasLiters = raw.liters != null && raw.liters !== '—'
-  if (hasLiters) params.liters = formatLiters(raw.liters)
+  // the oil in its unit (`oil` + `oilUnit`); labels stored before the unit carry `liters`
+  const quantity = raw.oil ?? raw.liters
+  const hasOil = quantity != null && quantity !== '—'
+  if (hasOil) params.oil = raw.oilUnit === 'kg' ? formatKg(quantity) : formatLiters(quantity)
+  else params.oil = '—'
+  delete params.liters
+  delete params.oilUnit
   const text = t(label.key, params)
-  // a completion with its liters: "Partita #12 → Pronta, 52,4 L"
-  return hasLiters && label.key === 'offline.ops.set_status' ? `${text}, ${params.liters}` : text
+  // a completion with its oil: "Partita #12 → Pronta, 52,4 L" (or "48,1 kg")
+  return hasOil && label.key === 'offline.ops.set_status' ? `${text}, ${params.oil}` : text
 }
 
 export function operationObject(item) {

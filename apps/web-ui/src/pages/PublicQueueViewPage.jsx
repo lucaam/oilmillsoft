@@ -247,7 +247,8 @@ export default function PublicQueueViewPage() {
   const qrSize = !kiosk ? 96 : visible.length > 14 ? 120 : visible.length > 8 ? 140 : 156
   const cardMinWidth = qrSize + 200
   const cardMinHeight = qrSize + 120
-  const avgMilling = insights?.kpis?.avg_milling_minutes || 50
+  // a number or a decimal string ("48.25"): never arithmetic on the raw value
+  const avgMilling = toNumber(insights?.kpis?.avg_milling_minutes) || 50
   const nextMinutes = toNumber(insights?.queue_snapshot?.predicted_next_start_in_minutes) ?? 0
   const maxCardsPerPage = Math.max(1, Number(carouselConfig.max_cards_per_page || 12))
   const carouselSeconds = Math.max(1, Number(carouselConfig.carousel_seconds || 15))

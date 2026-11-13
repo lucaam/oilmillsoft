@@ -237,6 +237,10 @@ export default function WeighingsPage({ user }) {
   // onWeighingCreated }. `actions` are appended to the row actions (⋯), `element` is rendered at
   // the end of the page, `onWeighingCreated(weighing)` runs after a manual weighing the server
   // accepted: provenance first, then the receipt (which prints the provenance).
+  // Only for a creation answered while the operator is here: a manual weighing created OFFLINE
+  // (queued in the outbox) never calls it, not even when the outbox sends it later. Its modal
+  // would open by surprise, maybe on another page or for another operator's moment; the slot
+  // offers the same through its row actions (provenance, receipt) once the weighing is listed.
   const receiptActions = useReceiptActions({ user, onChanged: reload })
   const provenanceActions = useProvenanceActions({ user, onChanged: reload })
   const announceWeighingCreated = async (weighing) => {
@@ -297,6 +301,8 @@ export default function WeighingsPage({ user }) {
   })
 
   const enqueue = (weighing) => runAction(weighing, 'weighings.enqueue_failed', async () => {
+    // a customer change still waiting: the partita would go to the server's customer
+    if (weighing.pending_customer) return
     if (!perms.queue) {
       // the forklift: the weighing's own action, online only (the queue is not its)
       await apiFetch(`/weighings/${weighing.id}/enqueue/`, { method: 'POST' })
@@ -438,7 +444,8 @@ export default function WeighingsPage({ user }) {
     if (canValidate(perms, weighing)) {
       return { id: 'validate', name: t('weighings.validate'), icon: 'check', color: 'success', onClick: () => validate(weighing), 'data-test-subj': 'weighing-validate' }
     }
-    if (canEnqueue(perms, weighing) || (perms.queue && weighing.pending_validation && !weighing.provisional && !weighing.queue_ticket_id && weighing.customer)) {
+    // never while an assign_customer of this weighing waits (pending_customer): see canEnqueue
+    if (canEnqueue(perms, weighing) || (perms.queue && weighing.pending_validation && !weighing.provisional && !weighing.queue_ticket_id && weighing.customer && !weighing.pending_customer)) {
       // the forklift's enqueue is the weighing's own endpoint, online only
       const onlineOnly = !perms.queue
       return {
@@ -584,7 +591,7 @@ export default function WeighingsPage({ user }) {
 
   const bulkActions = perms.manage ? [
     { name: t('weighings.bulk_validate'), icon: 'check', color: 'success', 'data-test-subj': 'weighings-bulk-validate', onClick: bulkValidate },
-    ...(perms.price ? [{ name: onlineLabel(t('weighings.bulk_delete')), icon: 'trash', color: 'danger', 'data-test-subj': 'weighings-bulk-delete', onClick: bulkDelete }] : []),
+    ...(perms.price ? [{ name: t('weighings.bulk_delete'), icon: 'trash', color: 'danger', 'data-test-subj': 'weighings-bulk-delete', onClick: bulkDelete, disabled: offline, disabledReason: offlineReason }] : []),
   ] : []
 
   // --- chips, filters, columns ---

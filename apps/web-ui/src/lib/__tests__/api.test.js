@@ -67,6 +67,15 @@ describe('errorMessage', () => {
       .toBe('tax_code: Codice fiscale non valido. · address: Indirizzo mancante.')
   })
 
+  it('drops `code` only as the error code: a field named `code` keeps its error', () => {
+    expect(errorMessage({ code: ['Esiste già un serbatoio con questo codice.'] }, 400)).toBe('code: Esiste già un serbatoio con questo codice.')
+    expect(errorMessage({ code: ['Duplicato.'], name: ['Obbligatorio.'] }, 400)).toBe('code: Duplicato. · name: Obbligatorio.')
+    expect(errorMessage({ code: 'capacity_full', milling_capacity: 2 }, 409)).toBe('milling_capacity: 2')
+    const error = new ApiError(errorMessage({ code: ['Duplicato.'] }, 400), 400, { code: ['Duplicato.'] })
+    expect(error.code).toBeNull()
+    expect(describeError(error, 'Salvataggio non riuscito')).toBe('code: Duplicato.')
+  })
+
   it('falls back to the status code in the current language', async () => {
     expect(errorMessage(null, 502)).toBe('Errore 502')
     await i18n.changeLanguage('en')

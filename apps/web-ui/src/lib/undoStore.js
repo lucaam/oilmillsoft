@@ -5,7 +5,11 @@
 // action is dropped whenever the authenticated user changes.
 //
 // Action shape (set by pages after a *successful* mutation):
-//   { type, page?, description?, undo?: { endpoint, method?, body? }, ...extra }
+//   { type, page?, description?, undo?: { endpoint, method?, body?, ifMatch? }, ...extra }
+// `ifMatch`: the version the mutation left (the response's `version`) when the undo is a PATCH
+// of a versioned record (customers, weighings, batches). The undo sends it as If-Match: if
+// someone changed the record since, the server answers 412 and the undo is dropped instead of
+// overwriting their edit.
 
 let lastAction = null
 let boundUserKey = null

@@ -122,12 +122,14 @@ export default function UsersPage({ user }) {
     disabled: !target.is_active,
   })), [users, t])
 
+  // `saving` is set inside the exclusive work: when another account change is running,
+  // exclusive() does nothing and the form must not stay "loading" forever
   const handleCreate = (event) => {
     event.preventDefault()
     if (saving) return
-    setSaving(true)
-    setCreateError('')
     exclusive(async () => {
+      setSaving(true)
+      setCreateError('')
       try {
         const data = await apiFetch('/users/', { method: 'POST', body: createForm })
         // the undo exists only once the account does
@@ -366,7 +368,7 @@ export default function UsersPage({ user }) {
           noItemsMessage={t('users.none')}
           initialSort={{ field: 'username', direction: 'asc' }}
           rowProps={(target) => ({ 'data-test-subj': `users-row-${target.username}` })}
-          bulkActions={[{ name: t('users.delete_selected'), icon: 'trash', color: 'danger', 'data-test-subj': 'users-bulk-delete', onClick: handleBulkDelete }]}
+          bulkActions={[{ name: t('users.delete_selected'), icon: 'trash', color: 'danger', 'data-test-subj': 'users-bulk-delete', onClick: handleBulkDelete, disabled: offline.disabled, disabledReason: offline.reason }]}
         />
       </EuiPageTemplate.Section>
 

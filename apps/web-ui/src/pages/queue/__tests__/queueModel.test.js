@@ -93,13 +93,27 @@ describe('order, capacity, advance', () => {
     expect(capacityOf(board, 2)).toEqual({ used: 2, total: 2, full: true })
     expect(capacityOf(board, 3)).toEqual({ used: 2, total: 3, full: false })
     expect(capacityOf(board, undefined)).toEqual({ used: 2, total: null, full: false })
+    // the insights may send it as a decimal string
+    expect(capacityOf(board, '3')).toEqual({ used: 2, total: 3, full: false })
+    expect(capacityOf(board, '2.5')).toEqual({ used: 2, total: null, full: false })
+    expect(advancePreview(board, '3').started.map((item) => item.id)).toEqual([4, 3])
   })
 
   it('previews "Avanza…" as the server runs it: the longest milling completes, the free slots start by position', () => {
-    expect(advancePreview(board, 2)).toEqual({ completed: board[3], started: [board[1]] })
+    expect(advancePreview(board, 2)).toEqual({ completed: board[3], started: [board[1]], startsUnknown: false })
     expect(advancePreview(board, 3).started.map((item) => item.id)).toEqual([4, 3])
     expect(advancePreview(board, 1).started).toEqual([])
-    expect(advancePreview([ticket(1, 'queued')], 1)).toEqual({ completed: null, started: [expect.objectContaining({ id: 1 })] })
+    expect(advancePreview([ticket(1, 'queued')], 1)).toEqual({ completed: null, started: [expect.objectContaining({ id: 1 })], startsUnknown: false })
+  })
+
+  it('never assumes a capacity of 1 when it is unknown, and leaves provisional cards out', () => {
+    const unknown = advancePreview(board, null)
+    expect(unknown.completed).toBe(board[3])
+    expect(unknown.started).toEqual([])
+    expect(unknown.startsUnknown).toBe(true)
+    expect(advancePreview([ticket(5, 'milling')], undefined).startsUnknown).toBe(false)
+    const provisional = { ...ticket('op:x', 'queued'), provisional: true }
+    expect(advancePreview([provisional], 2).started).toEqual([])
   })
 })
 

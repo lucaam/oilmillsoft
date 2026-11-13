@@ -286,7 +286,12 @@ const clauseTestSubj = (clause, chips) => {
 //   primaryAction      (row) => { name, icon, onClick(row), color, isDisabled, isLoading,
 //                      'data-test-subj' } | null: the one visible action of the row, full width
 //                      in a card; the others go in `actions` (collapsed in ⋯ by EUI)
-//   actions, bulkActions, selectable (default: bulkActions.length > 0, never without them)
+//   actions, bulkActions, selectable (default: bulkActions.length > 0, never without them).
+//                      A bulk action: { name, icon, color, onClick(selected, clearSelection),
+//                      'data-test-subj', enabled | disabled (boolean, or (selected) => boolean),
+//                      disabledReason (text, or (selected) => text) }: a disabled one keeps its
+//                      data-test-subj and writes the reason under it (<subj>-disabled-reason),
+//                      readable on a touch screen too (e.g. "Non disponibile offline")
 //   columns            EUI columns plus id, hideable: false, defaultHidden: true; mobileOptions
 //                      (header, enlarge, only, show) for the card. Data columns sort unless
 //                      `sortable: false`; on the fields of chips and filters a value matches
@@ -297,6 +302,23 @@ const clauseTestSubj = (clause, chips) => {
 //   stale              time of the data shown (Date, ISO text): badge "Data of hh:mm"
 //   toolbar, initialSort, noItemsMessage, caption, rowHeader, stickyHeader, onTableChange and
 //   EuiInMemoryTable props (rowProps, itemIdToExpandedRowMap, …)
+// { disabled, reason } of a bulk action for the selected rows (`enabled` and `disabled` take a
+// boolean or a function of the selection; a failing function never disables).
+export function bulkActionState(bulk, selected) {
+  const read = (value, fallback) => {
+    if (typeof value !== 'function') return value === undefined ? fallback : value
+    try {
+      return value(selected)
+    } catch (error) {
+      console.error(error)
+      return fallback
+    }
+  }
+  const disabled = Boolean(read(bulk.disabled, false)) || !read(bulk.enabled, true)
+  const reason = disabled ? (read(bulk.disabledReason, null) || null) : null
+  return { disabled, reason }
+}
+
 function DataTableView({
   items: givenItems,
   columns,
@@ -629,20 +651,36 @@ function DataTableView({
   const removeClause = (removed) => applyQuery(queryWith(query, query.ast.clauses.filter((clause) => clause !== removed)))
   const reset = () => applyQuery(Query.parse(''))
   const bulkButtons = selectedItems.length > 0
-    ? bulkActions.map((bulk) => (
-      <EuiFlexItem grow={false} key={bulk.name}>
+    ? bulkActions.map((bulk) => {
+      const { disabled, reason } = bulkActionState(bulk, selectedItems)
+      const subject = bulk['data-test-subj'] || 'data-table-bulk-action'
+      const button = (
         <EuiButton
           size={touch ? 'm' : 's'}
           color={bulk.color || 'primary'}
           iconType={bulk.icon}
-          data-test-subj={bulk['data-test-subj'] || 'data-table-bulk-action'}
-          onClick={() => bulk.onClick(selectedItems, clearSelection)}
+          data-test-subj={subject}
+          isDisabled={disabled}
+          title={disabled && reason ? reason : undefined}
+          onClick={() => {
+            if (!disabled) bulk.onClick(selectedItems, clearSelection)
+          }}
           css={touch ? TOUCH_TARGET : undefined}
         >
           {bulk.name} ({selectedItems.length})
         </EuiButton>
-      </EuiFlexItem>
-    ))
+      )
+      return (
+        <EuiFlexItem grow={false} key={bulk.name}>
+          {disabled && reason ? (
+            <span css={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+              {button}
+              <EuiText size="xs" color="subdued" data-test-subj={`${subject}-disabled-reason`}>{reason}</EuiText>
+            </span>
+          ) : button}
+        </EuiFlexItem>
+      )
+    })
     : null
   const staleBadge = stale ? (
     <EuiBadge color="warning" iconType="clock" data-test-subj="data-table-stale">{t('table.stale', { time: formatTime(stale) })}</EuiBadge>

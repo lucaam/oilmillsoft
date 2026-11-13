@@ -358,6 +358,30 @@ describe('DataTable pagination and selection', () => {
     fireEvent.click(screen.getByTestId('bulk-delete'))
     expect(onDelete.mock.calls[0][0].map((row) => row.id)).toEqual([2])
   })
+
+  it('disables a bulk action with its reason written under it, keeping its data-test-subj', () => {
+    const onDelete = vi.fn()
+    const onExport = vi.fn()
+    renderTable({
+      items: rows.slice(0, 5),
+      rowProps,
+      bulkActions: [
+        { name: 'Elimina', 'data-test-subj': 'bulk-delete', onClick: onDelete, disabled: true, disabledReason: 'Non disponibile offline' },
+        { name: 'Esporta', 'data-test-subj': 'bulk-export', onClick: onExport, enabled: (selected) => selected.length < 2, disabledReason: (selected) => `Al massimo 1, scelte ${selected.length}` },
+      ],
+    })
+    fireEvent.click(screen.getByTestId('checkboxSelectRow-1'))
+    expect(screen.getByTestId('bulk-delete')).toBeDisabled()
+    expect(screen.getByTestId('bulk-delete-disabled-reason')).toHaveTextContent('Non disponibile offline')
+    fireEvent.click(screen.getByTestId('bulk-delete'))
+    expect(onDelete).not.toHaveBeenCalled()
+    expect(screen.getByTestId('bulk-export')).toBeEnabled()
+    expect(screen.queryByTestId('bulk-export-disabled-reason')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('checkboxSelectRow-2'))
+    expect(screen.getByTestId('bulk-export')).toBeDisabled()
+    expect(screen.getByTestId('bulk-export-disabled-reason')).toHaveTextContent('Al massimo 1, scelte 2')
+  })
 })
 
 describe('DataTable sorting', () => {

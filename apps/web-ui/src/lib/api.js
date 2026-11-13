@@ -81,7 +81,9 @@ export function errorMessage(data, status) {
   if (!data || typeof data !== 'object') return fallback
   if (typeof data.detail === 'string') return data.detail
   const parts = Object.entries(data)
-    .filter(([field]) => field !== 'code')
+    // `code` as a string is the backend's stable error code; as a list it is the field error
+    // of a field named `code` (a duplicate StorageTank.code), and the user must see it
+    .filter(([field, value]) => !(field === 'code' && typeof value === 'string'))
     .map(([field, value]) => `${field}: ${Array.isArray(value) ? value.join(' ') : value}`)
   return parts.join(' · ') || fallback
 }

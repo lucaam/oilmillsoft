@@ -82,6 +82,44 @@ describe('Dashboard', { timeout: 20_000 }, () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), { timeout: REFRESH_DELAY_MS + 4000 })
   })
 
+  it('refreshes every 60 s by itself, without events, and stops when it unmounts', async () => {
+    // only the interval is fake: the requests and React's own timers stay real
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { unmount } = renderPage()
+    expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    act(() => { vi.advanceTimersByTime(59_999) })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    act(() => { vi.advanceTimersByTime(1) })
+    await waitFor(() => expect(screen.getByTestId('dashboard-metric-weighings-value')).toHaveTextContent('9'))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    act(() => { vi.advanceTimersByTime(60_000) })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
+    unmount()
+    act(() => { vi.advanceTimersByTime(120_000) })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('formats the operations KPIs the same as numbers or as decimal strings', async () => {
+    const kpis = (shape) => ({
+      avg_weighing_to_queue_minutes: shape(12.5),
+      avg_queue_to_milling_minutes: shape(30),
+      avg_milling_minutes: shape(48.25),
+      avg_total_cycle_minutes: shape(90.75),
+      throughput_liters_per_hour: shape(120.5),
+    })
+    for (const shape of [(value) => value, (value) => value.toFixed(2)]) {
+      responses = [{ ...summary(8, '499.750'), operations: { kpis: kpis(shape), queue_snapshot: { predicted_next_start_in_minutes: shape(7.5) }, predictions: [] } }]
+      fetchMock.mockClear()
+      const { unmount } = renderPage()
+      expect(await screen.findByText('12,5 min')).toBeInTheDocument()
+      expect(screen.getByText('48,3 min')).toBeInTheDocument()
+      expect(screen.getByText(/120,5 L/)).toBeInTheDocument()
+      expect(screen.queryByText(/NaN/)).toBeNull()
+      unmount()
+    }
+  })
+
   it('keeps the numbers on screen when a refresh fails, with the error', async () => {
     renderPage()
     expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')

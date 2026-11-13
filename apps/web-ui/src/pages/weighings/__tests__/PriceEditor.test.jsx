@@ -11,6 +11,7 @@ vi.mock('../../../notifications/NotificationProvider', () => ({
 }))
 
 import PriceEditor from '../PriceEditor'
+import WeighingDetailFlyout from '../WeighingDetailFlyout'
 
 // Seed weighing e2e-W5: 410 kg. Prices per kg have 4 decimals with the price list (F3: a price
 // per quintal divided by 100).
@@ -72,6 +73,34 @@ describe('PriceEditor', () => {
 
     expect(await screen.findByTestId('weighing-price-error')).toHaveTextContent(/modificat|changed/i)
     expect(onSaved).toHaveBeenCalledWith({ conflict: true })
+  })
+
+  it('in the flyout, the 412 stays visible after the reload remounts the editor on the new version', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({ detail: 'cambiata', code: 'version_mismatch', current_version: 6 }, 412)))
+    const perms = { price: true, editValidated: true }
+    const flyout = (w) => (
+      <EuiProvider colorMode="light">
+        <MemoryRouter>
+          <ConnectivityProvider user={{ id: 1, role: 'admin' }}>
+            <WeighingDetailFlyout weighing={w} perms={perms} onClose={() => {}} onPriceSaved={() => {}} />
+          </ConnectivityProvider>
+        </MemoryRouter>
+      </EuiProvider>
+    )
+    const { rerender } = render(flyout(weighing('0.15')))
+    fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '0.30' } })
+    fireEvent.click(screen.getByTestId('weighing-price-save'))
+    expect(await screen.findByTestId('weighing-price-conflict')).toHaveTextContent(/modificat|changed/i)
+    expect(screen.queryByTestId('weighing-price-error')).toBeNull()
+
+    // the page reloads it: another device's price, a new version, a new editor
+    rerender(flyout(weighing('0.3100', { version: 6 })))
+    expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0.31')
+    expect(screen.getByTestId('weighing-price-conflict')).toBeInTheDocument()
+
+    // another weighing: the message was not about it
+    rerender(flyout(weighing('0.20', { id: 9, version: 1 })))
+    expect(screen.queryByTestId('weighing-price-conflict')).toBeNull()
   })
 
   it('does not save an invalid price', () => {

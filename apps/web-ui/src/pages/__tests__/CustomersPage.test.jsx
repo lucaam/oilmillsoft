@@ -189,7 +189,8 @@ describe('saving', { timeout: 60_000 }, () => {
     expect(undoStore.getLastAction()).toMatchObject({
       type: 'customer_edit',
       description: 'Ripristina il cliente C0007',
-      undo: { endpoint: '/customers/7/', method: 'PATCH', body: { mobile: '' } },
+      // conditional on the version this save left: a later edit by someone else is never overwritten
+      undo: { endpoint: '/customers/7/', method: 'PATCH', body: { mobile: '' }, ifMatch: 4 },
     })
   })
 
@@ -256,7 +257,7 @@ describe('saving', { timeout: 60_000 }, () => {
     await waitFor(() => expect(writes()).toHaveLength(1))
     expect(writes()[0]).toMatchObject({ method: 'PATCH', path: '/customers/7/', body: { mobile: '+393337654321' } })
     expect(writes()[0].headers['If-Match']).toBe('"3"')
-    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { mobile: '' } } }))
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { mobile: '' }, ifMatch: 4 } }))
   })
 })
 
