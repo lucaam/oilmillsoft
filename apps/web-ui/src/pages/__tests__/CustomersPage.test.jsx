@@ -1,12 +1,18 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import undoStore from '../../lib/undoStore'
+import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
+import { objectStore } from '../../offline/db'
+import { resetNetworkForTests } from '../../offline/network'
+import { bindReadCacheUser, loadSnapshot } from '../../offline/readCache'
 
 // the whole page renders (table, flyout, form): slow in jsdom when the suite runs in parallel
 configure({ asyncUtilTimeout: 10_000 })
 
+const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }))
 vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: null, clearFocusTarget: vi.fn() }),
+  useNotificationContext: () => ({ addToast, focusTarget: null, clearFocusTarget: vi.fn() }),
 }))
 
 // The "Contabilità" tab (fase-2-pagamenti-e-limiti.md §2.8): no tab today; here a feature
@@ -19,56 +25,283 @@ vi.mock('../../features/credits/CustomerAccountPanel', () => ({
 
 import CustomersPage from '../CustomersPage'
 
+const OFFICE = { id: 5, role: 'office', username: 'e2e.office' }
 const CUSTOMER = {
-  id: 7, customer_number: 'C0007', first_name: 'Mario', last_name: 'Rossi', full_name: 'Mario Rossi',
-  street_type: 'Via', street_name: 'Roma', street_number: '1', city: 'Bari', province: 'BA', country_code: 'IT',
-  phone: '0801234567', tax_code: 'RSSMRA80A01H501U', data_quality: { needs_correction: false, issues: [] },
+  id: 7, version: 3, customer_number: 'C0007', first_name: 'Mario', middle_name: '', last_name: 'Rossi', full_name: 'Mario Rossi',
+  street_type: 'Via', street_name: 'Roma', street_number: '1', street_snc: false, address: 'Via Roma 1', city: 'Bari', province: 'BA',
+  postal_code: '70121', comune_code: '072006', country_code: 'IT', phone: '0801234567', mobile: '', email: '', birth_date: null,
+  tax_code: 'RSSMRA80A01H501U', vat_number: '', is_member: true, conferitore: '', badge: '', residence: '',
+  data_quality: { needs_correction: true, issues: ['missing_mobile', 'missing_email'] },
 }
+const COMPANY = {
+  ...CUSTOMER, id: 8, version: 1, customer_number: 'C0008', first_name: '', last_name: 'Olivi Srl', full_name: 'Olivi Srl',
+  tax_code: '', vat_number: '12345678903', mobile: '+393331112222', email: 'olivi@example.com', customer_type: 2,
+  data_quality: { needs_correction: false, issues: [] },
+}
+
+const headers = (extra = {}) => new Headers({ 'Content-Type': 'application/json', ...extra })
+const json = (data, status = 200, extra) => ({ ok: status < 400, status, headers: headers(extra), json: async () => data })
+
+// The API of the test: every request is recorded; `routes` answers by "METHOD path".
+let calls
+let routes
+function installApi(overrides = {}) {
+  calls = []
+  routes = {
+    'GET /customers/': () => json({ results: [CUSTOMER, COMPANY], next: null }),
+    'GET /customers/next-number/': () => json({ next_customer_number: 'C0009' }),
+    ...overrides,
+  }
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+    const path = String(url).replace(/^\/api\/v1/, '').split('?')[0]
+    const method = init.method || 'GET'
+    const call = { method, path, headers: init.headers || {}, body: init.body ? JSON.parse(init.body) : undefined }
+    calls.push(call)
+    const route = routes[`${method} ${path}`] || routes[`${method} *`]
+    if (!route) return json({ detail: 'not found' }, 404)
+    return route(call)
+  }))
+}
+const writes = () => calls.filter((call) => call.method !== 'GET')
+
+function renderPage(width = 1024) {
+  window.innerWidth = width
+  return render(<EuiProvider colorMode="light"><CustomersPage user={OFFICE} /></EuiProvider>)
+}
+
+const flyout = () => document.querySelector('[data-test-subj="customer-form"]')
+
+// role queries are slow on a page this size: test ids and selectors instead
+async function openEdit(number = 'C0007') {
+  const row = await screen.findByTestId(`customer-row-${number}`)
+  fireEvent.click(within(row).getByTestId('customer-edit'))
+  return waitFor(() => {
+    expect(flyout()).not.toBeNull()
+    return flyout()
+  })
+}
+
+const field = (container, name) => container.querySelector(`[data-test-subj="customer-form-${name}"]`)
+const type = (input, value) => fireEvent.change(input, { target: { value } })
+const saveButton = (container) => within(container).queryByText('Salva cliente')
 
 beforeEach(() => {
   accountTab.mockReset().mockReturnValue(null)
-  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ results: [CUSTOMER], next: null }) })))
+  addToast.mockReset()
+  undoStore.setLastAction(null)
+  installApi()
 })
 
 afterEach(() => {
   vi.clearAllMocks()
+  undoStore.setLastAction(null)
 })
 
-// role queries are slow on a page this size: test ids and selectors instead
-async function openEdit() {
-  render(<EuiProvider colorMode="light"><CustomersPage user={{ role: 'office', username: 'e2e.office' }} /></EuiProvider>)
-  const row = await screen.findByTestId('customer-row-C0007')
-  fireEvent.click(within(row).getByTestId('customer-edit'))
-  return waitFor(() => {
-    const flyout = document.querySelector('[role="dialog"]')
-    expect(flyout).not.toBeNull()
-    return flyout
-  })
-}
-
-const saveButton = (flyout) => within(flyout).queryByText('Salva cliente')
-
-describe('customer edit flyout and the Phase 2 tabs', { timeout: 20_000 }, () => {
+describe('customer edit flyout and the Phase 2 tabs', { timeout: 60_000 }, () => {
   it('is the form alone while no feature has a tab', async () => {
-    const flyout = await openEdit()
-    expect(accountTab).toHaveBeenCalledWith(expect.objectContaining({ customer: expect.objectContaining({ id: 7 }) }))
-    expect(flyout.querySelector('[role="tablist"]')).toBeNull()
-    expect(within(flyout).getByPlaceholderText('Rossi')).toHaveValue('Rossi')
-    expect(saveButton(flyout)).toBeInTheDocument()
+    renderPage()
+    const panel = await openEdit()
+    expect(accountTab).toHaveBeenCalledWith(expect.objectContaining({ user: OFFICE, customer: expect.objectContaining({ id: 7 }) }))
+    expect(panel.querySelector('[role="tablist"]')).toBeNull()
+    expect(within(panel).getByPlaceholderText('Rossi')).toHaveValue('Rossi')
+    expect(saveButton(panel)).toBeInTheDocument()
   })
 
   it("shows a feature's tab next to the form, and its panel instead of the form", async () => {
     accountTab.mockReturnValue({ id: 'account', labelKey: 'nav.credits', 'data-test-subj': 'credits-account-tab' })
-    const flyout = await openEdit()
+    renderPage()
+    const panel = await openEdit()
 
-    fireEvent.click(within(flyout).getByTestId('credits-account-tab'))
-    expect(within(flyout).getByTestId('account-panel')).toHaveTextContent('conto di C0007')
-    expect(flyout.querySelector('form#customer-form')).not.toBeVisible() // kept, with what was typed
-    expect(saveButton(flyout)).not.toBeInTheDocument()
+    fireEvent.click(within(panel).getByTestId('credits-account-tab'))
+    expect(within(panel).getByTestId('account-panel')).toHaveTextContent('conto di C0007')
+    expect(panel.querySelector('form#customer-form')).not.toBeVisible() // kept, with what was typed
+    expect(saveButton(panel)).not.toBeInTheDocument()
 
-    fireEvent.click(within(flyout).getByTestId('customer-form-tab'))
-    expect(within(flyout).queryByTestId('account-panel')).not.toBeInTheDocument()
-    expect(within(flyout).getByPlaceholderText('Rossi')).toBeVisible()
-    expect(saveButton(flyout)).toBeInTheDocument()
+    fireEvent.click(within(panel).getByTestId('customer-form-tab'))
+    expect(within(panel).queryByTestId('account-panel')).not.toBeInTheDocument()
+    expect(within(panel).getByPlaceholderText('Rossi')).toBeVisible()
+    expect(saveButton(panel)).toBeInTheDocument()
+  })
+})
+
+describe('the list', { timeout: 60_000 }, () => {
+  it('filters with quality chips that count the customers, without the old button group', async () => {
+    renderPage()
+    await screen.findByTestId('customer-row-C0007')
+    expect(document.querySelector('[data-test-subj^="customers-quality-"]')).toBeNull()
+    // Rossi has a tax code but no mobile nor e-mail; the company has a VAT number, a mobile, an e-mail
+    expect(screen.getByTestId('data-table-chip-all')).toHaveTextContent('2')
+    expect(screen.getByTestId('data-table-chip-missing_mobile')).toHaveTextContent('1')
+    expect(screen.getByTestId('data-table-chip-missing_email')).toHaveTextContent('1')
+    expect(screen.getByTestId('data-table-chip-needs_correction')).toHaveTextContent('1')
+
+    fireEvent.click(screen.getByTestId('data-table-chip-missing_mobile'))
+    await waitFor(() => expect(screen.queryByTestId('customer-row-C0008')).toBeNull())
+    expect(screen.getByTestId('customer-row-C0007')).toBeInTheDocument()
+  })
+
+  it('a load that fails is an error with "Riprova", never "no customers"', async () => {
+    installApi({ 'GET /customers/': () => json({ detail: 'Errore del server' }, 500) })
+    renderPage()
+    expect(await screen.findByTestId('data-table-error')).toHaveTextContent('Errore del server')
+    expect(screen.queryByTestId('data-table-empty')).toBeNull()
+    routes['GET /customers/'] = () => json({ results: [CUSTOMER], next: null })
+    fireEvent.click(screen.getByTestId('data-table-retry'))
+    expect(await screen.findByTestId('customer-row-C0007')).toBeInTheDocument()
+    expect(screen.queryByTestId('data-table-error')).toBeNull()
+  })
+
+  it('keeps the index of the customers on the device with ids and numbers only', async () => {
+    bindReadCacheUser(OFFICE.id)
+    renderPage()
+    await screen.findByTestId('customer-row-C0007')
+    await waitFor(async () => expect((await loadSnapshot('customer_index', { markStale: false }))?.data).toEqual([
+      { id: 7, customer_number: 'C0007' },
+      { id: 8, customer_number: 'C0008' },
+    ]))
+  })
+
+  it('edits in the cell only on a desktop with a mouse', async () => {
+    renderPage(1024) // a tablet width
+    const row = await screen.findByTestId('customer-row-C0007')
+    expect(within(row).queryByTestId('customer-inline-mobile')).toBeNull()
+  })
+})
+
+describe('saving', { timeout: 60_000 }, () => {
+  it('an edit sends only the changed fields with If-Match and a key; the undo comes after the answer', async () => {
+    let release
+    routes['PATCH /customers/7/'] = () => new Promise((resolve) => { release = () => resolve(json({ ...CUSTOMER, mobile: '+393339990000', version: 4 }, 200, { ETag: '"4"' })) })
+    renderPage()
+    const panel = await openEdit()
+    type(field(panel, 'mobile'), '+393339990000')
+    fireEvent.click(saveButton(panel))
+
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    const [patch] = writes()
+    expect(patch).toMatchObject({ method: 'PATCH', path: '/customers/7/', body: { mobile: '+393339990000' } })
+    expect(patch.headers['If-Match']).toBe('"3"')
+    expect(patch.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(undoStore.getLastAction()).toBeNull() // not before the server said yes
+
+    await act(async () => release())
+    await waitFor(() => expect(flyout()).toBeNull())
+    expect(undoStore.getLastAction()).toMatchObject({
+      type: 'customer_edit',
+      description: 'Ripristina il cliente C0007',
+      undo: { endpoint: '/customers/7/', method: 'PATCH', body: { mobile: '' } },
+    })
+  })
+
+  it('a tax code of 15 characters stays in the form and nothing is sent (F2)', async () => {
+    renderPage()
+    const panel = await openEdit()
+    type(field(panel, 'tax_code'), 'RSSMRA80A01H501')
+    fireEvent.click(saveButton(panel))
+    expect(await within(panel).findByTestId('customer-form-error')).toHaveTextContent('Codice fiscale')
+    expect(writes()).toEqual([])
+    expect(flyout()).not.toBeNull()
+  })
+
+  it('a new customer goes without its empty fields; the undo deletes it', async () => {
+    routes['POST /customers/'] = ({ body }) => json({ ...body, id: 9, customer_number: 'C0009', version: 1 }, 201)
+    renderPage()
+    await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(screen.getByTestId('customers-new'))
+    const panel = await waitFor(() => {
+      expect(flyout()).not.toBeNull()
+      return flyout()
+    })
+    expect(await within(panel).findByText(/il prossimo è C0009/)).toBeInTheDocument()
+    type(field(panel, 'last_name'), 'Bianchi')
+    type(field(panel, 'first_name'), 'Luca')
+    type(field(panel, 'tax_code'), 'BNCLCU80A01H501X')
+    type(field(panel, 'phone'), '021234567')
+    type(field(panel, 'street_name'), 'Garibaldi')
+    type(field(panel, 'street_number'), '12')
+    fireEvent.click(saveButton(panel))
+
+    await waitFor(() => expect(flyout()).toBeNull())
+    const [post] = writes()
+    expect(post).toMatchObject({ method: 'POST', path: '/customers/' })
+    expect(post.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(post.body).toMatchObject({ last_name: 'Bianchi', first_name: 'Luca', tax_code: 'BNCLCU80A01H501X', street_number: '12' })
+    for (const empty of ['email', 'mobile', 'birth_date', 'middle_name', 'customer_number']) expect(post.body).not.toHaveProperty(empty)
+    expect(undoStore.getLastAction()).toMatchObject({ type: 'customer_create', description: 'Elimina il cliente C0009', undo: { endpoint: '/customers/9/', method: 'DELETE' } })
+  })
+
+  it('a refusal of the server stays in the form with the field, and leaves no undo', async () => {
+    routes['PATCH /customers/7/'] = () => json({ email: ['Inserisci un indirizzo email valido.'] }, 400)
+    renderPage()
+    const panel = await openEdit()
+    type(field(panel, 'email'), 'mario@example.com')
+    fireEvent.click(saveButton(panel))
+    expect(await within(panel).findByTestId('customer-form-error')).toHaveTextContent('Inserisci un indirizzo email valido.')
+    expect(undoStore.getLastAction()).toBeNull()
+    expect(flyout()).not.toBeNull()
+  })
+
+  it('a cell sends its field with If-Match; a wrong phone is refused before any request', async () => {
+    routes['PATCH /customers/7/'] = ({ body }) => json({ ...CUSTOMER, ...body, version: 4 })
+    renderPage(1440)
+    const row = await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(within(row).getByTestId('customer-inline-mobile'))
+    type(await within(row).findByTestId('customer-inline-input-mobile'), '12345')
+    fireEvent.click(within(row).getByTestId('customer-inline-save'))
+    expect(await within(row).findByTestId('customer-inline-error')).toHaveTextContent('Numero non valido')
+    expect(writes()).toEqual([])
+
+    type(within(row).getByTestId('customer-inline-input-mobile'), '+393337654321')
+    fireEvent.click(within(row).getByTestId('customer-inline-save'))
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(writes()[0]).toMatchObject({ method: 'PATCH', path: '/customers/7/', body: { mobile: '+393337654321' } })
+    expect(writes()[0].headers['If-Match']).toBe('"3"')
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { mobile: '' } } }))
+  })
+})
+
+describe('offline', { timeout: 60_000 }, () => {
+  it('an edit waits on the device with the changed field only, shown in the row; deleting is disabled', async () => {
+    render(<EuiProvider colorMode="light"><ConnectivityProvider user={OFFICE}><CustomersPage user={OFFICE} /></ConnectivityProvider></EuiProvider>)
+    await screen.findByTestId('customer-row-C0007')
+    act(() => resetNetworkForTests({ browserOnline: false }))
+
+    const panel = await openEdit()
+    expect(within(panel).getByTestId('customer-form-offline')).toBeInTheDocument()
+    type(field(panel, 'mobile'), '+393339990000')
+    fireEvent.click(saveButton(panel))
+    await waitFor(() => expect(flyout()).toBeNull())
+    expect(writes()).toEqual([])
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ color: 'warning', title: 'Modifica del cliente C0007 salvata su questo dispositivo' }))
+    expect(undoStore.getLastAction()).toBeNull()
+
+    const [item] = await objectStore('outbox').getAll()
+    expect(item).toMatchObject({ type: 'customer.update', personal: true, request: { method: 'PATCH', path: '/customers/7/', ifMatch: 3, body: { mobile: '+393339990000' } } })
+    expect(JSON.stringify(item)).not.toMatch(/Rossi|Mario|RSSMRA/)
+
+    const row = await screen.findByTestId('customer-row-C0007')
+    expect(await within(row).findByTestId('row-sync-pending')).toBeInTheDocument()
+    expect(row).toHaveTextContent('+393339990000')
+    expect(within(row).getByTestId('customer-delete')).toHaveAttribute('aria-disabled', 'true')
+  })
+})
+
+describe('deleting', { timeout: 60_000 }, () => {
+  it('asks with the focus on "Annulla", deletes online, and registers no undo (UX-4)', async () => {
+    routes['DELETE /customers/7/'] = () => ({ ok: true, status: 204, headers: headers(), json: async () => null })
+    undoStore.setLastAction({ type: 'customer_create', customerId: 7, undo: { endpoint: '/customers/7/', method: 'DELETE' } })
+    renderPage()
+    const row = await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(within(row).getByTestId('customer-delete'))
+
+    const modal = await screen.findByRole('alertdialog')
+    expect(modal).toHaveTextContent('Eliminare il cliente C0007?')
+    await waitFor(() => expect(document.activeElement).toHaveTextContent('Annulla'))
+    expect(writes()).toEqual([])
+
+    fireEvent.click(within(modal).getByText('Elimina'))
+    await waitFor(() => expect(writes()).toEqual([expect.objectContaining({ method: 'DELETE', path: '/customers/7/' })]))
+    // the undo of the creation of a customer that is gone is gone too; no "recreate"
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
   })
 })
