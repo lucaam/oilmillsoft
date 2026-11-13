@@ -5,7 +5,7 @@
 const { test, expect } = require('@playwright/test')
 const { loginAs, csrfHeaders } = require('./authHelper')
 
-// Throttle is raised to 1000/min in docker-compose.e2e.yml; UNLOCK_MAX_FAILURES=5 triggers
+// Throttle is raised to 1000/min in dev/e2e/compose.yml; UNLOCK_MAX_FAILURES=5 triggers
 // after 5 bad attempts and UNLOCK_MAX_TOTAL_FAILURES=15 disables the link permanently.
 
 test.describe('Sblocco pubblico: blocco e rigenerazione del link', () => {

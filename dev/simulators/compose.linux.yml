@@ -1,7 +1,7 @@
-# The simulators with host networking, for the stack of docker-compose.linux.yml (Linux with a
+# The simulators with host networking, for the stack of dev/compose.linux.yml (Linux with a
 # VPN): every service is on the host network and reaches the others on 127.0.0.1.
 #
-#   docker compose -f docker-compose.yml -f docker-compose.linux.yml \
+#   docker compose -f docker-compose.yml -f dev/compose.linux.yml \
 #     -f dev/simulators/compose.yml -f dev/simulators/compose.linux.yml up -d --build
 services:
   sim-account:

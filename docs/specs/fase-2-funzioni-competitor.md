@@ -896,7 +896,7 @@ Migrazioni:
    - prima del merge passano l'intera suite backend, vitest e l'intera suite E2E, non solo i test del pacchetto.
 7. **Stack isolati**:
    - test backend: `docker compose -p oilmill-c-<id> --profile test run --rm backend-test`;
-   - E2E: `E2E_PROJECT=oilmill-c-<id>-e2e scripts/run_e2e.sh tests/e2e/<spec>`;
+   - E2E: `E2E_PROJECT=oilmill-c-<id>-e2e dev/e2e/run.sh tests/e2e/<spec>`;
    - niente stack di sviluppo con porte pubblicate in parallelo.
 8. **Sequenza dentro il pacchetto**:
    1. backend con l'agente `backend-django`;

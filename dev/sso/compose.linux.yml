@@ -1,7 +1,7 @@
-# Development SSO with the host networking variant (docker-compose.linux.yml), after
+# Development SSO with the host networking variant (dev/compose.linux.yml), after
 # dev/sso/compose.yml:
 #
-#   docker compose -f docker-compose.yml -f docker-compose.linux.yml \
+#   docker compose -f docker-compose.yml -f dev/compose.linux.yml \
 #     -f dev/sso/compose.yml -f dev/sso/compose.linux.yml up --build
 #
 # Every service is on the host network: the backend reaches Dex at the browser's address

@@ -2,14 +2,14 @@
 name: e2e
 description: Avvia lo stack docker isolato oilmill-e2e (volumi propri), crea il superuser e il seed deterministico, esegue i test Playwright (tutti o uno spec) e riassume l'esito con trace e screenshot dei fallimenti. Usala dopo modifiche ai flussi UI o quando l'utente chiede di lanciare gli E2E.
 argument-hint: "[spec-file-o-grep]"
-allowed-tools: Bash(scripts/run_e2e.sh *), Bash(docker compose *), Bash(git status *)
+allowed-tools: Bash(dev/e2e/run.sh *), Bash(docker compose *), Bash(git status *)
 ---
 
 ## Esecuzione
 Dalla root del repo:
 
 ```bash
-scripts/run_e2e.sh $ARGUMENTS
+dev/e2e/run.sh $ARGUMENTS
 ```
 
 Lo script:

@@ -18,18 +18,18 @@ Documenti di riferimento:
   - `src/features/<pacchetto>/`: slot e hook delle funzioni di Fase 2, uno per pacchetto, montati nelle pagine.
   - `src/capabilities.js`: `CAPABILITIES` e `can(user, capability)`, lo specchio di `permissions.py` (`routes.jsx` li riesporta).
 - `services/ingestion/` — import legacy (ACCDB, Excel) e daemon dei log del muletto Extrim K54.
-- `tests/e2e/` — Playwright (configurazione in `playwright.config.js`, runner `scripts/run_e2e.sh`).
+- `tests/e2e/` — Playwright (configurazione in `playwright.config.js`, runner `dev/e2e/run.sh`).
 - `infra/` — esempi nginx. `docs/` — documentazione.
 
 ## Comandi
-- **Stack di sviluppo**: `docker compose up --build`. Su Linux con VPN aggiungi `-f docker-compose.linux.yml`. Backend su :8010, UI su :5176.
+- **Stack di sviluppo**: `docker compose up --build`. Su Linux con VPN aggiungi `-f dev/compose.linux.yml`. Backend su :8010, UI su :5176.
 - **Test backend** (Postgres, mai SQLite): `docker compose --profile test run --rm backend-test` (ruff + makemigrations --check + pytest), oppure in locale `cd apps/backend && pytest -q` con `OILMILL_DATABASE_URL` che punta a Postgres.
 - **Test ingestion**: `docker compose --profile test run --rm ingestion-test` (ruff + pytest su una copia dei sorgenti).
 - **Nuove migrazioni** (file di proprietà dell'utente host): `docker compose --profile test run --rm --user "$(id -u):$(id -g)" backend-test python manage.py makemigrations oilmill --name <descrizione>`.
 - **Token dei dispositivi** (bilancia, muletto): `OILMILL_SCALE_DEVICE_TOKEN` e `OILMILL_FORKLIFT_DEVICE_TOKEN`, creati all'avvio da `manage.py ensure_device_tokens`; i dispositivi li inviano con `Authorization: Device <chiave>`.
 - **Lint e migrazioni**: `ruff check apps/backend`; `python manage.py makemigrations --check --dry-run`.
 - **Frontend** (dalla root, workspace npm): `npm ci`, poi `npm run -w apps/web-ui lint`, `npm run -w apps/web-ui test -- --run`, `npm run -w apps/web-ui build`.
-- **E2E**: `scripts/run_e2e.sh`. Usa uno stack isolato con progetto `oilmill-e2e` e volumi propri: non tocca i dati di sviluppo.
+- **E2E**: `dev/e2e/run.sh`. Usa uno stack isolato con progetto `oilmill-e2e` e volumi propri: non tocca i dati di sviluppo.
 - **Verifica completa**: skill `/verifica`. **E2E**: skill `/e2e`.
 
 ## Glossario di dominio

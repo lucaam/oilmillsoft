@@ -40,12 +40,12 @@ docker compose -f docker-compose.yml -f dev/simulators/compose.yml --profile off
 - I percorsi nei file sono relativi alla radice del repository (la cartella del primo `-f`), non a `dev/simulators/`.
 - Dopo un `docker compose up` senza override, compose segnala i container `sim-*` come "orphan": restano accesi finché non li fermi.
 
-### Linux con VPN (`docker-compose.linux.yml`)
+### Linux con VPN (`dev/compose.linux.yml`)
 
 Con la rete dell'host aggiungi anche `dev/simulators/compose.linux.yml`, dopo l'override. Mette i simulatori sulla rete dell'host e li fa parlare con `127.0.0.1`:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.linux.yml \
+docker compose -f docker-compose.yml -f dev/compose.linux.yml \
   -f dev/simulators/compose.yml -f dev/simulators/compose.linux.yml up -d --build
 ```
 

@@ -7,6 +7,9 @@
 apps/backend
 services
 infra
+dev
+scripts
+.github
 data
 docs
 tests

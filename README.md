@@ -22,7 +22,7 @@ docs/                audit, roadmap, ingest contract, go-live runbook, guideline
 ## Development
 
 ```bash
-docker compose up --build        # Linux with a VPN: add -f docker-compose.linux.yml
+docker compose up --build        # Linux with a VPN: add -f dev/compose.linux.yml
 ```
 
 - Backend `http://localhost:8010`, UI `http://localhost:5176`.
@@ -37,7 +37,7 @@ docker compose up --build        # Linux with a VPN: add -f docker-compose.linux
 docker compose --profile test run --rm backend-test      # ruff + makemigrations --check + pytest (PostgreSQL)
 docker compose --profile test run --rm ingestion-test    # ingestion parsers and daemon
 npm ci && npm run -w apps/web-ui lint && npm run -w apps/web-ui test -- --run && npm run -w apps/web-ui build
-scripts/run_e2e.sh                                       # isolated stack (project oilmill-e2e), seeded data
+dev/e2e/run.sh                                       # isolated stack (project oilmill-e2e), seeded data
 ```
 
 ## Production

@@ -690,8 +690,8 @@ Il dialog di conflitto non salva mai i valori del server nell'outbox: li legge c
   | `fresh` | `first-run-real.spec.js` | Solo con `E2E_FRESH=1` |
 
   `chromium`, `tablet` e `phone` passano `--unsafely-treat-insecure-origin-as-secure=http://web-ui:5176`, `pwa` lo stesso flag per `http://web-ui-prod`. Le origini interne del docker non sono contesti sicuri, e così le API disponibili sono quelle della produzione in HTTPS. I fallback si coprono con vitest.
-- **`docker-compose.e2e.yml`**: nuovo servizio `web-ui-prod` (target `prod`, nginx, nessuna porta), avviato solo con `E2E_PWA=1`. Il service worker esiste solo con la build di produzione: Vite dev lo deregistra.
-- **`scripts/run_e2e.sh`**:
+- **`dev/e2e/compose.yml`**: nuovo servizio `web-ui-prod` (target `prod`, nginx, nessuna porta), avviato solo con `E2E_PWA=1`. Il service worker esiste solo con la build di produzione: Vite dev lo deregistra.
+- **`dev/e2e/run.sh`**:
   - `E2E_FRESH=1` salta `ensure_superuser` e `seed_e2e`, legge il codice con `manage.py first_run_setup` e lo passa come `OILMILL_E2E_SETUP_CODE`;
   - `E2E_PROJECTS` seleziona i progetti;
   - ogni worktree usa `E2E_PROJECT=oilmill-wpN-e2e` (suffisso `-e2e` già imposto), così stack paralleli non si toccano.
@@ -853,7 +853,7 @@ I WP dell'onda 2 possono iniziare subito contro i contratti di questo documento 
   - `common` è congelato.
 - **E2E.**
   - Si conservano i `data-test-subj` e i nomi accessibili usati dalle spec di altri WP.
-  - Ogni WP gira sul proprio stack (`E2E_PROJECT=oilmill-wpN-e2e scripts/run_e2e.sh`) e prima del merge esegue la suite completa, non solo le sue spec.
+  - Ogni WP gira sul proprio stack (`E2E_PROJECT=oilmill-wpN-e2e dev/e2e/run.sh`) e prima del merge esegue la suite completa, non solo le sue spec.
 - **Dipendenze npm.** Solo WP3 può aggiungerne: `fake-indexeddb` come dipendenza di sviluppo per vitest. Nessuna dipendenza di runtime nuova.
 - **Contratti API.** Solo WP1 cambia il backend, in modo additivo (§3.4): la regola delle "sezioni verticali" resta rispettata perché nessun contratto esistente si rompe. I WP dell'onda 2 consumano i nuovi campi insieme alle loro E2E.
 - **Prima del merge.** `/verifica` verde, spec del WP verdi, suite completa verde e review dell'agente `revisore`. Per il dominio della coda, l'`esperto-frantoio` rivede §3.1 e le scadenze (`milling_due_date`) prima di WP5.
@@ -937,7 +937,7 @@ I WP dell'onda 2 possono iniziare subito contro i contratti di questo documento 
 
 **WP4 — Infrastruttura E2E e flussi su UI invariata** · `e2e-playwright` (più `backend-django` per il seed) · `fase-2/wp4-e2e-infra`
 - **File:**
-  - `playwright.config.js`, `docker-compose.e2e.yml`, `scripts/run_e2e.sh`, `.claude/skills/e2e/SKILL.md` (nuovi flag);
+  - `playwright.config.js`, `dev/e2e/compose.yml`, `dev/e2e/run.sh`, `.claude/skills/e2e/SKILL.md` (nuovi flag);
   - `tests/e2e/authHelper.js`, `global.setup.js`;
   - `first-run.spec.js`, `first-run-real.spec.js`, `settings.spec.js`, `admin-page.spec.js`, `admin-panel.spec.js`, `notifications.spec.js`, `branding-qr.spec.js`, `public-unlock.spec.js`;
   - `apps/backend/oilmill/seeding.py`, `oilmill/tests/test_seeding.py`.
@@ -1023,7 +1023,7 @@ I WP dell'onda 2 possono iniziare subito contro i contratti di questo documento 
 | `pages/CustomersPage.jsx`, `pages/customers/**` | WP7 |
 | `pages/TabletCustomersViewPage.jsx`, `TanksPage.jsx`, `UsersPage.jsx`, `AuditPage.jsx`, `RevenueTodayPage.jsx` | WP8 |
 | `apps/backend/**`, tranne il seed; `config/settings.py`; `docs/architecture.md` | WP1 |
-| `seeding.py`, `test_seeding.py`, `playwright.config.js`, `docker-compose.e2e.yml`, `scripts/run_e2e.sh`, `authHelper.js`, `global.setup.js` | WP4 |
+| `seeding.py`, `test_seeding.py`, `playwright.config.js`, `dev/e2e/compose.yml`, `dev/e2e/run.sh`, `authHelper.js`, `global.setup.js` | WP4 |
 | Spec E2E | Il WP indicato nel catalogo di §4.2 |
 | `lib/format.js`, `lib/undoStore.js`, `i18n.js`, Dashboard, Stats, Settings, Admin, Login, Debug, SSO, PublicUnlock, PublicWeighing, `NotificationPanel`, `ErrorBoundary`, `theme/` | Congelati in questa fase |
 | Locale | Namespace come in §5.2 e nei singoli WP |

@@ -1,6 +1,6 @@
 // A2 – First real run on an empty database (E2E_FRESH=1 project "fresh").
 // The stack is started without ensure_superuser and seed_e2e, so no human user exists.
-// The setup code is passed as OILMILL_E2E_SETUP_CODE by scripts/run_e2e.sh.
+// The setup code is passed as OILMILL_E2E_SETUP_CODE by dev/e2e/run.sh.
 const { test, expect } = require('@playwright/test')
 
 // No seeded session: the database has no users.

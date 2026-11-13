@@ -21,9 +21,9 @@ e poi il solito `docker compose up --build`.
 Su Linux con la VPN (variante host network) servono quattro file, in quest'ordine:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.linux.yml \
+docker compose -f docker-compose.yml -f dev/compose.linux.yml \
   -f dev/sso/compose.yml -f dev/sso/compose.linux.yml up --build
-# oppure: COMPOSE_FILE=docker-compose.yml:docker-compose.linux.yml:dev/sso/compose.yml:dev/sso/compose.linux.yml
+# oppure: COMPOSE_FILE=docker-compose.yml:dev/compose.linux.yml:dev/sso/compose.yml:dev/sso/compose.linux.yml
 ```
 
 Apri <http://localhost:5176>, premi **Accedi con SSO** e inserisci email e password nel modulo di Dex. Usa `localhost` o `127.0.0.1` sullo stesso computer: l'issuer è `http://localhost:5556/dex`, quindi da un altro dispositivo della LAN l'SSO di sviluppo non funziona.
@@ -32,7 +32,7 @@ Senza l'override, `docker compose up` resta com'era: SSO spento. Le impostazioni
 
 ## Utenti di Dex
 
-Tutti hanno la password **`oilmill-sso-dev`**. I gruppi diventano ruoli con `OILMILL_OIDC_ROLE_MAP` (`dev/sso/compose.yml`, `docker-compose.e2e.yml`).
+Tutti hanno la password **`oilmill-sso-dev`**. I gruppi diventano ruoli con `OILMILL_OIDC_ROLE_MAP` (`dev/sso/compose.yml`, `dev/e2e/compose.yml`).
 
 | Email | Gruppi | Cosa succede |
 |---|---|---|
