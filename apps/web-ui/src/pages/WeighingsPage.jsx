@@ -1,795 +1,785 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
-import moment from 'moment'
-import 'moment/locale/it'
-import { useNotificationContext } from '../notifications/NotificationProvider'
-import undoStore from '../lib/undoStore'
-import { apiFetch, describeError, onDataChanged } from '../lib/api'
-import { formatDateTime, formatNumber, formatPricePerKg, formatTime, lineAmount, priceText, toNumber } from '../lib/format'
-import useDialog from '../hooks/useDialog'
-import DataTable from '../components/DataTable'
-import CustomerComboBox from '../components/CustomerComboBox'
-// Phase 2 slots (fase-2-funzioni-competitor.md §5.5): row actions, their modal or flyout, and
-// what follows a weighing created by hand
-import useReceiptActions from '../features/receipts/useReceiptActions'
-import useProvenanceActions from '../features/provenance/useProvenanceActions'
-// fase-2-pagamenti-e-limiti.md §2.8: the customer's credit and regulatory warnings (STAFF)
-import CreditBadge from '../features/credits/CreditBadge'
-import ComplianceBadges from '../features/compliance/ComplianceBadges'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import {
-  EuiBadge,
   EuiButton,
-  EuiButtonEmpty,
+  EuiButtonGroup,
   EuiCallOut,
-  EuiCheckbox,
-  EuiDatePicker,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGrid,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
+  EuiLink,
   EuiPageTemplate,
-  EuiRadioGroup,
-  EuiSelect,
   EuiSpacer,
-  EuiSwitch,
   EuiText,
-  EuiTitle,
 } from '@elastic/eui'
+import DataTable from '../components/DataTable'
+import useDialog from '../hooks/useDialog'
+import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
+import { apiFetch, describeError } from '../lib/api'
+import { formatDateTime, formatEuro, formatNumber, formatPricePerKg, formatTime } from '../lib/format'
+import undoStore from '../lib/undoStore'
+import { useNotificationContext } from '../notifications/NotificationProvider'
+import { useConnectivity } from '../offline/ConnectivityProvider'
+import { useOnlineOnly } from '../offline/OnlineOnly'
+import { registerOutboxEditor } from '../offline/operations'
+import { getOutbox } from '../offline/runtime'
+import { recall } from '../offline/sessionCache'
+import { useOfflineOperation } from '../offline/useOfflineOperation'
+// Phase 2 slots (fase-2-funzioni-competitor.md §5.5, fase-2-pagamenti-e-limiti.md §2.8): filled
+// by their packages without editing this page. Where each one is mounted is written at the
+// mount.
+import useReceiptActions from '../features/receipts/useReceiptActions'
+import useProvenanceActions from '../features/provenance/useProvenanceActions'
+import CreditBadge from '../features/credits/CreditBadge'
+import ComplianceBadges from '../features/compliance/ComplianceBadges'
+import AssignCustomerModal from './weighings/AssignCustomerModal'
+import ManualWeighingFlyout, { formFromBody } from './weighings/ManualWeighingFlyout'
+import { StatusBadge, SyncBadge } from './weighings/WeighingBadges'
+import WeighingDetailFlyout from './weighings/WeighingDetailFlyout'
+import useWeighingsData, { MAX_ROWS, useWeighingSettings } from './weighings/useWeighingsData'
+import {
+  DEFAULT_PERIOD,
+  PERIODS,
+  canAssign,
+  canDelete,
+  canEditPrice,
+  canEnqueue,
+  canInvalidate,
+  canReissue,
+  canUnqueue,
+  canValidate,
+  decorateWeighing,
+  groupPendingOperations,
+  normalizePeriod,
+  permissionsFor,
+  provisionalWeighing,
+} from './weighings/weighingModel'
 
-import { useTranslation } from 'react-i18next'
+const kg = (value) => (value === null || value === undefined || value === '' ? '—' : formatNumber(value, { minimumFractionDigits: 3, maximumFractionDigits: 3 }))
+const SOURCES = ['manual', 'scale', 'forklift', 'import']
 
-// the Italian locale only registers the month names: dates are formatted per picker instance
-moment.locale('en')
-
-const STATUS_COLOR = { validated: 'success', unvalidated: 'warning', no_customer: 'danger' }
-
-function weighingStatus(w) {
-  if (!w.customer) return 'no_customer'
-  if (w.is_validated) return 'validated'
-  return 'unvalidated'
-}
-
-// manual, scale_device, forklift.log/forklift.backup, legacy imports (excel.*, csv.*, accdb)
-function sourceKey(source) {
-  if (!source) return null
-  if (source === 'manual') return 'manual'
-  if (source.startsWith('scale')) return 'scale'
-  if (source.startsWith('forklift')) return 'forklift'
-  return 'import'
-}
-
-// Kilos and euros go to the API as decimal strings, never floats.
-const decimalText = (value) => String(value ?? '').trim().replace(',', '.')
-const grams = (value) => formatNumber(value, { minimumFractionDigits: 3, maximumFractionDigits: 3 })
-
-// Bulk actions: every request is checked, the refused ones are reported (they used to vanish).
-async function settleAll(requests) {
-  const results = await Promise.allSettled(requests)
-  return results.filter((result) => result.status === 'rejected').map((result) => result.reason)
-}
-
-export function PriceEditor({ weighing, onSaved }) {
+// The customer of a row: number and name (masked when the data come from the device's cache),
+// the weighing's number, and the Phase 2 badges of the customer.
+function CustomerCell({ weighing, user, onOpen }) {
   const { t } = useTranslation()
-  const netKg = toNumber(weighing.net_kg) || 0
-  const initialPrice = priceText(weighing.applied_price_per_kg)
-  // the amount as the backend bills it (half up at the cent), from the API's decimal strings
-  const initialTotal = initialPrice !== '' && netKg > 0 ? lineAmount(initialPrice, weighing.net_kg) : ''
-  const [price, setPrice] = useState(initialPrice)
-  const [total, setTotal] = useState(initialTotal)
-  const [saving, setSaving] = useState(false)
-  const { addToast } = useNotificationContext()
-
-  // sync price -> total
-  const handlePriceChange = (value) => {
-    setPrice(value)
-    const parsed = Number(value)
-    if (!Number.isNaN(parsed) && netKg > 0) {
-      setTotal(lineAmount(value, weighing.net_kg))
-    } else {
-      setTotal('')
-    }
-  }
-
-  // sync total -> price
-  const handleTotalChange = (value) => {
-    setTotal(value)
-    const parsed = Number(value)
-    if (!Number.isNaN(parsed) && netKg > 0) {
-      const computedPrice = parsed / netKg
-      // 4 decimals, as the API stores them: 55.35 € on 410 kg is 0.135 €/kg, not 0.14 (57.40 €)
-      setPrice(Number.isFinite(computedPrice) ? priceText(computedPrice.toFixed(4)) : String(computedPrice))
-    } else {
-      setPrice('')
-    }
-  }
-
-  const save = async () => {
-    setSaving(true)
-    try {
-      const payload = {}
-      if (price !== '' && !Number.isNaN(Number(price))) payload.applied_price_per_kg = decimalText(price)
-      else if (total !== '' && !Number.isNaN(Number(total)) && netKg > 0) payload.applied_price_per_kg = (Number(total) / netKg).toFixed(4)
-
-      await apiFetch(`/weighings/${weighing.id}/`, { method: 'PATCH', body: payload })
-      addToast({ title: t('weighings.price_saved'), color: 'success' })
-      if (typeof onSaved === 'function') onSaved()
-    } catch (error) {
-      addToast({ title: describeError(error, t('weighings.price_save_failed')), color: 'danger' })
-    } finally { setSaving(false) }
-  }
-
-  return (
-    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-      <EuiFlexItem>
-        <EuiFieldNumber compressed prepend="€/kg" aria-label={t('weighings.price_per_kg')} data-test-subj="weighing-price" step={0.0001} min={0} value={price} onChange={(e) => handlePriceChange(e.target.value)} />
-      </EuiFlexItem>
-      <EuiFlexItem>
-        <EuiFieldNumber compressed prepend={t('weighings.total_prefix')} aria-label={t('weighings.total')} data-test-subj="weighing-total" step={0.01} min={0} value={total} onChange={(e) => handleTotalChange(e.target.value)} placeholder={t('weighings.total_placeholder')} />
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <EuiButton size="s" onClick={save} isLoading={saving} data-test-subj="weighing-price-save">{t('weighings.save')}</EuiButton>
-      </EuiFlexItem>
-    </EuiFlexGroup>
-  )
-}
-
-function CustomerCell({ weighing, user, busy, onAssign, onQuickCreate }) {
-  const { t } = useTranslation()
-  const [draft, setDraft] = useState('')
-  const current = draft || (weighing.customer?.id ? String(weighing.customer.id) : '')
-
+  const label = weighing.customer
+    ? weighing.customer_label
+    : weighing.pending_customer
+      ? t('weighings_lifecycle.pending_customer', { customer: weighing.pending_customer })
+      : t('weighings.status_no_customer')
   return (
     <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
       <EuiFlexItem grow={false}>
-        {weighing.customer
-          ? <EuiText size="s"><strong>{weighing.customer.customer_number}</strong> {weighing.customer.full_name}</EuiText>
-          : <EuiText size="s" color="danger"><strong>{t('weighings.status_no_customer')}</strong></EuiText>}
-        {weighing.customer && (
-          <>
-            <CreditBadge credit={weighing.customer_credit} user={user} context="weighing" />
-            <ComplianceBadges compliance={weighing.compliance} user={user} context="weighing" />
-          </>
-        )}
-        <EuiText size="xs" color="subdued">{t('weighings.weighing_number', { id: weighing.id })}</EuiText>
+        <EuiText size="s" color={weighing.customer || weighing.pending_customer ? undefined : 'danger'}>
+          <EuiLink onClick={() => onOpen(weighing)} data-test-subj="weighing-open-details" color={weighing.customer ? 'primary' : 'danger'}>
+            <strong>{label}</strong>
+          </EuiLink>
+        </EuiText>
       </EuiFlexItem>
-      {!weighing.is_validated && (
+      {weighing.customer && !weighing.provisional && (
         <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
-            <EuiFlexItem grow={false}>
-              <CustomerComboBox compressed fullWidth={false} value={current} onChange={(id) => setDraft(id ? String(id) : '')} aria-label={t('weighings.customer')} data-test-subj="weighing-assign-customer" />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButton size="s" isDisabled={busy || !current} isLoading={busy} data-test-subj="weighing-assign" onClick={() => onAssign(weighing.id, current)}>
-                {weighing.customer ? t('weighings.change_customer') : t('weighings.assign_customer')}
-              </EuiButton>
-            </EuiFlexItem>
-            {!weighing.customer && (
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty size="s" isDisabled={busy} data-test-subj="weighing-quick-customer" onClick={() => onQuickCreate(weighing.id)}>{t('weighings.quick_customer')}</EuiButtonEmpty>
-              </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
+          {/* Slot WP-PAG (features/credits/CreditBadge): { credit, user, context: 'weighing' },
+              `customer_credit` of the row (STAFF only); an inline badge or null. */}
+          <CreditBadge credit={weighing.customer_credit} user={user} context="weighing" />
+          {/* Slot WP-LIM (features/compliance/ComplianceBadges): { compliance, user, context:
+              'weighing' }, `compliance` of the row (STAFF only); inline badges or null. */}
+          <ComplianceBadges compliance={weighing.compliance} user={user} context="weighing" />
         </EuiFlexItem>
       )}
+      <EuiFlexItem grow={false}>
+        <EuiText size="xs" color="subdued">
+          {weighing.provisional ? t('weighings_lifecycle.provisional_number') : t('weighings.weighing_number', { id: weighing.id })}
+        </EuiText>
+      </EuiFlexItem>
     </EuiFlexGroup>
   )
 }
 
-const emptyManual = {
-  customer_id: '', occurred_at: '', gross_kg: '', tare_kg: '', box_count: '', tare_mode: 'default', tare_override_enabled: false, tare_confirmed: false, movement_type: '1',
+function StatusCell({ weighing }) {
+  const { t } = useTranslation()
+  return (
+    <EuiFlexGroup direction="column" gutterSize="xs" alignItems="flexStart" responsive={false}>
+      <EuiFlexItem grow={false}><StatusBadge weighing={weighing} /></EuiFlexItem>
+      {weighing.is_validated && weighing.validated_by_username && (
+        <EuiFlexItem grow={false}><EuiText size="xs">{t('weighings.validated_by', { username: weighing.validated_by_username })}</EuiText></EuiFlexItem>
+      )}
+      {weighing.queue_ticket_id && (
+        <EuiFlexItem grow={false}>
+          <EuiText size="xs" color="subdued" data-test-subj="weighing-partita">
+            {t('weighings_lifecycle.partita', {
+              number: weighing.queue_ticket_number ?? weighing.queue_ticket_id,
+              status: weighing.queue_ticket_status ? t(`offline.queue_status.${weighing.queue_ticket_status}`) : '—',
+            })}
+          </EuiText>
+        </EuiFlexItem>
+      )}
+      {weighing.sync && <EuiFlexItem grow={false}><SyncBadge state={weighing.sync} /></EuiFlexItem>}
+    </EuiFlexGroup>
+  )
 }
 
+// Weighings (docs/specs/fase-2-ux-offline.md §2.3 "Pesate", §2.4, §3.1, §3.7):
+// - one list: chips To validate · Without customer · Validated · Queued (with counts), the
+//   period read on the server (Today / 7 days / All), the free text on the server, Source and
+//   Movement as filters; one primary action per row by state (Assign customer → Validate →
+//   Queue), the others in ⋯;
+// - the customer is assigned in a modal, the price edited in the detail flyout (If-Match);
+// - creating, assigning and validating go through submit() and work offline: the rows show
+//   what is waiting on this device, a weighing created offline has a provisional row that can
+//   be validated before it is sent. Deletions, prices, the QR link, invalidating and taking a
+//   partita out of the queue are online only, with the reason written;
+// - /weighings?new=1&customer_id=<id> opens the manual weighing for that customer (the tablet
+//   view of the customers links here);
+// - the undo of the header is registered only after the server accepted the action.
 export default function WeighingsPage({ user }) {
-  const { t, i18n } = useTranslation()
-  const { confirm, alert, dialog } = useDialog()
-  const [weighings, setWeighings]       = useState([])
-  const [loading, setLoading]           = useState(true)
-  const [loadError, setLoadError]       = useState('')
-  const [lastUpdated, setLastUpdated]   = useState(null)
-  const [showForm, setShowForm]         = useState(false)
-  const [form, setForm]                 = useState(emptyManual)
-  // Crates entered by the operator; empty = derive them from the gross weight (backend rule).
-  const parsedBoxCount = Number.parseInt(form.box_count, 10)
-  const userBoxCount = Number.isFinite(parsedBoxCount) && parsedBoxCount >= 1 ? parsedBoxCount : null
-  const [formError, setFormError]       = useState('')
-  const [actionError, setActionError]   = useState('')
-  const [saving, setSaving]             = useState(false)
-  const [busyId, setBusyId]             = useState(null)
-  const [assignBusyId, setAssignBusyId] = useState(null)
-  const [undoBusyId, setUndoBusyId]     = useState(null)
-  const [quickCreate, setQuickCreate]   = useState(null)
-  const [settings, setSettings]         = useState({ box_tare_kg: 5.5, single_box_weight_limit_kg: 150.0 })
-  const [settingsLoading, setSettingsLoading] = useState(true)
-  const canManage = ['superuser', 'admin', 'office', 'forklift'].includes(user?.role)
-  // Same rules as the backend: prices and deletions belong to the office; deleting a
-  // validated weighing is reserved to administrators.
-  const canPrice = ['superuser', 'admin', 'office'].includes(user?.role)
-  // A validated weighing is billed: administrators only edit or delete it (the backend
-  // enforces the same rules and audits every change).
-  const canDeleteValidated = ['superuser', 'admin'].includes(user?.role)
-  const canEditPrice = (weighing) => canPrice && (!weighing.is_validated || canDeleteValidated)
-  const canDelete = (weighing) => canPrice && (!weighing.is_validated || canDeleteValidated)
-  const { focusTarget, clearFocusTarget, addToast } = useNotificationContext()
-  const [highlightedWeighingId, setHighlightedWeighingId] = useState(null)
-  // The page shows the latest 50; a search also asks the server, so older weighings are found.
-  const searchTerm = useRef('')
-  const searchTimer = useRef(null)
-  // only the latest request may fill the table (an older search answering late used to)
-  const requestSeq = useRef(0)
-  const handleSearchChange = (text) => {
-    searchTerm.current = text.trim()
-    window.clearTimeout(searchTimer.current)
-    searchTimer.current = window.setTimeout(() => fetchWeighings(), 300)
-  }
-  useEffect(() => () => window.clearTimeout(searchTimer.current), [])
+  const { t } = useTranslation()
+  const { confirm, dialog } = useDialog()
+  const { addToast, focusTarget, clearFocusTarget } = useNotificationContext()
+  const { touch } = useLayoutMode()
+  const { items: outboxItems, resolveConflict, openOutbox } = useConnectivity()
+  const { disabled: offline, reason: offlineReason } = useOnlineOnly()
+  const rowOperation = useOfflineOperation()
+  const bulkOperation = useOfflineOperation()
+  const perms = useMemo(() => permissionsFor(user), [user])
+  const [searchParams, setSearchParams] = useSearchParams()
+  const period = normalizePeriod(searchParams.get('period'))
+  const [search, setSearch] = useState('')
+  const data = useWeighingsData({ period, search })
+  const { reload } = data
+  const settings = useWeighingSettings()
+  const [manual, setManual] = useState(null) // { customerId, initialForm, replaceOpId }
+  const [assignFor, setAssignFor] = useState(null)
+  const [detailId, setDetailId] = useState(null)
+  const [busyId, setBusyId] = useState(null)
+  const [actionError, setActionError] = useState('')
+  const [highlightedId, setHighlightedId] = useState(null)
+  const touchCss = touch ? TOUCH_TARGET : undefined
 
+  // --- the link of the tablet view: /weighings?new=1&customer_id=<id> ---
+  const wantsNew = searchParams.get('new') === '1'
+  const linkedCustomer = searchParams.get('customer_id') || ''
   useEffect(() => {
-    if (!focusTarget || focusTarget.type !== 'weighing') return
+    if (wantsNew && perms.manage) setManual((current) => current ?? { customerId: linkedCustomer })
+  }, [wantsNew, linkedCustomer, perms.manage])
+  const closeManual = useCallback(() => {
+    setManual(null)
+    if (!wantsNew && !linkedCustomer) return
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous)
+      next.delete('new')
+      next.delete('customer_id')
+      return next
+    }, { replace: true })
+  }, [wantsNew, linkedCustomer, setSearchParams])
+
+  const setPeriod = (next) => setSearchParams((previous) => {
+    const params = new URLSearchParams(previous)
+    if (next === DEFAULT_PERIOD) params.delete('period')
+    else params.set('period', next)
+    return params
+  }, { replace: true })
+
+  // "Edit" of a manual weighing the server refused (outbox panel): the form as it was sent
+  useEffect(() => {
+    if (!perms.manage) return undefined
+    return registerOutboxEditor('weighing.create_manual', (item) => setManual({ initialForm: formFromBody(item.request?.body), replaceOpId: item.id }))
+  }, [perms.manage])
+
+  // a notification about a weighing: its row is highlighted and scrolled into view
+  useEffect(() => {
+    if (!focusTarget || focusTarget.type !== 'weighing') return undefined
     const id = focusTarget.id
-    setHighlightedWeighingId(id)
-    setTimeout(() => {
-      const el = document.querySelector(`[data-weighing-id="${id}"]`)
-      if (el && typeof el.scrollIntoView === 'function') {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      }
+    setHighlightedId(id)
+    const scroll = window.setTimeout(() => {
+      document.querySelector(`[data-weighing-id="${id}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
     }, 100)
-    const timer = setTimeout(() => {
-      setHighlightedWeighingId(null)
+    const timer = window.setTimeout(() => {
+      setHighlightedId(null)
       clearFocusTarget()
     }, 6000)
-    return () => clearTimeout(timer)
+    return () => {
+      window.clearTimeout(scroll)
+      window.clearTimeout(timer)
+    }
   }, [focusTarget, clearFocusTarget])
 
-  // Event-driven refresh (realtime ids only) with a slow fallback poll while visible;
-  // it used to poll every 8 s regardless.
+  // --- the rows: the server's weighings with what waits on this device ---
+  const pending = useMemo(() => groupPendingOperations(outboxItems), [outboxItems])
+  const rows = useMemo(() => {
+    const known = new Set(data.weighings.map((weighing) => String(weighing.id)))
+    const provisional = pending.creations
+      // a creation answered meanwhile: the row of the server takes its place
+      .filter((item) => !(item.result?.id != null && known.has(String(item.result.id))))
+      .map((item) => provisionalWeighing(item, {
+        t,
+        items: pending.byCreation.get(item.id),
+        customer: recall('customers', item.request?.body?.customer_id),
+      }))
+    const real = data.weighings.map((weighing) => decorateWeighing(weighing, { t, items: pending.byId.get(String(weighing.id)) }))
+    return [...provisional, ...real]
+  }, [data.weighings, pending, t])
+
+  // what the outbox sent is on the server now: read it again
+  const waiting = pending.creations.length + Array.from(pending.byId.values()).reduce((sum, list) => sum + list.length, 0)
+    + Array.from(pending.byCreation.values()).reduce((sum, list) => sum + list.length, 0)
+  const previousWaiting = useRef(waiting)
   useEffect(() => {
-    fetchWeighings()
-    fetchSettings()
+    if (waiting < previousWaiting.current) reload({ quiet: true })
+    previousWaiting.current = waiting
+  }, [waiting, reload])
 
-    let reloadTimer = null
-    const scheduleReload = () => {
-      clearTimeout(reloadTimer)
-      reloadTimer = setTimeout(fetchWeighings, 300)
-    }
-    const unsubscribe = onDataChanged(['weighing.', 'queue.'], scheduleReload)
-    const interval = setInterval(() => {
-      if (document.visibilityState === 'visible') fetchWeighings()
-    }, 30000)
-    return () => {
-      unsubscribe()
-      clearTimeout(reloadTimer)
-      clearInterval(interval)
-    }
-  }, [])
+  const detail = detailId === null ? null : rows.find((row) => String(row.id) === String(detailId)) ?? null
+  const openDetail = useCallback((weighing) => setDetailId(weighing.id), [])
 
-  const fetchWeighings = async () => {
-    try {
-      const term = searchTerm.current
-      const seq = ++requestSeq.current
-      const data = await apiFetch(term ? `/weighings/?search=${encodeURIComponent(term)}&page_size=200` : '/weighings/?page=1&page_size=50')
-      if (seq !== requestSeq.current) return
-      setWeighings(Array.isArray(data) ? data : data?.results || [])
-      setLastUpdated(new Date())
-      setLoadError('')
-    } catch (error) {
-      // the list stays as it was; the failure is shown instead of a silently stale page
-      setLoadError(describeError(error, t('weighings.load_failed')))
-    } finally { setLoading(false) }
-  }
-
-  // F4 receipts and F2 provenance: row actions, their modal or flyout, and the weighing just
-  // created by hand. Each decides its own visibility.
-  const receiptActions = useReceiptActions({ user, onChanged: fetchWeighings })
-  const provenanceActions = useProvenanceActions({ user, onChanged: fetchWeighings })
-  // The weighing just created by hand: first the provenance (its flyout), then the receipt,
-  // which prints the provenance. A feature that fails never makes the creation look failed.
+  // --- Phase 2 slots: their row actions, their modal or flyout, and the weighing just created ---
+  // Slot WP-RIC (features/receipts/useReceiptActions) and WP-PROV
+  // (features/provenance/useProvenanceActions): ({ user, onChanged }) -> { actions, element,
+  // onWeighingCreated }. `actions` are appended to the row actions (⋯), `element` is rendered at
+  // the end of the page, `onWeighingCreated(weighing)` runs after a manual weighing the server
+  // accepted: provenance first, then the receipt (which prints the provenance).
+  const receiptActions = useReceiptActions({ user, onChanged: reload })
+  const provenanceActions = useProvenanceActions({ user, onChanged: reload })
   const announceWeighingCreated = async (weighing) => {
     for (const feature of [provenanceActions, receiptActions]) {
       try {
         await feature.onWeighingCreated(weighing)
       } catch (featureError) {
-        console.error(featureError)
+        console.error(featureError) // a feature that fails never makes the creation look failed
       }
     }
   }
 
-  const fetchSettings = async () => {
-    setSettingsLoading(true)
+  // --- actions ---
+  // one row action at a time (a ref: two quick taps happen before the state updates)
+  const busyRef = useRef(false)
+  const runAction = async (weighing, fallbackKey, task) => {
+    if (busyRef.current) return
+    busyRef.current = true
+    setBusyId(weighing.id)
+    setActionError('')
     try {
-      const data = await apiFetch('/weighing-settings/')
-      setSettings({
-        box_tare_kg: toNumber(data?.box_tare_kg) || 5.5,
-        single_box_weight_limit_kg: toNumber(data?.single_box_weight_limit_kg) || 150.0,
-      })
-    } catch {
-      // the tare preview keeps the defaults; the backend computes the real tare anyway
+      await task()
+    } catch (error) {
+      setActionError(describeError(error, t(fallbackKey)))
     } finally {
-      setSettingsLoading(false)
+      busyRef.current = false
+      setBusyId(null)
     }
   }
 
-  const handleManualCreate = async (e) => {
-    e.preventDefault(); setFormError('')
-    if (!form.customer_id) { setFormError(t('weighings.customer_required')); return }
-    if (!form.occurred_at) { setFormError(t('weighings.date_required')); return }
-    if (!form.gross_kg || Number(form.gross_kg) <= 0) { setFormError(t('weighings.gross_required')); return }
+  // the answer of submit(): ok (the server answered), queued (waits on this device), conflict
+  // (the ConflictModal opens by itself); null for a second press while the first was in flight
+  const afterSubmit = async (result, onOk) => {
+    if (!result) return
+    if (result.ok) onOk?.(result)
+    else if (result.queued) addToast({ title: t('weighings_lifecycle.queued_toast'), color: 'warning', iconType: 'clock' })
+    await reload({ quiet: true })
+  }
 
-    try {
-      setSaving(true)
-      const payload = {
-        customer_id: Number(form.customer_id),
-        occurred_at: form.occurred_at,
-        gross_kg: decimalText(form.gross_kg),
-        movement_type: Number(form.movement_type),
+  const weighingRef = (weighing) => (weighing.provisional
+    ? { weighingOpId: weighing.opId }
+    : { weighingId: weighing.id, version: weighing.version ?? null })
+
+  const validate = (weighing) => runAction(weighing, 'weighings.validate_failed', async () => {
+    const result = await rowOperation.submit('weighing.validate', weighingRef(weighing))
+    await afterSubmit(result, ({ alreadyApplied }) => {
+      // the undo (invalidation) is the office's: the forklift would get a 403
+      if (!alreadyApplied && perms.invalidate && !weighing.provisional) {
+        undoStore.setLastAction({
+          type: 'weighing_validate',
+          page: 'weighings',
+          weighingId: weighing.id,
+          description: t('weighings_lifecycle.undo_validation', { id: weighing.id }),
+          undo: { endpoint: `/weighings/${weighing.id}/invalidate/`, method: 'POST' },
+        })
       }
+    })
+  })
 
-      if (form.tare_mode === 'manual') {
-        payload.tare_kg = decimalText(form.tare_kg) || String(settings.box_tare_kg)
-        payload.tare_confirmed = Boolean(form.tare_confirmed)
-      } else if (userBoxCount) {
-        // Only when the operator overrides it; otherwise the backend derives the number of
-        // crates from the gross weight (sending 1 under-stated the tare on heavy loads).
-        payload.box_count = userBoxCount
+  const enqueue = (weighing) => runAction(weighing, 'weighings.enqueue_failed', async () => {
+    if (!perms.queue) {
+      // the forklift: the weighing's own action, online only (the queue is not its)
+      await apiFetch(`/weighings/${weighing.id}/enqueue/`, { method: 'POST' })
+      addToast({ title: t('weighings_lifecycle.enqueued'), color: 'success' })
+      await reload({ quiet: true })
+      return
+    }
+    // after a validation still waiting on this device, never before it (§3.3)
+    const dependsOn = (weighing.syncItems || []).filter((item) => item.type === 'weighing.validate').map((item) => item.id)
+    const result = await rowOperation.submit('queue.enqueue_weighings', {
+      customerId: weighing.customer.id,
+      customerNumber: weighing.customer.customer_number ?? null,
+      weighingIds: [weighing.id],
+    }, { dependsOn })
+    await afterSubmit(result, ({ data: answer }) => {
+      addToast({ title: t('weighings_lifecycle.enqueued'), color: 'success' })
+      if (answer?.event_id) {
+        undoStore.setLastAction({
+          type: 'weighing_enqueue',
+          page: 'weighings',
+          weighingId: weighing.id,
+          description: t('weighings_lifecycle.undo_enqueue', { number: answer.queue_number ?? '—' }),
+          undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: answer.event_id } },
+        })
       }
+    })
+  })
 
-      const data = await apiFetch('/weighings/manual/', { method: 'POST', body: payload })
-      if (data?.id) {
+  const unqueue = async (weighing) => {
+    const number = weighing.queue_ticket_number ?? weighing.queue_ticket_id
+    const ok = await confirm(t('weighings_lifecycle.unqueue_confirm', { number }), {
+      title: t('weighings_lifecycle.unqueue_title', { number }),
+      confirmText: t('weighings.unqueue'),
+      danger: true,
+    })
+    if (!ok) return
+    await runAction(weighing, 'weighings_lifecycle.unqueue_error', async () => {
+      const answer = await apiFetch(`/queue-tickets/${weighing.queue_ticket_id}/remove/`, { method: 'POST' })
+      if (answer?.event_id) {
+        undoStore.setLastAction({
+          type: 'weighing_unqueue',
+          page: 'weighings',
+          description: t('weighings_lifecycle.undo_unqueue', { number }),
+          undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: answer.event_id } },
+        })
+      }
+      await reload({ quiet: true })
+    })
+  }
+
+  const invalidate = async (weighing) => {
+    // it takes the weighing out of its partita (a partita left empty is removed)
+    if (weighing.queue_ticket_id) {
+      const ok = await confirm(t('weighings_lifecycle.invalidate_confirm', { number: weighing.queue_ticket_number ?? weighing.queue_ticket_id }), {
+        title: t('weighings.invalidate'),
+        confirmText: t('weighings.invalidate'),
+        danger: true,
+      })
+      if (!ok) return
+    }
+    await runAction(weighing, 'weighings.invalidate_failed', async () => {
+      await apiFetch(`/weighings/${weighing.id}/invalidate/`, { method: 'POST' })
+      undoStore.setLastAction({
+        type: 'weighing_invalidate',
+        page: 'weighings',
+        weighingId: weighing.id,
+        description: t('weighings_lifecycle.undo_invalidation', { id: weighing.id }),
+        undo: { endpoint: `/weighings/${weighing.id}/validate/`, method: 'POST' },
+      })
+      await reload({ quiet: true })
+    })
+  }
+
+  // A customer's name unlock can be blocked by someone else's wrong guesses (the QR is on the
+  // public TV): a new link clears it. The old QR stops working.
+  const reissue = (weighing) => runAction(weighing, 'weighings_reissue.error', async () => {
+    await apiFetch(`/weighings/${weighing.id}/reissue-public-link/`, { method: 'POST' })
+    addToast({ title: t('weighings_reissue.done'), color: 'success' })
+    await reload({ quiet: true })
+  })
+
+  const remove = async (weighing) => {
+    const ok = await confirm(t('weighings.delete_confirm'), { title: t('weighings.delete_title'), confirmText: t('weighings.delete'), danger: true })
+    if (!ok) return
+    await runAction(weighing, 'weighings_lifecycle.delete_error', async () => {
+      // no "recreate" undo: it made a new, different weighing (the deletion is audited, with a
+      // snapshot of the deleted one, for the office)
+      await apiFetch(`/weighings/${weighing.id}/`, { method: 'DELETE' })
+      if (String(detailId) === String(weighing.id)) setDetailId(null)
+      await reload({ quiet: true })
+    })
+  }
+
+  const onCreated = async (result) => {
+    const replaced = manual?.replaceOpId
+    closeManual()
+    if (replaced) getOutbox().discard(replaced).catch(() => undefined)
+    if (result.ok && result.data?.id) {
+      const id = result.data.id
+      // the undo deletes it: the office's (the forklift never deletes, §1 roles)
+      if (perms.price) {
         undoStore.setLastAction({
           type: 'weighing_create',
           page: 'weighings',
-          weighingId: data.id,
-          description: t('weighings.undo_create', { id: data.id }),
-          undo: { endpoint: `/weighings/${data.id}/`, method: 'DELETE' },
+          weighingId: id,
+          description: t('weighings.undo_create', { id }),
+          undo: { endpoint: `/weighings/${id}/`, method: 'DELETE' },
         })
       }
-      setForm(emptyManual); setShowForm(false)
-      // not awaited: the list refreshes while a flyout or a modal may stay open
-      if (data?.id) announceWeighingCreated(data)
-      await fetchWeighings()
-    } catch (error) {
-      setFormError(describeError(error, t('weighings.create_failed')))
-    } finally { setSaving(false) }
+      addToast({ title: t('weighings_lifecycle.created', { id }), color: 'success' })
+      // not awaited: the list refreshes while a flyout or a modal of a feature stays open
+      announceWeighingCreated(result.data)
+    } else if (result.queued) {
+      addToast({ title: t('weighings_lifecycle.queued_toast'), color: 'warning', iconType: 'clock' })
+    }
+    await reload({ quiet: true })
   }
 
-  const handleValidate = async (id) => {
-    setBusyId(id)
-    setActionError('')
-    try {
-      await apiFetch(`/weighings/${id}/validate/`, { method: 'POST' })
-      // the undo (invalidation) is the office's: the forklift would always get a 403
-      if (canPrice) {
-        undoStore.setLastAction({ type: 'weighing_validate', weighingId: id, page: 'weighings', description: t('weighings_lifecycle.undo_validation', { id }), undo: { endpoint: `/weighings/${id}/invalidate/`, method: 'POST' } })
+  const onAssigned = async (result) => {
+    setAssignFor(null)
+    if (result?.ok) addToast({ title: t('weighings_lifecycle.assigned', { customer: result.customerNumber ?? result.data?.customer?.customer_number ?? '—' }), color: 'success' })
+    else if (result?.queued) addToast({ title: t('weighings_lifecycle.queued_toast'), color: 'warning', iconType: 'clock' })
+    await reload({ quiet: true })
+  }
+
+  // --- the one primary action of a row, by state (§2.3): Assign customer → Validate → Queue ---
+  const busyRow = (weighing) => busyId !== null && String(busyId) === String(weighing.id)
+  const primaryFor = (weighing) => {
+    const conflict = (weighing.syncItems || []).find((item) => (item.displayState ?? item.state) === 'conflict')
+    if (conflict) {
+      return { id: 'resolve', name: t('weighings_lifecycle.resolve'), icon: 'warning', color: 'danger', onClick: () => resolveConflict(conflict.id), 'data-test-subj': 'weighing-resolve' }
+    }
+    if (weighing.sync === 'failed') {
+      return { id: 'outbox', name: t('weighings_lifecycle.open_outbox'), icon: 'list', color: 'danger', onClick: () => openOutbox(), 'data-test-subj': 'weighing-open-outbox' }
+    }
+    if (!weighing.customer && !weighing.pending_customer && canAssign(perms, weighing)) {
+      return { id: 'assign', name: t('weighings.assign_customer'), icon: 'user', onClick: () => setAssignFor(weighing), 'data-test-subj': 'weighing-assign' }
+    }
+    if (canValidate(perms, weighing)) {
+      return { id: 'validate', name: t('weighings.validate'), icon: 'check', color: 'success', onClick: () => validate(weighing), 'data-test-subj': 'weighing-validate' }
+    }
+    if (canEnqueue(perms, weighing) || (perms.queue && weighing.pending_validation && !weighing.provisional && !weighing.queue_ticket_id && weighing.customer)) {
+      // the forklift's enqueue is the weighing's own endpoint, online only
+      const onlineOnly = !perms.queue
+      return {
+        id: 'enqueue',
+        name: onlineOnly && offline ? `${t('weighings.enqueue')} (${offlineReason})` : t('weighings.enqueue'),
+        icon: 'sortRight',
+        onClick: () => enqueue(weighing),
+        onlineOnly,
+        'data-test-subj': 'weighing-enqueue',
       }
-    } catch (error) {
-      // a refused validation (e.g. no customer yet) used to be ignored
-      setActionError(describeError(error, t('weighings.validate_failed')))
-    } finally {
-      await fetchWeighings()
-      setBusyId(null)
+    }
+    return null
+  }
+  const tablePrimaryAction = (weighing) => {
+    const action = primaryFor(weighing)
+    if (!action) return null
+    return {
+      ...action,
+      isLoading: busyRow(weighing),
+      isDisabled: (busyId !== null && !busyRow(weighing)) || (action.onlineOnly && offline),
     }
   }
 
-  const handleInvalidate = async (id) => {
-    setBusyId(id)
-    setActionError('')
-    try {
-      await apiFetch(`/weighings/${id}/invalidate/`, { method: 'POST' })
-    } catch (error) {
-      // e.g. 403 after the 15-minute window (administrators only) or 409 partita in milling
-      setActionError(describeError(error, t('weighings.invalidate_failed')))
-    } finally {
-      await fetchWeighings()
-      setBusyId(null)
-    }
+  // --- the other actions (⋯) ---
+  // online only: disabled without the server, the reason in the label (no tooltip on touch)
+  const onlineLabel = (label) => (offline ? `${label} (${offlineReason})` : label)
+  const idle = (weighing) => !busyRow(weighing)
+  const secondaryFor = (weighing) => [
+    canAssign(perms, weighing) && (weighing.customer || weighing.pending_customer)
+      && { id: 'change-customer', label: t('weighings.change_customer'), icon: 'user', onClick: () => setAssignFor(weighing) },
+    canEditPrice(perms, weighing) && { id: 'edit-price', label: t('weighings_lifecycle.edit_price'), icon: 'currency', onlineOnly: true, onClick: () => openDetail(weighing) },
+    canUnqueue(perms, weighing) && { id: 'unqueue', label: t('weighings.unqueue'), icon: 'exit', color: 'warning', onlineOnly: true, onClick: () => unqueue(weighing) },
+    canInvalidate(perms, weighing) && { id: 'invalidate', label: t('weighings.invalidate'), icon: 'cross', color: 'warning', onlineOnly: true, onClick: () => invalidate(weighing) },
+    canReissue(perms, weighing) && { id: 'reissue-public-link', label: t('weighings_reissue.action'), icon: 'refresh', onlineOnly: true, onClick: () => reissue(weighing) },
+    canDelete(perms, weighing) && { id: 'delete', label: t('weighings.delete'), icon: 'trash', color: 'danger', onlineOnly: true, onClick: () => remove(weighing) },
+  ].filter(Boolean)
+
+  const secondaryIds = ['change-customer', 'edit-price', 'unqueue', 'invalidate', 'reissue-public-link', 'delete']
+  const ACTION_TEXT = {
+    'change-customer': ['weighings.change_customer', 'user'],
+    'edit-price': ['weighings_lifecycle.edit_price', 'currency'],
+    unqueue: ['weighings.unqueue', 'exit'],
+    invalidate: ['weighings.invalidate', 'cross'],
+    'reissue-public-link': ['weighings_reissue.action', 'refresh'],
+    delete: ['weighings.delete', 'trash'],
   }
-
-  // A customer's name unlock can be blocked by someone else's wrong guesses (the QR is on
-  // the public TV): a new link clears it. The old QR stops working.
-  const handleReissuePublicLink = async (id) => {
-    setBusyId(id)
-    setActionError('')
-    try {
-      await apiFetch(`/weighings/${id}/reissue-public-link/`, { method: 'POST' })
-      addToast({ title: t('weighings_reissue.done'), color: 'success' })
-    } catch (error) {
-      setActionError(describeError(error, t('weighings_reissue.error')))
-    } finally { setBusyId(null) }
-  }
-
-  const handleDelete = async (id) => {
-    if (!(await confirm(t('weighings.delete_confirm'), { title: t('weighings.delete_title'), confirmText: t('weighings.delete'), danger: true }))) return
-    setBusyId(id)
-    setActionError('')
-    try {
-      // No "recreate" undo: it made a new, different weighing (the deletion is audited, with
-      // a snapshot of the deleted one, for the office).
-      await apiFetch(`/weighings/${id}/`, { method: 'DELETE' })
-      await fetchWeighings()
-    } catch (error) {
-      setActionError(describeError(error, t('weighings_lifecycle.delete_error')))
-    } finally { setBusyId(null) }
-  }
-
-  const handleEnqueueWeighing = async (id) => {
-    setBusyId(id)
-    setActionError('')
-    try {
-      await apiFetch(`/weighings/${id}/enqueue/`, { method: 'POST' })
-    } catch (error) {
-      setActionError(describeError(error, t('weighings.enqueue_failed')))
-    } finally {
-      await fetchWeighings()
-      setBusyId(null)
-    }
-  }
-
-  const handleAssignCustomer = async (weighingId, customerId) => {
-    if (!customerId) {
-      setActionError(t('weighings.select_customer'))
-      return
-    }
-    setAssignBusyId(weighingId)
-    setActionError('')
-    try {
-      await apiFetch(`/weighings/${weighingId}/assign-customer/`, { method: 'POST', body: { customer_id: Number(customerId) } })
-      await fetchWeighings()
-    } catch (error) {
-      setActionError(describeError(error, t('weighings.assign_failed')))
-    } finally {
-      setAssignBusyId(null)
-    }
-  }
-
-  const handleQuickCreateAndAssign = async (weighingId, firstName, lastName) => {
-    if (!firstName || !lastName) {
-      setActionError(t('weighings.quick_customer_names_required'))
-      return
-    }
-
-    setAssignBusyId(weighingId)
-    setActionError('')
-    try {
-      const payload = {
-        // Quick creation at the weighing area: name only, the office completes the record
-        // later (flagged as "da correggere" instead of storing a fake address).
-        create_customer: {
-          first_name: firstName,
-          last_name: lastName,
-          full_name: `${firstName} ${lastName}`.trim(),
-          country_code: 'IT',
-          quick_create: true,
-        },
+  const ONLINE_ONLY = new Set(['edit-price', 'unqueue', 'invalidate', 'reissue-public-link', 'delete'])
+  const COLORS = { unqueue: 'warning', invalidate: 'warning', delete: 'danger' }
+  const find = (weighing, id) => secondaryFor(weighing).find((action) => action.id === id)
+  const rowActions = [
+    {
+      name: t('weighings_lifecycle.details'),
+      description: t('weighings_lifecycle.details_description'),
+      type: 'button',
+      icon: 'inspect',
+      'data-test-subj': 'weighing-details',
+      onClick: (weighing) => openDetail(weighing),
+    },
+    ...secondaryIds.map((id) => {
+      const [labelKey, icon] = ACTION_TEXT[id]
+      const label = t(labelKey)
+      return {
+        name: ONLINE_ONLY.has(id) ? onlineLabel(label) : label,
+        description: id === 'reissue-public-link' ? t('weighings_reissue.description') : label,
+        type: 'button',
+        icon,
+        color: COLORS[id],
+        'data-test-subj': `weighing-${id}`,
+        available: (weighing) => Boolean(find(weighing, id)),
+        enabled: (weighing) => idle(weighing) && !(ONLINE_ONLY.has(id) && offline),
+        onClick: (weighing) => find(weighing, id)?.onClick(),
       }
-      await apiFetch(`/weighings/${weighingId}/assign-customer/`, { method: 'POST', body: payload })
-      await fetchWeighings()
-    } catch (error) {
-      setActionError(describeError(error, t('weighings.quick_customer_failed')))
-    } finally {
-      setAssignBusyId(null)
-    }
-  }
+    }),
+    // Slot actions (WP-RIC, WP-PROV): each decides its own availability
+    ...receiptActions.actions,
+    ...provenanceActions.actions,
+  ]
 
-  const handleUndoQueueTicket = async (queueTicketId) => {
-    if (!queueTicketId) return
-    setUndoBusyId(queueTicketId)
-    setActionError('')
-    try {
-      // "Annulla coda" = take the partita out of the queue (it was the generic undo of the
-      // ticket's LAST operation, which could put a requeued partita back into milling)
-      await apiFetch(`/queue-tickets/${queueTicketId}/remove/`, { method: 'POST' })
-      await fetchWeighings()
-    } catch (error) {
-      setActionError(describeError(error, t('weighings_lifecycle.unqueue_error')))
-    } finally {
-      setUndoBusyId(null)
-    }
-  }
+  // the detail flyout: the primary action and the others as labelled buttons
+  const detailActions = detail ? [
+    ...(() => {
+      const primary = primaryFor(detail)
+      return primary ? [{ id: primary.id, label: primary.name, icon: primary.icon, color: primary.color, primary: true, onClick: primary.onClick, onlineOnly: primary.onlineOnly, isLoading: busyRow(detail), isDisabled: !idle(detail) }] : []
+    })(),
+    ...secondaryFor(detail)
+      .filter((action) => action.id !== 'edit-price') // the editor is in the flyout itself
+      .map((action) => ({ ...action, isDisabled: !idle(detail) })),
+  ] : []
 
-  const statusLabel = (key) => t(`weighings.status_${key}`)
-  const displayedWeighings = useMemo(() => weighings.map((w) => ({
-    ...w,
-    customer_label: w.customer ? `${w.customer.customer_number} ${w.customer.full_name}` : t('weighings.status_no_customer'),
-    price_value: toNumber(w.applied_price_per_kg) || 0,
-    status_key: weighingStatus(w),
-    status_label: t(`weighings.status_${weighingStatus(w)}`),
-  })), [weighings, t])
-
+  // --- bulk actions ---
   const reportFailures = (failures, titleKey) => {
     if (failures.length === 0) return
     addToast({ title: t(titleKey, { count: failures.length }), text: describeError(failures[0], t('weighings.request_failed')), color: 'danger' })
   }
 
   const bulkValidate = async (selected, clearSelection) => {
-    const targets = selected.filter((w) => weighingStatus(w) === 'unvalidated')
-    if (targets.length === 0) { await alert(t('weighings.bulk_validate_none'), { title: t('weighings.bulk_validate_title') }); return }
-    reportFailures(await settleAll(targets.map((w) => apiFetch(`/weighings/${w.id}/validate/`, { method: 'POST' }))), 'weighings.bulk_validate_failed')
+    const targets = selected.filter((weighing) => canValidate(perms, weighing))
+    if (targets.length === 0) {
+      addToast({ title: t('weighings.bulk_validate_title'), text: t('weighings.bulk_validate_none'), color: 'warning' })
+      return
+    }
+    // one after the other: the validations of a mill never raced each other on the server
+    const failures = []
+    let queued = 0
+    for (const weighing of targets) {
+      try {
+        const result = await bulkOperation.submit('weighing.validate', weighingRef(weighing))
+        if (result?.queued) queued += 1
+      } catch (error) {
+        failures.push(error)
+      }
+    }
+    reportFailures(failures, 'weighings.bulk_validate_failed')
+    if (queued > 0) addToast({ title: t('weighings_lifecycle.bulk_queued', { count: queued }), color: 'warning', iconType: 'clock' })
     clearSelection()
-    await fetchWeighings()
+    await reload({ quiet: true })
   }
 
   const bulkDelete = async (selected, clearSelection) => {
-    if (!(await confirm(t('weighings.bulk_delete_confirm', { count: selected.length }), { title: t('weighings.bulk_delete_title'), confirmText: t('weighings.delete'), danger: true }))) return
-    reportFailures(await settleAll(selected.map((w) => apiFetch(`/weighings/${w.id}/`, { method: 'DELETE' }))), 'weighings.bulk_delete_failed')
+    if (offline) {
+      addToast({ title: t('weighings.bulk_delete'), text: offlineReason, color: 'warning' })
+      return
+    }
+    const targets = selected.filter((weighing) => canDelete(perms, weighing))
+    if (targets.length === 0) {
+      addToast({ title: t('weighings.bulk_delete_title'), text: t('weighings_lifecycle.bulk_delete_none'), color: 'warning' })
+      return
+    }
+    const ok = await confirm(t('weighings.bulk_delete_confirm', { count: targets.length }), { title: t('weighings.bulk_delete_title'), confirmText: t('weighings.delete'), danger: true })
+    if (!ok) return
+    const failures = []
+    for (const weighing of targets) {
+      try {
+        await apiFetch(`/weighings/${weighing.id}/`, { method: 'DELETE' })
+      } catch (error) {
+        failures.push(error)
+      }
+    }
+    reportFailures(failures, 'weighings.bulk_delete_failed')
     clearSelection()
-    await fetchWeighings()
+    await reload({ quiet: true })
   }
 
-  const counts = useMemo(() => {
-    const c = { validated: 0, unvalidated: 0, no_customer: 0 }
-    weighings.forEach((w) => { c[weighingStatus(w)]++ })
-    return c
-  }, [weighings])
+  const bulkActions = perms.manage ? [
+    { name: t('weighings.bulk_validate'), icon: 'check', color: 'success', 'data-test-subj': 'weighings-bulk-validate', onClick: bulkValidate },
+    ...(perms.price ? [{ name: onlineLabel(t('weighings.bulk_delete')), icon: 'trash', color: 'danger', 'data-test-subj': 'weighings-bulk-delete', onClick: bulkDelete }] : []),
+  ] : []
 
-  const grossWeight = Number(form.gross_kg)
-  const computedBoxCount = grossWeight > 0
-    ? grossWeight <= settings.single_box_weight_limit_kg
-      ? 1
-      : Math.ceil(grossWeight / settings.single_box_weight_limit_kg)
-    : 1
-  const effectiveBoxCount = userBoxCount || computedBoxCount
-  const computedTare = form.tare_mode === 'manual'
-    ? Number(form.tare_kg || settings.box_tare_kg)
-    : effectiveBoxCount * settings.box_tare_kg
-  const netPreview = grossWeight > 0 ? Math.max(grossWeight - computedTare, 0) : ''
-  const weighingColumns = [
+  // --- chips, filters, columns ---
+  const counts = useMemo(() => {
+    const result = { unvalidated: 0, no_customer: 0, validated: 0, queued: 0 }
+    rows.forEach((row) => {
+      result[row.status_key] += 1
+      if (row.in_queue) result.queued += 1
+    })
+    return result
+  }, [rows])
+  const quickFilters = [
+    { id: 'unvalidated', label: t('weighings.filter_unvalidated'), clause: 'status_key:unvalidated', count: counts.unvalidated },
+    { id: 'no_customer', label: t('weighings.filter_no_customer'), clause: 'status_key:no_customer', count: counts.no_customer },
+    { id: 'validated', label: t('weighings_lifecycle.filter_validated'), clause: 'status_key:validated', count: counts.validated },
+    { id: 'queued', label: t('weighings_lifecycle.filter_queued'), clause: 'is:in_queue', count: counts.queued },
+  ]
+  const filters = [
+    {
+      type: 'field_value_selection',
+      field: 'source_key',
+      name: t('weighings.source'),
+      multiSelect: false,
+      options: SOURCES.map((value) => ({ value, name: t(`public_weighing.source_${value}`) })),
+    },
+    {
+      type: 'field_value_selection',
+      field: 'movement_key',
+      name: t('weighings.movement_type'),
+      multiSelect: false,
+      options: [
+        { value: 'entry', name: t('weighings.type_entry') },
+        { value: 'exit', name: t('weighings.type_exit') },
+      ],
+    },
+  ]
+
+  const columns = [
     {
       field: 'customer_label',
       name: t('weighings.customer'),
-      width: '28rem',
-      minWidth: '18rem',
-      render: (_value, weighing) => <CustomerCell weighing={weighing} user={user} busy={assignBusyId === weighing.id} onAssign={handleAssignCustomer} onQuickCreate={(id) => setQuickCreate({ weighingId: id, first: '', last: '' })} />,
+      hideable: false,
+      mobileOptions: { header: false, enlarge: true },
+      render: (_value, weighing) => <CustomerCell weighing={weighing} user={user} onOpen={openDetail} />,
     },
-    { field: 'occurred_at', name: t('weighings.occurred_at'), dataType: 'date', width: '11rem', minWidth: '11rem', render: (value) => formatDateTime(value) },
-    { field: 'net_kg', name: t('weighings.net_kg'), dataType: 'number', width: '7rem', minWidth: '7rem', align: 'right', render: (value) => grams(value) },
-    { field: 'tare_kg', name: t('weighings.tare_kg'), dataType: 'number', width: '7rem', minWidth: '7rem', align: 'right', render: (value) => (value ? grams(value) : '-') },
-    { field: 'source', name: t('weighings.source'), width: '7rem', minWidth: '7rem', render: (value) => (sourceKey(value) ? t(`public_weighing.source_${sourceKey(value)}`) : '-') },
-    { field: 'price_value', name: t('weighings.price_column'), dataType: 'number', width: '19rem', minWidth: '19rem', render: (_value, weighing) => (canEditPrice(weighing) ? <PriceEditor weighing={weighing} onSaved={fetchWeighings} /> : formatPricePerKg(weighing.applied_price_per_kg ?? 0)) },
-    { field: 'status_label', name: t('weighings.status'), width: '9rem', minWidth: '9rem', render: (_value, weighing) => { const key = weighingStatus(weighing); return <EuiText size="xs"><EuiBadge color={STATUS_COLOR[key]}>{statusLabel(key)}</EuiBadge>{weighing.is_validated && weighing.validated_by_username && <><br />{t('weighings.validated_by', { username: weighing.validated_by_username })}</>}</EuiText> } },
+    { field: 'occurred_at', name: t('weighings.occurred_at'), dataType: 'date', render: (value) => formatDateTime(value) },
+    { field: 'net_kg', name: t('weighings.net_kg'), dataType: 'number', align: 'right', render: (value) => kg(value) },
+    { field: 'tare_kg', name: t('weighings.tare_kg'), dataType: 'number', align: 'right', render: (value) => kg(value) },
+    { field: 'gross_kg', name: t('weighings_lifecycle.gross_kg'), dataType: 'number', align: 'right', defaultHidden: true, render: (value) => kg(value) },
+    { field: 'box_count', name: t('weighings.box_count'), dataType: 'number', align: 'right', defaultHidden: true, render: (value) => value ?? '—' },
+    { field: 'source_key', name: t('weighings.source'), render: (value) => (value ? t(`public_weighing.source_${value}`) : '—') },
+    { field: 'movement_key', name: t('weighings.movement_type'), defaultHidden: true, render: (value) => t(value === 'exit' ? 'weighings.type_exit' : 'weighings.type_entry') },
+    // prices are the office's: the forklift never sees them (§1 roles)
+    ...(perms.price ? [{
+      field: 'price_value',
+      name: t('weighings.price_column'),
+      dataType: 'number',
+      align: 'right',
+      render: (_value, weighing) => {
+        if (weighing.provisional) return '—'
+        const text = (
+          <>
+            {formatPricePerKg(weighing.applied_price_per_kg)}
+            {weighing.amount && <><br /><EuiText size="xs" color="subdued" component="span">{formatEuro(weighing.amount)}</EuiText></>}
+          </>
+        )
+        return canEditPrice(perms, weighing)
+          ? <EuiLink onClick={() => openDetail(weighing)} data-test-subj="weighing-price-open">{text}</EuiLink>
+          : <span data-test-subj="weighing-price-text">{text}</span>
+      },
+    }] : []),
+    { field: 'status_label', name: t('weighings.status'), hideable: false, render: (_value, weighing) => <StatusCell weighing={weighing} /> },
   ]
-  const weighingActions = [...(canManage ? [
-        { name: t('weighings.validate'), description: t('weighings.validate_description'), type: 'icon', icon: 'check', color: 'success', isPrimary: true, 'data-test-subj': 'weighing-validate', available: (weighing) => weighingStatus(weighing) === 'unvalidated', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleValidate(weighing.id) },
-        { name: t('weighings.enqueue'), description: t('weighings.enqueue'), type: 'icon', icon: 'chevronSingleRight', color: 'success', isPrimary: true, 'data-test-subj': 'weighing-enqueue', available: (weighing) => weighingStatus(weighing) === 'validated' && weighing.queue_ticket_status !== 'queued', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleEnqueueWeighing(weighing.id) },
-        { name: t('weighings.unqueue'), description: (weighing) => t('weighings.unqueue_description', { number: weighing.queue_ticket_number || weighing.queue_ticket_id }), type: 'icon', icon: 'undo', color: 'warning', 'data-test-subj': 'weighing-unqueue', available: (weighing) => weighing.queue_ticket_id && weighing.queue_ticket_status === 'queued', enabled: (weighing) => undoBusyId !== weighing.queue_ticket_id, onClick: (weighing) => handleUndoQueueTicket(weighing.queue_ticket_id) },
-        // the office (not the forklift); after 15 minutes the backend asks for an administrator
-        { name: t('weighings.invalidate'), description: t('weighings.invalidate'), type: 'icon', icon: 'cross', color: 'warning', 'data-test-subj': 'weighing-invalidate', available: (weighing) => canPrice && weighingStatus(weighing) === 'validated', enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleInvalidate(weighing.id) },
-        { name: t('weighings_reissue.action'), description: t('weighings_reissue.description'), type: 'icon', icon: 'refresh', 'data-test-subj': 'weighing-reissue-public-link', available: () => canPrice, enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleReissuePublicLink(weighing.id) },
-        { name: t('weighings.delete'), description: t('weighings.delete_title'), type: 'icon', icon: 'trash', color: 'danger', isPrimary: true, 'data-test-subj': 'weighing-delete', available: (weighing) => canDelete(weighing), enabled: (weighing) => busyId !== weighing.id, onClick: (weighing) => handleDelete(weighing.id) },
-  ] : []), ...receiptActions.actions, ...provenanceActions.actions]
 
-  const closeForm = () => { setShowForm(false); setForm(emptyManual); setFormError('') }
-  const occurredAt = form.occurred_at ? moment(form.occurred_at) : null
-  const pickerLocale = i18n.language === 'it' ? 'it' : 'en'
+  // --- header and toolbar ---
+  const periodToolbar = (
+    <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
+      <EuiFlexItem grow={false}>
+        <EuiButtonGroup
+          legend={t('weighings_lifecycle.period')}
+          buttonSize={touch ? 'm' : 's'}
+          idSelected={period}
+          onChange={setPeriod}
+          options={PERIODS.map((id) => ({ id, label: t(`weighings_lifecycle.period_${id}`), 'data-test-subj': `weighings-period-${id}` }))}
+          data-test-subj="weighings-period"
+          css={touch ? { '.euiButtonGroupButton': TOUCH_TARGET } : undefined}
+        />
+      </EuiFlexItem>
+      {data.truncated && (
+        <EuiFlexItem grow={false}>
+          <EuiText size="xs" color="subdued" data-test-subj="weighings-truncated">
+            {t('weighings_lifecycle.truncated', { shown: MAX_ROWS, total: data.total })}
+          </EuiText>
+        </EuiFlexItem>
+      )}
+    </EuiFlexGroup>
+  )
+
+  const description = data.lastUpdated
+    ? t('weighings_lifecycle.summary', { count: rows.length, time: formatTime(data.lastUpdated) })
+    : t('weighings_lifecycle.summary_loading')
 
   return (
     <>
       {dialog}
       <EuiPageTemplate.Header
         pageTitle={t('nav.weighings')}
-        description={t('weighings.last_update', { time: lastUpdated ? formatTime(lastUpdated, { seconds: true }) : '---' })}
+        description={description}
         rightSideItems={[
-          ...(canManage ? [<EuiButton key="manual" fill iconType="plus" data-test-subj="manual-weighing-open" onClick={() => {
-            setForm((current) => (current.occurred_at ? current : { ...current, occurred_at: moment().format('YYYY-MM-DDTHH:mm') }))
-            setShowForm(true)
-            setFormError('')
-          }}>{t('weighings.manual_open')}</EuiButton>] : []),
-          <EuiButton key="refresh" iconType="refresh" data-test-subj="weighings-refresh" onClick={fetchWeighings} isLoading={loading}>{t('weighings.refresh')}</EuiButton>,
+          ...(perms.manage ? [(
+            <EuiButton
+              key="manual"
+              fill
+              iconType="plus"
+              size={touch ? 'm' : 's'}
+              onClick={() => setManual({ customerId: '' })}
+              data-test-subj="manual-weighing-open"
+              css={touchCss}
+            >
+              {t('weighings.manual_open')}
+            </EuiButton>
+          )] : []),
+          <EuiButton
+            key="refresh"
+            iconType="refresh"
+            size={touch ? 'm' : 's'}
+            onClick={() => reload()}
+            isLoading={data.loading}
+            data-test-subj="weighings-refresh"
+            css={touchCss}
+          >
+            {t('weighings.refresh')}
+          </EuiButton>,
         ]}
-      >
-        <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-          {Object.entries(STATUS_COLOR).map(([key, color]) => (
-            <EuiFlexItem grow={false} key={key}>
-              <EuiBadge color={color} data-test-subj={`weighings-count-${key}`}>{statusLabel(key)}: {counts[key]}</EuiBadge>
-            </EuiFlexItem>
-          ))}
-          <EuiFlexItem grow={false}>
-            <EuiBadge color="hollow">{t('weighings.total_count', { count: weighings.length })}</EuiBadge>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiPageTemplate.Header>
+      />
 
       <EuiPageTemplate.Section>
-        {(loadError || actionError) && (
+        {actionError && (
           <>
-            <EuiCallOut color="danger" iconType="error" title={actionError || loadError} data-test-subj="weighings-error" />
+            <EuiCallOut color="danger" iconType="error" title={actionError} onDismiss={() => setActionError('')} data-test-subj="weighings-error" />
             <EuiSpacer size="m" />
           </>
         )}
         <DataTable
           tableId="weighings"
-          loading={loading}
-          items={displayedWeighings}
-          columns={weighingColumns}
-          actions={weighingActions}
-          selectable={canManage}
-          bulkActions={canManage ? [
-            { name: t('weighings.bulk_validate'), icon: 'check', color: 'success', 'data-test-subj': 'weighings-bulk-validate', onClick: bulkValidate },
-            ...(canPrice ? [{ name: t('weighings.bulk_delete'), icon: 'trash', color: 'danger', 'data-test-subj': 'weighings-bulk-delete', onClick: bulkDelete }] : []),
-          ] : []}
-          filters={[{
-            type: 'field_value_selection',
-            field: 'status_key',
-            name: t('weighings.status'),
-            multiSelect: false,
-            options: [
-              { value: 'validated', name: t('weighings.filter_validated') },
-              { value: 'unvalidated', name: t('weighings.filter_unvalidated') },
-              { value: 'no_customer', name: t('weighings.filter_no_customer') },
-            ],
-          }]}
+          urlState
+          searchMode="server"
+          onQueryChange={({ text }) => setSearch(text.trim())}
+          searchProps={{ placeholder: t('weighings.search'), 'aria-label': t('weighings.search') }}
+          toolbar={periodToolbar}
+          quickFilters={quickFilters}
+          filters={filters}
+          loading={data.loading}
+          error={data.error ? describeError(data.error, t('weighings.load_failed')) : null}
+          onRetry={() => reload()}
+          stale={data.savedAt}
+          items={rows}
+          columns={columns}
+          primaryAction={tablePrimaryAction}
+          actions={rowActions}
+          bulkActions={bulkActions}
           rowHeader="customer_label"
-          onSearchChange={handleSearchChange}
           caption={t('weighings.caption')}
-          searchPlaceholder={t('weighings.search')}
           initialSort={{ field: 'occurred_at', direction: 'desc' }}
-          noItemsMessage={t('weighings.none')}
+          noItemsMessage={t(period === 'all' ? 'weighings.none' : 'weighings_lifecycle.none_in_period')}
           rowProps={(weighing) => ({
             'data-weighing-id': weighing.id,
-            'data-test-subj': `weighing-row-${weighing.source_ref || weighing.id}`,
-            isSelected: highlightedWeighingId === weighing.id,
+            'data-test-subj': weighing.provisional ? `weighing-row-pending-${weighing.opId}` : `weighing-row-${weighing.source_ref || weighing.id}`,
+            isSelected: highlightedId !== null && String(highlightedId) === String(weighing.id),
           })}
         />
       </EuiPageTemplate.Section>
 
-      {showForm && canManage && (
-        <EuiFlyout onClose={closeForm} size="m" ownFocus aria-labelledby="manual-weighing-title" data-test-subj="manual-weighing-flyout">
-          <EuiFlyoutHeader hasBorder>
-            <EuiTitle size="m"><h2 id="manual-weighing-title">{t('weighings.manual_title')}</h2></EuiTitle>
-          </EuiFlyoutHeader>
-          <EuiFlyoutBody>
-            <EuiForm component="form" id="manual-weighing-form" onSubmit={handleManualCreate} isInvalid={Boolean(formError)} error={formError}>
-              <EuiFormRow label={t('weighings.customer')} fullWidth>
-                <CustomerComboBox value={form.customer_id} onChange={(id) => setForm({ ...form, customer_id: id })} data-test-subj="manual-weighing-customer" />
-              </EuiFormRow>
-              <EuiFlexGrid columns={2} gutterSize="m">
-                <EuiFlexItem>
-                  <EuiFormRow label={t('weighings.date_time')} fullWidth>
-                    <EuiDatePicker
-                      fullWidth
-                      showTimeSelect
-                      data-test-subj="manual-weighing-date"
-                      selected={occurredAt}
-                      onChange={(date) => setForm({ ...form, occurred_at: date ? date.format('YYYY-MM-DDTHH:mm') : '' })}
-                      dateFormat="DD/MM/YYYY HH:mm"
-                      timeFormat="HH:mm"
-                      locale={pickerLocale}
-                    />
-                  </EuiFormRow>
-                </EuiFlexItem>
-                <EuiFlexItem>
-                  <EuiFormRow label={t('weighings.gross')} fullWidth>
-                    <EuiFieldNumber fullWidth append="kg" min={0.001} step={0.001} value={form.gross_kg}
-                      data-test-subj="manual-weighing-gross"
-                      onChange={(e) => setForm({ ...form, gross_kg: e.target.value })} placeholder="120.000" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-              </EuiFlexGrid>
-              <EuiFormRow label={t('weighings.tare_method')} fullWidth>
-                <EuiRadioGroup
-                  data-test-subj="manual-weighing-tare-mode"
-                  options={[
-                    { id: 'default', label: t('weighings.tare_by_crates') },
-                    { id: 'manual', label: t('weighings.tare_manual') },
-                  ]}
-                  idSelected={form.tare_mode}
-                  onChange={(id) => setForm(id === 'default' ? { ...form, tare_mode: 'default', tare_override_enabled: false, tare_confirmed: false } : { ...form, tare_mode: 'manual' })}
-                />
-              </EuiFormRow>
-              {form.tare_mode === 'default' ? (
-                <EuiFlexGrid columns={2} gutterSize="m">
-                  <EuiFlexItem>
-                    <EuiFormRow label={t('weighings.box_count')} fullWidth>
-                      <EuiFieldNumber fullWidth min={1} step={1} value={form.box_count}
-                        data-test-subj="manual-weighing-box-count"
-                        onChange={(e) => setForm({ ...form, box_count: e.target.value })}
-                        placeholder={t('weighings.box_count_auto', { count: computedBoxCount })} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                  <EuiFlexItem>
-                    <EuiFormRow label={t('weighings.computed_tare')} fullWidth>
-                      <EuiFieldText fullWidth append="kg" value={computedTare.toFixed(3)} readOnly data-test-subj="manual-weighing-tare-preview" />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                </EuiFlexGrid>
-              ) : (
-                <>
-                  <EuiFormRow display="row" fullWidth>
-                    <EuiSwitch
-                      data-test-subj="manual-weighing-tare-unlock"
-                      label={t('weighings.tare_unlock')}
-                      checked={form.tare_override_enabled}
-                      onChange={(e) => setForm({ ...form, tare_override_enabled: e.target.checked })}
-                    />
-                  </EuiFormRow>
-                  <EuiFormRow label={t('weighings.manual_tare')} fullWidth>
-                    <EuiFieldNumber fullWidth append="kg" min={0} step={0.001} value={form.tare_kg}
-                      data-test-subj="manual-weighing-tare"
-                      disabled={!form.tare_override_enabled}
-                      onChange={(e) => setForm({ ...form, tare_kg: e.target.value })}
-                      placeholder={settings.box_tare_kg.toFixed(3)} />
-                  </EuiFormRow>
-                  <EuiFormRow fullWidth>
-                    <EuiCheckbox
-                      id="tare_confirmed"
-                      data-test-subj="manual-weighing-tare-confirmed"
-                      checked={form.tare_confirmed}
-                      onChange={(e) => setForm({ ...form, tare_confirmed: e.target.checked })}
-                      disabled={!form.tare_override_enabled}
-                      label={t('weighings.tare_confirm')}
-                    />
-                  </EuiFormRow>
-                </>
-              )}
-              <EuiFlexGrid columns={2} gutterSize="m">
-                <EuiFlexItem>
-                  <EuiFormRow label={t('weighings.net_preview')} fullWidth>
-                    <EuiFieldText fullWidth append="kg" value={netPreview !== '' ? netPreview.toFixed(3) : ''} readOnly data-test-subj="manual-weighing-net-preview" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-                <EuiFlexItem>
-                  <EuiFormRow label={t('weighings.movement_type')} fullWidth>
-                    <EuiSelect
-                      fullWidth
-                      data-test-subj="manual-weighing-movement-type"
-                      value={form.movement_type}
-                      onChange={(e) => setForm({ ...form, movement_type: e.target.value })}
-                      options={[
-                        { value: '1', text: t('weighings.type_entry') },
-                        { value: '2', text: t('weighings.type_exit') },
-                      ]}
-                    />
-                  </EuiFormRow>
-                </EuiFlexItem>
-              </EuiFlexGrid>
-            </EuiForm>
-          </EuiFlyoutBody>
-          <EuiFlyoutFooter>
-            <EuiFlexGroup justifyContent="spaceBetween">
-              <EuiFlexItem grow={false}><EuiButtonEmpty data-test-subj="manual-weighing-cancel" onClick={closeForm}>{t('common.cancel')}</EuiButtonEmpty></EuiFlexItem>
-              <EuiFlexItem grow={false}><EuiButton type="submit" form="manual-weighing-form" fill isLoading={saving || settingsLoading} data-test-subj="manual-weighing-submit">{t('weighings.manual_submit')}</EuiButton></EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiFlyoutFooter>
-        </EuiFlyout>
+      {manual && perms.manage && (
+        <ManualWeighingFlyout
+          settings={settings}
+          initialCustomerId={manual.customerId}
+          initialForm={manual.initialForm}
+          onClose={closeManual}
+          onDone={onCreated}
+        />
       )}
-
-      {quickCreate && (
-        <EuiModal onClose={() => setQuickCreate(null)} maxWidth={420}>
-          <EuiModalHeader><EuiModalHeaderTitle>{t('weighings.quick_customer')}</EuiModalHeaderTitle></EuiModalHeader>
-          <EuiModalBody>
-            <EuiForm
-              component="form"
-              id="quick-customer-form"
-              onSubmit={async (e) => {
-                e.preventDefault()
-                const { weighingId, first, last } = quickCreate
-                setQuickCreate(null)
-                await handleQuickCreateAndAssign(weighingId, first.trim(), last.trim())
-              }}
-            >
-              <EuiFormRow label={t('users.first_name')}>
-                <EuiFieldText autoFocus required data-test-subj="quick-customer-first-name" value={quickCreate.first} onChange={(e) => setQuickCreate({ ...quickCreate, first: e.target.value })} />
-              </EuiFormRow>
-              <EuiFormRow label={t('users.last_name')}>
-                <EuiFieldText required data-test-subj="quick-customer-last-name" value={quickCreate.last} onChange={(e) => setQuickCreate({ ...quickCreate, last: e.target.value })} />
-              </EuiFormRow>
-            </EuiForm>
-          </EuiModalBody>
-          <EuiModalFooter>
-            <EuiButtonEmpty data-test-subj="quick-customer-cancel" onClick={() => setQuickCreate(null)}>{t('common.cancel')}</EuiButtonEmpty>
-            <EuiButton type="submit" form="quick-customer-form" fill data-test-subj="quick-customer-submit">{t('weighings.quick_customer_submit')}</EuiButton>
-          </EuiModalFooter>
-        </EuiModal>
+      {assignFor && (
+        <AssignCustomerModal weighing={assignFor} user={user} onClose={() => setAssignFor(null)} onDone={onAssigned} />
       )}
+      {detail && (
+        <WeighingDetailFlyout
+          weighing={detail}
+          perms={perms}
+          actions={detailActions}
+          onClose={() => setDetailId(null)}
+          onPriceSaved={() => reload({ quiet: true })}
+        />
+      )}
+      {/* Slot elements (WP-RIC modal, WP-PROV flyout): rendered at the end of the page */}
       {receiptActions.element}
       {provenanceActions.element}
     </>

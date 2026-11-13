@@ -1,0 +1,115 @@
+// Helpers of the weighings specs (docs/specs/fase-2-ux-offline.md §4.2 B, C, E5, I7-I9; WP6).
+// Data reserved to WP6 by the seed (seeding.py): customers C0041-C0045 and the weighings without
+// a customer e2e-W9 ... e2e-W12. Specs restore what they change in `finally`.
+//   const w9 = await weighingByRef(page.request, 'e2e-W9')
+//   const mine = await weighingsOf(page.request, 'C0041')
+//   await pickCustomer(page, flyout, 'C0041')
+//   await resetWeighing(request, w9.id)            // back to "without customer, not validated"
+const { expect } = require('@playwright/test')
+const { csrfHeaders } = require('../authHelper')
+
+const API = '/api/v1'
+
+async function json(response, what) {
+  expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBeTruthy()
+  return response.status() === 204 ? null : response.json()
+}
+
+// A seeded weighing by its source_ref (e2e-W9): the search is "contains", e2e-W1 matches W10.
+async function weighingByRef(request, ref) {
+  const page = await json(await request.get(`${API}/weighings/?search=${encodeURIComponent(ref)}&page_size=200`), `search ${ref}`)
+  const weighing = (page.results ?? page).find((item) => item.source_ref === ref)
+  expect(weighing, `weighing ${ref}`).toBeTruthy()
+  return weighing
+}
+
+async function weighingById(request, id) {
+  return json(await request.get(`${API}/weighings/${id}/`), `GET weighing ${id}`)
+}
+
+// Every weighing of a customer (newest first).
+async function weighingsOf(request, customerNumber) {
+  const page = await json(await request.get(`${API}/weighings/?customer__customer_number=${encodeURIComponent(customerNumber)}&page_size=200`), `weighings of ${customerNumber}`)
+  return page.results ?? page
+}
+
+async function customerByNumber(request, customerNumber) {
+  const page = await json(await request.get(`${API}/customers/?search=${encodeURIComponent(customerNumber)}&page_size=200`), `customer ${customerNumber}`)
+  const customer = (page.results ?? page).find((item) => item.customer_number === customerNumber)
+  expect(customer, `customer ${customerNumber}`).toBeTruthy()
+  return customer
+}
+
+async function post(request, path, data) {
+  return request.post(`${API}${path}`, { ...(data === undefined ? {} : { data }), headers: await csrfHeaders(request) })
+}
+
+async function patch(request, path, data) {
+  return request.patch(`${API}${path}`, { data, headers: await csrfHeaders(request) })
+}
+
+async function remove(request, path) {
+  return request.delete(`${API}${path}`, { headers: await csrfHeaders(request) })
+}
+
+// A seeded weighing back to "without customer, not validated" (an administrator's session).
+async function resetWeighing(request, id) {
+  const current = await weighingById(request, id)
+  if (current.is_validated) await json(await post(request, `/weighings/${id}/invalidate/`), `invalidate ${id}`)
+  if (current.customer) await json(await patch(request, `/weighings/${id}/`, { customer_id: null }), `unassign ${id}`)
+}
+
+async function assignCustomer(request, weighingId, customerId) {
+  return json(await post(request, `/weighings/${weighingId}/assign-customer/`, { customer_id: customerId }), `assign ${weighingId}`)
+}
+
+// Deletes the weighings a test created (an administrator's session: validated ones too).
+async function deleteWeighings(request, ids) {
+  for (const id of ids) {
+    const response = await remove(request, `/weighings/${id}/`)
+    expect([204, 404], `delete weighing ${id}`).toContain(response.status())
+  }
+}
+
+// The manual weighing flyout, opened from the page header.
+async function openManualWeighing(page) {
+  await page.locator('[data-test-subj="manual-weighing-open"]').click()
+  const flyout = page.locator('[data-test-subj="manual-weighing-flyout"]')
+  await expect(flyout).toBeVisible()
+  return flyout
+}
+
+// A customer in a CustomerComboBox (the manual flyout, the assign modal): search by number.
+async function pickCustomer(page, container, customerNumber, { picker } = {}) {
+  const box = picker ? container.locator(`[data-test-subj="${picker}"]`).getByRole('combobox') : container.getByRole('combobox').first()
+  await box.fill(customerNumber)
+  // option names include search-highlight markers, so match on the customer code
+  await page.getByRole('listbox').getByRole('option', { name: new RegExp(customerNumber) }).click()
+}
+
+const row = (page, subject) => page.locator(`[data-test-subj="weighing-row-${subject}"]`)
+
+// measured until it holds (a layout switch can replace the element between check and measure)
+async function expectTouchTarget(locator, what) {
+  await expect(locator, what).toBeVisible()
+  await expect.poll(async () => {
+    const box = await locator.boundingBox()
+    return box ? Math.min(box.height, box.width) : 0
+  }, { message: `${what}: at least 48×48 px` }).toBeGreaterThanOrEqual(48)
+}
+
+module.exports = {
+  assignCustomer,
+  customerByNumber,
+  deleteWeighings,
+  expectTouchTarget,
+  openManualWeighing,
+  patch,
+  pickCustomer,
+  post,
+  resetWeighing,
+  row,
+  weighingById,
+  weighingByRef,
+  weighingsOf,
+}

@@ -1,0 +1,227 @@
+// The life of a weighing on the weighings page (docs/specs/fase-2-ux-offline.md §4.2 B2, C1-C3,
+// E5; WP6): manual tare, customer assignment (registry and quick creation), validation and its
+// undo. Data reserved to WP6: customers C0041-C0045 and the weighings without a customer
+// e2e-W9 ... e2e-W12, restored in `finally`.
+const { test, expect } = require('@playwright/test')
+const { apiAs, loginAs } = require('./authHelper')
+const {
+  assignCustomer,
+  customerByNumber,
+  deleteWeighings,
+  openManualWeighing,
+  pickCustomer,
+  resetWeighing,
+  row,
+  weighingById,
+  weighingByRef,
+  weighingsOf,
+} = require('./helpers/weighings')
+
+const manualPosts = (page) => page.waitForResponse((response) => response.url().includes('/api/v1/weighings/manual/') && response.request().method() === 'POST')
+
+test.describe('Pesate: tara, cliente, validazione', () => {
+  test('B2: una tara manuale non confermata è rifiutata dal server senza creare nulla; confermata va', async ({ page }) => {
+    const created = []
+    try {
+      const before = (await weighingsOf(page.request, 'C0044')).length
+      await page.goto('/weighings')
+      const flyout = await openManualWeighing(page)
+      await pickCustomer(page, flyout, 'C0044')
+      await flyout.locator('[data-test-subj="manual-weighing-gross"]').fill('400')
+      await flyout.locator('[data-test-subj="manual-weighing-tare-mode-manual"]').click()
+      await flyout.locator('[data-test-subj="manual-weighing-tare"]').fill('20')
+      await expect(flyout.locator('[data-test-subj="manual-weighing-net-preview"]')).toHaveAttribute('data-net-kg', '380.000')
+
+      await test.step('Not confirmed: 400 tare_confirmed, no weighing', async () => {
+        const refused = manualPosts(page)
+        await flyout.locator('[data-test-subj="manual-weighing-submit"]').click()
+        const response = await refused
+        expect(response.status()).toBe(400)
+        expect(await response.json()).toHaveProperty('tare_confirmed')
+        expect(response.request().postDataJSON()).toMatchObject({ tare_kg: '20', tare_confirmed: false })
+        await expect(flyout).toContainText(/Conferma la tara manuale|Confirm the manual tare|tare_confirmed/)
+        expect((await weighingsOf(page.request, 'C0044')).length).toBe(before)
+      })
+
+      await test.step('Confirmed: 201 with a 380 net, there after the reload', async () => {
+        await flyout.locator('[data-test-subj="manual-weighing-tare-confirmed"]').check()
+        const accepted = manualPosts(page)
+        await flyout.locator('[data-test-subj="manual-weighing-submit"]').click()
+        const response = await accepted
+        expect(response.status()).toBe(201)
+        const body = await response.json()
+        created.push(body.id)
+        expect(body).toMatchObject({ tare_kg: '20.000', net_kg: '380.000' })
+        expect((await weighingsOf(page.request, 'C0044')).length).toBe(before + 1)
+        await page.reload()
+        await expect(row(page, body.id)).toContainText('380.000')
+      })
+    } finally {
+      await deleteWeighings(page.request, created)
+    }
+  })
+
+  test('C1: e2e-W9 riceve il cliente C0041 dalla modale, poi viene validata e diventa un suggerimento', async ({ page }) => {
+    await loginAs(page, 'admin')
+    const w9 = await weighingByRef(page.request, 'e2e-W9')
+    expect(w9.customer).toBeNull()
+    try {
+      await page.goto('/weighings')
+      const line = row(page, 'e2e-W9')
+      await expect(line).toContainText(/Senza cliente|No customer/)
+
+      await test.step('Assign customer: a modal, not a combobox in the cell', async () => {
+        await expect(line.getByRole('combobox')).toHaveCount(0)
+        await line.locator('[data-test-subj="weighing-assign"]').click()
+        const modal = page.locator('[data-test-subj="assign-customer-modal"]')
+        await expect(modal).toBeVisible()
+        await pickCustomer(page, modal, 'C0041')
+        const assigned = page.waitForResponse((response) => response.url().endsWith(`/weighings/${w9.id}/assign-customer/`))
+        await modal.locator('[data-test-subj="weighing-assign-submit"]').click()
+        const response = await assigned
+        expect(response.status()).toBe(200)
+        expect(response.request().headers()['if-match']).toBe(`"${w9.version}"`)
+        await expect(modal).toHaveCount(0)
+        await expect(line).toContainText('C0041')
+        await expect(line.locator('[data-test-subj="weighing-status"]')).toHaveText(/Da validare|To be validated|To validate/)
+      })
+
+      await test.step('Validate: "Validated by e2e.admin", also after the reload', async () => {
+        await line.locator('[data-test-subj="weighing-validate"]').click()
+        await expect(line.locator('[data-test-subj="weighing-status"]')).toHaveText(/Validata|Validated/)
+        await expect(line).toContainText('e2e.admin')
+        await page.reload()
+        await expect(line.locator('[data-test-subj="weighing-status"]')).toHaveText(/Validata|Validated/)
+        await expect(line).toContainText('e2e.admin')
+        // one primary action: now "Queue"
+        await expect(line.locator('[data-test-subj="weighing-enqueue"]')).toBeVisible()
+      })
+
+      const stored = await weighingById(page.request, w9.id)
+      expect(stored).toMatchObject({ is_validated: true, validated_by_username: 'e2e.admin', customer: { customer_number: 'C0041' } })
+      const suggestions = await (await page.request.get('/api/v1/queue-tickets/suggestions/')).json()
+      const suggestion = (suggestions.results ?? suggestions).find((item) => item.customer_number === 'C0041')
+      expect(suggestion, 'suggestion of C0041').toBeTruthy()
+      expect(suggestion.weighing_ids).toContain(w9.id)
+    } finally {
+      await resetWeighing(page.request, w9.id)
+    }
+  })
+
+  test('C2: il mulettista crea il cliente al volo (solo nome e cognome) e lo associa a e2e-W10', async ({ page }) => {
+    const admin = await apiAs('admin')
+    const w10 = await weighingByRef(admin.request, 'e2e-W10')
+    let customerId = null
+    try {
+      await loginAs(page, 'forklift')
+      await page.goto('/weighings')
+      const line = row(page, 'e2e-W10')
+      await line.locator('[data-test-subj="weighing-assign"]').click()
+      const modal = page.locator('[data-test-subj="assign-customer-modal"]')
+      await modal.locator('[data-test-subj="weighing-quick-customer"]').click()
+      await modal.locator('[data-test-subj="quick-customer-first-name"]').fill('Rapida')
+      await modal.locator('[data-test-subj="quick-customer-last-name"]').fill('Muletto')
+      const assigned = page.waitForResponse((response) => response.url().endsWith(`/weighings/${w10.id}/assign-customer/`))
+      await modal.locator('[data-test-subj="quick-customer-submit"]').click()
+      const response = await assigned
+      expect(response.status()).toBe(200)
+      // the outbox sends the two names only (§3.8), with a key and the version seen
+      expect(response.request().postDataJSON()).toEqual({ create_customer: { first_name: 'Rapida', last_name: 'Muletto' } })
+      expect(response.request().headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
+      await expect(modal).toHaveCount(0)
+
+      const stored = await weighingById(admin.request, w10.id)
+      expect(stored.customer).toBeTruthy()
+      customerId = stored.customer.id
+      expect(stored.customer.full_name).toBe('Rapida Muletto')
+      await expect(line).toContainText(stored.customer.customer_number)
+      const customer = await (await admin.get(`/api/v1/customers/${customerId}/`)).json()
+      expect(customer.data_quality.needs_correction).toBe(true) // "Da correggere": no address yet
+    } finally {
+      await resetWeighing(admin.request, w10.id)
+      if (customerId) {
+        const removed = await admin.delete(`/api/v1/customers/${customerId}/`)
+        expect([204, 404]).toContain(removed.status())
+      }
+      await admin.dispose()
+    }
+  })
+
+  test('C3/E5: l\'ufficio annulla la validazione entro 15 minuti; il mulettista non ha l\'annulla', async ({ page }) => {
+    const admin = await apiAs('admin')
+    const w11 = await weighingByRef(admin.request, 'e2e-W11')
+    const w12 = await weighingByRef(admin.request, 'e2e-W12')
+    try {
+      await assignCustomer(admin.request, w11.id, (await customerByNumber(admin.request, 'C0042')).id)
+      await assignCustomer(admin.request, w12.id, (await customerByNumber(admin.request, 'C0043')).id)
+
+      await test.step('Office: validate, then undo from the header', async () => {
+        await loginAs(page, 'office')
+        await page.goto('/weighings')
+        const line = row(page, 'e2e-W11')
+        const undo = page.locator('[data-test-subj="undo-button"]')
+        await expect(undo).toBeDisabled()
+        await line.locator('[data-test-subj="weighing-validate"]').click()
+        await expect(line.locator('[data-test-subj="weighing-status"]')).toHaveText(/Validata|Validated/)
+        await expect(undo).toBeEnabled()
+        await expect(undo).toContainText(new RegExp(`(Annulla validazione pesata|Undo validation of weighing) ${w11.id}`))
+        const invalidated = page.waitForResponse((response) => response.url().endsWith(`/weighings/${w11.id}/invalidate/`))
+        await undo.click()
+        expect((await invalidated).status()).toBe(200)
+        await expect(row(page, 'e2e-W11').locator('[data-test-subj="weighing-status"]')).toHaveText(/Da validare|To be validated|To validate/)
+        expect((await weighingById(admin.request, w11.id)).is_validated).toBe(false)
+      })
+
+      await test.step('Forklift: validates, no undo (the invalidation is the office\'s)', async () => {
+        await loginAs(page, 'forklift')
+        await page.goto('/weighings')
+        const line = row(page, 'e2e-W12')
+        await line.locator('[data-test-subj="weighing-validate"]').click()
+        await expect(line.locator('[data-test-subj="weighing-status"]')).toHaveText(/Validata|Validated/)
+        expect((await weighingById(admin.request, w12.id)).is_validated).toBe(true)
+        await expect(page.locator('[data-test-subj="undo-button"]')).toBeDisabled()
+        // and no "Undo validation" among the row's actions
+        await expect(line.locator('[data-test-subj="weighing-invalidate"]')).toHaveCount(0)
+      })
+    } finally {
+      await resetWeighing(admin.request, w11.id)
+      await resetWeighing(admin.request, w12.id)
+      await admin.dispose()
+    }
+  })
+
+  test('E5: annulla della creazione e della validazione, verificati via API', async ({ page }) => {
+    const created = []
+    try {
+      await loginAs(page, 'office')
+      await page.goto('/weighings')
+      const flyout = await openManualWeighing(page)
+      await pickCustomer(page, flyout, 'C0045')
+      await flyout.locator('[data-test-subj="manual-weighing-gross"]').fill('275')
+      const answered = manualPosts(page)
+      await flyout.locator('[data-test-subj="manual-weighing-submit"]').click()
+      const body = await (await answered).json()
+      created.push(body.id)
+      const line = row(page, body.id)
+      const undo = page.locator('[data-test-subj="undo-button"]')
+
+      await line.locator('[data-test-subj="weighing-validate"]').click()
+      await expect(line.locator('[data-test-subj="weighing-status"]')).toHaveText(/Validata|Validated/)
+      // the last action is the validation: its undo invalidates, the weighing stays
+      await expect(undo).toContainText(String(body.id))
+      await undo.click()
+      await expect(row(page, body.id).locator('[data-test-subj="weighing-status"]')).toHaveText(/Da validare|To be validated|To validate/)
+      const stored = await weighingById(page.request, body.id)
+      expect(stored).toMatchObject({ is_validated: false, validated_at: null })
+      // nothing else to undo (an undo is consumed once)
+      await expect(undo).toBeDisabled()
+    } finally {
+      const admin = await apiAs('admin')
+      try {
+        await deleteWeighings(admin.request, created)
+      } finally {
+        await admin.dispose()
+      }
+    }
+  })
+})
