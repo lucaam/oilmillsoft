@@ -169,7 +169,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
             return err
         instance = self.get_object()
         try:
-            self.perform_destroy(instance)
+            customers_service.delete(instance.pk, actor=request.user)
         except ProtectedError as e:
             # Build a user-friendly message without exposing Python exception reprs
             protected = getattr(e, 'protected_objects', None)

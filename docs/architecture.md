@@ -98,7 +98,7 @@ Forma: `{"detail": "<messaggio it>", "code": "<snake_case>", ...extra}`. Il clie
 | `PATCH /weighings/{id}/` | 412 · 409 `not_editable` (partita in molitura) · 403 `weighing_validated` · 400 `invalid_weights` |
 | `POST /weighings/{id}/invalidate/` | 403 `forbidden`, `validation_window_expired` · 409 `not_editable` |
 | `PATCH /customers/{id}/` | 412 `version_mismatch` · 400 validazione (forma DRF) |
-| Altri della coda | `not_removable`, `has_oil` (rimozione); `already_undone`, `not_undoable`, `stale_status`, `not_found` (undo); `already_advanced` (avanza coda) |
+| Altri della coda | `not_removable`, `has_oil` (rimozione); `already_undone`, `not_undoable`, `stale_status`, `not_found` (undo); `already_advanced`, `stale_status` (+`completed_id`), 400 `invalid_expected_completed_id` (avanza coda) |
 
 ### Coda
 - **`set-status`.** Richiesta `{status, expect_status?, occurred_at?, oil_kg? | oil_liters?}`. Risposta `{status, ticket_id, event_id, already_applied}`.
@@ -107,6 +107,7 @@ Forma: `{"detail": "<messaggio it>", "code": "<snake_case>", ...extra}`. Il clie
   - Fa eccezione il completamento con un olio diverso da quello registrato: 409 `has_oil`. Se la partita è stata completata senza olio: 409 `stale_status`. In entrambi i casi l'olio si corregge con `PATCH /milling-batches/{batch_id}/` e `If-Match: "<batch_version>"`.
   - `occurred_at` è l'inizio della molitura (→ `milling`) o la fine (→ `completed`, mai prima dell'inizio). Formato ISO 8601 con fuso, da `OFFLINE_MAX_AGE_HOURS` fa (48 h, variabile `OILMILL_OFFLINE_MAX_AGE_HOURS`, quanto l'outbox conserva un'operazione) a 2 minuti avanti. Finisce nel payload di audit (`occurred_at`, `null` se assente). `IDEMPOTENCY_TTL_HOURS` deve superare questa durata, altrimenti l'avvio fallisce.
   - L'undo continua a rispondere 409 `stale_status` con il messaggio di prima.
+- **`advance-queue`.** Richiesta `{expected_completed_id?, oil_kg? | oil_liters?}`. `expected_completed_id` è la molitura che il client si aspetta di completare: con un id, se se ne completerebbe un'altra (o nessuna) si ottiene 409 `already_advanced`; con `null` il client non si aspetta di completare nulla, e se c'è una molitura da completare si ottiene 409 `stale_status` (+`completed_id`) senza scritture. Se la chiave manca non c'è controllo (client vecchi); la UI la manda sempre.
 - **`GET /queue-tickets/transitions/`** (operatori della coda) restituisce `{transitions: {<stato>: [<stati successivi>]}, removable: [<stati>]}` da `services.queue.TRANSITIONS` e `REMOVABLE`. Le transizioni per ticket restano in `allowed_transitions`, che esclude collected → completed se esiste una consegna.
 - **`GET /queue-tickets/suggestions/`.** Ogni suggerimento ha `weighing_ids`: tutte le sue pesate, in ordine di id, da rimandare così a `enqueue-weighings`. `weighing_id`, la prima pesata, resta per i client più vecchi.
 - **`enqueue-weighings`.** Richiesta `{customer_id, weighing_ids?, is_organic?, certification?, certification_name?}`. La decisione si prende sotto i lock di riga delle pesate: una richiesta concorrente aspetta il commit dell'altra e ne vede il risultato.

@@ -47,12 +47,13 @@ Lo stack di produzione è `docker-compose.prod.yml`; gli strumenti di esercizio 
    2. `scripts/migrate_customers.py` (richiede `requests`) legge `customers.jsonl`, scompone nomi e indirizzi, controlla CF, P.IVA e telefoni, scarta i doppioni e crea i clienti con l'API, entrando con un account di ruolo ufficio o superiore. Prima una prova a vuoto, poi l'import:
       ```sh
       python scripts/migrate_customers.py data/ingestion/customers.jsonl --dry-run
-      OILMILL_MIGRATE_PASSWORD='…' python scripts/migrate_customers.py data/ingestion/customers.jsonl \
+      # la password viene chiesta al prompt e non resta nella cronologia della shell
+      python scripts/migrate_customers.py data/ingestion/customers.jsonl \
         --backend-url http://<host>/api/v1 --username <utente>
       # dopo aver corretto i dati: solo i clienti rifiutati
       python scripts/migrate_customers.py data/ingestion/customers.jsonl --username <utente> --retry-errors errors.json
       ```
-      I rifiuti finiscono in `errors.json`, gli avvisi in `warnings.json`. Contengono i dati dei clienti: cancellali a import finito. Senza `OILMILL_MIGRATE_PASSWORD` la password viene chiesta.
+      I rifiuti finiscono in `errors.json`, gli avvisi in `warnings.json`. Contengono i dati dei clienti: cancellali a import finito. La prova a vuoto stampa i clienti con CF, P.IVA e telefoni mascherati (restano solo gli ultimi due caratteri). Inserisci la password al prompt: non scriverla nella riga di comando (`OILMILL_MIGRATE_PASSWORD='…' python …`), perché finirebbe nella cronologia della shell. `OILMILL_MIGRATE_PASSWORD` serve solo per esecuzioni non presidiate, impostata da un file d'ambiente non leggibile da altri.
 
 ## 2. HTTPS
 Se un router o un reverse proxy termina TLS davanti a nginx, imposta:

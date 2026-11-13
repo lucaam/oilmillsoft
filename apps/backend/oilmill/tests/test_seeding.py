@@ -204,8 +204,14 @@ def test_seed_test_data_works_for_superusers(client, settings, monkeypatch):
     response = client.post("/api/v1/debug/seed-test-data/")
     assert response.status_code == 200
     assert response.json()["status"] == "seed_complete"
-    # the former alias, called by nothing, is gone
-    assert client.post("/api/v1/debug/reset-and-seed/").status_code == 404
+
+
+def test_the_dev_app_exposes_only_its_two_debug_endpoints():
+    # the allow-list of what the development stacks add to the API: a new debug route (or the
+    # former reset-and-seed alias coming back) must be a deliberate change of this list
+    from oilmill_dev.urls import urlpatterns
+
+    assert sorted(str(pattern.pattern) for pattern in urlpatterns) == ["debug/reset-production-clean/", "debug/seed-test-data/"]
 
 
 def test_ensure_superuser_does_not_label_the_account_as_e2e():

@@ -9,8 +9,13 @@ from decimal import Decimal
 from django.utils import timezone
 
 from ..models import AppConfiguration, MillingBatch, QueueTicket
+from ..public_payloads import decimal_text
 from .analytics import kg_by_day
 from .partita import first_weighing
+
+KG = Decimal("0.001")
+LITERS = Decimal("0.01")
+RATE = Decimal("0.01")  # kg/h, kg/day and L/h, like AppConfiguration.expected_kg_per_hour
 
 
 def _minutes_between(start_dt, end_dt):
@@ -27,6 +32,11 @@ def _avg_or_default(values, default_value):
     if not cleaned:
         return float(default_value)
     return round(sum(cleaned) / len(cleaned), 1)
+
+
+def _rate(quantity, hours):
+    """``quantity`` per hour as a decimal string ("0.00" without milling hours)."""
+    return decimal_text(quantity / hours if hours > 0 else 0, RATE)
 
 
 def build_operations_insights(now=None):
@@ -68,20 +78,14 @@ def build_operations_insights(now=None):
     completed_with_duration = [
         b for b in batches if b.started_at and b.completed_at and _minutes_between(b.started_at, b.completed_at)
     ]
-    total_liters = sum(float(b.oil_liters or 0) for b in completed_with_duration)
-    total_milling_hours = sum(_minutes_between(b.started_at, b.completed_at) for b in completed_with_duration) / 60 if completed_with_duration else 0
-    throughput_lph_actual = round(total_liters / total_milling_hours, 2) if total_milling_hours > 0 else 0
-
-    # compute kg throughput and estimated revenue for completed batches
-    total_kg_processed = 0
-    for b in completed_with_duration:
-        try:
-            olives = float(getattr(b.ticket, "olives_kg", 0) or 0)
-        except Exception:
-            olives = 0
-        total_kg_processed += olives
-
-    throughput_kgph_actual = round(total_kg_processed / total_milling_hours, 2) if total_milling_hours > 0 else 0
+    # kg and litres in Decimal, sent as strings quantized like their columns (CLAUDE.md):
+    # litres and rates at 2 decimals, kg at 3; minutes and counts stay numbers
+    total_liters = sum((Decimal(b.oil_liters or 0) for b in completed_with_duration), Decimal("0"))
+    total_kg_processed = sum((Decimal(getattr(b.ticket, "olives_kg", 0) or 0) for b in completed_with_duration), Decimal("0"))
+    total_milling_minutes = sum(_minutes_between(b.started_at, b.completed_at) for b in completed_with_duration)
+    total_milling_hours = Decimal(str(total_milling_minutes)) / 60 if completed_with_duration else Decimal("0")
+    throughput_lph_actual = _rate(total_liters, total_milling_hours)
+    throughput_kgph_actual = _rate(total_kg_processed, total_milling_hours)
 
     period_start = timezone.localtime(now).date() - timedelta(days=13)
     # every validated weighing of the day, as the dashboard and the revenue page (it counted
@@ -98,8 +102,8 @@ def build_operations_insights(now=None):
             "date": day.isoformat(),
             "label": day.strftime("%d/%m"),
             "kg": str(weighed_by_day.get(day, Decimal("0"))),
-            "milling_kg": round(sum(float(item.ticket.olives_kg or 0) for item in day_batches), 2),
-            "oil_liters": round(sum(float(item.oil_liters or 0) for item in day_batches), 2),
+            "milling_kg": decimal_text(sum((Decimal(item.ticket.olives_kg or 0) for item in day_batches), Decimal("0")), KG),
+            "oil_liters": decimal_text(sum((Decimal(item.oil_liters or 0) for item in day_batches), Decimal("0")), LITERS),
             "completed_count": len(day_batches),
         })
 
@@ -169,8 +173,8 @@ def build_operations_insights(now=None):
             "avg_queue_to_milling_minutes_actual": avg_queue_to_milling_actual,
             "avg_milling_minutes_actual": avg_milling_minutes_actual,
             "throughput_liters_per_hour_actual": throughput_lph_actual,
-            "expected_kg_per_hour": float(getattr(config, "expected_kg_per_hour", 0) or 0),
-            "expected_kg_per_day": float(getattr(config, "expected_kg_per_day", 0) or 0),
+            "expected_kg_per_hour": decimal_text(getattr(config, "expected_kg_per_hour", 0), RATE),
+            "expected_kg_per_day": decimal_text(getattr(config, "expected_kg_per_day", 0), RATE),
         },
         "queue_snapshot": {
             "queued": len(queued_tickets),

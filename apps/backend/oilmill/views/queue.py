@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Prefetch, ProtectedError, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from rest_framework import permissions, status, viewsets
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -25,7 +25,7 @@ from ..models import (
     UserProfile,
     Weighing,
 )
-from ..permissions import QUEUE_OPERATORS, roles_required
+from ..permissions import QUEUE_OPERATORS, STAFF, roles_required
 from ..preconditions import expected_version, with_etag
 from ..serializers import (
     MillingBatchSerializer,
@@ -35,6 +35,7 @@ from ..serializers import (
 )
 from ..services import oil as oil_service
 from ..services import queue as queue_service
+from ..services import tanks as tank_service
 from ..services.partita import GROUP_FIELDS, PartitaError, partita_group_key
 
 User = get_user_model()
@@ -435,7 +436,10 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=["post"], url_path="advance-queue")
     def advance_queue(self, request):
         """Complete the longest-running milling ticket (recording the oil produced, when given)
-        and start as many queued tickets as the free milling capacity allows."""
+        and start as many queued tickets as the free milling capacity allows.
+        ``expected_completed_id``: the id the client expects to complete (409 ``already_advanced``
+        otherwise), ``null`` when it expects none (409 ``stale_status`` if one would complete),
+        absent for no check."""
         err = self._require_queue_manager(request)
         if err:
             return err
@@ -443,10 +447,16 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             oil = _oil_inputs(request)
         except ValueError as exc:
             return _bad_request(str(exc), "invalid_oil")
-        result, error = self._queue_call(
-            queue_service.advance, actor=request.user, **oil,
-            expected_completed_id=request.data.get("expected_completed_id"),
-        )
+        # absent key: no check (older clients); null: nothing should complete; an id: that one
+        expected = request.data.get("expected_completed_id", queue_service.ADVANCE_UNCHECKED)
+        if expected not in (None, queue_service.ADVANCE_UNCHECKED):
+            try:
+                if isinstance(expected, bool):
+                    raise TypeError
+                expected = int(expected)
+            except (TypeError, ValueError):
+                return _bad_request("expected_completed_id non valido: indica l'id di una partita o null.", "invalid_expected_completed_id")
+        result, error = self._queue_call(queue_service.advance, actor=request.user, **oil, expected_completed_id=expected)
         if error:
             return error
         result, event = result
@@ -553,40 +563,6 @@ def _optional_non_negative_decimal(value, field_name, quantum, max_value):
     return number
 
 
-class RoleProtectedModelViewSet(viewsets.ModelViewSet):
-    read_roles = ()
-    write_roles = ()
-
-    def _require_roles(self, request, roles, action_name):
-        if not _has_any_role(request.user, *roles):
-            return _role_forbidden(f"Permessi insufficienti per {action_name}.")
-        return None
-
-    def list(self, request, *args, **kwargs):
-        err = self._require_roles(request, self.read_roles, "visualizzare questi dati")
-        return err or super().list(request, *args, **kwargs)
-
-    def retrieve(self, request, *args, **kwargs):
-        err = self._require_roles(request, self.read_roles, "visualizzare questi dati")
-        return err or super().retrieve(request, *args, **kwargs)
-
-    def create(self, request, *args, **kwargs):
-        err = self._require_roles(request, self.write_roles, "creare questi dati")
-        return err or super().create(request, *args, **kwargs)
-
-    def update(self, request, *args, **kwargs):
-        err = self._require_roles(request, self.write_roles, "modificare questi dati")
-        return err or super().update(request, *args, **kwargs)
-
-    def partial_update(self, request, *args, **kwargs):
-        err = self._require_roles(request, self.write_roles, "modificare questi dati")
-        return err or super().partial_update(request, *args, **kwargs)
-
-    def destroy(self, request, *args, **kwargs):
-        err = self._require_roles(request, self.write_roles, "eliminare questi dati")
-        return err or super().destroy(request, *args, **kwargs)
-
-
 class MillingBatchViewSet(viewsets.ModelViewSet):
     """Read the millings; PATCH records the oil (``oil_kg`` or ``oil_liters``, or the legacy
     yield, and notes) through the queue service, under lock and audited (F1). Batches are
@@ -628,30 +604,48 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
         return self.partial_update(request, *args, **kwargs)
 
 
-class StorageTankViewSet(RoleProtectedModelViewSet):
+class StorageTankViewSet(viewsets.ModelViewSet):
+    """Tanks: office staff only. Writes go through services.tanks (atomic, audited)."""
+
     queryset = StorageTank.objects.prefetch_related("movements").all()
     serializer_class = StorageTankSerializer
-    permission_classes = [permissions.IsAuthenticated]
-    read_roles = (UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE)
-    write_roles = read_roles
+    permission_classes = [roles_required(*STAFF)]
+
+    def perform_create(self, serializer):
+        serializer.instance = tank_service.create_tank(serializer.validated_data, actor=self.request.user)
+
+    def perform_update(self, serializer):
+        serializer.instance = tank_service.update_tank(serializer.instance.pk, serializer.validated_data, actor=self.request.user)
 
     def destroy(self, request, *args, **kwargs):
+        tank = self.get_object()
         try:
-            return super().destroy(request, *args, **kwargs)
+            tank_service.delete_tank(tank.pk, actor=request.user)
         except ProtectedError:
             # the movements are the oil's traceability: a used tank is retired, not deleted
             return Response(
                 {"detail": "La botte ha movimenti registrati (tracciabilità dell'olio): non si può eliminare."},
                 status=status.HTTP_409_CONFLICT,
             )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class TankMovementViewSet(RoleProtectedModelViewSet):
+class TankMovementViewSet(viewsets.ModelViewSet):
+    """Tank movements: office staff only. Writes go through services.tanks (atomic, audited);
+    ADM-2 (wave E) will make them immutable."""
+
     queryset = TankMovement.objects.select_related("storage_tank", "milling_batch", "milling_batch__ticket", "milling_batch__ticket__customer").all()
     serializer_class = TankMovementSerializer
-    permission_classes = [permissions.IsAuthenticated]
-    read_roles = (UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE)
-    write_roles = read_roles
+    permission_classes = [roles_required(*STAFF)]
     filterset_fields = ["storage_tank", "movement_type"]
+
+    def perform_create(self, serializer):
+        serializer.instance = tank_service.create_movement(serializer.validated_data, actor=self.request.user)
+
+    def perform_update(self, serializer):
+        serializer.instance = tank_service.update_movement(serializer.instance.pk, serializer.validated_data, actor=self.request.user)
+
+    def perform_destroy(self, instance):
+        tank_service.delete_movement(instance.pk, actor=self.request.user)
 
 

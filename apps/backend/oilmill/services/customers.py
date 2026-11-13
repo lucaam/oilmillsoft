@@ -7,7 +7,8 @@
   when something changed.
 - One audit event per change, with the actor passed explicitly: ``customer.created``
   ``{customer_id, customer_number, version}`` and ``customer.updated`` with the names of
-  the changed ``fields``, never their values (personal data). The post_save signal only
+  the changed ``fields``, never their values (personal data); ``customer.deleted`` with the
+  ``customer_number`` only. The post_save signal only
   publishes the websocket event.
 """
 
@@ -63,3 +64,15 @@ def update(pk, data, *, actor, expected_version=None, partial=True, context=None
             target=customer,
         )
         return customer
+
+
+def delete(pk, *, actor):
+    """Delete customer ``pk`` under its row lock, audited as ``customer.deleted`` with the
+    actor and the customer number only (no name or tax data). A ProtectedError (the customer
+    has partite or weighings) rolls the event back with the transaction."""
+    with transaction.atomic():
+        customer = Customer.objects.select_for_update().filter(pk=pk).first()
+        if customer is None:
+            raise NotFound("Cliente non trovato.")
+        audit("customer.deleted", {"customer_number": customer.customer_number}, actor=actor, target=customer)
+        customer.delete()
