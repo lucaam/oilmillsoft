@@ -843,7 +843,7 @@ Merge in fase-2/integrazione:  WP4 → WP3 (progetto pwa) · WP1 + WP2 + WP3 + W
 I WP dell'onda 2 possono iniziare subito contro i contratti di questo documento (§2.3, §3.3, §3.4): si fondono dopo le loro dipendenze.
 
 ### 5.2 Regole comuni
-- **Worktree e branch.** `git worktree add ../oilmill-wpN -b fase-2/wpN-<slug> fase-2/base`. Commit con Conventional Commits e template PR di `docs/development-guidelines.md` §14. Push, merge e PR solo su conferma dell'utente.
+- **Worktree e branch.** `git worktree add ../oilmill-wpN -b fase-2/wpN-<slug> fase-2/base`. Commit con Conventional Commits e template PR di `docs/development-guidelines.md` §8. Push, merge e PR solo su conferma dell'utente.
 - **Proprietà esclusiva.** Un WP modifica solo i file elencati come suoi (matrice in §5.4). Se serve altro, lo chiede al proprietario: non lo modifica.
 - **Locale.**
   - `src/locales/it/translation.json` ed `en/translation.json` sono condivisi.

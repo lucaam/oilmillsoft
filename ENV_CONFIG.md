@@ -71,7 +71,7 @@ The backend uses environment variables defined in `docker-compose.yml`:
 - `OILMILL_LOGIN_MAX_FAILURES` (default `10`): wrong passwords per username *and client IP* in 15 minutes before the login refuses that username from that IP. Usernames are compared normalised (NFKC, case-insensitive).
 - `OILMILL_LOGIN_MAX_FAILURES_TOTAL` (default `50`): wrong passwords per username from any IP in 15 minutes (distributed guessing). Anyone can deliberately keep an account locked this way: `python manage.py unlock_login <username>` clears it.
 - `OILMILL_THROTTLE_PUBLIC_UNLOCK` (default `10/min`): attempts per client IP on the public name unlock (each public link also has its own lockout, stored in the database).
-- `OILMILL_ENABLE_DEBUG_ENDPOINTS` (default `false`): data reset and seed endpoints, development and E2E only.
+- `OILMILL_ENABLE_DEBUG_ENDPOINTS` (default `false`): installs the development tools (`apps/backend/oilmill_dev`: the Debug page's reset and seed endpoints, `manage.py seed_e2e`). Development and E2E stacks only: with `OILMILL_DEBUG` off the backend refuses to start with it, and the production image does not contain the app.
 - `OILMILL_OIDC_ENABLED` (default `false`): SSO kill switch; while off every OIDC endpoint answers 404 (see "SSO (OIDC)" below).
 
 ### Production stack (`.env` of `docker-compose.prod.yml`)
@@ -135,8 +135,3 @@ redis-cli -h localhost ping
 - WebSocket protocol is auto-detected from API protocol
 - For HTTP API: uses `ws://` protocol
 - For HTTPS API: uses `wss://` protocol
-
-### Daphne not found errors
-These have been fixed in the latest Dockerfile. If you see these, ensure:
-1. Rebuild the image: `docker compose build --no-cache backend`
-2. All Python dependencies are installed: `pip install -e .` in backend directory

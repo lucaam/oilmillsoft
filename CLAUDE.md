@@ -11,6 +11,7 @@ Documenti di riferimento:
 - `apps/backend/` — Django 5 + DRF + Channels + Celery.
   - `config/`: settings, urls, asgi, celery.
   - `oilmill/`: models, serializers, `views/` (package), signals, consumers, tasks, socket_reader_service (bilancia), migrations, tests.
+  - `oilmill_dev/`: **solo sviluppo ed E2E**. Endpoint di debug (`/api/v1/debug/`), `seeding.py`, `manage.py seed_e2e`. Installata solo con `OILMILL_ENABLE_DEBUG_ENDPOINTS=true`, che richiede `OILMILL_DEBUG`; i test la installano sempre; l'immagine di produzione non la contiene (`apps/backend/.dockerignore`). Mai importarla da `oilmill/` (i test esclusi).
   - `oilmill/views/<funzione>.py` (Fase 2: `provenance`, `pricing`, `receipts`, `portal`, `molenda`, `campaign_stats`, `notices`): ognuno con i propri `urlpatterns`, relativi a `/api/v1/` e inclusi da `config/urls.py` prima del router.
   - Logica di business in `oilmill/services/` (tra gli altri `queue`, `partita`, `weighings`, `oil`, `pricing`, `pins`, `notices`), permessi in `oilmill/permissions.py` (anche `PortalKeyRequired` per il portale), websocket con `oilmill/realtime.publish_after_commit`.
 - `apps/web-ui/` — React 18 + Vite 7 + Elastic UI (EUI) + react-router 7 + i18next.
@@ -19,7 +20,9 @@ Documenti di riferimento:
   - `src/capabilities.js`: `CAPABILITIES` e `can(user, capability)`, lo specchio di `permissions.py` (`routes.jsx` li riesporta).
 - `services/ingestion/` — import legacy (ACCDB, Excel) e daemon dei log del muletto Extrim K54.
 - `tests/e2e/` — Playwright (configurazione in `playwright.config.js`, runner `dev/e2e/run.sh`).
-- `infra/` — esempi nginx. `docs/` — documentazione.
+- **Sviluppo**: `docker-compose.yml` (stack di sviluppo) e `dev/`: `compose.linux.yml` (rete dell'host), `e2e/` (stack E2E e runner), `sso/` (Dex), `simulators/` (attività di sottofondo).
+- **Produzione**: `docker-compose.prod.yml`, `.env.example`, `infra/` (esempi nginx), `scripts/` (backup, restore, import clienti legacy), runbook `docs/go-live.md`.
+- `docs/` — documentazione.
 
 ## Comandi
 - **Stack di sviluppo**: `docker compose up --build`. Su Linux con VPN aggiungi `-f dev/compose.linux.yml`. Backend su :8010, UI su :5176.
@@ -29,7 +32,8 @@ Documenti di riferimento:
 - **Token dei dispositivi** (bilancia, muletto): `OILMILL_SCALE_DEVICE_TOKEN` e `OILMILL_FORKLIFT_DEVICE_TOKEN`, creati all'avvio da `manage.py ensure_device_tokens`; i dispositivi li inviano con `Authorization: Device <chiave>`.
 - **Lint e migrazioni**: `ruff check apps/backend`; `python manage.py makemigrations --check --dry-run`.
 - **Frontend** (dalla root, workspace npm): `npm ci`, poi `npm run -w apps/web-ui lint`, `npm run -w apps/web-ui test -- --run`, `npm run -w apps/web-ui build`.
-- **E2E**: `dev/e2e/run.sh`. Usa uno stack isolato con progetto `oilmill-e2e` e volumi propri: non tocca i dati di sviluppo.
+- **E2E**: `dev/e2e/run.sh` (override `dev/e2e/compose.yml`). Usa uno stack isolato con progetto `oilmill-e2e` e volumi propri: non tocca i dati di sviluppo. `E2E_FRESH=1`: database vuoto.
+- **Simulatori e SSO di sviluppo**: `-f dev/simulators/compose.yml`, `-f dev/sso/compose.yml` (vedi i loro README).
 - **Verifica completa**: skill `/verifica`. **E2E**: skill `/e2e`.
 
 ## Glossario di dominio
@@ -67,7 +71,7 @@ Documenti di riferimento:
 - **Test**: ogni modifica ha test backend (pytest-django + factory_boy) e, se tocca un flusso UI, un E2E. Gli assert devono verificare davvero qualcosa.
 
 ## Workflow
-- **Branch e commit**: un branch per lavoro (`fase-1/...`, `feat/...`, `fix/...`); Conventional Commits; template PR in `docs/development-guidelines.md` §14.
+- **Branch e commit**: un branch per lavoro (`fase-1/...`, `feat/...`, `fix/...`); Conventional Commits; template PR in `docs/development-guidelines.md` §8.
 - **Sezioni verticali**: quando cambia un contratto API, backend, frontend ed E2E cambiano nello stesso commit.
 - **Prima del commit**: `/verifica` e la review dell'agente `revisore`.
 - **Remoto**: push, merge e PR solo su conferma esplicita dell'utente.

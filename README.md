@@ -1,49 +1,76 @@
 # OilMillSoft
 
-On-premises management software for an olive mill: weighings, queue of partite and milling, customers and members, oil storage, revenue, and public queue screens for customers.
+Gestionale on-prem per frantoio oleario: pesate, coda delle partite e molitura, clienti e soci, stoccaggio dell'olio, ricavi, schermi pubblici della coda per i clienti.
 
-- **Intake.** Weighings from the scale (TCP/serial reader), from the Extrim K54 forklift (log daemon) and by hand, with crate tare and validation.
-- **Queue and milling.** A partita is the deliveries of one customer milled together. Numbers restart every campaign (1 July – 30 June); the queue is ordered by position. The milling records oil and yield; ETAs are shown on the TV and on the customer's QR page.
-- **Office.** Customer registry with tax-code/VAT checks and data-quality filters, revenue per customer over any date range (CSV for Excel), roles and audit trail.
-- **Realtime.** Pages refresh through authenticated websockets (ids only, never personal data); field devices report a heartbeat to the dashboard.
+- **Conferimento.** Pesate dalla bilancia (lettore TCP o seriale), dal muletto Extrim K54 (daemon dei log) e a mano, con tara delle cassette e validazione.
+- **Coda e molitura.** Una partita raccoglie le pesate di un solo cliente, molite insieme. I numeri ripartono a ogni campagna (1 luglio – 30 giugno) e la coda segue la posizione. La molitura registra olio e resa; i tempi stimati compaiono sulla TV e sulla pagina QR del cliente.
+- **Ufficio.** Anagrafica con controllo di codice fiscale e partita IVA e filtri sulla qualità dei dati, ricavi per cliente su qualsiasi periodo (CSV per Excel), ruoli e audit.
+- **Tempo reale.** Le pagine si aggiornano tramite websocket autenticati (solo id, mai dati personali); i dispositivi sul campo inviano un segnale di vita alla dashboard.
 
-What comes next (documents, SIAN register, by-products, bottling, cooperative) is in [docs/ROADMAP.md](docs/ROADMAP.md).
+Le fasi successive (documenti, registro SIAN, sottoprodotti, imbottigliamento, cooperativa) sono in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Repository
 
 ```
-apps/backend/        Django 5 + DRF + Channels + Celery (business logic in oilmill/services/)
-apps/web-ui/         React 18 + Vite + Elastic UI (src/lib: API client, formatting, undo)
-services/ingestion/  legacy imports (ACCDB, Excel, CSV) and the forklift log daemon
-tests/e2e/           Playwright end-to-end suite
-docs/                audit, roadmap, ingest contract, go-live runbook, guidelines
+apps/backend/        Django 5 + DRF + Channels + Celery
+  oilmill/           l'applicazione (logica di business in oilmill/services/)
+  oilmill_dev/       solo sviluppo ed E2E: endpoint di debug (reset, seed) e manage.py seed_e2e
+apps/web-ui/         React 18 + Vite + Elastic UI (src/lib: client API, formattazione, undo)
+services/ingestion/  import legacy (ACCDB, Excel, CSV) e daemon dei log del muletto
+tests/e2e/           suite end-to-end Playwright
+docs/                audit, roadmap, contratto di ingest, messa in produzione, linee guida
+
+docker-compose.yml       stack di SVILUPPO
+docker-compose.prod.yml  stack di PRODUZIONE
+dev/                     tutto ciò che serve solo allo sviluppo e ai test (sotto)
+infra/, scripts/         esercizio in produzione (sotto)
 ```
 
-## Development
+## Sviluppo
 
 ```bash
-docker compose up --build        # Linux with a VPN: add -f dev/compose.linux.yml
+docker compose up --build        # Linux con VPN: aggiungi -f dev/compose.linux.yml
 ```
 
-- Backend `http://localhost:8010`, UI `http://localhost:5176`.
-- Development device keys are set in the compose file.
-- First start: the login page offers to create the first superuser. It asks for the setup code the backend prints at startup (`docker compose logs backend`). Alternatively: `docker compose exec backend python manage.py createsuperuser`.
-- Background activity (forklift, scale, customers, office) for watching the pages refresh: the opt-in simulators in [dev/simulators/](dev/simulators/README.md).
-- SSO with a local identity provider (Dex, test users per role): `docker compose -f docker-compose.yml -f dev/sso/compose.yml up --build`, see [dev/sso/README.md](dev/sso/README.md), which also covers real providers in production.
+- Backend `http://localhost:8010`, UI `http://localhost:5176`. Debug acceso, sorgenti montati, chiavi dei dispositivi di sviluppo nel file compose.
+- Primo avvio: la pagina di login propone di creare il primo superuser e chiede il codice di configurazione che il backend stampa all'avvio (`docker compose logs backend`). In alternativa `docker compose exec backend python manage.py createsuperuser`.
+- La pagina **Debug** (solo superuser) azzera i dati operativi o carica uno storico di prova. Esiste solo dove `OILMILL_ENABLE_DEBUG_ENDPOINTS=true` installa l'app `oilmill_dev`, cioè negli stack di sviluppo ed E2E: con `OILMILL_DEBUG` spento il backend rifiuta di partire con quel flag, e l'immagine di produzione non contiene l'app.
 
-## Tests
+Cosa c'è in `dev/` (niente di questo finisce in produzione):
+
+| Percorso | Cosa |
+|---|---|
+| `dev/compose.linux.yml` | variante dello stack di sviluppo sulla rete dell'host (Linux con VPN) |
+| `dev/simulators/` | attività di sottofondo (muletto, bilancia, clienti, ufficio) per vedere le pagine aggiornarsi: [README](dev/simulators/README.md) |
+| `dev/sso/` | Dex, identity provider locale con un utente per ruolo: [README](dev/sso/README.md), che copre anche i provider veri in produzione |
+| `dev/e2e/` | lo stack E2E isolato (`compose.yml`) e il suo runner (`run.sh`) |
+
+### Test
 
 ```bash
 docker compose --profile test run --rm backend-test      # ruff + makemigrations --check + pytest (PostgreSQL)
-docker compose --profile test run --rm ingestion-test    # ingestion parsers and daemon
+docker compose --profile test run --rm ingestion-test    # parser di ingestion e daemon
+docker compose -f docker-compose.yml -f dev/simulators/compose.yml --profile test run --rm simulators-test
 npm ci && npm run -w apps/web-ui lint && npm run -w apps/web-ui test -- --run && npm run -w apps/web-ui build
-dev/e2e/run.sh                                       # isolated stack (project oilmill-e2e), seeded data
+dev/e2e/run.sh                   # stack isolato (progetto oilmill-e2e), dati di seed; E2E_FRESH=1: database vuoto
 ```
 
-## Production
+Le stesse verifiche girano in CI (`.github/workflows/ci.yml`; gli E2E di notte e su richiesta).
 
-`docker-compose.prod.yml` publishes only nginx, plus the scale's TCP port with `--profile scale` (restricted to `OILMILL_SCALE_ALLOWED_IPS`). Settings come from `.env`, whose template is [.env.example](.env.example). The runbook is [docs/go-live.md](docs/go-live.md): installation, HTTPS, encrypted backups and restore tests, updates. Environment variables are listed in [ENV_CONFIG.md](ENV_CONFIG.md); the device ingest API is described in [docs/ingest-contract.md](docs/ingest-contract.md).
+## Produzione
 
-## Contributing
+Tutto ciò che serve all'installazione del frantoio, descritto in [docs/go-live.md](docs/go-live.md) (installazione, HTTPS, backup cifrati e prove di restore, aggiornamenti, import dei clienti):
 
-See [docs/development-guidelines.md](docs/development-guidelines.md) and [CLAUDE.md](CLAUDE.md), which covers the invariants: Decimal quantities, local dates, locks, audit, personal data, migrations, i18n and tests.
+| Percorso | Cosa |
+|---|---|
+| `docker-compose.prod.yml` | lo stack: pubblica solo nginx, più la porta TCP della bilancia con `--profile scale` (limitata a `OILMILL_SCALE_ALLOWED_IPS`) e il daemon del muletto con `--profile forklift` |
+| `.env.example` | modello del `.env` di produzione; le variabili sono in [ENV_CONFIG.md](ENV_CONFIG.md) |
+| `apps/web-ui/nginx/default.conf`, `infra/reverse-proxy/` | nginx dell'immagine web; esempio di host che espone solo la coda pubblica |
+| `scripts/backup.sh`, `scripts/restore.sh` | backup cifrato di database e caricamenti, e il suo ripristino |
+| `scripts/migrate_customers.py` | una tantum, al passaggio: anagrafica clienti dal gestionale precedente |
+
+Le immagini di produzione contengono solo il necessario: il backend senza dipendenze di sviluppo (`INSTALL_DEV` resta `false`), senza test e senza `oilmill_dev`; il web è il bundle compilato dietro nginx. Il contratto di ingest dei dispositivi è in [docs/ingest-contract.md](docs/ingest-contract.md).
+
+## Contribuire
+
+Vedi [docs/development-guidelines.md](docs/development-guidelines.md) e [CLAUDE.md](CLAUDE.md), con le invarianti: quantità Decimal, date locali, lock, audit, dati personali, migrazioni, i18n e test.
