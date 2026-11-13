@@ -1,0 +1,174 @@
+// Data of the queue board (docs/specs/fase-2-ux-offline.md §2.2, §3.2, §3.8):
+//   const data = useQueueData({ user })
+//   data.tickets      the active partite (scope=active) with this device's operations still
+//                     waiting applied (queueModel.applyPending), plus provisional cards for the
+//                     enqueues not answered yet
+//   data.insights     ETAs and capacity (/operations/insights/), or null; data.insightsError
+//   data.suggestions  the partite to form (/queue-tickets/suggestions/), or []; data.suggestionsError
+//   data.transitions  { transitions: {status: [moves]}, removable } (GET /queue-tickets/transitions/)
+//   data.loading, data.error (nothing to show: the board's load failed), data.refreshError
+//   (a later reload failed: the board keeps the last data), data.fromCache + data.savedAt (the
+//   read cache's snapshot: masked names), data.loadedAt, data.reload()
+// Every successful read writes the minimized projections `queue`, `insights`, `suggestions`
+// and the transitions (in `settings`) to the read cache; offline or with the server out of
+// reach the board starts from them. Realtime events (`queue.*`, `weighing.*`) and every resync
+// reload it, as does a slow poll; so does an operation of this device once answered.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { can } from '../../capabilities'
+import { apiFetch, fetchAll, onDataChanged } from '../../lib/api'
+import { readThrough } from '../../offline/readCache'
+import { recall, rememberCustomers } from '../../offline/sessionCache'
+import { usePendingOperations } from '../../offline/useOfflineOperation'
+import { applyPending, customersBeingEnqueued, pendingByTicket, provisionalTickets } from './queueModel'
+
+export const POLL_MS = 30_000
+const RELOAD_DELAY_MS = 300
+const NO_ITEMS = Object.freeze([])
+
+// The cache keeps masked names only: the customers seen in this session (memory) give the
+// full name back.
+function withNames(tickets) {
+  return tickets.map((ticket) => {
+    const customer = ticket.customer
+    if (!customer || customer.full_name || customer.id == null) return ticket
+    const seen = recall('customers', customer.id)
+    return seen ? { ...ticket, customer: { ...seen, ...customer, full_name: seen.full_name } } : ticket
+  })
+}
+
+const listOf = (data) => (Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [])
+
+export default function useQueueData({ user }) {
+  const canManage = can(user, 'queue.manage')
+  const [state, setState] = useState({
+    tickets: NO_ITEMS,
+    insights: null,
+    suggestions: NO_ITEMS,
+    loading: true,
+    error: null,
+    refreshError: null,
+    insightsError: null,
+    suggestionsError: null,
+    fromCache: false,
+    savedAt: null,
+    loadedAt: null,
+  })
+  const [transitions, setTransitions] = useState(null)
+  const sequence = useRef(0)
+  const alive = useRef(true)
+
+  const load = useCallback(async () => {
+    const run = ++sequence.current
+    const [queue, insights, suggestions] = await Promise.allSettled([
+      readThrough('queue', () => fetchAll('/queue-tickets/?scope=active')),
+      readThrough('insights', () => apiFetch('/operations/insights/')),
+      canManage ? readThrough('suggestions', () => apiFetch('/queue-tickets/suggestions/')) : Promise.resolve({ data: [] }),
+    ])
+    if (!alive.current || run !== sequence.current) return
+    setState((previous) => {
+      const next = { ...previous, loading: false }
+      if (queue.status === 'fulfilled') {
+        const tickets = listOf(queue.value.data)
+        if (!queue.value.fromCache) rememberCustomers(tickets.map((ticket) => ticket.customer).filter(Boolean))
+        next.tickets = withNames(tickets)
+        next.fromCache = queue.value.fromCache
+        next.savedAt = queue.value.savedAt
+        next.error = null
+        next.refreshError = null
+        if (!queue.value.fromCache) next.loadedAt = new Date().toISOString()
+      } else if (previous.loadedAt || previous.fromCache) {
+        next.refreshError = queue.reason
+      } else {
+        next.error = queue.reason
+      }
+      if (insights.status === 'fulfilled') {
+        next.insights = insights.value.data ?? null
+        next.insightsError = null
+      } else {
+        next.insightsError = insights.reason
+      }
+      if (suggestions.status === 'fulfilled') {
+        next.suggestions = listOf(suggestions.value.data)
+        next.suggestionsError = null
+      } else {
+        next.suggestionsError = suggestions.reason
+      }
+      return next
+    })
+  }, [canManage])
+
+  // the moves of a state still waiting in the outbox (read once; kept in the read cache)
+  useEffect(() => {
+    if (!canManage) return undefined
+    let cancelled = false
+    readThrough('settings', async () => ({ transitions: await apiFetch('/queue-tickets/transitions/') }))
+      .then(({ data }) => {
+        if (!cancelled && data?.transitions?.transitions) setTransitions(data.transitions)
+      })
+      .catch(() => {
+        // without the map, a partita still waiting offers no further move until it is sent
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [canManage])
+
+  const loadRef = useRef(load)
+  loadRef.current = load
+  useEffect(() => {
+    alive.current = true
+    loadRef.current()
+    let timer = null
+    const scheduleReload = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => loadRef.current(), RELOAD_DELAY_MS)
+    }
+    const stop = onDataChanged(['queue.', 'weighing.'], scheduleReload)
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadRef.current()
+    }, POLL_MS)
+    return () => {
+      alive.current = false
+      stop()
+      window.clearTimeout(timer)
+      window.clearInterval(poll)
+    }
+  }, [])
+
+  // this device's operations on the queue, not answered yet
+  const ticketItems = usePendingOperations('ticket:')
+  const enqueueItems = usePendingOperations('enqueue:customer:')
+
+  // an operation answered (or discarded) since the last render: the board reads the server
+  const waitingKey = [...ticketItems, ...enqueueItems].map((item) => `${item.id}:${item.displayState || item.state}`).join(',')
+  const previousKey = useRef(waitingKey)
+  useEffect(() => {
+    const before = previousKey.current
+    previousKey.current = waitingKey
+    if (!before) return
+    const now = new Set(waitingKey.split(',').filter(Boolean).map((entry) => entry.split(':')[0]))
+    const gone = before.split(',').filter(Boolean).some((entry) => !now.has(entry.split(':')[0]))
+    if (gone) loadRef.current()
+  }, [waitingKey])
+
+  const map = transitions?.transitions ?? null
+  const tickets = useMemo(() => {
+    const byTicket = pendingByTicket(ticketItems)
+    const merged = state.tickets.map((ticket) => applyPending(ticket, byTicket[ticket.id], map))
+    return [...merged, ...provisionalTickets(enqueueItems)]
+    // the items are new arrays at every outbox change: their key says when they really changed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.tickets, waitingKey, map])
+
+  const enqueuing = useMemo(() => customersBeingEnqueued(enqueueItems), [waitingKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const reload = useCallback(() => loadRef.current(), [])
+
+  return {
+    ...state,
+    tickets,
+    enqueuing,
+    transitions,
+    reload,
+  }
+}
