@@ -105,3 +105,36 @@ def test_dashboard_statistics_and_revenue_count_the_same_kilos(client, mario):
 
     assert insights_kg[today.isoformat()] == dashboard_kg[today.isoformat()] == "499.750"
     assert insights_kg[(today - timedelta(days=1)).isoformat()] == "100.000"
+
+
+def test_the_row_price_is_the_applied_one_when_every_line_shares_it(client, mario):
+    # the default price is 0.15: the row used to say 0.15 for weighings billed at 0.20
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    yesterday = timezone.localdate() - timedelta(days=1)
+
+    (row,) = _get(client, f"?date_from={yesterday}&date_to={yesterday}").json()["customers"]
+
+    assert row["mixed_prices"] is False and Decimal(row["price_per_kg"]) == Decimal("0.20")
+    assert row["amount_due"] == "20.00"
+
+
+def test_the_row_price_is_null_and_mixed_when_the_lines_differ(client, mario):
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    today = timezone.localdate()
+
+    (row,) = _get(client, f"?date_from={today - timedelta(days=1)}&date_to={today}").json()["customers"]
+
+    assert (row["price_per_kg"], row["mixed_prices"]) == (None, True)  # 0.15 (default) today, 0.20 yesterday
+    assert {Decimal(line["price_per_kg"]) for line in row["weighings"]} == {Decimal("0.15"), Decimal("0.20")}
+
+
+def test_equal_prices_with_different_decimals_are_not_mixed(client, mario):
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    today = timezone.localdate()
+    yesterday = today - timedelta(days=1)
+    Weighing.objects.filter(customer=mario, is_validated=True, occurred_at__date=yesterday).update(applied_price_per_kg=Decimal("0.15"))
+
+    (row,) = _get(client, f"?date_from={yesterday}&date_to={today}").json()["customers"]
+
+    # today: no applied price, the default 0.15; yesterday: 0.15 applied
+    assert row["mixed_prices"] is False and Decimal(row["price_per_kg"]) == Decimal("0.15")

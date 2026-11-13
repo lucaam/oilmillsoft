@@ -516,6 +516,54 @@ def test_already_advanced(tablet):
     assert response.status_code == 409 and response.json()["code"] == "already_advanced"
 
 
+def test_an_explicit_null_refuses_to_complete_a_milling_the_client_did_not_see(tablet):
+    _capacity(2)
+    milling = QueueTicketFactory(status=Q.STATUS_MILLING)
+    MillingBatch.objects.create(ticket=milling, started_at=timezone.now())
+    queued = QueueTicketFactory(status=Q.STATUS_QUEUED)
+    events_before = AuditEvent.objects.count()
+
+    response = _post(tablet, "/api/v1/queue-tickets/advance-queue/", {"expected_completed_id": None, "oil_liters": "40"})
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "stale_status" and response.json()["completed_id"] == milling.id
+    milling.refresh_from_db()
+    queued.refresh_from_db()
+    assert (milling.status, queued.status) == (Q.STATUS_MILLING, Q.STATUS_QUEUED)  # nothing written
+    assert MillingBatch.objects.get(ticket=milling).oil_liters == Decimal("0.00")  # the 40 L not recorded
+    assert AuditEvent.objects.count() == events_before
+
+
+def test_an_explicit_null_with_nothing_milling_only_starts(tablet):
+    _capacity(1)
+    queued = QueueTicketFactory(status=Q.STATUS_QUEUED)
+
+    response = _post(tablet, "/api/v1/queue-tickets/advance-queue/", {"expected_completed_id": None})
+
+    assert response.status_code == 200
+    assert response.json()["completed_id"] is None and response.json()["started_ids"] == [queued.id]
+
+
+def test_an_absent_expected_completed_id_keeps_completing_without_a_check(tablet):
+    _capacity(1)
+    milling = QueueTicketFactory(status=Q.STATUS_MILLING)
+    MillingBatch.objects.create(ticket=milling, started_at=timezone.now())
+
+    response = _post(tablet, "/api/v1/queue-tickets/advance-queue/")
+
+    assert response.status_code == 200 and response.json()["completed_id"] == milling.id
+    milling.refresh_from_db()
+    assert milling.status == Q.STATUS_COMPLETED
+
+
+@pytest.mark.parametrize("value", ["abc", True, [1]])
+def test_an_invalid_expected_completed_id_is_a_400(tablet, value):
+    QueueTicketFactory(status=Q.STATUS_MILLING)
+    response = _post(tablet, "/api/v1/queue-tickets/advance-queue/", {"expected_completed_id": value})
+    assert response.status_code == 400 and response.json()["code"] == "invalid_expected_completed_id"
+    assert not Q.objects.filter(status=Q.STATUS_COMPLETED).exists()
+
+
 def test_every_queue_error_has_a_code_and_a_detail():
     error = queue_service.QueueError("Ticket non trovato.", 404, code="not_found")
     assert error.as_dict() == {"detail": "Ticket non trovato.", "code": "not_found"}

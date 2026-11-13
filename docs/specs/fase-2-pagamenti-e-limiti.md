@@ -433,7 +433,7 @@ I prompt generici presupponevano `MovimentoMagazzino`, `Stabilimento`, `Prodotto
   Le operazioni conto terzi non si cumulano tra clienti (§8.13) e le correzioni sono righe nuove.
 - `SianSubmission`: file o chiamata, con ricevuta ed errori.
 
-Il task `process_sian_outbox`, oggi uno stub, consuma l'outbox. Lo sfuso si registra in kg, il confezionato in litri (§8.17).
+Il task `process_sian_outbox`, che era uno stub, è stato rimosso: il registro SIAN e il modo in cui consumerà l'outbox li progetta ADM-4. Lo sfuso si registra in kg, il confezionato in litri (§8.17).
 
 **Dal titolare servono**
 1. Credenziali SIAN dell'impresa, codice dello stabilimento e recipienti già censiti.

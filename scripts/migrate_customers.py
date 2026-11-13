@@ -15,7 +15,8 @@ table to ``customers.jsonl``; this script reads it and creates the customers wit
 - Supports --force-invalid-phone and --force-invalid-fiscal
 - Retry from errors.json
 
-Usage (the password comes from OILMILL_MIGRATE_PASSWORD, or is asked for):
+Usage (the password is asked for at the prompt; OILMILL_MIGRATE_PASSWORD is for unattended
+runs only, never typed inline on the command line: it would stay in the shell history):
   python migrate_customers.py customers.jsonl --dry-run
   python migrate_customers.py customers.jsonl --backend-url http://localhost:8010/api/v1 --username ufficio
   python migrate_customers.py customers.jsonl --username ufficio --retry-errors errors.json
@@ -524,6 +525,27 @@ def make_warning_entry(line, customer_code, warning_msg, stage, raw=None, payloa
     return entry
 
 # ----------------------------------------------------------------------
+# Dry-run output: the identifiers masked (the terminal and its scrollback are not a safe place)
+# ----------------------------------------------------------------------
+MASKED_FIELDS = ("tax_code", "vat_number", "phone", "mobile")
+
+
+def mask_value(value):
+    """'RSSMRA80A01H501U' -> '**************1U': the last two characters only, enough to
+    tell two records apart; values of four characters or fewer are fully masked."""
+    text = str(value or "")
+    if not text:
+        return text
+    if len(text) <= 4:
+        return "*" * len(text)
+    return "*" * (len(text) - 2) + text[-2:]
+
+
+def masked_payload(payload):
+    """A copy of ``payload`` with CF, P.IVA and phones masked (MASKED_FIELDS)."""
+    return {key: mask_value(value) if key in MASKED_FIELDS else value for key, value in payload.items()}
+
+# ----------------------------------------------------------------------
 # Main migration & retry
 # ----------------------------------------------------------------------
 def main():
@@ -534,7 +556,7 @@ def main():
     parser.add_argument('--warning-file', default="warnings.json")
     parser.add_argument('--retry-errors', default=None)
     parser.add_argument('--username', help="Staff account (office, admin or superuser); not needed with --dry-run")
-    parser.add_argument('--dry-run', action='store_true', help="Validate and print the payloads, send nothing")
+    parser.add_argument('--dry-run', action='store_true', help="Validate and print the payloads (CF, P.IVA and phones masked), send nothing")
     parser.add_argument('--force-invalid-phone', action='store_true')
     parser.add_argument('--force-invalid-fiscal', action='store_true')
     args = parser.parse_args()
@@ -785,7 +807,8 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
         seen_names[full_name_clean] = (customer_code, current_ids)
 
     if args.dry_run:
-        print(json.dumps(cleaned, indent=2, sort_keys=True, default=str))
+        # CF, P.IVA and phones masked: the checks already ran on the full values
+        print(json.dumps(masked_payload(cleaned), indent=2, sort_keys=True, default=str))
         return 0
 
     # Chiamata API

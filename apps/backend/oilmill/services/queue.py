@@ -373,10 +373,18 @@ def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None,
         return batch
 
 
-def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_completed_id=None):
+ADVANCE_UNCHECKED = object()  # the client sent no ``expected_completed_id`` at all
+
+
+def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_completed_id=ADVANCE_UNCHECKED):
     """Complete the longest-running milling (recording its oil when given: kilos or litres)
     and start as many queued partite as the free capacity allows. Returns (result dict, audit
-    event or None)."""
+    event or None).
+
+    ``expected_completed_id`` is the milling the client expects to complete: an id (409
+    ``already_advanced`` when another one would be completed), ``None`` ("nothing should
+    complete": 409 ``stale_status`` with ``completed_id`` when a milling would be) or
+    ``ADVANCE_UNCHECKED`` (older clients: no check)."""
     with transaction.atomic():
         capacity = lock_capacity()
         now = timezone.now()
@@ -387,7 +395,11 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
             .order_by(F("batch__started_at").asc(nulls_last=True), "position")
         )
         completed = milling[0] if milling else None
-        if expected_completed_id is not None and (completed is None or completed.id != int(expected_completed_id)):
+        if expected_completed_id is None and completed is not None:
+            # the client saw no milling: completing this one (and its oil) would be a guess
+            raise QueueError("Una partita è entrata in molitura nel frattempo: ricarica la pagina.", code="stale_status",
+                             completed_id=completed.id)
+        if expected_completed_id not in (None, ADVANCE_UNCHECKED) and (completed is None or completed.id != int(expected_completed_id)):
             # a second tablet (or a retry) already advanced: never complete another partita
             # and record this request's oil on it
             raise QueueError("La coda è già stata avanzata: ricarica la pagina.", code="already_advanced")

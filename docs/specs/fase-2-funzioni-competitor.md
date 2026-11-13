@@ -948,7 +948,7 @@ Migrazioni:
 6. **Moduli vuoti** con `urlpatterns = []`, inclusi in `CFG/urls.py` prima del router: `views/{provenance,pricing,receipts,portal,molenda,campaign_stats,notices}.py`.
 7. **Seed e dati di test**:
    - `factories.py`: factory di tutti i nuovi modelli;
-   - `seeding.wipe_operational_data` e reset di debug (`views/debug_admin.py`): l'ordine delle cancellazioni mette consegne, addebiti, notifiche, ricevute e particelle prima di partite, pesate e campagne, e comprende i listini;
+   - `oilmill_dev/seeding.py` (`wipe_operational_data`) e reset di debug (`oilmill_dev/views.py`; la gestione utenti è in `views/users.py`): l'ordine delle cancellazioni mette consegne, addebiti, notifiche, ricevute e particelle prima di partite, pesate e campagne, e comprende i listini;
    - `seed_e2e`:
      - aggiunge il "Listino E2E", valido dall'inizio della campagna corrente, con le voci:
        - `MOL`: molitura a kg, 0,1500/0,2000 €/kg (i prezzi attuali del seed);
@@ -1021,7 +1021,7 @@ I percorsi di `features/` sono relativi a `WEB/features/`. "Segnaposto" indica u
 
 | Pacchetto | Crea (file solo suoi) | Modifica in esclusiva |
 |---|---|---|
-| WP0-BE | `BE/migrations/0048…0056_*`; `BE/services/{oil,pins}.py`; i segnaposto `BE/services/{pricing,notices}.py` e `BE/views/{provenance,pricing,receipts,portal,molenda,campaign_stats,notices}.py`; `BE/tests/{test_fase2_schema,test_pins,test_oil_kg}.py` | `BE/models.py`; `BE/serializers.py`; `BE/permissions.py`; `CFG/urls.py`; `BE/services/{weighings,queue,partita}.py`; `BE/views/queue.py`; `BE/tasks.py` (solo l'import); `BE/realtime.py`; `BE/seeding.py`; `BE/views/debug_admin.py`; `BE/tests/factories.py`; i test di Fase 1 del §5.2, punto 9; `apps/backend/{pyproject.toml,uv.lock,Dockerfile}`; `CLAUDE.md` |
+| WP0-BE | `BE/migrations/0048…0056_*`; `BE/services/{oil,pins}.py`; i segnaposto `BE/services/{pricing,notices}.py` e `BE/views/{provenance,pricing,receipts,portal,molenda,campaign_stats,notices}.py`; `BE/tests/{test_fase2_schema,test_pins,test_oil_kg}.py` | `BE/models.py`; `BE/serializers.py`; `BE/permissions.py`; `CFG/urls.py`; `BE/services/{weighings,queue,partita}.py`; `BE/views/queue.py`; `BE/tasks.py` (solo l'import); `BE/realtime.py`; `apps/backend/oilmill_dev/{seeding,views}.py`; `BE/tests/factories.py`; i test di Fase 1 del §5.2, punto 9; `apps/backend/{pyproject.toml,uv.lock,Dockerfile}`; `CLAUDE.md` |
 | WP0-FE | i segnaposto `WEB/pages/{PriceListPage,NotificationTemplatesPage}.jsx` e `WEB/features/**`; `WEB/lib/print.js`; `E2E/helpers/fase2.js`; `E2E/fase2-scaffold.spec.js` | `WEB/routes.jsx`; `WEB/pages/{QueuePage,WeighingsPage,CustomersPage,RevenueTodayPage}.jsx` (solo il montaggio); `WEB/lib/api.js`; `WEB/lib/__tests__/api.test.js`; `WEB/locales/{it,en}/translation.json` (blocchi nuovi e `nav`); `E2E/weighings-price.spec.js` (solo se cambia la visualizzazione) |
 | WP-OLIO | `E2E/oil-kg.spec.js` | i segnaposto `features/oil/**` (`OilQuantityField`, `OilSummary`); `WEB/pages/SettingsPage.jsx` |
 | WP-PROV | `BE/services/provenance.py`; `BE/tests/test_provenance.py`; `E2E/provenance.spec.js` | i segnaposto `BE/views/provenance.py` e `features/provenance/**` |

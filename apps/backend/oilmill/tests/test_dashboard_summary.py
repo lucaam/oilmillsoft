@@ -2,6 +2,9 @@
 
 The dashboard used to send kg and litres as floats (499.75, 46.35): the UI formats decimal
 strings with src/lib/format.js, and a float total of many weighings drifts from the Decimal sum.
+The totals, the period stats and the tank chart were converted first; the ``operations`` block
+(services.insights: throughputs, expected kg, the 14-day milling and oil rows) kept floats
+until the wave C fixes. Minutes and counts are not quantities and stay numbers.
 """
 
 from datetime import datetime, time, timedelta
@@ -10,8 +13,14 @@ from decimal import Decimal
 import pytest
 from django.utils import timezone
 
-from oilmill.models import QueueTicket, StorageTank, TankMovement, UserProfile
-from oilmill.tests.factories import CustomerFactory, MillingBatchFactory, UserFactory, WeighingFactory
+from oilmill.models import AppConfiguration, QueueTicket, StorageTank, TankMovement, UserProfile
+from oilmill.tests.factories import (
+    CustomerFactory,
+    MillingBatchFactory,
+    QueueTicketFactory,
+    UserFactory,
+    WeighingFactory,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -111,12 +120,35 @@ def test_an_empty_mill_sends_zeros_and_no_minimum_or_maximum(office):
 
 
 def test_no_float_left_in_the_quantities(office, mill):
+    # a completed milling of 2 hours: 300 kg of olives, 45.50 L of oil (the throughputs are not zero)
+    config = AppConfiguration.get_current()
+    config.expected_kg_per_hour = Decimal("125.50")
+    config.save()
+    done = MillingBatchFactory(
+        ticket=QueueTicketFactory(status=QueueTicket.STATUS_COMPLETED, olives_kg=Decimal("300.00")),
+        started_at=timezone.now() - timedelta(hours=2), completed_at=timezone.now(), oil_liters=Decimal("45.50"),
+    )
+    assert done.completed_at is not None
+
     data = office.get(f"{URL}?period=week").json()
+    kpis = data["operations"]["kpis"]
+    operations_rows = data["operations"]["charts"]["period_milling"]
     quantities = [
         data["totals"]["olive_kg_today"], data["totals"]["oil_liters_total"], data["totals"]["oil_in_tanks_total"],
         data["period_stats"]["total_kg"], data["period_stats"]["max_kg"], data["period_stats"]["min_kg"],
         *[row["kg"] for row in data["charts"]["period_weights"]],
         *[row[key] for row in data["charts"]["oil_by_tank"] for key in ("liters", "capacity_liters", "fill_percentage")],
+        *[kpis[key] for key in ("throughput_liters_per_hour", "throughput_liters_per_hour_actual", "throughput_kg_per_hour_actual",
+                                "expected_kg_per_hour", "expected_kg_per_day")],
+        *[row[key] for row in operations_rows for key in ("kg", "milling_kg", "oil_liters")],
     ]
     assert all(isinstance(value, str) for value in quantities), quantities
     assert all(Decimal(value) >= 0 for value in quantities)
+    # quantized like the columns: L/h and kg/h at 2 decimals, kg at 3, L at 2
+    assert (kpis["throughput_liters_per_hour_actual"], kpis["throughput_kg_per_hour_actual"]) == ("22.75", "150.00")
+    assert (kpis["expected_kg_per_hour"], kpis["expected_kg_per_day"]) == ("125.50", "0.00")
+    today_row = next(row for row in operations_rows if row["date"] == timezone.localdate().isoformat())
+    assert (today_row["milling_kg"], today_row["oil_liters"], today_row["completed_count"]) == ("300.000", "45.50", 1)
+    # the minutes and the counts stay numbers (not quantities)
+    assert isinstance(data["operations"]["queue_snapshot"]["queued"], int)
+    assert isinstance(kpis["avg_milling_minutes"], (int, float))

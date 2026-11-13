@@ -940,7 +940,7 @@ I WP dell'onda 2 possono iniziare subito contro i contratti di questo documento 
   - `playwright.config.js`, `dev/e2e/compose.yml`, `dev/e2e/run.sh`, `.claude/skills/e2e/SKILL.md` (nuovi flag);
   - `tests/e2e/authHelper.js`, `global.setup.js`;
   - `first-run.spec.js`, `first-run-real.spec.js`, `settings.spec.js`, `admin-page.spec.js`, `admin-panel.spec.js`, `notifications.spec.js`, `branding-qr.spec.js`, `public-unlock.spec.js`;
-  - `apps/backend/oilmill/seeding.py`, `oilmill/tests/test_seeding.py`.
+  - `apps/backend/oilmill_dev/seeding.py`, `oilmill/tests/test_seeding.py`.
 - **Accettazione:**
   - progetti di §4.1 funzionanti (`E2E_PWA=1`, `E2E_FRESH=1`);
   - `storageState` per ogni ruolo;

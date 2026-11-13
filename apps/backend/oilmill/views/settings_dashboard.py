@@ -26,8 +26,8 @@ from ..models import (
     Weighing,
     WeighingConfiguration,
 )
-from ..permissions import ADMINS, INTAKE, STAFF, public_read, roles_required
-from ..public_payloads import public_absolute_url
+from ..permissions import ADMINS, INTAKE, QUEUE_OPERATORS, STAFF, has_role, public_read, roles_required
+from ..public_payloads import decimal_text, public_absolute_url
 from ..serializers import (
     AppConfigurationSerializer,
     ScaleConfigurationSerializer,
@@ -322,6 +322,12 @@ class AppSettingsView(APIView):
             "public_queue_max_cards_per_page": config.public_queue_max_cards_per_page,
             "public_queue_carousel_seconds": config.public_queue_carousel_seconds,
         }
+        if has_role(request.user, *QUEUE_OPERATORS):
+            # the tablet converts and checks the oil it records: mill parameters, no personal data
+            public_data["oil_density_kg_per_l"] = decimal_text(config.oil_density_kg_per_l, Decimal("0.0001"))
+            public_data["expected_yield_percent"] = (
+                None if config.expected_yield_percent is None else decimal_text(config.expected_yield_percent, Decimal("0.01"))
+            )
         return Response(public_data)
 
     def patch(self, request):

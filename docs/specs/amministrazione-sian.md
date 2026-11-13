@@ -137,7 +137,7 @@ Fonte: guida SIAN v6, §8.13.1. Va riscontrata sul manuale vigente nel Portale d
 | Giacenza per proprietario (conto deposito) | assente | — |
 | Consegna e molenda | solo lo schema | `OilSettlement` (F6), view vuote |
 | Formati, lotti, confezionamento, DDT | assente | il "Latta da 5 L" esiste solo come voce di prezzo, senza capacità |
-| Registro SIAN | stub | `tasks.process_sian_outbox` scrive solo un audit; nessun modello |
+| Registro SIAN | assente | lo stub `tasks.process_sian_outbox` è stato rimosso; nessun modello. Il registro lo progetta ADM-4 |
 | Ricevuta di conferimento | solo lo schema | `DeliveryReceipt` (F4) |
 | Incassi e documento fiscale | solo specificato | pagamenti §2.3 (WP-PAG: `Payment.fiscal_document_number`) |
 | Fatture in Cloud | assente | — |

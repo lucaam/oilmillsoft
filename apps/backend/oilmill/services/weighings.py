@@ -24,6 +24,7 @@ from decimal import Decimal
 from django.db import models, transaction
 from django.utils import timezone
 
+from .. import realtime
 from ..models import DeliveryReceipt, QueueTicket, Weighing
 from ..permissions import ADMINS, STAFF, user_role
 from ..preconditions import check_version
@@ -310,4 +311,7 @@ def delete(pk, *, actor):
         snapshot["receipt_campaign"] = receipt.campaign.label if receipt else None
         _leave_partita(weighing, actor=actor, reason="weighing.deleted")
         audit("weighing.deleted", {"weighing_id": weighing.id, **snapshot}, actor=actor, target=weighing, before=snapshot)
+        weighing_id = weighing.id
         weighing.delete()
+        # the clients drop the row (the id only: the details are gone with it)
+        realtime.publish_after_commit("operations", {"event": "weighing.deleted", "id": weighing_id})

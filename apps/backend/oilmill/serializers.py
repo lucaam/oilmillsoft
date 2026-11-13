@@ -22,6 +22,7 @@ from .models import (
     Weighing,
     WeighingConfiguration,
 )
+from .public_payloads import decimal_text
 from .services import sso
 
 User = get_user_model()
@@ -440,11 +441,12 @@ class StorageTankSerializer(serializers.ModelSerializer):
             "created_at",
         ]
 
+    # decimal strings like the columns (L at 2 decimals, percent at 1), never floats
     def get_current_liters(self, obj):
-        return round(float(obj.current_liters or 0), 2)
+        return decimal_text(obj.current_liters, Decimal("0.01"))
 
     def get_fill_percentage(self, obj):
-        return round(float(obj.fill_percentage or 0), 1)
+        return decimal_text(obj.fill_percentage, Decimal("0.1"))
 
 
 class TankMovementSerializer(serializers.ModelSerializer):

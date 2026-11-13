@@ -33,7 +33,8 @@ def default_price(customer, config=None):
 
 
 def revenue_by_customer(date_from, date_to):
-    """Rows per customer with their weighing lines, highest amount first."""
+    """Rows per customer with their weighing lines, highest amount first. A row's
+    ``price_per_kg`` is the price applied to all its lines, or None with ``mixed_prices``."""
     config = AppConfiguration.get_current()
     lines_by_customer = defaultdict(list)
     for weighing in validated_weighings(date_from, date_to).select_related("customer").order_by("occurred_at", "id"):
@@ -44,8 +45,10 @@ def revenue_by_customer(date_from, date_to):
         customer = weighings[0].customer
         fallback = default_price(customer, config)
         lines = []
+        prices = []
         for weighing in weighings:
             price = weighing.applied_price_per_kg if weighing.applied_price_per_kg is not None else fallback
+            prices.append(price)
             amount = _money(weighing.net_kg * price)
             lines.append({
                 "id": weighing.id,
@@ -60,7 +63,10 @@ def revenue_by_customer(date_from, date_to):
             "customer_number": customer.customer_number if customer else None,
             "customer_name": customer.full_name if customer else None,
             "total_kg": str(sum((w.net_kg for w in weighings), Decimal("0")).quantize(GRAM)),
-            "price_per_kg": str(fallback),
+            # the price applied to every weighing of the period; null with mixed_prices when
+            # they differ (it used to be the customer's default price, not the billed one)
+            "price_per_kg": str(prices[0]) if len(set(prices)) == 1 else None,
+            "mixed_prices": len(set(prices)) > 1,
             "amount_due": str(sum((Decimal(line["amount"]) for line in lines), Decimal("0"))),
             "weighings": lines,
             # F3 (WP-LIST): the charge lines of the customer's partite dated in the range other
