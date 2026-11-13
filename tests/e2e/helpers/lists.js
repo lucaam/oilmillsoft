@@ -1,0 +1,50 @@
+// Helpers of the WP8 list specs (tanks, revenue, users, tablet customers, audit, dashboard).
+// Data is created through the API for the customers reserved to WP8 (C0051-C0055) and removed
+// in `finally`.
+const { expect } = require('@playwright/test')
+const { csrfHeaders, customerByNumber } = require('../authHelper')
+
+async function okJson(response, what) {
+  expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBeTruthy()
+  return response.status() === 204 ? null : response.json()
+}
+
+// A manual weighing of `netKg` for the customer, validated (billed): it counts in the revenue
+// and on the dashboard. `request` is any APIRequestContext with a staff session.
+async function validatedWeighing(request, customerNumber, netKg, occurredAt = new Date().toISOString()) {
+  const customer = await customerByNumber(request, customerNumber)
+  const created = await okJson(await request.post('/api/v1/weighings/manual/', {
+    data: { customer_id: customer.id, occurred_at: occurredAt, net_kg: netKg, movement_type: 1 },
+    headers: await csrfHeaders(request),
+  }), `manual weighing for ${customerNumber}`)
+  await okJson(await request.post(`/api/v1/weighings/${created.id}/validate/`, { headers: await csrfHeaders(request) }), `validate ${created.id}`)
+  return { ...created, customer }
+}
+
+// Deleting a validated weighing takes an administrator: pass the superuser's page.request.
+async function deleteWeighing(request, id) {
+  if (!id) return
+  const response = await request.delete(`/api/v1/weighings/${id}/`, { headers: await csrfHeaders(request) })
+  expect([204, 404], `delete weighing ${id}`).toContain(response.status())
+}
+
+// The ⋯ menu of a row (EUI collapses more than two row actions into it).
+async function openRowMenu(row) {
+  await row.locator('[data-test-subj="euiCollapsedItemActionsButton"]').click()
+}
+
+// The single "Annulla ultima azione" of the header (desktop: one click undoes).
+async function undoLast(page) {
+  const undo = page.locator('[data-test-subj="undo-button"]')
+  await expect(undo).toBeEnabled()
+  const done = page.waitForResponse((response) => response.request().method() !== 'GET' && response.url().includes('/api/v1/'))
+  await undo.click()
+  return done
+}
+
+async function expectNoHorizontalScroll(page) {
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }))
+  expect(scrollWidth, 'page scrolls sideways').toBeLessThanOrEqual(innerWidth)
+}
+
+module.exports = { deleteWeighing, expectNoHorizontalScroll, okJson, openRowMenu, undoLast, validatedWeighing }

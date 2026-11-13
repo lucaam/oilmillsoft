@@ -46,10 +46,26 @@ from .common import (
     _role_forbidden,
 )
 
+# Dashboard quantities like their columns: kg 3 decimals (Weighing.net_kg), litres 2
+# (MillingBatch.oil_liters, TankMovement.liters, StorageTank.capacity_liters), fill 1.
+_DASHBOARD_KG = Decimal("0.001")
+_DASHBOARD_LITERS = Decimal("0.01")
+_DASHBOARD_PERCENT = Decimal("0.1")
+
+
+def _dashboard_decimal(value, quantum):
+    """A decimal string quantized HALF_UP ("499.750"); None stays None (no data)."""
+    if value is None:
+        return None
+    return str(Decimal(value).quantize(quantum, rounding=ROUND_HALF_UP))
+
 
 @api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated])
 def dashboard_summary(request):
+    """Staff dashboard. Quantities are decimal strings quantized like their columns (never
+    floats): kg with 3 decimals, litres with 2, the tank fill percentage with 1. The minimum
+    and maximum weighing of the period are null when the period has none."""
     # Internal dashboard (contains customer names in the predictions): staff only.
     if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
         return _role_forbidden("Solo superuser, amministratori e ufficio possono vedere la dashboard.")
@@ -83,7 +99,7 @@ def dashboard_summary(request):
             period_weights.append({
                 "date":  f"{today.isoformat()}T{h:02d}:00",
                 "label": f"{h:02d}:00",
-                "kg":    str(total_kg),
+                "kg":    _dashboard_decimal(total_kg, _DASHBOARD_KG),
             })
     else:
         # same definition as the revenue page and the statistics (services.analytics)
@@ -93,7 +109,7 @@ def dashboard_summary(request):
             period_weights.append({
                 "date":  day.isoformat(),
                 "label": day.strftime(bucket_fmt),
-                "kg":    str(by_day.get(day, Decimal("0"))),
+                "kg":    _dashboard_decimal(by_day.get(day, Decimal("0")), _DASHBOARD_KG),
             })
 
     # ─── totals for the period ────────────────────────────────────
@@ -112,19 +128,22 @@ def dashboard_summary(request):
 
     # ─── tanks ────────────────────────────────────────────────────
     tanks = StorageTank.objects.prefetch_related("movements").all()
+    tank_liters = [(tank, Decimal(tank.current_liters or 0)) for tank in tanks]
     oil_by_tank = [
         {
             "tank":             tank.name,
             "code":             tank.code,
-            "liters":           round(float(tank.current_liters or 0), 2),
-            "capacity_liters":  float(tank.capacity_liters),
-            "fill_percentage":  round(float(tank.fill_percentage or 0), 1),
+            "liters":           _dashboard_decimal(liters, _DASHBOARD_LITERS),
+            "capacity_liters":  _dashboard_decimal(tank.capacity_liters, _DASHBOARD_LITERS),
+            "fill_percentage":  _dashboard_decimal(tank.fill_percentage or 0, _DASHBOARD_PERCENT),
             "status":           tank.status,
         }
-        for tank in tanks
+        for tank, liters in tank_liters
     ]
 
-    oil_in_tanks_total = sum(item["liters"] for item in oil_by_tank)
+    oil_in_tanks_total = sum((liters for _tank, liters in tank_liters), Decimal("0"))
+    olive_kg_today = Weighing.objects.filter(occurred_at__date=today, is_validated=True).aggregate(total=Sum("net_kg"))["total"]
+    oil_liters_total = MillingBatch.objects.aggregate(total=Sum("oil_liters"))["total"]
     operations = build_operations_insights()
 
     return Response({
@@ -134,17 +153,17 @@ def dashboard_summary(request):
             "customers":         Customer.objects.count(),
             "weighings":         Weighing.objects.filter(is_validated=True).count(),
             "queued_tickets":    QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED).count(),
-            "olive_kg_today":    float(Weighing.objects.filter(occurred_at__date=today, is_validated=True).aggregate(total=Sum("net_kg"))["total"] or 0),
-            "oil_liters_total":  float(MillingBatch.objects.aggregate(total=Sum("oil_liters"))["total"] or 0),
+            "olive_kg_today":    _dashboard_decimal(olive_kg_today or 0, _DASHBOARD_KG),
+            "oil_liters_total":  _dashboard_decimal(oil_liters_total or 0, _DASHBOARD_LITERS),
             "storage_tanks":     StorageTank.objects.count(),
-            "active_tanks":      sum(1 for tank in oil_by_tank if tank["liters"] > 0),
-            "oil_in_tanks_total": round(oil_in_tanks_total, 2),
+            "active_tanks":      sum(1 for _tank, liters in tank_liters if liters > 0),
+            "oil_in_tanks_total": _dashboard_decimal(oil_in_tanks_total, _DASHBOARD_LITERS),
         },
         "period_stats": {
-            "total_kg":  float(period_totals["total_kg"] or 0),
+            "total_kg":  _dashboard_decimal(period_totals["total_kg"] or 0, _DASHBOARD_KG),
             "count":     period_totals["count"] or 0,
-            "max_kg":    float(period_totals["max_kg"] or 0),
-            "min_kg":    float(period_totals["min_kg"] or 0),
+            "max_kg":    _dashboard_decimal(period_totals["max_kg"], _DASHBOARD_KG),
+            "min_kg":    _dashboard_decimal(period_totals["min_kg"], _DASHBOARD_KG),
         },
         "operations": operations,
         "charts": {
