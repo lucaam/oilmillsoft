@@ -12,6 +12,7 @@ from config.current_user import get_current_user
 
 from .models import Customer, QueueTicket, UserProfile, Weighing
 from .notification_prefs import default_preferences_for
+from .public_payloads import WEIGHING_KG, decimal_text
 from .push_notifications import send_push_event
 
 User = get_user_model()
@@ -80,7 +81,8 @@ def broadcast_weighing_event(sender, instance: Weighing, created: bool, **kwargs
         "id": instance.id,
         "customer_number": instance.customer.customer_number if instance.customer else None,
         "occurred_at": instance.occurred_at.isoformat(),
-        "net_kg": float(instance.net_kg),
+        # a decimal string quantized like the column ("412.500"), never a float (CLAUDE.md)
+        "net_kg": decimal_text(instance.net_kg, WEIGHING_KG),
         "movement_type": instance.movement_type,
     }
     user = get_current_user()

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { getApiConfig } from '../config'
 import { ApiError, DATA_CHANGED_EVENT, RESYNC_EVENT, apiFetch } from '../lib/api'
+import { formatKg } from '../lib/format'
 import { setRealtime } from '../offline/network'
 import NotificationPanel from '../components/NotificationPanel'
 import { EuiGlobalToastList } from '@elastic/eui'
@@ -263,12 +264,13 @@ export function NotificationProvider({ children, user, enabled = true }) {
           notify({
             type: 'info',
             title: t('notification_events.titles.weighing_created'),
+            // net_kg: a decimal string ("412.500"), formatted for people ("412,5 kg")
             message: payload.customer_number
-              ? t('notification_events.messages.weighing_created_with_number', { number: payload.customer_number })
-              : t('notification_events.messages.weighing_created_generic'),
+              ? t('notification_events.messages.weighing_created_with_number', { number: payload.customer_number, kg: formatKg(payload.net_kg) })
+              : t('notification_events.messages.weighing_created_generic', { kg: formatKg(payload.net_kg) }),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'weighing', page: 'weighings', id: payload.id, label: `${payload.customer_number || 'Customer'} • ${payload.net_kg} kg` }),
+            onClick: () => setFocusTarget({ type: 'weighing', page: 'weighings', id: payload.id }),
             openPanelOnClick: false,
           })
           break
@@ -278,11 +280,11 @@ export function NotificationProvider({ children, user, enabled = true }) {
             type: 'warning',
             title: t('notification_events.titles.weighing_updated'),
             message: payload.customer_number
-              ? t('notification_events.messages.weighing_updated_with_number', { id: payload.id, number: payload.customer_number })
-              : t('notification_events.messages.weighing_updated_generic', { id: payload.id }),
+              ? t('notification_events.messages.weighing_updated_with_number', { id: payload.id, number: payload.customer_number, kg: formatKg(payload.net_kg) })
+              : t('notification_events.messages.weighing_updated_generic', { id: payload.id, kg: formatKg(payload.net_kg) }),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'weighing', page: 'weighings', id: payload.id, label: `${payload.customer_number || 'Customer'} • ${payload.net_kg} kg` }),
+            onClick: () => setFocusTarget({ type: 'weighing', page: 'weighings', id: payload.id }),
             openPanelOnClick: false,
           })
           break
@@ -294,7 +296,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
             message: t('notification_events.messages.queue_created', { queue_number: payload.queue_number, number: payload.customer_number }),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'queue', page: 'queue', id: payload.id, label: `Coda #${payload.queue_number}` }),
+            onClick: () => setFocusTarget({ type: 'queue', page: 'queue', id: payload.id }),
             openPanelOnClick: false,
           })
           break
@@ -306,7 +308,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
             message: t('notification_events.messages.queue_updated', { queue_number: payload.queue_number, status: payload.status }),
             payload,
             eventType: payload.event,
-            onClick: () => setFocusTarget({ type: 'queue', page: 'queue', id: payload.id, label: `Coda #${payload.queue_number}` }),
+            onClick: () => setFocusTarget({ type: 'queue', page: 'queue', id: payload.id }),
             openPanelOnClick: false,
           })
           break
