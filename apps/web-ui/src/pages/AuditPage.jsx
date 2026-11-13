@@ -1,185 +1,300 @@
-import React, { useEffect, useState } from 'react'
-import { apiFetch, describeError } from '../lib/api'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { EuiButton, EuiPageTemplate, EuiSpacer, EuiText } from '@elastic/eui'
 import DataTable from '../components/DataTable'
-import { formatDateTime } from '../lib/format'
+import useDialog from '../hooks/useDialog'
+import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
+import { apiFetch, describeError, onDataChanged } from '../lib/api'
+import { formatDateTime, formatKg } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiCallOut,
-  EuiEmptyPrompt,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiPageTemplate,
-  EuiSelect,
-  EuiSpacer,
-} from '@elastic/eui'
+import { useOnlineOnly } from '../offline/OnlineOnly'
 
-import { useTranslation } from 'react-i18next';
+// The audit trail's event types the backend writes (services/*.py, signals.py, views): a fixed
+// list, so choosing one never shrinks the choice to the events loaded (audit §6, "il filtro che
+// collassa"). A type the list does not know yet (a later package) is offered once seen.
+export const AUDIT_EVENT_TYPES = [
+  'customer.created', 'customer.updated', 'customer.notification_sent',
+  'weighing.created', 'weighing.updated', 'weighing.edited', 'weighing.customer_assigned', 'weighing.validated',
+  'weighing.invalidated', 'weighing.deleted', 'weighing.ingest_conflict', 'weighing.duplicate_removed',
+  'queue.created', 'queue.updated', 'queue.enqueued', 'queue.status_changed', 'queue.removed', 'queue.edited',
+  'queue.advance', 'queue.advanced', 'queue.undo.enqueued', 'queue.undo.status_changed', 'queue.undo.removed',
+  'milling.oil_recorded', 'revenue.repriced',
+  'public_link.reissued', 'public_link.revoked', 'public.unlock',
+  'user.created', 'user.role_changed', 'user.active_changed', 'user.password_reset', 'user.deleted',
+  'sso.login', 'sso.link', 'sso.refused', 'sso.unlinked', 'sso.configured',
+  'device.activated', 'device.deactivated',
+]
+// undone through /queue-tickets/undo/ (services.queue.UNDOABLE_EVENTS)
+const UNDOABLE_EVENTS = ['queue.enqueued', 'queue.status_changed', 'queue.removed']
+const AUDIT_LIMIT = 120 // the latest events (of the chosen type, when one is chosen)
+const RELOAD_DELAY_MS = 1000
+// the server decides (an automatic removal or an event already undone is not undoable)
+const isUndoable = (event) => Boolean(event.undoable) && UNDOABLE_EVENTS.includes(event.event_type)
+const QUEUE_STATUSES = ['registered', 'accepted', 'queued', 'milling', 'completed', 'collected']
 
+const typeKey = (eventType) => eventType.replace(/\./g, '_')
+export const eventTypeLabel = (t, eventType) => t(`audit.types.${typeKey(eventType)}`, { defaultValue: eventType })
 
-const undoableEvents = ['queue.enqueued', 'queue.status_changed', 'queue.removed']
+// weighing kilos: a decimal string from the services, a number from older signal payloads
+const kgText = (value) => (value === null || value === undefined || value === '' ? '' : formatKg(value, 3))
+const statusText = (t, status) => (QUEUE_STATUSES.includes(status) ? t(`audit.statuses.${status}`) : (status || '?'))
 
-const renderAuditDescription = (event, t) => {
+export function describeAuditEvent(event, t) {
   const payload = event.payload || {}
+  const number = payload.customer_number || ''
+  const queue = payload.queue_number || payload.ticket_id || ''
   switch (event.event_type) {
     case 'customer.created':
-      return t('audit.events.customer_created', { number: payload.customer_number || '', name: payload.full_name || '' })
     case 'customer.updated':
-      return t('audit.events.customer_updated', { number: payload.customer_number || '', name: payload.full_name || '' })
-    case 'customer.deleted':
-      return t('audit.events.customer_deleted', { number: payload.customer_number || '', name: payload.full_name || '' })
+      return t(`audit.events.${typeKey(event.event_type)}`, { number })
     case 'weighing.created':
-      return t('audit.events.weighing_created', { number: payload.customer_number || '', kg: payload.net_kg ?? '' })
-    case 'weighing.updated':
-      return t('audit.events.weighing_updated', { number: payload.customer_number || '' })
-    case 'weighing.deleted':
-      return t('audit.events.weighing_deleted', { number: payload.customer_number || '' })
     case 'weighing.validated':
-      return t('audit.events.weighing_validated', { number: payload.customer_number || '', kg: payload.net_kg ?? '' })
+      return t(`audit.events.${typeKey(event.event_type)}`, { number, kg: kgText(payload.net_kg) })
+    case 'weighing.updated':
+    case 'weighing.deleted':
+    case 'weighing.invalidated':
+    case 'weighing.customer_assigned':
+      return t(`audit.events.${typeKey(event.event_type)}`, { number, id: payload.weighing_id ?? payload.id ?? '' })
+    case 'weighing.edited':
+      return t('audit.events.weighing_edited', { id: payload.weighing_id ?? '', fields: (payload.fields || []).join(', ') })
     case 'queue.enqueued':
-      return t('audit.events.queue_enqueued', { queue: payload.queue_number || payload.ticket_id, number: payload.customer_number || '' })
-    case 'queue.status_changed':
-      return t('audit.events.queue_status_changed', { from: payload.previous_status || '??', to: payload.current_status || '??' })
     case 'queue.removed':
-      return t('audit.events.queue_removed', { queue: payload.queue_number || payload.ticket_id, number: payload.customer_number || '' })
+      return t(`audit.events.${typeKey(event.event_type)}`, { queue, number })
+    case 'queue.status_changed':
+    case 'queue.advanced':
+      return t('audit.events.queue_status_changed', { queue, from: statusText(t, payload.previous_status), to: statusText(t, payload.current_status) })
     case 'queue.advance':
       return t('audit.events.queue_advance', { count: payload.started_ids?.length || 0 })
     case 'queue.undo.enqueued':
       return t('audit.events.queue_undo_enqueued', { ticket: payload.ticket_id })
     case 'queue.undo.status_changed':
-      return t('audit.events.queue_undo_status_changed', { ticket: payload.ticket_id, status: payload.current_status || payload.restored_status })
+      return t('audit.events.queue_undo_status_changed', { ticket: payload.ticket_id, status: statusText(t, payload.current_status || payload.restored_status) })
     case 'queue.undo.removed':
       return t('audit.events.queue_undo_removed', { ticket: payload.ticket_id })
+    case 'user.created':
+    case 'user.deleted':
+    case 'user.password_reset':
+      return t(`audit.events.${typeKey(event.event_type)}`, { username: payload.username || '' })
+    case 'user.role_changed':
+      return t('audit.events.user_role_changed', { username: payload.username || '', from: payload.previous_role || '?', to: payload.new_role || '?' })
+    case 'revenue.repriced':
+      return t('audit.events.revenue_repriced', { number, count: payload.weighing_ids?.length || 0 })
     default:
-      return event.event_type
+      return eventTypeLabel(t, event.event_type)
   }
 }
 
-export default function AuditPage({ user }) {
+// Movements (docs/specs/fase-2-ux-offline.md §2.3, WP8): chip Undoable, filters Event type (the
+// fixed list above, also sent to the server: the latest 120 events of that type, not only those
+// among the latest 120) and Operator; Undo as the row's primary action, online only (§3.1).
+export default function AuditPage() {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
+  const { confirm, dialog } = useDialog()
+  const { touch } = useLayoutMode()
+  const offline = useOnlineOnly()
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [lastLoaded, setLastLoaded] = useState(null)
   const [busyId, setBusyId] = useState(null)
-  const [filterType, setFilterType] = useState('all')
+  const [serverType, setServerType] = useState(null)
+  // operators and unknown types seen in this visit: the options only grow
+  const [seenOperators, setSeenOperators] = useState([])
+  const [seenTypes, setSeenTypes] = useState([])
+  const controllerRef = useRef(null)
+  const serverTypeRef = useRef(null)
+  const busyRef = useRef(false)
+
+  const fetchEvents = useCallback(async () => {
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    setLoading(true)
+    try {
+      const params = new URLSearchParams({ limit: String(AUDIT_LIMIT) })
+      if (serverTypeRef.current) params.set('event_type', serverTypeRef.current)
+      const data = await apiFetch(`/audit-events/?${params}`, { signal: controller.signal })
+      const list = Array.isArray(data) ? data : []
+      setEvents(list)
+      setLastLoaded(new Date())
+      setError('')
+      const operators = list.map((event) => event.actor_username).filter(Boolean)
+      setSeenOperators((previous) => {
+        const next = [...new Set([...previous, ...operators])].sort()
+        return next.length === previous.length ? previous : next
+      })
+      const unknown = list.map((event) => event.event_type).filter((type) => type && !AUDIT_EVENT_TYPES.includes(type))
+      setSeenTypes((previous) => {
+        const next = [...new Set([...previous, ...unknown])].sort()
+        return next.length === previous.length ? previous : next
+      })
+    } catch (err) {
+      if (err?.name === 'AbortError') return
+      // what was on screen stays, marked with its time: never "no events"
+      setError(describeError(err, t('audit.load_failed')))
+    } finally {
+      if (controllerRef.current === controller) setLoading(false)
+    }
+  }, [t])
 
   useEffect(() => {
     fetchEvents()
-  }, [filterType])
+    let timer = null
+    const scheduleReload = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(fetchEvents, RELOAD_DELAY_MS)
+    }
+    const stop = onDataChanged(['customer.', 'weighing.', 'queue.'], scheduleReload)
+    return () => {
+      stop()
+      window.clearTimeout(timer)
+      controllerRef.current?.abort()
+    }
+  }, [fetchEvents])
 
-  const fetchEvents = async () => {
-    setLoading(true)
-    setError('')
+  // the event type chosen in the table also filters on the server
+  const onQueryChange = useCallback(({ clauses }) => {
+    const clause = clauses.find((candidate) => candidate.type === 'field' && candidate.field === 'event_type' && candidate.match !== 'must_not')
+    const value = clause && !Array.isArray(clause.value) ? String(clause.value) : null
+    if (value === serverTypeRef.current) return
+    serverTypeRef.current = value
+    setServerType(value)
+    fetchEvents()
+  }, [fetchEvents])
+
+  const undoEvent = async (event) => {
     try {
-      const params = new URLSearchParams({ limit: '120' })
-      if (filterType !== 'all') params.set('event_type', filterType)
-      const data = await apiFetch(`/audit-events/?${params}`)
-      setEvents(Array.isArray(data) ? data : [])
+      await apiFetch('/queue-tickets/undo/', { method: 'POST', body: { event_id: event.id } })
+      return null
     } catch (err) {
-      setError(describeError(err, t('audit.load_failed')))
-    } finally {
-      setLoading(false)
+      return err
     }
   }
 
-  const handleUndo = async (eventId) => {
-    setBusyId(eventId)
-    setError('')
+  const handleUndo = async (event) => {
+    if (busyRef.current || offline.disabled) return
+    busyRef.current = true
+    setBusyId(event.id)
     try {
-      await apiFetch('/queue-tickets/undo/', { method: 'POST', body: { event_id: eventId } })
-      addToast({ title: t('audit.undo'), text: t('audit.undone'), color: 'success' })
+      const failure = await undoEvent(event)
+      if (failure) addToast({ title: describeError(failure, t('audit.undo_failed')), color: 'danger' })
+      else addToast({ title: t('audit.undone'), text: describeAuditEvent(event, t), color: 'success' })
       await fetchEvents()
-    } catch (err) {
-      addToast({ title: describeError(err, t('audit.undo_failed')), color: 'danger' })
     } finally {
+      busyRef.current = false
       setBusyId(null)
     }
   }
 
-  // the server decides (an automatic removal or an already undone event is not undoable)
-  const isUndoable = (event) => Boolean(event.undoable) && undoableEvents.includes(event.event_type)
-  const undoableQueueEvents = events.filter(isUndoable)
-  const types = Array.from(new Set(['all', ...events.map((e) => e.event_type)])).sort()
-
-  const auditItems = events.map((event) => ({
-    ...event,
-    description: renderAuditDescription(event, t),
-    operator: event.actor_username || event.payload?.performed_by || '',
-  }))
-
   const handleBulkUndo = async (selected, clearSelection) => {
-    for (const event of selected.filter(isUndoable)) {
-      await handleUndo(event.id)
+    const undoable = selected.filter(isUndoable)
+    if (busyRef.current) return
+    if (offline.disabled) {
+      addToast({ title: t('audit.undo_offline'), color: 'warning' })
+      return
     }
-    clearSelection()
+    if (undoable.length === 0) {
+      addToast({ title: t('audit.bulk_none'), color: 'warning' })
+      return
+    }
+    if (!(await confirm(t('audit.bulk_confirm', { count: undoable.length }), { title: t('audit.bulk_title'), confirmText: t('audit.undo'), danger: true }))) return
+    busyRef.current = true
+    try {
+      // newest first, one at a time: each undo checks the state the previous one left
+      const ordered = [...undoable].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+      let failed = 0
+      let firstFailure = null
+      for (const event of ordered) {
+        setBusyId(event.id)
+        const failure = await undoEvent(event)
+        if (failure) {
+          failed += 1
+          firstFailure ??= failure
+        }
+      }
+      if (failed > 0) addToast({ title: t('audit.bulk_failed', { count: failed }), text: describeError(firstFailure, t('audit.undo_failed')), color: 'danger' })
+      else addToast({ title: t('audit.bulk_done', { count: ordered.length }), color: 'success' })
+      clearSelection()
+      await fetchEvents()
+    } finally {
+      busyRef.current = false
+      setBusyId(null)
+    }
   }
 
-  const auditColumns = [
-    { field: 'description', name: t('audit.event'), minWidth: '24rem' },
-    { field: 'operator', name: t('audit.operator'), render: (value) => value || '-' },
+  const items = useMemo(() => events.map((event) => ({
+    ...event,
+    description: describeAuditEvent(event, t),
+    type_label: eventTypeLabel(t, event.event_type),
+    operator: event.actor_username || event.payload?.performed_by || '',
+    undoable_now: isUndoable(event),
+  })), [events, t])
+
+  const typeOptions = useMemo(() => [...AUDIT_EVENT_TYPES, ...seenTypes].map((eventType) => ({ value: eventType, name: eventTypeLabel(t, eventType) })), [seenTypes, t])
+  const operatorOptions = useMemo(() => seenOperators.map((operator) => ({ value: operator, name: operator })), [seenOperators])
+
+  const columns = [
+    { field: 'description', name: t('audit.event'), hideable: false, mobileOptions: { header: false, enlarge: true } },
+    { id: 'type', field: 'type_label', name: t('audit.type') },
+    { field: 'operator', name: t('audit.operator'), render: (value) => value || '—' },
     { field: 'created_at', name: t('audit.date'), dataType: 'date', render: (value) => formatDateTime(value, { dateStyle: 'short', timeStyle: 'medium' }) },
   ]
-  const auditActions = [{ name: t('audit.undo'), description: t('audit.undo'), type: 'icon', icon: 'undo', 'data-test-subj': 'audit-undo', available: isUndoable, enabled: () => busyId === null, onClick: (event) => handleUndo(event.id) }]
+
+  const primaryAction = (event) => (isUndoable(event) ? {
+    name: t('audit.undo'),
+    icon: 'undo',
+    color: 'warning',
+    isDisabled: offline.disabled || busyId !== null,
+    isLoading: busyId === event.id,
+    onClick: handleUndo,
+    'data-test-subj': 'audit-undo',
+  } : null)
 
   return (
     <>
+      {dialog}
       <EuiPageTemplate.Header
         pageTitle={t('audit.title')}
         description={t('audit.subtitle')}
-        rightSideItems={[<EuiButton key="refresh" iconType="refresh" data-test-subj="audit-refresh" onClick={fetchEvents} isLoading={loading}>{t('audit.refresh')}</EuiButton>]}
+        rightSideItems={[
+          <EuiButton key="refresh" iconType="refresh" size={touch ? 'm' : 's'} css={touch ? TOUCH_TARGET : undefined} data-test-subj="audit-refresh" onClick={fetchEvents} isLoading={loading}>
+            {t('audit.refresh')}
+          </EuiButton>,
+        ]}
       />
       <EuiPageTemplate.Section>
-        {error && (
-          <>
-            <EuiCallOut color="danger" iconType="error" title={error} />
-            <EuiSpacer size="m" />
-          </>
+        {serverType && (
+          <EuiText size="s" color="subdued" data-test-subj="audit-server-filter"><p>{t('audit.server_filter', { type: eventTypeLabel(t, serverType), count: AUDIT_LIMIT })}</p></EuiText>
         )}
-
-        <EuiFlexGroup justifyContent="spaceBetween" alignItems="flexEnd" wrap>
-          <EuiFlexItem grow={false}>
-            <EuiFormRow label={t('audit.filter_label')}>
-              <EuiSelect
-                data-test-subj="audit-filter"
-                value={filterType}
-                onChange={(e) => setFilterType(e.target.value)}
-                options={[{ value: 'all', text: t('audit.all_events') }, ...types.filter((type) => type !== 'all').map((eventType) => ({ value: eventType, text: eventType }))]}
-              />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFlexGroup gutterSize="s" responsive={false}>
-              <EuiFlexItem grow={false}><EuiBadge color="hollow">{t('audit.total_events', { count: events.length })}</EuiBadge></EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiBadge color={undoableQueueEvents.length ? 'success' : 'default'}>
-                  {undoableQueueEvents.length > 0 ? t('audit.undoable_count', { count: undoableQueueEvents.length }) : t('audit.undoable_none')}
-                </EuiBadge>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-
-        <EuiSpacer size="m" />
-
-        {!loading && events.length === 0 ? (
-          <EuiEmptyPrompt iconType="listCheck" titleSize="xs" title={<h3>{t('audit.none_found')}</h3>} />
-        ) : (
-          <DataTable
-            tableId="audit"
-            loading={loading}
-            items={auditItems}
-            columns={auditColumns}
-            actions={auditActions}
-            bulkActions={[{ name: t('audit.undo'), icon: 'undo', color: 'warning', 'data-test-subj': 'audit-bulk-undo', onClick: handleBulkUndo }]}
-            rowHeader="description"
-            caption={t('audit.title')}
-            searchPlaceholder={t('audit.search')}
-            initialSort={{ field: 'created_at', direction: 'desc' }}
-          />
+        {offline.disabled && (
+          <EuiText size="s" color="subdued" data-test-subj="audit-undo-offline-reason"><p>{t('audit.undo_offline')}</p></EuiText>
         )}
+        {(serverType || offline.disabled) && <EuiSpacer size="s" />}
+        <DataTable
+          tableId="audit"
+          urlState
+          loading={loading}
+          error={error || undefined}
+          onRetry={fetchEvents}
+          stale={error && events.length > 0 ? lastLoaded : undefined}
+          items={items}
+          columns={columns}
+          primaryAction={primaryAction}
+          quickFilters={[{ id: 'undoable', label: t('audit.chip_undoable'), clause: 'is:undoable_now' }]}
+          filters={[
+            { type: 'field_value_selection', field: 'event_type', name: t('audit.filter_type'), multiSelect: false, searchThreshold: 8, options: typeOptions },
+            { type: 'field_value_selection', field: 'operator', name: t('audit.operator'), multiSelect: false, searchThreshold: 8, options: operatorOptions },
+          ]}
+          onQueryChange={onQueryChange}
+          bulkActions={[{ name: t('audit.undo'), icon: 'undo', color: 'warning', 'data-test-subj': 'audit-bulk-undo', onClick: handleBulkUndo }]}
+          rowHeader="description"
+          caption={t('audit.title')}
+          searchProps={{ placeholder: t('audit.search') }}
+          initialSort={{ field: 'created_at', direction: 'desc' }}
+          noItemsMessage={t('audit.none_found')}
+          rowProps={(event) => ({ 'data-test-subj': `audit-row-${event.id}` })}
+        />
       </EuiPageTemplate.Section>
     </>
   )

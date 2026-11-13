@@ -1,13 +1,10 @@
 const { test, expect } = require('@playwright/test')
-const { login, loginAs } = require('./authHelper')
+const { customerByNumber, loginAs } = require('./authHelper')
+const { expectNoHorizontalScroll } = require('./helpers/lists')
 
-// The tablet customers view (forklift landing page). Moved unchanged from
-// roles-and-shell.spec.js in WP0 of fase-2-ux-offline.md.
+// The tablet customers view (forklift landing page): J3 of the catalog
+// (docs/specs/fase-2-ux-offline.md §4.2) and the "Nuova pesata" link to WP6's manual weighing.
 test.describe('Vista tablet dei clienti', () => {
-  test.beforeEach(async ({ page }) => {
-    await login(page)
-  })
-
   test('la vista tablet dei clienti carica davvero i clienti, anche oltre la prima pagina', async ({ page }) => {
     // Security review A3: fetchAll added the API base twice (/api/v1/api/v1/customers/ = 404),
     // so the forklift landing page was empty while the spec only checked its title.
@@ -16,5 +13,38 @@ test.describe('Vista tablet dei clienti', () => {
     await page.locator('[data-test-subj="tablet-customers-search"]').fill('C0035') // the 35th customer
     await expect(page.locator('tbody tr').filter({ hasText: 'C0035' })).toHaveCount(1)
     await expect(page.locator('tbody tr').filter({ hasText: 'Cliente E2E 35' })).toHaveCount(1)
+  })
+
+  test('la ricerca è nella lista, per pertinenza; contatti e CF sono nascosti finché non si chiedono', async ({ page }) => {
+    await loginAs(page, 'forklift')
+    await page.goto('/tablet_customers')
+    await expect(page.locator('[data-test-subj="tablet-customers-row-C0001"]')).toBeVisible()
+    // Mario Rossi's mobile and tax code are in the data, not on the screen
+    await expect(page.locator('main')).not.toContainText('RSSMRA80A01H501U')
+    await expect(page.locator('main')).not.toContainText('+393331234567')
+    await page.locator('[data-test-subj="tablet-customers-search"]').fill('RSSMRA80A01H501U')
+    // the exact tax code ranks first (other specs may add customers with similar data)
+    await expect(page.locator('tbody tr').first()).toHaveAttribute('data-test-subj', 'tablet-customers-row-C0001')
+    await expect(page.locator('tbody tr', { hasText: 'C0035' })).toHaveCount(0)
+  })
+
+  test('@phone J3: le righe sono card con "Nuova pesata", che apre la pesata manuale del cliente', async ({ page }) => {
+    await loginAs(page, 'forklift')
+    const customer = await customerByNumber(page.request, 'C0051')
+    await page.goto('/tablet_customers')
+    await page.locator('[data-test-subj="tablet-customers-search"]').fill('C0051')
+    const card = page.locator('[data-test-subj="tablet-customers-row-C0051"]')
+    await expect(card).toBeVisible()
+    await expect(page.locator('[data-test-subj="data-table"] .euiTableHeaderMobile')).toBeVisible()
+    const action = card.locator('[data-test-subj="tablet-customers-new-weighing"]')
+    await expect(action).toBeVisible()
+    // full width in the card, and a touch target
+    const [button, row] = [await action.boundingBox(), await card.boundingBox()]
+    expect(button.width).toBeGreaterThan(row.width * 0.8)
+    expect(button.height).toBeGreaterThanOrEqual(40)
+    await expectNoHorizontalScroll(page)
+
+    await action.tap()
+    await expect(page).toHaveURL(new RegExp(`/weighings\\?new=1&customer_id=${customer.id}(&|$)`))
   })
 })

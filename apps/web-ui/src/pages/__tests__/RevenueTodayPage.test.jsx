@@ -1,0 +1,145 @@
+import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { EuiProvider } from '@elastic/eui'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+configure({ asyncUtilTimeout: 10_000 })
+
+const toasts = []
+vi.mock('../../notifications/NotificationProvider', () => ({
+  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
+}))
+// the F3 slot stays mounted in the customer's details, with the row's partita lines
+const { partitaLines } = vi.hoisted(() => ({ partitaLines: vi.fn(() => null) }))
+vi.mock('../../features/pricing/RevenuePartitaLines', () => ({ default: partitaLines }))
+
+import RevenueTodayPage, { periodRange, revenueRow, shiftDay } from '../RevenueTodayPage'
+
+const MARIO = {
+  customer_id: 1,
+  customer_number: 'C0001',
+  customer_name: 'Mario Rossi',
+  total_kg: '499.750',
+  price_per_kg: '0.15',
+  amount_due: '74.97',
+  weighings: [
+    { id: 1, occurred_at: '2026-11-13T05:00:00Z', net_kg: '312.500', price_per_kg: '0.1500', amount: '46.88' },
+    { id: 2, occurred_at: '2026-11-13T05:20:00Z', net_kg: '187.250', price_per_kg: '0.1500', amount: '28.09' },
+  ],
+  partita_lines: [{ id: 9, kind: 'service' }],
+}
+const ANNA = {
+  customer_id: 2,
+  customer_number: 'C0002',
+  customer_name: 'Anna Maria De Luca',
+  total_kg: '198.000',
+  price_per_kg: '0.20',
+  amount_due: '0.00',
+  weighings: [{ id: 3, occurred_at: '2026-11-13T06:20:00Z', net_kg: '198.000', price_per_kg: '0.0000', amount: '0.00' }],
+  partita_lines: [],
+}
+
+let fetchMock
+beforeEach(() => {
+  toasts.length = 0
+  partitaLines.mockClear()
+  fetchMock = vi.fn(async (url, options = {}) => {
+    if (options.method === 'PATCH') return { ok: true, status: 200, json: async () => ({ ...MARIO }) }
+    return { ok: true, status: 200, json: async () => ({ customers: [MARIO, ANNA], totals: { customers: 2, total_kg: '697.750', amount_due: '74.97' } }) }
+  })
+  vi.stubGlobal('fetch', fetchMock)
+})
+
+const renderPage = (role = 'admin', entry = '/revenue_today?date_from=2026-11-13&date_to=2026-11-13') => render(
+  <EuiProvider colorMode="light">
+    <MemoryRouter initialEntries={[entry]}>
+      <RevenueTodayPage user={{ role, username: `e2e.${role}` }} />
+    </MemoryRouter>
+  </EuiProvider>,
+)
+
+describe('revenue rows and periods', () => {
+  it('shows the price the weighings were billed at, not the default price of the row', () => {
+    expect(revenueRow(MARIO)).toMatchObject({ price_text: '0.15', mixed_prices: false, missing_price: false })
+    const repriced = revenueRow({ ...MARIO, weighings: MARIO.weighings.map((line) => ({ ...line, price_per_kg: '0.1350' })) })
+    expect(repriced).toMatchObject({ price_text: '0.135', price_value: 0.135 })
+    const mixed = revenueRow({ ...MARIO, weighings: [MARIO.weighings[0], { ...MARIO.weighings[1], price_per_kg: '0.2000' }] })
+    expect(mixed).toMatchObject({ mixed_prices: true, price_text: null })
+    expect(revenueRow(ANNA)).toMatchObject({ missing_price: true, has_weighings: true })
+  })
+
+  it('computes the presets in whole days', () => {
+    expect(periodRange('today', '2026-11-13')).toEqual(['2026-11-13', '2026-11-13'])
+    expect(periodRange('yesterday', '2026-03-01')).toEqual(['2026-02-28', '2026-02-28'])
+    expect(periodRange('week', '2026-11-13')).toEqual(['2026-11-07', '2026-11-13'])
+    expect(shiftDay('2026-03-29', -1)).toBe('2026-03-28') // the night of daylight saving time
+  })
+})
+
+describe('RevenueTodayPage', { timeout: 20_000 }, () => {
+  it('asks the server for the period in the address and formats the API strings', async () => {
+    renderPage()
+    const row = await screen.findByTestId('revenue-row-C0001')
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/revenue/customers/?date_from=2026-11-13&date_to=2026-11-13')
+    expect(row).toHaveTextContent('499,75 kg')
+    expect(row).toHaveTextContent('0,15 €/kg')
+    expect(row).toHaveTextContent('74,97 €')
+    expect(screen.getByTestId('revenue-stat-total')).toHaveTextContent('74,97 €')
+    // the details start open (grouped weighings), with the F3 slot under the weighings
+    expect(screen.getAllByTestId('revenue-details-panel')).toHaveLength(2)
+    expect(partitaLines.mock.calls.some(([props]) => props.lines === MARIO.partita_lines)).toBe(true)
+  })
+
+  it('a period preset reloads the revenue of that period', async () => {
+    renderPage('admin', '/revenue_today?date_from=2026-11-01&date_to=2026-11-02')
+    await screen.findByTestId('revenue-row-C0001')
+    fireEvent.click(screen.getByTestId('revenue-period-week'))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => /date_from=\d{4}-\d{2}-\d{2}&date_to=\d{4}-\d{2}-\d{2}$/.test(url) && !url.includes('2026-11-01'))).toBe(true))
+    expect(screen.getByTestId('revenue-period-week')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('changes a price from the modal with the typed decimal, never a float', async () => {
+    renderPage('admin')
+    const row = await screen.findByTestId('revenue-row-C0001')
+    fireEvent.click(within(row).getByTestId('revenue-edit-price'))
+    const modal = await screen.findByTestId('revenue-price-modal')
+    const input = within(modal).getByTestId('revenue-price-input')
+    expect(input).toHaveValue('0.15')
+    fireEvent.change(input, { target: { value: '0,135' } })
+    // 312.5 x 0.135 = 42.1875 -> 42.19; 187.25 x 0.135 = 25.27875 -> 25.28
+    expect(within(modal).getByTestId('revenue-price-preview')).toHaveTextContent('67,47 €')
+    fireEvent.click(within(modal).getByTestId('revenue-price-save'))
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(true))
+    const [url, options] = fetchMock.mock.calls.find(([, call]) => call?.method === 'PATCH')
+    expect(url).toBe('/api/v1/revenue/customers/1/')
+    expect(JSON.parse(options.body)).toEqual({ price_per_kg: '0.135', date_from: '2026-11-13', date_to: '2026-11-13' })
+  })
+
+  it('refuses a price with more than 4 decimals without sending it', async () => {
+    renderPage('admin')
+    fireEvent.click(within(await screen.findByTestId('revenue-row-C0001')).getByTestId('revenue-edit-price'))
+    const modal = await screen.findByTestId('revenue-price-modal')
+    fireEvent.change(within(modal).getByTestId('revenue-price-input'), { target: { value: '0.12345' } })
+    expect(within(modal).getByTestId('revenue-price-save')).toBeDisabled()
+  })
+
+  it('gives the office no price editing (administrators reprice)', async () => {
+    renderPage('office')
+    const row = await screen.findByTestId('revenue-row-C0001')
+    expect(within(row).queryByTestId('revenue-edit-price')).toBeNull()
+  })
+
+  it('shows a failed load as an error with a retry, not as "no revenue"', async () => {
+    fetchMock.mockImplementation(async () => ({ ok: false, status: 500, json: async () => null }))
+    renderPage()
+    expect(await screen.findByTestId('data-table-error')).toHaveTextContent('Impossibile caricare i ricavi (HTTP 500)')
+    expect(screen.queryByText('Nessun ricavo nel periodo')).toBeNull()
+  })
+
+  it('refuses a range longer than the server allows without asking it', async () => {
+    renderPage('admin', '/revenue_today?date_from=2025-01-01&date_to=2026-11-13')
+    expect(await screen.findByTestId('revenue-range-invalid')).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})

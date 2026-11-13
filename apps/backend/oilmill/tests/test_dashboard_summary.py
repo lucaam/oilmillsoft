@@ -1,0 +1,122 @@
+"""GET /dashboard/summary/: quantities as decimal strings quantized like their columns (WP8).
+
+The dashboard used to send kg and litres as floats (499.75, 46.35): the UI formats decimal
+strings with src/lib/format.js, and a float total of many weighings drifts from the Decimal sum.
+"""
+
+from datetime import datetime, time, timedelta
+from decimal import Decimal
+
+import pytest
+from django.utils import timezone
+
+from oilmill.models import QueueTicket, StorageTank, TankMovement, UserProfile
+from oilmill.tests.factories import CustomerFactory, MillingBatchFactory, UserFactory, WeighingFactory
+
+pytestmark = pytest.mark.django_db
+
+URL = "/api/v1/dashboard/summary/"
+
+
+def _at(day, hour):
+    return timezone.make_aware(datetime.combine(day, time(hour)))
+
+
+@pytest.fixture
+def office(client):
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    return client
+
+
+@pytest.fixture
+def mill():
+    today = timezone.localdate()
+    customer = CustomerFactory()
+    WeighingFactory(customer=customer, net_kg=Decimal("312.500"), occurred_at=_at(today, 9))
+    WeighingFactory(customer=customer, net_kg=Decimal("187.250"), occurred_at=_at(today, 10))
+    WeighingFactory(customer=customer, net_kg=Decimal("999.000"), occurred_at=_at(today, 11), is_validated=False)
+    WeighingFactory(customer=customer, net_kg=Decimal("100.000"), occurred_at=_at(today - timedelta(days=1), 9))
+    WeighingFactory(customer=customer, net_kg=Decimal("50.000"), occurred_at=_at(today - timedelta(days=8), 9))
+
+    MillingBatchFactory(oil_liters=Decimal("41.25"))
+    MillingBatchFactory(oil_liters=Decimal("29.70"))
+
+    north = StorageTank.objects.create(code="T1", name="Botte Nord", capacity_liters=Decimal("1200.00"))
+    StorageTank.objects.create(code="T2", name="Botte Sud", capacity_liters=Decimal("900"))
+    small = StorageTank.objects.create(code="T3", name="Botte Piccola", capacity_liters=Decimal("400.00"))
+    TankMovement.objects.create(storage_tank=north, movement_type=TankMovement.TYPE_LOAD, liters=Decimal("41.25"))
+    TankMovement.objects.create(storage_tank=north, movement_type=TankMovement.TYPE_ADJUSTMENT, liters=Decimal("10.10"))
+    TankMovement.objects.create(storage_tank=north, movement_type=TankMovement.TYPE_UNLOAD, liters=Decimal("5.00"))
+    TankMovement.objects.create(storage_tank=small, movement_type=TankMovement.TYPE_LOAD, liters=Decimal("1.00"))
+    return today
+
+
+def test_totals_and_tanks_are_quantized_decimal_strings(office, mill):
+    data = office.get(f"{URL}?period=week").json()
+
+    totals = data["totals"]
+    assert totals["olive_kg_today"] == "499.750"  # validated only: the 999 kg pending one is out
+    assert totals["oil_liters_total"] == "70.95"
+    assert totals["oil_in_tanks_total"] == "47.35"  # 46.35 in T1 + 1.00 in T3
+    assert totals["weighings"] == 4
+    assert totals["active_tanks"] == 2
+    assert totals["storage_tanks"] == 3
+    assert totals["queued_tickets"] == 0
+
+    assert data["charts"]["oil_by_tank"] == [
+        # 46.35 / 1200 = 3.8625 % -> 3.9
+        {"tank": "Botte Nord", "code": "T1", "liters": "46.35", "capacity_liters": "1200.00", "fill_percentage": "3.9", "status": "available"},
+        {"tank": "Botte Sud", "code": "T2", "liters": "0.00", "capacity_liters": "900.00", "fill_percentage": "0.0", "status": "available"},
+        # 1 / 400 = 0.25 % -> 0.3 (half up, not the banker's 0.2)
+        {"tank": "Botte Piccola", "code": "T3", "liters": "1.00", "capacity_liters": "400.00", "fill_percentage": "0.3", "status": "available"},
+    ]
+    milling = next(row for row in data["charts"]["queue_by_status"] if row["status"] == QueueTicket.STATUS_MILLING)
+    assert milling["count"] == 2
+
+
+def test_period_statistics_per_period(office, mill):
+    today = mill
+    week = office.get(f"{URL}?period=week").json()
+    assert week["period_stats"] == {"total_kg": "599.750", "count": 3, "max_kg": "312.500", "min_kg": "100.000"}
+    by_date = {row["date"]: row["kg"] for row in week["charts"]["period_weights"]}
+    assert len(by_date) == 7
+    assert by_date[today.isoformat()] == "499.750"
+    assert by_date[(today - timedelta(days=1)).isoformat()] == "100.000"
+    assert by_date[(today - timedelta(days=2)).isoformat()] == "0.000"  # quantized like the column, not "0"
+    assert week["charts"]["daily_weights"] == week["charts"]["period_weights"]
+
+    month = office.get(f"{URL}?period=month").json()
+    assert month["period_stats"] == {"total_kg": "649.750", "count": 4, "max_kg": "312.500", "min_kg": "50.000"}
+    assert len(month["charts"]["period_weights"]) == 30
+
+    day = office.get(f"{URL}?period=day").json()
+    assert day["period_stats"] == {"total_kg": "499.750", "count": 2, "max_kg": "312.500", "min_kg": "187.250"}
+    hours = {row["label"]: row["kg"] for row in day["charts"]["period_weights"]}
+    assert len(hours) == 24
+    assert (hours["09:00"], hours["10:00"], hours["11:00"]) == ("312.500", "187.250", "0.000")
+
+
+def test_an_empty_mill_sends_zeros_and_no_minimum_or_maximum(office):
+    data = office.get(URL).json()
+
+    assert data["period"] == "week"
+    assert data["totals"]["olive_kg_today"] == "0.000"
+    assert data["totals"]["oil_liters_total"] == "0.00"
+    assert data["totals"]["oil_in_tanks_total"] == "0.00"
+    assert data["totals"]["active_tanks"] == 0
+    # no weighing in the period: there is no heaviest or lightest one (it used to say 0 kg)
+    assert data["period_stats"] == {"total_kg": "0.000", "count": 0, "max_kg": None, "min_kg": None}
+    assert {row["kg"] for row in data["charts"]["period_weights"]} == {"0.000"}
+    assert data["charts"]["oil_by_tank"] == []
+
+
+def test_no_float_left_in_the_quantities(office, mill):
+    data = office.get(f"{URL}?period=week").json()
+    quantities = [
+        data["totals"]["olive_kg_today"], data["totals"]["oil_liters_total"], data["totals"]["oil_in_tanks_total"],
+        data["period_stats"]["total_kg"], data["period_stats"]["max_kg"], data["period_stats"]["min_kg"],
+        *[row["kg"] for row in data["charts"]["period_weights"]],
+        *[row[key] for row in data["charts"]["oil_by_tank"] for key in ("liters", "capacity_liters", "fill_percentage")],
+    ]
+    assert all(isinstance(value, str) for value in quantities), quantities
+    assert all(Decimal(value) >= 0 for value in quantities)
