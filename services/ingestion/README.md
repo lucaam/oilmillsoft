@@ -59,7 +59,7 @@ docker compose --profile test run --rm ingestion-test   # ruff + pytest
 
 ## Output
 
-- `customers.jsonl`: customer registry rows normalized from ACCDB
+- `customers.jsonl`: customer registry rows normalized from ACCDB; `scripts/migrate_customers.py` creates them in the backend (docs/go-live.md, step 6)
 - `weighings.jsonl`: weighing rows normalized from log/backup/excel/csv
 - `issues.jsonl`: malformed lines and parser warnings
 

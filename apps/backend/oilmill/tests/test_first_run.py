@@ -118,7 +118,7 @@ def test_a_non_ascii_setup_code_is_refused_not_a_server_error(client):
 
 
 def test_ensure_user_keeps_a_deliberate_all_off_choice():
-    from oilmill.seeding import ensure_user
+    from oilmill.services.accounts import ensure_user
 
     user = ensure_user("ufficio1", UserProfile.ROLE_OFFICE, "Frantoio-2026!")
     assert UserProfile.objects.get(user=user).notification_preferences  # a new account: the role's defaults

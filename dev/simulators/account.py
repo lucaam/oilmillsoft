@@ -12,7 +12,7 @@ hold real customers. The password is reset at every start, so the account always
 Creating it on an empty installation skips the first-run setup: the login page offers to
 create the first superuser only while no person has an account (oilmill.services.accounts).
 
-No backend change: it uses oilmill.seeding.ensure_user, as manage.py ensure_superuser does.
+No backend change: it uses oilmill.services.accounts.ensure_user, as manage.py ensure_superuser does.
 """
 
 import os
@@ -53,8 +53,7 @@ def main() -> int:
 
     from django.contrib.auth import get_user_model
     from oilmill.models import UserProfile
-    from oilmill.seeding import ensure_user
-    from oilmill.services.accounts import people
+    from oilmill.services.accounts import ensure_user, people
 
     username = os.getenv("SIM_USERNAME", "simulatore").strip()
     if not username:

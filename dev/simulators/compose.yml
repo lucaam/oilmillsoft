@@ -4,7 +4,7 @@
 #   docker compose -f docker-compose.yml -f dev/simulators/compose.yml --profile office up -d   # + office
 #
 # Paths are relative to the project directory (the repository root, folder of the first -f
-# file), not to this file. Host networking (docker-compose.linux.yml): add
+# file), not to this file. Host networking (dev/compose.linux.yml): add
 # dev/simulators/compose.linux.yml after this file. Everything else: dev/simulators/README.md.
 
 x-simulator: &simulator

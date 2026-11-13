@@ -39,7 +39,7 @@ def test_deactivated_user_loses_access_immediately_even_with_an_open_session(cli
 
 
 def test_is_active_string_false_really_disables():
-    from oilmill.views.debug_admin import _parse_bool
+    from oilmill.views.users import _parse_bool
 
     assert _parse_bool("false") is False and _parse_bool(False) is False and _parse_bool("1") is True
 
@@ -47,7 +47,7 @@ def test_is_active_string_false_really_disables():
 def test_last_active_superuser_helper():
     # Defense in depth: through the API the acting superuser is itself active, so the
     # effective protection is the self-lockout rule below; the helper guards future paths.
-    from oilmill.views.debug_admin import _is_last_active_superuser
+    from oilmill.views.users import _is_last_active_superuser
 
     first = UserFactory(role=UserProfile.ROLE_SUPERUSER)
     assert _is_last_active_superuser(first.profile)

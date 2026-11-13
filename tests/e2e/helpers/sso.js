@@ -1,7 +1,7 @@
 const { expect } = require('@playwright/test')
 
 // Dex, the identity provider of the E2E stack (dev/sso/dex.yaml): every user has this
-// password, and the groups map to roles through OILMILL_OIDC_ROLE_MAP (docker-compose.e2e.yml).
+// password, and the groups map to roles through OILMILL_OIDC_ROLE_MAP (dev/e2e/compose.yml).
 const DEX_PASSWORD = 'oilmill-sso-dev'
 
 // From the login page through Dex's own form: "Accedi con SSO", then email and password at

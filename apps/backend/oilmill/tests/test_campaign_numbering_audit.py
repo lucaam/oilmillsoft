@@ -302,7 +302,7 @@ def test_customer_numbers_ignore_digit_runs_too_long_to_be_sequence_numbers(offi
 
 @pytest.mark.django_db
 def test_wiping_operational_data_restarts_the_numbering():
-    from oilmill.seeding import wipe_operational_data
+    from oilmill_dev.seeding import wipe_operational_data
 
     for _ in range(3):
         QueueTicketFactory()

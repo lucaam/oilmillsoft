@@ -1,26 +1,34 @@
 #!/usr/bin/env python3
 """
-Migrate customers from JSONL to backend API with full address/name parsing.
+Go-live tool: import the legacy customer registry into OilMill through the API.
+
+Second step of the legacy import (docs/go-live.md, "Clienti dal gestionale precedente"):
+``services/ingestion`` (``python -m ingestion.main once --accdb ...``) exports the Access
+table to ``customers.jsonl``; this script reads it and creates the customers with
+``POST /api/v1/customers/``, logged in as a staff account (office, admin or superuser).
+
 - Parses full_name into first_name, middle_name, last_name
 - Parses address into street_type, street_name, street_number
 - Validates fiscal code, VAT, phone/mobile
 - Duplicate detection based on tax code/VAT
-- Generates errors.json and warnings.json
+- Generates errors.json and warnings.json (they hold the customers' data: delete them after use)
 - Supports --force-invalid-phone and --force-invalid-fiscal
 - Retry from errors.json
 
-Usage:
-  python migrate_customers.py input.jsonl --backend-url http://localhost:8010/api/v1
-  python migrate_customers.py input.jsonl --retry-errors errors.json
-  python migrate_customers.py input.jsonl --force-invalid-phone --force-invalid-fiscal
+Usage (the password comes from OILMILL_MIGRATE_PASSWORD, or is asked for):
+  python migrate_customers.py customers.jsonl --dry-run
+  python migrate_customers.py customers.jsonl --backend-url http://localhost:8010/api/v1 --username ufficio
+  python migrate_customers.py customers.jsonl --username ufficio --retry-errors errors.json
+  python migrate_customers.py customers.jsonl --username ufficio --force-invalid-phone --force-invalid-fiscal
 """
 
 import argparse
+import getpass
 import json
 import logging
+import os
 import re
 import sys
-import time
 from datetime import datetime, date
 
 try:
@@ -31,8 +39,6 @@ except ImportError:
 # ----------------------------------------------------------------------
 # Constants from Customer model (updated)
 # ----------------------------------------------------------------------
-TAX_CODE_REGEX = re.compile(r"^[A-Z0-9]{16}$")
-VAT_REGEX = re.compile(r"^[0-9]{11}$")
 PROVINCE_REGEX = re.compile(r"^[A-Z]{2,3}$")
 COUNTRY_REGEX = re.compile(r"^[A-Z]{2}$")
 
@@ -456,9 +462,29 @@ def validate_payload(payload, force_phone=False, force_fiscal=False):
 # ----------------------------------------------------------------------
 # API call
 # ----------------------------------------------------------------------
-def create_customer(backend_url, payload, timeout=30):
+def _csrf_headers(session):
+    token = next((cookie.value for cookie in session.cookies if cookie.name == "csrftoken"), None)
+    return {"X-CSRFToken": token} if token else {}
+
+
+def open_session(backend_url, username, password, timeout=30):
+    """Session login, like the web UI: the CSRF cookie from /auth/state/, then /auth/login/.
+    Every write sends Django's CSRF token back (the login rotates it)."""
+    base = backend_url.rstrip('/')
+    session = requests.Session()
+    session.headers["Referer"] = f"{base}/"  # Django's CSRF check wants it over HTTPS
+    session.get(f"{base}/auth/state/", timeout=timeout).raise_for_status()
+    response = session.post(f"{base}/auth/login/", json={"username": username, "password": password},
+                            headers=_csrf_headers(session), timeout=timeout)
+    if response.status_code != 200:
+        sys.exit(f"Login rifiutato (HTTP {response.status_code}): controlla utente e password "
+                 "(serve un account di ruolo ufficio, admin o superuser).")
+    return session
+
+
+def create_customer(session, backend_url, payload, timeout=30):
     url = f"{backend_url.rstrip('/')}/customers/"
-    response = requests.post(url, json=payload, timeout=timeout)
+    response = session.post(url, json=payload, headers=_csrf_headers(session), timeout=timeout)
     response.raise_for_status()
     return response.json()
 
@@ -507,19 +533,21 @@ def main():
     parser.add_argument('--error-file', default="errors.json")
     parser.add_argument('--warning-file', default="warnings.json")
     parser.add_argument('--retry-errors', default=None)
-    parser.add_argument('--dry-run', action='store_true')
-    parser.add_argument('--min-interval', type=float, default=0.0)
-    parser.add_argument('--max-interval', type=float, default=0.5)
-    parser.add_argument('--seed', type=int, default=None)
+    parser.add_argument('--username', help="Staff account (office, admin or superuser); not needed with --dry-run")
+    parser.add_argument('--dry-run', action='store_true', help="Validate and print the payloads, send nothing")
     parser.add_argument('--force-invalid-phone', action='store_true')
     parser.add_argument('--force-invalid-fiscal', action='store_true')
     args = parser.parse_args()
 
-    import random
-    random.seed(args.seed)
-
     logging.basicConfig(level=logging.INFO, format='%(message)s')
     logger = logging.getLogger(__name__)
+
+    args.session = None
+    if not args.dry_run:
+        if not args.username:
+            parser.error("--username is required (or use --dry-run)")
+        password = os.getenv("OILMILL_MIGRATE_PASSWORD") or getpass.getpass(f"Password di {args.username}: ")
+        args.session = open_session(args.backend_url, args.username, password)
 
     if args.retry_errors:
         try:
@@ -762,8 +790,8 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
 
     # Chiamata API
     try:
-        create_customer(args.backend_url, cleaned)
-        logger.info(f"[OK] {cleaned['customer_number']} - {cleaned['full_name']}")
+        create_customer(args.session, args.backend_url, cleaned)
+        logger.info(f"[OK] {cleaned['customer_number']}")
         return 1
     except requests.exceptions.RequestException as e:
         api_detail = str(e)

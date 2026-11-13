@@ -1,5 +1,5 @@
-# Isolated end-to-end stack. Always used through scripts/run_e2e.sh:
-#   docker compose -p oilmill-e2e -f docker-compose.yml -f docker-compose.e2e.yml ...
+# Isolated end-to-end stack. Always used through dev/e2e/run.sh:
+#   docker compose -p oilmill-e2e -f docker-compose.yml -f dev/e2e/compose.yml ...
 # The project name gives it its own network and volumes, and no ports are published,
 # so it can run next to the development stack without touching its data.
 services:

@@ -1,7 +1,6 @@
 from celery import shared_task
 
 from .audit_retention import purge_expired_audit_events
-from .services.audit import record as record_audit
 from .services.notices import send_notification_task  # noqa: F401 (registered for the worker: F8)
 
 
@@ -26,8 +25,3 @@ def clear_expired_sessions() -> None:
     from django.core.management import call_command
 
     call_command("clearsessions")
-
-
-@shared_task
-def process_sian_outbox(record_id: int) -> None:
-    record_audit("sian.outbox.stub", {"record_id": record_id, "status": "queued"}, actor=None)

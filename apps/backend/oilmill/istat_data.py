@@ -152,19 +152,3 @@ def get_province_info(code: str) -> dict:
 def get_country_name(code: str) -> str:
     """Get country name by ISO 3166-1 alpha-2 code."""
     return COUNTRY_CODES.get(code.upper())
-
-
-def is_italian_person(tax_code: str) -> bool:
-    """
-    Determine if tax code looks like an Italian CF (persona fisica).
-    CF format: 16 alphanumeric characters
-    """
-    return len(tax_code) == 16 and tax_code.isalnum()
-
-
-def is_italian_company(vat_number: str) -> bool:
-    """
-    Determine if tax number looks like an Italian P.IVA (azienda).
-    P.IVA format: 11 digits
-    """
-    return len(vat_number) == 11 and vat_number.isdigit()

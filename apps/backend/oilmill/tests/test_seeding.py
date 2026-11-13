@@ -20,9 +20,9 @@ from oilmill.models import (
     UserProfile,
     Weighing,
 )
-from oilmill.seeding import E2E_FILLER_CUSTOMERS, E2E_SSO_EMAIL_USERS, E2E_USERS, seed_e2e
 from oilmill.serializers import CustomerSerializer
 from oilmill.tests.factories import CustomerFactory, UserFactory
+from oilmill_dev.seeding import E2E_FILLER_CUSTOMERS, E2E_SSO_EMAIL_USERS, E2E_USERS, seed_e2e
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -184,7 +184,7 @@ def test_debug_endpoints_are_hidden_unless_enabled(client, settings):
     settings.ENABLE_DEBUG_ENDPOINTS = False
     seed_e2e()
     client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
-    for url in ("/api/v1/debug/reset-production-clean/", "/api/v1/debug/seed-test-data/", "/api/v1/debug/reset-and-seed/"):
+    for url in ("/api/v1/debug/reset-production-clean/", "/api/v1/debug/seed-test-data/"):
         assert client.post(url).status_code == 404
     assert Customer.objects.count() > 0  # nothing wiped
 
@@ -197,15 +197,15 @@ def test_auth_state_exposes_debug_flag_to_the_ui(client, settings):
     assert client.get("/api/v1/auth/state/").json()["user"]["debug_endpoints_enabled"] is True
 
 
-def test_legacy_reset_and_seed_works_for_superusers(client, settings, monkeypatch):
-    # It used to crash with a 500 (a DRF view called another @api_view with a DRF Request).
+def test_seed_test_data_works_for_superusers(client, settings, monkeypatch):
     settings.ENABLE_DEBUG_ENDPOINTS = True
-    monkeypatch.setattr("oilmill.views.debug_admin.seed_extended", lambda actor=None: {"status": "seed_complete"})
+    monkeypatch.setattr("oilmill_dev.views.seed_extended", lambda actor=None: {"status": "seed_complete"})
     client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
-    for url in ("/api/v1/debug/reset-and-seed/", "/api/v1/debug/seed-test-data/"):
-        response = client.post(url)
-        assert response.status_code == 200
-        assert response.json()["status"] == "seed_complete"
+    response = client.post("/api/v1/debug/seed-test-data/")
+    assert response.status_code == 200
+    assert response.json()["status"] == "seed_complete"
+    # the former alias, called by nothing, is gone
+    assert client.post("/api/v1/debug/reset-and-seed/").status_code == 404
 
 
 def test_ensure_superuser_does_not_label_the_account_as_e2e():

@@ -3,7 +3,7 @@ import os
 from django.core.management.base import BaseCommand, CommandError
 
 from oilmill.models import UserProfile
-from oilmill.seeding import ensure_user
+from oilmill.services.accounts import ensure_user
 
 
 class Command(BaseCommand):
@@ -32,7 +32,5 @@ class Command(BaseCommand):
             email=options["email"] or f"{username}@example.com",
             staff=True,
             reset_password=options["reset_password"],
-            first_name="",
-            last_name="",
         )
         self.stdout.write(self.style.SUCCESS(f"Superuser '{user.username}' ready"))

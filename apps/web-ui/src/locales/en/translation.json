@@ -449,14 +449,12 @@
       "queue_updated": "Queue updated"
     },
     "messages": {
-      "customer_created_with_name": "{{name}} added to address book",
       "customer_created_generic": "Customer #{{number}} added",
-      "customer_updated_with_name": "{{name}} updated",
       "customer_updated_generic": "Customer #{{number}} updated",
-      "weighing_created_with_number": "New weighing for customer {{number}}",
-      "weighing_created_generic": "New weighing recorded",
-      "weighing_updated_with_number": "Weighing updated for customer {{number}} (#{{id}})",
-      "weighing_updated_generic": "Weighing #{{id}} updated",
+      "weighing_created_with_number": "New weighing for customer {{number}}: {{kg}}",
+      "weighing_created_generic": "New weighing recorded: {{kg}}",
+      "weighing_updated_with_number": "Weighing updated for customer {{number}} (#{{id}}): {{kg}}",
+      "weighing_updated_generic": "Weighing #{{id}} updated: {{kg}}",
       "queue_created": "Queue ticket #{{queue_number}} created for customer {{number}}",
       "queue_updated": "Queue ticket #{{queue_number}} updated: {{status}}",
       "new_notification": "New notification"

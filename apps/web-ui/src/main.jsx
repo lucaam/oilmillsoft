@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -97,10 +97,13 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
   const [pageRefreshKey, setPageRefreshKey] = useState(0)
   const [branding, setBranding] = useState({ mill_name: 'OilMill', mill_logo_url: '' })
 
+  // Only when the target changes: re-running on every navigation would send the user back to
+  // the target's page while it is still set (the page clears it after highlighting).
   useEffect(() => {
     if (!focusTarget?.page) return
     const target = pathFor(focusTarget.page)
     if (target !== location.pathname) navigate(target)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusTarget?.page])
 
   useEffect(() => {

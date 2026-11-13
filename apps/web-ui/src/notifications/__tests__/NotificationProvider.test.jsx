@@ -65,4 +65,23 @@ describe('NotificationProvider realtime (fase-2-ux-offline.md §3.2)', () => {
     expect(getNetworkState().realtime).toBe('connecting')
     window.removeEventListener(RESYNC_EVENT, resync)
   })
+
+  it('formats the kilos of a weighing event through lib/format (the server sends "412.500")', async () => {
+    FakeSocket.instances = []
+    vi.stubGlobal('WebSocket', FakeSocket)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({})))
+    const { findByText, unmount } = render(
+      <EuiProvider colorMode="light">
+        <NotificationProvider user={{ id: 1, username: 'e2e.office', role: 'office', notification_preferences: ['weighing.created'] }} enabled>
+          <span />
+        </NotificationProvider>
+      </EuiProvider>,
+    )
+    const [socket] = FakeSocket.instances
+    act(() => socket.emit('open'))
+    const payload = { event: 'weighing.created', id: 7, customer_number: '123', net_kg: '412.500', actor_id: 2 }
+    act(() => socket.emit('message', { data: JSON.stringify(payload) }))
+    expect(await findByText('Nuova pesata per cliente 123: 412,5 kg')).toBeInTheDocument()
+    unmount()
+  })
 })

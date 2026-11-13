@@ -110,7 +110,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Run Playwright against docker compose -p oilmill-e2e
-        run: scripts/run_e2e.sh
+        run: dev/e2e/run.sh
         env:
           CI: "true"
       - uses: actions/upload-artifact@v7

@@ -50,7 +50,7 @@ test.describe('Pagina Amministrazione', () => {
     expect(cleared.mill_logo_url || '').toBe('')
   })
 
-  // The E2E stack configures SSO from OILMILL_OIDC_* (docker-compose.e2e.yml): the kill-switch
+  // The E2E stack configures SSO from OILMILL_OIDC_* (dev/e2e/compose.yml): the kill-switch
   // case (SSO off for the installation) is covered by AdminPage.test.jsx.
   test("con l'SSO configurato dall'ambiente la scheda SSO lo dice e salva il ruolo predefinito", async ({ page }) => {
     const api = page.request

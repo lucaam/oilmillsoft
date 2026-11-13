@@ -3,15 +3,15 @@
 # own network and volumes, no published ports). The seed wipes operational data, so
 # never point this at the development or production stack.
 #
-#   scripts/run_e2e.sh                                   # whole suite
-#   scripts/run_e2e.sh tests/e2e/queues.spec.js          # one spec
-#   scripts/run_e2e.sh tests/e2e/queues.spec.js --grep "suggerimenti"
-#   KEEP_STACK=1 scripts/run_e2e.sh ...                  # leave the stack running for debugging
-#   E2E_PROJECTS=chromium,tablet scripts/run_e2e.sh ...  # specific projects only
-#   E2E_FRESH=1 scripts/run_e2e.sh                       # empty DB, first-run-real.spec.js only
+#   dev/e2e/run.sh                                      # whole suite
+#   dev/e2e/run.sh tests/e2e/queues.spec.js          # one spec
+#   dev/e2e/run.sh tests/e2e/queues.spec.js --grep "suggerimenti"
+#   KEEP_STACK=1 dev/e2e/run.sh ...                  # leave the stack running for debugging
+#   E2E_PROJECTS=chromium,tablet dev/e2e/run.sh ...  # specific projects only
+#   E2E_FRESH=1 dev/e2e/run.sh                       # empty DB, first-run-real.spec.js only
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT_DIR"
 
 PROJECT="${E2E_PROJECT:-oilmill-e2e}"
@@ -20,7 +20,7 @@ case "$PROJECT" in
   *-e2e) ;;
   *) echo "Refusing to run: E2E_PROJECT must end with '-e2e' (got '$PROJECT')" >&2; exit 2 ;;
 esac
-COMPOSE=(docker compose -p "$PROJECT" -f docker-compose.yml -f docker-compose.e2e.yml)
+COMPOSE=(docker compose -p "$PROJECT" -f docker-compose.yml -f dev/e2e/compose.yml)
 # sso: Dex (dev/sso), the identity provider of the SSO specs
 SERVICES=(postgres redis sso backend worker web-ui)
 

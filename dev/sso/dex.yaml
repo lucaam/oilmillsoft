@@ -36,7 +36,7 @@ staticClients:
       - http://web-ui:5176/api/v1/auth/oidc/callback/
 
 # Every user has the password "oilmill-sso-dev" (bcrypt, cost 10). The groups are mapped to
-# roles by OILMILL_OIDC_ROLE_MAP (dev/sso/compose.yml, docker-compose.e2e.yml).
+# roles by OILMILL_OIDC_ROLE_MAP (dev/sso/compose.yml, dev/e2e/compose.yml).
 staticPasswords:
   - email: superuser@oilmill.test
     hash: "$2b$10$Udu5oeWfjeJNfaEnmDRqzeshza8V/eXoIslmlJuVLf5VAoxmVc0UC"

@@ -20,25 +20,6 @@ def parse_decimal(value: str | int | float | None) -> float | None:
         return None
 
 
-def parse_int(value: str | int | None) -> int | None:
-    if value is None:
-        return None
-    if isinstance(value, int):
-        return value
-
-    cleaned = str(value).strip()
-    if not cleaned:
-        return None
-
-    if cleaned.isdigit():
-        return int(cleaned)
-
-    try:
-        return int(float(cleaned.replace(",", ".")))
-    except ValueError:
-        return None
-
-
 def parse_date_ddmmyyyy(value: str | None) -> date | None:
     if not value:
         return None

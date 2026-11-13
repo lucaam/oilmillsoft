@@ -1,3 +1,7 @@
+# Development stack only: `docker compose up --build` (README.md, "Sviluppo"). Debug on, the
+# development device keys, sources bind-mounted. Optional overrides in dev/: compose.linux.yml
+# (host networking), sso/ (Dex), simulators/ (background activity), e2e/ (the isolated E2E
+# stack of dev/e2e/run.sh). Production is docker-compose.prod.yml (docs/go-live.md).
 services:
   backend:
     restart: unless-stopped

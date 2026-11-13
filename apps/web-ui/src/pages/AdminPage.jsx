@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import {
   EuiButton,
@@ -128,10 +128,13 @@ export default function AdminPage({ user }) {
   const [brandingSaving, setBrandingSaving] = useState(false)
   const [brandingError, setBrandingError] = useState('')
 
+  // Loaded once, when the page opens: a language switch (a new `t`) must not reload the forms
+  // and discard unsaved edits.
   useEffect(() => {
     if (!isAdmin) return
     fetchScale()
     fetchAppSettings()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const fetchAppSettings = async () => {

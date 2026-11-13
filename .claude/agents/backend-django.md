@@ -18,6 +18,7 @@ Leggi sempre `CLAUDE.md` (invarianti, ruoli, glossario) e, per il contesto dei b
 - **Side effect**: broadcast su Channels e push in `transaction.on_commit` con try/except e log. L'audit si scrive in un savepoint e non ingoia gli errori senza loggarli.
 - **Audit**: `AuditEvent` per ogni mutazione di dominio, con attore esplicito (utente o device) e target.
 - **Dati personali**: nessuno negli endpoint pubblici o anonimi, nei payload websocket/push o nei payload dell'audit.
+- **Strumenti di sviluppo** (reset, seed, dati E2E) solo in `apps/backend/oilmill_dev/`, mai importati da `oilmill/`: l'app non esiste in produzione.
 - **Serializer**: i campi di stato (`status`, `queue_number`, `is_validated`, `source`, `source_ref`, …) sono read-only; le transizioni passano solo dai servizi.
 
 ## Migrazioni

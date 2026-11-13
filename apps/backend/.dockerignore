@@ -7,3 +7,9 @@ __pycache__/
 media/
 staticfiles/
 db.sqlite3
+# Not in the image (the production one above all): the development tools (oilmill_dev:
+# debug endpoints, seed_e2e) and the tests. The development, E2E and test stacks bind-mount
+# the sources, so they have both.
+oilmill_dev/
+oilmill/tests/
+README.md

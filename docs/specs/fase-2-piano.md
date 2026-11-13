@@ -73,7 +73,7 @@ I crediti dipendono da F3 e F6. Se mancano, ripiegano sul calcolo pesate × prez
 - **Verifiche prima del merge:**
   - lint, vitest e build;
   - pytest con `makemigrations --check`;
-  - le E2E del pacchetto sul proprio stack (`E2E_PROJECT=oilmill-<wp>-e2e scripts/run_e2e.sh`);
+  - le E2E del pacchetto sul proprio stack (`E2E_PROJECT=oilmill-<wp>-e2e dev/e2e/run.sh`);
   - la suite completa;
   - la review del `revisore`.
 - **Invarianti di CLAUDE.md:**

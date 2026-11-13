@@ -1,3 +1,6 @@
+# Development stack on the host network (Linux with a VPN, where the bridge networks do not work):
+#   docker compose -f docker-compose.yml -f dev/compose.linux.yml up --build
+# The SSO and simulator overrides have their own compose.linux.yml, added after this file.
 services:
   backend:
     network_mode: host

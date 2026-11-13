@@ -150,7 +150,7 @@ def test_a_failed_user_delete_is_not_audited(client, monkeypatch):
 
 def test_a_password_reset_closes_the_users_sockets(client, monkeypatch):
     closed = []
-    monkeypatch.setattr("oilmill.views.debug_admin.disconnect_user", lambda user_id, **kwargs: closed.append(user_id))
+    monkeypatch.setattr("oilmill.views.users.disconnect_user", lambda user_id, **kwargs: closed.append(user_id))
     client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
     target = UserFactory(role=UserProfile.ROLE_TABLET)
 

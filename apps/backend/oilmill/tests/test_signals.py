@@ -1,9 +1,11 @@
+from decimal import Decimal
+
 import pytest
 
 from oilmill import signals
 from oilmill.models import AuditEvent
 from oilmill.services import customers as customers_service
-from oilmill.tests.factories import CustomerFactory
+from oilmill.tests.factories import CustomerFactory, WeighingFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -45,3 +47,18 @@ def test_the_customer_signal_only_broadcasts(monkeypatch, django_capture_on_comm
         customer.city = "Gravina"
         customer.save()
     assert not AuditEvent.objects.filter(target_type="customer", target_id=str(customer.pk)).exists()
+
+
+def test_the_weighing_event_carries_the_kilos_as_a_decimal_string(monkeypatch, django_capture_on_commit_callbacks):
+    """Quantities are never floats (CLAUDE.md): the websocket payload, the push and the audit get
+    "412.500", quantized like the column, as the API returns it."""
+    published = []
+    monkeypatch.setattr(signals, "_publish", lambda group, payload: published.append(payload))
+    monkeypatch.setattr(signals, "send_push_event", lambda payload: None)
+    with django_capture_on_commit_callbacks(execute=True):
+        weighing = WeighingFactory(net_kg=Decimal("412.5"))
+
+    [payload] = [item for item in published if item["event"] == "weighing.created"]
+    assert payload["net_kg"] == "412.500"
+    audit = AuditEvent.objects.get(event_type="weighing.created", target_id=str(weighing.pk))
+    assert audit.payload["net_kg"] == "412.500"

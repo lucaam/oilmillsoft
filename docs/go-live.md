@@ -1,6 +1,6 @@
 # Messa in produzione
 
-Lo stack di produzione è `docker-compose.prod.yml`. All'esterno pubblica solo nginx (servizio `web`), che serve l'interfaccia, inoltra `/api`, `/ws` e `/admin` al backend e serve i file statici e i caricamenti. Postgres, Redis e il backend restano sulla rete interna.
+Lo stack di produzione è `docker-compose.prod.yml`; gli strumenti di esercizio sono in `scripts/` (backup, restore, import dei clienti) e gli esempi di nginx in `infra/`. Niente di `dev/` serve qui: è solo per lo sviluppo. All'esterno pubblica solo nginx (servizio `web`), che serve l'interfaccia, inoltra `/api`, `/ws` e `/admin` al backend e serve i file statici e i caricamenti. Postgres, Redis e il backend restano sulla rete interna.
 
 ## 1. Prima installazione
 1. Prerequisiti:
@@ -37,6 +37,22 @@ Lo stack di produzione è `docker-compose.prod.yml`. All'esterno pubblica solo n
    - una partita con due pesate, molitura con i litri, ritiro;
    - sulla TV, il QR deve puntare all'host pubblico (`OILMILL_PUBLIC_BASE_URL`);
    - nella dashboard i dispositivi devono risultare "visto N min fa".
+
+6. **Clienti dal gestionale precedente** (una volta sola, prima di aprire la campagna). Due passi, da un computer che raggiunge l'API:
+   1. `services/ingestion` esporta la tabella clienti di Access in JSONL (serve `mdb-tools` o un driver ODBC):
+      ```sh
+      cd services/ingestion && pip install .
+      python -m ingestion.main once --accdb /percorso/Oleificio.accdb --out-dir ./data/ingestion
+      ```
+   2. `scripts/migrate_customers.py` (richiede `requests`) legge `customers.jsonl`, scompone nomi e indirizzi, controlla CF, P.IVA e telefoni, scarta i doppioni e crea i clienti con l'API, entrando con un account di ruolo ufficio o superiore. Prima una prova a vuoto, poi l'import:
+      ```sh
+      python scripts/migrate_customers.py data/ingestion/customers.jsonl --dry-run
+      OILMILL_MIGRATE_PASSWORD='…' python scripts/migrate_customers.py data/ingestion/customers.jsonl \
+        --backend-url http://<host>/api/v1 --username <utente>
+      # dopo aver corretto i dati: solo i clienti rifiutati
+      python scripts/migrate_customers.py data/ingestion/customers.jsonl --username <utente> --retry-errors errors.json
+      ```
+      I rifiuti finiscono in `errors.json`, gli avvisi in `warnings.json`. Contengono i dati dei clienti: cancellali a import finito. Senza `OILMILL_MIGRATE_PASSWORD` la password viene chiesta.
 
 ## 2. HTTPS
 Se un router o un reverse proxy termina TLS davanti a nginx, imposta:

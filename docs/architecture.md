@@ -139,7 +139,7 @@ Contengono solo id, numeri e stati, con `actor_id` per non mostrare il toast a c
 | `queue.updated` (nuovo) | Olio registrato o corretto (`PATCH /milling-batches/{id}/`, `services.queue.record_oil`) | `id` (ticket), `queue_number`, `status`, `updated_at`, `batch_id`, `actor_id` |
 | `queue.removed` (nuovo) | Partita rimossa (`remove`, `DELETE`, undo di un accodamento, ultima pesata invalidata o eliminata) | `id`, `queue_number`, `weighing_ids`, `actor_id` |
 
-`weighing.created` e `weighing.updated` portano ancora `net_kg` come numero JSON. `NotificationProvider.jsx` lo interpola nel testo del toast e `AuditPage.jsx` lo passa alla traduzione, senza `format.js`: va cambiato insieme a quelle pagine.
+`weighing.created` e `weighing.updated` portano `net_kg` come stringa decimale con 3 decimali (`"412.500"`, `public_payloads.decimal_text`), anche nell'audit che il signal scrive. `NotificationProvider.jsx` la formatta con `formatKg` di `src/lib/format.js`. Gli eventi di audit scritti prima hanno ancora un numero JSON: chi li legge accetta entrambi.
 
 ### Payload pubblici
 Le quantità degli endpoint anonimi sono stringhe decimali quantizzate come le colonne, non numeri JSON (`public_payloads.decimal_text`):

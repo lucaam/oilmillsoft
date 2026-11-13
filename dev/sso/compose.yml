@@ -4,7 +4,7 @@
 #   docker compose -f docker-compose.yml -f dev/sso/compose.yml up --build
 #
 # or once in .env: COMPOSE_FILE=docker-compose.yml:dev/sso/compose.yml. With the host
-# networking variant add docker-compose.linux.yml and dev/sso/compose.linux.yml, in this order.
+# networking variant add dev/compose.linux.yml and dev/sso/compose.linux.yml, in this order.
 # Paths are relative to the repository root (the directory of the first compose file).
 services:
   sso:

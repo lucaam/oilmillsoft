@@ -1,7 +1,7 @@
 const { expect, request: playwrightRequest } = require('@playwright/test')
 const path = require('path')
 
-// Users created by `manage.py ensure_superuser` and `manage.py seed_e2e` (see scripts/run_e2e.sh).
+// Users created by `manage.py ensure_superuser` and `manage.py seed_e2e` (see dev/e2e/run.sh).
 const ADMIN = { username: 'admin', password: 'admin123' }
 const E2E_PASSWORD = process.env.OILMILL_E2E_PASSWORD || 'E2ePassword123!'
 const SEED_USERS = {

@@ -1,30 +1,22 @@
-from decimal import Decimal
+"""User management (superuser and admin): the people's accounts, their roles and passwords."""
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import ProtectedError
-from django.http import Http404
 from rest_framework import permissions, status, viewsets
-from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from ..consumers import CLOSE_RECONNECT
-from ..models import (
-    AppConfiguration,
-    UserProfile,
-)
+from ..models import UserProfile
 from ..notification_prefs import default_preferences_for
 from ..realtime import disconnect_user
-from ..seeding import seed_extended, wipe_operational_data
 from ..serializers import (
     CreateUserSerializer,
     UserProfileSerializer,
 )
-
-User = get_user_model()
 from .common import (
     _get_request_username,
     _has_any_role,
@@ -32,62 +24,7 @@ from .common import (
     _role_forbidden,
 )
 
-
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
-def debug_reset_and_seed(request):
-    # Legacy endpoint kept for compatibility; same behaviour as seed-test-data.
-    # (Calling the other @api_view with a DRF Request used to crash with a 500.)
-    return _seed_test_data_response(request)
-
-
-def _debug_require_superuser(request):
-    # Destructive endpoints: invisible unless explicitly enabled (dev/E2E stacks only).
-    if not settings.ENABLE_DEBUG_ENDPOINTS:
-        raise Http404
-    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
-        return Response({"detail": "Superuser access required"}, status=status.HTTP_403_FORBIDDEN)
-    return None
-
-
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
-def debug_reset_production_clean(request):
-    err = _debug_require_superuser(request)
-    if err:
-        return err
-
-    with transaction.atomic():
-        wipe_operational_data()
-
-    app_config = AppConfiguration.get_current()
-    app_config.expected_kg_per_hour = Decimal('0.00')
-    app_config.expected_kg_per_day = Decimal('0.00')
-    app_config.save(update_fields=['expected_kg_per_hour', 'expected_kg_per_day', 'updated_at'])
-
-    return Response({
-        "status": "production_reset_complete",
-        "message": "Database operativo pulito. Nessun dato di test presente.",
-        "customers_created": 0,
-        "weighings_created": 0,
-        "queue_tickets_created": 0,
-        "milling_batches_created": 0,
-        "storage_tanks_created": 0,
-        "tank_movements_created": 0,
-    })
-
-
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
-def debug_seed_test_data(request):
-    return _seed_test_data_response(request)
-
-
-def _seed_test_data_response(request):
-    err = _debug_require_superuser(request)
-    if err:
-        return err
-    return Response(seed_extended(actor=request.user))
+User = get_user_model()
 
 
 def _manageable_profiles():
