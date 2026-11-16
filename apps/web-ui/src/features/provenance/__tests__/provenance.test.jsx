@@ -1,28 +1,198 @@
-import { render, renderHook } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import undoStore from '../../../lib/undoStore'
+import ProvenanceFlyout from '../ProvenanceFlyout'
 import QueueProvenanceBadges from '../QueueProvenanceBadges'
 import useProvenanceActions from '../useProvenanceActions'
+import {
+  formFromApi,
+  freshSuggestions,
+  isProvenanceMissing,
+  parcelLabel,
+  payloadFromForm,
+  validateForm,
+  warningsFor,
+} from '../provenanceModel'
 
-// WP0 placeholders: weighings and queue stay as they are until WP-PROV.
-describe('provenance slots (WP0)', () => {
-  it('give the weighings page no action, nothing to render and nothing to do', () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const { result } = renderHook(() => useProvenanceActions({ user: { role: 'forklift' }, onChanged: vi.fn() }))
-    expect(result.current.actions).toEqual([])
-    expect(result.current.element).toBeNull()
-    expect(result.current.onWeighingCreated({ id: 99 })).toBeUndefined()
-    expect(fetchMock).not.toHaveBeenCalled()
+const wrap = (ui) => <EuiProvider colorMode="light">{ui}</EuiProvider>
+const parcel = (foglio, particella, extra = {}) => ({ comune_code: '072006', comune_name: 'Bari', sezione: '', foglio, particella, ...extra })
+
+describe('provenance model', () => {
+  it('builds the whole PUT body from the API body, trimmed and normalized', () => {
+    const form = formFromApi({
+      cultivar_id: 3, cultivar: 'Coratina', harvest_date: '2026-11-10', harvest_method: 'hand', is_organic: true,
+      certification: '', certification_name: 'stray', parcels: [parcel(' 12 ', '345', { sezione: 'a ' })],
+    })
+    expect(payloadFromForm(form)).toEqual({
+      cultivar_id: 3, harvest_date: '2026-11-10', harvest_method: 'hand', is_organic: true, certification: '',
+      certification_name: '', parcels: [{ comune_code: '072006', sezione: 'A', foglio: '12', particella: '345' }],
+    })
+    expect(payloadFromForm(formFromApi({}))).toEqual({
+      cultivar_id: null, harvest_date: null, harvest_method: '', is_organic: false, certification: '', certification_name: '', parcels: [],
+    })
   })
 
-  it('show no badge yet, for a partita or a suggestion group', () => {
-    const { container } = render(
-      <EuiProvider colorMode="light">
-        <QueueProvenanceBadges provenance={{ is_organic: true, certification: 'dop', cultivars: ['Coratina'] }} />
+  it('checks the parcels as the server does', () => {
+    const form = formFromApi({ parcels: [parcel('12', ''), parcel('', '1', { comune_code: '' }), parcel('12', '345'), parcel('12', '345')] })
+    expect(validateForm(form)).toEqual({
+      'parcels[0].particella': 'provenance.error_required',
+      'parcels[1].comune_code': 'provenance.error_comune_required',
+      'parcels[1].foglio': 'provenance.error_required',
+      'parcels[3]': 'provenance.error_duplicate_parcel',
+    })
+    const many = formFromApi({ parcels: Array.from({ length: 21 }, (_v, i) => parcel('1', String(i))) })
+    expect(validateForm(many).parcels).toBe('provenance.error_too_many_parcels')
+    expect(validateForm(formFromApi({ parcels: [parcel('123456789', '1')] }))['parcels[0].foglio']).toBe('provenance.error_too_long')
+    expect(validateForm(formFromApi({ parcels: [parcel('12', '345')] }))).toEqual({})
+  })
+
+  it('warns, without blocking, about certified olives from the ground and old harvests', () => {
+    const form = formFromApi({ certification: 'dop', harvest_method: 'ground', harvest_date: '2026-11-07' })
+    expect(warningsFor(form, '2026-11-10')).toEqual(['provenance.warning_ground_certified', 'provenance.warning_harvest_old'])
+    expect(warningsFor(formFromApi({ harvest_date: '2026-11-08', harvest_method: 'ground' }), '2026-11-10')).toEqual([])
+    expect(warningsFor(formFromApi({ harvest_date: '2026-11-11' }), '2026-11-10')).toEqual(['provenance.warning_harvest_after_weighing'])
+  })
+
+  it('tells a weighing without provenance and offers only the parcels not taken yet', () => {
+    expect(isProvenanceMissing(undefined)).toBe(true)
+    expect(isProvenanceMissing({ cultivar: null, is_organic: false, certification: '', harvest_method: '', parcels_count: 0 })).toBe(true)
+    expect(isProvenanceMissing({ cultivar: null, is_organic: false, certification: '', parcels_count: 1 })).toBe(false)
+    expect(isProvenanceMissing({ cultivar: 'Coratina' })).toBe(false)
+    const suggestions = [parcel('12', '345'), parcel('7', '8', { sezione: 'B' })]
+    expect(freshSuggestions(suggestions, [parcel('12', '345')])).toEqual([suggestions[1]])
+    expect(parcelLabel(suggestions[1])).toBe('Bari (B) 7/8')
+  })
+})
+
+describe('QueueProvenanceBadges', () => {
+  it('shows organic and DOP on a partita or a suggestion group, nothing for conventional olives', () => {
+    render(wrap(
+      <>
+        <QueueProvenanceBadges provenance={{ is_organic: true, certification: 'dop', certification_name: 'Terra di Bari', cultivars: ['Coratina'] }} />
+        <QueueProvenanceBadges provenance={{ is_organic: false, certification: '', certification_name: '' }} />
         <QueueProvenanceBadges provenance={undefined} />
-      </EuiProvider>,
-    )
-    expect(container).toBeEmptyDOMElement()
+      </>,
+    ))
+    expect(screen.getAllByTestId('prov-badge-organic')).toHaveLength(1)
+    expect(screen.getByTestId('prov-badge-organic')).toHaveTextContent('BIO')
+    expect(screen.getByTestId('prov-badge-cert')).toHaveTextContent('DOP Terra di Bari')
+    expect(screen.queryByTestId('prov-badge-cultivar')).toBeNull() // the queue cards show the group only
+  })
+})
+
+describe('useProvenanceActions', () => {
+  it('gives intake roles the row action, the others nothing', () => {
+    const forklift = renderHook(() => useProvenanceActions({ user: { role: 'forklift' }, onChanged: vi.fn() }))
+    expect(forklift.result.current.actions.map((a) => a['data-test-subj'])).toEqual(['prov-open'])
+    const [action] = forklift.result.current.actions
+    expect(action.available({ id: 4 })).toBe(true)
+    expect(action.available({ id: 'tmp-1', provisional: true })).toBe(false)
+
+    const viewer = renderHook(() => useProvenanceActions({ user: { role: 'viewer' } }))
+    expect(viewer.result.current.actions).toEqual([])
+    expect(viewer.result.current.onWeighingCreated({ id: 9 })).toBeUndefined()
+    expect(viewer.result.current.element).toBeNull()
+  })
+
+  it('shows the badges of the row, or that the provenance is missing', () => {
+    const { result } = renderHook(() => useProvenanceActions({ user: { role: 'office' } }))
+    const [action] = result.current.actions
+    const { unmount } = render(wrap(action.name({ id: 1, provenance: { cultivar: 'Coratina', is_organic: true, certification: '' } })))
+    expect(screen.getByTestId('prov-badge-organic')).toBeInTheDocument()
+    expect(screen.getByTestId('prov-badge-cultivar')).toHaveTextContent('Coratina')
+    unmount()
+    render(wrap(action.name({ id: 2, provenance: { cultivar: null, is_organic: false, certification: '', parcels_count: 0 } })))
+    expect(screen.getByTestId('prov-badge-missing')).toBeInTheDocument()
+  })
+
+  it('opens the flyout on the weighing just created and settles when it closes', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+    const onChanged = vi.fn()
+    const { result } = renderHook(() => useProvenanceActions({ user: { role: 'forklift' }, onChanged }))
+    let settled
+    act(() => {
+      settled = result.current.onWeighingCreated({ id: 7, occurred_at: '2026-11-10T09:00:00Z' })
+    })
+    expect(settled).toBeInstanceOf(Promise)
+    expect(result.current.element).not.toBeNull()
+    act(() => {
+      result.current.element.props.onClose(false)
+    })
+    await expect(settled).resolves.toBe(false)
+    expect(result.current.element).toBeNull()
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+})
+
+describe('ProvenanceFlyout', () => {
+  const body = {
+    weighing_id: 7, version: 3, customer_id: 11, is_validated: false, queue_ticket_id: null, queue_ticket_status: null,
+    can_edit: true, cultivar_id: null, cultivar: null, harvest_date: null, harvest_method: '', is_organic: false,
+    certification: '', certification_name: '', parcels: [],
+  }
+  let calls
+  const respond = (data, status = 200) => Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }))
+
+  beforeEach(() => {
+    calls = []
+    undoStore.clearLastAction()
+    vi.stubGlobal('fetch', vi.fn((url, init = {}) => {
+      calls.push({ url: String(url), init })
+      const path = String(url)
+      if (path.includes('/weighings/7/provenance/') && init.method === 'PUT') {
+        return respond({ ...body, ...JSON.parse(init.body), version: 4, changed: true, cultivar: 'Coratina' })
+      }
+      if (path.includes('/weighings/7/provenance/')) return respond(body)
+      if (path.includes('/cultivars/')) return respond([{ id: 1, name: 'Coratina', is_active: true }, { id: 2, name: 'Leccino', is_active: true }])
+      if (path.includes('/provenance/customer-parcels/')) return respond([{ ...parcel('12', '345'), last_used: '2026-11-01T08:00:00+01:00' }])
+      return respond({}, 404)
+    }))
+  })
+  afterEach(() => undoStore.clearLastAction())
+
+  it('adds a suggested parcel, turns organic on, saves with If-Match and registers the undo after ok', async () => {
+    const onClose = vi.fn()
+    render(wrap(<ProvenanceFlyout weighing={{ id: 7, occurred_at: '2026-11-10T09:00:00Z' }} user={{ role: 'forklift' }} onClose={onClose} />))
+    await screen.findByTestId('prov-organic')
+    expect(calls.map((c) => c.url).some((u) => u.includes('customer_id=11'))).toBe(true)
+
+    fireEvent.click(await screen.findByText('Bari 12/345'))
+    expect(screen.getByTestId('prov-parcel-particella-0')).toHaveValue('345')
+    fireEvent.click(screen.getByTestId('prov-organic'))
+    fireEvent.click(screen.getByTestId('prov-save'))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true))
+    const put = calls.find((c) => c.init.method === 'PUT')
+    expect(new Headers(put.init.headers).get('If-Match')).toBe('"3"')
+    expect(JSON.parse(put.init.body)).toMatchObject({ is_organic: true, parcels: [{ comune_code: '072006', sezione: '', foglio: '12', particella: '345' }] })
+    const action = undoStore.getLastAction()
+    expect(action.undo).toEqual({
+      endpoint: '/weighings/7/provenance/', method: 'PUT', ifMatch: 4,
+      body: { cultivar_id: null, harvest_date: null, harvest_method: '', is_organic: false, certification: '', certification_name: '', parcels: [] },
+    })
+  })
+
+  it('refuses locally a parcel without particella and never sends it', async () => {
+    const onClose = vi.fn()
+    render(wrap(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'office' }} onClose={onClose} />))
+    fireEvent.click(await screen.findByTestId('prov-parcel-add'))
+    fireEvent.change(screen.getByTestId('prov-parcel-foglio-0'), { target: { value: '12' } })
+    fireEvent.click(screen.getByTestId('prov-save'))
+    expect(await screen.findByTestId('prov-parcel-errors')).toBeInTheDocument()
+    expect(calls.some((c) => c.init.method === 'PUT')).toBe(false)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('is read-only when the server says the role can no longer edit', async () => {
+    fetch.mockImplementation((url) => {
+      const path = String(url)
+      if (path.includes('/weighings/7/provenance/')) return respond({ ...body, is_validated: true, can_edit: false })
+      return respond([])
+    })
+    render(wrap(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'forklift' }} onClose={vi.fn()} />))
+    expect(await screen.findByTestId('prov-read-only')).toHaveTextContent(/ufficio/)
+    expect(screen.queryByTestId('prov-save')).toBeNull()
   })
 })
