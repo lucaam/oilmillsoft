@@ -542,6 +542,80 @@
     "_owner": "WP-MOL"
   },
   "campaign_stats": {
+    "page_title": "Statistics",
+    "description": "The campaign against another one, also at the same date: deliveries, oil, yield, customers and revenue.",
+    "tab": {
+      "operations": "Operational statistics",
+      "campaigns": "Campaigns"
+    },
+    "campaign": "Campaign",
+    "compare": "Compare with",
+    "no_compare": "No comparison",
+    "current": "current",
+    "same_date": "At the same date (up to {{date}})",
+    "load_failed": "The campaign statistics could not be loaded.",
+    "retry": "Retry",
+    "no_campaigns": "No campaign recorded.",
+    "period": "{{campaign}}: {{from}} to {{to}}",
+    "period_compare": "{{campaign}}: {{from}} to {{to}}",
+    "no_delta": "n/a",
+    "previous_value": "{{campaign}}: {{value}}",
+    "kpi": {
+      "weighed_kg": "Kg delivered",
+      "weighings": "Deliveries",
+      "customers": "Customers",
+      "member_share_percent": "Members' share (kg)",
+      "partite": "Batches milled",
+      "milled_kg": "Kg milled",
+      "oil_kg": "Oil (kg)",
+      "oil_liters": "Oil (L)",
+      "yield_percent": "Weighted yield",
+      "avg_kg_per_partita": "Average kg per batch",
+      "molenda_kg": "Molenda (kg)",
+      "revenue": "Revenue"
+    },
+    "chart_title": "Running total by day of the campaign",
+    "chart_metric": "Chart quantity",
+    "metric": {
+      "weighed": "Delivered",
+      "milled": "Milled",
+      "oil": "Oil"
+    },
+    "metric_axis": {
+      "weighed": "kg delivered (running total)",
+      "milled": "kg milled (running total)",
+      "oil": "kg of oil (running total)"
+    },
+    "day_of_campaign": "Days since 1 July",
+    "customers_title": "Customers",
+    "zones_title": "Zones",
+    "cultivars_title": "Cultivars",
+    "cultivars_help": "The yield per cultivar counts only the batches of a single cultivar; the others are in the Blend row.",
+    "zone_by": "Zone type",
+    "zone": {
+      "customer_comune": "Customer's municipality",
+      "customer_province": "Customer's province",
+      "origin_comune": "Municipality of origin"
+    },
+    "not_indicated": "Not indicated",
+    "blend": "Blend",
+    "no_data": "No data in the campaign.",
+    "export_csv": "Export CSV",
+    "col": {
+      "customer_number": "Code",
+      "customer_name": "Customer",
+      "weighed_kg": "Kg delivered",
+      "compare_weighed_kg": "Kg of the compared campaign",
+      "delta_kg": "Difference kg",
+      "delta_percent": "Difference %",
+      "partite": "Batches",
+      "oil_kg": "Oil (kg)",
+      "yield_percent": "Yield %",
+      "zone": "Zone",
+      "share_percent": "Share %",
+      "customers": "Customers",
+      "cultivar": "Cultivar"
+    },
     "_owner": "WP-STAT"
   },
   "notices": {

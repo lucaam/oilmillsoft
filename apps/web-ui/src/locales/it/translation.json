@@ -542,6 +542,80 @@
     "_owner": "WP-MOL"
   },
   "campaign_stats": {
+    "page_title": "Statistiche",
+    "description": "La campagna a confronto con un'altra, anche alla stessa data: conferimenti, olio, resa, clienti e ricavi.",
+    "tab": {
+      "operations": "Operatività",
+      "campaigns": "Campagne"
+    },
+    "campaign": "Campagna",
+    "compare": "Confronta con",
+    "no_compare": "Nessun confronto",
+    "current": "corrente",
+    "same_date": "A pari data (fino al {{date}})",
+    "load_failed": "Non è stato possibile caricare le statistiche di campagna.",
+    "retry": "Riprova",
+    "no_campaigns": "Nessuna campagna registrata.",
+    "period": "{{campaign}}: dal {{from}} al {{to}}",
+    "period_compare": "{{campaign}}: dal {{from}} al {{to}}",
+    "no_delta": "n.d.",
+    "previous_value": "{{campaign}}: {{value}}",
+    "kpi": {
+      "weighed_kg": "Kg conferiti",
+      "weighings": "Conferimenti",
+      "customers": "Clienti",
+      "member_share_percent": "Quota soci (kg)",
+      "partite": "Partite molite",
+      "milled_kg": "Kg moliti",
+      "oil_kg": "Olio (kg)",
+      "oil_liters": "Olio (L)",
+      "yield_percent": "Resa ponderata",
+      "avg_kg_per_partita": "Kg medi per partita",
+      "molenda_kg": "Molenda (kg)",
+      "revenue": "Ricavi"
+    },
+    "chart_title": "Andamento cumulato per giorno di campagna",
+    "chart_metric": "Grandezza del grafico",
+    "metric": {
+      "weighed": "Conferiti",
+      "milled": "Moliti",
+      "oil": "Olio"
+    },
+    "metric_axis": {
+      "weighed": "kg conferiti (cumulati)",
+      "milled": "kg moliti (cumulati)",
+      "oil": "kg di olio (cumulati)"
+    },
+    "day_of_campaign": "Giorni dal 1° luglio",
+    "customers_title": "Clienti",
+    "zones_title": "Zone",
+    "cultivars_title": "Cultivar",
+    "cultivars_help": "La resa per cultivar conta solo le partite di una sola cultivar; le altre sono nella riga Miscela.",
+    "zone_by": "Tipo di zona",
+    "zone": {
+      "customer_comune": "Comune del cliente",
+      "customer_province": "Provincia del cliente",
+      "origin_comune": "Comune di provenienza"
+    },
+    "not_indicated": "Non indicato",
+    "blend": "Miscela",
+    "no_data": "Nessun dato nella campagna.",
+    "export_csv": "Esporta CSV",
+    "col": {
+      "customer_number": "Codice",
+      "customer_name": "Cliente",
+      "weighed_kg": "Kg conferiti",
+      "compare_weighed_kg": "Kg campagna di confronto",
+      "delta_kg": "Differenza kg",
+      "delta_percent": "Differenza %",
+      "partite": "Partite",
+      "oil_kg": "Olio (kg)",
+      "yield_percent": "Resa %",
+      "zone": "Zona",
+      "share_percent": "Quota %",
+      "customers": "Clienti",
+      "cultivar": "Cultivar"
+    },
     "_owner": "WP-STAT"
   },
   "notices": {
