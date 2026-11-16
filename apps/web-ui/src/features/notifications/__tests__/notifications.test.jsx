@@ -10,78 +10,266 @@ vi.mock('../../../notifications/NotificationProvider', () => ({
 import NotifyActions from '../NotifyActions'
 import QueueNoticeToolbar from '../QueueNoticeToolbar'
 import ConsentPanel from '../ConsentPanel'
+import NotificationTemplatesPage from '../../../pages/NotificationTemplatesPage'
+import undoStore from '../../../lib/undoStore'
+import { insertPlaceholder, latestByChannel, reasonKey, reasonsList, statusColor } from '../noticeText'
 
 const office = { role: 'office', username: 'e2e.office' }
 const ready = (customer = {}) => ({
   id: 12,
   status: 'completed',
-  customer: { customer_number: 'C0004', full_name: 'Anna Maria De Luca', email: 'anna@example.org', mobile: '', ...customer },
+  customer: { id: 4, customer_number: 'C0004', full_name: 'Anna Maria De Luca', email: 'anna@example.org', mobile: '', ...customer },
 })
 const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const json = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
+const available = { email: { ok: true, reason: '' }, sms: { ok: false, reason: 'no_consent' } }
+
+// fetch answering by path: { 'GET /customer-notifications/?ticket_id=12': body, ... }
+function routes(table) {
+  const calls = []
+  const fetchMock = vi.fn(async (url, options = {}) => {
+    const path = url.replace('/api/v1', '')
+    const method = options.method || 'GET'
+    calls.push({ method, path, body: options.body ? JSON.parse(options.body) : undefined, headers: options.headers || {} })
+    const answer = table[`${method} ${path}`]
+    if (answer === undefined) return json({ detail: 'not mocked' }, 404)
+    return typeof answer === 'function' ? answer() : json(answer)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return calls
+}
 
 afterEach(() => {
   toasts.length = 0
+  vi.unstubAllGlobals()
+  undoStore.clearLastAction()
 })
 
-// WP0: today's email/SMS buttons of the queue card, moved here without changes.
-describe('NotifyActions (WP0)', () => {
+describe('noticeText helpers', () => {
+  it('inserts a placeholder at the cursor, replacing the selection', () => {
+    expect(insertPlaceholder('Olio  kg', 'oil_kg', 5)).toEqual({ text: 'Olio {oil_kg} kg', cursor: 13 })
+    expect(insertPlaceholder('Olio XX kg', 'oil_kg', 5, 7)).toEqual({ text: 'Olio {oil_kg} kg', cursor: 13 })
+    expect(insertPlaceholder('Olio', 'oil_kg')).toEqual({ text: 'Olio{oil_kg}', cursor: 12 })
+    expect(insertPlaceholder('', 'mill_name', 40)).toEqual({ text: '{mill_name}', cursor: 11 })
+  })
+
+  it('keeps the newest notice per channel, maps reasons and statuses', () => {
+    const list = [{ id: 3, channel: 'sms', status: 'failed' }, { id: 2, channel: 'email', status: 'sent' }, { id: 1, channel: 'sms', status: 'sent' }]
+    expect(latestByChannel(list)).toEqual({ sms: list[0], email: list[1] })
+    const exists = (key) => key === 'notices.reason.no_consent'
+    expect(reasonKey('no_consent', exists)).toBe('notices.reason.no_consent')
+    expect(reasonKey('sms_http_502', exists)).toBe('notices.reason.sms_http')
+    expect(reasonKey('whatever', exists)).toBe('notices.reason.unknown')
+    expect(reasonKey('', exists)).toBeNull()
+    expect(statusColor('sent')).toBe('success')
+    expect(statusColor('failed')).toBe('danger')
+    expect(reasonsList({ no_contact: 1, no_consent: 3 })).toEqual([{ code: 'no_consent', count: 3 }, { code: 'no_contact', count: 1 }])
+  })
+})
+
+describe('NotifyActions', () => {
   it("is the office's, on ready or collected partite only", () => {
+    const calls = routes({})
     const { rerender, container } = wrap(<NotifyActions ticket={ready()} user={{ role: 'tablet' }} />)
     expect(container).toBeEmptyDOMElement()
     rerender(<EuiProvider colorMode="light"><NotifyActions ticket={{ ...ready(), status: 'milling' }} user={office} /></EuiProvider>)
     expect(container).toBeEmptyDOMElement()
-    rerender(<EuiProvider colorMode="light"><NotifyActions ticket={{ ...ready(), status: 'collected' }} user={office} /></EuiProvider>)
-    expect(screen.getByTestId('queue-notify-email')).toBeEnabled()
-    expect(screen.getByTestId('queue-notify-sms')).toBeDisabled() // no mobile number
+    expect(calls).toEqual([])
   })
 
-  it('sends the email only after the confirmation and says it was sent', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ results: { email: { ok: true } } }) })
-    vi.stubGlobal('fetch', fetchMock)
+  it('disables a channel the server would skip, with the reason, and shows the latest outcome', async () => {
+    routes({
+      'GET /customer-notifications/?ticket_id=12': { results: [{ id: 9, channel: 'email', status: 'failed', error_code: 'smtp_error' }], availability: available },
+    })
+    wrap(<NotifyActions ticket={{ ...ready(), status: 'collected' }} user={office} />)
+    await waitFor(() => expect(screen.getByTestId('queue-notify-email')).toBeEnabled())
+    const sms = screen.getByTestId('queue-notify-sms')
+    expect(sms).toBeDisabled()
+    expect(sms).toHaveAttribute('data-reason', 'no_consent')
+    expect(sms).toHaveAccessibleName(/consenso/)
+    const badge = screen.getByTestId('notice-status')
+    expect(badge).toHaveAttribute('data-status', 'failed')
+    expect(badge).toHaveTextContent('Email: non inviato')
+  })
+
+  it('queues the email only after the confirmation, with an Idempotency-Key, and says it is sending', async () => {
+    let sent = false
+    const calls = routes({
+      'GET /customer-notifications/?ticket_id=12': () => json({
+        results: sent ? [{ id: 10, channel: 'email', status: 'queued', error_code: '' }] : [],
+        availability: available,
+      }),
+      'POST /notifications/customer/': () => {
+        sent = true
+        return json({ ticket_id: 12, results: { email: { ok: true, status: 'queued', notification_id: 10, code: '', detail: '' } } }, 202)
+      },
+    })
     wrap(<NotifyActions ticket={ready()} user={office} />)
+    await waitFor(() => expect(screen.getByTestId('queue-notify-email')).toBeEnabled())
     fireEvent.click(screen.getByTestId('queue-notify-email'))
     expect(await screen.findByText(/Inviare a Anna Maria De Luca l'email/)).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(calls.filter((call) => call.method === 'POST')).toEqual([])
 
     fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
     await waitFor(() => expect(toasts).toHaveLength(1))
-    const [url, options] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/v1/notifications/customer/')
-    expect(JSON.parse(options.body)).toEqual({ ticket_id: 12, channels: ['email'] })
-    expect(toasts[0]).toMatchObject({ title: 'Email inviata a Anna Maria De Luca', color: 'success' })
+    const post = calls.find((call) => call.method === 'POST')
+    expect(post.path).toBe('/notifications/customer/')
+    expect(post.body).toEqual({ ticket_id: 12, channels: ['email'] })
+    expect(post.headers['Idempotency-Key']).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    expect(toasts[0]).toMatchObject({ title: 'Email in invio a Anna Maria De Luca', color: 'primary' })
+    expect(await screen.findByTestId('notice-status')).toHaveAttribute('data-status', 'queued')
   })
 
-  it("reports a channel the server could not use, with the server's reason", async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ results: { sms: { ok: false, detail: 'SMS non configurato.' } } }) }))
+  it('after an uncertain outcome a second press replays the same key, and a queued channel waits', async () => {
+    let posts = 0
+    const calls = routes({
+      'GET /customer-notifications/?ticket_id=12': () => json({
+        results: posts > 1 ? [{ id: 10, channel: 'email', status: 'queued', error_code: '' }] : [],
+        availability: available,
+      }),
+      'POST /notifications/customer/': () => {
+        posts += 1
+        if (posts === 1) throw new TypeError('Failed to fetch') // the answer is lost
+        return json({ results: { email: { ok: true, status: 'queued', notification_id: 10, code: '' } } }, 202)
+      },
+    })
+    wrap(<NotifyActions ticket={ready()} user={office} />)
+    const email = screen.getByTestId('queue-notify-email')
+    await waitFor(() => expect(email).toBeEnabled())
+    fireEvent.click(email)
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(toasts).toHaveLength(1))
+    expect(toasts[0].color).toBe('warning') // not "not sent": it may have been accepted
+    await waitFor(() => expect(email).toBeEnabled())
+    fireEvent.click(email)
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(toasts).toHaveLength(2))
+    const keys = calls.filter((call) => call.method === 'POST').map((call) => call.headers['Idempotency-Key'])
+    expect(keys).toHaveLength(2)
+    expect(keys[1]).toBe(keys[0])
+    await waitFor(() => expect(email).toBeDisabled()) // its notice is queued
+  })
+
+  it('reports a channel the server skipped, with the reason', async () => {
+    routes({
+      'GET /customer-notifications/?ticket_id=12': { results: [], availability: { email: { ok: true, reason: '' }, sms: { ok: true, reason: '' } } },
+      'POST /notifications/customer/': () => json({ results: { sms: { ok: false, status: 'skipped', code: 'channel_disabled' } } }, 202),
+    })
     wrap(<NotifyActions ticket={ready({ mobile: '+39 333 1234567' })} user={office} />)
+    await waitFor(() => expect(screen.getByTestId('queue-notify-sms')).toBeEnabled())
     fireEvent.click(screen.getByTestId('queue-notify-sms'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
     await waitFor(() => expect(toasts).toHaveLength(1))
-    expect(toasts[0]).toMatchObject({ title: 'Invio non riuscito', text: 'SMS non configurato.', color: 'danger' })
+    expect(toasts[0]).toMatchObject({ title: 'Avviso non inviato', text: 'Canale non abilitato in Amministrazione', color: 'warning' })
   })
 
   it('sends nothing when the confirmation is cancelled', async () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
+    const calls = routes({ 'GET /customer-notifications/?ticket_id=12': { results: [], availability: available } })
     wrap(<NotifyActions ticket={ready()} user={office} />)
+    await waitFor(() => expect(screen.getByTestId('queue-notify-email')).toBeEnabled())
     fireEvent.click(screen.getByTestId('queue-notify-email'))
     fireEvent.click(await screen.findByTestId('confirmModalCancelButton'))
     await waitFor(() => expect(screen.queryByTestId('confirmModalCancelButton')).not.toBeInTheDocument())
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(calls.filter((call) => call.method === 'POST')).toEqual([])
   })
 })
 
-describe('notice slots not built yet (WP-AVV)', () => {
-  it('render nothing and call no API', () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const { container } = wrap(
-      <>
-        <QueueNoticeToolbar user={office} onChanged={vi.fn()} />
-        <ConsentPanel customer={{ id: 3, customer_number: 'C0003' }} user={office} onChanged={vi.fn()} />
-      </>,
-    )
+describe('QueueNoticeToolbar', () => {
+  it('is hidden from who cannot notify', () => {
+    const { container } = wrap(<QueueNoticeToolbar user={{ role: 'viewer' }} onChanged={vi.fn()} />)
     expect(container).toBeEmptyDOMElement()
-    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('confirms with the count, sends the chosen channels and shows the summary', async () => {
+    const calls = routes({
+      'GET /notifications/oil-ready/candidates/': { tickets: 3 },
+      'POST /notifications/oil-ready/bulk/': () => json({ tickets: 3, queued: 2, skipped: 1, by_reason: { no_consent: 1 } }, 202),
+    })
+    const onChanged = vi.fn()
+    wrap(<QueueNoticeToolbar user={office} onChanged={onChanged} />)
+    fireEvent.click(screen.getByTestId('notice-bulk'))
+    expect(await screen.findByTestId('notice-bulk-count')).toHaveTextContent('3 partite completate')
+    fireEvent.click(screen.getByTestId('notice-bulk-channel-email')) // SMS only
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
+    const summary = await screen.findByTestId('notice-bulk-summary')
+    expect(summary).toHaveTextContent('3 partite: 2 avvisi in invio, 1 saltati')
+    expect(screen.getByTestId('notice-bulk-reason-no_consent')).toHaveTextContent('consenso per questo canale: 1')
+    expect(calls.find((call) => call.method === 'POST').body).toEqual({ channels: ['sms'] })
+    expect(onChanged).toHaveBeenCalled()
+  })
+})
+
+describe('ConsentPanel', () => {
+  const customer = { id: 3, customer_number: 'C0003', consent_email: false, consent_sms: false, preferred_language: 'it', consent_updated_at: null }
+
+  it('is the office\'s, on an existing customer only', () => {
+    const { container, rerender } = wrap(<ConsentPanel customer={customer} user={{ role: 'tablet' }} onChanged={vi.fn()} />)
+    expect(container).toBeEmptyDOMElement()
+    rerender(<EuiProvider colorMode="light"><ConsentPanel customer={{}} user={office} onChanged={vi.fn()} /></EuiProvider>)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('saves through its endpoint and registers the undo after the ok', async () => {
+    const calls = routes({
+      'PUT /customers/3/notification-consent/': () => json({ ...customer, consent_sms: true, preferred_language: 'en', consent_updated_at: '2026-11-13T10:00:00Z', version: 4 }),
+    })
+    const onChanged = vi.fn()
+    wrap(<ConsentPanel customer={customer} user={office} onChanged={onChanged} />)
+    expect(screen.getByTestId('notice-consent-updated')).toHaveTextContent('Mai registrato')
+    expect(screen.getByTestId('notice-consent-save')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('notice-consent-sms'))
+    fireEvent.change(screen.getByTestId('notice-consent-language'), { target: { value: 'en' } })
+    expect(undoStore.getLastAction()).toBeNull()
+    fireEvent.click(screen.getByTestId('notice-consent-save'))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(calls[0].body).toEqual({ consent_email: false, consent_sms: true, preferred_language: 'en' })
+    expect(undoStore.getLastAction()).toMatchObject({
+      page: 'customers',
+      undo: { endpoint: '/customers/3/notification-consent/', method: 'PUT', body: { consent_email: false, consent_sms: false, preferred_language: 'it' } },
+    })
+    expect(screen.getByTestId('notice-consent-updated')).not.toHaveTextContent('Mai registrato')
+    expect(screen.getByTestId('notice-consent-save')).toBeDisabled()
+  })
+
+  it('registers no undo when the save is refused', async () => {
+    routes({ 'PUT /customers/3/notification-consent/': () => json({ detail: 'Consenso non valido.', code: 'invalid' }, 400) })
+    wrap(<ConsentPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('notice-consent-email'))
+    fireEvent.click(screen.getByTestId('notice-consent-save'))
+    await waitFor(() => expect(toasts).toHaveLength(1))
+    expect(toasts[0].color).toBe('danger')
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+})
+
+describe('NotificationTemplatesPage', () => {
+  const template = { id: 2, event: 'oil_ready', channel: 'sms', language: 'it', subject: '', body: 'Olio pronto: kg', is_active: true, updated_at: null, warnings: [] }
+
+  it('inserts a placeholder from its badge and previews the draft, showing the refusal of an invented one', async () => {
+    const calls = routes({
+      'GET /notification-templates/': [template],
+      'GET /queue-tickets/?status=completed&page_size=50': { results: [] },
+      'POST /notification-templates/2/preview/': () => {
+        const draft = calls.at(-1).body.body
+        return draft.includes('{invented}')
+          ? json({ detail: 'Segnaposto non ammessi: {invented}.', code: 'invalid_placeholder' }, 400)
+          : json({ subject: '', body: draft.replace('{oil_kg}', '37,79'), warnings: [] })
+      },
+    })
+    wrap(<NotificationTemplatesPage />)
+    expect(await screen.findByTestId('notice-template-row-oil_ready-sms-it')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('notice-template-edit-oil_ready-sms-it'))
+    const body = await screen.findByTestId('notice-template-body')
+    body.setSelectionRange(13, 13)
+    fireEvent.select(body)
+    fireEvent.click(screen.getByTestId('notice-placeholder-oil_kg'))
+    expect(body).toHaveValue('Olio pronto: {oil_kg}kg')
+    fireEvent.click(screen.getByTestId('notice-preview-run'))
+    expect(await screen.findByTestId('notice-preview-body')).toHaveTextContent('Olio pronto: 37,79kg')
+
+    fireEvent.change(body, { target: { value: 'Olio {invented}' } })
+    fireEvent.click(screen.getByTestId('notice-preview-run'))
+    await waitFor(() => expect(screen.getByTestId('notice-preview')).toHaveAttribute('data-state', 'error'))
+    expect(screen.getByTestId('notice-preview')).toHaveTextContent('{invented}')
   })
 })

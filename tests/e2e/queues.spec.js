@@ -176,15 +176,14 @@ test.describe('Coda molitura', () => {
   })
 })
 
-test("l'email al cliente si invia solo a mano e un canale non configurato lo dice", async ({ page }) => {
-  // Anna Maria De Luca: seeded collected, with an email; SMTP is not configured on this stack
+test("l'email al cliente si invia solo a mano e un canale non utilizzabile lo dice", async ({ page }) => {
+  // Anna Maria De Luca: seeded collected, with an email but no consent (F8: off until the
+  // office records it): the button is disabled and says why, nothing is sent (notices.spec.js)
   await page.goto('/queue')
   await openCollected(page)
   const card = cardOf(page, 'Anna Maria De Luca')
   await expect(card).toBeVisible()
-  await card.locator('[data-test-subj="queue-notify-email"]').click()
-  await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
-  const toast = page.locator('.euiToast').filter({ hasText: /Invio non riuscito|Sending failed/ })
-  await expect(toast).toBeVisible()
-  await expect(toast).toContainText('non configurato')
+  const email = card.locator('[data-test-subj="queue-notify-email"]')
+  await expect(email).toHaveAttribute('data-reason', 'no_consent')
+  await expect(email).toBeDisabled()
 })

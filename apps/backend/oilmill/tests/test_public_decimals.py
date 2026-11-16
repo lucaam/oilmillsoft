@@ -68,25 +68,26 @@ def test_a_weighing_without_tare_shows_zero_as_before(client):
     assert (body["net_kg"], body["tare_kg"]) == ("250.125", "0.000")
 
 
-def test_the_oil_ready_message_writes_the_litres_with_two_decimals(client, monkeypatch):
-    from oilmill.views import profile_public
+def test_the_oil_ready_message_writes_the_litres_with_two_decimals(client, monkeypatch, django_capture_on_commit_callbacks):
+    from oilmill.services import notices
 
     config = AppConfiguration.get_current()
     config.notification_sms_enabled = True
     config.notification_sms_webhook_url = "http://sms.example/send"
     config.save()
     client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
-    ticket = QueueTicketFactory(customer=CustomerFactory(mobile="3331234567"), status=QueueTicket.STATUS_COMPLETED)
+    ticket = QueueTicketFactory(customer=CustomerFactory(mobile="3331234567", consent_sms=True), status=QueueTicket.STATUS_COMPLETED)
     MillingBatch.objects.create(ticket=ticket, started_at=timezone.now(), oil_liters=Decimal("52.4"))
     sent = []
 
     class Ok:
         ok = True
-        text = ""
+        status_code = 200
 
-    monkeypatch.setattr(profile_public.requests, "post", lambda url, json=None, **kwargs: sent.append(json) or Ok())
-    response = client.post("/api/v1/notifications/customer/", {"ticket_id": ticket.id, "channels": ["sms"]},
-                           content_type="application/json")
+    monkeypatch.setattr(notices.requests, "post", lambda url, json=None, **kwargs: sent.append(json) or Ok())
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client.post("/api/v1/notifications/customer/", {"ticket_id": ticket.id, "channels": ["sms"]},
+                               content_type="application/json")
 
-    assert response.status_code == 200, response.content
-    assert "Olio disponibile: 52.40 L." in sent[0]["message"]
+    assert response.status_code == 202, response.content
+    assert "(52,40 L)" in sent[0]["message"]  # F8: the seeded Italian SMS template

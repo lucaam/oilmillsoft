@@ -3,9 +3,7 @@ from datetime import date, timedelta
 from io import BytesIO
 
 import qrcode
-import requests
 from django.contrib.auth import get_user_model
-from django.core.mail import EmailMessage, get_connection
 from django.db import transaction
 from django.http import HttpResponse
 from django.utils import timezone
@@ -20,7 +18,6 @@ from ..models import (
     PushSubscription,
     QueueTicket,
 )
-from ..permissions import STAFF, roles_required
 from ..public_payloads import (
     HUNDREDTHS,
     WEIGHING_KG,
@@ -40,10 +37,10 @@ from .common import (
     NOTIFICATION_TYPES,
     _get_default_preferences_for_role,
     _get_or_create_profile,
-    _get_request_username,
     _parse_bool,
     _record_audit_event,
 )
+from .notices import CustomerNotificationSendView
 
 User = get_user_model()
 
@@ -175,73 +172,10 @@ def push_subscription(request):
     return Response({"subscribed": True})
 
 
-@api_view(["POST"])
-@permission_classes([roles_required(*STAFF)])
-def send_customer_notification(request):
-    """Email and/or SMS to the customer of a completed partita: only when someone presses the
-    button (never automatic), through the channels configured in Administration."""
-    ticket = QueueTicket.objects.select_related("customer", "batch").filter(pk=request.data.get("ticket_id")).first()
-    if not ticket or ticket.status not in {QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED}:
-        return Response({"detail": "La notifica è disponibile solo per moliture completate."}, status=status.HTTP_400_BAD_REQUEST)
-
-    channels = request.data.get("channels") or []
-    if not isinstance(channels, list) or not channels:
-        return Response({"detail": "Selezionare almeno un canale."}, status=status.HTTP_400_BAD_REQUEST)
-
-    customer = ticket.customer
-    customer_name = customer.full_name or f"{customer.first_name} {customer.last_name}".strip() or "cliente"
-    liters = decimal_text(ticket.batch.oil_liters if ticket.batch else None, HUNDREDTHS)  # Decimal, never a float
-    subject = request.data.get("subject") or "Olio pronto per il ritiro"
-    body = request.data.get("message") or f"Buongiorno {customer_name}, la molitura è completata. Olio disponibile: {liters} L."
-    result = {}
-
-    if "email" in channels:
-        if not customer.email:
-            result["email"] = {"ok": False, "detail": "Il cliente non ha un indirizzo email."}
-        elif not AppConfiguration.get_current().notification_email_enabled:
-            result["email"] = {"ok": False, "detail": "Invio email non configurato."}
-        else:
-            config = AppConfiguration.get_current()
-            try:
-                connection = get_connection(
-                    backend="django.core.mail.backends.smtp.EmailBackend",
-                    host=config.notification_smtp_host,
-                    port=config.notification_smtp_port,
-                    username=config.notification_smtp_username,
-                    password=config.notification_smtp_password,
-                    use_tls=config.notification_smtp_use_tls,
-                )
-                sent = EmailMessage(subject, body, config.notification_from_email, [customer.email], connection=connection).send()
-                result["email"] = {"ok": sent == 1}
-            except Exception as exc:
-                result["email"] = {"ok": False, "detail": str(exc)}
-
-    if "sms" in channels:
-        if not customer.mobile:
-            result["sms"] = {"ok": False, "detail": "Il cliente non ha un cellulare."}
-        elif not AppConfiguration.get_current().notification_sms_enabled:
-            result["sms"] = {"ok": False, "detail": "Invio SMS non configurato."}
-        else:
-            config = AppConfiguration.get_current()
-            try:
-                response = requests.post(
-                    config.notification_sms_webhook_url,
-                    json={"to": customer.mobile, "message": body, "sender": config.notification_sms_sender},
-                    headers={"Authorization": f"Bearer {config.notification_sms_auth_token}"} if config.notification_sms_auth_token else {},
-                    timeout=10,
-                )
-                result["sms"] = {"ok": response.ok, "detail": response.text[:300] if not response.ok else ""}
-            except Exception as exc:
-                result["sms"] = {"ok": False, "detail": str(exc)}
-
-    # Only the per-channel outcome: SMTP/SMS error texts can echo the recipient's address or number.
-    _record_audit_event(
-        "customer.notification_sent",
-        {"ticket_id": ticket.id, "channels": channels, "result": {name: bool(r.get("ok")) for name, r in result.items()}, "performed_by": _get_request_username(request)},
-        target=ticket,
-        actor=request.user,
-    )
-    return Response({"ticket_id": ticket.id, "results": result})
+# "Oil ready" email and SMS to the customer of a completed partita (F8): from the templates,
+# with the consent, queued to Celery and idempotent (views.notices). Only when someone presses
+# the button, never automatic.
+send_customer_notification = CustomerNotificationSendView.as_view()
 
 
 # Name unlock (full date of birth): 5 wrong answers lock the link for an hour; 15 since the
