@@ -62,6 +62,7 @@ def test_only_the_office_can_notify_a_customer(client):
     config.notification_email_enabled = False
     config.save()
     response = client.post("/api/v1/notifications/customer/", payload, content_type="application/json")
-    assert response.status_code == 200
-    # a channel not configured is an outcome, not an error page
+    assert response.status_code == 202
+    # a channel that cannot be used is an outcome, not an error page (F8: skipped with a reason)
     assert response.json()["results"]["email"]["ok"] is False
+    assert response.json()["results"]["email"]["status"] == "skipped"
