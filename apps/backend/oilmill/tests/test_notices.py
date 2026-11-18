@@ -408,6 +408,10 @@ def test_a_retry_with_the_same_idempotency_key_sends_once(office, sms, django_ca
     assert second.json() == first.json()
     assert CustomerNotification.objects.filter(ticket=ticket).count() == 1
     assert len(sms.calls) == 1
+    # the 202 itself is stored (idempotency.STORED), not a 200 rewritten outside the layer
+    from oilmill.models import IdempotencyKey
+
+    assert IdempotencyKey.objects.get(key=key).response_status == 202
 
 
 def test_the_outcome_is_published_with_ids_and_states_only(monkeypatch, office, sms, django_capture_on_commit_callbacks):

@@ -301,7 +301,15 @@ class QueueTicketSerializer(serializers.ModelSerializer):
     # charges were closed (F3), the oil delivery (F6)
     provenance = serializers.SerializerMethodField()
     charges_closed_at = serializers.DateTimeField(read_only=True)
+    # F3: charge lines exist or the charges are closed (no amounts: every queue operator sees it)
+    has_charges = serializers.SerializerMethodField()
     settlement = serializers.SerializerMethodField()
+
+    def get_has_charges(self, obj):
+        if obj.charges_closed_at is not None:
+            return True
+        annotated = getattr(obj, "has_charge_lines", None)  # QueueTicketViewSet's Exists: no query per row
+        return bool(annotated) if annotated is not None else obj.charges.exists()
 
     def get_allowed_transitions(self, obj):
         from .services.queue import allowed_transitions
@@ -378,6 +386,7 @@ class QueueTicketSerializer(serializers.ModelSerializer):
             "milling_due_date",
             "provenance",
             "charges_closed_at",
+            "has_charges",
             "settlement",
             "created_at",
             "updated_at",

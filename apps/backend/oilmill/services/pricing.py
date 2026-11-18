@@ -10,7 +10,9 @@ Shared contracts (§5.5), used by the molenda (F6) and the portal (F5):
   (or without an active milling item);
 - ``summary(ticket) -> {price_list, lines, total, closed, closed_at, closed_by, ...}``;
 - ``close(ticket, actor)`` (idempotent) and ``reopen(ticket, actor)``: both take a QueueTicket
-  or its id, lock it and return the new ``summary``; they raise ``ChargesError``.
+  or its id, lock it and return the new ``summary``; they raise ``ChargesError``;
+- ``PriceCatalog()``: every list with its items in two queries, for the computations over many
+  partite (``revenue_partita_lines``, the statistics): never a query per partita or weighing.
 
 Lines of a partita while its charges are open: the automatic ones are computed on the fly
 (the milling line, i.e. the sum of the weighing lines; the minimum top-up; the ``auto_apply``
@@ -22,10 +24,11 @@ sum of the lines. API values are decimal strings.
 """
 
 from bisect import bisect_right
+from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from django.db import transaction
-from django.db.models import Min, Q
+from django.db import IntegrityError, transaction
+from django.db.models import Min, Prefetch, Q
 from django.utils import timezone
 
 from ..models import AppConfiguration, OilSettlement, PartitaCharge, PriceList, PriceListItem, QueueTicket, Weighing
@@ -137,9 +140,11 @@ def price_list_referenced(price_list) -> bool:
 
 def partita_day(ticket):
     """The date that picks a partita's list: the local date of its first weighing, or of its
-    creation for a manual partita (kilos without weighings)."""
-    first = getattr(ticket, "first_weighing_at", None)
-    if first is None:
+    creation for a manual partita (kilos without weighings). ``first_weighing_at``: annotated
+    by the caller (revenue), None for a manual partita, without a query."""
+    if hasattr(ticket, "first_weighing_at"):
+        first = ticket.first_weighing_at
+    else:
         first = ticket.weighings.aggregate(first=Min("occurred_at"))["first"]
     return timezone.localtime(first or ticket.created_at).date()
 
@@ -180,19 +185,58 @@ def _stored_line(charge):
     )
 
 
-def _automatic_lines(ticket, price_list, *, items=None):
-    """The automatic lines of an open partita, computed now: milling (one line per applied
-    price, the sum of the weighing lines as on the revenue page; ``olives_kg`` × price for a
-    manual partita), the minimum top-up, the ``auto_apply`` items. ``items``: the list's
-    items, when the caller already has them (revenue)."""
+class PriceCatalog:
+    """Every price list with its items, read once in two queries whatever the data: the list in
+    force on a day, its items and its milling item without a query per partita or weighing
+    (the revenue lines of many partite, the statistics of a campaign)."""
+
+    def __init__(self):
+        self.lists = list(PriceList.objects.order_by("valid_from"))
+        self._days = [price_list.valid_from for price_list in self.lists]
+        items = defaultdict(list)
+        for item in PriceListItem.objects.order_by("position", "id"):  # PriceListItem.Meta order, per list
+            items[item.price_list_id].append(item)
+        self._items = dict(items)
+
+    def on(self, day):
+        """The list in force on ``day``, as ``applicable_price_list`` (or None)."""
+        index = bisect_right(self._days, day) - 1
+        return self.lists[index] if index >= 0 else None
+
+    def items(self, price_list):
+        return self._items.get(price_list.id, []) if price_list is not None else []
+
+
+def _active_milling(items):
+    return next((item for item in items if item.kind == PriceListItem.KIND_MILLING and item.is_active), None)
+
+
+def _weighing_price(weighing, customer, *, config, catalog):
+    """The price per kg of a weighing line: the applied one, else the default of its day (from
+    ``catalog`` when given, without queries)."""
     from .weighings import price_day
 
+    if weighing.applied_price_per_kg is not None:
+        return Decimal(weighing.applied_price_per_kg).quantize(PRICE_STEP)
+    if catalog is None:
+        return default_milling_price(customer, price_day(weighing), config=config)
+    mill = _active_milling(catalog.items(catalog.on(price_day(weighing))))
+    return price_per_kg(mill, customer) if mill is not None else _config_price(customer, config)
+
+
+def _automatic_lines(ticket, price_list, *, items=None, config=None, catalog=None):
+    """The automatic lines of an open partita, computed now: milling (one line per applied
+    price, the sum of the weighing lines as on the revenue page; ``olives_kg`` × price for a
+    manual partita), the minimum top-up, the ``auto_apply`` items. ``items`` (the list's
+    items), ``config`` and ``catalog``: what the caller already read (revenue), so that many
+    partite cost no query each."""
     customer = ticket.customer
     if items is None:
-        items = list(price_list.items.all()) if price_list is not None else []
-    mill = next((i for i in items if i.kind == PriceListItem.KIND_MILLING and i.is_active), None)
+        items = catalog.items(price_list) if catalog is not None else (list(price_list.items.all()) if price_list is not None else [])
+    mill = _active_milling(items)
     description = mill.name if mill is not None else MILLING_DESCRIPTION
-    config = None if mill is not None else AppConfiguration.get_current()
+    if config is None and mill is None:
+        config = AppConfiguration.get_current()
     kg = Decimal(ticket.olives_kg or 0)
 
     lines = []
@@ -200,10 +244,7 @@ def _automatic_lines(ticket, price_list, *, items=None):
     if weighings:
         groups = {}
         for weighing in weighings:
-            price = weighing.applied_price_per_kg
-            if price is None:
-                price = default_milling_price(customer, price_day(weighing), config=config)
-            price = Decimal(price).quantize(PRICE_STEP)
+            price = _weighing_price(weighing, customer, config=config, catalog=catalog)
             quantity, amount = groups.get(price, (Decimal("0"), Decimal("0")))
             groups[price] = (quantity + weighing.net_kg, amount + money(weighing.net_kg * price))
         for price, (quantity, amount) in groups.items():
@@ -248,12 +289,12 @@ def _automatic_lines(ticket, price_list, *, items=None):
     return lines
 
 
-def _lines(ticket, price_list, *, items=None):
+def _lines(ticket, price_list, *, items=None, config=None, catalog=None):
     stored = sorted(ticket.charges.all(), key=lambda charge: charge.id)
     if ticket.charges_closed_at is not None:
         # the automatic lines first, as while open (they are stored at the closing, after the manual ones)
         return [_stored_line(charge) for charge in sorted(stored, key=lambda charge: not charge.is_automatic)]
-    automatic = _automatic_lines(ticket, price_list, items=items)
+    automatic = _automatic_lines(ticket, price_list, items=items, config=config, catalog=catalog)
     return automatic + [_stored_line(charge) for charge in stored if not charge.is_automatic]
 
 
@@ -264,10 +305,14 @@ def _price_list_ref(price_list):
 
 
 def _ticket_price_list(ticket):
-    """A closed partita keeps the list its lines were priced with; an open one uses the list in
-    force on its date."""
+    """A closed partita keeps the list its lines were priced with: the one of its automatic
+    lines (stored at the closing from the list then in force), else of a manual one; an open
+    partita uses the list in force on its date."""
     if ticket.charges_closed_at is not None:
-        charge = ticket.charges.select_related("item__price_list").filter(item__isnull=False).first()
+        charge = (
+            ticket.charges.select_related("item__price_list").filter(item__isnull=False)
+            .order_by("-is_automatic", "id").first()
+        )
         if charge is not None:
             return charge.item.price_list
     return applicable_price_list(partita_day(ticket))
@@ -352,9 +397,23 @@ def parse_quantity(value) -> Decimal:
 
 def add_line(ticket, item_id, quantity, *, actor, note=""):
     """A manual line: an item of the partita's list and a quantity in the item's unit. Only on a
-    partita in milling, completed or collected, with the charges open."""
+    partita in milling, completed or collected, with the charges open.
+
+    Lock order as ``close``: the weighings, the ticket, then the price list, which every edit
+    or deletion of the list and its items locks first: the item cannot disappear between the
+    check and the insert (a list deleted meanwhile leaves no item: 400 ``invalid_item``). Any
+    integrity error left (the line's item gone at the commit) is a 409 ``price_list_changed``,
+    never a 500."""
     quantity = parse_quantity(quantity)
     note = (note or "").strip() if isinstance(note, str) else ""
+    try:
+        return _add_line(ticket, item_id, quantity, actor=actor, note=note)
+    except IntegrityError:
+        raise ChargesError("Il listino è cambiato nel frattempo: ricarica gli addebiti e riprova.",
+                           code="price_list_changed") from None
+
+
+def _add_line(ticket, item_id, quantity, *, actor, note):
     with transaction.atomic():
         ticket = _lock_ticket(ticket)
         if ticket.charges_closed_at is not None:
@@ -363,6 +422,8 @@ def add_line(ticket, item_id, quantity, *, actor, note=""):
             raise ChargesError("Si aggiungono addebiti solo da molitura in poi.", code="charges_not_allowed",
                                current_status=ticket.status)
         price_list = applicable_price_list(partita_day(ticket))
+        if price_list is not None:
+            price_list = PriceList.objects.select_for_update().filter(pk=price_list.pk).first()
         item = None
         if isinstance(item_id, str) and item_id.strip().isdigit():
             item_id = int(item_id)
@@ -480,24 +541,32 @@ def reopen(ticket, actor):
 # --- revenue -------------------------------------------------------------------------------
 
 
-def revenue_partita_lines(date_from, date_to):
+def _computes_lines(items) -> bool:
+    """A list whose open partite have lines beyond milling: a milling minimum, or an automatic
+    item computed on the kilos."""
+    return any(
+        item.is_active and (
+            (item.kind == PriceListItem.KIND_MILLING and (item.minimum_quantity or item.minimum_amount))
+            or (item.auto_apply and item.kind != PriceListItem.KIND_MILLING and item.unit in AUTO_UNITS)
+        )
+        for item in items
+    )
+
+
+def revenue_partita_lines(date_from, date_to, *, config=None, catalog=None):
     """{customer_id: [line, ...]}: the charge lines of the partite dated in the range (local
     days) other than the base milling line, which the weighings already represent: minimum
-    top-ups, automatic items and manual lines. Each line also names its partita."""
-    lists = list(PriceList.objects.prefetch_related("items").order_by("valid_from"))
-    days = [price_list.valid_from for price_list in lists]
-    # lists whose computed lines may add something beyond milling
-    computes = {
-        price_list.id
-        for price_list in lists
-        if any(
-            item.is_active and (
-                (item.kind == PriceListItem.KIND_MILLING and (item.minimum_quantity or item.minimum_amount))
-                or (item.auto_apply and item.kind != PriceListItem.KIND_MILLING and item.unit in AUTO_UNITS)
-            )
-            for item in price_list.items.all()
-        )
-    }
+    top-ups, automatic items and manual lines. A manual partita (kilos typed by hand, no
+    weighing) keeps its milling line too: no weighing represents it. Each line also names its
+    partita.
+
+    A fixed number of queries whatever the partite, weighings and lines: the configuration and
+    the ``PriceCatalog`` (both reusable by the caller: ``config``, ``catalog``), then the
+    partite with their weighings and their lines (each with its item). The list of a partita,
+    the default price of a weighing and the lines are computed in memory."""
+    config = config or AppConfiguration.get_current()
+    catalog = catalog or PriceCatalog()
+    computes = {price_list.id for price_list in catalog.lists if _computes_lines(catalog.items(price_list))}
     tickets = (
         QueueTicket.objects.annotate(first_weighing_at=Min("weighings__occurred_at"))
         .filter(
@@ -505,20 +574,20 @@ def revenue_partita_lines(date_from, date_to):
             | Q(first_weighing_at__isnull=True, created_at__date__gte=date_from, created_at__date__lte=date_to)
         )
         .select_related("customer")
-        .prefetch_related("weighings", "charges__item")
+        .prefetch_related("weighings", Prefetch("charges", queryset=PartitaCharge.objects.select_related("item")))
         .order_by("first_weighing_at", "created_at", "id")
     )
     by_customer = {}
     for ticket in tickets:
         charges = list(ticket.charges.all())
-        index = bisect_right(days, partita_day(ticket)) - 1
-        price_list = lists[index] if index >= 0 else None
-        if not charges and (price_list is None or price_list.id not in computes):
+        price_list = catalog.on(partita_day(ticket))
+        weighed = ticket.first_weighing_at is not None
+        if weighed and not charges and (price_list is None or price_list.id not in computes):
             continue  # only the milling line: already in the weighings
-        lines = _lines(ticket, price_list, items=list(price_list.items.all()) if price_list is not None else [])
+        lines = _lines(ticket, price_list, config=config, catalog=catalog)
         for line in lines:
-            if line["kind"] == KIND_MILLING_LINE:
-                continue
+            if line["kind"] == KIND_MILLING_LINE and (weighed or Decimal(line["amount"]) == 0):
+                continue  # in the weighings, or a manual partita without kilos yet
             by_customer.setdefault(ticket.customer_id, []).append({
                 **line,
                 "ticket_id": ticket.id,

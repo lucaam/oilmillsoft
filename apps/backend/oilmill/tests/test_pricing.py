@@ -221,6 +221,42 @@ def test_patch_and_delete_are_audited(client):
     assert not PriceList.objects.filter(pk=price_list.pk).exists()
 
 
+AUDITED_ITEM_KEYS = {"code", "kind", "unit", "price_member", "price_non_member", "minimum_quantity", "minimum_amount",
+                     "auto_apply", "is_active"}
+
+
+def test_a_copy_and_a_deletion_keep_the_items_in_the_audit(client):
+    """The items a copy creates and a deletion drops are in the audit, with their prices."""
+    _as(client, UserProfile.ROLE_ADMIN)
+    source = PriceListFactory(valid_from=date(2026, 10, 1))
+    _milling(source, minimum_quantity=Decimal("2"), minimum_amount=Decimal("20.00"))
+    PriceListItemFactory(price_list=source, kind="washing", code="LAV", unit="quintal", auto_apply=True,
+                         price_member=Decimal("0.8000"), price_non_member=Decimal("1.0000"))
+    copy = _json(client, "post", "/api/v1/price-lists/", {"name": "Copia", "valid_from": "2026-12-01", "copy_from": source.id})
+    assert copy.status_code == 201
+
+    created = AuditEvent.objects.get(event_type="price_list.created")
+    assert created.before is None
+    items = created.after["items"]
+    assert [item["code"] for item in items] == ["MOL", "LAV"]
+    assert all(AUDITED_ITEM_KEYS <= set(item) for item in items)
+    assert (items[0]["unit"], items[0]["price_member"], items[0]["price_non_member"]) == ("quintal", "13.5000", "15.0000")
+    assert (items[0]["minimum_quantity"], items[0]["minimum_amount"], items[0]["auto_apply"]) == ("2.000", "20.00", False)
+    assert (items[1]["price_member"], items[1]["auto_apply"]) == ("0.8000", True)
+
+    assert client.delete(f"/api/v1/price-lists/{copy.json()['id']}/").status_code == 204
+    deleted = AuditEvent.objects.get(event_type="price_list.deleted")
+    assert deleted.after is None
+    assert deleted.before["items"] == items  # what was dropped, as it was created
+    assert deleted.before["valid_from"] == "2026-12-01"
+
+
+def test_a_new_empty_list_audits_no_items(client):
+    _as(client, UserProfile.ROLE_ADMIN)
+    assert _json(client, "post", "/api/v1/price-lists/", {"name": "Nuovo", "valid_from": "2027-10-01"}).status_code == 201
+    assert AuditEvent.objects.get(event_type="price_list.created").after["items"] == []
+
+
 def test_a_list_used_by_closed_charges_is_frozen(client):
     _as(client, UserProfile.ROLE_ADMIN)
     price_list = PriceListFactory()

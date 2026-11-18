@@ -121,6 +121,25 @@ def test_concurrent_prints_of_different_weighings_never_share_a_number():
     assert DeliveryReceipt.objects.count() == workers
 
 
+RECEIPT_HEADERS = ("X-Receipt-Number", "X-Receipt-Campaign", "X-Public-Token", "X-Receipt-Pin")
+
+
+def test_the_receipt_headers_are_readable_cross_origin(client, office, settings):
+    """A UI on another allowed origin reads the number, campaign, token and PIN of the PDF:
+    the browser hides the headers not in Access-Control-Expose-Headers."""
+    settings.CORS_ALLOW_ALL_ORIGINS = False
+    settings.CORS_ALLOWED_ORIGINS = ["https://ufficio.example"]
+    response = client.post(_url(WeighingFactory()), {"format": "t80", "copy": "customer", "lang": "it"},
+                           content_type="application/json", HTTP_ORIGIN="https://ufficio.example")
+
+    assert response.status_code == 200
+    assert response["Access-Control-Allow-Origin"] == "https://ufficio.example"
+    exposed = {name.strip().lower() for name in response["Access-Control-Expose-Headers"].split(",")}
+    assert {name.lower() for name in RECEIPT_HEADERS} <= exposed
+    assert {"etag", "idempotent-replayed", "date"} <= exposed  # the offline contract's, still there
+    assert all(response.has_header(name) for name in RECEIPT_HEADERS)
+
+
 # --- PIN ----------------------------------------------------------------------------------------
 
 

@@ -12,7 +12,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db import transaction
 from django.db.models import Sum
 
-from ..models import AppConfiguration, Customer, Weighing
+from ..models import AppConfiguration, Customer, QueueTicket, Weighing
 from .audit import record as audit
 
 CENT = Decimal("0.01")
@@ -32,19 +32,25 @@ def default_price(customer, config=None):
     return config.member_price_per_kg if customer is not None and customer.is_member else config.non_member_price_per_kg
 
 
-def revenue_by_customer(date_from, date_to):
+def revenue_by_customer(date_from, date_to, *, config=None, catalog=None):
     """Rows per customer with their weighing lines, highest amount first. A row's
     ``price_per_kg`` is the price applied to all its lines, or None with ``mixed_prices``.
     ``partita_lines`` (F3): the charge lines of the customer's partite dated in the range other
     than the base milling line (minimum top-up, automatic and manual services), included in
-    ``amount_due``; a customer with partita lines and no weighing in the range has a row too."""
-    from .pricing import revenue_partita_lines
+    ``amount_due``; a customer with partita lines and no weighing in the range has a row too.
 
-    config = AppConfiguration.get_current()
+    The queries are a fixed set, never one per customer, weighing or partita: the
+    configuration, the weighings, the price lists (``pricing.PriceCatalog``) and the partite
+    with their weighings and lines, plus the customers with partita lines only. ``config`` and
+    ``catalog``: already read by a caller that computes several ranges (statistics)."""
+    from .pricing import PriceCatalog, revenue_partita_lines
+
+    config = config or AppConfiguration.get_current()
+    catalog = catalog or PriceCatalog()
     lines_by_customer = defaultdict(list)
     for weighing in validated_weighings(date_from, date_to).select_related("customer").order_by("occurred_at", "id"):
         lines_by_customer[weighing.customer_id].append(weighing)
-    partita_lines = revenue_partita_lines(date_from, date_to)
+    partita_lines = revenue_partita_lines(date_from, date_to, config=config, catalog=catalog)
     customers = {customer_id: weighings[0].customer for customer_id, weighings in lines_by_customer.items()}
     missing = [customer_id for customer_id in partita_lines if customer_id not in customers]
     customers.update(Customer.objects.in_bulk(missing))
@@ -111,12 +117,32 @@ def kg_by_day(date_from, date_to):
 def reprice(customer_id, price, date_from, date_to, *, actor):
     """Apply ``price`` (€/kg) to the customer's validated weighings in the range. Validated
     weighings are billed: services.weighings.edit lets administrators only, and audits each
-    line before/after; one summary event records the repricing."""
-    from .weighings import edit
+    line before/after; one summary event records the repricing.
+
+    All or nothing: a weighing of a partita with closed charges (F3, a snapshot of its prices)
+    is never repriced, so the whole repricing is refused with 409 ``charges_closed`` and the
+    ``weighing_ids`` and ``queue_ticket_ids`` concerned; an administrator reopens the charges
+    first. The weighings are locked first, then each edit locks its partita (the lock order
+    of pricing.close): a closing that slips in between still refuses the edit, and the
+    transaction rolls back."""
+    from .weighings import LifecycleError, edit
 
     customer = Customer.objects.get(pk=customer_id)
     with transaction.atomic():
-        ids = list(validated_weighings(date_from, date_to).filter(customer=customer).values_list("id", flat=True))
+        locked = list(
+            validated_weighings(date_from, date_to).filter(customer=customer)
+            .select_for_update(of=("self",)).order_by("id").values_list("id", "queue_ticket_id")
+        )
+        ids = [weighing_id for weighing_id, _ticket_id in locked]
+        tickets = {ticket_id for _weighing_id, ticket_id in locked if ticket_id is not None}
+        closed = set(QueueTicket.objects.filter(pk__in=tickets, charges_closed_at__isnull=False).values_list("id", flat=True))
+        if closed:
+            raise LifecycleError(
+                "Alcune pesate sono in partite con addebiti chiusi: un amministratore deve riaprirli prima di cambiare il prezzo.",
+                409, code="charges_closed",
+                weighing_ids=[weighing_id for weighing_id, ticket_id in locked if ticket_id in closed],
+                queue_ticket_ids=sorted(closed),
+            )
         for weighing_id in ids:
             edit(weighing_id, {"applied_price_per_kg": price}, actor=actor)
         audit(

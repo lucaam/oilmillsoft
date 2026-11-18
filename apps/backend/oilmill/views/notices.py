@@ -214,20 +214,13 @@ class CustomerNotificationSendView(APIView):
     notification_id, code, detail}}}``; ``ok`` means accepted (queued), the outcome comes
     later (``customer_notification.updated``, ``GET /customer-notifications/``).
 
-    Idempotent with ``Idempotency-Key``: a retry gets the stored answer and sends nothing.
-    The shared layer stores only the statuses of ``idempotency.STORED`` (no 202): the action
-    answers 200 inside it and the response leaves as 202, replays included."""
+    Idempotent with ``Idempotency-Key``: a retry gets the stored 202 and its body, and sends
+    nothing (``idempotency.STORED`` includes 202)."""
 
     permission_classes = [roles_required(*STAFF)]
 
-    def post(self, request):
-        response = self._accept(request)
-        if response.status_code == status.HTTP_200_OK:
-            response.status_code = status.HTTP_202_ACCEPTED
-        return response
-
     @idempotent()
-    def _accept(self, request):
+    def post(self, request):
         if not isinstance(request.data, dict):
             return error("Corpo della richiesta non valido.", "invalid")
         if "subject" in request.data or "message" in request.data:
@@ -252,7 +245,7 @@ class CustomerNotificationSendView(APIView):
             }
             for channel, item in created.items()
         }
-        return Response({"ticket_id": ticket.id, "results": results}, status=status.HTTP_200_OK)
+        return Response({"ticket_id": ticket.id, "results": results}, status=status.HTTP_202_ACCEPTED)
 
 
 class OilReadyBulkView(APIView):

@@ -34,15 +34,16 @@ from django.db.models.functions import Coalesce, TruncDate
 from django.utils import timezone
 
 from ..istat_data import ISTAT_COMMUNES, ITALIAN_PROVINCES
-from ..models import Campaign, MillingBatch, Weighing, WeighingParcel
+from ..models import AppConfiguration, Campaign, MillingBatch, Weighing, WeighingParcel
 from .analytics import revenue_by_customer
+from .pricing import PriceCatalog
 
 GRAM = Decimal("0.001")
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
 
 ZONE_KINDS = ("customer_comune", "customer_province", "origin_comune")
-MAX_CAMPAIGNS = 2  # a campaign and the one it is compared with (8 queries per campaign compared)
+MAX_CAMPAIGNS = 2  # a campaign and the one it is compared with (KPIs: 11 queries, 4 more for the second)
 MAX_LIMIT = 500
 DEFAULT_LIMIT = 50
 CUSTOMER_ORDERS = (
@@ -228,6 +229,11 @@ def kpis(windows):
         any_milling |= item.millings()
     w = Weighing.objects.filter(any_weighing, is_validated=True).aggregate(**weighed)
     m = MillingBatch.objects.filter(any_milling).aggregate(**milled)
+    # the revenue of every window shares the configuration and the price lists: 3 queries
+    # once, then 4 per window (analytics.revenue_by_customer; one more when a customer has
+    # partita lines only), whatever the data
+    config = AppConfiguration.get_current()
+    catalog = PriceCatalog()
 
     rows = []
     for index, item in enumerate(windows):
@@ -235,7 +241,9 @@ def kpis(windows):
         partite = m[f"partite_{index}"] or 0
         olives = m[f"olives_{index}"] or ZERO
         revenue = sum(
-            (Decimal(row["amount_due"]) for row in revenue_by_customer(item.date_from, item.date_to)), ZERO,
+            (Decimal(row["amount_due"]) for row in revenue_by_customer(item.date_from, item.date_to, config=config,
+                                                                        catalog=catalog)),
+            ZERO,
         )
         rows.append({
             "weighed_kg": _q(weighed_kg, GRAM),

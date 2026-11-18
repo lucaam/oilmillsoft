@@ -41,7 +41,7 @@ HEADER = "Idempotency-Key"
 REPLAYED_HEADER = "Idempotent-Replayed"
 OUTBOX_USER_HEADER = "X-Outbox-User"
 # 401/403/408/429/5xx are not stored: rolled back, the client retries with the same key
-STORED = frozenset({200, 201, 204, 400, 404, 409, 410, 412, 422})
+STORED = frozenset({200, 201, 202, 204, 400, 404, 409, 410, 412, 422})
 UUID_V4 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 # keys of an error body that are kept when it is stored (with the field errors, below)
 ERROR_KEYS = frozenset({
