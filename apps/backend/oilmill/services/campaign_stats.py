@@ -42,7 +42,7 @@ CENT = Decimal("0.01")
 ZERO = Decimal("0")
 
 ZONE_KINDS = ("customer_comune", "customer_province", "origin_comune")
-MAX_CAMPAIGNS = 2  # a campaign and the one it is compared with (and the 8-query budget)
+MAX_CAMPAIGNS = 2  # a campaign and the one it is compared with (8 queries per campaign compared)
 MAX_LIMIT = 500
 DEFAULT_LIMIT = 50
 CUSTOMER_ORDERS = (

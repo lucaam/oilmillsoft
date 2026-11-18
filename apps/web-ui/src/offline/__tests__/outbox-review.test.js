@@ -1,5 +1,5 @@
 // Fixes of the wave B review of WP3 (ALTO 1-3, BASSO 7-9) and the WP1 contract changes.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, NetworkError } from '../../lib/api'
 import { memoryStore } from '../db'
 import { uuidv4 } from '../ids'
@@ -16,6 +16,12 @@ import {
 } from '../outbox'
 
 const START = Date.parse('2026-11-12T10:00:00+01:00')
+
+// The fixtures are dated START and the outbox expires operations after 48 h: without a frozen
+// clock they expired as soon as the real date moved past START + 48 h (a time bomb).
+beforeEach(() => {
+  vi.useFakeTimers({ now: START, toFake: ['Date'] })
+})
 const HOUR = 60 * 60 * 1000
 const ok = (data = {}, status = 200, headers = {}) => ({ status, data, headers: new Headers(headers) })
 const refusal = (status, data = {}, headers = {}) => new ApiError(data.detail || 'refused', status, data, new Headers(headers))

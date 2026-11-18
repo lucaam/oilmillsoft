@@ -461,17 +461,14 @@ def test_the_pricing_seam_keeps_todays_prices():
     assert str(default_milling_price(None)) == "0.2000"
 
 
-def test_the_notice_task_is_registered_for_the_worker_and_does_nothing_yet():
+def test_the_notice_task_is_registered_for_the_worker():
+    # what it sends is F8's (test_notices.py); the foundation only guarantees the worker finds it
     from config.celery import app
     from oilmill import tasks
     from oilmill.services.notices import send_notification_task
 
     assert tasks.send_notification_task is send_notification_task
     assert send_notification_task.name in app.tasks
-    notification = CustomerNotificationFactory()
-    assert send_notification_task.delay(notification.id).get() is None
-    notification.refresh_from_db()
-    assert notification.status == CustomerNotification.STATUS_QUEUED
 
 
 class _Layer:
@@ -531,7 +528,8 @@ def test_the_feature_url_modules_are_included_before_the_router():
         position = names.index(f"oilmill.views.{module}")
         assert position < router
         assert str(resolvers[position].pattern) == "api/v1/"
-        assert importlib.import_module(f"oilmill.views.{module}").urlpatterns == []  # filled by the owner package
+        # the owner packages fill them (wave D onwards): a list of routes relative to /api/v1/
+        assert isinstance(importlib.import_module(f"oilmill.views.{module}").urlpatterns, list)
     assert set(urls.FEATURE_URL_MODULES) == {"provenance", "pricing", "receipts", "portal", "molenda", "campaign_stats", "notices"}
 
 

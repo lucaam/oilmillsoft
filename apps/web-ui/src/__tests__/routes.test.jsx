@@ -116,10 +116,10 @@ describe('routes.can', () => {
   })
 })
 
+// The price list (F3) and the notice templates (F8) became real pages in wave D, covered by
+// their own page tests and E2E; credits stays a placeholder until wave E.
 describe('Phase 2 placeholder pages', () => {
   it.each([
-    ['price_list', 'Listino', 'price-list-placeholder'],
-    ['notification_templates', 'Modelli di notifica', 'notice-templates-placeholder'],
     ['credits', 'Crediti aperti', 'credits-placeholder'],
   ])('%s shows its title and calls no API', (id, title, testSubj) => {
     const fetchMock = vi.fn()

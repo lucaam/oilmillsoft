@@ -1,5 +1,5 @@
 // Fixes of the verification of the WP3 review fixes (MEDIO 1-4, BASSO 5-7).
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, NetworkError, OfflineError, describeError } from '../../lib/api'
 import { memoryStore } from '../db'
 import { uuidv4 } from '../ids'
@@ -9,6 +9,15 @@ import { project } from '../projections'
 import { OCCURRED_AT_MARGIN_MS, OCCURRED_AT_WINDOW_MS, TTL_MS, classify, createOutbox } from '../outbox'
 
 const START = Date.parse('2026-11-12T10:00:00+01:00')
+
+// The fixtures are dated START and the outbox expires operations after 48 h: without a frozen
+// clock they expired as soon as the real date moved past START + 48 h (a time bomb).
+beforeEach(() => {
+  vi.useFakeTimers({ now: START, toFake: ['Date'] })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 const forklift = { id: 3, role: 'forklift' }
 const tablet = { id: 2, role: 'tablet' }
 const ok = (data = {}, status = 200) => ({ status, data, headers: new Headers() })

@@ -7,6 +7,8 @@ from datetime import date, datetime, time
 from decimal import Decimal
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import resolve
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
@@ -18,6 +20,7 @@ from oilmill.tests.factories import (
     CustomerFactory,
     MillingBatchFactory,
     OilSettlementFactory,
+    PartitaChargeFactory,
     QueueTicketFactory,
     UserFactory,
     WeighingFactory,
@@ -320,7 +323,7 @@ def _view(user, url):
 
 
 @pytest.mark.parametrize("path", [
-    "/api/v1/stats/campaigns/?ids={last},{old}&as_of=11-12",
+    "/api/v1/stats/campaigns/?ids={last}",
     "/api/v1/stats/campaigns/{last}/daily/",
     "/api/v1/stats/campaigns/{last}/customers/?compare={old}&order=-weighed_kg",
     "/api/v1/stats/campaigns/{last}/zones/?by=origin_comune",
@@ -339,6 +342,35 @@ def test_every_endpoint_stays_within_8_queries(django_assert_max_num_queries, pa
         response = _view(user, url)
     assert response.status_code == 200
 
+
+
+def _comparison_queries(user, url):
+    with CaptureQueriesContext(connection) as queries:
+        assert _view(user, url).status_code == 200
+    return len(queries)
+
+
+def test_the_comparison_costs_8_queries_per_campaign_and_never_grows_with_the_data():
+    """The KPI revenue of each campaign is analytics.revenue_by_customer, charge lines included
+    (F3): a fixed set of queries per campaign compared. What must never happen is a query per
+    customer, weighing or partita."""
+    old, last = _busy_campaigns()
+    user = UserFactory(role=UserProfile.ROLE_OFFICE)
+    AppConfiguration.get_current()
+    Campaign.current()
+    url = f"/api/v1/stats/campaigns/?ids={last.id},{old.id}&as_of=11-12"
+    assert _view(user, url).status_code == 200  # the campaigns of the data exist from here on
+    before = _comparison_queries(user, url)
+    assert before <= 8 * 2
+
+    cultivar = CultivarFactory(name="Ogliarola")
+    for year in (2023, 2024):  # more customers, deliveries, partite and charge lines in both campaigns
+        for index in range(5):
+            customer = CustomerFactory(comune_code="072006", province="BA")
+            weighing = _weighing(date(year, 11, 5 + index), "90.000", customer=customer, cultivar=cultivar)
+            ticket = _partita(date(year, 11, 6 + index), "90.00", "15.00", customer=customer, weighings=[weighing])
+            PartitaChargeFactory(ticket=ticket)
+    assert _comparison_queries(user, url) == before
 
 ENDPOINTS = [
     "/api/v1/campaigns/",

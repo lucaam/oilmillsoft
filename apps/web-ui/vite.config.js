@@ -9,6 +9,9 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.js'],
     include: ['src/**/*.test.{js,jsx}'],
     css: false,
+    // jsdom workers are heavy: one per core loaded the machine past its cores and made the
+    // tests that wait for the screen (findBy, waitFor) time out at random. Half the cores.
+    maxWorkers: '50%',
   },
   server: {
     port: 5176,
