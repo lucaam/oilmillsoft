@@ -19,7 +19,14 @@ import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 // dialog sends oil_kg or oil_liters for the unit it reports.
 import OilQuantityField from '../../features/oil/OilQuantityField'
 import { readOilUnit } from '../../features/oil/oilSettings'
+// ADM-2 slot (amministrazione-sian-pacchetti.md §2 E0, §4.5), "Completa" only:
+// MillingDestinationField { ticket, value: { destination, tank_id }, onChange(value), user,
+// isInvalid, error } chooses T0A or T0B and the tank; the dialog hands the value to onSubmit and
+// the page sends it in the same set-status body as the oil (null fields are left out).
+import MillingDestinationField from '../../features/stock/MillingDestinationField'
 import { decimalText, isDecimalText } from './queueModel'
+
+const NO_DESTINATION = Object.freeze({ destination: null, tank_id: null })
 
 // The recorded quantity in the unit it was measured in (a correction starts from it).
 function recorded(batch) {
@@ -32,8 +39,10 @@ function recorded(batch) {
 // oil_liters or oil_kg as a decimal string (one operation, one undo, one item in the outbox).
 // "Modifica litri" (`mode="edit"`) reuses it for a recorded batch: the PATCH with If-Match,
 // `queue-batch-save` / `queue-batch-cancel`. The field takes the focus: the operator opened the
-// dialog to type the oil.
-export default function CompleteDialog({ mode = 'complete', ticket, busy = false, error = null, onSubmit, onClose }) {
+// dialog to type the oil. onSubmit(oil | null, destination): `destination` is the value of the
+// MillingDestinationField slot ("Completa" only); a refusal about it (`destinationError`) shows
+// on that field instead of the callout.
+export default function CompleteDialog({ mode = 'complete', ticket, user = null, busy = false, error = null, destinationError = null, onSubmit, onClose }) {
   const { t } = useTranslation()
   const { touch } = useLayoutMode()
   // a correction starts from the oil still waiting on this device, else from the recorded one
@@ -43,6 +52,7 @@ export default function CompleteDialog({ mode = 'complete', ticket, busy = false
     return recorded(ticket.batch)
   })
   const [invalid, setInvalid] = useState(null)
+  const [destination, setDestination] = useState(NO_DESTINATION)
   const edit = mode === 'edit'
   const target = touch ? TOUCH_TARGET : undefined
   const number = ticket.queue_number != null ? ticket.queue_number : '—'
@@ -50,7 +60,7 @@ export default function CompleteDialog({ mode = 'complete', ticket, busy = false
   const submit = (withOil = true) => {
     if (busy) return
     if (!withOil) {
-      onSubmit?.(null)
+      onSubmit?.(null, destination)
       return
     }
     const value = decimalText(oil.value)
@@ -63,7 +73,7 @@ export default function CompleteDialog({ mode = 'complete', ticket, busy = false
       return
     }
     setInvalid(null)
-    onSubmit?.({ value, unit: oil.unit })
+    onSubmit?.({ value, unit: oil.unit }, destination)
   }
 
   return (
@@ -90,6 +100,16 @@ export default function CompleteDialog({ mode = 'complete', ticket, busy = false
           autoFocus
           onSubmit={() => submit(true)}
         />
+        {!edit && (
+          <MillingDestinationField
+            ticket={ticket}
+            value={destination}
+            onChange={(next) => setDestination({ ...NO_DESTINATION, ...next })}
+            user={user}
+            isInvalid={Boolean(destinationError)}
+            error={destinationError}
+          />
+        )}
         {error && (
           <>
             <EuiSpacer size="s" />

@@ -38,6 +38,7 @@ import ConsentPanel from '../../features/notifications/ConsentPanel'
 import CreditBadge from '../../features/credits/CreditBadge'
 import CustomerAccountPanel, { customerAccountTab } from '../../features/credits/CustomerAccountPanel'
 import CustomerCompliancePanel, { customerComplianceTab } from '../../features/compliance/CustomerCompliancePanel'
+import CustomerStockPanel, { customerStockTab } from '../../features/stock/CustomerStockPanel'
 import { customerChanges } from './customerConflictFields'
 import {
   STREET_TYPES,
@@ -111,7 +112,8 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
   const saveBlocked = !online && !offlineAllowed
 
   // Tabs that features add to the flyout of an existing customer (fase-2-pagamenti-e-limiti.md
-  // §2.8). Contract: customerAccountTab / customerComplianceTab ({ user, customer }) ->
+  // §2.8; amministrazione-sian-pacchetti.md §2 E0). Contract: customerAccountTab /
+  // customerComplianceTab / customerStockTab ({ user, customer }) ->
   // { id, labelKey, 'data-test-subj' } | null; the panel gets { customer, user, onChanged }.
   // With no tab the flyout is the form alone. While a tab is open the form stays mounted (what
   // was typed is kept) but hidden, and so is its save button.
@@ -120,6 +122,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
     ? [
         { tab: customerAccountTab({ user, customer: slotCustomer }), Panel: CustomerAccountPanel },
         { tab: customerComplianceTab({ user, customer: slotCustomer }), Panel: CustomerCompliancePanel },
+        { tab: customerStockTab({ user, customer: slotCustomer }), Panel: CustomerStockPanel },
       ].filter((entry) => entry.tab)
     : []
   const [tabId, setTabId] = useState(null) // null: the form
@@ -312,7 +315,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
             <EuiSpacer size="m" />
           </>
         )}
-        {/* Slots (WP-PAG "Contabilità", WP-LIM "Conformità"): the content of the selected tab. */}
+        {/* Slots (WP-PAG+ADM-5 "Contabilità", ADM-1 "Conformità", ADM-2 "Conto deposito"): the content of the selected tab. */}
         {activeTab && <activeTab.Panel customer={slotCustomer} user={user} onChanged={onChanged} />}
         {!activeTab && !online && (
           <>

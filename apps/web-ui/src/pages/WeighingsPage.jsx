@@ -30,6 +30,7 @@ import { useOfflineOperation } from '../offline/useOfflineOperation'
 // mount.
 import useReceiptActions from '../features/receipts/useReceiptActions'
 import useProvenanceActions from '../features/provenance/useProvenanceActions'
+import useCustomerDocumentActions from '../features/compliance/useCustomerDocumentActions'
 import CreditBadge from '../features/credits/CreditBadge'
 import ComplianceBadges from '../features/compliance/ComplianceBadges'
 import AssignCustomerModal from './weighings/AssignCustomerModal'
@@ -232,19 +233,22 @@ export default function WeighingsPage({ user }) {
   const openDetail = useCallback((weighing) => setDetailId(weighing.id), [])
 
   // --- Phase 2 slots: their row actions, their modal or flyout, and the weighing just created ---
-  // Slot WP-RIC (features/receipts/useReceiptActions) and WP-PROV
-  // (features/provenance/useProvenanceActions): ({ user, onChanged }) -> { actions, element,
+  // Slot WP-RIC (features/receipts/useReceiptActions), WP-PROV
+  // (features/provenance/useProvenanceActions) and ADM-1 (features/compliance/
+  // useCustomerDocumentActions, the customer's DDT): ({ user, onChanged }) -> { actions, element,
   // onWeighingCreated }. `actions` are appended to the row actions (⋯), `element` is rendered at
   // the end of the page, `onWeighingCreated(weighing)` runs after a manual weighing the server
-  // accepted: provenance first, then the receipt (which prints the provenance).
+  // accepted: provenance first, then the customer's document, then the receipt (which prints
+  // the provenance).
   // Only for a creation answered while the operator is here: a manual weighing created OFFLINE
   // (queued in the outbox) never calls it, not even when the outbox sends it later. Its modal
   // would open by surprise, maybe on another page or for another operator's moment; the slot
   // offers the same through its row actions (provenance, receipt) once the weighing is listed.
   const receiptActions = useReceiptActions({ user, onChanged: reload })
   const provenanceActions = useProvenanceActions({ user, onChanged: reload })
+  const customerDocumentActions = useCustomerDocumentActions({ user, onChanged: reload })
   const announceWeighingCreated = async (weighing) => {
-    for (const feature of [provenanceActions, receiptActions]) {
+    for (const feature of [provenanceActions, customerDocumentActions, receiptActions]) {
       try {
         await feature.onWeighingCreated(weighing)
       } catch (featureError) {
@@ -519,16 +523,17 @@ export default function WeighingsPage({ user }) {
         onClick: (weighing) => find(weighing, id)?.onClick(),
       }
     }),
-    // Slot actions (WP-RIC, WP-PROV): each decides its own availability
+    // Slot actions (WP-RIC, WP-PROV, ADM-1): each decides its own availability
     ...receiptActions.actions,
     ...provenanceActions.actions,
+    ...customerDocumentActions.actions,
   ]
 
-  // The slot actions (WP-RIC receipt, WP-PROV provenance) in the detail flyout: the same
-  // EuiTableActions the row offers, as labelled buttons with their own data-test-subj
-  // (`receipt-open`, `prov-open`). Their modal or flyout replaces the detail (one flyout at a
+  // The slot actions (WP-RIC receipt, WP-PROV provenance, ADM-1 customer's document) in the
+  // detail flyout: the same EuiTableActions the row offers, as labelled buttons with their own
+  // data-test-subj (`receipt-open`, `prov-open`, `custdoc-open`). Their modal or flyout replaces the detail (one flyout at a
   // time, no focus trap over another), like when they are opened from the row.
-  const slotActions = [...receiptActions.actions, ...provenanceActions.actions]
+  const slotActions = [...receiptActions.actions, ...provenanceActions.actions, ...customerDocumentActions.actions]
   const ofRow = (field, weighing) => (typeof field === 'function' ? field(weighing) : field)
   const slotDetailActions = (weighing) => slotActions
     .filter((action) => !action.available || action.available(weighing))
@@ -811,9 +816,10 @@ export default function WeighingsPage({ user }) {
           onPriceSaved={() => reload({ quiet: true })}
         />
       )}
-      {/* Slot elements (WP-RIC modal, WP-PROV flyout): rendered at the end of the page */}
+      {/* Slot elements (WP-RIC modal, WP-PROV flyout, ADM-1 modal): rendered at the end of the page */}
       {receiptActions.element}
       {provenanceActions.element}
+      {customerDocumentActions.element}
     </>
   )
 }

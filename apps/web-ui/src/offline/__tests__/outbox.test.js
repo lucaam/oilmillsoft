@@ -90,6 +90,16 @@ describe('classify (fase-2-ux-offline.md §3.6)', () => {
     expect(classify({ status: 400, data: {} })).toMatchObject({ retriable: false })
   })
 
+  // amministrazione-sian-pacchetti.md §3.3, §4.4, §5.3: a rule refuses them, nobody's change
+  // overtook them, so the ConflictModal could resolve nothing
+  it.each([
+    'fascicolo_required', 'oil_locked', 'correction_pending',
+    'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners',
+    'open_balance',
+  ])('409 %s is a refusal of wave E, never a conflict', (code) => {
+    expect(classify({ status: 409, data: { code, detail: 'Rifiutata.' } })).toEqual({ state: 'failed', status: 409, code, retriable: false })
+  })
+
   it('retries a network error or a timeout, fails a bug of ours', () => {
     expect(classifyError(new NetworkError('network'))).toMatchObject({ state: 'retry', code: 'network' })
     expect(classifyError(new NetworkError('timeout'))).toMatchObject({ state: 'retry', code: 'timeout' })

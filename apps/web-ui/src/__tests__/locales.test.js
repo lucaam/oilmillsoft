@@ -10,20 +10,27 @@ const keysOf = (tree, prefix = '') => Object.entries(tree).flatMap(([key, value]
 // fase-2-funzioni-competitor.md §5.1 and §5.3). Every package adds its keys right after the
 // block's opening line, so `_owner` stays the last key and parallel merges never touch the
 // same lines.
+// Wave E (amministrazione-sian-pacchetti.md §2 E0, §11.3) hands portal, molenda, notices,
+// credits and compliance to its packages and adds its own namespaces after compliance.
 const PHASE_2_NAMESPACES = {
   offline: 'WP3',
   oil: 'WP-OLIO',
   provenance: 'WP-PROV',
   price_list: 'WP-LIST',
   receipts: 'WP-RIC',
-  portal: 'WP-PORT',
-  molenda: 'WP-MOL',
+  portal: 'F5',
+  molenda: 'F6+ADM-2',
   campaign_stats: 'WP-STAT',
-  notices: 'WP-AVV',
+  notices: 'WP-NOT',
   fase2: 'WP0-FE',
-  // fase-2-pagamenti-e-limiti.md §2.8
-  credits: 'WP-PAG',
-  compliance: 'WP-LIM',
+  // fase-2-pagamenti-e-limiti.md §2.8, then wave E
+  credits: 'WP-PAG+ADM-5',
+  compliance: 'ADM-1',
+  // wave E
+  stock: 'F6+ADM-2',
+  reconciliation: 'WP-PAG+ADM-5',
+  staff_alerts: 'WP-NOT',
+  admin_policies: 'E0',
 }
 
 describe('translations', () => {
@@ -39,7 +46,7 @@ describe('translations', () => {
     }
   })
 
-  it('put the offline namespace right after notifications_panel, then the competitor and payments ones', () => {
+  it('put the offline namespace right after notifications_panel, then the competitor, payments and wave E ones', () => {
     const expected = Object.keys(PHASE_2_NAMESPACES)
     for (const locale of [itLocale, enLocale]) {
       const namespaces = Object.keys(locale)

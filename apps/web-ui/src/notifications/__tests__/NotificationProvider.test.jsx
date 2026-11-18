@@ -1,7 +1,7 @@
 import { act, render } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { describe, expect, it, vi } from 'vitest'
-import { RESYNC_EVENT } from '../../lib/api'
+import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
 import { getNetworkState } from '../../offline/network'
 import { NotificationProvider } from '../NotificationProvider'
 
@@ -82,6 +82,114 @@ describe('NotificationProvider realtime (fase-2-ux-offline.md §3.2)', () => {
     const payload = { event: 'weighing.created', id: 7, customer_number: '123', net_kg: '412.500', actor_id: 2 }
     act(() => socket.emit('message', { data: JSON.stringify(payload) }))
     expect(await findByText('Nuova pesata per cliente 123: 412,5 kg')).toBeInTheDocument()
+    unmount()
+  })
+})
+
+// amministrazione-sian-pacchetti.md §1.4 and §2 E0: the `staff` group, for the STAFF only.
+describe('NotificationProvider staff channel (/ws/staff/)', () => {
+  const renderAs = (role, extra = {}) => {
+    FakeSocket.instances = []
+    vi.stubGlobal('WebSocket', FakeSocket)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({})))
+    const view = render(
+      <EuiProvider colorMode="light">
+        <NotificationProvider user={{ id: 3, username: `e2e.${role}`, role, notification_preferences: ['queue.updated'], ...extra }} enabled>
+          <span data-test-subj="child" />
+        </NotificationProvider>
+      </EuiProvider>,
+    )
+    const channel = (path) => FakeSocket.instances.filter((socket) => socket.url.endsWith(path))
+    return { ...view, channel }
+  }
+  const listen = (type) => {
+    const events = []
+    const listener = (event) => events.push(event.detail)
+    window.addEventListener(type, listener)
+    return { events, stop: () => window.removeEventListener(type, listener) }
+  }
+
+  it.each(['superuser', 'admin', 'office'])('opens it for %s, next to the operations channel, with an absolute URL', (role) => {
+    const { channel, unmount } = renderAs(role)
+    expect(channel('/ws/operations/')).toHaveLength(1)
+    expect(channel('/ws/staff/')).toHaveLength(1)
+    expect(channel('/ws/staff/')[0].url).toMatch(/^ws:\/\/.+\/ws\/staff\/$/)
+    unmount()
+    expect(FakeSocket.instances.every((socket) => socket.closed)).toBe(true)
+  })
+
+  it.each(['tablet', 'forklift', 'viewer'])('never opens it for %s', (role) => {
+    const { channel, unmount } = renderAs(role)
+    expect(channel('/ws/operations/')).toHaveLength(1)
+    expect(channel('/ws/staff/')).toHaveLength(0)
+    unmount()
+  })
+
+  it('forwards its events to the pages with their ids only, and shows no toast', () => {
+    const changed = listen(DATA_CHANGED_EVENT)
+    const { channel, container, unmount } = renderAs('office')
+    const [staff] = channel('/ws/staff/')
+    act(() => staff.emit('open'))
+    act(() => staff.emit('message', { data: JSON.stringify({ event: 'oil_correction.requested', id: 5, batch_id: 31, ticket_id: 11, status: 'pending', actor_id: 9, note: 'not for the pages' }) }))
+    act(() => staff.emit('message', { data: JSON.stringify({ event: 'credit.overdue', count: 3 }) }))
+    expect(changed.events).toEqual([
+      { event: 'oil_correction.requested', channel: 'staff', id: 5, batch_id: 31, ticket_id: 11, status: 'pending', actor_id: 9 },
+      { event: 'credit.overdue', channel: 'staff', count: 3 },
+    ])
+    expect(document.querySelector('.euiToast')).toBeNull()
+    expect(container.querySelector('[data-test-subj="child"]')).toBeInTheDocument()
+    changed.stop()
+    unmount()
+  })
+
+  it('ignores a payload it cannot read, and keeps listening', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const changed = listen(DATA_CHANGED_EVENT)
+    const { channel, unmount } = renderAs('admin')
+    const [staff] = channel('/ws/staff/')
+    act(() => staff.emit('open'))
+    act(() => staff.emit('message', { data: 'not json' }))
+    act(() => staff.emit('message', { data: JSON.stringify({ id: 4 }) }))
+    act(() => staff.emit('message', { data: JSON.stringify({ event: 'stock.updated', tank_id: 2, movement_id: 8 }) }))
+    expect(changed.events).toEqual([{ event: 'stock.updated', channel: 'staff', tank_id: 2, movement_id: 8 }])
+    changed.stop()
+    warn.mockRestore()
+    unmount()
+  })
+
+  it('reconnects after a drop without touching the realtime indicator, then asks every page to reload', () => {
+    const resync = listen(RESYNC_EVENT)
+    const authLost = listen('oilmill:auth-lost')
+    const { channel, unmount } = renderAs('office')
+    const [operations] = channel('/ws/operations/')
+    const [staff] = channel('/ws/staff/')
+    act(() => operations.emit('open'))
+    act(() => staff.emit('open'))
+    expect(resync.events).toEqual([]) // the first open is the page's start
+
+    act(() => staff.emit('close', { code: 4401 }))
+    expect(getNetworkState().realtime).toBe('live') // the operations channel owns the indicator
+    expect(authLost.events).toEqual([]) // and the session
+    act(() => { window.dispatchEvent(new Event('online')) })
+    const [, again] = channel('/ws/staff/')
+    expect(again).toBeDefined()
+    act(() => again.emit('open'))
+    expect(resync.events).toEqual([{ source: 'staff_websocket' }])
+    resync.stop()
+    authLost.stop()
+    unmount()
+  })
+
+  it('stops when the server refuses the role (4403), without signing the user out', () => {
+    const authLost = listen('oilmill:auth-lost')
+    const { channel, unmount } = renderAs('office')
+    const [staff] = channel('/ws/staff/')
+    act(() => staff.emit('open'))
+    act(() => staff.emit('close', { code: 4403 }))
+    act(() => { window.dispatchEvent(new Event('online')) })
+    expect(channel('/ws/staff/')).toHaveLength(1)
+    expect(authLost.events).toEqual([])
+    authLost.stop()
     unmount()
   })
 })

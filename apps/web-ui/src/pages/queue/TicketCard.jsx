@@ -32,6 +32,9 @@ import NotifyActions from '../../features/notifications/NotifyActions'
 import CreditBadge from '../../features/credits/CreditBadge'
 import RecordPaymentButton from '../../features/credits/RecordPaymentButton'
 import ComplianceBadges from '../../features/compliance/ComplianceBadges'
+// wave E (amministrazione-sian-pacchetti.md §2 E0): mounted on completed and collected cards only
+import OilCorrectionAction from '../../features/compliance/OilCorrectionAction'
+import DestinationBadge from '../../features/stock/DestinationBadge'
 import { dueState, isRemovable, menuMoves, millingMinutes, needsConfirmation, primaryMove } from './queueModel'
 
 const PRIMARY_LABEL = { queued: 'queue.board.put_in_queue', milling: 'queue.board.start', completed: 'queue.board.complete', collected: 'queue.board.collect' }
@@ -82,6 +85,8 @@ export default function TicketCard({
   const target = touch ? TOUCH_TARGET : undefined
   const sync = ticket.sync ?? null
   const provisional = Boolean(ticket.provisional)
+  // a milling that produced its oil: the partite whose oil can be corrected and has a destination
+  const milled = ['completed', 'collected'].includes(ticket.status)
   const canManage = can(user, 'queue.manage')
   const customer = ticket.customer || {}
   const name = customer.full_name || customer.masked || ''
@@ -177,6 +182,8 @@ export default function TicketCard({
       <RecordPaymentButton ticket={ticket} user={user} onChanged={onChanged} />
       {/* F8 NotifyActions { ticket, user }: e-mail and SMS to the customer (STAFF, completed or collected), or null */}
       <EuiFlexItem grow={false}><NotifyActions ticket={ticket} user={user} /></EuiFlexItem>
+      {/* ADM-1 OilCorrectionAction { ticket, user, onChanged }: an EuiFlexItem cell or null (oil.correct; completed or collected only) */}
+      {milled && <OilCorrectionAction ticket={ticket} user={user} onChanged={onChanged} />}
     </EuiFlexGroup>
   )
 
@@ -184,6 +191,8 @@ export default function TicketCard({
     <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false} justifyContent="flexEnd">
       {/* F2 QueueProvenanceBadges { provenance }: organic and DOP/IGP badges, or null */}
       {!provisional && <QueueProvenanceBadges provenance={ticket.provenance} />}
+      {/* ADM-2 DestinationBadge { ticket, user, onChanged }: "T0A" or "T0B · S1", an EuiFlexItem or null (completed or collected only) */}
+      {!provisional && milled && <DestinationBadge ticket={ticket} user={user} onChanged={onChanged} />}
       {needsConfirmation(ticket.status) && <EuiFlexItem grow={false}><EuiBadge color="primary" data-test-subj="queue-card-to-confirm">{t('queue.board.to_confirm')}</EuiBadge></EuiFlexItem>}
       {due && (
         <EuiFlexItem grow={false}>

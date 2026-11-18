@@ -17,6 +17,7 @@ export function getApiConfig() {
       websocket: {
         customers: '/ws/customers/',
         operations: '/ws/operations/',
+        staff: '/ws/staff/', // STAFF only (amministrazione-sian-pacchetti.md §1.4)
       },
     }
   }
@@ -31,6 +32,7 @@ export function getApiConfig() {
     websocket: {
       customers: `${wsProto}://${apiHost}/ws/customers/`,
       operations: `${wsProto}://${apiHost}/ws/operations/`,
+      staff: `${wsProto}://${apiHost}/ws/staff/`,
     },
   }
 }

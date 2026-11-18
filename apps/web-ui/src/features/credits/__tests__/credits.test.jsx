@@ -5,6 +5,7 @@ import CreditBadge from '../CreditBadge'
 import RecordPaymentButton from '../RecordPaymentButton'
 import CustomerAccountPanel, { customerAccountTab } from '../CustomerAccountPanel'
 import usePickupGuard from '../usePickupGuard'
+import CreditsPolicyPanel from '../CreditsPolicyPanel'
 
 // WP0 placeholders (fase-2-pagamenti-e-limiti.md §2.8): weighings, queue and customers stay as
 // they are until WP-PAG, even with an overdue credit in the data.
@@ -40,5 +41,17 @@ describe('credit slots (WP0)', () => {
     expect(guard.element).toBeNull()
     rerender()
     expect(result.current).toBe(guard) // stable between renders
+  })
+})
+
+describe('credit slots (E0, amministrazione-sian-pacchetti.md §2)', () => {
+  it('render no policy panel and call no API', () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const { container } = render(
+      <EuiProvider colorMode="light"><CreditsPolicyPanel user={{ role: 'admin' }} onSaved={vi.fn()} /></EuiProvider>,
+    )
+    expect(container).toBeEmptyDOMElement()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

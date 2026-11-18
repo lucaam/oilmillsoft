@@ -13,6 +13,9 @@
   "brand": "OilMill",
   "access_denied": "You do not have permission to access this page",
   "nav": {
+    "self_use": "Self-use",
+    "reconciliation": "Reconciliation",
+    "admin_policies": "Administrative rules",
     "credits": "Open credits",
     "price_list": "Price list",
     "notification_templates": "Notification templates",
@@ -788,10 +791,10 @@
     "_owner": "WP-RIC"
   },
   "portal": {
-    "_owner": "WP-PORT"
+    "_owner": "F5"
   },
   "molenda": {
-    "_owner": "WP-MOL"
+    "_owner": "F6+ADM-2"
   },
   "campaign_stats": {
     "page_title": "Statistics",
@@ -964,17 +967,36 @@
     "channel_not_configured": "The channel is not configured in Administration: the notices will be skipped.",
     "template_saved": "Template saved",
     "template_save_failed": "Template not saved",
-    "_owner": "WP-AVV"
+    "_owner": "WP-NOT"
   },
   "fase2": {
     "customer_form_tab": "Details",
     "_owner": "WP0-FE"
   },
   "credits": {
-    "_owner": "WP-PAG"
+    "_owner": "WP-PAG+ADM-5"
   },
   "compliance": {
-    "_owner": "WP-LIM"
+    "_owner": "ADM-1"
+  },
+  "stock": {
+    "_owner": "F6+ADM-2"
+  },
+  "reconciliation": {
+    "_owner": "WP-PAG+ADM-5"
+  },
+  "staff_alerts": {
+    "_owner": "WP-NOT"
+  },
+  "admin_policies": {
+    "description": "The rules the office applies: caps, policies, roles and terms. Every change is recorded in the Audit.",
+    "tabs": {
+      "compliance": "Compliance",
+      "stock": "Stock",
+      "credits": "Credits and payments",
+      "notifications": "Notifications"
+    },
+    "_owner": "E0"
   },
   "notification_events": {
     "titles": {

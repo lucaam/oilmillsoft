@@ -23,6 +23,20 @@ vi.mock('../../features/credits/CustomerAccountPanel', () => ({
   default: ({ customer }) => <p data-test-subj="account-panel">{`conto di ${customer.customer_number}`}</p>,
 }))
 
+// ... and the "Conformità" (ADM-1) and "Conto deposito" (ADM-2) tabs, in this order
+// (amministrazione-sian-pacchetti.md §2 E0).
+const { complianceTab, stockTab } = vi.hoisted(() => ({ complianceTab: vi.fn(), stockTab: vi.fn() }))
+vi.mock('../../features/compliance/CustomerCompliancePanel', () => ({
+  customerComplianceTab: complianceTab,
+  default: () => <p data-test-subj="compliance-panel">conformità</p>,
+}))
+vi.mock('../../features/stock/CustomerStockPanel', () => ({
+  customerStockTab: stockTab,
+  default: ({ customer, user, onChanged }) => (
+    <p data-test-subj="stock-panel" data-has-changed={String(typeof onChanged === 'function')}>{`deposito di ${customer.customer_number} per ${user.role}`}</p>
+  ),
+}))
+
 import CustomersPage from '../CustomersPage'
 
 const OFFICE = { id: 5, role: 'office', username: 'e2e.office' }
@@ -87,6 +101,8 @@ const saveButton = (container) => within(container).queryByText('Salva cliente')
 
 beforeEach(() => {
   accountTab.mockReset().mockReturnValue(null)
+  complianceTab.mockReset().mockReturnValue(null)
+  stockTab.mockReset().mockReturnValue(null)
   addToast.mockReset()
   undoStore.setLastAction(null)
   installApi()
@@ -121,6 +137,21 @@ describe('customer edit flyout and the Phase 2 tabs', { timeout: 60_000 }, () =>
     expect(within(panel).queryByTestId('account-panel')).not.toBeInTheDocument()
     expect(within(panel).getByPlaceholderText('Rossi')).toBeVisible()
     expect(saveButton(panel)).toBeInTheDocument()
+  })
+
+  it('puts the stock tab after the account and compliance ones, with the same panel contract', async () => {
+    accountTab.mockReturnValue({ id: 'account', labelKey: 'nav.credits', 'data-test-subj': 'credits-account-tab' })
+    complianceTab.mockReturnValue({ id: 'compliance', labelKey: 'admin_policies.tabs.compliance', 'data-test-subj': 'compliance-tab' })
+    stockTab.mockReturnValue({ id: 'stock', labelKey: 'admin_policies.tabs.stock', 'data-test-subj': 'stock-tab' })
+    renderPage()
+    const panel = await openEdit()
+    expect(stockTab).toHaveBeenCalledWith(expect.objectContaining({ user: OFFICE, customer: expect.objectContaining({ id: 7 }) }))
+    const tabs = [...panel.querySelectorAll('[role="tab"]')].map((tab) => tab.getAttribute('data-test-subj'))
+    expect(tabs).toEqual(['customer-form-tab', 'credits-account-tab', 'compliance-tab', 'stock-tab'])
+    fireEvent.click(within(panel).getByTestId('stock-tab'))
+    expect(within(panel).getByTestId('stock-panel')).toHaveTextContent('deposito di C0007 per office')
+    expect(within(panel).getByTestId('stock-panel')).toHaveAttribute('data-has-changed', 'true')
+    expect(saveButton(panel)).not.toBeInTheDocument()
   })
 })
 

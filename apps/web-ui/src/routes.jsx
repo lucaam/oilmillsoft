@@ -15,6 +15,9 @@ import RevenueTodayPage from './pages/RevenueTodayPage'
 import PriceListPage from './pages/PriceListPage'
 import NotificationTemplatesPage from './pages/NotificationTemplatesPage'
 import CreditsPage from './pages/CreditsPage'
+import SelfUsePage from './pages/SelfUsePage'
+import ReconciliationPage from './pages/ReconciliationPage'
+import AdminPoliciesPage from './pages/AdminPoliciesPage'
 import { ADMINS, ALL_ROLES, STAFF } from './capabilities'
 
 // can(user, capability) and the CAPABILITIES map (src/capabilities.js, the mirror of
@@ -26,6 +29,8 @@ export const ROUTES = [
   { id: 'dashboard', path: '/dashboard', icon: 'home', roles: STAFF, redirectIfDenied: true, Component: Dashboard },
   { id: 'stats', path: '/stats', icon: 'chartGauge', roles: STAFF, Component: StatsPage },
   { id: 'customers', path: '/customers', icon: 'users', roles: STAFF, Component: CustomersPage },
+  // wave E (amministrazione-sian-pacchetti.md §2 E0): ADM-1 fills in the self-use view
+  { id: 'self_use', path: '/self_use', icon: 'visGauge', roles: STAFF, Component: SelfUsePage },
   { id: 'weighings', path: '/weighings', icon: 'scale', roles: [...STAFF, 'forklift'], Component: WeighingsPage },
   { id: 'tanks', path: '/tanks', icon: 'flask', roles: STAFF, Component: TanksPage },
   { id: 'queue', path: '/queue', icon: 'queue', roles: [...STAFF, 'tablet'], Component: QueuePage },
@@ -39,7 +44,11 @@ export const ROUTES = [
   // (fase-2-pagamenti-e-limiti.md §2.8) fill them in
   { id: 'price_list', path: '/price_list', icon: 'tag', roles: STAFF, Component: PriceListPage },
   { id: 'credits', path: '/credits', icon: 'money', roles: STAFF, Component: CreditsPage },
+  // wave E (amministrazione-sian-pacchetti.md §2 E0): WP-PAG+ADM-5 fills in the reconciliation;
+  // the administrative rules hold the packages' policy panels
+  { id: 'reconciliation', path: '/reconciliation', icon: 'merge', roles: STAFF, Component: ReconciliationPage },
   { id: 'notification_templates', path: '/notification_templates', icon: 'mail', roles: ADMINS, Component: NotificationTemplatesPage },
+  { id: 'admin_policies', path: '/admin_policies', icon: 'controls', roles: ADMINS, Component: AdminPoliciesPage },
   { id: 'users', path: '/users', icon: 'usersRolesApp', roles: ADMINS, Component: UsersPage },
   { id: 'admin', path: '/administration', icon: 'advancedSettingsApp', roles: ['superuser'], Component: AdminPage },
   // Only when the backend exposes the (destructive) debug endpoints: dev and E2E stacks.

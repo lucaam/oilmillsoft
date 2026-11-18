@@ -18,6 +18,9 @@ import {
 import { apiFetch, describeError } from '../lib/api'
 import undoStore from '../lib/undoStore'
 import { useNotificationContext } from '../notifications/NotificationProvider'
+// the one list of the notification types (and their labels in notification_events.titles),
+// filtered by role: WP-NOT adds its staff types there, never here
+import { notificationLabelKey, notificationTypesFor } from '../notifications/notificationTypes'
 import { invalidateOilSettings } from '../features/oil/oilSettings'
 
 const defaultSettings = {
@@ -69,10 +72,6 @@ function toPayloadValue(key, value) {
   return value
 }
 
-// Labels in notification_events.titles (the same events the notification panel shows).
-const NOTIFICATION_TYPES = ['customer.created', 'customer.updated', 'weighing.created', 'weighing.updated', 'queue.created', 'queue.updated']
-const notificationLabelKey = (type) => `notification_events.titles.${type.replace('.', '_')}`
-
 function toOperationalForm(data) {
   return Object.fromEntries(Object.entries(OPERATIONAL_FIELDS).map(([key, fallback]) => {
     const value = data?.[key]
@@ -115,7 +114,7 @@ export default function SettingsPage({ user, refreshUser }) {
   const [appSaving, setAppSaving] = useState(false)
   const [appError, setAppError] = useState('')
 
-  const [userPrefs, setUserPrefs] = useState(user?.notification_preferences || NOTIFICATION_TYPES)
+  const [userPrefs, setUserPrefs] = useState(user?.notification_preferences || notificationTypesFor(user?.role))
   const [prefsSaving, setPrefsSaving] = useState(false)
   const [prefsError, setPrefsError] = useState('')
   const [autoCloseFullscreenViews, setAutoCloseFullscreenViews] = useState(
@@ -132,7 +131,7 @@ export default function SettingsPage({ user, refreshUser }) {
       setLoading(false)
       setAppLoading(false)
     }
-    setUserPrefs(user?.notification_preferences || NOTIFICATION_TYPES)
+    setUserPrefs(user?.notification_preferences || notificationTypesFor(user?.role))
     setAutoCloseFullscreenViews(
       typeof user?.auto_close_fullscreen_views === 'boolean'
         ? user.auto_close_fullscreen_views
@@ -267,7 +266,7 @@ export default function SettingsPage({ user, refreshUser }) {
               </EuiFormRow>
               <EuiFormRow label={t('settings.notifications')} fullWidth>
                 <EuiFlexGroup direction="column" gutterSize="s">
-                  {NOTIFICATION_TYPES.map((type) => (
+                  {notificationTypesFor(user?.role).map((type) => (
                     <EuiFlexItem key={type} grow={false}>
                       <EuiSwitch
                         compressed

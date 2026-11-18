@@ -57,6 +57,16 @@ const RETRY_STATUSES = new Set([408, 429])
 const RETRY_CODES = new Set(['idempotency_in_progress'])
 const AUTO_DONE_CODES = new Set(['already_enqueued'])
 const RETRIABLE_FAILURES = new Set(['capacity_full'])
+// 409s of a rule, not of someone else's change (docs/specs/amministrazione-sian-pacchetti.md
+// §3.3, §4.4, §5.3: set-status and the oil of a batch): no merge and no "apply mine" resolves
+// them, so they fail instead of opening the ConflictModal. Online the page gets the ApiError
+// (the milling start guard asks for a reason and sends again); an operation sent later fails
+// on its card.
+const REFUSAL_CODES = new Set([
+  'fascicolo_required', 'oil_locked', 'correction_pending', // ADM-1
+  'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', // F6+ADM-2
+  'open_balance', // WP-PAG+ADM-5 (pickup refused to the tablet)
+])
 
 // Retry-After in seconds or as an HTTP date, in ms (null without the header)
 function retryAfterMs(headers) {
@@ -71,7 +81,7 @@ function retryAfterMs(headers) {
 //   done      2xx (also replayed or already_applied), 409 already_enqueued
 //   conflict  409 (stale_status, has_oil, transition_not_allowed, ...), 412 version_mismatch
 //   failed    400 (also nothing_to_enqueue, occurred_at_out_of_range), 404, 410, 422,
-//             409 capacity_full (retriable with a new key)
+//             409 capacity_full (retriable with a new key), the 409s of REFUSAL_CODES
 //   auth      401/403: the session is verified before deciding (paused or failed)
 //   retry     408, 429, 5xx, any Retry-After, idempotency_in_progress (never a conflict)
 export function classify({ status, data = null, headers = null }) {
@@ -94,6 +104,7 @@ export function classify({ status, data = null, headers = null }) {
   if (status === 409 && code === 'outbox_user_mismatch') return { state: 'mismatch', status, code }
   if (status === 409 && AUTO_DONE_CODES.has(code)) return { state: 'done', status, code, alreadyApplied: true, replayed: false }
   if (status === 409 && RETRIABLE_FAILURES.has(code)) return { state: 'failed', status, code, retriable: true }
+  if (status === 409 && REFUSAL_CODES.has(code)) return { state: 'failed', status, code, retriable: false }
   if (status === 409 || status === 412) return { state: 'conflict', status, code: code ?? (status === 412 ? 'version_mismatch' : 'conflict') }
   if (status === 401 || status === 403) return { state: 'auth', status, code }
   return { state: 'failed', status, code, retriable: false }
