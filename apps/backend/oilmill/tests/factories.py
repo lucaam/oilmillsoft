@@ -1,6 +1,6 @@
 """factory_boy factories shared by the backend test-suite."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 import factory
@@ -8,18 +8,30 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from oilmill.models import (
+    AdminPolicy,
     Campaign,
     Cultivar,
     Customer,
+    CustomerCampaignProfile,
     CustomerNotification,
     DeliveryReceipt,
+    FiscalDocument,
+    FiscalDocumentCredit,
     MillingBatch,
     NotificationTemplate,
+    OilCorrection,
     OilSettlement,
     PartitaCharge,
+    PartitaCredit,
+    Payment,
+    PaymentAllocation,
     PriceList,
     PriceListItem,
     QueueTicket,
+    ReconciliationItem,
+    RegulatoryThreshold,
+    StorageTank,
+    TankMovement,
     UserProfile,
     Weighing,
     WeighingParcel,
@@ -223,3 +235,170 @@ class CustomerNotificationFactory(factory.django.DjangoModelFactory):
     event = NotificationTemplate.EVENT_OIL_READY
     channel = NotificationTemplate.CHANNEL_SMS
     status = CustomerNotification.STATUS_QUEUED
+
+
+# --- Phase 2, wave E (docs/specs/amministrazione-sian-pacchetti.md §1.6, E0) -------------------
+
+
+class AdminPolicyFactory(factory.django.DjangoModelFactory):
+    """The single AdminPolicy row with the given fields, the others as they are:
+    ``AdminPolicyFactory(self_use_policy="block", oil_correction_roles="staff")``."""
+
+    class Meta:
+        model = AdminPolicy
+
+    @classmethod
+    def _create(cls, model_class, *args, **kwargs):
+        kwargs.pop("id", None)
+        policy, _ = model_class.objects.update_or_create(pk=1, defaults=kwargs)
+        return policy
+
+
+class RegulatoryThresholdFactory(factory.django.DjangoModelFactory):
+    """A dated version of a threshold; pass ``code`` (e.g. "CASH_LIMIT") and ``valid_from`` to
+    add a version to the seeded ones (migration 0061)."""
+
+    class Meta:
+        model = RegulatoryThreshold
+
+    code = factory.Sequence(lambda n: f"TEST_THRESHOLD_{n}")
+    value = Decimal("100.0000")
+    unit = RegulatoryThreshold.UNIT_KG
+    period = RegulatoryThreshold.PERIOD_CAMPAIGN
+    valid_from = date(2020, 1, 1)
+    source_title = "Fonte di prova"
+
+
+class CustomerCampaignProfileFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = CustomerCampaignProfile
+
+    customer = factory.SubFactory(CustomerFactory)
+    campaign = factory.LazyFunction(Campaign.current)
+    oil_destination = CustomerCampaignProfile.DESTINATION_SELF_USE
+    fascicolo_status = CustomerCampaignProfile.FASCICOLO_UNKNOWN
+
+
+class OilCorrectionFactory(factory.django.DjangoModelFactory):
+    """A pending correction of a completed milling: 41.25 L → 39.80 L (37.79 → 36.46 kg, 3.52 %),
+    above the default four-eyes threshold (2.00 %)."""
+
+    class Meta:
+        model = OilCorrection
+
+    batch = factory.SubFactory(
+        MillingBatchFactory,
+        ticket__status=QueueTicket.STATUS_COMPLETED,
+        completed_at=factory.LazyFunction(timezone.now),
+        oil_liters=Decimal("41.25"),
+        oil_kg=Decimal("37.79"),
+        oil_density_kg_per_l=Decimal("0.9160"),
+        oil_measured_unit=MillingBatch.UNIT_LITERS,
+    )
+    reason = "Rilettura del contatore della centrifuga"
+    measured_unit = MillingBatch.UNIT_LITERS
+    before_kg = Decimal("37.79")
+    before_liters = Decimal("41.25")
+    before_unit = MillingBatch.UNIT_LITERS
+    density = Decimal("0.9160")
+    after_kg = Decimal("36.46")
+    after_liters = Decimal("39.80")
+    deviation_percent = Decimal("3.52")
+    requires_second_approval = True
+    requested_by = factory.SubFactory(UserFactory, role=UserProfile.ROLE_ADMIN)
+    requested_by_username = factory.LazyAttribute(lambda obj: obj.requested_by.username if obj.requested_by else "")
+
+
+class StorageTankFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = StorageTank
+
+    code = factory.Sequence(lambda n: f"B{n:03d}")
+    name = factory.Sequence(lambda n: f"Botte {n}")
+    capacity_liters = Decimal("1000.00")
+    sian_code = factory.Sequence(lambda n: f"S{n + 1}")
+
+
+class TankMovementFactory(factory.django.DjangoModelFactory):
+    """A legacy load of 10.00 L (the generic API's form); pass ``kind``, ``direction``,
+    ``owner``, ``kg``... for the movements of services.stock."""
+
+    class Meta:
+        model = TankMovement
+
+    storage_tank = factory.SubFactory(StorageTankFactory)
+    movement_type = TankMovement.TYPE_LOAD
+    liters = Decimal("10.00")
+
+
+class PartitaCreditFactory(factory.django.DjangoModelFactory):
+    """The open credit of a collected partita: 55.00 EUR due today."""
+
+    class Meta:
+        model = PartitaCredit
+
+    ticket = factory.SubFactory(QueueTicketFactory, status=QueueTicket.STATUS_COLLECTED)
+    customer = factory.LazyAttribute(lambda obj: obj.ticket.customer)
+    campaign = factory.LazyAttribute(lambda obj: obj.ticket.campaign)
+    amount_due = Decimal("55.00")
+    due_date = factory.LazyFunction(timezone.localdate)
+    terms_basis = PartitaCredit.TERMS_PRIVATE
+
+
+class FiscalDocumentFactory(factory.django.DjangoModelFactory):
+    """A commercial document of the cash register, 27.00 EUR, issued today."""
+
+    class Meta:
+        model = FiscalDocument
+
+    kind = FiscalDocument.KIND_COMMERCIAL
+    number = factory.Sequence(lambda n: f"0012-{n:04d}")
+    issued_on = factory.LazyFunction(timezone.localdate)
+    amount = Decimal("27.00")
+    customer = factory.SubFactory(CustomerFactory)
+
+
+class PaymentFactory(factory.django.DjangoModelFactory):
+    """27.00 EUR in cash received today, without a fiscal document (pass ``fiscal_document``)."""
+
+    class Meta:
+        model = Payment
+
+    customer = factory.SubFactory(CustomerFactory)
+    received_on = factory.LazyFunction(timezone.localdate)
+    campaign = factory.LazyAttribute(lambda obj: Campaign.for_date(obj.received_on))
+    amount = Decimal("27.00")
+    method = Payment.METHOD_CASH
+
+
+class PaymentAllocationFactory(factory.django.DjangoModelFactory):
+    """27.00 EUR of a payment of the credit's customer allocated to the credit."""
+
+    class Meta:
+        model = PaymentAllocation
+
+    credit = factory.SubFactory(PartitaCreditFactory)
+    payment = factory.SubFactory(PaymentFactory, customer=factory.SelfAttribute("..credit.customer"))
+    amount = Decimal("27.00")
+
+
+class FiscalDocumentCreditFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = FiscalDocumentCredit
+
+    credit = factory.SubFactory(PartitaCreditFactory)
+    document = factory.SubFactory(FiscalDocumentFactory, customer=factory.SelfAttribute("..credit.customer"))
+    amount = Decimal("27.00")
+
+
+class ReconciliationItemFactory(factory.django.DjangoModelFactory):
+    """An open ``PAYMENT_WITHOUT_DOCUMENT`` of a payment."""
+
+    class Meta:
+        model = ReconciliationItem
+
+    payment = factory.SubFactory(PaymentFactory)
+    code = "PAYMENT_WITHOUT_DOCUMENT"
+    subject_key = factory.LazyAttribute(lambda obj: f"payment:{obj.payment.id}")
+    campaign = factory.LazyAttribute(lambda obj: obj.payment.campaign)
+    customer = factory.LazyAttribute(lambda obj: obj.payment.customer)

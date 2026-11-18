@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Prefetch, ProtectedError, Sum
+from django.db.models import Exists, OuterRef, Prefetch, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status, viewsets
@@ -21,22 +21,19 @@ from ..models import (
     MillingBatch,
     PartitaCharge,
     QueueTicket,
-    StorageTank,
-    TankMovement,
     UserProfile,
     Weighing,
 )
-from ..permissions import QUEUE_OPERATORS, STAFF, roles_required
+from ..permissions import QUEUE_OPERATORS, roles_required
 from ..preconditions import expected_version, with_etag
 from ..serializers import (
     MillingBatchSerializer,
     QueueTicketSerializer,
-    StorageTankSerializer,
-    TankMovementSerializer,
+    StaffSummariesViewMixin,
 )
+from ..services import compliance, credits, stock
 from ..services import oil as oil_service
 from ..services import queue as queue_service
-from ..services import tanks as tank_service
 from ..services.partita import GROUP_FIELDS, PartitaError, partita_group_key
 
 User = get_user_model()
@@ -46,8 +43,14 @@ from .common import (
     _role_forbidden,
 )
 
+# wave E (docs/specs/amministrazione-sian-pacchetti.md §1.5): refusals raised by the seams of the
+# queue service, answered as ``{"detail", "code", **extra}`` with their status
+SEAM_ERRORS = (compliance.ComplianceError, stock.StockError, credits.CreditError)
+DESTINATIONS = ("t0a", "t0b")
+MAX_OVERRIDE_REASON = 1000  # a sanity bound; the guard applies the rule (ADM-1: 10 to 200 characters)
 
-class QueueTicketViewSet(viewsets.ModelViewSet):
+
+class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
     # weighings: ids and provenance only, for the serializer's list and the partita's
     # provenance (it was one query per ticket); has_charge_lines: whether the partita has F3
     # charge lines, for ``has_charges`` (a subquery, not a query per ticket)
@@ -174,7 +177,8 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         reaching here is a plain 400."""
         try:
             return operation(*args, **kwargs), None
-        except queue_service.QueueError as exc:
+        except (queue_service.QueueError, *SEAM_ERRORS) as exc:
+            # wave E: the refusals of the compliance guard, the stock and the credits, as theirs
             return None, Response(exc.as_dict(), status=exc.status)
         except PartitaError as exc:
             if exc.status != status.HTTP_400_BAD_REQUEST:  # a conflict (charges_closed)
@@ -185,12 +189,27 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
             return None, _bad_request(str(exc), "invalid_oil")
 
     def _transition_response(self, request, pk, next_status, **kwargs):
-        result, error = self._queue_call(queue_service.transition, pk, next_status, actor=request.user, **kwargs)
+        """``{status, ticket_id, event_id, already_applied}``, plus ``warnings`` when there are
+        any (wave E: the compliance guard's on a start, ``credits.pickup_warnings`` on a pickup).
+        The pickup warnings are computed in the move's transaction: a refusal rolls it back."""
+
+        def move():
+            with transaction.atomic():
+                ticket, event = queue_service.transition(pk, next_status, actor=request.user, **kwargs)
+                warnings = list(getattr(ticket, "warnings", None) or [])
+                if event is not None and ticket.status == QueueTicket.STATUS_COLLECTED:
+                    warnings.extend(credits.pickup_warnings(ticket, user=request.user) or [])
+                return ticket, event, warnings
+
+        result, error = self._queue_call(move)
         if error:
             return error
-        ticket, event = result
-        return Response({"status": ticket.status, "ticket_id": ticket.id, "event_id": event.id if event else None,
-                         "already_applied": getattr(ticket, "already_applied", False)})
+        ticket, event, warnings = result
+        body = {"status": ticket.status, "ticket_id": ticket.id, "event_id": event.id if event else None,
+                "already_applied": getattr(ticket, "already_applied", False)}
+        if warnings:
+            body["warnings"] = warnings
+        return Response(body)
 
     def _require_queue_manager(self, request):
         if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET):
@@ -406,7 +425,12 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         ``stale_status`` when it changed; 200 ``already_applied: true`` when the ticket is
         already in ``status``), and ``occurred_at``, the time of the fact (ISO 8601 with
         offset, from OFFLINE_MAX_AGE_HOURS ago to 2 minutes ahead). Answers ``{status, ticket_id,
-        event_id, already_applied}``."""
+        event_id, already_applied}``.
+
+        Wave E: ``override_reason`` (the reason to start a milling the compliance guard would
+        stop), ``destination`` (``t0a``/``t0b``) and ``tank_id`` (the oil of a completion); the
+        guard's refusals keep their status and code (409 ``fascicolo_required``), and
+        ``warnings`` is in the body when there are any."""
         err = self._require_queue_manager(request)
         if err:
             return err
@@ -423,12 +447,13 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         try:
             occurred_at = _occurred_at(request.data.get("occurred_at"))
             oil = _oil_inputs(request)
+            seams = {"override_reason": _override_reason(request.data), **_destination_from(request.data)}
         except _BadRequest as exc:
             return _bad_request(str(exc), exc.code)
         except ValueError as exc:
             return _bad_request(str(exc), "invalid_oil")
         return self._transition_response(request, pk, next_status, expect_status=expect_status, occurred_at=occurred_at,
-                                         allow_already_applied=True, **oil)
+                                         allow_already_applied=True, **oil, **seams)
 
     @action(detail=False, methods=["get"], url_path="transitions", permission_classes=[roles_required(*QUEUE_OPERATORS)])
     def transitions(self, request):
@@ -455,12 +480,19 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         and start as many queued tickets as the free milling capacity allows.
         ``expected_completed_id``: the id the client expects to complete (409 ``already_advanced``
         otherwise), ``null`` when it expects none (409 ``stale_status`` if one would complete),
-        absent for no check."""
+        absent for no check.
+
+        Wave E: ``destination`` and ``tank_id`` for the completed milling; ``skipped:
+        [{ticket_id, code}]`` (left queued by the compliance guard) and ``warnings`` are in the
+        body only when they are not empty."""
         err = self._require_queue_manager(request)
         if err:
             return err
         try:
             oil = _oil_inputs(request)
+            destination = _destination_from(request.data)
+        except _BadRequest as exc:
+            return _bad_request(str(exc), exc.code)
         except ValueError as exc:
             return _bad_request(str(exc), "invalid_oil")
         # absent key: no check (older clients); null: nothing should complete; an id: that one
@@ -472,7 +504,8 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                 expected = int(expected)
             except (TypeError, ValueError):
                 return _bad_request("expected_completed_id non valido: indica l'id di una partita o null.", "invalid_expected_completed_id")
-        result, error = self._queue_call(queue_service.advance, actor=request.user, **oil, expected_completed_id=expected)
+        result, error = self._queue_call(queue_service.advance, actor=request.user, **oil, **destination,
+                                         expected_completed_id=expected)
         if error:
             return error
         result, event = result
@@ -531,6 +564,45 @@ def _occurred_at(value):
         raise _BadRequest(f"occurred_at fuori dall'intervallo accettato (ultime {hours} ore, al massimo 2 minuti avanti).",
                           "occurred_at_out_of_range")
     return moment
+
+
+def _override_reason(data):
+    """``override_reason`` of a move (wave E): None when absent or blank; a text otherwise
+    (_BadRequest ``invalid_override_reason``). Its rules (length, when it is needed) are the
+    compliance guard's."""
+    value = data.get("override_reason")
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > MAX_OVERRIDE_REASON:
+        raise _BadRequest(f"override_reason: testo di al massimo {MAX_OVERRIDE_REASON} caratteri.", "invalid_override_reason")
+    return value if value.strip() else None
+
+
+def _destination_from(data):
+    """``{"destination", "tank_id"}`` of a completion (wave E, services.stock): ``destination``
+    ``t0a``/``t0b`` or None, ``tank_id`` a positive integer or None; otherwise _BadRequest
+    (``invalid_destination``, ``invalid_tank_id``). Whether they fit the partita is decided by
+    ``stock.on_milling_completed``."""
+    destination = data.get("destination")
+    if destination in (None, ""):
+        destination = None
+    elif not isinstance(destination, str) or destination.strip().lower() not in DESTINATIONS:
+        raise _BadRequest("destination: 't0a' (restituzione immediata) o 't0b' (in deposito).", "invalid_destination")
+    else:
+        destination = destination.strip().lower()
+    tank_id = data.get("tank_id")
+    if tank_id in (None, ""):
+        tank_id = None
+    else:
+        try:
+            if isinstance(tank_id, (bool, float)):
+                raise TypeError
+            tank_id = int(tank_id)
+        except (TypeError, ValueError):
+            tank_id = 0
+        if tank_id <= 0:
+            raise _BadRequest("tank_id: l'id di una botte.", "invalid_tank_id")
+    return {"destination": destination, "tank_id": tank_id}
 
 
 def _group_from(data):
@@ -620,48 +692,4 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
         return self.partial_update(request, *args, **kwargs)
 
 
-class StorageTankViewSet(viewsets.ModelViewSet):
-    """Tanks: office staff only. Writes go through services.tanks (atomic, audited)."""
-
-    queryset = StorageTank.objects.prefetch_related("movements").all()
-    serializer_class = StorageTankSerializer
-    permission_classes = [roles_required(*STAFF)]
-
-    def perform_create(self, serializer):
-        serializer.instance = tank_service.create_tank(serializer.validated_data, actor=self.request.user)
-
-    def perform_update(self, serializer):
-        serializer.instance = tank_service.update_tank(serializer.instance.pk, serializer.validated_data, actor=self.request.user)
-
-    def destroy(self, request, *args, **kwargs):
-        tank = self.get_object()
-        try:
-            tank_service.delete_tank(tank.pk, actor=request.user)
-        except ProtectedError:
-            # the movements are the oil's traceability: a used tank is retired, not deleted
-            return Response(
-                {"detail": "La botte ha movimenti registrati (tracciabilità dell'olio): non si può eliminare."},
-                status=status.HTTP_409_CONFLICT,
-            )
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class TankMovementViewSet(viewsets.ModelViewSet):
-    """Tank movements: office staff only. Writes go through services.tanks (atomic, audited);
-    ADM-2 (wave E) will make them immutable."""
-
-    queryset = TankMovement.objects.select_related("storage_tank", "milling_batch", "milling_batch__ticket", "milling_batch__ticket__customer").all()
-    serializer_class = TankMovementSerializer
-    permission_classes = [roles_required(*STAFF)]
-    filterset_fields = ["storage_tank", "movement_type"]
-
-    def perform_create(self, serializer):
-        serializer.instance = tank_service.create_movement(serializer.validated_data, actor=self.request.user)
-
-    def perform_update(self, serializer):
-        serializer.instance = tank_service.update_movement(serializer.instance.pk, serializer.validated_data, actor=self.request.user)
-
-    def perform_destroy(self, instance):
-        tank_service.delete_movement(instance.pk, actor=self.request.user)
-
-
+# StorageTankViewSet and TankMovementViewSet: in oilmill.views.tanks (wave E, E0).

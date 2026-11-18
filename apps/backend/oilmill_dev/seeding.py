@@ -2,14 +2,15 @@
 
 - ``wipe_operational_data`` removes customers, weighings (with parcels and receipts), queue
   (with charges, deliveries and notices), batches, tanks, price lists, audit events,
-  campaigns and numbering counters (users, configuration, cultivars and notice templates
-  are kept).
+  campaigns and numbering counters, and the wave E data (credits, payments, fiscal documents,
+  reconciliation items, oil corrections, campaign profiles); users, configuration,
+  administrative policies, legal thresholds, cultivars and notice templates are kept.
 - ``seed_extended`` builds the large pseudo-random history used by the
   "seed test data" debug button (270 days, 180 customers).
 - ``seed_e2e`` builds the small *deterministic* dataset the Playwright suite
   relies on: one user per role, customers with awkward names (and more than one
   API page of them), weighings and queue tickets in every state (the oil in litres and
-  kilos), storage tanks, the "Listino E2E" price list with its molenda.
+  kilos), storage tanks (SIAN codes S1 and S2), the "Listino E2E" price list with its molenda.
 """
 
 import random
@@ -26,14 +27,22 @@ from oilmill.models import (
     Campaign,
     Counter,
     Customer,
+    CustomerCampaignProfile,
     CustomerNotification,
     DeliveryReceipt,
+    FiscalDocument,
+    FiscalDocumentCredit,
     MillingBatch,
+    OilCorrection,
     OilSettlement,
     PartitaCharge,
+    PartitaCredit,
+    Payment,
+    PaymentAllocation,
     PriceList,
     PriceListItem,
     QueueTicket,
+    ReconciliationItem,
     SSOIdentity,
     StorageTank,
     TankMovement,
@@ -42,6 +51,7 @@ from oilmill.models import (
     WeighingParcel,
 )
 from oilmill.services import oil as oil_service
+from oilmill.services import tanks as tank_service
 from oilmill.services.accounts import ensure_user
 from oilmill.services.partita import create_partita
 from oilmill.services.queue import milling_due_date
@@ -68,18 +78,41 @@ E2E_FILLER_CUSTOMERS = 55  # > one API page (25); reserved ranges per WP:
 # C0046-C0050 WP7 (customers), C0051-C0055 WP8 (other lists), C0056-C0060 WP3 (offline)
 
 
+def _legacy_movement(**fields):
+    """A tank movement as the generic API writes it (litres, type, batch), in the form the stock
+    of wave E reads (services.tanks.to_stock_form: direction, kg, owner and partita)."""
+    movement = TankMovement(**fields)
+    tank_service.to_stock_form(movement)
+    movement.save()
+    return movement
+
+
 def wipe_operational_data():
-    """Delete the operational data, children before parents (PROTECT relations): deliveries,
-    charges, notices, receipts and parcels before partite, weighings and campaigns; the price
-    lists too. Reference data and configuration stay (cultivars, notice templates, settings)."""
-    OilSettlement.objects.all().delete()  # PROTECT on the partita; holds the molenda tank load
+    """Delete the operational data, children before parents (PROTECT relations).
+
+    Wave E first: reconciliation items, allocations, payments, document links and fiscal
+    documents, credits, tank movements (reversals before what they reverse; they hold the oil
+    corrections), oil corrections and campaign profiles. Then deliveries, charges, notices,
+    receipts and parcels before batches, tanks, partite, weighings, customers and campaigns;
+    the price lists too. Reference data and configuration stay (cultivars, notice templates,
+    settings, administrative policies, legal thresholds)."""
+    ReconciliationItem.objects.all().delete()  # PROTECT on payments, documents, partite, customers
+    PaymentAllocation.objects.all().delete()
+    Payment.objects.all().delete()  # PROTECT on its fiscal document
+    FiscalDocumentCredit.objects.all().delete()
+    FiscalDocument.objects.all().delete()
+    PartitaCredit.objects.all().delete()
+    TankMovement.objects.filter(reverses__isnull=False).delete()  # a reversal PROTECTs its movement
+    TankMovement.objects.all().delete()  # PROTECT on corrections, partite and owners
+    OilCorrection.objects.all().delete()
+    CustomerCampaignProfile.objects.all().delete()  # PROTECT on the campaign
+    OilSettlement.objects.all().delete()  # PROTECT on the partita
     PartitaCharge.objects.all().delete()  # PROTECT on the price list items
     CustomerNotification.objects.all().delete()
     DeliveryReceipt.objects.all().delete()  # PROTECT on the campaign
     WeighingParcel.objects.all().delete()
-    TankMovement.objects.all().delete()
+    MillingBatch.objects.all().delete()  # PROTECT on its T0B tank
     StorageTank.objects.all().delete()
-    MillingBatch.objects.all().delete()
     QueueTicket.objects.all().delete()
     Weighing.objects.all().delete()
     Customer.objects.all().delete()
@@ -322,15 +355,16 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
     )
     customers["C0061"] = quick_customer
 
+    # sian_code: the containers of the SIAN register (ANAGSILO, wave E): S1 and S2
     north = StorageTank.objects.create(
         code="T001", name="Botte Nord", capacity_liters=Decimal("1200.00"), material="Acciaio inox",
-        location="Magazzino nord", status=StorageTank.STATUS_IN_USE,
+        location="Magazzino nord", status=StorageTank.STATUS_IN_USE, sian_code="S1",
     )
     StorageTank.objects.create(
         code="T002", name="Botte Sud", capacity_liters=Decimal("900.00"), material="Acciaio inox",
-        location="Magazzino sud", status=StorageTank.STATUS_AVAILABLE,
+        location="Magazzino sud", status=StorageTank.STATUS_AVAILABLE, sian_code="S2",
     )
-    TankMovement.objects.create(
+    _legacy_movement(
         storage_tank=north,
         milling_batch=batches["W7"],
         movement_type=TankMovement.TYPE_LOAD,
@@ -486,7 +520,7 @@ def seed_extended(actor=None):
         moved_at = batch.completed_at or batch.started_at or now
         # never let a tank exceed its capacity: simulate a collection/unload first if needed
         if tank_levels[tank.id] + batch.oil_liters > tank.capacity_liters:
-            TankMovement.objects.create(
+            _legacy_movement(
                 storage_tank=tank,
                 movement_type=TankMovement.TYPE_UNLOAD,
                 liters=tank_levels[tank.id],
@@ -496,7 +530,7 @@ def seed_extended(actor=None):
             tank_movements_created += 1
             tank_levels[tank.id] = Decimal("0.00")
 
-        TankMovement.objects.create(
+        _legacy_movement(
             storage_tank=tank,
             milling_batch=batch,
             movement_type=TankMovement.TYPE_LOAD,

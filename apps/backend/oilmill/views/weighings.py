@@ -27,6 +27,7 @@ from ..permissions import FORKLIFT, INTAKE, STAFF, has_role, roles_required
 from ..preconditions import expected_version, with_etag
 from ..public_payloads import public_absolute_url
 from ..serializers import (
+    StaffSummariesViewMixin,
     WeighingIngestSerializer,
     WeighingManualCreateSerializer,
     WeighingSerializer,
@@ -57,7 +58,7 @@ class WeighingFilter(django_filters.FilterSet):
         fields = ["source", "customer__customer_number", "movement_type", "is_validated"]
 
 
-class WeighingViewSet(viewsets.ModelViewSet):
+class WeighingViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
     # provenance, receipt and public link (read-only Phase 2 fields) without a query per row
     queryset = (
         Weighing.objects.select_related("customer", "validated_by", "queue_ticket", "cultivar", "receipt", "public_link")
@@ -69,6 +70,11 @@ class WeighingViewSet(viewsets.ModelViewSet):
     filterset_class = WeighingFilter
     # ?search= (the page shows the latest 50: older weighings are found on the server)
     search_fields = ["customer__customer_number", "customer__full_name", "source", "source_ref"]
+
+    def _output(self, weighing):
+        """The body of an action on one weighing, with the STAFF-only summaries of its
+        customer (wave E: StaffSummariesViewMixin, like the list)."""
+        return WeighingSerializer(weighing, context=self.summaries_context([weighing])).data
 
     def _require_weighings_access(self, request):
         if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_FORKLIFT):
@@ -180,7 +186,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
             if error:
                 transaction.set_rollback(True)
                 return error
-        return with_etag(Response(WeighingSerializer(weighing).data), weighing)
+        return with_etag(Response(self._output(weighing)), weighing)
 
     def destroy(self, request, *args, **kwargs):
         err = self._require_weighings_access(request)
@@ -204,7 +210,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
         if data.get("applied_price_per_kg") is None:  # priced in the INSERT: a new weighing is version 1
             price["applied_price_per_kg"] = lifecycle.default_price(data["customer"], timezone.localtime(data["occurred_at"]).date())
         weighing = serializer.save(**price)
-        return with_etag(Response(WeighingSerializer(weighing).data, status=status.HTTP_201_CREATED), weighing)
+        return with_etag(Response(self._output(weighing), status=status.HTTP_201_CREATED), weighing)
 
     @action(detail=True, methods=["post"], url_path="validate")
     @idempotent(projection=weighing_projection)
@@ -221,7 +227,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
         if error:
             return error
         weighing = result[0]
-        return with_etag(Response({**WeighingSerializer(weighing).data, "already_applied": result.already_applied}), weighing)
+        return with_etag(Response({**self._output(weighing), "already_applied": result.already_applied}), weighing)
 
     @action(detail=True, methods=["post"], url_path="invalidate")
     def invalidate_weighing(self, request, pk=None):
@@ -229,7 +235,7 @@ class WeighingViewSet(viewsets.ModelViewSet):
         if err:
             return err
         weighing, error = self._lifecycle(lifecycle.invalidate, self.get_object().pk, actor=request.user)
-        return error or with_etag(Response(WeighingSerializer(weighing).data), weighing)
+        return error or with_etag(Response(self._output(weighing)), weighing)
 
     @action(detail=True, methods=["post"], url_path="reissue-public-link", permission_classes=[roles_required(*STAFF)])
     def reissue_public_link(self, request, pk=None):

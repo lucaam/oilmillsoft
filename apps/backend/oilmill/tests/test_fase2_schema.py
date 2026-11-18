@@ -85,12 +85,14 @@ def _refused(model_create):
 def test_the_reference_data_is_seeded_and_unique():
     assert Cultivar.objects.count() == SEEDED_CULTIVARS
     assert Cultivar.objects.filter(name="Coratina", is_active=True).exists()
-    templates = set(NotificationTemplate.objects.values_list("event", "channel", "language"))
+    # the F8 templates (0056); wave E seeds the payment_reminder ones too (0067, test_wave_e_schema)
+    oil_ready = NotificationTemplate.objects.filter(event="oil_ready")
+    templates = set(oil_ready.values_list("event", "channel", "language"))
     assert templates == {("oil_ready", channel, language) for channel in ("email", "sms") for language in ("it", "en")}
-    assert all("{portal_url}" in body for body in NotificationTemplate.objects.values_list("body", flat=True))
+    assert all("{portal_url}" in body for body in oil_ready.values_list("body", flat=True))
     _refused(lambda: Cultivar.objects.create(name="Coratina"))
     _refused(lambda: NotificationTemplate.objects.create(event="oil_ready", channel="sms", language="it", body="x"))
-    NotificationTemplate.objects.create(event="payment_reminder", channel="sms", language="it", body="x")  # no choices
+    NotificationTemplate.objects.create(event="another_event", channel="sms", language="it", body="x")  # no choices
 
 
 def test_price_lists_have_one_date_unique_codes_and_one_active_milling_item():
@@ -530,7 +532,8 @@ def test_the_feature_url_modules_are_included_before_the_router():
         assert str(resolvers[position].pattern) == "api/v1/"
         # the owner packages fill them (wave D onwards): a list of routes relative to /api/v1/
         assert isinstance(importlib.import_module(f"oilmill.views.{module}").urlpatterns, list)
-    assert set(urls.FEATURE_URL_MODULES) == {"provenance", "pricing", "receipts", "portal", "molenda", "campaign_stats", "notices"}
+    # the modules of Phase 2 waves A-D; wave E adds its own (test_wave_e_seams)
+    assert set(urls.FEATURE_URL_MODULES) >= {"provenance", "pricing", "receipts", "portal", "molenda", "campaign_stats", "notices"}
 
 
 def test_the_batch_api_declares_its_roles():
@@ -580,6 +583,7 @@ def test_the_wipe_removes_the_phase_2_data_children_first(client, settings):
     CustomerNotificationFactory(ticket=ticket)
     PublicLink.for_weighing(weighing)
     NotificationTemplateFactory(event="payment_reminder")
+    templates = NotificationTemplate.objects.count()  # the seeded ones (0056, 0067) and this one
 
     _as(client, UserProfile.ROLE_SUPERUSER)
     assert client.post("/api/v1/debug/reset-production-clean/").status_code == 200
@@ -589,7 +593,7 @@ def test_the_wipe_removes_the_phase_2_data_children_first(client, settings):
         assert not model.objects.exists(), model.__name__
     # reference data and configuration stay
     assert Cultivar.objects.count() == SEEDED_CULTIVARS
-    assert NotificationTemplate.objects.count() == 5
+    assert NotificationTemplate.objects.count() == templates
 
 
 # --- migrations: back to Phase 1 and forward --------------------------------------------------
@@ -645,7 +649,7 @@ def test_the_phase_2_migrations_go_back_to_phase_1_and_forward_again():
         _migrate(leaf)
         assert set(connection.introspection.table_names()) >= set(PHASE_2_TABLES)
         assert Cultivar.objects.count() == SEEDED_CULTIVARS  # seeded again ("Nostrale" went with the table)
-        assert NotificationTemplate.objects.count() == 4
+        assert NotificationTemplate.objects.filter(event="oil_ready").count() == 4  # payment_reminder: 0067
         weighing = Weighing.objects.get(pk=weighing.pk)
         assert (str(weighing.applied_price_per_kg), weighing.cultivar_id, weighing.is_organic) == ("0.1400", None, False)
         assert (weighing.certification, weighing.certification_name, weighing.harvest_method) == ("", "", "")

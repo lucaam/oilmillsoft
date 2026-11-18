@@ -16,13 +16,10 @@ from .models import (
     PublicLink,
     QueueTicket,
     ScaleConfiguration,
-    StorageTank,
-    TankMovement,
     UserProfile,
     Weighing,
     WeighingConfiguration,
 )
-from .public_payloads import decimal_text
 from .services import sso
 
 User = get_user_model()
@@ -289,7 +286,98 @@ class CustomerSerializer(serializers.ModelSerializer):
         }
 
 
-class QueueTicketSerializer(serializers.ModelSerializer):
+# Wave E seams (docs/specs/amministrazione-sian-pacchetti.md §2 E0): the per-customer badges of
+# compliance (ADM-1) and credits (WP-PAG+ADM-5) on weighings and partite, for the office only.
+# The views compute the maps once per page (``staff_summaries_context``) and the serializers
+# read them from their context; for anyone else the fields are left out of the body.
+STAFF_READER = "staff_reader"
+COMPLIANCE_BADGES = "compliance_badges"
+CREDIT_SUMMARIES = "credit_summaries"
+STAFF_ONLY_FIELDS = ("compliance", "customer_credit")
+
+
+def staff_summaries_context(request, customer_ids, *, staff=None) -> dict:
+    """The serializer context of a page of weighings or partite: whether the reader is STAFF
+    (``staff``, or read from the request's user) and, for the STAFF, ``compliance.badges`` and
+    ``credits.summaries`` of the page's customers (one call each, never one per row)."""
+    if staff is None:
+        from .permissions import STAFF, has_role
+
+        staff = request is not None and has_role(request.user, *STAFF)
+    context = {STAFF_READER: bool(staff)}
+    if staff:
+        from .services import compliance, credits
+
+        ids = sorted({customer_id for customer_id in customer_ids if customer_id is not None})
+        context[COMPLIANCE_BADGES] = compliance.badges(ids) if ids else {}
+        context[CREDIT_SUMMARIES] = credits.summaries(ids) if ids else {}
+    return context
+
+
+class StaffSummariesViewMixin:
+    """For the viewsets of weighings and partite: every serializer built to render objects
+    (not to validate a body) gets ``staff_summaries_context`` of those objects; the role is
+    read once per request."""
+
+    def reader_is_staff(self):
+        if not hasattr(self, "_reader_is_staff"):
+            from .permissions import STAFF, has_role
+
+            self._reader_is_staff = has_role(self.request.user, *STAFF)
+        return self._reader_is_staff
+
+    def summaries_context(self, objects) -> dict:
+        return staff_summaries_context(self.request, [obj.customer_id for obj in objects], staff=self.reader_is_staff())
+
+    def get_serializer(self, *args, **kwargs):
+        instance = args[0] if args else kwargs.get("instance")
+        if instance is not None and "data" not in kwargs:
+            many = kwargs.get("many", False)
+            if many and not isinstance(instance, list):
+                instance = list(instance)  # a queryset: evaluated once, here
+                args = (instance, *args[1:]) if args else args
+                if not args:
+                    kwargs["instance"] = instance
+            context = kwargs.pop("context", None) or self.get_serializer_context()
+            context.update(self.summaries_context(instance if many else [instance]))
+            kwargs["context"] = context
+        else:
+            kwargs.setdefault("context", self.get_serializer_context())
+            kwargs["context"].setdefault(STAFF_READER, self.reader_is_staff())
+        return super().get_serializer(*args, **kwargs)
+
+
+class StaffReaderMixin:
+    """``_reader_is_staff()``, once per serializer (with many=True one child serializes every
+    row): from the context's ``staff_reader`` when the view set it, else from the request's
+    user (a query). ``get_fields`` drops STAFF_ONLY_FIELDS for anyone else."""
+
+    def _reader_is_staff(self):
+        if not hasattr(self, "_staff_reader"):
+            staff = self.context.get(STAFF_READER)
+            if staff is None:
+                from .permissions import STAFF, has_role
+
+                request = self.context.get("request")
+                staff = request is not None and has_role(request.user, *STAFF)
+            self._staff_reader = bool(staff)
+        return self._staff_reader
+
+    def get_fields(self):
+        fields = super().get_fields()
+        if not self._reader_is_staff():
+            for name in STAFF_ONLY_FIELDS:
+                fields.pop(name, None)
+        return fields
+
+    def get_compliance(self, obj):
+        return list(self.context.get(COMPLIANCE_BADGES, {}).get(obj.customer_id, []))
+
+    def get_customer_credit(self, obj):
+        return self.context.get(CREDIT_SUMMARIES, {}).get(obj.customer_id)
+
+
+class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
     customer = CustomerSerializer(read_only=True)
     campaign = serializers.SlugRelatedField(slug_field="label", read_only=True)
     # The deliveries milled in this partita (attached through oilmill.services.partita).
@@ -304,6 +392,10 @@ class QueueTicketSerializer(serializers.ModelSerializer):
     # F3: charge lines exist or the charges are closed (no amounts: every queue operator sees it)
     has_charges = serializers.SerializerMethodField()
     settlement = serializers.SerializerMethodField()
+    # wave E, STAFF only (StaffReaderMixin): [{code, severity}] (ADM-1) and
+    # {state, residual, overdue_days} or null (WP-PAG+ADM-5) of the partita's customer
+    compliance = serializers.SerializerMethodField()
+    customer_credit = serializers.SerializerMethodField()
 
     def get_has_charges(self, obj):
         if obj.charges_closed_at is not None:
@@ -330,16 +422,6 @@ class QueueTicketSerializer(serializers.ModelSerializer):
         from .services.partita import provenance_of
 
         return provenance_of(obj)
-
-    def _reader_is_staff(self):
-        """Once per serializer: with many=True one child instance serializes every row, and
-        the role is read from the database."""
-        if not hasattr(self, "_staff_reader"):
-            from .permissions import STAFF, has_role
-
-            request = self.context.get("request")
-            self._staff_reader = request is not None and has_role(request.user, *STAFF)
-        return self._staff_reader
 
     def get_settlement(self, obj):
         # F6: no access to the delivery outside the office (tablet, forklift, viewer), and no
@@ -388,6 +470,8 @@ class QueueTicketSerializer(serializers.ModelSerializer):
             "charges_closed_at",
             "has_charges",
             "settlement",
+            "compliance",
+            "customer_credit",
             "created_at",
             "updated_at",
         ]
@@ -430,56 +514,7 @@ class MillingBatchSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class StorageTankSerializer(serializers.ModelSerializer):
-    current_liters = serializers.SerializerMethodField()
-    fill_percentage = serializers.SerializerMethodField()
-
-    class Meta:
-        model = StorageTank
-        fields = [
-            "id",
-            "code",
-            "name",
-            "capacity_liters",
-            "current_liters",
-            "fill_percentage",
-            "material",
-            "location",
-            "status",
-            "notes",
-            "created_at",
-        ]
-
-    # decimal strings like the columns (L at 2 decimals, percent at 1), never floats
-    def get_current_liters(self, obj):
-        return decimal_text(obj.current_liters, Decimal("0.01"))
-
-    def get_fill_percentage(self, obj):
-        return decimal_text(obj.fill_percentage, Decimal("0.1"))
-
-
-class TankMovementSerializer(serializers.ModelSerializer):
-    storage_tank = StorageTankSerializer(read_only=True)
-    storage_tank_id = serializers.PrimaryKeyRelatedField(
-        source="storage_tank", queryset=StorageTank.objects.all(), write_only=True
-    )
-    milling_batch_id = serializers.PrimaryKeyRelatedField(
-        source="milling_batch", queryset=MillingBatch.objects.all(), write_only=True, required=False, allow_null=True
-    )
-
-    class Meta:
-        model = TankMovement
-        fields = [
-            "id",
-            "storage_tank",
-            "storage_tank_id",
-            "milling_batch",
-            "milling_batch_id",
-            "movement_type",
-            "liters",
-            "moved_at",
-            "notes",
-        ]
+# StorageTankSerializer and TankMovementSerializer: in oilmill.views.tanks (wave E, E0).
 
 
 class WeighingConfigurationSerializer(serializers.ModelSerializer):
@@ -656,11 +691,13 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
 PRICE_PER_KG = {"max_digits": 10, "decimal_places": 4}  # Weighing.applied_price_per_kg (F3: €/q.le / 100)
 
 
-class WeighingSerializer(serializers.ModelSerializer):
+class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
     """A weighing for the authenticated intake and office pages (never a public endpoint:
     the public pages use public_payloads). Phase 2, read-only: the provenance summary (F2;
     the parcels themselves only through the provenance endpoint), the receipt number (F4)
-    and the token of the weighing's public link, once one exists (the QR of the receipt)."""
+    and the token of the weighing's public link, once one exists (the QR of the receipt).
+    Wave E, read-only: the customer's transport document (R12, written by its endpoint) and,
+    for the STAFF only, the customer's ``compliance`` badges and ``customer_credit``."""
 
     customer = CustomerSerializer(read_only=True)
     customer_id = serializers.PrimaryKeyRelatedField(
@@ -674,6 +711,13 @@ class WeighingSerializer(serializers.ModelSerializer):
     provenance = serializers.SerializerMethodField()
     receipt_number = serializers.SerializerMethodField()
     public_token = serializers.SerializerMethodField()
+    customer_document = serializers.SerializerMethodField()
+    compliance = serializers.SerializerMethodField()
+    customer_credit = serializers.SerializerMethodField()
+
+    def get_customer_document(self, obj):
+        date = obj.customer_document_date
+        return {"number": obj.customer_document_number, "date": date.isoformat() if date else None}
 
     def get_provenance(self, obj):
         return {
@@ -739,6 +783,9 @@ class WeighingSerializer(serializers.ModelSerializer):
             "provenance",
             "receipt_number",
             "public_token",
+            "customer_document",
+            "compliance",
+            "customer_credit",
             "created_at",
             "version",
         ]
@@ -908,9 +955,19 @@ class UserProfileSerializer(serializers.ModelSerializer):
     last_name = serializers.CharField(source="user.last_name", read_only=True)
     is_superuser = serializers.BooleanField(source="user.is_superuser", read_only=True)
     auto_close_fullscreen_views = serializers.SerializerMethodField()
+    # wave E (§1.3): {field: "admins"|"staff"} of the configurable role fields, for can()
+    policy_roles = serializers.SerializerMethodField()
 
     def get_auto_close_fullscreen_views(self, obj):
         return obj.get_auto_close_fullscreen_views()
+
+    def get_policy_roles(self, obj):
+        # once per serializer: with many=True (the users list) one child serializes every row
+        if not hasattr(self, "_policy_roles"):
+            from .permissions import policy_groups
+
+            self._policy_roles = policy_groups()
+        return dict(self._policy_roles)
 
     class Meta:
         model = UserProfile
@@ -925,6 +982,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "auto_close_fullscreen_views",
             "role",
             "is_active",
+            "policy_roles",
             "created_at",
         ]
 
