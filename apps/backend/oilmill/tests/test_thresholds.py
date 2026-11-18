@@ -1,0 +1,107 @@
+"""services.thresholds (wave E, E0; docs/specs/amministrazione-sian-pacchetti.md §2 E0 point 3):
+the legal value in force on a day, versioned by ``valid_from``, never a silent default.
+AC-08 of fase-2-pagamenti-e-limiti.md §4.1 (the service part; the superuser's API is ADM-1's,
+ADM1-P21)."""
+
+import importlib
+from datetime import date, datetime
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+import pytest
+from django.apps import apps as django_apps
+from django.db import IntegrityError, transaction
+
+from oilmill.models import RegulatoryThreshold
+from oilmill.services import thresholds
+from oilmill.tests.factories import RegulatoryThresholdFactory
+
+pytestmark = pytest.mark.django_db
+ROME = ZoneInfo("Europe/Rome")
+SEED = importlib.import_module("oilmill.migrations.0061_e0_seed_thresholds")
+
+
+@pytest.fixture(autouse=True)
+def seeded():
+    """The rows of migration 0061 (a transactional test elsewhere may have flushed them)."""
+    SEED.seed_thresholds(django_apps, None)
+
+
+def test_the_seeded_thresholds_are_in_force_today():
+    expected = {
+        "CASH_LIMIT": "5000",
+        "FASCICOLO_SELF_USE_MAX": "350",
+        "MONTHLY_REG_MAX": "700",
+        "AGRI_EXEMPT_TURNOVER": "7000",
+        "SIAN_REG_DAYS": "6",
+        "B2B_TERMS_DAYS": "30",
+        "B2B_TERMS_AGREEMENT_OVER": "60",
+    }
+    assert set(thresholds.CODES) == set(expected)
+    for code, value in expected.items():
+        found = thresholds.value(code)
+        assert isinstance(found, Decimal) and found == Decimal(value), code
+    # one source for the density: AppConfiguration (F1), never a threshold
+    with pytest.raises(thresholds.ThresholdMissing):
+        thresholds.value("OIL_DENSITY")
+
+
+def test_ac08_a_versioned_threshold_follows_the_date():
+    RegulatoryThresholdFactory(code="CASH_LIMIT", value=Decimal("2000"), unit="EUR", period="operation",
+                               valid_from=date(2020, 1, 1))  # the seeded 5000 is from 2023-01-01
+
+    assert thresholds.value("CASH_LIMIT", on=date(2022, 12, 31)) == Decimal("2000")
+    assert thresholds.value("CASH_LIMIT", on=date(2023, 1, 1)) == Decimal("5000")
+    assert str(thresholds.value("CASH_LIMIT", on=date(2023, 1, 1))) == "5000.0000"  # as stored, 4 decimals
+    # a moment is read in Europe/Rome: 23:30 UTC of 31/12/2022 is already 1/1/2023 in Rome
+    assert thresholds.value("CASH_LIMIT", on=datetime(2022, 12, 31, 23, 30, tzinfo=ZoneInfo("UTC"))) == Decimal("5000")
+    assert thresholds.value("CASH_LIMIT", on=datetime(2022, 12, 31, 23, 30, tzinfo=ROME)) == Decimal("2000")
+
+
+def test_ac08_a_missing_code_or_day_raises_without_a_default():
+    with pytest.raises(thresholds.ThresholdMissing) as missing:
+        thresholds.value("NOT_A_THRESHOLD", on=date(2026, 11, 18))
+    assert (missing.value.code, missing.value.day) == ("NOT_A_THRESHOLD", date(2026, 11, 18))
+    # before the first version the law did not say it yet
+    with pytest.raises(thresholds.ThresholdMissing):
+        thresholds.value("CASH_LIMIT", on=date(2022, 12, 31))
+
+
+def test_an_expired_version_is_not_in_force_after_its_end():
+    RegulatoryThresholdFactory(code="TEST_EXPIRING", value=Decimal("10"), valid_from=date(2025, 1, 1),
+                               valid_to=date(2025, 12, 31))
+    assert thresholds.value("TEST_EXPIRING", on=date(2025, 12, 31)) == Decimal("10")
+    with pytest.raises(thresholds.ThresholdMissing):
+        thresholds.value("TEST_EXPIRING", on=date(2026, 1, 1))
+
+
+def test_today_is_the_local_date(monkeypatch):
+    RegulatoryThresholdFactory(code="TEST_TODAY", value=Decimal("1"), valid_from=date(2026, 1, 1))
+    RegulatoryThresholdFactory(code="TEST_TODAY", value=Decimal("2"), valid_from=date(2026, 11, 18))
+    monkeypatch.setattr(thresholds.timezone, "localdate", lambda: date(2026, 11, 17))
+    assert thresholds.value("TEST_TODAY") == Decimal("1")
+    monkeypatch.setattr(thresholds.timezone, "localdate", lambda: date(2026, 11, 18))
+    assert thresholds.value("TEST_TODAY") == Decimal("2")
+    assert thresholds.in_force("TEST_TODAY").valid_from == date(2026, 11, 18)
+
+
+def test_on_is_keyword_only():
+    with pytest.raises(TypeError):
+        thresholds.value("CASH_LIMIT", date(2024, 1, 1))
+
+
+def test_a_code_has_one_version_per_day_and_a_coherent_period():
+    with pytest.raises(IntegrityError), transaction.atomic():
+        RegulatoryThresholdFactory(code="CASH_LIMIT", valid_from=date(2023, 1, 1))
+    with pytest.raises(IntegrityError), transaction.atomic():
+        RegulatoryThresholdFactory(code="TEST_PERIOD", valid_from=date(2025, 6, 1), valid_to=date(2025, 5, 31))
+    RegulatoryThresholdFactory(code="TEST_PERIOD", valid_from=date(2025, 6, 1), valid_to=date(2025, 6, 1))
+
+
+def test_the_seed_carries_its_sources():
+    rows = {row.code: row for row in RegulatoryThreshold.objects.filter(code__in=thresholds.CODES)}
+    assert set(rows) == set(thresholds.CODES)
+    assert all(row.source_title and row.source_url.startswith("https://") for row in rows.values())
+    assert rows["FASCICOLO_SELF_USE_MAX"].valid_from == date(2016, 8, 25)
+    assert (rows["FASCICOLO_SELF_USE_MAX"].unit, rows["FASCICOLO_SELF_USE_MAX"].period) == ("KG", "campaign")
+    assert (rows["AGRI_EXEMPT_TURNOVER"].unit, rows["AGRI_EXEMPT_TURNOVER"].period) == ("EUR", "year")

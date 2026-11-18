@@ -71,6 +71,55 @@ def roles_required(*roles, read=()):
     )
 
 
+POLICY_ROLE_GROUPS = {"admins": ADMINS, "staff": STAFF}
+DEFAULT_POLICY_GROUP = "admins"
+
+
+def policy_groups(policy=None) -> dict:
+    """``{field: "admins"|"staff"}`` of every configurable role field of the AdminPolicy
+    (``AdminPolicy.ROLE_FIELDS``); a value outside the two groups reads as ``admins``. For
+    ``/api/v1/me/`` (``policy_roles``) and the UI's ``can()``."""
+    from .models import AdminPolicy
+
+    policy = policy or AdminPolicy.get_current()
+    groups = {}
+    for field in AdminPolicy.ROLE_FIELDS:
+        value = getattr(policy, field, None)
+        groups[field] = value if value in POLICY_ROLE_GROUPS else DEFAULT_POLICY_GROUP
+    return groups
+
+
+def policy_role_set(field, policy=None) -> tuple:
+    """The roles allowed by the configurable role field ``field`` now: ADMINS or STAFF."""
+    return POLICY_ROLE_GROUPS[policy_groups(policy)[field]]
+
+
+def policy_roles(field, *, read=()):
+    """A permission whose roles come from the AdminPolicy (wave E, §1.3): the field ``field``
+    (one of ``AdminPolicy.ROLE_FIELDS``) names ``admins`` or ``staff``, read at every request.
+    ``read``: roles that may also use the safe methods, as in ``roles_required``.
+    ``permission_classes = [policy_roles("oil_correction_roles")]``"""
+    from .models import AdminPolicy
+
+    if field not in AdminPolicy.ROLE_FIELDS:
+        raise ValueError(f"{field!r} is not a configurable role field of AdminPolicy")
+
+    class PolicyRoles(BasePermission):
+        message = RolePermission.message
+        policy_field = field
+
+        def has_permission(self, request, view):
+            role = user_role(request.user)
+            if role is None:
+                return False
+            if request.method in SAFE_METHODS and role in read:
+                return True
+            return role in policy_role_set(field)
+
+    PolicyRoles.__name__ = f"PolicyRoles_{field}"
+    return PolicyRoles
+
+
 def public_read(*roles):
     """Anyone may read (the view returns a public payload to anonymous users); writes need
     ``roles``. ``permission_classes = [public_read(*ADMINS)]``"""

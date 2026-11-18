@@ -224,6 +224,16 @@ CELERY_BEAT_SCHEDULE = {
         "task": "oilmill.tasks.purge_idempotency_keys",
         "schedule": crontab(hour=4, minute=0),
     },
+    # Wave E (docs/specs/amministrazione-sian-pacchetti.md §5.3, §7.3), Europe/Rome
+    # (CELERY_TIMEZONE): the reconciliation scan before the office opens, then the staff digest.
+    "reconciliation-nightly-scan": {
+        "task": "oilmill.services.reconciliation.nightly_scan",
+        "schedule": crontab(hour=6, minute=45),
+    },
+    "staff-daily-digest": {
+        "task": "oilmill.services.staff_alerts.daily_digest",
+        "schedule": crontab(hour=7, minute=30),
+    },
 }
 
 # Logs on stdout (docker collects them), one line per record; OILMILL_LOG_LEVEL for ours.

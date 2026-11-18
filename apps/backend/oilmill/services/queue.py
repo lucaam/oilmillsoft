@@ -26,6 +26,18 @@ Websocket events (ids and states only): a ticket saved publishes ``queue.created
 ``queue.updated`` through its post_save signal (transitions, enqueue, the undo of a removal);
 what the ticket row does not see publishes here, once committed: the oil of a batch
 (``queue.updated``) and a deleted partita (``queue.removed``: removal, undo of an enqueue).
+
+Wave E seams (docs/specs/amministrazione-sian-pacchetti.md §1.5 and §2 E0), called inside the
+transaction of the move, in the lock order of §1.4; their placeholders change nothing:
+- queued → milling: ``compliance.guard_milling_start`` (with the ``override_reason``); its
+  warnings end up on ``ticket.warnings``, a refusal is a ``compliance.ComplianceError``;
+  ``advance`` leaves a refused partita queued and lists it in ``skipped``;
+- milling → completed (also in ``advance``): ``stock.on_milling_completed`` (``destination``,
+  ``tank_id``) and ``sian_hooks.on_milling_completed``;
+- completed → milling: ``compliance.oil_edit_allowed`` (409 with its code when it refuses),
+  then ``stock.on_milling_reopened`` and ``sian_hooks.on_milling_reopened``;
+- → collected: ``credits.on_collected``;
+- ``record_oil`` with oil: ``compliance.oil_edit_allowed``.
 """
 
 from datetime import timedelta
@@ -47,6 +59,7 @@ from ..models import (
     Weighing,
 )
 from ..preconditions import check_version
+from . import compliance, credits, sian_hooks, stock
 from . import oil as oil_service
 from .audit import record as audit
 from .numbering import next_position
@@ -216,11 +229,24 @@ def _already_applied(ticket, *, oil_kg, oil_liters, oil_yield):
     raise _stale(ticket, "La partita è già pronta, senza olio registrato: registra l'olio della molitura.", batch=batch)
 
 
+def _oil_locked(batch, current):
+    """409 with the code of ``compliance.oil_edit_allowed`` when it refuses an edit of the
+    oil of ``batch`` (None: nothing to protect)."""
+    if batch is None:
+        return
+    allowed, code = compliance.oil_edit_allowed(batch)
+    if not allowed:
+        raise QueueError("L'olio di questa molitura non si modifica più: usa la correzione dell'olio.",
+                         code=code or "oil_locked", current_status=current, batch_id=batch.id)
+
+
 def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None, oil_kg=None, position=None,
-               event_type="queue.status_changed", expect_status=None, occurred_at=None, allow_already_applied=False):
+               event_type="queue.status_changed", expect_status=None, occurred_at=None, allow_already_applied=False,
+               override_reason=None, destination=None, tank_id=None):
     """Move a ticket to ``next_status``; returns (ticket, audit event), or (ticket, None) when
     the move was already applied (then ``ticket.already_applied`` is True). The oil
-    (``oil_kg`` or ``oil_liters``) is recorded on milling → completed.
+    (``oil_kg`` or ``oil_liters``) is recorded on milling → completed. ``ticket.warnings``: the
+    warnings of the move (the compliance guard's), ``[]`` without any.
 
     - ``expect_status``: the state the client saw. When the ticket is in another one: 409
       ``stale_status`` (with ``current_status``), unless it is already in ``next_status`` and
@@ -228,11 +254,16 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
       without ``allow_already_applied``.
     - ``occurred_at``: when it happened (default now; the view bounds it), the start or the
       end of the milling; an end before the start is a 400 ``occurred_at_before_start``.
+    - ``override_reason``: the reason given to start a milling the compliance guard would stop
+      (wave E); ``destination`` (``t0a``/``t0b``) and ``tank_id``: where the oil of a completed
+      milling goes (services.stock). The seams may raise ``compliance.ComplianceError`` or
+      ``stock.StockError``: the transaction rolls back.
     """
     undoing = event_type == "queue.undo.status_changed"
     with transaction.atomic():
         capacity = lock_capacity()
         ticket = _ticket_for_update(ticket_id)
+        ticket.warnings = []
         current = ticket.status
         if expect_status is not None and current != expect_status:
             if allow_already_applied and current == next_status:
@@ -251,11 +282,15 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
             # F6: the delivery closed the charges (and may have loaded the molenda into a tank)
             raise QueueError("La partita ha una consegna registrata: annulla la consegna per riportarla a pronta.",
                              code="transition_not_allowed", current_status=current)
+        if next_status == Q.STATUS_MILLING and current == Q.STATUS_QUEUED:
+            # the only point that may stop a start (ADM-1): a refusal rolls everything back
+            ticket.warnings = list(compliance.guard_milling_start(ticket, actor=actor, reason=override_reason) or [])
 
         before = _snapshot(ticket)
         now = timezone.now()
         when = occurred_at or now
         batch = MillingBatch.objects.select_for_update().filter(ticket=ticket).first()
+        reopened = completed_batch = None
         fields = ["status", "updated_at"]
         if next_status == Q.STATUS_QUEUED and current == Q.STATUS_MILLING:
             if ticket.charges_closed_at is not None:
@@ -274,8 +309,10 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
             if batch is None:
                 MillingBatch.objects.create(ticket=ticket, started_at=when)
             elif current == Q.STATUS_COMPLETED:
+                _oil_locked(batch, current)  # ADM-1: a delivered (or locked) oil is not reopened
                 batch.completed_at = None  # reopened: the oil recorded so far stays
                 batch.save(update_fields=["completed_at"])
+                reopened = batch
             elif batch.started_at is None:
                 batch.started_at = when
                 batch.save(update_fields=["started_at"])
@@ -289,12 +326,21 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
             batch.completed_at = when
             _record_on(batch, ticket, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
             batch.save()
+            completed_batch = batch
         if position is not None and "position" not in fields:  # undo: back to the old place
             ticket.position = position
             fields.append("position")
 
         ticket.status = next_status
         ticket.save(update_fields=fields)
+        if completed_batch is not None:
+            stock.on_milling_completed(completed_batch, destination=destination, tank_id=tank_id, actor=actor)
+            sian_hooks.on_milling_completed(completed_batch, actor=actor)
+        if reopened is not None:
+            stock.on_milling_reopened(reopened, actor=actor)
+            sian_hooks.on_milling_reopened(reopened, actor=actor)
+        if next_status == Q.STATUS_COLLECTED:
+            credits.on_collected(ticket, actor=actor)
         event = audit(
             event_type,
             {
@@ -357,6 +403,8 @@ def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None,
         if batch.ticket.status not in (Q.STATUS_MILLING, Q.STATUS_COMPLETED, Q.STATUS_COLLECTED):
             raise QueueError("L'olio si registra solo per una partita in molitura o completata.", code="not_editable",
                              current_status=batch.ticket.status)
+        if oil_service.has_input({"oil_kg": oil_kg, "oil_liters": oil_liters, "oil_yield": oil_yield}):
+            _oil_locked(batch, ticket.status)  # ADM-1: after the lock the oil changes only by a correction
         check_version(batch, expected_version)
         before = {**oil_service.snapshot(batch), "notes": batch.notes}
         fields = _record_on(batch, batch.ticket, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
@@ -381,7 +429,44 @@ def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None,
 ADVANCE_UNCHECKED = object()  # the client sent no ``expected_completed_id`` at all
 
 
-def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_completed_id=ADVANCE_UNCHECKED):
+def _start_queued(free_slots, *, actor, now):
+    """Start up to ``free_slots`` queued partite in queue order. A partita the compliance guard
+    refuses stays queued and the next one is tried: returns (started tickets, skipped
+    ``[{ticket_id, code}]``, warnings ``[{ticket_id, code, ...}]`` of the started ones). The
+    tickets are locked in queue order, a slice at a time (as many as the free slots left)."""
+    started, skipped, warnings = [], [], []
+    tried = []
+    while len(started) < free_slots:
+        candidates = list(
+            Q.objects.select_for_update(of=("self",)).filter(status=Q.STATUS_QUEUED).exclude(pk__in=tried)
+            .select_related("customer").order_by("position")[: free_slots - len(started)]
+        )
+        if not candidates:
+            break
+        for ticket in candidates:
+            tried.append(ticket.id)
+            try:
+                with transaction.atomic():  # a refusal leaves nothing of the guard behind
+                    ticket_warnings = list(compliance.guard_milling_start(ticket, actor=actor, reason=None) or [])
+            except compliance.ComplianceError as exc:
+                skipped.append({"ticket_id": ticket.id, "code": exc.code})
+                continue
+            warnings.extend({"ticket_id": ticket.id, **warning} for warning in ticket_warnings)
+            before_started = _snapshot(ticket)
+            ticket.status = Q.STATUS_MILLING
+            ticket.save(update_fields=["status", "updated_at"])
+            batch, created = MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": now})
+            if not created and batch.started_at is None:
+                batch.started_at = now
+                batch.save(update_fields=["started_at"])
+            started.append(ticket)
+            audit("queue.advanced", {"ticket_id": ticket.id, "previous_status": Q.STATUS_QUEUED, "current_status": Q.STATUS_MILLING},
+                  actor=actor, target=ticket, before=before_started, after=_snapshot(ticket))
+    return started, skipped, warnings
+
+
+def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_completed_id=ADVANCE_UNCHECKED,
+            destination=None, tank_id=None):
     """Complete the longest-running milling (recording its oil when given: kilos or litres)
     and start as many queued partite as the free capacity allows. Returns (result dict, audit
     event or None).
@@ -389,7 +474,12 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
     ``expected_completed_id`` is the milling the client expects to complete: an id (409
     ``already_advanced`` when another one would be completed), ``None`` ("nothing should
     complete": 409 ``stale_status`` with ``completed_id`` when a milling would be) or
-    ``ADVANCE_UNCHECKED`` (older clients: no check)."""
+    ``ADVANCE_UNCHECKED`` (older clients: no check).
+
+    Wave E: ``destination``/``tank_id`` go to ``stock.on_milling_completed`` for the completed
+    milling; every partita to start passes ``compliance.guard_milling_start`` without a reason.
+    The result has ``skipped: [{ticket_id, code}]`` (refused, still queued) and ``warnings:
+    [{ticket_id, code, ...}]`` (started with a warning) only when they are not empty."""
     with transaction.atomic():
         capacity = lock_capacity()
         now = timezone.now()
@@ -420,27 +510,15 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
             batch.completed_at = now
             _record_on(batch, completed, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
             batch.save()
+            stock.on_milling_completed(batch, destination=destination, tank_id=tank_id, actor=actor)
+            sian_hooks.on_milling_completed(batch, actor=actor)
             audit("queue.advanced", {"ticket_id": completed.id, "previous_status": Q.STATUS_MILLING, "current_status": Q.STATUS_COMPLETED,
                                      **_oil_payload(oil_kg, oil_liters)},
                   actor=actor, target=completed, before=before_completed, after=_snapshot(completed))
 
         running = len(milling) - (1 if completed is not None else 0)
-        started = []
         free_slots = max(capacity - running, 0)
-        if free_slots:
-            for ticket in (
-                Q.objects.select_for_update(of=("self",)).filter(status=Q.STATUS_QUEUED).select_related("customer").order_by("position")[:free_slots]
-            ):
-                before_started = _snapshot(ticket)
-                ticket.status = Q.STATUS_MILLING
-                ticket.save(update_fields=["status", "updated_at"])
-                batch, created = MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": now})
-                if not created and batch.started_at is None:
-                    batch.started_at = now
-                    batch.save(update_fields=["started_at"])
-                started.append(ticket)
-                audit("queue.advanced", {"ticket_id": ticket.id, "previous_status": Q.STATUS_QUEUED, "current_status": Q.STATUS_MILLING},
-                      actor=actor, target=ticket, before=before_started, after=_snapshot(ticket))
+        started, skipped, warnings = _start_queued(free_slots, actor=actor, now=now) if free_slots else ([], [], [])
 
         result = {  # staff-only endpoint: names for the operator's toast
             "completed_id": completed.id if completed else None,
@@ -452,6 +530,10 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
             "milling_capacity": capacity,
             "active_milling": running + len(started),
         }
+        if skipped:
+            result["skipped"] = skipped
+        if warnings:
+            result["warnings"] = warnings
         if completed is None and not started:
             return {**result, "detail": "Nessun ticket in coda da avanzare."}, None
         event = audit(

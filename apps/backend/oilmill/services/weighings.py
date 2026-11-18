@@ -340,7 +340,9 @@ def delete(pk, *, actor):
             raise LifecycleError("Solo gli amministratori possono eliminare una pesata validata.", 403, code="weighing_validated")
         snapshot = _snapshot(
             weighing,
-            ["source", "source_ref", "occurred_at", "gross_kg", "tare_kg", "net_kg", "is_validated", "queue_ticket", "applied_price_per_kg"],
+            ["source", "source_ref", "occurred_at", "gross_kg", "tare_kg", "net_kg", "is_validated", "queue_ticket", "applied_price_per_kg",
+             # the customer's transport document (R12, ADM-1) goes with the row too
+             "customer_document_number", "customer_document_date"],
         )
         snapshot["customer_number"] = weighing.customer.customer_number if weighing.customer else None
         # what goes with the row: its provenance (parcels included, F2) and the number of its

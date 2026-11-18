@@ -2,6 +2,8 @@ from celery import shared_task
 
 from .audit_retention import purge_expired_audit_events
 from .services.notices import send_notification_task  # noqa: F401 (registered for the worker: F8)
+from .services.reconciliation import nightly_scan  # noqa: F401 (registered for the worker: wave E, beat 06:45)
+from .services.staff_alerts import daily_digest  # noqa: F401 (registered for the worker: wave E, beat 07:30)
 
 
 @shared_task

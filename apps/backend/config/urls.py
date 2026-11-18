@@ -18,8 +18,6 @@ from oilmill.views import (
     MillingBatchViewSet,
     QueueTicketViewSet,
     ScaleConfigurationView,
-    StorageTankViewSet,
-    TankMovementViewSet,
     TodaysCustomerChargeDetailView,
     UserManagementViewSet,
     WeighingIngestView,
@@ -49,8 +47,13 @@ from oilmill.views import (
     send_customer_notification,
     todays_customer_charges,
 )
+from oilmill.views.tanks import StorageTankViewSet, TankMovementViewSet
 
-FEATURE_URL_MODULES = ("provenance", "pricing", "receipts", "portal", "molenda", "campaign_stats", "notices")
+FEATURE_URL_MODULES = (
+    "provenance", "pricing", "receipts", "portal", "molenda", "campaign_stats", "notices",
+    # wave E (docs/specs/amministrazione-sian-pacchetti.md §2 E0): empty until their package fills them
+    "compliance", "stock", "credits", "reconciliation", "reminders", "tanks",
+)
 
 router = DefaultRouter()
 router.register("customers", CustomerViewSet, basename="customer")

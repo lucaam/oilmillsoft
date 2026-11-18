@@ -23,8 +23,6 @@ from .profile_public import (
 from .queue import (
     MillingBatchViewSet,
     QueueTicketViewSet,
-    StorageTankViewSet,
-    TankMovementViewSet,
 )
 from .reference import (
     ISTATCommuneListView,
@@ -43,6 +41,7 @@ from .settings_dashboard import (
     operations_insights,
     todays_customer_charges,
 )
+from .tanks import StorageTankViewSet, TankMovementViewSet
 from .users import UserManagementViewSet
 from .weighings import AuditEventsView, WeighingIngestView, WeighingViewSet
 

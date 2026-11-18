@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
+from django.db.models.functions import Coalesce, Now
 from django.utils import timezone
 
 User = get_user_model()
@@ -118,6 +119,29 @@ class Customer(VersionedModel):
     consent_sms = models.BooleanField(default=False, db_default=False)
     consent_updated_at = models.DateTimeField(null=True, blank=True)
     preferred_language = models.CharField(max_length=2, choices=LANGUAGE_CHOICES, default="it", db_default="it")
+    # CUAA of the producer when it differs from the tax code and the VAT number (ADM-1): the
+    # self-use threshold is per producer. Personal data: never in audit, events or exports.
+    cuaa = models.CharField(max_length=16, blank=True, default="", db_default="")
+    # Payment terms and VAT regime (WP-PAG+ADM-5, fase-2-pagamenti-e-limiti.md §2.3), written by
+    # the credits package; an attribute only, no VAT is computed.
+    VAT_REGIME_UNKNOWN = "unknown"
+    VAT_REGIME_PRIVATE = "private"
+    VAT_REGIME_ORDINARY = "ordinary"
+    VAT_REGIME_AGRI_EXEMPT = "agri_exempt"
+    VAT_REGIME_FLAT_RATE = "flat_rate"
+    VAT_REGIME_CHOICES = [
+        (VAT_REGIME_UNKNOWN, "Unknown"),
+        (VAT_REGIME_PRIVATE, "Private person"),
+        (VAT_REGIME_ORDINARY, "Ordinary regime"),
+        (VAT_REGIME_AGRI_EXEMPT, "Agricultural producer, exempt"),
+        (VAT_REGIME_FLAT_RATE, "Flat-rate regime"),
+    ]
+    payment_terms_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    payment_terms_agreement = models.CharField(max_length=200, blank=True, default="", db_default="")
+    vat_regime = models.CharField(
+        max_length=16, choices=VAT_REGIME_CHOICES, default=VAT_REGIME_UNKNOWN, db_default=VAT_REGIME_UNKNOWN
+    )
+    vat_regime_checked_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -139,6 +163,8 @@ class Campaign(models.Model):
     start_date = models.DateField()
     end_date = models.DateField()
     is_current = models.BooleanField(default=False)
+    # prudent (high) yield % of the campaign for the self-use forecast (ADM-1): never to the SIAN
+    forecast_yield_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -282,6 +308,23 @@ class MillingBatch(VersionedModel):
     # olives kg) is computed (services.oil.yield_percent)
     oil_yield_l_per_kg = models.DecimalField(max_digits=6, decimal_places=3, null=True, blank=True)
     notes = models.TextField(blank=True)
+    # Destination of the oil at the completion (ADM-2, written by services.stock): T0A, given
+    # back at once, or T0B, stored in ``storage_tank``. "" = batches before wave E, read as T0A.
+    SIAN_MODE_NONE = ""
+    SIAN_MODE_T0A = "t0a"
+    SIAN_MODE_T0B = "t0b"
+    SIAN_MODE_CHOICES = [(SIAN_MODE_NONE, "Not recorded"), (SIAN_MODE_T0A, "T0A"), (SIAN_MODE_T0B, "T0B")]
+    sian_mode = models.CharField(max_length=3, choices=SIAN_MODE_CHOICES, blank=True, default="", db_default="")
+    storage_tank = models.ForeignKey(
+        "StorageTank", on_delete=models.PROTECT, null=True, blank=True, related_name="milling_batches"
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(sian_mode="t0b") | models.Q(storage_tank__isnull=False), name="milling_batch_t0b_tank"
+            ),
+        ]
 
 
 class StorageTank(models.Model):
@@ -304,6 +347,9 @@ class StorageTank(models.Model):
     location = models.CharField(max_length=120, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_AVAILABLE)
     notes = models.TextField(blank=True)
+    # ADM-2: the code of the container at the SIAN (ANAGSILO); a retired tank takes no loads
+    sian_code = models.CharField(max_length=20, blank=True, default="", db_default="")
+    retired_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -316,12 +362,7 @@ class StorageTank(models.Model):
     def current_liters(self):
         total = 0
         for movement in self.movements.all():
-            if movement.movement_type == TankMovement.TYPE_LOAD:
-                total += movement.liters
-            elif movement.movement_type == TankMovement.TYPE_UNLOAD:
-                total -= movement.liters
-            else:
-                total += movement.liters
+            total += movement.signed_liters
         return total
 
     @property
@@ -332,6 +373,18 @@ class StorageTank(models.Model):
 
 
 class TankMovement(models.Model):
+    """A movement of oil in a tank.
+
+    Wave E (ADM-2, §4.2) adds the owner (a customer, or null for the mill), the kilos, the
+    kind and the direction; ``stock.move`` becomes the only writer and the movements become
+    immutable (a mistake is reversed, never deleted). For the new kinds ``movement_type`` is
+    ``load`` (direction 1) or ``unload`` (−1) and ``liters`` is never negative.
+
+    ``legacy`` rows (Phase 1 and the generic API until ADM-2 replaces it) keep the sign in the
+    liters of an ``adjustment``; migration 0064 moved a negative adjustment's sign to
+    ``direction`` (liters in absolute value) and filled kilos, owner and partita from the
+    batch. ``signed_liters`` reads both forms."""
+
     TYPE_LOAD = "load"
     TYPE_UNLOAD = "unload"
     TYPE_ADJUSTMENT = "adjustment"
@@ -342,6 +395,36 @@ class TankMovement(models.Model):
         (TYPE_ADJUSTMENT, "Adjustment"),
     ]
 
+    KIND_LEGACY = "legacy"
+    KIND_MILLING_LOAD = "milling_load"
+    KIND_MOLENDA_UNLOAD = "molenda_unload"
+    KIND_MOLENDA_LOAD = "molenda_load"
+    KIND_RETURN_BULK = "return_bulk"
+    KIND_TRANSFER_OUT = "transfer_out"
+    KIND_TRANSFER_IN = "transfer_in"
+    KIND_LOSS = "loss"
+    KIND_OPENING_BALANCE = "opening_balance"
+    KIND_CORRECTION = "correction"
+    KIND_REVERSAL = "reversal"
+    KIND_BOTTLING_UNLOAD = "bottling_unload"  # ADM-3 (wave F)
+    KIND_CHOICES = [
+        (KIND_LEGACY, "Legacy"),
+        (KIND_MILLING_LOAD, "Milling load (T0B)"),
+        (KIND_MOLENDA_UNLOAD, "Molenda unload"),
+        (KIND_MOLENDA_LOAD, "Molenda load"),
+        (KIND_RETURN_BULK, "Bulk return"),
+        (KIND_TRANSFER_OUT, "Transfer out"),
+        (KIND_TRANSFER_IN, "Transfer in"),
+        (KIND_LOSS, "Loss"),
+        (KIND_OPENING_BALANCE, "Opening balance"),
+        (KIND_CORRECTION, "Oil correction"),
+        (KIND_REVERSAL, "Reversal"),
+        (KIND_BOTTLING_UNLOAD, "Bottling unload"),
+    ]
+    DIRECTION_IN = 1
+    DIRECTION_OUT = -1
+    DIRECTION_CHOICES = [(DIRECTION_IN, "In"), (DIRECTION_OUT, "Out")]
+
     # PROTECT: deleting a tank used to delete its movements, i.e. the oil traceability.
     storage_tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, related_name="movements")
     milling_batch = models.ForeignKey(MillingBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="tank_movements")
@@ -349,12 +432,60 @@ class TankMovement(models.Model):
     liters = models.DecimalField(max_digits=10, decimal_places=2)
     moved_at = models.DateTimeField(default=timezone.now)
     notes = models.TextField(blank=True)
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_LEGACY, db_default=KIND_LEGACY)
+    direction = models.SmallIntegerField(choices=DIRECTION_CHOICES, default=DIRECTION_IN, db_default=DIRECTION_IN)
+    owner = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="tank_movements")  # null: the mill
+    kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)  # null only for legacy rows
+    density_kg_per_l = models.DecimalField(max_digits=5, decimal_places=4, null=True, blank=True)
+    ticket = models.ForeignKey(QueueTicket, on_delete=models.PROTECT, null=True, blank=True, related_name="tank_movements")
+    # SET_NULL: the delivery's undo deletes the OilSettlement, its movements stay (reversed)
+    settlement = models.ForeignKey("OilSettlement", on_delete=models.SET_NULL, null=True, blank=True, related_name="movements")
+    correction = models.ForeignKey("OilCorrection", on_delete=models.PROTECT, null=True, blank=True, related_name="tank_movements")
+    reverses = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="reversed_by")
+    pair = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")  # transfer out/in
+    reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    document_ref = models.CharField(max_length=60, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
 
     class Meta:
         ordering = ["-moved_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(direction__in=[1, -1]), name="tank_movement_direction"),
+            models.CheckConstraint(
+                # kg IS NOT NULL: in SQL a NULL kg would pass "kg > 0" (null only for legacy rows)
+                condition=models.Q(kind="legacy") | models.Q(kg__isnull=False, kg__gt=0, liters__gte=0),
+                name="tank_movement_quantities",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind="reversal") | models.Q(reverses__isnull=False), name="tank_movement_reversal_target"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["storage_tank", "owner"], name="tank_movement_tank_owner"),
+            models.Index(fields=["owner", "moved_at"], name="tank_movement_owner_moved"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.storage_tank.code} {self.movement_type} {self.liters}L"
+
+    @property
+    def signed_liters(self):
+        """The litres with their sign: + loads, − unloads; an adjustment keeps the sign of its
+        litres (legacy) times its direction (0064 moved a negative sign there)."""
+        if self.movement_type == self.TYPE_LOAD:
+            return self.liters
+        if self.movement_type == self.TYPE_UNLOAD:
+            return -self.liters
+        return self.liters * self.direction
+
+    @property
+    def api_liters(self):
+        """The litres as the generic movements API shows them (before ADM-2): an adjustment
+        with its sign, loads and unloads as recorded."""
+        if self.movement_type == self.TYPE_ADJUSTMENT:
+            return self.liters * self.direction
+        return self.liters
 
 
 class UserProfile(models.Model):
@@ -536,6 +667,9 @@ class Weighing(VersionedModel):
     is_organic = models.BooleanField(default=False, db_default=False)
     certification = models.CharField(max_length=3, choices=CERTIFICATION_CHOICES, blank=True, default="", db_default="")
     certification_name = models.CharField(max_length=120, blank=True, default="", db_default="")  # e.g. "Terra di Bari"
+    # Transport document of the customer for the olives (R12, ADM-1), written by its endpoint.
+    customer_document_number = models.CharField(max_length=40, blank=True, default="", db_default="")
+    customer_document_date = models.DateField(null=True, blank=True)
 
     class Meta:
         ordering = ["-occurred_at"]
@@ -838,6 +972,214 @@ class AppConfiguration(models.Model):
         return config
 
 
+class AdminPolicy(models.Model):
+    """The administrative policies of the installation (wave E, docs/specs/
+    amministrazione-sian-pacchetti.md §1.3): one row, ``get_current()``.
+
+    The fields are split in sections, one per package (``SECTIONS``): each package owns the
+    ``GET``/``PATCH /api/v1/admin-policy/<section>/`` of its section. A ``*_roles`` field
+    (``ROLE_FIELDS``) names one of two closed groups, ``admins`` or ``staff``: the server
+    applies it with ``permissions.policy_roles(<field>)``, ``/api/v1/me/`` exposes it as
+    ``policy_roles``. Every value has a ``db_default``. A policy may be stricter than the law,
+    never looser: the legal values are ``RegulatoryThreshold`` rows, not fields here."""
+
+    ROLES_ADMINS = "admins"
+    ROLES_STAFF = "staff"
+    ROLE_GROUP_CHOICES = [(ROLES_ADMINS, "Administrators"), (ROLES_STAFF, "Office staff")]
+
+    # --- section "compliance" (ADM-1, §3.2) ---
+    SELF_USE_WARN = "warn"
+    SELF_USE_CONFIRM = "confirm"
+    SELF_USE_BLOCK = "block"
+    SELF_USE_POLICY_CHOICES = [(SELF_USE_WARN, "Warn"), (SELF_USE_CONFIRM, "Confirm with a reason"), (SELF_USE_BLOCK, "Block")]
+    FORECAST_HISTORY = "history"
+    FORECAST_MANUAL = "manual"
+    FORECAST_MODE_CHOICES = [(FORECAST_HISTORY, "From the history"), (FORECAST_MANUAL, "Manual")]
+    OIL_LOCK_DELIVERY = "delivery"
+    OIL_LOCK_COMPLETION = "completion"
+    OIL_LOCK_CHOICES = [(OIL_LOCK_DELIVERY, "At the delivery"), (OIL_LOCK_COMPLETION, "At the completion")]
+
+    # null: the legal threshold (RegulatoryThreshold FASCICOLO_SELF_USE_MAX), never above it
+    self_use_cap_kg = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    self_use_prewarning_ratio = models.DecimalField(
+        max_digits=3, decimal_places=2, default=Decimal("0.80"), db_default=Decimal("0.80")
+    )
+    self_use_policy = models.CharField(
+        max_length=8, choices=SELF_USE_POLICY_CHOICES, default=SELF_USE_CONFIRM, db_default=SELF_USE_CONFIRM
+    )
+    forecast_yield_mode = models.CharField(
+        max_length=8, choices=FORECAST_MODE_CHOICES, default=FORECAST_HISTORY, db_default=FORECAST_HISTORY
+    )
+    forecast_yield_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    forecast_yield_fallback_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("20.00"), db_default=Decimal("20.00")
+    )
+    oil_correction_roles = models.CharField(
+        max_length=8, choices=ROLE_GROUP_CHOICES, default=ROLES_ADMINS, db_default=ROLES_ADMINS
+    )
+    # null: a second approval is never required
+    oil_correction_four_eyes_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True, default=Decimal("2.00"), db_default=Decimal("2.00")
+    )
+    oil_edit_lock = models.CharField(
+        max_length=10, choices=OIL_LOCK_CHOICES, default=OIL_LOCK_DELIVERY, db_default=OIL_LOCK_DELIVERY
+    )
+
+    # --- section "stock" (F6+ADM-2, §4.2) ---
+    DESTINATION_CHOICES = [("t0a", "T0A, given back at once"), ("t0b", "T0B, stored in a tank")]
+    MULTI_OWNER_WARN = "warn"
+    MULTI_OWNER_BLOCK = "block"
+    MULTI_OWNER_CHOICES = [(MULTI_OWNER_WARN, "Warn"), (MULTI_OWNER_BLOCK, "Block")]
+
+    default_milling_destination = models.CharField(
+        max_length=3, choices=DESTINATION_CHOICES, default="t0a", db_default="t0a"
+    )
+    multi_owner_tank_policy = models.CharField(
+        max_length=5, choices=MULTI_OWNER_CHOICES, default=MULTI_OWNER_WARN, db_default=MULTI_OWNER_WARN
+    )
+    stock_adjustment_roles = models.CharField(
+        max_length=8, choices=ROLE_GROUP_CHOICES, default=ROLES_ADMINS, db_default=ROLES_ADMINS
+    )
+    molenda_tank_required = models.BooleanField(default=False, db_default=False)
+
+    # --- section "credits" (WP-PAG+ADM-5, §5.2; the AppConfiguration fields of payments §2.3) ---
+    MEMBER_DUE_SAME = "same"
+    MEMBER_DUE_DAYS = "days"
+    MEMBER_DUE_CAMPAIGN_END = "campaign_end"
+    MEMBER_DUE_CHOICES = [
+        (MEMBER_DUE_SAME, "Same as the other customers"),
+        (MEMBER_DUE_DAYS, "After N days"),
+        (MEMBER_DUE_CAMPAIGN_END, "At the end of the campaign"),
+    ]
+    PICKUP_WARN = "warn"
+    PICKUP_BLOCK_TABLET = "block_tablet"
+    PICKUP_CHOICES = [(PICKUP_WARN, "Warn"), (PICKUP_BLOCK_TABLET, "Block the tablet")]
+    DOCUMENT_REQUIRE = "require"
+    DOCUMENT_WARN = "warn"
+    DOCUMENT_CHOICES = [(DOCUMENT_REQUIRE, "Required"), (DOCUMENT_WARN, "Warn")]
+    RECONCILIATION_WARN = "warn"
+    RECONCILIATION_BLOCK_DELIVERY = "block_delivery"
+    RECONCILIATION_ITEM_POLICIES = (RECONCILIATION_WARN, RECONCILIATION_BLOCK_DELIVERY)
+
+    payment_terms_b2b_days = models.PositiveSmallIntegerField(default=30, db_default=30)
+    payment_terms_private_days = models.PositiveSmallIntegerField(default=0, db_default=0)
+    member_due_rule = models.CharField(
+        max_length=12, choices=MEMBER_DUE_CHOICES, default=MEMBER_DUE_CAMPAIGN_END, db_default=MEMBER_DUE_CAMPAIGN_END
+    )
+    member_payment_terms_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    pickup_open_balance_policy = models.CharField(max_length=12, choices=PICKUP_CHOICES, default=PICKUP_WARN, db_default=PICKUP_WARN)
+    cash_split_window_days = models.PositiveSmallIntegerField(default=7, db_default=7)
+    payment_document_policy = models.CharField(
+        max_length=8, choices=DOCUMENT_CHOICES, default=DOCUMENT_REQUIRE, db_default=DOCUMENT_REQUIRE
+    )
+    reconciliation_close_roles = models.CharField(
+        max_length=8, choices=ROLE_GROUP_CHOICES, default=ROLES_ADMINS, db_default=ROLES_ADMINS
+    )
+    # {code: "warn" | "block_delivery"}: the only configurable block (the delivery), never the SIAN
+    reconciliation_item_policies = models.JSONField(default=dict, db_default={}, blank=True)
+    reconciliation_reminder_days = models.PositiveSmallIntegerField(default=3, db_default=3)
+    document_unmatched_grace_days = models.PositiveSmallIntegerField(default=7, db_default=7)
+
+    # --- section "notifications" (WP-NOT, §7.2) ---
+    reminder_min_interval_days = models.PositiveSmallIntegerField(default=7, db_default=7)
+    # off: the reminders rest on the contract (to be confirmed with the privacy consultant, P-6)
+    reminder_requires_consent = models.BooleanField(default=False, db_default=False)
+    push_staff_events = models.BooleanField(default=False, db_default=False)
+    staff_digest_enabled = models.BooleanField(default=True, db_default=True)
+
+    # The fields of each section (the PATCH of a section accepts only its own) and the
+    # configurable role fields (``admins`` | ``staff``). Wave F adds its sections (bottling, sian).
+    SECTIONS = {
+        "compliance": (
+            "self_use_cap_kg", "self_use_prewarning_ratio", "self_use_policy", "forecast_yield_mode",
+            "forecast_yield_percent", "forecast_yield_fallback_percent", "oil_correction_roles",
+            "oil_correction_four_eyes_percent", "oil_edit_lock",
+        ),
+        "stock": ("default_milling_destination", "multi_owner_tank_policy", "stock_adjustment_roles", "molenda_tank_required"),
+        "credits": (
+            "payment_terms_b2b_days", "payment_terms_private_days", "member_due_rule", "member_payment_terms_days",
+            "pickup_open_balance_policy", "cash_split_window_days", "payment_document_policy",
+            "reconciliation_close_roles", "reconciliation_item_policies", "reconciliation_reminder_days",
+            "document_unmatched_grace_days",
+        ),
+        "notifications": (
+            "reminder_min_interval_days", "reminder_requires_consent", "push_staff_events", "staff_digest_enabled",
+        ),
+    }
+    ROLE_FIELDS = ("oil_correction_roles", "stock_adjustment_roles", "reconciliation_close_roles")
+
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        verbose_name = "Administrative policy"
+        verbose_name_plural = "Administrative policies"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id=1), name="admin_policy_single_row"),
+            models.CheckConstraint(
+                condition=models.Q(self_use_prewarning_ratio__gte=Decimal("0.50"), self_use_prewarning_ratio__lte=Decimal("0.99")),
+                name="admin_policy_prewarning_ratio_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(oil_correction_roles__in=["admins", "staff"]), name="admin_policy_oil_correction_roles"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(stock_adjustment_roles__in=["admins", "staff"]), name="admin_policy_stock_adjustment_roles"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(reconciliation_close_roles__in=["admins", "staff"]),
+                name="admin_policy_reconciliation_close_roles",
+            ),
+        ]
+
+    @classmethod
+    def get_current(cls):
+        policy, _ = cls.objects.get_or_create(pk=1)
+        return policy
+
+
+class RegulatoryThreshold(models.Model):
+    """A legal threshold with its source and validity (wave E, E0; payments §2.3): the value in
+    force on a day is the row with the latest ``valid_from`` not after it
+    (``services.thresholds.value``). Only the superuser changes them, with a new dated version;
+    seeded by migration 0061. The oil density is not here: its only source is
+    ``AppConfiguration.oil_density_kg_per_l`` (F1)."""
+
+    UNIT_EUR = "EUR"
+    UNIT_KG = "KG"
+    UNIT_DAYS = "DAYS"
+    UNIT_KG_L = "KG_L"
+    UNIT_RATIO = "RATIO"
+    UNIT_CHOICES = [(UNIT_EUR, "EUR"), (UNIT_KG, "kg"), (UNIT_DAYS, "Days"), (UNIT_KG_L, "kg/L"), (UNIT_RATIO, "Ratio")]
+    PERIOD_OPERATION = "operation"
+    PERIOD_CAMPAIGN = "campaign"
+    PERIOD_YEAR = "year"
+    PERIOD_CHOICES = [(PERIOD_OPERATION, "Per operation"), (PERIOD_CAMPAIGN, "Per campaign"), (PERIOD_YEAR, "Per year")]
+
+    code = models.CharField(max_length=48)
+    value = models.DecimalField(max_digits=14, decimal_places=4)
+    unit = models.CharField(max_length=8, choices=UNIT_CHOICES)
+    period = models.CharField(max_length=12, choices=PERIOD_CHOICES)
+    valid_from = models.DateField()
+    valid_to = models.DateField(null=True, blank=True)
+    source_title = models.CharField(max_length=200, blank=True, default="", db_default="")
+    source_url = models.URLField(max_length=500, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["code", "-valid_from"]
+        constraints = [
+            models.UniqueConstraint(fields=["code", "valid_from"], name="uq_threshold_code_valid_from"),
+            models.CheckConstraint(
+                condition=models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=models.F("valid_from")),
+                name="threshold_valid_to_after_from",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} {self.value} ({self.valid_from})"
+
+
 class PushSubscription(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="push_subscriptions")
     endpoint = models.URLField(max_length=2048, unique=True)
@@ -1056,6 +1398,10 @@ class OilSettlement(models.Model):
     molenda_kg = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"), db_default=Decimal("0"))
     override_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
     oil_returned_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    # T0B partite (ADM-2): the customer's oil left in the tank after the molenda and the withdrawal
+    oil_kept_in_stock_kg = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0"), db_default=Decimal("0")
+    )
     amount_total = models.DecimalField(max_digits=10, decimal_places=2)
     amount_settled_in_oil = models.DecimalField(
         max_digits=10, decimal_places=2, default=Decimal("0"), db_default=Decimal("0")
@@ -1066,6 +1412,11 @@ class OilSettlement(models.Model):
     delivered_at = models.DateTimeField(default=timezone.now)
     delivered_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     notes = models.TextField(blank=True, default="", db_default="")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(oil_kept_in_stock_kg__gte=0), name="settlement_kept_in_stock_not_negative"),
+        ]
 
     def __str__(self) -> str:
         return f"Consegna partita {self.ticket_id} ({self.payment_mode})"
@@ -1158,3 +1509,399 @@ class IdempotencyKey(models.Model):
 
     def __str__(self) -> str:
         return f"{self.method} {self.path} ({self.key})"
+
+
+# --- Phase 2, wave E (docs/specs/amministrazione-sian-pacchetti.md): schema written by E0, -------
+# completed by the packages through their services (ADM-1, F6+ADM-2, WP-PAG+ADM-5, WP-NOT).
+
+
+class CustomerCampaignProfile(models.Model):
+    """What the office collects about a customer for a campaign (ADM-1, §3.2): where the oil
+    goes, the fascicolo aziendale, the oil milled elsewhere and a prudent yield. Written only
+    by services.compliance (the PATCH creates it when missing). ``exempt_declared`` (the
+    customer declares self-use only) counts as no fascicolo in the computation."""
+
+    DESTINATION_UNKNOWN = "unknown"
+    DESTINATION_SELF_USE = "self_use"
+    DESTINATION_SALE_OWN = "sale_own"
+    DESTINATION_SOLD_TO_MILL = "sold_to_mill"
+    DESTINATION_MIXED = "mixed"
+    DESTINATION_CHOICES = [
+        (DESTINATION_UNKNOWN, "Unknown"),
+        (DESTINATION_SELF_USE, "Self-use"),
+        (DESTINATION_SALE_OWN, "Sold by the producer"),
+        (DESTINATION_SOLD_TO_MILL, "Sold to the mill"),
+        (DESTINATION_MIXED, "Mixed"),
+    ]
+    FASCICOLO_UNKNOWN = "unknown"
+    FASCICOLO_ABSENT = "absent"
+    FASCICOLO_PRESENT = "present"
+    FASCICOLO_VERIFIED = "verified"
+    FASCICOLO_EXEMPT_DECLARED = "exempt_declared"
+    FASCICOLO_CHOICES = [
+        (FASCICOLO_UNKNOWN, "Unknown"),
+        (FASCICOLO_ABSENT, "Absent"),
+        (FASCICOLO_PRESENT, "Present"),
+        (FASCICOLO_VERIFIED, "Verified"),
+        (FASCICOLO_EXEMPT_DECLARED, "Self-use declared"),
+    ]
+
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name="campaign_profiles")
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="customer_profiles")
+    oil_destination = models.CharField(
+        max_length=16, choices=DESTINATION_CHOICES, default=DESTINATION_UNKNOWN, db_default=DESTINATION_UNKNOWN
+    )
+    fascicolo_status = models.CharField(
+        max_length=16, choices=FASCICOLO_CHOICES, default=FASCICOLO_UNKNOWN, db_default=FASCICOLO_UNKNOWN
+    )
+    fascicolo_checked_on = models.DateField(null=True, blank=True)
+    external_oil_kg = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"), db_default=Decimal("0"))
+    forecast_yield_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    collected_at = models.DateTimeField(null=True, blank=True)
+    collected_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    notes = models.TextField(blank=True, default="", db_default="")
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["campaign", "customer"]
+        constraints = [
+            models.UniqueConstraint(fields=["customer", "campaign"], name="uq_customer_campaign_profile"),
+            models.CheckConstraint(condition=models.Q(external_oil_kg__gte=0), name="profile_external_oil_not_negative"),
+            models.CheckConstraint(
+                condition=models.Q(forecast_yield_percent__isnull=True)
+                | models.Q(forecast_yield_percent__gt=0, forecast_yield_percent__lte=60),
+                name="profile_forecast_yield_range",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Profilo {self.customer_id} {self.campaign_id}"
+
+
+class OilCorrection(models.Model):
+    """A traced correction of the oil measured by a milling (ADM-1, §3.3): requested with a
+    reason, applied at once or after a second approval (four eyes), never deleted. ``before_*``
+    and ``after_*`` keep both values (2 decimals) with the batch's density. At most one
+    ``pending`` correction per batch."""
+
+    STATUS_PENDING = "pending"
+    STATUS_APPLIED = "applied"
+    STATUS_REJECTED = "rejected"
+    STATUS_CANCELLED = "cancelled"
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending"),
+        (STATUS_APPLIED, "Applied"),
+        (STATUS_REJECTED, "Rejected"),
+        (STATUS_CANCELLED, "Cancelled"),
+    ]
+
+    batch = models.ForeignKey(MillingBatch, on_delete=models.PROTECT, related_name="oil_corrections")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_PENDING, db_default=STATUS_PENDING)
+    reason = models.CharField(max_length=300)
+    measured_unit = models.CharField(max_length=2, choices=MillingBatch.UNIT_CHOICES)
+    before_kg = models.DecimalField(max_digits=10, decimal_places=2)
+    before_liters = models.DecimalField(max_digits=10, decimal_places=2)
+    before_unit = models.CharField(max_length=2, choices=MillingBatch.UNIT_CHOICES, blank=True, default="", db_default="")
+    density = models.DecimalField(max_digits=5, decimal_places=4)
+    after_kg = models.DecimalField(max_digits=10, decimal_places=2)
+    after_liters = models.DecimalField(max_digits=10, decimal_places=2)
+    deviation_percent = models.DecimalField(max_digits=7, decimal_places=2)
+    requires_second_approval = models.BooleanField(default=False, db_default=False)
+    requested_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    requested_by_username = models.CharField(max_length=150, blank=True, default="", db_default="")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-requested_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["batch"], condition=models.Q(status="pending"), name="uq_oil_correction_one_pending"
+            ),
+            models.CheckConstraint(condition=models.Q(after_kg__gt=0), name="oil_correction_after_kg_positive"),
+            models.CheckConstraint(
+                condition=models.Q(requires_second_approval=False)
+                | models.Q(decided_by__isnull=True)
+                | models.Q(requested_by__isnull=True)
+                | ~models.Q(decided_by=models.F("requested_by")),
+                name="oil_correction_four_eyes",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Correzione {self.id} batch {self.batch_id} ({self.status})"
+
+
+MONEY = {"max_digits": 10, "decimal_places": 2}
+
+
+class PartitaCreditQuerySet(models.QuerySet):
+    """The queries the credits, the staff alerts and the reconciliation share (§1.5)."""
+
+    def with_residual(self):
+        """Annotates ``allocated`` (Σ the allocations of payments not voided, 0.00 without any)
+        and ``residual`` (``amount_due`` − ``allocated``), in one query: a subquery per credit,
+        so it composes with other annotations without multiplying rows."""
+        allocated = (
+            PaymentAllocation.objects.filter(credit=models.OuterRef("pk"), payment__voided_at__isnull=True)
+            .order_by()
+            .values("credit")
+            .annotate(total=models.Sum("amount"))
+            .values("total")
+        )
+        money = models.DecimalField(**MONEY)
+        return self.annotate(
+            allocated=Coalesce(
+                models.Subquery(allocated, output_field=money), models.Value(Decimal("0.00"), output_field=money)
+            ),
+        ).annotate(residual=models.ExpressionWrapper(models.F("amount_due") - models.F("allocated"), output_field=money))
+
+    def open(self):
+        return self.filter(status=PartitaCredit.STATUS_OPEN)
+
+    def overdue(self, day=None):
+        """Open credits past their due date on ``day`` (default: today, Europe/Rome)."""
+        day = day or timezone.localdate()
+        return self.open().filter(due_date__lt=day)
+
+
+class PartitaCredit(models.Model):
+    """What a partita owes the mill (WP-PAG+ADM-5, payments §2.2-§2.3): born at the delivery,
+    or provisional at a pickup without delivery. Never deleted: cancelled. The fiscal documents
+    are linked through ``FiscalDocumentCredit``; the residual is ``amount_due`` minus the
+    allocations of payments not voided (``PartitaCredit.objects.with_residual()``)."""
+
+    STATUS_OPEN = "open"
+    STATUS_SETTLED = "settled"
+    STATUS_CANCELLED = "cancelled"
+    STATUS_CHOICES = [(STATUS_OPEN, "Open"), (STATUS_SETTLED, "Settled"), (STATUS_CANCELLED, "Cancelled")]
+    TERMS_B2B = "b2b"
+    TERMS_PRIVATE = "private"
+    TERMS_MEMBER = "member"
+    TERMS_CUSTOMER = "customer"
+    TERMS_AGREEMENT = "agreement"
+    TERMS_CHOICES = [
+        (TERMS_B2B, "Between businesses"),
+        (TERMS_PRIVATE, "Private customer"),
+        (TERMS_MEMBER, "Member"),
+        (TERMS_CUSTOMER, "Customer's own terms"),
+        (TERMS_AGREEMENT, "Agreement"),
+    ]
+
+    ticket = models.OneToOneField(QueueTicket, on_delete=models.PROTECT, related_name="credit")
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="credits")
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="credits")
+    amount_due = models.DecimalField(**MONEY)
+    is_provisional = models.BooleanField(default=False, db_default=False)
+    due_date = models.DateField(null=True, blank=True)
+    terms_days = models.PositiveSmallIntegerField(default=0, db_default=0)
+    terms_basis = models.CharField(max_length=12, choices=TERMS_CHOICES, blank=True, default="", db_default="")
+    agreement_note = models.CharField(max_length=200, blank=True, default="", db_default="")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_OPEN, db_default=STATUS_OPEN)
+    settled_at = models.DateTimeField(null=True, blank=True)
+    overdue_notified_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    objects = PartitaCreditQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["due_date", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount_due__gte=0), name="credit_amount_due_not_negative"),
+        ]
+        indexes = [
+            models.Index(fields=["customer", "status"], name="credit_customer_status"),
+            models.Index(fields=["status", "due_date"], name="credit_status_due_date"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Credito partita {self.ticket_id} ({self.status})"
+
+
+class FiscalDocument(models.Model):
+    """A fiscal document issued by the mill (ADM-5, §5.2): the commercial document of the
+    electronic cash register, an invoice, or another one. Immutable (number, date and amount
+    never change): a mistake is voided with a reason and a new document is created."""
+
+    KIND_COMMERCIAL = "commercial"
+    KIND_INVOICE = "invoice"
+    KIND_OTHER = "other"
+    KIND_CHOICES = [(KIND_COMMERCIAL, "Commercial document"), (KIND_INVOICE, "Invoice"), (KIND_OTHER, "Other")]
+    SOURCE_MANUAL = "manual"
+    SOURCE_FIC_IMPORT = "fic_import"
+    SOURCE_CHOICES = [(SOURCE_MANUAL, "Manual"), (SOURCE_FIC_IMPORT, "Fatture in Cloud import")]
+
+    kind = models.CharField(max_length=12, choices=KIND_CHOICES)
+    number = models.CharField(max_length=40)
+    rt_serial = models.CharField(max_length=20, blank=True, default="", db_default="")  # serial of the cash register
+    issued_on = models.DateField()
+    amount = models.DecimalField(**MONEY)
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="fiscal_documents")
+    source = models.CharField(max_length=12, choices=SOURCE_CHOICES, default=SOURCE_MANUAL, db_default=SOURCE_MANUAL)
+    external_id = models.CharField(max_length=64, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-issued_on", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="fiscal_document_amount_positive"),
+            models.UniqueConstraint(
+                fields=["kind", "rt_serial", "number", "issued_on"],
+                condition=models.Q(voided_at__isnull=True),
+                name="uq_fiscal_document_active",
+            ),
+        ]
+        indexes = [models.Index(fields=["customer", "issued_on"], name="fiscal_document_customer_date")]
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.number} ({self.issued_on})"
+
+
+class Payment(models.Model):
+    """A payment received from a customer (WP-PAG+ADM-5, payments §2.3): never deleted, voided
+    (ADMINS). Its fiscal document is ``fiscal_document``; without one the payment carries the
+    reason the document is still to be issued and a reconciliation item is open."""
+
+    METHOD_CASH = "cash"
+    METHOD_POS = "pos"
+    METHOD_BANK_TRANSFER = "bank_transfer"
+    METHOD_CHEQUE = "cheque"
+    METHOD_OIL = "oil"
+    METHOD_OTHER = "other"
+    METHOD_CHOICES = [
+        (METHOD_CASH, "Cash"),
+        (METHOD_POS, "Card (POS)"),
+        (METHOD_BANK_TRANSFER, "Bank transfer"),
+        (METHOD_CHEQUE, "Cheque"),
+        (METHOD_OIL, "Oil"),
+        (METHOD_OTHER, "Other"),
+    ]
+
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="payments")
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="payments")  # of ``received_on``
+    received_on = models.DateField()
+    amount = models.DecimalField(**MONEY)
+    method = models.CharField(max_length=16, choices=METHOD_CHOICES)
+    oil_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    oil_value_per_kg = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    reference = models.CharField(max_length=64, blank=True, default="", db_default="")  # CRO/TRN, POS, cheque number
+    fiscal_document = models.ForeignKey(
+        FiscalDocument, on_delete=models.PROTECT, null=True, blank=True, related_name="payments"
+    )
+    document_pending_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+    recorded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    recorded_by_username = models.CharField(max_length=150, blank=True, default="", db_default="")
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-received_on", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="payment_amount_positive"),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(method="oil", oil_kg__isnull=False, oil_value_per_kg__isnull=False)
+                    | (~models.Q(method="oil") & models.Q(oil_kg__isnull=True, oil_value_per_kg__isnull=True))
+                ),
+                name="payment_oil_fields",
+            ),
+        ]
+        indexes = [models.Index(fields=["customer", "received_on"], name="payment_customer_received")]
+
+    def __str__(self) -> str:
+        return f"Incasso {self.id} ({self.method} {self.amount})"
+
+
+class PaymentAllocation(models.Model):
+    """The part of a payment allocated to a credit (payments §2.4): never above its residual."""
+
+    payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="allocations")
+    credit = models.ForeignKey(PartitaCredit, on_delete=models.PROTECT, related_name="allocations")
+    amount = models.DecimalField(**MONEY)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(fields=["payment", "credit"], name="uq_payment_allocation"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="payment_allocation_amount_positive"),
+        ]
+
+
+class FiscalDocumentCredit(models.Model):
+    """How much of a fiscal document certifies a credit (ADM-5: invoice → partita)."""
+
+    document = models.ForeignKey(FiscalDocument, on_delete=models.PROTECT, related_name="credit_links")
+    credit = models.ForeignKey(PartitaCredit, on_delete=models.PROTECT, related_name="document_links")
+    amount = models.DecimalField(**MONEY)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(fields=["document", "credit"], name="uq_fiscal_document_credit"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="fiscal_document_credit_amount_positive"),
+        ]
+
+
+class ReconciliationItem(models.Model):
+    """An open point of the reconciliation (ADM-5, §5.3), recomputed by
+    services.reconciliation: it resolves itself when its cause disappears, or is closed by hand
+    with a reason. At most one ``open`` item per (``code``, ``subject_key``, e.g. ``payment:12``).
+    ``details`` holds ids, amounts and kg only. Wave F adds ``sian_operation`` and ``sale``."""
+
+    STATUS_OPEN = "open"
+    STATUS_RESOLVED = "resolved"
+    STATUS_CLOSED = "closed"
+    STATUS_CHOICES = [(STATUS_OPEN, "Open"), (STATUS_RESOLVED, "Resolved"), (STATUS_CLOSED, "Closed")]
+    SEVERITY_WARNING = "warning"
+    SEVERITY_BLOCK = "block"
+    SEVERITY_CHOICES = [(SEVERITY_WARNING, "Warning"), (SEVERITY_BLOCK, "Blocks the delivery")]
+
+    code = models.CharField(max_length=40)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_OPEN, db_default=STATUS_OPEN)
+    severity = models.CharField(max_length=8, choices=SEVERITY_CHOICES, default=SEVERITY_WARNING, db_default=SEVERITY_WARNING)
+    subject_key = models.CharField(max_length=64)
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="reconciliation_items")
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items")
+    ticket = models.ForeignKey(QueueTicket, on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items")
+    payment = models.ForeignKey(Payment, on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items")
+    document = models.ForeignKey(
+        FiscalDocument, on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
+    )
+    details = models.JSONField(default=dict, db_default={}, blank=True)
+    detected_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    close_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    last_reminded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-detected_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["code", "subject_key"], condition=models.Q(status="open"), name="uq_reconciliation_item_open"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["status", "code"], name="recon_item_status_code"),
+            models.Index(fields=["customer", "status"], name="recon_item_customer_status"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} {self.subject_key} ({self.status})"

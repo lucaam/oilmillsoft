@@ -10,7 +10,15 @@ lists which fields changed (``fields``) but never their text; a movement's milli
 customer's name (CLAUDE.md, personal data).
 
 ADM-2 (wave E) will make the movements immutable; for now they are only audited.
+
+Wave E (E0): the movements written here are ``legacy`` rows kept in the form of migration 0064,
+so the stock of ADM-2 reads them like the migrated ones: the sign in ``direction`` (−1 for an
+unload or a negative adjustment, whose litres are stored positive), ``kg`` from the litres and
+the batch's density (or 0.9160), owner and partita from the batch. The API still speaks
+signed litres for an adjustment (``TankMovement.api_liters``), and so do the audit snapshots.
 """
+
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from rest_framework.exceptions import NotFound
@@ -19,6 +27,8 @@ from ..models import StorageTank, TankMovement
 from ..public_payloads import HUNDREDTHS as LITERS
 from ..public_payloads import decimal_text
 from .audit import record as audit
+
+LEGACY_DENSITY = Decimal("0.9160")  # migration 0064's default for a movement without a batch
 
 TANK_FIELDS = ("code", "name", "capacity_liters", "material", "location", "status", "notes")
 MOVEMENT_FIELDS = ("storage_tank", "milling_batch", "movement_type", "liters", "moved_at", "notes")
@@ -46,7 +56,7 @@ def movement_snapshot(movement):
         "milling_batch_id": movement.milling_batch_id,
         "queue_ticket_id": batch.ticket_id if batch is not None else None,
         "movement_type": movement.movement_type,
-        "liters": decimal_text(movement.liters, LITERS),
+        "liters": decimal_text(movement.api_liters, LITERS),
         "moved_at": movement.moved_at.isoformat() if movement.moved_at else None,
         "has_notes": bool(movement.notes),
     }
@@ -120,10 +130,35 @@ def _locked_movement(pk):
     return movement
 
 
+def _from_api(movement):
+    """In memory, the litres as the API gives them (an adjustment signed, direction 1)."""
+    movement.liters = movement.api_liters
+    movement.direction = TankMovement.DIRECTION_IN
+
+
+def to_stock_form(movement):
+    """In memory, a legacy movement in the form of migration 0064 (from the API form)."""
+    liters = movement.liters
+    if movement.movement_type == TankMovement.TYPE_ADJUSTMENT and liters < 0:
+        movement.direction, movement.liters = TankMovement.DIRECTION_OUT, -liters
+    elif movement.movement_type == TankMovement.TYPE_UNLOAD:
+        movement.direction = TankMovement.DIRECTION_OUT
+    else:
+        movement.direction = TankMovement.DIRECTION_IN
+    batch = movement.milling_batch
+    density = (batch.oil_density_kg_per_l if batch is not None else None) or LEGACY_DENSITY
+    movement.density_kg_per_l = density
+    movement.kg = (abs(liters) * density).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    movement.ticket_id = batch.ticket_id if batch is not None else None
+    movement.owner_id = batch.ticket.customer_id if batch is not None else None
+
+
 def create_movement(data, *, actor):
     """A new movement from serializer ``validated_data``, audited as ``tank_movement.created``."""
     with transaction.atomic():
-        movement = TankMovement.objects.create(**data)
+        movement = TankMovement(**data)
+        to_stock_form(movement)
+        movement.save()
         audit("tank_movement.created", {"movement_id": movement.id, "tank_id": movement.storage_tank_id},
               actor=actor, target=movement, after=movement_snapshot(movement))
         return movement
@@ -132,11 +167,15 @@ def create_movement(data, *, actor):
 def update_movement(pk, data, *, actor):
     with transaction.atomic():
         movement = _locked_movement(pk)
+        _from_api(movement)  # the request's litres are signed: compared and applied as such
         changed = _changed(movement, data, MOVEMENT_FIELDS)
         if not changed:
             return movement
         before = movement_snapshot(movement)
-        _apply(movement, data)
+        for key, value in data.items():
+            setattr(movement, key, value)
+        to_stock_form(movement)
+        movement.save()
         audit("tank_movement.updated", {"movement_id": movement.id, "tank_id": movement.storage_tank_id, **_payload(changed)},
               actor=actor, target=movement, before=before, after=movement_snapshot(movement))
         return movement

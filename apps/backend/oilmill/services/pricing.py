@@ -466,6 +466,14 @@ def remove_line(ticket, line_id, *, actor):
         return summary(ticket)
 
 
+def _amount_changed(ticket, actor):
+    """Wave E seam (§1.5): the credit of the partita follows its charges, in this transaction
+    and under the ticket lock (credits.on_amount_changed, a no-op until WP-PAG+ADM-5)."""
+    from . import credits  # at call time: the credits service reads the charges from here
+
+    credits.on_amount_changed(ticket, actor=actor)
+
+
 def close(ticket, actor):
     """Close the charges (STAFF): store the automatic lines with their prices and descriptions,
     then no line changes. Idempotent: closed charges are returned as they are (with
@@ -499,6 +507,7 @@ def close(ticket, actor):
         ticket.charges_closed_at = timezone.now()
         ticket.charges_closed_by = user
         ticket.save(update_fields=["charges_closed_at", "charges_closed_by", "updated_at"])
+        _amount_changed(ticket, actor)
         after = summary(ticket)
         audit(
             "charges.closed",
@@ -526,6 +535,7 @@ def reopen(ticket, actor):
         ticket.charges_closed_at = None
         ticket.charges_closed_by = None
         ticket.save(update_fields=["charges_closed_at", "charges_closed_by", "updated_at"])
+        _amount_changed(ticket, actor)
         after = summary(ticket)
         audit(
             "charges.reopened",

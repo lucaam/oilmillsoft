@@ -1,4 +1,4 @@
-"""Realtime channels (/ws/customers/, /ws/operations/).
+"""Realtime channels (/ws/customers/, /ws/operations/, /ws/staff/).
 
 Events carry ids and non-personal fields only: clients refetch the details through the
 API, which applies the usual role checks. Connections are accepted and then immediately
@@ -16,7 +16,7 @@ import json
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 
-from .permissions import ALL_ROLES, CUSTOMER_READERS, user_role
+from .permissions import ALL_ROLES, CUSTOMER_READERS, STAFF, user_role
 
 CLOSE_RECONNECT = 4000
 CLOSE_UNAUTHENTICATED = 4401
@@ -87,3 +87,13 @@ class CustomerEventsConsumer(RealtimeConsumer):
 class OperationsEventsConsumer(RealtimeConsumer):
     group_name = "operations"
     allowed_roles = ALL_ROLES
+
+
+class StaffEventsConsumer(RealtimeConsumer):
+    """The office's own events (wave E, docs/specs/amministrazione-sian-pacchetti.md §1.4): only
+    superuser, admin and office join the group ``staff`` (4403 for tablet, forklift and viewer).
+    Published with ``services.staff_alerts.publish``: ids, states and counts only (credits,
+    corrections, reconciliation, compliance overrides), never names or amounts."""
+
+    group_name = "staff"
+    allowed_roles = STAFF

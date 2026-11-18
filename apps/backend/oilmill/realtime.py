@@ -52,8 +52,9 @@ def disconnect_session(socket_id, code=CLOSE_UNAUTHENTICATED) -> None:
 
 
 # What an event may carry to every connected client (and to the push services): ids, numbers,
-# states and timestamps, never personal data. The clients refetch the details through the API.
-EVENT_KEYS = frozenset({"event", "id", "status", "queue_number", "customer_number", "updated_at"})
+# states, timestamps and counts (wave E: the staff digest), never personal data. The clients
+# refetch the details through the API.
+EVENT_KEYS = frozenset({"event", "id", "status", "queue_number", "customer_number", "updated_at", "count"})
 
 
 def _allowed_key(key) -> bool:
@@ -77,7 +78,7 @@ def slim_event(payload) -> dict:
 
 
 def publish_after_commit(groups, payload, push=False) -> None:
-    """Send ``payload`` to the socket ``groups`` ("operations", "customers") once the current
+    """Send ``payload`` to the socket ``groups`` ("operations", "customers", "staff") once the current
     transaction commits; with ``push`` also as a web push. Only ids and states (``slim_event``);
     a Redis or push outage is logged, never an error for the caller."""
     groups = (groups,) if isinstance(groups, str) else tuple(groups)
