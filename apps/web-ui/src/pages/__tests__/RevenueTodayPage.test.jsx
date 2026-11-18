@@ -124,6 +124,37 @@ describe('RevenueTodayPage', { timeout: 20_000 }, () => {
     expect(JSON.parse(options.body)).toEqual({ price_per_kg: '0.135', date_from: '2026-11-13', date_to: '2026-11-13' })
   })
 
+  it('names the partite with closed charges that refused the repricing (all or nothing, 409)', async () => {
+    const lines = [{ id: 9, kind: 'manual', ticket_id: 41, queue_number: 17, closed: true }]
+    fetchMock.mockImplementation(async (url, options = {}) => {
+      if (options.method === 'PATCH') {
+        return {
+          ok: false,
+          status: 409,
+          headers: new Headers(),
+          json: async () => ({ detail: 'Alcune pesate sono in partite con addebiti chiusi.', code: 'charges_closed', weighing_ids: [1, 2], queue_ticket_ids: [41, 52] }),
+        }
+      }
+      // partita 52 is not among the row's lines (dated before the period): read from the queue
+      if (String(url).endsWith('/queue-tickets/52/')) return { ok: true, status: 200, json: async () => ({ id: 52, queue_number: 23 }) }
+      return { ok: true, status: 200, json: async () => ({ customers: [{ ...MARIO, partita_lines: lines }, ANNA], totals: { customers: 2, total_kg: '697.750', amount_due: '74.97' } }) }
+    })
+    renderPage('admin')
+    fireEvent.click(within(await screen.findByTestId('revenue-row-C0001')).getByTestId('revenue-edit-price'))
+    const modal = await screen.findByTestId('revenue-price-modal')
+    fireEvent.change(within(modal).getByTestId('revenue-price-input'), { target: { value: '0.18' } })
+    fireEvent.click(within(modal).getByTestId('revenue-price-save'))
+
+    const blocked = await within(modal).findByTestId('revenue-price-blocked')
+    expect(blocked).toHaveTextContent('Prezzo non cambiato: alcune partite hanno gli addebiti chiusi')
+    expect(within(blocked).getByTestId('revenue-price-blocked-partite')).toHaveTextContent('Partite: n. 17, n. 23')
+    expect(within(blocked).getByTestId('revenue-price-blocked-weighings')).toHaveTextContent('Pesate: 1, 2')
+    // the modal stays, nothing was repriced, and no success toast
+    expect(screen.getByTestId('revenue-price-modal')).toBeInTheDocument()
+    expect(toasts).toEqual([])
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/queue-tickets/'))).toHaveLength(1)
+  })
+
   it('refuses a price with more than 4 decimals without sending it', async () => {
     renderPage('admin')
     fireEvent.click(within(await screen.findByTestId('revenue-row-C0001')).getByTestId('revenue-edit-price'))

@@ -15,9 +15,10 @@ export default function ChargesButton({ ticket, user, onChanged }) {
   const [open, setOpen] = useState(false)
   const closed = Boolean(ticket?.charges_closed_at)
   // back in the queue from a milling without oil: still reachable while it has charges, so its
-  // lines can be deleted (a partita with lines is never removed from the queue). `has_charges`
-  // is read when the queue serializer exposes it; today only the closed charges are known.
-  const withCharges = closed || Boolean(ticket?.has_charges)
+  // lines can be deleted (a partita with lines is never removed from the queue). The queue
+  // serializer's `has_charges` (any line, manual or automatic) tells it; without the field (an
+  // older backend, a cached ticket) only closed charges do, and the statuses above still apply.
+  const withCharges = closed || ticket?.has_charges === true
   if (!ticket?.id || !can(user, 'charges.edit') || !(CHARGEABLE_STATUSES.includes(ticket.status) || withCharges)) return null
   const number = ticket.queue_number ?? ticket.id
   return (

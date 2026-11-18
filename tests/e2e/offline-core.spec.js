@@ -40,6 +40,11 @@ test.describe('Offline core', () => {
   test('I2: the network is up but the API does not answer: "server unreachable", then online again', async ({ page }) => {
     await page.goto('/queue')
     await expect(indicator(page)).toContainText('Online')
+    // The queue page stores the `settings` snapshot (its transitions): the weighings page reads
+    // it below while the API is away, so its data is "not up to date" until it reads the
+    // settings again. Waited for, so the run is the same every time (it was a race: the banner
+    // stayed after the reconnection whenever the snapshot was there).
+    await expect.poll(async () => ((await dumpIndexedDb(page)).snapshots || []).some((record) => record.name === 'settings')).toBe(true)
     await page.route(API, (route) => route.abort('connectionrefused'))
     try {
       // the next page asks the API, which does not answer
@@ -49,7 +54,7 @@ test.describe('Offline core', () => {
     } finally {
       await page.unroute(API)
     }
-    // the probe (every 10 s) finds the API again
+    // the probe (every 10 s) finds the API again, and the page reads what it showed from the cache
     await expect(indicator(page)).toContainText('Online', { timeout: 20_000 })
     await expect(banner(page)).toHaveCount(0)
   })

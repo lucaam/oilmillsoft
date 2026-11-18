@@ -128,6 +128,18 @@ describe('apiFetch results', () => {
     await expect(apiFetch('/customers/7/')).resolves.toEqual({ id: 7 })
     await expect(apiFetch('/customers/7/', { method: 'DELETE' })).resolves.toBeNull()
   })
+
+  it('reads a 202 Accepted like any success, also when the idempotency layer replays it', async () => {
+    // POST /notifications/customer/ (F8): queued for Celery, the same body on a retry
+    const body = { ticket_id: 12, results: { email: { ok: true, status: 'queued', notification_id: 10, code: '', detail: '' } } }
+    const replayed = new Headers({ 'Idempotent-Replayed': 'true' })
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 202, headers: new Headers(), json: async () => body })
+      .mockResolvedValueOnce({ ok: true, status: 202, headers: replayed, json: async () => body }))
+    const options = { method: 'POST', body: { ticket_id: 12, channels: ['email'] }, idempotencyKey: 'k-202' }
+    await expect(apiFetch('/notifications/customer/', options)).resolves.toEqual(body)
+    await expect(apiRequest('/notifications/customer/', options)).resolves.toEqual({ status: 202, data: body, headers: replayed })
+  })
 })
 
 describe('apiFetchBlob', () => {
@@ -199,6 +211,31 @@ describe('describeError', () => {
     expect(describeError(new ApiError('Errore 502', 502, null), 'Salvataggio non riuscito.')).toBe('Salvataggio non riuscito. (HTTP 502)')
     expect(describeError(new ApiError('Errore 500', 500, {}), 'Salvataggio non riuscito.')).toBe('Salvataggio non riuscito. (HTTP 500)')
     expect(describeError(new TypeError('Failed to fetch'), 'Salvataggio non riuscito.')).toBe('Salvataggio non riuscito.')
+  })
+
+  it('translates the stable codes the UI knows for a user who does not read Italian (the backend detail is Italian)', async () => {
+    const refusal = (code, detail = 'Dettaglio del server.') => new ApiError(detail, 409, { ...(detail ? { detail } : {}), code })
+    const codes = ['charges_closed', 'partita_has_charges', 'partita_has_notices', 'price_list_changed']
+    try {
+      await i18n.changeLanguage('en')
+      for (const code of codes) {
+        expect(i18n.exists(`offline.codes.${code}`, { lng: 'it' }), `it ${code}`).toBe(true)
+        expect(describeError(refusal(code), 'Save failed.'), `en ${code}`).toBe(i18n.t(`offline.codes.${code}`))
+      }
+      expect(describeError(refusal('charges_closed'), 'x')).toMatch(/charges are closed/)
+      expect(errorCodeMessage('partita_has_notices')).toMatch(/already been notified/)
+      // a code without a translation keeps the backend's explanation
+      expect(describeError(refusal('customer_required'), 'x')).toBe('Dettaglio del server.')
+
+      await i18n.changeLanguage('it')
+      // Italian: the backend's own detail, which can say more than the code
+      expect(describeError(refusal('charges_closed'), 'x')).toBe('Dettaglio del server.')
+      // without a detail, the translation of the code, never "HTTP 409"
+      expect(describeError(refusal('charges_closed', ''), 'x')).toMatch(/addebiti della partita sono chiusi/)
+      expect(describeError(refusal('price_list_changed', ''), 'x')).toMatch(/listino è cambiato/)
+    } finally {
+      await i18n.changeLanguage('it')
+    }
   })
 })
 

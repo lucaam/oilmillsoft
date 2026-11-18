@@ -36,7 +36,7 @@ import DataTable from '../components/DataTable'
 // Phase 2 slot (fase-2-funzioni-competitor.md §5.5, F3): the customer's partita lines.
 import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
 import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
-import { apiFetch, describeError, onDataChanged } from '../lib/api'
+import { ApiError, apiFetch, describeError, onDataChanged } from '../lib/api'
 import {
   averageDecimal,
   formatDateTime,
@@ -132,6 +132,8 @@ export default function RevenueTodayPage({ user }) {
   const [priceValue, setPriceValue] = useState('')
   const [priceError, setPriceError] = useState('')
   const [savingPrice, setSavingPrice] = useState(false)
+  // a repricing refused for closed charges: { tickets: [{ id, number }], weighingIds }
+  const [priceBlocked, setPriceBlocked] = useState(null)
   const controllerRef = useRef(null)
   // repricing changes validated (billed) weighings: administrators only (audited)
   const canReprice = can(user, 'revenue.reprice')
@@ -246,11 +248,33 @@ export default function RevenueTodayPage({ user }) {
     setPriceTarget(row)
     setPriceValue(row.price_text ?? '')
     setPriceError('')
+    setPriceBlocked(null)
   }
   const closePrice = () => {
     if (savingPrice) return
     setPriceTarget(null)
     setPriceError('')
+    setPriceBlocked(null)
+  }
+
+  // The repricing is all or nothing (F3): a weighing of a partita with closed charges (their
+  // prices are a snapshot) refuses it with 409 charges_closed and the weighing_ids and
+  // queue_ticket_ids concerned. The partite by their number: from the row's partita lines, else
+  // read from the queue (an administrator's page); one that cannot be read is named by its id.
+  const blockedBy = async (requestError, target) => {
+    if (!(requestError instanceof ApiError) || requestError.code !== 'charges_closed') return null
+    const data = requestError.data || {}
+    const ids = (list) => (Array.isArray(list) ? list.filter((id) => Number.isInteger(id)) : [])
+    const numbers = new Map((target.partita_lines || []).map((line) => [line.ticket_id, line.queue_number]))
+    const tickets = await Promise.all(ids(data.queue_ticket_ids).map(async (id) => {
+      if (numbers.get(id) != null) return { id, number: numbers.get(id) }
+      try {
+        return { id, number: (await apiFetch(`/queue-tickets/${id}/`))?.queue_number ?? null }
+      } catch {
+        return { id, number: null } // only the label: the refusal itself is on screen
+      }
+    }))
+    return { tickets, weighingIds: ids(data.weighing_ids) }
   }
   const priceValid = PRICE_INPUT.test(priceValue.trim())
   const normalizedPrice = priceValue.trim().replace(',', '.')
@@ -267,6 +291,7 @@ export default function RevenueTodayPage({ user }) {
     }
     setSavingPrice(true)
     setPriceError('')
+    setPriceBlocked(null)
     try {
       // the typed decimal as it is (the server quantizes to 4 decimals): never a float
       await apiFetch(`/revenue/customers/${priceTarget.customer_id}/`, {
@@ -277,7 +302,9 @@ export default function RevenueTodayPage({ user }) {
       setPriceTarget(null)
       await load()
     } catch (requestError) {
-      setPriceError(describeError(requestError, t('revenue_today.price_update_failed')))
+      const blocked = await blockedBy(requestError, priceTarget)
+      if (blocked) setPriceBlocked(blocked)
+      else setPriceError(describeError(requestError, t('revenue_today.price_update_failed')))
     } finally {
       setSavingPrice(false)
     }
@@ -490,6 +517,28 @@ export default function RevenueTodayPage({ user }) {
               <>
                 <EuiSpacer size="s" />
                 <EuiText size="s" data-test-subj="revenue-price-preview"><p>{t('revenue_today.price_preview', { amount: formatEuro(previewAmount) })}</p></EuiText>
+              </>
+            )}
+            {priceBlocked && (
+              <>
+                <EuiSpacer size="m" />
+                <EuiCallOut color="danger" iconType="lock" size="s" title={t('revenue_today.reprice_blocked_title')} data-test-subj="revenue-price-blocked">
+                  <p>{t('revenue_today.reprice_blocked_text')}</p>
+                  {priceBlocked.tickets.length > 0 && (
+                    <p data-test-subj="revenue-price-blocked-partite">
+                      {t('revenue_today.reprice_blocked_partite', {
+                        list: priceBlocked.tickets.map(({ id, number }) => (number != null
+                          ? t('revenue_today.reprice_blocked_partita', { number })
+                          : t('revenue_today.reprice_blocked_partita_id', { id }))).join(', '),
+                      })}
+                    </p>
+                  )}
+                  {priceBlocked.weighingIds.length > 0 && (
+                    <p data-test-subj="revenue-price-blocked-weighings">
+                      {t('revenue_today.reprice_blocked_weighings', { list: priceBlocked.weighingIds.join(', ') })}
+                    </p>
+                  )}
+                </EuiCallOut>
               </>
             )}
           </EuiModalBody>

@@ -128,15 +128,32 @@ test.describe('Ricevuta di conferimento con QR e PIN', () => {
     expect(after.print_count).toBe(before.print_count + 1)
   })
 
-  test('RIC-4: dopo una pesata manuale il toast "Stampa ricevuta" apre il modale', async ({ page }) => {
-    await page.goto('/weighings')
+  // A manual weighing from the page header, answered online: its id.
+  async function createManual(page, grossKg) {
     const flyout = await openManualWeighing(page)
     await pickCustomer(page, flyout, customer.customer_number)
-    await flyout.locator('[data-test-subj="manual-weighing-gross"]').fill('120')
+    await flyout.locator('[data-test-subj="manual-weighing-gross"]').fill(String(grossKg))
     const answered = page.waitForResponse((response) => response.url().includes('/api/v1/weighings/manual/') && response.request().method() === 'POST')
     await flyout.locator('[data-test-subj="manual-weighing-submit"]').click()
     const body = await (await answered).json()
     created.push(body.id)
+    return body.id
+  }
+
+  // The provenance flyout opens first, by itself (F2); the receipt waits until it is closed.
+  async function closeProvenanceFirst(page) {
+    const provenance = page.locator('[data-test-subj="prov-flyout"]')
+    await expect(provenance).toBeVisible()
+    await expect(page.locator('[data-test-subj="receipt-toast-print"]')).toHaveCount(0)
+    await expect(page.locator('[data-test-subj="receipt-modal"]')).toHaveCount(0)
+    await provenance.locator('[data-test-subj="prov-cancel"]').click()
+    await expect(provenance).toHaveCount(0)
+  }
+
+  test('RIC-4: dopo una pesata manuale, chiusa la provenienza, il toast "Stampa ricevuta" apre il modale', async ({ page }) => {
+    await page.goto('/weighings')
+    await createManual(page, 120)
+    await closeProvenanceFirst(page)
 
     await page.locator('[data-test-subj="receipt-toast-print"]').click()
     const modal = page.locator('[data-test-subj="receipt-modal"]')
@@ -144,6 +161,33 @@ test.describe('Ricevuta di conferimento con QR e PIN', () => {
     await expect(modal.locator('[data-test-subj="receipt-weighing"]')).toContainText(customer.customer_number)
     await modal.locator('[data-test-subj="receipt-close"]').click()
     await expect(modal).toHaveCount(0)
+  })
+
+  test('RIC-4b: con "apri da solo" il modale si apre dopo la provenienza, senza toast; la ricevuta è anche nel dettaglio', async ({ page }) => {
+    // the device preference (receiptPrefs.js): format and auto-open only
+    await page.addInitScript(() => window.localStorage.setItem('oilmill-receipt-prefs', JSON.stringify({ format: 't80', autoOpen: true })))
+    await page.goto('/weighings')
+    const id = await createManual(page, 130)
+    await closeProvenanceFirst(page)
+
+    const modal = page.locator('[data-test-subj="receipt-modal"]')
+    await expect(modal).toBeVisible()
+    await expect(modal.locator('[data-test-subj="receipt-auto"]')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.locator('[data-test-subj="receipt-toast-print"]')).toHaveCount(0)
+    await modal.locator('[data-test-subj="receipt-close"]').click()
+    await expect(modal).toHaveCount(0)
+
+    // the detail flyout offers the slot actions with their own subjects; the modal replaces it
+    await page.locator('[data-test-subj="data-table-search"]').fill(customer.customer_number)
+    await row(page, id).locator('[data-test-subj="weighing-open-details"]').click()
+    const detail = page.locator('[data-test-subj="weighing-detail-flyout"]')
+    await expect(detail).toBeVisible()
+    await expect(detail.locator('[data-test-subj="prov-open"]')).toBeVisible()
+    await detail.locator('[data-test-subj="receipt-open"]').click()
+    await expect(modal).toBeVisible()
+    await expect(detail).toHaveCount(0)
+    const { number } = await printFromModal(page, modal, id)
+    expect(Number(number)).toBeGreaterThan(0)
   })
 
   test('RIC-5: tablet e viewer non stampano ricevute', async ({ page }) => {

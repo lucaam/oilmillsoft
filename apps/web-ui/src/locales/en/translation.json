@@ -477,7 +477,11 @@
       "network": "Server unreachable after many attempts.",
       "timeout": "The server did not answer in time.",
       "session": "Session expired: sign in again.",
-      "conflict": "The data changed in the meantime."
+      "conflict": "The data changed in the meantime.",
+      "charges_closed": "The partita's charges are closed: an administrator must reopen them first.",
+      "partita_has_charges": "The partita has charges recorded: delete them before taking out its last weighing.",
+      "partita_has_notices": "The customer has already been notified about this partita: its last weighing cannot be taken out.",
+      "price_list_changed": "The price list changed meanwhile: reload the charges and try again."
     },
     "errors": {
       "uncertain": "no answer in time: the operation may have been applied, check before trying again",
@@ -748,7 +752,10 @@
       "quantity": "Quantity",
       "unit_price": "Price",
       "amount": "Amount",
-      "closed": "closed"
+      "closed": "closed",
+      "milling_line": "Milling",
+      "milling_badge": "partita without weighings",
+      "milling_help": "Milling of the kilos typed by hand: no weighing stands for it, so it is among the partita lines."
     },
     "_owner": "WP-LIST"
   },
@@ -1233,7 +1240,13 @@
     "customer_code": "Code {{code}}",
     "no_customer_code": "No code",
     "caption": "Revenue per customer",
-    "search": "Search customers"
+    "search": "Search customers",
+    "reprice_blocked_title": "Price not changed: some partite have closed charges",
+    "reprice_blocked_text": "The new price applies to every weighing of the period or to none. An administrator reopens the charges of these partite from the queue, then try again.",
+    "reprice_blocked_partite": "Partite: {{list}}",
+    "reprice_blocked_weighings": "Weighings: {{list}}",
+    "reprice_blocked_partita": "no. {{number}}",
+    "reprice_blocked_partita_id": "id {{id}}"
   },
   "settings": {
     "loading": "Loading settings...",
@@ -1564,7 +1577,7 @@
     "types": {
       "customer_created": "Customer created",
       "customer_updated": "Customer edited",
-      "customer_notification_sent": "Notice to the customer",
+      "customer_notification_sent": "Notice to the customer (older events)",
       "weighing_created": "Weighing recorded",
       "weighing_updated": "Weighing updated",
       "weighing_edited": "Weighing edited",
@@ -1601,7 +1614,33 @@
       "sso_unlinked": "SSO link removed",
       "sso_configured": "SSO configured",
       "device_activated": "Device enabled",
-      "device_deactivated": "Device disabled"
+      "device_deactivated": "Device disabled",
+      "customer_deleted": "Customer deleted",
+      "customer_consent_changed": "Notice consent changed",
+      "customer_notification_requested": "\"Oil ready\" notice requested",
+      "weighing_provenance_changed": "Weighing provenance changed",
+      "cultivar_created": "Cultivar created",
+      "cultivar_updated": "Cultivar updated",
+      "cultivar_deleted": "Cultivar deleted",
+      "receipt_printed": "Delivery receipt printed",
+      "charges_line_added": "Charge added to the partita",
+      "charges_line_removed": "Charge removed from the partita",
+      "charges_closed": "Partita charges closed",
+      "charges_reopened": "Partita charges reopened",
+      "price_list_created": "Price list created",
+      "price_list_updated": "Price list updated",
+      "price_list_deleted": "Price list deleted",
+      "price_list_item_added": "Price list item added",
+      "price_list_item_updated": "Price list item updated",
+      "price_list_item_removed": "Price list item removed",
+      "notification_template_created": "Notification template created",
+      "notification_template_updated": "Notification template updated",
+      "tank_created": "Tank created",
+      "tank_updated": "Tank updated",
+      "tank_deleted": "Tank deleted",
+      "tank_movement_created": "Tank movement recorded",
+      "tank_movement_updated": "Tank movement updated",
+      "tank_movement_deleted": "Tank movement deleted"
     },
     "title": "Audit",
     "subtitle": "Global history of actions recorded by the application.",

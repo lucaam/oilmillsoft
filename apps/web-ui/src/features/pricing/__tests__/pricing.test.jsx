@@ -96,6 +96,25 @@ describe('ChargesButton', () => {
     expect(fetchMock).not.toHaveBeenCalled() // nothing is loaded before the flyout opens
   })
 
+  it('reads has_charges when the queue serializer sends it, and works without it', () => {
+    vi.stubGlobal('fetch', vi.fn())
+    const cases = [
+      // [ticket, visible]
+      [{ ...completed, status: 'queued', has_charges: true }, true], // manual lines, back in the queue
+      [{ ...completed, status: 'queued', has_charges: false }, false],
+      [{ ...completed, status: 'queued' }, false], // no field: only closed charges tell
+      [{ ...completed, status: 'queued', charges_closed_at: '2026-11-13T10:00:00+01:00' }, true],
+      [{ ...completed, status: 'milling', has_charges: false }, true], // the statuses still apply
+      [{ ...completed, status: 'completed' }, true],
+      [{ ...completed, status: 'registered', has_charges: 'yes' }, false], // only a real true
+    ]
+    for (const [ticket, visible] of cases) {
+      const { container, unmount } = wrap(<ChargesButton ticket={ticket} user={office} onChanged={vi.fn()} />)
+      expect(Boolean(container.querySelector('[data-test-subj="charges-open"]')), JSON.stringify(ticket)).toBe(visible)
+      unmount()
+    }
+  })
+
   it('adds a line, shows the total and registers the DELETE undo only after the ok', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(json(charges([MILLING])))
@@ -188,5 +207,23 @@ describe('RevenuePartitaLines', () => {
     expect(rows[0]).toHaveTextContent('n. 12')
     expect(rows[1]).toHaveTextContent('Integrazione al minimo')
     expect(rows[1]).toHaveTextContent('6,00')
+    expect(screen.queryByTestId('revenue-partita-line-milling')).not.toBeInTheDocument()
+  })
+
+  it('labels the milling line of a manual partita (no weighing stands for it)', () => {
+    wrap(<RevenuePartitaLines lines={[
+      { id: null, kind: 'milling', item_id: 1, code: 'MOL', description: 'Molitura', unit: 'kg', quantity: '333.500', unit_price: '0.2000', amount: '66.70', is_automatic: true, minimum_applied: false, ticket_id: 9, queue_number: 21, closed: false },
+      { id: null, kind: 'milling', item_id: null, code: null, description: '', unit: 'kg', quantity: '100.000', unit_price: '0.1500', amount: '15.00', is_automatic: true, minimum_applied: false, ticket_id: 10, queue_number: 22, closed: false },
+    ]} />)
+    const rows = screen.getAllByTestId('revenue-partita-line')
+    expect(rows.map((row) => row.getAttribute('data-kind'))).toEqual(['milling', 'milling'])
+    expect(rows[0]).toHaveTextContent('Molitura')
+    expect(rows[0]).toHaveTextContent('66,70')
+    expect(rows[0]).toHaveTextContent('n. 21')
+    expect(rows[1]).toHaveTextContent('Molitura') // no description: the label of the kind
+    const badges = screen.getAllByTestId('revenue-partita-line-milling')
+    expect(badges).toHaveLength(2)
+    expect(badges[0]).toHaveTextContent('partita senza pesate')
+    expect(badges[0]).toHaveAttribute('title', expect.stringContaining('kg indicati a mano'))
   })
 })
