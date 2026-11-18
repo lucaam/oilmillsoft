@@ -34,15 +34,25 @@ def default_price(customer, config=None):
 
 def revenue_by_customer(date_from, date_to):
     """Rows per customer with their weighing lines, highest amount first. A row's
-    ``price_per_kg`` is the price applied to all its lines, or None with ``mixed_prices``."""
+    ``price_per_kg`` is the price applied to all its lines, or None with ``mixed_prices``.
+    ``partita_lines`` (F3): the charge lines of the customer's partite dated in the range other
+    than the base milling line (minimum top-up, automatic and manual services), included in
+    ``amount_due``; a customer with partita lines and no weighing in the range has a row too."""
+    from .pricing import revenue_partita_lines
+
     config = AppConfiguration.get_current()
     lines_by_customer = defaultdict(list)
     for weighing in validated_weighings(date_from, date_to).select_related("customer").order_by("occurred_at", "id"):
         lines_by_customer[weighing.customer_id].append(weighing)
+    partita_lines = revenue_partita_lines(date_from, date_to)
+    customers = {customer_id: weighings[0].customer for customer_id, weighings in lines_by_customer.items()}
+    missing = [customer_id for customer_id in partita_lines if customer_id not in customers]
+    customers.update(Customer.objects.in_bulk(missing))
 
     rows = []
-    for customer_id, weighings in lines_by_customer.items():
-        customer = weighings[0].customer
+    for customer_id in list(lines_by_customer) + missing:
+        weighings = lines_by_customer.get(customer_id, [])
+        customer = customers.get(customer_id)
         fallback = default_price(customer, config)
         lines = []
         prices = []
@@ -58,6 +68,8 @@ def revenue_by_customer(date_from, date_to):
                 "amount": str(amount),
                 "estimated_price": str(amount),  # former name, kept for older clients
             })
+        extra = partita_lines.get(customer_id, [])
+        amount_due = sum((Decimal(line["amount"]) for line in lines + extra), Decimal("0"))
         rows.append({
             "customer_id": customer_id,
             "customer_number": customer.customer_number if customer else None,
@@ -67,12 +79,9 @@ def revenue_by_customer(date_from, date_to):
             # they differ (it used to be the customer's default price, not the billed one)
             "price_per_kg": str(prices[0]) if len(set(prices)) == 1 else None,
             "mixed_prices": len(set(prices)) > 1,
-            "amount_due": str(sum((Decimal(line["amount"]) for line in lines), Decimal("0"))),
+            "amount_due": str(amount_due),
             "weighings": lines,
-            # F3 (WP-LIST): the charge lines of the customer's partite dated in the range other
-            # than the base milling line (minimum top-up, services), included in amount_due.
-            # Empty until the price list package adds them.
-            "partita_lines": [],
+            "partita_lines": extra,
         })
     rows.sort(key=lambda row: Decimal(row["amount_due"]), reverse=True)
     return rows
