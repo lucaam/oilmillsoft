@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Prefetch, ProtectedError, Sum
+from django.db.models import Exists, OuterRef, Prefetch, ProtectedError, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status, viewsets
@@ -19,6 +19,7 @@ from ..models import (
     AuditEvent,
     Customer,
     MillingBatch,
+    PartitaCharge,
     QueueTicket,
     StorageTank,
     TankMovement,
@@ -48,14 +49,19 @@ from .common import (
 
 class QueueTicketViewSet(viewsets.ModelViewSet):
     # weighings: ids and provenance only, for the serializer's list and the partita's
-    # provenance (it was one query per ticket)
-    queryset = QueueTicket.objects.select_related("customer", "batch", "campaign", "settlement").prefetch_related(
-        Prefetch(
-            "weighings",
-            queryset=Weighing.objects.select_related("cultivar").only(
-                "id", "queue_ticket_id", "is_organic", "certification", "certification_name", "cultivar__name"
-            ),
+    # provenance (it was one query per ticket); has_charge_lines: whether the partita has F3
+    # charge lines, for ``has_charges`` (a subquery, not a query per ticket)
+    queryset = (
+        QueueTicket.objects.select_related("customer", "batch", "campaign", "settlement")
+        .prefetch_related(
+            Prefetch(
+                "weighings",
+                queryset=Weighing.objects.select_related("cultivar").only(
+                    "id", "queue_ticket_id", "is_organic", "certification", "certification_name", "cultivar__name"
+                ),
+            )
         )
+        .annotate(has_charge_lines=Exists(PartitaCharge.objects.filter(ticket=OuterRef("pk"))))
     )
     serializer_class = QueueTicketSerializer
     permission_classes = [roles_required(*QUEUE_OPERATORS)]
@@ -119,6 +125,13 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
                     {"detail": "Cliente e kg di una partita si correggono solo prima della molitura."},
                     status=status.HTTP_409_CONFLICT,
                 )
+            if {"customer", "olives_kg"} & set(changes) and ticket.charges_closed_at is not None:
+                # F3: the closed charges priced this customer and these kilos
+                return Response(
+                    {"detail": "Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.",
+                     "code": "charges_closed"},
+                    status=status.HTTP_409_CONFLICT,
+                )
             if changes:
                 before = {field: str(getattr(ticket, field)) for field in changes}
                 for field, value in changes.items():
@@ -164,6 +177,9 @@ class QueueTicketViewSet(viewsets.ModelViewSet):
         except queue_service.QueueError as exc:
             return None, Response(exc.as_dict(), status=exc.status)
         except PartitaError as exc:
+            if exc.status != status.HTTP_400_BAD_REQUEST:  # a conflict (charges_closed)
+                return None, Response({"detail": str(exc), "code": exc.code, "queue_ticket_id": exc.queue_ticket_id},
+                                      status=exc.status)
             return None, _bad_request(str(exc), "invalid_partita")
         except oil_service.OilError as exc:
             return None, _bad_request(str(exc), "invalid_oil")

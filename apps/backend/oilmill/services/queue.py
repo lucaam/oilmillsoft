@@ -81,7 +81,7 @@ class QueueError(Exception):
     """A refused queue operation: HTTP ``status`` and a stable ``code`` (the client translates
     it), with ``extra`` data for the response (ids, numbers and states only): not_found,
     stale_status, transition_not_allowed, capacity_full, has_oil, not_editable,
-    not_removable, already_undone, not_undoable, already_advanced."""
+    not_removable, already_undone, not_undoable, already_advanced, charges_closed."""
 
     def __init__(self, message, status=409, code="conflict", **extra):
         super().__init__(message)
@@ -258,6 +258,11 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
         batch = MillingBatch.objects.select_for_update().filter(ticket=ticket).first()
         fields = ["status", "updated_at"]
         if next_status == Q.STATUS_QUEUED and current == Q.STATUS_MILLING:
+            if ticket.charges_closed_at is not None:
+                # back in the queue the partita takes more deliveries and weight edits: its
+                # closed charges (F3, a snapshot of kilos and prices) would go stale
+                raise QueueError("Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima di rimetterla in coda.",
+                                 code="charges_closed", current_status=current)
             if _has_oil(batch):
                 raise QueueError("La molitura ha già olio registrato: completala invece di rimetterla in coda.", code="has_oil",
                                  current_status=current)

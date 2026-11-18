@@ -10,7 +10,12 @@
   remove an old billed weighing.
 - Invalidating, deleting or re-weighing a weighing that is in a partita: allowed while the
   partita is still queued (it leaves the partita, and a partita left empty is removed),
-  refused with 409 once milling started.
+  refused with 409 once milling started. A partita left empty is never removed with its
+  charge lines, closed charges or notices (CASCADE): 409 ``partita_has_charges`` or
+  ``partita_has_notices``, as the removal from the queue (services.queue.remove).
+- Closed charges (F3) are a snapshot of the partita's kilos and prices: while
+  ``charges_closed_at`` is set, the weights, the applied price and the customer of its
+  weighings do not change (409 ``charges_closed``); an administrator reopens them first.
 - Lock order: weighings, then their ticket (as in services.partita), to avoid deadlocks.
 - ``expected_version`` (edit, assign_customer, validate): the client's If-Match, compared on
   the locked row (preconditions.check_version: 412, nothing written). The domain refusals
@@ -33,6 +38,8 @@ from .partita import total_kg
 
 VALIDATION_UNDO_WINDOW = timedelta(minutes=15)
 WEIGHT_FIELDS = frozenset({"gross_kg", "tare_kg", "net_kg"})
+# what the charges of the weighing's partita are computed on, besides the weights (F3)
+CHARGED_FIELDS = frozenset({"applied_price_per_kg"})
 
 
 class LifecycleError(Exception):
@@ -78,14 +85,30 @@ def _snapshot(weighing, fields):
     return {field: _plain(getattr(weighing, field)) for field in sorted(fields)}
 
 
-def _open_ticket(weighing):
-    """The weighing's partita, locked, if it can still change; 409 once milling started."""
+def _partita_of(weighing):
+    """The weighing's partita, locked (after the weighing: the lock order), or None."""
     if weighing.queue_ticket_id is None:
         return None
-    ticket = QueueTicket.objects.select_for_update().get(pk=weighing.queue_ticket_id)
+    return QueueTicket.objects.select_for_update().get(pk=weighing.queue_ticket_id)
+
+
+def _charges_open(ticket):
+    """409 ``charges_closed`` while the partita's charges are closed: they priced its kilos."""
+    if ticket is not None and ticket.charges_closed_at is not None:
+        raise LifecycleError("Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.", 409,
+                             code="charges_closed", queue_ticket_id=ticket.id)
+
+
+def _open_ticket(weighing):
+    """The weighing's partita, locked, if it can still change: 409 ``not_editable`` once
+    milling started, ``charges_closed`` with closed charges."""
+    ticket = _partita_of(weighing)
+    if ticket is None:
+        return None
     if ticket.status != QueueTicket.STATUS_QUEUED:
         raise LifecycleError("La pesata è in una partita già in molitura: non si può più modificare.", 409,
                              code="not_editable", queue_ticket_id=ticket.id, current_status=ticket.status)
+    _charges_open(ticket)
     return ticket
 
 
@@ -95,9 +118,17 @@ def _leave_partita(weighing, *, actor, reason):
     ticket = _open_ticket(weighing)
     if ticket is None:
         return
+    last = not ticket.weighings.exclude(pk=weighing.pk).exists()
+    if last and ticket.charges.exists():
+        # the empty partita would be deleted, and its charge lines with it (CASCADE)
+        raise LifecycleError("La partita ha addebiti registrati: eliminali prima di togliere la sua ultima pesata.", 409,
+                             code="partita_has_charges", queue_ticket_id=ticket.id)
+    if last and ticket.notifications.exists():
+        raise LifecycleError("Il cliente ha già ricevuto avvisi per questa partita: non si può togliere la sua ultima pesata.",
+                             409, code="partita_has_notices", queue_ticket_id=ticket.id)
     weighing.queue_ticket = None
     weighing.save(update_fields=["queue_ticket"])
-    if ticket.weighings.exists():
+    if not last:
         ticket.olives_kg = total_kg(ticket)
         ticket.save(update_fields=["olives_kg", "updated_at"])
         return
@@ -158,9 +189,17 @@ def edit(pk, changes, *, actor, expected_version=None):
             if weighing.is_validated:
                 raise LifecycleError("Non puoi cambiare il cliente di una pesata già validata.", code="weighing_validated")
             if weighing.queue_ticket_id is not None:
+                _charges_open(_partita_of(weighing))
                 raise LifecycleError("La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente.",
                                      code="weighing_in_partita", queue_ticket_id=weighing.queue_ticket_id)
-        ticket = _open_ticket(weighing) if WEIGHT_FIELDS & set(changes) else None
+        if WEIGHT_FIELDS & set(changes):
+            ticket = _open_ticket(weighing)
+        else:
+            ticket = None
+            if CHARGED_FIELDS & set(changes):
+                # the price of a weighing in a milled partita may change while the charges are
+                # open (its milling line is computed), never once they are closed
+                _charges_open(_partita_of(weighing))
 
         before = _snapshot(weighing, changes)
         for field, value in changes.items():
@@ -205,6 +244,7 @@ def assign_customer(pk, customer, *, actor, expected_version=None):
         if weighing.is_validated:
             raise LifecycleError("Non puoi modificare il cliente di una pesata validata.", 409, code="weighing_validated")
         if weighing.queue_ticket_id is not None:
+            _charges_open(_partita_of(weighing))
             raise LifecycleError("La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente.", 409,
                                  code="weighing_in_partita", queue_ticket_id=weighing.queue_ticket_id)
         check_version(weighing, expected_version)

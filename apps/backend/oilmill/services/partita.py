@@ -23,11 +23,14 @@ GROUP_FIELDS = ("is_organic", "certification", "certification_name")
 class PartitaError(ValueError):
     """The weighings cannot form (or join) this partita; the message is user-facing.
     ``queue_ticket_id``: the partita that already holds one of them (the queue answers 409
-    ``already_enqueued`` with it), None for the other refusals."""
+    ``already_enqueued`` with it), None for the other refusals. ``status`` and ``code``: 400
+    ``invalid_partita``, or a conflict (409 ``charges_closed``)."""
 
-    def __init__(self, message, queue_ticket_id=None):
+    def __init__(self, message, queue_ticket_id=None, *, status=400, code="invalid_partita"):
         super().__init__(message)
         self.queue_ticket_id = queue_ticket_id
+        self.status = status
+        self.code = code
 
 
 def partita_group_key(weighing) -> tuple:
@@ -119,12 +122,15 @@ def create_partita(customer, weighings, require_eligible=False, **ticket_fields)
 
 def attach_weighings(ticket, weighings) -> QueueTicket:
     """Add more deliveries of the same customer (and provenance group) to an open (queued)
-    partita."""
+    partita. Never with closed charges (F3: a snapshot of its kilos): 409 ``charges_closed``."""
     with transaction.atomic():
         locked = _locked(weighings)  # lock order: weighings, then the ticket
         ticket = QueueTicket.objects.select_for_update().get(pk=ticket.pk)
         if ticket.status != QueueTicket.STATUS_QUEUED:
             raise PartitaError("Si possono aggiungere pesate solo a una partita ancora in coda.")
+        if ticket.charges_closed_at is not None:
+            raise PartitaError("Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.",
+                               queue_ticket_id=ticket.pk, status=409, code="charges_closed")
         _check(ticket.customer_id, locked, ticket=ticket)
         for weighing in locked:
             if weighing.queue_ticket_id != ticket.pk:

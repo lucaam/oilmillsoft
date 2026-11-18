@@ -339,6 +339,7 @@ Sostituisce il file Excel.
   - Se una dichiarazione del cliente ("autoconsumo, ≤ 350 kg") tutela il frantoio.
   - Olive di una famiglia intestate a più componenti.
   - Codici vigenti dopo la guida v6 e requisiti della cooperazione applicativa.
+  - Particelle nei comuni con catasto tavolare (Trentino-Alto Adige e parte del Friuli-Venezia Giulia): lì non c'è il foglio, mentre la provenienza di F2 lo rende obbligatorio (`fase-2-funzioni-competitor.md` §4 F2). Va chiarito quale riferimento catastale accettare (comune catastale e particella, senza foglio) prima di servire frantoi o conferenti di quelle zone.
 
 ---
 

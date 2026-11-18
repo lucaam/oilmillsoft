@@ -14,8 +14,11 @@ from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import Throttled
 from rest_framework.parsers import JSONParser
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
-from rest_framework.test import APIRequestFactory
+from rest_framework.response import Response
+from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.views import APIView
 
 from oilmill import idempotency
 from oilmill.models import AuditEvent, Customer, IdempotencyKey, MillingBatch, QueueTicket, UserProfile
@@ -348,6 +351,36 @@ def test_a_412_is_stored(office):
     second = _send(office, "patch", url, {"city": "Gravina"}, key=key, **{"If-Match": '"9"'})
     assert first.status_code == second.status_code == 412
     assert second.json() == {"detail": first.json()["detail"], "code": "version_mismatch", "current_version": 1}
+
+
+class _Accepted(APIView):
+    """A decorated action answering 202 (accepted, queued: F8's notices)."""
+
+    permission_classes = [IsAuthenticated]
+    calls = 0
+
+    @idempotency.idempotent()
+    def post(self, request):
+        type(self).calls += 1
+        return Response({"queued": type(self).calls}, status=202)
+
+
+def test_a_202_is_stored_and_replayed():
+    _Accepted.calls = 0
+    user = UserFactory(role=UserProfile.ROLE_OFFICE)
+    key = _key()
+
+    def accept():
+        request = APIRequestFactory().post("/api/v1/accepted/", {"ticket_id": 1}, format="json", HTTP_IDEMPOTENCY_KEY=key)
+        force_authenticate(request, user=user)
+        return _Accepted.as_view()(request)
+
+    first, second = accept(), accept()
+    assert (first.status_code, second.status_code) == (202, 202)
+    assert second["Idempotent-Replayed"] == "true" and not first.has_header("Idempotent-Replayed")
+    assert first.data == second.data == {"queued": 1}
+    assert _Accepted.calls == 1  # accepted once: the retry queues nothing
+    assert IdempotencyKey.objects.get(user=user).response_status == 202
 
 
 # --- no personal data in what is stored -----------------------------------------------------------

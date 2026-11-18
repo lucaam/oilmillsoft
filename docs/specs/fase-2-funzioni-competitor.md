@@ -357,23 +357,28 @@ Migrazione `0052_price_list_charges`. È reversibile: il reverse dell'AlterField
 - **Voci `auto_apply`** (unità kg, q.le o forfait): diventano righe automatiche calcolate su `olives_kg`.
 - **Righe manuali**: voce più quantità nell'unità della voce (contenitori a pezzi, stoccaggio in kg × mese, ore). L'importo è quantità × prezzo, al centesimo. Si aggiungono solo con la partita in `milling`, `completed` o `collected` e con gli addebiti aperti. Si eliminano, sempre con gli addebiti aperti, anche quando la partita è tornata in coda da una molitura senza olio: una partita con righe non si rimuove dalla coda (409), quindi prima si eliminano le righe.
 - **Chiusura** (STAFF): materializza le righe automatiche con lo snapshot di prezzi e descrizioni e imposta `charges_closed_at`. Da quel momento le righe non si modificano.
+  - Lo snapshot vale per i kg e i prezzi della partita: finché gli addebiti sono chiusi, la risposta è 409 `charges_closed` per l'aggiunta di pesate, le modifiche di peso, prezzo applicato o cliente delle sue pesate, la modifica di kg o cliente della partita, il ritorno da molitura a coda (anche con l'undo) e il riprezzamento dei ricavi che la tocca. Prima si riapre (integrazione dell'onda D).
+  - Il listino di una partita chiusa è quello delle sue righe automatiche, non quello della prima riga manuale.
 - **Riapertura**: solo ADMINS. Elimina le righe automatiche e mantiene quelle manuali.
+- **Partita svuotata**: se l'ultima pesata di una partita in coda viene invalidata o eliminata, la partita verrebbe cancellata con le sue righe (CASCADE). La risposta è 409 `partita_has_charges` (o `partita_has_notices` con avvisi inviati), come per la rimozione dalla coda; con addebiti chiusi, 409 `charges_closed`.
 - **Audit**: `charges.line_added`, `charges.line_removed`, `charges.closed`, `charges.reopened`, con before/after.
 - **Listini già usati**: se un listino è usato da addebiti chiusi, le sue voci non si modificano (409). Per cambiare i prezzi lo si duplica con una nuova data.
 - **IVA**: i prezzi sono "IVA esclusa" (solo etichetta). Le aliquote arrivano con la Fase 3 **(da verificare)**.
 - **Ricavi** (`/revenue/customers/`):
   - ogni cliente aggiunge le `partita_lines` delle partite con data nel periodo, incluse in `amount_due` e nei totali. Sono tutte le righe di partita tranne la riga base di molitura, che è già rappresentata dalle pesate: quindi l'integrazione al minimo, le voci automatiche e quelle manuali;
-  - il riprezzamento accetta 4 decimali.
+  - **lacuna della specifica, corretta nell'onda D:** una partita manuale (kg inseriti a mano, senza pesate) non ha pesate che rappresentino la molitura. Per lei `partita_lines` comprende anche la riga di molitura (`kind: "milling"`, `olives_kg ×` prezzo), salvo un importo zero. Prima mancava dai ricavi;
+  - il riprezzamento accetta 4 decimali. È tutto o niente: se una pesata del periodo è in una partita con addebiti chiusi, la risposta è 409 `charges_closed` con `weighing_ids` e `queue_ticket_ids` e nessuna pesata cambia prezzo;
+  - **query:** un insieme fisso, mai una per cliente, pesata, partita o riga. Il listino si legge una volta (`pricing.PriceCatalog`): 9 query per `/revenue/customers/` con il controllo del ruolo.
 
 **API**
 
 | Metodo e path | Ruoli | Note |
 |---|---|---|
 | `GET /api/v1/price-lists/`, `GET /api/v1/price-lists/{id}/`, `GET /api/v1/price-lists/current/?date=` | STAFF | |
-| `POST /api/v1/price-lists/` (anche con `copy_from`), `PATCH`, `DELETE` | ADMINS | DELETE: 409 se usato |
+| `POST /api/v1/price-lists/` (anche con `copy_from`), `PATCH`, `DELETE` | ADMINS | DELETE: 409 se usato. L'audit di creazione e di eliminazione contiene le voci (`items`: codice, tipo, unità, prezzi, minimi, automatica, attiva) |
 | `POST`, `PATCH`, `DELETE /api/v1/price-lists/{id}/items/[{item_id}/]` | ADMINS | 409 se il listino ha addebiti chiusi |
 | `GET /api/v1/queue-tickets/{id}/charges/` | STAFF | `{price_list, lines, total, closed}` |
-| `POST /api/v1/queue-tickets/{id}/charges/` | STAFF | `{item_id, quantity, note}` |
+| `POST /api/v1/queue-tickets/{id}/charges/` | STAFF | `{item_id, quantity, note}`. Blocca il listino dopo la partita, come la chiusura e le modifiche del listino: durante un'eliminazione del listino o della voce aspetta e poi risponde 400 `invalid_item`; un errore di integrità residuo è 409 `price_list_changed`, mai 500 |
 | `DELETE /api/v1/queue-tickets/{id}/charges/{line_id}/` | STAFF | solo righe manuali con addebiti aperti |
 | `POST /api/v1/queue-tickets/{id}/charges/close/` | STAFF | |
 | `POST /api/v1/queue-tickets/{id}/charges/reopen/` | ADMINS | |
@@ -395,7 +400,7 @@ Funzioni di servizio per gli altri pacchetti (`BE/services/pricing.py`):
   - EuiFlyout della voce: EuiSelect per tipo e unità; EuiFieldNumber per i prezzi con append €/kg o €/q.le; minimi; EuiSwitch auto e attiva; salvataggio `price-item-save`;
   - EuiPanel della molenda con EuiRadioGroup e i campi (`price-molenda-*`);
   - EuiCallOut "IVA esclusa" e "listino in uso: duplicalo".
-- **QueuePage** (slot `ChargesButton`): pulsante `charges-open` sulle partite in `milling`, `completed` e `collected`. Apre un EuiFlyout (`charges-flyout`) con:
+- **QueuePage** (slot `ChargesButton`): pulsante `charges-open` sulle partite in `milling`, `completed` e `collected`, e su quelle tornate in coda con righe (`ticket.has_charges`: righe presenti o addebiti chiusi, un booleano senza importi, calcolato con un `Exists` nel queryset della coda). Apre un EuiFlyout (`charges-flyout`) con:
   - le righe, con EuiBadge auto, minimo e olio;
   - EuiComboBox della voce (`charges-item`) ed EuiFieldNumber della quantità (`charges-qty`), più il pulsante `charges-add`; l'undo dell'aggiunta è un DELETE;
   - EuiStat del totale (`charges-total`);
@@ -734,6 +739,7 @@ Serializer della partita (WP0-BE): `settlement {payment_mode, molenda_kg, oil_re
   I nomi vengono dal dataset ISTAT.
 - **Cultivar**: kg per cultivar della pesata. La resa si calcola solo sulle partite mono-cultivar; le altre finiscono in "Miscela".
 - **Prestazioni**: aggregati in SQL, al massimo 8 query per endpoint.
+  - Eccezione (onda D): i KPI di `/stats/campaigns/` includono i ricavi calcolati come la pagina dei ricavi, con le righe di partita di F3. Costano 11 query per una campagna e 4 in più per la campagna di confronto (15 con due). Configurazione e listini si leggono una volta per tutte le campagne. Il conto è costante: il test "never grows" verifica che non cresca con clienti, pesate, partite e righe.
 
 **API** (STAFF)
 

@@ -9,6 +9,7 @@ Errors: ``{detail, code}``; 400 validation, 409 state conflicts. Prices exclude 
 from datetime import date
 
 from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
 from django.urls import path
 from rest_framework import serializers, status
 from rest_framework.response import Response
@@ -98,17 +99,31 @@ def _valid_from_taken():
                     status=status.HTTP_400_BAD_REQUEST)
 
 
-def _snapshot(price_list):
-    return {key: str(value) if value is not None else None for key, value in PriceListSerializer(price_list).data.items()}
+def _snapshot(price_list, *, items=False):
+    """The list for the audit; with ``items`` its items too (a copy creates them, a deletion
+    drops them: the audit keeps what the prices were)."""
+    data = {key: str(value) if value is not None else None for key, value in PriceListSerializer(price_list).data.items()}
+    if items:
+        data["items"] = [_item_snapshot(item) for item in price_list.items.all()]
+    return data
 
 
 def _item_snapshot(item):
+    """Code, kind, unit, prices, minimums, automatic and active flags of an item (decimal strings)."""
     return {key: value for key, value in PriceListItemSerializer(item).data.items()}
 
 
 def _in_use():
     return ChargesError("Il listino è usato da addebiti chiusi: duplicalo con una nuova data per cambiare i prezzi.",
                         code="price_list_in_use")
+
+
+def _referenced():
+    return ChargesError("Il listino è usato da addebiti: non si può eliminare.", code="price_list_in_use")
+
+
+def _item_in_use():
+    return ChargesError("La voce è usata da addebiti aperti: eliminali prima, o disattiva la voce.", code="item_in_use")
 
 
 def _locked_list(pk):
@@ -157,7 +172,7 @@ class PriceListsView(APIView):
                     ])
                 audit("price_list.created",
                       {"price_list_id": price_list.id, "copy_from": source.id if source else None},
-                      actor=request.user, target=price_list, before=None, after=_snapshot(price_list))
+                      actor=request.user, target=price_list, before=None, after=_snapshot(price_list, items=True))
         except IntegrityError:
             return _valid_from_taken()
         return Response(_list_payload(price_list), status=status.HTTP_201_CREATED)
@@ -210,15 +225,18 @@ class PriceListDetailView(APIView):
     def delete(self, request, pk):
         try:
             with transaction.atomic():
+                # pricing.add_line locks the list too: no line slips in after this check
                 price_list = _locked_list(pk)
                 if pricing.price_list_referenced(price_list):
-                    raise ChargesError("Il listino è usato da addebiti: non si può eliminare.", code="price_list_in_use")
-                before = _snapshot(price_list)
+                    raise _referenced()
+                before = _snapshot(price_list, items=True)
                 audit("price_list.deleted", {"price_list_id": price_list.id}, actor=request.user, target=price_list,
                       before=before, after=None)
                 price_list.delete()
         except ChargesError as exc:
             return _error(exc)
+        except (IntegrityError, ProtectedError):  # a charge line references an item after all
+            return _error(_referenced())
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -293,14 +311,15 @@ class PriceListItemDetailView(APIView):
                 if pricing.price_list_in_use(price_list):
                     raise _in_use()
                 if item.charges.exists():
-                    raise ChargesError("La voce è usata da addebiti aperti: eliminali prima, o disattiva la voce.",
-                                       code="item_in_use")
+                    raise _item_in_use()
                 before = _item_snapshot(item)
                 item.delete()
                 audit("price_list.item_removed", {"price_list_id": price_list.id, "code": before["code"]},
                       actor=request.user, target=price_list, before=before, after=None)
         except ChargesError as exc:
             return _error(exc)
+        except (IntegrityError, ProtectedError):  # a charge line references the item after all
+            return _error(_item_in_use())
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

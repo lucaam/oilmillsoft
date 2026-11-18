@@ -48,20 +48,21 @@ Contratto backend dell'outbox del client (Fase 2, WP1; specifica `docs/specs/fas
 | `Idempotent-Replayed` | risposta | `true` | Solo sulle risposte ripetute da una chiave già usata. |
 | `Date` | risposta | data HTTP | Offset dell'orologio del server. |
 
-`CORS_ALLOW_HEADERS` include i quattro header di richiesta, `CORS_EXPOSE_HEADERS` i tre di risposta.
+`CORS_ALLOW_HEADERS` include i quattro header di richiesta, `CORS_EXPOSE_HEADERS` i tre di risposta e quelli del PDF della ricevuta (F4): `X-Receipt-Number`, `X-Receipt-Campaign`, `X-Public-Token`, `X-Receipt-Pin`.
 
 ### Idempotenza
 - **Endpoint con `Idempotency-Key`:**
   - `POST /queue-tickets/{id}/set-status/`, `POST /queue-tickets/enqueue-weighings/`, `POST /queue-tickets/enqueue-customer/`;
   - `PATCH` (e `PUT`) `/milling-batches/{id}/`;
   - `POST /weighings/manual/`, `POST /weighings/{id}/assign-customer/`, `POST /weighings/{id}/validate/`, `PATCH` (e `PUT`) `/weighings/{id}/`;
-  - `POST /customers/`, `PATCH` (e `PUT`) `/customers/{id}/`.
+  - `POST /customers/`, `PATCH` (e `PUT`) `/customers/{id}/`;
+  - `POST /notifications/customer/` (F8, risponde 202).
   
   Sugli altri endpoint l'header viene ignorato.
 - **Ambito:** la chiave vale per utente. La stessa chiave di un altro utente è indipendente.
 - **Stessa chiave, stessa richiesta** (metodo, path, `If-Match` e corpo JSON canonico): una sola mutazione. Le richieste successive ricevono lo stato memorizzato e la proiezione del corpo, con `Idempotent-Replayed: true`. Una richiesta concorrente con la stessa chiave aspetta il commit della prima e poi riceve la sua risposta.
 - **Stessa chiave, richiesta diversa:** 422 `idempotency_key_reused`, nessuna mutazione.
-- **Stati memorizzati:** 200, 201, 204, 400, 404, 409, 410, 412, 422. Gli altri (401, 403, 408, 429, 5xx) annullano tutto, compresa la chiave: il client può ritentare con la stessa chiave.
+- **Stati memorizzati:** 200, 201, 202, 204, 400, 404, 409, 410, 412, 422. Gli altri (401, 403, 408, 429, 5xx) annullano tutto, compresa la chiave: il client può ritentare con la stessa chiave. Il 202 è quello di `POST /notifications/customer/` (F8, avvisi accettati e messi in coda): un nuovo tentativo riceve lo stesso 202 e non invia nulla.
 - **Difensivo:** 503 `idempotency_in_progress` con `Retry-After: 2` se la chiave esiste ma non ha un esito. In pratica non accade, perché chiave ed esito si scrivono nella stessa transazione. Non viene memorizzato e non è un conflitto: si ritenta con la stessa chiave.
 - **Proiezioni memorizzate** (le risposte ripetute sono queste, il client rilegge comunque):
   - clienti: `{id, customer_number, version}`;
@@ -89,16 +90,16 @@ Forma: `{"detail": "<messaggio it>", "code": "<snake_case>", ...extra}`. Il clie
 
 | Endpoint | Codici |
 |---|---|
-| `POST /queue-tickets/{id}/set-status/` | 200 `already_applied: true` · 409 `stale_status` (+`current_status`, `updated_at`; + `batch_id`, `batch_version` su un completamento), `transition_not_allowed` (+`current_status`), `capacity_full` (+`milling_capacity`), `has_oil` (+`current_status`; su un completamento anche `batch_id`, `batch_version`) · 400 `invalid_status`, `invalid_expect_status`, `occurred_at_invalid`, `occurred_at_out_of_range`, `occurred_at_before_start` (+`started_at`), `invalid_oil` · 404 `not_found` |
+| `POST /queue-tickets/{id}/set-status/` | 200 `already_applied: true` · 409 `stale_status` (+`current_status`, `updated_at`; + `batch_id`, `batch_version` su un completamento), `transition_not_allowed` (+`current_status`), `capacity_full` (+`milling_capacity`), `has_oil` (+`current_status`; su un completamento anche `batch_id`, `batch_version`), `charges_closed` (+`current_status`: da molitura a coda, anche con l'undo, con gli addebiti di F3 chiusi) · 400 `invalid_status`, `invalid_expect_status`, `occurred_at_invalid`, `occurred_at_out_of_range`, `occurred_at_before_start` (+`started_at`), `invalid_oil` · 404 `not_found` |
 | `POST /queue-tickets/enqueue-weighings/` | 409 `already_enqueued` (+`queue_ticket_id`, `queue_number`, `current_status`) · 400 `nothing_to_enqueue`, `invalid_weighing_ids` (+`weighing_ids` se di un altro cliente), `mixed_groups` (+`groups`), `invalid_group`, `customer_required`, `invalid_partita` · 404 `not_found` |
 | `POST /queue-tickets/enqueue-customer/` | 400 `customer_required`, `invalid_kg` · 404 `not_found` |
 | `PATCH /milling-batches/{id}/` | 412 `version_mismatch` · 409 `not_editable` (+`current_status`) · 400 `invalid_oil`, `invalid_notes`, `invalid_precondition` · 404 `not_found` |
-| `POST /weighings/{id}/assign-customer/` | 412 · 409 `weighing_validated`, `weighing_in_partita` (+`queue_ticket_id`) · 400 `customer_required` · 404 `not_found` |
+| `POST /weighings/{id}/assign-customer/` | 412 · 409 `weighing_validated`, `charges_closed` (+`queue_ticket_id`), `weighing_in_partita` (+`queue_ticket_id`) · 400 `customer_required` · 404 `not_found` |
 | `POST /weighings/{id}/validate/` | 200 `already_applied: true` · 412 · 400 `customer_required` |
-| `PATCH /weighings/{id}/` | 412 · 409 `not_editable` (partita in molitura) · 403 `weighing_validated` · 400 `invalid_weights` |
-| `POST /weighings/{id}/invalidate/` | 403 `forbidden`, `validation_window_expired` · 409 `not_editable` |
+| `PATCH /weighings/{id}/` | 412 · 409 `not_editable` (partita in molitura), `charges_closed` (+`queue_ticket_id`: peso o prezzo applicato di una pesata in una partita con addebiti chiusi) · 403 `weighing_validated` · 400 `invalid_weights` |
+| `POST /weighings/{id}/invalidate/`, `DELETE /weighings/{id}/` | 403 `forbidden`, `validation_window_expired` (invalidazione), `weighing_validated` (eliminazione) · 409 `not_editable`, `charges_closed`, `partita_has_charges`, `partita_has_notices` (+`queue_ticket_id`: l'ultima pesata di una partita con righe di addebito o avvisi non la svuota) |
 | `PATCH /customers/{id}/` | 412 `version_mismatch` · 400 validazione (forma DRF) |
-| Altri della coda | `not_removable`, `has_oil` (rimozione); `already_undone`, `not_undoable`, `stale_status`, `not_found` (undo); `already_advanced`, `stale_status` (+`completed_id`), 400 `invalid_expected_completed_id` (avanza coda) |
+| Altri della coda | `not_removable`, `has_oil` (rimozione); `already_undone`, `not_undoable`, `stale_status`, `not_found` (undo); `already_advanced`, `stale_status` (+`completed_id`), 400 `invalid_expected_completed_id` (avanza coda); `charges_closed` (`PATCH /queue-tickets/{id}/` di kg o cliente con gli addebiti chiusi) |
 
 ### Coda
 - **`set-status`.** Richiesta `{status, expect_status?, occurred_at?, oil_kg? | oil_liters?}`. Risposta `{status, ticket_id, event_id, already_applied}`.
