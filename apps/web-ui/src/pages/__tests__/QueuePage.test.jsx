@@ -14,12 +14,35 @@ vi.mock('../../notifications/NotificationProvider', () => ({
 
 // The guards the queue asks before "collected" and "milling" (fase-2-pagamenti-e-limiti.md
 // §2.8 and R1), replaced here to check what the page does with their answers.
-const { pickup, millingStart } = vi.hoisted(() => ({
+const { pickup, millingStart, slotProps } = vi.hoisted(() => ({
   pickup: { beforePickup: vi.fn(), afterPickup: vi.fn(), element: null },
-  millingStart: { beforeStart: vi.fn(), element: null },
+  millingStart: { beforeStart: vi.fn(), onStartRefused: vi.fn(), element: null },
+  slotProps: { correction: [], destination: [] },
 }))
 vi.mock('../../features/credits/usePickupGuard', () => ({ default: () => pickup }))
 vi.mock('../../features/compliance/useMillingStartGuard', () => ({ default: () => millingStart }))
+// The wave E slots of the board (amministrazione-sian-pacchetti.md §2 E0), replaced by markers
+// that record their props: where they are mounted and what they get.
+vi.mock('../../features/compliance/OilCorrectionAction', () => ({
+  default: (props) => {
+    slotProps.correction.push(props)
+    return <span data-test-subj="slot-oil-correction">{props.ticket.id}</span>
+  },
+}))
+vi.mock('../../features/stock/DestinationBadge', () => ({
+  default: (props) => {
+    slotProps.destination.push(props)
+    return <span data-test-subj="slot-destination-badge">{props.ticket.id}</span>
+  },
+}))
+vi.mock('../../features/stock/MillingDestinationField', () => ({
+  default: ({ value, onChange, isInvalid, error }) => (
+    <div data-test-subj="slot-destination-field" data-value={JSON.stringify(value)}>
+      <button type="button" data-test-subj="slot-destination-t0b" onClick={() => onChange({ destination: 't0b', tank_id: 3 })}>T0B</button>
+      {isInvalid && <span data-test-subj="slot-destination-error">{error}</span>}
+    </div>
+  ),
+}))
 
 import QueuePage from '../QueuePage'
 
@@ -53,6 +76,8 @@ let failQueue
 let archived
 let advanceRequests
 let failInsights
+// answers of set-status before the normal one: [{ status, body }], one per request
+let statusAnswers
 const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 
 beforeEach(() => {
@@ -67,13 +92,21 @@ beforeEach(() => {
   archived = []
   advanceRequests = []
   failInsights = false
+  statusAnswers = []
+  slotProps.correction = []
+  slotProps.destination = []
   pickup.beforePickup.mockReset().mockResolvedValue({ proceed: true })
   pickup.afterPickup.mockReset()
   millingStart.beforeStart.mockReset().mockResolvedValue({ proceed: true })
+  millingStart.onStartRefused.mockReset().mockResolvedValue({ retry: false })
   vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => {
     const transition = /\/queue-tickets\/(\d+)\/set-status\/$/.exec(url)
     if (transition) {
       statusRequests.push({ id: Number(transition[1]), body: JSON.parse(options.body), key: options.headers?.['Idempotency-Key'] ?? null })
+      if (statusAnswers.length > 0) {
+        const answer = statusAnswers.shift()
+        return reply(answer.body, answer.status)
+      }
       if (failStatus) return reply({ detail: 'boom' }, failStatus)
       return reply({ status: JSON.parse(options.body).status, ticket_id: Number(transition[1]), event_id: 501, already_applied: false, warnings: [{ code: 'open_balance' }] })
     }
@@ -281,6 +314,128 @@ describe('QueuePage transitions and the Phase 2 guards', { timeout: 20_000 }, ()
     await waitFor(() => expect(millingStart.beforeStart).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => { setTimeout(resolve, 0) })
     expect(statusRequests).toEqual([])
+  })
+})
+
+// amministrazione-sian-pacchetti.md §2 E0 and §3.3: the new contract of useMillingStartGuard
+describe('QueuePage milling start refused by the server', { timeout: 20_000 }, () => {
+  const refusal = { detail: 'Fascicolo richiesto prima della molitura', code: 'fascicolo_required', reason_required: true, overridable: true, total_kg: '390.00', threshold_kg: '350.00', policy: 'confirm' }
+
+  it('asks the guard with the refusal and sends the start again with its body', async () => {
+    statusAnswers = [{ status: 409, body: refusal }]
+    millingStart.onStartRefused.mockResolvedValue({ retry: true, body: { override_reason: 'fascicolo in consegna domani' } })
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests).toHaveLength(2))
+    expect(millingStart.onStartRefused).toHaveBeenCalledTimes(1)
+    expect(millingStart.onStartRefused).toHaveBeenCalledWith(expect.objectContaining({ id: 12 }), expect.objectContaining({ code: 'fascicolo_required', total_kg: '390.00', overridable: true }))
+    expect(statusRequests[0].body).not.toHaveProperty('override_reason')
+    expect(statusRequests[1]).toMatchObject({ id: 12, body: { status: 'milling', expect_status: 'queued', override_reason: 'fascicolo in consegna domani' } })
+    // a new operation: a new key, and the undo of the start that happened
+    expect(statusRequests[1].key).not.toBe(statusRequests[0].key)
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 501 } } }))
+    expect(screen.queryByTestId('conflict-modal')).toBeNull()
+    expect(screen.queryByTestId('queue-card-error')).toBeNull()
+  })
+
+  it('keeps the partita in the queue, with no error and no undo, when the operator gives up', async () => {
+    statusAnswers = [{ status: 409, body: { ...refusal, overridable: false, reason_required: false, policy: 'block' } }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(millingStart.onStartRefused).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    expect(statusRequests).toHaveLength(1)
+    expect(screen.queryByTestId('queue-card-error')).toBeNull()
+    expect(undoStore.getLastAction()).toBeNull()
+    expect(card('C0022')).toHaveAttribute('data-status', 'queued')
+  })
+
+  it('asks again when the server refuses the reason too, a few times at most', async () => {
+    statusAnswers = [0, 1, 2, 3, 4].map(() => ({ status: 409, body: refusal }))
+    millingStart.onStartRefused.mockResolvedValue({ retry: true, body: { override_reason: 'troppo breve?' } })
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(within(card('C0022')).getByTestId('queue-card-error')).toHaveTextContent('Fascicolo richiesto prima della molitura'))
+    expect(statusRequests).toHaveLength(4)
+    expect(millingStart.onStartRefused).toHaveBeenCalledTimes(3)
+    expect(screen.queryByTestId('conflict-modal')).toBeNull()
+  })
+
+  it('shows the refusal on the card when the guard fails', async () => {
+    statusAnswers = [{ status: 409, body: refusal }]
+    millingStart.onStartRefused.mockRejectedValue(new Error('feature bug'))
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(within(card('C0022')).getByTestId('queue-card-error')).toHaveTextContent('Fascicolo richiesto prima della molitura'))
+    expect(statusRequests).toHaveLength(1)
+    expect(millingStart.onStartRefused).toHaveBeenCalledTimes(1)
+  })
+
+  it('never asks the guard about another 409: a conflict stays a conflict', async () => {
+    statusAnswers = [{ status: 409, body: { detail: 'Stato cambiato', code: 'stale_status', current_status: 'milling' } }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(await screen.findByTestId('conflict-modal')).toBeInTheDocument()
+    expect(millingStart.onStartRefused).not.toHaveBeenCalled()
+  })
+})
+
+describe('QueuePage wave E slots on the cards and in "Completa"', { timeout: 20_000 }, () => {
+  it('mounts the oil correction and the destination badge on completed and collected cards only', async () => {
+    await renderQueue()
+    fireEvent.click(screen.getByTestId('queue-lane-toggle-collected'))
+    await screen.findByText((_, element) => element?.getAttribute?.('data-test-subj') === 'slot-oil-correction' && element.textContent === '14')
+    const ids = (testSubj) => screen.getAllByTestId(testSubj).map((item) => Number(item.textContent)).sort()
+    expect(ids('slot-oil-correction')).toEqual([11, 14])
+    expect(ids('slot-destination-badge')).toEqual([11, 14])
+    for (const props of [...slotProps.correction, ...slotProps.destination]) {
+      expect(props.user).toMatchObject({ role: 'office' })
+      expect(typeof props.onChanged).toBe('function')
+    }
+  })
+
+  it('sends the destination the slot chose in the same set-status as the oil', async () => {
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const dialog = await screen.findByTestId('queue-complete-dialog')
+    expect(within(dialog).getByTestId('slot-destination-field')).toHaveAttribute('data-value', JSON.stringify({ destination: null, tank_id: null }))
+    expect(within(dialog).getByTestId('queue-batch-liters')).toHaveFocus() // the slot never takes the focus
+    fireEvent.click(within(dialog).getByTestId('slot-destination-t0b'))
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
+    fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(statusRequests[0].body).toMatchObject({ status: 'completed', oil_liters: '41.25', destination: 't0b', tank_id: 3 })
+  })
+
+  it('leaves the request as before when the slot chose nothing, also without the oil', async () => {
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const dialog = await screen.findByTestId('queue-complete-dialog')
+    fireEvent.click(within(dialog).getByTestId('queue-complete-skip'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(Object.keys(statusRequests[0].body).sort()).toEqual(['expect_status', 'occurred_at', 'status'])
+  })
+
+  it('shows a refusal about the tank on the destination field, not in the dialog callout', async () => {
+    statusAnswers = [{ status: 409, body: { detail: 'Capienza della botte superata', code: 'tank_capacity_exceeded', tank_id: 3, free_liters: '20.00' } }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const dialog = await screen.findByTestId('queue-complete-dialog')
+    fireEvent.click(within(dialog).getByTestId('slot-destination-t0b'))
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
+    fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
+    expect(await within(dialog).findByTestId('slot-destination-error')).toHaveTextContent('Capienza della botte superata')
+    expect(within(dialog).queryByTestId('queue-dialog-error')).toBeNull()
+    expect(screen.queryByTestId('conflict-modal')).toBeNull()
+  })
+
+  it('has no destination field in "Modifica litri"', async () => {
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
+    const dialog = await screen.findByTestId('queue-edit-oil-dialog')
+    expect(within(dialog).queryByTestId('slot-destination-field')).toBeNull()
   })
 })
 

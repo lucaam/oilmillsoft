@@ -13,6 +13,9 @@
   "brand": "OilMill",
   "access_denied": "Non hai permesso di accedere a questa pagina",
   "nav": {
+    "self_use": "Autoconsumo",
+    "reconciliation": "Riconciliazione",
+    "admin_policies": "Regole amministrative",
     "credits": "Crediti aperti",
     "price_list": "Listino",
     "notification_templates": "Modelli di notifica",
@@ -788,10 +791,10 @@
     "_owner": "WP-RIC"
   },
   "portal": {
-    "_owner": "WP-PORT"
+    "_owner": "F5"
   },
   "molenda": {
-    "_owner": "WP-MOL"
+    "_owner": "F6+ADM-2"
   },
   "campaign_stats": {
     "page_title": "Statistiche",
@@ -964,17 +967,36 @@
     "channel_not_configured": "Il canale non è configurato in Amministrazione: gli avvisi verranno saltati.",
     "template_saved": "Template salvato",
     "template_save_failed": "Template non salvato",
-    "_owner": "WP-AVV"
+    "_owner": "WP-NOT"
   },
   "fase2": {
     "customer_form_tab": "Anagrafica",
     "_owner": "WP0-FE"
   },
   "credits": {
-    "_owner": "WP-PAG"
+    "_owner": "WP-PAG+ADM-5"
   },
   "compliance": {
-    "_owner": "WP-LIM"
+    "_owner": "ADM-1"
+  },
+  "stock": {
+    "_owner": "F6+ADM-2"
+  },
+  "reconciliation": {
+    "_owner": "WP-PAG+ADM-5"
+  },
+  "staff_alerts": {
+    "_owner": "WP-NOT"
+  },
+  "admin_policies": {
+    "description": "Le regole che l'ufficio applica: tetti, politiche, ruoli e termini. Ogni modifica è registrata nei Movimenti.",
+    "tabs": {
+      "compliance": "Conformità",
+      "stock": "Giacenze",
+      "credits": "Crediti e incassi",
+      "notifications": "Notifiche"
+    },
+    "_owner": "E0"
   },
   "notification_events": {
     "titles": {

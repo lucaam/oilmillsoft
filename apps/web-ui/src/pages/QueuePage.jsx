@@ -61,8 +61,33 @@ async function askGuard(guard, ticket) {
   }
 }
 
+// The milling start guard after the server refused the start (409 fascicolo_required):
+// { retry, body }, or null when the guard is missing or failed: then the refusal shows on the
+// card, as any other.
+async function askAfterRefusal(onRefused, ticket, response) {
+  if (typeof onRefused !== 'function') return null
+  try {
+    const answer = await onRefused(ticket, response)
+    return { retry: Boolean(answer?.retry), body: answer?.body ?? null }
+  } catch (guardError) {
+    console.error(guardError)
+    return null
+  }
+}
+const isStartRefusal = (error) => error?.status === 409 && error?.code === 'fascicolo_required'
+// a reason the server refused again asks again, a few times at most (each one is the operator's)
+const MAX_START_RETRIES = 3
+
 const oilParams = (oil) => (oil ? (oil.unit === 'kg' ? { oilKg: oil.value } : { oilLiters: oil.value }) : {})
 const oilBody = (oil) => (oil ? (oil.unit === 'kg' ? { oil_kg: oil.value } : { oil_liters: oil.value }) : {})
+// The milling destination of "Completa" (ADM-2 MillingDestinationField): only the fields the
+// slot filled, so with no choice the request stays as before Phase 2.
+const destinationBody = (destination) => Object.fromEntries(
+  ['destination', 'tank_id'].filter((key) => destination?.[key] != null && destination[key] !== '').map((key) => [key, destination[key]]),
+)
+// refusals about the destination, shown on its field (§4.4: 400 tank_required; 409
+// tank_retired, tank_capacity_exceeded, stock_negative, tank_multiple_owners)
+const DESTINATION_ERRORS = new Set(['tank_required', 'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners'])
 // this device has an operation on the partita that the server has not applied (yet)
 const hasOperation = (ticket) => Boolean(ticket.provisional || ticket.sync)
 
@@ -89,7 +114,9 @@ export default function QueuePage({ user }) {
   // asked before the transitions to "collected" and "milling" (they render their own warnings)
   // §2.8 usePickupGuard({ user }) -> { beforePickup(ticket), afterPickup(ticket, response), element }
   const pickupGuard = usePickupGuard({ user })
-  // R1 useMillingStartGuard({ user }) -> { beforeStart(ticket) -> { proceed, body }, element }
+  // ADM-1 useMillingStartGuard({ user }) -> { beforeStart(ticket) -> { proceed, body },
+  // onStartRefused(ticket, response) -> { retry, body }, element }: on a 409 fascicolo_required
+  // the page asks it, and with `retry` sends the start again with `body` (the override reason)
   const millingStartGuard = useMillingStartGuard({ user })
   const data = useQueueData({ user })
   const canManage = can(user, 'queue.manage')
@@ -104,6 +131,7 @@ export default function QueuePage({ user }) {
   const [oilDialog, setOilDialog] = useState(null) // { mode: 'complete' | 'edit', ticketId }
   const [oilDialogBusy, setOilDialogBusy] = useState(false)
   const [oilDialogError, setOilDialogError] = useState(null)
+  const [destinationError, setDestinationError] = useState(null)
   const [advance, setAdvance] = useState(null) // { preview }
   const [advanceBusy, setAdvanceBusy] = useState(false)
   const [advanceError, setAdvanceError] = useState(null)
@@ -178,10 +206,23 @@ export default function QueuePage({ user }) {
   const move = (ticket, status) => runOnCard(ticket, async () => {
     try {
       if (status === 'milling') {
-        // R1: starting the milling of a customer without a fascicolo asks for a reason
+        // ADM-1: starting the milling of a customer without a fascicolo may need a reason. The
+        // guard asks before, and again when the server refuses (409 fascicolo_required); the
+        // partita stays in the queue when the operator gives up or the policy blocks.
         const { proceed, body } = await askGuard(millingStartGuard.beforeStart, ticket)
         if (!proceed) return null
-        return await transition(ticket, status, { extra: body })
+        let extra = body
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            return await transition(ticket, status, { extra })
+          } catch (err) {
+            if (!isStartRefusal(err) || attempt >= MAX_START_RETRIES) throw err
+            const answer = await askAfterRefusal(millingStartGuard.onStartRefused, ticket, err.data)
+            if (!answer) throw err
+            if (!answer.retry) return null
+            extra = { ...(body || {}), ...(answer.body || {}) }
+          }
+        }
       }
       if (status === 'collected') {
         // §2.8: the pickup with an open balance warns, and never blocks (decision P-3)
@@ -222,6 +263,7 @@ export default function QueuePage({ user }) {
     if (kind === 'move') return move(ticket, extra)
     if (kind === 'complete' || kind === 'edit-oil') {
       setOilDialogError(null)
+      setDestinationError(null)
       setOilDialog({ mode: kind === 'complete' ? 'complete' : 'edit', ticketId: ticket.id })
       return null
     }
@@ -235,14 +277,16 @@ export default function QueuePage({ user }) {
 
   // --- "Completa" and "Modifica litri": one request each ---
   const dialogTicket = oilDialog ? data.tickets.find((ticket) => ticket.id === oilDialog.ticketId) : null
-  const submitOil = async (oil) => {
+  const submitOil = async (oil, destination = null) => {
     const ticket = dialogTicket
     if (!ticket || oilDialogBusy) return
     setOilDialogBusy(true)
     setOilDialogError(null)
+    setDestinationError(null)
     try {
       if (oilDialog.mode === 'complete') {
-        const result = await transition(ticket, 'completed', { oil })
+        // the oil and the destination in ONE set-status (one operation, one undo)
+        const result = await transition(ticket, 'completed', { oil, extra: destinationBody(destination) })
         if (result) setOilDialog(null)
       } else {
         const before = previousOil(ticket.batch)
@@ -266,7 +310,9 @@ export default function QueuePage({ user }) {
         if (result) setOilDialog(null)
       }
     } catch (err) {
-      setOilDialogError(errorText(err, oilDialog.mode === 'complete' ? 'queue.status_failed' : 'queue.liters_save_failed'))
+      const message = errorText(err, oilDialog.mode === 'complete' ? 'queue.status_failed' : 'queue.liters_save_failed')
+      if (oilDialog.mode === 'complete' && DESTINATION_ERRORS.has(err?.code)) setDestinationError(message)
+      else setOilDialogError(message)
     } finally {
       setOilDialogBusy(false)
     }
@@ -546,8 +592,10 @@ export default function QueuePage({ user }) {
           key={`${oilDialog.mode}:${dialogTicket.id}`}
           mode={oilDialog.mode}
           ticket={dialogTicket}
+          user={user}
           busy={oilDialogBusy}
           error={oilDialogError}
+          destinationError={destinationError}
           onSubmit={submitOil}
           onClose={() => setOilDialog(null)}
         />

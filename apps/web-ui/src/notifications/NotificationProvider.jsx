@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { can } from '../capabilities'
 import { getApiConfig } from '../config'
 import { ApiError, DATA_CHANGED_EVENT, RESYNC_EVENT, apiFetch } from '../lib/api'
 import { formatKg } from '../lib/format'
@@ -6,23 +7,22 @@ import { setRealtime } from '../offline/network'
 import NotificationPanel from '../components/NotificationPanel'
 import { EuiGlobalToastList } from '@elastic/eui'
 import { useTranslation } from 'react-i18next'
+import { NOTIFICATION_TYPES, defaultPreferencesFor, notificationTypesFor } from './notificationTypes'
+import { absoluteSocketUrl, openRealtimeSocket } from './realtimeSocket'
 
 const NotificationContext = createContext(null)
 
-const NOTIFICATION_TYPES = {
-  'customer.created': 'customer.created',
-  'customer.updated': 'customer.updated',
-  'weighing.created': 'weighing.created',
-  'weighing.updated': 'weighing.updated',
-  'queue.created': 'queue.created',
-  'queue.updated': 'queue.updated',
-}
+// The types this role may choose, as the { type: type } map of the context and the panel.
+const typeMapFor = (role) => Object.freeze(Object.fromEntries(notificationTypesFor(role).map((type) => [type, type])))
 
-const DEFAULT_PREFERENCES = {
-  admin: Object.keys(NOTIFICATION_TYPES),
-  office: Object.keys(NOTIFICATION_TYPES),
-  tablet: ['customer.created', 'weighing.created', 'weighing.updated'],
-  viewer: [], // cannot open customers: a toast would lead nowhere
+// What a staff event tells the pages: its name and the ids and states it carries (the server
+// sends nothing else: realtime.slim_event), never the rest of a payload.
+function staffEventDetail(payload) {
+  const detail = { event: payload.event, channel: 'staff' }
+  for (const [key, value] of Object.entries(payload)) {
+    if (['id', 'status', 'count'].includes(key) || key.endsWith('_id') || key.endsWith('_ids')) detail[key] = value
+  }
+  return detail
 }
 
 const PREFERENCES_STORAGE_KEY = 'oilmill_notification_preferences'
@@ -52,10 +52,6 @@ function decodeBase64Url(value) {
   return Uint8Array.from(window.atob(base64), (character) => character.charCodeAt(0))
 }
 
-function getDefaultPreferences(role) {
-  return DEFAULT_PREFERENCES[role] || Object.keys(NOTIFICATION_TYPES)
-}
-
 export function NotificationProvider({ children, user, enabled = true }) {
   const [notifications, setNotifications] = useState([])
   const [panelOpen, setPanelOpen] = useState(false)
@@ -64,7 +60,9 @@ export function NotificationProvider({ children, user, enabled = true }) {
   // the tablet/forklift's customers view
   const customerPage = ['superuser', 'admin', 'office'].includes(user?.role) ? 'customers' : 'tablet_customers'
   const [permission, setPermission] = useState('default')
-  const [preferences, setPreferences] = useState(Object.keys(NOTIFICATION_TYPES))
+  // the types of notificationTypes.js this role may choose
+  const notificationTypes = useMemo(() => typeMapFor(user?.role), [user?.role])
+  const [preferences, setPreferences] = useState(() => [...NOTIFICATION_TYPES])
   const preferencesRef = useRef(preferences)
   const userIdRef = useRef(user?.id ?? null)
   userIdRef.current = user?.id ?? null
@@ -81,9 +79,10 @@ export function NotificationProvider({ children, user, enabled = true }) {
   }, [changePreferences])
   const [appToasts, setAppToasts] = useState([])
   const { t } = useTranslation()
-  // The websocket outlives the renders: it hands every event to the latest handler (current
+  // The websockets outlive the renders: they hand every event to the latest handler (current
   // role, language and callbacks), assigned below.
   const handleEventRef = useRef(() => {})
+  const handleStaffEventRef = useRef(() => {})
 
   // Transient feedback (save results, errors) that is not stored in the notification history.
   const addToast = useCallback(({ title, text, color = 'success', iconType }) => {
@@ -139,9 +138,10 @@ export function NotificationProvider({ children, user, enabled = true }) {
     if (!enabled) return
     if (typeof window === 'undefined') return
 
+    const known = (type) => Object.prototype.hasOwnProperty.call(notificationTypes, type)
     // Prefer server-side per-user preferences when available
     if (user?.notification_preferences && Array.isArray(user.notification_preferences)) {
-      setPreferences(user.notification_preferences.filter((type) => type in NOTIFICATION_TYPES))
+      setPreferences(user.notification_preferences.filter(known))
       return
     }
 
@@ -150,7 +150,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
       try {
         const parsed = JSON.parse(stored)
         if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
-          setPreferences(parsed.filter((type) => type in NOTIFICATION_TYPES))
+          setPreferences(parsed.filter(known))
           return
         }
       } catch (error) {
@@ -159,9 +159,9 @@ export function NotificationProvider({ children, user, enabled = true }) {
     }
 
     if (user?.role) {
-      setPreferences(getDefaultPreferences(user.role))
+      setPreferences(defaultPreferencesFor(user.role))
     }
-  }, [enabled, user?.notification_preferences, user?.role, storageKey])
+  }, [enabled, user?.notification_preferences, user?.role, storageKey, notificationTypes])
 
   useEffect(() => {
     if (!enabled) return
@@ -179,82 +179,27 @@ export function NotificationProvider({ children, user, enabled = true }) {
     }
   }, [enabled, preferences, user?.id, user?.notification_preferences, storageKey])
 
+  // The operations channel (/ws/operations/, every role): the realtime indicator, the session's
+  // close codes, the toasts and the pages' refetch signal.
   useEffect(() => {
     if (!enabled) return
     if (typeof window === 'undefined') return
 
-    const config = getApiConfig()
-    const wsOrigin = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}`
-    const configuredUrl = config?.websocket?.operations || '/ws/operations/'
-    // Absolute URL: older tablet browsers throw on relative WebSocket URLs.
-    const socketUrl = configuredUrl.startsWith('/') ? `${wsOrigin}${configuredUrl}` : configuredUrl
+    const socketUrl = absoluteSocketUrl(getApiConfig()?.websocket?.operations || '/ws/operations/')
     if (!socketUrl) {
       console.warn('[NotificationProvider] no websocket URL available')
       return
     }
 
-    let socket = null
-    let retryCount = 0
-    let retryTimer = null
-    let disposed = false
-    // the first open is the page's start (it loads its data itself); every later one follows a
-    // gap in which events were lost
-    let everOpened = false
-
-    const scheduleReconnect = () => {
-      if (disposed) return
-      if (retryTimer) clearTimeout(retryTimer)
-      const delay = Math.min(30000, 1000 * 2 ** retryCount)
-      retryCount += 1
-      retryTimer = window.setTimeout(() => {
-        if (!disposed) connect()
-      }, delay)
-    }
-
-    // The network is back: reconnect now instead of waiting for the backoff (up to 30 s).
-    const reconnectNow = () => {
-      if (disposed || !retryTimer) return
-      clearTimeout(retryTimer)
-      retryTimer = null
-      retryCount = 0
-      connect()
-    }
-
-    const connect = () => {
-      try {
-        socket = new WebSocket(socketUrl)
-      } catch (error) {
-        console.warn('[NotificationProvider] cannot open websocket', error)
-        scheduleReconnect()
-        return
-      }
-
-      socket.addEventListener('open', () => {
-        retryCount = 0
-        retryTimer = null
+    const dispose = openRealtimeSocket(socketUrl, {
+      label: 'NotificationProvider',
+      onOpen: ({ gap }) => {
         setRealtime('live')
         // events sent while the socket was closed are lost: every page reloads (oilmill:resync)
-        if (everOpened) window.dispatchEvent(new CustomEvent(RESYNC_EVENT, { detail: { source: 'websocket' } }))
-        everOpened = true
-      })
-
-      socket.addEventListener('message', (event) => {
-        try {
-          const payload = JSON.parse(event.data)
-          handleEventRef.current(payload)
-        } catch (error) {
-          console.warn('Invalid websocket payload', error)
-        }
-      })
-
-      socket.addEventListener('error', (event) => {
-        console.warn('Notifications websocket error', event)
-      })
-
-      // After logout/unmount the cleanup sets `disposed`: never reconnect a zombie socket
-      // (that produced duplicate toasts after the next login).
-      socket.addEventListener('close', (event) => {
-        if (disposed) return
+        if (gap) window.dispatchEvent(new CustomEvent(RESYNC_EVENT, { detail: { source: 'websocket' } }))
+      },
+      onMessage: (payload) => handleEventRef.current(payload),
+      onClose: (event, { reconnect, isDisposed }) => {
         setRealtime('polling')
         const authLost = () => window.dispatchEvent(new CustomEvent('oilmill:auth-lost', { detail: { code: event.code } }))
         // 4403 = role not allowed on this channel: retrying is pointless.
@@ -266,34 +211,51 @@ export function NotificationProvider({ children, user, enabled = true }) {
         // before giving up: if the session is still valid, reconnect instead of going silent.
         if (event.code === 4401) {
           apiFetch('/me/')
-            .then(() => scheduleReconnect())
+            .then(() => reconnect())
             .catch((error) => {
-              if (disposed) return
+              if (isDisposed()) return
               if (error instanceof ApiError && (error.status === 401 || error.status === 403)) authLost()
-              else scheduleReconnect()
+              else reconnect()
             })
           return
         }
         // 4000 (permissions changed) and network drops reconnect with backoff.
-        scheduleReconnect()
-      })
-    }
-
-    connect()
-    window.addEventListener('online', reconnectNow)
+        reconnect()
+      },
+    })
 
     return () => {
-      disposed = true
-      window.removeEventListener('online', reconnectNow)
+      dispose()
       setRealtime('connecting')
-      if (retryTimer) {
-        clearTimeout(retryTimer)
-      }
-      if (socket) {
-        socket.close()
-      }
     }
   }, [enabled])
+
+  // The staff channel (/ws/staff/, STAFF only: amministrazione-sian-pacchetti.md §1.4): the
+  // events of the administration packages, ids and states only. E0 forwards them to the pages
+  // (onDataChanged) and shows no toast; WP-NOT adds its toasts in handleStaffEventRef (§7.5).
+  // A secondary channel: it never moves the realtime indicator and never signs the user out
+  // (the operations channel owns the session). A refusal (4403) stops it, any other close
+  // reconnects with the backoff, and a reconnection after a gap emits `oilmill:resync`.
+  const staffChannel = enabled && can(user, 'staff_alerts.read')
+  useEffect(() => {
+    if (!staffChannel) return
+    if (typeof window === 'undefined') return
+
+    const socketUrl = absoluteSocketUrl(getApiConfig()?.websocket?.staff || '/ws/staff/')
+    if (!socketUrl) return
+
+    return openRealtimeSocket(socketUrl, {
+      label: 'NotificationProvider:staff',
+      onOpen: ({ gap }) => {
+        if (gap) window.dispatchEvent(new CustomEvent(RESYNC_EVENT, { detail: { source: 'staff_websocket' } }))
+      },
+      onMessage: (payload) => handleStaffEventRef.current(payload),
+      onClose: (event, { reconnect }) => {
+        if (event.code === 4403) return
+        reconnect()
+      },
+    })
+  }, [staffChannel])
 
   // Stable callbacks: the context value below changes only with the state it carries.
   const markAsRead = useCallback((id) => {
@@ -389,7 +351,18 @@ export function NotificationProvider({ children, user, enabled = true }) {
     return result
   }, [userId])
 
-  // Events from the websocket (the effect above): refetch signal, then the toast.
+  // Events of the staff channel: the pages' refetch signal (onDataChanged with the event's
+  // prefix), with its ids. No toast from E0: WP-NOT adds the ones of §7.3 here, after the
+  // signal and according to the preferences, as the operations handler below does.
+  handleStaffEventRef.current = (payload) => {
+    if (!payload || typeof payload.event !== 'string' || !payload.event) {
+      console.warn('[NotificationProvider] staff payload missing event')
+      return
+    }
+    window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: staffEventDetail(payload) }))
+  }
+
+  // Events from the operations websocket (the effect above): refetch signal, then the toast.
   handleEventRef.current = (payload) => {
     if (!payload || !payload.event) {
       console.warn('[NotificationProvider] websocket payload missing event', payload)
@@ -522,7 +495,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
     () => ({
       notifications,
       preferences,
-      notificationTypes: NOTIFICATION_TYPES,
+      notificationTypes,
       notify,
       addToast,
       hideToast,
@@ -544,7 +517,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
       activateNotification,
     }),
     [
-      notifications, preferences, panelOpen, focusTarget, permission, notify, addToast, hideToast, removeNotification,
+      notifications, preferences, notificationTypes, panelOpen, focusTarget, permission, notify, addToast, hideToast, removeNotification,
       markAsRead, markAsUnread, markAllRead, clearAllNotifications, togglePreference, openPanel, closePanel,
       clearFocusTarget, requestPermission, activateNotification,
     ]
@@ -577,7 +550,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
         <>          <NotificationPanel
             open={panelOpen}
             notifications={notifications}
-            notificationTypes={NOTIFICATION_TYPES}
+            notificationTypes={notificationTypes}
             preferences={preferences}
             onTogglePreference={togglePreference}
             onMarkAllRead={markAllRead}

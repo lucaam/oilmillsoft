@@ -13,6 +13,13 @@ vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast), focusTarget: null, clearFocusTarget: vi.fn() }),
 }))
 
+// The ADM-1 slot of the customer's DDT (amministrazione-sian-pacchetti.md §2 E0): empty as the
+// placeholder unless a test gives it an action, to check where the page mounts it.
+const { customerDocument } = vi.hoisted(() => ({ customerDocument: { current: null } }))
+vi.mock('../../features/compliance/useCustomerDocumentActions', () => ({
+  default: () => customerDocument.current ?? { actions: [], element: null, onWeighingCreated: async () => {} },
+}))
+
 import WeighingsPage from '../WeighingsPage'
 
 const OFFICE = { id: 2, username: 'e2e.office', role: 'office' }
@@ -51,6 +58,7 @@ beforeEach(() => {
 afterEach(() => {
   toasts.length = 0
   undoStore.clearLastAction()
+  customerDocument.current = null
 })
 
 function Address() {
@@ -267,5 +275,36 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     const call = requests().find((request) => request.method === 'PATCH')
     expect(call.headers['If-Match']).toBe('"2"')
     expect(call.body).toEqual({ applied_price_per_kg: '0.25' })
+  })
+
+  it("mounts the customer's document slot like the provenance: row and detail actions, its element, after a new weighing", async () => {
+    const onClick = vi.fn()
+    const order = []
+    customerDocument.current = {
+      actions: [{ name: 'DDT cliente', description: 'DDT cliente', type: 'button', icon: 'document', 'data-test-subj': 'custdoc-open', available: (weighing) => Boolean(weighing.customer), onClick }],
+      element: <div data-test-subj="custdoc-element" />,
+      onWeighingCreated: vi.fn(async (weighing) => { order.push(['custdoc', weighing.id]) }),
+    }
+    routes['POST /weighings/manual/'] = () => answer({ id: 88, version: 1, customer: C41, gross_kg: '400.000', tare_kg: '16.500', net_kg: '383.500' }, 201)
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    expect(await screen.findByTestId('custdoc-element')).toBeInTheDocument()
+
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('comboBoxSearchInput')).toHaveValue('C0041 - Cliente E2E 41'))
+    fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+    // after the provenance (its flyout first), before the receipt
+    const provenance = await screen.findByTestId('prov-flyout')
+    expect(customerDocument.current.onWeighingCreated).not.toHaveBeenCalled()
+    fireEvent.click(within(provenance).getByTestId('prov-cancel'))
+    await waitFor(() => expect(toasts.some((toast) => toast.title === 'Pesata registrata: vuoi la ricevuta?')).toBe(true))
+    expect(order).toEqual([['custdoc', 88]])
+
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('custdoc-open'))
+    expect(onClick).toHaveBeenCalledWith(expect.objectContaining({ id: 10 }))
+    expect(screen.queryByTestId('weighing-detail-flyout')).not.toBeInTheDocument() // one at a time
   })
 })

@@ -9,6 +9,18 @@ export const QUEUE_OPERATORS = Object.freeze([...STAFF, 'tablet'])
 export const INTAKE = Object.freeze([...STAFF, 'forklift'])
 export const ALL_ROLES = Object.freeze([...STAFF, 'tablet', 'forklift', 'viewer'])
 
+// The two closed groups a configurable `*_roles` field of AdminPolicy may name
+// (docs/specs/amministrazione-sian-pacchetti.md §1.3; on the server permissions.policy_roles).
+export const POLICY_GROUPS = Object.freeze({ admins: ADMINS, staff: STAFF })
+// The group of each policy field while `user.policy_roles` does not name a valid one (an
+// older /auth/state/, the offline session snapshot): the field's db_default.
+export const POLICY_DEFAULTS = Object.freeze({
+  oil_correction_roles: 'admins', // ADM-1 §3.2
+  stock_adjustment_roles: 'admins', // F6+ADM-2 §4.2
+  reconciliation_close_roles: 'admins', // WP-PAG+ADM-5 §5.2
+})
+const policy = (field) => Object.freeze({ policy: field })
+
 export const CAPABILITIES = Object.freeze({
   // docs/specs/fase-2-ux-offline.md (WP0)
   'queue.manage': QUEUE_OPERATORS, // transitions, enqueue, liters
@@ -39,13 +51,43 @@ export const CAPABILITIES = Object.freeze({
   'credits.remind': STAFF,
   'payments.void': ADMINS,
   'thresholds.write': Object.freeze(['superuser']), // GET ADMINS, PATCH superuser (§2.3, §2.9)
+  // docs/specs/amministrazione-sian-pacchetti.md (E0). A `{ policy }` capability follows the
+  // AdminPolicy field it names: `admins` or `staff`, from user.policy_roles.
+  // ADM-1 §3.4
+  'compliance.read': STAFF,
+  'compliance.write': STAFF,
+  'compliance.policy': ADMINS,
+  'oil.correct': policy('oil_correction_roles'),
+  'customer_document.edit': INTAKE, // the server narrows it by the weighing's state (as F2)
+  // F6+ADM-2 §4.4
+  'stock.read': STAFF,
+  'stock.move': STAFF,
+  'stock.adjust': policy('stock_adjustment_roles'),
+  'milling.destination': QUEUE_OPERATORS,
+  // WP-PAG+ADM-5 §5.4
+  'fiscal_documents.write': STAFF,
+  'fiscal_documents.void': ADMINS,
+  'reconciliation.read': STAFF,
+  'reconciliation.close': policy('reconciliation_close_roles'),
+  // WP-NOT §7.4 (also the `staff` websocket of the NotificationProvider)
+  'staff_alerts.read': STAFF,
 })
 
+// own keys only: a name such as "constructor" is no capability and no group
+const own = (object, key) => (typeof key === 'string' && Object.prototype.hasOwnProperty.call(object, key) ? object[key] : undefined)
+
+// The roles a capability grants to this user: its list, or the group its policy field names.
+function rolesFor(user, grant) {
+  if (Array.isArray(grant)) return grant
+  return own(POLICY_GROUPS, user?.policy_roles?.[grant.policy])
+    ?? POLICY_GROUPS[own(POLICY_DEFAULTS, grant.policy) ?? 'admins']
+}
+
 export function can(user, capability) {
-  const roles = CAPABILITIES[capability]
-  if (!roles) {
+  const grant = own(CAPABILITIES, capability)
+  if (!grant) {
     if (import.meta.env.DEV) console.warn(`can(): unknown capability "${capability}"`)
     return false
   }
-  return roles.includes(user?.role)
+  return rolesFor(user, grant).includes(user?.role)
 }
