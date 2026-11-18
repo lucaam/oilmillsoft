@@ -117,6 +117,28 @@ test.describe('Statistiche di campagna', () => {
     expect(first.split(';').length).toBe(9)
   })
 
+  test('STAT-5: a customer name that starts like a formula is plain text in the CSV; the kilos stay a number', async ({ page }) => {
+    await loginAs(page, 'office')
+    const client = api(page)
+    const customer = await client.createCustomer(PREFIX, { first_name: '=1+2' })
+    expect(customer.full_name.startsWith('=1+2')).toBe(true)
+    // yesterday, unless today opens the campaign (1 July): a minute ago then
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(new Date())
+    const when = today.endsWith('-07-01') ? Date.now() - 60_000 : Date.now() - 24 * 3600 * 1000
+    await weighingOf(client, customer, '37', new Date(when).toISOString())
+
+    await openCampaigns(page)
+    // the CSV has every customer of the campaign (the table pages in the browser)
+    const download = page.waitForEvent('download')
+    await subj(page, 'cstats-export-customers').click()
+    const text = fs.readFileSync(await (await download).path(), 'utf8')
+    const line = text.slice(1).split('\r\n').find((item) => item.startsWith(`${customer.customer_number};`))
+    expect(line, `the CSV line of ${customer.customer_number}`).toBeTruthy()
+    const [, name, weighed] = line.split(';')
+    expect(name).toBe(`'${customer.full_name}`) // the apostrophe: a spreadsheet reads text, never =1+2
+    expect(weighed).toBe('37')
+  })
+
   test('STAT-4: the tablet cannot open the statistics and the API answers 403', async ({ page }) => {
     await loginAs(page, 'tablet')
     await page.goto('/stats')

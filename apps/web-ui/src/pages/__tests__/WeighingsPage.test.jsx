@@ -179,6 +179,28 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     expect(call.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
   })
 
+  it('after a manual weighing: the provenance flyout first, the receipt toast only once it is closed', async () => {
+    routes['POST /weighings/manual/'] = () => answer({ id: 88, version: 1, customer: C41, gross_kg: '400.000', tare_kg: '16.500', net_kg: '383.500' }, 201)
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('comboBoxSearchInput')).toHaveValue('C0041 - Cliente E2E 41'))
+    fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+
+    const provenance = await screen.findByTestId('prov-flyout')
+    // the manual flyout is gone: one flyout at a time, and no receipt yet
+    expect(screen.queryByTestId('manual-weighing-flyout')).not.toBeInTheDocument()
+    const receiptToasts = () => toasts.filter((toast) => toast.title === 'Pesata registrata: vuoi la ricevuta?')
+    expect(receiptToasts()).toHaveLength(0)
+    expect(screen.queryByTestId('receipt-modal')).not.toBeInTheDocument()
+
+    fireEvent.click(within(provenance).getByTestId('prov-cancel'))
+    await waitFor(() => expect(receiptToasts()).toHaveLength(1))
+    expect(screen.queryByTestId('prov-flyout')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-modal')).not.toBeInTheDocument() // auto-open is off
+  })
+
   it('the forklift sees no price and cannot delete; its validation registers no undo', async () => {
     routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false }
     renderPage({ user: FORKLIFT })
@@ -195,6 +217,40 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     await waitFor(() => expect(requests().some((request) => request.url.endsWith('/weighings/10/validate/'))).toBe(true))
     await waitFor(() => expect(toasts.some((toast) => toast.color === 'success' || toast.color === 'warning') || requests().filter((request) => request.url.includes('/weighings/?')).length > 1).toBe(true))
     expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('offers the receipt and the provenance of the slots in the detail flyout; their modal or flyout replaces it', async () => {
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    let detail = await screen.findByTestId('weighing-detail-flyout')
+    const receipt = within(detail).getByTestId('receipt-open')
+    expect(receipt).toHaveTextContent('Ricevuta')
+    expect(receipt).toBeEnabled()
+    // the provenance button carries the row's badges ("to be given" when nothing is recorded)
+    expect(within(detail).getByTestId('prov-open')).toHaveTextContent('Provenienza')
+    expect(within(within(detail).getByTestId('prov-open')).getByTestId('prov-badge-missing')).toBeInTheDocument()
+
+    fireEvent.click(receipt)
+    const modal = await screen.findByTestId('receipt-modal')
+    expect(within(modal).getByTestId('receipt-weighing')).toHaveTextContent('C0041')
+    expect(screen.queryByTestId('weighing-detail-flyout')).not.toBeInTheDocument() // one at a time
+    fireEvent.click(within(modal).getByTestId('receipt-close'))
+    await waitFor(() => expect(screen.queryByTestId('receipt-modal')).not.toBeInTheDocument())
+
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    detail = await screen.findByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('prov-open'))
+    expect(await screen.findByTestId('prov-flyout')).toBeInTheDocument()
+    expect(screen.queryByTestId('weighing-detail-flyout')).not.toBeInTheDocument()
+    await waitFor(() => expect(requests().some((request) => request.url.endsWith('/weighings/10/provenance/'))).toBe(true))
+  })
+
+  it('offers no receipt in the details of a weighing without a customer, but its provenance', async () => {
+    renderPage()
+    fireEvent.click(within(await row('e2e-W9')).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    expect(within(detail).queryByTestId('receipt-open')).not.toBeInTheDocument() // the server answers 409 customer_required
+    expect(within(detail).getByTestId('prov-open')).toBeInTheDocument()
   })
 
   it('edits the price in the detail flyout, out of the table cell', async () => {

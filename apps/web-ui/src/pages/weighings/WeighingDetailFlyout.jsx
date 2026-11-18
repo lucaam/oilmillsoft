@@ -28,7 +28,9 @@ const kg = (value) => (value === null || value === undefined || value === '' ? '
 // The whole weighing in one place (docs/specs/fase-2-ux-offline.md §2.3, §2.4): what the row
 // cannot show on a tablet or a phone, the price editor (out of the table cell) and every action
 // of the row as a labelled button. `actions` are the page's own: [{ id, label, icon, color,
-// onClick, onlineOnly, isDisabled, isLoading }], the same ones the row offers.
+// onClick, onlineOnly, isDisabled, isLoading, testSubj }], the same ones the row offers; the
+// button's data-test-subj is `weighing-detail-<id>`, or `testSubj` for the Phase 2 slots
+// (`receipt-open`, `prov-open`: the same subject as in the row).
 export default function WeighingDetailFlyout({ weighing, perms, actions = [], onClose, onPriceSaved }) {
   const { t } = useTranslation()
   const { touch, layout } = useLayoutMode()
@@ -136,7 +138,7 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
                     isDisabled={action.isDisabled}
                     isLoading={action.isLoading}
                     onClick={action.onClick}
-                    data-test-subj={`weighing-detail-${action.id}`}
+                    data-test-subj={action.testSubj || `weighing-detail-${action.id}`}
                     css={touchCss}
                   >
                     {action.label}

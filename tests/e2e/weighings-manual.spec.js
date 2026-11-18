@@ -3,6 +3,7 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
 const {
+  closeCreationFollowUps,
   deleteWeighings,
   expectTouchTarget,
   openManualWeighing,
@@ -89,6 +90,8 @@ test.describe('Pesata manuale', () => {
       await flyout.locator('[data-test-subj="manual-weighing-submit"]').click()
       const body = await (await answered).json()
       created.push(body.id)
+      // the provenance flyout, then the receipt toast, come by themselves (F2, F4): out of the way
+      await closeCreationFollowUps(page)
       await expect(row(page, body.id)).toBeVisible()
 
       const undo = page.locator('[data-test-subj="undo-button"]')
@@ -150,6 +153,10 @@ test.describe('Pesata manuale dal muletto @tablet', () => {
       const body = await response.json()
       created.push(body.id)
       expect(body).toMatchObject({ box_count: 3, net_kg: '243.500' })
+      // the provenance flyout opens by itself (full width on touch), then the receipt toast
+      await expect(page.locator('[data-test-subj="prov-flyout"]')).toBeVisible()
+      await expectTouchTarget(page.locator('[data-test-subj="prov-cancel"]'), 'provenance cancel')
+      await closeCreationFollowUps(page)
 
       // the forklift never deletes: neither in the row nor in the details
       const created_row = row(page, body.id)
@@ -162,6 +169,15 @@ test.describe('Pesata manuale dal muletto @tablet', () => {
       await expect(detail.locator('[data-test-subj="weighing-detail-delete"]')).toHaveCount(0)
       await expect(detail.locator('[data-test-subj="weighing-price"]')).toHaveCount(0)
       await expect(detail.locator('[data-test-subj="weighing-detail-validate"]')).toBeVisible()
+      // the receipt and the provenance of the slots are there too, as touch buttons
+      await expectTouchTarget(detail.locator('[data-test-subj="receipt-open"]'), 'receipt')
+      await expectTouchTarget(detail.locator('[data-test-subj="prov-open"]'), 'provenance')
+      await detail.locator('[data-test-subj="receipt-open"]').tap()
+      const modal = page.locator('[data-test-subj="receipt-modal"]')
+      await expect(modal).toBeVisible()
+      await expect(detail).toHaveCount(0) // the modal replaces the details: one at a time
+      await modal.locator('[data-test-subj="receipt-close"]').tap()
+      await expect(modal).toHaveCount(0)
       // no undo of the creation for the forklift: the deletion is the office's
       await expect(page.locator('[data-test-subj="undo-button"]')).toBeDisabled()
     } finally {

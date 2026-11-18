@@ -9,6 +9,7 @@ import {
 import '@elastic/charts/dist/theme_only_light.css'
 import '@fontsource-variable/inter'
 import { oilmillEuiThemeOverrides } from './theme/oilmillEuiTheme'
+import useBranding from './hooks/useBranding'
 import useCurrentUser from './hooks/useCurrentUser'
 import useNotifications from './hooks/useNotifications'
 import AppShell from './components/AppShell'
@@ -95,7 +96,7 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
   const location = useLocation()
   const { unreadCount, openPanel, focusTarget } = useNotifications()
   const [pageRefreshKey, setPageRefreshKey] = useState(0)
-  const [branding, setBranding] = useState({ mill_name: 'OilMill', mill_logo_url: '' })
+  const branding = useBranding()
 
   // Only when the target changes: re-running on every navigation would send the user back to
   // the target's page while it is still set (the page clears it after highlighting).
@@ -110,20 +111,6 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
     const onRefreshCurrentPage = () => setPageRefreshKey((value) => value + 1)
     window.addEventListener('oilmill:refresh-current-page', onRefreshCurrentPage)
     return () => window.removeEventListener('oilmill:refresh-current-page', onRefreshCurrentPage)
-  }, [])
-
-  useEffect(() => {
-    const loadBranding = async () => {
-      try {
-        const data = await apiFetch('/app-settings/')
-        setBranding({ mill_name: data?.mill_name || 'OilMill', mill_logo_url: data?.mill_logo_url || '' })
-      } catch (loadError) {
-        console.error(loadError)
-      }
-    }
-    loadBranding()
-    window.addEventListener('oilmill:refresh-branding', loadBranding)
-    return () => window.removeEventListener('oilmill:refresh-branding', loadBranding)
   }, [])
 
   if (loading) return <PageLoading />

@@ -110,11 +110,23 @@ export function sumDecimals(values, places = 3) {
   return total / factor
 }
 
+// CSV formula injection (OWASP "CSV Injection"): a text cell starting with = + - @, a tab or a
+// carriage return is run as a formula by Excel and LibreOffice ("=HYPERLINK(...)" in a
+// customer's name). Such a cell gets a leading apostrophe, which the spreadsheet reads as
+// "text". Never a number: the numbers of the exports are JS numbers (written with the decimal
+// comma, a negative one is "-12,5"), and a text that is only a plain number ("-12,5", "-3")
+// is no formula either, so it stays as it is and the spreadsheet still reads a number.
+const FORMULA_START = /^[=+\-@\t\r]/
+const PLAIN_NUMBER = /^[-+]?\d+(?:[.,]\d+)?$/
+export function csvSafeText(text) {
+  return FORMULA_START.test(text) && !PLAIN_NUMBER.test(text) ? `'${text}` : text
+}
+
 // CSV for Italian spreadsheets: ";" separator, decimal comma, UTF-8 BOM (Excel opens it
-// with the right accents and columns).
+// with the right accents and columns). Every CSV export of the app goes through here.
 export function toCsv(rows) {
   const cell = (value) => {
-    const text = typeof value === 'number' ? String(value).replace('.', ',') : String(value ?? '')
+    const text = typeof value === 'number' ? String(value).replace('.', ',') : csvSafeText(String(value ?? ''))
     return /[";\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
   }
   return '﻿' + rows.map((row) => row.map(cell).join(';')).join('\r\n')

@@ -5,6 +5,7 @@
 //   const mine = await weighingsOf(page.request, 'C0041')
 //   await pickCustomer(page, flyout, 'C0041')
 //   await resetWeighing(request, w9.id)            // back to "without customer, not validated"
+//   await closeCreationFollowUps(page)             // after a manual weighing: provenance, receipt
 const { expect } = require('@playwright/test')
 const { csrfHeaders } = require('../authHelper')
 
@@ -89,6 +90,29 @@ async function pickCustomer(page, container, customerNumber, { picker } = {}) {
 
 const row = (page, subject) => page.locator(`[data-test-subj="weighing-row-${subject}"]`)
 
+// What follows a manual weighing answered online (docs/specs/fase-2-funzioni-competitor.md
+// §4 F2 and F4 UI), one after the other: the provenance flyout opens by itself, and once it is
+// closed the receipt is offered (a toast with "Print receipt", or the modal straight away when
+// `receipt-auto` is on). Closes both without saving or printing, for a spec that goes on with
+// the row. Every intake role (forklift, office, admin, superuser) gets both.
+async function closeCreationFollowUps(page) {
+  const provenance = page.locator('[data-test-subj="prov-flyout"]')
+  await expect(provenance, 'the provenance flyout opens after a manual weighing').toBeVisible()
+  await provenance.locator('[data-test-subj="prov-cancel"]').click()
+  await expect(provenance).toHaveCount(0)
+
+  const modal = page.locator('[data-test-subj="receipt-modal"]')
+  const print = page.locator('[data-test-subj="receipt-toast-print"]')
+  await expect(modal.or(print), 'then the receipt is offered').toBeVisible()
+  if (await modal.isVisible()) {
+    await modal.locator('[data-test-subj="receipt-close"]').click()
+    await expect(modal).toHaveCount(0)
+  } else {
+    await page.locator('.euiToast', { has: print }).locator('[data-test-subj="toastCloseButton"]').click()
+    await expect(print).toHaveCount(0)
+  }
+}
+
 // measured until it holds (a layout switch can replace the element between check and measure)
 async function expectTouchTarget(locator, what) {
   await expect(locator, what).toBeVisible()
@@ -100,6 +124,7 @@ async function expectTouchTarget(locator, what) {
 
 module.exports = {
   assignCustomer,
+  closeCreationFollowUps,
   customerByNumber,
   deleteWeighings,
   expectTouchTarget,

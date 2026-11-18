@@ -166,7 +166,8 @@ test.describe('Annulla delle operazioni di coda', () => {
         const refused = page.waitForResponse((response) => response.url().includes('/api/v1/queue-tickets/undo/'))
         await undoButton(page).click()
         expect((await refused).status()).toBe(409)
-        await expect(page.locator('.euiToast').filter({ hasText: /non è più in coda|no longer|annullamento non riuscito|undo failed/i })).toBeVisible()
+        // the backend's Italian detail, or the translation of its code (stale_status) in English
+        await expect(page.locator('.euiToast').filter({ hasText: /non è più in coda|cambiato nel frattempo|changed in the meantime|no longer|annullamento non riuscito|undo failed/i })).toBeVisible()
         await expect(undoButton(page)).toBeDisabled()
         expect(await q.ticketStatus(ticket.id)).toBe('milling')
       } finally {

@@ -36,10 +36,20 @@ async function currentUsername(page) {
   return data.authenticated ? data.user?.username ?? null : null
 }
 
+// Signs the page out: the cookies go only once the previous page is gone. The backend renews
+// the session cookie on every answer (SESSION_SAVE_EVERY_REQUEST), so an answer of the old page
+// still on its way (its queue reads, say) set the session back right after clearCookies, and
+// the next page opened signed in as the previous user (RIC-5: tablet, then viewer). Leaving for
+// about:blank first cancels what the old page was still loading.
+async function signOut(page) {
+  await page.goto('about:blank')
+  await page.context().clearCookies()
+}
+
 // UI login; returns immediately when the session (e.g. from storageState) is already that user.
 async function login(page, username = ADMIN.username, password = ADMIN.password) {
   if ((await currentUsername(page)) === username) return
-  await page.context().clearCookies()
+  await signOut(page)
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await page.locator('input[name="username"]').fill(username)
   await page.locator('input[name="password"]').fill(password)
@@ -56,7 +66,7 @@ async function loginAs(page, role) {
 }
 
 async function logout(page) {
-  await page.context().clearCookies()
+  await signOut(page)
   await page.goto('/', { waitUntil: 'domcontentloaded' })
 }
 

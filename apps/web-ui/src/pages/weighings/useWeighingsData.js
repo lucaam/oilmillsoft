@@ -13,7 +13,7 @@
 // - an error never empties the list: the rows stay, with the error next to them.
 //   const settings = useWeighingSettings() -> { boxTareKg, limitKg, loading, failed }
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { apiFetch, nextPagePath, onDataChanged } from '../../lib/api'
+import { apiFetch, nextPagePath, onDataChanged, onResync } from '../../lib/api'
 import { readThrough } from '../../offline/readCache'
 import { recall, remember, rememberCustomers } from '../../offline/sessionCache'
 import { periodStart } from './weighingModel'
@@ -141,13 +141,16 @@ export default function useWeighingsData({ period, search = '' }) {
 }
 
 // The crate tare and limit for the manual weighing preview, through the read cache (the
-// `settings` snapshot): the preview works offline too.
+// `settings` snapshot): the preview works offline too. Read at mount and again after every
+// resync (network or server back, `oilmill:resync`): a snapshot read while the server was
+// away marks the page's data as stale (SyncBanner "Data of hh:mm") until the next save, and
+// the banner stayed after the reconnection when nothing read the settings again.
 export function useWeighingSettings() {
   const [settings, setSettings] = useState({ boxTareKg: DEFAULT_BOX_TARE_KG, limitKg: DEFAULT_BOX_LIMIT_KG, loading: true, failed: false })
 
   useEffect(() => {
     let alive = true
-    readThrough('settings', () => apiFetch('/weighing-settings/'))
+    const read = () => readThrough('settings', () => apiFetch('/weighing-settings/'))
       .then(({ data }) => {
         if (!alive) return
         setSettings({
@@ -161,8 +164,11 @@ export function useWeighingSettings() {
         // the preview keeps the backend's defaults, and says so; the server computes the tare
         if (alive) setSettings((previous) => ({ ...previous, loading: false, failed: true }))
       })
+    read()
+    const stop = onResync(read)
     return () => {
       alive = false
+      stop()
     }
   }, [])
 

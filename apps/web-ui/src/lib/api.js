@@ -89,7 +89,8 @@ export function errorMessage(data, status) {
 }
 
 // What to tell the user about a failed request: the backend's own explanation when it gave
-// one (DRF detail or field errors), otherwise the page's message for that action, with the
+// one (DRF detail or field errors; for a known stable code, its translation when the user does
+// not read Italian), otherwise the page's message for that action, with the
 // HTTP status for support (a proxy error page, a backend restarting), or with what went wrong
 // on the way: the network, the timeout, or "not available offline".
 export function describeError(error, fallback) {
@@ -97,6 +98,15 @@ export function describeError(error, fallback) {
   if (error instanceof OfflineError) {
     const key = `offline.errors.${error.reason}`
     return `${fallback} (${i18n.exists(key) ? i18n.t(key) : i18n.t('offline.errors.offline')})`
+  }
+  // A stable code the UI knows (offline.codes.<code>, e.g. charges_closed): the backend writes
+  // its details in Italian, so an Italian user reads the detail as it is (it can say more than
+  // the code), anyone else the translation of the code; the translation also when the answer
+  // has no detail at all.
+  if (error instanceof ApiError) {
+    const known = errorCodeMessage(error.code)
+    const detail = typeof error.data?.detail === 'string' ? error.data.detail.trim() : ''
+    if (known && (!detail || !i18n.language?.startsWith('it'))) return known
   }
   const data = error instanceof ApiError ? error.data : null
   if (data && typeof data === 'object' && Object.keys(data).length > 0) return error.message

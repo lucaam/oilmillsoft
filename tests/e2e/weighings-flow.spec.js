@@ -7,6 +7,7 @@ const { apiAs, loginAs } = require('./authHelper')
 const { goOffline, goOnline } = require('./helpers/offline')
 const {
   assignCustomer,
+  closeCreationFollowUps,
   customerByNumber,
   deleteWeighings,
   openManualWeighing,
@@ -253,6 +254,8 @@ test.describe('Pesate: tara, cliente, validazione', () => {
       await flyout.locator('[data-test-subj="manual-weighing-submit"]').click()
       const body = await (await answered).json()
       created.push(body.id)
+      // the provenance flyout, then the receipt toast, come by themselves (F2, F4): out of the way
+      await closeCreationFollowUps(page)
       const line = row(page, body.id)
       const undo = page.locator('[data-test-subj="undo-button"]')
 

@@ -477,7 +477,11 @@
       "network": "Server non raggiungibile dopo molti tentativi.",
       "timeout": "Il server non ha risposto in tempo.",
       "session": "Sessione scaduta: accedi di nuovo.",
-      "conflict": "I dati sono cambiati nel frattempo."
+      "conflict": "I dati sono cambiati nel frattempo.",
+      "charges_closed": "Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.",
+      "partita_has_charges": "La partita ha addebiti registrati: eliminali prima di toglierle l'ultima pesata.",
+      "partita_has_notices": "Il cliente ha già ricevuto avvisi per questa partita: non si può togliere la sua ultima pesata.",
+      "price_list_changed": "Il listino è cambiato nel frattempo: ricarica gli addebiti e riprova."
     },
     "errors": {
       "uncertain": "nessuna risposta in tempo: l'operazione potrebbe essere stata eseguita, controlla prima di riprovare",
@@ -748,7 +752,10 @@
       "quantity": "Quantità",
       "unit_price": "Prezzo",
       "amount": "Importo",
-      "closed": "chiusa"
+      "closed": "chiusa",
+      "milling_line": "Molitura",
+      "milling_badge": "partita senza pesate",
+      "milling_help": "Molitura sui kg indicati a mano: nessuna pesata la rappresenta, quindi è tra le righe di partita."
     },
     "_owner": "WP-LIST"
   },
@@ -1233,7 +1240,13 @@
     "customer_code": "Codice {{code}}",
     "no_customer_code": "Codice non disponibile",
     "caption": "Ricavi per cliente",
-    "search": "Cerca clienti"
+    "search": "Cerca clienti",
+    "reprice_blocked_title": "Prezzo non cambiato: alcune partite hanno gli addebiti chiusi",
+    "reprice_blocked_text": "Il nuovo prezzo vale per tutte le pesate del periodo o per nessuna. Un amministratore riapre gli addebiti di queste partite dalla coda, poi riprova.",
+    "reprice_blocked_partite": "Partite: {{list}}",
+    "reprice_blocked_weighings": "Pesate: {{list}}",
+    "reprice_blocked_partita": "n. {{number}}",
+    "reprice_blocked_partita_id": "id {{id}}"
   },
   "settings": {
     "loading": "Caricamento impostazioni...",
@@ -1564,7 +1577,7 @@
     "types": {
       "customer_created": "Cliente creato",
       "customer_updated": "Cliente modificato",
-      "customer_notification_sent": "Avviso al cliente",
+      "customer_notification_sent": "Avviso al cliente (storico)",
       "weighing_created": "Pesata registrata",
       "weighing_updated": "Pesata aggiornata",
       "weighing_edited": "Pesata modificata",
@@ -1601,7 +1614,33 @@
       "sso_unlinked": "Collegamento SSO rimosso",
       "sso_configured": "SSO configurato",
       "device_activated": "Dispositivo attivato",
-      "device_deactivated": "Dispositivo disattivato"
+      "device_deactivated": "Dispositivo disattivato",
+      "customer_deleted": "Cliente eliminato",
+      "customer_consent_changed": "Consenso agli avvisi modificato",
+      "customer_notification_requested": "Avviso \"olio pronto\" richiesto",
+      "weighing_provenance_changed": "Provenienza della pesata modificata",
+      "cultivar_created": "Cultivar creata",
+      "cultivar_updated": "Cultivar modificata",
+      "cultivar_deleted": "Cultivar eliminata",
+      "receipt_printed": "Ricevuta di conferimento stampata",
+      "charges_line_added": "Addebito aggiunto alla partita",
+      "charges_line_removed": "Addebito rimosso dalla partita",
+      "charges_closed": "Addebiti della partita chiusi",
+      "charges_reopened": "Addebiti della partita riaperti",
+      "price_list_created": "Listino creato",
+      "price_list_updated": "Listino modificato",
+      "price_list_deleted": "Listino eliminato",
+      "price_list_item_added": "Voce di listino aggiunta",
+      "price_list_item_updated": "Voce di listino modificata",
+      "price_list_item_removed": "Voce di listino rimossa",
+      "notification_template_created": "Template di avviso creato",
+      "notification_template_updated": "Template di avviso modificato",
+      "tank_created": "Serbatoio creato",
+      "tank_updated": "Serbatoio modificato",
+      "tank_deleted": "Serbatoio eliminato",
+      "tank_movement_created": "Movimento di serbatoio registrato",
+      "tank_movement_updated": "Movimento di serbatoio modificato",
+      "tank_movement_deleted": "Movimento di serbatoio eliminato"
     },
     "title": "Movimenti",
     "subtitle": "Cronologia globale delle azioni registrate dall'applicazione.",

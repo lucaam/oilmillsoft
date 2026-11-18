@@ -1,8 +1,9 @@
 const fs = require('fs')
 const { test, expect } = require('@playwright/test')
-const { loginAs } = require('./authHelper')
+const { apiAs, loginAs } = require('./authHelper')
 const { api } = require('./helpers/fase2')
-const { ticketCard } = require('./helpers/queue')
+const { queueApi, ticketCard, withAdminCapacity } = require('./helpers/queue')
+const { deleteWeighings } = require('./helpers/weighings')
 
 // F3 (docs/specs/fase-2-funzioni-competitor.md §4): the charges of a partita on the queue card
 // and its lines in the revenue. The partita is made through the API for an F2LIST customer and
@@ -93,5 +94,90 @@ test.describe.serial('Addebiti di partita', () => {
     expect(csvLine, `CSV row of ${customer.customer_number}`).toBeTruthy()
     // the amount column is a number written with the decimal comma ("26,4" for 26.40)
     expect(cents(csvLine.split(';').at(-1).replace(',', '.'))).toBe(cents(total))
+  })
+
+  test('LIST-6: the repricing of a customer with closed charges is refused as a whole, and the page names the partita', async ({ page }) => {
+    expect(ticket, 'the partita of LIST-3').toBeTruthy()
+    await loginAs(page, 'admin')
+    const client = api(page)
+    const stored = await client.getJson(`/queue-tickets/${ticket.id}/`)
+    // the all-or-nothing repricing comes with the backend fix of wave D (as has_charges)
+    test.skip(!('has_charges' in stored), 'the backend has no all-or-nothing repricing yet')
+    const yesterday = millDay(-1)
+    const revenue = async () => (await client.getJson(`/revenue/customers/?date_from=${yesterday}&date_to=${yesterday}`))
+      .customers.find((item) => item.customer_number === customer.customer_number)
+    const before = await revenue()
+
+    await page.goto(`/revenue_today?date_from=${yesterday}&date_to=${yesterday}`)
+    await page.locator('[data-test-subj="data-table-search"]').fill(customer.customer_number)
+    await page.locator(`[data-test-subj="revenue-row-${customer.customer_number}"] [data-test-subj="revenue-edit-price"]`).click()
+    const modal = page.locator('[data-test-subj="revenue-price-modal"]')
+    await modal.locator('[data-test-subj="revenue-price-input"]').fill('0.31')
+    const patched = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1/revenue/customers/${customer.id}/`))
+    await modal.locator('[data-test-subj="revenue-price-save"]').click()
+    const response = await patched
+    expect(response.status()).toBe(409)
+    expect(await response.json()).toMatchObject({ code: 'charges_closed', queue_ticket_ids: [ticket.id], weighing_ids: stored.weighings })
+
+    const blocked = modal.locator('[data-test-subj="revenue-price-blocked"]')
+    await expect(blocked).toContainText(/addebiti chiusi|closed charges/)
+    await expect(blocked.locator('[data-test-subj="revenue-price-blocked-partite"]')).toContainText(new RegExp(`(n\\.|no\\.) ${ticket.queue_number}(?!\\d)`))
+    await expect(blocked.locator('[data-test-subj="revenue-price-blocked-weighings"]')).toContainText(String(stored.weighings[0]))
+    // nothing repriced
+    expect((await revenue()).amount_due).toBe(before.amount_due)
+    await modal.locator('[data-test-subj="revenue-price-cancel"]').click()
+    await expect(modal).toHaveCount(0)
+  })
+})
+
+test.describe('Addebiti di una partita tornata in coda', () => {
+  test.describe.configure({ timeout: 120_000 })
+
+  test('LIST-5: a partita back in the queue with a manual line keeps its charges button (has_charges)', async ({ page }) => {
+    await loginAs(page, 'office')
+    const client = api(page)
+    const q = queueApi(page)
+    const owner = await client.createCustomer('F2LIST')
+    const weighing = await client.createValidatedWeighing({ customer: owner, grossKg: 180, occurredAt: yesterdayAt9() })
+    const enqueued = await client.post('/queue-tickets/enqueue-weighings/', { customer_id: owner.id })
+    expect(enqueued.ok(), `enqueue ${owner.customer_number}`).toBeTruthy()
+    const partita = await enqueued.json()
+    let line = null
+    try {
+      // milling (a slot more than the partite milling now), a tin, then back in the queue
+      const active = await client.getJson('/queue-tickets/?scope=active')
+      const milling = (active.results ?? active).filter((item) => item.status === 'milling').length
+      await withAdminCapacity(Math.max(2, milling + 1), () => q.setStatus(partita, 'milling'))
+      const before = await client.getJson(`/queue-tickets/${partita.id}/charges/`)
+      const tin = before.available_items.find((entry) => entry.code === 'LAT5')
+      const added = await client.post(`/queue-tickets/${partita.id}/charges/`, { item_id: tin.id, quantity: '1' })
+      expect(added.status()).toBe(201)
+      line = (await added.json()).lines.find((entry) => entry.kind === 'manual' && entry.code === 'LAT5')
+      expect(line?.id).toBeTruthy()
+      await q.setStatus(partita, 'queued')
+
+      const queued = await q.ticket(partita.id)
+      expect(queued.status).toBe('queued')
+      // the field comes with the backend fix of wave D (queue tickets serializer)
+      test.skip(!('has_charges' in queued), 'the queue serializer does not send has_charges yet')
+      expect(queued.has_charges).toBe(true)
+
+      await page.goto('/queue')
+      const card = ticketCard(page, partita)
+      await expect(card).toBeVisible()
+      await card.locator('[data-test-subj="charges-open"]').click()
+      const flyout = page.locator('[data-test-subj="charges-flyout"]')
+      await expect(flyout.locator('[data-test-subj~="charges-line-manual"]')).toContainText('Latta da 5 L')
+    } finally {
+      // the line first: a partita with charge lines is never removed from the queue
+      if (line?.id) await client.delete(`/queue-tickets/${partita.id}/charges/${line.id}/`)
+      await q.dispose(partita)
+      const admin = await apiAs('admin') // a validated weighing is deleted by the administrators
+      try {
+        await deleteWeighings(admin.request, [weighing.id])
+      } finally {
+        await admin.dispose()
+      }
+    }
   })
 })

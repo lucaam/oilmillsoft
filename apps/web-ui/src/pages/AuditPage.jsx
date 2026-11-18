@@ -9,20 +9,35 @@ import { formatDateTime, formatKg } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { useOnlineOnly } from '../offline/OnlineOnly'
 
-// The audit trail's event types the backend writes (services/*.py, signals.py, views): a fixed
-// list, so choosing one never shrinks the choice to the events loaded (audit §6, "il filtro che
-// collassa"). A type the list does not know yet (a later package) is offered once seen.
+// The audit trail's event types the backend writes (services/*.py, signals.py, views, admin,
+// management commands): a fixed list, so choosing one never shrinks the choice to the events
+// loaded (audit §6, "il filtro che collassa"). A type the list does not know yet (a later
+// package) is offered once seen. The list must match the backend's set:
+// __tests__/fixtures/backend-audit-event-types.json and its test keep them in step.
 export const AUDIT_EVENT_TYPES = [
-  'customer.created', 'customer.updated', 'customer.notification_sent',
+  'customer.created', 'customer.updated', 'customer.deleted', 'customer.consent_changed',
+  'customer.notification_requested',
   'weighing.created', 'weighing.updated', 'weighing.edited', 'weighing.customer_assigned', 'weighing.validated',
   'weighing.invalidated', 'weighing.deleted', 'weighing.ingest_conflict', 'weighing.duplicate_removed',
+  'weighing.provenance_changed',
+  'cultivar.created', 'cultivar.updated', 'cultivar.deleted',
+  'receipt.printed',
   'queue.created', 'queue.updated', 'queue.enqueued', 'queue.status_changed', 'queue.removed', 'queue.edited',
   'queue.advance', 'queue.advanced', 'queue.undo.enqueued', 'queue.undo.status_changed', 'queue.undo.removed',
-  'milling.oil_recorded', 'revenue.repriced',
+  'milling.oil_recorded',
+  'charges.line_added', 'charges.line_removed', 'charges.closed', 'charges.reopened',
+  'price_list.created', 'price_list.updated', 'price_list.deleted',
+  'price_list.item_added', 'price_list.item_updated', 'price_list.item_removed',
+  'revenue.repriced',
+  'notification_template.created', 'notification_template.updated',
+  'tank.created', 'tank.updated', 'tank.deleted',
+  'tank_movement.created', 'tank_movement.updated', 'tank_movement.deleted',
   'public_link.reissued', 'public_link.revoked', 'public.unlock',
   'user.created', 'user.role_changed', 'user.active_changed', 'user.password_reset', 'user.deleted',
   'sso.login', 'sso.link', 'sso.refused', 'sso.unlinked', 'sso.configured',
   'device.activated', 'device.deactivated',
+  // no longer written (F8 replaced it with customer.notification_requested): older events keep it
+  'customer.notification_sent',
 ]
 // undone through /queue-tickets/undo/ (services.queue.UNDOABLE_EVENTS)
 const UNDOABLE_EVENTS = ['queue.enqueued', 'queue.status_changed', 'queue.removed']

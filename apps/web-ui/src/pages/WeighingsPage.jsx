@@ -524,6 +524,30 @@ export default function WeighingsPage({ user }) {
     ...provenanceActions.actions,
   ]
 
+  // The slot actions (WP-RIC receipt, WP-PROV provenance) in the detail flyout: the same
+  // EuiTableActions the row offers, as labelled buttons with their own data-test-subj
+  // (`receipt-open`, `prov-open`). Their modal or flyout replaces the detail (one flyout at a
+  // time, no focus trap over another), like when they are opened from the row.
+  const slotActions = [...receiptActions.actions, ...provenanceActions.actions]
+  const ofRow = (field, weighing) => (typeof field === 'function' ? field(weighing) : field)
+  const slotDetailActions = (weighing) => slotActions
+    .filter((action) => !action.available || action.available(weighing))
+    .map((action, index) => {
+      const testSubj = ofRow(action['data-test-subj'], weighing)
+      return {
+        id: testSubj || `slot-${index}`,
+        testSubj,
+        label: ofRow(action.name, weighing),
+        icon: ofRow(action.icon, weighing),
+        color: ofRow(action.color, weighing),
+        isDisabled: !idle(weighing) || (action.enabled ? !action.enabled(weighing) : false),
+        onClick: () => {
+          setDetailId(null)
+          action.onClick?.(weighing)
+        },
+      }
+    })
+
   // the detail flyout: the primary action and the others as labelled buttons
   const detailActions = detail ? [
     ...(() => {
@@ -533,6 +557,7 @@ export default function WeighingsPage({ user }) {
     ...secondaryFor(detail)
       .filter((action) => action.id !== 'edit-price') // the editor is in the flyout itself
       .map((action) => ({ ...action, isDisabled: !idle(detail) })),
+    ...slotDetailActions(detail),
   ] : []
 
   // --- bulk actions ---
