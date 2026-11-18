@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import StatsPage, { trendData } from '../StatsPage'
 
@@ -56,4 +56,42 @@ describe('StatsPage', () => {
     renderPage()
     expect(await screen.findByText('Servizio non disponibile.')).toBeInTheDocument()
   })
+
+  it('opens the campaigns tab: KPIs with the delta against the previous campaign, and the tables', async () => {
+    const campaign = (id, label, extra = {}) => ({ id, label, start_date: `${label.slice(0, 4)}-07-01`, end_date: `${Number(label.slice(0, 4)) + 1}-06-30`, is_current: false, date_from: `${label.slice(0, 4)}-07-01`, date_to: `${label.slice(0, 4)}-11-13`, ...extra })
+    const kpis = (weighed, delta) => ({ weighed_kg: weighed, weighings: 3, customers: 2, member_kg: '0.000', member_share_percent: null, partite: 1, milled_kg: '100.00', oil_kg: '15.00', oil_liters: '16.38', yield_percent: '15.00', avg_kg_per_partita: '100.00', molenda_kg: '0.00', revenue: '20.00', ...delta })
+    const responses = {
+      '/campaigns/': { results: [campaign(5, '2026/27', { is_current: true }), campaign(4, '2025/26')] },
+      '/stats/campaigns/?': { as_of: '11-13', campaigns: [
+        { ...campaign(5, '2026/27', { is_current: true }), kpis: kpis('1250.500'), compare_id: 4, delta: { weighed_kg: '25.04', yield_percent: null } },
+        { ...campaign(4, '2025/26'), kpis: kpis('1000.000'), compare_id: null, delta: null },
+      ] },
+      '/daily/': { campaign: campaign(5, '2026/27'), days: [{ date: '2026-11-12', day_of_campaign: 134, cumulative_weighed_kg: '1250.500', cumulative_milled_kg: '100.00', cumulative_oil_kg: '15.00' }] },
+      '/customers/': { compare: campaign(4, '2025/26'), count: 1, results: [{ customer_id: 9, customer_number: 'C0101', customer_name: 'Rossi Anna', weighed_kg: '1250.500', compare_weighed_kg: '1000.000', delta_kg: '250.500', delta_percent: '25.05', partite: 1, oil_kg: '15.00', yield_percent: '15.00' }] },
+      '/zones/': { results: [{ code: null, name: null, is_unknown: true, weighed_kg: '1250.500', weighings: 3, customers: 2, share_percent: '100.00', partite: 0, milled_kg: '0.00', oil_kg: '0.00', yield_percent: null }] },
+      '/cultivars/': { results: [{ cultivar_id: null, name: null, is_unknown: false, is_blend: true, weighed_kg: null, weighings: null, share_percent: null, partite: 1, milled_kg: '100.00', oil_kg: '15.00', yield_percent: '15.00' }] },
+    }
+    const fetchMock = vi.fn(async (url) => {
+      const path = String(url)
+      const key = path.endsWith('/api/v1/campaigns/') ? '/campaigns/' : Object.keys(responses).find((part) => part !== '/campaigns/' && path.includes(part)) || null
+      const body = key ? responses[key] : insights
+      return { ok: true, status: 200, headers: new Headers(), json: async () => body }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+
+    fireEvent.click(screen.getByTestId('cstats-tab'))
+
+    const tile = await screen.findByTestId('cstats-kpi-weighed_kg')
+    expect(await within(tile).findByText('1250,5 kg')).toBeInTheDocument()
+    expect(within(tile).getByTestId('cstats-kpi-weighed_kg-delta').textContent).toBe('+25,0%')
+    expect(within(screen.getByTestId('cstats-kpi-member_share_percent')).getByText('—')).toBeInTheDocument()
+    expect(within(screen.getByTestId('cstats-kpi-yield_percent')).getByTestId('cstats-kpi-yield_percent-delta').textContent).toMatch(/n\.d\.|n\/a/)
+    const urls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(urls.some((url) => url.includes('/stats/campaigns/?ids=5%2C4&as_of='))).toBe(true)
+    expect(urls.some((url) => url.includes('/stats/campaigns/5/customers/?order=-weighed_kg&limit=500&offset=0&compare=4'))).toBe(true)
+    expect(await within(screen.getByTestId('cstats-customers')).findByText('C0101')).toBeInTheDocument()
+    expect(await within(screen.getByTestId('cstats-zones')).findByText(/Non indicato|Not indicated/)).toBeInTheDocument()
+    expect(await within(screen.getByTestId('cstats-cultivars')).findByText(/Miscela|Blend/)).toBeInTheDocument()
+  }, 15000)
 })
