@@ -50,6 +50,9 @@ const EXPECTED = {
   'fiscal_documents.write': STAFF,
   'fiscal_documents.void': ADMINS,
   'reconciliation.read': STAFF,
+  'credits.agree_due': ADMINS,
+  'credits.policy': ADMINS,
+  'reconciliation.scan': ADMINS,
   // §7.4 (WP-NOT)
   'staff_alerts.read': STAFF,
 }

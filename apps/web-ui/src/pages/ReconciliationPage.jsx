@@ -1,20 +1,485 @@
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { EuiPageTemplate } from '@elastic/eui'
+import { useSearchParams } from 'react-router-dom'
+import {
+  EuiBadge,
+  EuiBasicTable,
+  EuiButton,
+  EuiButtonEmpty,
+  EuiCallOut,
+  EuiEmptyPrompt,
+  EuiFieldNumber,
+  EuiFieldSearch,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiFlyout,
+  EuiFlyoutBody,
+  EuiFlyoutHeader,
+  EuiFormRow,
+  EuiModal,
+  EuiModalBody,
+  EuiModalFooter,
+  EuiModalHeader,
+  EuiModalHeaderTitle,
+  EuiPageTemplate,
+  EuiSelect,
+  EuiSpacer,
+  EuiSwitch,
+  EuiTab,
+  EuiTabs,
+  EuiText,
+  EuiTitle,
+  EuiToolTip,
+} from '@elastic/eui'
+import { can } from '../capabilities'
+import LinkDocumentFlyout from '../features/credits/LinkDocumentFlyout'
+import ReasonModal from '../features/credits/ReasonModal'
+import {
+  RECON_CODES, REASON_MIN, VOID_REASON_MIN, documentLabel, downloadCsv, errorText, loadAccount, parseAmount, useSubmissionKeys,
+} from '../features/credits/creditsApi'
+import { apiFetch, onDataChanged } from '../lib/api'
+import { formatEuro, formatKg } from '../lib/format'
+import { useNotificationContext } from '../notifications/NotificationProvider'
 
-// Placeholder of the reconciliation (docs/specs/amministrazione-sian-pacchetti.md §5.3, §5.5),
-// route /reconciliation for the STAFF: WP-PAG+ADM-5 builds it here, with the tabs "Per partita"
-// (`recon-tab-partite`) and "Punti aperti" (`recon-tab-items`, also `?tab=items`, the link of
-// the staff notifications), closing an item for can(user, 'reconciliation.close'), the export
-// and `onDataChanged(['payment.', 'credit.', 'reconciliation.', 'queue.'])`. Until then it
-// calls no API.
-export default function ReconciliationPage() {
+// The reconciliation (docs/specs/amministrazione-sian-pacchetti.md §5.3, §5.5), route
+// /reconciliation for the STAFF. Tab "Per partita" (`recon-tab-partite`): olives and oil
+// measured (corrected or not), the SIAN (unavailable until the register of wave F), due, paid and
+// certified, the open items of each partita. Tab "Punti aperti" (`recon-tab-items`, also
+// `?tab=items`): the items with the actions allowed to the user; "Chiudi" with a reason only for
+// can(user, 'reconciliation.close'). No rule here ties the SIAN to the fiscal documents: every
+// difference is shown to be fixed by hand, or closed with a reason.
+const PAGE_SIZE = 25
+const STATUSES = ['open', 'resolved', 'closed', 'all']
+const EVENTS = ['payment.', 'credit.', 'reconciliation.', 'queue.']
+
+function PartiteTab() {
   const { t } = useTranslation()
+  const { addToast } = useNotificationContext()
+  const [filters, setFilters] = useState({ campaign: '', with_items: false, code: '', q: '' })
+  const [page, setPage] = useState(0)
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const params = useCallback(() => {
+    const query = new URLSearchParams()
+    if (filters.campaign) query.set('campaign', filters.campaign)
+    if (filters.with_items) query.set('with_items', '1')
+    if (filters.code) query.set('code', filters.code)
+    if (filters.q.trim()) query.set('q', filters.q.trim())
+    return query
+  }, [filters])
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    const query = params()
+    query.set('page', String(page + 1))
+    query.set('page_size', String(PAGE_SIZE))
+    try {
+      setData(await apiFetch(`/reconciliation/partite/?${query}`))
+      setError('')
+    } catch (err) {
+      setError(errorText(err, 'reconciliation.load_failed', 'reconciliation'))
+    } finally {
+      setLoading(false)
+    }
+  }, [params, page])
+
+  useEffect(() => { load() }, [load])
+  useEffect(() => onDataChanged(EVENTS, () => load()), [load])
+
+  const set = (key, value) => {
+    setFilters((previous) => ({ ...previous, [key]: value }))
+    setPage(0)
+  }
+  const exportCsv = async () => {
+    try {
+      await downloadCsv(`/reconciliation/partite/export.csv?${params()}`, 'riconciliazione.csv')
+    } catch (err) {
+      addToast({ title: errorText(err, 'reconciliation.export_failed', 'reconciliation'), color: 'danger' })
+    }
+  }
+
+  const sianAvailable = data?.sian_available === true
+  const columns = [
+    { field: 'queue_number', name: t('reconciliation.columns.partita'), render: (number, row) => `${number} · ${row.campaign.label}` },
+    { field: 'customer', name: t('reconciliation.columns.customer'), render: (customer) => `${customer.customer_number} · ${customer.full_name}` },
+    { field: 'milling_date', name: t('reconciliation.columns.milling_date') },
+    { field: 'olives_kg', name: t('reconciliation.columns.olives'), render: (value) => formatKg(value) },
+    { field: 'oil_kg', name: t('reconciliation.columns.oil'), render: (value, row) => (
+      <>{value ? formatKg(value) : '—'}{row.oil_corrected && <> <EuiBadge color="accent" data-test-subj="recon-badge-corrected">{t('reconciliation.corrected')}</EuiBadge></>}</>
+    ) },
+    { field: 'sian', name: t('reconciliation.columns.sian'), render: (sian) => (sianAvailable && sian?.available !== false
+      ? (sian?.oil_kg ? formatKg(sian.oil_kg) : '—')
+      : (
+        <EuiToolTip content={t('reconciliation.sian_unavailable')} anchorProps={{ 'data-test-subj': 'recon-sian-unavailable' }}>
+          <span tabIndex={0}>—</span>
+        </EuiToolTip>
+      )) },
+    { field: 'amount_due', name: t('reconciliation.columns.due'), render: (value, row) => (
+      <span data-test-subj="recon-cell-due">{formatEuro(value)}{row.amount_estimated && <> <EuiBadge color="hollow">{t('reconciliation.estimate')}</EuiBadge></>}</span>
+    ) },
+    { field: 'paid', name: t('reconciliation.columns.paid'), render: (value) => <span data-test-subj="recon-cell-paid">{formatEuro(value)}</span> },
+    { field: 'certified', name: t('reconciliation.columns.certified'), render: (value) => <span data-test-subj="recon-cell-certified">{formatEuro(value)}</span> },
+    { field: 'items', name: t('reconciliation.columns.items'), render: (items) => items.map((item) => (
+      <EuiBadge key={item.id} color={item.severity === 'block' ? 'danger' : 'warning'} data-test-subj={`recon-item-badge-${item.code}`}>
+        {t(`reconciliation.codes.${item.code}`)}
+      </EuiBadge>
+    )) },
+  ]
+
   return (
-    <EuiPageTemplate.EmptyPrompt
-      iconType="merge"
-      title={<h2>{t('nav.reconciliation')}</h2>}
-      body={<p>{t('common.no_data_available')}</p>}
-      data-test-subj="recon-placeholder"
-    />
+    <>
+      <EuiFlexGroup gutterSize="s" wrap alignItems="center">
+        <EuiFlexItem grow={false}>
+          <EuiSelect
+            compressed
+            options={[{ value: '', text: t('reconciliation.current_campaign') }, ...(data?.campaigns || []).map((item) => ({ value: String(item.id), text: item.label }))]}
+            value={filters.campaign}
+            onChange={(event) => set('campaign', event.target.value)}
+            data-test-subj="recon-filter-campaign"
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiSwitch compressed label={t('reconciliation.with_items')} checked={filters.with_items} onChange={(event) => set('with_items', event.target.checked)} data-test-subj="recon-filter-with-items" />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiSelect compressed options={[{ value: '', text: t('reconciliation.all_codes') }, ...RECON_CODES.map((code) => ({ value: code, text: t(`reconciliation.codes.${code}`) }))]}
+            value={filters.code} onChange={(event) => set('code', event.target.value)} data-test-subj="recon-filter-partite-code" />
+        </EuiFlexItem>
+        <EuiFlexItem>
+          <EuiFieldSearch compressed placeholder={t('reconciliation.search')} value={filters.q} onChange={(event) => set('q', event.target.value)} data-test-subj="recon-filter-search" />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButton size="s" iconType="exportAction" onClick={exportCsv} data-test-subj="recon-export">{t('reconciliation.export')}</EuiButton>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiSpacer size="m" />
+      {error && <EuiCallOut color="danger" title={error} data-test-subj="recon-partite-error" />}
+      <EuiBasicTable
+        items={data?.results || []}
+        columns={columns}
+        loading={loading}
+        rowProps={(row) => ({ 'data-test-subj': `recon-partita-row-${row.ticket_id}` })}
+        pagination={{ pageIndex: page, pageSize: PAGE_SIZE, totalItemCount: data?.count ?? 0, showPerPageOptions: false }}
+        onChange={({ page: next }) => next && setPage(next.index)}
+        noItemsMessage={t('reconciliation.no_partite')}
+        data-test-subj="recon-partite-table"
+      />
+    </>
+  )
+}
+
+function DocumentFlyout({ documentId, onClose }) {
+  const { t } = useTranslation()
+  const [document, setDocument] = useState(null)
+  useEffect(() => {
+    apiFetch(`/fiscal-documents/${documentId}/`).then(setDocument).catch(() => setDocument(null))
+  }, [documentId])
+  return (
+    <EuiFlyout onClose={onClose} size="s" ownFocus aria-labelledby="recon-document-title" data-test-subj="recon-document-flyout">
+      <EuiFlyoutHeader hasBorder><EuiTitle size="s"><h2 id="recon-document-title">{document ? documentLabel(t, document) : '…'}</h2></EuiTitle></EuiFlyoutHeader>
+      <EuiFlyoutBody>
+        {document && (
+          <EuiText size="s">
+            <p>{t('reconciliation.document.amount', { amount: formatEuro(document.amount), paid: formatEuro(document.paid_amount), linked: formatEuro(document.linked_amount) })}</p>
+            <h4>{t('reconciliation.document.payments')}</h4>
+            <ul>{document.payments.map((payment) => <li key={payment.id}>{payment.received_on} · {t(`credits.methods.${payment.method}`)} · {formatEuro(payment.amount)}{payment.voided ? ` (${t('credits.voided')})` : ''}</li>)}</ul>
+            <h4>{t('reconciliation.document.credits')}</h4>
+            <ul>{document.credits.map((link) => <li key={link.link_id}>{t('reconciliation.document.credit', { number: link.queue_number, amount: formatEuro(link.amount) })}</li>)}</ul>
+          </EuiText>
+        )}
+      </EuiFlyoutBody>
+    </EuiFlyout>
+  )
+}
+
+// link a document to one of its customer's credits, or to one of its payments without a document
+function LinkTargetModal({ item, kind, onClose, onDone }) {
+  const { t } = useTranslation()
+  const [options, setOptions] = useState(null)
+  const [selected, setSelected] = useState('')
+  const [amount, setAmount] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submissions = useSubmissionKeys()
+  const customerId = item.customer?.id
+
+  useEffect(() => {
+    if (!customerId) {
+      setOptions([])
+      return
+    }
+    const request = kind === 'credit'
+      ? loadAccount(customerId).then((account) => account.credits.filter((credit) => credit.status !== 'cancelled').map((credit) => ({
+        value: String(credit.id), text: t('reconciliation.link.credit_option', { number: credit.queue_number, amount: formatEuro(credit.amount_due) }),
+      })))
+      : apiFetch(`/payments/?customer_id=${customerId}&without_document=1`).then((page) => page.results.filter((payment) => !payment.voided_at).map((payment) => ({
+        value: String(payment.id), text: t('reconciliation.link.payment_option', { date: payment.received_on, amount: formatEuro(payment.amount) }),
+      })))
+    request.then((list) => {
+      setOptions(list)
+      setSelected(list[0]?.value ?? '')
+    }).catch(() => setOptions([]))
+  }, [customerId, kind, t])
+
+  const save = async () => {
+    if (!selected) return
+    setBusy(true)
+    setError('')
+    try {
+      if (kind === 'credit') {
+        const value = parseAmount(amount || item.document?.amount)
+        await submissions.send(`credit:${selected}:${value}`, (idempotencyKey) => apiFetch(`/fiscal-documents/${item.document.id}/credits/`, {
+          method: 'POST', body: { credit_id: Number(selected), amount: value }, idempotencyKey,
+        }))
+      } else {
+        await submissions.send(`payment:${selected}`, (idempotencyKey) => apiFetch(`/payments/${selected}/fiscal-document/`, {
+          method: 'POST', body: { fiscal_document_id: item.document.id }, idempotencyKey,
+        }))
+      }
+      onDone()
+    } catch (err) {
+      setError(errorText(err, 'reconciliation.link.failed', 'credits'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <EuiModal onClose={onClose} data-test-subj={`recon-link-${kind}-modal`}>
+      <EuiModalHeader><EuiModalHeaderTitle>{t(`reconciliation.link.${kind}_title`)}</EuiModalHeaderTitle></EuiModalHeader>
+      <EuiModalBody>
+        {options && options.length === 0 && <EuiCallOut size="s" color="warning" title={t(`reconciliation.link.no_${kind}`)} />}
+        {options && options.length > 0 && (
+          <>
+            <EuiFormRow label={t(`reconciliation.link.${kind}`)}>
+              <EuiSelect options={options} value={selected} onChange={(event) => setSelected(event.target.value)} data-test-subj={`recon-link-${kind}-select`} />
+            </EuiFormRow>
+            {kind === 'credit' && (
+              <EuiFormRow label={t('reconciliation.link.amount')} helpText={t('reconciliation.link.amount_help')}>
+                <EuiFieldNumber min={0} step={0.01} value={amount} placeholder={item.document?.amount} onChange={(event) => setAmount(event.target.value)} data-test-subj="recon-link-credit-amount" />
+              </EuiFormRow>
+            )}
+          </>
+        )}
+        {error && <EuiCallOut size="s" color="danger" title={error} data-test-subj="recon-link-target-error" />}
+      </EuiModalBody>
+      <EuiModalFooter>
+        <EuiButtonEmpty onClick={onClose} data-test-subj={`recon-link-${kind}-cancel`}>{t('credits.cancel')}</EuiButtonEmpty>
+        <EuiButton fill isLoading={busy} isDisabled={!selected} onClick={save} data-test-subj={`recon-link-${kind}-save`}>{t('reconciliation.link.save')}</EuiButton>
+      </EuiModalFooter>
+    </EuiModal>
+  )
+}
+
+function ItemsTab({ user }) {
+  const { t } = useTranslation()
+  const { addToast } = useNotificationContext()
+  const [filters, setFilters] = useState({ status: 'open', code: '', older: '' })
+  const [page, setPage] = useState(0)
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [action, setAction] = useState(null) // { name, item }
+  const submissions = useSubmissionKeys()
+  const canClose = can(user, 'reconciliation.close')
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    const query = new URLSearchParams({ status: filters.status, page: String(page + 1), page_size: String(PAGE_SIZE) })
+    if (filters.code) query.set('code', filters.code)
+    if (String(filters.older).trim()) query.set('older_than_days', String(filters.older).trim())
+    try {
+      setData(await apiFetch(`/reconciliation/items/?${query}`))
+      setError('')
+    } catch (err) {
+      setError(errorText(err, 'reconciliation.load_failed', 'reconciliation'))
+    } finally {
+      setLoading(false)
+    }
+  }, [filters, page])
+
+  useEffect(() => { load() }, [load])
+  useEffect(() => onDataChanged(EVENTS, () => load()), [load])
+
+  const set = (key, value) => {
+    setFilters((previous) => ({ ...previous, [key]: value }))
+    setPage(0)
+  }
+  const done = (message) => {
+    setAction(null)
+    if (message) addToast({ title: message, color: 'success' })
+    load()
+  }
+  const closeItem = async ({ reason }) => {
+    try {
+      await apiFetch(`/reconciliation/items/${action.item.id}/close/`, { method: 'POST', body: { reason } })
+    } catch (err) {
+      throw new Error(errorText(err, 'reconciliation.close_failed', 'reconciliation'))
+    }
+    done(t('reconciliation.closed'))
+  }
+  const voidSubject = async ({ reason }) => {
+    const { name, item } = action
+    const path = name === 'void_payment' ? `/payments/${item.payment.id}/void/` : `/fiscal-documents/${item.document.id}/void/`
+    try {
+      await submissions.send(`${name}:${item.id}`, (idempotencyKey) => apiFetch(path, { method: 'POST', body: { reason }, idempotencyKey }))
+    } catch (err) {
+      throw new Error(errorText(err, 'reconciliation.action_failed', 'credits'))
+    }
+    done(t('reconciliation.voided'))
+  }
+
+  const scan = async () => {
+    try {
+      const counts = await apiFetch('/reconciliation/scan/', { method: 'POST' })
+      done(t('reconciliation.scanned', { opened: counts.opened, resolved: counts.resolved, open: counts.open }))
+    } catch (err) {
+      addToast({ title: errorText(err, 'reconciliation.action_failed', 'reconciliation'), color: 'danger' })
+    }
+  }
+
+  const subject = (item) => {
+    if (item.payment) return t('reconciliation.subject.payment', { date: item.payment.received_on, amount: formatEuro(item.payment.amount), method: t(`credits.methods.${item.payment.method}`) })
+    if (item.document) return t('reconciliation.subject.document', { document: documentLabel(t, item.document), amount: formatEuro(item.document.amount) })
+    if (item.ticket) return t('reconciliation.subject.ticket', { number: item.ticket.queue_number })
+    return item.subject_key
+  }
+
+  const actionButtons = (item) => (
+    <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+      {item.actions.filter((name) => name !== 'close').map((name) => (
+        <EuiFlexItem grow={false} key={name}>
+          <EuiButtonEmpty size="xs" onClick={() => setAction({ name, item })} data-test-subj={`recon-action-${name}`}>
+            {t(`reconciliation.actions.${name}`)}
+          </EuiButtonEmpty>
+        </EuiFlexItem>
+      ))}
+      {canClose && item.actions.includes('close') && (
+        <EuiFlexItem grow={false}>
+          <EuiButtonEmpty size="xs" color="text" onClick={() => setAction({ name: 'close', item })} data-test-subj="recon-close">
+            {t('reconciliation.actions.close')}
+          </EuiButtonEmpty>
+        </EuiFlexItem>
+      )}
+    </EuiFlexGroup>
+  )
+
+  const columns = [
+    { field: 'code', name: t('reconciliation.columns.code'), render: (code, item) => (
+      <EuiBadge color={item.severity === 'block' ? 'danger' : 'warning'}>{t(`reconciliation.codes.${code}`)}</EuiBadge>
+    ) },
+    { field: 'customer', name: t('reconciliation.columns.customer'), render: (customer) => (customer ? `${customer.customer_number} · ${customer.full_name}` : '—') },
+    { name: t('reconciliation.columns.subject'), render: (item) => subject(item) },
+    { field: 'age_days', name: t('reconciliation.columns.age'), render: (days) => t('reconciliation.age', { count: days }) },
+    { field: 'status', name: t('reconciliation.columns.status'), render: (value, item) => (
+      <span title={item.close_reason || undefined}>{t(`reconciliation.statuses.${value}`)}</span>
+    ) },
+    { name: t('reconciliation.columns.actions'), render: (item) => actionButtons(item) },
+  ]
+
+  const rows = data?.results || []
+  const name = action?.name
+  return (
+    <>
+      <EuiFlexGroup gutterSize="s" wrap alignItems="flexEnd">
+        <EuiFlexItem grow={false}>
+          <EuiFormRow label={t('reconciliation.columns.status')} display="rowCompressed">
+            <EuiSelect compressed options={STATUSES.map((value) => ({ value, text: t(`reconciliation.statuses.${value}`) }))}
+              value={filters.status} onChange={(event) => set('status', event.target.value)} data-test-subj="recon-filter-status" />
+          </EuiFormRow>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiFormRow label={t('reconciliation.columns.code')} display="rowCompressed">
+            <EuiSelect compressed options={[{ value: '', text: t('reconciliation.all_codes') }, ...RECON_CODES.map((code) => ({ value: code, text: t(`reconciliation.codes.${code}`) }))]}
+              value={filters.code} onChange={(event) => set('code', event.target.value)} data-test-subj="recon-filter-code" />
+          </EuiFormRow>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false} style={{ width: 160 }}>
+          <EuiFormRow label={t('reconciliation.older_than')} display="rowCompressed">
+            <EuiFieldNumber compressed min={0} value={filters.older} onChange={(event) => set('older', event.target.value)} data-test-subj="recon-filter-age" />
+          </EuiFormRow>
+        </EuiFlexItem>
+        <EuiFlexItem />
+        {can(user, 'reconciliation.scan') && (
+          <EuiFlexItem grow={false}>
+            <EuiButton size="s" iconType="refresh" onClick={scan} data-test-subj="recon-scan">{t('reconciliation.scan')}</EuiButton>
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
+      <EuiSpacer size="m" />
+      {error && <EuiCallOut color="danger" title={error} data-test-subj="recon-items-error" />}
+      {!loading && !error && rows.length === 0 ? (
+        <EuiEmptyPrompt iconType="checkInCircleFilled" title={<h3>{t('reconciliation.empty')}</h3>} data-test-subj="recon-empty" />
+      ) : (
+        <EuiBasicTable
+          items={rows}
+          columns={columns}
+          loading={loading}
+          rowProps={(item) => ({ 'data-test-subj': `recon-item-row-${item.id}` })}
+          pagination={{ pageIndex: page, pageSize: PAGE_SIZE, totalItemCount: data?.count ?? 0, showPerPageOptions: false }}
+          onChange={({ page: next }) => next && setPage(next.index)}
+          data-test-subj="recon-items-table"
+        />
+      )}
+      {(name === 'link_document' || name === 'create_document') && (
+        <LinkDocumentFlyout
+          payment={{ ...action.item.payment, customer_id: action.item.customer?.id }}
+          customerLabel={action.item.customer?.customer_number}
+          onClose={() => setAction(null)}
+          onLinked={() => done()}
+        />
+      )}
+      {name === 'open_document' && <DocumentFlyout documentId={action.item.document.id} onClose={() => setAction(null)} />}
+      {(name === 'link_credit' || name === 'link_payment') && (
+        <LinkTargetModal item={action.item} kind={name === 'link_credit' ? 'credit' : 'payment'} onClose={() => setAction(null)} onDone={() => done(t('reconciliation.linked'))} />
+      )}
+      {(name === 'void_payment' || name === 'void_document') && (
+        <ReasonModal
+          title={t(`reconciliation.actions.${name}`)}
+          description={subject(action.item)}
+          label={t('credits.reason')}
+          minLength={VOID_REASON_MIN}
+          confirmText={t(`reconciliation.actions.${name}`)}
+          danger
+          testSubj="recon-void"
+          onConfirm={voidSubject}
+          onCancel={() => setAction(null)}
+        />
+      )}
+      {name === 'close' && (
+        <ReasonModal
+          title={t('reconciliation.close_title', { code: t(`reconciliation.codes.${action.item.code}`) })}
+          description={t('reconciliation.close_help')}
+          label={t('credits.reason')}
+          minLength={REASON_MIN}
+          confirmText={t('reconciliation.actions.close')}
+          testSubj="recon-close"
+          onConfirm={closeItem}
+          onCancel={() => setAction(null)}
+        />
+      )}
+    </>
+  )
+}
+
+export default function ReconciliationPage({ user }) {
+  const { t } = useTranslation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = searchParams.get('tab') === 'items' ? 'items' : 'partite'
+  const select = (next) => setSearchParams(next === 'items' ? { tab: 'items' } : {}, { replace: true })
+  return (
+    <div data-test-subj="recon-page">
+      <EuiPageTemplate.Header pageTitle={t('nav.reconciliation')} description={t('reconciliation.description')}>
+        <EuiTabs size="m" bottomBorder={false}>
+          <EuiTab isSelected={tab === 'partite'} onClick={() => select('partite')} data-test-subj="recon-tab-partite">{t('reconciliation.tab_partite')}</EuiTab>
+          <EuiTab isSelected={tab === 'items'} onClick={() => select('items')} data-test-subj="recon-tab-items">{t('reconciliation.tab_items')}</EuiTab>
+        </EuiTabs>
+      </EuiPageTemplate.Header>
+      <EuiPageTemplate.Section>
+        {tab === 'items' ? <ItemsTab user={user} /> : <PartiteTab />}
+      </EuiPageTemplate.Section>
+    </div>
   )
 }

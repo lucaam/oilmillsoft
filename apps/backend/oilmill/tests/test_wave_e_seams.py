@@ -576,15 +576,16 @@ def test_the_beat_runs_the_scan_and_the_digest_in_the_morning():
     assert tasks.daily_digest.apply().get() is None
 
 
-def test_the_wave_e_view_modules_are_mounted_and_empty():
+def test_the_wave_e_view_modules_are_mounted():
     import importlib
 
     from config import urls
 
     for module in ("compliance", "stock", "credits", "reconciliation", "reminders", "tanks"):
         assert module in urls.FEATURE_URL_MODULES
-        if module != "reminders":  # filled by WP-NOT (test_reminders.py)
-            assert importlib.import_module(f"oilmill.views.{module}").urlpatterns == []
+        # the owner packages fill them (wave E): a list of routes relative to /api/v1/, tested in
+        # each package's own tests
+        assert isinstance(importlib.import_module(f"oilmill.views.{module}").urlpatterns, list)
     from oilmill.views import tanks
 
     registered = {prefix: viewset for prefix, viewset, _basename in urls.router.registry}

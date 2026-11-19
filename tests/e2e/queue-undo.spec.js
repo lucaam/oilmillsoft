@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs } = require('./authHelper')
 const { lane, openAddFlyout, openCollected, queueApi, ticketCard, withAdminCapacity } = require('./helpers/queue')
+const { confirmPickup } = require('./helpers/credits')
 
 // long flows (API set-up, offline round trips): more than the default 30 s
 test.describe.configure({ timeout: 90_000 })
@@ -81,6 +82,7 @@ test.describe('Annulla delle operazioni di coda', () => {
           await dialog.locator('[data-test-subj="queue-batch-liters"]').fill('40')
           await dialog.locator('[data-test-subj="queue-complete-submit"]').click()
           await card.locator('[data-test-subj="queue-action-collected"]').click()
+          await confirmPickup(page) // WP-PAG: the office confirms the open balance
           await openCollected(page)
           await expect(lane(page, 'collected').locator(`[data-ticket-id="${ticket.id}"]`)).toBeVisible()
           await undoLast(page)

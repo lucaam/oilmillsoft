@@ -1,57 +1,261 @@
-import { render, renderHook } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const toasts = []
+vi.mock('../../../notifications/NotificationProvider', () => ({
+  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
+}))
+
 import CreditBadge from '../CreditBadge'
-import RecordPaymentButton from '../RecordPaymentButton'
-import CustomerAccountPanel, { customerAccountTab } from '../CustomerAccountPanel'
-import usePickupGuard from '../usePickupGuard'
 import CreditsPolicyPanel from '../CreditsPolicyPanel'
+import CustomerAccountPanel, { customerAccountTab } from '../CustomerAccountPanel'
+import PaymentFlyout from '../PaymentFlyout'
+import RecordPaymentButton from '../RecordPaymentButton'
+import usePickupGuard from '../usePickupGuard'
+import { oilAmount, parseAmount, sumAmounts } from '../creditsApi'
 
-// WP0 placeholders (fase-2-pagamenti-e-limiti.md §2.8): weighings, queue and customers stay as
-// they are until WP-PAG, even with an overdue credit in the data.
+// WP-PAG+ADM-5 (amministrazione-sian-pacchetti.md §5.5, fase-2-pagamenti-e-limiti.md §2.8): the
+// credit slots of weighings, queue and customers, the payment flyout and the policy panel.
+const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const office = { role: 'office' }
+const admin = { role: 'admin' }
+const tablet = { role: 'tablet' }
 const overdue = { state: 'overdue', residual: '228.52', overdue_days: 12 }
-const customer = { id: 7, customer_number: 'C0007', customer_credit: overdue }
-const ticket = { id: 3, status: 'collected', customer, customer_credit: overdue }
+const customer = { id: 7, customer_number: 'F2PAG01', full_name: 'Fase Collaudo A' }
+const collected = { id: 3, queue_number: 41, status: 'collected', customer, customer_credit: overdue }
 
-describe('credit slots (WP0)', () => {
-  it('render no badge, no payment button and no account panel, and call no API', () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const { container } = render(
-      <EuiProvider colorMode="light">
-        <CreditBadge credit={overdue} user={{ role: 'office' }} context="weighing" />
-        <CreditBadge credit={overdue} customer={customer} user={{ role: 'admin' }} context="customer" />
-        <RecordPaymentButton ticket={ticket} user={{ role: 'office' }} onChanged={vi.fn()} />
-        <CustomerAccountPanel customer={customer} user={{ role: 'office' }} onChanged={vi.fn()} />
-      </EuiProvider>,
-    )
-    expect(container).toBeEmptyDOMElement()
-    expect(fetchMock).not.toHaveBeenCalled()
+const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+const credit = { id: 11, ticket_id: 3, queue_number: 41, customer_id: 7, campaign: { id: 1, label: '2026/27' }, amount_due: '228.52', allocated: '0.00',
+  residual: '228.52', is_provisional: true, status: 'open', due_date: '2026-11-10', terms_days: 0, terms_basis: 'private', agreement_note: '',
+  overdue_days: 9, created_at: '2026-11-10T10:00:00+01:00', settled_at: null, documents: [] }
+const account = (overrides = {}) => ({
+  customer: { ...customer, is_member: false }, campaign: null, campaigns: [{ id: 1, label: '2026/27' }],
+  totals: { charged: '228.52', paid: '0.00', residual: '228.52', overdue: '228.52', advances: '0.00' },
+  credits: [credit], payments: [], terms: { payment_terms_days: null, payment_terms_agreement: '', vat_regime: 'unknown', b2b: false, kind: 'person' },
+  ...overrides,
+})
+const policy = { payment_terms_b2b_days: 30, payment_terms_private_days: 0, member_due_rule: 'campaign_end', member_payment_terms_days: null,
+  pickup_open_balance_policy: 'warn', cash_split_window_days: 7, payment_document_policy: 'require', reconciliation_close_roles: 'admins',
+  reconciliation_item_policies: { PAYMENT_WITHOUT_DOCUMENT: 'warn', DOCUMENT_UNMATCHED: 'warn' }, reconciliation_reminder_days: 3,
+  document_unmatched_grace_days: 7, item_codes: ['PAYMENT_WITHOUT_DOCUMENT', 'DOCUMENT_UNMATCHED'], updated_at: null }
+
+// a fetch that answers by path; `writes` collects the non-GET requests with their JSON body
+function server(routes) {
+  const writes = []
+  const fetchMock = vi.fn(async (url, init = {}) => {
+    const path = String(url).replace(/^.*\/api\/v1/, '')
+    const method = init.method || 'GET'
+    if (method !== 'GET') writes.push({ method, path, body: init.body ? JSON.parse(init.body) : null, headers: init.headers })
+    for (const [pattern, answer] of routes) {
+      if ((typeof pattern === 'string' ? path.startsWith(pattern) : pattern.test(`${method} ${path}`))) {
+        const value = typeof answer === 'function' ? answer({ method, path, init }) : answer
+        return Array.isArray(value) ? response(value[0], value[1]) : response(value)
+      }
+    }
+    return response({ detail: 'not mocked' }, 404)
   })
+  vi.stubGlobal('fetch', fetchMock)
+  return { fetchMock, writes }
+}
 
-  it('add no tab to the customer flyout', () => {
-    expect(customerAccountTab({ user: { role: 'superuser' }, customer })).toBeNull()
-  })
+afterEach(() => {
+  toasts.length = 0
+})
 
-  it('let every pickup go ahead with no warning (decision P-3: never a block)', async () => {
-    const { result, rerender } = renderHook(() => usePickupGuard({ user: { role: 'tablet' } }))
-    const guard = result.current
-    await expect(guard.beforePickup(ticket)).resolves.toEqual({ proceed: true })
-    expect(guard.afterPickup(ticket, { status: 'collected', warnings: [{ code: 'open_balance' }] })).toBeUndefined()
-    expect(guard.element).toBeNull()
-    rerender()
-    expect(result.current).toBe(guard) // stable between renders
+describe('credit helpers', () => {
+  it('parse and add amounts at the cent, never with floats', () => {
+    expect(parseAmount('27')).toBe('27.00')
+    expect(parseAmount('12,5')).toBe('12.50')
+    expect(parseAmount('0')).toBeNull()
+    expect(parseAmount('1.005')).toBeNull()
+    expect(parseAmount('-3')).toBeNull()
+    expect(sumAmounts(['0.10', '0.20'])).toBe('0.30')
+    expect(oilAmount('12.50', '9.80')).toBe('122.50')
   })
 })
 
-describe('credit slots (E0, amministrazione-sian-pacchetti.md §2)', () => {
-  it('render no policy panel and call no API', () => {
+describe('CreditBadge', () => {
+  it('shows overdue and open credits to the office only', () => {
+    const { rerender, container } = wrap(<CreditBadge credit={overdue} user={office} context="weighing" />)
+    expect(screen.getByTestId('weighing-credit-badge')).toHaveTextContent('Scaduto da 12 gg')
+    rerender(<EuiProvider colorMode="light"><CreditBadge credit={{ state: 'open', residual: '27.00', overdue_days: 0 }} user={office} context="queue" /></EuiProvider>)
+    expect(screen.getByTestId('queue-credit-badge')).toHaveTextContent('Aperto')
+    rerender(<EuiProvider colorMode="light"><CreditBadge credit={overdue} user={tablet} context="weighing" /></EuiProvider>)
+    expect(container).toBeEmptyDOMElement()
+    rerender(<EuiProvider colorMode="light"><CreditBadge credit={null} user={office} context="weighing" /></EuiProvider>)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('reads the account in the customer flyout', async () => {
+    const { fetchMock } = server([['/customers/7/account/', account()]])
+    wrap(<CreditBadge customer={customer} user={office} context="customer" />)
+    expect(await screen.findByTestId('customer-credit-badge')).toHaveTextContent('Scaduto da 9 gg')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('RecordPaymentButton and the account tab', () => {
+  it('appear for the office on collected partite with a residual', () => {
+    const { container, rerender } = wrap(<RecordPaymentButton ticket={collected} user={tablet} onChanged={vi.fn()} />)
+    expect(container).toBeEmptyDOMElement()
+    for (const ticket of [{ ...collected, status: 'completed' }, { ...collected, customer_credit: null }]) {
+      rerender(<EuiProvider colorMode="light"><RecordPaymentButton ticket={ticket} user={office} onChanged={vi.fn()} /></EuiProvider>)
+      expect(container).toBeEmptyDOMElement()
+    }
+    rerender(<EuiProvider colorMode="light"><RecordPaymentButton ticket={collected} user={office} onChanged={vi.fn()} /></EuiProvider>)
+    expect(screen.getByTestId('credits-record-payment')).toHaveTextContent('Registra incasso')
+    expect(customerAccountTab({ user: office, customer })).toEqual({ id: 'account', labelKey: 'credits.account_tab', 'data-test-subj': 'credits-account-tab' })
+    expect(customerAccountTab({ user: tablet, customer })).toBeNull()
+  })
+
+  it('the account panel shows the totals and voids only for administrators', async () => {
+    const payment = { id: 5, customer_id: 7, received_on: '2026-11-18', amount: '50.00', method: 'cash', fiscal_document: null, has_document: false,
+      document_pending_reason: 'Registratore guasto oggi', recorded_by_username: 'office', voided_at: null, allocated: '0.00', unallocated: '50.00', allocations: [] }
+    server([['/customers/7/account/', account({ payments: [payment] })]])
+    const { rerender } = wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    expect(await screen.findByTestId('credits-account-residual')).toHaveTextContent('228,52')
+    expect(screen.getByTestId('credits-account-link-document-5')).toBeInTheDocument()
+    expect(screen.getByTestId('credits-account-allocate-5')).toBeInTheDocument()
+    expect(screen.queryByTestId('credits-account-void-5')).toBeNull()
+    expect(screen.queryByTestId('credits-agree-due-11')).toBeNull()
+    rerender(<EuiProvider colorMode="light"><CustomerAccountPanel customer={customer} user={admin} onChanged={vi.fn()} /></EuiProvider>)
+    expect(await screen.findByTestId('credits-account-void-5')).toBeInTheDocument()
+    expect(screen.getByTestId('credits-agree-due-11')).toBeInTheDocument()
+  })
+})
+
+describe('usePickupGuard', () => {
+  it('asks the office to confirm the open balance, with the amount', async () => {
+    server([['/credits/pickup-check/3/', { ticket_id: 3, customer_id: 7, partita_amount: '228.52', partita_estimated: true, other_residual: '0.00', residual: '228.52' }]])
+    const { result } = renderHook(() => usePickupGuard({ user: office }))
+    let pending
+    act(() => { pending = result.current.beforePickup(collected) })
+    await waitFor(() => expect(result.current.element).not.toBeNull())
+    wrap(result.current.element)
+    expect(screen.getByTestId('pickup-open-balance-modal')).toHaveTextContent('228,52')
+    fireEvent.click(screen.getByText('Ritira comunque'))
+    await expect(pending).resolves.toEqual({ proceed: true })
+  })
+
+  it('lets the office cancel, and proceeds when nothing is owed or the read fails', async () => {
+    server([['/credits/pickup-check/3/', { residual: '10.00', partita_amount: '10.00', other_residual: '0.00' }], ['/credits/pickup-check/4/', { residual: '0.00' }]])
+    const { result } = renderHook(() => usePickupGuard({ user: office }))
+    let pending
+    act(() => { pending = result.current.beforePickup(collected) })
+    await waitFor(() => expect(result.current.element).not.toBeNull())
+    wrap(result.current.element)
+    fireEvent.click(screen.getByText('Annulla'))
+    await expect(pending).resolves.toEqual({ proceed: false })
+    await expect(result.current.beforePickup({ id: 4 })).resolves.toEqual({ proceed: true })
+    await expect(result.current.beforePickup({ id: 99 })).resolves.toEqual({ proceed: true }) // 404: never blocks
+  })
+
+  it('tells the tablet without any amount, after the pickup', () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
-    const { container } = render(
-      <EuiProvider colorMode="light"><CreditsPolicyPanel user={{ role: 'admin' }} onSaved={vi.fn()} /></EuiProvider>,
-    )
-    expect(container).toBeEmptyDOMElement()
+    const { result, rerender } = renderHook(() => usePickupGuard({ user: tablet }))
+    const stable = result.current
+    rerender()
+    expect(result.current).toBe(stable)
+    act(() => { result.current.afterPickup(collected, { status: 'collected', warnings: [{ code: 'open_balance' }] }) })
+    wrap(result.current.element)
+    const callout = screen.getByTestId('pickup-open-balance-callout')
+    expect(callout).toHaveTextContent(/Partita 41: saldo da regolare in ufficio/)
+    expect(callout.textContent).not.toMatch(/€|\d+,\d\d/)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('PaymentFlyout', () => {
+  const open = async () => {
+    wrap(<PaymentFlyout customer={customer} presetTicketId={3} onClose={vi.fn()} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('payment-residual')).toHaveTextContent('228,52')
+  }
+  const routes = (paymentAnswer) => [
+    ['/customers/7/account/', account()],
+    ['/admin-policy/credits/', policy],
+    ['/fiscal-documents/', { count: 0, results: [] }],
+    [/^POST \/payments\/$/, paymentAnswer],
+  ]
+
+  it('never saves without a fiscal document under the policy require', async () => {
+    const { writes } = server(routes({}))
+    await open()
+    fireEvent.click(screen.getByTestId('payment-save'))
+    expect(await screen.findByTestId('payment-document-required-error')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Documento commerciale'))
+    fireEvent.click(screen.getByTestId('payment-save'))
+    expect(await screen.findByTestId('payment-document-required-error')).toHaveTextContent('numero')
+    expect(writes).toEqual([])
+  })
+
+  it('sends the reason of a document to be issued and the allocation of the partita', async () => {
+    const { writes } = server(routes([{ id: 9, amount: '228.52', warnings: [{ code: 'PAYMENT_WITHOUT_DOCUMENT', severity: 'warning' }] }, 201]))
+    await open()
+    fireEvent.click(screen.getByLabelText('Documento da emettere'))
+    expect(screen.getByTestId('payment-document-pending-callout')).toHaveTextContent('punto di riconciliazione')
+    fireEvent.change(screen.getByTestId('payment-document-pending-reason'), { target: { value: 'Registratore guasto, scontrino domani' } })
+    fireEvent.click(screen.getByTestId('payment-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    const [{ body, headers }] = writes
+    expect(body).toMatchObject({ customer_id: 7, amount: '228.52', method: 'cash', document_pending_reason: 'Registratore guasto, scontrino domani',
+      allocations: [{ credit_id: 11, amount: '228.52' }], auto_allocate: false })
+    expect(body.fiscal_document).toBeUndefined()
+    expect(headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    await waitFor(() => expect(toasts.at(-1)).toMatchObject({ color: 'warning' }))
+  })
+
+  it('shows the cash limit refusal', async () => {
+    server(routes([{ detail: 'Contanti', code: 'cash_limit', limit: '5000.00' }, 400]))
+    await open()
+    fireEvent.click(screen.getByLabelText('Documento commerciale'))
+    fireEvent.change(screen.getByTestId('payment-document-number'), { target: { value: '0012-0034' } })
+    fireEvent.change(screen.getByTestId('payment-amount'), { target: { value: '5000' } })
+    fireEvent.click(screen.getByTestId('payment-save'))
+    expect(await screen.findByTestId('payment-cash-limit-error')).toHaveTextContent('5000,00')
+  })
+
+  it('asks the confirmation of a suspected split and resends with the acknowledgement', async () => {
+    let calls = 0
+    const { writes } = server(routes(() => {
+      calls += 1
+      return calls === 1
+        ? [{ detail: 'Conferma', code: 'confirmation_required', warnings: [{ code: 'cash_split_suspect', total: '5500.00', limit: '5000.00', window_days: 7 }] }, 409]
+        : [{ id: 10, amount: '2500.00', warnings: [] }, 201]
+    }))
+    await open()
+    fireEvent.click(screen.getByLabelText('Documento commerciale'))
+    fireEvent.change(screen.getByTestId('payment-document-number'), { target: { value: '0012-0035' } })
+    fireEvent.click(screen.getByTestId('payment-save'))
+    expect(await screen.findByTestId('payment-confirm-callout')).toHaveTextContent('5500,00')
+    fireEvent.change(screen.getByTestId('payment-notes'), { target: { value: 'Due partite diverse' } })
+    fireEvent.click(screen.getByTestId('payment-confirm'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1].body).toMatchObject({ acknowledge: ['cash_split_suspect'], notes: 'Due partite diverse' })
+    expect(writes[1].headers['Idempotency-Key']).not.toBe(writes[0].headers['Idempotency-Key'])
+  })
+})
+
+describe('CreditsPolicyPanel', () => {
+  it('saves only what changed, for administrators', async () => {
+    const { writes } = server([[/^GET \/admin-policy\/credits\//, policy], [/^PATCH /, { ...policy, payment_document_policy: 'warn' }]])
+    const onSaved = vi.fn()
+    wrap(<CreditsPolicyPanel user={admin} onSaved={onSaved} />)
+    fireEvent.change(await screen.findByTestId('policy-credits-document'), { target: { value: 'warn' } })
+    fireEvent.change(screen.getByTestId('policy-recon-item-PAYMENT_WITHOUT_DOCUMENT'), { target: { value: 'block_delivery' } })
+    fireEvent.click(screen.getByTestId('policy-credits-save'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(writes[0].body).toEqual({
+      payment_document_policy: 'warn',
+      reconciliation_item_policies: { PAYMENT_WITHOUT_DOCUMENT: 'block_delivery', DOCUMENT_UNMATCHED: 'warn' },
+    })
+  })
+
+  it('is read-only for the office', async () => {
+    server([['/admin-policy/credits/', policy]])
+    wrap(<CreditsPolicyPanel user={office} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-credits-document')).toBeDisabled()
+    expect(screen.queryByTestId('policy-credits-save')).toBeNull()
   })
 })

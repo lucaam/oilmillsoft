@@ -1,47 +1,572 @@
 """Reconciliation per partita: open points recomputed from their causes (WP-PAG+ADM-5,
 docs/specs/amministrazione-sian-pacchetti.md §5.3).
 
-PLACEHOLDER written by E0 with the final signatures of §1.5 and a neutral behaviour: nothing
-is detected, nothing blocks a delivery, the nightly scan does nothing. WP-PAG+ADM-5 completes
-it; F0 adds the ``byproducts.detect_items`` provider (wave F).
-
-Contract
+Contract (§1.5)
 - ``refresh(*, ticket=None, payment=None, document=None, sale=None)``: recompute the
   ``ReconciliationItem`` of the subject, inside the caller's transaction (credits, molenda,
   compliance, sian, byproducts call it after their writes).
-- ``delivery_blockers(ticket) -> list[dict]``: the open items of the partita's customer with
-  severity ``block`` (``[{"id", "code"}]``); services.molenda refuses the delivery with 409
-  ``reconciliation_open`` when it is not empty.
+- ``delivery_blockers(ticket) -> list[dict]``: the open items of the partita's customer whose
+  code the policy ``reconciliation_item_policies`` sets to ``block_delivery``
+  (``[{"id", "code"}]``); services.molenda refuses the delivery with 409
+  ``reconciliation_open`` when it is not empty. The only configurable block: nothing here ever
+  conditions the SIAN on the fiscal documents, or the other way round.
 - ``count_open(*, older_than_days) -> int``: open items detected more than that many days ago
   (``staff_alerts.daily_digest``).
 - task ``nightly_scan()`` (Celery beat, 06:45 Europe/Rome): recompute every subject of the
-  current and the previous campaign; idempotent.
+  current and the previous campaign, and every subject with an open item; idempotent.
 
-The other detectors (§1.5, ``Finding``): ``reconciliation_sian.detect`` (ADM-4) and, from wave
-F, ``byproducts.detect_items`` (ADM-6). The fiscal checks never read the SIAN.
+Life of an item: a condition found opens it (one ``open`` item per ``code`` and
+``subject_key``, e.g. ``payment:12``); an open item whose condition is gone becomes
+``resolved``; an item closed by hand with a reason (``close_item``) stays closed for that pair,
+a later scan never reopens it. A condition found again after a resolution opens a new item.
+``details`` hold ids, amounts and codes only.
+
+Detectors: the fiscal ones here (payments without a document, documents whose payments exceed
+them, documents without a match), which never read the SIAN; the SIAN ones from
+``reconciliation_sian.detect`` (ADM-4, wave F), which never read payments and documents; from
+wave F, ``byproducts.detect_items`` (ADM-6).
 """
 
+import logging
+from datetime import timedelta
+from decimal import ROUND_HALF_UP, Decimal
+
 from celery import shared_task
+from django.db import IntegrityError, transaction
+from django.db.models import DecimalField, Exists, Min, OuterRef, Prefetch, Q, Subquery, Sum
+from django.db.models.functions import Coalesce
+from django.utils import timezone
 
-from . import reconciliation_sian  # noqa: F401 (the SIAN provider of §1.5, wired by WP-PAG+ADM-5)
+from ..models import (
+    AdminPolicy,
+    AppConfiguration,
+    Campaign,
+    FiscalDocument,
+    FiscalDocumentCredit,
+    OilCorrection,
+    PartitaCharge,
+    PartitaCredit,
+    Payment,
+    PaymentAllocation,
+    QueueTicket,
+    ReconciliationItem,
+)
+from . import reconciliation_sian, staff_alerts
+from .audit import record as audit
+
+logger = logging.getLogger(__name__)
+
+PAYMENT_WITHOUT_DOCUMENT = "PAYMENT_WITHOUT_DOCUMENT"
+DOCUMENT_AMOUNT_MISMATCH = "DOCUMENT_AMOUNT_MISMATCH"
+DOCUMENT_UNMATCHED = "DOCUMENT_UNMATCHED"
+MILLING_WITHOUT_SIAN = "MILLING_WITHOUT_SIAN"
+SIAN_OIL_MISMATCH = "SIAN_OIL_MISMATCH"
+SALE_WITHOUT_DOCUMENT = "SALE_WITHOUT_DOCUMENT"
+
+PAYMENT_CODES = (PAYMENT_WITHOUT_DOCUMENT,)
+DOCUMENT_CODES = (DOCUMENT_AMOUNT_MISMATCH, DOCUMENT_UNMATCHED)
+TICKET_CODES = (MILLING_WITHOUT_SIAN, SIAN_OIL_MISMATCH)
+SALE_CODES = (SALE_WITHOUT_DOCUMENT,)
+CODES = PAYMENT_CODES + DOCUMENT_CODES + TICKET_CODES + SALE_CODES
+
+# the actions each code proposes (§5.3); the UI shows those allowed to the user (actions_for)
+ACTIONS = {
+    PAYMENT_WITHOUT_DOCUMENT: ("link_document", "create_document", "void_payment", "close"),
+    DOCUMENT_AMOUNT_MISMATCH: ("open_document", "void_document", "close"),
+    DOCUMENT_UNMATCHED: ("link_credit", "link_payment", "void_document", "close"),
+    MILLING_WITHOUT_SIAN: ("create_sian_draft", "open_sian_line", "record_manual_sian", "close"),
+    SIAN_OIL_MISMATCH: ("create_sian_draft", "open_sian_line", "record_manual_sian", "close"),
+    SALE_WITHOUT_DOCUMENT: ("link_document", "close"),
+}
+ADMIN_ACTIONS = frozenset({"void_payment", "void_document"})
+SIAN_ACTIONS = frozenset({"create_sian_draft", "open_sian_line", "record_manual_sian"})
+
+CLOSE_REASON_MIN_LENGTH = 10
+CLOSE_REASON_MAX_LENGTH = 200
+MONEY = {"max_digits": 12, "decimal_places": 2}
+ZERO = Decimal("0.00")
+CENT = Decimal("0.01")
 
 
-def refresh(*, ticket=None, payment=None, document=None, sale=None):
-    """Placeholder: nothing to recompute."""
-    return None
+class ReconciliationError(Exception):
+    """A refused reconciliation operation: HTTP ``status`` and a stable ``code``."""
+
+    def __init__(self, status, code, detail=None, **extra):
+        super().__init__(detail or "Operazione di riconciliazione non consentita.")
+        self.status = status
+        self.code = code
+        self.extra = extra
+
+    def as_dict(self):
+        return {"detail": str(self), "code": self.code, **self.extra}
+
+
+def _text(value):
+    return None if value is None else str(Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP))
+
+
+def subject_key(kind, pk) -> str:
+    return f"{kind}:{pk}"
+
+
+def severity_for(code, policy=None) -> str:
+    policy = policy or AdminPolicy.get_current()
+    value = (policy.reconciliation_item_policies or {}).get(code)
+    if value == AdminPolicy.RECONCILIATION_BLOCK_DELIVERY:
+        return ReconciliationItem.SEVERITY_BLOCK
+    return ReconciliationItem.SEVERITY_WARNING
+
+
+def _finding(code, kind, pk, *, customer_id, campaign_id, **details):
+    return {"code": code, "subject": (kind, pk), "customer_id": customer_id, "campaign_id": campaign_id,
+            "details": details}
+
+
+# --- detectors ---------------------------------------------------------------------------------
+
+
+def detect_payments(payments):
+    """``PAYMENT_WITHOUT_DOCUMENT``: a payment not voided without a document, or with a voided
+    one."""
+    rows = payments.filter(voided_at__isnull=True).filter(
+        Q(fiscal_document__isnull=True) | Q(fiscal_document__voided_at__isnull=False)
+    ).values_list("id", "customer_id", "campaign_id", "amount", "method")
+    return [
+        _finding(PAYMENT_WITHOUT_DOCUMENT, "payment", pk, customer_id=customer_id, campaign_id=campaign_id,
+                 payment_id=pk, amount=_text(amount), method=method)
+        for pk, customer_id, campaign_id, amount, method in rows
+    ]
+
+
+def _campaigns_by_day(days):
+    """``{day: campaign_id}`` (``Campaign.for_date`` once per distinct day)."""
+    return {day: Campaign.for_date(day).id for day in set(days)}
+
+
+def detect_documents(documents, *, today=None, policy=None):
+    """``DOCUMENT_AMOUNT_MISMATCH``: the payments not voided linked to a document exceed its
+    amount. ``DOCUMENT_UNMATCHED``: a document with no payment and no credit more than
+    ``document_unmatched_grace_days`` after its date, or linked only to cancelled credits."""
+    today = today or timezone.localdate()
+    policy = policy or AdminPolicy.get_current()
+    money = DecimalField(**MONEY)
+    paid = (
+        Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
+        .order_by().values("fiscal_document").annotate(total=Sum("amount")).values("total")
+    )
+    rows = documents.filter(voided_at__isnull=True).annotate(
+        paid=Coalesce(Subquery(paid, output_field=money), ZERO, output_field=money),
+        has_payment=Exists(Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)),
+        has_link=Exists(FiscalDocumentCredit.objects.filter(document=OuterRef("pk"))),
+        has_live_link=Exists(FiscalDocumentCredit.objects.filter(document=OuterRef("pk")).exclude(
+            credit__status=PartitaCredit.STATUS_CANCELLED
+        )),
+    ).values_list("id", "customer_id", "issued_on", "amount", "paid", "has_payment", "has_link", "has_live_link")
+    rows = list(rows)
+    campaigns = _campaigns_by_day(row[2] for row in rows)
+    grace = policy.document_unmatched_grace_days
+    findings = []
+    for pk, customer_id, issued_on, amount, paid_total, has_payment, has_link, has_live_link in rows:
+        campaign_id = campaigns[issued_on]
+        if paid_total > amount:
+            findings.append(_finding(DOCUMENT_AMOUNT_MISMATCH, "document", pk, customer_id=customer_id,
+                                     campaign_id=campaign_id, document_id=pk, amount=_text(amount),
+                                     paid=_text(paid_total), difference=_text(paid_total - amount)))
+        if not has_payment:
+            if has_link and not has_live_link:
+                findings.append(_finding(DOCUMENT_UNMATCHED, "document", pk, customer_id=customer_id,
+                                         campaign_id=campaign_id, document_id=pk, amount=_text(amount),
+                                         cause="cancelled_credits"))
+            elif not has_link and (today - issued_on).days > grace:
+                findings.append(_finding(DOCUMENT_UNMATCHED, "document", pk, customer_id=customer_id,
+                                         campaign_id=campaign_id, document_id=pk, amount=_text(amount),
+                                         cause="no_match"))
+    return findings
+
+
+def detect_tickets(tickets):
+    """The SIAN side (ADM-4): ``MILLING_WITHOUT_SIAN``, ``SIAN_OIL_MISMATCH``; nothing while the
+    register is not available (wave E)."""
+    tickets = list(tickets)
+    if not tickets:
+        return []
+    return list(reconciliation_sian.detect(tickets) or [])
+
+
+# --- synchronisation ---------------------------------------------------------------------------
+
+
+def _subject_fields(kind, pk):
+    return {"ticket": {"ticket_id": pk}, "payment": {"payment_id": pk}, "document": {"document_id": pk}}.get(kind, {})
+
+
+def _sync(subjects, codes, findings, *, actor=None, policy=None):
+    """Make the items of ``subjects`` (``{subject_key: (kind, pk)}``) and ``codes`` match the
+    ``findings``: open the new ones (unless closed by hand for that pair), update the open
+    ones, resolve the open ones whose condition is gone. Returns ``(opened, resolved, changed_ids)``."""
+    if not subjects:
+        return 0, 0, []
+    policy = policy or AdminPolicy.get_current()
+    found = {}
+    for finding in findings:
+        kind, pk = finding["subject"]
+        key = subject_key(kind, pk)
+        if key in subjects and finding["code"] in codes:
+            found[(finding["code"], key)] = finding
+    existing = list(
+        ReconciliationItem.objects.select_for_update().filter(
+            code__in=codes, subject_key__in=list(subjects),
+            status__in=[ReconciliationItem.STATUS_OPEN, ReconciliationItem.STATUS_CLOSED],
+        ).order_by("id")
+    )
+    open_items = {(item.code, item.subject_key): item for item in existing if item.status == ReconciliationItem.STATUS_OPEN}
+    closed = {(item.code, item.subject_key) for item in existing if item.status == ReconciliationItem.STATUS_CLOSED}
+    opened = resolved = 0
+    changed = []
+    now = timezone.now()
+    for pair, finding in found.items():
+        code, key = pair
+        severity = severity_for(code, policy)
+        item = open_items.get(pair)
+        if item is not None:
+            fields = []
+            if item.details != finding["details"]:
+                item.details = finding["details"]
+                fields.append("details")
+            if item.severity != severity:
+                item.severity = severity
+                fields.append("severity")
+            if fields:
+                item.save(update_fields=fields)
+                changed.append(item.id)
+            continue
+        if pair in closed:
+            continue
+        kind, pk = finding["subject"]
+        try:
+            with transaction.atomic():
+                item = ReconciliationItem.objects.create(
+                    code=code, subject_key=key, severity=severity, campaign_id=finding["campaign_id"],
+                    customer_id=finding.get("customer_id"), details=finding["details"], **_subject_fields(kind, pk),
+                )
+        except IntegrityError:  # opened meanwhile by another transaction
+            continue
+        opened += 1
+        changed.append(item.id)
+        audit("reconciliation.item_opened",
+              {"item_id": item.id, "code": code, "subject_key": key, "severity": severity, "details": finding["details"]},
+              actor=actor, target=item)
+    for pair, item in open_items.items():
+        if pair in found:
+            continue
+        item.status = ReconciliationItem.STATUS_RESOLVED
+        item.resolved_at = now
+        item.save(update_fields=["status", "resolved_at"])
+        resolved += 1
+        changed.append(item.id)
+        audit("reconciliation.item_resolved", {"item_id": item.id, "code": item.code, "subject_key": item.subject_key},
+              actor=actor, target=item)
+    if changed:
+        staff_alerts.publish("reconciliation.updated", item_ids=sorted(changed))
+    return opened, resolved, changed
+
+
+def _payment_subjects(payment_ids):
+    return {subject_key("payment", pk): ("payment", pk) for pk in payment_ids}
+
+
+def _document_subjects(document_ids):
+    return {subject_key("document", pk): ("document", pk) for pk in document_ids}
+
+
+def _ticket_subjects(ticket_ids):
+    return {subject_key("ticket", pk): ("ticket", pk) for pk in ticket_ids}
+
+
+def refresh(*, ticket=None, payment=None, document=None, sale=None, actor=None):
+    """Recompute the items of the given subjects in the caller's transaction (a payment also
+    recomputes its document). ``sale``: wave F (ADM-6)."""
+    policy = AdminPolicy.get_current()
+    with transaction.atomic():
+        if payment is not None:
+            _sync(_payment_subjects([payment.pk]), PAYMENT_CODES,
+                  detect_payments(Payment.objects.filter(pk=payment.pk)), actor=actor, policy=policy)
+            document_id = Payment.objects.filter(pk=payment.pk).values_list("fiscal_document_id", flat=True).first()
+            if document_id is not None and (document is None or document.pk != document_id):
+                _refresh_documents([document_id], actor=actor, policy=policy)
+        if document is not None:
+            _refresh_documents([document.pk], actor=actor, policy=policy)
+        if ticket is not None:
+            _sync(_ticket_subjects([ticket.pk]), TICKET_CODES, detect_tickets([ticket]), actor=actor, policy=policy)
+
+
+def _refresh_documents(document_ids, *, actor=None, policy=None):
+    _sync(_document_subjects(document_ids), DOCUMENT_CODES,
+          detect_documents(FiscalDocument.objects.filter(pk__in=document_ids), policy=policy), actor=actor, policy=policy)
 
 
 def delivery_blockers(ticket) -> list:
-    """Placeholder: nothing blocks a delivery."""
-    return []
+    """The open items of the partita's customer whose code blocks the delivery (policy)."""
+    policy = AdminPolicy.get_current()
+    codes = [code for code, value in (policy.reconciliation_item_policies or {}).items()
+             if value == AdminPolicy.RECONCILIATION_BLOCK_DELIVERY]
+    if not codes:
+        return []
+    items = ReconciliationItem.objects.filter(
+        status=ReconciliationItem.STATUS_OPEN, customer_id=ticket.customer_id, code__in=codes
+    ).order_by("id").values_list("id", "code")
+    return [{"id": pk, "code": code} for pk, code in items]
 
 
 def count_open(*, older_than_days) -> int:
-    """Placeholder: no open item."""
-    return 0
+    cutoff = timezone.now() - timedelta(days=max(0, int(older_than_days or 0)))
+    return ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN, detected_at__lt=cutoff).count()
+
+
+def apply_policy_severity(policy=None):
+    """The severity of every open item from the policy (after it changed)."""
+    policy = policy or AdminPolicy.get_current()
+    changed = []
+    for item in ReconciliationItem.objects.select_for_update().filter(status=ReconciliationItem.STATUS_OPEN):
+        severity = severity_for(item.code, policy)
+        if item.severity != severity:
+            item.severity = severity
+            item.save(update_fields=["severity"])
+            changed.append(item.id)
+    if changed:
+        staff_alerts.publish("reconciliation.updated", item_ids=sorted(changed))
+    return changed
+
+
+# --- scan --------------------------------------------------------------------------------------
+
+
+def scan_campaigns(today=None):
+    today = today or timezone.localdate()
+    current = Campaign.for_date(today)
+    previous = Campaign.for_date(current.start_date - timedelta(days=1))
+    return previous, current
+
+
+def scan(*, actor=None, today=None):
+    """Recompute every subject of the current and the previous campaign, and every subject with
+    an open item. Idempotent (one open item per code and subject). Returns the counts."""
+    today = today or timezone.localdate()
+    previous, current = scan_campaigns(today)
+    policy = AdminPolicy.get_current()
+    opened = resolved = 0
+    with transaction.atomic():
+        open_items = ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN)
+        payment_ids = set(Payment.objects.filter(campaign__in=[previous, current]).values_list("id", flat=True))
+        payment_ids |= set(open_items.filter(payment__isnull=False).values_list("payment_id", flat=True))
+        document_ids = set(FiscalDocument.objects.filter(
+            issued_on__gte=previous.start_date, issued_on__lte=current.end_date
+        ).values_list("id", flat=True))
+        document_ids |= set(open_items.filter(document__isnull=False).values_list("document_id", flat=True))
+        result = _sync(_payment_subjects(payment_ids), PAYMENT_CODES,
+                       detect_payments(Payment.objects.filter(pk__in=payment_ids)), actor=actor, policy=policy)
+        opened += result[0]
+        resolved += result[1]
+        result = _sync(_document_subjects(document_ids), DOCUMENT_CODES,
+                       detect_documents(FiscalDocument.objects.filter(pk__in=document_ids), today=today, policy=policy),
+                       actor=actor, policy=policy)
+        opened += result[0]
+        resolved += result[1]
+        ticket_ids = set(open_items.filter(ticket__isnull=False, code__in=TICKET_CODES).values_list("ticket_id", flat=True))
+        if reconciliation_sian.AVAILABLE:
+            ticket_ids |= set(QueueTicket.objects.filter(
+                batch__completed_at__date__gte=previous.start_date, batch__completed_at__date__lte=current.end_date
+            ).values_list("id", flat=True))
+        if ticket_ids:
+            tickets = QueueTicket.objects.filter(pk__in=ticket_ids).select_related("customer", "batch")
+            result = _sync(_ticket_subjects(ticket_ids), TICKET_CODES, detect_tickets(tickets), actor=actor, policy=policy)
+            opened += result[0]
+            resolved += result[1]
+        still_open = ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN).count()
+    return {"opened": opened, "resolved": resolved, "open": still_open,
+            "campaign_ids": [previous.id, current.id], "sian_available": reconciliation_sian.AVAILABLE}
 
 
 @shared_task
 def nightly_scan():
-    """Placeholder of the nightly recomputation (CELERY_BEAT_SCHEDULE, 06:45)."""
-    return None
+    """The nightly recomputation (CELERY_BEAT_SCHEDULE, 06:45 Europe/Rome); the counts go to the
+    log (``POST /reconciliation/scan/`` answers them)."""
+    counts = scan()
+    logger.info("Reconciliation scan: %s opened, %s resolved, %s open", counts["opened"], counts["resolved"], counts["open"])
+
+
+# --- closing -----------------------------------------------------------------------------------
+
+
+def close_item(item_id, reason, *, actor):
+    """Close an open item with a reason (the policy's roles, checked by the view)."""
+    reason = reason.strip() if isinstance(reason, str) else ""
+    if len(reason) < CLOSE_REASON_MIN_LENGTH:
+        raise ReconciliationError(400, "close_reason_required",
+                                  f"Scrivi un motivo di almeno {CLOSE_REASON_MIN_LENGTH} caratteri.",
+                                  min_length=CLOSE_REASON_MIN_LENGTH)
+    if len(reason) > CLOSE_REASON_MAX_LENGTH:
+        raise ReconciliationError(400, "reason_too_long", f"Il motivo supera i {CLOSE_REASON_MAX_LENGTH} caratteri.")
+    with transaction.atomic():
+        item = ReconciliationItem.objects.select_for_update().filter(pk=item_id).first()
+        if item is None:
+            raise ReconciliationError(404, "not_found", "Punto non trovato.")
+        if item.status != ReconciliationItem.STATUS_OPEN:
+            raise ReconciliationError(409, "item_not_open", "Il punto non è aperto.", current_status=item.status)
+        item.status = ReconciliationItem.STATUS_CLOSED
+        item.closed_at = timezone.now()
+        item.closed_by = actor if getattr(actor, "pk", None) else None
+        item.close_reason = reason
+        item.save(update_fields=["status", "closed_at", "closed_by", "close_reason"])
+        audit("reconciliation.item_closed",
+              {"item_id": item.id, "code": item.code, "subject_key": item.subject_key, "reason": reason},
+              actor=actor, target=item)
+        staff_alerts.publish("reconciliation.updated", item_ids=[item.id])
+    return item
+
+
+def actions_for(item, *, can_close, admin):
+    """The actions of an open item allowed to a user who may (``can_close``) or may not close
+    items and is or is not an administrator (none for a resolved or closed item)."""
+    if item.status != ReconciliationItem.STATUS_OPEN:
+        return []
+    allowed = []
+    for action in ACTIONS.get(item.code, ("close",)):
+        if action == "close" and not can_close:
+            continue
+        if action in ADMIN_ACTIONS and not admin:
+            continue
+        if action in SIAN_ACTIONS and not reconciliation_sian.AVAILABLE:
+            continue
+        allowed.append(action)
+    return allowed
+
+
+# --- the view per partita ----------------------------------------------------------------------
+
+
+def partite_queryset(*, campaign, date_from=None, date_to=None, with_items=False, code=None, q=None):
+    """The partite with a completed milling in ``campaign`` (by the date of the milling's end,
+    Europe/Rome), filtered; newest first."""
+    queryset = QueueTicket.objects.filter(
+        batch__completed_at__isnull=False,
+        batch__completed_at__date__gte=max(campaign.start_date, date_from) if date_from else campaign.start_date,
+        batch__completed_at__date__lte=min(campaign.end_date, date_to) if date_to else campaign.end_date,
+    )
+    if with_items or code:
+        items = ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN)
+        if code:
+            items = items.filter(code=code)
+        queryset = queryset.filter(
+            Exists(items.filter(ticket=OuterRef("pk")))
+            | Exists(items.filter(payment__allocations__credit__ticket=OuterRef("pk")))
+            | Exists(items.filter(document__credit_links__credit__ticket=OuterRef("pk")))
+        )
+    if q:
+        term = q.strip()
+        condition = Q(customer__customer_number__icontains=term) | Q(customer__full_name__icontains=term)
+        if term.isdigit():
+            condition |= Q(queue_number=int(term))
+        queryset = queryset.filter(condition)
+    return queryset.order_by("-batch__completed_at", "-id")
+
+
+def _oil_kg(batch, density):
+    """The batch's kg; for a batch recorded in litres only (before F1), litres × its density at
+    the cent, HALF_UP as services.oil computes it."""
+    if batch.oil_kg is not None:
+        return Decimal(batch.oil_kg).quantize(CENT, rounding=ROUND_HALF_UP)
+    liters = Decimal(batch.oil_liters or 0)
+    if liters <= 0:
+        return None
+    return (liters * Decimal(batch.oil_density_kg_per_l or density)).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def partite_rows(queryset, *, offset=0, limit=None):
+    """The rows of §5.3 for the partite of ``queryset`` (unsliced: the page is ``offset`` and
+    ``limit``), in a constant number of queries: olives, oil (corrected or not), the SIAN (or
+    ``{"available": false}``), the amount due (the credit, or the charges as an estimate), paid,
+    certified and the open items."""
+    from . import oil as oil_service
+    from . import pricing
+
+    page = (
+        queryset.select_related("customer", "campaign", "batch")
+        .annotate(first_weighing_at=Min("weighings__occurred_at"))
+        .prefetch_related("weighings", Prefetch("charges", queryset=PartitaCharge.objects.select_related("item")))
+    )
+    tickets = list(page[offset:offset + limit] if limit is not None else page[offset:])
+    ids = [ticket.id for ticket in tickets]
+    if not ids:
+        return []
+    credits = {credit.ticket_id: credit for credit in PartitaCredit.objects.with_residual().filter(ticket_id__in=ids)}
+    certified = dict(
+        FiscalDocumentCredit.objects.filter(credit__ticket_id__in=ids, document__voided_at__isnull=True)
+        .values("credit__ticket_id").annotate(total=Sum("amount")).values_list("credit__ticket_id", "total")
+    )
+    corrected = set(OilCorrection.objects.filter(
+        batch__ticket_id__in=ids, status=OilCorrection.STATUS_APPLIED
+    ).values_list("batch__ticket_id", flat=True))
+    sian = reconciliation_sian.oil_registered(ids) if reconciliation_sian.AVAILABLE else {}
+    payments_of = {}
+    for payment_id, ticket_id in PaymentAllocation.objects.filter(credit__ticket_id__in=ids).values_list(
+        "payment_id", "credit__ticket_id"
+    ):
+        payments_of.setdefault(payment_id, set()).add(ticket_id)
+    documents_of = {}
+    for document_id, ticket_id in FiscalDocumentCredit.objects.filter(credit__ticket_id__in=ids).values_list(
+        "document_id", "credit__ticket_id"
+    ):
+        documents_of.setdefault(document_id, set()).add(ticket_id)
+    items_by_ticket = {}
+    items = ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN).filter(
+        Q(ticket_id__in=ids) | Q(payment_id__in=list(payments_of)) | Q(document_id__in=list(documents_of))
+    ).order_by("id").values_list("id", "code", "severity", "ticket_id", "payment_id", "document_id")
+    for item_id, code, severity, ticket_id, payment_id, document_id in items:
+        targets = set()
+        if ticket_id in ids:
+            targets.add(ticket_id)
+        targets |= payments_of.get(payment_id, set())
+        targets |= documents_of.get(document_id, set())
+        for target in targets:
+            items_by_ticket.setdefault(target, []).append({"id": item_id, "code": code, "severity": severity})
+
+    config = AppConfiguration.get_current()
+    catalog = pricing.PriceCatalog()
+    density = oil_service.configured_density(config)
+    rows = []
+    for ticket in tickets:
+        batch = ticket.batch
+        credit = credits.get(ticket.id)
+        live_credit = credit is not None and credit.status != PartitaCredit.STATUS_CANCELLED
+        if live_credit:
+            amount_due = credit.amount_due
+            estimate = credit.is_provisional
+        else:
+            price_list = catalog.on(pricing.partita_day(ticket))
+            lines = pricing._lines(ticket, price_list, config=config, catalog=catalog)
+            amount_due = sum((Decimal(line["amount"]) for line in lines), ZERO)
+            estimate = True
+        completed = timezone.localtime(batch.completed_at)
+        rows.append({
+            "ticket_id": ticket.id,
+            "queue_number": ticket.queue_number,
+            "campaign": {"id": ticket.campaign_id, "label": ticket.campaign.label},
+            "customer": {"id": ticket.customer_id, "customer_number": ticket.customer.customer_number,
+                         "full_name": ticket.customer.full_name},
+            "status": ticket.status,
+            "completed_at": completed.isoformat(),
+            "milling_date": completed.date().isoformat(),
+            "olives_kg": _text(ticket.olives_kg),
+            "oil_kg": _text(_oil_kg(batch, density)),
+            "oil_corrected": ticket.id in corrected,
+            "sian": sian.get(ticket.id, {"available": True}) if reconciliation_sian.AVAILABLE else {"available": False},
+            "credit_id": credit.id if live_credit else None,
+            "credit_status": credit.status if credit is not None else None,
+            "amount_due": _text(amount_due),
+            "amount_estimated": estimate,
+            "paid": _text(credit.allocated if live_credit else ZERO),
+            "certified": _text(certified.get(ticket.id) or ZERO),
+            "items": items_by_ticket.get(ticket.id, []),
+        })
+    return rows

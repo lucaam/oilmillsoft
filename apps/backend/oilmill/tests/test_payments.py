@@ -1,0 +1,366 @@
+"""Payments, the cash limit and the fiscal document of every payment (WP-PAG+ADM-5,
+docs/specs/amministrazione-sian-pacchetti.md §5.3, §5.6: ADM5-P01 with payments AC-10…AC-15,
+ADM5-P02, ADM5-P03, ADM5-P11, ADM5-P13)."""
+
+import uuid
+from datetime import date, timedelta
+
+import pytest
+from django.utils import timezone
+
+from oilmill.models import AdminPolicy, AuditEvent, FiscalDocument, FiscalDocumentCredit, Payment, ReconciliationItem
+from oilmill.services import compliance, thresholds
+from oilmill.tests.credit_helpers import (
+    ADMIN_ROLES,
+    ROLES,
+    STAFF_ROLES,
+    D,
+    R,
+    allocation,
+    collected_partita,
+    commercial,
+    login,
+    patch,
+    pay,
+    post,
+    put,
+    residual,
+)
+from oilmill.tests.factories import (
+    AdminPolicyFactory,
+    CustomerFactory,
+    FiscalDocumentFactory,
+    PaymentFactory,
+    RegulatoryThresholdFactory,
+)
+
+pytestmark = pytest.mark.django_db
+
+REASON = "Registratore telematico guasto, scontrino domani"
+
+
+@pytest.fixture
+def office(client):
+    return login(client, R.ROLE_OFFICE)
+
+
+def _big_partita(customer, euros):
+    """A collected partita owing ``euros`` (whole euros, 0,20 €/kg)."""
+    kg = f"{D(euros) * 5:.3f}"
+    return collected_partita(customer, nets=(kg,), price="0.2000")
+
+
+# --- AC-10…AC-13: cash (R6) ----------------------------------------------------------------------
+
+
+def test_ac10_cash_at_the_limit_is_refused_and_just_below_accepted(office):
+    customer = CustomerFactory()
+    refused = pay(office, customer, "5000.00")
+    assert refused.status_code == 400
+    assert (refused.json()["code"], refused.json()["limit"]) == ("cash_limit", "5000.00")
+    assert not Payment.objects.exists() and not FiscalDocument.objects.exists()
+
+    accepted = pay(office, customer, "4999.99")
+    assert accepted.status_code == 201
+    assert (accepted.json()["amount"], accepted.json()["method"]) == ("4999.99", "cash")
+
+
+def test_ac10_the_limit_is_the_one_in_force_on_the_day_received(office):
+    RegulatoryThresholdFactory(code=thresholds.CASH_LIMIT, value=D("2000"), unit="EUR", period="operation",
+                               valid_from=date(2020, 1, 1))
+    customer = CustomerFactory()
+    old = date(2022, 12, 31)
+    refused = pay(office, customer, "2000.00", received_on=old.isoformat(), fiscal_document=commercial(issued_on=old))
+    assert (refused.status_code, refused.json()["limit"]) == (400, "2000.00")
+    new = date(2023, 1, 1)
+    assert pay(office, customer, "2000.00", received_on=new.isoformat(), fiscal_document=commercial(issued_on=new)).status_code == 201
+
+
+def test_ac11_the_cash_of_one_partita_never_reaches_the_limit(office):
+    customer = CustomerFactory()
+    _ticket, credit = _big_partita(customer, 6000)
+    assert pay(office, customer, "3000.00", allocations=allocation(credit, "3000.00")).status_code == 201
+
+    refused = pay(office, customer, "2000.00", allocations=allocation(credit, "2000.00"))
+    assert refused.status_code == 400
+    assert (refused.json()["code"], refused.json()["credit_id"]) == ("cash_limit", credit.id)
+
+    card = pay(office, customer, "2000.00", method="pos", allocations=allocation(credit, "2000.00"))
+    assert card.status_code == 201
+    assert residual(credit) == "1000.00"
+
+
+def test_ac12_cash_split_over_two_partite_asks_a_confirmation_with_a_note(office):
+    customer = CustomerFactory()
+    _x, first = _big_partita(customer, 3000)
+    _y, second = _big_partita(customer, 2500)
+    assert pay(office, customer, "3000.00", allocations=allocation(first, "3000.00")).status_code == 201
+
+    body = {"allocations": allocation(second, "2500.00")}
+    asked = pay(office, customer, "2500.00", **body)
+    assert asked.status_code == 409
+    data = asked.json()
+    assert data["code"] == "confirmation_required"
+    assert data["warnings"] == [{"code": "cash_split_suspect", "severity": "warning", "total": "5500.00", "limit": "5000.00",
+                                 "window_days": 7}]
+    assert Payment.objects.count() == 1
+
+    no_note = pay(office, customer, "2500.00", acknowledge=["cash_split_suspect"], **body)
+    assert (no_note.status_code, no_note.json()["code"]) == (400, "note_required")
+
+    confirmed = pay(office, customer, "2500.00", acknowledge=["cash_split_suspect"], notes="Due partite di famiglie diverse", **body)
+    assert confirmed.status_code == 201
+    event = AuditEvent.objects.filter(event_type="payment.recorded").latest("id")
+    assert event.payload["acknowledged"] == ["cash_split_suspect"] and event.actor == office.user
+
+
+def test_ac12_cash_outside_the_window_is_not_suspect(office):
+    customer = CustomerFactory()
+    PaymentFactory(customer=customer, amount=D("3000.00"), received_on=timezone.localdate() - timedelta(days=8))
+    assert pay(office, customer, "2500.00").status_code == 201
+
+
+def test_ac13_a_bank_transfer_has_no_cash_limit(office):
+    response = pay(office, CustomerFactory(), "12000.00", method="bank_transfer", reference="CRO 0001")
+    assert response.status_code == 201
+    assert (response.json()["amount"], response.json()["reference"]) == ("12000.00", "CRO 0001")
+
+
+# --- AC-14, AC-15: amounts and oil -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("amount", "code"), [
+    ("0", "invalid_amount"), ("-5.00", "invalid_amount"), ("10.005", "invalid_decimal"), ("abc", "invalid_decimal"),
+    ("", "invalid_amount"), (True, "invalid_decimal"),
+])
+def test_ac14_invalid_amounts(office, amount, code):
+    response = pay(office, CustomerFactory(), amount)
+    assert (response.status_code, response.json()["code"]) == (400, code)
+    assert not Payment.objects.exists()
+
+
+@pytest.mark.parametrize("extra", [
+    {"method": "oil", "oil_value_per_kg": "9.80"},
+    {"method": "oil", "oil_kg": "12.50"},
+    {"method": "oil", "oil_kg": "12.50", "oil_value_per_kg": "9.00"},
+    {"method": "pos", "oil_kg": "12.50"},
+])
+def test_ac14_oil_needs_kilos_and_value_and_their_product(office, extra):
+    response = pay(office, CustomerFactory(), "122.50", **extra)
+    assert (response.status_code, response.json()["code"]) == (400, "invalid_oil_payment")
+
+
+def test_ac15_an_oil_payment_carries_the_compliance_advisories(office, monkeypatch):
+    calls = []
+
+    def advisories(customer, *, kind):
+        calls.append((customer.id, kind))
+        return [{"code": "SELF_INVOICE_REQUIRED", "severity": "info"}] if customer.vat_regime == "agri_exempt" else []
+
+    monkeypatch.setattr(compliance, "advisories_for_oil_transfer", advisories)
+    customer = CustomerFactory(vat_regime="agri_exempt")
+    response = pay(office, customer, "122.50", method="oil", oil_kg="12.50", oil_value_per_kg="9.80")
+    assert response.status_code == 201
+    body = response.json()
+    assert (body["oil_kg"], body["oil_value_per_kg"], body["amount"]) == ("12.50", "9.80", "122.50")
+    assert {"code": "SELF_INVOICE_REQUIRED", "severity": "info"} in body["warnings"]
+    assert calls == [(customer.id, "oil_payment")]
+
+
+# --- ADM5-P02: a document, or the reason it is still to be issued -----------------------------------
+
+
+def test_p02_without_document_nor_reason_the_payment_is_refused(office):
+    customer = CustomerFactory()
+    _ticket, credit = collected_partita(customer)
+    refused = pay(office, customer, "27.00", no_document=True)
+    assert (refused.status_code, refused.json()["code"]) == (400, "fiscal_document_required")
+    short = pay(office, customer, "27.00", document_pending_reason="domani")
+    assert (short.status_code, short.json()["code"]) == (400, "document_reason_required")
+    assert not Payment.objects.exists() and residual(credit) == "228.52"
+
+
+def test_p02_with_a_reason_an_item_opens_and_linking_the_receipt_resolves_it(office, monkeypatch):
+    monkeypatch.setattr(timezone, "localdate", lambda *args, **kwargs: date(2026, 11, 18))
+    customer = CustomerFactory()
+    _ticket, credit = collected_partita(customer)
+    created = pay(office, customer, "27.00", document_pending_reason=REASON)
+    assert created.status_code == 201
+    body = created.json()
+    assert body["has_document"] is False and body["document_pending_reason"] == REASON
+    assert {"code": "PAYMENT_WITHOUT_DOCUMENT", "severity": "warning"} in body["warnings"]
+    item = ReconciliationItem.objects.get(code="PAYMENT_WITHOUT_DOCUMENT")
+    assert (item.status, item.subject_key, item.customer_id) == ("open", f"payment:{body['id']}", customer.id)
+
+    linked = post(office, f"/api/v1/payments/{body['id']}/fiscal-document/",
+                  {"fiscal_document": {"kind": "commercial", "number": "0012-0034", "issued_on": "2026-11-14"}})
+    assert linked.status_code == 200
+    assert linked.json()["fiscal_document"]["number"] == "0012-0034" and linked.json()["has_document"] is True
+    item.refresh_from_db()
+    assert item.status == "resolved" and item.resolved_at is not None
+    event = AuditEvent.objects.get(event_type="payment.document_linked")
+    assert event.actor == office.user and event.payload["payment_id"] == body["id"]
+    document = FiscalDocument.objects.get(number="0012-0034")
+    assert (document.amount, document.customer_id) == (D("27.00"), customer.id)
+    assert FiscalDocumentCredit.objects.get(document=document).credit_id == credit.id
+
+    again = post(office, f"/api/v1/payments/{body['id']}/fiscal-document/", {"fiscal_document": commercial()})
+    assert (again.status_code, again.json()["code"]) == (409, "payment_has_document")
+
+
+def test_p02_with_the_warn_policy_a_payment_without_document_is_saved_and_opens_the_item(office):
+    AdminPolicyFactory(payment_document_policy=AdminPolicy.DOCUMENT_WARN)
+    response = pay(office, CustomerFactory(), "27.00", no_document=True)
+    assert response.status_code == 201
+    assert ReconciliationItem.objects.filter(code="PAYMENT_WITHOUT_DOCUMENT", status="open").count() == 1
+
+
+def test_p02_only_one_document_choice(office):
+    response = pay(office, CustomerFactory(), "27.00", fiscal_document=commercial(), document_pending_reason=REASON)
+    assert (response.status_code, response.json()["code"]) == (400, "invalid_document")
+
+
+# --- ADM5-P03: the document recorded with the payment --------------------------------------------
+
+
+def test_p03_a_commercial_document_with_the_payment_certifies_the_allocation(office):
+    customer = CustomerFactory()
+    _ticket, credit = collected_partita(customer)
+    document = commercial(number="0012-0035", rt_serial="80E123456")
+    created = pay(office, customer, "27.00", fiscal_document=document)
+    assert created.status_code == 201
+    body = created.json()
+    assert body["allocations"][0]["credit_id"] == credit.id and body["allocations"][0]["amount"] == "27.00"
+    saved = FiscalDocument.objects.get(pk=body["fiscal_document_id"])
+    assert (saved.kind, saved.number, saved.rt_serial, saved.amount) == ("commercial", "0012-0035", "80E123456", D("27.00"))
+    assert [(link.credit_id, str(link.amount)) for link in saved.credit_links.all()] == [(credit.id, "27.00")]
+    assert not ReconciliationItem.objects.filter(status="open").exists()
+
+    duplicate = pay(office, customer, "27.00", fiscal_document=document)
+    assert duplicate.status_code == 409
+    assert (duplicate.json()["code"], duplicate.json()["document_id"]) == ("document_duplicate", saved.id)
+    assert Payment.objects.count() == 1 and residual(credit) == "201.52"
+
+
+def test_p03_an_invoice_needs_its_amount(office):
+    response = pay(office, CustomerFactory(), "27.00",
+                   fiscal_document={"kind": "invoice", "number": "FT 12", "issued_on": timezone.localdate().isoformat()})
+    assert (response.status_code, response.json()["code"]) == (400, "document_amount_required")
+
+
+def test_an_existing_document_must_be_the_customers_and_not_voided(office):
+    customer = CustomerFactory()
+    other = FiscalDocumentFactory(customer=CustomerFactory())
+    mismatch = pay(office, customer, "27.00", fiscal_document_id=other.id)
+    assert (mismatch.status_code, mismatch.json()["code"]) == (400, "document_customer_mismatch")
+    voided = FiscalDocumentFactory(customer=customer, voided_at=timezone.now())
+    refused = pay(office, customer, "27.00", fiscal_document_id=voided.id)
+    assert (refused.status_code, refused.json()["code"]) == (409, "document_voided")
+    missing = pay(office, customer, "27.00", fiscal_document_id=999999)
+    assert (missing.status_code, missing.json()["code"]) == (400, "document_not_found")
+    nobody = FiscalDocumentFactory(customer=None)
+    assert pay(office, customer, "27.00", fiscal_document_id=nobody.id).status_code == 201
+
+
+def test_a_future_date_is_refused(office):
+    tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
+    response = pay(office, CustomerFactory(), "27.00", received_on=tomorrow)
+    assert (response.status_code, response.json()["code"]) == (400, "invalid_date")
+
+
+# --- immutability, idempotency -------------------------------------------------------------------
+
+
+def test_a_payment_is_never_edited_or_deleted(office):
+    payment = PaymentFactory()
+    url = f"/api/v1/payments/{payment.id}/"
+    assert office.get(url).status_code == 200
+    assert put(office, url, {"amount": "1.00"}).status_code == 405
+    assert patch(office, url, {"amount": "1.00"}).status_code == 405
+    assert office.delete(url).status_code == 405
+    payment.refresh_from_db()
+    assert payment.amount == D("27.00")
+
+
+def test_the_same_idempotency_key_records_one_payment(office):
+    customer = CustomerFactory()
+    key = str(uuid.uuid4())
+    body = {"customer_id": customer.id, "amount": "27.00", "method": "cash", "fiscal_document": commercial()}
+    first = post(office, "/api/v1/payments/", body, HTTP_IDEMPOTENCY_KEY=key)
+    second = post(office, "/api/v1/payments/", body, HTTP_IDEMPOTENCY_KEY=key)
+    assert (first.status_code, second.status_code) == (201, 201)
+    assert second["Idempotent-Replayed"] == "true" and second.json()["id"] == first.json()["id"]
+    assert Payment.objects.count() == 1
+    assert "customer" not in second.json() and "notes" not in second.json()
+
+
+# --- ADM5-P11: the cash summary of a day -----------------------------------------------------------
+
+
+def test_p11_the_cash_summary_by_method_documented_and_not(office):
+    customer = CustomerFactory()
+    day = timezone.localdate()
+    document = FiscalDocumentFactory(customer=customer, amount=D("40.00"))
+    PaymentFactory(customer=customer, amount=D("40.00"), method="cash", fiscal_document=document)
+    PaymentFactory(customer=customer, amount=D("27.00"), method="cash", document_pending_reason=REASON)
+    PaymentFactory(customer=customer, amount=D("15.50"), method="pos", fiscal_document=FiscalDocumentFactory(customer=customer))
+    PaymentFactory(customer=customer, amount=D("99.00"), method="cash", voided_at=timezone.now())
+    PaymentFactory(customer=customer, amount=D("10.00"), method="cash", received_on=day - timedelta(days=1))
+
+    body = office.get(f"/api/v1/credits/cash-summary/?date={day.isoformat()}").json()
+    assert body["methods"] == [
+        {"method": "cash", "count": 2, "amount": "67.00", "documented": "40.00", "undocumented": "27.00"},
+        {"method": "pos", "count": 1, "amount": "15.50", "documented": "15.50", "undocumented": "0.00"},
+    ]
+    assert (body["count"], body["total"], body["documented"], body["undocumented"]) == (3, "82.50", "55.50", "27.00")
+
+
+# --- ADM5-P13: roles ---------------------------------------------------------------------------
+
+
+STAFF_READS = (
+    "/api/v1/credits/", "/api/v1/credits/cash-summary/", "/api/v1/payments/", "/api/v1/fiscal-documents/",
+    "/api/v1/admin-policy/credits/", "/api/v1/reconciliation/partite/", "/api/v1/reconciliation/items/",
+    "/api/v1/credits/export.csv", "/api/v1/reconciliation/partite/export.csv",
+)
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_p13_the_reads_are_for_the_staff_only(client, role):
+    login(client, role)
+    customer = CustomerFactory()
+    expected = 200 if role in STAFF_ROLES else 403
+    for url in (*STAFF_READS, f"/api/v1/customers/{customer.id}/account/"):
+        assert client.get(url).status_code == expected, url
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_p13_the_writes_follow_the_matrix(client, role):
+    login(client, role)
+    customer = CustomerFactory()
+    payment = PaymentFactory(customer=customer)
+    document = FiscalDocumentFactory(customer=customer)
+    staff = role in STAFF_ROLES
+    admin = role in ADMIN_ROLES
+
+    created = pay(client, customer, "10.00")
+    assert created.status_code == (201 if staff else 403)
+    terms = patch(client, f"/api/v1/customers/{customer.id}/payment-terms/", {"vat_regime": "private"})
+    assert terms.status_code == (200 if staff else 403)
+    new_document = post(client, "/api/v1/fiscal-documents/", {**commercial(), "amount": "5.00", "customer_id": customer.id})
+    assert new_document.status_code == (201 if staff else 403)
+    voided = post(client, f"/api/v1/payments/{payment.id}/void/", {"reason": "Errore di battitura"})
+    assert voided.status_code == (200 if admin else 403)
+    voided = post(client, f"/api/v1/fiscal-documents/{document.id}/void/", {"reason": "Errore di battitura"})
+    assert voided.status_code == (200 if admin else 403)
+    policy = patch(client, "/api/v1/admin-policy/credits/", {"cash_split_window_days": 5})
+    assert policy.status_code == (200 if admin else 403)
+    assert post(client, "/api/v1/reconciliation/scan/").status_code == (202 if admin else 403)
+
+
+def test_p13_anonymous_users_get_403(client):
+    customer = CustomerFactory()
+    for url in (*STAFF_READS, f"/api/v1/customers/{customer.id}/account/"):
+        assert client.get(url).status_code == 403, url
+    assert pay(client, customer, "10.00").status_code == 403
+    assert not Payment.objects.exists()
