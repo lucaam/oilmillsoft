@@ -15,6 +15,7 @@ import {
 } from '@elastic/eui'
 import { apiFetch, describeError } from '../lib/api'
 import { formatDateTime, formatKg } from '../lib/format'
+import CustomerPortal from '../features/portal/CustomerPortal'
 
 const QUEUE_STATUSES = ['queued', 'milling', 'completed', 'collected']
 // Weighing sources: manual, scale_device, forklift.log/forklift.backup, legacy imports
@@ -127,6 +128,14 @@ export default function PublicWeighingPage() {
             </>
           )}
         </EuiPanel>
+
+        {/* F5: the receipt's PIN opens the customer portal of the partita (features/portal) */}
+        {data && (
+          <>
+            <EuiSpacer size="l" />
+            <CustomerPortal token={token} />
+          </>
+        )}
       </EuiPageTemplate.Section>
     </>
   )

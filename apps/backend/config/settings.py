@@ -132,8 +132,11 @@ CORS_ALLOWED_ORIGINS = env_list("OILMILL_CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_ALL_ORIGINS = DEBUG and not CORS_ALLOWED_ORIGINS
 # Offline outbox (docs/architecture.md, "Contratto offline"): the client sends these headers
 # and reads these back when an origin is allowed cross-site. The delivery receipt's PDF (F4,
-# views/receipts.py) carries its number, campaign, public token and, once, the PIN.
-CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key", "if-match", "x-client-queued-at", "x-outbox-user")
+# views/receipts.py) carries its number, campaign, public token and, once, the PIN. The customer
+# portal (F5, views/portal.py) sends its key in X-Portal-Key.
+CORS_ALLOW_HEADERS = (
+    *default_headers, "idempotency-key", "if-match", "x-client-queued-at", "x-outbox-user", "x-portal-key",
+)
 CORS_EXPOSE_HEADERS = [
     "ETag", "Idempotent-Replayed", "Date",
     "X-Receipt-Number", "X-Receipt-Campaign", "X-Public-Token", "X-Receipt-Pin",

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import PublicWeighingPage from '../PublicWeighingPage'
@@ -52,6 +52,42 @@ describe('PublicWeighingPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 502, json: async () => { throw new SyntaxError('not JSON') } }))
     renderPage()
     expect(await screen.findByText('Impossibile caricare la pesata. (HTTP 502)')).toBeInTheDocument()
+  })
+
+  it('offers the PIN of the receipt under the masked page, and opens the portal with it', async () => {
+    const portal = {
+      branding: link.branding,
+      partita: { queue_number: 12, campaign: '2026/27', status: 'milling', olives_kg: '492.13', eta: null },
+      customer: { customer_number: 'C0007', masked: 'Ma*** Ro***' },
+      receipt: { number: 3, campaign: '2026/27' },
+      weighings: [],
+      oil: null,
+      charges: null,
+      delivery: null,
+    }
+    const answers = {
+      '/api/v1/public/links/token-abc/': link,
+      '/api/v1/public/links/token-abc/pin/': { portal_key: 'k-1', expires_in: 1800 },
+      '/api/v1/public/links/token-abc/portal/': portal,
+    }
+    const fetchMock = vi.fn(async (url) => ({ ok: true, status: 200, headers: new Headers(), json: async () => answers[url] }))
+    vi.stubGlobal('fetch', fetchMock)
+    window.sessionStorage.clear()
+    renderPage()
+
+    const pin = await screen.findByTestId('portal-pin')
+    expect(fetchMock).toHaveBeenCalledTimes(1) // no portal request without a key
+    fireEvent.change(pin, { target: { value: '654321' } })
+    fireEvent.click(screen.getByTestId('portal-unlock'))
+
+    expect(await screen.findByTestId('portal-title')).toHaveTextContent('Partita n. 12 – campagna 2026/27')
+    expect(screen.getByTestId('portal-step-milling')).toHaveAttribute('data-step-status', 'current')
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/public/links/token-abc/',
+      '/api/v1/public/links/token-abc/pin/',
+      '/api/v1/public/links/token-abc/portal/',
+    ])
+    window.sessionStorage.clear()
   })
 
   it('needs the token of the QR code', async () => {
