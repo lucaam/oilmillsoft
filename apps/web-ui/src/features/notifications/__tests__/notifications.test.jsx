@@ -92,6 +92,22 @@ describe('NotifyActions', () => {
     expect(badge).toHaveTextContent('Email: non inviato')
   })
 
+  it('shows the latest "oil ready" notice, never a payment reminder of the partita (WP-NOT)', async () => {
+    routes({
+      'GET /customer-notifications/?ticket_id=12': {
+        results: [
+          { id: 11, event: 'payment_reminder', channel: 'sms', status: 'sent', error_code: '' },
+          { id: 9, event: 'oil_ready', channel: 'email', status: 'failed', error_code: 'smtp_error' },
+        ],
+        availability: available,
+      },
+    })
+    wrap(<NotifyActions ticket={{ ...ready(), status: 'collected' }} user={office} />)
+    const badge = await screen.findByTestId('notice-status')
+    expect(badge).toHaveAttribute('data-channel', 'email')
+    expect(badge).toHaveAttribute('data-status', 'failed')
+  })
+
   it('queues the email only after the confirmation, with an Idempotency-Key, and says it is sending', async () => {
     let sent = false
     const calls = routes({

@@ -1,5 +1,6 @@
-import { act, render } from '@testing-library/react'
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
 import { getNetworkState } from '../../offline/network'
@@ -190,6 +191,86 @@ describe('NotificationProvider staff channel (/ws/staff/)', () => {
     expect(channel('/ws/staff/')).toHaveLength(1)
     expect(authLost.events).toEqual([])
     authLost.stop()
+    unmount()
+  })
+})
+
+function Where() {
+  const location = useLocation()
+  return <span data-test-subj="where">{`${location.pathname}${location.search}`}</span>
+}
+
+// WP-NOT (amministrazione-sian-pacchetti.md §7.3, §7.5): the office's toasts, by preference,
+// with a generic text and a link; never a name or an amount in the history (localStorage).
+describe('NotificationProvider office toasts (WP-NOT)', () => {
+  const OFFICE_TYPES = ['credit.overdue', 'oil_correction.requested', 'reconciliation.digest']
+
+  function renderOffice({ preferences = OFFICE_TYPES } = {}) {
+    FakeSocket.instances = []
+    window.localStorage.clear()
+    vi.stubGlobal('WebSocket', FakeSocket)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({})))
+    const user = { id: 3, username: 'e2e.office', role: 'office', notification_preferences: preferences }
+    const view = render(
+      <EuiProvider colorMode="light">
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <NotificationProvider user={user} enabled>
+            <Routes>
+              <Route path="*" element={<Where />} />
+            </Routes>
+          </NotificationProvider>
+        </MemoryRouter>
+      </EuiProvider>,
+    )
+    const staff = FakeSocket.instances.find((socket) => socket.url.endsWith('/ws/staff/'))
+    act(() => staff.emit('open'))
+    const send = (payload) => act(() => staff.emit('message', { data: JSON.stringify(payload) }))
+    return { ...view, send }
+  }
+
+  it('shows "Correzione olio da confermare" and its link opens the queue', async () => {
+    const { send, findByText, getByTestId, unmount } = renderOffice()
+    send({ event: 'oil_correction.requested', id: 5, batch_id: 31, ticket_id: 11 })
+    const title = await findByText('Correzione olio da confermare')
+    expect(document.body).toHaveTextContent("Una correzione dell'olio attende la seconda conferma")
+    fireEvent.click(title)
+    await waitFor(() => expect(getByTestId('where')).toHaveTextContent('/queue'))
+    unmount()
+  })
+
+  it('counts the overdue credits and links to the overdue filter', async () => {
+    const { send, findByText, getByTestId, unmount } = renderOffice()
+    send({ event: 'credit.overdue', count: 3 })
+    const title = await findByText('Crediti scaduti')
+    expect(document.body).toHaveTextContent('Nuovi crediti scaduti: 3')
+    fireEvent.click(title)
+    await waitFor(() => expect(getByTestId('where')).toHaveTextContent('/credits?status=overdue'))
+    unmount()
+  })
+
+  it('shows nothing for a type the user switched off, for a synchronisation event, or for its own action', () => {
+    const changed = []
+    const listener = (event) => changed.push(event.detail.event)
+    window.addEventListener(DATA_CHANGED_EVENT, listener)
+    const { send, unmount } = renderOffice({ preferences: ['credit.overdue'] })
+    send({ event: 'oil_correction.requested', id: 5, batch_id: 31, ticket_id: 11 })
+    send({ event: 'credit.updated', id: 4 })
+    send({ event: 'credit.overdue', count: 2, actor_id: 3 })
+    expect(document.querySelector('.euiToast')).toBeNull()
+    expect(changed).toEqual(['oil_correction.requested', 'credit.updated', 'credit.overdue']) // the pages still refresh
+    window.removeEventListener(DATA_CHANGED_EVENT, listener)
+    unmount()
+  })
+
+  it('keeps the event and its counts only in the history, never the customer', async () => {
+    const { send, findByText, unmount } = renderOffice({ preferences: ['payment.recorded'] })
+    send({ event: 'payment.recorded', id: 9, customer_id: 77 })
+    await findByText('Incasso registrato')
+    await waitFor(() => expect(window.localStorage.getItem('oilmill_notifications:v2:3')).toContain('payment.recorded'))
+    const stored = JSON.parse(window.localStorage.getItem('oilmill_notifications:v2:3'))
+    expect(stored[0].eventType).toBe('payment.recorded')
+    expect(stored[0].payload).toEqual({ event: 'payment.recorded' })
+    expect(JSON.stringify(stored)).not.toContain('77')
     unmount()
   })
 })

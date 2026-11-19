@@ -583,7 +583,8 @@ def test_the_wave_e_view_modules_are_mounted_and_empty():
 
     for module in ("compliance", "stock", "credits", "reconciliation", "reminders", "tanks"):
         assert module in urls.FEATURE_URL_MODULES
-        assert importlib.import_module(f"oilmill.views.{module}").urlpatterns == []
+        if module != "reminders":  # filled by WP-NOT (test_reminders.py)
+            assert importlib.import_module(f"oilmill.views.{module}").urlpatterns == []
     from oilmill.views import tanks
 
     registered = {prefix: viewset for prefix, viewset, _basename in urls.router.registry}

@@ -96,6 +96,9 @@ def test_every_new_account_starts_with_its_roles_notifications(client):
     assert _bootstrap(client, setup_code=first_run_setup_code()).status_code == 201
     assert User.objects.get(username="titolare").profile.notification_preferences == [
         "customer.created", "customer.updated", "weighing.created", "weighing.updated", "queue.created", "queue.updated",
+        # the office's own events (wave E, WP-NOT §7.3)
+        "credit.overdue", "payment.recorded", "pickup.open_balance", "oil_correction.requested", "oil_correction.decided",
+        "oil_correction.reminder", "compliance.override", "reconciliation.digest", "sian.due",
     ]
     # an account made by user management, with a role
     response = client.post(

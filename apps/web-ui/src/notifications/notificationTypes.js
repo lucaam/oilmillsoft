@@ -2,9 +2,9 @@
 // the one list of the UI (docs/specs/amministrazione-sian-pacchetti.md §2 E0), the mirror of
 // apps/backend/oilmill/notification_prefs.py. SettingsPage (the preference switches) and the
 // NotificationProvider (toasts and the panel's switches) import it; neither keeps its own list.
-// Owner from wave E: WP-NOT (§7.5), which adds the staff types of §7.3 here, with
-// `roles: STAFF` (from ../capabilities), and nowhere else: SettingsPage and the panel show a
-// type only to the roles it names.
+// Owner from wave E: WP-NOT (§7.5). The office's types of §7.3 (the `staff` websocket) carry
+// `roles: STAFF`: SettingsPage and the panel show a type only to the roles it names.
+import { STAFF } from '../capabilities'
 
 // { type, roles? }: without `roles` every role may choose the type.
 const TYPES = Object.freeze([
@@ -14,9 +14,21 @@ const TYPES = Object.freeze([
   { type: 'weighing.updated' },
   { type: 'queue.created' },
   { type: 'queue.updated' },
+  // the office's own events (`staff` socket; never shown to tablet, forklift or viewer)
+  { type: 'credit.overdue', roles: STAFF },
+  { type: 'payment.recorded', roles: STAFF },
+  { type: 'pickup.open_balance', roles: STAFF },
+  { type: 'oil_correction.requested', roles: STAFF },
+  { type: 'oil_correction.decided', roles: STAFF },
+  { type: 'oil_correction.reminder', roles: STAFF },
+  { type: 'compliance.override', roles: STAFF },
+  { type: 'reconciliation.digest', roles: STAFF },
+  { type: 'sian.due', roles: STAFF },
 ].map(Object.freeze))
 
 export const NOTIFICATION_TYPES = Object.freeze(TYPES.map((entry) => entry.type))
+// The types of the `staff` socket (notification_prefs.STAFF_TYPES).
+export const STAFF_NOTIFICATION_TYPES = Object.freeze(TYPES.filter((entry) => entry.roles === STAFF).map((entry) => entry.type))
 
 // The choice a new account starts with (notification_prefs.DEFAULT_PREFERENCES): the UI uses it
 // only when the server sent no preferences and this device kept none.

@@ -20,6 +20,29 @@ docs/specs/fase-2-funzioni-competitor.md); later the payment reminders reuse it.
 - **Privacy**: neither the text nor the recipient is stored, logged, audited or published;
   the websocket event ``customer_notification.updated`` carries the id, the ticket id and the
   status, without push.
+
+**Payment reminders** (wave E, WP-NOT, docs/specs/amministrazione-sian-pacchetti.md §7.3 and
+payments §2.6), the event ``payment_reminder``: always requested by hand by the office, never
+automatic. Same templates, task and outcomes as above, with these differences:
+
+- a reminder is a ``CustomerNotification`` of the credit's partita, requested per credit
+  (``request_reminders``). Before the channels, the credit must be ``open`` with a residual
+  (``no_open_credit``), its customer must have had no reminder ``sent`` or ``queued`` in the
+  last ``AdminPolicy.reminder_min_interval_days`` (``reminder_too_soon``) and no payment
+  recorded in the last 24 hours (``recent_payment``, exactness: payments are recorded late).
+  The checks run under the row locks of the customer's open credits (ids ascending), so two
+  requests at once never remind twice. Credits are handled from the most overdue one: a second
+  credit of the same customer in the same request is ``reminder_too_soon``, the first message
+  already carries the customer's open total;
+- the consent is checked only with ``AdminPolicy.reminder_requires_consent`` (off: the
+  reminders rest on the contract, to be confirmed with the privacy consultant);
+- the values are the credit's (``reminder_values``): ``{amount_due}`` (the partita's residual),
+  ``{due_date}``, ``{open_total}`` and ``{partita_count}`` (the customer's open credits), in
+  the customer's language; the subject is neutral (never "sollecito");
+- privacy: the customer's own contact only (no CC, no BCC), the audit
+  ``credit.reminder_requested {credit_id, channel, status}`` without contact or text, the
+  outcome published on the ``staff`` group only (``credit.reminder_updated``): the tablet, the
+  forklift and the viewer never learn that a partita is owed.
 """
 
 import logging
@@ -27,7 +50,7 @@ import smtplib
 import string
 import time
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 import requests
@@ -35,39 +58,51 @@ from celery import shared_task
 from django.conf import settings
 from django.core.mail import EmailMessage, get_connection
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from .. import realtime
-from ..models import AppConfiguration, Customer, CustomerNotification, NotificationTemplate, QueueTicket
+from ..models import (
+    AdminPolicy,
+    AppConfiguration,
+    Customer,
+    CustomerNotification,
+    NotificationTemplate,
+    PartitaCredit,
+    Payment,
+    QueueTicket,
+)
 from . import oil
 from .audit import record as audit
 
 logger = logging.getLogger(__name__)
 
 EVENT_OIL_READY = NotificationTemplate.EVENT_OIL_READY
-EVENTS = frozenset({EVENT_OIL_READY})
+EVENT_PAYMENT_REMINDER = "payment_reminder"
+EVENTS = frozenset({EVENT_OIL_READY, EVENT_PAYMENT_REMINDER})
 EMAIL = NotificationTemplate.CHANNEL_EMAIL
 SMS = NotificationTemplate.CHANNEL_SMS
 CHANNELS = (EMAIL, SMS)
 LANGUAGES = tuple(code for code, _label in Customer.LANGUAGE_CHOICES)
 FALLBACK_LANGUAGE = "it"
-PLACEHOLDERS = (
-    "mill_name",
-    "customer_number",
-    "first_name",
-    "queue_number",
-    "campaign",
-    "oil_kg",
-    "oil_liters",
-    "yield_percent",
-    "completed_at",
-    "portal_url",
-)
+COMMON_PLACEHOLDERS = ("mill_name", "customer_number", "first_name", "queue_number", "campaign")
+# the placeholders each event fills in
+PLACEHOLDERS_BY_EVENT = {
+    EVENT_OIL_READY: COMMON_PLACEHOLDERS + ("oil_kg", "oil_liters", "yield_percent", "completed_at", "portal_url"),
+    EVENT_PAYMENT_REMINDER: COMMON_PLACEHOLDERS + ("amount_due", "due_date", "open_total", "partita_count"),
+}
+# What a template text may contain, whatever its event (the templates API validates a text
+# without its event): a placeholder another event fills is rendered empty.
+PLACEHOLDERS = tuple(dict.fromkeys(name for names in PLACEHOLDERS_BY_EVENT.values() for name in names))
 SMS_WARNING_LENGTH = 480
 # partite whose customer may be told the oil is ready (as before F8)
 READY_STATUSES = frozenset({QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED})
 
+# refusals of a payment reminder, before the channels
+NO_OPEN_CREDIT = "no_open_credit"
+REMINDER_TOO_SOON = "reminder_too_soon"
+RECENT_PAYMENT = "recent_payment"
+RECENT_PAYMENT_WINDOW = timedelta(hours=24)
 # skip reasons, in the order of the checks
 NO_TEMPLATE = "no_template"
 NO_CONSENT = "no_consent"
@@ -101,6 +136,9 @@ SAMPLE_VALUES = {
     "oil_kg": Decimal("37.79"),
     "oil_liters": Decimal("41.25"),
     "yield_percent": Decimal("13.74"),
+    "amount_due": Decimal("228.52"),
+    "open_total": Decimal("283.52"),
+    "partita_count": 2,
 }
 
 
@@ -130,8 +168,10 @@ class Check:
 # --- template texts ---------------------------------------------------------------------------
 
 
-def text_errors(text: str) -> list:
-    """The placeholders of ``text`` that are not allowed (an empty list when it is valid)."""
+def text_errors(text: str, event=None) -> list:
+    """The placeholders of ``text`` that are not allowed (an empty list when it is valid): those
+    of any event, or only those ``event`` fills in."""
+    allowed = PLACEHOLDERS_BY_EVENT.get(event, PLACEHOLDERS) if event else PLACEHOLDERS
     errors = []
     try:
         parsed = list(string.Formatter().parse(text or ""))
@@ -144,7 +184,7 @@ def text_errors(text: str) -> list:
             errors.append({"code": "positional_placeholder", "placeholder": field})
         elif any(char in field for char in ".[]"):
             errors.append({"code": "attribute_access", "placeholder": field})
-        elif field not in PLACEHOLDERS:
+        elif field not in allowed:
             errors.append({"code": "unknown_placeholder", "placeholder": field})
         elif spec or conversion:
             errors.append({"code": "format_spec", "placeholder": field})
@@ -188,6 +228,14 @@ def format_decimal(value, language: str, places=CENT) -> str:
     if language == "en":
         return text
     return text.replace(",", "\x00").replace(".", ",").replace("\x00", ".")
+
+
+def format_date(value, language: str) -> str:
+    if value is None:
+        return ""
+    if language == "en":
+        return f"{value.day} {EN_MONTHS[value.month - 1]} {value.year}"
+    return f"{value:%d/%m/%Y}"
 
 
 def format_datetime(value, language: str) -> str:
@@ -250,6 +298,10 @@ def format_values(raw: dict, language: str, *, mill_name: str, portal: str) -> d
         "yield_percent": format_decimal(raw.get("yield_percent"), language),
         "completed_at": format_datetime(raw.get("completed_at"), language),
         "portal_url": portal,
+        "amount_due": format_decimal(raw.get("amount_due"), language),
+        "due_date": format_date(raw.get("due_date"), language),
+        "open_total": format_decimal(raw.get("open_total"), language),
+        "partita_count": raw.get("partita_count") if raw.get("partita_count") is not None else "",
     }
 
 
@@ -265,7 +317,7 @@ def values_for(ticket, language: str, *, config=None, base_url=None, create_link
 
 def sample_values(language: str, *, config=None, base_url=None) -> dict:
     config = config or AppConfiguration.get_current()
-    raw = {**SAMPLE_VALUES, "completed_at": timezone.now()}
+    raw = {**SAMPLE_VALUES, "completed_at": timezone.now(), "due_date": timezone.localdate()}
     base = public_base_url() if base_url is None else base_url.rstrip("/")
     return format_values(raw, language, mill_name=config.mill_name, portal=f"{base}/public/weighing?t=esempio")
 
@@ -337,6 +389,9 @@ def availability(ticket, *, event=EVENT_OIL_READY) -> dict:
 
 
 def _publish(notification) -> None:
+    if notification.event == EVENT_PAYMENT_REMINDER:
+        _publish_reminder(notification)
+        return
     realtime.publish_after_commit("operations", {
         "event": "customer_notification.updated",
         "id": notification.id,
@@ -394,7 +449,7 @@ def request_notifications(ticket_id, channels, *, actor, event=EVENT_OIL_READY, 
     ``customer.notification_requested`` with the ticket, the channels and the states.
     ``skip_if_notified`` (the bulk send): None when, under the lock, the partita already has a
     sent or queued notice, so two bulk presses at once never send twice."""
-    if event not in EVENTS:
+    if event != EVENT_OIL_READY:  # the reminders have their own path (request_reminders)
         raise ValueError(f"unknown event {event!r}")
     with transaction.atomic():
         ticket = _locked_ticket(ticket_id)
@@ -483,6 +538,278 @@ def notify_ready(channels, *, actor, event=EVENT_OIL_READY) -> dict:
                 summary["skipped"] += 1
                 summary["by_reason"][notification.error_code] = summary["by_reason"].get(notification.error_code, 0) + 1
     return summary
+
+
+# --- payment reminders (WP-NOT) --------------------------------------------------------------
+
+
+class ReminderError(Exception):
+    """A preview that cannot be made: ``status`` (404, 409), stable ``code``."""
+
+    def __init__(self, status, code, detail=""):
+        super().__init__(code)
+        self.status = status
+        self.code = code
+        self.detail = detail
+
+
+def open_residuals(customer_id) -> list:
+    """``[(credit_id, residual)]`` of the customer's open credits with something still due,
+    the most overdue first (every campaign: a debt does not end with its campaign)."""
+    rows = (
+        PartitaCredit.objects.open()
+        .filter(customer_id=customer_id)
+        .with_residual()
+        .filter(residual__gt=0)
+        .order_by(F("due_date").asc(nulls_last=True), "id")
+        .values_list("id", "residual")
+    )
+    return [(credit_id, Decimal(residual).quantize(CENT, rounding=ROUND_HALF_UP)) for credit_id, residual in rows]
+
+
+def reminder_values(credit, language: str, *, config=None, residuals=None) -> dict:
+    """The values of a reminder of ``credit``, formatted in ``language``: the partita's residual
+    and due date, the customer's open total and number of open partite."""
+    config = config or AppConfiguration.get_current()
+    rows = residuals if residuals is not None else dict(open_residuals(credit.customer_id))
+    customer = credit.customer
+    raw = {
+        "customer_number": customer.customer_number,
+        "first_name": customer.first_name or "",
+        "queue_number": credit.ticket.queue_number,
+        "campaign": credit.campaign.label if credit.campaign_id else "",
+        "amount_due": rows.get(credit.id, Decimal("0.00")),
+        "due_date": credit.due_date,
+        "open_total": sum(rows.values(), Decimal("0.00")),
+        "partita_count": len(rows),
+    }
+    return format_values(raw, language, mill_name=config.mill_name, portal="")
+
+
+def reminder_check(customer, channel: str, *, config=None, policy=None) -> Check:
+    """The channel checks of a reminder: template, consent (only when the policy requires it),
+    contact, channel enabled."""
+    template = find_template(EVENT_PAYMENT_REMINDER, channel, customer.preferred_language or FALLBACK_LANGUAGE)
+    if template is None:
+        return Check(None, NO_TEMPLATE)
+    policy = policy or AdminPolicy.get_current()
+    if policy.reminder_requires_consent and not has_consent(customer, channel):
+        return Check(template, NO_CONSENT)
+    if not contact_of(customer, channel):
+        return Check(template, NO_CONTACT)
+    if not channel_enabled(channel, config):
+        return Check(template, CHANNEL_DISABLED)
+    return Check(template)
+
+
+def last_reminder(customer_id, *, days, now=None):
+    """The customer's latest reminder ``sent`` (or ``queued`` and not lost) in the last ``days``."""
+    if not days:
+        return None
+    now = now or timezone.now()
+    return (
+        CustomerNotification.objects.filter(
+            event=EVENT_PAYMENT_REMINDER, ticket__customer_id=customer_id, created_at__gte=now - timedelta(days=days)
+        )
+        .filter(_notified_q(now))
+        .order_by("-created_at", "-id")
+        .first()
+    )
+
+
+def last_payment(customer_id):
+    """The customer's latest payment recorded and not voided, or None."""
+    return (
+        Payment.objects.filter(customer_id=customer_id, voided_at__isnull=True)
+        .order_by("-recorded_at", "-id")
+        .only("id", "received_on", "recorded_at", "amount", "method")
+        .first()
+    )
+
+
+def has_recent_payment(customer_id, now=None) -> bool:
+    now = now or timezone.now()
+    return Payment.objects.filter(
+        customer_id=customer_id, voided_at__isnull=True, recorded_at__gte=now - RECENT_PAYMENT_WINDOW
+    ).exists()
+
+
+def reminder_refusal(credit, residuals: dict, *, policy, now=None) -> tuple:
+    """``(code, extra)`` that refuses a reminder of ``credit`` before its channels, ``("", {})``
+    when it may go: no open credit, too soon after the last one, a payment just recorded."""
+    now = now or timezone.now()
+    if credit.status != PartitaCredit.STATUS_OPEN or residuals.get(credit.id, Decimal("0.00")) <= 0:
+        return NO_OPEN_CREDIT, {}
+    previous = last_reminder(credit.customer_id, days=policy.reminder_min_interval_days, now=now)
+    if previous is not None:
+        return REMINDER_TOO_SOON, {"last_reminder_at": previous.created_at}
+    if has_recent_payment(credit.customer_id, now):
+        return RECENT_PAYMENT, {}
+    return "", {}
+
+
+def _publish_reminder(notification) -> None:
+    """The outcome of a reminder, on the office's group only (never the operations one, which
+    the tablet, the forklift and the viewer receive)."""
+    from .staff_alerts import publish  # here: the packages imported by staff_alerts import this module
+
+    credit_id = PartitaCredit.objects.filter(ticket_id=notification.ticket_id).values_list("id", flat=True).first()
+    publish(
+        "credit.reminder_updated",
+        id=notification.id,
+        credit_id=credit_id,
+        ticket_id=notification.ticket_id,
+        status=notification.status,
+    )
+
+
+def _refused(credit_id, code, ticket_id=None, **extra) -> dict:
+    return {"credit_id": credit_id, "ticket_id": ticket_id, "ok": False, "code": code, "channels": {}, **extra}
+
+
+def _remind_one(credit_id, customer_id, channels, *, actor, policy, config) -> dict:
+    now = timezone.now()
+    with transaction.atomic():
+        # the customer's open credits (and this one) under their row locks, ids ascending: two
+        # reminders of the same customer at once wait for each other
+        locked = list(
+            PartitaCredit.objects.select_for_update(of=("self",))
+            .select_related("customer", "ticket", "campaign")
+            .filter(Q(pk=credit_id) | Q(customer_id=customer_id, status=PartitaCredit.STATUS_OPEN))
+            .order_by("id")
+        )
+        credit = next((item for item in locked if item.id == credit_id), None)
+        if credit is None:
+            return _refused(credit_id, NO_OPEN_CREDIT)
+        residuals = dict(open_residuals(credit.customer_id))
+        code, extra = reminder_refusal(credit, residuals, policy=policy, now=now)
+        if code:
+            return _refused(credit.id, code, credit.ticket_id, **extra)
+        customer = credit.customer
+        results = {}
+        for channel in channels:
+            outcome = reminder_check(customer, channel, config=config, policy=policy)
+            template = outcome.template
+            notification = CustomerNotification.objects.create(
+                ticket=credit.ticket,
+                template=template,
+                event=EVENT_PAYMENT_REMINDER,
+                channel=channel,
+                language=template.language if template is not None else (customer.preferred_language or FALLBACK_LANGUAGE),
+                status=CustomerNotification.STATUS_QUEUED if outcome.ok else CustomerNotification.STATUS_SKIPPED,
+                error_code=outcome.reason,
+                requested_by=actor if getattr(actor, "is_authenticated", False) else None,
+            )
+            _publish(notification)
+            audit(
+                "credit.reminder_requested",
+                {
+                    "credit_id": credit.id,
+                    "ticket_id": credit.ticket_id,
+                    "customer_number": customer.customer_number,
+                    "notification_id": notification.id,
+                    "channel": channel,
+                    "status": notification.status,
+                    "error_code": notification.error_code,
+                },
+                actor=actor,
+                target=credit,
+            )
+            if outcome.ok:
+                _enqueue_after_commit(notification.id)
+            results[channel] = {
+                "ok": outcome.ok,
+                "status": notification.status,
+                "notification_id": notification.id,
+                "code": notification.error_code,
+            }
+        return {
+            "credit_id": credit.id,
+            "ticket_id": credit.ticket_id,
+            "ok": any(item["ok"] for item in results.values()),
+            "code": "",
+            "channels": results,
+        }
+
+
+def request_reminders(credit_ids, channels, *, actor) -> list:
+    """A reminder of each credit, by hand (never automatic): ``[{credit_id, ticket_id, ok, code,
+    channels: {channel: {ok, status, notification_id, code}}}]`` in the request's order. A
+    refused credit (``no_open_credit``, ``reminder_too_soon``, ``recent_payment``) does not stop
+    the others: each credit has its own atomic block (a savepoint when the request is
+    idempotent, and then the locks last until the request ends). The customers are taken in
+    ascending id, so two requests lock their credits in the same order (no deadlock); within a
+    customer the most overdue credit comes first, and gets the message."""
+    policy = AdminPolicy.get_current()
+    config = AppConfiguration.get_current()
+    expire_stale(EVENT_PAYMENT_REMINDER)
+    known = {credit.id: credit for credit in PartitaCredit.objects.filter(pk__in=credit_ids).only("id", "customer_id", "due_date")}
+    order = sorted(
+        known.values(),
+        key=lambda credit: (credit.customer_id, credit.due_date is None, credit.due_date or date.max, credit.id),
+    )
+    results = {
+        credit.id: _remind_one(credit.id, credit.customer_id, channels, actor=actor, policy=policy, config=config)
+        for credit in order
+    }
+    return [results.get(credit_id) or _refused(credit_id, NO_OPEN_CREDIT) for credit_id in credit_ids]
+
+
+def preview_reminder(credit_id, channel) -> dict:
+    """What a reminder of ``credit_id`` on ``channel`` would say now, with the customer's last
+    payment (exactness) and the ``warnings`` that would stop or skip it. Raises ReminderError:
+    404 ``not_found``, 409 ``no_open_credit``, ``no_template``, ``template_invalid``."""
+    credit = PartitaCredit.objects.select_related("customer", "ticket", "campaign").filter(pk=credit_id).first()
+    if credit is None:
+        raise ReminderError(404, "not_found", "Credito non trovato.")
+    residuals = dict(open_residuals(credit.customer_id))
+    if credit.status != PartitaCredit.STATUS_OPEN or residuals.get(credit.id, Decimal("0.00")) <= 0:
+        raise ReminderError(409, NO_OPEN_CREDIT, "Il credito non ha importi da saldare.")
+    customer = credit.customer
+    template = find_template(EVENT_PAYMENT_REMINDER, channel, customer.preferred_language or FALLBACK_LANGUAGE)
+    if template is None:
+        raise ReminderError(409, NO_TEMPLATE, "Nessun template attivo per questo canale.")
+    config = AppConfiguration.get_current()
+    policy = AdminPolicy.get_current()
+    try:
+        subject, body = render(template, reminder_values(credit, template.language, config=config, residuals=residuals))
+    except TemplateTextError as exc:
+        raise ReminderError(409, TEMPLATE_INVALID, "Il template contiene segnaposto non validi.") from exc
+    warnings = []
+    code, extra = reminder_refusal(credit, residuals, policy=policy)
+    if code:
+        warnings.append({"code": code, **extra})
+    outcome = reminder_check(customer, channel, config=config, policy=policy)
+    if not outcome.ok:
+        warnings.append({"code": outcome.reason})
+    if channel == SMS and len(body) > SMS_WARNING_LENGTH:
+        warnings.append({"code": "sms_too_long", "length": len(body)})
+    payment = last_payment(credit.customer_id)
+    return {
+        "credit_id": credit.id,
+        "ticket_id": credit.ticket_id,
+        "channel": channel,
+        "language": template.language,
+        "subject": subject if channel == EMAIL else "",
+        "body": body,
+        "last_payment_at": payment.recorded_at if payment is not None else None,
+        "last_payment": None if payment is None else {
+            "id": payment.id,
+            "received_on": payment.received_on,
+            "amount": f"{payment.amount.quantize(CENT, rounding=ROUND_HALF_UP)}",
+            "method": payment.method,
+        },
+        "warnings": warnings,
+    }
+
+
+def reminder_history(credit):
+    """The reminders of ``credit`` (its partita's ``payment_reminder`` notices), newest first."""
+    return (
+        CustomerNotification.objects.filter(event=EVENT_PAYMENT_REMINDER, ticket_id=credit.ticket_id)
+        .select_related("requested_by")
+        .order_by("-created_at", "-id")
+    )
 
 
 # --- consent ----------------------------------------------------------------------------------
@@ -629,14 +956,20 @@ def _send(notification_id):
             return notification.status
         ticket = notification.ticket
         config = AppConfiguration.get_current()
-        # the partita, consent, contact or settings may have changed since the request
-        outcome = check(ticket, notification.channel, event=notification.event, config=config)
+        # the partita, the credit, consent, contact or settings may have changed since the request
+        reminder = notification.event == EVENT_PAYMENT_REMINDER
+        if reminder:
+            credit, residuals, refusal = _reminder_state(ticket)
+            outcome = reminder_check(ticket.customer, notification.channel, config=config)
+        else:
+            refusal = "" if ticket.status in READY_STATUSES else TICKET_NOT_READY
+            outcome = check(ticket, notification.channel, event=notification.event, config=config)
         if is_expired(notification):
             notification.status = CustomerNotification.STATUS_FAILED
             notification.error_code = EXPIRED
-        elif ticket.status not in READY_STATUSES:
+        elif refusal:
             notification.status = CustomerNotification.STATUS_SKIPPED
-            notification.error_code = TICKET_NOT_READY
+            notification.error_code = refusal
         elif not outcome.ok:
             notification.status = CustomerNotification.STATUS_SKIPPED
             notification.error_code = outcome.reason
@@ -644,7 +977,12 @@ def _send(notification_id):
             template = notification.template if notification.template is not None and notification.template.is_active else outcome.template
             language = template.language
             try:
-                subject, body = render(template, values_for(ticket, language, config=config))
+                values = (
+                    reminder_values(credit, language, config=config, residuals=residuals)
+                    if reminder
+                    else values_for(ticket, language, config=config)
+                )
+                subject, body = render(template, values)
             except TemplateTextError:
                 code = TEMPLATE_INVALID
             else:
@@ -662,3 +1000,17 @@ def _send(notification_id):
         logger.info("Notice %s (%s): %s %s", notification.id, notification.channel, notification.status, notification.error_code)
         _publish(notification)
         return notification.status
+
+
+def _reminder_state(ticket) -> tuple:
+    """``(credit, residuals, refusal)`` of a reminder about to leave: the credit must still be
+    open with a residual, and no payment recorded in the last 24 hours."""
+    credit = PartitaCredit.objects.select_related("customer", "ticket", "campaign").filter(ticket_id=ticket.id).first()
+    if credit is None:
+        return None, {}, NO_OPEN_CREDIT
+    residuals = dict(open_residuals(credit.customer_id))
+    if credit.status != PartitaCredit.STATUS_OPEN or residuals.get(credit.id, Decimal("0.00")) <= 0:
+        return credit, residuals, NO_OPEN_CREDIT
+    if has_recent_payment(credit.customer_id):
+        return credit, residuals, RECENT_PAYMENT
+    return credit, residuals, ""
