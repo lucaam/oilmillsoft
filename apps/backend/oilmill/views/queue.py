@@ -55,7 +55,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
     # provenance (it was one query per ticket); has_charge_lines: whether the partita has F3
     # charge lines, for ``has_charges`` (a subquery, not a query per ticket)
     queryset = (
-        QueueTicket.objects.select_related("customer", "batch", "campaign", "settlement")
+        QueueTicket.objects.select_related("customer", "batch", "batch__storage_tank", "campaign", "settlement")
         .prefetch_related(
             Prefetch(
                 "weighings",
@@ -658,7 +658,7 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
     and the milling history. Queue operators only (it was IsAuthenticated with the roles
     checked in the methods)."""
 
-    queryset = MillingBatch.objects.select_related("ticket", "ticket__customer").all()
+    queryset = MillingBatch.objects.select_related("ticket", "ticket__customer", "storage_tank").all()
     serializer_class = MillingBatchSerializer
     permission_classes = [roles_required(*QUEUE_OPERATORS)]
     http_method_names = ["get", "patch", "head", "options"]
