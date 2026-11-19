@@ -1,6 +1,7 @@
 const { test, expect, request } = require('@playwright/test')
 const { SEED_USERS, apiLogin, csrfHeaders, loginAs } = require('./authHelper')
 const { isBatchPatch, isSetStatus, lane, openAddFlyout, openCollected, queueApi, recordRequests, ticketCard } = require('./helpers/queue')
+const { confirmPickup } = require('./helpers/credits')
 
 // long flows (API set-up, offline round trips): more than the default 30 s
 test.describe.configure({ timeout: 90_000 })
@@ -114,6 +115,7 @@ test.describe('Coda molitura', () => {
       expect(batchPatches).toEqual([])
 
       await ready.locator('[data-test-subj="queue-action-collected"]').click()
+      await confirmPickup(page) // WP-PAG: the office confirms the open balance
       await openCollected(page)
       await expect(lane(page, 'collected').locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: 'Cliente E2E 14' })).toBeVisible()
 

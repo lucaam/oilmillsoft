@@ -69,6 +69,9 @@ export const CAPABILITIES = Object.freeze({
   'fiscal_documents.void': ADMINS,
   'reconciliation.read': STAFF,
   'reconciliation.close': policy('reconciliation_close_roles'),
+  'credits.agree_due': ADMINS, // PATCH /credits/{id}/: an agreed due date with its note
+  'credits.policy': ADMINS, // PATCH /admin-policy/credits/
+  'reconciliation.scan': ADMINS, // POST /reconciliation/scan/
   // WP-NOT §7.4 (also the `staff` websocket of the NotificationProvider)
   'staff_alerts.read': STAFF,
 })
