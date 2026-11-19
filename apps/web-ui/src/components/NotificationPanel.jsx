@@ -19,9 +19,17 @@ import {
   EuiDescriptionList,
 } from '@elastic/eui'
 import { formatDateTime } from '../lib/format'
+import { can } from '../capabilities'
+import StaffAlertSummary from '../features/notifications/StaffAlertSummary'
 
+// The notification centre (flyout). For the office (staff_alerts.read) it opens with the
+// counts of what needs attention (StaffAlertSummary, `staff-alert-summary`); `onOpenLink`
+// follows the link of a count. The office's events have their titles in
+// notification_events.staff (the toasts) and their labels in notification_events.titles.
 export default function NotificationPanel({
   open,
+  user = null,
+  onOpenLink,
   notifications,
   notificationTypes = {},
   preferences = [],
@@ -70,14 +78,15 @@ export default function NotificationPanel({
       </EuiFlyoutHeader>
 
       <EuiFlyoutBody>
+        {can(user, 'staff_alerts.read') && <><StaffAlertSummary user={user} onOpenLink={onOpenLink} /><EuiSpacer size="m" /></>}
         <EuiFlexGroup gutterSize="s" wrap responsive={false}>
           <EuiFlexItem grow={false}>
-            <EuiButton size="s" fill onClick={onMarkAllRead}>
+            <EuiButton size="s" fill onClick={onMarkAllRead} data-test-subj="notifications-mark-all">
               {t('notifications_panel.mark_all')}
             </EuiButton>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiButtonEmpty size="s" onClick={onClearAll}>
+            <EuiButtonEmpty size="s" onClick={onClearAll} data-test-subj="notifications-clear-all">
               {t('notifications_panel.clear_all')}
             </EuiButtonEmpty>
           </EuiFlexItem>
@@ -102,6 +111,7 @@ export default function NotificationPanel({
                       label={t(`notification_events.titles.${type.replace('.', '_')}`, type)}
                       checked={preferences.includes(type)}
                       onChange={() => onTogglePreference(type)}
+                      data-test-subj={`notifications-pref-${type}`}
                     />
                   </EuiFlexItem>
                 ))}
@@ -116,7 +126,7 @@ export default function NotificationPanel({
           {notificationPermission !== 'granted' && notificationPermission !== 'unsupported' && (
             <>
               <EuiSpacer size="s" />
-              <EuiButton size="s" color="success" onClick={onRequestPermission}>
+              <EuiButton size="s" color="success" onClick={onRequestPermission} data-test-subj="notifications-enable-desktop">
                 {t('notifications_panel.enable_desktop')}
               </EuiButton>
             </>
@@ -138,6 +148,8 @@ export default function NotificationPanel({
                     hasBorder
                     color={isUnread ? 'primary' : 'plain'}
                     onClick={onActivateNotification ? () => onActivateNotification(notification) : undefined}
+                    data-test-subj="notification-item"
+                    data-event={notification.eventType || undefined}
                   >
                     <EuiFlexGroup justifyContent="spaceBetween" alignItems="flexStart" gutterSize="m">
                       <EuiFlexItem>

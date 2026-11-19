@@ -313,6 +313,7 @@
     "none": "Nessun cliente"
   },
   "notifications_panel": {
+    "staff_summary_title": "Da guardare in ufficio",
     "title": "Centro notifiche",
     "description": "Le notifiche rimangono qui finché non le elimini o le segni come lette.",
     "no_notifications": "Nessuna notifica. Le nuove notifiche appariranno qui.",
@@ -874,6 +875,28 @@
     "_owner": "WP-STAT"
   },
   "notices": {
+    "reminder_open": "Invia riepilogo",
+    "reminder_bulk": "Invia riepilogo ai selezionati ({{count}})",
+    "reminder_title": "Riepilogo di pagamento al cliente",
+    "reminder_bulk_title": "Riepilogo di pagamento: {{count}} crediti",
+    "reminder_intro": "Il cliente riceve il riepilogo della partita con un oggetto neutro, solo al proprio recapito.",
+    "reminder_bulk_intro": "Un messaggio per cliente, sul credito più scaduto e con il totale da saldare; l'anteprima è quella del primo credito.",
+    "reminder_channels": "Canali",
+    "reminder_no_channel": "Scegli almeno un canale",
+    "reminder_preview": "Anteprima",
+    "reminder_preview_channel": "Anteprima del canale",
+    "reminder_preview_failed": "Anteprima non disponibile",
+    "reminder_last_payment": "Ultimo incasso registrato: {{when}}, {{amount}}",
+    "reminder_no_payment": "Nessun incasso registrato",
+    "reminder_warning_title": "Da verificare prima di inviare",
+    "reminder_sms_too_long": "SMS lungo ({{length}} caratteri): verrà diviso in più messaggi",
+    "reminder_send": "Invia",
+    "reminder_cancel": "Annulla",
+    "reminder_close": "Chiudi",
+    "reminder_failed": "Invio del riepilogo non riuscito",
+    "reminder_uncertain": "Esito incerto: controlla lo storico prima di riprovare",
+    "reminder_results_sent": "Riepiloghi in invio: {{queued}} ({{credits}} crediti selezionati)",
+    "reminder_results_none": "Nessun riepilogo inviato",
     "uncertain": "Esito non noto: controlla lo stato dell'avviso prima di ripremere",
     "sending_now": "Avviso in invio",
     "public_base_url_missing": "Indirizzo pubblico del frantoio non configurato (OILMILL_PUBLIC_BASE_URL): il link del messaggio potrebbe non aprirsi dal telefono del cliente.",
@@ -897,6 +920,10 @@
       "skipped": "saltato"
     },
     "reason": {
+      "no_open_credit": "Nessun importo da saldare",
+      "reminder_too_soon": "Riepilogo già inviato al cliente di recente",
+      "recent_payment": "Incasso registrato nelle ultime 24 ore: verificare prima di inviare",
+      "sms_too_long": "SMS troppo lungo",
       "expired": "Avviso perso per strada (nessun esito in 15 minuti)",
       "task_error": "Errore imprevisto durante l'invio",
       "no_template": "Nessun template attivo per questo canale",
@@ -944,6 +971,7 @@
     "column_active": "Stato",
     "column_updated": "Modificato",
     "event": {
+      "payment_reminder": "Riepilogo di pagamento",
       "oil_ready": "Olio pronto"
     },
     "active": "Attivo",
@@ -986,6 +1014,34 @@
     "_owner": "WP-PAG+ADM-5"
   },
   "staff_alerts": {
+    "policy_title": "Notifiche all'ufficio e riepiloghi ai clienti",
+    "policy_description": "Quando l'ufficio può inviare di nuovo un riepilogo di pagamento, se serve il consenso, le notifiche push degli eventi dell'ufficio e il riepilogo del mattino.",
+    "interval_label": "Intervallo minimo tra due riepiloghi allo stesso cliente",
+    "interval_help": "Per cliente: un secondo riepilogo prima di questo intervallo viene rifiutato.",
+    "interval_unit": "giorni",
+    "interval_invalid": "Un numero intero di giorni tra {{min}} e {{max}}.",
+    "consent_label": "Richiedi il consenso del cliente per i riepiloghi di pagamento",
+    "consent_help": "Spento: i riepiloghi si basano sul contratto (da confermare con il consulente privacy). Acceso: si inviano solo sui canali con il consenso.",
+    "push_label": "Notifiche push degli eventi dell'ufficio",
+    "push_help": "Solo agli utenti dell'ufficio che hanno scelto l'evento, con un testo generico: mai nomi né importi.",
+    "digest_label": "Riepilogo del mattino (7:30)",
+    "digest_help": "Crediti scaduti, correzioni in attesa da più di un giorno, punti aperti e scadenze SIAN: solo i conteggi.",
+    "save": "Salva le regole",
+    "saved": "Regole delle notifiche salvate",
+    "save_failed": "Salvataggio delle regole non riuscito",
+    "load_failed": "Regole delle notifiche non disponibili",
+    "retry": "Riprova",
+    "read_only": "Solo gli amministratori modificano queste regole",
+    "updated": "Ultima modifica: {{when}} ({{who}})",
+    "never_updated": "Valori predefiniti, mai modificati",
+    "summary": {
+      "overdue_credits": "Crediti scaduti: {{count}}",
+      "pending_corrections": "Correzioni da confermare: {{count}}",
+      "open_items": "Punti aperti: {{count}}",
+      "sian_due": "Scadenze SIAN: {{count}}"
+    },
+    "summary_failed": "Conteggi non disponibili",
+    "summary_open": "Apri: {{label}}",
     "_owner": "WP-NOT"
   },
   "admin_policies": {
@@ -999,7 +1055,57 @@
     "_owner": "E0"
   },
   "notification_events": {
+    "staff": {
+      "credit_overdue": {
+        "title": "Crediti scaduti",
+        "message": "Nuovi crediti scaduti: {{count}}"
+      },
+      "payment_recorded": {
+        "title": "Incasso registrato",
+        "message": "Un nuovo incasso è stato registrato"
+      },
+      "pickup_open_balance": {
+        "title": "Ritiro con saldo aperto",
+        "message": "Una partita è stata ritirata con un saldo da regolare"
+      },
+      "oil_correction_requested": {
+        "title": "Correzione olio da confermare",
+        "message": "Una correzione dell'olio attende la seconda conferma"
+      },
+      "oil_correction_decided": {
+        "title": "Correzione olio decisa",
+        "message_applied": "La correzione dell'olio è stata applicata",
+        "message_rejected": "La correzione dell'olio è stata respinta",
+        "message_cancelled": "La correzione dell'olio è stata annullata",
+        "message_other": "La correzione dell'olio è stata decisa"
+      },
+      "oil_correction_reminder": {
+        "title": "Correzioni in attesa",
+        "message": "Correzioni da confermare da più di 24 ore: {{count}}"
+      },
+      "compliance_override": {
+        "title": "Molitura avviata in deroga",
+        "message": "Una molitura è partita con il fascicolo da verificare"
+      },
+      "reconciliation_digest": {
+        "title": "Punti da riconciliare",
+        "message": "Punti aperti da più giorni: {{count}}"
+      },
+      "sian_due": {
+        "title": "Scadenze SIAN",
+        "message": "Registrazioni SIAN in scadenza o scadute: {{count}}"
+      }
+    },
     "titles": {
+      "credit_overdue": "Crediti scaduti",
+      "payment_recorded": "Incassi registrati",
+      "pickup_open_balance": "Ritiri con saldo aperto",
+      "oil_correction_requested": "Correzioni da confermare",
+      "oil_correction_decided": "Correzioni decise",
+      "oil_correction_reminder": "Correzioni in attesa da più di un giorno",
+      "compliance_override": "Moliture avviate in deroga",
+      "reconciliation_digest": "Punti da riconciliare",
+      "sian_due": "Scadenze SIAN",
       "customer_created": "Nuovo cliente",
       "customer_updated": "Cliente aggiornato",
       "weighing_created": "Nuova pesata",

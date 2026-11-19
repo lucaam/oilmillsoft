@@ -42,7 +42,9 @@ function NoticeButtons({ ticket }) {
   const load = useCallback(async () => {
     try {
       const data = await apiFetch(`/customer-notifications/?ticket_id=${ticketId}`)
-      if (mounted.current) setState(data)
+      // the "oil ready" notices only: a payment reminder of the partita (WP-NOT) is no oil news
+      const results = (data?.results ?? []).filter((item) => (item?.event ?? 'oil_ready') === 'oil_ready')
+      if (mounted.current) setState({ ...data, results })
     } catch {
       if (mounted.current) setState((previous) => previous ?? { results: [], availability: null })
     }

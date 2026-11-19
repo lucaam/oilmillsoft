@@ -1,10 +1,25 @@
 // Pure helpers of the "oil ready" notices (docs/specs/fase-2-funzioni-competitor.md F8).
 
-// The placeholders the backend accepts (services.notices.PLACEHOLDERS), in the badge order.
+// The placeholders of the "oil ready" notices (services.notices.PLACEHOLDERS_BY_EVENT
+// ["oil_ready"]), in the badge order.
 export const PLACEHOLDERS = Object.freeze([
   'mill_name', 'customer_number', 'first_name', 'queue_number', 'campaign',
   'oil_kg', 'oil_liters', 'yield_percent', 'completed_at', 'portal_url',
 ])
+// The placeholders each event fills in (services.notices.PLACEHOLDERS_BY_EVENT): the payment
+// reminders (WP-NOT) have the partita's residual and due date and the customer's open total.
+export const PLACEHOLDERS_BY_EVENT = Object.freeze({
+  oil_ready: PLACEHOLDERS,
+  payment_reminder: Object.freeze([
+    'mill_name', 'customer_number', 'first_name', 'queue_number', 'campaign',
+    'amount_due', 'due_date', 'open_total', 'partita_count',
+  ]),
+})
+
+// The badges of a template of `event` (the "oil ready" ones for an event this list lacks).
+export function placeholdersFor(event) {
+  return Object.prototype.hasOwnProperty.call(PLACEHOLDERS_BY_EVENT, event) ? PLACEHOLDERS_BY_EVENT[event] : PLACEHOLDERS
+}
 export const CHANNELS = Object.freeze(['email', 'sms'])
 export const LANGUAGES = Object.freeze(['it', 'en'])
 export const SMS_WARNING_LENGTH = 480

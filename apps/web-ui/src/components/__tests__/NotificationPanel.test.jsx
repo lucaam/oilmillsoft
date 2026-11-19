@@ -1,0 +1,93 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { EuiProvider } from '@elastic/eui'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DATA_CHANGED_EVENT } from '../../lib/api'
+import NotificationPanel from '../NotificationPanel'
+
+// The notification centre (WP-NOT, amministrazione-sian-pacchetti.md §7.5): the office's counts
+// on top (`staff-alert-summary`), the office's types among the preferences of the STAFF only.
+const json = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
+const SUMMARY = { overdue_credits: 3, pending_corrections: 1, open_items: 2, sian_due: 0 }
+
+function renderPanel({ role = 'office', notifications = [], types = { 'queue.updated': 'queue.updated', 'credit.overdue': 'credit.overdue' }, ...props } = {}) {
+  return render(
+    <EuiProvider colorMode="light">
+      <NotificationPanel
+        open
+        user={role ? { id: 3, role } : null}
+        notifications={notifications}
+        notificationTypes={types}
+        preferences={['credit.overdue']}
+        onTogglePreference={vi.fn()}
+        onMarkAllRead={vi.fn()}
+        onClearAll={vi.fn()}
+        onRemoveNotification={vi.fn()}
+        onToggleRead={vi.fn()}
+        onClose={vi.fn()}
+        notificationPermission="default"
+        onRequestPermission={vi.fn()}
+        {...props}
+      />
+    </EuiProvider>,
+  )
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('NotificationPanel', () => {
+  it('opens with the office counts, each above zero a link to its page', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json(SUMMARY))
+    vi.stubGlobal('fetch', fetchMock)
+    const onOpenLink = vi.fn()
+    renderPanel({ onOpenLink })
+    const summary = await screen.findByTestId('staff-alert-summary')
+    await waitFor(() => expect(summary).toHaveAttribute('data-state', 'ok'))
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/v1\/staff-alerts\/summary\/$/)
+    expect(screen.getByTestId('staff-alert-count-overdue_credits')).toHaveTextContent('Crediti scaduti: 3')
+    expect(screen.getByTestId('staff-alert-count-pending_corrections')).toHaveTextContent('Correzioni da confermare: 1')
+    expect(screen.getByTestId('staff-alert-count-open_items')).toHaveAttribute('data-count', '2')
+    expect(screen.getByTestId('staff-alert-count-sian_due')).toHaveAttribute('data-count', '0')
+
+    fireEvent.click(screen.getByRole('button', { name: /Crediti scaduti: 3/ }))
+    expect(onOpenLink).toHaveBeenCalledWith({ path: '/credits?status=overdue' })
+    fireEvent.click(screen.getByRole('button', { name: /Punti aperti: 2/ }))
+    expect(onOpenLink).toHaveBeenLastCalledWith({ path: '/reconciliation?tab=items' })
+    // nothing to open at zero
+    expect(screen.queryByRole('button', { name: /Scadenze SIAN/ })).toBeNull()
+  })
+
+  it('reads the counts again on an office event', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json(SUMMARY))
+    vi.stubGlobal('fetch', fetchMock)
+    renderPanel()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    fetchMock.mockResolvedValue(json({ ...SUMMARY, open_items: 3 }))
+    act(() => { window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'reconciliation.updated', item_ids: [4] } })) })
+    await waitFor(() => expect(screen.getByTestId('staff-alert-count-open_items')).toHaveAttribute('data-count', '3'))
+    act(() => { window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'weighing.created', id: 1 } })) })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['tablet', 'forklift', 'viewer', null])('shows no office counts to %s and asks for none', (role) => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPanel({ role })
+    expect(screen.queryByTestId('staff-alert-summary')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('says when the counts cannot be read, and still lists the notifications', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ detail: 'boom' }, 500)))
+    renderPanel({ notifications: [{ id: 'n1', title: 'Correzione olio da confermare', message: 'x', createdAt: new Date().toISOString(), read: false, eventType: 'oil_correction.requested' }] })
+    await waitFor(() => expect(screen.getByTestId('staff-alert-summary')).toHaveAttribute('data-state', 'error'))
+    expect(screen.getByTestId('staff-alert-summary')).toHaveTextContent('Conteggi non disponibili')
+    expect(screen.getByTestId('notification-item')).toHaveAttribute('data-event', 'oil_correction.requested')
+  })
+
+  it('labels the office types among the preferences', () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(SUMMARY)))
+    renderPanel()
+    expect(screen.getByTestId('notifications-pref-credit.overdue')).toBeInTheDocument()
+    expect(screen.getByText('Crediti scaduti')).toBeInTheDocument()
+  })
+})

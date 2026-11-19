@@ -7,6 +7,8 @@ import { setRealtime } from '../offline/network'
 import NotificationPanel from '../components/NotificationPanel'
 import { EuiGlobalToastList } from '@elastic/eui'
 import { useTranslation } from 'react-i18next'
+import { useInRouterContext, useNavigate } from 'react-router-dom'
+import { isStaffToastType, staffLink, staffToast, storedStaffPayload } from '../features/notifications/staffEvents'
 import { NOTIFICATION_TYPES, defaultPreferencesFor, notificationTypesFor } from './notificationTypes'
 import { absoluteSocketUrl, openRealtimeSocket } from './realtimeSocket'
 
@@ -52,6 +54,17 @@ function decodeBase64Url(value) {
   return Uint8Array.from(window.atob(base64), (character) => character.charCodeAt(0))
 }
 
+// The router's navigate for the links of the office's toasts (their paths carry a query, which
+// the focus target cannot): rendered only inside a router, so the provider works without one.
+function RouterBridge({ navigateRef }) {
+  const navigate = useNavigate()
+  useEffect(() => {
+    navigateRef.current = navigate
+    return () => { navigateRef.current = null }
+  }, [navigate, navigateRef])
+  return null
+}
+
 export function NotificationProvider({ children, user, enabled = true }) {
   const [notifications, setNotifications] = useState([])
   const [panelOpen, setPanelOpen] = useState(false)
@@ -83,6 +96,15 @@ export function NotificationProvider({ children, user, enabled = true }) {
   // role, language and callbacks), assigned below.
   const handleEventRef = useRef(() => {})
   const handleStaffEventRef = useRef(() => {})
+  const inRouter = useInRouterContext()
+  const navigateRef = useRef(null)
+  // A staff link: the focus target (the page highlights what it names), then the path.
+  const openLink = useCallback((link) => {
+    if (!link?.path) return
+    if (link.focus) setFocusTarget(link.focus)
+    if (navigateRef.current) navigateRef.current(link.path)
+    else window.location.assign(link.path)
+  }, [])
 
   // Transient feedback (save results, errors) that is not stored in the notification history.
   const addToast = useCallback(({ title, text, color = 'success', iconType }) => {
@@ -352,14 +374,29 @@ export function NotificationProvider({ children, user, enabled = true }) {
   }, [userId])
 
   // Events of the staff channel: the pages' refetch signal (onDataChanged with the event's
-  // prefix), with its ids. No toast from E0: WP-NOT adds the ones of §7.3 here, after the
-  // signal and according to the preferences, as the operations handler below does.
+  // prefix), with its ids; then, for the office's types of §7.3 the user chose, a toast with a
+  // generic text and its link (staffEvents.js). The synchronisation events (credit.updated,
+  // stock.updated...) only refresh the pages.
   handleStaffEventRef.current = (payload) => {
     if (!payload || typeof payload.event !== 'string' || !payload.event) {
       console.warn('[NotificationProvider] staff payload missing event')
       return
     }
     window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: staffEventDetail(payload) }))
+
+    if (!isStaffToastType(payload.event)) return
+    if (payload.actor_id != null && payload.actor_id === userIdRef.current) return
+    if (!preferencesRef.current.includes(payload.event)) return
+    const toast = staffToast(payload, t)
+    notify({
+      type: toast.kind,
+      title: toast.title,
+      message: toast.message,
+      payload: storedStaffPayload(payload),
+      eventType: payload.event,
+      onClick: () => openLink(toast.link),
+      openPanelOnClick: false,
+    })
   }
 
   // Events from the operations websocket (the effect above): refetch signal, then the toast.
@@ -476,6 +513,11 @@ export function NotificationProvider({ children, user, enabled = true }) {
     if (!notification) return
     markAsRead(notification.id)
     const payload = notification.payload || {}
+    if (isStaffToastType(notification.eventType)) {
+      setPanelOpen(false)
+      openLink(staffLink({ ...payload, event: notification.eventType }))
+      return
+    }
     const targets = {
       'customer.created': customerPage,
       'customer.updated': customerPage,
@@ -489,7 +531,12 @@ export function NotificationProvider({ children, user, enabled = true }) {
       setFocusTarget({ type: notification.eventType.startsWith('customer') ? 'customer' : notification.eventType.startsWith('weighing') ? 'weighing' : 'queue', page, id: payload.id })
     }
     setPanelOpen(false)
-  }, [customerPage, markAsRead])
+  }, [customerPage, markAsRead, openLink])
+
+  const openPanelLink = useCallback((link) => {
+    setPanelOpen(false)
+    openLink(link)
+  }, [openLink])
 
   const contextValue = useMemo(
     () => ({
@@ -546,9 +593,13 @@ export function NotificationProvider({ children, user, enabled = true }) {
           })) : []),
         ]}
       />
+      {enabled && inRouter && <RouterBridge navigateRef={navigateRef} />}
       {enabled && (
-        <>          <NotificationPanel
+        <>
+          <NotificationPanel
             open={panelOpen}
+            user={user}
+            onOpenLink={openPanelLink}
             notifications={notifications}
             notificationTypes={notificationTypes}
             preferences={preferences}
