@@ -11,6 +11,11 @@ const { csrfHeaders } = require('../authHelper')
 
 const API = '/api/v1'
 
+// The weighings page on the week, not on its default "today": the seed's weighings of "today" stay
+// in view even when a run crosses midnight, and the weighings a spec creates are the newest anyway.
+// The spec of the period itself opens the default.
+const WEIGHINGS_PAGE = '/weighings?period=week'
+
 async function json(response, what) {
   expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBeTruthy()
   return response.status() === 204 ? null : response.json()
@@ -123,6 +128,7 @@ async function expectTouchTarget(locator, what) {
 }
 
 module.exports = {
+  WEIGHINGS_PAGE,
   assignCustomer,
   closeCreationFollowUps,
   customerByNumber,

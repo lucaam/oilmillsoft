@@ -5,7 +5,7 @@ const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 const { api } = require('./helpers/fase2')
 const { openRowMenu } = require('./helpers/lists')
-const { deleteWeighings, openManualWeighing, pickCustomer, row } = require('./helpers/weighings')
+const { WEIGHINGS_PAGE, deleteWeighings, openManualWeighing, pickCustomer, row } = require('./helpers/weighings')
 
 test.describe.configure({ mode: 'serial', timeout: 90_000 })
 
@@ -45,7 +45,7 @@ async function printFromModal(page, modal, id) {
 }
 
 async function showWeighings(page) {
-  await page.goto('/weighings')
+  await page.goto(WEIGHINGS_PAGE)
   await page.locator('[data-test-subj="data-table-search"]').fill(customer.customer_number)
 }
 
@@ -151,7 +151,7 @@ test.describe('Ricevuta di conferimento con QR e PIN', () => {
   }
 
   test('RIC-4: dopo una pesata manuale, chiusa la provenienza, il toast "Stampa ricevuta" apre il modale', async ({ page }) => {
-    await page.goto('/weighings')
+    await page.goto(WEIGHINGS_PAGE)
     await createManual(page, 120)
     await closeProvenanceFirst(page)
 
@@ -166,7 +166,7 @@ test.describe('Ricevuta di conferimento con QR e PIN', () => {
   test('RIC-4b: con "apri da solo" il modale si apre dopo la provenienza, senza toast; la ricevuta è anche nel dettaglio', async ({ page }) => {
     // the device preference (receiptPrefs.js): format and auto-open only
     await page.addInitScript(() => window.localStorage.setItem('oilmill-receipt-prefs', JSON.stringify({ format: 't80', autoOpen: true })))
-    await page.goto('/weighings')
+    await page.goto(WEIGHINGS_PAGE)
     const id = await createManual(page, 130)
     await closeProvenanceFirst(page)
 

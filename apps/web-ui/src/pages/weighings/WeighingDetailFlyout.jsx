@@ -58,7 +58,7 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
   if (weighing.receipt_number) details.push({ title: t('weighings_lifecycle.receipt_title'), description: weighing.receipt_number })
 
   const editablePrice = canEditPrice(perms, weighing)
-  // the 412 of a price lives here: the editor remounts on the version the reload brings
+  // the 412 of a price lives here: it stays while the reload brings the new version to the editor
   const [priceConflict, setPriceConflict] = useState(null)
   const [conflictOf, setConflictOf] = useState(weighing.id)
   if (conflictOf !== weighing.id) {
@@ -110,8 +110,9 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
               </>
             )}
             {editablePrice ? (
-              // a new version (a save, another device) starts the editor again from the server
-              <PriceEditor key={`${weighing.id}:${weighing.version ?? ''}:${weighing.applied_price_per_kg ?? ''}`} weighing={weighing} onSaved={onPriceSaved} onConflict={setPriceConflict} />
+              // one editor per weighing: it follows the server's new versions itself, without
+              // throwing away an edit in progress
+              <PriceEditor key={weighing.id} weighing={weighing} onSaved={onPriceSaved} onConflict={setPriceConflict} />
             ) : (
               <EuiText size="s" data-test-subj="weighing-price-readonly">
                 <p>

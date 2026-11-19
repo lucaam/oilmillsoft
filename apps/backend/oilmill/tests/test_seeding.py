@@ -1,4 +1,5 @@
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from datetime import timezone as dt_timezone
 from decimal import Decimal
 
 import pytest
@@ -118,6 +119,44 @@ def test_seed_e2e_builds_deterministic_dataset_and_is_repeatable():
     config.save()
     seed_e2e(password="Secret123!")
     _assert_e2e_dataset()
+
+
+TODAY_FIXTURES = ["e2e-W1", "e2e-W2", "e2e-W3", "e2e-W4", "e2e-W5", "e2e-WG4", "e2e-W6", "e2e-W7", "e2e-W8",
+                  "e2e-W9", "e2e-W10", "e2e-W11", "e2e-W12"]  # in the order of their deliveries
+
+
+@pytest.mark.parametrize(("day", "seeded_at", "fold"), [
+    (None, "00:15", 0), (None, "00:00:30", 0), (None, "10:00", 0), (None, "23:59", 0),
+    # the nights the clock changes: a day of 23 hours (March) and one of 25 (October, where 02:00-03:00
+    # comes twice: fold=1 is the second time)
+    ("2027-03-28", "04:30", 0), ("2027-03-28", "05:00", 0), ("2026-10-25", "03:00", 0), ("2026-10-25", "02:59:30", 1),
+])
+def test_the_fixtures_of_today_are_today_and_before_the_seed_at_any_hour(monkeypatch, day, seeded_at, fold):
+    # fixed hours (06:00 onwards) were in the future after midnight: a weighing created by a test was
+    # then the oldest of the day and fell off the first page (B2, E5)
+    date = datetime.fromisoformat(day).date() if day else timezone.localdate()
+    moment = timezone.make_aware(datetime.combine(date, time.fromisoformat(seeded_at)).replace(fold=fold))
+    midnight = timezone.make_aware(datetime.combine(date, time(0, 0)))
+    monkeypatch.setattr(timezone, "now", lambda: moment.astimezone(dt_timezone.utc))  # in UTC, as Django's
+
+    seed_e2e(password="Secret123!")
+
+    times = {w.source_ref: w for w in Weighing.objects.filter(source_ref__in=TODAY_FIXTURES)}
+    assert len(times) == len(TODAY_FIXTURES)
+    # in UTC: between two Europe/Rome datetimes Python subtracts wall-clock times
+    utc = dt_timezone.utc
+    seed, day_start = moment.astimezone(utc), midnight.astimezone(utc)
+    occurred = [times[ref].occurred_at.astimezone(utc) for ref in TODAY_FIXTURES]
+    assert all(timezone.localdate(when) == date for when in occurred)
+    assert all(day_start <= when <= seed for when in occurred)
+    assert occurred == sorted(occurred)  # the deliveries keep their order
+    if seed - timedelta(minutes=241) >= day_start:
+        # with room before the seed: four hours of deliveries, a minute before the seed at the latest
+        assert occurred[-1] < seed - timedelta(seconds=59)
+        assert occurred[-1] - occurred[0] > timedelta(hours=3)
+        assert len(set(occurred)) == len(occurred)
+    # a validation never lies in the future either
+    assert all(w.validated_at <= moment for w in times.values() if w.validated_at)
 
 
 def test_seed_e2e_users_can_log_in_with_the_seed_password(client):
