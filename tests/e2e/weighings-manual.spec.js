@@ -3,6 +3,7 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
 const {
+  WEIGHINGS_PAGE,
   closeCreationFollowUps,
   deleteWeighings,
   expectTouchTarget,
@@ -18,7 +19,7 @@ test.describe('Pesata manuale', () => {
   test('B1: la tara automatica conta i cassoni dal lordo e il netto salvato è corretto', async ({ page }) => {
     const created = []
     try {
-      await page.goto('/weighings')
+      await page.goto(WEIGHINGS_PAGE)
       const flyout = await openManualWeighing(page)
       await pickCustomer(page, flyout, 'C0041')
       await flyout.locator('[data-test-subj="manual-weighing-gross"]').fill('400')
@@ -53,7 +54,7 @@ test.describe('Pesata manuale', () => {
   test('B3: 100 kg con 3 cassette forzate: tara 16,500 e netto 83,500', async ({ page }) => {
     const created = []
     try {
-      await page.goto('/weighings')
+      await page.goto(WEIGHINGS_PAGE)
       const flyout = await openManualWeighing(page)
       await pickCustomer(page, flyout, 'C0041')
       await flyout.locator('[data-test-subj="manual-weighing-gross"]').fill('100')
@@ -82,7 +83,7 @@ test.describe('Pesata manuale', () => {
   test('B5: l\'annulla della creazione elimina la pesata', async ({ page }) => {
     const created = []
     try {
-      await page.goto('/weighings')
+      await page.goto(WEIGHINGS_PAGE)
       const flyout = await openManualWeighing(page)
       await pickCustomer(page, flyout, 'C0045')
       await flyout.locator('[data-test-subj="manual-weighing-gross"]').fill('321')
@@ -117,7 +118,7 @@ test.describe('Pesata manuale dal muletto @tablet', () => {
     const created = []
     try {
       await loginAs(page, 'forklift')
-      await page.goto('/weighings')
+      await page.goto(WEIGHINGS_PAGE)
       await expect(page.getByRole('heading', { level: 1 })).toContainText(/Pesate|Weighings/)
       // prices are the office's: no column, no field
       await expect(page.getByRole('columnheader', { name: /Prezzo|Price/ })).toHaveCount(0)

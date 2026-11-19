@@ -6,7 +6,7 @@ const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
 const { anonymousContext, api } = require('./helpers/fase2')
 const { queueApi, ticketCard, openAddFlyout } = require('./helpers/queue')
-const { deleteWeighings, openManualWeighing, pickCustomer, row } = require('./helpers/weighings')
+const { WEIGHINGS_PAGE, deleteWeighings, openManualWeighing, pickCustomer, row } = require('./helpers/weighings')
 
 test.describe.configure({ timeout: 90_000 })
 
@@ -56,7 +56,7 @@ test.describe('Provenienza sulla pesata', () => {
     try {
       const customer = await withAdmin((client) => client.createCustomer('F2PROV'))
       await loginAs(page, 'forklift')
-      await page.goto('/weighings')
+      await page.goto(WEIGHINGS_PAGE)
       const manual = await openManualWeighing(page)
       await pickCustomer(page, manual, customer.customer_number)
       await manual.locator('[data-test-subj="manual-weighing-gross"]').fill('300')

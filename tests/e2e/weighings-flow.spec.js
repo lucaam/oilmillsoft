@@ -6,6 +6,7 @@ const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
 const { goOffline, goOnline } = require('./helpers/offline')
 const {
+  WEIGHINGS_PAGE,
   assignCustomer,
   closeCreationFollowUps,
   customerByNumber,
@@ -26,7 +27,7 @@ test.describe('Pesate: tara, cliente, validazione', () => {
     const created = []
     try {
       const before = (await weighingsOf(page.request, 'C0044')).length
-      await page.goto('/weighings')
+      await page.goto(WEIGHINGS_PAGE)
       const flyout = await openManualWeighing(page)
       await pickCustomer(page, flyout, 'C0044')
       await flyout.locator('[data-test-subj="manual-weighing-gross"]').fill('400')
@@ -68,7 +69,7 @@ test.describe('Pesate: tara, cliente, validazione', () => {
     const w9 = await weighingByRef(page.request, 'e2e-W9')
     expect(w9.customer).toBeNull()
     try {
-      await page.goto('/weighings')
+      await page.goto(WEIGHINGS_PAGE)
       const line = row(page, 'e2e-W9')
       await expect(line).toContainText(/Senza cliente|No customer/)
 
@@ -116,7 +117,7 @@ test.describe('Pesate: tara, cliente, validazione', () => {
     let customerId = null
     try {
       await loginAs(page, 'forklift')
-      await page.goto('/weighings')
+      await page.goto(WEIGHINGS_PAGE)
       const line = row(page, 'e2e-W10')
       await line.locator('[data-test-subj="weighing-assign"]').click()
       const modal = page.locator('[data-test-subj="assign-customer-modal"]')
@@ -158,7 +159,7 @@ test.describe('Pesate: tara, cliente, validazione', () => {
     let customerId = null
     try {
       await loginAs(page, 'office')
-      await page.goto('/weighings')
+      await page.goto(WEIGHINGS_PAGE)
       await expect(row(page, 'e2e-W10')).toHaveCount(1)
       // offline the list comes from the read cache, whose projection has no source_ref (§3.8):
       // the row is then `weighing-row-<id>`
@@ -209,7 +210,7 @@ test.describe('Pesate: tara, cliente, validazione', () => {
 
       await test.step('Office: validate, then undo from the header', async () => {
         await loginAs(page, 'office')
-        await page.goto('/weighings')
+        await page.goto(WEIGHINGS_PAGE)
         const line = row(page, 'e2e-W11')
         const undo = page.locator('[data-test-subj="undo-button"]')
         await expect(undo).toBeDisabled()
@@ -226,7 +227,7 @@ test.describe('Pesate: tara, cliente, validazione', () => {
 
       await test.step('Forklift: validates, no undo (the invalidation is the office\'s)', async () => {
         await loginAs(page, 'forklift')
-        await page.goto('/weighings')
+        await page.goto(WEIGHINGS_PAGE)
         const line = row(page, 'e2e-W12')
         await line.locator('[data-test-subj="weighing-validate"]').click()
         await expect(line.locator('[data-test-subj="weighing-status"]')).toHaveText(/Validata|Validated/)
@@ -246,7 +247,7 @@ test.describe('Pesate: tara, cliente, validazione', () => {
     const created = []
     try {
       await loginAs(page, 'office')
-      await page.goto('/weighings')
+      await page.goto(WEIGHINGS_PAGE)
       const flyout = await openManualWeighing(page)
       await pickCustomer(page, flyout, 'C0045')
       await flyout.locator('[data-test-subj="manual-weighing-gross"]').fill('275')

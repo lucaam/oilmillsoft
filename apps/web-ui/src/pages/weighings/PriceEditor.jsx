@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EuiButton, EuiFieldText, EuiFlexGroup, EuiFlexItem, EuiFormRow, EuiText } from '@elastic/eui'
 import { apiFetch, describeError, errorCodeMessage } from '../../lib/api'
@@ -14,9 +14,12 @@ import { decimalInput, isDecimal, pricePerKgFromTotal } from './weighingMath'
 // lineAmount, the backend's rounding); a typed total gives the price with 4 decimals.
 // Saving is online only (prices reflect the server's state), with If-Match on the version the
 // operator saw: a weighing changed meanwhile answers 412 and nothing is overwritten.
-// `onConflict(message)`: who shows the 412. The flyout does, above the editor: the reload that
-// follows brings a new version, the editor remounts on it and its own error would vanish.
-// Without it the editor shows the message itself (`weighing-price-error`).
+// A new version from the server (a save, another device, the live refresh) starts an untouched
+// editor again from the server's price; an edit in progress stays, with the version it was typed
+// on, so its save answers 412 instead of the refresh silently throwing the typed price away.
+// `onConflict(message)`: who shows the 412. The flyout does, above the editor, so the message
+// stays while the reload that follows brings the new version. Without it the editor shows the
+// message itself (`weighing-price-error`). After a 412 the editor starts again from the server.
 export default function PriceEditor({ weighing, onSaved, onConflict }) {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
@@ -29,6 +32,26 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
   const [total, setTotal] = useState(initialPrice !== '' && hasNet ? lineAmount(initialPrice, netKg) : '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // what the edit started from: the server's price and version when the editor last synced
+  const [base, setBase] = useState({ price: initialPrice, version: weighing.version ?? null })
+  const dirty = price !== base.price
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
+  const latest = useRef(weighing)
+  latest.current = weighing
+
+  const startFromServer = useCallback((current) => {
+    const serverPrice = priceText(current.applied_price_per_kg)
+    const serverHasNet = isDecimal(current.net_kg, 3, { positive: true })
+    setBase({ price: serverPrice, version: current.version ?? null })
+    setPrice(serverPrice)
+    setTotal(serverPrice !== '' && serverHasNet ? lineAmount(serverPrice, current.net_kg) : '')
+  }, [])
+
+  // a new version: an untouched editor follows the server, an edit in progress is left alone
+  useEffect(() => {
+    if (!dirtyRef.current) startFromServer(latest.current)
+  }, [weighing.version, weighing.applied_price_per_kg, weighing.net_kg, startFromServer])
 
   const priceValid = isDecimal(price, 4)
   const totalValid = total === '' || isDecimal(total, 2)
@@ -51,11 +74,14 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
     setSaving(true)
     setError('')
     try {
-      await apiFetch(`/weighings/${weighing.id}/`, {
+      const saved = await apiFetch(`/weighings/${weighing.id}/`, {
         method: 'PATCH',
         body: { applied_price_per_kg: decimalInput(price) },
-        ifMatch: weighing.version ?? null,
+        ifMatch: base.version,
       })
+      // the saved price is the new base: the reload that follows starts the editor from it. Without
+      // a version in the answer, the last one known: at worst a 412, never a save without If-Match
+      setBase({ price, version: saved?.version ?? latest.current.version ?? base.version })
       addToast({ title: t('weighings.price_saved'), color: 'success' })
       onConflict?.(null)
       onSaved?.()
@@ -64,7 +90,10 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
       const changed = saveError?.code === 'version_mismatch'
       if (changed && onConflict) onConflict(errorCodeMessage('version_mismatch') ?? describeError(saveError, t('weighings.price_save_failed')))
       else setError(changed ? errorCodeMessage('version_mismatch') : describeError(saveError, t('weighings.price_save_failed')))
-      if (changed) onSaved?.({ conflict: true })
+      if (changed) {
+        startFromServer(latest.current) // the edit was on an old version: the server's again
+        onSaved?.({ conflict: true })
+      }
     } finally {
       setSaving(false)
     }

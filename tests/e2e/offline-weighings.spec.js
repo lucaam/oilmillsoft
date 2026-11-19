@@ -3,7 +3,7 @@
 // actions. Customers C0042 and C0043 are reserved to WP6; what is created is deleted in `finally`.
 const { test, expect } = require('@playwright/test')
 const { SEED_PERSONAL_DATA, dumpIndexedDb, goOffline, goOnline } = require('./helpers/offline')
-const { deleteWeighings, openManualWeighing, pickCustomer, row, weighingsOf } = require('./helpers/weighings')
+const { WEIGHINGS_PAGE, deleteWeighings, openManualWeighing, pickCustomer, row, weighingsOf } = require('./helpers/weighings')
 
 const MANUAL = '**/api/v1/weighings/manual/'
 
@@ -23,7 +23,7 @@ test.describe('Pesate offline', () => {
         }
         await route.continue()
       })
-      await page.goto('/weighings')
+      await page.goto(WEIGHINGS_PAGE)
       const flyout = await openManualWeighing(page)
       await pickCustomer(page, flyout, 'C0042')
       await flyout.locator('[data-test-subj="manual-weighing-gross"]').fill('333')
@@ -54,7 +54,7 @@ test.describe('Pesate offline', () => {
     const created = []
     const writes = []
     try {
-      await page.goto('/weighings')
+      await page.goto(WEIGHINGS_PAGE)
       const flyout = await openManualWeighing(page)
       await pickCustomer(page, flyout, 'C0043') // chosen online: the name stays in memory only
       await flyout.locator('[data-test-subj="manual-weighing-gross"]').fill('251')
@@ -92,7 +92,7 @@ test.describe('Pesate offline', () => {
 
   test('I9: offline eliminazione, prezzo e rigenera QR sono disabilitati con "Non disponibile offline"', async ({ page, context }) => {
     const writes = []
-    await page.goto('/weighings')
+    await page.goto(WEIGHINGS_PAGE)
     const line = row(page, 'e2e-W5')
     await expect(line).toHaveCount(1)
     await goOffline(context, page)

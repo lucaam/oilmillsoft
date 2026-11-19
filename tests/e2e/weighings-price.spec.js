@@ -3,7 +3,7 @@
 // weighing e2e-W5: Giuseppe D'Angelo, validated, 410 kg; its price is restored in `finally`.
 const { test, expect } = require('@playwright/test')
 const { apiAs } = require('./authHelper')
-const { patch, row, weighingByRef } = require('./helpers/weighings')
+const { WEIGHINGS_PAGE, patch, row, weighingByRef } = require('./helpers/weighings')
 
 const pricePatch = (page) => page.waitForResponse((resp) => /\/api\/v1\/weighings\/\d+\/$/.test(resp.url()) && resp.request().method() === 'PATCH')
 
@@ -31,7 +31,7 @@ test.describe('Prezzo delle pesate', () => {
 
   test('C4: il prezzo al kg aggiorna il totale, si salva con If-Match e resta dopo il reload', async ({ page }) => {
     const w5 = await weighingByRef(page.request, 'e2e-W5')
-    await page.goto('/weighings')
+    await page.goto(WEIGHINGS_PAGE)
     const detail = await openPrice(page)
 
     await detail.locator('[data-test-subj="weighing-price"]').fill('0.25')
@@ -54,7 +54,7 @@ test.describe('Prezzo delle pesate', () => {
   test('C4: un totale digitato salva il prezzo al kg con 4 decimali, senza arrotondarlo ai centesimi', async ({ page }) => {
     // 55.35 EUR on 410 kg is 0.135 EUR/kg (13.50 EUR per quintal); with 2 decimals it was
     // saved as 0.14, i.e. 57.40 EUR.
-    await page.goto('/weighings')
+    await page.goto(WEIGHINGS_PAGE)
     const detail = await openPrice(page)
     await detail.locator('[data-test-subj="weighing-total"]').fill('55.35')
     await expect(detail.locator('[data-test-subj="weighing-price"]')).toHaveValue('0.135')
@@ -73,16 +73,21 @@ test.describe('Prezzo delle pesate', () => {
   })
 
   test('C4: un prezzo cambiato da un altro dispositivo non viene sovrascritto (412)', async ({ page }) => {
-    await page.goto('/weighings')
+    await page.goto(WEIGHINGS_PAGE)
     const detail = await openPrice(page)
     const w5 = await weighingByRef(page.request, 'e2e-W5')
+    // the operator is typing when another device changes the price
+    await detail.locator('[data-test-subj="weighing-price"]').fill('0.40')
     const other = await apiAs('admin')
     try {
       expect((await other.patch(`/api/v1/weighings/${w5.id}/`, { applied_price_per_kg: '0.31' })).ok()).toBeTruthy()
     } finally {
       await other.dispose()
     }
-    await detail.locator('[data-test-subj="weighing-price"]').fill('0.40')
+    // the refresh (live, or the poll) has brought the new version once the row shows it: the typed
+    // price is still there (the refresh used to replace it with the server's)
+    await expect(row(page, 'e2e-W5').locator('[data-test-subj="weighing-price-open"]')).toContainText(/0[,.]31/)
+    await expect(detail.locator('[data-test-subj="weighing-price"]')).toHaveValue('0.40')
     const refused = pricePatch(page)
     await detail.locator('[data-test-subj="weighing-price-save"]').click()
     expect((await refused).status()).toBe(412)
@@ -107,7 +112,7 @@ test.describe('Prezzo delle pesate', () => {
     const tokenOf = async () => (await (await page.request.get('/api/v1/public-queue/')).json()).queue.find((item) => item.queue_number === 1).public_token
     const before = await tokenOf()
 
-    await page.goto('/weighings')
+    await page.goto(WEIGHINGS_PAGE)
     const line = row(page, 'e2e-W5')
     await line.locator('[data-test-subj="euiCollapsedItemActionsButton"]').click()
     await page.getByRole('menuitem', { name: /Rigenera link pubblico|Reissue public link/ }).click()
@@ -120,7 +125,7 @@ test.describe('Prezzo delle pesate', () => {
 })
 
 test('la ricerca delle pesate interroga anche il server (non solo le ultime caricate)', async ({ page }) => {
-  await page.goto('/weighings')
+  await page.goto(WEIGHINGS_PAGE)
   await expect(row(page, 'e2e-W5')).toHaveCount(1)
   const searched = page.waitForRequest((request) => /\/api\/v1\/weighings\/\?.*search=Angelo/.test(request.url()))
   await page.locator('[data-test-subj="data-table-search"]').fill('Angelo')
@@ -131,8 +136,13 @@ test('la ricerca delle pesate interroga anche il server (non solo le ultime cari
 })
 
 test('il periodo si legge sul server e resta nell\'indirizzo', async ({ page }) => {
+  // the default is today, asked on the server from today's midnight (not the seed's rows: a run
+  // that crosses midnight has none today)
+  const isToday = (response) => response.url().includes('/api/v1/weighings/?') && response.url().includes('occurred_after')
+  const today = page.waitForResponse(isToday)
   await page.goto('/weighings')
-  await expect(row(page, 'e2e-W5')).toHaveCount(1)
+  await today
+  await expect(page.locator('[data-test-subj="weighings-period-today"]')).toHaveAttribute('aria-pressed', 'true')
   const search = page.locator('[data-test-subj="data-table-search"]')
   // the archived partita's weighing is 3 days old: not today (the oldest rows sort last, on a
   // later page: the search finds it or says there is nothing)
@@ -142,7 +152,9 @@ test('il periodo si legge sul server e resta nell\'indirizzo', async ({ page }) 
   const isAll = (response) => response.url().includes('/api/v1/weighings/?') && !response.url().includes('occurred_after')
   const all = page.waitForResponse(isAll)
   await page.locator('[data-test-subj="weighings-period-all"]').click()
-  expect((await (await all).json()).results.map((item) => item.source_ref)).toContain('e2e-W-arch')
+  // asked without occurred_after (not its body: the cleared search's debounced request can replace
+  // this one, and the body of a replaced request is gone); the row below is the server's answer
+  await all
   await expect(page).toHaveURL(/period=all/)
   await search.fill('W-arch')
   await expect(row(page, 'e2e-W-arch')).toHaveCount(1)

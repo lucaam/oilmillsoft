@@ -15,6 +15,7 @@
 
 import random
 from datetime import datetime, time, timedelta
+from datetime import timezone as dt_timezone
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -160,6 +161,26 @@ def _local_today_at(hour, minute=0):
     return timezone.make_aware(datetime.combine(timezone.localdate(), time(hour, minute)))
 
 
+# the fixtures of "today" span 4 hours of deliveries, given as minutes from the first one
+TODAY_SPAN_MINUTES = 240
+
+
+def _seed_today_at(minutes, now):
+    """When a fixture of "today" happened: always today and always before the seed.
+
+    Fixed hours (06:00 onwards) are in the future when the seed runs just after midnight, and then a
+    weighing created by a test is the oldest of the day and sorts past the first page. The fixtures
+    keep their order inside a window that ends a minute before the seed, squeezed after midnight.
+    """
+    # in UTC: aware arithmetic in Europe/Rome is wall-clock time, wrong on the nights the clock
+    # changes; "today" is the seed's own day, not the one at each call (a seed across midnight)
+    now = now.astimezone(dt_timezone.utc)
+    start_of_today = timezone.make_aware(datetime.combine(timezone.localdate(now), time(0))).astimezone(dt_timezone.utc)
+    window_end = max(start_of_today, now - timedelta(minutes=1))
+    window_start = max(start_of_today, window_end - timedelta(minutes=TODAY_SPAN_MINUTES))
+    return window_start + (window_end - window_start) * minutes / TODAY_SPAN_MINUTES
+
+
 def _ensure_e2e_user(username, role, password):
     """An E2E account: first name "E2E", the role as last name, the seed's password."""
     return ensure_user(username, role, password, first_name="E2E", last_name=role)
@@ -236,7 +257,7 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
         return config.member_price_per_kg if customer.is_member else config.non_member_price_per_kg
 
     weighing_specs = [
-        # key, customer, minutes after 06:00, net kg, validated
+        # key, customer, minutes after the first delivery of today (_seed_today_at), net kg, validated
         ("W1", "C0001", 0, "312.500", True),    # validated, not queued -> suggestion
         ("W2", "C0001", 20, "187.250", True),   # second delivery of the same customer
         ("W3", "C0002", 40, "240.000", False),  # pending validation
@@ -256,9 +277,10 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
         ("W12", None, 220, "210.000", False),
     ]
     weighings = {}
+    seeded_at = timezone.now()
     for key, customer_number, minutes, net_kg, validated in weighing_specs:
         customer = customers.get(customer_number) if customer_number else None
-        occurred_at = _local_today_at(6) + timedelta(minutes=minutes)
+        occurred_at = _seed_today_at(minutes, seeded_at)
         weighings[key] = Weighing.objects.create(
             customer=customer,
             source="e2e",
@@ -269,7 +291,7 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
             movement_type=1,
             applied_price_per_kg=price_for(customer),
             is_validated=validated,
-            validated_at=occurred_at + timedelta(minutes=5) if validated else None,
+            validated_at=min(occurred_at + timedelta(minutes=5), seeded_at) if validated else None,
         )
 
     now = timezone.now()
