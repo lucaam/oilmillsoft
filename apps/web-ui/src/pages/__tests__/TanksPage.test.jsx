@@ -3,33 +3,69 @@ import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
+import { DATA_CHANGED_EVENT } from '../../lib/api'
 
 configure({ asyncUtilTimeout: 10_000 })
 
+const toasts = []
 vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn() }),
+  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
+}))
+// the picker searches the customers on the server: a button that picks C0007 is enough here
+vi.mock('../../components/CustomerComboBox', () => ({
+  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
 
 import TanksPage, { tankLevel } from '../TanksPage'
 
-const NORD = { id: 1, code: 'T001', name: 'Botte Nord', capacity_liters: '1200.00', current_liters: 41.25, fill_percentage: 3.4, status: 'in_use', material: '', location: '', notes: '' }
-const SUD = { id: 2, code: 'T002', name: 'Botte Sud', capacity_liters: '900.00', current_liters: 0, fill_percentage: 0, status: 'available', material: '', location: '', notes: '' }
+const NORD = {
+  id: 1, code: 'T001', sian_code: 'S1', name: 'Botte Nord', capacity_liters: '1200.00', current_liters: '549.98', current_kg: '503.78',
+  free_liters: '650.02', fill_percent: '45.8', fill_percentage: '45.8', status: 'in_use', material: 'Acciaio', location: '', notes: '', retired_at: null,
+  owners: [{ customer_id: 7, customer_number: 'C0007', kg: '500.00', liters: '545.85' }, { customer_id: null, customer_number: null, kg: '3.78', liters: '4.13' }],
+  origins: [], warnings: [{ code: 'tank_multiple_owners', count: 2 }],
+}
+const SUD = {
+  id: 2, code: 'T002', sian_code: '', name: 'Botte Sud', capacity_liters: '900.00', current_liters: '0.00', current_kg: '0.00',
+  free_liters: '900.00', fill_percent: '0.0', fill_percentage: '0.0', status: 'available', material: '', location: '', notes: '',
+  retired_at: '2026-10-01T08:00:00Z', owners: [], origins: [], warnings: [],
+}
+const tankRef = { id: 1, code: 'T001', name: 'Botte Nord', sian_code: 'S1' }
+const movement = (id, kind, signed, extra = {}) => ({
+  id, storage_tank: tankRef, kind, direction: signed.startsWith('-') ? -1 : 1, kg: signed.replace('-', ''), liters: '0.00', signed_kg: signed, signed_liters: signed,
+  owner: { customer_id: 7, customer_number: 'C0007' }, reversed_by_id: null, reverses_id: null, reversible: false, source_action: null,
+  reason: '', document_ref: '', notes: '', moved_at: `2026-11-1${id % 10}T08:00:00Z`, created_by: 'e2e.office', ...extra,
+})
 const MOVEMENTS = [
-  { id: 31, storage_tank: NORD, movement_type: 'load', liters: '41.25', moved_at: '2026-11-13T07:00:00Z', notes: 'Carico seed' },
-  { id: 32, storage_tank: SUD, movement_type: 'unload', liters: '5.00', moved_at: '2026-11-13T08:00:00Z', notes: 'Scarico' },
+  movement(31, 'milling_load', '37.79', { source_action: 'change_destination' }),
+  movement(32, 'return_bulk', '-10.00', { reversed_by_id: 33, document_ref: 'DDT 12' }),
+  movement(33, 'reversal', '10.00', { reverses_id: 32, reason: 'Ritiro registrato due volte' }),
+  movement(34, 'return_bulk', '-5.00', { reversible: true }),
 ]
 
-let createResponse
-let fetchMock
+let requests
+let answers
+let failLoad
 beforeEach(() => {
   undoStore.setLastAction(null)
-  createResponse = { ok: true, status: 201, json: async () => ({ id: 99, code: 'T099' }) }
-  fetchMock = vi.fn(async (url, options = {}) => {
-    if (options.method === 'POST') return createResponse
-    if (String(url).includes('/storage-tanks/')) return { ok: true, status: 200, json: async () => ({ results: [NORD, SUD], next: null }) }
-    return { ok: true, status: 200, json: async () => ({ results: MOVEMENTS, next: null }) }
-  })
-  vi.stubGlobal('fetch', fetchMock)
+  toasts.length = 0
+  requests = []
+  answers = {}
+  failLoad = false
+  vi.stubGlobal('fetch', vi.fn(async (input, options = {}) => {
+    const url = String(input)
+    const method = options.method || 'GET'
+    requests.push({ url, method, body: options.body ? JSON.parse(options.body) : undefined, key: options.headers?.['Idempotency-Key'] ?? null })
+    const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+    if (failLoad && method === 'GET') return reply(null, 503)
+    if (method !== 'GET') {
+      const answer = Object.entries(answers).find(([path]) => url.includes(path))
+      if (answer) return answer[1]
+      return reply({}, 201)
+    }
+    if (url.includes('/storage-tanks/')) return reply({ results: [NORD, SUD], next: null })
+    if (url.includes('/tank-movements/')) return reply({ results: MOVEMENTS, count: MOVEMENTS.length, next: null })
+    return reply({})
+  }))
 })
 
 afterEach(() => {
@@ -37,57 +73,208 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
-const renderPage = () => render(
+const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+const as = (role, extra = {}) => ({ role, username: `e2e.${role}`, ...extra })
+const renderPage = (user = as('admin')) => render(
   <EuiProvider colorMode="light">
     <MemoryRouter initialEntries={['/tanks']}>
-      <TanksPage />
+      <TanksPage user={user} />
     </MemoryRouter>
   </EuiProvider>,
 )
+const writes = (path) => requests.filter((request) => request.method !== 'GET' && request.url.includes(path))
+const reads = (path) => requests.filter((request) => request.method === 'GET' && request.url.includes(path))
 
-describe('TanksPage', { timeout: 20_000 }, () => {
-  it('filters the movements by type with the chips', async () => {
+async function openDetail(code = 'T001') {
+  const row = await screen.findByTestId(`tanks-row-${code}`)
+  fireEvent.click(within(row).getByTestId('tanks-detail-open'))
+  return screen.findByTestId(`tanks-detail-${code}`)
+}
+
+describe('TanksPage', { timeout: 30_000 }, () => {
+  it('lists the tanks with their fill, kilos, free litres, owners and warnings', async () => {
     renderPage()
-    await screen.findByTestId('tanks-movement-row-32')
-    expect(screen.getByTestId('tanks-movement-row-31')).toHaveTextContent('41,25 L')
-    fireEvent.click(screen.getByTestId('data-table-chip-load'))
-    await waitFor(() => expect(screen.queryByTestId('tanks-movement-row-32')).toBeNull())
-    expect(screen.getByTestId('tanks-movement-row-31')).toBeInTheDocument()
+    const nord = await screen.findByTestId('tanks-row-T001')
+    expect(nord).toHaveTextContent('S1')
+    expect(nord).toHaveTextContent('45,8%')
+    expect(nord).toHaveTextContent('503,78 kg')
+    expect(nord).toHaveTextContent('650,02 L / 1200,00 L')
+    expect(nord).toHaveTextContent('C0007, Frantoio')
+    expect(within(nord).getByTestId('tanks-badge-multi-owner')).toHaveTextContent('2 proprietari')
+    expect(within(nord).queryByTestId('tanks-badge-retired')).toBeNull()
+    const sud = screen.getByTestId('tanks-row-T002')
+    expect(within(sud).getByTestId('tanks-badge-retired')).toHaveTextContent('Ritirata')
+    expect(screen.getByTestId('tanks-table')).not.toHaveTextContent('NaN')
+    // movements are immutable: nothing to create by hand, nothing to delete
+    expect(screen.queryByTestId('tanks-new-movement')).toBeNull()
+    expect(screen.queryByTestId('tanks-delete-movement')).toBeNull()
   })
 
-  it('reads the level the same with numbers or with decimal strings from the API', async () => {
-    const asNumbers = tankLevel({ ...NORD, current_liters: 41.25, fill_percentage: 3.44 })
-    const asStrings = tankLevel({ ...NORD, current_liters: '41.25', fill_percentage: '3.44' })
+  it('reads the level the same with numbers or with decimal strings from the API', () => {
+    const asNumbers = tankLevel({ ...NORD, current_liters: 41.25, fill_percent: 3.44 })
+    const asStrings = tankLevel({ ...NORD, current_liters: '41.25', fill_percent: '3.44' })
     expect(asNumbers).toEqual({ fill: 3.44, liters: 41.25, capacity: 1200 })
     expect(asStrings).toEqual(asNumbers)
+    // the older name of the fill still reads
     expect(tankLevel({ capacity_liters: '0.00', current_liters: null, fill_percentage: '130.0' })).toEqual({ fill: 100, liters: 0, capacity: 1 })
-    // the page renders the strings without breaking
-    fetchMock.mockImplementation(async (url) => (String(url).includes('/storage-tanks/')
-      ? { ok: true, status: 200, json: async () => ({ results: [{ ...NORD, current_liters: '41.25', fill_percentage: '3.44' }], next: null }) }
-      : { ok: true, status: 200, json: async () => ({ results: [], next: null }) }))
+  })
+
+  it('offers the stock operations by role: adjustments by policy, no retire for the office', async () => {
+    renderPage(as('office'))
+    await screen.findByTestId('tanks-row-T001')
+    expect(screen.getByTestId('tanks-new')).toBeInTheDocument()
+    expect(screen.getByTestId('tanks-new-withdrawal')).toBeInTheDocument()
+    expect(screen.getByTestId('tanks-new-transfer')).toBeInTheDocument()
+    expect(screen.queryByTestId('tanks-new-loss')).toBeNull()
+    expect(screen.queryByTestId('tanks-new-opening')).toBeNull()
+    const detail = await openDetail()
+    expect(within(detail).queryByTestId('tanks-retire')).toBeNull()
+    await within(detail).findByTestId('tanks-movement-row-34')
+    expect(within(detail).queryByTestId('tanks-reverse-movement')).toBeNull()
+  })
+
+  it('lets the office adjust when the policy says so', async () => {
+    renderPage(as('office', { policy_roles: { stock_adjustment_roles: 'staff' } }))
+    await screen.findByTestId('tanks-row-T001')
+    expect(screen.getByTestId('tanks-new-loss')).toBeInTheDocument()
+    expect(screen.getByTestId('tanks-new-opening')).toBeInTheDocument()
+  })
+
+  it('keeps the latest movements as a list with chips by kind', async () => {
     renderPage()
-    expect(await screen.findByTestId('tanks-card-T001')).not.toHaveTextContent('NaN')
+    const recent = await screen.findByTestId('tanks-recent-movements')
+    await within(recent).findByTestId('tanks-recent-row-31')
+    expect(within(recent).getByTestId('tanks-recent-row-31')).toHaveTextContent('+37,79 kg')
+    expect(within(recent).getByTestId('tanks-recent-row-32')).toHaveTextContent('Stornato')
+    fireEvent.click(within(recent).getByTestId('data-table-chip-withdrawals'))
+    await waitFor(() => expect(within(recent).queryByTestId('tanks-recent-row-31')).toBeNull())
+    expect(within(recent).getByTestId('tanks-recent-row-34')).toBeInTheDocument()
+    expect(within(recent).queryByTestId('tanks-recent-row-33')).toBeNull()
+  })
+
+  it('shows a tank with the stock of each owner and its movements, reversed ones marked', async () => {
+    renderPage()
+    const detail = await openDetail()
+    expect(within(detail).getByTestId('tanks-owner-row-C0007')).toHaveTextContent('500,00 kg')
+    expect(within(detail).getByTestId('tanks-owner-row-mill')).toHaveTextContent('Frantoio')
+    expect(within(detail).getByTestId('tanks-owner-row-mill')).toHaveTextContent('3,78 kg')
+    const movements = within(detail).getByTestId('tanks-movements')
+    await within(movements).findByTestId('tanks-movement-row-32')
+    expect(reads('/tank-movements/?tank=1&page_size=50')).toHaveLength(1)
+    expect(within(within(movements).getByTestId('tanks-movement-row-32')).getByTestId('tanks-movement-reversed')).toHaveTextContent('Stornato')
+    // a milling load is corrected by changing the destination, never reversed here
+    const load = within(movements).getByTestId('tanks-movement-row-31')
+    expect(within(load).getByTestId('tanks-movement-source-action')).toHaveTextContent('cambiando la destinazione')
+    expect(within(load).queryByTestId('tanks-reverse-movement')).toBeNull()
+    expect(within(within(movements).getByTestId('tanks-movement-row-32')).queryByTestId('tanks-reverse-movement')).toBeNull()
+    expect(within(within(movements).getByTestId('tanks-movement-row-34')).getByTestId('tanks-reverse-movement')).toBeInTheDocument()
+    expect(within(detail).getByTestId('tanks-detail-warnings')).toHaveTextContent('più proprietari')
+  })
+
+  it('reverses a movement only with a reason of at least 10 characters', async () => {
+    answers['/tank-movements/34/reverse/'] = json({ reversal: { id: 35 }, movements: [{ id: 35 }], warnings: [] }, 201)
+    renderPage()
+    const detail = await openDetail()
+    const row = await within(detail).findByTestId('tanks-movement-row-34')
+    fireEvent.click(within(row).getByTestId('tanks-reverse-movement'))
+    const modal = await screen.findByTestId('tanks-reverse-modal')
+    expect(within(modal).getByTestId('tanks-reverse-summary')).toHaveTextContent('Ritiro di -5,00 kg nella botte S1 (C0007')
+    fireEvent.change(within(modal).getByTestId('tanks-reverse-reason'), { target: { value: 'Errore' } })
+    fireEvent.click(within(modal).getByTestId('confirmModalConfirmButton'))
+    expect(await within(modal).findByText('Il motivo va da 10 a 200 caratteri.')).toBeInTheDocument()
+    expect(writes('/reverse/')).toHaveLength(0)
+
+    const tankReads = reads('/storage-tanks/').length
+    fireEvent.change(within(modal).getByTestId('tanks-reverse-reason'), { target: { value: 'Ritiro registrato due volte' } })
+    fireEvent.click(within(modal).getByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(screen.queryByTestId('tanks-reverse-modal')).toBeNull())
+    expect(writes('/reverse/')).toEqual([expect.objectContaining({ method: 'POST', body: { reason: 'Ritiro registrato due volte' }, key: expect.stringMatching(/^[0-9a-f-]{36}$/) })])
+    expect(toasts.at(-1)).toMatchObject({ title: 'Movimento stornato', color: 'success' })
+    await waitFor(() => expect(reads('/storage-tanks/').length).toBeGreaterThan(tankReads))
+    expect(undoStore.getLastAction()).toBeNull() // a reversal has no undo
+  })
+
+  it('shows why the server refused a reversal', async () => {
+    answers['/tank-movements/34/reverse/'] = json({ code: 'stock_negative', detail: 'Giacenza insufficiente.', tank_id: 1, available_kg: '2.00' }, 409)
+    renderPage()
+    const detail = await openDetail()
+    fireEvent.click(within(await within(detail).findByTestId('tanks-movement-row-34')).getByTestId('tanks-reverse-movement'))
+    const modal = await screen.findByTestId('tanks-reverse-modal')
+    fireEvent.change(within(modal).getByTestId('tanks-reverse-reason'), { target: { value: 'Ritiro registrato due volte' } })
+    fireEvent.click(within(modal).getByTestId('confirmModalConfirmButton'))
+    expect(await within(modal).findByTestId('tanks-reverse-error')).toHaveTextContent('Giacenza insufficiente: disponibili 2,00 kg.')
+  })
+
+  it('retires a tank after the confirmation (admins)', async () => {
+    renderPage(as('admin'))
+    const detail = await openDetail()
+    fireEvent.click(within(detail).getByTestId('tanks-retire'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(writes('/storage-tanks/1/')).toHaveLength(1))
+    const [patch] = writes('/storage-tanks/1/')
+    expect(patch.method).toBe('PATCH')
+    expect(Number.isNaN(Date.parse(patch.body.retired_at))).toBe(false)
+    // a retired tank goes back in use with null
+    fireEvent.click(within(screen.getByTestId('tanks-row-T002')).getByTestId('tanks-detail-open'))
+    const sud = await screen.findByTestId('tanks-detail-T002')
+    fireEvent.click(within(sud).getByTestId('tanks-unretire'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(writes('/storage-tanks/2/')).toHaveLength(1))
+    expect(writes('/storage-tanks/2/')[0].body).toEqual({ retired_at: null })
+  })
+
+  it('records a withdrawal from the page, with the stock of the customer in each tank', async () => {
+    answers['/stock/withdrawals/'] = json({ movement: { id: 40 }, balance_kg: '490.00', warnings: [{ code: 'late_registration', severity: 'info' }] }, 201)
+    renderPage(as('office'))
+    await screen.findByTestId('tanks-row-T001')
+    fireEvent.click(screen.getByTestId('tanks-new-withdrawal'))
+    const flyout = await screen.findByTestId('stock-withdrawal-flyout')
+    fireEvent.click(within(flyout).getByTestId('stock-withdrawal-customer'))
+    // a retired tank can still be emptied
+    expect(within(flyout).getByTestId('stock-withdrawal-tank')).toHaveTextContent('S1 · Botte Nord · del cliente 500,00 kg')
+    expect(within(flyout).getByTestId('stock-withdrawal-tank')).toHaveTextContent('T002 · Botte Sud · ritirata')
+    fireEvent.change(within(flyout).getByTestId('stock-withdrawal-tank'), { target: { value: '1' } })
+    fireEvent.change(within(flyout).getByTestId('stock-withdrawal-kg'), { target: { value: '10' } })
+    expect(flyout).toHaveTextContent('Disponibili 500,00 kg')
+    fireEvent.click(within(flyout).getByTestId('stock-withdrawal-save'))
+    await waitFor(() => expect(screen.queryByTestId('stock-withdrawal-flyout')).toBeNull())
+    expect(writes('/stock/withdrawals/')[0].body).toMatchObject({ customer_id: 7, tank_id: 1, kg: '10' })
+    expect(toasts.at(-1)).toMatchObject({ title: 'Ritiro di 10,00 kg registrato: saldo 490,00 kg', text: 'Registrazione oltre i 6 giorni dal fatto: il motivo è annotato.' })
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('reloads on the stock and queue events', async () => {
+    renderPage()
+    await screen.findByTestId('tanks-row-T001')
+    const before = reads('/storage-tanks/').length
+    window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'stock.updated', tank_id: 1 } }))
+    await waitFor(() => expect(reads('/storage-tanks/').length).toBe(before + 1))
+    window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'queue.delivered' } }))
+    await waitFor(() => expect(reads('/storage-tanks/').length).toBe(before + 2))
+    window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'weighings.created' } }))
+    expect(reads('/storage-tanks/').length).toBe(before + 2)
   })
 
   it('registers the undo of a new tank only after the server created it', async () => {
+    answers['/storage-tanks/'] = json({ id: 99, code: 'T099' }, 201)
     renderPage()
-    await screen.findByTestId('tanks-card-T001')
+    await screen.findByTestId('tanks-row-T001')
     fireEvent.click(screen.getByTestId('tanks-new'))
     const flyout = await screen.findByTestId('tanks-form-flyout')
     fireEvent.change(within(flyout).getByTestId('tanks-form-code'), { target: { value: 'T099' } })
+    fireEvent.change(within(flyout).getByTestId('tanks-form-sian-code'), { target: { value: 'S9' } })
     fireEvent.change(within(flyout).getByTestId('tanks-form-name'), { target: { value: 'Botte E2E' } })
     fireEvent.change(within(flyout).getByTestId('tanks-form-capacity'), { target: { value: '500' } })
     fireEvent.click(screen.getByTestId('tanks-form-save'))
 
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ type: 'tank_create', page: 'tanks', undo: { endpoint: '/storage-tanks/99/', method: 'DELETE' } }))
-    const [, options] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')
-    expect(JSON.parse(options.body)).toMatchObject({ code: 'T099', capacity_liters: '500' })
+    expect(writes('/storage-tanks/')[0].body).toMatchObject({ code: 'T099', sian_code: 'S9', capacity_liters: '500' })
   })
 
   it('registers no undo and keeps the form open when the server refuses', async () => {
-    createResponse = { ok: false, status: 400, json: async () => ({ capacity_liters: ['Assicurati che questo valore sia maggiore di 0.'] }) }
+    answers['/storage-tanks/'] = json({ capacity_liters: ['Assicurati che questo valore sia maggiore di 0.'] }, 400)
     renderPage()
-    await screen.findByTestId('tanks-card-T001')
+    await screen.findByTestId('tanks-row-T001')
     fireEvent.click(screen.getByTestId('tanks-new'))
     const flyout = await screen.findByTestId('tanks-form-flyout')
     fireEvent.change(within(flyout).getByTestId('tanks-form-code'), { target: { value: 'T001' } })
@@ -100,10 +287,11 @@ describe('TanksPage', { timeout: 20_000 }, () => {
   })
 
   it('shows a failed load as an error, not as "no tanks"', async () => {
-    fetchMock.mockImplementation(async () => ({ ok: false, status: 503, json: async () => null }))
+    failLoad = true
     renderPage()
-    expect(await screen.findByTestId('tanks-error')).toHaveTextContent('Impossibile caricare botti e movimenti. (HTTP 503)')
+    expect(await screen.findByTestId('tanks-error')).toHaveTextContent('Impossibile caricare le botti. (HTTP 503)')
     expect(screen.queryByTestId('tanks-empty')).toBeNull()
-    expect(screen.getByTestId('data-table-error')).toBeInTheDocument()
+    expect(within(screen.getByTestId('tanks-table')).getByTestId('data-table-error')).toBeInTheDocument()
+    expect(within(screen.getByTestId('tanks-recent-movements')).getByTestId('data-table-error')).toBeInTheDocument()
   })
 })

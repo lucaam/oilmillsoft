@@ -1,0 +1,176 @@
+import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { EuiProvider } from '@elastic/eui'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// the whole queue page renders in the second block: slow in jsdom when the suite runs in parallel
+configure({ asyncUtilTimeout: 10_000 })
+
+const toasts = []
+vi.mock('../../../notifications/NotificationProvider', () => ({
+  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
+}))
+vi.mock('../../../features/credits/usePickupGuard', () => ({ default: () => ({ beforePickup: async () => ({ proceed: true }), afterPickup: () => {}, element: null }) }))
+vi.mock('../../../features/compliance/useMillingStartGuard', () => ({ default: () => ({ beforeStart: async () => ({ proceed: true }), onStartRefused: async () => ({ retry: false }), element: null }) }))
+// The ADM-2 slot as a marker that records its props and reports a T0B choice on a click.
+const { fieldProps } = vi.hoisted(() => ({ fieldProps: [] }))
+vi.mock('../../../features/stock/MillingDestinationField', () => ({
+  default: (props) => {
+    fieldProps.push(props)
+    return (
+      <div data-test-subj="slot-destination-field" data-ticket={props.ticket?.id} data-value={JSON.stringify(props.value)}>
+        <button type="button" data-test-subj="slot-destination-t0b" onClick={() => props.onChange({ destination: 't0b', tank_id: 3 })}>T0B</button>
+        {props.isInvalid && <span data-test-subj="slot-destination-error">{props.error}</span>}
+      </div>
+    )
+  },
+}))
+
+import AdvanceDialog from '../AdvanceDialog'
+import QueuePage from '../../QueuePage'
+import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
+import { resetOilSettingsForTests } from '../../../features/oil/oilSettings'
+
+const customer = (number) => ({ id: Number(number.slice(1)), customer_number: number, full_name: `Cliente ${number}`, email: '', mobile: '' })
+const ticket = (id, number, status, code, extra = {}) => ({
+  id, queue_number: number, position: number, status, olives_kg: '275.00', customer: customer(code), batch: null, weighings: [], ...extra,
+})
+const MILLING = ticket(13, 9, 'milling', 'C0023', { batch: { id: 33, version: 1, oil_liters: null, sian_mode: '', storage_tank: null, started_at: '2026-11-19T08:00:00+01:00' } })
+const QUEUED = ticket(12, 8, 'queued', 'C0022')
+const QUEUED_2 = ticket(15, 10, 'queued', 'C0025')
+const office = { id: 4, role: 'office', username: 'e2e.office' }
+const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+
+beforeEach(() => {
+  fieldProps.length = 0
+  toasts.length = 0
+  resetOilSettingsForTests()
+  window.localStorage.clear()
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('AdvanceDialog', { timeout: 20_000 }, () => {
+  it('asks the destination of the partita it completes and hands it to onConfirm with the oil', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, headers: new Headers(), json: async () => ({}) })))
+    const onConfirm = vi.fn()
+    wrap(<AdvanceDialog preview={{ completed: MILLING, started: [QUEUED] }} user={office} onConfirm={onConfirm} onClose={vi.fn()} />)
+    const field = screen.getByTestId('slot-destination-field')
+    expect(field).toHaveAttribute('data-ticket', '13')
+    expect(fieldProps.at(-1).user).toBe(office)
+    fireEvent.click(screen.getByTestId('slot-destination-t0b'))
+    fireEvent.change(screen.getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
+    fireEvent.click(screen.getByTestId('queue-advance-confirm'))
+    expect(onConfirm).toHaveBeenCalledWith({ value: '41.25', unit: 'l' }, { destination: 't0b', tank_id: 3 })
+  })
+
+  it('has no destination when nothing completes, and sends none', () => {
+    const onConfirm = vi.fn()
+    wrap(<AdvanceDialog preview={{ completed: null, started: [QUEUED] }} user={office} onConfirm={onConfirm} onClose={vi.fn()} />)
+    expect(screen.queryByTestId('slot-destination-field')).toBeNull()
+    fireEvent.click(screen.getByTestId('queue-advance-confirm'))
+    expect(onConfirm).toHaveBeenCalledWith(null, { destination: null, tank_id: null })
+  })
+
+  it("shows a refusal about the destination on the field, not in the dialog's callout", () => {
+    wrap(<AdvanceDialog preview={{ completed: MILLING, started: [] }} user={office} destinationError="La botte non ha posto." onConfirm={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.getByTestId('slot-destination-error')).toHaveTextContent('La botte non ha posto.')
+    expect(screen.queryByTestId('queue-advance-error')).toBeNull()
+  })
+
+  it('tells what was done and why some partite did not start, with only "Chiudi"', () => {
+    const onClose = vi.fn()
+    const result = {
+      completed_id: 13,
+      completed_queue_number: 9,
+      started_queue_numbers: [10],
+      skipped: [{ ticket_id: 12, code: 'fascicolo_required' }, { ticket_id: 77, code: 'stale_status' }, { ticket_id: 78, code: 'unknown_reason' }],
+    }
+    wrap(<AdvanceDialog preview={{ completed: MILLING, started: [QUEUED, QUEUED_2] }} user={office} result={result} onConfirm={vi.fn()} onClose={onClose} />)
+    expect(screen.getByTestId('queue-advance-result')).toHaveTextContent('Completata #9, avviate #10.')
+    const skipped = screen.getByTestId('queue-advance-skipped')
+    // the partita of the preview by number and customer; an unknown one by id
+    expect(within(skipped).getByTestId('queue-advance-skipped-12')).toHaveTextContent('#8 (C0022): fascicolo_required')
+    // a known stable code: its translation
+    expect(within(skipped).getByTestId('queue-advance-skipped-77')).toHaveTextContent('Partita 77:')
+    expect(within(skipped).getByTestId('queue-advance-skipped-77')).not.toHaveTextContent('stale_status')
+    expect(within(skipped).getByTestId('queue-advance-skipped-78')).toHaveTextContent('Partita 78: unknown_reason')
+    expect(screen.queryByTestId('queue-advance-confirm')).toBeNull()
+    expect(screen.queryByTestId('slot-destination-field')).toBeNull()
+    fireEvent.click(screen.getByTestId('queue-advance-close'))
+    expect(onClose).toHaveBeenCalled()
+  })
+})
+
+// --- QueuePage: confirmAdvance with the destination and the skipped partite ---
+const TRANSITIONS = { queued: ['milling'], milling: ['queued', 'completed'], completed: ['milling', 'collected'], collected: ['completed'] }
+const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+let advanceRequests
+let advanceAnswers
+
+function stubQueue() {
+  advanceRequests = []
+  vi.stubGlobal('fetch', vi.fn(async (input, options = {}) => {
+    const url = String(input)
+    if (url.includes('/advance-queue/')) {
+      advanceRequests.push(JSON.parse(options.body))
+      return advanceAnswers.shift() ?? reply({ completed_id: 13, completed_queue_number: 9, started_queue_numbers: [8], started_ids: [12] })
+    }
+    if (url.includes('scope=active')) return reply([{ ...MILLING, allowed_transitions: TRANSITIONS.milling }, { ...QUEUED, allowed_transitions: TRANSITIONS.queued }])
+    if (url.includes('scope=archived')) return reply([])
+    if (url.includes('/suggestions/')) return reply([])
+    if (url.includes('/transitions/')) return reply({ transitions: TRANSITIONS, removable: ['queued'] })
+    if (url.includes('/operations/insights/')) return reply({ kpis: {}, queue_snapshot: { milling_capacity: 1, free_milling_slots: 0 }, predictions: [] })
+    if (url.includes('/app-settings/')) return reply({ oil_density_kg_per_l: '0.9160' })
+    if (url.includes('/auth/state/')) return reply({ authenticated: true, user: office })
+    return reply({})
+  }))
+}
+
+async function openAdvance() {
+  render(
+    <EuiProvider colorMode="light">
+      <ConnectivityProvider user={office}>
+        <QueuePage user={office} />
+      </ConnectivityProvider>
+    </EuiProvider>,
+  )
+  await screen.findAllByTestId('queue-ticket-card')
+  await waitFor(() => expect(screen.getByTestId('queue-advance')).toBeEnabled())
+  fireEvent.click(screen.getByTestId('queue-advance'))
+  return screen.findByTestId('queue-advance-dialog')
+}
+
+describe('QueuePage "Avanza…" with the destination', { timeout: 30_000 }, () => {
+  it('sends the destination of the partita it completes in the advance body', async () => {
+    advanceAnswers = []
+    stubQueue()
+    const dialog = await openAdvance()
+    fireEvent.click(within(dialog).getByTestId('slot-destination-t0b'))
+    fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
+    await waitFor(() => expect(advanceRequests).toHaveLength(1))
+    expect(advanceRequests[0]).toEqual({ expected_completed_id: 13, destination: 't0b', tank_id: 3 })
+    await waitFor(() => expect(screen.queryByTestId('queue-advance-dialog')).toBeNull())
+  })
+
+  it('shows a refusal about the tank on the destination field and keeps the dialog open', async () => {
+    advanceAnswers = [reply({ code: 'tank_mixed_origin', detail: "La botte contiene olio di un'altra provenienza." }, 409)]
+    stubQueue()
+    const dialog = await openAdvance()
+    fireEvent.click(within(dialog).getByTestId('slot-destination-t0b'))
+    fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
+    expect(await within(dialog).findByTestId('slot-destination-error')).toHaveTextContent("un'altra provenienza")
+    expect(within(dialog).queryByTestId('queue-advance-error')).toBeNull()
+  })
+
+  it('keeps the dialog open with the partite the guard left queued', async () => {
+    advanceAnswers = [reply({ completed_id: 13, completed_queue_number: 9, started_queue_numbers: [], started_ids: [], skipped: [{ ticket_id: 12, code: 'fascicolo_required' }] })]
+    stubQueue()
+    const dialog = await openAdvance()
+    fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
+    const skipped = await screen.findByTestId('queue-advance-skipped')
+    expect(within(skipped).getByTestId('queue-advance-skipped-12')).toHaveTextContent('#8 (C0022)')
+    expect(screen.getByTestId('queue-advance-result')).toHaveTextContent('Completata #9.')
+    expect(advanceRequests[0]).toEqual({ expected_completed_id: 13 }) // no choice: the server decides
+    fireEvent.click(screen.getByTestId('queue-advance-close'))
+    await waitFor(() => expect(screen.queryByTestId('queue-advance-dialog')).toBeNull())
+  })
+})

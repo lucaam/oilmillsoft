@@ -1,4 +1,4 @@
-"""Wave C review fixes (backend): tanks and movements audited through services.tanks, the
+"""Wave C review fixes (backend): tanks audited through services.tanks (movements immutable since ADM-2), the
 customer deletion audited, the weighing deletion published, tank quantities as decimal
 strings, the oil parameters readable by the queue operators."""
 
@@ -73,45 +73,49 @@ def test_a_tank_with_movements_is_not_deleted_and_leaves_no_event(client):
     assert _events("tank.deleted") == []  # rolled back with the refused delete
 
 
-def test_a_movement_is_created_changed_and_deleted_with_an_audit_event_each(client):
-    office = _login(client, UserProfile.ROLE_OFFICE)
+def test_movements_are_immutable_and_their_api_writes_nothing(client):
+    # ADM-2 (wave E): the generic create, edit and delete are gone (405 movement_immutable);
+    # services.stock is the only writer, a mistake is reversed (test_stock.py)
+    _login(client, UserProfile.ROLE_OFFICE)
     tank = StorageTank.objects.create(code="B3", name="Botte", capacity_liters=Decimal("500"))
     batch = MillingBatchFactory(ticket__customer=CustomerFactory(full_name="Giuseppina Abbracciavento"))
+    movement = TankMovement.objects.create(storage_tank=tank, movement_type=TankMovement.TYPE_LOAD, liters=Decimal("10"))
 
     created = _send(client, "post", MOVEMENTS, {"storage_tank_id": tank.id, "milling_batch_id": batch.id,
                                                  "movement_type": "load", "liters": "45.5", "notes": "Abbracciavento"})
-    assert created.status_code == 201, created.content
-    movement_id = created.json()["id"]
-    (event,) = _events("tank_movement.created")
-    assert event.actor == office and event.target_type == "tankmovement"
-    assert event.after["liters"] == "45.50" and event.after["queue_ticket_id"] == batch.ticket_id
-    assert event.after["storage_tank_code"] == "B3"
-
-    assert _send(client, "patch", f"{MOVEMENTS}{movement_id}/", {"liters": "40.00"}).status_code == 200
-    (event,) = _events("tank_movement.updated")
-    assert event.payload["fields"] == ["liters"]
-    assert (event.before["liters"], event.after["liters"]) == ("45.50", "40.00")
-
-    assert client.delete(f"{MOVEMENTS}{movement_id}/").status_code == 204
-    (event,) = _events("tank_movement.deleted")
-    assert event.actor == office and event.before["liters"] == "40.00"
-    assert not TankMovement.objects.filter(pk=movement_id).exists()
-
-    dumped = json.dumps([[e.payload, e.before, e.after] for e in AuditEvent.objects.filter(event_type__startswith="tank_movement.")])
-    assert "Abbracciavento" not in dumped and "Giuseppina" not in dumped
+    changed = _send(client, "patch", f"{MOVEMENTS}{movement.id}/", {"liters": "40.00"})
+    deleted = client.delete(f"{MOVEMENTS}{movement.id}/")
+    assert [response.status_code for response in (created, changed, deleted)] == [405, 405, 405]
+    assert {response.json()["code"] for response in (created, changed, deleted)} == {"movement_immutable"}
+    assert list(TankMovement.objects.values_list("id", "liters")) == [(movement.id, Decimal("10.00"))]
+    assert not AuditEvent.objects.filter(event_type__startswith="tank_movement.").exists()
 
 
-@pytest.mark.parametrize("role", [UserProfile.ROLE_TABLET, UserProfile.ROLE_FORKLIFT, UserProfile.ROLE_VIEWER])
+@pytest.mark.parametrize("role", [UserProfile.ROLE_FORKLIFT, UserProfile.ROLE_VIEWER])
 def test_tanks_and_movements_are_for_office_staff_only(client, role):
     tank = StorageTank.objects.create(code="B4", name="Botte", capacity_liters=Decimal("500"))
     _login(client, role)
 
     assert client.get(TANKS).status_code == 403
+    assert client.get(MOVEMENTS).status_code == 403
     assert _send(client, "post", TANKS, {"code": "B5", "name": "x", "capacity_liters": "1"}).status_code == 403
     assert _send(client, "patch", f"{TANKS}{tank.id}/", {"name": "y"}).status_code == 403
     assert client.delete(f"{TANKS}{tank.id}/").status_code == 403
     assert _send(client, "post", MOVEMENTS, {"storage_tank_id": tank.id, "movement_type": "load", "liters": "1"}).status_code == 403
     assert StorageTank.objects.count() == 1 and TankMovement.objects.count() == 0
+    assert not AuditEvent.objects.filter(event_type__startswith="tank").exists()
+
+
+def test_the_tablet_reads_the_tanks_only_to_choose_a_t0b_one(client):
+    # ADM-2 (wave E, §4.4): the reduced form, no movement, no write
+    tank = StorageTank.objects.create(code="B4", name="Botte", capacity_liters=Decimal("500"))
+    _login(client, UserProfile.ROLE_TABLET)
+
+    assert client.get(TANKS).status_code == 200
+    assert client.get(MOVEMENTS).status_code == 403
+    assert _send(client, "post", TANKS, {"code": "B5", "name": "x", "capacity_liters": "1"}).status_code == 403
+    assert _send(client, "patch", f"{TANKS}{tank.id}/", {"name": "y"}).status_code == 403
+    assert client.delete(f"{TANKS}{tank.id}/").status_code == 403
     assert not AuditEvent.objects.filter(event_type__startswith="tank").exists()
 
 
@@ -127,8 +131,8 @@ def test_invalid_tanks_and_movements_are_a_400_without_an_event(client):
 
     assert _send(client, "post", TANKS, {"code": "B7", "name": "Doppia", "capacity_liters": "1"}).status_code == 400  # code taken
     assert _send(client, "post", TANKS, {"code": "B8", "name": "x", "capacity_liters": "abc"}).status_code == 400
-    assert _send(client, "post", MOVEMENTS, {"storage_tank_id": tank.id, "movement_type": "spill", "liters": "1"}).status_code == 400
-    assert _send(client, "post", MOVEMENTS, {"storage_tank_id": 999999, "movement_type": "load", "liters": "1"}).status_code == 400
+    # movements are never written through this API any more (ADM-2): 405, never a 400
+    assert _send(client, "post", MOVEMENTS, {"storage_tank_id": tank.id, "movement_type": "spill", "liters": "1"}).status_code == 405
     assert not AuditEvent.objects.filter(event_type__startswith="tank").exists()
 
 

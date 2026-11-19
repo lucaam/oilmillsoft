@@ -46,6 +46,7 @@ const EXPECTED = {
   'stock.read': STAFF,
   'stock.move': STAFF,
   'milling.destination': QUEUE_OPERATORS,
+  'stock.admin': ADMINS,
   // §5.4 (WP-PAG+ADM-5)
   'fiscal_documents.write': STAFF,
   'fiscal_documents.void': ADMINS,
