@@ -1,76 +1,347 @@
-import { render, renderHook } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import undoStore from '../../../lib/undoStore'
 import ComplianceBadges from '../ComplianceBadges'
-import CustomerCompliancePanel, { customerComplianceTab } from '../CustomerCompliancePanel'
-import useMillingStartGuard from '../useMillingStartGuard'
-import OilCorrectionAction from '../OilCorrectionAction'
 import CompliancePolicyPanel from '../CompliancePolicyPanel'
+import CustomerCompliancePanel, { customerComplianceTab } from '../CustomerCompliancePanel'
+import OilCorrectionAction from '../OilCorrectionAction'
 import ThresholdsPanel from '../ThresholdsPanel'
 import useCustomerDocumentActions from '../useCustomerDocumentActions'
+import useMillingStartGuard from '../useMillingStartGuard'
+import { changedFields, correctionPreview, progressOf, reasonState } from '../complianceModel'
+import { resetPendingCorrections } from '../pendingCorrections'
 
-// WP0 placeholders (fase-2-pagamenti-e-limiti.md §1.2 R1, §2.8): weighings, queue and customers
-// stay as they are until WP-LIM, even with a fascicolo warning in the data.
-const warnings = [{ code: 'FASCICOLO_REQUIRED', severity: 'danger' }]
-const customer = { id: 9, customer_number: 'C0009' }
+const wrap = (ui) => <EuiProvider colorMode="light">{ui}</EuiProvider>
+const respond = (data, status = 200) => Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }))
+const OFFICE = { role: 'office' }
+const ADMIN = { role: 'admin', policy_roles: { oil_correction_roles: 'admins' } }
 
-describe('compliance slots (WP0)', () => {
-  it('render no badge and no panel, and call no API', () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const { container } = render(
-      <EuiProvider colorMode="light">
-        <ComplianceBadges compliance={warnings} user={{ role: 'office' }} context="weighing" />
-        <ComplianceBadges compliance={warnings} user={{ role: 'admin' }} context="queue" />
-        <CustomerCompliancePanel customer={customer} user={{ role: 'office' }} onChanged={vi.fn()} />
-      </EuiProvider>,
-    )
-    expect(container).toBeEmptyDOMElement()
-    expect(fetchMock).not.toHaveBeenCalled()
+let calls
+function stubApi(routes) {
+  calls = []
+  vi.stubGlobal('fetch', vi.fn((url, init = {}) => {
+    const path = String(url)
+    const method = init.method || 'GET'
+    calls.push({ path, method, body: init.body ? JSON.parse(init.body) : undefined, headers: new Headers(init.headers) })
+    for (const [match, answer] of routes) {
+      if (match(path, method)) return typeof answer === 'function' ? answer(path, init) : respond(answer)
+    }
+    return respond({ detail: 'not found' }, 404)
+  }))
+}
+
+beforeEach(() => {
+  undoStore.clearLastAction()
+  resetPendingCorrections()
+})
+afterEach(() => undoStore.clearLastAction())
+
+describe('compliance model', () => {
+  it('checks the reasons, the changed fields and the progress', () => {
+    expect(reasonState('', { min: 10, max: 200 })).toBe('empty')
+    expect(reasonState('  breve  ', { min: 10, max: 200 })).toBe('short')
+    expect(reasonState('x'.repeat(201), { min: 10, max: 200 })).toBe('long')
+    expect(reasonState('Fascicolo in corso', { min: 10, max: 200 })).toBe('ok')
+    expect(changedFields({ a: '1.00', b: 'x', c: null }, { a: '1.00', b: ' y ', c: '' }, ['a', 'b', 'c'])).toEqual(['b'])
+    expect(progressOf('390.00', '350.00')).toEqual({ value: 390, max: 420 })
+    expect(progressOf('900.00', '350.00').value).toBe(420)
   })
 
-  it('add no tab to the customer flyout', () => {
-    expect(customerComplianceTab({ user: { role: 'superuser' }, customer })).toBeNull()
-  })
-
-  it('start every milling with no confirmation and no extra request fields', async () => {
-    const { result } = renderHook(() => useMillingStartGuard({ user: { role: 'tablet' } }))
-    await expect(result.current.beforeStart({ id: 4, status: 'queued', compliance: warnings })).resolves.toEqual({ proceed: true })
-    expect(result.current.element).toBeNull()
-  })
-
-  // the contract E0 extends (amministrazione-sian-pacchetti.md §2, §12): a refusal is never retried
-  it('never retries a start the server refused', async () => {
-    const { result } = renderHook(() => useMillingStartGuard({ user: { role: 'tablet' } }))
-    const refusal = { code: 'fascicolo_required', reason_required: true, overridable: true, total_kg: '390.00' }
-    await expect(result.current.onStartRefused({ id: 4, status: 'queued' }, refusal)).resolves.toEqual({ retry: false })
+  it('previews a correction as the server computes it', () => {
+    // 41.25 L (37.79 kg) -> 39.80 L at 0.9160: 36.46 kg, 3.52 %
+    expect(correctionPreview({ value: '39.80', unit: 'l', density: '0.9160', beforeKg: 37.79 })).toEqual({ kg: 36.46, liters: 39.8, deviation: 3.52 })
+    expect(correctionPreview({ value: '40,65', unit: 'l', density: '0.9160', beforeKg: 37.79 }).deviation).toBe(1.46)
+    expect(correctionPreview({ value: '37.50', unit: 'kg', density: '0.9160', beforeKg: 37.79 })).toEqual({ kg: 37.5, liters: 40.94, deviation: 0.77 })
+    expect(correctionPreview({ value: '0', unit: 'l', density: '0.9160', beforeKg: 37.79 })).toBeNull()
   })
 })
 
-describe('compliance slots (E0, amministrazione-sian-pacchetti.md §2)', () => {
-  const ticket = { id: 11, status: 'completed', batch: { id: 31, oil_liters: '41.25', oil_kg: '37.79' } }
+describe('ComplianceBadges', () => {
+  const codes = [
+    { code: 'FASCICOLO_REQUIRED', severity: 'danger', reason: 'threshold', total_kg: '390.00', threshold_kg: '350.00' },
+    { code: 'COMPLIANCE_PROFILE_MISSING', severity: 'info' },
+  ]
 
-  it('render no correction, no policy and no thresholds, and call no API', () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const { container } = render(
-      <EuiProvider colorMode="light">
-        <OilCorrectionAction ticket={ticket} user={{ role: 'admin', policy_roles: { oil_correction_roles: 'staff' } }} onChanged={vi.fn()} />
-        <CompliancePolicyPanel user={{ role: 'admin' }} onSaved={vi.fn()} />
-        <ThresholdsPanel user={{ role: 'superuser' }} onSaved={vi.fn()} />
-      </EuiProvider>,
-    )
-    expect(container).toBeEmptyDOMElement()
-    expect(fetchMock).not.toHaveBeenCalled()
+  it('shows a badge per code to the staff only', () => {
+    const { container, rerender } = render(wrap(<ComplianceBadges compliance={codes} user={OFFICE} context="queue" />))
+    expect(screen.getByTestId('compliance-badge-FASCICOLO_REQUIRED')).toHaveTextContent('Fascicolo richiesto')
+    expect(screen.getByTestId('compliance-badge-COMPLIANCE_PROFILE_MISSING')).toBeInTheDocument()
+    rerender(wrap(<ComplianceBadges compliance={codes} user={{ role: 'tablet' }} context="queue" />))
+    expect(container.querySelector('[data-test-subj^="compliance-badge-"]')).toBeNull()
+    rerender(wrap(<ComplianceBadges compliance={[]} user={OFFICE} context="weighing" />))
+    expect(container.querySelector('[data-test-subj^="compliance-badge-"]')).toBeNull()
+  })
+})
+
+describe('useMillingStartGuard', { timeout: 20_000 }, () => {
+  const refusal = { code: 'fascicolo_required', reason_required: true, overridable: true, total_kg: '390.00', forecast_kg: '90.00',
+    loaded_kg: '300.00', external_kg: '0.00', threshold_kg: '350.00', policy: 'confirm', reason_code: 'threshold' }
+  const ticket = { id: 4, queue_number: 12, status: 'queued', customer: { customer_number: 'F2ADM101' } }
+
+  function Host({ onReady }) {
+    const guard = useMillingStartGuard({ user: { role: 'tablet' } })
+    onReady(guard)
+    return wrap(<>{guard.element}</>)
+  }
+
+  it('always lets the request go and never asks before', async () => {
+    const { result } = renderHook(() => useMillingStartGuard({ user: { role: 'tablet' } }))
+    await expect(result.current.beforeStart(ticket)).resolves.toEqual({ proceed: true })
+    expect(result.current.element).toBeNull()
   })
 
-  it('add no action, no element and nothing after a new weighing to the weighings page', async () => {
-    const { result, rerender } = renderHook(() => useCustomerDocumentActions({ user: { role: 'office' }, onChanged: vi.fn() }))
-    const slot = result.current
-    expect(slot.actions).toEqual([])
-    expect(slot.element).toBeNull()
-    await expect(slot.onWeighingCreated({ id: 5 })).resolves.toBeUndefined()
-    rerender()
-    expect(result.current).toBe(slot) // stable between renders
+  it('asks the reason on a refusal and retries with it', async () => {
+    let guard
+    render(<Host onReady={(value) => { guard = value }} />)
+    let answer
+    act(() => { answer = guard.onStartRefused(ticket, refusal) })
+    const modal = await screen.findByTestId('compliance-override-modal')
+    expect(within(modal).getByTestId('compliance-override-totals')).toHaveTextContent('390')
+    fireEvent.change(screen.getByTestId('compliance-override-reason'), { target: { value: 'corto' } })
+    fireEvent.click(screen.getByTestId('compliance-override-confirm'))
+    expect(screen.getByTestId('compliance-override-modal')).toHaveTextContent('Almeno 10 caratteri')
+    fireEvent.change(screen.getByTestId('compliance-override-reason'), { target: { value: '  Fascicolo in corso  ' } })
+    fireEvent.click(screen.getByTestId('compliance-override-confirm'))
+    await expect(answer).resolves.toEqual({ retry: true, body: { override_reason: 'Fascicolo in corso' } })
+    await waitFor(() => expect(screen.queryByTestId('compliance-override-modal')).toBeNull())
+  })
+
+  it('cancelling leaves the partita queued; a block shows only the callout', async () => {
+    let guard
+    render(<Host onReady={(value) => { guard = value }} />)
+    let answer
+    act(() => { answer = guard.onStartRefused(ticket, refusal) })
+    fireEvent.click(await screen.findByTestId('compliance-override-cancel'))
+    await expect(answer).resolves.toEqual({ retry: false })
+    act(() => { answer = guard.onStartRefused(ticket, { ...refusal, overridable: false, reason_required: false, policy: 'block' }) })
+    expect(await screen.findByTestId('compliance-blocked-callout')).toBeInTheDocument()
+    expect(screen.queryByTestId('compliance-override-reason')).toBeNull()
+    expect(screen.queryByTestId('compliance-override-confirm')).toBeNull()
+    fireEvent.click(screen.getByTestId('compliance-override-cancel'))
+    await expect(answer).resolves.toEqual({ retry: false })
+  })
+})
+
+describe('CustomerCompliancePanel', { timeout: 20_000 }, () => {
+  const compliance = (profile = {}, evaluation = {}) => ({
+    customer_id: 9, customer_number: 'F2ADM101', cuaa: '', cuaa_source: 'tax_code',
+    campaign: { id: 3, label: '2026/27', is_current: true },
+    campaigns: [{ id: 3, label: '2026/27', is_current: true }, { id: 2, label: '2025/26', is_current: false }],
+    profile: { exists: true, oil_destination: 'self_use', fascicolo_status: 'absent', fascicolo_checked_on: null, external_oil_kg: '0.00',
+      forecast_yield_percent: '18.00', notes: '', collected_at: null, updated_at: null, ...profile },
+    evaluation: { status: 'red', fascicolo_ok: false, required_reason: 'threshold', loaded_kg: '300.00', external_kg: '0.00',
+      forecast_kg: '90.00', total_kg: '390.00', threshold_kg: '350.00', residual_kg: '-40.00', monthly_reg_max_kg: '700.00',
+      forecast_yield_percent: '18.00', forecast_yield_source: 'customer', group_size: 1, is_current_campaign: true,
+      codes: [{ code: 'FASCICOLO_REQUIRED', severity: 'danger', reason: 'threshold', total_kg: '390.00', threshold_kg: '350.00' }],
+      warnings: [], ...evaluation },
+    sources: [{ code: 'FASCICOLO_SELF_USE_MAX', value: '350', unit: 'KG', valid_from: '2016-08-25', source_title: 'L. 9/2013', source_url: '' }],
+    warnings: [],
+  })
+
+  it('has a tab for the staff only, on a known customer', () => {
+    expect(customerComplianceTab({ user: OFFICE, customer: { id: 9 } })).toEqual({ id: 'compliance', labelKey: 'compliance.tab', 'data-test-subj': 'compliance-tab' })
+    expect(customerComplianceTab({ user: { role: 'tablet' }, customer: { id: 9 } })).toBeNull()
+    expect(customerComplianceTab({ user: OFFICE, customer: { id: 'tmp-1', provisional: true } })).toBeNull()
+  })
+
+  it('shows the totals and the required callout, saves only the changed fields and registers the undo after ok', async () => {
+    stubApi([
+      [(path, method) => path.includes('/customers/9/compliance/') && method === 'PATCH', (_path, init) => respond({
+        ...compliance({ fascicolo_status: JSON.parse(init.body).fascicolo_status }, { status: 'green', fascicolo_ok: true, required_reason: null, codes: [] }),
+      })],
+      [(path) => path.includes('/customers/9/compliance/'), compliance()],
+    ])
+    const onChanged = vi.fn()
+    render(wrap(<CustomerCompliancePanel customer={{ id: 9, customer_number: 'F2ADM101' }} user={OFFICE} onChanged={onChanged} />))
+    expect(await screen.findByTestId('compliance-callout-required')).toBeInTheDocument()
+    expect(screen.getByTestId('compliance-total-total')).toHaveTextContent('390')
+    expect(screen.getByTestId('compliance-progress')).toBeInTheDocument()
+    expect(screen.getByTestId('compliance-warnings')).toHaveTextContent('L. 9/2013')
+    expect(screen.getByTestId('compliance-save')).toBeDisabled()
+
+    fireEvent.change(screen.getByTestId('compliance-fascicolo'), { target: { value: 'present' } })
+    fireEvent.click(screen.getByTestId('compliance-save'))
+    expect(await screen.findByTestId('compliance-fascicolo-ok')).toHaveTextContent('Fascicolo presente')
+    const patch = calls.find((call) => call.method === 'PATCH')
+    expect(patch.path).toContain('/customers/9/compliance/?campaign=3')
+    expect(patch.body).toEqual({ fascicolo_status: 'present' })
+    expect(undoStore.getLastAction().undo).toEqual({ endpoint: '/customers/9/compliance/?campaign=3', method: 'PATCH', body: { fascicolo_status: 'absent' } })
+    expect(onChanged).toHaveBeenCalled()
+    expect(screen.queryByTestId('compliance-callout-required')).toBeNull()
+  })
+
+  it('shows the field errors of a refused save and registers no undo', async () => {
+    stubApi([
+      [(path, method) => method === 'PATCH', () => respond({ detail: 'Dati del profilo non validi.', code: 'invalid_profile', errors: { cuaa: 'Il CUAA ha da 11 a 16 lettere o cifre.' } }, 400)],
+      [(path) => path.includes('/customers/9/compliance/'), compliance()],
+    ])
+    render(wrap(<CustomerCompliancePanel customer={{ id: 9 }} user={OFFICE} onChanged={vi.fn()} />))
+    fireEvent.change(await screen.findByTestId('compliance-cuaa'), { target: { value: 'abc' } })
+    fireEvent.click(screen.getByTestId('compliance-save'))
+    expect(await screen.findByTestId('compliance-save-error')).toBeInTheDocument()
+    expect(screen.getByText('Il CUAA ha da 11 a 16 lettere o cifre.')).toBeInTheDocument()
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+})
+
+describe('OilCorrectionAction', { timeout: 20_000 }, () => {
+  const ticket = { id: 11, queue_number: 7, status: 'completed', customer: { customer_number: 'F2ADM101' },
+    batch: { id: 31, oil_liters: '41.25', oil_kg: '37.79', oil_density_kg_per_l: '0.9160', oil_measured_unit: 'l' } }
+  const pending = { id: 5, batch_id: 31, ticket_id: 11, status: 'pending', before_kg: '37.79', before_liters: '41.25', after_kg: '36.46',
+    after_liters: '39.80', deviation_percent: '3.52', reason: 'Rilettura del contatore', requested_by_username: 'admin1',
+    requested_at: '2026-11-18T10:00:00+01:00', can_approve: true, can_cancel: false }
+
+  it('is hidden from the roles that cannot correct, and only on milled partite', async () => {
+    stubApi([[(path) => path.includes('/oil-corrections/'), { results: [] }]])
+    const { container, rerender } = render(wrap(<OilCorrectionAction ticket={ticket} user={{ role: 'tablet' }} onChanged={vi.fn()} />))
+    expect(container).toBeEmptyDOMElement()
+    rerender(wrap(<OilCorrectionAction ticket={ticket} user={OFFICE} onChanged={vi.fn()} />))
+    await waitFor(() => expect(calls.length).toBeGreaterThan(0))
+    expect(container.querySelector('[data-test-subj="oilcorr-open"]')).toBeNull() // office with the default policy (admins)
+    rerender(wrap(<OilCorrectionAction ticket={{ ...ticket, status: 'milling' }} user={ADMIN} onChanged={vi.fn()} />))
+    expect(container.querySelector('[data-test-subj="oilcorr-open"]')).toBeNull()
+    rerender(wrap(<OilCorrectionAction ticket={ticket} user={ADMIN} onChanged={vi.fn()} />))
+    expect(await screen.findByTestId('oilcorr-open')).toBeInTheDocument()
+  })
+
+  it('requests a correction with the reason and shows it pending', async () => {
+    let created = false
+    stubApi([
+      [(path, method) => path.includes('/milling-batches/31/oil-corrections/') && method === 'POST', () => {
+        created = true
+        return respond({ correction: { ...pending, can_approve: false, can_cancel: true }, applied: false, warnings: [] }, 201)
+      }],
+      [(path) => path.includes('/oil-corrections/?batch_id=31'), () => respond({ results: created ? [{ ...pending, can_approve: false, can_cancel: true }] : [] })],
+      [(path) => path.includes('/oil-corrections/?status=pending'), { results: [] }],
+      [(path) => path.includes('/admin-policy/compliance/'), { oil_correction_four_eyes_percent: '2.00' }],
+    ])
+    render(wrap(<OilCorrectionAction ticket={ticket} user={ADMIN} onChanged={vi.fn()} />))
+    fireEvent.click(await screen.findByTestId('oilcorr-open'))
+    const flyout = await screen.findByTestId('oilcorr-flyout')
+    fireEvent.change(await within(flyout).findByTestId('oilcorr-value'), { target: { value: '39.80' } })
+    await waitFor(() => expect(screen.getByTestId('oilcorr-deviation')).toHaveTextContent('3,52'))
+    expect(screen.getByTestId('oilcorr-deviation')).toHaveTextContent('seconda conferma')
+    fireEvent.click(screen.getByTestId('oilcorr-submit'))
+    expect(calls.some((call) => call.method === 'POST')).toBe(false) // no reason: refused here
+    fireEvent.change(screen.getByTestId('oilcorr-reason'), { target: { value: 'Rilettura del contatore' } })
+    fireEvent.click(screen.getByTestId('oilcorr-submit'))
+    expect(await screen.findByTestId('oilcorr-pending')).toHaveTextContent('In attesa di seconda conferma')
+    expect(calls.find((call) => call.method === 'POST').body).toEqual({ reason: 'Rilettura del contatore', oil_liters: '39.80' })
+    expect(screen.queryByTestId('oilcorr-approve')).toBeNull()
+    expect(screen.getByTestId('oilcorr-cancel')).toBeInTheDocument()
+    expect(undoStore.getLastAction()).toBeNull() // no undo: a correction is corrected by another one
+  })
+
+  it('shows the pending badge and lets another administrator approve', async () => {
+    let approved = false
+    stubApi([
+      [(path, method) => path.includes('/oil-corrections/5/approve/') && method === 'POST', () => {
+        approved = true
+        return respond({ correction: { ...pending, status: 'applied' }, applied: true, warnings: [] })
+      }],
+      [(path) => path.includes('/oil-corrections/?status=pending'), () => respond({ results: approved ? [] : [pending] })],
+      [(path) => path.includes('/oil-corrections/?batch_id=31'), { results: [pending] }],
+      [(path) => path.includes('/admin-policy/compliance/'), { oil_correction_four_eyes_percent: '2.00' }],
+    ])
+    const onChanged = vi.fn()
+    render(wrap(<OilCorrectionAction ticket={ticket} user={{ role: 'superuser' }} onChanged={onChanged} />))
+    fireEvent.click(await screen.findByTestId('oilcorr-badge-pending'))
+    fireEvent.click(await screen.findByTestId('oilcorr-approve'))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(calls.filter((call) => call.path.includes('/approve/'))).toHaveLength(1)
+    expect(screen.queryByTestId('oilcorr-flyout')).toBeNull()
+  })
+})
+
+describe('useCustomerDocumentActions', { timeout: 20_000 }, () => {
+  it('offers the row action to intake and saves with If-Match, the undo after ok', async () => {
+    stubApi([[(path, method) => path.includes('/weighings/5/customer-document/') && method === 'PUT', (_path, init) => respond({
+      weighing_id: 5, version: 4, customer_document: JSON.parse(init.body), changed: true,
+    })]])
+    const onChanged = vi.fn()
+    const { result } = renderHook(() => useCustomerDocumentActions({ user: { role: 'forklift' }, onChanged }))
+    const [action] = result.current.actions
+    expect(action['data-test-subj']).toBe('custdoc-open')
+    expect(action.available({ id: 5 })).toBe(true)
+    expect(action.available({ id: 'tmp', provisional: true })).toBe(false)
+    act(() => action.onClick({ id: 5, version: 3, customer_document: { number: '', date: null } }))
+    render(wrap(result.current.element))
+    fireEvent.change(screen.getByTestId('custdoc-number'), { target: { value: ' DDT 45/2026 ' } })
+    fireEvent.click(screen.getByTestId('custdoc-save'))
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith({ quiet: true }))
+    const put = calls.find((call) => call.method === 'PUT')
+    expect(put.body).toEqual({ number: 'DDT 45/2026', date: null })
+    expect(put.headers.get('If-Match')).toBe('"3"')
+    expect(undoStore.getLastAction().undo).toEqual({ endpoint: '/weighings/5/customer-document/', method: 'PUT', body: { number: '', date: null }, ifMatch: 4 })
+    expect(renderHook(() => useCustomerDocumentActions({ user: { role: 'tablet' } })).result.current.actions).toEqual([])
+    await expect(result.current.onWeighingCreated({ id: 5 })).resolves.toBeUndefined()
+  })
+})
+
+describe('the administrative panels', { timeout: 20_000 }, () => {
+  const policy = {
+    self_use_cap_kg: null, self_use_prewarning_ratio: '0.80', self_use_policy: 'confirm', forecast_yield_mode: 'history',
+    forecast_yield_percent: null, forecast_yield_fallback_percent: '20.00', oil_correction_roles: 'admins',
+    oil_correction_four_eyes_percent: '2.00', oil_edit_lock: 'delivery', legal_threshold_kg: '350.00', threshold_kg: '350.00',
+    mill_history_yield_percent: null, mill_history_batches: 0, campaigns: [{ id: 3, label: '2026/27', is_current: true, forecast_yield_percent: null }],
+  }
+
+  it('saves only the changed policy fields and tells the page', async () => {
+    stubApi([
+      [(path, method) => path.includes('/admin-policy/compliance/') && method === 'PATCH', (_path, init) => respond({ ...policy, ...JSON.parse(init.body), warnings: [] })],
+      [(path) => path.includes('/admin-policy/compliance/'), policy],
+    ])
+    const onSaved = vi.fn()
+    render(wrap(<CompliancePolicyPanel user={ADMIN} onSaved={onSaved} />))
+    fireEvent.click(within(await screen.findByTestId('policy-selfuse-mode-block')).getByRole('radio'))
+    fireEvent.change(screen.getByTestId('policy-selfuse-cap'), { target: { value: '250' } })
+    fireEvent.click(screen.getByTestId('policy-compliance-save'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(calls.find((call) => call.method === 'PATCH').body).toEqual({ self_use_cap_kg: '250', self_use_policy: 'block' })
+    expect(await screen.findByTestId('policy-compliance-saved')).toBeInTheDocument()
+  })
+
+  it('is read-only for the office and shows a cap above the law on its field', async () => {
+    stubApi([[(path) => path.includes('/admin-policy/compliance/'), policy]])
+    const { unmount } = render(wrap(<CompliancePolicyPanel user={OFFICE} onSaved={vi.fn()} />))
+    expect(await screen.findByTestId('policy-selfuse-cap')).toBeDisabled()
+    expect(screen.queryByTestId('policy-compliance-save')).toBeNull()
+    unmount()
+    stubApi([
+      [(path, method) => method === 'PATCH', () => respond({ detail: 'Il tetto non può superare la soglia di legge (350.00 kg).', code: 'cap_above_legal', legal_threshold_kg: '350.00' }, 400)],
+      [(path) => path.includes('/admin-policy/compliance/'), policy],
+    ])
+    render(wrap(<CompliancePolicyPanel user={ADMIN} onSaved={vi.fn()} />))
+    fireEvent.change(await screen.findByTestId('policy-selfuse-cap'), { target: { value: '351' } })
+    fireEvent.click(screen.getByTestId('policy-compliance-save'))
+    expect(await screen.findByTestId('policy-compliance-error')).toHaveTextContent('soglia di legge')
+  })
+
+  it('lists the thresholds; only the superuser adds a version', async () => {
+    const rows = { results: [
+      { id: 1, code: 'FASCICOLO_SELF_USE_MAX', value: '350', unit: 'KG', period: 'campaign', valid_from: '2016-08-25', valid_to: null,
+        source_title: 'L. 9/2013', source_url: 'https://www.normattiva.it/', notes: '', in_force: true, editable_value: false },
+      { id: 9, code: 'FASCICOLO_SELF_USE_MAX', value: '400', unit: 'KG', period: 'campaign', valid_from: '2027-07-01', valid_to: null,
+        source_title: '', source_url: '', notes: '', in_force: false, editable_value: true },
+    ] }
+    stubApi([
+      [(path, method) => path.includes('/regulatory-thresholds/') && method === 'POST', () => respond({ id: 10 }, 201)],
+      [(path) => path.includes('/regulatory-thresholds/'), rows],
+    ])
+    const { unmount } = render(wrap(<ThresholdsPanel user={ADMIN} onSaved={vi.fn()} />))
+    expect(await screen.findByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX')).toHaveTextContent('350 KG')
+    expect(screen.getByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX-9')).toHaveTextContent('Futura')
+    expect(screen.queryByTestId('thresholds-new')).toBeNull()
+    unmount()
+    const onSaved = vi.fn()
+    render(wrap(<ThresholdsPanel user={{ role: 'superuser' }} onSaved={onSaved} />))
+    fireEvent.click(await screen.findByTestId('thresholds-new'))
+    fireEvent.change(screen.getByTestId('thresholds-new-value'), { target: { value: '380' } })
+    fireEvent.change(screen.getByTestId('thresholds-new-source-title'), { target: { value: 'Legge di prova' } })
+    fireEvent.click(screen.getByTestId('thresholds-save'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(calls.find((call) => call.method === 'POST').body).toMatchObject({ code: 'FASCICOLO_SELF_USE_MAX', value: '380', source_title: 'Legge di prova' })
+    expect(render(wrap(<ThresholdsPanel user={OFFICE} onSaved={vi.fn()} />)).container).toBeEmptyDOMElement()
   })
 })

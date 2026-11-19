@@ -47,6 +47,9 @@ UUID_V4 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 ERROR_KEYS = frozenset({
     "detail", "code", "current_version", "current_status", "updated_at", "started_at", "queue_ticket_id", "queue_number",
     "milling_capacity", "batch_id", "batch_version", "groups", "weighing_ids",
+    # ADM-1: the milling start guard's 409 fascicolo_required and the oil corrections' refusals
+    "ticket_id", "reason_required", "overridable", "reason_invalid", "reason_code", "policy", "loaded_kg", "external_kg",
+    "forecast_kg", "total_kg", "threshold_kg", "correction_id",
 })
 SCRUBBED = "[omesso]"
 IN_PROGRESS_RETRY_AFTER = 2  # seconds (Retry-After of a 503 idempotency_in_progress)
