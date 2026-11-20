@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EuiFlexGroup, EuiFlexItem, EuiNotificationBadge, EuiSpacer, EuiTab, EuiTabs } from '@elastic/eui'
 import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
@@ -7,13 +7,21 @@ import { LANES } from './queueModel'
 
 // The four lanes (`queue-board`): side by side from 992 px up, one at a time below, as tabs
 // with their counts (`queue-lane-tab-<lane>`, `queue-lane-count-<lane>`). No drag and drop:
-// each card moves with its own buttons (decision UX-5).
-export default function QueueBoard({ lanes, capacity, cardProps }) {
+// each card moves with its own buttons (decision UX-5). `focusId`: the partita a notification
+// points to; its lane opens (its tab is selected, the collected lane unfolds).
+export default function QueueBoard({ lanes, capacity, cardProps, focusId = null }) {
   const { t } = useTranslation()
   const { lanes: arrangement, touch } = useLayoutMode()
   const [collectedOpen, setCollectedOpen] = useState(false)
   const [selected, setSelected] = useState('queued')
   const toggleCollected = () => setCollectedOpen((open) => !open)
+  const focusLane = focusId === null ? null : LANES.find((lane) => lanes[lane].some((ticket) => ticket.id === focusId)) ?? null
+
+  useEffect(() => {
+    if (!focusLane) return
+    setSelected(focusLane)
+    if (focusLane === 'collected') setCollectedOpen(true)
+  }, [focusId, focusLane])
 
   if (arrangement === 'tabs') {
     return (

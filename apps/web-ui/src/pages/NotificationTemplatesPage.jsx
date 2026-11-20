@@ -25,7 +25,7 @@ import {
 import { apiFetch, describeError } from '../lib/api'
 import { formatDateTime } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
-import { PLACEHOLDERS, SMS_WARNING_LENGTH, insertPlaceholder } from '../features/notifications/noticeText'
+import { SMS_WARNING_LENGTH, insertPlaceholder, placeholdersFor } from '../features/notifications/noticeText'
 
 // The "oil ready" message templates (docs/specs/fase-2-funzioni-competitor.md F8), ADMINS only
 // (route notification_templates): one row per event, channel and language; the flyout edits the
@@ -236,7 +236,7 @@ function TemplateFlyout({ template, onClose, onSaved }) {
         </EuiFormRow>
         <EuiFormRow label={t('notices.placeholders')} fullWidth helpText={t('notices.placeholders_help')}>
           <EuiFlexGroup gutterSize="xs" wrap responsive={false}>
-            {PLACEHOLDERS.map((name) => (
+            {placeholdersFor(template.event).map((name) => (
               <EuiFlexItem grow={false} key={name}>
                 <EuiBadge
                   color="hollow"

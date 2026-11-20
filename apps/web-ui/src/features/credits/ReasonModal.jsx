@@ -15,6 +15,7 @@ import {
   EuiText,
   EuiTextArea,
 } from '@elastic/eui'
+import OnlineOnly from '../../offline/OnlineOnly'
 
 // A confirmation with a free reason (voids, closing a reconciliation item, an agreed due date):
 // the reason has at least `minLength` characters and never personal data. With `withDate` it
@@ -65,9 +66,12 @@ export default function ReasonModal({
       </EuiModalBody>
       <EuiModalFooter>
         <EuiButtonEmpty onClick={onCancel} data-test-subj={`${testSubj}-cancel`}>{t('credits.cancel')}</EuiButtonEmpty>
-        <EuiButton fill color={danger ? 'danger' : 'primary'} isLoading={busy} onClick={confirm} data-test-subj={`${testSubj}-confirm`}>
-          {confirmText}
-        </EuiButton>
+        {/* every use is a write (voids, agreed due dates, closings): online only */}
+        <OnlineOnly>
+          <EuiButton fill color={danger ? 'danger' : 'primary'} isLoading={busy} onClick={confirm} data-test-subj={`${testSubj}-confirm`}>
+            {confirmText}
+          </EuiButton>
+        </OnlineOnly>
       </EuiModalFooter>
     </EuiModal>
   )

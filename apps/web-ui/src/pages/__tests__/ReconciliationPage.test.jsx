@@ -27,7 +27,7 @@ function server(actions) {
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const path = String(url).replace(/^.*\/api\/v1/, '')
     if ((init.method || 'GET') !== 'GET') {
-      writes.push({ path, body: JSON.parse(init.body || '{}') })
+      writes.push({ path, body: JSON.parse(init.body || '{}'), key: init.headers?.['Idempotency-Key'] ?? null })
       return response({ ...item([]), status: 'closed' })
     }
     if (path.startsWith('/reconciliation/partite/')) {
@@ -75,7 +75,7 @@ describe('ReconciliationPage', () => {
     expect(writes).toEqual([])
     fireEvent.change(screen.getByTestId('recon-close-reason'), { target: { value: 'Scontrino emesso a mano, verificato' } })
     fireEvent.click(screen.getByTestId('recon-close-confirm'))
-    await waitFor(() => expect(writes).toEqual([{ path: '/reconciliation/items/21/close/', body: { reason: 'Scontrino emesso a mano, verificato' } }]))
+    await waitFor(() => expect(writes).toEqual([{ path: '/reconciliation/items/21/close/', body: { reason: 'Scontrino emesso a mano, verificato' }, key: expect.stringMatching(/^[0-9a-f-]{36}$/) }]))
     expect(screen.getByTestId('recon-scan')).toBeInTheDocument()
   })
 })

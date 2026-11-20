@@ -30,16 +30,49 @@ import { apiFetch, describeError } from '../../lib/api'
 import { formatEuro, formatPercent, formatPricePerKg, toNumber } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { acknowledgeCodes, attemptKeys, codeText, kgText, litersText, parseKg, tankLabel, warningText } from '../stock/stockFormat'
+import { attemptKeys, codeText, kgText, litersText, parseKg, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 
 const PREVIEW_DELAY_MS = 300
-const ERROR_NAMESPACES = ['molenda.errors', 'stock.errors']
+// a refusal: the delivery's own codes, then the stock's, then ADM-1's (passed through with their
+// status: threshold_missing, ...)
+const ERROR_NAMESPACES = ['molenda.errors', 'stock.errors', 'compliance.errors']
+// a warning: the delivery's (also ADM-1's advisories on the molenda), the stock's, ADM-1's codes
+const WARNING_NAMESPACES = ['molenda.warnings', 'stock.warnings', 'compliance.errors', 'compliance.codes']
 const OVERRIDE_REASON_MAX = 200
+// the reason of a warning with reason_required (services.molenda.MIN_CONFIRMATION_REASON)
+const CONFIRM_REASON = Object.freeze({ min: 10, max: 200 })
 
-// The text of a refused delivery or preview: its code (molenda, then stock), else describeError.
+// The text of a refused delivery or preview: its code (molenda, stock, compliance), else
+// describeError.
 export function deliveryErrorText(t, error, fallbackKey) {
   return codeText(t, error?.code, ERROR_NAMESPACES, error?.data) ?? describeError(error, t(fallbackKey))
+}
+
+// The text of a warning of the delivery ({code, severity, ...}): the list of codes is open-ended,
+// an unknown one gets a generic text with its code (never dropped).
+export function deliveryWarningText(t, warning) {
+  const generic = warning?.severity === 'info' ? 'stock.warning_generic' : 'molenda.warning_generic'
+  return codeText(t, warning?.code, WARNING_NAMESPACES, warning) ?? t(generic, { code: String(warning?.code ?? '') })
+}
+
+const reasonOk = (text) => {
+  const length = String(text ?? '').trim().length
+  return length >= CONFIRM_REASON.min && length <= CONFIRM_REASON.max
+}
+
+// What the confirmation sends for the warnings of a 409 confirmation_required: every one that
+// is not only informative, in `acknowledge`, or in `confirmations` with its reason when it has
+// reason_required (the only way the server accepts it).
+export function confirmationBody(warnings, reasons = {}) {
+  const toConfirm = (warnings || []).filter((warning) => warning?.code && warning.severity !== 'info')
+  const acknowledge = [...new Set(toConfirm.filter((warning) => !warning.reason_required).map((warning) => warning.code))]
+  const confirmations = toConfirm.filter((warning) => warning.reason_required)
+    .map((warning) => ({ code: warning.code, reason: String(reasons[warning.code] ?? '').trim() }))
+  return {
+    ...(acknowledge.length ? { acknowledge } : {}),
+    ...(confirmations.length ? { confirmations } : {}),
+  }
 }
 
 // The delivery of a partita (docs/specs/fase-2-funzioni-competitor.md F6, amministrazione-sian-
@@ -47,8 +80,11 @@ export function deliveryErrorText(t, error, fallbackKey) {
 // again (debounced), and what the modal shows (molenda, oil returned, kept in deposit, cash due,
 // warnings) is always the server's computation, never the client's. The confirmation sends the
 // same choices with an Idempotency-Key; a 409 confirmation_required shows its warnings in
-// `delivery-warnings` and the next confirmation sends them as `acknowledge`. No undo is
-// registered: a delivery is undone with "Annulla consegna" on the card (§4.5).
+// `delivery-warnings` and the next confirmation confirms them: `acknowledge` with their codes,
+// or `confirmations` with a reason (`delivery-confirm-reason-<code>`, 10-200 characters) for a
+// warning with reason_required. Unknown codes are shown with a generic text and confirmed as
+// the others. No undo is registered: a delivery is undone with "Annulla consegna" on the card
+// (§4.5).
 export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
@@ -75,6 +111,8 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   const [busy, setBusy] = useState(false)
   const [submitError, setSubmitError] = useState(null)
   const [confirmWarnings, setConfirmWarnings] = useState(null)
+  // the reasons of the warnings with reason_required, by code (kept while the operator edits)
+  const [confirmReasons, setConfirmReasons] = useState({})
   const busyRef = useRef(false)
   const keys = useRef(attemptKeys())
   const firstPreview = useRef(true)
@@ -152,8 +190,10 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   const blockers = preview?.blockers || []
   const warnings = confirmWarnings ?? preview?.warnings ?? []
   const oilPaymentDisabled = !preview?.molenda_available || !(oilKg > 0)
+  const reasonWarnings = (confirmWarnings || []).filter((warning) => warning.severity !== 'info' && warning.reason_required)
+  const confirmReasonMissing = reasonWarnings.some((warning) => !reasonOk(confirmReasons[warning.code]))
   const canConfirm = Boolean(preview) && !previewLoading && !previewError && blockers.length === 0
-    && !overrideInvalid && !reasonMissing && !withdrawInvalid && !offline.disabled
+    && !overrideInvalid && !reasonMissing && !withdrawInvalid && !confirmReasonMissing && !offline.disabled
 
   const confirm = async () => {
     if (busyRef.current || !canConfirm) return
@@ -167,12 +207,12 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
       ...(oil && tankId ? { tank_id: Number(tankId) } : {}),
       ...(t0b && withdrawValue !== null ? { withdraw_kg: withdrawValue } : {}),
       ...(notes.trim() ? { notes: notes.trim() } : {}),
-      ...(confirmWarnings ? { acknowledge: acknowledgeCodes(confirmWarnings) } : {}),
+      ...(confirmWarnings ? confirmationBody(confirmWarnings, confirmReasons) : {}),
     }
     try {
       const answer = await apiFetch(base, { method: 'POST', body, idempotencyKey: keys.current.keyFor(body) })
       keys.current.settle()
-      const info = (answer?.warnings || []).map((warning) => warningText(t, warning)).join(' · ')
+      const info = (answer?.warnings || []).map((warning) => deliveryWarningText(t, warning)).join(' · ')
       addToast({ title: t('molenda.delivered', { number }), text: info || undefined, color: 'success' })
       onDelivered?.(answer)
       onClose()
@@ -406,9 +446,36 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
             >
               <ul>
                 {warnings.map((warning, index) => (
-                  <li key={`${warning.code}-${index}`} data-test-subj={`delivery-warning-${warning.code}`}>{warningText(t, warning)}</li>
+                  <li key={`${warning.code}-${index}`} data-test-subj={`delivery-warning-${warning.code}`} data-severity={warning.severity || 'warning'}>
+                    {deliveryWarningText(t, warning)}
+                  </li>
                 ))}
               </ul>
+              {reasonWarnings.map((warning) => {
+                const value = confirmReasons[warning.code] ?? ''
+                const invalid = Boolean(warning.reason_invalid) || (value.trim() !== '' && !reasonOk(value))
+                return (
+                  <EuiFormRow
+                    key={warning.code}
+                    label={t('molenda.confirm_reason', { warning: deliveryWarningText(t, warning) })}
+                    fullWidth
+                    isInvalid={invalid}
+                    error={invalid ? t('molenda.confirm_reason_invalid', CONFIRM_REASON) : undefined}
+                    helpText={`${t('molenda.confirm_reason_help', CONFIRM_REASON)} ${t('molenda.no_personal_data')}`}
+                  >
+                    <EuiTextArea
+                      fullWidth
+                      rows={2}
+                      maxLength={CONFIRM_REASON.max}
+                      value={value}
+                      isInvalid={invalid}
+                      onChange={(event) => setConfirmReasons((previous) => ({ ...previous, [warning.code]: event.target.value }))}
+                      disabled={busy}
+                      data-test-subj={`delivery-confirm-reason-${warning.code}`}
+                    />
+                  </EuiFormRow>
+                )
+              })}
             </EuiCallOut>
           </>
         )}

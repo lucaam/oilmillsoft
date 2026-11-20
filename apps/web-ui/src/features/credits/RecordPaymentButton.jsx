@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EuiButton, EuiFlexItem } from '@elastic/eui'
 import { can } from '../../capabilities'
+import OnlineOnly from '../../offline/OnlineOnly'
 import PaymentFlyout from './PaymentFlyout'
 
 // Record a payment for a partita (docs/specs/fase-2-pagamenti-e-limiti.md §2.8):
@@ -17,9 +18,11 @@ export default function RecordPaymentButton({ ticket, user, onChanged }) {
   if (!ticket?.id || !ticket.customer?.id || !can(user, 'payments.write') || ticket.status !== 'collected' || !(residual > 0)) return null
   return (
     <EuiFlexItem grow={false}>
-      <EuiButton size="s" iconType="money" onClick={() => setOpen(true)} data-test-subj="credits-record-payment">
-        {t('credits.record_payment')}
-      </EuiButton>
+      <OnlineOnly>
+        <EuiButton size="s" iconType="money" onClick={() => setOpen(true)} data-test-subj="credits-record-payment">
+          {t('credits.record_payment')}
+        </EuiButton>
+      </OnlineOnly>
       {open && (
         <PaymentFlyout
           customer={ticket.customer}

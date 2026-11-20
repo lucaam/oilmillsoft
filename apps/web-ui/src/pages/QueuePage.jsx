@@ -35,6 +35,7 @@ import { useOfflineOperation } from '../offline/useOfflineOperation'
 import QueueNoticeToolbar from '../features/notifications/QueueNoticeToolbar'
 import usePickupGuard from '../features/credits/usePickupGuard'
 import useMillingStartGuard from '../features/compliance/useMillingStartGuard'
+import { codeText, warningText } from '../features/stock/stockFormat'
 import AddToQueueFlyout from './queue/AddToQueueFlyout'
 import AdvanceDialog from './queue/AdvanceDialog'
 import CompleteDialog from './queue/CompleteDialog'
@@ -48,6 +49,8 @@ import { LANES, advancePreview, capacityOf, dueState, groupByLane, isDecimalText
 // stays) and the "large buttons" switch (the touch mode of the shell replaced it).
 const LEGACY_KEYS = ['oilmill.archivedQueueTickets', 'oilmill-queue-large-buttons']
 const TICK_MS = 30_000
+// how long the card a notification points to stays highlighted (as the weighings' rows)
+const FOCUS_MS = 6000
 const SEARCH = { minWidth: '12rem' }
 const TOUCH_SEARCH = { ...SEARCH, '.euiFormControlLayout, .euiFieldSearch': { height: 48 } }
 
@@ -74,9 +77,12 @@ async function askAfterRefusal(onRefused, ticket, response) {
     return null
   }
 }
-const isStartRefusal = (error) => error?.status === 409 && error?.code === 'fascicolo_required'
+const START_REFUSAL = 'fascicolo_required'
+const isStartRefusal = (error) => error?.status === 409 && error?.code === START_REFUSAL
 // a reason the server refused again asks again, a few times at most (each one is the operator's)
 const MAX_START_RETRIES = 3
+// how long a handled refusal may still be in the outbox list once the start is over
+const REFUSAL_LINGER_MS = 2000
 
 const oilParams = (oil) => (oil ? (oil.unit === 'kg' ? { oilKg: oil.value } : { oilLiters: oil.value }) : {})
 const oilBody = (oil) => (oil ? (oil.unit === 'kg' ? { oil_kg: oil.value } : { oil_liters: oil.value }) : {})
@@ -86,8 +92,9 @@ const destinationBody = (destination) => Object.fromEntries(
   ['destination', 'tank_id'].filter((key) => destination?.[key] != null && destination[key] !== '').map((key) => [key, destination[key]]),
 )
 // refusals about the destination, shown on its field (§4.4: 400 tank_required; 409
-// tank_retired, tank_capacity_exceeded, stock_negative, tank_multiple_owners)
-const DESTINATION_ERRORS = new Set(['tank_required', 'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners'])
+// tank_retired, tank_capacity_exceeded, stock_negative, tank_multiple_owners, and
+// tank_mixed_origin under the confirm policy: a completion has no confirmation)
+const DESTINATION_ERRORS = new Set(['tank_required', 'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', 'tank_mixed_origin'])
 // this device has an operation on the partita that the server has not applied (yet)
 const hasOperation = (ticket) => Boolean(ticket.provisional || ticket.sync)
 
@@ -107,7 +114,7 @@ function previousOil(batch) {
 export default function QueuePage({ user }) {
   const { t } = useTranslation()
   const { confirm, dialog } = useDialog()
-  const { addToast } = useNotificationContext()
+  const { addToast, focusTarget, clearFocusTarget } = useNotificationContext()
   const { realtime, resolveConflict } = useConnectivity()
   const { submit } = useOfflineOperation()
   const { touch } = useLayoutMode()
@@ -143,6 +150,11 @@ export default function QueuePage({ user }) {
   const [manualError, setManualError] = useState(null)
   const [weighingsOf, setWeighingsOf] = useState(null)
   const [now, setNow] = useState(() => new Date())
+  const [highlightedId, setHighlightedId] = useState(null)
+  // the milling start whose 409 fascicolo_required the page handles ({ id, active }): the card
+  // does not show the outbox's failed operation behind the guard's question (TicketCard
+  // handledRefusal), until the outbox list no longer has it (submit removed it already)
+  const [startRefusal, setStartRefusal] = useState(null)
 
   useEffect(() => {
     try {
@@ -157,7 +169,65 @@ export default function QueuePage({ user }) {
   // a fresh list of suggestions already leaves out what was enqueued
   useEffect(() => setDismissed(new Set()), [data.suggestions])
 
-  const errorText = (err, fallbackKey) => errorCodeMessage(err?.code) ?? describeError(err, t(fallbackKey))
+  // the start is over: its refusal stays hidden while the outbox list (read asynchronously)
+  // still shows the failed operation submit already removed, a moment at most
+  const refusalLingers = Boolean(startRefusal) && !startRefusal.active && data.tickets.some((ticket) => (
+    ticket.id === startRefusal.id && ticket.sync?.state === 'failed' && ticket.sync.item?.lastError?.code === START_REFUSAL
+  ))
+  useEffect(() => {
+    if (!startRefusal || startRefusal.active) return undefined
+    if (!refusalLingers) {
+      setStartRefusal(null)
+      return undefined
+    }
+    const timer = window.setTimeout(() => setStartRefusal(null), REFUSAL_LINGER_MS)
+    return () => window.clearTimeout(timer)
+  }, [startRefusal, refusalLingers])
+
+  // A staff notification about a partita (features/notifications/staffEvents.js, focus target
+  // { type: 'queue', id }): the board shows it (filters reset, its lane open), highlights its
+  // card and scrolls to it. A partita no longer on the board (archived, removed) is only cleared.
+  const focusId = focusTarget?.type === 'queue' && Number.isInteger(focusTarget.id) ? focusTarget.id : null
+  let focusState = null
+  if (focusId !== null) {
+    if (data.tickets.some((ticket) => ticket.id === focusId)) focusState = 'found'
+    else focusState = data.loading ? 'loading' : 'missing'
+  }
+  useEffect(() => {
+    if (focusState === null || focusState === 'loading') return undefined
+    if (focusState === 'missing') {
+      clearFocusTarget()
+      return undefined
+    }
+    setTab('board')
+    setSearch('')
+    setChip(null)
+    setHighlightedId(focusId)
+    const scroll = window.setTimeout(() => {
+      document.querySelector(`[data-test-subj="queue-ticket-card"][data-ticket-id="${focusId}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    }, 100)
+    const timer = window.setTimeout(() => {
+      setHighlightedId(null)
+      clearFocusTarget()
+    }, FOCUS_MS)
+    return () => {
+      window.clearTimeout(scroll)
+      window.clearTimeout(timer)
+    }
+  }, [focusId, focusState, clearFocusTarget])
+
+  // a refusal: the queue's stable codes, then the stock's (ADM-2: tank_capacity_exceeded,
+  // stock_negative...), else the server's message
+  const errorText = (err, fallbackKey) => errorCodeMessage(err?.code) ?? codeText(t, err?.code, ['stock.errors'], err?.data)
+    ?? describeError(err, t(fallbackKey))
+  // the stock warnings of a completion (set-status, advance-queue: tank_multiple_owners...),
+  // "#9: …" for the advance, which names the partita of each
+  const warningsText = (warnings, numberOf = null) => (warnings || []).map((warning) => {
+    const text = warningText(t, warning)
+    const number = numberOf?.(warning.ticket_id)
+    return number != null ? `#${number}: ${text}` : text
+  }).join(' · ')
+  const warningsColor = (warnings) => ((warnings || []).some((warning) => warning?.severity !== 'info') ? 'warning' : 'primary')
   const setError = (ticketId, value) => setErrors((previous) => {
     const next = { ...previous }
     if (value) next[ticketId] = value
@@ -212,16 +282,22 @@ export default function QueuePage({ user }) {
         const { proceed, body } = await askGuard(millingStartGuard.beforeStart, ticket)
         if (!proceed) return null
         let extra = body
-        for (let attempt = 0; ; attempt += 1) {
-          try {
-            return await transition(ticket, status, { extra })
-          } catch (err) {
-            if (!isStartRefusal(err) || attempt >= MAX_START_RETRIES) throw err
-            const answer = await askAfterRefusal(millingStartGuard.onStartRefused, ticket, err.data)
-            if (!answer) throw err
-            if (!answer.retry) return null
-            extra = { ...(body || {}), ...(answer.body || {}) }
+        // the page handles the refusals: the card does not show them as the outbox's
+        setStartRefusal({ id: ticket.id, active: true })
+        try {
+          for (let attempt = 0; ; attempt += 1) {
+            try {
+              return await transition(ticket, status, { extra })
+            } catch (err) {
+              if (!isStartRefusal(err) || attempt >= MAX_START_RETRIES) throw err
+              const answer = await askAfterRefusal(millingStartGuard.onStartRefused, ticket, err.data)
+              if (!answer) throw err
+              if (!answer.retry) return null
+              extra = { ...(body || {}), ...(answer.body || {}) }
+            }
           }
+        } finally {
+          setStartRefusal({ id: ticket.id, active: false })
         }
       }
       if (status === 'collected') {
@@ -287,6 +363,14 @@ export default function QueuePage({ user }) {
       if (oilDialog.mode === 'complete') {
         // the oil and the destination in ONE set-status (one operation, one undo)
         const result = await transition(ticket, 'completed', { oil, extra: destinationBody(destination) })
+        const warnings = result?.ok ? result.data?.warnings || [] : []
+        if (warnings.length > 0) {
+          addToast({
+            title: t('queue.board.completed_warnings', { number: ticket.queue_number }),
+            text: warningsText(warnings),
+            color: warningsColor(warnings),
+          })
+        }
         if (result) setOilDialog(null)
       } else {
         const before = previousOil(ticket.batch)
@@ -310,7 +394,9 @@ export default function QueuePage({ user }) {
         if (result) setOilDialog(null)
       }
     } catch (err) {
-      const message = errorText(err, oilDialog.mode === 'complete' ? 'queue.status_failed' : 'queue.liters_save_failed')
+      // the oil of a completed T0B milling moves its tank too (ADM-2): its refusals say so
+      const message = (oilDialog.mode === 'edit' ? codeText(t, err?.code, ['queue.board.oil_refusals'], err?.data) : null)
+        ?? errorText(err, oilDialog.mode === 'complete' ? 'queue.status_failed' : 'queue.liters_save_failed')
       if (oilDialog.mode === 'complete' && DESTINATION_ERRORS.has(err?.code)) setDestinationError(message)
       else setOilDialogError(message)
     } finally {
@@ -341,6 +427,8 @@ export default function QueuePage({ user }) {
         // the destination (ADM-2) of the partita it completes, in the same body as its oil
         body: { expected_completed_id: completed ? completed.id : null, ...oilBody(oil), ...(completed ? destinationBody(destination) : {}) },
       })
+      const numberOf = (ticketId) => data.tickets.find((item) => item.id === ticketId)?.queue_number
+        ?? (ticketId === answer?.completed_id ? answer.completed_queue_number : null)
       if (answer?.skipped?.length > 0) {
         // partite the compliance guard left queued: the dialog stays open and says why
         setAdvance((previous) => (previous ? { ...previous, result: answer } : previous))
@@ -349,14 +437,19 @@ export default function QueuePage({ user }) {
         let title = t('queue.advance_none')
         if (started.length > 0) title = t('queue.board.advance_started', { numbers: started.map((value) => `#${value}`).join(', ') })
         else if (answer?.completed_id) title = t('queue.advance_completed', { queue: answer.completed_queue_number })
-        addToast({ title, color: started.length > 0 || answer?.completed_id ? 'success' : 'primary' })
+        const warnings = answer?.warnings || []
+        addToast({
+          title,
+          ...(warnings.length > 0 ? { text: warningsText(warnings, numberOf) } : {}),
+          color: warnings.length > 0 ? warningsColor(warnings) : (started.length > 0 || answer?.completed_id ? 'success' : 'primary'),
+        })
         setAdvance(null)
       }
     } catch (err) {
       const message = errorText(err, 'queue.advance_failed')
       // a refusal about the destination shows on its field (a mixed-origin load is refused at
       // the completion: no confirmation there)
-      if (completed && (DESTINATION_ERRORS.has(err?.code) || err?.code === 'tank_mixed_origin')) {
+      if (completed && DESTINATION_ERRORS.has(err?.code)) {
         setAdvance((previous) => (previous ? { ...previous, destinationError: message } : previous))
       } else {
         setAdvanceError(message)
@@ -444,6 +537,8 @@ export default function QueuePage({ user }) {
     avgMillingMinutes,
     now,
     busy: busyId === ticket.id,
+    highlighted: highlightedId !== null && highlightedId === ticket.id,
+    handledRefusal: startRefusal?.id === ticket.id ? START_REFUSAL : null,
     error: errors[ticket.id] ?? null,
     onAction: onCardAction,
     onDismissError: dismissError,
@@ -566,7 +661,7 @@ export default function QueuePage({ user }) {
         {/* F8 QueueNoticeToolbar { user, onChanged }: "notify every ready partita", a block with its own spacing, or nothing */}
         <QueueNoticeToolbar user={user} onChanged={data.reload} />
         <EuiSpacer size="s" />
-        <QueueBoard lanes={lanes} capacity={capacity} cardProps={cardProps} />
+        <QueueBoard lanes={lanes} capacity={capacity} cardProps={cardProps} focusId={highlightedId} />
       </>
     )
   }

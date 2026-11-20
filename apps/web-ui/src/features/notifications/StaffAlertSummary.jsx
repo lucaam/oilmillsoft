@@ -8,7 +8,8 @@ import { SUMMARY_COUNTS } from './staffEvents'
 // What the office has to look at now, at the top of the notification panel (docs/specs/
 // amministrazione-sian-pacchetti.md §7.5): the counts of GET /staff-alerts/summary/ (overdue
 // credits, corrections to confirm, open reconciliation items, SIAN deadlines) as badges
-// `staff-alert-count-<key>` inside `staff-alert-summary`; a badge above zero opens its page.
+// `staff-alert-count-<key>` inside `staff-alert-summary`; a badge above zero opens its page,
+// when it has one (the SIAN registry arrives with wave F).
 // Owner: WP-NOT. Contract: { user, onOpenLink(link) }; STAFF only (staff_alerts.read), counts
 // only, read while the panel is open and again on the office's events. Nothing is stored.
 const REFRESH_ON = Object.freeze(['credit.', 'payment.', 'reconciliation.', 'oil_correction.', 'compliance.', 'sian.'])
@@ -63,7 +64,7 @@ function Summary({ onOpenLink }) {
                   color={value > 0 ? 'warning' : 'hollow'}
                   data-test-subj={`staff-alert-count-${key}`}
                   data-count={value}
-                  {...(value > 0 && onOpenLink
+                  {...(value > 0 && onOpenLink && link
                     ? { onClick: () => onOpenLink(link), onClickAriaLabel: t('staff_alerts.summary_open', { label }) }
                     : {})}
                 >

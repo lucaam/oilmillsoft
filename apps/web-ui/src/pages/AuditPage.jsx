@@ -16,28 +16,45 @@ import { useOnlineOnly } from '../offline/OnlineOnly'
 // __tests__/fixtures/backend-audit-event-types.json and its test keep them in step.
 export const AUDIT_EVENT_TYPES = [
   'customer.created', 'customer.updated', 'customer.deleted', 'customer.consent_changed',
-  'customer.notification_requested',
+  'customer.notification_requested', 'customer.payment_terms_changed',
   'weighing.created', 'weighing.updated', 'weighing.edited', 'weighing.customer_assigned', 'weighing.validated',
   'weighing.invalidated', 'weighing.deleted', 'weighing.ingest_conflict', 'weighing.duplicate_removed',
-  'weighing.provenance_changed',
+  'weighing.provenance_changed', 'weighing.customer_document_changed',
   'cultivar.created', 'cultivar.updated', 'cultivar.deleted',
   'receipt.printed',
   'queue.created', 'queue.updated', 'queue.enqueued', 'queue.status_changed', 'queue.removed', 'queue.edited',
   'queue.advance', 'queue.advanced', 'queue.undo.enqueued', 'queue.undo.status_changed', 'queue.undo.removed',
-  'milling.oil_recorded',
+  'queue.delivered', 'queue.delivery_undone',
+  'milling.oil_recorded', 'milling.oil_corrected', 'milling.destination_changed',
+  // ADM-1: compliance, legal thresholds, oil correction
+  'compliance.milling_warned', 'compliance.override', 'compliance.exported', 'compliance.profile_changed',
+  'compliance.campaign_changed', 'threshold.changed', 'policy.changed',
+  'oil_correction.requested', 'oil_correction.approved', 'oil_correction.rejected', 'oil_correction.cancelled',
+  // F6+ADM-2: delivery and molenda, stock
+  'delivery.recorded', 'delivery.undone', 'stock.movement_recorded',
+  // WP-PAG+ADM-5: credits, payments, fiscal documents, reconciliation
+  'credit.opened', 'credit.amount_changed', 'credit.due_date_changed', 'credit.cancelled', 'credit.reminder_requested',
+  'payment.recorded', 'payment.allocated', 'payment.unallocated', 'payment.document_linked', 'payment.voided',
+  'fiscal_document.created', 'fiscal_document.linked', 'fiscal_document.unlinked', 'fiscal_document.voided',
+  'credits.exported',
+  'reconciliation.item_opened', 'reconciliation.item_resolved', 'reconciliation.item_closed', 'reconciliation.exported',
+  'reconciliation.scanned',
+  // WP-NOT
+  'staff.digest_sent',
   'charges.line_added', 'charges.line_removed', 'charges.closed', 'charges.reopened',
   'price_list.created', 'price_list.updated', 'price_list.deleted',
   'price_list.item_added', 'price_list.item_updated', 'price_list.item_removed',
   'revenue.repriced',
   'notification_template.created', 'notification_template.updated',
   'tank.created', 'tank.updated', 'tank.deleted',
-  'tank_movement.created', 'tank_movement.updated', 'tank_movement.deleted',
-  'public_link.reissued', 'public_link.revoked', 'public.unlock',
+  'public_link.reissued', 'public_link.revoked', 'public.unlock', 'public.portal_unlocked', 'public.portal_locked',
   'user.created', 'user.role_changed', 'user.active_changed', 'user.password_reset', 'user.deleted',
   'sso.login', 'sso.link', 'sso.refused', 'sso.unlinked', 'sso.configured',
   'device.activated', 'device.deactivated',
-  // no longer written (F8 replaced it with customer.notification_requested): older events keep it
+  // no longer written, older events keep them: F8 replaced customer.notification_sent with
+  // customer.notification_requested, F6+ADM-2 the tank movements with stock.movement_recorded
   'customer.notification_sent',
+  'tank_movement.created', 'tank_movement.updated', 'tank_movement.deleted',
 ]
 // undone through /queue-tickets/undo/ (services.queue.UNDOABLE_EVENTS)
 const UNDOABLE_EVENTS = ['queue.enqueued', 'queue.status_changed', 'queue.removed']

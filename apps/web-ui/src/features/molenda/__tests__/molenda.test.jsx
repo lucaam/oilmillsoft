@@ -229,8 +229,8 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     const warnings = await within(modal).findByTestId('delivery-warnings')
     expect(warnings).toHaveTextContent('Conferma questi avvisi per registrare la consegna')
     expect(within(warnings).getByTestId('delivery-warning-molenda_without_tank')).toHaveTextContent('Molenda senza botte')
-    // an advisory of ADM-1 nobody translated (yet): its code
-    expect(within(warnings).getByTestId('delivery-warning-SELF_INVOICE_REQUIRED')).toHaveTextContent('SELF_INVOICE_REQUIRED')
+    // an advisory of ADM-1 on the molenda, with its own text
+    expect(within(warnings).getByTestId('delivery-warning-SELF_INVOICE_REQUIRED')).toHaveTextContent("richiede l'autofattura")
     expect(within(modal).getByTestId('delivery-confirm')).toHaveTextContent('Conferma e registra')
     expect(onChanged).not.toHaveBeenCalled()
 
@@ -240,6 +240,78 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     expect(first.body).toEqual({ payment_mode: 'oil' })
     expect(second.body).toEqual({ payment_mode: 'oil', acknowledge: ['molenda_without_tank'] })
     expect(second.key).not.toBe(first.key)
+  })
+
+  // the confirmation of both packages (ADM-1 FASCICOLO_NO_SALE next to ADM-2's own): open-ended
+  // codes, acknowledge for most, confirmations with a reason for the ones with reason_required
+  it('confirms every warning: unknown codes too, a reason where the server requires one', async () => {
+    const asked = [
+      { code: 'FASCICOLO_NO_SALE', severity: 'warning', kind: 'molenda', reason_required: true },
+      { code: 'molenda_without_tank', severity: 'warning' },
+      { code: 'NEW_RULE_2027', severity: 'warning' },
+    ]
+    postAnswers = [
+      json({ code: 'confirmation_required', detail: 'Conferma gli avvisi.', warnings: asked }, 409),
+      json({ code: 'confirmation_required', detail: 'Conferma gli avvisi.', warnings: asked.map((warning) => (warning.reason_required ? { ...warning, reason_invalid: true } : warning)) }, 409),
+    ]
+    const { modal, onChanged } = await openModal()
+    fireEvent.click(radio(modal, 'delivery-payment-oil'))
+    await waitFor(() => expect(statText(modal, 'delivery-molenda-kg')).toContain('3,78 kg'))
+    await waitFor(() => expect(within(modal).getByTestId('delivery-confirm')).toBeEnabled())
+    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+
+    const warnings = await within(modal).findByTestId('delivery-warnings')
+    expect(within(warnings).getByTestId('delivery-warning-FASCICOLO_NO_SALE')).toHaveTextContent('fascicolo aziendale valido')
+    // a code nobody translated: a generic text with the code, never dropped
+    expect(within(warnings).getByTestId('delivery-warning-NEW_RULE_2027')).toHaveTextContent('Avviso da confermare (NEW_RULE_2027)')
+    // the reason is required: no confirmation until it has 10 characters
+    const reason = within(warnings).getByTestId('delivery-confirm-reason-FASCICOLO_NO_SALE')
+    expect(within(warnings).queryByTestId('delivery-confirm-reason-molenda_without_tank')).toBeNull()
+    expect(within(modal).getByTestId('delivery-confirm')).toBeDisabled()
+    fireEvent.change(reason, { target: { value: 'corto' } })
+    expect(within(modal).getByTestId('delivery-confirm')).toBeDisabled()
+    expect(warnings).toHaveTextContent('Il motivo deve avere da 10 a 200 caratteri.')
+    fireEvent.change(reason, { target: { value: '  Fascicolo in rinnovo presso il CAA  ' } })
+    await waitFor(() => expect(within(modal).getByTestId('delivery-confirm')).toBeEnabled())
+    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+
+    // the server refused the reason: the field says so, the modal stays
+    await waitFor(() => expect(posts()).toHaveLength(2))
+    await waitFor(() => expect(within(modal).getByTestId('delivery-warnings')).toHaveTextContent('Il motivo deve avere da 10 a 200 caratteri.'))
+    expect(posts()[1].body).toEqual({
+      payment_mode: 'oil',
+      acknowledge: ['molenda_without_tank', 'NEW_RULE_2027'],
+      confirmations: [{ code: 'FASCICOLO_NO_SALE', reason: 'Fascicolo in rinnovo presso il CAA' }],
+    })
+    fireEvent.change(within(modal).getByTestId('delivery-confirm-reason-FASCICOLO_NO_SALE'), { target: { value: 'Fascicolo in rinnovo presso il CAA, protocollo 41' } })
+    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+    expect(posts()[2].body.confirmations).toEqual([{ code: 'FASCICOLO_NO_SALE', reason: 'Fascicolo in rinnovo presso il CAA, protocollo 41' }])
+    expect(new Set(posts().map((post) => post.key)).size).toBe(3) // a new key for every answered attempt
+  })
+
+  it('refuses in the preview an oil correction waiting for its second approval, and tells why', async () => {
+    const fetchMock = fetch
+    vi.stubGlobal('fetch', vi.fn(async (input, options = {}) => {
+      if (String(input).includes('/delivery/preview/')) return json({ detail: 'Correzione in attesa.', code: 'correction_pending', correction_id: 9 }, 409)
+      return fetchMock(input, options)
+    }))
+    wrap(<DeliveryButton ticket={ticket('completed')} user={as('office')} onChanged={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('delivery-open'))
+    expect(await screen.findByTestId('delivery-error-correction_pending')).toHaveTextContent('correzione in attesa della seconda conferma')
+    expect(screen.getByTestId('delivery-confirm')).toBeDisabled()
+  })
+
+  it('tells a stock refusal with the kg available and an ADM-1 refusal with its text', async () => {
+    postAnswers = [
+      json({ code: 'stock_negative', detail: 'Giacenza insufficiente.', tank_id: 3, available_kg: '12.50' }, 409),
+      json({ code: 'threshold_missing', detail: 'Soglia mancante.' }, 409),
+    ]
+    const { modal } = await openModal()
+    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+    expect(await within(modal).findByTestId('delivery-error-stock_negative')).toHaveTextContent('Giacenza del cliente insufficiente nella botte: disponibili 12,50 kg.')
+    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+    expect(await within(modal).findByTestId('delivery-error-threshold_missing')).toHaveTextContent('Manca la soglia di legge')
   })
 
   it('shows a refusal with its code and keeps the modal open', async () => {
@@ -274,6 +346,17 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
     expect(requests.filter((request) => request.url.includes('/delivery/undo/')).map((request) => request.method)).toEqual(['POST'])
     expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('says when the partita stays collected after the undo (it was picked up before the delivery)', async () => {
+    postAnswers = [json({ ticket_id: 7, status: 'collected', reversals: [] })]
+    const onChanged = vi.fn()
+    const settled = ticket('collected', { settlement: { payment_mode: 'cash', molenda_kg: '0.00', oil_returned_kg: '37.79', amount_due_cash: '63.00' } })
+    wrap(<DeliveryButton ticket={settled} user={as('office')} onChanged={onChanged} />)
+    fireEvent.click(screen.getByTestId('delivery-undo'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+    expect(toasts.at(-1)).toMatchObject({ title: 'Consegna della partita #12 annullata: la partita era già ritirata e resta ritirata', color: 'success' })
   })
 
   it('reports a refused undo with its reason', async () => {

@@ -113,10 +113,27 @@ export const loadAccount = (customerId, campaignId) => apiFetch(
 
 export const loadPolicy = () => apiFetch('/admin-policy/credits/')
 
+// Every row of a list of the credits module: they are paginated in the database with
+// {count, page, page_size, results} and no `next` link (fetchAll follows `next`), so the pages
+// are read until `count` rows came (at most MAX_PAGES pages of COUNTED_PAGE_SIZE rows).
+const COUNTED_PAGE_SIZE = 200 // views/credits.py MAX_PAGE_SIZE
+const MAX_PAGES = 50
+export async function fetchCounted(path, { signal } = {}) {
+  const separator = path.includes('?') ? '&' : '?'
+  const rows = []
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const data = await apiFetch(`${path}${separator}page=${page}&page_size=${COUNTED_PAGE_SIZE}`, { signal })
+    if (Array.isArray(data)) return data
+    const results = data?.results ?? []
+    rows.push(...results)
+    if (results.length === 0 || rows.length >= (data?.count ?? 0)) break
+  }
+  return rows
+}
+
 // the documents a payment of this customer may use: its own and those of nobody, not voided
-export async function loadUsableDocuments(customerId) {
-  const page = await apiFetch(`/fiscal-documents/?for_customer=${customerId}&include_voided=false&page_size=200`)
-  return page?.results ?? []
+export function loadUsableDocuments(customerId) {
+  return fetchCounted(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
 }
 
 export function documentLabel(t, document) {

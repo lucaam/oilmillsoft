@@ -6,7 +6,14 @@
 // ("Crediti scaduti: 3", "Correzione olio da confermare"), never a name or an amount, and what
 // the notification history keeps (localStorage) is narrower still: `storedStaffPayload`.
 
-// type -> { kind, link(payload) } ; the texts are notification_events.staff.<type with "_">.*
+// The SIAN registry is ADM-4's page (wave F: route `sian_registry`, path /sian_registry, spec
+// §2 F0 and §7.5). Until that route exists the SIAN links are null and lead nowhere, so a toast
+// or a count never opens a missing page; staffAlerts.test.jsx fails when the route appears, to
+// set the link here.
+const SIAN_REGISTRY_LINK = null
+
+// type -> { kind, link(payload) } (a link may be null: nothing to open); the texts are
+// notification_events.staff.<type with "_">.*
 const TOASTS = Object.freeze({
   'credit.overdue': { kind: 'warning', link: () => ({ path: '/credits?status=overdue' }) },
   'payment.recorded': { kind: 'success', link: () => ({ path: '/credits' }) },
@@ -16,11 +23,15 @@ const TOASTS = Object.freeze({
   'oil_correction.reminder': { kind: 'warning', link: () => ({ path: '/queue' }) },
   'compliance.override': { kind: 'warning', link: (payload) => queueLink(payload) },
   'reconciliation.digest': { kind: 'warning', link: () => ({ path: '/reconciliation?tab=items' }) },
-  'sian.due': { kind: 'warning', link: () => ({ path: '/sian_registry' }) },
+  'sian.due': { kind: 'warning', link: () => SIAN_REGISTRY_LINK },
+  // F5: the portal of a receipt locked by wrong PINs or birth dates; the office reissues the link
+  // from the weighing (WeighingsPage highlights it)
+  'portal.locked': { kind: 'warning', link: (payload) => weighingLink(payload) },
 })
 
 const DECISIONS = Object.freeze(['applied', 'rejected', 'cancelled'])
-const STORED_KEYS = Object.freeze(['ticket_id', 'count', 'status'])
+const LOCKOUTS = Object.freeze(['locked', 'disabled'])
+const STORED_KEYS = Object.freeze(['ticket_id', 'weighing_id', 'count', 'status'])
 
 const isId = (value) => Number.isInteger(value) && value > 0
 const isCount = (value) => Number.isInteger(value) && value >= 0
@@ -33,12 +44,20 @@ function queueLink(payload) {
     : { path: '/queue' }
 }
 
+// The weighing on the weighings page (highlighted when the page reads the focus target).
+function weighingLink(payload) {
+  const weighingId = payload?.weighing_id
+  return isId(weighingId)
+    ? { path: '/weighings', focus: { type: 'weighing', page: 'weighings', id: weighingId } }
+    : { path: '/weighings' }
+}
+
 export function isStaffToastType(type) {
   return typeof type === 'string' && Object.prototype.hasOwnProperty.call(TOASTS, type)
 }
 
-// What the history keeps of a staff event: the partita, the count and the state, so the link
-// still works after a reload; never the customer, the payment or anything else.
+// What the history keeps of a staff event: the partita or the weighing, the count and the state,
+// so the link still works after a reload; never the customer, the payment or anything else.
 export function storedStaffPayload(payload) {
   const stored = { event: payload?.event }
   for (const key of STORED_KEYS) {
@@ -62,6 +81,10 @@ export function staffToast(payload, t) {
     messageKey = `${key}.message_${status}`
     if (status === 'applied') toastKind = 'success'
   }
+  if (type === 'portal.locked') {
+    messageKey = `${key}.message_${LOCKOUTS.includes(payload.status) ? payload.status : 'locked'}`
+    if (payload.status === 'disabled') toastKind = 'error'
+  }
   return {
     kind: toastKind,
     title: t(`${key}.title`, { count: count ?? '' }),
@@ -76,10 +99,13 @@ export function staffLink(payload) {
   return isStaffToastType(type) ? TOASTS[type].link(payload) : null
 }
 
-// The four counts of GET /staff-alerts/summary/, in the panel's order, with their links.
+// The counts of GET /staff-alerts/summary/, in the panel's order, with their links (null: the
+// count opens nothing). locked_links: the receipt links locked by wrong attempts (F5), reissued
+// from the weighings.
 export const SUMMARY_COUNTS = Object.freeze([
   { key: 'overdue_credits', link: { path: '/credits?status=overdue' } },
   { key: 'pending_corrections', link: { path: '/queue' } },
   { key: 'open_items', link: { path: '/reconciliation?tab=items' } },
-  { key: 'sian_due', link: { path: '/sian_registry' } },
+  { key: 'sian_due', link: SIAN_REGISTRY_LINK },
+  { key: 'locked_links', link: { path: '/weighings' } },
 ].map(Object.freeze))

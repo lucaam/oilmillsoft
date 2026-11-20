@@ -64,7 +64,9 @@ const RETRIABLE_FAILURES = new Set(['capacity_full'])
 // on its card.
 const REFUSAL_CODES = new Set([
   'fascicolo_required', 'oil_locked', 'correction_pending', // ADM-1
-  'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', // F6+ADM-2
+  // F6+ADM-2 (tank_mixed_origin: a completion or a corrected oil into a tank of another origin,
+  // which set-status and the batch PATCH cannot confirm)
+  'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', 'tank_mixed_origin',
   'open_balance', // WP-PAG+ADM-5 (pickup refused to the tablet)
 ])
 

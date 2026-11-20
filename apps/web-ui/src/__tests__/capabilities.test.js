@@ -56,6 +56,7 @@ const EXPECTED = {
   'reconciliation.scan': ADMINS,
   // §7.4 (WP-NOT)
   'staff_alerts.read': STAFF,
+  'notifications.policy': ADMINS, // PATCH /admin-policy/notifications/
 }
 // The capabilities that follow a `*_roles` field of AdminPolicy (§1.3), with its default.
 const POLICY = {

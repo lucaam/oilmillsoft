@@ -14,6 +14,7 @@ import {
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
+import OnlineOnly from '../../offline/OnlineOnly'
 import { errorText } from './creditsApi'
 
 // The `credits` section of the administrative rules (docs/specs/amministrazione-sian-pacchetti.md
@@ -178,7 +179,9 @@ export default function CreditsPolicyPanel({ user, onSaved }) {
       {saveError && <EuiCallOut color="danger" size="s" title={saveError} data-test-subj="policy-credits-error" />}
       <EuiSpacer size="m" />
       {editable ? (
-        <EuiButton fill isLoading={busy} onClick={save} data-test-subj="policy-credits-save">{t('credits.policy.save')}</EuiButton>
+        <OnlineOnly>
+          <EuiButton fill isLoading={busy} onClick={save} data-test-subj="policy-credits-save">{t('credits.policy.save')}</EuiButton>
+        </OnlineOnly>
       ) : (
         <EuiText size="s" color="subdued"><p>{t('credits.policy.read_only')}</p></EuiText>
       )}

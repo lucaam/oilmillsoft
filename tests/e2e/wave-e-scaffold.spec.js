@@ -2,13 +2,20 @@ const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 
 // Wave E foundations (amministrazione-sian-pacchetti.md §2 E0): the three new menu entries with
-// their placeholder pages, by role. "Regole amministrative" is complete: one tab per policy
-// section, each holding the panel of its package (empty until the package fills it in).
+// their pages, by role (the pages themselves are covered by compliance.spec.js and
+// reconciliation.spec.js). "Regole amministrative": one tab per policy section, each holding the
+// panel of its package.
 const SELF_USE = /^(Autoconsumo|Self-use)$/
 const RECONCILIATION = /^(Riconciliazione|Reconciliation)$/
 const ADMIN_POLICIES = /^(Regole amministrative|Administrative rules)$/
 const DENIED = /Non hai permesso|You do not have permission/i
-const SECTIONS = ['compliance', 'stock', 'credits', 'notifications']
+// the section and the panel its package mounts in the tab (the compliance tab also the thresholds)
+const SECTIONS = [
+  ['compliance', 'policy-compliance-panel'],
+  ['stock', 'policy-stock'],
+  ['credits', 'policy-credits'],
+  ['notifications', 'policy-notify-panel'],
+]
 
 test.describe('Ondata E: fondamenta', () => {
   test("l'amministratore vede autoconsumo, riconciliazione e regole amministrative nel menu e li apre", async ({ page }) => {
@@ -22,27 +29,29 @@ test.describe('Ondata E: fondamenta', () => {
       await expect(sidebar.getByRole('link', { name: ADMIN_POLICIES })).toBeVisible()
     })
 
-    await test.step('Self-use and reconciliation open their placeholder pages', async () => {
+    await test.step('Self-use and reconciliation open their pages', async () => {
       await sidebar.getByRole('link', { name: SELF_USE }).click()
       await expect(page).toHaveURL(/\/self_use$/)
-      await expect(page.getByRole('heading', { name: SELF_USE })).toBeVisible()
-      await expect(page.locator('[data-test-subj="selfuse-placeholder"]')).toBeVisible()
+      await expect(page.getByRole('heading', { name: SELF_USE, level: 1 })).toBeVisible()
+      await expect(page.locator('[data-test-subj="selfuse-table"]')).toBeVisible()
       await sidebar.getByRole('link', { name: RECONCILIATION }).click()
       await expect(page).toHaveURL(/\/reconciliation$/)
-      await expect(page.getByRole('heading', { name: RECONCILIATION })).toBeVisible()
-      await expect(page.locator('[data-test-subj="recon-placeholder"]')).toBeVisible()
+      await expect(page.getByRole('heading', { name: RECONCILIATION, level: 1 })).toBeVisible()
+      await expect(page.locator('[data-test-subj="recon-page"]')).toBeVisible()
     })
 
-    await test.step('The administrative rules have one tab per policy section', async () => {
+    await test.step('The administrative rules have one tab per policy section, with the panel of its package', async () => {
       await sidebar.getByRole('link', { name: ADMIN_POLICIES }).click()
       await expect(page).toHaveURL(/\/admin_policies$/)
       await expect(page.getByRole('heading', { name: ADMIN_POLICIES, level: 1 })).toBeVisible()
       await expect(page.locator('[data-test-subj="admin-policies-tab-compliance"]')).toHaveAttribute('aria-selected', 'true')
-      await expect(page.locator('[data-test-subj="admin-policies-panel-compliance"]')).toBeAttached()
-      for (const section of SECTIONS.slice(1)) {
-        await page.locator(`[data-test-subj="admin-policies-tab-${section}"]`).click()
+      for (const [index, [section, panel]] of SECTIONS.entries()) {
+        if (index > 0) await page.locator(`[data-test-subj="admin-policies-tab-${section}"]`).click()
         await expect(page.locator(`[data-test-subj="admin-policies-tab-${section}"]`)).toHaveAttribute('aria-selected', 'true')
-        await expect(page.locator(`[data-test-subj="admin-policies-panel-${section}"]`)).toBeAttached()
+        const content = page.locator(`[data-test-subj="admin-policies-panel-${section}"]`)
+        // loaded from GET /admin-policy/<section>/: the panel, not its loading or error state
+        await expect(content.locator(`[data-test-subj="${panel}"]`)).toBeVisible()
+        if (section === 'compliance') await expect(content.locator('[data-test-subj="thresholds-table"]')).toBeVisible()
       }
     })
   })

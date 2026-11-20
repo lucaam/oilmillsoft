@@ -77,6 +77,7 @@ export const CAPABILITIES = Object.freeze({
   'fiscal_documents.confirm': ADMINS,
   // WP-NOT §7.4 (also the `staff` websocket of the NotificationProvider)
   'staff_alerts.read': STAFF,
+  'notifications.policy': ADMINS, // PATCH /admin-policy/notifications/
   // review of wave E, D1: PUT /customers/{id}/reminders-opt-out/
   'reminders.opt_out': STAFF,
 })

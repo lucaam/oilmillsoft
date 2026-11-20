@@ -2,10 +2,10 @@
 // §4 F5, amministrazione-sian-pacchetti.md §6.6): PORT-1…PORT-6, in anonymous contexts (a
 // customer's phone). The data come from an administrator's API session: customers F2PORTnn,
 // completed partite (they keep their oil, so they stay), weighings without a partita deleted in
-// afterAll. PORT-2's delivery and PORT-6 need the delivery and the deposit of F6+ADM-2 (same
-// wave): until that API exists they are skipped, never faked.
+// afterAll. PORT-2's delivery and PORT-6 use the delivery and the deposit of F6+ADM-2 (same
+// wave).
 const { test, expect } = require('@playwright/test')
-const { anonymousContext } = require('./helpers/fase2')
+const { anonymousContext, api } = require('./helpers/fase2')
 const { deleteWeighings } = require('./helpers/weighings')
 const { deliver, enterPin, moveToDeposit, openPortal, portalUrl, seededTank, withAdmin, wrongPin } = require('./helpers/portal')
 
@@ -179,7 +179,7 @@ test.describe('Portale cliente dal QR', () => {
 
   test('PORT-2: dopo la consegna con molenda il portale mostra la molenda e l\'olio restituito', async ({ browser }) => {
     const delivery = await withAdmin((client) => deliver(client, partita.ticket.id, { payment_mode: 'oil' }))
-    test.skip(delivery === null, 'The delivery API of F6+ADM-2 (POST /queue-tickets/{id}/delivery/) is not on this branch yet')
+    expect(delivery.settlement.ticket_id, 'the delivery of the partita').toBe(partita.ticket.id)
     const context = await anonymousContext(browser)
     try {
       const page = await context.newPage()
@@ -196,9 +196,16 @@ test.describe('Portale cliente dal QR', () => {
     }
   })
 
-  test('PORT-3: dopo 5 PIN errati compare il blocco e anche il PIN giusto viene rifiutato', async ({ browser }) => {
+  test('PORT-3: dopo 5 PIN errati compare il blocco e anche il PIN giusto viene rifiutato; l\'ufficio lo sa', async ({ browser, page: office }) => {
+    // the office (the superuser's session of the project) watches: the lockout is a staff event
+    // (portal.locked) with a link to the weighings, and a count of the notification panel
+    const staff = api(office)
+    const before = (await staff.getJson('/me/')).notification_preferences
+    expect((await staff.patch('/me/', { notification_preferences: [...new Set([...before, 'portal.locked'])] })).ok()).toBeTruthy()
     const context = await anonymousContext(browser)
     try {
+      await office.goto('/dashboard')
+      await expect(office.getByRole('heading', { level: 1 })).toBeVisible()
       const page = await context.newPage()
       await page.goto(portalUrl(locked.token))
       for (let attempt = 1; attempt <= 5; attempt += 1) {
@@ -213,8 +220,17 @@ test.describe('Portale cliente dal QR', () => {
       await expect(page.locator('[data-test-subj="portal-error"]')).toContainText(/Troppi tentativi|Too many attempts/)
       await expect(page.locator('[data-test-subj="portal-error"]')).toHaveAttribute('data-code', 'pin_locked')
       await expect(page.locator('[data-test-subj="portal-view"]')).toHaveCount(0)
+
+      const toast = office.locator('.euiToast', { hasText: /Link di una ricevuta bloccato|Receipt link locked/ })
+      await expect(toast).toBeVisible({ timeout: 15_000 })
+      await expect(toast).not.toContainText(locked.customer.customer_number) // ids only, never who
+      await toast.click()
+      await expect(office).toHaveURL(/\/weighings$/)
+      // at least this link (other specs lock and reissue links of their own meanwhile)
+      expect((await staff.getJson('/staff-alerts/summary/')).locked_links).toBeGreaterThanOrEqual(1)
     } finally {
       await context.close()
+      expect((await staff.patch('/me/', { notification_preferences: before })).ok(), 'restore the preferences').toBeTruthy()
     }
   })
 
@@ -223,13 +239,11 @@ test.describe('Portale cliente dal QR', () => {
       const created = await completedPartita(client)
       const tank = await seededTank(client, 'S1')
       const moved = await moveToDeposit(client, created.ticket, tank)
-      if (moved === null) return null
+      expect(moved.sian_mode, 'the oil is in deposit').toBe('t0b')
       // 37.79 kg, molenda 10 % (3.78 kg), 10.00 kg withdrawn: 24.01 kg stay in S1
-      const delivery = await deliver(client, created.ticket.id, { payment_mode: 'oil', withdraw_kg: '10.00' })
-      if (delivery === null) return null
+      await deliver(client, created.ticket.id, { payment_mode: 'oil', withdraw_kg: '10.00' })
       return { ...created, tank }
     })
-    test.skip(deposit === null, 'The deposit and delivery API of F6+ADM-2 (destination, delivery) is not on this branch yet')
 
     const context = await anonymousContext(browser)
     try {

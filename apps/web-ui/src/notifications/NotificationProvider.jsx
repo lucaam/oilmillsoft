@@ -394,7 +394,8 @@ export function NotificationProvider({ children, user, enabled = true }) {
       message: toast.message,
       payload: storedStaffPayload(payload),
       eventType: payload.event,
-      onClick: () => openLink(toast.link),
+      // a toast without a page to open (the SIAN registry before wave F) is not clickable
+      onClick: toast.link ? () => openLink(toast.link) : null,
       openPanelOnClick: false,
     })
   }

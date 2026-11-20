@@ -14,6 +14,7 @@ import {
 } from '@elastic/eui'
 import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { errorCodeMessage } from '../../lib/api'
+import { warningText } from '../../features/stock/stockFormat'
 import OilQuantityField from '../../features/oil/OilQuantityField'
 import { readOilUnit } from '../../features/oil/oilSettings'
 // ADM-2 slot (amministrazione-sian-pacchetti.md §4.5): the destination of the partita this
@@ -34,7 +35,8 @@ const who = (ticket) => `#${ticket.queue_number} (${ticket.customer?.customer_nu
 // onConfirm(oil | null, destination): `destinationError` is a refusal about the destination,
 // shown on its field. With `result` (an answer whose `skipped` is not empty: partite the
 // compliance guard left queued) the dialog shows what was done and why those did not start
-// (`queue-advance-skipped`), with only "Chiudi".
+// (`queue-advance-skipped`), the warnings of the answer (`queue-advance-warnings`: the stock's
+// on the completed milling, the guard's on a start), with only "Chiudi".
 export default function AdvanceDialog({
   preview,
   user = null,
@@ -96,16 +98,34 @@ export default function AdvanceDialog({
         </EuiModalHeader>
         <EuiModalBody>
           <EuiText size="s"><p data-test-subj="queue-advance-result">{done}</p></EuiText>
-          <EuiSpacer size="s" />
-          <EuiCallOut size="s" color="warning" iconType="warning" title={t('stock.advance.skipped_title')} data-test-subj="queue-advance-skipped">
-            <ul>
-              {(result.skipped || []).map((item) => (
-                <li key={item.ticket_id} data-test-subj={`queue-advance-skipped-${item.ticket_id}`}>
-                  {t('stock.advance.skipped_row', { ticket: label(item.ticket_id), reason: reason(item.code) })}
-                </li>
-              ))}
-            </ul>
-          </EuiCallOut>
+          {(result.skipped || []).length > 0 && (
+            <>
+              <EuiSpacer size="s" />
+              <EuiCallOut size="s" color="warning" iconType="warning" title={t('stock.advance.skipped_title')} data-test-subj="queue-advance-skipped">
+                <ul>
+                  {result.skipped.map((item) => (
+                    <li key={item.ticket_id} data-test-subj={`queue-advance-skipped-${item.ticket_id}`}>
+                      {t('stock.advance.skipped_row', { ticket: label(item.ticket_id), reason: reason(item.code) })}
+                    </li>
+                  ))}
+                </ul>
+              </EuiCallOut>
+            </>
+          )}
+          {(result.warnings || []).length > 0 && (
+            <>
+              <EuiSpacer size="s" />
+              <EuiCallOut size="s" color="primary" iconType="iInCircle" title={t('stock.advance.warnings_title')} data-test-subj="queue-advance-warnings">
+                <ul>
+                  {result.warnings.map((item, index) => (
+                    <li key={`${item.ticket_id}-${item.code}-${index}`} data-test-subj={`queue-advance-warning-${item.ticket_id}-${item.code}`}>
+                      {t('stock.advance.skipped_row', { ticket: label(item.ticket_id), reason: warningText(t, item) })}
+                    </li>
+                  ))}
+                </ul>
+              </EuiCallOut>
+            </>
+          )}
         </EuiModalBody>
         <EuiModalFooter>
           <EuiButton fill onClick={onClose} css={target} data-test-subj="queue-advance-close">{t('stock.advance.close')}</EuiButton>

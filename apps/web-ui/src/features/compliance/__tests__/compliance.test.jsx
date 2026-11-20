@@ -332,6 +332,10 @@ describe('the administrative panels', { timeout: 20_000 }, () => {
     const { unmount } = render(wrap(<ThresholdsPanel user={ADMIN} onSaved={vi.fn()} />))
     expect(await screen.findByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX')).toHaveTextContent('350 KG')
     expect(screen.getByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX-9')).toHaveTextContent('Futura')
+    // the source of the law, an external link; a version without a source has none
+    expect(screen.getByTestId('thresholds-source-link-1')).toHaveAttribute('href', 'https://www.normattiva.it/')
+    expect(screen.getByTestId('thresholds-source-link-1')).toHaveAttribute('target', '_blank')
+    expect(screen.queryByTestId('thresholds-source-link-9')).toBeNull()
     expect(screen.queryByTestId('thresholds-new')).toBeNull()
     unmount()
     const onSaved = vi.fn()
