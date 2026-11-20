@@ -671,7 +671,8 @@ def test_the_seed_0067_adds_the_types_of_notification_prefs():
     """NOT-P06: the migration's copy of the staff types is the list of notification_prefs (the
     seed itself, forward and back, is tested in test_wave_e_schema.py)."""
     seed = importlib.import_module("oilmill.migrations.0067_not_seed_reminders")
-    assert list(seed.STAFF_TYPES) == notification_prefs.STAFF_TYPES
+    later = importlib.import_module("oilmill.migrations.0070_portal_locked_preference")  # portal.locked
+    assert list(seed.STAFF_TYPES) + list(later.TYPES) == notification_prefs.STAFF_TYPES
     assert NotificationTemplate.objects.filter(event="payment_reminder").count() == 4
     for template in NotificationTemplate.objects.filter(event="payment_reminder"):
         assert notices.text_errors(template.subject, event="payment_reminder") == []

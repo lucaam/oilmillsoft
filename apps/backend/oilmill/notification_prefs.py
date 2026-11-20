@@ -40,6 +40,7 @@ STAFF_TYPES = [
     "compliance.override",
     "reconciliation.digest",
     "sian.due",
+    "portal.locked",  # a receipt link locked by wrong PINs or birth dates (wave E integration, migration 0070)
 ]
 
 NOTIFICATION_TYPES = OPERATIONS_TYPES + STAFF_TYPES

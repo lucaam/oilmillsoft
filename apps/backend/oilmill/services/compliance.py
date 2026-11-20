@@ -648,7 +648,7 @@ def guard_milling_start(ticket, *, actor, reason=None) -> list:
     if policy == AdminPolicy.SELF_USE_CONFIRM:
         if MIN_REASON <= len(given) <= MAX_GUARD_REASON:
             audit("compliance.override", {**payload, "reason": given}, actor=actor, target=ticket)
-            staff_alerts.publish("compliance.override", ticket_id=ticket.id)
+            staff_alerts.publish("compliance.override", actor=actor, ticket_id=ticket.id)
             return [{**warning, "overridden": True}]
         raise ComplianceError(
             409, "fascicolo_required",
@@ -1430,7 +1430,7 @@ def _apply(correction, ticket, batch, *, actor):
     from .queue import publish_ticket_updated  # queue imports this module
 
     publish_ticket_updated(ticket, actor=actor, batch_id=batch.id)
-    staff_alerts.publish("oil_correction.decided", id=correction.id, status=correction.status, ticket_id=ticket.id)
+    staff_alerts.publish("oil_correction.decided", actor=actor, id=correction.id, status=correction.status, ticket_id=ticket.id)
     if OilSettlement.objects.filter(ticket_id=ticket.id).exists():
         return [{"code": "settlement_unchanged"}]
     return []
@@ -1476,7 +1476,7 @@ def request_correction(batch_id, data, *, actor):
         audit("oil_correction.requested", _correction_payload(correction, ticket, reason=reason), actor=actor,
               target=ticket, before=_correction_values(correction, "before"), after=_correction_values(correction, "after"))
         if requires:
-            staff_alerts.publish("oil_correction.requested", id=correction.id, batch_id=batch.id, ticket_id=ticket.id)
+            staff_alerts.publish("oil_correction.requested", actor=actor, id=correction.id, batch_id=batch.id, ticket_id=ticket.id)
             return correction, False, []
         correction.decided_by = _actor(actor)
         warnings = _apply(correction, ticket, batch, actor=actor)
@@ -1529,7 +1529,7 @@ def reject_correction(correction_id, data, *, actor):
         correction.decision_note = reason
         correction.save(update_fields=["status", "decided_by", "decided_at", "decision_note"])
         audit("oil_correction.rejected", _correction_payload(correction, ticket, reason=reason), actor=actor, target=ticket)
-        staff_alerts.publish("oil_correction.decided", id=correction.id, status=correction.status, ticket_id=ticket.id)
+        staff_alerts.publish("oil_correction.decided", actor=actor, id=correction.id, status=correction.status, ticket_id=ticket.id)
         return correction
 
 
@@ -1550,7 +1550,7 @@ def cancel_correction(correction_id, data, *, actor):
         correction.decision_note = note
         correction.save(update_fields=["status", "decided_by", "decided_at", "decision_note"])
         audit("oil_correction.cancelled", _correction_payload(correction, ticket), actor=actor, target=ticket)
-        staff_alerts.publish("oil_correction.decided", id=correction.id, status=correction.status, ticket_id=ticket.id)
+        staff_alerts.publish("oil_correction.decided", actor=actor, id=correction.id, status=correction.status, ticket_id=ticket.id)
         return correction
 
 

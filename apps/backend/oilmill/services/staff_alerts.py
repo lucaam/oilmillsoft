@@ -62,18 +62,22 @@ def _push_enabled() -> bool:
 def _push_after_commit(payload) -> None:
     def _send():
         try:
-            from ..push_notifications import send_staff_push
+            from ..push_notifications import queue_staff_push
 
-            send_staff_push(payload)
+            queue_staff_push(payload)  # a Celery task: a slow push service never holds the request
         except Exception:
             logger.exception("Staff push failed for %s", payload.get("event"))
 
     transaction.on_commit(_send)
 
 
-def publish(event, **ids):
+def publish(event, *, actor=None, **ids):
     """``event`` with ``ids`` to the ``staff`` sockets after the commit; the office events also
-    as a filtered push while the policy allows it."""
+    as a filtered push while the policy allows it. ``actor``: who caused it, sent as
+    ``actor_id`` (the author's own toast and push are skipped)."""
+    actor_id = getattr(actor, "pk", None) if getattr(actor, "is_authenticated", False) else None
+    if actor_id is not None:
+        ids["actor_id"] = actor_id
     payload = realtime.slim_event({"event": event, **ids})
     realtime.publish_after_commit(GROUP, payload, push=False)
     if event in STAFF_TYPES and _push_enabled():
@@ -104,7 +108,9 @@ def _sian_due(day) -> int:
 
 def summary(*, now=None) -> dict:
     """What the office has to look at now: overdue credits, pending corrections, open
-    reconciliation items, SIAN deadlines (counts only)."""
+    reconciliation items, SIAN deadlines, receipt links locked by wrong attempts (counts only)."""
+    from .portal import locked_links_count  # here: the portal publishes through this module
+
     now = now or timezone.now()
     day = timezone.localdate(now)
     return {
@@ -112,6 +118,7 @@ def summary(*, now=None) -> dict:
         "pending_corrections": _pending_corrections(now),
         "open_items": ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN).count(),
         "sian_due": _sian_due(day),
+        "locked_links": locked_links_count(now),
     }
 
 
@@ -160,7 +167,10 @@ def run_digest(*, now=None):
         days = policy.reconciliation_reminder_days
         items = int(reconciliation.count_open(older_than_days=days, now=now) or 0)
         if items:
-            reconciliation.open_items_older_than(days, now=now).update(last_reminded_at=now)
+            # locked by increasing id, the order of every lock of the items (reconciliation._sync)
+            reminded = list(reconciliation.open_items_older_than(days, now=now).select_for_update().order_by("id")
+                            .values_list("id", flat=True))
+            ReconciliationItem.objects.filter(pk__in=reminded).update(last_reminded_at=now)
 
         # 4. SIAN deadlines (wave F; zero with the placeholder)
         sian = _sian_due(day)

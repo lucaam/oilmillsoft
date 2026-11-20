@@ -142,8 +142,9 @@ def test_p13_a_small_correction_is_applied_at_once_with_the_batch_density(hooks)
     (args, kwargs), = hooks["stock"].calls
     assert (args[0].pk, args[1].pk, kwargs) == (batch.pk, correction["id"], {"actor": admin.user})
     assert hooks["reconciliation"].calls[0][1]["ticket"].pk == batch.ticket_id
-    assert ("oil_correction.decided", {"id": correction["id"], "status": "applied", "ticket_id": batch.ticket_id}) in [
-        (args[0], kwargs) for args, kwargs in hooks["staff"].calls]
+    # the author goes with the event (actor_id: the author's own toast and push are skipped)
+    assert ("oil_correction.decided", {"actor": admin.user, "id": correction["id"], "status": "applied",
+                                       "ticket_id": batch.ticket_id}) in [(args[0], kwargs) for args, kwargs in hooks["staff"].calls]
 
 
 def test_a_correction_in_kg_on_a_delivered_partita_warns_the_settlement_is_unchanged(hooks):
@@ -186,8 +187,8 @@ def test_p14_a_correction_above_the_threshold_waits_for_another_user(hooks):
         "pending", "36.46", "3.52", True)
     assert (correction["can_approve"], correction["can_cancel"]) == (False, True)
     assert oil(batch)[0] == "41.25" and hooks["stock"].calls == []
-    assert ("oil_correction.requested", {"id": correction["id"], "batch_id": batch.id, "ticket_id": batch.ticket_id}) in [
-        (args[0], kwargs) for args, kwargs in hooks["staff"].calls]
+    assert ("oil_correction.requested", {"actor": first.user, "id": correction["id"], "batch_id": batch.id,
+                                         "ticket_id": batch.ticket_id}) in [(args[0], kwargs) for args, kwargs in hooks["staff"].calls]
 
     same = post(first, f"/api/v1/oil-corrections/{correction['id']}/approve/")
     assert (same.status_code, same.json()["code"]) == (409, "four_eyes_same_user")

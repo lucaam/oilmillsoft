@@ -547,7 +547,7 @@ def sent(monkeypatch):
 
     monkeypatch.setattr(realtime, "async_to_sync", fake_async_to_sync)
     monkeypatch.setattr(signals, "_publish", lambda group, payload: events.append((group, payload)))
-    monkeypatch.setattr(signals, "send_push_event", lambda payload: None)
+    monkeypatch.setattr(signals, "queue_push_event", lambda payload: None)
     return events
 
 

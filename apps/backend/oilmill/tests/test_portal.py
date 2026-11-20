@@ -248,7 +248,7 @@ def test_five_wrong_pins_lock_the_link_for_an_hour_even_for_the_right_pin(client
     lockout = AuditEvent.objects.get(event_type="public.portal_locked")
     assert lockout.actor_type == AuditEvent.ACTOR_ANONYMOUS
     assert lockout.payload == {"weighing_id": weighing.pk, "customer_number": weighing.customer.customer_number,
-                               "failures": 5, "disabled": False}
+                               "failures": 5, "disabled": False, "path": "pin"}
 
     # the lockout is in the database (a restart keeps it) and ends after the hour
     cache.clear()

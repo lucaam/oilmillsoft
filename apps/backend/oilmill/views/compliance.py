@@ -43,6 +43,7 @@ from ..permissions import (
 from ..preconditions import expected_version, with_etag
 from ..services import compliance as service
 from ..services import stock, thresholds
+from ..spreadsheet import number_cell, text_cell
 
 CORRECTION_PROJECTION = ("applied", "correction_id", "status")
 DOCUMENT_PROJECTION = ("weighing_id", "version", "changed")
@@ -51,7 +52,6 @@ CSV_HEADER = (
     "Previsione kg", "Totale kg", "Soglia kg", "Residuo kg", "Stato", "Codici",
 )
 STATUS_LABELS = {"green": "verde", "yellow": "giallo", "red": "rosso"}
-FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 
 # the refusals of the service, and of the stock hook a correction calls (409 stock_negative)
@@ -120,21 +120,8 @@ class SelfUseView(APIView):
         return response
 
 
-def _csv_text(value):
-    value = "" if value is None else str(value)
-    return f"'{value}" if value.startswith(FORMULA_START) and not _plain_number(value) else value
-
-
-def _plain_number(value):
-    try:
-        float(value.replace(",", "."))
-    except ValueError:
-        return False
-    return True
-
-
-def _csv_kg(value):
-    return str(value).replace(".", ",")
+_csv_text = text_cell  # the one rule of the exports (oilmill.spreadsheet)
+_csv_kg = number_cell
 
 
 class SelfUseExportView(APIView):

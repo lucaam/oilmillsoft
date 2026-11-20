@@ -3,7 +3,10 @@ F6; amministrazione-sian-pacchetti.md §4.3, §4.4): /queue-tickets/{id}/deliver
 
 - ``GET  queue-tickets/{id}/delivery/preview/?payment=&covered=&molenda_kg=&withdraw_kg=&tank_id=``:
   the computation without saving (lines with their ``key``, molenda, oil returned and kept,
-  amounts, warnings, reconciliation blockers);
+  amounts, warnings, reconciliation blockers), with the refusals the record would give: 409
+  ``correction_pending {correction_id}`` (an oil correction waits for its second approval),
+  ``stock_negative {tank_id, available_kg}`` (T0B: molenda and withdrawal above the customer's
+  stock in the tank);
 - ``POST queue-tickets/{id}/delivery/`` ``{payment_mode, covered_line_ids?, molenda_kg?,
   override_reason?, tank_id?, withdraw_kg?, notes?, acknowledge?, confirmations?}``: 201
   ``{settlement, movements, warnings}``, with an ``Idempotency-Key``. One confirmation for both
@@ -18,7 +21,8 @@ F6; amministrazione-sian-pacchetti.md §4.3, §4.4): /queue-tickets/{id}/deliver
   refusal is never confirmed: 400 ``molenda_tank_required``, 409 ``tank_multiple_owners`` (block
   policy), ``reconciliation_open``, and ADM-1's own refusals with their status and code;
 - ``GET  queue-tickets/{id}/delivery/``: the delivery (404 ``no_delivery``);
-- ``POST queue-tickets/{id}/delivery/undo/``: 200 ``{ticket_id, status, reversals}``.
+- ``POST queue-tickets/{id}/delivery/undo/``: 200 ``{ticket_id, status, reversals}``; ``status``
+  is ``completed``, or ``collected`` for a partita picked up before its delivery.
 
 Included by config/urls.py under /api/v1/ before the router. STAFF only (tablet, forklift and
 viewer: 403). The logic is services.molenda's; refusals ``{detail, code, ...}``.

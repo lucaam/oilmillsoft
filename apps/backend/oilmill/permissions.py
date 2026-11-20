@@ -120,6 +120,28 @@ def policy_roles(field, *, read=()):
     return PolicyRoles
 
 
+def fields_require(roles, *fields, message=None):
+    """A write (any method but the safe ones) whose body names one of ``fields`` needs
+    ``roles``; the other writes are left to the view's other permission classes. E.g. the
+    retirement of a tank: ``permission_classes = [roles_required(*STAFF), fields_require(ADMINS,
+    "retired_at")]``."""
+    fields = tuple(fields)
+    roles = tuple(roles)
+
+    class FieldsRequire(BasePermission):
+        def has_permission(self, request, view):
+            if request.method in SAFE_METHODS:
+                return True
+            data = request.data if isinstance(request.data, dict) else {}
+            if not any(field in data for field in fields):
+                return True
+            return user_role(request.user) in roles
+
+    FieldsRequire.message = message or RolePermission.message
+    FieldsRequire.__name__ = f"FieldsRequire_{'_'.join(fields)}"
+    return FieldsRequire
+
+
 def public_read(*roles):
     """Anyone may read (the view returns a public payload to anonymous users); writes need
     ``roles``. ``permission_classes = [public_read(*ADMINS)]``"""

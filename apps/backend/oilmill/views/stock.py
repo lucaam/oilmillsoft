@@ -17,7 +17,8 @@ The tanks and their movements are in views/tanks.py. Every write goes through se
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.urls import path
-from django.utils.dateparse import parse_date
+from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -96,10 +97,33 @@ def _movement_rows(movements):
     return [movement_data(rows[movement.id]) for movement in movements]
 
 
+def parse_moment(value, field="occurred_at"):
+    """A day (``YYYY-MM-DD``) or a moment (ISO 8601, ``YYYY-MM-DDTHH:MM[:SS]``, local time
+    Europe/Rome without an offset) from the body; None when absent. StockError 400
+    ``invalid_date`` otherwise, an impossible date ("2026-02-30") included."""
+    if value in (None, ""):
+        return None
+    text_value = value.strip() if isinstance(value, str) else ""
+    try:
+        if len(text_value) == 10:
+            parsed = parse_date(text_value)
+        else:
+            parsed = parse_datetime(text_value)
+            if parsed is not None and timezone.is_naive(parsed):
+                parsed = timezone.make_aware(parsed)
+    except ValueError:
+        parsed = None
+    if parsed is None:
+        raise stock.StockError(400, "invalid_date", f"{field}: una data AAAA-MM-GG, con l'ora facoltativa (AAAA-MM-GGTHH:MM).",
+                               field=field)
+    return parsed
+
+
 class WithdrawalView(APIView):
-    """POST ``{customer_id, tank_id, kg | liters, occurred_at? (YYYY-MM-DD), document_ref?,
-    notes?, reason?}``: a withdrawal (T6) from the customer's deposit. A date more than 6 days
-    back needs a ``reason`` and answers the warning ``late_registration``."""
+    """POST ``{customer_id, tank_id, kg | liters, occurred_at? (YYYY-MM-DD, or YYYY-MM-DDTHH:MM in
+    local time), document_ref?, notes?, reason?}``: a withdrawal (T6) from the customer's deposit.
+    A past day without a time is dated at the end of that day; a date more than 6 days back needs
+    a ``reason`` and answers the warning ``late_registration``."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -110,12 +134,7 @@ class WithdrawalView(APIView):
             customer = _owner(data, required=True)
             tank = _tank(data)
             kg, liters = _quantities(data)
-            day = None
-            raw_day = data.get("occurred_at")
-            if raw_day not in (None, ""):
-                day = parse_date(str(raw_day)[:10]) if isinstance(raw_day, str) else None
-                if day is None:
-                    return _bad("occurred_at: una data AAAA-MM-GG.", "invalid_date")
+            day = parse_moment(data.get("occurred_at"))
             movement, warnings = stock.withdraw(
                 customer=customer, tank=tank, kg=kg, liters=liters, occurred_on=day, actor=request.user,
                 document_ref=_text_field(data, "document_ref", 60), notes=_text_field(data, "notes", 2000),

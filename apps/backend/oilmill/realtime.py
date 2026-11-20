@@ -97,9 +97,9 @@ def publish_after_commit(groups, payload, push=False) -> None:
                 logger.exception("Realtime publish to '%s' failed for %s", group, event.get("event"))
         if push:
             try:
-                from .push_notifications import send_push_event
+                from .push_notifications import queue_push_event
 
-                send_push_event(event)
+                queue_push_event(event)  # a Celery task: a slow push service never holds the request
             except Exception:
                 logger.exception("Web push failed for %s", event.get("event"))
 

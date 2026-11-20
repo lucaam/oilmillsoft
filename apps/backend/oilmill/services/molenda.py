@@ -35,8 +35,12 @@ points that block a delivery (``reconciliation.delivery_blockers``) refuse it wi
 The undo (STAFF) runs in one transaction: ``credits.on_delivery_undone`` (409
 ``credit_has_payments``), the reversal of every movement of the delivery ("Annullamento
 consegna": 409 ``stock_negative`` when the mill already used its molenda), the delivery deleted
-(its movements stay, with the partita), the charges reopened, the partita back to
-``completed`` (event ``queue.delivery_undone``). Movements are never deleted.
+(its movements stay, with the partita), the charges reopened, the partita back to the state it
+had before the delivery: ``completed`` (event ``queue.delivery_undone``), or ``collected`` when it
+was picked up before (``OilSettlement.collected_before``), with the provisional credit of that
+pickup back (``credits.on_collected``). Movements are never deleted. A partita with an oil
+correction waiting for its second approval is not delivered (409 ``correction_pending``, also in
+the preview).
 
 Lock order (§1.4): capacity, weighings, ticket, batch, charges and delivery, tanks by id.
 Audit ``delivery.recorded`` / ``delivery.undone`` with ids, customer number, kg, amounts and
@@ -50,6 +54,7 @@ from django.db import transaction
 from ..models import (
     AdminPolicy,
     MillingBatch,
+    OilCorrection,
     OilSettlement,
     PartitaCharge,
     PriceList,
@@ -229,6 +234,11 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
         if withdraw < 0 or kept < 0:
             raise DeliveryError(400, "invalid_withdrawal", "Il ritiro supera l'olio della partita al netto della molenda.",
                                 max_kg=_text(max(oil - molenda, ZERO)))
+        # the molenda and the withdrawal leave the customer's stock in the batch's tank now: the
+        # check of the record's movements (stock.move), so the preview predicts its 409
+        available = stock.available(batch.storage_tank_id, ticket.customer_id)
+        if molenda + withdraw > 0 and available - molenda - withdraw < 0:
+            raise stock.stock_negative(batch.storage_tank, available)
         returned = withdraw
         molenda_tank = tank or batch.storage_tank
     else:
@@ -356,6 +366,13 @@ def _check_deliverable(ticket):
     if ticket.status not in DELIVERABLE:
         raise DeliveryError(409, "delivery_not_allowed", "La consegna si registra per una partita pronta o ritirata.",
                             current_status=ticket.status)
+    pending = OilCorrection.objects.filter(batch__ticket_id=ticket.id, status=OilCorrection.STATUS_PENDING).values_list(
+        "id", flat=True).first()
+    if pending is not None:
+        # the oil may still change (ADM-1): a delivery now would split it on a value that the second
+        # approval could make impossible to apply (stock_negative), and stay on the old one
+        raise DeliveryError(409, "correction_pending", "L'olio della partita ha una correzione in attesa di conferma: "
+                            "confermala o annullala prima della consegna.", correction_id=pending)
 
 
 def preview(ticket_id, **options):
@@ -473,6 +490,7 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
             amount_due_cash=result["amount_due_cash"],
             delivered_by=user,
             notes=notes or "",
+            collected_before=ticket.status == QueueTicket.STATUS_COLLECTED,
         )
         movements, move_warnings = _movements(result, settlement, ticket, batch, actor=actor, acknowledge=acknowledge)
         if settlement.tank_movement_id is not None:
@@ -513,16 +531,24 @@ def undo(ticket_id, *, actor):
         stock.lock_tanks(*(movement.storage_tank_id for movement in movements))
         reversals = stock.reverse_all(movements, reason=stock.REASON_DELIVERY_UNDONE, actor=actor)
         snapshot = settlement_snapshot(settlement)
+        collected_before = settlement.collected_before
         PartitaCharge.objects.filter(ticket=ticket, settled_in_oil=True).update(settled_in_oil=False)
         settlement.delete()  # its movements stay, with the partita (settlement SET_NULL)
         if ticket.charges_closed_at is not None:
             pricing.reopen(ticket, actor)
-        ticket, _event = queue_service.transition(ticket.id, QueueTicket.STATUS_COMPLETED, actor=actor,
-                                                  event_type="queue.delivery_undone", expect_status=QueueTicket.STATUS_COLLECTED)
+        if collected_before:
+            # picked up before the delivery: it stays collected, with the provisional credit of a
+            # pickup without delivery back (credits.on_collected), on the charges as reopened
+            ticket.refresh_from_db()
+            credits.on_collected(ticket, actor=actor)
+            queue_service.publish_ticket_updated(ticket, actor=actor)
+        else:
+            ticket, _event = queue_service.transition(ticket.id, QueueTicket.STATUS_COMPLETED, actor=actor,
+                                                      event_type="queue.delivery_undone", expect_status=QueueTicket.STATUS_COLLECTED)
         sian_hooks.on_delivery_undone(ticket, actor=actor)
         reconciliation.refresh(ticket=ticket)
         audit("delivery.undone",
               {"ticket_id": ticket.id, "queue_number": ticket.queue_number, "customer_number": ticket.customer.customer_number,
-               "reversal_ids": [reversal.id for reversal in reversals]},
+               "reversal_ids": [reversal.id for reversal in reversals], "status": ticket.status},
               actor=actor, target=ticket, before=snapshot)
         return ticket, reversals

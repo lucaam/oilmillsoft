@@ -31,6 +31,7 @@ from ..public_payloads import (
 from ..serializers import (
     UserProfileSerializer,
 )
+from ..services import portal as portal_service
 from ..services.insights import build_operations_insights
 from ..services.partita import first_weighing
 from ..throttling import PublicUnlockRateThrottle
@@ -296,7 +297,10 @@ def public_link_unlock(request, token):
             return Response({"unlocked_name": customer.full_name})
 
         link.unlock_failures += 1
-        if link.unlock_failures % UNLOCK_MAX_FAILURES == 0:
+        locks = link.unlock_failures % UNLOCK_MAX_FAILURES == 0
+        if locks:
             link.unlock_locked_until = now + UNLOCK_LOCKOUT
         link.save(update_fields=["unlock_failures", "unlock_locked_until"])
+        if locks:  # the office sees it (audit and the staff event portal.locked) and reissues the link
+            portal_service.record_lockout(link, actor=request.user, path="birth_date")
     return Response({"detail": "Data di nascita non corrisponde"}, status=status.HTTP_403_FORBIDDEN)

@@ -337,7 +337,8 @@ def apply_policy_severity(policy=None):
     """The severity of every open item from the policy (after it changed)."""
     policy = policy or AdminPolicy.get_current()
     changed = []
-    for item in ReconciliationItem.objects.select_for_update().filter(status=ReconciliationItem.STATUS_OPEN):
+    # by increasing id, as _sync locks them (the model orders by -detected_at)
+    for item in ReconciliationItem.objects.select_for_update().filter(status=ReconciliationItem.STATUS_OPEN).order_by("id"):
         severity = severity_for(item.code, policy)
         if item.severity != severity:
             item.severity = severity

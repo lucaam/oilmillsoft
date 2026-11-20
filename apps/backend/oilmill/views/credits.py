@@ -46,6 +46,7 @@ from ..permissions import ADMINS, STAFF, roles_required
 from ..services import credits, reconciliation, thresholds
 from ..services.audit import record as audit
 from ..services.credits import CreditError, money, text
+from ..spreadsheet import number_cell, text_cell
 
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 200
@@ -53,6 +54,10 @@ PAYMENT_PROJECTION = (
     "id", "customer_id", "amount", "method", "received_on", "fiscal_document_id", "allocated", "unallocated", "warnings",
 )
 DOCUMENT_PROJECTION = ("id", "kind", "number", "issued_on", "amount", "customer_id", "voided_at")
+# what @idempotent keeps of a credit and of the payment terms: ids, amounts, dates and codes (the
+# agreement notes are free texts that may name a person)
+CREDIT_PROJECTION = ("id", "ticket_id", "customer_id", "amount_due", "residual", "status", "due_date", "terms_basis")
+TERMS_PROJECTION = ("payment_terms_days", "vat_regime", "b2b", "kind")
 
 
 def _error(exc):
@@ -77,12 +82,26 @@ def _bool_param(request, name):
     return (request.query_params.get(name) or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _page(request, rows):
-    """Manual pagination of a list already in memory: ``{count, page, page_size, results}``."""
+def _paging(request):
     page = max(1, _int_param(request, "page") or 1)
     size = min(MAX_PAGE_SIZE, max(1, _int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
+    return page, size
+
+
+def _page(request, rows):
+    """Manual pagination of a list already in memory: ``{count, page, page_size, results}``."""
+    page, size = _paging(request)
     start = (page - 1) * size
     return {"count": len(rows), "page": page, "page_size": size, "results": rows[start:start + size]}
+
+
+def _page_queryset(request, queryset, serialize):
+    """The pagination of a queryset in the database (the count and one page of rows, whatever
+    the total): ``{count, page, page_size, results}``."""
+    page, size = _paging(request)
+    start = (page - 1) * size
+    return {"count": queryset.count(), "page": page, "page_size": size,
+            "results": [serialize(row) for row in queryset[start:start + size]]}
 
 
 def _campaign_param(request, *, default_current=False):
@@ -351,16 +370,8 @@ EXPORT_COLUMNS = (
     "Cliente", "Nome", "Socio", "Tipo", "Partite aperte", "Addebitato", "Incassato", "Residuo", "Scaduto", "Acconti",
     "Scadenza più vecchia", "Giorni di ritardo", "Ultimo incasso",
 )
-FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
-
-
-def _csv_text(value):
-    value = "" if value is None else str(value)
-    return f"'{value}" if value.startswith(FORMULA_START) else value
-
-
-def _csv_number(value):
-    return "" if value is None else str(value).replace(".", ",")
+_csv_text = text_cell  # the one rule of the exports (oilmill.spreadsheet)
+_csv_number = number_cell
 
 
 class CreditsExportView(APIView):
@@ -404,6 +415,7 @@ class CreditDetailView(APIView):
             return Response({"detail": "Credito non trovato.", "code": "not_found"}, status=404)
         return Response(credit_payload(credit))
 
+    @idempotent(projection=CREDIT_PROJECTION)
     def patch(self, request, pk):
         try:
             credits.change_due_date(pk, request.data, actor=request.user)
@@ -483,6 +495,7 @@ class CustomerPaymentTermsView(APIView):
 
     permission_classes = [roles_required(*STAFF)]
 
+    @idempotent(projection=TERMS_PROJECTION)
     def patch(self, request, pk):
         try:
             customer = credits.set_payment_terms(pk, request.data, actor=request.user)
@@ -511,8 +524,7 @@ class PaymentsView(APIView):
                 queryset = _undocumented(queryset)
         except CreditError as exc:
             return _error(exc)
-        rows = [payment_payload(payment) for payment in queryset.order_by("-received_on", "-id")[:500]]
-        return Response(_page(request, rows))
+        return Response(_page_queryset(request, queryset.order_by("-received_on", "-id"), payment_payload))
 
     @idempotent(projection=PAYMENT_PROJECTION)
     def post(self, request):
@@ -569,6 +581,7 @@ class PaymentAllocationDetailView(APIView):
 
     permission_classes = [roles_required(*STAFF)]
 
+    @idempotent(projection=PAYMENT_PROJECTION)
     def delete(self, request, pk, allocation_id):
         try:
             credits.unallocate(pk, allocation_id, actor=request.user)
@@ -688,8 +701,7 @@ class FiscalDocumentsView(APIView):
                                            | Q(customer__full_name__icontains=term))
         except CreditError as exc:
             return _error(exc)
-        rows = [document_payload(document) for document in queryset.order_by("-issued_on", "-id")[:1000]]
-        return Response(_page(request, rows))
+        return Response(_page_queryset(request, queryset.order_by("-issued_on", "-id"), document_payload))
 
     @idempotent(projection=DOCUMENT_PROJECTION)
     def post(self, request):
@@ -743,6 +755,7 @@ class FiscalDocumentCreditsView(APIView):
 class FiscalDocumentCreditDetailView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
+    @idempotent(projection=DOCUMENT_PROJECTION)
     def delete(self, request, pk, link_id):
         try:
             credits.unlink_credit(pk, link_id, actor=request.user)
@@ -792,7 +805,7 @@ def _validate_policy(data, policy):
     values, errors = {}, {}
     if not isinstance(data, dict):
         return {}, {"_": "Corpo non valido."}
-    over = int(thresholds.value(thresholds.B2B_TERMS_AGREEMENT_OVER))
+    over = int(credits.threshold(thresholds.B2B_TERMS_AGREEMENT_OVER))  # 409 threshold_missing
     for field, value in data.items():
         if field not in AdminPolicy.SECTIONS[SECTION]:
             errors[field] = "Campo non di questa sezione."
@@ -838,6 +851,12 @@ class CreditsPolicyView(APIView):
         return Response(policy_payload(AdminPolicy.get_current()))
 
     def patch(self, request):
+        try:
+            return self._patch(request)
+        except CreditError as exc:
+            return _error(exc)
+
+    def _patch(self, request):
         with transaction.atomic():
             AdminPolicy.get_current()
             policy = AdminPolicy.objects.select_for_update().get(pk=1)

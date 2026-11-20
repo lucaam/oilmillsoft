@@ -19,8 +19,10 @@ from oilmill.models import (
     AuditEvent,
     Customer,
     CustomerCampaignProfile,
+    OilCorrection,
     OilSettlement,
     PartitaCharge,
+    PartitaCredit,
     PriceList,
     TankMovement,
 )
@@ -28,7 +30,13 @@ from oilmill.services import compliance, credits, pricing, reconciliation, sian_
 from oilmill.services import queue as queue_service
 from oilmill.tests import adm2_helpers
 from oilmill.tests.adm2_helpers import ROLES, D, Q, R, balance, login, post, price_list, tank
-from oilmill.tests.factories import AdminPolicyFactory, CustomerCampaignProfileFactory, CustomerFactory, UserFactory
+from oilmill.tests.factories import (
+    AdminPolicyFactory,
+    CustomerCampaignProfileFactory,
+    CustomerFactory,
+    OilCorrectionFactory,
+    UserFactory,
+)
 
 pytestmark = pytest.mark.django_db
 TM = TankMovement
@@ -541,6 +549,62 @@ def test_adm1_a_refusal_of_the_compliance_blocks_whatever_is_acknowledged(office
     assert ticket.status == Q.STATUS_COMPLETED and ticket.charges_closed_at is None
     preview = office.get(_url(ticket, "preview/"), {"payment": "oil", "tank_id": storage.id})
     assert (preview.status_code, preview.json()["code"]) == (409, "fascicolo_required")
+
+
+# --- wave E integration: the backend review --------------------------------------------------------
+
+
+def test_a_partita_with_a_pending_oil_correction_is_not_delivered(office, listed):
+    """The oil may still change: a delivery now would split it on a value the second approval
+    could no longer apply. 409 correction_pending, in the preview too; nothing written."""
+    ticket, batch = milled()
+    correction = OilCorrectionFactory(batch=batch)
+    preview = office.get(_url(ticket, "preview/"), {"payment": "cash"})
+    assert (preview.status_code, preview.json()["code"], preview.json()["correction_id"]) == (409, "correction_pending", correction.id)
+    refused = post(office, _url(ticket), {"payment_mode": "cash"})
+    assert (refused.status_code, refused.json()["code"]) == (409, "correction_pending")
+    ticket.refresh_from_db()
+    assert ticket.status == Q.STATUS_COMPLETED and not OilSettlement.objects.exists() and ticket.charges_closed_at is None
+    OilCorrection.objects.filter(pk=correction.pk).update(status=OilCorrection.STATUS_CANCELLED)
+    assert post(office, _url(ticket), {"payment_mode": "cash"}).status_code == 201
+
+
+def test_the_undo_of_a_delivery_of_a_partita_collected_before_leaves_it_collected(office, listed):
+    """Picked up without a delivery, then delivered: the undo goes back to that state, collected
+    with the provisional credit of the pickup (not to completed)."""
+    ticket, _batch = milled()
+    assert post(office, f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "collected"}).status_code == 200
+    provisional = PartitaCredit.objects.get(ticket=ticket)
+    assert (provisional.is_provisional, str(provisional.amount_due)) == (True, "55.00")
+    assert post(office, _url(ticket), {"payment_mode": "cash"}).status_code == 201
+    assert OilSettlement.objects.get(ticket=ticket).collected_before is True
+
+    undone = post(office, _url(ticket, "undo/"))
+    assert (undone.status_code, undone.json()["status"]) == (200, "collected")
+    ticket.refresh_from_db()
+    credit = PartitaCredit.objects.get(ticket=ticket)
+    assert ticket.status == Q.STATUS_COLLECTED and not OilSettlement.objects.exists()
+    assert (credit.status, credit.is_provisional, str(credit.amount_due)) == ("open", True, "55.00")
+    assert AuditEvent.objects.get(event_type="delivery.undone").payload["status"] == "collected"
+    assert not AuditEvent.objects.filter(event_type="queue.delivery_undone").exists()
+    # a partita delivered from completed still goes back to completed
+    other, _batch = milled()
+    post(office, _url(other), {"payment_mode": "cash"})
+    assert post(office, _url(other, "undo/")).json()["status"] == "completed"
+
+
+def test_the_preview_predicts_the_stock_the_withdrawal_would_miss(office, listed):
+    """The deposit already partly withdrawn (T6): the default withdrawal (oil − molenda) exceeds
+    the customer's stock; the preview answers the record's 409 stock_negative."""
+    storage = tank()
+    ticket, _batch = t0b(storage)  # 37.79 kg
+    stock.withdraw(customer=ticket.customer, tank=storage, kg=D("20.00"), actor=None)  # 17.79 left
+    preview = office.get(_url(ticket, "preview/"), {"payment": "oil", "tank_id": tank().id})
+    assert (preview.status_code, preview.json()["code"], preview.json()["available_kg"]) == (409, "stock_negative", "17.79")
+    refused = _deliver(office, ticket)
+    assert (refused.status_code, refused.json()["code"], refused.json()["available_kg"]) == (409, "stock_negative", "17.79")
+    within = office.get(_url(ticket, "preview/"), {"payment": "oil", "withdraw_kg": "14.01"})  # 3.78 + 14.01 = 17.79
+    assert within.status_code == 200 and within.json()["oil_kept_in_stock_kg"] == "20.00"
 
 
 def test_a_queue_completion_and_delivery_journey_keeps_a_single_settlement(office, listed):

@@ -280,7 +280,7 @@ def test_the_summary_counts_what_needs_the_office(client, role):
     assert response.status_code == 200
     # every overdue credit with a residual (reported or not), every pending correction, every
     # open item; the SIAN deadlines come with wave F
-    assert response.json() == {"overdue_credits": 4, "pending_corrections": 2, "open_items": 3, "sian_due": 0}
+    assert response.json() == {"overdue_credits": 4, "pending_corrections": 2, "open_items": 3, "sian_due": 0, "locked_links": 0}
 
 
 # --- the staff socket (NOT-P07) -----------------------------------------------------------------

@@ -21,12 +21,12 @@ from django.db.models import ProtectedError
 from django.utils.dateparse import parse_date
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 
 from ..idempotency import idempotent
 from ..models import StorageTank, TankMovement
-from ..permissions import ADMINS, STAFF, TABLET, has_role, policy_roles, roles_required
+from ..permissions import ADMINS, STAFF, TABLET, fields_require, has_role, policy_roles, roles_required
 from ..services import stock
 from ..services import tanks as tank_service
 
@@ -139,7 +139,7 @@ class _TankSummaryMixin:
     def get_origins(self, obj):
         origins = self.context.get(TANK_ORIGINS)
         if origins is None or obj.id not in origins:
-            origins = stock.tank_origins([obj.id], summaries={obj.id: self._summary(obj)})
+            origins = stock.tank_origins([obj.id])
         return origins[obj.id]
 
 
@@ -205,7 +205,10 @@ class StorageTankViewSet(viewsets.ModelViewSet):
 
     queryset = StorageTank.objects.all()
     serializer_class = StorageTankSerializer
-    permission_classes = [roles_required(*STAFF, read=(TABLET,))]
+    permission_classes = [
+        roles_required(*STAFF, read=(TABLET,)),
+        fields_require(ADMINS, "retired_at", message="Solo un amministratore ritira una botte."),
+    ]
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -232,21 +235,9 @@ class StorageTankViewSet(viewsets.ModelViewSet):
             summaries = stock.tank_summaries(ids)
             context = kwargs.pop("context", None) or self.get_serializer_context()
             context[TANK_SUMMARIES] = summaries
-            context[TANK_ORIGINS] = stock.tank_origins(ids, summaries=summaries)
+            context[TANK_ORIGINS] = stock.tank_origins(ids)
             kwargs["context"] = context
         return super().get_serializer(*args, **kwargs)
-
-    def _check_retirement(self, request):
-        if "retired_at" in request.data and not has_role(request.user, *ADMINS):
-            raise PermissionDenied("Solo un amministratore ritira una botte.")
-
-    def create(self, request, *args, **kwargs):
-        self._check_retirement(request)
-        return super().create(request, *args, **kwargs)
-
-    def update(self, request, *args, **kwargs):
-        self._check_retirement(request)
-        return super().update(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         serializer.instance = tank_service.create_tank(serializer.validated_data, actor=self.request.user)
@@ -280,8 +271,32 @@ def _immutable():
     )
 
 
-def _local_day_start(value):
-    day = parse_date(value) if isinstance(value, str) else None
+class InvalidDate(APIException):
+    """400 ``{detail, code: "invalid_date", field}`` for a date filter that is no date (also an
+    impossible one, "2026-02-30": parse_date raises ValueError)."""
+
+    status_code = status.HTTP_400_BAD_REQUEST
+    default_code = "invalid_date"
+
+    def __init__(self, field):
+        super().__init__({"detail": f"{field}: una data AAAA-MM-GG.", "code": "invalid_date", "field": field})
+
+
+def _day_param(params, field):
+    value = params.get(field) or ""
+    if not value:
+        return None
+    try:
+        day = parse_date(value)
+    except ValueError:
+        day = None
+    if day is None:
+        raise InvalidDate(field)
+    return day
+
+
+def _local_day_start(params, field):
+    day = _day_param(params, field)
     return stock.start_of(day) if day is not None else None
 
 
@@ -312,10 +327,10 @@ class TankMovementViewSet(viewsets.ModelViewSet):
         types = [value for value in params.getlist("movement_type") for value in value.split(",") if value]
         if types:
             queryset = queryset.filter(movement_type__in=types)
-        start = _local_day_start(params.get("date_from"))
+        start = _local_day_start(params, "date_from")
         if start is not None:
             queryset = queryset.filter(moved_at__gte=start)
-        end = parse_date(params.get("date_to") or "")
+        end = _day_param(params, "date_to")
         if end is not None:
             queryset = queryset.filter(moved_at__lt=stock.start_of(end + timedelta(days=1)))
         return queryset

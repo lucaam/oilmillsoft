@@ -445,6 +445,10 @@ class TankMovement(models.Model):
     pair = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")  # transfer out/in
     reason = models.CharField(max_length=200, blank=True, default="", db_default="")
     document_ref = models.CharField(max_length=60, blank=True, default="", db_default="")
+    # the provenance (F2) of oil that comes without a partita (a ``transfer_in``): the groups
+    # ``[[is_organic, certification, certification_name], ...]`` of the owner's oil in the source
+    # tank; null for the other movements, whose provenance is their partita's (services.stock)
+    origin_keys = models.JSONField(null=True, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
 
@@ -1423,6 +1427,9 @@ class OilSettlement(models.Model):
     delivered_at = models.DateTimeField(default=timezone.now)
     delivered_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     notes = models.TextField(blank=True, default="", db_default="")
+    # the partita was already collected (picked up without a delivery) when the delivery was
+    # recorded: its undo leaves it collected (services.molenda.undo)
+    collected_before = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         constraints = [
