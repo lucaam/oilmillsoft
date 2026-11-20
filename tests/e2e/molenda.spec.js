@@ -37,10 +37,15 @@ async function confirmDelivery(page, ticket) {
   let asked = []
   let confirmation = null
   if (response.status() === 409 && (await response.json()).code === 'confirmation_required') {
-    asked = (await response.json()).warnings.map((warning) => warning.code)
+    const warnings = (await response.json()).warnings
+    asked = warnings.map((warning) => warning.code)
     await expect(modal(page).locator('[data-test-subj="delivery-warnings"]')).toBeVisible()
     // every code the server asked about is on screen (also those of ADM-1), none dropped
     for (const code of asked) await expect(modal(page).locator(`[data-test-subj="delivery-warning-${code}"]`)).toBeVisible()
+    // a warning that requires a reason (FASCICOLO_NO_SALE after the domain round) gets one
+    for (const warning of warnings.filter((item) => item.reason_required)) {
+      await modal(page).locator(`[data-test-subj="delivery-confirm-reason-${warning.code}"]`).fill('Collaudo E2E: conferma con motivo')
+    }
     answer = sent()
     await modal(page).locator('[data-test-subj="delivery-confirm"]').click()
     response = await answer
