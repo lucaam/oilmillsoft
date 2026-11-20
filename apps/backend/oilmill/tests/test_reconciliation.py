@@ -292,7 +292,7 @@ def test_p12_audit_events_and_items_hold_ids_amounts_and_codes_only(client, monk
     post(office, f"/api/v1/payments/{payment['id']}/fiscal-document/", {"fiscal_document": {
         "kind": "commercial", "number": "0012-0700", "issued_on": timezone.localdate().isoformat()}})
     admin = login(client, R.ROLE_ADMIN)
-    post(admin, f"/api/v1/payments/{payment['id']}/void/", {"reason": "Incasso registrato due volte"})
+    post(admin, f"/api/v1/payments/{payment['id']}/void/", {"void_kind": "entry_error", "reason": "Incasso registrato due volte"})
 
     events = AuditEvent.objects.filter(event_type__regex=r"^(payment|credit|fiscal_document|reconciliation)\.")
     assert {"payment.recorded", "payment.allocated", "payment.document_linked", "payment.voided", "credit.opened",

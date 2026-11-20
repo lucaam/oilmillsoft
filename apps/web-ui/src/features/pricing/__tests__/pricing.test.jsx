@@ -145,6 +145,29 @@ describe('ChargesButton', () => {
     expect(within(flyout).getAllByTestId(/charges-line-manual/)).toHaveLength(1)
   })
 
+  it('shows the gross total when the list prices exclude VAT, and the VAT inside it otherwise (review C2)', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json(charges([MILLING, TINS], {
+      prices_include_vat: false, total_gross: '28.48', vat_total: '2.48',
+    }))))
+    const { unmount } = wrap(<ChargesButton ticket={completed} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('charges-open'))
+    let flyout = await screen.findByTestId('charges-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('charges-total-gross')).toHaveTextContent('Totale IVA inclusa 28,48'))
+    expect(within(flyout).getByTestId('charges-total-gross')).toHaveTextContent('IVA 2,48')
+    expect(within(flyout).getByTestId('charges-vat-mode')).toHaveTextContent('Prezzi IVA esclusa')
+    unmount()
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json(charges([MILLING], {
+      prices_include_vat: true, total_gross: '18.00', vat_total: '0.69',
+    }))))
+    wrap(<ChargesButton ticket={completed} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('charges-open'))
+    flyout = await screen.findByTestId('charges-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('charges-vat-included')).toHaveTextContent('di cui IVA 0,69'))
+    expect(within(flyout).queryByTestId('charges-total-gross')).toBeNull()
+    expect(within(flyout).getByTestId('charges-vat-mode')).toHaveTextContent('Prezzi IVA inclusa')
+  })
+
   it('registers no undo when the server refuses the line', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(json(charges([MILLING])))

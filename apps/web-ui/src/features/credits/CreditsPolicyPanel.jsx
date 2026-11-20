@@ -30,12 +30,16 @@ import { errorText } from './creditsApi'
 //              `policy_roles` (reconciliation_close_roles) may have changed.
 // The content of the tab `admin-policies-tab-credits` of AdminPoliciesPage. No value ever ties
 // the SIAN to the fiscal documents: the only block an item may set is the delivery's.
+// Review of wave E (amministrazione-revisione-ondata-e.md): whether the price list's prices
+// include VAT (`policy-credits-vat-mode`, C2, with the default rate in force) and the days after a
+// delivery before a milling not certified is flagged (`policy-recon-certification-grace`, C1).
 const NUMBER_FIELDS = [
   ['payment_terms_b2b_days', 'policy-credits-b2b-days'],
   ['payment_terms_private_days', 'policy-credits-private-days'],
   ['cash_split_window_days', 'policy-credits-split-window'],
   ['reconciliation_reminder_days', 'policy-recon-reminder-days'],
   ['document_unmatched_grace_days', 'policy-recon-grace-days'],
+  ['milling_certification_grace_days', 'policy-recon-certification-grace'],
 ]
 
 export default function CreditsPolicyPanel({ user, onSaved }) {
@@ -74,7 +78,8 @@ export default function CreditsPolicyPanel({ user, onSaved }) {
     const body = {}
     for (const field of ['payment_terms_b2b_days', 'payment_terms_private_days', 'member_due_rule', 'member_payment_terms_days',
       'pickup_open_balance_policy', 'cash_split_window_days', 'payment_document_policy', 'reconciliation_close_roles',
-      'reconciliation_reminder_days', 'document_unmatched_grace_days']) {
+      'reconciliation_reminder_days', 'document_unmatched_grace_days', 'price_list_vat_mode', 'milling_certification_grace_days']) {
+      if (!(field in policy)) continue // a field this server does not have
       const value = form[field]
       const normalized = value === '' || value === null || value === undefined ? null : (typeof policy[field] === 'number' || field === 'member_payment_terms_days' ? Number(value) : value)
       if (normalized !== policy[field]) body[field] = normalized
@@ -137,6 +142,18 @@ export default function CreditsPolicyPanel({ user, onSaved }) {
           <EuiFieldNumber disabled={!editable} min={1} value={form.cash_split_window_days ?? ''} onChange={(event) => set('cash_split_window_days', event.target.value)} data-test-subj="policy-credits-split-window" />
         </EuiFormRow>
         {choice('payment_document_policy', ['require', 'warn'], 'policy-credits-document')}
+      </EuiDescribedFormGroup>
+      <EuiDescribedFormGroup title={<h3>{t('credits.policy.vat_title')}</h3>} description={t('credits.policy.vat_help')}>
+        {choice('price_list_vat_mode', ['included', 'excluded'], 'policy-credits-vat-mode')}
+        <EuiText size="xs" color={form.default_vat_rate ? 'subdued' : 'danger'} data-test-subj="policy-credits-default-vat-rate">
+          <p>
+            {form.default_vat_rate
+              ? t('credits.policy.default_vat_rate', {
+                rate: form.default_vat_rate.value, date: form.default_vat_rate.valid_from, source: form.default_vat_rate.source_title,
+              })
+              : t('credits.policy.no_default_vat_rate')}
+          </p>
+        </EuiText>
       </EuiDescribedFormGroup>
       <EuiDescribedFormGroup title={<h3>{t('credits.policy.recon_title')}</h3>} description={t('credits.policy.recon_help')}>
         {choice('reconciliation_close_roles', ['admins', 'staff'], 'policy-recon-close-roles')}

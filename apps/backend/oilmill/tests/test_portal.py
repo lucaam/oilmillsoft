@@ -563,11 +563,13 @@ def test_the_portal_of_a_queued_partita(client, office):
         "harvest_date": first.harvest_date.isoformat(),
     }
     # charges of an open partita are computed (2 x 250 kg at 0.20 EUR); no oil, no delivery yet
-    assert data["charges"]["closed"] is False and data["charges"]["vat_excluded"] is True
-    assert data["charges"]["total"] == "100.00"
+    # review C2/D2: the gross amounts, and whether the list's prices include VAT (4 % by default)
+    assert data["charges"]["closed"] is False and data["charges"]["vat_included"] is True
+    assert (data["charges"]["total"], data["charges"]["vat_amount"], data["charges"]["prices_include_vat"]) == (
+        "100.00", "3.85", True)
     assert data["charges"]["lines"] == [{
         "description": "Molitura", "unit": "kg", "quantity": "500.000", "unit_price": "0.2000", "amount": "100.00",
-        "settled_in_oil": False,
+        "settled_in_oil": False, "vat_rate": "4.00", "amount_gross": "100.00",
     }]
     assert (data["oil"], data["delivery"]) == (None, None)
 
@@ -631,6 +633,7 @@ def test_the_portal_after_the_milling_and_the_delivery(client, office):
         "molenda_kg": "3.78",
         "oil_returned_kg": "34.01",
         "amount_due_cash": "12.00",
+        "vat_included": True,
         "destination": "immediate",
     }
     assert all(isinstance(value, (str, bool, int, type(None))) for _, _, value in _walk(data))
@@ -810,7 +813,8 @@ def test_after_an_applied_correction_the_portal_shows_the_corrected_oil_only(cli
     data = _portal(client, link.token, key).json()
 
     assert (data["oil"]["oil_liters"], data["oil"]["oil_kg"]) == ("39.80", "36.46")
-    text = json.dumps(data)
+    # the timestamps are left out: their digits ("…:13.529505") could match a leftover by chance
+    text = json.dumps([(path, key, value) for path, key, value in _walk(data) if not path.endswith("_at")])
     for leftover in ("41.25", "37.79", "3.52", "Rilettura", "correction", "before", "deviation"):
         assert leftover not in text, leftover
 

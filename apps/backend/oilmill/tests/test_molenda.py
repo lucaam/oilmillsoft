@@ -442,35 +442,37 @@ def _codes(warnings):
 
 def test_adm1_a_molenda_of_a_producer_without_fascicolo_confirms_every_warning_at_once(office, listed):
     """The real advisories of ADM-1 (no mock): an exempt agricultural producer (R8) without a
-    fascicolo in the campaign, the molenda kept without a tank (ADM-2). One 409 lists the three
-    warnings to confirm; acknowledging only some of them records nothing."""
+    fascicolo in the campaign, the molenda kept without a tank (ADM-2). One 409 lists the two
+    warnings to confirm (the self-invoice is an info note); acknowledging only some of them
+    records nothing."""
     customer = CustomerFactory(vat_regime=Customer.VAT_REGIME_AGRI_EXEMPT, tax_code="RSSMRA70A01H501U")
     ticket, _batch = milled(customer=customer)
 
     preview = office.get(_url(ticket, "preview/"), {"payment": "oil"}).json()
+    # SELF_INVOICE_REQUIRED is a note (info, payments §1.4 R8): listed, never confirmed (review, package D2)
     assert [(warning["code"], warning["severity"]) for warning in preview["warnings"]] == [
-        ("SELF_INVOICE_REQUIRED", "warning"), ("OIL_PAYMENT_DOCUMENT", "info"), ("FASCICOLO_NO_SALE", "warning"),
+        ("SELF_INVOICE_REQUIRED", "info"), ("OIL_PAYMENT_DOCUMENT", "info"), ("FASCICOLO_NO_SALE", "warning"),
         ("molenda_without_tank", "warning"),
     ]
     assert {warning.get("kind") for warning in preview["warnings"][:3]} == {"molenda"}
 
     asked = _deliver(office, ticket)
     assert (asked.status_code, asked.json()["code"]) == (409, "confirmation_required")
-    assert _codes(asked.json()["warnings"]) == ["SELF_INVOICE_REQUIRED", "FASCICOLO_NO_SALE", "molenda_without_tank"]
+    assert _codes(asked.json()["warnings"]) == ["FASCICOLO_NO_SALE", "molenda_without_tank"]
     only_stock = _deliver(office, ticket, acknowledge=["molenda_without_tank"])
     assert (only_stock.status_code, _codes(only_stock.json()["warnings"])) == (
-        409, ["SELF_INVOICE_REQUIRED", "FASCICOLO_NO_SALE", "molenda_without_tank"])
+        409, ["FASCICOLO_NO_SALE", "molenda_without_tank"])
     only_compliance = _deliver(office, ticket, acknowledge=["SELF_INVOICE_REQUIRED", "FASCICOLO_NO_SALE"])
     assert only_compliance.status_code == 409
     assert not OilSettlement.objects.exists() and not AuditEvent.objects.filter(event_type="delivery.recorded").exists()
 
-    done = _deliver(office, ticket, acknowledge=["FASCICOLO_NO_SALE", "molenda_without_tank", "SELF_INVOICE_REQUIRED"])
+    done = _deliver(office, ticket, acknowledge=["FASCICOLO_NO_SALE", "molenda_without_tank"])
     assert done.status_code == 201, done.content
     assert _codes(done.json()["warnings"]) == ["SELF_INVOICE_REQUIRED", "OIL_PAYMENT_DOCUMENT", "FASCICOLO_NO_SALE",
                                                 "molenda_without_tank"]
     event = AuditEvent.objects.get(event_type="delivery.recorded")
     assert event.actor == office.user
-    assert event.payload["acknowledged"] == ["FASCICOLO_NO_SALE", "SELF_INVOICE_REQUIRED", "molenda_without_tank"]
+    assert event.payload["acknowledged"] == ["FASCICOLO_NO_SALE", "molenda_without_tank"]
     assert event.payload["warnings"] == ["FASCICOLO_NO_SALE", "OIL_PAYMENT_DOCUMENT", "SELF_INVOICE_REQUIRED", "molenda_without_tank"]
     dump = json.dumps([event.payload, event.before, event.after])
     assert customer.full_name not in dump and customer.tax_code not in dump

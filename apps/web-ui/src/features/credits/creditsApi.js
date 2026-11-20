@@ -8,12 +8,19 @@ import { ApiError, apiFetch, apiFetchBlob, describeError } from '../../lib/api'
 import { formatEuro, lineAmount } from '../../lib/format'
 import { uuidv4 } from '../../offline/ids'
 
+// every method a payment may have (the labels of the payments of before), and those a new
+// payment may take: never oil, which is the molenda at the delivery (review B2)
 export const METHODS = Object.freeze(['cash', 'pos', 'bank_transfer', 'cheque', 'oil', 'other'])
+export const PAYMENT_METHODS = Object.freeze(METHODS.filter((method) => method !== 'oil'))
 export const DOCUMENT_KINDS = Object.freeze(['commercial', 'invoice', 'other'])
-export const VAT_REGIMES = Object.freeze(['unknown', 'private', 'ordinary', 'agri_exempt', 'flat_rate'])
+// the subtype of an "other" document (review C3); `other` certifies only once an administrator confirms it
+export const OTHER_KINDS = Object.freeze(['self_invoice', 'exempt_operation', 'other'])
+// why a payment or a document is voided (review C4)
+export const VOID_KINDS = Object.freeze(['entry_error', 'fiscal_cancellation'])
+export const VAT_REGIMES = Object.freeze(['unknown', 'private', 'ordinary', 'agri_exempt', 'agri_special', 'flat_rate'])
 export const RECON_CODES = Object.freeze([
-  'PAYMENT_WITHOUT_DOCUMENT', 'DOCUMENT_AMOUNT_MISMATCH', 'DOCUMENT_UNMATCHED', 'MILLING_WITHOUT_SIAN',
-  'SIAN_OIL_MISMATCH', 'SALE_WITHOUT_DOCUMENT',
+  'PAYMENT_WITHOUT_DOCUMENT', 'DOCUMENT_AMOUNT_MISMATCH', 'DOCUMENT_UNMATCHED', 'MILLING_NOT_CERTIFIED',
+  'MILLING_WITHOUT_SIAN', 'SIAN_OIL_MISMATCH', 'SALE_WITHOUT_DOCUMENT',
 ])
 export const REASON_MIN = 10 // a document to be issued, closing an item
 export const VOID_REASON_MIN = 3 // voids and agreed due dates

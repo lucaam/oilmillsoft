@@ -1,7 +1,7 @@
 """WP-NOT, staff notifications and manual reminders (docs/specs/amministrazione-sian-pacchetti.md §7.4).
 
 Paths: /credits/remind/[preview/], /credits/{id}/reminders/, /staff-alerts/summary/,
-/admin-policy/notifications/.
+/admin-policy/notifications/, /customers/{id}/reminders-opt-out/.
 
 Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES): paths here
 are relative to it and must not overlap those of another module. Permissions are declarative
@@ -22,6 +22,10 @@ and services.staff_alerts (the panel's counts). Errors are ``{detail, code, ...}
 - ``GET`` (STAFF), ``PATCH`` (ADMINS) ``/admin-policy/notifications/``: the section
   ``notifications`` of the AdminPolicy; 400 ``invalid_policy`` with the errors per field; audit
   ``policy.changed {section, before, after}``.
+- ``PUT /customers/{id}/reminders-opt-out/`` (STAFF) ``{reminders_opt_out: bool}`` -> ``{id,
+  customer_number, reminders_opt_out, reminders_opt_out_at, version}``: the customer's
+  objection to the reminders (review D1), audited ``customer.reminders_opt_out_changed``; a
+  customer who objected is refused ``reminders_opt_out``.
 """
 
 from django.db import transaction
@@ -32,15 +36,16 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..idempotency import idempotent
-from ..models import AdminPolicy, CustomerNotification, PartitaCredit
+from ..models import AdminPolicy, Customer, CustomerNotification, PartitaCredit
 from ..permissions import ADMINS, OFFICE, STAFF, roles_required
 from ..services import notices, staff_alerts
 from ..services.audit import record as audit
 
 MAX_CREDITS = 200
-REFUSALS = (notices.NO_OPEN_CREDIT, notices.REMINDER_TOO_SOON, notices.RECENT_PAYMENT)
+REFUSALS = (notices.NO_OPEN_CREDIT, notices.REMINDERS_OPT_OUT, notices.REMINDER_TOO_SOON, notices.RECENT_PAYMENT)
 REFUSAL_DETAILS = {
     notices.NO_OPEN_CREDIT: "Nessun credito aperto da sollecitare.",
+    notices.REMINDERS_OPT_OUT: "Il cliente si è opposto all'invio dei riepiloghi di pagamento.",
     notices.REMINDER_TOO_SOON: "Al cliente è già stato inviato un riepilogo di recente.",
     notices.RECENT_PAYMENT: "Il cliente ha un incasso registrato nelle ultime 24 ore: verificare prima di inviare.",
 }
@@ -234,10 +239,35 @@ class NotificationsPolicyView(APIView):
         return Response(_policy_data(policy))
 
 
+class CustomerRemindersOptOutView(APIView):
+    """The customer's objection to the payment reminders (D1)."""
+
+    permission_classes = [roles_required(*STAFF)]
+
+    @idempotent(projection=("id", "customer_number", "reminders_opt_out", "version"))
+    def put(self, request, pk):
+        value = request.data.get("reminders_opt_out") if isinstance(request.data, dict) else None
+        if not isinstance(value, bool):
+            return error("Indicare reminders_opt_out (vero o falso).", "invalid", field="reminders_opt_out")
+        if not Customer.objects.filter(pk=pk).exists():
+            return error("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
+        customer = notices.set_reminders_opt_out(pk, opt_out=value, actor=request.user)
+        if customer is None:
+            return error("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
+        return Response({
+            "id": customer.id,
+            "customer_number": customer.customer_number,
+            "reminders_opt_out": customer.reminders_opt_out,
+            "reminders_opt_out_at": customer.reminders_opt_out_at,
+            "version": customer.version,
+        })
+
+
 urlpatterns = [
     path("credits/remind/", CreditRemindView.as_view(), name="credits-remind"),
     path("credits/remind/preview/", CreditRemindPreviewView.as_view(), name="credits-remind-preview"),
     path("credits/<int:pk>/reminders/", CreditRemindersView.as_view(), name="credit-reminders"),
     path("staff-alerts/summary/", StaffAlertsSummaryView.as_view(), name="staff-alerts-summary"),
     path("admin-policy/notifications/", NotificationsPolicyView.as_view(), name="admin-policy-notifications"),
+    path("customers/<int:pk>/reminders-opt-out/", CustomerRemindersOptOutView.as_view(), name="customer-reminders-opt-out"),
 ]

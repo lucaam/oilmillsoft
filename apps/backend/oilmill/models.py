@@ -128,12 +128,16 @@ class Customer(VersionedModel):
     VAT_REGIME_PRIVATE = "private"
     VAT_REGIME_ORDINARY = "ordinary"
     VAT_REGIME_AGRI_EXEMPT = "agri_exempt"
+    # the special regime of the agricultural producers who are not exempt (DPR 633/72 art. 34
+    # c. 1, review C7): the producer invoices its oil itself, no self-invoice by the mill
+    VAT_REGIME_AGRI_SPECIAL = "agri_special"
     VAT_REGIME_FLAT_RATE = "flat_rate"
     VAT_REGIME_CHOICES = [
         (VAT_REGIME_UNKNOWN, "Unknown"),
         (VAT_REGIME_PRIVATE, "Private person"),
         (VAT_REGIME_ORDINARY, "Ordinary regime"),
         (VAT_REGIME_AGRI_EXEMPT, "Agricultural producer, exempt"),
+        (VAT_REGIME_AGRI_SPECIAL, "Agricultural producer, special regime"),
         (VAT_REGIME_FLAT_RATE, "Flat-rate regime"),
     ]
     payment_terms_days = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -142,6 +146,10 @@ class Customer(VersionedModel):
         max_length=16, choices=VAT_REGIME_CHOICES, default=VAT_REGIME_UNKNOWN, db_default=VAT_REGIME_UNKNOWN
     )
     vat_regime_checked_at = models.DateTimeField(null=True, blank=True)
+    # The customer objected to the payment reminders (review D1, GDPR art. 21): no reminder
+    # leaves while it is set. Written only through its endpoint, which audits it.
+    reminders_opt_out = models.BooleanField(default=False, db_default=False)
+    reminders_opt_out_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -747,7 +755,7 @@ class PriceList(models.Model):
     """Dated list of the mill's prices (F3): the list in force on a day is the one with the
     latest ``valid_from`` not after it (services.pricing). Without any list the milling price
     comes from AppConfiguration, as before Phase 2. It also holds the molenda parameters (F6).
-    Prices exclude VAT (Phase 3)."""
+    Whether its prices include VAT is the policy ``AdminPolicy.price_list_vat_mode`` (review C2)."""
 
     MOLENDA_PERCENT = "percent"  # a percentage of the oil produced
     MOLENDA_VALUE = "value"  # the amount converted at a value of the oil per kg
@@ -772,7 +780,10 @@ class PriceList(models.Model):
 class PriceListItem(models.Model):
     """A priced service of a list (F3): price per unit for members and non-members (4
     decimals), optional minimum (quantity in the item's unit, or amount), ``auto_apply`` lines
-    computed on the partita's kilos. At most one active milling item per list."""
+    computed on the partita's kilos. At most one active milling item per list. ``vat_rate``
+    (percent, review C2): null takes the default rate in force (``RegulatoryThreshold``
+    ``DEFAULT_VAT_RATE``); whether the prices include it is the policy
+    ``AdminPolicy.price_list_vat_mode``."""
 
     KIND_MILLING = "milling"
     KIND_WASHING = "washing"
@@ -815,6 +826,7 @@ class PriceListItem(models.Model):
     auto_apply = models.BooleanField(default=False, db_default=False)
     is_active = models.BooleanField(default=True, db_default=True)
     position = models.PositiveSmallIntegerField(default=0, db_default=0)
+    vat_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
 
     class Meta:
         ordering = ["position", "id"]
@@ -836,7 +848,9 @@ class PartitaCharge(models.Model):
     items; materialized when the charges close) or added by hand. Description, unit and price
     are a snapshot, so later list changes never alter it; ``settled_in_oil`` marks the lines
     paid with the molenda (F6). ``item`` is null only for a line not priced by a list (the
-    AppConfiguration fallback)."""
+    AppConfiguration fallback). ``vat_rate`` and ``vat_included`` are the VAT of the line frozen
+    when the charges close (review C2; null while open: computed from the item, the default
+    rate and the policy)."""
 
     ticket = models.ForeignKey(QueueTicket, on_delete=models.CASCADE, related_name="charges")
     item = models.ForeignKey(PriceListItem, on_delete=models.PROTECT, null=True, blank=True, related_name="charges")
@@ -848,6 +862,8 @@ class PartitaCharge(models.Model):
     is_automatic = models.BooleanField(default=False, db_default=False)
     minimum_applied = models.BooleanField(default=False, db_default=False)
     settled_in_oil = models.BooleanField(default=False, db_default=False)
+    vat_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    vat_included = models.BooleanField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
 
@@ -1072,6 +1088,9 @@ class AdminPolicy(models.Model):
     RECONCILIATION_WARN = "warn"
     RECONCILIATION_BLOCK_DELIVERY = "block_delivery"
     RECONCILIATION_ITEM_POLICIES = (RECONCILIATION_WARN, RECONCILIATION_BLOCK_DELIVERY)
+    VAT_INCLUDED = "included"
+    VAT_EXCLUDED = "excluded"
+    VAT_MODE_CHOICES = [(VAT_INCLUDED, "Prices include VAT"), (VAT_EXCLUDED, "Prices exclude VAT")]
 
     payment_terms_b2b_days = models.PositiveSmallIntegerField(default=30, db_default=30)
     payment_terms_private_days = models.PositiveSmallIntegerField(default=0, db_default=0)
@@ -1091,6 +1110,13 @@ class AdminPolicy(models.Model):
     reconciliation_item_policies = models.JSONField(default=dict, db_default={}, blank=True)
     reconciliation_reminder_days = models.PositiveSmallIntegerField(default=3, db_default=3)
     document_unmatched_grace_days = models.PositiveSmallIntegerField(default=7, db_default=7)
+    # review C2: whether the price list's prices include VAT (``included``: today's numbers) and
+    # C1: the days after the delivery before MILLING_NOT_CERTIFIED opens (1: from the next day,
+    # 0: at once)
+    price_list_vat_mode = models.CharField(
+        max_length=8, choices=VAT_MODE_CHOICES, default=VAT_INCLUDED, db_default=VAT_INCLUDED
+    )
+    milling_certification_grace_days = models.PositiveSmallIntegerField(default=1, db_default=1)
 
     # --- section "notifications" (WP-NOT, §7.2) ---
     reminder_min_interval_days = models.PositiveSmallIntegerField(default=7, db_default=7)
@@ -1115,7 +1141,7 @@ class AdminPolicy(models.Model):
             "payment_terms_b2b_days", "payment_terms_private_days", "member_due_rule", "member_payment_terms_days",
             "pickup_open_balance_policy", "cash_split_window_days", "payment_document_policy",
             "reconciliation_close_roles", "reconciliation_item_policies", "reconciliation_reminder_days",
-            "document_unmatched_grace_days",
+            "document_unmatched_grace_days", "price_list_vat_mode", "milling_certification_grace_days",
         ),
         "notifications": (
             "reminder_min_interval_days", "reminder_requires_consent", "push_staff_events", "staff_digest_enabled",
@@ -1165,7 +1191,11 @@ class RegulatoryThreshold(models.Model):
     UNIT_DAYS = "DAYS"
     UNIT_KG_L = "KG_L"
     UNIT_RATIO = "RATIO"
-    UNIT_CHOICES = [(UNIT_EUR, "EUR"), (UNIT_KG, "kg"), (UNIT_DAYS, "Days"), (UNIT_KG_L, "kg/L"), (UNIT_RATIO, "Ratio")]
+    UNIT_PERCENT = "PERCENT"
+    UNIT_CHOICES = [
+        (UNIT_EUR, "EUR"), (UNIT_KG, "kg"), (UNIT_DAYS, "Days"), (UNIT_KG_L, "kg/L"), (UNIT_RATIO, "Ratio"),
+        (UNIT_PERCENT, "Percent"),
+    ]
     PERIOD_OPERATION = "operation"
     PERIOD_CAMPAIGN = "campaign"
     PERIOD_YEAR = "year"
@@ -1394,7 +1424,8 @@ class OilSettlement(models.Model):
     partita (``services.molenda``): it moves the partita to "collected" and closes the charges;
     while it exists the partita cannot go back to "completed" (``services.queue.transition``)
     except through the delivery's own undo. ``amount_due_cash`` is what the payments package
-    collects. Kilos and amounts with 2 decimals."""
+    collects. Kilos and amounts with 2 decimals, in the price list's terms (with VAT or without,
+    ``AdminPolicy.price_list_vat_mode``): the gross amounts come from services.pricing."""
 
     PAYMENT_CASH = "cash"
     PAYMENT_OIL = "oil"
@@ -1740,15 +1771,33 @@ class PartitaCredit(models.Model):
         return f"Credito partita {self.ticket_id} ({self.status})"
 
 
+VOID_ENTRY_ERROR = "entry_error"
+VOID_FISCAL_CANCELLATION = "fiscal_cancellation"
+# why a payment or a fiscal document is voided (review C4): a data entry error, or a fiscal
+# cancellation, which names its corrective document (RT void or return, credit note art. 26)
+VOID_KIND_CHOICES = [(VOID_ENTRY_ERROR, "Data entry error"), (VOID_FISCAL_CANCELLATION, "Fiscal cancellation")]
+
+
 class FiscalDocument(models.Model):
     """A fiscal document issued by the mill (ADM-5, §5.2): the commercial document of the
     electronic cash register, an invoice, or another one. Immutable (number, date and amount
-    never change): a mistake is voided with a reason and a new document is created."""
+    never change): a mistake is voided with a reason and a new document is created.
+
+    Review of wave E: an ``other`` document has a subtype (``other_kind``: self-invoice, exempt
+    operation, other) and a note (C3); one of subtype ``other`` certifies nothing until an
+    administrator confirms it (``confirmed_at``). A void says why (``void_kind``, C4), with the
+    number and date of the corrective document for a fiscal cancellation."""
 
     KIND_COMMERCIAL = "commercial"
     KIND_INVOICE = "invoice"
     KIND_OTHER = "other"
     KIND_CHOICES = [(KIND_COMMERCIAL, "Commercial document"), (KIND_INVOICE, "Invoice"), (KIND_OTHER, "Other")]
+    OTHER_SELF_INVOICE = "self_invoice"
+    OTHER_EXEMPT = "exempt_operation"
+    OTHER_OTHER = "other"
+    OTHER_KIND_CHOICES = [(OTHER_SELF_INVOICE, "Self-invoice"), (OTHER_EXEMPT, "Exempt operation"), (OTHER_OTHER, "Other")]
+    # the subtypes of ``other`` that certify without a confirmation
+    OTHER_KINDS_CERTIFYING = (OTHER_SELF_INVOICE, OTHER_EXEMPT)
     SOURCE_MANUAL = "manual"
     SOURCE_FIC_IMPORT = "fic_import"
     SOURCE_CHOICES = [(SOURCE_MANUAL, "Manual"), (SOURCE_FIC_IMPORT, "Fatture in Cloud import")]
@@ -1767,6 +1816,12 @@ class FiscalDocument(models.Model):
     voided_at = models.DateTimeField(null=True, blank=True)
     voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    other_kind = models.CharField(max_length=16, choices=OTHER_KIND_CHOICES, blank=True, default="", db_default="")
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    confirmed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_kind = models.CharField(max_length=20, choices=VOID_KIND_CHOICES, blank=True, default="", db_default="")
+    corrective_number = models.CharField(max_length=40, blank=True, default="", db_default="")
+    corrective_date = models.DateField(null=True, blank=True)
 
     class Meta:
         ordering = ["-issued_on", "-id"]
@@ -1783,11 +1838,33 @@ class FiscalDocument(models.Model):
     def __str__(self) -> str:
         return f"{self.kind} {self.number} ({self.issued_on})"
 
+    @property
+    def needs_confirmation(self) -> bool:
+        """An ``other`` document that is not a self-invoice nor an exempt operation (C3)."""
+        return self.kind == self.KIND_OTHER and self.other_kind not in self.OTHER_KINDS_CERTIFYING
+
+    @property
+    def certifies(self) -> bool:
+        """Not voided, and confirmed when it needs it: it certifies its payments and partite."""
+        return self.voided_at is None and (not self.needs_confirmation or self.confirmed_at is not None)
+
+    @classmethod
+    def certifying_q(cls, prefix=""):
+        """The ``Q`` of the documents that certify (``certifies``), through ``prefix`` (e.g.
+        ``"document__"``)."""
+        return models.Q(**{f"{prefix}voided_at__isnull": True}) & (
+            ~models.Q(**{f"{prefix}kind": cls.KIND_OTHER})
+            | models.Q(**{f"{prefix}other_kind__in": cls.OTHER_KINDS_CERTIFYING})
+            | models.Q(**{f"{prefix}confirmed_at__isnull": False})
+        )
+
 
 class Payment(models.Model):
     """A payment received from a customer (WP-PAG+ADM-5, payments §2.3): never deleted, voided
-    (ADMINS). Its fiscal document is ``fiscal_document``; without one the payment carries the
-    reason the document is still to be issued and a reconciliation item is open."""
+    (ADMINS, with ``void_kind``: review C4). Its fiscal document is ``fiscal_document``; without
+    one the payment carries the reason the document is still to be issued and a reconciliation
+    item is open. ``oil`` is a method of the past only: a payment in oil goes through the molenda
+    at the delivery (review B2), ``POST /payments/`` refuses it."""
 
     METHOD_CASH = "cash"
     METHOD_POS = "pos"
@@ -1823,6 +1900,9 @@ class Payment(models.Model):
     voided_at = models.DateTimeField(null=True, blank=True)
     voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    void_kind = models.CharField(max_length=20, choices=VOID_KIND_CHOICES, blank=True, default="", db_default="")
+    corrective_number = models.CharField(max_length=40, blank=True, default="", db_default="")
+    corrective_date = models.DateField(null=True, blank=True)
 
     class Meta:
         ordering = ["-received_on", "-id"]
@@ -1860,10 +1940,18 @@ class PaymentAllocation(models.Model):
 
 
 class FiscalDocumentCredit(models.Model):
-    """How much of a fiscal document certifies a credit (ADM-5: invoice → partita)."""
+    """How much of a fiscal document certifies a partita (ADM-5: invoice → partita). Review C1:
+    the link names the partita (``ticket``, always set) and its credit when it has one; a
+    partita paid only with the molenda has no credit, and its document links to it alone. The
+    amount to certify is the delivery's total (cash plus the molenda's value)."""
 
     document = models.ForeignKey(FiscalDocument, on_delete=models.PROTECT, related_name="credit_links")
-    credit = models.ForeignKey(PartitaCredit, on_delete=models.PROTECT, related_name="document_links")
+    credit = models.ForeignKey(
+        PartitaCredit, on_delete=models.PROTECT, null=True, blank=True, related_name="document_links"
+    )
+    ticket = models.ForeignKey(
+        QueueTicket, on_delete=models.PROTECT, null=True, blank=True, related_name="fiscal_document_links"
+    )
     amount = models.DecimalField(**MONEY)
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -1872,8 +1960,20 @@ class FiscalDocumentCredit(models.Model):
         ordering = ["id"]
         constraints = [
             models.UniqueConstraint(fields=["document", "credit"], name="uq_fiscal_document_credit"),
+            models.UniqueConstraint(
+                fields=["document", "ticket"], condition=models.Q(ticket__isnull=False), name="uq_fiscal_document_ticket"
+            ),
             models.CheckConstraint(condition=models.Q(amount__gt=0), name="fiscal_document_credit_amount_positive"),
+            models.CheckConstraint(
+                condition=models.Q(credit__isnull=False) | models.Q(ticket__isnull=False),
+                name="fiscal_document_link_has_partita",
+            ),
         ]
+
+    def save(self, *args, **kwargs):
+        if self.ticket_id is None and self.credit_id is not None:
+            self.ticket_id = PartitaCredit.objects.filter(pk=self.credit_id).values_list("ticket_id", flat=True).first()
+        super().save(*args, **kwargs)
 
 
 class ReconciliationItem(models.Model):
@@ -1887,8 +1987,9 @@ class ReconciliationItem(models.Model):
     STATUS_CLOSED = "closed"
     STATUS_CHOICES = [(STATUS_OPEN, "Open"), (STATUS_RESOLVED, "Resolved"), (STATUS_CLOSED, "Closed")]
     SEVERITY_WARNING = "warning"
+    SEVERITY_HIGH = "high"  # review C6: a POS payment without a document (the RT sees the POS)
     SEVERITY_BLOCK = "block"
-    SEVERITY_CHOICES = [(SEVERITY_WARNING, "Warning"), (SEVERITY_BLOCK, "Blocks the delivery")]
+    SEVERITY_CHOICES = [(SEVERITY_WARNING, "Warning"), (SEVERITY_HIGH, "High"), (SEVERITY_BLOCK, "Blocks the delivery")]
 
     code = models.CharField(max_length=40)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_OPEN, db_default=STATUS_OPEN)

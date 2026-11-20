@@ -67,7 +67,7 @@ def test_p04_invoice_then_bank_transfer_then_a_second_payment(client):
     assert item.details == {"document_id": invoice["id"], "amount": "228.52", "paid": "278.52", "difference": "50.00"}
 
     admin = login(client, R.ROLE_ADMIN)
-    assert post(admin, f"/api/v1/payments/{second['id']}/void/", {"reason": "Bonifico doppio"}).status_code == 200
+    assert post(admin, f"/api/v1/payments/{second['id']}/void/", {"void_kind": "entry_error", "reason": "Bonifico doppio"}).status_code == 200
     item.refresh_from_db()
     assert item.status == "resolved"
 
@@ -162,21 +162,21 @@ def test_p06_a_voided_document_reopens_its_payments_items(client):
     document_id = payment["fiscal_document_id"]
     assert not _items("PAYMENT_WITHOUT_DOCUMENT").exists()
 
-    assert post(office, f"/api/v1/fiscal-documents/{document_id}/void/", {"reason": "Numero sbagliato"}).status_code == 403
+    assert post(office, f"/api/v1/fiscal-documents/{document_id}/void/", {"void_kind": "entry_error", "reason": "Numero sbagliato"}).status_code == 403
     url = f"/api/v1/fiscal-documents/{document_id}/"
     assert put(office, url, {"number": "X"}).status_code == 405
     assert patch(office, url, {"number": "X"}).status_code == 405
     assert office.delete(url).status_code == 405
 
     admin = login(client, R.ROLE_ADMIN)
-    assert post(admin, f"/api/v1/fiscal-documents/{document_id}/void/", {}).json()["code"] == "reason_required"
-    voided = post(admin, f"/api/v1/fiscal-documents/{document_id}/void/", {"reason": "Numero sbagliato"})
+    assert post(admin, f"/api/v1/fiscal-documents/{document_id}/void/", {"void_kind": "entry_error"}).json()["code"] == "reason_required"
+    voided = post(admin, f"/api/v1/fiscal-documents/{document_id}/void/", {"void_kind": "entry_error", "reason": "Numero sbagliato"})
     assert voided.status_code == 200 and voided.json()["voided"] is True
     (item,) = _items("PAYMENT_WITHOUT_DOCUMENT")
     assert item.payment_id == payment["id"]
     event = AuditEvent.objects.get(event_type="fiscal_document.voided")
     assert event.actor == admin.user and event.payload["payment_ids"] == [payment["id"]]
-    again = post(admin, f"/api/v1/fiscal-documents/{document_id}/void/", {"reason": "Numero sbagliato"})
+    again = post(admin, f"/api/v1/fiscal-documents/{document_id}/void/", {"void_kind": "entry_error", "reason": "Numero sbagliato"})
     assert (again.status_code, again.json()["code"]) == (409, "document_voided")
 
     # the same number can be issued again once the wrong one is voided; linking it closes the item

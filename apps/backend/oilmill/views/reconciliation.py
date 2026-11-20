@@ -116,7 +116,8 @@ class PartiteView(APIView):
 
 EXPORT_COLUMNS = (
     "Partita", "Campagna", "Cliente", "Nome", "Data molitura", "Olive kg", "Olio kg", "Olio corretto", "SIAN kg",
-    "Dovuto", "Stima", "Incassato", "Certificato", "Punti aperti",
+    "Dovuto", "Stima", "Incassato", "Da certificare", "Valore molenda", "Certificato", "Ritardo certificazione (giorni)",
+    "Punti aperti",
 )
 def _cell(value):
     """A text cell (oilmill.spreadsheet: the apostrophe before what a spreadsheet would run as
@@ -131,7 +132,9 @@ _number = number_cell
 
 class PartiteExportView(APIView):
     """The same rows as CSV (``;``, decimal comma, UTF-8 BOM), with the audit
-    ``reconciliation.exported`` (no personal data in it nor in the file name)."""
+    ``reconciliation.exported`` (no personal data in it nor in the file name). Amounts gross
+    (review C2), with the amount to certify, the molenda's value and the certification delay
+    for the commercialista (C1, C5)."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -150,7 +153,9 @@ class PartiteExportView(APIView):
                 row["queue_number"], row["campaign"]["label"], _cell(row["customer"]["customer_number"]),
                 _cell(row["customer"]["full_name"]), row["milling_date"], _number(row["olives_kg"]), _number(row["oil_kg"]),
                 _cell(row["oil_corrected"]), _number(sian.get("oil_kg")) if sian.get("available") else "",
-                _number(row["amount_due"]), _cell(row["amount_estimated"]), _number(row["paid"]), _number(row["certified"]),
+                _number(row["amount_due"]), _cell(row["amount_estimated"]), _number(row["paid"]),
+                _number(row["amount_to_certify"]), _number(row["oil_value"]), _number(row["certified"]),
+                row["certification_delay_days"] if row["certification_delay_days"] is not None else "",
                 " ".join(item["code"] for item in row["items"]),
             ])
         campaign = filters["campaign"]
@@ -177,7 +182,8 @@ def _item_payload(item, *, can_close, admin):
         if customer else None,
         "ticket": {"id": ticket.id, "queue_number": ticket.queue_number} if ticket else None,
         "payment": {"id": payment.id, "received_on": payment.received_on.isoformat(), "amount": text(payment.amount),
-                    "method": payment.method, "voided": payment.voided_at is not None} if payment else None,
+                    "method": payment.method, "voided": payment.voided_at is not None,
+                    "fiscal_document_id": payment.fiscal_document_id} if payment else None,
         "document": {"id": document.id, "kind": document.kind, "number": document.number,
                      "issued_on": document.issued_on.isoformat(), "amount": text(document.amount),
                      "voided": document.voided_at is not None} if document else None,

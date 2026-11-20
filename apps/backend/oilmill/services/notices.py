@@ -43,9 +43,20 @@ automatic. Same templates, task and outcomes as above, with these differences:
   ``credit.reminder_requested {credit_id, channel, status}`` without contact or text, the
   outcome published on the ``staff`` group only (``credit.reminder_updated``): the tablet, the
   forklift and the viewer never learn that a partita is owed.
+
+Review of wave E, D1 (amministrazione-revisione-ondata-e.md; the legal basis stays a question
+for the privacy consultant):
+- a customer who objected (``Customer.reminders_opt_out``, ``set_reminders_opt_out``, audited)
+  gets no reminder: refused ``reminders_opt_out`` at the request, skipped with that code when it
+  was objected to in the meantime;
+- ``{payment_methods}`` lists the ways to pay, without cash when the customer's open total is at
+  or above ``CASH_LIMIT`` (D.Lgs. 231/2007 art. 49; a missing threshold leaves cash out too); a
+  text that names cash anyway (an edited template) is skipped with ``cash_not_allowed``, and
+  the preview warns about it. The amounts are gross: the seeded texts say "IVA inclusa" (C2).
 """
 
 import logging
+import re
 import smtplib
 import string
 import time
@@ -89,7 +100,7 @@ COMMON_PLACEHOLDERS = ("mill_name", "customer_number", "first_name", "queue_numb
 # the placeholders each event fills in
 PLACEHOLDERS_BY_EVENT = {
     EVENT_OIL_READY: COMMON_PLACEHOLDERS + ("oil_kg", "oil_liters", "yield_percent", "completed_at", "portal_url"),
-    EVENT_PAYMENT_REMINDER: COMMON_PLACEHOLDERS + ("amount_due", "due_date", "open_total", "partita_count"),
+    EVENT_PAYMENT_REMINDER: COMMON_PLACEHOLDERS + ("amount_due", "due_date", "open_total", "partita_count", "payment_methods"),
 }
 # What a template text may contain, whatever its event (the templates API validates a text
 # without its event): a placeholder another event fills is rendered empty.
@@ -103,6 +114,15 @@ NO_OPEN_CREDIT = "no_open_credit"
 REMINDER_TOO_SOON = "reminder_too_soon"
 RECENT_PAYMENT = "recent_payment"
 RECENT_PAYMENT_WINDOW = timedelta(hours=24)
+REMINDERS_OPT_OUT = "reminders_opt_out"
+CASH_NOT_ALLOWED = "cash_not_allowed"
+# the ways to pay a reminder proposes (``{payment_methods}``), with and without cash (D1)
+PAYMENT_METHODS_TEXT = {
+    "it": ("in contanti, con carta (POS) o con bonifico", "con carta (POS) o con bonifico"),
+    "en": ("in cash, by card or by bank transfer", "by card or by bank transfer"),
+}
+# a text that names cash (an edited template): never sent when cash is not allowed
+CASH_WORDS = re.compile(r"contant|\bcash\b", re.IGNORECASE)
 # skip reasons, in the order of the checks
 NO_TEMPLATE = "no_template"
 NO_CONSENT = "no_consent"
@@ -139,6 +159,7 @@ SAMPLE_VALUES = {
     "amount_due": Decimal("228.52"),
     "open_total": Decimal("283.52"),
     "partita_count": 2,
+    "cash_allowed": True,
 }
 
 
@@ -302,7 +323,30 @@ def format_values(raw: dict, language: str, *, mill_name: str, portal: str) -> d
         "due_date": format_date(raw.get("due_date"), language),
         "open_total": format_decimal(raw.get("open_total"), language),
         "partita_count": raw.get("partita_count") if raw.get("partita_count") is not None else "",
+        "payment_methods": payment_methods_text(raw["cash_allowed"], language) if "cash_allowed" in raw else "",
     }
+
+
+def payment_methods_text(cash_allowed: bool, language: str) -> str:
+    """The ways to pay in ``language``, without cash unless ``cash_allowed`` (D1)."""
+    with_cash, without_cash = PAYMENT_METHODS_TEXT.get(language, PAYMENT_METHODS_TEXT[FALLBACK_LANGUAGE])
+    return with_cash if cash_allowed else without_cash
+
+
+def cash_allowed(open_total, *, day=None) -> bool:
+    """Whether a reminder of ``open_total`` may propose cash: below ``CASH_LIMIT`` in force (the
+    ban is for amounts "pari o superiori"); a missing threshold allows no cash (prudent)."""
+    from . import thresholds
+
+    try:
+        limit = thresholds.value(thresholds.CASH_LIMIT, on=day)
+    except thresholds.ThresholdMissing:
+        return False
+    return Decimal(open_total or 0) < limit
+
+
+def proposes_cash(*texts) -> bool:
+    return any(CASH_WORDS.search(text or "") for text in texts)
 
 
 def values_for(ticket, language: str, *, config=None, base_url=None, create_link=True) -> dict:
@@ -573,6 +617,7 @@ def reminder_values(credit, language: str, *, config=None, residuals=None) -> di
     config = config or AppConfiguration.get_current()
     rows = residuals if residuals is not None else dict(open_residuals(credit.customer_id))
     customer = credit.customer
+    open_total = sum(rows.values(), Decimal("0.00"))
     raw = {
         "customer_number": customer.customer_number,
         "first_name": customer.first_name or "",
@@ -580,8 +625,9 @@ def reminder_values(credit, language: str, *, config=None, residuals=None) -> di
         "campaign": credit.campaign.label if credit.campaign_id else "",
         "amount_due": rows.get(credit.id, Decimal("0.00")),
         "due_date": credit.due_date,
-        "open_total": sum(rows.values(), Decimal("0.00")),
+        "open_total": open_total,
         "partita_count": len(rows),
+        "cash_allowed": cash_allowed(open_total),
     }
     return format_values(raw, language, mill_name=config.mill_name, portal="")
 
@@ -640,6 +686,8 @@ def reminder_refusal(credit, residuals: dict, *, policy, now=None) -> tuple:
     now = now or timezone.now()
     if credit.status != PartitaCredit.STATUS_OPEN or residuals.get(credit.id, Decimal("0.00")) <= 0:
         return NO_OPEN_CREDIT, {}
+    if credit.customer.reminders_opt_out:  # D1: the customer objected to the reminders
+        return REMINDERS_OPT_OUT, {}
     previous = last_reminder(credit.customer_id, days=policy.reminder_min_interval_days, now=now)
     if previous is not None:
         return REMINDER_TOO_SOON, {"last_reminder_at": previous.created_at}
@@ -689,6 +737,8 @@ def _remind_one(credit_id, customer_id, channels, *, actor, policy, config) -> d
         results = {}
         for channel in channels:
             outcome = reminder_check(customer, channel, config=config, policy=policy)
+            if outcome.ok and _cash_violation(outcome.template, credit, residuals, config=config):
+                outcome = Check(outcome.template, CASH_NOT_ALLOWED)
             template = outcome.template
             notification = CustomerNotification.objects.create(
                 ticket=credit.ticket,
@@ -730,6 +780,17 @@ def _remind_one(credit_id, customer_id, channels, *, actor, policy, config) -> d
             "code": "",
             "channels": results,
         }
+
+
+def _cash_violation(template, credit, residuals, *, config=None) -> bool:
+    """The template's text names cash while the customer's open total does not allow it (D1)."""
+    if template is None or cash_allowed(sum(residuals.values(), Decimal("0.00"))):
+        return False
+    try:
+        subject, body = render(template, reminder_values(credit, template.language, config=config, residuals=residuals))
+    except TemplateTextError:
+        return False  # refused later as template_invalid
+    return proposes_cash(subject, body)
 
 
 def request_reminders(credit_ids, channels, *, actor) -> list:
@@ -782,6 +843,9 @@ def preview_reminder(credit_id, channel) -> dict:
     outcome = reminder_check(customer, channel, config=config, policy=policy)
     if not outcome.ok:
         warnings.append({"code": outcome.reason})
+    open_total = sum(residuals.values(), Decimal("0.00"))
+    if not cash_allowed(open_total) and proposes_cash(subject, body):
+        warnings.append({"code": CASH_NOT_ALLOWED})
     if channel == SMS and len(body) > SMS_WARNING_LENGTH:
         warnings.append({"code": "sms_too_long", "length": len(body)})
     payment = last_payment(credit.customer_id)
@@ -799,6 +863,8 @@ def preview_reminder(credit_id, channel) -> dict:
             "amount": f"{payment.amount.quantize(CENT, rounding=ROUND_HALF_UP)}",
             "method": payment.method,
         },
+        "cash_allowed": cash_allowed(open_total),
+        "vat_included": True,  # the amounts are gross (review C2)
         "warnings": warnings,
     }
 
@@ -838,6 +904,31 @@ def set_consent(customer_id, *, consent_email: bool, consent_sms: bool, preferre
             target=customer,
             before=before,
             after=after,
+        )
+        return customer
+
+
+def set_reminders_opt_out(customer_id, *, opt_out: bool, actor):
+    """The customer's objection to the payment reminders (D1), under the row lock, audited as
+    ``customer.reminders_opt_out_changed`` (before/after of the flag only). None for an unknown
+    customer."""
+    with transaction.atomic():
+        customer = Customer.objects.select_for_update().filter(pk=customer_id).first()
+        if customer is None:
+            return None
+        if customer.reminders_opt_out == opt_out:
+            return customer
+        before = {"reminders_opt_out": customer.reminders_opt_out}
+        customer.reminders_opt_out = opt_out
+        customer.reminders_opt_out_at = timezone.now()
+        customer.save(update_fields=["reminders_opt_out", "reminders_opt_out_at"])
+        audit(
+            "customer.reminders_opt_out_changed",
+            {"customer_id": customer.id, "customer_number": customer.customer_number, "reminders_opt_out": opt_out},
+            actor=actor,
+            target=customer,
+            before=before,
+            after={"reminders_opt_out": opt_out},
         )
         return customer
 
@@ -986,11 +1077,16 @@ def _send(notification_id):
             except TemplateTextError:
                 code = TEMPLATE_INVALID
             else:
-                code = deliver(notification.channel, config, contact_of(ticket.customer, notification.channel), subject, body)
+                if reminder and not cash_allowed(sum(residuals.values(), Decimal("0.00"))) and proposes_cash(subject, body):
+                    code = CASH_NOT_ALLOWED  # D1: never a reminder that proposes cash above the limit
+                else:
+                    code = deliver(notification.channel, config, contact_of(ticket.customer, notification.channel), subject, body)
             notification.template = template
             notification.language = language
             notification.error_code = code
-            if code:
+            if code == CASH_NOT_ALLOWED:
+                notification.status = CustomerNotification.STATUS_SKIPPED
+            elif code:
                 notification.status = CustomerNotification.STATUS_FAILED
             else:
                 notification.status = CustomerNotification.STATUS_SENT
@@ -1011,6 +1107,8 @@ def _reminder_state(ticket) -> tuple:
     residuals = dict(open_residuals(credit.customer_id))
     if credit.status != PartitaCredit.STATUS_OPEN or residuals.get(credit.id, Decimal("0.00")) <= 0:
         return credit, residuals, NO_OPEN_CREDIT
+    if credit.customer.reminders_opt_out:  # objected to after the request (D1)
+        return credit, residuals, REMINDERS_OPT_OUT
     if has_recent_payment(credit.customer_id):
         return credit, residuals, RECENT_PAYMENT
     return credit, residuals, ""

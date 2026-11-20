@@ -42,6 +42,21 @@ fiscal documents and the SIAN.
 
 Amounts are Decimal at the cent (HALF_UP), strings in the API; never a debt outside the office
 (tablet, public pages, websocket, push).
+
+Review of wave E (amministrazione-revisione-ondata-e.md):
+- B2: the method ``oil`` is refused (409 ``payment_method_disabled``): a payment in oil is the
+  molenda at the delivery (services.molenda), which moves the oil (T6/C4);
+- C2: what a credit owes, a payment pays and a document certifies is always gross (VAT
+  included): the credit of a delivery is the gross of its lines paid in cash
+  (``pricing.delivery_amounts``), the provisional one the gross of the charges;
+- C1: the amount to certify of a partita is the delivery's total (cash plus the molenda's
+  value); a document links to the partita (``FiscalDocumentCredit.ticket``) with or without a
+  credit, and a payment's document covers the molenda's value too when its amount leaves room
+  (``certification`` gives what is certified and what is missing);
+- C3: an ``other`` document has a subtype and a note; one of subtype ``other`` certifies nothing
+  until an administrator confirms it (``confirm_document``);
+- C4: a void says why (``entry_error`` or ``fiscal_cancellation``, the latter with the number
+  and date of the corrective document).
 """
 
 from datetime import date, timedelta
@@ -53,12 +68,15 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from ..models import (
+    VOID_FISCAL_CANCELLATION,
+    VOID_KIND_CHOICES,
     AdminPolicy,
     Campaign,
     Customer,
     FiscalDocument,
     FiscalDocumentCredit,
     OilSettlement,
+    PartitaCharge,
     PartitaCredit,
     Payment,
     PaymentAllocation,
@@ -393,15 +411,39 @@ def _upsert_credit(ticket, amount, *, provisional, actor, cause):
     return credit
 
 
+def _gross(value):
+    """A gross amount, or 409 ``threshold_missing`` when it cannot be computed (prices without
+    VAT, an item without its rate and no ``DEFAULT_VAT_RATE`` in force): never a net amount
+    taken for a gross one."""
+    if value is None:
+        raise CreditError(409, "threshold_missing", "Aliquota IVA di default non definita: impossibile calcolare il lordo.",
+                          threshold=thresholds.DEFAULT_VAT_RATE)
+    return money(value)
+
+
 def _charges_total(ticket) -> Decimal:
+    """The gross total of the partita's charges (review C2)."""
     from . import pricing  # at call time: pricing calls these hooks
 
-    return money(pricing.summary(ticket)["total"])
+    return _gross(pricing.summary(ticket)["total_gross"])
+
+
+def delivery_amounts(settlement) -> dict:
+    """``{"total", "oil", "cash"}`` gross of a delivery (Decimal): ``pricing.delivery_amounts``
+    on the partita's charges; 409 ``threshold_missing`` when a gross cannot be computed."""
+    from . import pricing
+
+    # the partita as stored now: the delivery's caller holds an instance from before the charges
+    # closed (pricing.close locks and saves its own), whose lines would read as still open
+    ticket = QueueTicket.objects.select_related("customer", "charges_closed_by").get(pk=settlement.ticket_id)
+    amounts = pricing.delivery_amounts(settlement, pricing.summary(ticket))
+    return {key: _gross(value) for key, value in amounts.items()}
 
 
 def on_delivered(settlement, *, actor):
-    """The credit of a delivered partita: ``amount_due_cash`` (F6), final."""
-    return _upsert_credit(settlement.ticket, settlement.amount_due_cash or ZERO, provisional=False, actor=actor,
+    """The credit of a delivered partita: the gross of the lines paid in cash (F6 and review C2:
+    ``amount_due_cash`` when the prices include VAT), final."""
+    return _upsert_credit(settlement.ticket, delivery_amounts(settlement)["cash"], provisional=False, actor=actor,
                           cause="delivered")
 
 
@@ -704,7 +746,20 @@ def _document_fields(raw):
     issued_on = parse_day(raw.get("issued_on"), "issued_on")
     amount = parse_amount(raw.get("amount"), "fiscal_document.amount", required=False)
     notes = raw.get("notes").strip() if isinstance(raw.get("notes"), str) else ""
-    return {"kind": kind, "number": number, "rt_serial": rt_serial, "issued_on": issued_on, "amount": amount, "notes": notes}
+    other_kind = ""
+    if kind == FiscalDocument.KIND_OTHER:
+        # review C3: what the "other" document is, and a note that explains it
+        other_kind = raw.get("other_kind")
+        if other_kind not in dict(FiscalDocument.OTHER_KIND_CHOICES):
+            raise CreditError(400, "document_subtype_required",
+                              "Indica il sottotipo del documento: autofattura, operazione esonerata o altro.",
+                              field="other_kind")
+        if len(notes) < REASON_MIN_LENGTH:
+            raise CreditError(400, "document_note_required",
+                              f"Per un documento di tipo \"altro\" scrivi una nota di almeno {REASON_MIN_LENGTH} caratteri.",
+                              field="notes", min_length=REASON_MIN_LENGTH)
+    return {"kind": kind, "number": number, "rt_serial": rt_serial, "issued_on": issued_on, "amount": amount, "notes": notes,
+            "other_kind": other_kind}
 
 
 def _duplicate(fields):
@@ -724,6 +779,7 @@ def _create_document(fields, *, customer, actor, cause):
             document = FiscalDocument.objects.create(
                 kind=fields["kind"], number=fields["number"], rt_serial=fields["rt_serial"], issued_on=fields["issued_on"],
                 amount=fields["amount"], customer=customer, notes=fields.get("notes", ""), created_by=_user(actor),
+                other_kind=fields.get("other_kind", ""),
             )
     except IntegrityError:
         existing = _duplicate(fields)
@@ -731,9 +787,9 @@ def _create_document(fields, *, customer, actor, cause):
                           document_id=existing.id if existing else None) from None
     audit(
         "fiscal_document.created",
-        {"document_id": document.id, "kind": document.kind, "issued_on": document.issued_on.isoformat(),
-         "amount": text(document.amount), "customer_number": customer.customer_number if customer else None,
-         "cause": cause},
+        {"document_id": document.id, "kind": document.kind, "other_kind": document.other_kind,
+         "issued_on": document.issued_on.isoformat(), "amount": text(document.amount),
+         "customer_number": customer.customer_number if customer else None, "cause": cause},
         actor=actor, target=document,
     )
     return document
@@ -748,7 +804,9 @@ def _linked_total(document, *, exclude_link=None) -> Decimal:
 
 def _link_document_to_credits(document, plan, *, actor):
     """The links of ``document`` copying a payment's allocations (only the credits not linked
-    yet, within what is left of the document's amount). Returns the credits linked."""
+    yet, within what is left of the document's amount); then, with the amount still left, the
+    molenda's value of those partite that is not certified yet (review C1: the document of a
+    partita paid partly in oil certifies its total). Returns the credits linked."""
     linked = []
     available = money(document.amount - _linked_total(document))
     already = set(document.credit_links.values_list("credit_id", flat=True))
@@ -758,7 +816,8 @@ def _link_document_to_credits(document, plan, *, actor):
         if credit.id in already:
             continue
         amount = min(share, available)
-        link = FiscalDocumentCredit.objects.create(document=document, credit=credit, amount=amount, created_by=_user(actor))
+        link = FiscalDocumentCredit.objects.create(document=document, credit=credit, ticket_id=credit.ticket_id,
+                                                   amount=amount, created_by=_user(actor))
         available -= amount
         linked.append(credit)
         audit(
@@ -767,6 +826,26 @@ def _link_document_to_credits(document, plan, *, actor):
              "amount": text(amount)},
             actor=actor, target=document,
         )
+    if available > 0 and document.certifies:
+        ticket_ids = [credit.ticket_id for credit, _share in plan]
+        state = certification(ticket_ids)
+        for ticket_id in ticket_ids:
+            entry = state.get(ticket_id)
+            if available <= 0 or entry is None or entry["oil_value"] <= 0 or entry["missing"] <= 0:
+                continue
+            extra = min(entry["missing"], available)
+            link = FiscalDocumentCredit.objects.select_for_update().filter(document=document, ticket_id=ticket_id).first()
+            if link is None:
+                continue  # the partita is linked through another document's credit link: left as it is
+            link.amount = money(link.amount + extra)
+            link.save(update_fields=["amount"])
+            available -= extra
+            audit(
+                "fiscal_document.linked",
+                {"document_id": document.id, "link_id": link.id, "credit_id": link.credit_id, "ticket_id": ticket_id,
+                 "amount": text(extra), "cause": "molenda_value"},
+                actor=actor, target=document,
+            )
     return linked
 
 
@@ -815,18 +894,16 @@ def record_payment(data, *, actor):
     method = data.get("method")
     if method not in dict(Payment.METHOD_CHOICES):
         raise CreditError(400, "invalid_method", "Metodo di pagamento non valido.", field="method")
+    if method == Payment.METHOD_OIL:
+        # review B2: the oil would enter the mill outside its stock and its register; the payment
+        # in oil is the molenda, recorded with the delivery (T6/C4)
+        raise CreditError(409, "payment_method_disabled",
+                          "Il pagamento in olio si registra con la molenda alla consegna, non come incasso.",
+                          field="method")
     amount = parse_amount(data.get("amount"))
     received_on = parse_day(data.get("received_on"), "received_on", default=timezone.localdate())
     oil_kg = oil_value = None
-    if method == Payment.METHOD_OIL:
-        oil_kg = parse_amount(data.get("oil_kg"), "oil_kg", required=False)
-        oil_value = parse_amount(data.get("oil_value_per_kg"), "oil_value_per_kg", required=False, maximum=MAX_OIL_VALUE)
-        if oil_kg is None or oil_value is None:
-            raise CreditError(400, "invalid_oil_payment", "Per l'incasso in olio servono i kg e il valore al kg.")
-        if money(oil_kg * oil_value) != amount:
-            raise CreditError(400, "invalid_oil_payment", "L'importo deve essere kg × valore al kg.",
-                              expected=text(money(oil_kg * oil_value)))
-    elif data.get("oil_kg") not in (None, "") or data.get("oil_value_per_kg") not in (None, ""):
+    if data.get("oil_kg") not in (None, "") or data.get("oil_value_per_kg") not in (None, ""):
         raise CreditError(400, "invalid_oil_payment", "Kg e valore dell'olio solo per l'incasso in olio.")
     reference = data.get("reference").strip() if isinstance(data.get("reference"), str) else ""
     if len(reference) > 64:
@@ -903,12 +980,8 @@ def record_payment(data, *, actor):
             _publish_credit(credit.id)
 
     warnings = []
-    if document is None:
+    if document is None or not document.certifies:
         warnings.append({"code": "PAYMENT_WITHOUT_DOCUMENT", "severity": "warning"})
-    if method == Payment.METHOD_OIL:
-        from . import compliance
-
-        warnings.extend(compliance.advisories_for_oil_transfer(customer, kind="oil_payment") or [])
     return payment, warnings
 
 
@@ -921,24 +994,64 @@ def _locked_payment(payment_id):
     return payment
 
 
-def void_payment(payment_id, reason, *, actor):
-    """Void a payment (ADMINS): its allocations stop counting, its credits reopen."""
-    reason = reason_text(reason, code="reason_required", minimum=3)
+def void_fields(data, *, earliest):
+    """``{void_kind, reason, corrective_number, corrective_date}`` of a void (review C4): the
+    kind is required (``entry_error`` or ``fiscal_cancellation``, 400 ``void_kind_required``), the
+    reason too (3 to 200 characters); a fiscal cancellation names its corrective document (RT
+    void or return, credit note art. 26): number and date, not in the future nor before
+    ``earliest`` (400 ``corrective_document_required``, ``invalid_date``)."""
+    data = data if isinstance(data, dict) else {}
+    kind = data.get("void_kind")
+    if kind not in dict(VOID_KIND_CHOICES):
+        raise CreditError(400, "void_kind_required",
+                          "Indica se è un errore di inserimento o un annullamento fiscale.", field="void_kind")
+    reason = reason_text(data.get("reason"), code="reason_required", minimum=3)
+    number, day = "", None
+    if kind == VOID_FISCAL_CANCELLATION:
+        number = data.get("corrective_number").strip() if isinstance(data.get("corrective_number"), str) else ""
+        if not number or len(number) > 40 or data.get("corrective_date") in (None, ""):
+            raise CreditError(400, "corrective_document_required",
+                              "Per un annullamento fiscale indica numero e data del documento rettificativo.",
+                              field="corrective_number" if not number or len(number) > 40 else "corrective_date")
+        day = parse_day(data.get("corrective_date"), "corrective_date")
+        if day < earliest:
+            raise CreditError(400, "invalid_date", "Il documento rettificativo non può precedere quello annullato.",
+                              field="corrective_date")
+    return {"void_kind": kind, "reason": reason, "corrective_number": number, "corrective_date": day}
+
+
+def _void_audit(fields):
+    return {"void_kind": fields["void_kind"], "corrective_number": fields["corrective_number"] or None,
+            "corrective_date": fields["corrective_date"].isoformat() if fields["corrective_date"] else None}
+
+
+def void_payment(payment_id, data, *, actor):
+    """Void a payment (ADMINS, ``void_fields``): its allocations stop counting, its credits
+    reopen. ``data``: the request's body (a bare reason, for the callers of before review C4,
+    counts as a data entry error)."""
+    if isinstance(data, str) or data is None:
+        data = {"void_kind": "entry_error", "reason": data}
     with transaction.atomic():
         payment = _locked_payment(payment_id)
         if payment.voided_at is not None:
             raise CreditError(409, "payment_voided", "L'incasso è già stornato.", payment_id=payment.id)
+        fields = void_fields(data, earliest=payment.received_on)
+        reason = fields["reason"]
         credits = _locked_credits(payment.allocations.values_list("credit_id", flat=True))
         payment.voided_at = timezone.now()
         payment.voided_by = _user(actor)
         payment.void_reason = reason
-        payment.save(update_fields=["voided_at", "voided_by", "void_reason"])
+        payment.void_kind = fields["void_kind"]
+        payment.corrective_number = fields["corrective_number"]
+        payment.corrective_date = fields["corrective_date"]
+        payment.save(update_fields=["voided_at", "voided_by", "void_reason", "void_kind", "corrective_number",
+                                    "corrective_date"])
         for credit in credits.values():
             _save_credit(credit)
         audit(
             "payment.voided",
             {"payment_id": payment.id, "customer_number": payment.customer.customer_number, "amount": text(payment.amount),
-             "method": payment.method, "credit_ids": sorted(credits), "reason": reason},
+             "method": payment.method, "credit_ids": sorted(credits), "reason": reason, **_void_audit(fields)},
             actor=actor, target=payment,
         )
         _refresh(payment=payment)
@@ -1077,15 +1190,82 @@ def link_payment_document(payment_id, data, *, actor):
 # --- fiscal documents -------------------------------------------------------------------------
 
 
+def _int_id(value):
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
 def _parse_links(raw):
+    """``[(("credit"|"ticket", id), amount)]`` of ``[{credit_id | ticket_id, amount}]`` (C1: a
+    document links to a partita through its credit, or to the partita itself)."""
     if raw in (None, ""):
         return []
-    return _parse_allocations(raw) or []
+    if not isinstance(raw, list):
+        raise CreditError(400, "invalid_allocation", "I collegamenti devono essere un elenco.")
+    parsed = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise CreditError(400, "invalid_allocation", "Collegamento non valido.")
+        credit_id, ticket_id = _int_id(entry.get("credit_id")), _int_id(entry.get("ticket_id"))
+        if (credit_id is None) == (ticket_id is None):
+            raise CreditError(400, "invalid_allocation", "Indica il credito oppure la partita del collegamento.")
+        key = ("credit", credit_id) if credit_id is not None else ("ticket", ticket_id)
+        parsed.append((key, parse_amount(entry.get("amount"), "credits.amount")))
+    if len({key for key, _ in parsed}) != len(parsed):
+        raise CreditError(400, "invalid_allocation", "Un credito o una partita compare due volte nei collegamenti.")
+    return parsed
+
+
+def _link_targets(keys):
+    """``{key: (ticket, credit | None)}`` of the links' targets (credits locked by id, §1.4):
+    a credit and its partita, or a partita and its credit when it has a live one. 400
+    ``invalid_allocation`` for a target that does not exist, ``nothing_to_certify`` for a
+    partita without a delivery and without a credit."""
+    credit_ids = {pk for kind, pk in keys if kind == "credit"}
+    ticket_ids = {pk for kind, pk in keys if kind == "ticket"}
+    live_by_ticket = dict(
+        PartitaCredit.objects.filter(ticket_id__in=ticket_ids).exclude(status=PartitaCredit.STATUS_CANCELLED)
+        .values_list("ticket_id", "id")
+    )
+    credits = _locked_credits(credit_ids | set(live_by_ticket.values()))
+    tickets = {ticket.id: ticket for ticket in QueueTicket.objects.select_related("customer").filter(pk__in=ticket_ids)}
+    delivered = set(OilSettlement.objects.filter(ticket_id__in=ticket_ids).values_list("ticket_id", flat=True))
+    targets = {}
+    for kind, pk in keys:
+        if kind == "credit":
+            credit = credits.get(pk)
+            if credit is None:
+                raise CreditError(400, "invalid_allocation", "Credito non trovato.", credit_id=pk)
+            targets[(kind, pk)] = (credit.ticket, credit)
+            continue
+        ticket = tickets.get(pk)
+        if ticket is None:
+            raise CreditError(400, "invalid_allocation", "Partita non trovata.", ticket_id=pk)
+        credit = credits.get(live_by_ticket.get(pk))
+        if credit is None and pk not in delivered:
+            raise CreditError(400, "nothing_to_certify", "La partita non ha né una consegna né un credito da certificare.",
+                              ticket_id=pk)
+        targets[(kind, pk)] = (ticket, credit)
+    return targets
+
+
+def _create_link(document, ticket, credit, amount, *, actor):
+    link = FiscalDocumentCredit.objects.create(document=document, credit=credit, ticket=ticket, amount=amount,
+                                               created_by=_user(actor))
+    audit(
+        "fiscal_document.linked",
+        {"document_id": document.id, "link_id": link.id, "credit_id": credit.id if credit else None,
+         "ticket_id": ticket.id, "amount": text(amount)},
+        actor=actor, target=document,
+    )
+    return link
 
 
 def create_document(data, *, actor):
     """A fiscal document (POST /fiscal-documents/): kind, number, date, amount, the customer and
-    optional links to credits (their sum within the amount)."""
+    optional links to credits or partite (``credits: [{credit_id | ticket_id, amount}]``, their
+    sum within the amount)."""
     fields = _document_fields(data)
     if fields["amount"] is None:
         raise CreditError(400, "document_amount_required", "Indica l'importo del documento.", field="amount")
@@ -1099,32 +1279,28 @@ def create_document(data, *, actor):
             customer = Customer.objects.filter(pk=customer_id).first() if isinstance(customer_id, int) else None
             if customer is None:
                 raise CreditError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
-        credits = _locked_credits([credit_id for credit_id, _ in links])
-        for credit_id, _share in links:
-            credit = credits.get(credit_id)
-            if credit is None:
-                raise CreditError(400, "invalid_allocation", "Credito non trovato.", credit_id=credit_id)
+        targets = _link_targets([key for key, _ in links])
+        for key, _share in links:
+            ticket, _credit = targets[key]
             if customer is None:
-                customer = credit.customer
-            if credit.customer_id != customer.id:
-                raise CreditError(400, "document_customer_mismatch", "Il credito è di un altro cliente.", credit_id=credit_id)
+                customer = ticket.customer
+            if ticket.customer_id != customer.id:
+                raise CreditError(400, "document_customer_mismatch", "Il credito è di un altro cliente.",
+                                  **{f"{key[0]}_id": key[1]})
+        if len({targets[key][0].id for key, _ in links}) != len(links):
+            raise CreditError(400, "invalid_allocation", "Una partita compare due volte nei collegamenti.")
         if sum((share for _, share in links), ZERO) > fields["amount"]:
             raise CreditError(400, "link_exceeds_document", "I collegamenti superano l'importo del documento.")
         document = _create_document(fields, customer=customer, actor=actor, cause="manual")
         policy = AdminPolicy.get_current()
-        for credit_id, share in links:
-            credit = credits[credit_id]
-            link = FiscalDocumentCredit.objects.create(document=document, credit=credit, amount=share, created_by=_user(actor))
-            audit(
-                "fiscal_document.linked",
-                {"document_id": document.id, "link_id": link.id, "credit_id": credit.id, "ticket_id": credit.ticket_id,
-                 "amount": text(share)},
-                actor=actor, target=document,
-            )
-            if is_b2b(credit.customer):
-                _refresh_due(credit, policy)
-                _save_credit(credit, "due_date", "terms_days", "terms_basis")
-            _publish_credit(credit.id)
+        for key, share in links:
+            ticket, credit = targets[key]
+            _create_link(document, ticket, credit, share, actor=actor)
+            if credit is not None:
+                if is_b2b(credit.customer):
+                    _refresh_due(credit, policy)
+                    _save_credit(credit, "due_date", "terms_days", "terms_basis")
+                _publish_credit(credit.id)
         _refresh(document=document)
     return document
 
@@ -1136,22 +1312,31 @@ def _locked_document(document_id):
     return document
 
 
-def void_document(document_id, reason, *, actor):
-    """Void a document (ADMINS, with a reason): its payments are without a document again (the
-    reconciliation item reopens), its links stop certifying."""
-    reason = reason_text(reason, code="reason_required", minimum=3)
+def void_document(document_id, data, *, actor):
+    """Void a document (ADMINS, ``void_fields``): its payments are without a document again (the
+    reconciliation item reopens), its links stop certifying. ``data``: the request's body (a bare
+    reason counts as a data entry error)."""
+    if isinstance(data, str) or data is None:
+        data = {"void_kind": "entry_error", "reason": data}
     with transaction.atomic():
         # lock order §1.4: payments, then credits by id, then the document
         payments = list(Payment.objects.select_for_update().filter(fiscal_document_id=document_id).order_by("id"))
-        credit_ids = FiscalDocumentCredit.objects.filter(document_id=document_id).values_list("credit_id", flat=True)
+        credit_ids = FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False).values_list(
+            "credit_id", flat=True)
         credits = _locked_credits(credit_ids)
         document = _locked_document(document_id)
         if document.voided_at is not None:
             raise CreditError(409, "document_voided", "Il documento è già stornato.", document_id=document.id)
+        fields = void_fields(data, earliest=document.issued_on)
+        reason = fields["reason"]
         document.voided_at = timezone.now()
         document.voided_by = _user(actor)
         document.void_reason = reason
-        document.save(update_fields=["voided_at", "voided_by", "void_reason"])
+        document.void_kind = fields["void_kind"]
+        document.corrective_number = fields["corrective_number"]
+        document.corrective_date = fields["corrective_date"]
+        document.save(update_fields=["voided_at", "voided_by", "void_reason", "void_kind", "corrective_number",
+                                     "corrective_date"])
         policy = AdminPolicy.get_current()
         for credit in credits.values():
             if is_b2b(credit.customer):
@@ -1161,7 +1346,8 @@ def void_document(document_id, reason, *, actor):
         audit(
             "fiscal_document.voided",
             {"document_id": document.id, "kind": document.kind, "amount": text(document.amount),
-             "payment_ids": [payment.id for payment in payments], "credit_ids": sorted(credits), "reason": reason},
+             "payment_ids": [payment.id for payment in payments], "credit_ids": sorted(credits), "reason": reason,
+             **_void_audit(fields)},
             actor=actor, target=document,
         )
         _refresh(document=document)
@@ -1170,40 +1356,67 @@ def void_document(document_id, reason, *, actor):
     return document
 
 
-def link_credit(document_id, data, *, actor):
-    """Link a document to a credit (an invoice → its partita): ``{credit_id, amount}``, the sum of
-    the links within the document's amount."""
-    (credit_id, amount), = _parse_allocations([data])
+def confirm_document(document_id, *, actor):
+    """An administrator confirms an ``other`` document of subtype ``other`` (review C3): from now
+    on it certifies its payments and partite (``PAYMENT_WITHOUT_DOCUMENT`` resolves). 409
+    ``document_not_confirmable`` for a document that needs no confirmation, ``document_voided``,
+    ``document_confirmed`` when it is already confirmed."""
     with transaction.atomic():
-        credits = _locked_credits([credit_id])
-        credit = credits.get(credit_id)
-        if credit is None:
-            raise CreditError(400, "invalid_allocation", "Credito non trovato.", credit_id=credit_id)
+        payments = list(Payment.objects.select_for_update().filter(fiscal_document_id=document_id).order_by("id"))
         document = _locked_document(document_id)
         if document.voided_at is not None:
             raise CreditError(409, "document_voided", "Il documento è stornato.", document_id=document.id)
-        if document.customer_id is not None and document.customer_id != credit.customer_id:
-            raise CreditError(400, "document_customer_mismatch", "Il credito è di un altro cliente.", credit_id=credit_id)
-        if document.credit_links.filter(credit=credit).exists():
-            raise CreditError(409, "link_exists", "Il documento è già collegato a questo credito.", credit_id=credit_id)
+        if not document.needs_confirmation:
+            raise CreditError(409, "document_not_confirmable", "Il documento non richiede una conferma.",
+                              document_id=document.id)
+        if document.confirmed_at is not None:
+            raise CreditError(409, "document_confirmed", "Il documento è già confermato.", document_id=document.id)
+        document.confirmed_at = timezone.now()
+        document.confirmed_by = _user(actor)
+        document.save(update_fields=["confirmed_at", "confirmed_by"])
+        audit(
+            "fiscal_document.confirmed",
+            {"document_id": document.id, "kind": document.kind, "other_kind": document.other_kind,
+             "amount": text(document.amount), "payment_ids": [payment.id for payment in payments],
+             "customer_number": document.customer.customer_number if document.customer_id else None},
+            actor=actor, target=document,
+        )
+        _refresh(document=document)
+        for payment in payments:
+            _refresh(payment=payment)
+        for credit_id in sorted(set(document.credit_links.filter(credit__isnull=False).values_list("credit_id", flat=True))):
+            _publish_credit(credit_id)
+    return document
+
+
+def link_credit(document_id, data, *, actor):
+    """Link a document to a partita (an invoice → its partita): ``{credit_id, amount}``, or
+    ``{ticket_id, amount}`` (review C1: also a partita paid only with the molenda, without a
+    credit); the sum of the links within the document's amount."""
+    (key, amount), = _parse_links([data if isinstance(data, dict) else {}])
+    with transaction.atomic():
+        ticket, credit = _link_targets([key])[key]
+        document = _locked_document(document_id)
+        if document.voided_at is not None:
+            raise CreditError(409, "document_voided", "Il documento è stornato.", document_id=document.id)
+        if document.customer_id is not None and document.customer_id != ticket.customer_id:
+            raise CreditError(400, "document_customer_mismatch", "Il credito è di un altro cliente.", **{f"{key[0]}_id": key[1]})
+        if document.credit_links.filter(ticket=ticket).exists() or (
+                credit is not None and document.credit_links.filter(credit=credit).exists()):
+            raise CreditError(409, "link_exists", "Il documento è già collegato a questa partita.", **{f"{key[0]}_id": key[1]})
         if _linked_total(document) + amount > document.amount:
             raise CreditError(400, "link_exceeds_document", "I collegamenti superano l'importo del documento.",
                               available=text(document.amount - _linked_total(document)))
         if document.customer_id is None:
-            document.customer = credit.customer
+            document.customer = ticket.customer
             document.save(update_fields=["customer"])
-        link = FiscalDocumentCredit.objects.create(document=document, credit=credit, amount=amount, created_by=_user(actor))
-        if is_b2b(credit.customer):
+        link = _create_link(document, ticket, credit, amount, actor=actor)
+        if credit is not None and is_b2b(credit.customer):
             _refresh_due(credit)
             _save_credit(credit, "due_date", "terms_days", "terms_basis")
-        audit(
-            "fiscal_document.linked",
-            {"document_id": document.id, "link_id": link.id, "credit_id": credit.id, "ticket_id": credit.ticket_id,
-             "amount": text(amount)},
-            actor=actor, target=document,
-        )
         _refresh(document=document)
-        _publish_credit(credit.id)
+        if credit is not None:
+            _publish_credit(credit.id)
     return link
 
 
@@ -1212,21 +1425,23 @@ def unlink_credit(document_id, link_id, *, actor):
         link = FiscalDocumentCredit.objects.filter(document_id=document_id, pk=link_id).first()
         if link is None:
             raise CreditError(404, "not_found", "Collegamento non trovato.")
-        credit = _locked_credits([link.credit_id])[link.credit_id]
+        credit = _locked_credits([link.credit_id])[link.credit_id] if link.credit_id else None
         document = _locked_document(document_id)
         amount = link.amount
         FiscalDocumentCredit.objects.filter(pk=link.pk).delete()
-        if is_b2b(credit.customer):
+        if credit is not None and is_b2b(credit.customer):
             _refresh_due(credit)
             _save_credit(credit, "due_date", "terms_days", "terms_basis")
         audit(
             "fiscal_document.unlinked",
-            {"document_id": document.id, "link_id": link_id, "credit_id": credit.id, "ticket_id": credit.ticket_id,
+            {"document_id": document.id, "link_id": link_id, "credit_id": link.credit_id, "ticket_id": link.ticket_id,
              "amount": text(amount)},
             actor=actor, target=document,
         )
-        _refresh(document=document)
-        _publish_credit(credit.id)
+        # the partita is no longer among the document's links: refreshed by itself (C1)
+        _refresh(document=document, ticket=QueueTicket.objects.filter(pk=link.ticket_id).first() if link.ticket_id else None)
+        if credit is not None:
+            _publish_credit(credit.id)
     return document
 
 
@@ -1328,23 +1543,139 @@ def terms_payload(customer):
     }
 
 
+# --- certification (review C1, C5) ---------------------------------------------------------------
+
+
+def certification_delay(received_on, issued_on):
+    """The days a document came after its payment (review C5), 0 when not later."""
+    if received_on is None or issued_on is None:
+        return None
+    return max(0, (issued_on - received_on).days)
+
+
+def certification(ticket_ids, *, vat=None) -> dict:
+    """``{ticket_id: {...}}`` of the partite with a delivery or a live credit, in a constant
+    number of queries (review C1, C5):
+
+    - ``amount_to_certify``: the gross total of the delivery (cash plus the molenda's value), or
+      the credit's amount for a pickup without delivery;
+    - ``oil_value``: the gross value of the molenda at the delivery (0 without);
+    - ``certified``: the links of the documents that certify (``FiscalDocument.certifying_q``);
+    - ``documented_cash``: the cash allocated to it by payments not voided whose document
+      certifies;
+    - ``due``: ``oil_value + documented_cash``, what has been paid (in oil at the delivery, in
+      cash) and must be certified; ``missing``: ``max(0, due − certified)``
+      (``MILLING_NOT_CERTIFIED``: a cash payment without a document is already
+      ``PAYMENT_WITHOUT_DOCUMENT``, and a credit not paid yet is not due);
+    - ``delivered_on`` (local date) and ``delay_days``: the largest certification delay of its
+      payments (document date − payment date) and, for the molenda, of its first document after
+      the delivery (None without documents).
+
+    Amounts are Decimal at the cent."""
+    from . import pricing
+
+    ids = sorted({pk for pk in ticket_ids if pk is not None})
+    if not ids:
+        return {}
+    settlements = {
+        settlement.ticket_id: settlement
+        for settlement in OilSettlement.objects.filter(ticket_id__in=ids).only(
+            "id", "ticket_id", "amount_total", "amount_settled_in_oil", "amount_due_cash", "delivered_at"
+        )
+    }
+    live = dict(
+        PartitaCredit.objects.filter(ticket_id__in=ids).exclude(status=PartitaCredit.STATUS_CANCELLED)
+        .values_list("ticket_id", "amount_due")
+    )
+    lines_of = {}
+    if settlements:
+        for charge in PartitaCharge.objects.filter(ticket_id__in=list(settlements)).select_related("item").order_by("id"):
+            lines_of.setdefault(charge.ticket_id, []).append(pricing._stored_line(charge))
+    certified, first_issued = {}, {}
+    for ticket_id, amount, issued_on in FiscalDocumentCredit.objects.filter(ticket_id__in=ids).filter(
+        FiscalDocument.certifying_q("document__")
+    ).values_list("ticket_id", "amount", "document__issued_on"):
+        certified[ticket_id] = certified.get(ticket_id, ZERO) + amount
+        if ticket_id not in first_issued or issued_on < first_issued[ticket_id]:
+            first_issued[ticket_id] = issued_on
+    documented, delays = {}, {}
+    for ticket_id, amount, received_on, issued_on in PaymentAllocation.objects.filter(
+        credit__ticket_id__in=ids, payment__voided_at__isnull=True, payment__fiscal_document__isnull=False,
+    ).filter(FiscalDocument.certifying_q("payment__fiscal_document__")).values_list(
+        "credit__ticket_id", "amount", "payment__received_on", "payment__fiscal_document__issued_on"
+    ):
+        documented[ticket_id] = documented.get(ticket_id, ZERO) + amount
+        delays[ticket_id] = max(delays.get(ticket_id, 0), certification_delay(received_on, issued_on))
+
+    vat = vat or pricing.VatContext()
+    result = {}
+    for ticket_id in ids:
+        settlement = settlements.get(ticket_id)
+        if settlement is None and ticket_id not in live:
+            continue
+        delivered_on = timezone.localtime(settlement.delivered_at).date() if settlement and settlement.delivered_at else None
+        oil_value = ZERO
+        if settlement is not None:
+            lines = lines_of.get(ticket_id, [])
+            day = delivered_on or timezone.localdate()
+            pricing.apply_vat(lines, included=vat.included, default_rate=lambda day=day: vat.default_rate(day))
+            amounts = pricing.delivery_amounts(settlement, {"lines": lines, **pricing.vat_totals(lines, included=vat.included)})
+            to_certify = amounts["total"]
+            oil_value = amounts["oil"] if amounts["oil"] is not None else ZERO
+        else:
+            to_certify = money(live[ticket_id])
+        done = money(certified.get(ticket_id, ZERO))
+        cash = money(documented.get(ticket_id, ZERO))
+        due = money(oil_value + cash)
+        delay = delays.get(ticket_id)
+        if oil_value > 0 and delivered_on is not None and ticket_id in first_issued:
+            oil_delay = certification_delay(delivered_on, first_issued[ticket_id])
+            delay = oil_delay if delay is None else max(delay, oil_delay)
+        result[ticket_id] = {
+            "amount_to_certify": None if to_certify is None else money(to_certify),
+            "oil_value": money(oil_value),
+            "certified": done,
+            "documented_cash": cash,
+            "due": due,
+            "missing": max(money(due - done), ZERO),
+            "delivered_on": delivered_on,
+            "delay_days": delay,
+        }
+    return result
+
+
+def certification_payload(entry):
+    """``certification`` of a partita as API strings."""
+    if entry is None:
+        return None
+    return {
+        "amount_to_certify": text(entry["amount_to_certify"]),
+        "oil_value": text(entry["oil_value"]),
+        "certified": text(entry["certified"]),
+        "missing": text(entry["missing"]),
+        "delay_days": entry["delay_days"],
+    }
+
+
 # --- cash summary -----------------------------------------------------------------------------
 
 
 def cash_summary(day):
     """The payments of ``day`` (not voided) by method: count and amount, with the documented and
-    undocumented amounts (a voided document counts as none)."""
-    payments = Payment.objects.filter(received_on=day, voided_at__isnull=True).values_list(
-        "method", "amount", "fiscal_document_id", "fiscal_document__voided_at"
+    undocumented amounts (a voided document, or one still to be confirmed, counts as none)."""
+    certified = set(
+        Payment.objects.filter(received_on=day, voided_at__isnull=True, fiscal_document__isnull=False)
+        .filter(FiscalDocument.certifying_q("fiscal_document__")).values_list("id", flat=True)
     )
+    payments = Payment.objects.filter(received_on=day, voided_at__isnull=True).values_list("id", "method", "amount")
     methods = {}
     documented = undocumented = ZERO
-    for method, amount, document_id, document_voided in payments:
+    for payment_id, method, amount in payments:
         entry = methods.setdefault(method, {"method": method, "count": 0, "amount": ZERO, "documented": ZERO,
                                             "undocumented": ZERO})
         entry["count"] += 1
         entry["amount"] += amount
-        if document_id is not None and document_voided is None:
+        if payment_id in certified:  # a voided document, or an "other" to confirm (C3), counts as none
             entry["documented"] += amount
             documented += amount
         else:

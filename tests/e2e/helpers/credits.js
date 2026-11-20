@@ -68,8 +68,44 @@ function creditsApi(target) {
     async items(query = '') {
       return client.getJson(`/reconciliation/items/?page_size=200${query ? `&${query}` : ''}`)
     },
+    // review of wave E, C1: the delivery of a completed partita paid with the molenda on its
+    // milling line (the list's molenda), into the seed's tank S2 ("T002"); every warning that asks
+    // a confirmation is confirmed with a reason. Returns the delivery's answer ({settlement, ...}).
+    async deliverWithMolenda(ticket) {
+      const tanks = await client.getJson('/storage-tanks/?page_size=200')
+      const tank = (tanks.results ?? tanks).find((item) => item.sian_code === 'S2' || item.code === 'T002')
+      expect(tank, 'the seed tank S2').toBeTruthy()
+      const path = `/queue-tickets/${ticket.id}/delivery/`
+      const body = { payment_mode: 'oil', covered_line_ids: ['auto-0'], tank_id: tank.id }
+      let response = await client.post(path, body)
+      if (response.status() === 409) {
+        const data = await response.json()
+        expect(data.code, `${path}: ${JSON.stringify(data)}`).toBe('confirmation_required')
+        const codes = (data.warnings || []).map((warning) => warning.code)
+        response = await client.post(path, {
+          ...body, acknowledge: codes, confirmations: codes.map((code) => ({ code, reason: 'Collaudo E2E della certificazione' })),
+        })
+      }
+      return json(response, `delivery of ${ticket.id}`)
+    },
   }
   return self
+}
+
+// The credits section of the administrative rules changed for `fn` (as e2e.admin) and put back
+// afterwards: `fields` like { milling_certification_grace_days: 0 }.
+async function withCreditsPolicy(fields, fn) {
+  const admin = await apiAs('admin')
+  const client = api(admin.request)
+  const before = await client.getJson('/admin-policy/credits/')
+  try {
+    await json(await client.patch('/admin-policy/credits/', fields), 'credits policy')
+    return await fn()
+  } finally {
+    const restore = Object.fromEntries(Object.keys(fields).map((field) => [field, before[field]]))
+    await json(await client.patch('/admin-policy/credits/', restore), 'credits policy restored')
+    await admin.dispose()
+  }
 }
 
 // The office picking up a partita that leaves a balance confirms the warning (PAG-4): the specs
@@ -84,4 +120,4 @@ async function confirmPickup(page) {
   }
 }
 
-module.exports = { amountPattern, confirmPickup, creditsApi, millDay }
+module.exports = { amountPattern, confirmPickup, creditsApi, millDay, withCreditsPolicy }

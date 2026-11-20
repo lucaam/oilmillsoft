@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 const { amountPattern, creditsApi } = require('./helpers/credits')
+const { openEdit } = require('./helpers/customers')
 const { openCollected, ticketCard } = require('./helpers/queue')
 
 // WP-PAG+ADM-5 (docs/specs/amministrazione-sian-pacchetti.md §5.6, PAG-1…PAG-4 of
@@ -136,5 +137,81 @@ test.describe.serial('Crediti aperti e incassi', () => {
     await expect(page.locator('[data-test-subj="pickup-open-balance-modal"]')).toHaveCount(0)
     await openCollected(page)
     await expect(ticketCard(page, second)).toBeVisible()
+  })
+})
+
+// Review of wave E, package D2 (docs/specs/amministrazione-revisione-ondata-e.md): no payment in
+// oil (B2), gross amounts (C2), the void with its fiscal counterpart (C4), the objection to the
+// reminders (D1). Data of F2PAG customers made through the API.
+test.describe.serial('Crediti: revisione fiscale', () => {
+  test.describe.configure({ timeout: 120_000 })
+
+  test('D2-1: the payment flyout offers no payment in oil and says the amounts include VAT', async ({ page }) => {
+    await loginAs(page, 'office')
+    const c = creditsApi(page)
+    const { customer } = await c.pickedUpPartita('F2PAG', { grossKg: 200 })
+    await page.goto('/credits')
+    await page.locator('[data-test-subj="credits-filter-search"]').fill(customer.customer_number)
+    await page.locator(`[data-test-subj="credits-row-${customer.id}"] [data-test-subj="credits-register-payment"]`).click()
+    const flyout = page.locator('[data-test-subj="payment-flyout"]')
+    const methods = await flyout.locator('[data-test-subj="payment-method"] option').evaluateAll((options) => options.map((option) => option.value))
+    expect(methods).toEqual(['cash', 'pos', 'bank_transfer', 'cheque', 'other'])
+    await expect(flyout.locator('[data-test-subj="payment-vat-note"]')).toContainText(/IVA inclusa|VAT included/)
+    await expect(flyout.locator('[data-test-subj="payment-oil-kg"]')).toHaveCount(0)
+    // and the API refuses it
+    const refused = await c.client.post('/payments/', { customer_id: customer.id, amount: '10.00', method: 'oil', oil_kg: '1.00', oil_value_per_kg: '10.00' })
+    expect(refused.status()).toBe(409)
+    expect((await refused.json()).code).toBe('payment_method_disabled')
+  })
+
+  test('D2-2: the administrator voids a payment as a fiscal cancellation with its corrective document', async ({ page }) => {
+    await loginAs(page, 'office')
+    const c = creditsApi(page)
+    const { customer, credit } = await c.pickedUpPartita('F2PAG', { grossKg: 220 })
+    const payment = await c.pay(customer, '15.00', { method: 'pos', allocations: [{ credit_id: credit.id, amount: '15.00' }] })
+
+    await loginAs(page, 'admin')
+    await page.goto('/credits')
+    await page.locator('[data-test-subj="credits-filter-search"]').fill(customer.customer_number)
+    await page.locator(`[data-test-subj="credits-row-expand-${customer.id}"]`).click()
+    await page.locator(`[data-test-subj="credits-account-void-${payment.id}"]`).click()
+    const modal = page.locator('[data-test-subj="credits-void-modal"]')
+    await modal.locator('[data-test-subj="credits-void-reason"]').fill('Reso al cliente')
+    await modal.locator('[data-test-subj="credits-void-confirm"]').click()
+    await expect(modal.locator('[data-test-subj="credits-void-error"]')).toBeVisible() // the kind is chosen, never assumed
+    await modal.locator('[data-test-subj="credits-void-kind-fiscal_cancellation"] label').click()
+    await modal.locator('[data-test-subj="credits-void-confirm"]').click()
+    await expect(modal.locator('[data-test-subj="credits-void-error"]')).toContainText(/rettificativo|corrective/)
+    await modal.locator('[data-test-subj="credits-void-corrective-number"]').fill('RESO-0001')
+    const voided = page.waitForResponse((response) => response.url().endsWith(`/payments/${payment.id}/void/`))
+    await modal.locator('[data-test-subj="credits-void-confirm"]').click()
+    expect((await voided).status()).toBe(200)
+    await expect(modal).toHaveCount(0)
+    await expect(page.locator(`[data-test-subj="credits-account-payment-${payment.id}"]`)).toContainText('RESO-0001')
+    const stored = (await c.account(customer)).payments.find((item) => item.id === payment.id)
+    expect(stored).toMatchObject({ void_kind: 'fiscal_cancellation', corrective_number: 'RESO-0001' })
+  })
+
+  test('D2-3: a customer who objects to the reminders gets none; the office records it in the customer page', async ({ page }) => {
+    await loginAs(page, 'office')
+    const c = creditsApi(page)
+    const { customer, credit } = await c.pickedUpPartita('F2PAG', { grossKg: 240 })
+    await c.makeOverdue(credit)
+
+    await page.goto('/customers')
+    const form = await openEdit(page, customer.customer_number)
+    const optOut = form.locator('[data-test-subj="reminders-opt-out-switch"]')
+    await expect(optOut).toHaveAttribute('aria-checked', 'false')
+    const saved = page.waitForResponse((response) => response.url().endsWith(`/customers/${customer.id}/reminders-opt-out/`))
+    await optOut.click()
+    expect((await saved).status()).toBe(200)
+    await expect(optOut).toHaveAttribute('aria-checked', 'true')
+    await expect(form.locator('[data-test-subj="reminders-opt-out-updated"]')).not.toContainText(/Mai modificata|Never changed/)
+
+    const refused = await c.client.post('/credits/remind/', { credit_ids: [credit.id], channels: ['email'] })
+    expect(refused.status()).toBe(409)
+    expect((await refused.json()).code).toBe('reminders_opt_out')
+    // put back: the next specs of the same customer prefix start clean
+    expect((await c.client.put(`/customers/${customer.id}/reminders-opt-out/`, { reminders_opt_out: false })).status()).toBe(200)
   })
 })

@@ -73,8 +73,12 @@ export const CAPABILITIES = Object.freeze({
   'credits.agree_due': ADMINS, // PATCH /credits/{id}/: an agreed due date with its note
   'credits.policy': ADMINS, // PATCH /admin-policy/credits/
   'reconciliation.scan': ADMINS, // POST /reconciliation/scan/
+  // review of wave E, C3: POST /fiscal-documents/{id}/confirm/ (an "other" document of subtype other)
+  'fiscal_documents.confirm': ADMINS,
   // WP-NOT §7.4 (also the `staff` websocket of the NotificationProvider)
   'staff_alerts.read': STAFF,
+  // review of wave E, D1: PUT /customers/{id}/reminders-opt-out/
+  'reminders.opt_out': STAFF,
 })
 
 // own keys only: a name such as "constructor" is no capability and no group

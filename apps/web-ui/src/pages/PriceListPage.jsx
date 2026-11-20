@@ -45,7 +45,9 @@ import { useOnlineOnly } from '../offline/OnlineOnly'
 // milling (per kg or per quintal, member and non-member, with a minimum) and the services,
 // plus the molenda parameters used at the oil delivery (F6). Read by the STAFF; written by the
 // ADMINS (can(user, 'price_list.write')). A list used by closed charges is frozen: duplicate
-// it. Prices exclude VAT (C-5). Online only.
+// it. Whether the prices include VAT is the administrative policy `price_list_vat_mode`
+// (review C2, amministrazione-revisione-ondata-e.md); every item has its VAT rate, empty for
+// the default rate (`default_vat_rate` of the list). Online only.
 
 const formatDay = (value) => formatDateTime(`${value}T12:00:00`, { dateStyle: 'medium' })
 
@@ -61,6 +63,21 @@ const EMPTY_ITEM = {
   auto_apply: false,
   is_active: true,
   position: 0,
+  vat_rate: '',
+}
+
+// a VAT rate typed in the form ("4", "22,5"): the API string with 2 decimals, null for empty,
+// undefined when invalid (0 to 100)
+const vatRateValue = (value) => {
+  const text = String(value ?? '').trim().replace(',', '.')
+  if (!text) return null
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(text) || Number(text) > 100) return undefined
+  return Number(text).toFixed(2)
+}
+
+const vatRateText = (rate, defaultRate, t) => {
+  if (rate !== null && rate !== undefined && rate !== '') return `${formatNumber(rate, { maximumFractionDigits: 2 })} %`
+  return defaultRate ? t('price_list.page.vat_default', { rate: formatNumber(defaultRate, { maximumFractionDigits: 2 }) }) : '—'
 }
 
 // form text of an API decimal ("13.5000" -> "13.5"), '' for null
@@ -135,6 +152,7 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
     price_non_member: decimalText(item.price_non_member),
     minimum_quantity: decimalText(item.minimum_quantity),
     minimum_amount: decimalText(item.minimum_amount),
+    vat_rate: decimalText(item.vat_rate),
   } : { ...EMPTY_ITEM, position: (priceList.items?.length || 0) }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -149,6 +167,7 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
     price_non_member: parsePrice(form.price_non_member) === null,
     minimum_quantity: form.minimum_quantity !== '' && parsePrice(form.minimum_quantity, 3) === null,
     minimum_amount: form.minimum_amount !== '' && parsePrice(form.minimum_amount, 2) === null,
+    vat_rate: vatRateValue(form.vat_rate) === undefined,
   }
   const valid = form.code.trim() && form.name.trim() && !Object.values(invalid).some(Boolean)
 
@@ -175,6 +194,7 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
       auto_apply: autoAllowed && Boolean(form.auto_apply),
       is_active: Boolean(form.is_active),
       position: Number(form.position) || 0,
+      vat_rate: vatRateValue(form.vat_rate),
     }
     try {
       const path = item ? `/price-lists/${priceList.id}/items/${item.id}/` : `/price-lists/${priceList.id}/items/`
@@ -234,6 +254,17 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
             <EuiFieldNumber min={0} step={0.0001} value={form.price_non_member} append={priceAppend}
               isInvalid={form.price_non_member !== '' && invalid.price_non_member}
               onChange={(event) => set('price_non_member', event.target.value)} data-test-subj="price-item-price-non-member" />
+          </EuiFormRow>
+          <EuiFormRow
+            label={t('price_list.page.field_vat_rate')}
+            helpText={priceList.default_vat_rate
+              ? t('price_list.page.field_vat_rate_help', { rate: formatNumber(priceList.default_vat_rate, { maximumFractionDigits: 2 }) })
+              : t('price_list.page.field_vat_rate_no_default')}
+            isInvalid={invalid.vat_rate}
+          >
+            <EuiFieldText value={form.vat_rate ?? ''} inputMode="decimal" append="%" isInvalid={invalid.vat_rate}
+              placeholder={priceList.default_vat_rate ? formatNumber(priceList.default_vat_rate, { maximumFractionDigits: 2 }) : ''}
+              onChange={(event) => set('vat_rate', event.target.value)} data-test-subj="price-item-vat-rate" />
           </EuiFormRow>
           {milling && (
             <>
@@ -428,6 +459,12 @@ export default function PriceListPage({ user }) {
     { field: 'price_member', name: t('price_list.page.col_member'), align: 'right', render: (value, item) => unitPriceText(value, item.unit, t) },
     { field: 'price_non_member', name: t('price_list.page.col_non_member'), align: 'right', render: (value, item) => unitPriceText(value, item.unit, t) },
     { name: t('price_list.page.col_minimum'), render: (item) => (item.kind === 'milling' ? minimumText(item) : '—') },
+    {
+      field: 'vat_rate',
+      name: t('price_list.page.col_vat'),
+      align: 'right',
+      render: (value) => <span data-test-subj="price-item-vat">{vatRateText(value, detail?.default_vat_rate, t)}</span>,
+    },
     { field: 'auto_apply', name: t('price_list.page.col_auto'), render: (value) => (value ? <EuiBadge color="hollow">{t('price_list.page.yes')}</EuiBadge> : '—') },
     { field: 'is_active', name: t('price_list.page.col_active'), render: (value) => (value ? t('price_list.page.yes') : <EuiBadge color="default">{t('price_list.page.no')}</EuiBadge>) },
     ...(editable ? [{
@@ -470,8 +507,18 @@ export default function PriceListPage({ user }) {
       {dialog}
       <EuiPageTemplate.Header pageTitle={t('nav.price_list')} description={t('price_list.page.description')} rightSideItems={headerActions} />
       <EuiPageTemplate.Section>
-        <EuiCallOut size="s" iconType="iInCircle" title={t('price_list.page.vat_excluded')} data-test-subj="price-vat-callout">
-          <p>{t('price_list.page.vat_excluded_text')}</p>
+        {/* review C2: how the prices read follows the policy (Regole amministrative > Crediti) */}
+        <EuiCallOut
+          size="s"
+          iconType="iInCircle"
+          title={detail?.prices_include_vat === false ? t('price_list.page.vat_excluded') : t('price_list.page.vat_included')}
+          data-test-subj="price-vat-callout"
+          data-prices-include-vat={detail ? String(detail.prices_include_vat !== false) : undefined}
+        >
+          <p>
+            {detail?.prices_include_vat === false ? t('price_list.page.vat_excluded_text') : t('price_list.page.vat_included_text')}
+            {detail?.default_vat_rate ? ` ${t('price_list.page.vat_default_text', { rate: formatNumber(detail.default_vat_rate, { maximumFractionDigits: 2 }) })}` : ''}
+          </p>
         </EuiCallOut>
         <EuiSpacer size="m" />
         {!can(user, 'price_list.write') && (

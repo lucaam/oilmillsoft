@@ -18,6 +18,7 @@ import undoStore from '../../lib/undoStore'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { can } from '../../capabilities'
 import { LANGUAGES } from './noticeText'
+import RemindersOptOutPanel from './RemindersOptOutPanel'
 
 const FIELDS = ['consent_email', 'consent_sms', 'preferred_language']
 const fromCustomer = (customer) => ({
@@ -32,9 +33,15 @@ const fromCustomer = (customer) => ({
 // Its own save (`notice-consent-save`, a plain button: it must not submit the customer form)
 // goes to PUT /customers/{id}/notification-consent/, which audits it; the undo (the previous
 // values) is registered after the ok. Consent starts off for every customer (decision C-4).
+// After it, the objection to the payment reminders (RemindersOptOutPanel, review D1).
 export default function ConsentPanel({ customer, user, onChanged }) {
-  if (!can(user, 'customers.manage') || !customer?.id) return null
-  return <Consent customer={customer} onChanged={onChanged} />
+  if (!customer?.id) return null
+  return (
+    <>
+      {can(user, 'customers.manage') && <Consent customer={customer} onChanged={onChanged} />}
+      <RemindersOptOutPanel customer={customer} user={user} onChanged={onChanged} />
+    </>
+  )
 }
 
 function Consent({ customer, onChanged }) {

@@ -1,6 +1,9 @@
 """Prices of the mill's services and the charges of a partita (F3,
 docs/specs/fase-2-funzioni-competitor.md; owner decision C-1: the price list is the source of
-the milling price; C-5: prices exclude VAT).
+the milling price). VAT (review of wave E, C2, amministrazione-revisione-ondata-e.md): whether
+the prices include it is the policy ``AdminPolicy.price_list_vat_mode`` (default ``included``:
+the amounts of before), the rate of a line is its item's ``vat_rate`` or the threshold
+``DEFAULT_VAT_RATE`` in force on the partita's day.
 
 Shared contracts (§5.5), used by the molenda (F6) and the portal (F5):
 
@@ -21,6 +24,15 @@ with a snapshot of prices and descriptions; reopening deletes them and keeps the
 
 Quantities 3 decimals, unit prices 4, amounts at the cent (HALF_UP) per line; totals are the
 sum of the lines. API values are decimal strings.
+
+Every line of ``summary`` also says its VAT: ``vat_included`` (the prices include it),
+``vat_rate`` (percent, None when unknown), ``amount_gross`` (the amount with VAT, None when the
+prices exclude it and the rate is unknown) and ``vat_amount`` (the VAT in it). The summary adds
+``prices_include_vat``, ``total_gross``, ``vat_total`` and the gross split of a delivery
+(``total_cash_gross``, ``total_oil_gross``: the lines paid in cash and with the molenda). The
+VAT of a line is frozen with the line when the charges close (``PartitaCharge.vat_rate`` and
+``vat_included``), so a later policy, item or threshold never changes a closed partita. What a
+customer owes, pays and is certified is always gross (services.credits).
 """
 
 from bisect import bisect_right
@@ -31,13 +43,25 @@ from django.db import IntegrityError, transaction
 from django.db.models import Min, Prefetch, Q
 from django.utils import timezone
 
-from ..models import AppConfiguration, OilSettlement, PartitaCharge, PriceList, PriceListItem, QueueTicket, Weighing
+from ..models import (
+    AdminPolicy,
+    AppConfiguration,
+    OilSettlement,
+    PartitaCharge,
+    PriceList,
+    PriceListItem,
+    QueueTicket,
+    RegulatoryThreshold,
+    Weighing,
+)
+from . import thresholds
 from .audit import record as audit
 
 PRICE_STEP = Decimal("0.0001")  # €/unit: Weighing.applied_price_per_kg and PriceListItem prices
 CENT = Decimal("0.01")
 GRAM = Decimal("0.001")
 KG_PER_QUINTAL = Decimal("100")
+HUNDRED = Decimal("100")
 MAX_QUANTITY = Decimal("9999999.999")  # PartitaCharge.quantity (10,3)
 
 MINIMUM_DESCRIPTION = "Integrazione al minimo"
@@ -76,6 +100,123 @@ def money(value) -> Decimal:
 
 def _text(value) -> str | None:
     return None if value is None else str(value)
+
+
+# --- VAT (review C2) ----------------------------------------------------------------------------
+
+
+def rate_value(value):
+    """A VAT rate (percent) at the cent, None as None."""
+    return None if value is None else Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def _rate_text(value):
+    rate = rate_value(value)
+    return None if rate is None else str(rate)
+
+
+def vat_of(amount, rate, included):
+    """``(gross, vat)`` of a line's ``amount`` at ``rate`` (percent): with prices that include
+    VAT the gross is the amount and the VAT the part of it, ``amount × rate / (100 + rate)``;
+    otherwise the VAT is ``amount × rate / 100`` on top. At the cent, HALF_UP. Unknown rate:
+    ``(amount, None)`` with VAT included, ``(None, None)`` without."""
+    amount = money(amount)
+    if rate is None:
+        return (amount, None) if included else (None, None)
+    rate = Decimal(rate)
+    if included:
+        return amount, money(amount * rate / (HUNDRED + rate))
+    vat = money(amount * rate / HUNDRED)
+    return amount + vat, vat
+
+
+class VatContext:
+    """The policy's VAT mode and the versions of ``DEFAULT_VAT_RATE``, read once (two queries),
+    for one partita or many (the reconciliation, the portal). The policy is only read, never
+    created (the portal is anonymous): without its row the mode is the default ``included``.
+    ``eager``: the rates are read at once, so that a page costs the same queries whatever its
+    partite need."""
+
+    def __init__(self, policy=None, *, eager=False):
+        if policy is None:
+            mode = AdminPolicy.objects.filter(pk=1).values_list("price_list_vat_mode", flat=True).first()
+        else:
+            mode = policy.price_list_vat_mode
+        self.included = mode != AdminPolicy.VAT_EXCLUDED
+        self._rows = None
+        if eager:
+            self.default_rate(timezone.localdate())
+
+    def default_rate(self, day):
+        """The default rate in force on ``day`` (as ``thresholds.value``), None without one."""
+        if self._rows is None:
+            self._rows = list(
+                RegulatoryThreshold.objects.filter(code=thresholds.DEFAULT_VAT_RATE)
+                .order_by("valid_from")
+                .values_list("valid_from", "valid_to", "value")
+            )
+        found = None
+        for valid_from, valid_to, value in self._rows:
+            if valid_from <= day and (valid_to is None or valid_to >= day):
+                found = value
+        return rate_value(found)
+
+
+def apply_vat(lines, *, included, default_rate):
+    """Add the VAT keys to ``lines`` (in place). A line with its VAT frozen at the closing
+    (``vat_included`` not None) keeps it; the others follow ``included`` and their item's rate,
+    else ``default_rate()`` (a callable: the threshold is read only when a line needs it)."""
+    default = None
+    for line in lines:
+        frozen = line.get("vat_included") is not None
+        rate = rate_value(line.get("vat_rate"))
+        line_included = line["vat_included"] if frozen else included
+        if not frozen and rate is None:
+            if default is None:
+                default = (default_rate(),)
+            rate = default[0]
+        gross, vat = vat_of(Decimal(line["amount"]), rate, line_included)
+        line.update({
+            "vat_included": line_included,
+            "vat_rate": _rate_text(rate),
+            "amount_gross": _text(gross),
+            "vat_amount": _text(vat),
+        })
+    return lines
+
+
+def _sum_or_none(values):
+    values = list(values)
+    if any(value is None for value in values):
+        return None
+    return sum((Decimal(value) for value in values), Decimal("0.00"))
+
+
+def vat_totals(lines, *, included):
+    """The gross totals of lines with their VAT keys (``apply_vat``): None where a line's gross
+    or VAT is unknown."""
+    return {
+        "prices_include_vat": all(line["vat_included"] for line in lines) if lines else included,
+        "total_gross": _text(_sum_or_none(line["amount_gross"] for line in lines)),
+        "vat_total": _text(_sum_or_none(line["vat_amount"] for line in lines)),
+        "total_cash_gross": _text(_sum_or_none(line["amount_gross"] for line in lines if not line["settled_in_oil"])),
+        "total_oil_gross": _text(_sum_or_none(line["amount_gross"] for line in lines if line["settled_in_oil"])),
+    }
+
+
+def delivery_amounts(settlement, partita_summary):
+    """``{"total", "oil", "cash"}``: the gross amounts of a delivery (Decimal, None when the
+    gross is unknown): the delivery's own amounts when its lines' prices include VAT (the
+    numbers of before review C2), else the gross of its lines, split on ``settled_in_oil``."""
+    lines = partita_summary["lines"]
+    if not lines or all(line["vat_included"] for line in lines):
+        return {
+            "total": money(settlement.amount_total),
+            "oil": money(settlement.amount_settled_in_oil or 0),
+            "cash": money(settlement.amount_due_cash),
+        }
+    value = lambda key: None if partita_summary[key] is None else money(partita_summary[key])  # noqa: E731
+    return {"total": value("total_gross"), "oil": value("total_oil_gross"), "cash": value("total_cash_gross")}
 
 
 # --- price list ----------------------------------------------------------------------------
@@ -150,7 +291,9 @@ def partita_day(ticket):
 
 
 def _line(*, kind, item=None, description, unit, quantity, unit_price, amount, line_id=None, is_automatic=True,
-          minimum_applied=False, settled_in_oil=False):
+          minimum_applied=False, settled_in_oil=False, vat_rate=None, vat_included=None):
+    if vat_included is None and vat_rate is None and item is not None:
+        vat_rate = item.vat_rate  # live: the item's own rate (apply_vat falls back on the default)
     return {
         "id": line_id,
         "kind": kind,
@@ -164,6 +307,8 @@ def _line(*, kind, item=None, description, unit, quantity, unit_price, amount, l
         "is_automatic": is_automatic,
         "minimum_applied": minimum_applied,
         "settled_in_oil": settled_in_oil,
+        "vat_rate": _rate_text(vat_rate),
+        "vat_included": vat_included,
     }
 
 
@@ -178,10 +323,12 @@ def _stored_kind(charge):
 
 
 def _stored_line(charge):
+    frozen = charge.vat_included is not None  # the VAT frozen when the charges closed
     return _line(
         kind=_stored_kind(charge), item=charge.item, description=charge.description, unit=charge.unit,
         quantity=charge.quantity, unit_price=charge.unit_price, amount=charge.amount, line_id=charge.id,
         is_automatic=charge.is_automatic, minimum_applied=charge.minimum_applied, settled_in_oil=charge.settled_in_oil,
+        vat_rate=charge.vat_rate if frozen else None, vat_included=charge.vat_included,
     )
 
 
@@ -318,12 +465,15 @@ def _ticket_price_list(ticket):
     return applicable_price_list(partita_day(ticket))
 
 
-def summary(ticket):
+def summary(ticket, *, vat=None):
     """``{ticket_id, status, price_list, lines, total, closed, closed_at, closed_by}`` of a
-    partita (decimal strings). ``lines`` are the open partita's computed automatic lines plus
-    its manual ones, or the stored lines once closed."""
+    partita (decimal strings), with the VAT of the lines and the gross totals (module doc).
+    ``lines`` are the open partita's computed automatic lines plus its manual ones, or the
+    stored lines once closed. ``vat``: a ``VatContext`` the caller already has."""
     price_list = _ticket_price_list(ticket)
     lines = _lines(ticket, price_list)
+    vat = vat or VatContext()
+    apply_vat(lines, included=vat.included, default_rate=lambda: vat.default_rate(partita_day(ticket)))
     closer = ticket.charges_closed_by
     return {
         "ticket_id": ticket.id,
@@ -331,6 +481,7 @@ def summary(ticket):
         "price_list": _price_list_ref(price_list),
         "lines": lines,
         "total": str(sum((Decimal(line["amount"]) for line in lines), Decimal("0.00"))),
+        **vat_totals(lines, included=vat.included),
         "closed": ticket.charges_closed_at is not None,
         "closed_at": timezone.localtime(ticket.charges_closed_at).isoformat() if ticket.charges_closed_at else None,
         "closed_by": closer.username if closer is not None else None,
@@ -498,14 +649,22 @@ def close(ticket, actor):
         before = summary(ticket)
         by_id = {item.id: item for item in price_list.items.all()} if price_list is not None else {}
         user = actor if getattr(actor, "pk", None) else None
+        # the VAT of every line is frozen with it (review C2): a later policy, item or threshold
+        # never changes what a closed partita owes
         PartitaCharge.objects.bulk_create([
             PartitaCharge(
                 ticket=ticket, item=by_id.get(line["item_id"]), description=line["description"][:120], unit=line["unit"],
                 quantity=Decimal(line["quantity"]), unit_price=Decimal(line["unit_price"]), amount=Decimal(line["amount"]),
                 is_automatic=True, minimum_applied=line["minimum_applied"], created_by=user,
+                vat_rate=rate_value(line["vat_rate"]), vat_included=line["vat_included"],
             )
             for line in before["lines"] if line["is_automatic"]
         ])
+        for line in before["lines"]:
+            if not line["is_automatic"] and line["id"] is not None:
+                PartitaCharge.objects.filter(pk=line["id"]).update(
+                    vat_rate=rate_value(line["vat_rate"]), vat_included=line["vat_included"]
+                )
         ticket.charges_closed_at = timezone.now()
         ticket.charges_closed_by = user
         ticket.save(update_fields=["charges_closed_at", "charges_closed_by", "updated_at"])
@@ -513,7 +672,8 @@ def close(ticket, actor):
         after = summary(ticket)
         audit(
             "charges.closed",
-            {"ticket_id": ticket.id, "queue_number": ticket.queue_number, "total": after["total"]},
+            {"ticket_id": ticket.id, "queue_number": ticket.queue_number, "total": after["total"],
+             "total_gross": after["total_gross"], "prices_include_vat": after["prices_include_vat"]},
             actor=actor, target=ticket,
             before={"closed": False, "total": before["total"], "lines": _audit_lines(before["lines"])},
             after={"closed": True, "total": after["total"], "lines": _audit_lines(after["lines"])},
@@ -534,6 +694,8 @@ def reopen(ticket, actor):
             raise ChargesError("La partita ha una consegna registrata: annulla la consegna prima.", code="has_delivery")
         before = summary(ticket)
         ticket.charges.filter(is_automatic=True).delete()
+        # the manual lines follow the policy and the items again until the next closing
+        ticket.charges.filter(is_automatic=False).update(vat_rate=None, vat_included=None)
         ticket.charges_closed_at = None
         ticket.charges_closed_by = None
         ticket.save(update_fields=["charges_closed_at", "charges_closed_by", "updated_at"])

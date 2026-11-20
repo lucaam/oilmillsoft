@@ -369,7 +369,7 @@ def test_two_credits_of_one_customer_get_one_message_about_the_most_overdue(offi
     [message] = mail.outbox
     assert f"n. {older.ticket.queue_number} " in message.subject
     assert "importo 228,52 €" in message.body
-    assert "da saldare 283,52 € (partite aperte: 2)" in message.body
+    assert "da saldare 283,52 € IVA inclusa (partite aperte: 2)" in message.body
 
 
 def test_customers_are_locked_in_ascending_order_whatever_the_due_dates(office, django_capture_on_commit_callbacks):
@@ -392,7 +392,7 @@ def test_the_amount_is_the_residual_due(office, django_capture_on_commit_callbac
     _payment(credit, amount="28.52", hours_ago=48)
     _remind(office, [credit], ["email"], django_capture_on_commit_callbacks)
     [message] = mail.outbox
-    assert "importo 200,00 €" in message.body and "da saldare 200,00 € (partite aperte: 1)" in message.body
+    assert "importo 200,00 €" in message.body and "da saldare 200,00 € IVA inclusa (partite aperte: 1)" in message.body
 
 
 def test_an_english_customer_gets_the_english_text_with_its_separators(office, django_capture_on_commit_callbacks):

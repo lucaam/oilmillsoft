@@ -26,14 +26,21 @@ import { can } from '../../capabilities'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
 import { formatEuro, millToday } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
-import ReasonModal from './ReasonModal'
-import { DOCUMENT_KINDS, VOID_REASON_MIN, errorText, loadAccount, newIdempotencyKey, parseAmount, useSubmissionKeys } from './creditsApi'
+import OnlineOnly from '../../offline/OnlineOnly'
+import useDialog from '../../hooks/useDialog'
+import OtherDocumentFields, { otherDocumentError } from './OtherDocumentFields'
+import VoidModal from './VoidModal'
+import { DOCUMENT_KINDS, errorText, loadAccount, newIdempotencyKey, parseAmount, useSubmissionKeys } from './creditsApi'
 
 // The fiscal documents (docs/specs/amministrazione-sian-pacchetti.md §5.5, tab
 // `credits-tab-documents` of CreditsPage): the table `fiscal-table` (rows `fiscal-row-<id>`),
 // a new document in the flyout `fiscal-new` (kind, number, RT serial, date, amount, customer and
 // its links to the customer's open credits, `fiscal-link-credit`), the void `fiscal-void`
 // (ADMINS, with a reason). Documents never change: a mistake is voided and issued again.
+// Review of wave E (amministrazione-revisione-ondata-e.md): an "other" document has its subtype
+// and a note (C3), one of subtype "other" waits for an administrator's confirmation
+// (`fiscal-confirm`, filter `fiscal-filter-to-confirm`); a void says why, with the corrective
+// document of a fiscal cancellation (C4, VoidModal).
 const PAGE_SIZE = 25
 
 function NewDocumentFlyout({ onClose, onSaved }) {
@@ -44,6 +51,8 @@ function NewDocumentFlyout({ onClose, onSaved }) {
   const [rtSerial, setRtSerial] = useState('')
   const [issuedOn, setIssuedOn] = useState(millToday())
   const [amount, setAmount] = useState('')
+  const [otherKind, setOtherKind] = useState('')
+  const [notes, setNotes] = useState('')
   const [customerOptions, setCustomerOptions] = useState([])
   const [customer, setCustomer] = useState([])
   const [credits, setCredits] = useState([])
@@ -79,6 +88,11 @@ function NewDocumentFlyout({ onClose, onSaved }) {
       setError(t('credits.fiscal.incomplete'))
       return
     }
+    const otherError = kind === 'other' ? otherDocumentError(t, otherKind, notes) : ''
+    if (otherError) {
+      setError(otherError)
+      return
+    }
     const linkBody = Object.entries(links).filter(([, share]) => String(share).trim())
       .map(([creditId, share]) => ({ credit_id: Number(creditId), amount: parseAmount(share) }))
     if (linkBody.some((link) => !link.amount)) {
@@ -95,6 +109,7 @@ function NewDocumentFlyout({ onClose, onSaved }) {
         body: {
           kind, number: number.trim(), issued_on: issuedOn, amount: value,
           ...(rtSerial.trim() ? { rt_serial: rtSerial.trim() } : {}),
+          ...(kind === 'other' ? { other_kind: otherKind, notes: notes.trim() } : {}),
           ...(customer.length ? { customer_id: customer[0].value } : {}),
           credits: linkBody,
         },
@@ -133,6 +148,10 @@ function NewDocumentFlyout({ onClose, onSaved }) {
             </EuiFormRow>
           </EuiFlexItem>
         </EuiFlexGroup>
+        {kind === 'other' && (
+          <OtherDocumentFields otherKind={otherKind} notes={notes} testSubj="fiscal"
+            onChange={(change) => { if ('otherKind' in change) setOtherKind(change.otherKind); if ('notes' in change) setNotes(change.notes) }} />
+        )}
         <EuiFlexGroup gutterSize="m" wrap>
           <EuiFlexItem>
             <EuiFormRow label={t('credits.payment.document_date')}>
@@ -194,18 +213,21 @@ export default function FiscalDocumentsTab({ user }) {
   const [page, setPage] = useState(0)
   const [kind, setKind] = useState('')
   const [unlinked, setUnlinked] = useState(false)
+  const [toConfirm, setToConfirm] = useState(false)
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
   const [voiding, setVoiding] = useState(null)
   const submissions = useSubmissionKeys()
+  const { confirm, dialog } = useDialog()
 
   const load = useCallback(async () => {
     setLoading(true)
     const query = new URLSearchParams({ page: String(page + 1), page_size: String(PAGE_SIZE) })
     if (kind) query.set('kind', kind)
     if (unlinked) query.set('unlinked', '1')
+    if (toConfirm) query.set('to_confirm', '1')
     if (search.trim()) query.set('q', search.trim())
     try {
       const data = await apiFetch(`/fiscal-documents/?${query}`)
@@ -217,15 +239,15 @@ export default function FiscalDocumentsTab({ user }) {
     } finally {
       setLoading(false)
     }
-  }, [page, kind, unlinked, search])
+  }, [page, kind, unlinked, toConfirm, search])
 
   useEffect(() => { load() }, [load])
   useEffect(() => onDataChanged(['payment.', 'credit.', 'reconciliation.'], () => load()), [load])
 
-  const voidDocument = async ({ reason }) => {
+  const voidDocument = async (fields) => {
     try {
       await submissions.send(`void:${voiding.id}`, (idempotencyKey) => apiFetch(`/fiscal-documents/${voiding.id}/void/`, {
-        method: 'POST', body: { reason }, idempotencyKey,
+        method: 'POST', body: fields, idempotencyKey,
       }))
     } catch (err) {
       throw new Error(errorText(err, 'credits.fiscal.void_failed'))
@@ -235,17 +257,54 @@ export default function FiscalDocumentsTab({ user }) {
     load()
   }
 
+  // C3: an "other" document of subtype "other" certifies only once an administrator confirms it
+  const confirmDocument = async (row) => {
+    const ok = await confirm(t('credits.fiscal.confirm_text'), { title: t('credits.fiscal.confirm_title', { number: row.number }) })
+    if (!ok) return
+    try {
+      await submissions.send(`confirm:${row.id}`, (idempotencyKey) => apiFetch(`/fiscal-documents/${row.id}/confirm/`, {
+        method: 'POST', idempotencyKey,
+      }))
+      addToast({ title: t('credits.fiscal.confirmed_toast'), color: 'success' })
+      load()
+    } catch (err) {
+      addToast({ title: errorText(err, 'credits.fiscal.confirm_failed'), color: 'danger' })
+    }
+  }
+
   const columns = [
-    { field: 'kind', name: t('credits.fiscal.kind'), render: (value) => t(`credits.document_kinds.${value}`) },
+    { field: 'kind', name: t('credits.fiscal.kind'), render: (value, row) => (
+      <>{t(`credits.document_kinds.${value}`)}{row.other_kind ? ` · ${t(`credits.other_kinds.${row.other_kind}`)}` : ''}</>
+    ) },
     { field: 'number', name: t('credits.payment.document_number'), render: (value, row) => `${value}${row.rt_serial ? ` (${row.rt_serial})` : ''}` },
     { field: 'issued_on', name: t('credits.payment.document_date') },
     { field: 'amount', name: t('credits.columns.amount'), render: (value) => formatEuro(value) },
     { field: 'customer', name: t('credits.columns.customer'), render: (value) => (value ? `${value.customer_number} · ${value.full_name}` : '—') },
     { field: 'paid_amount', name: t('credits.fiscal.paid'), render: (value) => formatEuro(value) },
     { field: 'linked_amount', name: t('credits.fiscal.linked'), render: (value) => formatEuro(value) },
-    { field: 'voided', name: t('credits.columns.status'), render: (voided, row) => (voided
-      ? <EuiBadge color="default" title={row.void_reason}>{t('credits.voided')}</EuiBadge>
-      : <EuiBadge color="success">{t('credits.fiscal.active')}</EuiBadge>) },
+    { field: 'voided', name: t('credits.columns.status'), render: (voided, row) => {
+      if (voided) {
+        // C4: why it was voided, with the corrective document of a fiscal cancellation
+        const why = row.void_kind === 'fiscal_cancellation'
+          ? t('credits.void.badge_fiscal', { number: row.corrective_number, date: row.corrective_date })
+          : row.void_kind ? t('credits.void.badge_entry') : ''
+        return <EuiBadge color="default" title={[why, row.void_reason].filter(Boolean).join(' · ')} data-test-subj="fiscal-badge-voided">
+          {t('credits.voided')}{why ? ` · ${why}` : ''}
+        </EuiBadge>
+      }
+      if (row.needs_confirmation && !row.confirmed_at) {
+        return <EuiBadge color="warning" data-test-subj="fiscal-badge-to-confirm">{t('credits.fiscal.to_confirm')}</EuiBadge>
+      }
+      return <EuiBadge color="success">{row.needs_confirmation ? t('credits.fiscal.confirmed') : t('credits.fiscal.active')}</EuiBadge>
+    } },
+    ...(can(user, 'fiscal_documents.confirm') ? [{
+      name: t('credits.fiscal.confirm'),
+      render: (row) => (!row.voided && row.needs_confirmation && !row.confirmed_at ? (
+        <OnlineOnly showReason={false}>
+          <EuiButtonEmpty size="xs" onClick={() => confirmDocument(row)} data-test-subj="fiscal-confirm">{t('credits.fiscal.confirm')}</EuiButtonEmpty>
+        </OnlineOnly>
+      ) : null),
+    }] : []),
     ...(can(user, 'fiscal_documents.void') ? [{
       name: t('credits.columns.actions'),
       render: (row) => (row.voided ? null : (
@@ -268,6 +327,9 @@ export default function FiscalDocumentsTab({ user }) {
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiSwitch label={t('credits.fiscal.unlinked')} checked={unlinked} onChange={(event) => { setUnlinked(event.target.checked); setPage(0) }} data-test-subj="fiscal-filter-unlinked" />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiSwitch label={t('credits.fiscal.filter_to_confirm')} checked={toConfirm} onChange={(event) => { setToConfirm(event.target.checked); setPage(0) }} data-test-subj="fiscal-filter-to-confirm" />
         </EuiFlexItem>
         <EuiFlexItem>
           <EuiFieldSearch compressed placeholder={t('credits.fiscal.search')} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0) }} data-test-subj="fiscal-filter-search" />
@@ -292,18 +354,17 @@ export default function FiscalDocumentsTab({ user }) {
       />
       {creating && <NewDocumentFlyout onClose={() => setCreating(false)} onSaved={load} />}
       {voiding && (
-        <ReasonModal
+        <VoidModal
           title={t('credits.fiscal.void_title', { number: voiding.number })}
           description={t('credits.fiscal.void_help')}
-          label={t('credits.reason')}
-          minLength={VOID_REASON_MIN}
           confirmText={t('credits.fiscal.void')}
-          danger
+          minDate={voiding.issued_on}
           testSubj="fiscal-void"
           onConfirm={voidDocument}
           onCancel={() => setVoiding(null)}
         />
       )}
+      {dialog}
     </div>
   )
 }

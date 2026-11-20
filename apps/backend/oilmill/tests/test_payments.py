@@ -140,31 +140,42 @@ def test_ac14_invalid_amounts(office, amount, code):
 
 
 @pytest.mark.parametrize("extra", [
-    {"method": "oil", "oil_value_per_kg": "9.80"},
-    {"method": "oil", "oil_kg": "12.50"},
-    {"method": "oil", "oil_kg": "12.50", "oil_value_per_kg": "9.00"},
     {"method": "pos", "oil_kg": "12.50"},
+    {"method": "cash", "oil_value_per_kg": "9.80"},
 ])
-def test_ac14_oil_needs_kilos_and_value_and_their_product(office, extra):
+def test_ac14_oil_kilos_and_value_belong_to_no_payment(office, extra):
     response = pay(office, CustomerFactory(), "122.50", **extra)
     assert (response.status_code, response.json()["code"]) == (400, "invalid_oil_payment")
+    assert not Payment.objects.exists()
 
 
-def test_ac15_an_oil_payment_carries_the_compliance_advisories(office, monkeypatch):
+@pytest.mark.parametrize("extra", [
+    {"oil_kg": "12.50", "oil_value_per_kg": "9.80"},
+    {},
+])
+def test_b2_the_oil_method_is_refused_the_oil_goes_through_the_molenda(office, monkeypatch, extra):
+    """Review B2: a payment in oil would bring oil into the mill outside its stock and the SIAN
+    register; it is the molenda at the delivery (T6/C4). 409 ``payment_method_disabled``, nothing
+    written, ADM-1's advisories not even asked."""
     calls = []
-
-    def advisories(customer, *, kind):
-        calls.append((customer.id, kind))
-        return [{"code": "SELF_INVOICE_REQUIRED", "severity": "info"}] if customer.vat_regime == "agri_exempt" else []
-
-    monkeypatch.setattr(compliance, "advisories_for_oil_transfer", advisories)
+    monkeypatch.setattr(compliance, "advisories_for_oil_transfer", lambda customer, *, kind: calls.append(kind) or [])
     customer = CustomerFactory(vat_regime="agri_exempt")
-    response = pay(office, customer, "122.50", method="oil", oil_kg="12.50", oil_value_per_kg="9.80")
-    assert response.status_code == 201
-    body = response.json()
-    assert (body["oil_kg"], body["oil_value_per_kg"], body["amount"]) == ("12.50", "9.80", "122.50")
-    assert {"code": "SELF_INVOICE_REQUIRED", "severity": "info"} in body["warnings"]
-    assert calls == [(customer.id, "oil_payment")]
+    response = pay(office, customer, "122.50", method="oil", **extra)
+    assert response.status_code == 409
+    assert (response.json()["code"], response.json()["field"]) == ("payment_method_disabled", "method")
+    assert not Payment.objects.exists() and not FiscalDocument.objects.exists()
+    assert not AuditEvent.objects.filter(event_type="payment.recorded").exists()
+    assert calls == []
+
+
+def test_b2_an_oil_payment_of_before_is_still_listed(office):
+    """The method stays in the data of before (constraint ``payment_oil_fields``): listed, never
+    created through the API."""
+    customer = CustomerFactory()
+    PaymentFactory(customer=customer, method=Payment.METHOD_OIL, amount=D("122.50"), oil_kg=D("12.50"),
+                   oil_value_per_kg=D("9.80"))
+    rows = office.get("/api/v1/payments/", {"customer_id": customer.id}).json()["results"]
+    assert [(row["method"], row["oil_kg"], row["amount"]) for row in rows] == [("oil", "12.50", "122.50")]
 
 
 # --- ADM5-P02: a document, or the reason it is still to be issued -----------------------------------
@@ -349,9 +360,9 @@ def test_p13_the_writes_follow_the_matrix(client, role):
     assert terms.status_code == (200 if staff else 403)
     new_document = post(client, "/api/v1/fiscal-documents/", {**commercial(), "amount": "5.00", "customer_id": customer.id})
     assert new_document.status_code == (201 if staff else 403)
-    voided = post(client, f"/api/v1/payments/{payment.id}/void/", {"reason": "Errore di battitura"})
+    voided = post(client, f"/api/v1/payments/{payment.id}/void/", {"void_kind": "entry_error", "reason": "Errore di battitura"})
     assert voided.status_code == (200 if admin else 403)
-    voided = post(client, f"/api/v1/fiscal-documents/{document.id}/void/", {"reason": "Errore di battitura"})
+    voided = post(client, f"/api/v1/fiscal-documents/{document.id}/void/", {"void_kind": "entry_error", "reason": "Errore di battitura"})
     assert voided.status_code == (200 if admin else 403)
     policy = patch(client, "/api/v1/admin-policy/credits/", {"cash_split_window_days": 5})
     assert policy.status_code == (200 if admin else 403)

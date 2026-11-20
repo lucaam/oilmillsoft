@@ -107,8 +107,19 @@ function Charges({ charges }) {
       align: 'right',
       render: (value, line) => `${formatNumber(value, { maximumFractionDigits: 3 })} ${t(`portal.units.${line.unit}`, { defaultValue: line.unit })}`,
     },
-    { field: 'unit_price', name: t('portal.charges_col.unit_price'), align: 'right', render: (value) => formatEuro(value, { maximumFractionDigits: 4 }) },
-    { field: 'amount', name: t('portal.charges_col.amount'), align: 'right', render: (value) => formatEuro(value) },
+    {
+      field: 'unit_price',
+      // review C2/D2: the unit prices read as the price list says (with or without VAT)
+      name: charges.prices_include_vat === false ? t('portal.charges_col.unit_price_net') : t('portal.charges_col.unit_price'),
+      align: 'right',
+      render: (value) => formatEuro(value, { maximumFractionDigits: 4 }),
+    },
+    {
+      field: 'amount_gross',
+      name: t('portal.charges_col.amount_gross'),
+      align: 'right',
+      render: (value, line) => formatEuro(value ?? line.amount),
+    },
   ]
   return (
     <>
@@ -121,10 +132,15 @@ function Charges({ charges }) {
           </EuiBadge>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiText size="s"><strong data-test-subj="portal-charges-total">{t('portal.charges_total', { amount: formatEuro(charges.total) })}</strong></EuiText>
+          <EuiText size="s"><strong data-test-subj="portal-charges-total">{t('portal.charges_total_gross', { amount: formatEuro(charges.total) })}</strong></EuiText>
         </EuiFlexItem>
       </EuiFlexGroup>
-      {charges.vat_excluded && <EuiText size="xs" color="subdued" textAlign="right"><p>{t('portal.vat_excluded')}</p></EuiText>}
+      <EuiText size="xs" color="subdued" textAlign="right" data-test-subj="portal-vat-note">
+        <p>
+          {charges.vat_amount != null ? `${t('portal.vat_amount', { amount: formatEuro(charges.vat_amount) })} · ` : ''}
+          {charges.prices_include_vat === false ? t('portal.prices_exclude_vat') : t('portal.prices_include_vat')}
+        </p>
+      </EuiText>
     </>
   )
 }
@@ -136,7 +152,7 @@ function Delivery({ delivery }) {
     { title: t('portal.delivered_at'), description: formatDateTime(delivery.delivered_at) },
     { title: t('portal.molenda_kg'), description: formatKg(delivery.molenda_kg) },
     { title: t('portal.oil_returned_kg'), description: delivery.oil_returned_kg == null ? '—' : formatKg(delivery.oil_returned_kg) },
-    { title: t('portal.amount_due_cash'), description: formatEuro(delivery.amount_due_cash) },
+    { title: t('portal.amount_due_cash_gross'), description: delivery.amount_due_cash == null ? '—' : formatEuro(delivery.amount_due_cash) },
   ]
   return (
     <EuiPanel hasBorder paddingSize="m">
