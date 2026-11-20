@@ -1,7 +1,6 @@
 // Helpers of the customer portal spec (F5, portal.spec.js; amministrazione-sian-pacchetti.md
 // §1.6): the set-up through an administrator's API session (helpers/fase2.js), the PIN form of
-// the public page, and the delivery and the deposit of F6+ADM-2 (wave E), which answer null
-// while that package's API is missing (the tests that need it are skipped, never faked).
+// the public page, and the delivery and the deposit of F6+ADM-2 (wave E).
 const { expect } = require('@playwright/test')
 const { apiAs } = require('../authHelper')
 const { api } = require('./fase2')
@@ -44,18 +43,10 @@ async function openPortal(page, token, pin) {
   await expect(page.locator('[data-test-subj="portal-steps"]')).toBeVisible()
 }
 
-// An answer of Django's URL resolver, i.e. no view at that path: a 404 that is not DRF's JSON
-// (a refusal of an existing view, a 404 or 405 of DRF, is JSON and fails the test). Only this
-// decides a skip. (OPTIONS cannot tell: the Vite proxy answers it without asking Django.)
-function unrouted(response) {
-  return response.status() === 404 && !(response.headers()['content-type'] || '').includes('application/json')
-}
-
 // A write of F6+ADM-2 that may ask for a confirmation (409 confirmation_required, §1.2): sent
-// again with the codes acknowledged. null when the route does not exist yet.
+// again with the codes acknowledged.
 async function postConfirmed(client, path, body) {
   let response = await client.post(path, body)
-  if (unrouted(response)) return null
   if (response.status() === 409) {
     const data = await response.json()
     if (data.code !== 'confirmation_required') throw new Error(`${path}: ${JSON.stringify(data)}`)
@@ -80,11 +71,10 @@ async function seededTank(client, sianCode = 'S1') {
 }
 
 // Moves the oil of a completed partita into deposit (T0B) in the tank (ADM-2: PUT
-// /milling-batches/{id}/destination/). null when the endpoint does not exist yet.
+// /milling-batches/{id}/destination/).
 async function moveToDeposit(client, ticket, tank) {
   expect(ticket.batch?.id, `batch of partita ${ticket.id}`).toBeTruthy()
   const response = await client.put(`/milling-batches/${ticket.batch.id}/destination/`, { sian_mode: 't0b', tank_id: tank.id })
-  if (unrouted(response)) return null
   expect(response.ok(), `destination of batch ${ticket.batch.id}: HTTP ${response.status()} ${await response.text()}`).toBeTruthy()
   return response.json()
 }

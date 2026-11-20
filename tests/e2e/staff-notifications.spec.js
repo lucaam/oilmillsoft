@@ -8,8 +8,7 @@ const { api } = require('./helpers/fase2')
 // restored after each test. No message ever leaves: the E2E stack has no channel configured.
 //
 // NOT-1, NOT-2 and NOT-4 use the APIs of the packages built next to this one (WP-PAG+ADM-5:
-// credits, payments; ADM-1: oil corrections). On a stack without them (the WP-NOT branch alone)
-// those steps are skipped with the reason; on the integrated branch they run.
+// credits, payments; ADM-1: oil corrections), all on the integrated wave E.
 
 test.describe.configure({ timeout: 90_000 })
 
@@ -23,11 +22,6 @@ async function sessionOf(username, password) {
   const context = await playwrightRequest.newContext({ storageState: EMPTY_STORAGE })
   await apiLogin(context, username, password)
   return { client: api(context), dispose: () => context.dispose() }
-}
-
-// A path the other packages own: false when this stack does not serve it yet.
-async function served(response) {
-  return ![404, 405].includes(response.status())
 }
 
 test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
@@ -138,8 +132,7 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
       method: 'cash',
       document_pending_reason: 'Scontrino da emettere a fine giornata',
     })
-    test.skip(!(await served(recorded)), 'POST /payments/ arrives with WP-PAG+ADM-5')
-    expect(recorded.ok(), `record the payment: HTTP ${recorded.status()} ${await recorded.text()}`).toBeTruthy()
+    expect(recorded.ok(),`record the payment: HTTP ${recorded.status()} ${await recorded.text()}`).toBeTruthy()
     // the office event (payment., reconciliation.) makes the open panel read the counts again
     await expect(openItems).toHaveAttribute('data-count', String(summary.open_items + 1))
     await openItems.click()
@@ -166,7 +159,6 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
         oil_liters: '39.80',
         reason: 'Rilettura del contatore della centrifuga',
       })
-      test.skip(!(await served(requested)), 'POST /milling-batches/{id}/oil-corrections/ arrives with ADM-1')
       expect(requested.status(), await requested.text()).toBe(201)
       const created = await requested.json()
       correctionId = created.correction?.id ?? created.id
@@ -175,7 +167,12 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
       const toast = page.locator('.euiToast', { hasText: /Correzione olio da confermare|Oil correction to confirm/ })
       await expect(toast).toBeVisible({ timeout: 15_000 })
       await toast.locator('.euiToastHeader').click()
+      // the link opens the queue on the partita of the correction, highlighted for a few seconds
       await expect(page).toHaveURL(/\/queue$/)
+      const card = page.locator(`[data-test-subj="queue-ticket-card"][data-ticket-id="${ticket.id}"]`)
+      await expect(card).toBeVisible()
+      await expect(card).toHaveAttribute('data-highlighted', 'true')
+      await expect(page.locator('[data-test-subj="queue-ticket-card"][data-highlighted="true"]')).toHaveCount(1)
     } finally {
       if (correctionId) await requester.client.post(`/oil-corrections/${correctionId}/cancel/`)
       await requester.dispose()
@@ -191,7 +188,7 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
     expect((await f2.post(`/queue-tickets/${ticket.id}/set-status/`, { status: 'collected' })).ok(), 'collect the partita').toBeTruthy()
 
     const account = await f2.get(`/customers/${customer.id}/account/`)
-    test.skip(!(await served(account)), 'the credits (GET /customers/{id}/account/) arrive with WP-PAG+ADM-5')
+    expect(account.ok(), `the account of the customer: HTTP ${account.status()}`).toBeTruthy()
     // the provisional credit born at the pickup (payments §2.2)
     const credit = ((await account.json()).credits ?? []).find((item) => item.ticket_id === ticket.id)
     expect(credit, 'the credit of the collected partita').toBeTruthy()

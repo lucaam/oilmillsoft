@@ -2,8 +2,8 @@
 // §4 F5, amministrazione-sian-pacchetti.md §6.6): PORT-1…PORT-6, in anonymous contexts (a
 // customer's phone). The data come from an administrator's API session: customers F2PORTnn,
 // completed partite (they keep their oil, so they stay), weighings without a partita deleted in
-// afterAll. PORT-2's delivery and PORT-6 need the delivery and the deposit of F6+ADM-2 (same
-// wave): until that API exists they are skipped, never faked.
+// afterAll. PORT-2's delivery and PORT-6 use the delivery and the deposit of F6+ADM-2 (same
+// wave).
 const { test, expect } = require('@playwright/test')
 const { anonymousContext } = require('./helpers/fase2')
 const { deleteWeighings } = require('./helpers/weighings')
@@ -179,7 +179,7 @@ test.describe('Portale cliente dal QR', () => {
 
   test('PORT-2: dopo la consegna con molenda il portale mostra la molenda e l\'olio restituito', async ({ browser }) => {
     const delivery = await withAdmin((client) => deliver(client, partita.ticket.id, { payment_mode: 'oil' }))
-    test.skip(delivery === null, 'The delivery API of F6+ADM-2 (POST /queue-tickets/{id}/delivery/) is not on this branch yet')
+    expect(delivery.settlement.ticket_id, 'the delivery of the partita').toBe(partita.ticket.id)
     const context = await anonymousContext(browser)
     try {
       const page = await context.newPage()
@@ -223,13 +223,11 @@ test.describe('Portale cliente dal QR', () => {
       const created = await completedPartita(client)
       const tank = await seededTank(client, 'S1')
       const moved = await moveToDeposit(client, created.ticket, tank)
-      if (moved === null) return null
+      expect(moved.sian_mode, 'the oil is in deposit').toBe('t0b')
       // 37.79 kg, molenda 10 % (3.78 kg), 10.00 kg withdrawn: 24.01 kg stay in S1
-      const delivery = await deliver(client, created.ticket.id, { payment_mode: 'oil', withdraw_kg: '10.00' })
-      if (delivery === null) return null
+      await deliver(client, created.ticket.id, { payment_mode: 'oil', withdraw_kg: '10.00' })
       return { ...created, tank }
     })
-    test.skip(deposit === null, 'The deposit and delivery API of F6+ADM-2 (destination, delivery) is not on this branch yet')
 
     const context = await anonymousContext(browser)
     try {
