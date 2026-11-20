@@ -329,24 +329,38 @@ export default function QueuePage({ user }) {
     const serverCapacity = capacityOf(data.serverTickets, data.insights?.queue_snapshot?.milling_capacity)
     setAdvance({ preview: advancePreview(data.serverTickets, serverCapacity.total) })
   }
-  const confirmAdvance = async (oil) => {
+  const confirmAdvance = async (oil, destination = null) => {
     if (advanceBusy) return
     setAdvanceBusy(true)
     setAdvanceError(null)
+    setAdvance((previous) => (previous ? { ...previous, destinationError: null } : previous))
     const { completed } = advance.preview
     try {
       const answer = await apiFetch('/queue-tickets/advance-queue/', {
         method: 'POST',
-        body: { expected_completed_id: completed ? completed.id : null, ...oilBody(oil) },
+        // the destination (ADM-2) of the partita it completes, in the same body as its oil
+        body: { expected_completed_id: completed ? completed.id : null, ...oilBody(oil), ...(completed ? destinationBody(destination) : {}) },
       })
-      const started = answer?.started_queue_numbers || []
-      let title = t('queue.advance_none')
-      if (started.length > 0) title = t('queue.board.advance_started', { numbers: started.map((value) => `#${value}`).join(', ') })
-      else if (answer?.completed_id) title = t('queue.advance_completed', { queue: answer.completed_queue_number })
-      addToast({ title, color: started.length > 0 || answer?.completed_id ? 'success' : 'primary' })
-      setAdvance(null)
+      if (answer?.skipped?.length > 0) {
+        // partite the compliance guard left queued: the dialog stays open and says why
+        setAdvance((previous) => (previous ? { ...previous, result: answer } : previous))
+      } else {
+        const started = answer?.started_queue_numbers || []
+        let title = t('queue.advance_none')
+        if (started.length > 0) title = t('queue.board.advance_started', { numbers: started.map((value) => `#${value}`).join(', ') })
+        else if (answer?.completed_id) title = t('queue.advance_completed', { queue: answer.completed_queue_number })
+        addToast({ title, color: started.length > 0 || answer?.completed_id ? 'success' : 'primary' })
+        setAdvance(null)
+      }
     } catch (err) {
-      setAdvanceError(errorText(err, 'queue.advance_failed'))
+      const message = errorText(err, 'queue.advance_failed')
+      // a refusal about the destination shows on its field (a mixed-origin load is refused at
+      // the completion: no confirmation there)
+      if (completed && (DESTINATION_ERRORS.has(err?.code) || err?.code === 'tank_mixed_origin')) {
+        setAdvance((previous) => (previous ? { ...previous, destinationError: message } : previous))
+      } else {
+        setAdvanceError(message)
+      }
     } finally {
       setAdvanceBusy(false)
       data.reload()
@@ -603,9 +617,12 @@ export default function QueuePage({ user }) {
       {advance && (
         <AdvanceDialog
           preview={advance.preview}
+          user={user}
           operationsWaiting={operationsWaiting}
           busy={advanceBusy}
           error={advanceError}
+          destinationError={advance.destinationError ?? null}
+          result={advance.result ?? null}
           onConfirm={confirmAdvance}
           onClose={() => setAdvance(null)}
         />

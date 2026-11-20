@@ -1,21 +1,16 @@
-"""Storage tanks and their movements: create, update and delete, audited (Phase 2, wave C fix).
+"""Storage tanks: create, update and delete, audited (Phase 2, wave C fix; ADM-2, wave E).
 
 Every write runs in one transaction with the row locked (updates and deletes) and writes an
 AuditEvent with the actor passed explicitly and a before/after snapshot:
-``tank.created|updated|deleted`` and ``tank_movement.created|updated|deleted``.
+``tank.created|updated|deleted``. The snapshots hold codes, ids, quantities (decimal strings),
+states and the retirement time only. The free texts (a tank's ``name`` and ``notes``) may name a
+customer, so the payload lists which fields changed (``fields``) but never their text
+(CLAUDE.md, personal data). A tank with movements (or a T0B milling) is never deleted: it is
+retired (``retired_at``, ADMINS), and a retired tank takes no loads (services.stock).
 
-The snapshots hold codes, ids, quantities (decimal strings) and states only. The free texts
-(a tank's ``name`` and ``notes``, a movement's ``notes``) may name a customer, so the payload
-lists which fields changed (``fields``) but never their text; a movement's milling is referenced by batch and ticket ids, never by the
-customer's name (CLAUDE.md, personal data).
-
-ADM-2 (wave E) will make the movements immutable; for now they are only audited.
-
-Wave E (E0): the movements written here are ``legacy`` rows kept in the form of migration 0064,
-so the stock of ADM-2 reads them like the migrated ones: the sign in ``direction`` (−1 for an
-unload or a negative adjustment, whose litres are stored positive), ``kg`` from the litres and
-the batch's density (or 0.9160), owner and partita from the batch. The API still speaks
-signed litres for an adjustment (``TankMovement.api_liters``), and so do the audit snapshots.
+Movements (ADM-2): ``services.stock`` is their only writer and they are immutable. The generic
+create, edit and delete of wave C (``tank_movement.created|updated|deleted``) are gone; only
+``to_stock_form`` stays, for the seed's ``legacy`` rows in the form of migration 0064.
 """
 
 from decimal import ROUND_HALF_UP, Decimal
@@ -30,8 +25,7 @@ from .audit import record as audit
 
 LEGACY_DENSITY = Decimal("0.9160")  # migration 0064's default for a movement without a batch
 
-TANK_FIELDS = ("code", "name", "capacity_liters", "material", "location", "status", "notes")
-MOVEMENT_FIELDS = ("storage_tank", "milling_batch", "movement_type", "liters", "moved_at", "notes")
+TANK_FIELDS = ("code", "name", "capacity_liters", "material", "location", "status", "notes", "sian_code", "retired_at")
 
 
 def tank_snapshot(tank):
@@ -42,23 +36,10 @@ def tank_snapshot(tank):
         "material": tank.material,
         "location": tank.location,
         "status": tank.status,
+        "sian_code": tank.sian_code,
+        "retired_at": tank.retired_at.isoformat() if tank.retired_at else None,
         "has_name": bool(tank.name),
         "has_notes": bool(tank.notes),
-    }
-
-
-def movement_snapshot(movement):
-    batch = movement.milling_batch
-    return {
-        "id": movement.id,
-        "storage_tank_id": movement.storage_tank_id,
-        "storage_tank_code": movement.storage_tank.code if movement.storage_tank_id else None,
-        "milling_batch_id": movement.milling_batch_id,
-        "queue_ticket_id": batch.ticket_id if batch is not None else None,
-        "movement_type": movement.movement_type,
-        "liters": decimal_text(movement.api_liters, LITERS),
-        "moved_at": movement.moved_at.isoformat() if movement.moved_at else None,
-        "has_notes": bool(movement.notes),
     }
 
 
@@ -118,24 +99,6 @@ def delete_tank(pk, *, actor):
 # --- movements -------------------------------------------------------------------------------
 
 
-def _locked_movement(pk):
-    movement = (
-        TankMovement.objects.select_for_update(of=("self",))
-        .select_related("storage_tank", "milling_batch")
-        .filter(pk=pk)
-        .first()
-    )
-    if movement is None:
-        raise NotFound("Movimento non trovato.")
-    return movement
-
-
-def _from_api(movement):
-    """In memory, the litres as the API gives them (an adjustment signed, direction 1)."""
-    movement.liters = movement.api_liters
-    movement.direction = TankMovement.DIRECTION_IN
-
-
 def to_stock_form(movement):
     """In memory, a legacy movement in the form of migration 0064 (from the API form)."""
     liters = movement.liters
@@ -151,39 +114,3 @@ def to_stock_form(movement):
     movement.kg = (abs(liters) * density).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     movement.ticket_id = batch.ticket_id if batch is not None else None
     movement.owner_id = batch.ticket.customer_id if batch is not None else None
-
-
-def create_movement(data, *, actor):
-    """A new movement from serializer ``validated_data``, audited as ``tank_movement.created``."""
-    with transaction.atomic():
-        movement = TankMovement(**data)
-        to_stock_form(movement)
-        movement.save()
-        audit("tank_movement.created", {"movement_id": movement.id, "tank_id": movement.storage_tank_id},
-              actor=actor, target=movement, after=movement_snapshot(movement))
-        return movement
-
-
-def update_movement(pk, data, *, actor):
-    with transaction.atomic():
-        movement = _locked_movement(pk)
-        _from_api(movement)  # the request's litres are signed: compared and applied as such
-        changed = _changed(movement, data, MOVEMENT_FIELDS)
-        if not changed:
-            return movement
-        before = movement_snapshot(movement)
-        for key, value in data.items():
-            setattr(movement, key, value)
-        to_stock_form(movement)
-        movement.save()
-        audit("tank_movement.updated", {"movement_id": movement.id, "tank_id": movement.storage_tank_id, **_payload(changed)},
-              actor=actor, target=movement, before=before, after=movement_snapshot(movement))
-        return movement
-
-
-def delete_movement(pk, *, actor):
-    with transaction.atomic():
-        movement = _locked_movement(pk)
-        audit("tank_movement.deleted", {"movement_id": movement.id, "tank_id": movement.storage_tank_id},
-              actor=actor, target=movement, before=movement_snapshot(movement))
-        movement.delete()

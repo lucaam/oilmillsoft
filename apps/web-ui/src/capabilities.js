@@ -64,6 +64,7 @@ export const CAPABILITIES = Object.freeze({
   'stock.move': STAFF,
   'stock.adjust': policy('stock_adjustment_roles'),
   'milling.destination': QUEUE_OPERATORS,
+  'stock.admin': ADMINS, // retiring a tank, the stock policy (both ADMINS on the server)
   // WP-PAG+ADM-5 §5.4
   'fiscal_documents.write': STAFF,
   'fiscal_documents.void': ADMINS,

@@ -490,11 +490,20 @@ class MillingBatchSerializer(serializers.ModelSerializer):
     Kilos, litres, density, yield % (oil kg / olives kg, computed) and L/kg as strings."""
 
     yield_percent = serializers.SerializerMethodField()
+    # ADM-2 (wave E): where the oil went at the completion, "" (before wave E, read as T0A),
+    # "t0a" or "t0b", and the T0B tank as {id, code, sian_code} (select_related by the views)
+    storage_tank = serializers.SerializerMethodField()
 
     def get_yield_percent(self, obj):
         from .services.oil import yield_percent
 
         return _decimal_text(yield_percent(obj.oil_kg, obj.ticket.olives_kg))
+
+    def get_storage_tank(self, obj):
+        if obj.storage_tank_id is None:
+            return None
+        tank = obj.storage_tank
+        return {"id": tank.id, "code": tank.code, "sian_code": tank.sian_code}
 
     class Meta:
         model = MillingBatch
@@ -509,6 +518,8 @@ class MillingBatchSerializer(serializers.ModelSerializer):
             "yield_percent",
             "oil_yield_l_per_kg",
             "notes",
+            "sian_mode",
+            "storage_tank",
             "version",  # If-Match of PATCH /milling-batches/{id}/
         ]
         read_only_fields = fields
