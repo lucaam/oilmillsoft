@@ -76,9 +76,12 @@ async function askAfterRefusal(onRefused, ticket, response) {
     return null
   }
 }
-const isStartRefusal = (error) => error?.status === 409 && error?.code === 'fascicolo_required'
+const START_REFUSAL = 'fascicolo_required'
+const isStartRefusal = (error) => error?.status === 409 && error?.code === START_REFUSAL
 // a reason the server refused again asks again, a few times at most (each one is the operator's)
 const MAX_START_RETRIES = 3
+// how long a handled refusal may still be in the outbox list once the start is over
+const REFUSAL_LINGER_MS = 2000
 
 const oilParams = (oil) => (oil ? (oil.unit === 'kg' ? { oilKg: oil.value } : { oilLiters: oil.value }) : {})
 const oilBody = (oil) => (oil ? (oil.unit === 'kg' ? { oil_kg: oil.value } : { oil_liters: oil.value }) : {})
@@ -146,6 +149,10 @@ export default function QueuePage({ user }) {
   const [weighingsOf, setWeighingsOf] = useState(null)
   const [now, setNow] = useState(() => new Date())
   const [highlightedId, setHighlightedId] = useState(null)
+  // the milling start whose 409 fascicolo_required the page handles ({ id, active }): the card
+  // does not show the outbox's failed operation behind the guard's question (TicketCard
+  // handledRefusal), until the outbox list no longer has it (submit removed it already)
+  const [startRefusal, setStartRefusal] = useState(null)
 
   useEffect(() => {
     try {
@@ -159,6 +166,21 @@ export default function QueuePage({ user }) {
 
   // a fresh list of suggestions already leaves out what was enqueued
   useEffect(() => setDismissed(new Set()), [data.suggestions])
+
+  // the start is over: its refusal stays hidden while the outbox list (read asynchronously)
+  // still shows the failed operation submit already removed, a moment at most
+  const refusalLingers = Boolean(startRefusal) && !startRefusal.active && data.tickets.some((ticket) => (
+    ticket.id === startRefusal.id && ticket.sync?.state === 'failed' && ticket.sync.item?.lastError?.code === START_REFUSAL
+  ))
+  useEffect(() => {
+    if (!startRefusal || startRefusal.active) return undefined
+    if (!refusalLingers) {
+      setStartRefusal(null)
+      return undefined
+    }
+    const timer = window.setTimeout(() => setStartRefusal(null), REFUSAL_LINGER_MS)
+    return () => window.clearTimeout(timer)
+  }, [startRefusal, refusalLingers])
 
   // A staff notification about a partita (features/notifications/staffEvents.js, focus target
   // { type: 'queue', id }): the board shows it (filters reset, its lane open), highlights its
@@ -247,16 +269,22 @@ export default function QueuePage({ user }) {
         const { proceed, body } = await askGuard(millingStartGuard.beforeStart, ticket)
         if (!proceed) return null
         let extra = body
-        for (let attempt = 0; ; attempt += 1) {
-          try {
-            return await transition(ticket, status, { extra })
-          } catch (err) {
-            if (!isStartRefusal(err) || attempt >= MAX_START_RETRIES) throw err
-            const answer = await askAfterRefusal(millingStartGuard.onStartRefused, ticket, err.data)
-            if (!answer) throw err
-            if (!answer.retry) return null
-            extra = { ...(body || {}), ...(answer.body || {}) }
+        // the page handles the refusals: the card does not show them as the outbox's
+        setStartRefusal({ id: ticket.id, active: true })
+        try {
+          for (let attempt = 0; ; attempt += 1) {
+            try {
+              return await transition(ticket, status, { extra })
+            } catch (err) {
+              if (!isStartRefusal(err) || attempt >= MAX_START_RETRIES) throw err
+              const answer = await askAfterRefusal(millingStartGuard.onStartRefused, ticket, err.data)
+              if (!answer) throw err
+              if (!answer.retry) return null
+              extra = { ...(body || {}), ...(answer.body || {}) }
+            }
           }
+        } finally {
+          setStartRefusal({ id: ticket.id, active: false })
         }
       }
       if (status === 'collected') {
@@ -480,6 +508,7 @@ export default function QueuePage({ user }) {
     now,
     busy: busyId === ticket.id,
     highlighted: highlightedId !== null && highlightedId === ticket.id,
+    handledRefusal: startRefusal?.id === ticket.id ? START_REFUSAL : null,
     error: errors[ticket.id] ?? null,
     onAction: onCardAction,
     onDismissError: dismissError,

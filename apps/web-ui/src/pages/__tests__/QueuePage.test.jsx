@@ -357,14 +357,30 @@ describe('QueuePage milling start refused by the server', { timeout: 20_000 }, (
 
   it('asks again when the server refuses the reason too, a few times at most', async () => {
     statusAnswers = [0, 1, 2, 3, 4].map(() => ({ status: 409, body: refusal }))
-    millingStart.onStartRefused.mockResolvedValue({ retry: true, body: { override_reason: 'troppo breve?' } })
+    millingStart.onStartRefused.mockImplementation(async () => {
+      await new Promise((resolve) => { setTimeout(resolve, 50) }) // the operator types the reason
+      return { retry: true, body: { override_reason: 'troppo breve?' } }
+    })
     const { card } = await renderQueue()
+    // while the page handles the refusals (the guard's modal), the card never shows the outbox's
+    // failed operation, not even for a moment: every change of the page is looked at
+    const flashes = []
+    const observer = new MutationObserver(() => {
+      const shown = card('C0022')
+      if (!shown) return
+      const outboxBox = within(shown).queryByTestId('queue-card-error') && !within(shown).queryByTestId('queue-card-error-dismiss')
+      if (outboxBox || within(shown).queryByTestId('queue-card-failed')) flashes.push(shown.textContent)
+    })
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
     fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
-    // the card shows the refusal during the retries too: wait for the last request first
+    // the fourth refusal ends the start: the page's own card error (dismissable), after the
+    // fourth request and the third question to the guard
     await waitFor(() => expect(statusRequests).toHaveLength(4))
-    // the fourth refusal ends the start: the page's own card error (dismissable)
+    await waitFor(() => expect(millingStart.onStartRefused).toHaveBeenCalledTimes(3))
     await waitFor(() => expect(within(card('C0022')).getByTestId('queue-card-error-dismiss')).toBeInTheDocument())
     expect(within(card('C0022')).getByTestId('queue-card-error')).toHaveTextContent('Fascicolo richiesto prima della molitura')
+    observer.disconnect()
+    expect(flashes).toEqual([])
     // no fifth request, no fourth question to the guard
     expect(statusRequests).toHaveLength(4)
     expect(millingStart.onStartRefused).toHaveBeenCalledTimes(3)
