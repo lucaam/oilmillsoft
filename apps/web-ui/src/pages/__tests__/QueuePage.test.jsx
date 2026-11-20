@@ -8,10 +8,15 @@ import { resetOilSettingsForTests } from '../../features/oil/oilSettings'
 // the whole page renders: slow in jsdom when the suite runs in parallel (this file only)
 configure({ asyncUtilTimeout: 10_000 })
 
-// the focus target a staff notification sets (staffEvents.queueLink): null unless a test sets it
-const { notification } = vi.hoisted(() => ({ notification: { focusTarget: null, clearFocusTarget: null } }))
+// the focus target a staff notification sets (staffEvents.queueLink): null unless a test sets it;
+// the toasts the page shows, in `toasts`
+const { notification, toasts } = vi.hoisted(() => ({ notification: { focusTarget: null, clearFocusTarget: null }, toasts: [] }))
 vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: notification.focusTarget, clearFocusTarget: notification.clearFocusTarget }),
+  useNotificationContext: () => ({
+    addToast: (toast) => toasts.push(toast),
+    focusTarget: notification.focusTarget,
+    clearFocusTarget: notification.clearFocusTarget,
+  }),
 }))
 
 // The guards the queue asks before "collected" and "milling" (fase-2-pagamenti-e-limiti.md
@@ -80,6 +85,9 @@ let advanceRequests
 let failInsights
 // answers of set-status before the normal one: [{ status, body }], one per request
 let statusAnswers
+// the same for advance-queue and for the PATCH of a milling's oil ("Modifica litri")
+let advanceAnswers
+let batchAnswers
 const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 
 beforeEach(() => {
@@ -95,6 +103,9 @@ beforeEach(() => {
   advanceRequests = []
   failInsights = false
   statusAnswers = []
+  advanceAnswers = []
+  batchAnswers = []
+  toasts.length = 0
   notification.focusTarget = null
   // a stable function, as the provider's useCallback
   notification.clearFocusTarget = vi.fn()
@@ -117,7 +128,15 @@ beforeEach(() => {
     }
     if (url.includes('/advance-queue/')) {
       advanceRequests.push(JSON.parse(options.body))
+      if (advanceAnswers.length > 0) {
+        const answer = advanceAnswers.shift()
+        return reply(answer.body, answer.status)
+      }
       return reply({ completed_id: null, started_queue_numbers: [] })
+    }
+    if (/\/milling-batches\/\d+\/$/.test(url) && options.method === 'PATCH' && batchAnswers.length > 0) {
+      const answer = batchAnswers.shift()
+      return reply(answer.body, answer.status)
     }
     if (url.includes('scope=active')) return failQueue ? reply({ detail: 'down' }, 500) : reply(tickets)
     if (url.includes('scope=archived')) return reply(archived)
@@ -456,7 +475,8 @@ describe('QueuePage wave E slots on the cards and in "Completa"', { timeout: 20_
     fireEvent.click(within(dialog).getByTestId('slot-destination-t0b'))
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
     fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
-    expect(await within(dialog).findByTestId('slot-destination-error')).toHaveTextContent('Capienza della botte superata')
+    // the stock's own text of the code, with the free litres of the answer
+    expect(await within(dialog).findByTestId('slot-destination-error')).toHaveTextContent('La botte non ha posto: liberi 20,00 L.')
     expect(within(dialog).queryByTestId('queue-dialog-error')).toBeNull()
     expect(screen.queryByTestId('conflict-modal')).toBeNull()
   })
@@ -467,6 +487,48 @@ describe('QueuePage wave E slots on the cards and in "Completa"', { timeout: 20_
     fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
     const dialog = await screen.findByTestId('queue-edit-oil-dialog')
     expect(within(dialog).queryByTestId('slot-destination-field')).toBeNull()
+  })
+
+  // ADM-2: the completion answers the stock warnings of its load
+  it('tells the stock warnings of a completion after it, in a toast', async () => {
+    statusAnswers = [{ status: 200, body: { status: 'completed', ticket_id: 13, event_id: 502, already_applied: false,
+      warnings: [{ code: 'tank_multiple_owners', severity: 'info', tank_id: 3, count: 2 }, { code: 'NEW_STOCK_RULE', severity: 'info' }] } }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const dialog = await screen.findByTestId('queue-complete-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
+    fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
+    await waitFor(() => expect(screen.queryByTestId('queue-complete-dialog')).toBeNull())
+    expect(toasts).toContainEqual({ title: 'Partita #9 completata, con avvisi sulla botte', text: 'La botte contiene olio di più proprietari. · Avviso (NEW_STOCK_RULE)', color: 'primary' })
+  })
+
+  // a refusal of a rule (outbox REFUSAL_CODES), never the ConflictModal of someone else's change
+  it.each([
+    [{ detail: 'Giacenza insufficiente.', code: 'stock_negative', tank_id: 3, available_kg: '4.20' }, "L'olio della partita è già uscito in parte dalla botte: la correzione la lascerebbe sotto zero (disponibili 4,20 kg)."],
+    [{ detail: 'Provenienza mista.', code: 'tank_mixed_origin', tank_id: 3 }, 'La botte della partita contiene ora olio di provenienza diversa'],
+  ])('tells the stock refusal %# of a corrected oil on a T0B milling, in the dialog', async (body, text) => {
+    batchAnswers = [{ status: 409, body }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
+    const dialog = await screen.findByTestId('queue-edit-oil-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '30' } })
+    fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
+    expect(await within(dialog).findByTestId('queue-dialog-error')).toHaveTextContent(text)
+    expect(screen.queryByTestId('conflict-modal')).toBeNull()
+    expect(undoStore.getLastAction()).toBeNull()
+    expect(fetch.mock.calls.filter(([url, options]) => String(url).includes('/milling-batches/31/') && options?.method === 'PATCH')).toHaveLength(1)
+  })
+
+  it('tells the warnings of "Avanza…" with the partita they are about', async () => {
+    advanceAnswers = [{ status: 200, body: { completed_id: 13, completed_queue_number: 9, started_queue_numbers: [8], skipped: [],
+      warnings: [{ ticket_id: 13, code: 'tank_multiple_owners', severity: 'info', tank_id: 3, count: 2 }] } }]
+    await renderQueue()
+    fireEvent.click(screen.getByTestId('queue-advance'))
+    const dialog = await screen.findByTestId('queue-advance-dialog')
+    fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
+    await waitFor(() => expect(screen.queryByTestId('queue-advance-dialog')).toBeNull())
+    expect(toasts.at(-1)).toMatchObject({ text: '#9: La botte contiene olio di più proprietari.', color: 'primary' })
   })
 })
 

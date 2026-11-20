@@ -9,7 +9,7 @@ vi.mock('../../../notifications/NotificationProvider', () => ({
 }))
 
 import undoStore from '../../../lib/undoStore'
-import { millToday } from '../../../lib/format'
+import { millTimeNow, millToday } from '../../../lib/format'
 import MillingDestinationField from '../MillingDestinationField'
 import DestinationBadge from '../DestinationBadge'
 import CustomerStockPanel, { customerStockTab } from '../CustomerStockPanel'
@@ -392,6 +392,35 @@ describe('StockOperationFlyout', { timeout: 20_000 }, () => {
     expect(onSaved).not.toHaveBeenCalled()
   })
 
+  it('sends the time of a withdrawal when given, never a time of today later than now, and tells an invalid date', async () => {
+    const answers = [json({ detail: 'occurred_at: una data.', code: 'invalid_date', field: 'occurred_at' }, 400)]
+    stubFetch(() => answers.shift() ?? json({ movement: { id: 93 }, balance_kg: '480.00', warnings: [] }, 201))
+    const onSaved = vi.fn()
+    wrap(<StockOperationFlyout kind="withdrawal" tanks={[STAFF_S1, STAFF_S2]} customer={customer} onClose={vi.fn()} onSaved={onSaved} />)
+    const flyout = screen.getByTestId('stock-withdrawal-flyout')
+    fireEvent.change(within(flyout).getByTestId('stock-withdrawal-tank'), { target: { value: '3' } })
+    fireEvent.change(within(flyout).getByTestId('stock-withdrawal-kg'), { target: { value: '10' } })
+    // today, one minute from now: refused here (the server refuses a future moment)
+    const later = new Date(Date.now() + 2 * 60_000)
+    if (millToday(later) === millToday()) {
+      fireEvent.change(within(flyout).getByTestId('stock-withdrawal-time'), { target: { value: millTimeNow(later) } })
+      expect(within(flyout).getByText("L'ora di oggi non può essere successiva a adesso.")).toBeInTheDocument()
+      fireEvent.click(within(flyout).getByTestId('stock-withdrawal-save'))
+      await new Promise((resolve) => { setTimeout(resolve, 0) })
+      expect(writes('/stock/withdrawals/')).toHaveLength(0)
+    }
+    fireEvent.change(within(flyout).getByTestId('stock-withdrawal-date'), { target: { value: daysAgo(2) } })
+    fireEvent.change(within(flyout).getByTestId('stock-withdrawal-time'), { target: { value: '17:45' } })
+    fireEvent.click(within(flyout).getByTestId('stock-withdrawal-save'))
+    expect(await within(flyout).findByTestId('stock-withdrawal-error')).toHaveAttribute('data-code', 'invalid_date')
+    expect(writes('/stock/withdrawals/')[0].body).toMatchObject({ kg: '10', occurred_at: `${daysAgo(2)}T17:45` })
+    // without a time: the day alone (the server dates a past day at its end)
+    fireEvent.change(within(flyout).getByTestId('stock-withdrawal-time'), { target: { value: '' } })
+    fireEvent.click(within(flyout).getByTestId('stock-withdrawal-save'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    expect(writes('/stock/withdrawals/')[1].body.occurred_at).toBe(daysAgo(2))
+  })
+
   it('confirms the warnings of a transfer and sends them as acknowledge, with a new key', async () => {
     const answers = [json({ code: 'confirmation_required', detail: 'Conferma.', warnings: [{ code: 'tank_mixed_origin', severity: 'warning' }, { code: 'tank_multiple_owners', severity: 'info' }] }, 409)]
     stubFetch(() => answers.shift() ?? json({ movements: [{ id: 91 }, { id: 92 }], warnings: [] }, 201))
@@ -433,7 +462,7 @@ describe('StockOperationFlyout', { timeout: 20_000 }, () => {
 })
 
 // --- StockPolicyPanel ---
-const POLICY = { default_milling_destination: 't0a', multi_owner_tank_policy: 'warn', stock_adjustment_roles: 'admins', molenda_tank_required: false, updated_at: '2026-11-18T10:00:00+01:00', updated_by: 'e2e.admin' }
+const POLICY = { default_milling_destination: 't0a', multi_owner_tank_policy: 'warn', mixed_origin_tank_policy: 'confirm', stock_adjustment_roles: 'admins', molenda_tank_required: false, updated_at: '2026-11-18T10:00:00+01:00', updated_by: 'e2e.admin' }
 
 describe('StockPolicyPanel', { timeout: 20_000 }, () => {
   it('saves only what the admin changed and tells the page', async () => {
@@ -449,6 +478,18 @@ describe('StockPolicyPanel', { timeout: 20_000 }, () => {
     expect(writes('/admin-policy/stock/').map((request) => request.body)).toEqual([{ multi_owner_tank_policy: 'block', molenda_tank_required: true }])
     expect(onSaved).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('policy-stock-save')).toBeDisabled()
+  })
+
+  it('sets the policy of the tanks with oil of another origin (confirm or only warn)', async () => {
+    stubFetch((url, method, body) => (method === 'PATCH' ? json({ ...POLICY, ...body }) : json(POLICY)))
+    wrap(<StockPolicyPanel user={as('admin')} onSaved={vi.fn()} />)
+    const select = await screen.findByTestId('policy-stock-mixed-origin')
+    await waitFor(() => expect(select).toHaveValue('confirm'))
+    expect([...select.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['Chiedi conferma', 'Avvisa soltanto'])
+    fireEvent.change(select, { target: { value: 'warn' } })
+    fireEvent.click(screen.getByTestId('policy-stock-save'))
+    expect(await screen.findByTestId('policy-stock-saved')).toBeInTheDocument()
+    expect(writes('/admin-policy/stock/').map((request) => request.body)).toEqual([{ mixed_origin_tank_policy: 'warn' }])
   })
 
   it('shows the field errors of an invalid policy and does not tell the page', async () => {

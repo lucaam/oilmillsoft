@@ -5,7 +5,7 @@
 // afterAll. PORT-2's delivery and PORT-6 use the delivery and the deposit of F6+ADM-2 (same
 // wave).
 const { test, expect } = require('@playwright/test')
-const { anonymousContext } = require('./helpers/fase2')
+const { anonymousContext, api } = require('./helpers/fase2')
 const { deleteWeighings } = require('./helpers/weighings')
 const { deliver, enterPin, moveToDeposit, openPortal, portalUrl, seededTank, withAdmin, wrongPin } = require('./helpers/portal')
 
@@ -196,9 +196,16 @@ test.describe('Portale cliente dal QR', () => {
     }
   })
 
-  test('PORT-3: dopo 5 PIN errati compare il blocco e anche il PIN giusto viene rifiutato', async ({ browser }) => {
+  test('PORT-3: dopo 5 PIN errati compare il blocco e anche il PIN giusto viene rifiutato; l\'ufficio lo sa', async ({ browser, page: office }) => {
+    // the office (the superuser's session of the project) watches: the lockout is a staff event
+    // (portal.locked) with a link to the weighings, and a count of the notification panel
+    const staff = api(office)
+    const before = (await staff.getJson('/me/')).notification_preferences
+    expect((await staff.patch('/me/', { notification_preferences: [...new Set([...before, 'portal.locked'])] })).ok()).toBeTruthy()
     const context = await anonymousContext(browser)
     try {
+      await office.goto('/dashboard')
+      await expect(office.getByRole('heading', { level: 1 })).toBeVisible()
       const page = await context.newPage()
       await page.goto(portalUrl(locked.token))
       for (let attempt = 1; attempt <= 5; attempt += 1) {
@@ -213,8 +220,17 @@ test.describe('Portale cliente dal QR', () => {
       await expect(page.locator('[data-test-subj="portal-error"]')).toContainText(/Troppi tentativi|Too many attempts/)
       await expect(page.locator('[data-test-subj="portal-error"]')).toHaveAttribute('data-code', 'pin_locked')
       await expect(page.locator('[data-test-subj="portal-view"]')).toHaveCount(0)
+
+      const toast = office.locator('.euiToast', { hasText: /Link di una ricevuta bloccato|Receipt link locked/ })
+      await expect(toast).toBeVisible({ timeout: 15_000 })
+      await expect(toast).not.toContainText(locked.customer.customer_number) // ids only, never who
+      await toast.click()
+      await expect(office).toHaveURL(/\/weighings$/)
+      // at least this link (other specs lock and reissue links of their own meanwhile)
+      expect((await staff.getJson('/staff-alerts/summary/')).locked_links).toBeGreaterThanOrEqual(1)
     } finally {
       await context.close()
+      expect((await staff.patch('/me/', { notification_preferences: before })).ok(), 'restore the preferences').toBeTruthy()
     }
   })
 

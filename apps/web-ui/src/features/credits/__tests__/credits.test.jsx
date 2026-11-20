@@ -128,6 +128,27 @@ describe('RecordPaymentButton and the account tab', () => {
   })
 })
 
+describe('the money writes of the account panel carry an Idempotency-Key', () => {
+  it('sends one with the agreed due date and with the payment terms', async () => {
+    const { writes } = server([
+      ['/customers/7/account/', account()],
+      [/^PATCH \/credits\/11\/$/, { ...credit, due_date: '2026-12-15' }],
+      [/^PATCH \/customers\/7\/payment-terms\/$/, { payment_terms_days: 60 }],
+    ])
+    wrap(<CustomerAccountPanel customer={customer} user={admin} onChanged={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('credits-agree-due-11'))
+    fireEvent.change(screen.getByTestId('credits-due-date'), { target: { value: '2026-12-15' } })
+    fireEvent.change(screen.getByTestId('credits-due-reason'), { target: { value: 'Accordo telefonico con il cliente' } })
+    fireEvent.click(screen.getByTestId('credits-due-confirm'))
+    await waitFor(() => expect(writes.map((write) => `${write.method} ${write.path}`)).toContain('PATCH /credits/11/'))
+    fireEvent.change(await screen.findByTestId('credits-terms-days'), { target: { value: '60' } })
+    fireEvent.click(screen.getByTestId('credits-terms-save'))
+    await waitFor(() => expect(writes.map((write) => `${write.method} ${write.path}`)).toContain('PATCH /customers/7/payment-terms/'))
+    for (const write of writes) expect(write.headers?.['Idempotency-Key'], write.path).toMatch(/^[0-9a-f-]{36}$/)
+    expect(writes.find((write) => write.path === '/credits/11/').body).toEqual({ due_date: '2026-12-15', agreement_note: 'Accordo telefonico con il cliente' })
+  })
+})
+
 describe('usePickupGuard', () => {
   it('asks the office to confirm the open balance, with the amount', async () => {
     server([['/credits/pickup-check/3/', { ticket_id: 3, customer_id: 7, partita_amount: '228.52', partita_estimated: true, other_residual: '0.00', residual: '228.52' }]])

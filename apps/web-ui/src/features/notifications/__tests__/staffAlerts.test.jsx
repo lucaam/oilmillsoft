@@ -301,6 +301,19 @@ describe('staffEvents', () => {
     expect(staffLink({ event: 'queue.updated', id: 1 })).toBeNull()
   })
 
+  it('tells a locked receipt link by its state, linked to the weighing, and keeps only its ids', () => {
+    expect(staffToast({ event: 'portal.locked', weighing_id: 59, status: 'locked' }, t)).toEqual({
+      kind: 'warning',
+      title: 'Link di una ricevuta bloccato',
+      message: "Troppi tentativi errati sul portale di una ricevuta: bloccato per un'ora. Dalla pesata puoi rigenerare il link.",
+      link: { path: '/weighings', focus: { type: 'weighing', page: 'weighings', id: 59 } },
+    })
+    expect(staffToast({ event: 'portal.locked', weighing_id: 59, status: 'disabled' }, t)).toMatchObject({ kind: 'error', message: expect.stringContaining('disattivato') })
+    expect(staffToast({ event: 'portal.locked', status: 'odd' }, t)).toMatchObject({ kind: 'warning', link: { path: '/weighings' } })
+    expect(storedStaffPayload({ event: 'portal.locked', weighing_id: 59, status: 'locked', customer_number: 'C0001', actor_id: 2 }))
+      .toEqual({ event: 'portal.locked', weighing_id: 59, status: 'locked' })
+  })
+
   // the SIAN registry is ADM-4's page (wave F): until its route exists, no SIAN link at all
   it('links the SIAN deadlines to the SIAN registry only once its route exists', () => {
     const registry = ROUTES.find((route) => route.id === 'sian_registry')

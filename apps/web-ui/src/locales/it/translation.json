@@ -884,6 +884,11 @@
     "_owner": "F5"
   },
   "molenda": {
+    "warning_generic": "Avviso da confermare ({{code}})",
+    "confirm_reason": "Motivo della conferma: {{warning}}",
+    "confirm_reason_help": "Da {{min}} a {{max}} caratteri.",
+    "confirm_reason_invalid": "Il motivo deve avere da {{min}} a {{max}} caratteri.",
+    "undone_collected": "Consegna della partita #{{number}} annullata: la partita era già ritirata e resta ritirata",
     "open": "Consegna",
     "open_aria": "Consegna dell'olio della partita #{{number}}",
     "title": "Consegna della partita #{{number}}",
@@ -939,9 +944,15 @@
     "undone": "Consegna della partita #{{number}} annullata",
     "undo_failed": "Annullamento della consegna non riuscito.",
     "warnings": {
+      "SELF_INVOICE_REQUIRED": "Produttore agricolo esonerato: l'olio ceduto come molenda richiede l'autofattura.",
+      "OIL_PAYMENT_DOCUMENT": "L'olio ceduto in pagamento va documentato.",
+      "FASCICOLO_NO_SALE": "Il cliente non ha un fascicolo aziendale valido: verifica prima di ricevere olio come molenda.",
       "molenda_without_tank": "Molenda senza botte: l'olio della molenda non viene caricato in alcuna botte del frantoio."
     },
     "errors": {
+      "invalid_confirmations": "Le conferme degli avvisi non sono valide: chiudi e riapri la consegna.",
+      "correction_pending": "L'olio della partita ha una correzione in attesa della seconda conferma: confermala o annullala prima della consegna.",
+      "stock_negative": "Giacenza del cliente insufficiente nella botte: disponibili {{available}}.",
       "reconciliation_open": "Ci sono punti di riconciliazione aperti su questa partita: chiudili prima della consegna.",
       "already_delivered": "La consegna di questa partita è già registrata.",
       "delivery_not_allowed": "La consegna non è ammessa nello stato attuale della partita.",
@@ -1799,6 +1810,7 @@
     "_owner": "ADM-1"
   },
   "stock": {
+    "warning_generic": "Avviso ({{code}})",
     "tab": "Conto deposito",
     "mill": "Frantoio",
     "cancel": "Annulla",
@@ -1884,6 +1896,7 @@
       "save_failed": "Cambio di destinazione non riuscito."
     },
     "advance": {
+      "warnings_title": "Avvisi",
       "skipped_title": "Partite non avviate",
       "skipped_row": "{{ticket}}: {{reason}}",
       "unknown_ticket": "Partita {{id}}",
@@ -1917,6 +1930,10 @@
       "tanks_failed": "Impossibile caricare le botti."
     },
     "withdrawal": {
+      "time": "Ora del ritiro",
+      "time_help": "Facoltativa. Senza ora, un giorno passato è registrato alle 23:59.",
+      "time_invalid": "Ora non valida (HH:MM).",
+      "time_future": "L'ora di oggi non può essere successiva a adesso.",
       "title": "Ritiro dal deposito",
       "save": "Registra il ritiro",
       "saved": "Ritiro di {{kg}} registrato: saldo {{balance}}",
@@ -1979,6 +1996,9 @@
       "balance_kg": "Saldo"
     },
     "policy": {
+      "mixed_origin_tank_policy": "Botti con olio di provenienza diversa (BIO, DOP/IGP)",
+      "mixed_origin_tank_policy_confirm": "Chiedi conferma",
+      "mixed_origin_tank_policy_warn": "Avvisa soltanto",
       "title": "Giacenze e destinazione dell'olio",
       "description": "Le regole del deposito: la destinazione proposta a fine molitura, le botti con più proprietari, chi rettifica le giacenze.",
       "milling_title": "Destinazione della molitura",
@@ -1987,7 +2007,7 @@
       "default_milling_destination_t0a": "Restituzione immediata (T0A)",
       "default_milling_destination_t0b": "In deposito (T0B)",
       "tanks_title": "Botti",
-      "tanks_help": "Cosa succede quando una botte riceve olio di un altro proprietario, e se la molenda deve andare in una botte.",
+      "tanks_help": "Cosa succede quando una botte riceve olio di un altro proprietario o di provenienza diversa, e se la molenda deve andare in una botte.",
       "multi_owner_tank_policy": "Botti con più proprietari",
       "multi_owner_tank_policy_warn": "Avvisa",
       "multi_owner_tank_policy_block": "Blocca",
@@ -2089,6 +2109,7 @@
       "credit": "Partita {{number}}: {{amount}}"
     },
     "link": {
+      "load_failed": "Impossibile leggere crediti e incassi del cliente.",
       "credit_title": "Collega il documento a una partita",
       "payment_title": "Collega il documento a un incasso",
       "credit": "Partita",
@@ -2134,6 +2155,7 @@
     "updated": "Ultima modifica: {{when}} ({{who}})",
     "never_updated": "Valori predefiniti, mai modificati",
     "summary": {
+      "locked_links": "Link bloccati: {{count}}",
       "overdue_credits": "Crediti scaduti: {{count}}",
       "pending_corrections": "Correzioni da confermare: {{count}}",
       "open_items": "Punti aperti: {{count}}",
@@ -2193,9 +2215,15 @@
       "sian_due": {
         "title": "Scadenze SIAN",
         "message": "Registrazioni SIAN in scadenza o scadute: {{count}}"
+      },
+      "portal_locked": {
+        "title": "Link di una ricevuta bloccato",
+        "message_locked": "Troppi tentativi errati sul portale di una ricevuta: bloccato per un'ora. Dalla pesata puoi rigenerare il link.",
+        "message_disabled": "Il link di una ricevuta è disattivato dopo troppi tentativi errati: rigeneralo dalla pesata."
       }
     },
     "titles": {
+      "portal_locked": "Link delle ricevute bloccati",
       "credit_overdue": "Crediti scaduti",
       "payment_recorded": "Incassi registrati",
       "pickup_open_balance": "Ritiri con saldo aperto",
@@ -2538,6 +2566,7 @@
   },
   "queue": {
     "board": {
+      "completed_warnings": "Partita #{{number}} completata, con avvisi sulla botte",
       "put_in_queue": "Metti in coda",
       "start": "Avvia molitura",
       "complete": "Completa…",
@@ -2656,7 +2685,11 @@
       "kg_invalid": "Quantità di olive non valida: un numero maggiore di zero, al massimo due decimali.",
       "advance_complete_capacity_unknown": "Completa {{completed}}, poi avvia le partite in coda fino alla capienza (non disponibile ora).",
       "advance_start_capacity_unknown": "Avvia le partite in coda fino alla capienza (non disponibile ora).",
-      "advance_operations_waiting": "Alcune operazioni di questo dispositivo non sono ancora applicate: l'anteprima mostra lo stato del server."
+      "advance_operations_waiting": "Alcune operazioni di questo dispositivo non sono ancora applicate: l'anteprima mostra lo stato del server.",
+      "oil_refusals": {
+        "stock_negative": "L'olio della partita è già uscito in parte dalla botte: la correzione la lascerebbe sotto zero (disponibili {{available}}).",
+        "tank_mixed_origin": "La botte della partita contiene ora olio di provenienza diversa (BIO, DOP/IGP): l'olio in più non vi si carica. Cambia la destinazione dalla card."
+      }
     },
     "title": "Coda Attiva",
     "advance": "Avanza molitura",

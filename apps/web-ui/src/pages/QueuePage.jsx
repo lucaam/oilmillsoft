@@ -35,6 +35,7 @@ import { useOfflineOperation } from '../offline/useOfflineOperation'
 import QueueNoticeToolbar from '../features/notifications/QueueNoticeToolbar'
 import usePickupGuard from '../features/credits/usePickupGuard'
 import useMillingStartGuard from '../features/compliance/useMillingStartGuard'
+import { codeText, warningText } from '../features/stock/stockFormat'
 import AddToQueueFlyout from './queue/AddToQueueFlyout'
 import AdvanceDialog from './queue/AdvanceDialog'
 import CompleteDialog from './queue/CompleteDialog'
@@ -91,8 +92,9 @@ const destinationBody = (destination) => Object.fromEntries(
   ['destination', 'tank_id'].filter((key) => destination?.[key] != null && destination[key] !== '').map((key) => [key, destination[key]]),
 )
 // refusals about the destination, shown on its field (§4.4: 400 tank_required; 409
-// tank_retired, tank_capacity_exceeded, stock_negative, tank_multiple_owners)
-const DESTINATION_ERRORS = new Set(['tank_required', 'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners'])
+// tank_retired, tank_capacity_exceeded, stock_negative, tank_multiple_owners, and
+// tank_mixed_origin under the confirm policy: a completion has no confirmation)
+const DESTINATION_ERRORS = new Set(['tank_required', 'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', 'tank_mixed_origin'])
 // this device has an operation on the partita that the server has not applied (yet)
 const hasOperation = (ticket) => Boolean(ticket.provisional || ticket.sync)
 
@@ -214,7 +216,18 @@ export default function QueuePage({ user }) {
     }
   }, [focusId, focusState, clearFocusTarget])
 
-  const errorText = (err, fallbackKey) => errorCodeMessage(err?.code) ?? describeError(err, t(fallbackKey))
+  // a refusal: the queue's stable codes, then the stock's (ADM-2: tank_capacity_exceeded,
+  // stock_negative...), else the server's message
+  const errorText = (err, fallbackKey) => errorCodeMessage(err?.code) ?? codeText(t, err?.code, ['stock.errors'], err?.data)
+    ?? describeError(err, t(fallbackKey))
+  // the stock warnings of a completion (set-status, advance-queue: tank_multiple_owners...),
+  // "#9: …" for the advance, which names the partita of each
+  const warningsText = (warnings, numberOf = null) => (warnings || []).map((warning) => {
+    const text = warningText(t, warning)
+    const number = numberOf?.(warning.ticket_id)
+    return number != null ? `#${number}: ${text}` : text
+  }).join(' · ')
+  const warningsColor = (warnings) => ((warnings || []).some((warning) => warning?.severity !== 'info') ? 'warning' : 'primary')
   const setError = (ticketId, value) => setErrors((previous) => {
     const next = { ...previous }
     if (value) next[ticketId] = value
@@ -350,6 +363,14 @@ export default function QueuePage({ user }) {
       if (oilDialog.mode === 'complete') {
         // the oil and the destination in ONE set-status (one operation, one undo)
         const result = await transition(ticket, 'completed', { oil, extra: destinationBody(destination) })
+        const warnings = result?.ok ? result.data?.warnings || [] : []
+        if (warnings.length > 0) {
+          addToast({
+            title: t('queue.board.completed_warnings', { number: ticket.queue_number }),
+            text: warningsText(warnings),
+            color: warningsColor(warnings),
+          })
+        }
         if (result) setOilDialog(null)
       } else {
         const before = previousOil(ticket.batch)
@@ -373,7 +394,9 @@ export default function QueuePage({ user }) {
         if (result) setOilDialog(null)
       }
     } catch (err) {
-      const message = errorText(err, oilDialog.mode === 'complete' ? 'queue.status_failed' : 'queue.liters_save_failed')
+      // the oil of a completed T0B milling moves its tank too (ADM-2): its refusals say so
+      const message = (oilDialog.mode === 'edit' ? codeText(t, err?.code, ['queue.board.oil_refusals'], err?.data) : null)
+        ?? errorText(err, oilDialog.mode === 'complete' ? 'queue.status_failed' : 'queue.liters_save_failed')
       if (oilDialog.mode === 'complete' && DESTINATION_ERRORS.has(err?.code)) setDestinationError(message)
       else setOilDialogError(message)
     } finally {
@@ -404,6 +427,8 @@ export default function QueuePage({ user }) {
         // the destination (ADM-2) of the partita it completes, in the same body as its oil
         body: { expected_completed_id: completed ? completed.id : null, ...oilBody(oil), ...(completed ? destinationBody(destination) : {}) },
       })
+      const numberOf = (ticketId) => data.tickets.find((item) => item.id === ticketId)?.queue_number
+        ?? (ticketId === answer?.completed_id ? answer.completed_queue_number : null)
       if (answer?.skipped?.length > 0) {
         // partite the compliance guard left queued: the dialog stays open and says why
         setAdvance((previous) => (previous ? { ...previous, result: answer } : previous))
@@ -412,14 +437,19 @@ export default function QueuePage({ user }) {
         let title = t('queue.advance_none')
         if (started.length > 0) title = t('queue.board.advance_started', { numbers: started.map((value) => `#${value}`).join(', ') })
         else if (answer?.completed_id) title = t('queue.advance_completed', { queue: answer.completed_queue_number })
-        addToast({ title, color: started.length > 0 || answer?.completed_id ? 'success' : 'primary' })
+        const warnings = answer?.warnings || []
+        addToast({
+          title,
+          ...(warnings.length > 0 ? { text: warningsText(warnings, numberOf) } : {}),
+          color: warnings.length > 0 ? warningsColor(warnings) : (started.length > 0 || answer?.completed_id ? 'success' : 'primary'),
+        })
         setAdvance(null)
       }
     } catch (err) {
       const message = errorText(err, 'queue.advance_failed')
       // a refusal about the destination shows on its field (a mixed-origin load is refused at
       // the completion: no confirmation there)
-      if (completed && (DESTINATION_ERRORS.has(err?.code) || err?.code === 'tank_mixed_origin')) {
+      if (completed && DESTINATION_ERRORS.has(err?.code)) {
         setAdvance((previous) => (previous ? { ...previous, destinationError: message } : previous))
       } else {
         setAdvanceError(message)

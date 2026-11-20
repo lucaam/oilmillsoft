@@ -25,22 +25,30 @@ async function choosePayment(page, mode) {
   await modal(page).locator(`[data-test-subj="delivery-payment-${mode}"] input`).check()
 }
 
-// Confirm, and once more when the server asks to confirm its warnings (409 confirmation_required).
+// Confirm, and once more when the server asks to confirm its warnings (409 confirmation_required):
+// the answer of the delivery, with `asked` (the codes of the 409, [] without one) and
+// `confirmation` (the body of the second request).
 async function confirmDelivery(page, ticket) {
   const sent = () => page.waitForResponse((response) => response.request().method() === 'POST'
     && response.url().endsWith(`/queue-tickets/${ticket.id}/delivery/`))
   let answer = sent()
   await modal(page).locator('[data-test-subj="delivery-confirm"]').click()
   let response = await answer
+  let asked = []
+  let confirmation = null
   if (response.status() === 409 && (await response.json()).code === 'confirmation_required') {
+    asked = (await response.json()).warnings.map((warning) => warning.code)
     await expect(modal(page).locator('[data-test-subj="delivery-warnings"]')).toBeVisible()
+    // every code the server asked about is on screen (also those of ADM-1), none dropped
+    for (const code of asked) await expect(modal(page).locator(`[data-test-subj="delivery-warning-${code}"]`)).toBeVisible()
     answer = sent()
     await modal(page).locator('[data-test-subj="delivery-confirm"]').click()
     response = await answer
+    confirmation = response.request().postDataJSON()
   }
   expect(response.status(), await response.text()).toBe(201)
   await expect(modal(page)).toHaveCount(0)
-  return response.json()
+  return { ...(await response.json()), asked, confirmation }
 }
 
 test.describe.serial('Consegna e molenda (T0A)', () => {
@@ -58,6 +66,10 @@ test.describe.serial('Consegna e molenda (T0A)', () => {
     const body = await confirmDelivery(page, ticket)
     expect(body.settlement).toMatchObject({ payment_mode: 'oil', molenda_kg: '3.78', oil_returned_kg: '34.01' })
     expect(body.warnings.map((warning) => warning.code)).toContain('molenda_without_tank')
+    // one confirmation for both packages: ADM-1's FASCICOLO_NO_SALE (a customer without a
+    // fascicolo hands oil over as molenda) next to ADM-2's molenda_without_tank
+    expect(body.asked).toEqual(expect.arrayContaining(['FASCICOLO_NO_SALE', 'molenda_without_tank']))
+    expect(body.confirmation.acknowledge).toEqual(expect.arrayContaining(['FASCICOLO_NO_SALE', 'molenda_without_tank']))
 
     await openCollected(page)
     const card = lane(page, 'collected').locator(`[data-ticket-id="${ticket.id}"]`)

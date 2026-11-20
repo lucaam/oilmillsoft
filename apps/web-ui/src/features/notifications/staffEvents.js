@@ -24,10 +24,14 @@ const TOASTS = Object.freeze({
   'compliance.override': { kind: 'warning', link: (payload) => queueLink(payload) },
   'reconciliation.digest': { kind: 'warning', link: () => ({ path: '/reconciliation?tab=items' }) },
   'sian.due': { kind: 'warning', link: () => SIAN_REGISTRY_LINK },
+  // F5: the portal of a receipt locked by wrong PINs or birth dates; the office reissues the link
+  // from the weighing (WeighingsPage highlights it)
+  'portal.locked': { kind: 'warning', link: (payload) => weighingLink(payload) },
 })
 
 const DECISIONS = Object.freeze(['applied', 'rejected', 'cancelled'])
-const STORED_KEYS = Object.freeze(['ticket_id', 'count', 'status'])
+const LOCKOUTS = Object.freeze(['locked', 'disabled'])
+const STORED_KEYS = Object.freeze(['ticket_id', 'weighing_id', 'count', 'status'])
 
 const isId = (value) => Number.isInteger(value) && value > 0
 const isCount = (value) => Number.isInteger(value) && value >= 0
@@ -40,12 +44,20 @@ function queueLink(payload) {
     : { path: '/queue' }
 }
 
+// The weighing on the weighings page (highlighted when the page reads the focus target).
+function weighingLink(payload) {
+  const weighingId = payload?.weighing_id
+  return isId(weighingId)
+    ? { path: '/weighings', focus: { type: 'weighing', page: 'weighings', id: weighingId } }
+    : { path: '/weighings' }
+}
+
 export function isStaffToastType(type) {
   return typeof type === 'string' && Object.prototype.hasOwnProperty.call(TOASTS, type)
 }
 
-// What the history keeps of a staff event: the partita, the count and the state, so the link
-// still works after a reload; never the customer, the payment or anything else.
+// What the history keeps of a staff event: the partita or the weighing, the count and the state,
+// so the link still works after a reload; never the customer, the payment or anything else.
 export function storedStaffPayload(payload) {
   const stored = { event: payload?.event }
   for (const key of STORED_KEYS) {
@@ -69,6 +81,10 @@ export function staffToast(payload, t) {
     messageKey = `${key}.message_${status}`
     if (status === 'applied') toastKind = 'success'
   }
+  if (type === 'portal.locked') {
+    messageKey = `${key}.message_${LOCKOUTS.includes(payload.status) ? payload.status : 'locked'}`
+    if (payload.status === 'disabled') toastKind = 'error'
+  }
   return {
     kind: toastKind,
     title: t(`${key}.title`, { count: count ?? '' }),
@@ -83,11 +99,13 @@ export function staffLink(payload) {
   return isStaffToastType(type) ? TOASTS[type].link(payload) : null
 }
 
-// The four counts of GET /staff-alerts/summary/, in the panel's order, with their links (null:
-// the count opens nothing).
+// The counts of GET /staff-alerts/summary/, in the panel's order, with their links (null: the
+// count opens nothing). locked_links: the receipt links locked by wrong attempts (F5), reissued
+// from the weighings.
 export const SUMMARY_COUNTS = Object.freeze([
   { key: 'overdue_credits', link: { path: '/credits?status=overdue' } },
   { key: 'pending_corrections', link: { path: '/queue' } },
   { key: 'open_items', link: { path: '/reconciliation?tab=items' } },
   { key: 'sian_due', link: SIAN_REGISTRY_LINK },
+  { key: 'locked_links', link: { path: '/weighings' } },
 ].map(Object.freeze))

@@ -53,14 +53,17 @@ function TermsForm({ customer, terms, onSaved }) {
   const [regime, setRegime] = useState(terms.vat_regime || 'unknown')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const submissions = useSubmissionKeys()
   const save = async () => {
+    if (busy) return
     setBusy(true)
     setError('')
+    const body = { payment_terms_days: days === '' ? null : Number(days), payment_terms_agreement: agreement.trim(), vat_regime: regime }
     try {
-      await apiFetch(`/customers/${customer.id}/payment-terms/`, {
-        method: 'PATCH',
-        body: { payment_terms_days: days === '' ? null : Number(days), payment_terms_agreement: agreement.trim(), vat_regime: regime },
-      })
+      // a retry after no answer is replayed by the server, never applied twice
+      await submissions.send(`terms:${JSON.stringify(body)}`, (idempotencyKey) => apiFetch(`/customers/${customer.id}/payment-terms/`, {
+        method: 'PATCH', body, idempotencyKey,
+      }))
       addToast({ title: t('credits.terms.saved'), color: 'success' })
       onSaved?.()
     } catch (err) {
@@ -167,7 +170,9 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
 
   const agreeDue = async ({ reason, date }) => {
     try {
-      await apiFetch(`/credits/${agreeing.id}/`, { method: 'PATCH', body: { due_date: date, agreement_note: reason } })
+      await submissions.send(`due:${agreeing.id}:${date}:${reason}`, (idempotencyKey) => apiFetch(`/credits/${agreeing.id}/`, {
+        method: 'PATCH', body: { due_date: date, agreement_note: reason }, idempotencyKey,
+      }))
     } catch (err) {
       throw new Error(errorText(err, 'credits.account.due_failed'))
     }

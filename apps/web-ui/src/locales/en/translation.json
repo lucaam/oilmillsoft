@@ -884,6 +884,11 @@
     "_owner": "F5"
   },
   "molenda": {
+    "warning_generic": "Warning to confirm ({{code}})",
+    "confirm_reason": "Reason of the confirmation: {{warning}}",
+    "confirm_reason_help": "{{min}} to {{max}} characters.",
+    "confirm_reason_invalid": "The reason must have {{min}} to {{max}} characters.",
+    "undone_collected": "Delivery of batch #{{number}} undone: the batch was already collected and stays collected",
     "open": "Delivery",
     "open_aria": "Oil delivery of partita #{{number}}",
     "title": "Delivery of partita #{{number}}",
@@ -939,9 +944,15 @@
     "undone": "Delivery of partita #{{number}} undone",
     "undo_failed": "Could not undo the delivery.",
     "warnings": {
+      "SELF_INVOICE_REQUIRED": "Exempt agricultural producer: the oil given as molenda needs a self-invoice.",
+      "OIL_PAYMENT_DOCUMENT": "The oil given in payment must be documented.",
+      "FASCICOLO_NO_SALE": "The customer has no valid farm file: check before taking oil as molenda.",
       "molenda_without_tank": "Molenda without a tank: the molenda oil is not loaded into any mill tank."
     },
     "errors": {
+      "invalid_confirmations": "The confirmations of the warnings are not valid: close and open the delivery again.",
+      "correction_pending": "The oil of the batch has a correction waiting for its second approval: approve or cancel it before the delivery.",
+      "stock_negative": "Not enough stock of the customer in the tank: {{available}} available.",
       "reconciliation_open": "This partita has open reconciliation items: close them before the delivery.",
       "already_delivered": "The delivery of this partita is already recorded.",
       "delivery_not_allowed": "The delivery is not allowed in the current state of the partita.",
@@ -1799,6 +1810,7 @@
     "_owner": "ADM-1"
   },
   "stock": {
+    "warning_generic": "Warning ({{code}})",
     "tab": "Deposit account",
     "mill": "Mill",
     "cancel": "Cancel",
@@ -1884,6 +1896,7 @@
       "save_failed": "Could not change the destination."
     },
     "advance": {
+      "warnings_title": "Warnings",
       "skipped_title": "Partite not started",
       "skipped_row": "{{ticket}}: {{reason}}",
       "unknown_ticket": "Partita {{id}}",
@@ -1917,6 +1930,10 @@
       "tanks_failed": "Could not load the tanks."
     },
     "withdrawal": {
+      "time": "Time of the withdrawal",
+      "time_help": "Optional. Without a time, a past day is recorded at 23:59.",
+      "time_invalid": "Invalid time (HH:MM).",
+      "time_future": "Today's time cannot be later than now.",
       "title": "Withdrawal from the deposit",
       "save": "Record the withdrawal",
       "saved": "Withdrawal of {{kg}} recorded: balance {{balance}}",
@@ -1979,6 +1996,9 @@
       "balance_kg": "Balance"
     },
     "policy": {
+      "mixed_origin_tank_policy": "Tanks with oil of another origin (organic, PDO/PGI)",
+      "mixed_origin_tank_policy_confirm": "Ask for a confirmation",
+      "mixed_origin_tank_policy_warn": "Only warn",
       "title": "Stock and destination of the oil",
       "description": "The rules of the deposit: the destination proposed at the end of the milling, tanks with several owners, who adjusts the stock.",
       "milling_title": "Milling destination",
@@ -1987,7 +2007,7 @@
       "default_milling_destination_t0a": "Returned at once (T0A)",
       "default_milling_destination_t0b": "In deposit (T0B)",
       "tanks_title": "Tanks",
-      "tanks_help": "What happens when a tank receives oil of another owner, and whether the molenda must go into a tank.",
+      "tanks_help": "What happens when a tank receives oil of another owner or of another origin, and whether the molenda must go into a tank.",
       "multi_owner_tank_policy": "Tanks with several owners",
       "multi_owner_tank_policy_warn": "Warn",
       "multi_owner_tank_policy_block": "Block",
@@ -2089,6 +2109,7 @@
       "credit": "Partita {{number}}: {{amount}}"
     },
     "link": {
+      "load_failed": "Cannot read the customer's credits and payments.",
       "credit_title": "Link the document to a partita",
       "payment_title": "Link the document to a payment",
       "credit": "Partita",
@@ -2134,6 +2155,7 @@
     "updated": "Last change: {{when}} ({{who}})",
     "never_updated": "Default values, never changed",
     "summary": {
+      "locked_links": "Locked links: {{count}}",
       "overdue_credits": "Overdue credits: {{count}}",
       "pending_corrections": "Corrections to confirm: {{count}}",
       "open_items": "Open items: {{count}}",
@@ -2193,9 +2215,15 @@
       "sian_due": {
         "title": "SIAN deadlines",
         "message": "SIAN registrations due or overdue: {{count}}"
+      },
+      "portal_locked": {
+        "title": "Receipt link locked",
+        "message_locked": "Too many wrong attempts on the portal of a receipt: locked for an hour. You can reissue the link from the weighing.",
+        "message_disabled": "A receipt link is disabled after too many wrong attempts: reissue it from the weighing."
       }
     },
     "titles": {
+      "portal_locked": "Receipt links locked",
       "credit_overdue": "Overdue credits",
       "payment_recorded": "Payments recorded",
       "pickup_open_balance": "Pickups with an open balance",
@@ -2538,6 +2566,7 @@
   },
   "queue": {
     "board": {
+      "completed_warnings": "Batch #{{number}} completed, with warnings about the tank",
       "put_in_queue": "Put in queue",
       "start": "Start milling",
       "complete": "Complete…",
@@ -2656,7 +2685,11 @@
       "kg_invalid": "Invalid olive quantity: a number greater than zero, at most two decimals.",
       "advance_complete_capacity_unknown": "Completes {{completed}}, then starts queued batches up to the capacity (not available now).",
       "advance_start_capacity_unknown": "Starts queued batches up to the capacity (not available now).",
-      "advance_operations_waiting": "Some operations of this device are not applied yet: the preview shows the server's state."
+      "advance_operations_waiting": "Some operations of this device are not applied yet: the preview shows the server's state.",
+      "oil_refusals": {
+        "stock_negative": "Part of the batch's oil has already left the tank: the correction would take it below zero ({{available}} available).",
+        "tank_mixed_origin": "The batch's tank now holds oil of another origin (organic, PDO/PGI): the extra oil cannot go into it. Change the destination from the card."
+      }
     },
     "title": "Active Queue",
     "advance": "Advance milling",

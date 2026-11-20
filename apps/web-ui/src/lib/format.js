@@ -96,6 +96,8 @@ export function formatDateTime(value, options = { dateStyle: 'short', timeStyle:
 // Today in the mill's time zone as YYYY-MM-DD (date inputs, API date filters): the device's
 // own date was a day off around midnight on a PC set to another zone.
 export const millToday = (now = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: MILL_TIME_ZONE }).format(now)
+// "HH:MM" of the mill (Europe/Rome), as an <input type="time"> value
+export const millTimeNow = (now = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: MILL_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now)
 
 export const formatTime = (value, { seconds = false } = {}) => formatDateTime(value, {
   hour: '2-digit',

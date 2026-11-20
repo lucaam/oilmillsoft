@@ -95,7 +95,7 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
     await loginAs(page, 'office')
     const f2 = api(page)
     const summary = await f2.getJson('/staff-alerts/summary/')
-    expect(Object.keys(summary).sort()).toEqual(['open_items', 'overdue_credits', 'pending_corrections', 'sian_due'])
+    expect(Object.keys(summary).sort()).toEqual(['locked_links', 'open_items', 'overdue_credits', 'pending_corrections', 'sian_due'])
 
     await page.goto('/dashboard')
     await page.locator('[data-test-subj="shell-notifications"]').click()
@@ -106,6 +106,8 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
     await expect(header.locator('[data-test-subj="staff-alert-count-overdue_credits"]')).toHaveAttribute('data-count', String(summary.overdue_credits))
     await expect(header.locator('[data-test-subj="staff-alert-count-pending_corrections"]')).toHaveAttribute('data-count', String(summary.pending_corrections))
     await expect(header.locator('[data-test-subj="staff-alert-count-sian_due"]')).toHaveAttribute('data-count', String(summary.sian_due))
+    // F5: the receipt links locked by wrong attempts
+    await expect(header.locator('[data-test-subj="staff-alert-count-locked_links"]')).toHaveAttribute('data-count', String(summary.locked_links))
 
     await loginAs(page, 'tablet')
     await page.goto('/queue')
