@@ -682,7 +682,8 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
             return _bad_request("notes deve essere un testo.", "invalid_notes")
         try:
             batch = queue_service.record_oil(batch.id, actor=request.user, notes=notes, expected_version=version, **oil)
-        except queue_service.QueueError as exc:
+        except (queue_service.QueueError, *SEAM_ERRORS) as exc:
+            # the tank of a T0B milling follows the oil (services.stock: 409 stock_negative...)
             return Response(exc.as_dict(), status=exc.status)
         except oil_service.OilError as exc:
             return _bad_request(str(exc), "invalid_oil")

@@ -161,10 +161,25 @@ def test_the_queue_undo_of_a_pickup_cancels_the_credit_too(office):
 def test_a_delivered_partita_is_left_to_the_delivery_undo():
     ticket, credit = collected_partita()
     OilSettlementFactory(ticket=ticket, amount_due_cash=D("228.52"))
+    assert credits.on_pickup_undone(ticket, actor=None) is None
+    credit.refresh_from_db()
+    assert credit.status == "open"
+
+
+def test_the_pickup_undone_is_the_queue_s_explicit_call_not_a_save_signal(office):
+    """Only queue.transition cancels the provisional credit (set-status, the undo): a save of the
+    ticket elsewhere (a reset, a data fix) leaves the credit alone."""
+    ticket, credit = collected_partita()
+    Q.objects.filter(pk=ticket.pk).update(status=Q.STATUS_COLLECTED)
     ticket.status = Q.STATUS_COMPLETED
     ticket.save(update_fields=["status"])
     credit.refresh_from_db()
-    assert credit.status == "open"
+    assert credit.status == "open" and not AuditEvent.objects.filter(event_type="credit.cancelled").exists()
+    Q.objects.filter(pk=ticket.pk).update(status=Q.STATUS_COLLECTED)
+    queue_service.transition(ticket.id, Q.STATUS_COMPLETED, actor=office.user)
+    credit.refresh_from_db()
+    assert credit.status == "cancelled"
+    assert AuditEvent.objects.get(event_type="credit.cancelled").actor == office.user
 
 
 # --- AC-23…AC-26: payments and allocations ---------------------------------------------------------

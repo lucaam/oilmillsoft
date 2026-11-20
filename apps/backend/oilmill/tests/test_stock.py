@@ -336,8 +336,8 @@ def test_p08_oil_of_the_same_origin_does_not_warn_and_the_origins_of_a_tank_are_
     assert stock.tank_origins([storage.id])[storage.id] == [{"is_organic": False, "certification": "dop", "certification_name": "Terra di Bari"}]
 
 
-def test_p08_with_the_warn_policy_mixing_is_only_a_warning(monkeypatch):
-    monkeypatch.setattr(stock, "mixed_origin_policy", lambda policy=None: stock.MIXED_ORIGIN_WARN)
+def test_p08_with_the_warn_policy_mixing_is_only_a_warning():
+    AdminPolicyFactory(mixed_origin_tank_policy="warn")  # the stock section of the policy (0068)
     storage = tank()
     t0b(storage, weighings=[WeighingFactory(is_organic=False)])
     _ticket, batch = milled(weighings=[WeighingFactory(is_organic=True)])
@@ -346,7 +346,11 @@ def test_p08_with_the_warn_policy_mixing_is_only_a_warning(monkeypatch):
 
 
 def test_the_mixed_origin_policy_defaults_to_a_confirmation():
-    assert stock.mixed_origin_policy(AdminPolicy.get_current()) == stock.MIXED_ORIGIN_CONFIRM
+    policy = AdminPolicy.get_current()
+    assert policy.mixed_origin_tank_policy == "confirm"
+    assert stock.mixed_origin_policy(policy) == stock.MIXED_ORIGIN_CONFIRM
+    AdminPolicy.objects.filter(pk=policy.pk).update(mixed_origin_tank_policy="warn")
+    assert stock.mixed_origin_policy() == stock.MIXED_ORIGIN_WARN
 
 
 # --- ADM2-P12: the correction of a T0B oil -----------------------------------------------------------
@@ -423,6 +427,42 @@ def test_a_transfer_of_organic_oil_into_conventional_oil_asks_for_a_confirmation
     done = post(office, "/api/v1/stock/transfers/", {**base, "acknowledge": ["tank_mixed_origin"]})
     assert done.status_code == 201
     assert "tank_mixed_origin" in {warning["code"] for warning in done.json()["warnings"]}
+
+
+ORGANIC = {"is_organic": True, "certification": "", "certification_name": ""}
+
+
+def test_a_transfer_carries_the_provenance_of_the_oil_into_the_new_tank(office):
+    """BIO oil moved by a transfer stays BIO in the new tank (the transfer has no partita: it
+    stores the provenance it carries), and the emptied tank no longer lists it."""
+    source, target = tank(), tank()
+    organic, _batch = t0b(source, weighings=[WeighingFactory(is_organic=True)])  # 37.79 kg
+    moved = post(office, "/api/v1/stock/transfers/", {"from_tank_id": source.id, "to_tank_id": target.id,
+                                                      "customer_id": organic.customer_id, "kg": "37.79",
+                                                      "reason": "Travaso dell'olio biologico"})
+    assert moved.status_code == 201, moved.content
+    into = TM.objects.get(kind="transfer_in")
+    assert (into.ticket_id, into.origin_keys) == (None, [[True, "", ""]])
+    assert stock.tank_origins([source.id, target.id]) == {source.id: [], target.id: [ORGANIC]}
+    # conventional oil into the tank of the BIO oil: the mix asks a confirmation (default policy)
+    _ticket, conventional = milled(weighings=[WeighingFactory(is_organic=False)])
+    with pytest.raises(stock.StockError) as refused:
+        stock.on_milling_completed(conventional, destination="t0b", tank_id=target.id, actor=None)
+    assert (refused.value.status, refused.value.code) == (409, "tank_mixed_origin")
+    # the emptied source takes it without a word
+    movements, warnings = stock.on_milling_completed(conventional, destination="t0b", tank_id=source.id, actor=None)
+    assert len(movements) == 1 and "tank_mixed_origin" not in {warning["code"] for warning in warnings}
+
+
+def test_a_partial_transfer_leaves_the_provenance_in_both_tanks_and_a_reversal_takes_it_back(office, admin):
+    source, target = tank(), tank()
+    organic, _batch = t0b(source, weighings=[WeighingFactory(is_organic=True)])
+    out = post(office, "/api/v1/stock/transfers/", {"from_tank_id": source.id, "to_tank_id": target.id,
+                                                    "customer_id": organic.customer_id, "kg": "10.00",
+                                                    "reason": "Travaso parziale per pulizia"}).json()["movements"][0]
+    assert stock.tank_origins([source.id, target.id]) == {source.id: [ORGANIC], target.id: [ORGANIC]}
+    assert post(admin, f"/api/v1/tank-movements/{out['id']}/reverse/", {"reason": "Travaso annullato, botte sbagliata"}).status_code == 201
+    assert stock.tank_origins([source.id, target.id]) == {source.id: [ORGANIC], target.id: []}
 
 
 def test_losses_and_opening_balances_need_the_policy_role_and_a_reason(client):

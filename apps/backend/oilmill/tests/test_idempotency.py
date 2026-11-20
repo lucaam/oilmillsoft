@@ -116,7 +116,7 @@ def test_a_replay_publishes_nothing(tablet, monkeypatch, django_capture_on_commi
 
     sent = []
     monkeypatch.setattr(signals, "_publish", lambda group, payload: sent.append(payload["event"]))
-    monkeypatch.setattr(signals, "send_push_event", lambda payload: None)
+    monkeypatch.setattr(signals, "queue_push_event", lambda payload: None)
     ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
     key = _key()
     url = f"/api/v1/queue-tickets/{ticket.id}/set-status/"

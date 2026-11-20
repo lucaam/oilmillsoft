@@ -99,7 +99,9 @@ def test_the_year_alone_no_longer_unlocks(client):
     assert _unlock(client, token, "04/05/1975").status_code == 400  # ISO dates only
 
 
-def test_unlock_lockout_expires_and_a_success_resets_it(client):
+def test_unlock_lockout_expires_and_a_success_does_not_restart_the_attempts(client):
+    """The counters are shared with the portal's PIN: a correct date leaves them as they are (as a
+    correct PIN does), so the attempts after it still lead to the next lockout."""
     _, weighing = _ticket_with_weighing(birth_year=1975)
     link = PublicLink.for_weighing(weighing)
 
@@ -109,7 +111,9 @@ def test_unlock_lockout_expires_and_a_success_resets_it(client):
 
     assert _unlock(client, link.token, "1975-05-04").status_code == 200
     link.refresh_from_db()
-    assert (link.unlock_failures, link.unlock_locked_until) == (0, None)
+    assert link.unlock_failures == 5
+    assert [_unlock(client, link.token, f"1975-05-{day}").status_code for day in range(15, 20)] == [403] * 5  # the 10th locks
+    assert _unlock(client, link.token, "1975-05-04").status_code == 429
 
 
 def test_too_many_wrong_answers_disable_the_unlock_until_the_office_reissues_the_link(client):

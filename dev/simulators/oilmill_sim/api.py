@@ -26,6 +26,26 @@ log = logging.getLogger("sim.api")
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
+class ApiError(PermanentError):
+    """A refused call (4xx other than 401/403/429): the HTTP ``status``, the backend's stable
+    ``code`` and its ``data`` (the error body: ids, codes and amounts, never logged whole), so a
+    simulator can react to a known refusal (e.g. ``fascicolo_required``) instead of skipping."""
+
+    def __init__(self, message: str, *, status: int, code: str = "", data: dict | None = None):
+        super().__init__(message)
+        self.status = status
+        self.code = code
+        self.data = data or {}
+
+
+def _body(response: requests.Response) -> dict:
+    try:
+        body = response.json()
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
 def _detail(response: requests.Response) -> str:
     """What an error says, without echoing values: ``detail`` (server-written messages) or
     the names of the fields that were refused."""
@@ -114,7 +134,10 @@ class Backend:
             raise TransientError(f"{method} {path}: HTTP {response.status_code}")
         if response.status_code >= 500:
             raise TransientError(f"{method} {path}: HTTP {response.status_code}", max_attempts=3)
-        raise PermanentError(f"{method} {path}: HTTP {response.status_code} {_detail(response)}".rstrip())
+        body = _body(response)
+        code = body.get("code") if isinstance(body.get("code"), str) else ""
+        raise ApiError(f"{method} {path}: HTTP {response.status_code} {_detail(response)}".rstrip(),
+                       status=response.status_code, code=code, data=body)
 
     def get(self, path: str, **params):
         return self.request("GET", path, params=params or None)

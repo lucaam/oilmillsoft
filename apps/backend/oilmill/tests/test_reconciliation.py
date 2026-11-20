@@ -285,6 +285,7 @@ def test_p12_audit_events_and_items_hold_ids_amounts_and_codes_only(client, monk
     published = []
     monkeypatch.setattr(realtime, "publish_after_commit", lambda groups, payload, push=False: published.append((groups, payload)))
     office = login(client, R.ROLE_OFFICE)
+    office_user = office.user  # the same client logs in as an admin below
     customer = _personal(CustomerFactory())
     _ticket, credit = collected_partita(customer)
     payment = _without_document(office, customer)
@@ -306,8 +307,11 @@ def test_p12_audit_events_and_items_hold_ids_amounts_and_codes_only(client, monk
     assert {payload["event"] for payload in staff} == {"payment.recorded", "payment.updated", "payment.voided", "credit.updated",
                                                        "reconciliation.updated"}
     for payload in staff:
-        assert set(payload) <= {"event", "id", "customer_id", "item_ids"}
+        assert set(payload) <= {"event", "id", "customer_id", "item_ids", "actor_id"}
     assert {"event": "credit.updated", "id": credit.id} in staff
+    # the office events carry who did it (the author's own toast and push are skipped)
+    recorded = next(payload for payload in staff if payload["event"] == "payment.recorded")
+    assert recorded["actor_id"] == office_user.id
 
 
 def test_p12_the_public_endpoints_carry_no_credit(client):

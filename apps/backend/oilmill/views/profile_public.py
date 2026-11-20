@@ -18,6 +18,7 @@ from ..models import (
     PushSubscription,
     QueueTicket,
 )
+from ..notification_prefs import types_for
 from ..public_payloads import (
     HUNDREDTHS,
     WEIGHING_KG,
@@ -30,11 +31,11 @@ from ..public_payloads import (
 from ..serializers import (
     UserProfileSerializer,
 )
+from ..services import portal as portal_service
 from ..services.insights import build_operations_insights
 from ..services.partita import first_weighing
 from ..throttling import PublicUnlockRateThrottle
 from .common import (
-    NOTIFICATION_TYPES,
     _get_default_preferences_for_role,
     _get_or_create_profile,
     _parse_bool,
@@ -57,8 +58,9 @@ def current_user(request):
         if prefs is not None:
             if not isinstance(prefs, (list, tuple)):
                 return Response({"detail": "notification_preferences must be a list."}, status=status.HTTP_400_BAD_REQUEST)
-            # sanitize prefs to allowed types
-            sanitized = [p for p in prefs if p in NOTIFICATION_TYPES]
+            # only the types of the user's role: the office ones (staff group) for the STAFF only
+            allowed = types_for(profile.role)
+            sanitized = [p for p in prefs if p in allowed]
             profile.notification_preferences = sanitized
             update_fields.append("notification_preferences")
 
@@ -178,8 +180,10 @@ def push_subscription(request):
 send_customer_notification = CustomerNotificationSendView.as_view()
 
 
-# Name unlock (full date of birth): 5 wrong answers lock the link for an hour; 15 since the
-# last success disable the unlock until the office reissues the link (Pesate page).
+# Name unlock (full date of birth): every 5th wrong answer locks the link for an hour; 15 disable
+# the unlock until the office reissues the link (Pesate page) or prints a new customer copy (a
+# new PIN). The counters are shared with the portal's PIN (services.portal) and a success never
+# resets them: neither path can be used to keep guessing the other.
 UNLOCK_MAX_FAILURES = 5
 UNLOCK_LOCKOUT = timedelta(hours=1)
 UNLOCK_MAX_TOTAL_FAILURES = 15
@@ -285,15 +289,18 @@ def public_link_unlock(request, token):
             return Response({"detail": "Dati cliente non disponibili"}, status=status.HTTP_404_NOT_FOUND)
 
         if customer.birth_date == birth_date:
-            if link.unlock_failures or link.unlock_locked_until:
-                link.unlock_failures = 0
-                link.unlock_locked_until = None
-                link.save(update_fields=["unlock_failures", "unlock_locked_until"])
+            # The counters are left alone, as a correct PIN leaves them (services.portal): they
+            # are shared with the PIN of the portal, and whoever knows the birth date resetting
+            # them could guess the PIN for ever (4 wrong PINs, the birth date, again). Only a new
+            # PIN (a reprint) or a reissued link restarts them.
             _record_audit_event("public.unlock", {"weighing_id": link.weighing_id, "customer_number": customer.customer_number}, actor=request.user, target=link.weighing)
             return Response({"unlocked_name": customer.full_name})
 
         link.unlock_failures += 1
-        if link.unlock_failures % UNLOCK_MAX_FAILURES == 0:
+        locks = link.unlock_failures % UNLOCK_MAX_FAILURES == 0
+        if locks:
             link.unlock_locked_until = now + UNLOCK_LOCKOUT
         link.save(update_fields=["unlock_failures", "unlock_locked_until"])
+        if locks:  # the office sees it (audit and the staff event portal.locked) and reissues the link
+            portal_service.record_lockout(link, actor=request.user, path="birth_date")
     return Response({"detail": "Data di nascita non corrisponde"}, status=status.HTTP_403_FORBIDDEN)

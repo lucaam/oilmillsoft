@@ -440,6 +440,7 @@ def _add_line(ticket, item_id, quantity, *, actor, note):
         line = _stored_line(charge)
         audit("charges.line_added", {"ticket_id": ticket.id, "queue_number": ticket.queue_number, "line": _audit_line(line)},
               actor=actor, target=ticket, before=None, after=_audit_line(line))
+        _amount_changed(ticket, actor)  # a line added after the pickup: the provisional credit follows
         _publish(ticket, actor)
         result = summary(ticket)
     result["line"] = line
@@ -462,6 +463,7 @@ def remove_line(ticket, line_id, *, actor):
         charge.delete()
         audit("charges.line_removed", {"ticket_id": ticket.id, "queue_number": ticket.queue_number, "line": _audit_line(line)},
               actor=actor, target=ticket, before=_audit_line(line), after=None)
+        _amount_changed(ticket, actor)
         _publish(ticket, actor)
         return summary(ticket)
 

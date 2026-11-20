@@ -88,7 +88,7 @@ def test_customer_event_payload_has_no_personal_data(monkeypatch, django_capture
 
     sent = []
     monkeypatch.setattr(signals, "_publish", lambda group, payload: sent.append(payload))
-    monkeypatch.setattr(signals, "send_push_event", lambda payload: None)
+    monkeypatch.setattr(signals, "queue_push_event", lambda payload: None)
     with django_capture_on_commit_callbacks(execute=True):
         CustomerFactory(full_name="Mario Rossi", tax_code="RSSMRA80A01H501U", phone="080123456", address="Via Roma 1")
 
