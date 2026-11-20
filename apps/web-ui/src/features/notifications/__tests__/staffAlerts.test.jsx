@@ -9,8 +9,13 @@ vi.mock('../../../notifications/NotificationProvider', () => ({
 
 import PaymentReminderAction from '../PaymentReminderAction'
 import StaffAlertsPolicyPanel from '../StaffAlertsPolicyPanel'
-import { staffLink, staffToast, storedStaffPayload } from '../staffEvents'
+import StaffAlertSummary from '../StaffAlertSummary'
+import { SUMMARY_COUNTS, staffLink, staffToast, storedStaffPayload } from '../staffEvents'
+import { ROUTES, pathFor } from '../../../routes'
 import i18n from '../../../i18n'
+import { can } from '../../../capabilities'
+import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
+import { resetNetworkForTests } from '../../../offline/network'
 
 // WP-NOT (amministrazione-sian-pacchetti.md §7.3, §7.5): the manual payment reminder, the
 // `notifications` policy panel and the office's toast texts.
@@ -241,6 +246,24 @@ describe('StaffAlertsPolicyPanel', () => {
     expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1)
   })
 
+  it('saves for the roles of notifications.policy only, and never offline', async () => {
+    expect(can(admin, 'notifications.policy')).toBe(true)
+    expect(can({ role: 'superuser' }, 'notifications.policy')).toBe(true)
+    expect(can(office, 'notifications.policy')).toBe(false)
+    const calls = routes({ 'GET /admin-policy/notifications/': POLICY })
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    resetNetworkForTests()
+    render(<EuiProvider colorMode="light"><ConnectivityProvider user={admin}><StaffAlertsPolicyPanel user={admin} onSaved={vi.fn()} /></ConnectivityProvider></EuiProvider>)
+    const interval = await screen.findByTestId('policy-notify-interval')
+    fireEvent.change(interval, { target: { value: '10' } })
+    expect(screen.getByTestId('policy-notify-save')).toBeDisabled()
+    expect(screen.getByTestId('policy-notify-save-offline-reason')).toHaveTextContent('Non disponibile offline')
+    // Enter in the field submits the form: nothing leaves either
+    fireEvent.submit(interval.closest('form'))
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    expect(calls.filter((call) => call.method === 'PATCH')).toEqual([])
+  })
+
   it('offers a retry when the policy cannot be read, and is hidden from the other roles', async () => {
     routes({ 'GET /admin-policy/notifications/': () => json({ detail: 'down' }, 503) })
     const { container, rerender } = wrap(<StaffAlertsPolicyPanel user={admin} onSaved={vi.fn()} />)
@@ -275,7 +298,31 @@ describe('staffEvents', () => {
       event: 'oil_correction.decided', ticket_id: 11, status: 'applied',
     })
     expect(staffLink({ event: 'pickup.open_balance', ticket_id: 4 })).toEqual({ path: '/queue', focus: { type: 'queue', page: 'queue', id: 4 } })
-    expect(staffLink({ event: 'sian.due', count: 1 })).toEqual({ path: '/sian_registry' })
     expect(staffLink({ event: 'queue.updated', id: 1 })).toBeNull()
+  })
+
+  // the SIAN registry is ADM-4's page (wave F): until its route exists, no SIAN link at all
+  it('links the SIAN deadlines to the SIAN registry only once its route exists', () => {
+    const registry = ROUTES.find((route) => route.id === 'sian_registry')
+    const expected = registry ? { path: pathFor('sian_registry') } : null
+    expect(staffLink({ event: 'sian.due', count: 1 })).toEqual(expected)
+    expect(staffToast({ event: 'sian.due', count: 1 }, t).link).toEqual(expected)
+    expect(SUMMARY_COUNTS.find((item) => item.key === 'sian_due').link).toEqual(expected)
+    // every other link of a count or a toast is a route of the app
+    const paths = new Set(ROUTES.map((route) => pathFor(route.id)))
+    for (const { link } of SUMMARY_COUNTS) if (link) expect(paths.has(link.path.split('?')[0]), link.path).toBe(true)
+  })
+
+  it('makes a SIAN count above zero no link while the registry is missing', async () => {
+    routes({ 'GET /staff-alerts/summary/': { overdue_credits: 0, pending_corrections: 0, open_items: 0, sian_due: 2 } })
+    const onOpenLink = vi.fn()
+    wrap(<StaffAlertSummary user={office} onOpenLink={onOpenLink} />)
+    const badge = await screen.findByTestId('staff-alert-count-sian_due')
+    await waitFor(() => expect(badge).toHaveAttribute('data-count', '2'))
+    if (ROUTES.some((route) => route.id === 'sian_registry')) return // wave F: covered above
+    expect(within(badge).queryByRole('button')).toBeNull()
+    expect(badge.tagName).not.toBe('BUTTON')
+    fireEvent.click(badge)
+    expect(onOpenLink).not.toHaveBeenCalled()
   })
 })

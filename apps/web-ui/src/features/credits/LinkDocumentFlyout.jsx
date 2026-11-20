@@ -21,6 +21,7 @@ import {
 import { ApiError, apiFetch } from '../../lib/api'
 import { formatEuro, millToday } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
+import OnlineOnly from '../../offline/OnlineOnly'
 import { documentLabel, errorText, loadUsableDocuments, newIdempotencyKey, parseAmount } from './creditsApi'
 
 // The fiscal document of a payment issued after it (docs/specs/amministrazione-sian-pacchetti.md
@@ -147,7 +148,9 @@ export default function LinkDocumentFlyout({ payment, customerLabel, onClose, on
         <EuiFlexGroup justifyContent="spaceBetween">
           <EuiFlexItem grow={false}><EuiButtonEmpty onClick={onClose} data-test-subj="recon-link-cancel">{t('credits.cancel')}</EuiButtonEmpty></EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiButton fill isLoading={busy} onClick={save} data-test-subj="recon-link-save">{t('credits.link.save')}</EuiButton>
+            <OnlineOnly>
+              <EuiButton fill isLoading={busy} onClick={save} data-test-subj="recon-link-save">{t('credits.link.save')}</EuiButton>
+            </OnlineOnly>
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlyoutFooter>

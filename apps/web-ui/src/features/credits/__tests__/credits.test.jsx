@@ -11,9 +11,12 @@ import CreditBadge from '../CreditBadge'
 import CreditsPolicyPanel from '../CreditsPolicyPanel'
 import CustomerAccountPanel, { customerAccountTab } from '../CustomerAccountPanel'
 import PaymentFlyout from '../PaymentFlyout'
+import ReasonModal from '../ReasonModal'
 import RecordPaymentButton from '../RecordPaymentButton'
 import usePickupGuard from '../usePickupGuard'
 import { oilAmount, parseAmount, sumAmounts } from '../creditsApi'
+import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
+import { resetNetworkForTests } from '../../../offline/network'
 
 // WP-PAG+ADM-5 (amministrazione-sian-pacchetti.md §5.5, fase-2-pagamenti-e-limiti.md §2.8): the
 // credit slots of weighings, queue and customers, the payment flyout and the policy panel.
@@ -257,5 +260,54 @@ describe('CreditsPolicyPanel', () => {
     wrap(<CreditsPolicyPanel user={office} onSaved={vi.fn()} />)
     expect(await screen.findByTestId('policy-credits-document')).toBeDisabled()
     expect(screen.queryByTestId('policy-credits-save')).toBeNull()
+  })
+})
+
+// Money is never moved offline (fase-2-ux-offline.md §3.1): every action that records, voids,
+// links or allocates is disabled with the reason, as stock, delivery and compliance.
+describe('the money actions offline', () => {
+  const offline = (node) => {
+    // the browser says offline (every answer reads navigator.onLine again)
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    resetNetworkForTests()
+    return render(<EuiProvider colorMode="light"><ConnectivityProvider user={{ id: 2, ...admin }}>{node}</ConnectivityProvider></EuiProvider>)
+  }
+  const payment = { id: 5, customer_id: 7, received_on: '2026-11-18', amount: '50.00', method: 'cash', fiscal_document: null, has_document: false,
+    document_pending_reason: 'Registratore guasto oggi', recorded_by_username: 'office', voided_at: null, allocated: '0.00', unallocated: '50.00', allocations: [] }
+
+  it('disables recording, allocating, linking, voiding and agreeing in the account panel', async () => {
+    const { writes } = server([['/customers/7/account/', account({ payments: [payment] })]])
+    offline(<CustomerAccountPanel customer={customer} user={admin} onChanged={vi.fn()} />)
+    expect(await screen.findByTestId('credits-account-residual')).toHaveTextContent('228,52')
+    for (const subject of ['credits-account-record-payment', 'credits-account-allocate-5', 'credits-account-link-document-5', 'credits-account-void-5',
+      'credits-agree-due-11', 'credits-terms-save', 'reminder-open']) {
+      expect(screen.getByTestId(subject), subject).toBeDisabled()
+    }
+    expect(screen.getByTestId('credits-account-record-payment-offline-reason')).toHaveTextContent('Non disponibile offline')
+    fireEvent.click(screen.getByTestId('credits-account-allocate-5'))
+    expect(writes).toEqual([])
+  })
+
+  it('disables the payment and its confirmation, the policy save and the confirmation of a reason', async () => {
+    server([['/customers/7/account/', account()], ['/admin-policy/credits/', policy], ['/fiscal-documents/', { count: 0, results: [] }]])
+    const { unmount } = offline(<PaymentFlyout customer={customer} presetTicketId={3} onClose={vi.fn()} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('payment-residual')).toHaveTextContent('228,52')
+    expect(screen.getByTestId('payment-save')).toBeDisabled()
+    unmount()
+    const policyPanel = offline(<CreditsPolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-credits-save')).toBeDisabled()
+    policyPanel.unmount()
+    const record = offline(<RecordPaymentButton ticket={collected} user={office} onChanged={vi.fn()} />)
+    expect(screen.getByTestId('credits-record-payment')).toBeDisabled()
+    record.unmount()
+    // the voids, the agreed due dates and the closings of the reconciliation
+    const onConfirm = vi.fn()
+    offline(<ReasonModal title="Annulla" label="Motivo" minLength={5} confirmText="Annulla l'incasso" danger testSubj="credits-void" onConfirm={onConfirm} onCancel={vi.fn()} />)
+    fireEvent.change(screen.getByTestId('credits-void-reason'), { target: { value: 'Registrato due volte' } })
+    expect(screen.getByTestId('credits-void-confirm')).toBeDisabled()
+    expect(screen.getByTestId('credits-void-confirm-offline-reason')).toHaveTextContent('Non disponibile offline')
+    expect(screen.getByTestId('credits-void-cancel')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('credits-void-confirm'))
+    expect(onConfirm).not.toHaveBeenCalled()
   })
 })

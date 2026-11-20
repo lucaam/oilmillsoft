@@ -75,6 +75,7 @@ export const CAPABILITIES = Object.freeze({
   'reconciliation.scan': ADMINS, // POST /reconciliation/scan/
   // WP-NOT §7.4 (also the `staff` websocket of the NotificationProvider)
   'staff_alerts.read': STAFF,
+  'notifications.policy': ADMINS, // PATCH /admin-policy/notifications/
 })
 
 // own keys only: a name such as "constructor" is no capability and no group

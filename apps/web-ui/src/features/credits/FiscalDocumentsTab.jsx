@@ -26,6 +26,7 @@ import { can } from '../../capabilities'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
 import { formatEuro, millToday } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
+import OnlineOnly from '../../offline/OnlineOnly'
 import ReasonModal from './ReasonModal'
 import { DOCUMENT_KINDS, VOID_REASON_MIN, errorText, loadAccount, newIdempotencyKey, parseAmount, useSubmissionKeys } from './creditsApi'
 
@@ -179,7 +180,11 @@ function NewDocumentFlyout({ onClose, onSaved }) {
       <EuiFlyoutFooter>
         <EuiFlexGroup justifyContent="spaceBetween">
           <EuiFlexItem grow={false}><EuiButtonEmpty onClick={onClose} data-test-subj="fiscal-cancel">{t('credits.cancel')}</EuiButtonEmpty></EuiFlexItem>
-          <EuiFlexItem grow={false}><EuiButton fill isLoading={busy} onClick={save} data-test-subj="fiscal-save">{t('credits.fiscal.save')}</EuiButton></EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <OnlineOnly>
+              <EuiButton fill isLoading={busy} onClick={save} data-test-subj="fiscal-save">{t('credits.fiscal.save')}</EuiButton>
+            </OnlineOnly>
+          </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlyoutFooter>
     </EuiFlyout>
@@ -249,7 +254,9 @@ export default function FiscalDocumentsTab({ user }) {
     ...(can(user, 'fiscal_documents.void') ? [{
       name: t('credits.columns.actions'),
       render: (row) => (row.voided ? null : (
-        <EuiButtonEmpty size="xs" color="danger" onClick={() => setVoiding(row)} data-test-subj="fiscal-void">{t('credits.fiscal.void')}</EuiButtonEmpty>
+        <OnlineOnly showReason={false}>
+          <EuiButtonEmpty size="xs" color="danger" onClick={() => setVoiding(row)} data-test-subj="fiscal-void">{t('credits.fiscal.void')}</EuiButtonEmpty>
+        </OnlineOnly>
       )),
     }] : []),
   ]
@@ -274,7 +281,9 @@ export default function FiscalDocumentsTab({ user }) {
         </EuiFlexItem>
         {can(user, 'fiscal_documents.write') && (
           <EuiFlexItem grow={false}>
-            <EuiButton size="s" iconType="plusInCircle" onClick={() => setCreating(true)} data-test-subj="fiscal-new-open">{t('credits.fiscal.new')}</EuiButton>
+            <OnlineOnly>
+              <EuiButton size="s" iconType="plusInCircle" onClick={() => setCreating(true)} data-test-subj="fiscal-new-open">{t('credits.fiscal.new')}</EuiButton>
+            </OnlineOnly>
           </EuiFlexItem>
         )}
       </EuiFlexGroup>

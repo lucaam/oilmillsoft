@@ -25,6 +25,7 @@ import {
 import { ApiError, apiFetch } from '../../lib/api'
 import { formatEuro, millToday } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
+import OnlineOnly from '../../offline/OnlineOnly'
 import {
   METHODS,
   REASON_MIN,
@@ -398,15 +399,17 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
                   </p>
                 ))}
                 <p>{t('credits.payment.confirm_note')}</p>
-                <EuiButton
-                  size="s"
-                  color="warning"
-                  isLoading={busy}
-                  onClick={() => submit(confirmation.map((warning) => warning.code))}
-                  data-test-subj="payment-confirm"
-                >
-                  {t('credits.payment.confirm')}
-                </EuiButton>
+                <OnlineOnly>
+                  <EuiButton
+                    size="s"
+                    color="warning"
+                    isLoading={busy}
+                    onClick={() => submit(confirmation.map((warning) => warning.code))}
+                    data-test-subj="payment-confirm"
+                  >
+                    {t('credits.payment.confirm')}
+                  </EuiButton>
+                </OnlineOnly>
               </EuiCallOut>
             )}
             {error && <EuiCallOut color="danger" title={error} data-test-subj="payment-error" />}
@@ -419,9 +422,12 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
             <EuiButtonEmpty onClick={onClose} data-test-subj="payment-cancel">{t('credits.cancel')}</EuiButtonEmpty>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiButton fill isLoading={busy} isDisabled={!account || Boolean(confirmation)} onClick={() => submit()} data-test-subj="payment-save">
-              {t('credits.payment.save')}
-            </EuiButton>
+            {/* money is never recorded offline (fase-2-ux-offline.md §3.1) */}
+            <OnlineOnly>
+              <EuiButton fill isLoading={busy} isDisabled={!account || Boolean(confirmation)} onClick={() => submit()} data-test-subj="payment-save">
+                {t('credits.payment.save')}
+              </EuiButton>
+            </OnlineOnly>
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlyoutFooter>

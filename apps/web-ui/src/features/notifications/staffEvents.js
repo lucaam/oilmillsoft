@@ -6,7 +6,14 @@
 // ("Crediti scaduti: 3", "Correzione olio da confermare"), never a name or an amount, and what
 // the notification history keeps (localStorage) is narrower still: `storedStaffPayload`.
 
-// type -> { kind, link(payload) } ; the texts are notification_events.staff.<type with "_">.*
+// The SIAN registry is ADM-4's page (wave F: route `sian_registry`, path /sian_registry, spec
+// §2 F0 and §7.5). Until that route exists the SIAN links are null and lead nowhere, so a toast
+// or a count never opens a missing page; staffAlerts.test.jsx fails when the route appears, to
+// set the link here.
+const SIAN_REGISTRY_LINK = null
+
+// type -> { kind, link(payload) } (a link may be null: nothing to open); the texts are
+// notification_events.staff.<type with "_">.*
 const TOASTS = Object.freeze({
   'credit.overdue': { kind: 'warning', link: () => ({ path: '/credits?status=overdue' }) },
   'payment.recorded': { kind: 'success', link: () => ({ path: '/credits' }) },
@@ -16,7 +23,7 @@ const TOASTS = Object.freeze({
   'oil_correction.reminder': { kind: 'warning', link: () => ({ path: '/queue' }) },
   'compliance.override': { kind: 'warning', link: (payload) => queueLink(payload) },
   'reconciliation.digest': { kind: 'warning', link: () => ({ path: '/reconciliation?tab=items' }) },
-  'sian.due': { kind: 'warning', link: () => ({ path: '/sian_registry' }) },
+  'sian.due': { kind: 'warning', link: () => SIAN_REGISTRY_LINK },
 })
 
 const DECISIONS = Object.freeze(['applied', 'rejected', 'cancelled'])
@@ -76,10 +83,11 @@ export function staffLink(payload) {
   return isStaffToastType(type) ? TOASTS[type].link(payload) : null
 }
 
-// The four counts of GET /staff-alerts/summary/, in the panel's order, with their links.
+// The four counts of GET /staff-alerts/summary/, in the panel's order, with their links (null:
+// the count opens nothing).
 export const SUMMARY_COUNTS = Object.freeze([
   { key: 'overdue_credits', link: { path: '/credits?status=overdue' } },
   { key: 'pending_corrections', link: { path: '/queue' } },
   { key: 'open_items', link: { path: '/reconciliation?tab=items' } },
-  { key: 'sian_due', link: { path: '/sian_registry' } },
+  { key: 'sian_due', link: SIAN_REGISTRY_LINK },
 ].map(Object.freeze))

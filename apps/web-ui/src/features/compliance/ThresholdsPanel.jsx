@@ -168,7 +168,7 @@ export default function ThresholdsPanel({ user, onSaved }) {
       field: 'source_title',
       name: t('compliance.thresholds.source'),
       render: (title, row) => (row.source_url
-        ? <EuiLink href={row.source_url} target="_blank" external>{title || row.source_url}</EuiLink>
+        ? <EuiLink href={row.source_url} target="_blank" external data-test-subj={`thresholds-source-link-${row.id}`}>{title || row.source_url}</EuiLink>
         : (title || '—')),
     },
   ]

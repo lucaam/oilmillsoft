@@ -40,6 +40,7 @@ import {
 import { apiFetch, onDataChanged } from '../lib/api'
 import { formatEuro, formatKg } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
+import OnlineOnly from '../offline/OnlineOnly'
 
 // The reconciliation (docs/specs/amministrazione-sian-pacchetti.md §5.3, §5.5), route
 // /reconciliation for the STAFF. Tab "Per partita" (`recon-tab-partite`): olives and oil
@@ -267,7 +268,9 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
       </EuiModalBody>
       <EuiModalFooter>
         <EuiButtonEmpty onClick={onClose} data-test-subj={`recon-link-${kind}-cancel`}>{t('credits.cancel')}</EuiButtonEmpty>
-        <EuiButton fill isLoading={busy} isDisabled={!selected} onClick={save} data-test-subj={`recon-link-${kind}-save`}>{t('reconciliation.link.save')}</EuiButton>
+        <OnlineOnly>
+          <EuiButton fill isLoading={busy} isDisabled={!selected} onClick={save} data-test-subj={`recon-link-${kind}-save`}>{t('reconciliation.link.save')}</EuiButton>
+        </OnlineOnly>
       </EuiModalFooter>
     </EuiModal>
   )
@@ -351,16 +354,20 @@ function ItemsTab({ user }) {
     <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
       {item.actions.filter((name) => name !== 'close').map((name) => (
         <EuiFlexItem grow={false} key={name}>
-          <EuiButtonEmpty size="xs" onClick={() => setAction({ name, item })} data-test-subj={`recon-action-${name}`}>
-            {t(`reconciliation.actions.${name}`)}
-          </EuiButtonEmpty>
+          <OnlineOnly showReason={false}>
+            <EuiButtonEmpty size="xs" onClick={() => setAction({ name, item })} data-test-subj={`recon-action-${name}`}>
+              {t(`reconciliation.actions.${name}`)}
+            </EuiButtonEmpty>
+          </OnlineOnly>
         </EuiFlexItem>
       ))}
       {canClose && item.actions.includes('close') && (
         <EuiFlexItem grow={false}>
-          <EuiButtonEmpty size="xs" color="text" onClick={() => setAction({ name: 'close', item })} data-test-subj="recon-close">
-            {t('reconciliation.actions.close')}
-          </EuiButtonEmpty>
+          <OnlineOnly showReason={false}>
+            <EuiButtonEmpty size="xs" color="text" onClick={() => setAction({ name: 'close', item })} data-test-subj="recon-close">
+              {t('reconciliation.actions.close')}
+            </EuiButtonEmpty>
+          </OnlineOnly>
         </EuiFlexItem>
       )}
     </EuiFlexGroup>
@@ -404,7 +411,9 @@ function ItemsTab({ user }) {
         <EuiFlexItem />
         {can(user, 'reconciliation.scan') && (
           <EuiFlexItem grow={false}>
-            <EuiButton size="s" iconType="refresh" onClick={scan} data-test-subj="recon-scan">{t('reconciliation.scan')}</EuiButton>
+            <OnlineOnly>
+              <EuiButton size="s" iconType="refresh" onClick={scan} data-test-subj="recon-scan">{t('reconciliation.scan')}</EuiButton>
+            </OnlineOnly>
           </EuiFlexItem>
         )}
       </EuiFlexGroup>
