@@ -23,6 +23,7 @@ import PaymentReminderAction from '../notifications/PaymentReminderAction'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime, formatEuro } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
+import OnlineOnly from '../../offline/OnlineOnly'
 import LinkDocumentFlyout from './LinkDocumentFlyout'
 import PaymentFlyout from './PaymentFlyout'
 import ReasonModal from './ReasonModal'
@@ -52,14 +53,17 @@ function TermsForm({ customer, terms, onSaved }) {
   const [regime, setRegime] = useState(terms.vat_regime || 'unknown')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const submissions = useSubmissionKeys()
   const save = async () => {
+    if (busy) return
     setBusy(true)
     setError('')
+    const body = { payment_terms_days: days === '' ? null : Number(days), payment_terms_agreement: agreement.trim(), vat_regime: regime }
     try {
-      await apiFetch(`/customers/${customer.id}/payment-terms/`, {
-        method: 'PATCH',
-        body: { payment_terms_days: days === '' ? null : Number(days), payment_terms_agreement: agreement.trim(), vat_regime: regime },
-      })
+      // a retry after no answer is replayed by the server, never applied twice
+      await submissions.send(`terms:${JSON.stringify(body)}`, (idempotencyKey) => apiFetch(`/customers/${customer.id}/payment-terms/`, {
+        method: 'PATCH', body, idempotencyKey,
+      }))
       addToast({ title: t('credits.terms.saved'), color: 'success' })
       onSaved?.()
     } catch (err) {
@@ -96,7 +100,9 @@ function TermsForm({ customer, terms, onSaved }) {
       </EuiFlexGroup>
       {error && <EuiCallOut color="danger" size="s" title={error} data-test-subj="credits-terms-error" />}
       <EuiSpacer size="s" />
-      <EuiButton size="s" isLoading={busy} onClick={save} data-test-subj="credits-terms-save">{t('credits.terms.save')}</EuiButton>
+      <OnlineOnly>
+        <EuiButton size="s" isLoading={busy} onClick={save} data-test-subj="credits-terms-save">{t('credits.terms.save')}</EuiButton>
+      </OnlineOnly>
     </EuiPanel>
   )
 }
@@ -164,7 +170,9 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
 
   const agreeDue = async ({ reason, date }) => {
     try {
-      await apiFetch(`/credits/${agreeing.id}/`, { method: 'PATCH', body: { due_date: date, agreement_note: reason } })
+      await submissions.send(`due:${agreeing.id}:${date}:${reason}`, (idempotencyKey) => apiFetch(`/credits/${agreeing.id}/`, {
+        method: 'PATCH', body: { due_date: date, agreement_note: reason }, idempotencyKey,
+      }))
     } catch (err) {
       throw new Error(errorText(err, 'credits.account.due_failed'))
     }
@@ -191,7 +199,9 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
     ...(can(user, 'credits.agree_due') ? [{
       name: t('credits.columns.actions'),
       render: (credit) => (credit.status === 'open' ? (
-        <EuiButtonEmpty size="xs" onClick={() => setAgreeing(credit)} data-test-subj={`credits-agree-due-${credit.id}`}>{t('credits.account.agree_due')}</EuiButtonEmpty>
+        <OnlineOnly showReason={false}>
+          <EuiButtonEmpty size="xs" onClick={() => setAgreeing(credit)} data-test-subj={`credits-agree-due-${credit.id}`}>{t('credits.account.agree_due')}</EuiButtonEmpty>
+        </OnlineOnly>
       ) : null),
     }] : []),
   ]
@@ -213,23 +223,29 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
         <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
           {Number(payment.unallocated) > 0 && openCredits.length > 0 && can(user, 'payments.write') && (
             <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="xs" isLoading={busyId === payment.id} onClick={() => allocate(payment)} data-test-subj={`credits-account-allocate-${payment.id}`}>
-                {t('credits.account.allocate')}
-              </EuiButtonEmpty>
+              <OnlineOnly showReason={false}>
+                <EuiButtonEmpty size="xs" isLoading={busyId === payment.id} onClick={() => allocate(payment)} data-test-subj={`credits-account-allocate-${payment.id}`}>
+                  {t('credits.account.allocate')}
+                </EuiButtonEmpty>
+              </OnlineOnly>
             </EuiFlexItem>
           )}
           {!payment.has_document && can(user, 'fiscal_documents.write') && (
             <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="xs" onClick={() => setLinking(payment)} data-test-subj={`credits-account-link-document-${payment.id}`}>
-                {t('credits.account.link_document')}
-              </EuiButtonEmpty>
+              <OnlineOnly showReason={false}>
+                <EuiButtonEmpty size="xs" onClick={() => setLinking(payment)} data-test-subj={`credits-account-link-document-${payment.id}`}>
+                  {t('credits.account.link_document')}
+                </EuiButtonEmpty>
+              </OnlineOnly>
             </EuiFlexItem>
           )}
           {can(user, 'payments.void') && (
             <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="xs" color="danger" onClick={() => setVoiding(payment)} data-test-subj={`credits-account-void-${payment.id}`}>
-                {t('credits.account.void')}
-              </EuiButtonEmpty>
+              <OnlineOnly showReason={false}>
+                <EuiButtonEmpty size="xs" color="danger" onClick={() => setVoiding(payment)} data-test-subj={`credits-account-void-${payment.id}`}>
+                  {t('credits.account.void')}
+                </EuiButtonEmpty>
+              </OnlineOnly>
             </EuiFlexItem>
           )}
         </EuiFlexGroup>
@@ -254,7 +270,9 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
         <EuiFlexItem />
         {can(user, 'payments.write') && (
           <EuiFlexItem grow={false}>
-            <EuiButton size="s" iconType="money" onClick={() => setPaying(true)} data-test-subj="credits-account-record-payment">{t('credits.record_payment')}</EuiButton>
+            <OnlineOnly>
+              <EuiButton size="s" iconType="money" onClick={() => setPaying(true)} data-test-subj="credits-account-record-payment">{t('credits.record_payment')}</EuiButton>
+            </OnlineOnly>
           </EuiFlexItem>
         )}
         {openCredits.length > 0 && (

@@ -120,9 +120,11 @@ export function stockErrorText(t, error, fallbackKey, namespaces = ['stock.error
 }
 
 // The text of a warning ({code, severity, ...}): stock and molenda ones, then the compliance
-// advisories of ADM-1 (SELF_INVOICE_REQUIRED, ...), else the code itself.
+// advisories of ADM-1 (SELF_INVOICE_REQUIRED, ...); the list of codes is open-ended, so an
+// unknown one gets a generic text with its code (never dropped).
 export const WARNING_NAMESPACES = Object.freeze(['stock.warnings', 'molenda.warnings', 'compliance.errors', 'compliance.codes'])
-export const warningText = (t, warning) => codeText(t, warning?.code, WARNING_NAMESPACES, warning) ?? String(warning?.code ?? '')
+export const warningText = (t, warning) => codeText(t, warning?.code, WARNING_NAMESPACES, warning)
+  ?? t('stock.warning_generic', { code: String(warning?.code ?? '') })
 
 // The codes a 409 confirmation_required asks to acknowledge: its warnings that are not only
 // informative.

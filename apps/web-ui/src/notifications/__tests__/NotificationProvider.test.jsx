@@ -248,6 +248,21 @@ describe('NotificationProvider office toasts (WP-NOT)', () => {
     unmount()
   })
 
+  // F5: a receipt link locked by wrong attempts; the office reissues it from the weighing
+  it('tells a locked receipt link, from another user, and its link opens the weighings', async () => {
+    const { send, findByText, getByTestId, unmount } = renderOffice({ preferences: ['portal.locked'] })
+    // the backend's staff events carry the author: another user's, so it shows
+    send({ event: 'portal.locked', weighing_id: 59, status: 'disabled', actor_id: 8 })
+    const title = await findByText('Link di una ricevuta bloccato')
+    expect(document.body).toHaveTextContent('Il link di una ricevuta è disattivato dopo troppi tentativi errati')
+    fireEvent.click(title)
+    await waitFor(() => expect(getByTestId('where')).toHaveTextContent('/weighings'))
+    // what the history keeps: the weighing id and the state, for the link after a reload
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem('oilmill_notifications:v2:3'))[0].payload)
+      .toEqual({ event: 'portal.locked', weighing_id: 59, status: 'disabled' }))
+    unmount()
+  })
+
   it('shows nothing for a type the user switched off, for a synchronisation event, or for its own action', () => {
     const changed = []
     const listener = (event) => changed.push(event.detail.event)

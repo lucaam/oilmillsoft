@@ -12,7 +12,7 @@ import QueueNoticeToolbar from '../QueueNoticeToolbar'
 import ConsentPanel from '../ConsentPanel'
 import NotificationTemplatesPage from '../../../pages/NotificationTemplatesPage'
 import undoStore from '../../../lib/undoStore'
-import { insertPlaceholder, latestByChannel, reasonKey, reasonsList, statusColor } from '../noticeText'
+import { PLACEHOLDERS, PLACEHOLDERS_BY_EVENT, insertPlaceholder, latestByChannel, placeholdersFor, reasonKey, reasonsList, statusColor } from '../noticeText'
 
 const office = { role: 'office', username: 'e2e.office' }
 const ready = (customer = {}) => ({
@@ -287,5 +287,34 @@ describe('NotificationTemplatesPage', () => {
     fireEvent.click(screen.getByTestId('notice-preview-run'))
     await waitFor(() => expect(screen.getByTestId('notice-preview')).toHaveAttribute('data-state', 'error'))
     expect(screen.getByTestId('notice-preview')).toHaveTextContent('{invented}')
+  })
+
+  it('offers the badges of each event: the payment reminder has the amounts, not the oil (WP-NOT)', async () => {
+    const reminder = { ...template, id: 3, event: 'payment_reminder', channel: 'email', subject: 'Riepilogo', body: 'Da saldare: ' }
+    routes({
+      'GET /notification-templates/': [template, reminder],
+      'GET /queue-tickets/?status=completed&page_size=50': { results: [] },
+    })
+    wrap(<NotificationTemplatesPage />)
+    const badges = () => screen.getAllByTestId(/^notice-placeholder-/).map((badge) => badge.getAttribute('data-test-subj').replace('notice-placeholder-', ''))
+
+    fireEvent.click(await screen.findByTestId('notice-template-edit-payment_reminder-email-it'))
+    const body = await screen.findByTestId('notice-template-body')
+    expect(badges()).toEqual(PLACEHOLDERS_BY_EVENT.payment_reminder)
+    expect(badges()).toEqual(expect.arrayContaining(['amount_due', 'due_date', 'open_total', 'partita_count']))
+    expect(badges()).not.toContain('oil_kg')
+    body.setSelectionRange(12, 12)
+    fireEvent.select(body)
+    fireEvent.click(screen.getByTestId('notice-placeholder-amount_due'))
+    expect(body).toHaveValue('Da saldare: {amount_due}')
+    fireEvent.click(screen.getByTestId('notice-template-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('notice-template-flyout')).toBeNull())
+
+    fireEvent.click(screen.getByTestId('notice-template-edit-oil_ready-sms-it'))
+    await screen.findByTestId('notice-template-body')
+    expect(badges()).toEqual(PLACEHOLDERS)
+    expect(badges()).not.toContain('amount_due')
+    // an event the list does not know: the "oil ready" badges
+    expect(placeholdersFor('unknown_event')).toBe(PLACEHOLDERS)
   })
 })

@@ -1,10 +1,16 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { describe, expect, it, vi } from 'vitest'
 import { CAPABILITIES, ROUTES, can, canAccess, landingPathFor } from '../routes'
 import * as capabilities from '../capabilities'
 import itLocale from '../locales/it/translation.json'
 import enLocale from '../locales/en/translation.json'
+
+// the panels of the administrative rules toast through the provider (CreditsPolicyPanel)
+vi.mock('../notifications/NotificationProvider', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useNotificationContext: () => ({ addToast: vi.fn() }),
+}))
 
 const route = (id) => ROUTES.find((item) => item.id === id)
 const ROLES = ['superuser', 'admin', 'office', 'tablet', 'forklift', 'viewer']
@@ -74,44 +80,106 @@ describe('routes and capabilities', () => {
   })
 })
 
-// The price list (F3) and the notice templates (F8) became real pages in wave D, covered by
-// their own page tests and E2E; credits stays a placeholder until wave E, and so do the
-// self-use view (ADM-1) and the reconciliation (WP-PAG+ADM-5).
-describe('Phase 2 placeholder pages', () => {
-  it.each([
-    ['credits', 'Crediti aperti', 'credits-placeholder'],
-    ['self_use', 'Autoconsumo', 'selfuse-placeholder'],
-    ['reconciliation', 'Riconciliazione', 'recon-placeholder'],
-  ])('%s shows its title and calls no API', (id, title, testSubj) => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const { Component } = route(id)
-    render(<EuiProvider colorMode="light"><Component user={as('admin')} /></EuiProvider>)
-    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
-    expect(screen.getByTestId(testSubj)).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-})
+// The administrative rules with the real panels of the wave E packages (their own behaviour is
+// covered by the feature tests): every tab reads its section of AdminPolicy, the compliance tab
+// also the legal thresholds. The route is for ADMINS only; inside, a new version of a legal
+// threshold is for the superuser only (thresholds.write), every policy is editable by both
+// (compliance.policy, stock.admin, credits.policy, ADMINS for the notifications).
+describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeout: 20_000 }, () => {
+  const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+  const ANSWERS = {
+    '/admin-policy/compliance/': {
+      self_use_cap_kg: null, self_use_prewarning_ratio: '0.80', self_use_policy: 'confirm', forecast_yield_mode: 'history',
+      forecast_yield_percent: null, forecast_yield_fallback_percent: '20.00', oil_correction_roles: 'admins',
+      oil_correction_four_eyes_percent: '2.00', oil_edit_lock: 'delivery', legal_threshold_kg: '350.00', threshold_kg: '350.00',
+      mill_history_yield_percent: null, mill_history_batches: 0, campaigns: [{ id: 3, label: '2026/27', is_current: true, forecast_yield_percent: null }],
+    },
+    '/regulatory-thresholds/': {
+      results: [{
+        id: 1, code: 'FASCICOLO_SELF_USE_MAX', value: '350', unit: 'KG', period: 'campaign', valid_from: '2016-08-25', valid_to: null,
+        source_title: 'L. 9/2013', source_url: 'https://www.normattiva.it/', notes: '', in_force: true, editable_value: false,
+      }],
+    },
+    '/admin-policy/stock/': {
+      default_milling_destination: 't0a', multi_owner_tank_policy: 'warn', stock_adjustment_roles: 'admins', molenda_tank_required: false,
+      updated_at: null, updated_by: null,
+    },
+    '/admin-policy/credits/': {
+      payment_terms_b2b_days: 30, payment_terms_private_days: 0, member_due_rule: 'campaign_end', member_payment_terms_days: null,
+      pickup_open_balance_policy: 'warn', cash_split_window_days: 7, payment_document_policy: 'require', reconciliation_close_roles: 'admins',
+      reconciliation_item_policies: { PAYMENT_WITHOUT_DOCUMENT: 'warn' }, reconciliation_reminder_days: 3, document_unmatched_grace_days: 7,
+      item_codes: ['PAYMENT_WITHOUT_DOCUMENT'], updated_at: null,
+    },
+    '/admin-policy/notifications/': {
+      reminder_min_interval_days: 7, reminder_requires_consent: false, push_staff_events: false, staff_digest_enabled: true,
+      updated_at: null, updated_by_username: null,
+    },
+  }
+  // the API path of a request, without the base and the query
+  const pathOf = (url) => new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')
 
-describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', () => {
-  it('has one tab per policy section, each with the panel of its package, and calls no API', () => {
-    const fetchMock = vi.fn()
+  function renderPolicies(role) {
+    const fetchMock = vi.fn(async (url, init = {}) => {
+      const body = (init.method ?? 'GET') === 'GET' ? ANSWERS[pathOf(url)] : undefined
+      return body ? json(body) : json({ detail: 'unexpected' }, 404)
+    })
     vi.stubGlobal('fetch', fetchMock)
     const { Component } = route('admin_policies')
-    render(<EuiProvider colorMode="light"><Component user={as('admin')} refreshUser={vi.fn()} /></EuiProvider>)
+    render(<EuiProvider colorMode="light"><Component user={as(role)} refreshUser={vi.fn()} /></EuiProvider>)
+    return () => fetchMock.mock.calls.map(([url, init = {}]) => `${init.method ?? 'GET'} ${pathOf(url)}`)
+  }
+  const open = (id) => {
+    fireEvent.click(screen.getByTestId(`admin-policies-tab-${id}`))
+    expect(screen.getByTestId(`admin-policies-tab-${id}`)).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByTestId('admin-policies-panel-compliance')).toBeNull()
+    return screen.getByTestId(`admin-policies-panel-${id}`)
+  }
+
+  it('is reachable by the administrators only', () => {
+    expect(allowed('admin_policies')).toEqual(['superuser', 'admin'])
+  })
+
+  it.each(['admin', 'superuser'])('shows the %s a tab per section, each loading the panel of its package', async (role) => {
+    const requests = renderPolicies(role)
     expect(screen.getByRole('heading', { name: 'Regole amministrative' })).toBeInTheDocument()
     const tabs = ['compliance', 'stock', 'credits', 'notifications']
     expect(tabs.map((id) => screen.getByTestId(`admin-policies-tab-${id}`).textContent))
       .toEqual(['Conformità', 'Giacenze', 'Crediti e incassi', 'Notifiche'])
-    // the first section is open; the others open on their tab
+
+    // compliance (ADM-1), open first: the policy, editable, then the legal thresholds
     expect(screen.getByTestId('admin-policies-tab-compliance')).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByTestId('admin-policies-panel-compliance')).toBeInTheDocument()
-    for (const id of tabs.slice(1)) {
-      fireEvent.click(screen.getByTestId(`admin-policies-tab-${id}`))
-      expect(screen.getByTestId(`admin-policies-tab-${id}`)).toHaveAttribute('aria-selected', 'true')
-      expect(screen.getByTestId(`admin-policies-panel-${id}`)).toBeInTheDocument()
-      expect(screen.queryByTestId('admin-policies-panel-compliance')).toBeNull()
-    }
-    expect(fetchMock).not.toHaveBeenCalled()
+    const compliance = screen.getByTestId('admin-policies-panel-compliance')
+    expect(await within(compliance).findByTestId('policy-compliance-panel')).toBeInTheDocument()
+    expect(within(compliance).getByTestId('policy-selfuse-cap')).not.toBeDisabled()
+    expect(within(compliance).getByTestId('policy-compliance-save')).toBeInTheDocument()
+    expect(await within(compliance).findByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX')).toHaveTextContent('350 KG')
+    // a new version of a legal threshold: the superuser only
+    expect(within(compliance).queryByTestId('thresholds-new') !== null).toBe(role === 'superuser')
+
+    // stock (F6+ADM-2)
+    const stock = open('stock')
+    expect(await within(stock).findByTestId('policy-stock-save')).toBeInTheDocument()
+    expect(within(stock).getByTestId('policy-stock-multi-owner')).toHaveValue('warn')
+    expect(within(stock).getByTestId('policy-stock-multi-owner')).not.toBeDisabled()
+    expect(within(stock).queryByTestId('policy-stock-readonly')).toBeNull()
+
+    // credits (WP-PAG+ADM-5)
+    const credits = open('credits')
+    expect(await within(credits).findByTestId('policy-credits-save')).toBeInTheDocument()
+    expect(within(credits).getByTestId('policy-recon-item-PAYMENT_WITHOUT_DOCUMENT')).toHaveValue('warn')
+    expect(within(credits).getByTestId('policy-recon-item-PAYMENT_WITHOUT_DOCUMENT')).not.toBeDisabled()
+
+    // notifications (WP-NOT)
+    const notifications = open('notifications')
+    expect(await within(notifications).findByTestId('policy-notify-interval')).toHaveValue(7)
+    expect(within(notifications).getByTestId('policy-notify-interval')).not.toBeDisabled()
+    expect(within(notifications).getByTestId('policy-notify-save')).toBeInTheDocument()
+    expect(within(notifications).queryByTestId('policy-notify-read-only')).toBeNull()
+
+    // every panel read its own section, and nothing was written
+    expect(new Set(requests())).toEqual(new Set([
+      'GET /admin-policy/compliance/', 'GET /regulatory-thresholds/', 'GET /admin-policy/stock/', 'GET /admin-policy/credits/',
+      'GET /admin-policy/notifications/',
+    ]))
   })
 })

@@ -23,8 +23,9 @@ import { stockErrorText } from './stockFormat'
 
 // The `stock` section of the administrative rules (docs/specs/amministrazione-sian-pacchetti.md
 // §1.3, §4.2, §4.5): default milling destination, tanks with several owners (warn or block),
-// the roles of the stock adjustments, molenda only into a tank (`policy-stock-default-
-// destination`, `policy-stock-multi-owner`, `policy-stock-adjust-roles`,
+// tanks with oil of another origin (BIO, DOP/IGP: confirm or only warn), the roles of the stock
+// adjustments, molenda only into a tank (`policy-stock-default-destination`,
+// `policy-stock-multi-owner`, `policy-stock-mixed-origin`, `policy-stock-adjust-roles`,
 // `policy-stock-molenda-tank`, `policy-stock-save`). Owner: F6+ADM-2.
 // Contract: { user, onSaved }
 //   it reads GET /admin-policy/stock/ and saves with PATCH (can(user, 'stock.admin'); read-only
@@ -34,7 +35,7 @@ import { stockErrorText } from './stockFormat'
 //              `policy_roles` (stock_adjustment_roles) may have changed.
 // The PATCH sends only the fields that changed (the audit says what changed); 400
 // `invalid_policy` with `errors: {field: message}` shows each message on its field.
-const FIELDS = ['default_milling_destination', 'multi_owner_tank_policy', 'stock_adjustment_roles', 'molenda_tank_required']
+const FIELDS = ['default_milling_destination', 'multi_owner_tank_policy', 'mixed_origin_tank_policy', 'stock_adjustment_roles', 'molenda_tank_required']
 
 const pick = (policy) => Object.fromEntries(FIELDS.map((field) => [field, policy?.[field]]))
 const fieldError = (errors, field) => {
@@ -149,6 +150,7 @@ export default function StockPolicyPanel({ user, onSaved }) {
           </EuiDescribedFormGroup>
           <EuiDescribedFormGroup fullWidth title={<h3>{t('stock.policy.tanks_title')}</h3>} description={t('stock.policy.tanks_help')}>
             {select('multi_owner_tank_policy', 'policy-stock-multi-owner', ['warn', 'block'])}
+            {select('mixed_origin_tank_policy', 'policy-stock-mixed-origin', ['confirm', 'warn'])}
             <EuiFormRow fullWidth isInvalid={Boolean(fieldError(fieldErrors, 'molenda_tank_required'))} error={fieldError(fieldErrors, 'molenda_tank_required') ?? undefined}>
               <EuiSwitch
                 label={t('stock.policy.molenda_tank_required')}

@@ -3,7 +3,7 @@ const { loginAs } = require('./authHelper')
 const { anonymousContext, api } = require('./helpers/fase2')
 
 // Phase 2 foundations (fase-2-funzioni-competitor.md §5.2 WP0-FE, fase-2-pagamenti-e-limiti.md
-// §2.8): the new menu entries with their placeholder pages, by role, and the data helpers the
+// §2.8): the new menu entries with their pages, by role, and the data helpers the
 // Phase 2 specs build on.
 const PRICE_LIST = /^(Listino|Price list)$/
 const CREDITS = /^(Crediti aperti|Open credits)$/
@@ -22,7 +22,7 @@ test.describe('Fase 2: fondamenta', () => {
       await expect(sidebar.getByRole('link', { name: TEMPLATES })).toBeVisible()
     })
 
-    await test.step('Each opens its placeholder page', async () => {
+    await test.step('Each opens its page', async () => {
       await sidebar.getByRole('link', { name: PRICE_LIST }).click()
       await expect(page).toHaveURL(/\/price_list$/)
       await expect(page.getByRole('heading', { name: PRICE_LIST })).toBeVisible()
@@ -43,7 +43,7 @@ test.describe('Fase 2: fondamenta', () => {
     await expect(sidebar.getByRole('link', { name: CREDITS })).toBeVisible()
     await expect(sidebar.getByRole('link', { name: TEMPLATES })).toHaveCount(0)
     await sidebar.getByRole('link', { name: CREDITS }).click()
-    await expect(page.locator('[data-test-subj="credits-placeholder"]')).toBeVisible()
+    await expect(page.locator('[data-test-subj="credits-page"]')).toBeVisible()
     await page.goto('/notification_templates')
     await expect(page.locator('body')).toContainText(DENIED)
   })

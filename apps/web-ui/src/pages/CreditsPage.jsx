@@ -31,6 +31,7 @@ import PaymentReminderAction from '../features/notifications/PaymentReminderActi
 import { apiFetch, onDataChanged } from '../lib/api'
 import { formatEuro, millToday } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
+import OnlineOnly from '../offline/OnlineOnly'
 
 // The open credits (docs/specs/fase-2-pagamenti-e-limiti.md §2.8; amministrazione-sian-pacchetti.md
 // §5.5), route /credits for the STAFF: the totals and today's cash by method, one row per
@@ -176,7 +177,9 @@ function CreditsTab({ user }) {
         <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
           {can(user, 'payments.write') && (
             <EuiFlexItem grow={false}>
-              <EuiButton size="s" onClick={() => setPaying(row.customer)} data-test-subj="credits-register-payment">{t('credits.record_payment')}</EuiButton>
+              <OnlineOnly showReason={false}>
+                <EuiButton size="s" onClick={() => setPaying(row.customer)} data-test-subj="credits-register-payment">{t('credits.record_payment')}</EuiButton>
+              </OnlineOnly>
             </EuiFlexItem>
           )}
           <EuiFlexItem grow={false}>

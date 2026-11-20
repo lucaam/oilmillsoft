@@ -87,16 +87,33 @@ describe('AdvanceDialog', { timeout: 20_000 }, () => {
     wrap(<AdvanceDialog preview={{ completed: MILLING, started: [QUEUED, QUEUED_2] }} user={office} result={result} onConfirm={vi.fn()} onClose={onClose} />)
     expect(screen.getByTestId('queue-advance-result')).toHaveTextContent('Completata #9, avviate #10.')
     const skipped = screen.getByTestId('queue-advance-skipped')
-    // the partita of the preview by number and customer; an unknown one by id
-    expect(within(skipped).getByTestId('queue-advance-skipped-12')).toHaveTextContent('#8 (C0022): fascicolo_required')
-    // a known stable code: its translation
+    // the partita of the preview by number and customer; an unknown one by id. A known stable
+    // code (ADM-1's fascicolo_required, the queue's stale_status): its translation
+    expect(within(skipped).getByTestId('queue-advance-skipped-12')).toHaveTextContent('#8 (C0022): Fascicolo richiesto prima della molitura.')
+    expect(within(skipped).getByTestId('queue-advance-skipped-12')).not.toHaveTextContent('fascicolo_required')
     expect(within(skipped).getByTestId('queue-advance-skipped-77')).toHaveTextContent('Partita 77:')
     expect(within(skipped).getByTestId('queue-advance-skipped-77')).not.toHaveTextContent('stale_status')
     expect(within(skipped).getByTestId('queue-advance-skipped-78')).toHaveTextContent('Partita 78: unknown_reason')
     expect(screen.queryByTestId('queue-advance-confirm')).toBeNull()
     expect(screen.queryByTestId('slot-destination-field')).toBeNull()
+    expect(screen.queryByTestId('queue-advance-warnings')).toBeNull()
     fireEvent.click(screen.getByTestId('queue-advance-close'))
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('tells the warnings of the answer with their partita, also an unknown code', () => {
+    const result = {
+      completed_id: 13,
+      completed_queue_number: 9,
+      started_queue_numbers: [8],
+      skipped: [],
+      warnings: [{ ticket_id: 13, code: 'tank_multiple_owners', severity: 'info', tank_id: 3, count: 2 }, { ticket_id: 12, code: 'NEW_RULE', severity: 'info' }],
+    }
+    wrap(<AdvanceDialog preview={{ completed: MILLING, started: [QUEUED] }} user={office} result={result} onConfirm={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.queryByTestId('queue-advance-skipped')).toBeNull()
+    const warnings = screen.getByTestId('queue-advance-warnings')
+    expect(within(warnings).getByTestId('queue-advance-warning-13-tank_multiple_owners')).toHaveTextContent('#9 (C0023): La botte contiene olio di più proprietari.')
+    expect(within(warnings).getByTestId('queue-advance-warning-12-NEW_RULE')).toHaveTextContent('#8 (C0022): Avviso (NEW_RULE)')
   })
 })
 
@@ -157,7 +174,8 @@ describe('QueuePage "Avanza…" with the destination', { timeout: 30_000 }, () =
     const dialog = await openAdvance()
     fireEvent.click(within(dialog).getByTestId('slot-destination-t0b'))
     fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
-    expect(await within(dialog).findByTestId('slot-destination-error')).toHaveTextContent("un'altra provenienza")
+    // the stock's own text of the code, in the language of the page
+    expect(await within(dialog).findByTestId('slot-destination-error')).toHaveTextContent('La botte contiene olio di provenienza diversa (BIO, DOP/IGP)')
     expect(within(dialog).queryByTestId('queue-advance-error')).toBeNull()
   })
 

@@ -185,7 +185,7 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
         <span>
           {`${source.value} ${source.unit} · ${t('compliance.thresholds.valid_from', { date: source.valid_from })}`}
           {source.source_title ? ` · ${source.source_title}` : ''}
-          {source.source_url ? <> · <EuiLink href={source.source_url} target="_blank" external>{t('compliance.thresholds.source')}</EuiLink></> : null}
+          {source.source_url ? <> · <EuiLink href={source.source_url} target="_blank" external data-test-subj={`compliance-source-link-${source.code}`}>{t('compliance.thresholds.source')}</EuiLink></> : null}
         </span>
       ),
     })),

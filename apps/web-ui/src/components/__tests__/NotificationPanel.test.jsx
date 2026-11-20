@@ -7,7 +7,7 @@ import NotificationPanel from '../NotificationPanel'
 // The notification centre (WP-NOT, amministrazione-sian-pacchetti.md §7.5): the office's counts
 // on top (`staff-alert-summary`), the office's types among the preferences of the STAFF only.
 const json = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
-const SUMMARY = { overdue_credits: 3, pending_corrections: 1, open_items: 2, sian_due: 0 }
+const SUMMARY = { overdue_credits: 3, pending_corrections: 1, open_items: 2, sian_due: 0, locked_links: 1 }
 
 function renderPanel({ role = 'office', notifications = [], types = { 'queue.updated': 'queue.updated', 'credit.overdue': 'credit.overdue' }, ...props } = {}) {
   return render(
@@ -52,6 +52,10 @@ describe('NotificationPanel', () => {
     expect(onOpenLink).toHaveBeenCalledWith({ path: '/credits?status=overdue' })
     fireEvent.click(screen.getByRole('button', { name: /Punti aperti: 2/ }))
     expect(onOpenLink).toHaveBeenLastCalledWith({ path: '/reconciliation?tab=items' })
+    // F5: the receipt links locked by wrong attempts, reissued from the weighings
+    expect(screen.getByTestId('staff-alert-count-locked_links')).toHaveTextContent('Link bloccati: 1')
+    fireEvent.click(screen.getByRole('button', { name: /Link bloccati: 1/ }))
+    expect(onOpenLink).toHaveBeenLastCalledWith({ path: '/weighings' })
     // nothing to open at zero
     expect(screen.queryByRole('button', { name: /Scadenze SIAN/ })).toBeNull()
   })

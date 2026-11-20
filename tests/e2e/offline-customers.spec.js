@@ -2,6 +2,7 @@ const { test, expect, request } = require('@playwright/test')
 const { ADMIN, SEED_USERS, apiLogin } = require('./authHelper')
 const { SEED_PERSONAL_DATA, dumpIndexedDb, goOffline, goOnline } = require('./helpers/offline')
 const { TEST_TAX_CODE, customerApi, form, formField, openEdit, reloadShowing, row, showRow, withCustomer } = require('./helpers/customers')
+const { dismissToasts } = require('./helpers/lists')
 
 // Customers offline (fase-2-ux-offline.md §3.1, §3.6, §3.8; I10 and I11 of §4.2). The
 // automatic merge of an offline edit compares fingerprints of the starting values. The stack is
@@ -102,6 +103,9 @@ test.describe('Clienti offline', () => {
           // nothing was overwritten: the server keeps the other office's value until I choose
           expect((await api.get(customer.id)).mobile).toBe('+393335550003')
 
+          // the toasts of the offline save and of the other office's change cover the row's
+          // last columns, where "Risolvi" is
+          await dismissToasts(page)
           await conflicted.locator('[data-test-subj="customer-resolve"]').click()
           const modal = page.locator('[data-test-subj="conflict-modal"]')
           await expect(modal.locator('[data-test-subj="conflict-fields"] tbody tr')).toHaveCount(1)

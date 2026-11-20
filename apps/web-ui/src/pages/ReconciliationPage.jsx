@@ -35,11 +35,12 @@ import { can } from '../capabilities'
 import LinkDocumentFlyout from '../features/credits/LinkDocumentFlyout'
 import ReasonModal from '../features/credits/ReasonModal'
 import {
-  RECON_CODES, REASON_MIN, VOID_REASON_MIN, documentLabel, downloadCsv, errorText, loadAccount, parseAmount, useSubmissionKeys,
+  RECON_CODES, REASON_MIN, VOID_REASON_MIN, documentLabel, downloadCsv, errorText, fetchCounted, loadAccount, parseAmount, useSubmissionKeys,
 } from '../features/credits/creditsApi'
 import { apiFetch, onDataChanged } from '../lib/api'
 import { formatEuro, formatKg } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
+import OnlineOnly from '../offline/OnlineOnly'
 
 // The reconciliation (docs/specs/amministrazione-sian-pacchetti.md §5.3, §5.5), route
 // /reconciliation for the STAFF. Tab "Per partita" (`recon-tab-partite`): olives and oil
@@ -201,6 +202,7 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
   const [selected, setSelected] = useState('')
   const [amount, setAmount] = useState('')
   const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState('')
   const [busy, setBusy] = useState(false)
   const submissions = useSubmissionKeys()
   const customerId = item.customer?.id
@@ -214,13 +216,19 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
       ? loadAccount(customerId).then((account) => account.credits.filter((credit) => credit.status !== 'cancelled').map((credit) => ({
         value: String(credit.id), text: t('reconciliation.link.credit_option', { number: credit.queue_number, amount: formatEuro(credit.amount_due) }),
       })))
-      : apiFetch(`/payments/?customer_id=${customerId}&without_document=1`).then((page) => page.results.filter((payment) => !payment.voided_at).map((payment) => ({
+      // every page: the payments are paginated in the database (count = the real total)
+      : fetchCounted(`/payments/?customer_id=${customerId}&without_document=1`).then((rows) => rows.filter((payment) => !payment.voided_at).map((payment) => ({
         value: String(payment.id), text: t('reconciliation.link.payment_option', { date: payment.received_on, amount: formatEuro(payment.amount) }),
       })))
+    setLoadError('')
     request.then((list) => {
       setOptions(list)
       setSelected(list[0]?.value ?? '')
-    }).catch(() => setOptions([]))
+    }).catch((err) => {
+      // a failed read is no "nothing to link": it says so, with the reason
+      setOptions(null)
+      setLoadError(errorText(err, 'reconciliation.link.load_failed', 'credits'))
+    })
   }, [customerId, kind, t])
 
   const save = async () => {
@@ -250,6 +258,7 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
     <EuiModal onClose={onClose} data-test-subj={`recon-link-${kind}-modal`}>
       <EuiModalHeader><EuiModalHeaderTitle>{t(`reconciliation.link.${kind}_title`)}</EuiModalHeaderTitle></EuiModalHeader>
       <EuiModalBody>
+        {loadError && <EuiCallOut size="s" color="danger" title={loadError} data-test-subj={`recon-link-${kind}-load-error`} />}
         {options && options.length === 0 && <EuiCallOut size="s" color="warning" title={t(`reconciliation.link.no_${kind}`)} />}
         {options && options.length > 0 && (
           <>
@@ -267,7 +276,9 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
       </EuiModalBody>
       <EuiModalFooter>
         <EuiButtonEmpty onClick={onClose} data-test-subj={`recon-link-${kind}-cancel`}>{t('credits.cancel')}</EuiButtonEmpty>
-        <EuiButton fill isLoading={busy} isDisabled={!selected} onClick={save} data-test-subj={`recon-link-${kind}-save`}>{t('reconciliation.link.save')}</EuiButton>
+        <OnlineOnly>
+          <EuiButton fill isLoading={busy} isDisabled={!selected} onClick={save} data-test-subj={`recon-link-${kind}-save`}>{t('reconciliation.link.save')}</EuiButton>
+        </OnlineOnly>
       </EuiModalFooter>
     </EuiModal>
   )
@@ -314,7 +325,9 @@ function ItemsTab({ user }) {
   }
   const closeItem = async ({ reason }) => {
     try {
-      await apiFetch(`/reconciliation/items/${action.item.id}/close/`, { method: 'POST', body: { reason } })
+      await submissions.send(`close:${action.item.id}`, (idempotencyKey) => apiFetch(`/reconciliation/items/${action.item.id}/close/`, {
+        method: 'POST', body: { reason }, idempotencyKey,
+      }))
     } catch (err) {
       throw new Error(errorText(err, 'reconciliation.close_failed', 'reconciliation'))
     }
@@ -351,16 +364,20 @@ function ItemsTab({ user }) {
     <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
       {item.actions.filter((name) => name !== 'close').map((name) => (
         <EuiFlexItem grow={false} key={name}>
-          <EuiButtonEmpty size="xs" onClick={() => setAction({ name, item })} data-test-subj={`recon-action-${name}`}>
-            {t(`reconciliation.actions.${name}`)}
-          </EuiButtonEmpty>
+          <OnlineOnly showReason={false}>
+            <EuiButtonEmpty size="xs" onClick={() => setAction({ name, item })} data-test-subj={`recon-action-${name}`}>
+              {t(`reconciliation.actions.${name}`)}
+            </EuiButtonEmpty>
+          </OnlineOnly>
         </EuiFlexItem>
       ))}
       {canClose && item.actions.includes('close') && (
         <EuiFlexItem grow={false}>
-          <EuiButtonEmpty size="xs" color="text" onClick={() => setAction({ name: 'close', item })} data-test-subj="recon-close">
-            {t('reconciliation.actions.close')}
-          </EuiButtonEmpty>
+          <OnlineOnly showReason={false}>
+            <EuiButtonEmpty size="xs" color="text" onClick={() => setAction({ name: 'close', item })} data-test-subj="recon-close">
+              {t('reconciliation.actions.close')}
+            </EuiButtonEmpty>
+          </OnlineOnly>
         </EuiFlexItem>
       )}
     </EuiFlexGroup>
@@ -404,7 +421,9 @@ function ItemsTab({ user }) {
         <EuiFlexItem />
         {can(user, 'reconciliation.scan') && (
           <EuiFlexItem grow={false}>
-            <EuiButton size="s" iconType="refresh" onClick={scan} data-test-subj="recon-scan">{t('reconciliation.scan')}</EuiButton>
+            <OnlineOnly>
+              <EuiButton size="s" iconType="refresh" onClick={scan} data-test-subj="recon-scan">{t('reconciliation.scan')}</EuiButton>
+            </OnlineOnly>
           </EuiFlexItem>
         )}
       </EuiFlexGroup>

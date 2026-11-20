@@ -17,7 +17,8 @@ import {
 } from '@elastic/eui'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
-import { ADMINS, can } from '../../capabilities'
+import { can } from '../../capabilities'
+import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 
 // The `notifications` section of the administrative rules (docs/specs/amministrazione-sian-
 // pacchetti.md §1.3, §7.2, §7.5): minimum interval between reminders, consent required, push of
@@ -52,11 +53,12 @@ function intervalValid(text) {
 
 export default function StaffAlertsPolicyPanel({ user, onSaved }) {
   if (!can(user, 'staff_alerts.read')) return null
-  return <Policy canWrite={ADMINS.includes(user?.role)} onSaved={onSaved} />
+  return <Policy canWrite={can(user, 'notifications.policy')} onSaved={onSaved} />
 }
 
 function Policy({ canWrite, onSaved }) {
   const { t } = useTranslation()
+  const offline = useOnlineOnly()
   const [justSaved, setJustSaved] = useState(false)
   const [saved, setSaved] = useState(null) // the policy as the server has it
   const [form, setForm] = useState(null)
@@ -104,7 +106,8 @@ function Policy({ canWrite, onSaved }) {
 
   const save = async (event) => {
     event?.preventDefault?.()
-    if (!dirty || !intervalOk || !canWrite) return
+    // a policy is never saved offline (the button is disabled; Enter in a field submits too)
+    if (!dirty || !intervalOk || !canWrite || offline.disabled) return
     const body = {}
     for (const field of FIELDS) {
       if (form[field] === original[field]) continue
@@ -193,9 +196,11 @@ function Policy({ canWrite, onSaved }) {
           </EuiFlexItem>
           {canWrite && (
             <EuiFlexItem grow={false}>
-              <EuiButton type="submit" fill isLoading={saving} isDisabled={!dirty || !intervalOk} data-test-subj="policy-notify-save">
-                {t('staff_alerts.save')}
-              </EuiButton>
+              <OnlineOnly>
+                <EuiButton type="submit" fill isLoading={saving} isDisabled={!dirty || !intervalOk} data-test-subj="policy-notify-save">
+                  {t('staff_alerts.save')}
+                </EuiButton>
+              </OnlineOnly>
             </EuiFlexItem>
           )}
         </EuiFlexGroup>

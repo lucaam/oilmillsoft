@@ -23,7 +23,7 @@ import {
 import CustomerComboBox from '../../components/CustomerComboBox'
 import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch, describeError } from '../../lib/api'
-import { millToday } from '../../lib/format'
+import { millTimeNow, millToday } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
 import {
@@ -45,7 +45,9 @@ import useStockTanks from './useStockTanks'
 // The four stock operations of the deposit (docs/specs/amministrazione-sian-pacchetti.md §4.3
 // "Ritiri e altri movimenti dal deposito", §4.4), one flyout each:
 //   withdrawal  a customer takes oil from a tank (T6): POST /stock/withdrawals/ (STAFF); a date
-//               more than 6 days back needs a reason (`late_reason_required`)
+//               more than 6 days back needs a reason (`late_reason_required`); the time is
+//               optional (occurred_at "YYYY-MM-DDTHH:MM", the mill's time; without it a past
+//               day is dated at its end)
 //   transfer    oil of one owner from a tank to another: POST /stock/transfers/ (STAFF), with
 //               the confirmation of its warnings (409 confirmation_required -> acknowledge)
 //   loss        a real loss (TP1): POST /stock/losses/ (policy stock_adjustment_roles)
@@ -94,6 +96,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
     kg: '',
     liters: '',
     date: today,
+    time: '',
     doc: '',
     notes: '',
     reason: '',
@@ -118,6 +121,9 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
   const liters = form.liters.trim() === '' ? null : parseKg(form.liters)
   const late = kind === 'withdrawal' && isLateDate(form.date, today)
   const futureDate = kind === 'withdrawal' && form.date > today
+  const timeInvalid = kind === 'withdrawal' && form.time !== '' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(form.time)
+  // today's time is never later than now (the server refuses a future moment)
+  const futureTime = kind === 'withdrawal' && !timeInvalid && form.time !== '' && form.date === today && form.time > millTimeNow()
   const needsReason = kind === 'transfer' || kind === 'loss' || kind === 'opening' || late
   // the server's rule for every stock reason (services.stock.clean_reason): 10 to 200 characters
   const reasonOk = reasonValid(form.reason)
@@ -125,7 +131,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
   const sameTank = kind === 'transfer' && form.tankId && form.tankId === form.toTankId
   const valid = Boolean(tank) && Boolean(kg) && ownerChosen && (!needsReason || reasonOk)
     && (kind !== 'transfer' || (form.toTankId && !sameTank)) && (kind !== 'opening' || form.liters.trim() === '' || liters)
-    && (kind !== 'withdrawal' || (Boolean(form.date) && !futureDate))
+    && (kind !== 'withdrawal' || (Boolean(form.date) && !futureDate && !timeInvalid && !futureTime))
 
   const body = () => {
     const customerId = (value) => (value === MILL || value === '' ? null : Number(value))
@@ -134,7 +140,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
         customer_id: Number(form.customerId),
         tank_id: Number(form.tankId),
         kg,
-        occurred_at: form.date,
+        occurred_at: form.time ? `${form.date}T${form.time}` : form.date,
         ...(form.doc.trim() ? { document_ref: form.doc.trim() } : {}),
         ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
         ...(late ? { reason: form.reason.trim() } : {}),
@@ -335,6 +341,15 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
                 helpText={late ? t('stock.withdrawal.late_help', { days: 6 }) : undefined}
               >
                 <EuiFieldText fullWidth type="date" max={today} value={form.date} onChange={(event) => set('date')(event.target.value)} disabled={busy} data-test-subj={subj('date')} />
+              </EuiFormRow>
+              <EuiFormRow
+                label={t('stock.withdrawal.time')}
+                fullWidth
+                isInvalid={timeInvalid || futureTime}
+                error={timeInvalid ? t('stock.withdrawal.time_invalid') : futureTime ? t('stock.withdrawal.time_future') : undefined}
+                helpText={t('stock.withdrawal.time_help')}
+              >
+                <EuiFieldText fullWidth type="time" value={form.time} onChange={(event) => set('time')(event.target.value)} disabled={busy} data-test-subj={subj('time')} />
               </EuiFormRow>
               <EuiFormRow label={t('stock.withdrawal.doc')} fullWidth helpText={t('stock.withdrawal.doc_help')}>
                 <EuiFieldText fullWidth maxLength={60} value={form.doc} onChange={(event) => set('doc')(event.target.value)} disabled={busy} data-test-subj={subj('doc')} />

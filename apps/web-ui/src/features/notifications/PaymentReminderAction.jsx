@@ -21,6 +21,7 @@ import {
 import { ApiError, NetworkError, apiFetch, describeError } from '../../lib/api'
 import { formatDateTime, formatEuro } from '../../lib/format'
 import { uuidv4 } from '../../offline/ids'
+import OnlineOnly from '../../offline/OnlineOnly'
 import { can } from '../../capabilities'
 import { CHANNELS, reasonKey, reasonsList } from './noticeText'
 
@@ -60,13 +61,17 @@ function Reminder({ credits, bulk, onSent }) {
   return (
     <>
       {bulk ? (
-        <EuiButton size="s" iconType="email" onClick={() => setOpen(true)} isDisabled={credits.length === 0} data-test-subj="reminder-bulk">
-          {label}
-        </EuiButton>
+        <OnlineOnly>
+          <EuiButton size="s" iconType="email" onClick={() => setOpen(true)} isDisabled={credits.length === 0} data-test-subj="reminder-bulk">
+            {label}
+          </EuiButton>
+        </OnlineOnly>
       ) : (
-        <EuiButtonEmpty size="xs" iconType="email" onClick={() => setOpen(true)} data-test-subj="reminder-open">
-          {label}
-        </EuiButtonEmpty>
+        <OnlineOnly showReason={false}>
+          <EuiButtonEmpty size="xs" iconType="email" onClick={() => setOpen(true)} data-test-subj="reminder-open">
+            {label}
+          </EuiButtonEmpty>
+        </OnlineOnly>
       )}
       {open && <ReminderModal credits={credits} bulk={bulk} onClose={() => setOpen(false)} onSent={onSent} />}
     </>
@@ -233,16 +238,18 @@ function ReminderModal({ credits, bulk, onClose, onSent }) {
           {summary ? t('notices.reminder_close') : t('notices.reminder_cancel')}
         </EuiButtonEmpty>
         {!summary && (
-          <EuiButton
-            fill
-            iconType="email"
-            onClick={send}
-            isLoading={sending}
-            isDisabled={selected.length === 0 || credits.length === 0}
-            data-test-subj="reminder-send"
-          >
-            {t('notices.reminder_send')}
-          </EuiButton>
+          <OnlineOnly>
+            <EuiButton
+              fill
+              iconType="email"
+              onClick={send}
+              isLoading={sending}
+              isDisabled={selected.length === 0 || credits.length === 0}
+              data-test-subj="reminder-send"
+            >
+              {t('notices.reminder_send')}
+            </EuiButton>
+          </OnlineOnly>
         )}
       </EuiModalFooter>
     </EuiModal>

@@ -72,6 +72,8 @@ export default function TicketCard({
   avgMillingMinutes,
   now = new Date(),
   busy = false,
+  highlighted = false,
+  handledRefusal = null,
   error = null,
   compact = false,
   onAction,
@@ -83,7 +85,12 @@ export default function TicketCard({
   const offline = useOnlineOnly()
   const [menuOpen, setMenuOpen] = useState(false)
   const target = touch ? TOUCH_TARGET : undefined
-  const sync = ticket.sync ?? null
+  // `handledRefusal`: the code of a refusal the page is handling on this card (QueuePage: the
+  // milling start guard asking for the reason after a 409 fascicolo_required). The outbox's
+  // failed operation behind that question is not shown (no red box, no "failed" badge): the
+  // page shows its own outcome when the guard is done.
+  const handled = Boolean(handledRefusal) && ticket.sync?.state === 'failed' && ticket.sync.item?.lastError?.code === handledRefusal
+  const sync = handled ? null : (ticket.sync ?? null)
   const provisional = Boolean(ticket.provisional)
   // a milling that produced its oil: the partite whose oil can be corrected and has a destination
   const milled = ['completed', 'collected'].includes(ticket.status)
@@ -330,8 +337,10 @@ export default function TicketCard({
     'data-test-subj': 'queue-ticket-card',
     'data-ticket-id': provisional ? undefined : ticket.id,
     'data-status': ticket.status,
+    // the partita a notification points to (QueuePage's focus target), for a few seconds
+    'data-highlighted': highlighted ? 'true' : undefined,
     hasBorder: true,
-    color: sync?.state === 'pending' ? 'subdued' : 'plain',
+    color: highlighted ? 'primary' : (sync?.state === 'pending' ? 'subdued' : 'plain'),
   }
 
   if (compact) {

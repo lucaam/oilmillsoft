@@ -24,6 +24,8 @@ const TYPES = Object.freeze([
   { type: 'compliance.override', roles: STAFF },
   { type: 'reconciliation.digest', roles: STAFF },
   { type: 'sian.due', roles: STAFF },
+  // a receipt link locked by wrong PINs or birth dates (F5): the office reissues it
+  { type: 'portal.locked', roles: STAFF },
 ].map(Object.freeze))
 
 export const NOTIFICATION_TYPES = Object.freeze(TYPES.map((entry) => entry.type))

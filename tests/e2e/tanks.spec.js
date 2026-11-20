@@ -93,11 +93,16 @@ test.describe('Botti e serbatoi', () => {
   })
 
   test('@phone J3: i movimenti sono card e la pagina non scorre di lato', async ({ page }) => {
+    // a movement of its own, the newest of the list: the seed's load is pushed off the first
+    // page by the movements the other specs record (deliveries, molenda, deposits)
+    const s = stockApi(page)
+    const tank = await s.createTank({ capacity: '500' })
+    const { movement } = await s.openingBalance({ tank, kg: '7.50' })
     await page.goto('/tanks')
     await expect(page.locator('[data-test-subj="tanks-table"]')).toContainText('Botte Nord')
     const table = page.locator('[data-test-subj="tanks-recent-movements"] [data-test-subj="data-table"]')
     await expect(table.locator('.euiTableHeaderMobile')).toBeVisible()
-    await expect(table.locator('tbody tr', { hasText: 'Carico seed E2E' })).toBeVisible()
+    await expect(table.locator(`tbody tr[data-test-subj="tanks-recent-row-${movement.id}"]`)).toContainText(kgPattern('7.50'))
     await expect(page.locator('[data-test-subj="tanks-delete-movement"]')).toHaveCount(0)
     await expectNoHorizontalScroll(page)
   })

@@ -46,8 +46,10 @@ export default function DeliveryButton({ ticket, user, onChanged }) {
     undoingRef.current = true
     setUndoing(true)
     try {
-      await apiFetch(`/queue-tickets/${ticket.id}/delivery/undo/`, { method: 'POST' })
-      addToast({ title: t('molenda.undone', { number }), color: 'success' })
+      const answer = await apiFetch(`/queue-tickets/${ticket.id}/delivery/undo/`, { method: 'POST' })
+      // a partita collected before its delivery stays collected (no queue.delivery_undone)
+      const key = answer?.status === 'collected' ? 'molenda.undone_collected' : 'molenda.undone'
+      addToast({ title: t(key, { number }), color: 'success' })
       onChanged?.()
     } catch (failure) {
       addToast({ title: deliveryErrorText(t, failure, 'molenda.undo_failed'), color: 'danger' })

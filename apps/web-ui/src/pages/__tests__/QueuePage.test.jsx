@@ -1,4 +1,4 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
@@ -8,8 +8,15 @@ import { resetOilSettingsForTests } from '../../features/oil/oilSettings'
 // the whole page renders: slow in jsdom when the suite runs in parallel (this file only)
 configure({ asyncUtilTimeout: 10_000 })
 
+// the focus target a staff notification sets (staffEvents.queueLink): null unless a test sets it;
+// the toasts the page shows, in `toasts`
+const { notification, toasts } = vi.hoisted(() => ({ notification: { focusTarget: null, clearFocusTarget: null }, toasts: [] }))
 vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn() }),
+  useNotificationContext: () => ({
+    addToast: (toast) => toasts.push(toast),
+    focusTarget: notification.focusTarget,
+    clearFocusTarget: notification.clearFocusTarget,
+  }),
 }))
 
 // The guards the queue asks before "collected" and "milling" (fase-2-pagamenti-e-limiti.md
@@ -78,6 +85,9 @@ let advanceRequests
 let failInsights
 // answers of set-status before the normal one: [{ status, body }], one per request
 let statusAnswers
+// the same for advance-queue and for the PATCH of a milling's oil ("Modifica litri")
+let advanceAnswers
+let batchAnswers
 const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 
 beforeEach(() => {
@@ -93,6 +103,12 @@ beforeEach(() => {
   advanceRequests = []
   failInsights = false
   statusAnswers = []
+  advanceAnswers = []
+  batchAnswers = []
+  toasts.length = 0
+  notification.focusTarget = null
+  // a stable function, as the provider's useCallback
+  notification.clearFocusTarget = vi.fn()
   slotProps.correction = []
   slotProps.destination = []
   pickup.beforePickup.mockReset().mockResolvedValue({ proceed: true })
@@ -112,7 +128,15 @@ beforeEach(() => {
     }
     if (url.includes('/advance-queue/')) {
       advanceRequests.push(JSON.parse(options.body))
+      if (advanceAnswers.length > 0) {
+        const answer = advanceAnswers.shift()
+        return reply(answer.body, answer.status)
+      }
       return reply({ completed_id: null, started_queue_numbers: [] })
+    }
+    if (/\/milling-batches\/\d+\/$/.test(url) && options.method === 'PATCH' && batchAnswers.length > 0) {
+      const answer = batchAnswers.shift()
+      return reply(answer.body, answer.status)
     }
     if (url.includes('scope=active')) return failQueue ? reply({ detail: 'down' }, 500) : reply(tickets)
     if (url.includes('scope=archived')) return reply(archived)
@@ -352,12 +376,34 @@ describe('QueuePage milling start refused by the server', { timeout: 20_000 }, (
 
   it('asks again when the server refuses the reason too, a few times at most', async () => {
     statusAnswers = [0, 1, 2, 3, 4].map(() => ({ status: 409, body: refusal }))
-    millingStart.onStartRefused.mockResolvedValue({ retry: true, body: { override_reason: 'troppo breve?' } })
+    millingStart.onStartRefused.mockImplementation(async () => {
+      await new Promise((resolve) => { setTimeout(resolve, 50) }) // the operator types the reason
+      return { retry: true, body: { override_reason: 'troppo breve?' } }
+    })
     const { card } = await renderQueue()
+    // while the page handles the refusals (the guard's modal), the card never shows the outbox's
+    // failed operation, not even for a moment: every change of the page is looked at
+    const flashes = []
+    const observer = new MutationObserver(() => {
+      const shown = card('C0022')
+      if (!shown) return
+      const outboxBox = within(shown).queryByTestId('queue-card-error') && !within(shown).queryByTestId('queue-card-error-dismiss')
+      if (outboxBox || within(shown).queryByTestId('queue-card-failed')) flashes.push(shown.textContent)
+    })
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
     fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
-    await waitFor(() => expect(within(card('C0022')).getByTestId('queue-card-error')).toHaveTextContent('Fascicolo richiesto prima della molitura'))
+    // the fourth refusal ends the start: the page's own card error (dismissable), after the
+    // fourth request and the third question to the guard
+    await waitFor(() => expect(statusRequests).toHaveLength(4))
+    await waitFor(() => expect(millingStart.onStartRefused).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(within(card('C0022')).getByTestId('queue-card-error-dismiss')).toBeInTheDocument())
+    expect(within(card('C0022')).getByTestId('queue-card-error')).toHaveTextContent('Fascicolo richiesto prima della molitura')
+    observer.disconnect()
+    expect(flashes).toEqual([])
+    // no fifth request, no fourth question to the guard
     expect(statusRequests).toHaveLength(4)
     expect(millingStart.onStartRefused).toHaveBeenCalledTimes(3)
+    expect(statusAnswers).toHaveLength(1)
     expect(screen.queryByTestId('conflict-modal')).toBeNull()
   })
 
@@ -366,7 +412,11 @@ describe('QueuePage milling start refused by the server', { timeout: 20_000 }, (
     millingStart.onStartRefused.mockRejectedValue(new Error('feature bug'))
     const { card } = await renderQueue()
     fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
-    await waitFor(() => expect(within(card('C0022')).getByTestId('queue-card-error')).toHaveTextContent('Fascicolo richiesto prima della molitura'))
+    // the outbox shows the refusal on the card already while the guard is asked: wait for it
+    await waitFor(() => expect(millingStart.onStartRefused).toHaveBeenCalledTimes(1))
+    // the guard's failure ends the start: the page's own card error (dismissable), no second request
+    await waitFor(() => expect(within(card('C0022')).getByTestId('queue-card-error-dismiss')).toBeInTheDocument())
+    expect(within(card('C0022')).getByTestId('queue-card-error')).toHaveTextContent('Fascicolo richiesto prima della molitura')
     expect(statusRequests).toHaveLength(1)
     expect(millingStart.onStartRefused).toHaveBeenCalledTimes(1)
   })
@@ -425,7 +475,8 @@ describe('QueuePage wave E slots on the cards and in "Completa"', { timeout: 20_
     fireEvent.click(within(dialog).getByTestId('slot-destination-t0b'))
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
     fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
-    expect(await within(dialog).findByTestId('slot-destination-error')).toHaveTextContent('Capienza della botte superata')
+    // the stock's own text of the code, with the free litres of the answer
+    expect(await within(dialog).findByTestId('slot-destination-error')).toHaveTextContent('La botte non ha posto: liberi 20,00 L.')
     expect(within(dialog).queryByTestId('queue-dialog-error')).toBeNull()
     expect(screen.queryByTestId('conflict-modal')).toBeNull()
   })
@@ -436,6 +487,100 @@ describe('QueuePage wave E slots on the cards and in "Completa"', { timeout: 20_
     fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
     const dialog = await screen.findByTestId('queue-edit-oil-dialog')
     expect(within(dialog).queryByTestId('slot-destination-field')).toBeNull()
+  })
+
+  // ADM-2: the completion answers the stock warnings of its load
+  it('tells the stock warnings of a completion after it, in a toast', async () => {
+    statusAnswers = [{ status: 200, body: { status: 'completed', ticket_id: 13, event_id: 502, already_applied: false,
+      warnings: [{ code: 'tank_multiple_owners', severity: 'info', tank_id: 3, count: 2 }, { code: 'NEW_STOCK_RULE', severity: 'info' }] } }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const dialog = await screen.findByTestId('queue-complete-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
+    fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
+    await waitFor(() => expect(screen.queryByTestId('queue-complete-dialog')).toBeNull())
+    expect(toasts).toContainEqual({ title: 'Partita #9 completata, con avvisi sulla botte', text: 'La botte contiene olio di più proprietari. · Avviso (NEW_STOCK_RULE)', color: 'primary' })
+  })
+
+  // a refusal of a rule (outbox REFUSAL_CODES), never the ConflictModal of someone else's change
+  it.each([
+    [{ detail: 'Giacenza insufficiente.', code: 'stock_negative', tank_id: 3, available_kg: '4.20' }, "L'olio della partita è già uscito in parte dalla botte: la correzione la lascerebbe sotto zero (disponibili 4,20 kg)."],
+    [{ detail: 'Provenienza mista.', code: 'tank_mixed_origin', tank_id: 3 }, 'La botte della partita contiene ora olio di provenienza diversa'],
+  ])('tells the stock refusal %# of a corrected oil on a T0B milling, in the dialog', async (body, text) => {
+    batchAnswers = [{ status: 409, body }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
+    const dialog = await screen.findByTestId('queue-edit-oil-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '30' } })
+    fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
+    expect(await within(dialog).findByTestId('queue-dialog-error')).toHaveTextContent(text)
+    expect(screen.queryByTestId('conflict-modal')).toBeNull()
+    expect(undoStore.getLastAction()).toBeNull()
+    expect(fetch.mock.calls.filter(([url, options]) => String(url).includes('/milling-batches/31/') && options?.method === 'PATCH')).toHaveLength(1)
+  })
+
+  it('tells the warnings of "Avanza…" with the partita they are about', async () => {
+    advanceAnswers = [{ status: 200, body: { completed_id: 13, completed_queue_number: 9, started_queue_numbers: [8], skipped: [],
+      warnings: [{ ticket_id: 13, code: 'tank_multiple_owners', severity: 'info', tank_id: 3, count: 2 }] } }]
+    await renderQueue()
+    fireEvent.click(screen.getByTestId('queue-advance'))
+    const dialog = await screen.findByTestId('queue-advance-dialog')
+    fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
+    await waitFor(() => expect(screen.queryByTestId('queue-advance-dialog')).toBeNull())
+    expect(toasts.at(-1)).toMatchObject({ text: '#9: La botte contiene olio di più proprietari.', color: 'primary' })
+  })
+})
+
+describe('QueuePage opened from a staff notification', { timeout: 20_000 }, () => {
+  const tree = () => (
+    <EuiProvider colorMode="light">
+      <ConnectivityProvider user={USER}>
+        <QueuePage user={USER} />
+      </ConnectivityProvider>
+    </EuiProvider>
+  )
+  const cardOf = (id) => screen.getAllByTestId('queue-ticket-card').find((item) => item.getAttribute('data-ticket-id') === String(id))
+  const highlighted = () => screen.getAllByTestId('queue-ticket-card').filter((item) => item.getAttribute('data-highlighted') === 'true')
+
+  it('shows the partita it points to: filters reset, its lane open, its card highlighted, then released', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { rerender } = render(tree())
+      await screen.findAllByTestId('queue-ticket-card')
+      fireEvent.change(screen.getByTestId('queue-search'), { target: { value: 'C0022' } })
+      await waitFor(() => expect(screen.getAllByTestId('queue-ticket-card')).toHaveLength(1))
+      expect(highlighted()).toEqual([])
+
+      // the collected partita of an oil correction: hidden by the search and in the closed lane
+      notification.focusTarget = { type: 'queue', page: 'queue', id: 14 }
+      rerender(tree())
+      await waitFor(() => expect(cardOf(14)).toHaveAttribute('data-highlighted', 'true'))
+      expect(screen.getByTestId('queue-search')).toHaveValue('')
+      expect(within(screen.getByTestId('queue-lane-collected')).getByTestId('queue-ticket-card')).toBe(cardOf(14))
+      expect(highlighted()).toEqual([cardOf(14)])
+      expect(notification.clearFocusTarget).not.toHaveBeenCalled()
+
+      // a few seconds later the highlight goes and the target is released
+      act(() => { vi.advanceTimersByTime(6000) })
+      await waitFor(() => expect(notification.clearFocusTarget).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(highlighted()).toEqual([]))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('only releases a target that is not on the board, and ignores the targets of other pages', async () => {
+    notification.focusTarget = { type: 'weighing', page: 'weighings', id: 12 }
+    const { rerender } = render(tree())
+    await screen.findAllByTestId('queue-ticket-card')
+    expect(highlighted()).toEqual([])
+    expect(notification.clearFocusTarget).not.toHaveBeenCalled()
+
+    notification.focusTarget = { type: 'queue', page: 'queue', id: 99 }
+    rerender(tree())
+    await waitFor(() => expect(notification.clearFocusTarget).toHaveBeenCalledTimes(1))
+    expect(highlighted()).toEqual([])
   })
 })
 
