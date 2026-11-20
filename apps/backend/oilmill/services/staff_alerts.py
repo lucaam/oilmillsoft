@@ -155,14 +155,12 @@ def run_digest(*, now=None):
         # 3. reconciliation items left open too long
         from . import reconciliation  # here: it publishes through this module
 
-        # The count is the seam's (WP-PAG+ADM-5); the items marked follow the seam's contract,
-        # "open items detected more than that many days ago" (§1.5).
+        # The count is the seam's (WP-PAG+ADM-5) and the items marked are the same ones: one rule
+        # (reconciliation.open_items_older_than), at the digest's ``now``.
         days = policy.reconciliation_reminder_days
-        items = int(reconciliation.count_open(older_than_days=days) or 0)
+        items = int(reconciliation.count_open(older_than_days=days, now=now) or 0)
         if items:
-            ReconciliationItem.objects.filter(
-                status=ReconciliationItem.STATUS_OPEN, detected_at__lt=now - timedelta(days=days)
-            ).update(last_reminded_at=now)
+            reconciliation.open_items_older_than(days, now=now).update(last_reminded_at=now)
 
         # 4. SIAN deadlines (wave F; zero with the placeholder)
         sian = _sian_due(day)

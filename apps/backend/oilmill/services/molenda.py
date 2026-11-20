@@ -20,10 +20,17 @@ The oil (ADM-2):
 
 Warnings ``[{code, severity}]``: ADM-1's advisories (``compliance.advisories_for_oil_transfer``,
 when there is a molenda), ``molenda_without_tank``, the tank's ``tank_multiple_owners`` and
-``tank_mixed_origin``. Those with severity ``warning`` (a missing severity counts as one) need a
-confirmation: 409 ``confirmation_required {warnings}`` until the request repeats with
-``acknowledge: [codes]``. The open reconciliation points that block a delivery
-(``reconciliation.delivery_blockers``) refuse it with 409 ``reconciliation_open``.
+``tank_mixed_origin``. One confirmation for every package, whatever the codes (the list is
+open-ended): those with severity ``warning`` (a missing severity counts as one) need it, those
+with ``info`` are only returned. 409 ``confirmation_required {warnings}`` (every warning to
+confirm) until the request repeats with each code in ``acknowledge: [codes]`` or in
+``confirmations: [{code, reason}]``; a warning with ``reason_required: true`` is confirmed only
+through ``confirmations`` with a reason of 10 to 200 characters (otherwise it comes back with
+``reason_invalid: true`` when one was given). The confirmed codes and their reasons go to the
+audit ``delivery.recorded``. A refusal (a ``DeliveryError``, ``StockError`` or a
+``compliance.ComplianceError`` from ADM-1's seam) is never confirmed. The open reconciliation
+points that block a delivery (``reconciliation.delivery_blockers``) refuse it with 409
+``reconciliation_open``.
 
 The undo (STAFF) runs in one transaction: ``credits.on_delivery_undone`` (409
 ``credit_has_payments``), the reversal of every movement of the delivery ("Annullamento
@@ -65,6 +72,7 @@ PAYMENT_MODES = (OilSettlement.PAYMENT_CASH, OilSettlement.PAYMENT_OIL)
 # percent mode: the molenda covers the milling lines, the minimum included (F6)
 MILLING_LINE_KINDS = (pricing.KIND_MILLING_LINE, pricing.KIND_MINIMUM_LINE)
 MAX_OVERRIDE_REASON = 200
+MIN_CONFIRMATION_REASON = 10  # a warning with ``reason_required`` (the rule of the other confirmations)
 
 
 class DeliveryError(Exception):
@@ -290,6 +298,58 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
     }
 
 
+def parse_confirmations(acknowledge=(), confirmations=None):
+    """``(codes, reasons)`` of a request: the codes of ``acknowledge`` and of ``confirmations``
+    (``[{code, reason?}]``), and ``{code: reason}`` of the confirmations with a reason (trimmed).
+    400 ``invalid_confirmations`` for a malformed list or a reason above 200 characters."""
+    codes = {str(code) for code in (acknowledge or []) if isinstance(code, (str, int)) and not isinstance(code, bool)}
+    reasons = {}
+    if confirmations in (None, ""):
+        return codes, reasons
+    if not isinstance(confirmations, (list, tuple)):
+        raise DeliveryError(400, "invalid_confirmations", "confirmations: un elenco di {code, reason}.")
+    for item in confirmations:
+        code = item.get("code") if isinstance(item, dict) else None
+        reason = item.get("reason", "") if isinstance(item, dict) else None
+        if not isinstance(code, str) or not code.strip() or not isinstance(reason, (str, type(None))):
+            raise DeliveryError(400, "invalid_confirmations", "confirmations: un elenco di {code, reason}.")
+        reason = (reason or "").strip()
+        if len(reason) > MAX_OVERRIDE_REASON:
+            raise DeliveryError(400, "invalid_confirmations", f"Il motivo è al massimo di {MAX_OVERRIDE_REASON} caratteri.",
+                                field=code.strip())
+        codes.add(code.strip())
+        if reason:
+            reasons[code.strip()] = reason
+    return codes, reasons
+
+
+def check_confirmations(warnings, codes, reasons):
+    """The warnings of a delivery to confirm (severity other than ``info``), each checked
+    against the request: 409 ``confirmation_required`` with all of them while one is missing,
+    or lacks the reason it requires. Returns ``{code: reason}`` of the confirmed ones."""
+    to_confirm = [warning for warning in warnings if warning.get("severity") != "info"]
+    listed, missing, given = [], False, {}
+    for warning in to_confirm:
+        code = warning["code"]
+        entry = dict(warning)
+        if warning.get("reason_required"):
+            reason = reasons.get(code, "")
+            if not MIN_CONFIRMATION_REASON <= len(reason) <= MAX_OVERRIDE_REASON:
+                missing = True
+                if code in reasons:
+                    entry["reason_invalid"] = True
+            else:
+                given[code] = reason
+        elif code not in codes:
+            missing = True
+        elif code in reasons:
+            given[code] = reasons[code]
+        listed.append(entry)
+    if missing:
+        raise DeliveryError(409, "confirmation_required", "Conferma gli avvisi per registrare la consegna.", warnings=listed)
+    return given
+
+
 def _check_deliverable(ticket):
     if OilSettlement.objects.filter(ticket_id=ticket.id).exists():
         raise DeliveryError(409, "already_delivered", "La consegna di questa partita è già registrata.", ticket_id=ticket.id)
@@ -373,9 +433,12 @@ def _movements(result, settlement, ticket, batch, *, actor, acknowledge):
 
 
 def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, override_reason="", tank_id=None,
-           withdraw_kg=None, notes="", acknowledge=()):
-    """Record the delivery (§4.3): returns ``(settlement, movements, warnings)``."""
-    acknowledge = [str(code) for code in (acknowledge or [])]
+           withdraw_kg=None, notes="", acknowledge=(), confirmations=None):
+    """Record the delivery (§4.3): returns ``(settlement, movements, warnings)``. The warnings
+    are confirmed with ``acknowledge`` (codes) and ``confirmations`` (``[{code, reason}]``, the
+    only way for a warning with ``reason_required``): see the module doc."""
+    codes, reasons = parse_confirmations(acknowledge, confirmations)
+    acknowledge = sorted(codes)
     with transaction.atomic():
         ticket, batch = _lock(ticket_id)
         _check_deliverable(ticket)
@@ -385,9 +448,7 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
                                 item_ids=[item.get("id") for item in blockers])
         result = plan(ticket, batch, payment_mode=payment_mode, covered=covered, molenda_kg=molenda_kg,
                       override_reason=override_reason, withdraw_kg=withdraw_kg, tank_id=tank_id)
-        to_confirm = [warning for warning in result["warnings"] if warning.get("severity") != "info"]
-        if any(warning["code"] not in acknowledge for warning in to_confirm):
-            raise DeliveryError(409, "confirmation_required", "Conferma gli avvisi per registrare la consegna.", warnings=to_confirm)
+        confirmed_reasons = check_confirmations(result["warnings"], codes, reasons)
 
         closed = pricing.close(ticket, actor)
         if len(closed["lines"]) != len(result["lines"]):  # never under these locks; defensive
@@ -431,8 +492,8 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
         audit("delivery.recorded",
               {**snapshot, "queue_number": ticket.queue_number, "customer_number": ticket.customer.customer_number,
                "override_reason": settlement.override_reason, "covered_line_ids": covered_ids,
-               "movement_ids": [movement.id for movement in movements], "acknowledged": sorted(set(acknowledge)),
-               "warnings": sorted({warning["code"] for warning in warnings})},
+               "movement_ids": [movement.id for movement in movements], "acknowledged": acknowledge,
+               "confirmation_reasons": confirmed_reasons, "warnings": sorted({warning["code"] for warning in warnings})},
               actor=actor, target=ticket, after=snapshot)
         return settlement, movements, warnings
 

@@ -2,7 +2,11 @@
 amministrazione-sian-pacchetti.md §4.3, §4.6: ADM2-P01, P02, P09, P10, P13, P14).
 
 The partita of the criteria: 275.00 kg of a non-member (milling 0.20 €/kg = 55.00 €), 41.25 L
-= 37.79 kg of oil; the list's molenda at 10 % (3.78 kg) or at 9.00 €/kg (55.00 € → 6.11 kg)."""
+= 37.79 kg of oil; the list's molenda at 10 % (3.78 kg) or at 9.00 €/kg (55.00 € → 6.11 kg).
+
+The customers of these tests have their fascicolo ("present" in the current campaign): a
+molenda from a producer without one also asks to confirm ADM-1's ``FASCICOLO_NO_SALE``, which
+the tests of the confirmation cover on their own (``test_adm1_*``)."""
 
 import json
 import threading
@@ -11,14 +15,38 @@ import pytest
 from django.db import close_old_connections, connection
 from django.test import Client
 
-from oilmill.models import AuditEvent, OilSettlement, PartitaCharge, PriceList, TankMovement
+from oilmill.models import (
+    AuditEvent,
+    Customer,
+    CustomerCampaignProfile,
+    OilSettlement,
+    PartitaCharge,
+    PriceList,
+    TankMovement,
+)
 from oilmill.services import compliance, credits, pricing, reconciliation, sian_hooks, stock
 from oilmill.services import queue as queue_service
-from oilmill.tests.adm2_helpers import ROLES, D, Q, R, balance, login, milled, post, price_list, t0b, tank
-from oilmill.tests.factories import AdminPolicyFactory, CustomerFactory, UserFactory
+from oilmill.tests import adm2_helpers
+from oilmill.tests.adm2_helpers import ROLES, D, Q, R, balance, login, post, price_list, tank
+from oilmill.tests.factories import AdminPolicyFactory, CustomerCampaignProfileFactory, CustomerFactory, UserFactory
 
 pytestmark = pytest.mark.django_db
 TM = TankMovement
+
+
+def producer(fascicolo=CustomerCampaignProfile.FASCICOLO_PRESENT, **fields):
+    """A customer with the compliance profile of the current campaign (ADM-1)."""
+    customer = CustomerFactory(**fields)
+    CustomerCampaignProfileFactory(customer=customer, fascicolo_status=fascicolo)
+    return customer
+
+
+def milled(*, customer=None, **options):
+    return adm2_helpers.milled(customer=customer or producer(), **options)
+
+
+def t0b(storage_tank, *, customer=None, **options):
+    return adm2_helpers.t0b(storage_tank, customer=customer or producer(), **options)
 
 
 @pytest.fixture
@@ -256,9 +284,13 @@ def test_the_hooks_of_a_delivery_and_its_undo(office, listed, monkeypatch):
     monkeypatch.setattr(sian_hooks, "on_delivery", lambda settlement, *, actor: calls.append("sian.on_delivery"))
     monkeypatch.setattr(sian_hooks, "on_delivery_undone", lambda ticket, *, actor: calls.append("sian.on_delivery_undone"))
     monkeypatch.setattr(reconciliation, "refresh", lambda **subject: calls.append("reconciliation.refresh"))
+    # the credits' hooks of pricing and of the queue (no credit exists with on_delivered mocked:
+    # the real ones would open and cancel a provisional one, refreshing the reconciliation too)
+    for hook in ("on_amount_changed", "on_collected", "on_pickup_undone"):
+        monkeypatch.setattr(credits, hook, lambda ticket, *, actor: None)
     ticket, _batch = milled()
-    post(office, _url(ticket), {"payment_mode": "cash"})
-    post(office, _url(ticket, "undo/"))
+    assert post(office, _url(ticket), {"payment_mode": "cash"}).status_code == 201
+    assert post(office, _url(ticket, "undo/")).status_code == 200
     assert calls == ["credits.on_delivered", "sian.on_delivery", "reconciliation.refresh",
                      "credits.on_delivery_undone", "sian.on_delivery_undone", "reconciliation.refresh"]
 
@@ -366,7 +398,8 @@ def test_p14_a_molenda_without_a_tank_needs_a_confirmation_or_by_policy_a_tank(o
     assert (refused.status_code, refused.json()["code"]) == (400, "molenda_tank_required")
     AdminPolicyFactory(molenda_tank_required=False)
     done = _deliver(office, ticket, acknowledge=["molenda_without_tank"])
-    assert done.status_code == 201 and [w["code"] for w in done.json()["warnings"]] == ["molenda_without_tank"]
+    # R9 (ADM-1): the transfer of oil is documented, always; informative, nothing to confirm
+    assert done.status_code == 201 and [w["code"] for w in done.json()["warnings"]] == ["OIL_PAYMENT_DOCUMENT", "molenda_without_tank"]
 
 
 def test_p14_the_advisories_of_an_oil_transfer_are_returned_and_confirmed(office, listed, monkeypatch):
@@ -390,6 +423,124 @@ def test_p14_the_advisories_of_an_oil_transfer_are_returned_and_confirmed(office
     seen.clear()
     assert post(office, _url(cash), {"payment_mode": "cash"}).json()["warnings"] == []
     assert seen == []
+
+
+# --- ADM-1 and ADM-2 in one confirmation (wave E integration) -------------------------------------
+
+
+def _codes(warnings):
+    return [warning["code"] for warning in warnings]
+
+
+def test_adm1_a_molenda_of_a_producer_without_fascicolo_confirms_every_warning_at_once(office, listed):
+    """The real advisories of ADM-1 (no mock): an exempt agricultural producer (R8) without a
+    fascicolo in the campaign, the molenda kept without a tank (ADM-2). One 409 lists the three
+    warnings to confirm; acknowledging only some of them records nothing."""
+    customer = CustomerFactory(vat_regime=Customer.VAT_REGIME_AGRI_EXEMPT, tax_code="RSSMRA70A01H501U")
+    ticket, _batch = milled(customer=customer)
+
+    preview = office.get(_url(ticket, "preview/"), {"payment": "oil"}).json()
+    assert [(warning["code"], warning["severity"]) for warning in preview["warnings"]] == [
+        ("SELF_INVOICE_REQUIRED", "warning"), ("OIL_PAYMENT_DOCUMENT", "info"), ("FASCICOLO_NO_SALE", "warning"),
+        ("molenda_without_tank", "warning"),
+    ]
+    assert {warning.get("kind") for warning in preview["warnings"][:3]} == {"molenda"}
+
+    asked = _deliver(office, ticket)
+    assert (asked.status_code, asked.json()["code"]) == (409, "confirmation_required")
+    assert _codes(asked.json()["warnings"]) == ["SELF_INVOICE_REQUIRED", "FASCICOLO_NO_SALE", "molenda_without_tank"]
+    only_stock = _deliver(office, ticket, acknowledge=["molenda_without_tank"])
+    assert (only_stock.status_code, _codes(only_stock.json()["warnings"])) == (
+        409, ["SELF_INVOICE_REQUIRED", "FASCICOLO_NO_SALE", "molenda_without_tank"])
+    only_compliance = _deliver(office, ticket, acknowledge=["SELF_INVOICE_REQUIRED", "FASCICOLO_NO_SALE"])
+    assert only_compliance.status_code == 409
+    assert not OilSettlement.objects.exists() and not AuditEvent.objects.filter(event_type="delivery.recorded").exists()
+
+    done = _deliver(office, ticket, acknowledge=["FASCICOLO_NO_SALE", "molenda_without_tank", "SELF_INVOICE_REQUIRED"])
+    assert done.status_code == 201, done.content
+    assert _codes(done.json()["warnings"]) == ["SELF_INVOICE_REQUIRED", "OIL_PAYMENT_DOCUMENT", "FASCICOLO_NO_SALE",
+                                                "molenda_without_tank"]
+    event = AuditEvent.objects.get(event_type="delivery.recorded")
+    assert event.actor == office.user
+    assert event.payload["acknowledged"] == ["FASCICOLO_NO_SALE", "SELF_INVOICE_REQUIRED", "molenda_without_tank"]
+    assert event.payload["warnings"] == ["FASCICOLO_NO_SALE", "OIL_PAYMENT_DOCUMENT", "SELF_INVOICE_REQUIRED", "molenda_without_tank"]
+    dump = json.dumps([event.payload, event.before, event.after])
+    assert customer.full_name not in dump and customer.tax_code not in dump
+
+
+@pytest.mark.parametrize(("fascicolo", "asks"), [
+    (CustomerCampaignProfile.FASCICOLO_PRESENT, False),
+    (CustomerCampaignProfile.FASCICOLO_VERIFIED, False),
+    (CustomerCampaignProfile.FASCICOLO_EXEMPT_DECLARED, True),  # counts as no fascicolo (§3.2)
+    (CustomerCampaignProfile.FASCICOLO_ABSENT, True),
+])
+def test_adm1_the_fascicolo_of_the_campaign_decides_the_confirmation(office, listed, fascicolo, asks):
+    storage = tank()
+    ticket, _batch = milled(customer=producer(fascicolo))
+    response = _deliver(office, ticket, tank_id=storage.id)
+    if asks:
+        assert (response.status_code, _codes(response.json()["warnings"])) == (409, ["FASCICOLO_NO_SALE"])
+        response = _deliver(office, ticket, tank_id=storage.id, acknowledge=["FASCICOLO_NO_SALE"])
+    assert response.status_code == 201, response.content
+    assert "OIL_PAYMENT_DOCUMENT" in _codes(response.json()["warnings"])
+
+
+def test_adm1_no_molenda_no_advisory(office, listed):
+    ticket, _batch = milled(customer=CustomerFactory(vat_regime=Customer.VAT_REGIME_AGRI_EXEMPT))
+    response = post(office, _url(ticket), {"payment_mode": "cash"})
+    assert (response.status_code, response.json()["warnings"]) == (201, [])
+
+
+def test_a_warning_that_requires_a_reason_is_confirmed_only_with_one(office, listed, monkeypatch):
+    """The confirmation is open to any code and carries a reason per warning: a warning with
+    ``reason_required`` (e.g. a policy of a later package) needs ``confirmations: [{code,
+    reason}]`` with 10-200 characters; the reasons go to the audit."""
+
+    def advisories(customer, *, kind):
+        return [{"code": "FASCICOLO_NO_SALE", "severity": "warning", "kind": kind, "reason_required": True},
+                {"code": "NEW_RULE_OF_TOMORROW", "severity": "warning"}]
+
+    monkeypatch.setattr(compliance, "advisories_for_oil_transfer", advisories)
+    storage = tank()
+    ticket, _batch = milled()
+    every = ["FASCICOLO_NO_SALE", "NEW_RULE_OF_TOMORROW"]
+
+    acknowledged_only = _deliver(office, ticket, tank_id=storage.id, acknowledge=every)
+    assert (acknowledged_only.status_code, _codes(acknowledged_only.json()["warnings"])) == (409, every)
+    assert acknowledged_only.json()["warnings"][0]["reason_required"] is True
+    too_short = _deliver(office, ticket, tank_id=storage.id, acknowledge=["NEW_RULE_OF_TOMORROW"],
+                         confirmations=[{"code": "FASCICOLO_NO_SALE", "reason": "breve"}])
+    assert too_short.status_code == 409 and too_short.json()["warnings"][0]["reason_invalid"] is True
+    for malformed in ("FASCICOLO_NO_SALE", [{"reason": "Senza codice dell'avviso"}], [{"code": "FASCICOLO_NO_SALE", "reason": "x" * 201}]):
+        refused = _deliver(office, ticket, tank_id=storage.id, confirmations=malformed)
+        assert (refused.status_code, refused.json()["code"]) == (400, "invalid_confirmations")
+    assert not OilSettlement.objects.exists()
+
+    done = _deliver(office, ticket, tank_id=storage.id, acknowledge=["NEW_RULE_OF_TOMORROW"],
+                    confirmations=[{"code": "FASCICOLO_NO_SALE", "reason": "  Fascicolo in corso di apertura al CAA  "}])
+    assert done.status_code == 201, done.content
+    event = AuditEvent.objects.get(event_type="delivery.recorded")
+    assert event.payload["acknowledged"] == every
+    assert event.payload["confirmation_reasons"] == {"FASCICOLO_NO_SALE": "Fascicolo in corso di apertura al CAA"}
+
+
+def test_adm1_a_refusal_of_the_compliance_blocks_whatever_is_acknowledged(office, listed, monkeypatch):
+    """A block of ADM-1 (a ComplianceError from its seam) is not a warning: its status and
+    code, nothing written, the preview refused too."""
+
+    def block(customer, *, kind):
+        raise compliance.ComplianceError(409, "fascicolo_required", "Fascicolo richiesto.", overridable=False)
+
+    monkeypatch.setattr(compliance, "advisories_for_oil_transfer", block)
+    storage = tank()
+    ticket, _batch = milled()
+    refused = _deliver(office, ticket, tank_id=storage.id, acknowledge=["fascicolo_required", "FASCICOLO_NO_SALE"])
+    assert (refused.status_code, refused.json()["code"], refused.json()["overridable"]) == (409, "fascicolo_required", False)
+    assert not OilSettlement.objects.exists() and not TM.objects.exists()
+    ticket.refresh_from_db()
+    assert ticket.status == Q.STATUS_COMPLETED and ticket.charges_closed_at is None
+    preview = office.get(_url(ticket, "preview/"), {"payment": "oil", "tank_id": storage.id})
+    assert (preview.status_code, preview.json()["code"]) == (409, "fascicolo_required")
 
 
 def test_a_queue_completion_and_delivery_journey_keeps_a_single_settlement(office, listed):

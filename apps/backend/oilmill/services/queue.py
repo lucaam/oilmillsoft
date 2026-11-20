@@ -36,8 +36,12 @@ transaction of the move, in the lock order of §1.4; their placeholders change n
   ``tank_id``) and ``sian_hooks.on_milling_completed``;
 - completed → milling: ``compliance.oil_edit_allowed`` (409 with its code when it refuses),
   then ``stock.on_milling_reopened`` and ``sian_hooks.on_milling_reopened``;
-- → collected: ``credits.on_collected``;
-- ``record_oil`` with oil: ``compliance.oil_edit_allowed``.
+- → collected: ``credits.on_collected``; collected → completed: ``credits.on_pickup_undone``
+  (409 ``credit_has_payments`` while payments are allocated to the provisional credit), called
+  here and not from a signal: every path that brings a partita back (set-status, the undo, the
+  delivery's undo) passes through ``transition``, under the ticket's lock;
+- ``record_oil`` with oil: ``compliance.oil_edit_allowed``, then ``stock.on_oil_recorded`` (a T0B
+  milling's tank follows the oil edited before the lock).
 """
 
 from datetime import timedelta
@@ -240,13 +244,23 @@ def _oil_locked(batch, current):
                          code=code or "oil_locked", current_status=current, batch_id=batch.id)
 
 
+def _completion_warnings(result):
+    """The warnings of ``stock.on_milling_completed``, which returns ``(movements, warnings)``
+    (``tank_multiple_owners``, ``tank_mixed_origin`` with the ``warn`` policy...); ``[]`` from a
+    seam that returns nothing."""
+    if isinstance(result, tuple) and len(result) == 2:
+        return [dict(warning) for warning in (result[1] or [])]
+    return []
+
+
 def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None, oil_kg=None, position=None,
                event_type="queue.status_changed", expect_status=None, occurred_at=None, allow_already_applied=False,
                override_reason=None, destination=None, tank_id=None):
     """Move a ticket to ``next_status``; returns (ticket, audit event), or (ticket, None) when
     the move was already applied (then ``ticket.already_applied`` is True). The oil
     (``oil_kg`` or ``oil_liters``) is recorded on milling → completed. ``ticket.warnings``: the
-    warnings of the move (the compliance guard's), ``[]`` without any.
+    warnings of the move, ``[]`` without any: the compliance guard's on a start, the stock's on a
+    completion (``[{code, severity, tank_id, ...}]``, e.g. ``tank_multiple_owners``).
 
     - ``expect_status``: the state the client saw. When the ticket is in another one: 409
       ``stale_status`` (with ``current_status``), unless it is already in ``next_status`` and
@@ -334,13 +348,18 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
         ticket.status = next_status
         ticket.save(update_fields=fields)
         if completed_batch is not None:
-            stock.on_milling_completed(completed_batch, destination=destination, tank_id=tank_id, actor=actor)
+            completion = stock.on_milling_completed(completed_batch, destination=destination, tank_id=tank_id, actor=actor)
+            ticket.warnings.extend(_completion_warnings(completion))
             sian_hooks.on_milling_completed(completed_batch, actor=actor)
         if reopened is not None:
             stock.on_milling_reopened(reopened, actor=actor)
             sian_hooks.on_milling_reopened(reopened, actor=actor)
         if next_status == Q.STATUS_COLLECTED:
             credits.on_collected(ticket, actor=actor)
+        elif current == Q.STATUS_COLLECTED:
+            # a pickup undone (set-status, the queue's undo, the delivery's undo): its provisional
+            # credit is cancelled, or 409 credit_has_payments rolls the whole move back
+            credits.on_pickup_undone(ticket, actor=actor)
         event = audit(
             event_type,
             {
@@ -389,7 +408,13 @@ def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None,
     """Oil produced by a milling (kilos or litres, or the legacy yield), under lock and
     audited with kilos, litres, density and unit before and after. The density is the one
     configured now and stays on the batch. ``expected_version``: the batch's If-Match (412
-    when it changed meanwhile). Publishes ``queue.updated`` once committed."""
+    when it changed meanwhile). Publishes ``queue.updated`` once committed.
+
+    The oil of a completed T0B milling moves its tank too (ADM-2, ``stock.on_oil_recorded``: the
+    missing load, or a ``correction`` of the delta), under the tank's lock after the ticket and
+    the batch; its refusals (409 ``stock_negative``...) are ``stock.StockError`` and roll the edit
+    back. A milling reopened keeps its destination but its load was reversed: the completion
+    loads it again, so only a ``completed`` partita moves the tank here."""
     with transaction.atomic():
         ticket_id = MillingBatch.objects.filter(pk=batch_id).values_list("ticket_id", flat=True).first()
         if ticket_id is None:
@@ -403,7 +428,8 @@ def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None,
         if batch.ticket.status not in (Q.STATUS_MILLING, Q.STATUS_COMPLETED, Q.STATUS_COLLECTED):
             raise QueueError("L'olio si registra solo per una partita in molitura o completata.", code="not_editable",
                              current_status=batch.ticket.status)
-        if oil_service.has_input({"oil_kg": oil_kg, "oil_liters": oil_liters, "oil_yield": oil_yield}):
+        oil_given = oil_service.has_input({"oil_kg": oil_kg, "oil_liters": oil_liters, "oil_yield": oil_yield})
+        if oil_given:
             _oil_locked(batch, ticket.status)  # ADM-1: after the lock the oil changes only by a correction
         check_version(batch, expected_version)
         before = {**oil_service.snapshot(batch), "notes": batch.notes}
@@ -414,10 +440,14 @@ def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None,
         if fields:
             batch.save(update_fields=fields)
             publish_ticket_updated(ticket, actor=actor, batch_id=batch.id)
+        movements = []
+        if oil_given and ticket.status == Q.STATUS_COMPLETED:
+            movements = list(stock.on_oil_recorded(batch, actor=actor) or [])
         after = {**oil_service.snapshot(batch), "notes": batch.notes}
         audit(
             "milling.oil_recorded",
-            {"batch_id": batch.id, "ticket_id": batch.ticket_id, "unit": batch.oil_measured_unit},
+            {"batch_id": batch.id, "ticket_id": batch.ticket_id, "unit": batch.oil_measured_unit,
+             "movement_ids": [movement.id for movement in movements]},
             actor=actor,
             target=batch.ticket,
             before=before,
@@ -479,7 +509,8 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
     Wave E: ``destination``/``tank_id`` go to ``stock.on_milling_completed`` for the completed
     milling; every partita to start passes ``compliance.guard_milling_start`` without a reason.
     The result has ``skipped: [{ticket_id, code}]`` (refused, still queued) and ``warnings:
-    [{ticket_id, code, ...}]`` (started with a warning) only when they are not empty."""
+    [{ticket_id, code, ...}]`` (the completed milling's stock warnings, then the guard's warnings
+    of the started ones) only when they are not empty."""
     with transaction.atomic():
         capacity = lock_capacity()
         now = timezone.now()
@@ -510,7 +541,8 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
             batch.completed_at = now
             _record_on(batch, completed, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
             batch.save()
-            stock.on_milling_completed(batch, destination=destination, tank_id=tank_id, actor=actor)
+            completion = stock.on_milling_completed(batch, destination=destination, tank_id=tank_id, actor=actor)
+            completion_warnings = [{"ticket_id": completed.id, **warning} for warning in _completion_warnings(completion)]
             sian_hooks.on_milling_completed(batch, actor=actor)
             audit("queue.advanced", {"ticket_id": completed.id, "previous_status": Q.STATUS_MILLING, "current_status": Q.STATUS_COMPLETED,
                                      **_oil_payload(oil_kg, oil_liters)},
@@ -519,6 +551,8 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
         running = len(milling) - (1 if completed is not None else 0)
         free_slots = max(capacity - running, 0)
         started, skipped, warnings = _start_queued(free_slots, actor=actor, now=now) if free_slots else ([], [], [])
+        if completed is not None:
+            warnings = completion_warnings + warnings  # the completed milling's first
 
         result = {  # staff-only endpoint: names for the operator's toast
             "completed_id": completed.id if completed else None,

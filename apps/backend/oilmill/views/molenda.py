@@ -5,8 +5,18 @@ F6; amministrazione-sian-pacchetti.md §4.3, §4.4): /queue-tickets/{id}/deliver
   the computation without saving (lines with their ``key``, molenda, oil returned and kept,
   amounts, warnings, reconciliation blockers);
 - ``POST queue-tickets/{id}/delivery/`` ``{payment_mode, covered_line_ids?, molenda_kg?,
-  override_reason?, tank_id?, withdraw_kg?, notes?, acknowledge?}``: 201 ``{settlement,
-  movements, warnings}``, with an ``Idempotency-Key``;
+  override_reason?, tank_id?, withdraw_kg?, notes?, acknowledge?, confirmations?}``: 201
+  ``{settlement, movements, warnings}``, with an ``Idempotency-Key``. One confirmation for both
+  packages, open to any code: 409 ``confirmation_required {warnings}`` lists every warning whose
+  severity is not ``info`` while one is not confirmed (today ADM-1 with a molenda:
+  ``SELF_INVOICE_REQUIRED``, ``FASCICOLO_NO_SALE``, with ``kind: "molenda"``; ADM-2:
+  ``molenda_without_tank``, ``tank_mixed_origin``); the ``info`` ones (``OIL_PAYMENT_DOCUMENT``,
+  ``tank_multiple_owners``...) are only returned. A code is confirmed in ``acknowledge: [code]``
+  or ``confirmations: [{code, reason}]``; a warning with ``reason_required: true`` only in
+  ``confirmations``, with a reason of 10-200 characters (``reason_invalid: true`` on the warning
+  when the one given is not valid; 400 ``invalid_confirmations`` for a malformed list). A
+  refusal is never confirmed: 400 ``molenda_tank_required``, 409 ``tank_multiple_owners`` (block
+  policy), ``reconciliation_open``, and ADM-1's own refusals with their status and code;
 - ``GET  queue-tickets/{id}/delivery/``: the delivery (404 ``no_delivery``);
 - ``POST queue-tickets/{id}/delivery/undo/``: 200 ``{ticket_id, status, reversals}``.
 
@@ -23,11 +33,13 @@ from rest_framework.views import APIView
 from ..idempotency import idempotent
 from ..models import OilSettlement, QueueTicket, TankMovement
 from ..permissions import STAFF, roles_required
-from ..services import credits, molenda, pricing, stock
+from ..services import compliance, credits, molenda, pricing, stock
 from ..services.molenda import DeliveryError
 from .tanks import MOVEMENT_RELATED, movement_data, tank_ref, without_free_texts
 
-REFUSALS = (DeliveryError, stock.StockError, credits.CreditError, pricing.ChargesError)
+# a refusal of ADM-1 (compliance.ComplianceError) is a block: its status and code, never a
+# warning to acknowledge
+REFUSALS = (DeliveryError, stock.StockError, credits.CreditError, pricing.ChargesError, compliance.ComplianceError)
 
 
 def _refused(exc):
@@ -147,7 +159,7 @@ class DeliveryView(APIView):
             options = _options(data)
             settlement, movements, warnings = molenda.record(
                 pk, actor=request.user, acknowledge=acknowledge if isinstance(acknowledge, list) else [],
-                notes=notes if isinstance(notes, str) else "", **options,
+                confirmations=data.get("confirmations"), notes=notes if isinstance(notes, str) else "", **options,
             )
         except REFUSALS as exc:
             return _refused(exc)

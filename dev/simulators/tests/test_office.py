@@ -4,7 +4,10 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from random import Random
 
+import pytest
+
 from oilmill_sim import office
+from oilmill_sim.api import ApiError
 from oilmill_sim.office import Action, Snapshot, candidate_actions
 
 NOW = datetime(2026, 11, 12, 10, 0, tzinfo=timezone.utc)
@@ -113,3 +116,95 @@ def test_actions_use_the_queue_api_and_log_no_names():
     assert ("POST", "/api/v1/weighings/5/assign-customer/", {"customer_id": 77}) in backend.calls
     assert ("POST", "/api/v1/queue-tickets/9/set-status/", {"status": "collected"}) in backend.calls
     assert collected == "partita n. 4: ritirata"
+
+
+# --- wave E: the fascicolo guard (ADM-1) and the destination policy (ADM-2) ---------------------------
+
+
+class RefusingBackend(RecordingBackend):
+    """Answers each POST of ``refusals[path]`` in turn: an ApiError, or a body."""
+
+    def __init__(self, refusals):
+        super().__init__()
+        self.refusals = {path: list(answers) for path, answers in refusals.items()}
+
+    def post(self, path, body=None):
+        self.calls.append(("POST", path, body))
+        answers = self.refusals.get(path) or [{}]
+        answer = answers.pop(0) if len(answers) > 1 else answers[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def _guard(overridable):
+    return ApiError("POST set-status: HTTP 409 Fascicolo richiesto prima della molitura", status=409, code="fascicolo_required",
+                    data={"code": "fascicolo_required", "overridable": overridable, "reason_required": overridable,
+                          "ticket_id": 10, "total_kg": "390.00"})
+
+
+def _desk(backend):
+    return office.Office(backend, runtime=None, rng=Random(1), min_milling=0, collect_after=0, assign_after=0, dry_run=False)
+
+
+SET_STATUS = "/api/v1/queue-tickets/10/set-status/"
+
+
+def test_a_start_the_guard_asks_to_confirm_is_repeated_with_the_development_reason():
+    backend = RefusingBackend({SET_STATUS: [_guard(True), {}]})
+    message = _desk(backend).execute(Action("start", {"id": 10, "queue_number": 2}, {"status": "milling"}))
+    assert [call[2] for call in backend.calls] == [{"status": "milling"}, {"status": "milling", "override_reason": office.OVERRIDE_REASON}]
+    assert 10 <= len(office.OVERRIDE_REASON.strip()) <= 200
+    assert "n. 2" in message and "fascicolo_required" in message
+
+
+def test_a_start_the_guard_blocks_stays_queued_and_the_next_partita_is_started_instead():
+    backend = RefusingBackend({SET_STATUS: [_guard(False)]})
+    desk = _desk(backend)
+    message = desk.execute(Action("start", {"id": 10, "queue_number": 2}, {"status": "milling"}))
+    assert len(backend.calls) == 1 and "resta in coda" in message and "fascicolo_required" in message
+    assert desk.refused() == {10}
+    tickets = [{"id": 10, "status": "queued", "position": 1, "queue_number": 2},
+               {"id": 11, "status": "queued", "position": 2, "queue_number": 3}]
+    actions = {a.kind: a for a in candidate_actions(Snapshot(tickets=tickets), NOW, Random(1), min_milling=300, collect_after=600,
+                                                    assign_after=900, refused=desk.refused())}
+    assert actions["start"].target["id"] == 11
+    only_blocked = candidate_actions(Snapshot(tickets=tickets[:1]), NOW, Random(1), min_milling=300, collect_after=600,
+                                     assign_after=900, refused=desk.refused())
+    assert "start" not in {a.kind for a in only_blocked}
+
+
+def test_the_blocked_partite_are_tried_again_after_a_while(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(office.time, "monotonic", lambda: clock[0])
+    desk = _desk(RefusingBackend({SET_STATUS: [_guard(False)]}))
+    desk.execute(Action("start", {"id": 10, "queue_number": 2}, {"status": "milling"}))
+    clock[0] += office.REFUSED_FOR + 1
+    assert desk.refused() == set()
+
+
+def test_other_refusals_are_not_confirmed_but_skipped():
+    other = ApiError("POST set-status: HTTP 409", status=409, code="capacity_full", data={"code": "capacity_full"})
+    backend = RefusingBackend({SET_STATUS: [other]})
+    with pytest.raises(ApiError):
+        _desk(backend).execute(Action("start", {"id": 10, "queue_number": 2}, {"status": "milling"}))
+    assert len(backend.calls) == 1
+
+
+def test_a_completion_without_a_tank_under_the_deposit_policy_is_given_back_at_once():
+    tank_required = ApiError("HTTP 400", status=400, code="tank_required", data={"code": "tank_required"})
+    backend = RefusingBackend({SET_STATUS: [tank_required, {}]})
+    message = _desk(backend).execute(Action("complete", {"id": 10, "queue_number": 2}, {"status": "completed", "oil_kg": "40.00"}))
+    assert [call[2] for call in backend.calls] == [{"status": "completed", "oil_kg": "40.00"},
+                                                    {"status": "completed", "oil_kg": "40.00", "destination": "t0a"}]
+    assert "t0a" in message
+
+
+def test_advance_logs_the_partite_the_guard_left_queued_by_id_and_code():
+    advance = "/api/v1/queue-tickets/advance-queue/"
+    backend = RefusingBackend({advance: [{"completed_queue_number": 1, "completed_customer": "Persona Da Non Loggare",
+                                          "started_queue_numbers": [3], "started_customers": ["Altra Persona"],
+                                          "skipped": [{"ticket_id": 10, "code": "fascicolo_required"}]}]})
+    message = _desk(backend).execute(Action("advance", {"id": 9, "queue_number": 1}, {"expected_completed_id": 9}))
+    assert "ticket 10 (fascicolo_required)" in message and "n. 3" in message
+    assert "Persona" not in message

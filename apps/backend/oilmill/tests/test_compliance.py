@@ -450,6 +450,30 @@ def test_advisories_for_an_oil_transfer():
         compliance.advisories_for_oil_transfer(private, kind="gift")
 
 
+def test_the_vat_regime_has_one_source_the_customer_set_by_its_payment_terms(client):
+    """R8 reads Customer.vat_regime, which only PATCH /customers/{id}/payment-terms/ (WP-PAG)
+    writes: the compliance profile keeps no copy of it and refuses the field."""
+    from oilmill.tests.credit_helpers import login, patch
+
+    customer = CustomerFactory()
+    CustomerCampaignProfileFactory(customer=customer, fascicolo_status=P.FASCICOLO_PRESENT)
+    assert "vat_regime" not in {field.name for field in CustomerCampaignProfile._meta.get_fields()}
+    assert [a["code"] for a in compliance.advisories_for_oil_transfer(customer, kind="molenda")] == ["OIL_PAYMENT_DOCUMENT"]
+
+    login(client, "office")
+    assert patch(client, f"/api/v1/customers/{customer.id}/payment-terms/", {"vat_regime": "agri_exempt"}).status_code == 200
+    customer.refresh_from_db()
+    assert [a["code"] for a in compliance.advisories_for_oil_transfer(customer, kind="molenda")] == [
+        "SELF_INVOICE_REQUIRED", "OIL_PAYMENT_DOCUMENT",
+    ]
+    refused = patch(client, f"/api/v1/customers/{customer.id}/compliance/", {"vat_regime": "private"})
+    assert (refused.status_code, refused.json()["code"]) == (400, "invalid_profile")
+    assert "vat_regime" in refused.json()["errors"]
+    assert "vat_regime" not in client.get(f"/api/v1/customers/{customer.id}/compliance/").json()["profile"]
+    customer.refresh_from_db()
+    assert customer.vat_regime == Customer.VAT_REGIME_AGRI_EXEMPT
+
+
 def test_percentile_is_the_nearest_rank():
     assert compliance.percentile([]) is None
     assert compliance.percentile([D("1")]) == D("1")

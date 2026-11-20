@@ -28,7 +28,8 @@ Contract (signatures of §1.5, final)
 Checks of a movement, under the lock of its tank, in this order: retired tank (no load), kilos
 > 0, stock of (tank, owner) ≥ 0 after an outflow, capacity after an inflow, several owners after
 a load (warn or block, ``multi_owner_tank_policy``), mixed origin after a load of a partita
-(BIO or DOP/IGP with other oil: a confirmation, ``mixed_origin_policy``). Litres are kg / the
+(BIO or DOP/IGP with other oil: a confirmation, or a warning only, by the policy
+``mixed_origin_tank_policy``). Litres are kg / the
 density given, else the batch's, else the configured one: they only measure the tank's volume.
 
 Lock order (§1.4): capacity, weighings, tickets, batches, corrections, charges and delivery,
@@ -108,8 +109,8 @@ REASON_DELIVERY_UNDONE = "Annullamento consegna"
 LATE_DAYS = 6
 MAX_BACK_DAYS = 365
 
-MIXED_ORIGIN_CONFIRM = "confirm"
-MIXED_ORIGIN_WARN = "warn"
+MIXED_ORIGIN_CONFIRM = AdminPolicy.MIXED_ORIGIN_CONFIRM
+MIXED_ORIGIN_WARN = AdminPolicy.MIXED_ORIGIN_WARN
 
 KG_FIELD = DecimalField(max_digits=14, decimal_places=2)
 SIGNED_KG = ExpressionWrapper(Coalesce(F("kg"), Value(Decimal("0"))) * F("direction"), output_field=KG_FIELD)
@@ -159,10 +160,9 @@ def config_density() -> Decimal:
 def mixed_origin_policy(policy=None) -> str:
     """``confirm`` (default) or ``warn``: whether loading oil of another origin (BIO, DOP/IGP)
     into a tank needs a confirmation. Coordinator decision of 19/11/2026: configurable in the
-    stock policy; the AdminPolicy field ``mixed_origin_tank_policy`` is a foundations request,
-    and until it exists the default applies."""
+    stock policy, ``AdminPolicy.mixed_origin_tank_policy`` (migration 0068)."""
     policy = policy or AdminPolicy.get_current()
-    value = getattr(policy, "mixed_origin_tank_policy", MIXED_ORIGIN_CONFIRM)
+    value = policy.mixed_origin_tank_policy
     return value if value in (MIXED_ORIGIN_CONFIRM, MIXED_ORIGIN_WARN) else MIXED_ORIGIN_CONFIRM
 
 
@@ -725,8 +725,8 @@ def on_oil_recorded(batch, *, actor, acknowledge=None):
     """Bring the T0B stock back to the batch's oil after the oil changed outside a correction
     (recorded after a completion without oil, or edited before the lock): the missing load, or
     a ``correction`` of the delta (409 ``stock_negative``). Returns the new movements.
-    The seam for ``queue.record_oil`` (a foundations request); today the PUT of the same
-    destination calls it."""
+    Called by ``queue.record_oil`` (the PATCH of a completed milling's oil) and by the PUT of
+    the same destination."""
     if batch.sian_mode != T0B or batch.storage_tank_id is None:
         return []
     lock_tanks(batch.storage_tank_id)

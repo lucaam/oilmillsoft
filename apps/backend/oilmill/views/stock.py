@@ -7,8 +7,8 @@ Paths (under /api/v1/, before the router):
 - ``customers/{id}/stock-statement/`` (STAFF): the deposit of a customer in a campaign;
 - ``milling-batches/{id}/destination/`` (QUEUE_OPERATORS): GET, and PUT ``{sian_mode,
   tank_id?, acknowledge?}`` (the undo of the UI is the opposite PUT);
-- ``admin-policy/stock/``: GET for the QUEUE_OPERATORS (the tablet reads the default
-  destination of "Completa"), PATCH for the ADMINS, audited ``policy.changed``.
+- ``admin-policy/stock/``: GET for the QUEUE_OPERATORS (the STAFF the whole section, the tablet
+  only the default destination of "Completa"), PATCH for the ADMINS, audited ``policy.changed``.
 The tanks and their movements are in views/tanks.py. Every write goes through services.stock
 (locks, checks, audit, SIAN hooks, staff events) and accepts an ``Idempotency-Key``. Errors
 ``{detail, code, ...}``: 400 validation, 403 role, 404, 409 stock rules.
@@ -24,7 +24,7 @@ from rest_framework.views import APIView
 
 from ..idempotency import idempotent
 from ..models import AdminPolicy, Campaign, Customer, MillingBatch, StorageTank, TankMovement
-from ..permissions import ADMINS, QUEUE_OPERATORS, STAFF, policy_roles, roles_required
+from ..permissions import ADMINS, QUEUE_OPERATORS, STAFF, policy_roles, roles_required, user_role
 from ..services import stock
 from ..services.audit import record as audit
 from .tanks import MOVEMENT_RELATED, movement_data, movements_of, without_free_texts
@@ -266,7 +266,10 @@ CHOICES = {
     "default_milling_destination": tuple(value for value, _label in AdminPolicy.DESTINATION_CHOICES),
     "multi_owner_tank_policy": tuple(value for value, _label in AdminPolicy.MULTI_OWNER_CHOICES),
     "stock_adjustment_roles": tuple(value for value, _label in AdminPolicy.ROLE_GROUP_CHOICES),
+    "mixed_origin_tank_policy": tuple(value for value, _label in AdminPolicy.MIXED_ORIGIN_CHOICES),
 }
+# what the tablet reads (the default destination of "Completa"): never the office's rules
+TABLET_FIELDS = ("default_milling_destination",)
 
 
 def _policy_data(policy):
@@ -274,6 +277,10 @@ def _policy_data(policy):
     data["updated_at"] = policy.updated_at.isoformat() if policy.updated_at else None
     data["updated_by"] = policy.updated_by.username if policy.updated_by_id else None
     return data
+
+
+def _tablet_policy_data(policy):
+    return {field: getattr(policy, field) for field in TABLET_FIELDS}
 
 
 def _policy_errors(body):
@@ -290,14 +297,18 @@ def _policy_errors(body):
 
 
 class StockPolicyView(APIView):
-    """GET (QUEUE_OPERATORS) and PATCH (ADMINS) of the ``stock`` section."""
+    """GET (QUEUE_OPERATORS) and PATCH (ADMINS) of the ``stock`` section. The STAFF read the
+    whole section; the tablet only ``default_milling_destination`` (its "Completa" dialog)."""
 
     def get_permissions(self):
         roles = QUEUE_OPERATORS if self.request.method in ("GET", "HEAD", "OPTIONS") else ADMINS
         return [roles_required(*roles)()]
 
     def get(self, request):
-        return Response(_policy_data(AdminPolicy.get_current()))
+        policy = AdminPolicy.get_current()
+        if user_role(request.user) not in STAFF:
+            return Response(_tablet_policy_data(policy))
+        return Response(_policy_data(policy))
 
     def patch(self, request):
         body = request.data if isinstance(request.data, dict) else {}

@@ -12,7 +12,8 @@ Two families (the mirror of apps/web-ui/src/notifications/notificationTypes.js):
   the ``staff`` socket (``services.staff_alerts``), on by default for the STAFF roles only and
   never delivered to anyone else (no socket, no push: ``push_notifications.send_staff_push``).
 
-``PATCH /api/v1/me/`` keeps every type of ``NOTIFICATION_TYPES`` and drops the rest.
+``PATCH /api/v1/me/`` keeps the types of the user's role (``types_for``: the staff ones only for
+the STAFF) and drops the rest.
 """
 
 from .models import UserProfile

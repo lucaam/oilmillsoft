@@ -349,6 +349,39 @@ def test_a_correct_pin_does_not_restart_the_birth_date_attempts(client, office):
     assert _pin(client, link.token, new_pin).status_code == 200
 
 
+def test_a_correct_birth_date_does_not_restart_the_pin_attempts(client, office):
+    """The attack of the other path: whoever knows the customer's birth date must not reset the
+    shared counters with it and guess the PIN for ever (4 wrong PINs, the birth date, again)."""
+    customer = CustomerFactory(birth_date="1975-05-04")
+    _, (weighing,) = _partita(customer=customer)
+    link, pin = _print(weighing, office)
+
+    def birth_date(value):
+        return client.post(f"/api/v1/public/links/{link.token}/unlock/", json.dumps({"birth_date": value}),
+                           content_type="application/json")
+
+    assert [_pin(client, link.token, _wrong(pin)).status_code for _ in range(4)] == [403] * 4
+    assert birth_date("1975-05-04").status_code == 200
+    link.refresh_from_db()
+    assert (link.unlock_failures, link.unlock_locked_until) == (4, None)
+    fifth = _pin(client, link.token, _wrong(pin))
+    assert (fifth.status_code, fifth.json()["attempts_left"]) == (403, 0)  # locked by the 5th wrong PIN
+    assert _pin(client, link.token, pin).status_code == 429
+    assert birth_date("1975-05-04").status_code == 429
+
+    # and across lockouts the wrong PINs add up to the 15 that disable the link
+    for _round in range(2):
+        PublicLink.objects.filter(pk=link.pk).update(unlock_locked_until=timezone.now() - timedelta(seconds=1))
+        assert birth_date("1975-05-04").status_code == 200
+        assert [_pin(client, link.token, _wrong(pin)).status_code for _ in range(5)] == [403] * 5
+    link.refresh_from_db()
+    assert link.unlock_failures == 15
+    PublicLink.objects.filter(pk=link.pk).update(unlock_locked_until=timezone.now() - timedelta(seconds=1))
+    disabled = _pin(client, link.token, pin)
+    assert (disabled.status_code, disabled.json()["disabled"]) == (429, True)
+    assert birth_date("1975-05-04").status_code == 429
+
+
 def test_the_lockout_rules_are_those_of_the_birth_date_unlock():
     assert (portal.UNLOCK_MAX_FAILURES, portal.UNLOCK_LOCKOUT, portal.UNLOCK_MAX_TOTAL_FAILURES) == (
         profile_public.UNLOCK_MAX_FAILURES, profile_public.UNLOCK_LOCKOUT, profile_public.UNLOCK_MAX_TOTAL_FAILURES,

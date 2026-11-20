@@ -117,6 +117,9 @@ class FakeBackend(BaseHTTPRequestHandler):
             return self._answer(403, {"detail": "CSRF Failed: CSRF token incorrect."})
         if body.get("bad"):
             return self._answer(400, {"tax_code": ["Codice fiscale non valido"]})
+        if body.get("guarded"):
+            return self._answer(409, {"detail": "Fascicolo richiesto prima della molitura.", "code": "fascicolo_required",
+                                      "overridable": True, "total_kg": "390.00"})
         return self._answer(201, {"id": 5})
 
 
@@ -151,6 +154,19 @@ def test_validation_errors_are_permanent_and_name_only_the_fields(fake_backend):
     with pytest.raises(PermanentError) as refused:
         backend.post("/api/v1/customers/", {"bad": True})
     assert "tax_code" in str(refused.value) and "Codice fiscale non valido" not in str(refused.value)
+
+
+def test_a_refusal_carries_the_status_code_and_data_of_the_backend(fake_backend):
+    from oilmill_sim.api import ApiError
+
+    backend = Backend(fake_backend, "simulatore", "secret")
+    with pytest.raises(ApiError) as refused:
+        backend.post("/api/v1/queue-tickets/3/set-status/", {"guarded": True})
+    assert isinstance(refused.value, PermanentError)  # still skipped by the retry loop when nobody handles it
+    assert (refused.value.status, refused.value.code, refused.value.data["overridable"]) == (409, "fascicolo_required", True)
+    with pytest.raises(ApiError) as invalid:
+        backend.post("/api/v1/customers/", {"bad": True})
+    assert (invalid.value.status, invalid.value.code) == (400, "")
 
 
 def test_a_wrong_password_waits_before_the_next_login(fake_backend):

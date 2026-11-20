@@ -12,8 +12,9 @@ Hooks (§1.5; every one runs inside the caller's transaction, after its writes; 
 - ``on_delivery_undone(ticket, *, actor)``: services.molenda; refuses with
   ``CreditError(409, "credit_has_payments")`` while payments are allocated, else cancels.
 - ``on_pickup_undone(ticket, *, actor)``: a pickup without delivery undone (collected →
-  completed): the provisional credit is cancelled, with the same refusal. The queue has no hook
-  for that move: a ``post_save`` receiver of the ticket calls it (``_ticket_saved``).
+  completed): the provisional credit is cancelled, with the same refusal. ``queue.transition``
+  calls it for that move (set-status, the queue's undo, the delivery's undo), under the ticket's
+  lock and before anything commits: a refusal rolls the move back.
 - ``pickup_warnings(ticket, *, user) -> list[dict]``: the ``set-status`` view (→ collected), in
   the transaction of the move: ``[{"code": "open_balance", "residual"?}]`` (the residual for
   the STAFF only); ``CreditError(409, "open_balance")`` refuses the pickup of a non-STAFF user
@@ -48,12 +49,8 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
 from django.db.models import Min, Sum
-from django.db.models.signals import post_save
-from django.dispatch import receiver
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-
-from config.current_user import get_current_user
 
 from ..models import (
     AdminPolicy,
@@ -433,8 +430,8 @@ def on_pickup_undone(ticket, *, actor):
     """A pickup without delivery undone (collected → completed, e.g. the queue's undo): its
     provisional credit is cancelled, and refused (409 ``credit_has_payments``, the move rolls
     back) while payments are allocated to it. A delivered partita is left to the delivery's
-    own undo (``on_delivery_undone``). Wired to the ticket's save (``_ticket_saved``): the
-    queue has no hook for this move."""
+    own undo (``on_delivery_undone``). Called by ``queue.transition`` (collected → completed),
+    after the ticket is saved, inside its transaction."""
     if not PartitaCredit.objects.filter(ticket_id=ticket.pk, is_provisional=True).exclude(
         status=PartitaCredit.STATUS_CANCELLED
     ).exists():
@@ -444,17 +441,6 @@ def on_pickup_undone(ticket, *, actor):
     credit = _locked_credit(ticket.pk)
     return _cancel(credit, ticket, actor=actor, cause="pickup_undone",
                    refusal="La partita ha incassi imputati: stornali o spostali prima di annullare il ritiro.")
-
-
-@receiver(post_save, sender=QueueTicket, dispatch_uid="credits_pickup_undone")
-def _ticket_saved(sender, instance, created=False, update_fields=None, raw=False, **kwargs):
-    """A partita that leaves "collected" (its status saved, in the queue's transaction, ticket
-    locked): ``on_pickup_undone`` with the user of the request (the signal has no actor)."""
-    if created or raw or instance.status == QueueTicket.STATUS_COLLECTED:
-        return
-    if update_fields is not None and "status" not in update_fields:
-        return
-    on_pickup_undone(instance, actor=get_current_user())
 
 
 def _cancel(credit, ticket, *, actor, cause, refusal):

@@ -336,8 +336,8 @@ def test_p08_oil_of_the_same_origin_does_not_warn_and_the_origins_of_a_tank_are_
     assert stock.tank_origins([storage.id])[storage.id] == [{"is_organic": False, "certification": "dop", "certification_name": "Terra di Bari"}]
 
 
-def test_p08_with_the_warn_policy_mixing_is_only_a_warning(monkeypatch):
-    monkeypatch.setattr(stock, "mixed_origin_policy", lambda policy=None: stock.MIXED_ORIGIN_WARN)
+def test_p08_with_the_warn_policy_mixing_is_only_a_warning():
+    AdminPolicyFactory(mixed_origin_tank_policy="warn")  # the stock section of the policy (0068)
     storage = tank()
     t0b(storage, weighings=[WeighingFactory(is_organic=False)])
     _ticket, batch = milled(weighings=[WeighingFactory(is_organic=True)])
@@ -346,7 +346,11 @@ def test_p08_with_the_warn_policy_mixing_is_only_a_warning(monkeypatch):
 
 
 def test_the_mixed_origin_policy_defaults_to_a_confirmation():
-    assert stock.mixed_origin_policy(AdminPolicy.get_current()) == stock.MIXED_ORIGIN_CONFIRM
+    policy = AdminPolicy.get_current()
+    assert policy.mixed_origin_tank_policy == "confirm"
+    assert stock.mixed_origin_policy(policy) == stock.MIXED_ORIGIN_CONFIRM
+    AdminPolicy.objects.filter(pk=policy.pk).update(mixed_origin_tank_policy="warn")
+    assert stock.mixed_origin_policy() == stock.MIXED_ORIGIN_WARN
 
 
 # --- ADM2-P12: the correction of a T0B oil -----------------------------------------------------------

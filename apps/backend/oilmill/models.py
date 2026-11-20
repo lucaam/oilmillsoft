@@ -1030,6 +1030,9 @@ class AdminPolicy(models.Model):
     MULTI_OWNER_WARN = "warn"
     MULTI_OWNER_BLOCK = "block"
     MULTI_OWNER_CHOICES = [(MULTI_OWNER_WARN, "Warn"), (MULTI_OWNER_BLOCK, "Block")]
+    MIXED_ORIGIN_CONFIRM = "confirm"
+    MIXED_ORIGIN_WARN = "warn"
+    MIXED_ORIGIN_CHOICES = [(MIXED_ORIGIN_CONFIRM, "Confirm"), (MIXED_ORIGIN_WARN, "Warn")]
 
     default_milling_destination = models.CharField(
         max_length=3, choices=DESTINATION_CHOICES, default="t0a", db_default="t0a"
@@ -1041,6 +1044,11 @@ class AdminPolicy(models.Model):
         max_length=8, choices=ROLE_GROUP_CHOICES, default=ROLES_ADMINS, db_default=ROLES_ADMINS
     )
     molenda_tank_required = models.BooleanField(default=False, db_default=False)
+    # loading oil of another provenance (F2: BIO, DOP/IGP) into a tank: a confirmation
+    # (``confirm``, coordinator decision of 19/11/2026) or a warning only (services.stock)
+    mixed_origin_tank_policy = models.CharField(
+        max_length=8, choices=MIXED_ORIGIN_CHOICES, default=MIXED_ORIGIN_CONFIRM, db_default=MIXED_ORIGIN_CONFIRM
+    )
 
     # --- section "credits" (WP-PAG+ADM-5, §5.2; the AppConfiguration fields of payments §2.3) ---
     MEMBER_DUE_SAME = "same"
@@ -1095,7 +1103,10 @@ class AdminPolicy(models.Model):
             "forecast_yield_percent", "forecast_yield_fallback_percent", "oil_correction_roles",
             "oil_correction_four_eyes_percent", "oil_edit_lock",
         ),
-        "stock": ("default_milling_destination", "multi_owner_tank_policy", "stock_adjustment_roles", "molenda_tank_required"),
+        "stock": (
+            "default_milling_destination", "multi_owner_tank_policy", "stock_adjustment_roles", "molenda_tank_required",
+            "mixed_origin_tank_policy",
+        ),
         "credits": (
             "payment_terms_b2b_days", "payment_terms_private_days", "member_due_rule", "member_payment_terms_days",
             "pickup_open_balance_policy", "cash_split_window_days", "payment_document_policy",
