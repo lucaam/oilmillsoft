@@ -48,6 +48,8 @@ import { LANES, advancePreview, capacityOf, dueState, groupByLane, isDecimalText
 // stays) and the "large buttons" switch (the touch mode of the shell replaced it).
 const LEGACY_KEYS = ['oilmill.archivedQueueTickets', 'oilmill-queue-large-buttons']
 const TICK_MS = 30_000
+// how long the card a notification points to stays highlighted (as the weighings' rows)
+const FOCUS_MS = 6000
 const SEARCH = { minWidth: '12rem' }
 const TOUCH_SEARCH = { ...SEARCH, '.euiFormControlLayout, .euiFieldSearch': { height: 48 } }
 
@@ -107,7 +109,7 @@ function previousOil(batch) {
 export default function QueuePage({ user }) {
   const { t } = useTranslation()
   const { confirm, dialog } = useDialog()
-  const { addToast } = useNotificationContext()
+  const { addToast, focusTarget, clearFocusTarget } = useNotificationContext()
   const { realtime, resolveConflict } = useConnectivity()
   const { submit } = useOfflineOperation()
   const { touch } = useLayoutMode()
@@ -143,6 +145,7 @@ export default function QueuePage({ user }) {
   const [manualError, setManualError] = useState(null)
   const [weighingsOf, setWeighingsOf] = useState(null)
   const [now, setNow] = useState(() => new Date())
+  const [highlightedId, setHighlightedId] = useState(null)
 
   useEffect(() => {
     try {
@@ -156,6 +159,38 @@ export default function QueuePage({ user }) {
 
   // a fresh list of suggestions already leaves out what was enqueued
   useEffect(() => setDismissed(new Set()), [data.suggestions])
+
+  // A staff notification about a partita (features/notifications/staffEvents.js, focus target
+  // { type: 'queue', id }): the board shows it (filters reset, its lane open), highlights its
+  // card and scrolls to it. A partita no longer on the board (archived, removed) is only cleared.
+  const focusId = focusTarget?.type === 'queue' && Number.isInteger(focusTarget.id) ? focusTarget.id : null
+  let focusState = null
+  if (focusId !== null) {
+    if (data.tickets.some((ticket) => ticket.id === focusId)) focusState = 'found'
+    else focusState = data.loading ? 'loading' : 'missing'
+  }
+  useEffect(() => {
+    if (focusState === null || focusState === 'loading') return undefined
+    if (focusState === 'missing') {
+      clearFocusTarget()
+      return undefined
+    }
+    setTab('board')
+    setSearch('')
+    setChip(null)
+    setHighlightedId(focusId)
+    const scroll = window.setTimeout(() => {
+      document.querySelector(`[data-test-subj="queue-ticket-card"][data-ticket-id="${focusId}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    }, 100)
+    const timer = window.setTimeout(() => {
+      setHighlightedId(null)
+      clearFocusTarget()
+    }, FOCUS_MS)
+    return () => {
+      window.clearTimeout(scroll)
+      window.clearTimeout(timer)
+    }
+  }, [focusId, focusState, clearFocusTarget])
 
   const errorText = (err, fallbackKey) => errorCodeMessage(err?.code) ?? describeError(err, t(fallbackKey))
   const setError = (ticketId, value) => setErrors((previous) => {
@@ -444,6 +479,7 @@ export default function QueuePage({ user }) {
     avgMillingMinutes,
     now,
     busy: busyId === ticket.id,
+    highlighted: highlightedId !== null && highlightedId === ticket.id,
     error: errors[ticket.id] ?? null,
     onAction: onCardAction,
     onDismissError: dismissError,
@@ -566,7 +602,7 @@ export default function QueuePage({ user }) {
         {/* F8 QueueNoticeToolbar { user, onChanged }: "notify every ready partita", a block with its own spacing, or nothing */}
         <QueueNoticeToolbar user={user} onChanged={data.reload} />
         <EuiSpacer size="s" />
-        <QueueBoard lanes={lanes} capacity={capacity} cardProps={cardProps} />
+        <QueueBoard lanes={lanes} capacity={capacity} cardProps={cardProps} focusId={highlightedId} />
       </>
     )
   }

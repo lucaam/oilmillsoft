@@ -72,6 +72,7 @@ export default function TicketCard({
   avgMillingMinutes,
   now = new Date(),
   busy = false,
+  highlighted = false,
   error = null,
   compact = false,
   onAction,
@@ -330,8 +331,10 @@ export default function TicketCard({
     'data-test-subj': 'queue-ticket-card',
     'data-ticket-id': provisional ? undefined : ticket.id,
     'data-status': ticket.status,
+    // the partita a notification points to (QueuePage's focus target), for a few seconds
+    'data-highlighted': highlighted ? 'true' : undefined,
     hasBorder: true,
-    color: sync?.state === 'pending' ? 'subdued' : 'plain',
+    color: highlighted ? 'primary' : (sync?.state === 'pending' ? 'subdued' : 'plain'),
   }
 
   if (compact) {
