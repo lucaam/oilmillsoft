@@ -166,7 +166,8 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
 
       const toast = page.locator('.euiToast', { hasText: /Correzione olio da confermare|Oil correction to confirm/ })
       await expect(toast).toBeVisible({ timeout: 15_000 })
-      await toast.locator('.euiToastHeader').click()
+      // the whole toast is the link (EUI's own classes are generated: no .euiToastHeader)
+      await toast.click()
       // the link opens the queue on the partita of the correction, highlighted for a few seconds
       await expect(page).toHaveURL(/\/queue$/)
       const card = page.locator(`[data-test-subj="queue-ticket-card"][data-ticket-id="${ticket.id}"]`)

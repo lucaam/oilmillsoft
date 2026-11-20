@@ -47,4 +47,14 @@ async function expectNoHorizontalScroll(page) {
   expect(scrollWidth, 'page scrolls sideways').toBeLessThanOrEqual(innerWidth)
 }
 
-module.exports = { deleteWeighing, expectNoHorizontalScroll, okJson, openRowMenu, undoLast, validatedWeighing }
+// Closes the toasts on screen: stacked at the bottom right they sit over the last columns of a
+// table (the row actions), and Playwright refuses a click they intercept.
+async function dismissToasts(page) {
+  const close = page.locator('.euiGlobalToastList [data-test-subj="toastCloseButton"]')
+  for (let left = await close.count(); left > 0; left -= 1) {
+    await close.first().click()
+  }
+  await expect(close).toHaveCount(0)
+}
+
+module.exports = { deleteWeighing, dismissToasts, expectNoHorizontalScroll, okJson, openRowMenu, undoLast, validatedWeighing }
