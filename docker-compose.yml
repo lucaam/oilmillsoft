@@ -39,6 +39,9 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+      # the start runs every migration and first_run_setup: on an empty database under load that
+      # takes longer than 3 checks (it made the E2E stack "unhealthy"); failures here do not count
+      start_period: 180s
     depends_on:
       postgres:
         condition: service_healthy
