@@ -248,7 +248,7 @@ def test_five_wrong_pins_lock_the_link_for_an_hour_even_for_the_right_pin(client
     lockout = AuditEvent.objects.get(event_type="public.portal_locked")
     assert lockout.actor_type == AuditEvent.ACTOR_ANONYMOUS
     assert lockout.payload == {"weighing_id": weighing.pk, "customer_number": weighing.customer.customer_number,
-                               "failures": 5, "disabled": False}
+                               "failures": 5, "disabled": False, "path": "pin"}
 
     # the lockout is in the database (a restart keeps it) and ends after the hour
     cache.clear()
@@ -347,6 +347,39 @@ def test_a_correct_pin_does_not_restart_the_birth_date_attempts(client, office):
     link.refresh_from_db()
     assert (link.unlock_failures, link.unlock_locked_until) == (0, None)
     assert _pin(client, link.token, new_pin).status_code == 200
+
+
+def test_a_correct_birth_date_does_not_restart_the_pin_attempts(client, office):
+    """The attack of the other path: whoever knows the customer's birth date must not reset the
+    shared counters with it and guess the PIN for ever (4 wrong PINs, the birth date, again)."""
+    customer = CustomerFactory(birth_date="1975-05-04")
+    _, (weighing,) = _partita(customer=customer)
+    link, pin = _print(weighing, office)
+
+    def birth_date(value):
+        return client.post(f"/api/v1/public/links/{link.token}/unlock/", json.dumps({"birth_date": value}),
+                           content_type="application/json")
+
+    assert [_pin(client, link.token, _wrong(pin)).status_code for _ in range(4)] == [403] * 4
+    assert birth_date("1975-05-04").status_code == 200
+    link.refresh_from_db()
+    assert (link.unlock_failures, link.unlock_locked_until) == (4, None)
+    fifth = _pin(client, link.token, _wrong(pin))
+    assert (fifth.status_code, fifth.json()["attempts_left"]) == (403, 0)  # locked by the 5th wrong PIN
+    assert _pin(client, link.token, pin).status_code == 429
+    assert birth_date("1975-05-04").status_code == 429
+
+    # and across lockouts the wrong PINs add up to the 15 that disable the link
+    for _round in range(2):
+        PublicLink.objects.filter(pk=link.pk).update(unlock_locked_until=timezone.now() - timedelta(seconds=1))
+        assert birth_date("1975-05-04").status_code == 200
+        assert [_pin(client, link.token, _wrong(pin)).status_code for _ in range(5)] == [403] * 5
+    link.refresh_from_db()
+    assert link.unlock_failures == 15
+    PublicLink.objects.filter(pk=link.pk).update(unlock_locked_until=timezone.now() - timedelta(seconds=1))
+    disabled = _pin(client, link.token, pin)
+    assert (disabled.status_code, disabled.json()["disabled"]) == (429, True)
+    assert birth_date("1975-05-04").status_code == 429
 
 
 def test_the_lockout_rules_are_those_of_the_birth_date_unlock():

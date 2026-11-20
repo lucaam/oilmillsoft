@@ -10,8 +10,9 @@ Contract (§1.5)
   (``[{"id", "code"}]``); services.molenda refuses the delivery with 409
   ``reconciliation_open`` when it is not empty. The only configurable block: nothing here ever
   conditions the SIAN on the fiscal documents, or the other way round.
-- ``count_open(*, older_than_days) -> int``: open items detected more than that many days ago
-  (``staff_alerts.daily_digest``).
+- ``count_open(*, older_than_days, now=None) -> int``: open items detected more than that many
+  days before ``now`` (``staff_alerts.daily_digest``, which marks the same items reminded:
+  ``open_items_older_than``).
 - task ``nightly_scan()`` (Celery beat, 06:45 Europe/Rome): recompute every subject of the
   current and the previous campaign, and every subject with an open item; idempotent.
 
@@ -318,16 +319,26 @@ def delivery_blockers(ticket) -> list:
     return [{"id": pk, "code": code} for pk, code in items]
 
 
-def count_open(*, older_than_days) -> int:
-    cutoff = timezone.now() - timedelta(days=max(0, int(older_than_days or 0)))
-    return ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN, detected_at__lt=cutoff).count()
+def open_items_older_than(older_than_days, *, now=None):
+    """The open items detected more than ``older_than_days`` days before ``now`` (default: now):
+    the one rule of ``count_open`` and of the items the morning digest marks reminded (the
+    ``older_than_days`` filter of ``GET /reconciliation/items/`` applies the same cutoff)."""
+    cutoff = (now or timezone.now()) - timedelta(days=max(0, int(older_than_days or 0)))
+    return ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN, detected_at__lt=cutoff)
+
+
+def count_open(*, older_than_days, now=None) -> int:
+    """How many items ``open_items_older_than`` gives (``staff_alerts.daily_digest``, with the
+    digest's ``now``)."""
+    return open_items_older_than(older_than_days, now=now).count()
 
 
 def apply_policy_severity(policy=None):
     """The severity of every open item from the policy (after it changed)."""
     policy = policy or AdminPolicy.get_current()
     changed = []
-    for item in ReconciliationItem.objects.select_for_update().filter(status=ReconciliationItem.STATUS_OPEN):
+    # by increasing id, as _sync locks them (the model orders by -detected_at)
+    for item in ReconciliationItem.objects.select_for_update().filter(status=ReconciliationItem.STATUS_OPEN).order_by("id"):
         severity = severity_for(item.code, policy)
         if item.severity != severity:
             item.severity = severity

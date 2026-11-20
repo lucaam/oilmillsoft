@@ -196,22 +196,36 @@ def test_the_stock_policy_is_read_by_the_queue_operators_and_written_by_the_admi
     assert written.status_code == (200 if role in (R.ROLE_SUPERUSER, R.ROLE_ADMIN) else 403)
 
 
+def test_the_tablet_reads_only_the_default_destination_of_the_stock_policy(client):
+    login(client, R.ROLE_TABLET)
+    assert client.get(POLICY).json() == {"default_milling_destination": "t0a"}
+    login(client, R.ROLE_OFFICE)
+    assert set(client.get(POLICY).json()) == {*AdminPolicy.SECTIONS["stock"], "updated_at", "updated_by"}
+
+
 def test_the_stock_policy_patch_validates_its_section_and_audits(client):
     login(client, R.ROLE_ADMIN)
     assert client.get(POLICY).json() | {"updated_at": None} == {
         "default_milling_destination": "t0a", "multi_owner_tank_policy": "warn", "stock_adjustment_roles": "admins",
-        "molenda_tank_required": False, "updated_at": None, "updated_by": None,
+        "molenda_tank_required": False, "mixed_origin_tank_policy": "confirm", "updated_at": None, "updated_by": None,
     }
     for body, field in (({"self_use_policy": "block"}, "self_use_policy"), ({"multi_owner_tank_policy": "maybe"}, "multi_owner_tank_policy"),
-                        ({"molenda_tank_required": "yes"}, "molenda_tank_required"), ({"stock_adjustment_roles": "everyone"}, "stock_adjustment_roles")):
+                        ({"molenda_tank_required": "yes"}, "molenda_tank_required"), ({"stock_adjustment_roles": "everyone"}, "stock_adjustment_roles"),
+                        ({"mixed_origin_tank_policy": "block"}, "mixed_origin_tank_policy")):
         response = patch(client, POLICY, body)
         assert (response.status_code, response.json()["code"]) == (400, "invalid_policy") and field in response.json()["errors"]
+    mixed = patch(client, POLICY, {"mixed_origin_tank_policy": "warn"})
+    assert (mixed.status_code, mixed.json()["mixed_origin_tank_policy"]) == (200, "warn")
+    assert AdminPolicy.get_current().mixed_origin_tank_policy == "warn"
+    first = AuditEvent.objects.get(event_type="policy.changed")
+    assert (first.payload, first.before["mixed_origin_tank_policy"], first.after["mixed_origin_tank_policy"]) == (
+        {"section": "stock", "fields": ["mixed_origin_tank_policy"]}, "confirm", "warn")
     response = patch(client, POLICY, {"multi_owner_tank_policy": "block", "stock_adjustment_roles": "staff", "molenda_tank_required": True})
     assert response.status_code == 200
     assert (response.json()["multi_owner_tank_policy"], response.json()["updated_by"]) == ("block", client.user.username)
     policy = AdminPolicy.get_current()
     assert (policy.multi_owner_tank_policy, policy.stock_adjustment_roles, policy.molenda_tank_required) == ("block", "staff", True)
-    event = AuditEvent.objects.get(event_type="policy.changed")
+    event = AuditEvent.objects.filter(event_type="policy.changed").exclude(pk=first.pk).get()
     assert event.payload == {"section": "stock", "fields": ["molenda_tank_required", "multi_owner_tank_policy", "stock_adjustment_roles"]}
     assert (event.before["multi_owner_tank_policy"], event.after["multi_owner_tank_policy"], event.actor) == ("warn", "block", client.user)
 

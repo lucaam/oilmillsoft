@@ -52,18 +52,6 @@ def pushed(monkeypatch):
     return calls
 
 
-@pytest.fixture
-def open_items(monkeypatch):
-    """``reconciliation.count_open`` as WP-PAG+ADM-5 defines it: the items open for more than
-    ``older_than_days`` (the E0 placeholder answers 0)."""
-
-    def count_open(*, older_than_days):
-        cutoff = timezone.now() - timedelta(days=older_than_days)
-        return ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN, detected_at__lt=cutoff).count()
-
-    monkeypatch.setattr("oilmill.services.reconciliation.count_open", count_open)
-
-
 def _credit(days_late, **fields):
     return PartitaCreditFactory(due_date=timezone.localdate() - timedelta(days=days_late), **fields)
 
@@ -100,7 +88,7 @@ def _staff_events(sent):
 # --- the morning digest (NOT-P02, AC-40) -------------------------------------------------------
 
 
-def test_the_digest_publishes_one_count_per_kind_to_the_staff_group(sent, open_items, django_capture_on_commit_callbacks):
+def test_the_digest_publishes_one_count_per_kind_to_the_staff_group(sent, django_capture_on_commit_callbacks):
     data = _scenario()
     with django_capture_on_commit_callbacks(execute=True):
         counts = staff_alerts.run_digest()
@@ -126,7 +114,7 @@ def test_the_digest_publishes_one_count_per_kind_to_the_staff_group(sent, open_i
     }
 
 
-def test_the_second_run_of_the_day_publishes_nothing(sent, open_items, django_capture_on_commit_callbacks):
+def test_the_second_run_of_the_day_publishes_nothing(sent, django_capture_on_commit_callbacks):
     _scenario()
     with django_capture_on_commit_callbacks(execute=True):
         staff_alerts.run_digest()
@@ -140,7 +128,7 @@ def test_the_second_run_of_the_day_publishes_nothing(sent, open_items, django_ca
     assert AuditEvent.objects.filter(event_type="staff.digest_sent").count() == 1
 
 
-def test_the_next_day_only_what_is_new_or_still_waiting(sent, open_items, django_capture_on_commit_callbacks):
+def test_the_next_day_only_what_is_new_or_still_waiting(sent, django_capture_on_commit_callbacks):
     data = _scenario()
     with django_capture_on_commit_callbacks(execute=True):
         staff_alerts.run_digest()
@@ -157,7 +145,7 @@ def test_the_next_day_only_what_is_new_or_still_waiting(sent, open_items, django
     assert {payload["event"] for payload in _staff_events(sent)} == {"credit.overdue", "oil_correction.reminder", "reconciliation.digest"}
 
 
-def test_with_the_digest_off_nothing_happens(sent, open_items, django_capture_on_commit_callbacks):
+def test_with_the_digest_off_nothing_happens(sent, django_capture_on_commit_callbacks):
     data = _scenario()
     AdminPolicyFactory(staff_digest_enabled=False)
     with django_capture_on_commit_callbacks(execute=True):
@@ -169,7 +157,7 @@ def test_with_the_digest_off_nothing_happens(sent, open_items, django_capture_on
     assert not AuditEvent.objects.filter(event_type="staff.digest_sent").exists()
 
 
-def test_the_reconciliation_threshold_is_the_policy(sent, open_items, django_capture_on_commit_callbacks):
+def test_the_reconciliation_threshold_is_the_policy(sent, django_capture_on_commit_callbacks):
     _scenario()
     AdminPolicyFactory(reconciliation_reminder_days=5)
     with django_capture_on_commit_callbacks(execute=True):
@@ -177,6 +165,21 @@ def test_the_reconciliation_threshold_is_the_policy(sent, open_items, django_cap
     assert counts["reconciliation.digest"] == 0
     assert "reconciliation.digest" not in {payload["event"] for payload in _staff_events(sent)}
     assert not ReconciliationItem.objects.filter(last_reminded_at__isnull=False).exists()
+
+
+def test_the_digest_counts_and_marks_the_same_items_at_its_own_time(sent, django_capture_on_commit_callbacks):
+    """One rule (reconciliation.count_open, WP-PAG+ADM-5): the items open for more than
+    ``reconciliation_reminder_days`` at the digest's time, counted and marked alike."""
+    old = _aged(ReconciliationItem, ReconciliationItemFactory(), "detected_at", days=4)
+    borderline = _aged(ReconciliationItem, ReconciliationItemFactory(), "detected_at", hours=60)  # 2.5 days
+    _aged(ReconciliationItem, ReconciliationItemFactory(), "detected_at", days=1)
+    tomorrow = timezone.now() + timedelta(days=1)  # the borderline item is 3.5 days old by then
+    with django_capture_on_commit_callbacks(execute=True):
+        counts = staff_alerts.run_digest(now=tomorrow)
+    reminded = set(ReconciliationItem.objects.filter(last_reminded_at=tomorrow).values_list("id", flat=True))
+    assert reminded == {old.id, borderline.id}
+    assert counts["reconciliation.digest"] == len(reminded) == 2
+    assert {"event": "reconciliation.digest", "count": 2} in _staff_events(sent)
 
 
 def test_the_sian_deadlines_are_counted_together(sent, monkeypatch, django_capture_on_commit_callbacks):
@@ -200,7 +203,7 @@ def test_the_beat_task_runs_the_digest():
     assert AuditEvent.objects.get(event_type="staff.digest_sent").payload["credit_overdue"] == 1
 
 
-def test_redis_down_never_stops_the_digest(monkeypatch, open_items, django_capture_on_commit_callbacks):
+def test_redis_down_never_stops_the_digest(monkeypatch, django_capture_on_commit_callbacks):
     """AC-41: the channel layer raises; the digest marks, audits and returns."""
 
     def broken_layer():
@@ -215,7 +218,7 @@ def test_redis_down_never_stops_the_digest(monkeypatch, open_items, django_captu
     assert AuditEvent.objects.filter(event_type="staff.digest_sent").exists()
 
 
-def test_the_digest_events_carry_counts_only(sent, open_items, django_capture_on_commit_callbacks):
+def test_the_digest_events_carry_counts_only(sent, django_capture_on_commit_callbacks):
     """AC-42: no name, tax code, VAT number, phone, email, address or amount."""
     data = _scenario()
     with django_capture_on_commit_callbacks(execute=True):
@@ -277,7 +280,7 @@ def test_the_summary_counts_what_needs_the_office(client, role):
     assert response.status_code == 200
     # every overdue credit with a residual (reported or not), every pending correction, every
     # open item; the SIAN deadlines come with wave F
-    assert response.json() == {"overdue_credits": 4, "pending_corrections": 2, "open_items": 3, "sian_due": 0}
+    assert response.json() == {"overdue_credits": 4, "pending_corrections": 2, "open_items": 3, "sian_due": 0, "locked_links": 0}
 
 
 # --- the staff socket (NOT-P07) -----------------------------------------------------------------

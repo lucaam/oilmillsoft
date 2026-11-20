@@ -10,16 +10,27 @@ details through the API).
   in their preferences, with a generic text ("Crediti scaduti: 3", "Correzione olio da
   confermare"). ``services.staff_alerts.publish`` calls it after the commit, and only while
   ``AdminPolicy.push_staff_events`` is on.
+
+Both are sent by a Celery task (``deliver_push_event``, ``deliver_staff_push``), never in the
+request: the callers queue them after the commit with ``queue_push_event`` and
+``queue_staff_push`` (a broker down is logged, never an error for the caller), and every
+``webpush`` call has a timeout and a TTL (a push service that does not answer cannot hold a
+worker, and a push older than the TTL is dropped by the push service).
 """
 
 import json
 import logging
 import os
 
+from celery import shared_task
+
 from .models import PushSubscription
 from .notification_prefs import STAFF_TYPES
 
 logger = logging.getLogger(__name__)
+
+PUSH_TIMEOUT_SECONDS = 5
+PUSH_TTL_SECONDS = 3600  # an event older than an hour is no news on a lock screen
 
 STAFF_ROLES = ("superuser", "admin", "office")
 
@@ -34,9 +45,10 @@ STAFF_PUSH_TEXTS = {
     "compliance.override": ("Molitura avviata in deroga", "Apri OilMill per i dettagli."),
     "reconciliation.digest": ("Punti da riconciliare: {count}", "Apri OilMill per i dettagli."),
     "sian.due": ("Registrazioni SIAN in scadenza: {count}", "Apri OilMill per i dettagli."),
+    "portal.locked": ("Link di una ricevuta bloccato", "Troppi tentativi errati: rigenera il link dalle Pesate."),
 }
 # what the notification carries for the app (ids and counts, as the socket)
-STAFF_PUSH_DATA_KEYS = ("event", "id", "ticket_id", "batch_id", "status", "count")
+STAFF_PUSH_DATA_KEYS = ("event", "id", "ticket_id", "batch_id", "weighing_id", "status", "count")
 
 
 def _vapid():
@@ -63,6 +75,8 @@ def _deliver(subscriptions, message, private_key, subject) -> int:
                 data=data,
                 vapid_private_key=private_key,
                 vapid_claims={"sub": subject},
+                timeout=PUSH_TIMEOUT_SECONDS,
+                ttl=PUSH_TTL_SECONDS,
             )
             sent += 1
         except WebPushException as error:
@@ -142,3 +156,36 @@ def send_staff_push(payload) -> int:
     sent = _deliver(subscriptions.iterator(), {"title": title, "body": body, "tag": event, "data": data}, private_key, subject)
     logger.info("Staff push %s: %s sent", event, sent)
     return sent
+
+
+# --- the tasks: the pushes leave the request -----------------------------------------------------
+
+
+@shared_task(ignore_result=True)
+def deliver_push_event(payload):
+    """``send_push_event`` in a worker."""
+    send_push_event(payload)
+
+
+@shared_task(ignore_result=True)
+def deliver_staff_push(payload):
+    """``send_staff_push`` in a worker."""
+    send_staff_push(payload)
+
+
+def _queue(task, payload) -> None:
+    try:
+        # retry=False: a broker down answers at once (logged) instead of holding the request
+        task.apply_async((payload,), retry=False)
+    except Exception:
+        logger.exception("Push not queued for %s (broker unavailable?)", payload.get("event"))
+
+
+def queue_push_event(payload) -> None:
+    """Queue ``send_push_event`` (call it once the transaction committed)."""
+    _queue(deliver_push_event, payload)
+
+
+def queue_staff_push(payload) -> None:
+    """Queue ``send_staff_push`` (call it once the transaction committed)."""
+    _queue(deliver_staff_push, payload)

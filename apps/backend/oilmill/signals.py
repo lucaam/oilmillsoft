@@ -13,7 +13,7 @@ from config.current_user import get_current_user
 from .models import Customer, QueueTicket, UserProfile, Weighing
 from .notification_prefs import default_preferences_for
 from .public_payloads import WEIGHING_KG, decimal_text
-from .push_notifications import send_push_event
+from .push_notifications import queue_push_event
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -47,7 +47,7 @@ def _broadcast_after_commit(groups, payload: dict) -> None:
             except Exception:
                 logger.exception("Realtime publish to '%s' failed for %s", group, payload.get("event"))
         try:
-            send_push_event(payload)
+            queue_push_event(payload)  # a Celery task: never in the request
         except Exception:
             logger.exception("Web push failed for %s", payload.get("event"))
 

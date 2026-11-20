@@ -10,8 +10,19 @@
 
 Each step reads the state, picks one of the possible actions at random (weighted) and does it.
 It acts on every record of the development database, the owner's ones included: that is why
-it is off by default. Logged by ids, queue numbers and customer numbers only (the
+it is off by default. Logged by ids, queue numbers, customer numbers and error codes only (the
 advance-queue answer carries customer names: never logged).
+
+The rules of wave E it meets:
+- the fascicolo guard (ADM-1) on a start: with the policy "confirm" (409 ``fascicolo_required``,
+  ``overridable``) the start is repeated once with a fixed development reason; with "block"
+  (not overridable) the partita is left queued and not tried again for a while
+  (``REFUSED_FOR``), the next queued one is started instead; ``advance-queue`` leaves such
+  partite queued itself and the simulator logs its ``skipped`` (ids and codes);
+- the destination of a completion (ADM-2): with the policy's default "in deposit" and no tank
+  (400 ``tank_required``) the completion is repeated once as "given back at once" (``t0a``).
+The office does not record deliveries (the pickup is the set-status to ``collected``): the
+delivery's confirmations do not apply to it.
 """
 
 from __future__ import annotations
@@ -23,7 +34,7 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from random import Random
 
-from .api import Backend
+from .api import ApiError, Backend
 from .runtime import PermanentError, Runtime
 
 log = logging.getLogger("sim.office")
@@ -31,6 +42,9 @@ log = logging.getLogger("sim.office")
 WEIGHTS = {"validate": 3, "enqueue": 3, "start": 2, "complete": 2, "advance": 2, "record_oil": 1, "collect": 1, "assign": 1}
 YIELD_PERCENT = (11.0, 19.0)  # oil kg per 100 kg of olives
 CENT = Decimal("0.01")
+# the reason of a start the fascicolo guard asks to confirm (10-200 characters, no personal data)
+OVERRIDE_REASON = "Simulatore di sviluppo: avvio di prova senza fascicolo"
+REFUSED_FOR = 600.0  # seconds a partita blocked by the guard is not tried again
 
 
 @dataclass
@@ -101,8 +115,9 @@ def _batch(ticket: dict) -> dict:
 
 
 def candidate_actions(snapshot: Snapshot, now: datetime, rng: Random, *, min_milling: float, collect_after: float,
-                      assign_after: float) -> list[Action]:
-    """What the office could do now, at most one action of each kind."""
+                      assign_after: float, refused: frozenset | set = frozenset()) -> list[Action]:
+    """What the office could do now, at most one action of each kind. ``refused``: the ids of
+    the queued partite the fascicolo guard blocks (not started for a while)."""
     actions: list[Action] = []
 
     def oldest(rows, moment):
@@ -127,8 +142,9 @@ def candidate_actions(snapshot: Snapshot, now: datetime, rng: Random, *, min_mil
     # longest-running first, as advance-queue picks it
     milling = sorted(by_status.get("milling", []), key=lambda t: parse_time(_batch(t).get("started_at")) or now)
 
-    if queued and len(milling) < snapshot.capacity:
-        actions.append(Action("start", queued[0], {"status": "milling"}))
+    startable = [t for t in queued if t.get("id") not in refused]
+    if startable and len(milling) < snapshot.capacity:
+        actions.append(Action("start", startable[0], {"status": "milling"}))
 
     ripe = [t for t in milling if (_age(_batch(t).get("started_at"), now) or 0) >= min_milling]
     if ripe:
@@ -168,6 +184,13 @@ class Office:
         self.assign_after = assign_after
         self.dry_run = dry_run
         self._capacity = (1, 0.0)
+        self._refused: dict[int, float] = {}  # partita id -> when the guard blocked it (monotonic)
+
+    def refused(self) -> set[int]:
+        """The partite blocked by the fascicolo guard less than REFUSED_FOR seconds ago."""
+        now = time.monotonic()
+        self._refused = {ticket_id: at for ticket_id, at in self._refused.items() if now - at < REFUSED_FOR}
+        return set(self._refused)
 
     def capacity(self) -> int:
         value, read_at = self._capacity
@@ -190,7 +213,7 @@ class Office:
 
     def step(self) -> bool:
         actions = candidate_actions(self.snapshot(), self.runtime.now(), self.rng, min_milling=self.min_milling,
-                                    collect_after=self.collect_after, assign_after=self.assign_after)
+                                    collect_after=self.collect_after, assign_after=self.assign_after, refused=self.refused())
         action = choose(actions, self.rng)
         if action is None:
             log.info("niente da fare")
@@ -219,19 +242,51 @@ class Office:
             return (f"partita n. {ticket.get('queue_number')} creata: ticket {ticket.get('id')}, cliente "
                     f"{target.get('customer_number')}, {len(ticket.get('weighing_ids') or [])} pesate, {ticket.get('olives_kg')} kg")
         if action.kind == "advance":
-            result = self.backend.post("/api/v1/queue-tickets/advance-queue/", body)
+            result, note = self._with_destination(lambda extra: self.backend.post("/api/v1/queue-tickets/advance-queue/",
+                                                                                  {**body, **extra}))
             started = ", ".join(f"n. {n}" for n in result.get("started_queue_numbers") or []) or "nessuna"
+            skipped = "; ".join(f"ticket {item.get('ticket_id')} ({item.get('code')})" for item in result.get("skipped") or [])
             return (f"avanzamento coda: completata la partita n. {result.get('completed_queue_number')}"
-                    f"{', olio ' + body['oil_kg'] + ' kg' if body.get('oil_kg') else ''}; avviate: {started}")
+                    f"{', olio ' + body['oil_kg'] + ' kg' if body.get('oil_kg') else ''}{note}; avviate: {started}"
+                    f"{'; lasciate in coda: ' + skipped if skipped else ''}")
         if action.kind == "record_oil":
             self.backend.patch(f"/api/v1/milling-batches/{_batch(target)['id']}/", body)
             return f"partita n. {number}: olio registrato, {body['oil_kg']} kg"
-        self.backend.post(f"/api/v1/queue-tickets/{target['id']}/set-status/", body)
+        url = f"/api/v1/queue-tickets/{target['id']}/set-status/"
         if action.kind == "start":
-            return f"partita n. {number}: in molitura"
+            return self._start(target, url, body)
         if action.kind == "complete":
-            return f"partita n. {number}: molitura completata{', olio ' + body['oil_kg'] + ' kg' if body.get('oil_kg') else ''}"
+            _result, note = self._with_destination(lambda extra: self.backend.post(url, {**body, **extra}))
+            return (f"partita n. {number}: molitura completata"
+                    f"{', olio ' + body['oil_kg'] + ' kg' if body.get('oil_kg') else ''}{note}")
+        self.backend.post(url, body)
         return f"partita n. {number}: ritirata"
+
+    def _start(self, target: dict, url: str, body: dict) -> str:
+        """Start a milling; the fascicolo guard's 409 is confirmed with the development reason when
+        the policy allows it, else the partita stays queued and is skipped for a while."""
+        number = target.get("queue_number")
+        try:
+            self.backend.post(url, body)
+            return f"partita n. {number}: in molitura"
+        except ApiError as refusal:
+            if refusal.code != "fascicolo_required":
+                raise
+            if not refusal.data.get("overridable"):
+                self._refused[target["id"]] = time.monotonic()
+                return f"partita n. {number}: avvio bloccato ({refusal.code}), resta in coda"
+        self.backend.post(url, {**body, "override_reason": OVERRIDE_REASON})
+        return f"partita n. {number}: in molitura (fascicolo_required confermato con il motivo di sviluppo)"
+
+    def _with_destination(self, send):
+        """``send({})``; a completion the stock policy sends to a tank without one (400
+        ``tank_required``) is repeated once as given back at once. Returns (answer, note)."""
+        try:
+            return send({}) or {}, ""
+        except ApiError as refusal:
+            if refusal.code != "tank_required":
+                raise
+        return send({"destination": "t0a"}) or {}, " (tank_required: restituzione immediata, t0a)"
 
 
 def run(runtime: Runtime, rng: Random, backend: Backend, *, min_milling: float, collect_after: float, assign_after: float,

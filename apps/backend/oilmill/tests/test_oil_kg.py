@@ -204,7 +204,8 @@ def test_recording_the_oil_is_audited_with_kilos_litres_density_and_unit(client)
         "oil_kg": "48.00", "oil_liters": "52.40", "oil_density_kg_per_l": "0.9160", "oil_measured_unit": "kg",
         "oil_yield_l_per_kg": "0.157", "notes": "",
     }
-    assert event.payload == {"batch_id": batch.id, "ticket_id": batch.ticket_id, "unit": "kg"}
+    # movement_ids: the tank movements of a completed T0B milling's oil (none here)
+    assert event.payload == {"batch_id": batch.id, "ticket_id": batch.ticket_id, "unit": "kg", "movement_ids": []}
 
 
 def test_the_batch_api_is_read_only_apart_from_the_oil(client):

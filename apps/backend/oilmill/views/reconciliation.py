@@ -20,12 +20,14 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from ..idempotency import idempotent
 from ..models import Campaign, ReconciliationItem
 from ..permissions import ADMINS, STAFF, policy_role_set, policy_roles, roles_required, user_role
 from ..services import reconciliation, reconciliation_sian
 from ..services.audit import record as audit
 from ..services.credits import CreditError, parse_day, text
 from ..services.reconciliation import ReconciliationError
+from ..spreadsheet import number_cell, text_cell
 
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 200
@@ -116,24 +118,15 @@ EXPORT_COLUMNS = (
     "Partita", "Campagna", "Cliente", "Nome", "Data molitura", "Olive kg", "Olio kg", "Olio corretto", "SIAN kg",
     "Dovuto", "Stima", "Incassato", "Certificato", "Punti aperti",
 )
-FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
-
-
 def _cell(value):
-    """Italian spreadsheets: decimal comma; a text that a spreadsheet would read as a formula
-    gets a leading apostrophe."""
-    if value is None:
-        return ""
+    """A text cell (oilmill.spreadsheet: the apostrophe before what a spreadsheet would run as
+    a formula); a flag is "sì" or "no"."""
     if isinstance(value, bool):
         return "sì" if value else "no"
-    value = str(value)
-    if value.startswith(FORMULA_START) and not value.lstrip("+-").replace(".", "", 1).isdigit():
-        return f"'{value}"
-    return value
+    return text_cell(value)
 
 
-def _number(value):
-    return "" if value is None else str(value).replace(".", ",")
+_number = number_cell
 
 
 class PartiteExportView(APIView):
@@ -243,6 +236,8 @@ class ItemCloseView(APIView):
 
     permission_classes = [policy_roles("reconciliation_close_roles")]
 
+    # what a replay keeps: ids, codes and states (never the reason nor the customer's name)
+    @idempotent(projection=("id", "code", "status", "severity", "subject_key", "closed_at"))
     def post(self, request, pk):
         try:
             item = reconciliation.close_item(pk, request.data.get("reason"), actor=request.user)

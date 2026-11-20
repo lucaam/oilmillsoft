@@ -138,6 +138,12 @@ A ogni passo legge lo stato e fa una sola azione tra quelle possibili, scelta a 
 - registra prima l'olio sulla molitura (`PATCH /api/v1/milling-batches/<id>/`);
 - segna come ritirata una partita pronta da `SIM_OFFICE_COLLECT_AFTER` secondi.
 
+Con le regole dell'ondata E:
+
+- **fascicolo all'avvio** (`409 fascicolo_required`): con la politica "conferma motivata" ripete l'avvio una volta con un motivo fisso di sviluppo (finisce nell'audit `compliance.override`); con "blocco" lascia la partita in coda, non la riprova per 10 minuti e avvia la successiva. Le partite lasciate in coda da `advance-queue` (`skipped`) compaiono nel log con id e codice;
+- **destinazione dell'olio**: se la politica manda l'olio in deposito e manca la botte (`400 tank_required`), completa con la restituzione immediata (`t0a`);
+- non registra consegne: il ritiro è il cambio di stato, quindi le conferme della consegna non lo riguardano.
+
 **Attenzione**: agisce su tutti i dati della base di sviluppo, anche su quelli inseriti a mano. Per questo è spento finché non usi `--profile office`.
 
 ## Senza Docker

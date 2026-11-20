@@ -99,6 +99,7 @@ def test_every_new_account_starts_with_its_roles_notifications(client):
         # the office's own events (wave E, WP-NOT §7.3)
         "credit.overdue", "payment.recorded", "pickup.open_balance", "oil_correction.requested", "oil_correction.decided",
         "oil_correction.reminder", "compliance.override", "reconciliation.digest", "sian.due",
+        "portal.locked",  # a receipt link locked by wrong attempts (wave E integration)
     ]
     # an account made by user management, with a role
     response = client.post(

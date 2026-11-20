@@ -7,8 +7,8 @@ Paths (under /api/v1/, before the router):
 - ``customers/{id}/stock-statement/`` (STAFF): the deposit of a customer in a campaign;
 - ``milling-batches/{id}/destination/`` (QUEUE_OPERATORS): GET, and PUT ``{sian_mode,
   tank_id?, acknowledge?}`` (the undo of the UI is the opposite PUT);
-- ``admin-policy/stock/``: GET for the QUEUE_OPERATORS (the tablet reads the default
-  destination of "Completa"), PATCH for the ADMINS, audited ``policy.changed``.
+- ``admin-policy/stock/``: GET for the QUEUE_OPERATORS (the STAFF the whole section, the tablet
+  only the default destination of "Completa"), PATCH for the ADMINS, audited ``policy.changed``.
 The tanks and their movements are in views/tanks.py. Every write goes through services.stock
 (locks, checks, audit, SIAN hooks, staff events) and accepts an ``Idempotency-Key``. Errors
 ``{detail, code, ...}``: 400 validation, 403 role, 404, 409 stock rules.
@@ -17,14 +17,15 @@ The tanks and their movements are in views/tanks.py. Every write goes through se
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.urls import path
-from django.utils.dateparse import parse_date
+from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..idempotency import idempotent
 from ..models import AdminPolicy, Campaign, Customer, MillingBatch, StorageTank, TankMovement
-from ..permissions import ADMINS, QUEUE_OPERATORS, STAFF, policy_roles, roles_required
+from ..permissions import ADMINS, QUEUE_OPERATORS, STAFF, policy_roles, roles_required, user_role
 from ..services import stock
 from ..services.audit import record as audit
 from .tanks import MOVEMENT_RELATED, movement_data, movements_of, without_free_texts
@@ -96,10 +97,33 @@ def _movement_rows(movements):
     return [movement_data(rows[movement.id]) for movement in movements]
 
 
+def parse_moment(value, field="occurred_at"):
+    """A day (``YYYY-MM-DD``) or a moment (ISO 8601, ``YYYY-MM-DDTHH:MM[:SS]``, local time
+    Europe/Rome without an offset) from the body; None when absent. StockError 400
+    ``invalid_date`` otherwise, an impossible date ("2026-02-30") included."""
+    if value in (None, ""):
+        return None
+    text_value = value.strip() if isinstance(value, str) else ""
+    try:
+        if len(text_value) == 10:
+            parsed = parse_date(text_value)
+        else:
+            parsed = parse_datetime(text_value)
+            if parsed is not None and timezone.is_naive(parsed):
+                parsed = timezone.make_aware(parsed)
+    except ValueError:
+        parsed = None
+    if parsed is None:
+        raise stock.StockError(400, "invalid_date", f"{field}: una data AAAA-MM-GG, con l'ora facoltativa (AAAA-MM-GGTHH:MM).",
+                               field=field)
+    return parsed
+
+
 class WithdrawalView(APIView):
-    """POST ``{customer_id, tank_id, kg | liters, occurred_at? (YYYY-MM-DD), document_ref?,
-    notes?, reason?}``: a withdrawal (T6) from the customer's deposit. A date more than 6 days
-    back needs a ``reason`` and answers the warning ``late_registration``."""
+    """POST ``{customer_id, tank_id, kg | liters, occurred_at? (YYYY-MM-DD, or YYYY-MM-DDTHH:MM in
+    local time), document_ref?, notes?, reason?}``: a withdrawal (T6) from the customer's deposit.
+    A past day without a time is dated at the end of that day; a date more than 6 days back needs
+    a ``reason`` and answers the warning ``late_registration``."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -110,12 +134,7 @@ class WithdrawalView(APIView):
             customer = _owner(data, required=True)
             tank = _tank(data)
             kg, liters = _quantities(data)
-            day = None
-            raw_day = data.get("occurred_at")
-            if raw_day not in (None, ""):
-                day = parse_date(str(raw_day)[:10]) if isinstance(raw_day, str) else None
-                if day is None:
-                    return _bad("occurred_at: una data AAAA-MM-GG.", "invalid_date")
+            day = parse_moment(data.get("occurred_at"))
             movement, warnings = stock.withdraw(
                 customer=customer, tank=tank, kg=kg, liters=liters, occurred_on=day, actor=request.user,
                 document_ref=_text_field(data, "document_ref", 60), notes=_text_field(data, "notes", 2000),
@@ -266,7 +285,10 @@ CHOICES = {
     "default_milling_destination": tuple(value for value, _label in AdminPolicy.DESTINATION_CHOICES),
     "multi_owner_tank_policy": tuple(value for value, _label in AdminPolicy.MULTI_OWNER_CHOICES),
     "stock_adjustment_roles": tuple(value for value, _label in AdminPolicy.ROLE_GROUP_CHOICES),
+    "mixed_origin_tank_policy": tuple(value for value, _label in AdminPolicy.MIXED_ORIGIN_CHOICES),
 }
+# what the tablet reads (the default destination of "Completa"): never the office's rules
+TABLET_FIELDS = ("default_milling_destination",)
 
 
 def _policy_data(policy):
@@ -274,6 +296,10 @@ def _policy_data(policy):
     data["updated_at"] = policy.updated_at.isoformat() if policy.updated_at else None
     data["updated_by"] = policy.updated_by.username if policy.updated_by_id else None
     return data
+
+
+def _tablet_policy_data(policy):
+    return {field: getattr(policy, field) for field in TABLET_FIELDS}
 
 
 def _policy_errors(body):
@@ -290,14 +316,18 @@ def _policy_errors(body):
 
 
 class StockPolicyView(APIView):
-    """GET (QUEUE_OPERATORS) and PATCH (ADMINS) of the ``stock`` section."""
+    """GET (QUEUE_OPERATORS) and PATCH (ADMINS) of the ``stock`` section. The STAFF read the
+    whole section; the tablet only ``default_milling_destination`` (its "Completa" dialog)."""
 
     def get_permissions(self):
         roles = QUEUE_OPERATORS if self.request.method in ("GET", "HEAD", "OPTIONS") else ADMINS
         return [roles_required(*roles)()]
 
     def get(self, request):
-        return Response(_policy_data(AdminPolicy.get_current()))
+        policy = AdminPolicy.get_current()
+        if user_role(request.user) not in STAFF:
+            return Response(_tablet_policy_data(policy))
+        return Response(_policy_data(policy))
 
     def patch(self, request):
         body = request.data if isinstance(request.data, dict) else {}

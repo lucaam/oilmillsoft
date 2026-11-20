@@ -59,7 +59,8 @@ def fixed_time(monkeypatch):
 @pytest.fixture
 def events(monkeypatch):
     sent = []
-    monkeypatch.setattr(compliance.staff_alerts, "publish", lambda event, **ids: sent.append((event, ids)))
+    # (event, ids): the author goes as actor_id (staff_alerts.publish), checked where it matters
+    monkeypatch.setattr(compliance.staff_alerts, "publish", lambda event, actor=None, **ids: sent.append((event, ids)))
     return sent
 
 

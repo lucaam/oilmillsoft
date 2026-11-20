@@ -19,6 +19,7 @@ from ..models import PriceList, PriceListItem, QueueTicket
 from ..permissions import ADMINS, STAFF, roles_required
 from ..services import pricing
 from ..services.audit import record as audit
+from ..services.credits import CreditError
 from ..services.pricing import ChargesError
 
 
@@ -90,7 +91,7 @@ def _list_payload(price_list, *, items=True):
     return data
 
 
-def _error(exc: ChargesError):
+def _error(exc):
     return Response(exc.as_dict(), status=exc.status)
 
 
@@ -362,7 +363,7 @@ class TicketChargesView(APIView):
         try:
             result = pricing.add_line(ticket_id, request.data.get("item_id"), request.data.get("quantity"),
                                       actor=request.user, note=note)
-        except ChargesError as exc:
+        except (ChargesError, CreditError) as exc:  # the credit follows the charges (credits.threshold_missing)
             return _error(exc)
         return Response(_charges_payload(_reload(ticket_id), result), status=status.HTTP_201_CREATED)
 
@@ -373,7 +374,7 @@ class TicketChargeLineView(APIView):
     def delete(self, request, ticket_id, line_id):
         try:
             result = pricing.remove_line(ticket_id, line_id, actor=request.user)
-        except ChargesError as exc:
+        except (ChargesError, CreditError) as exc:  # the credit follows the charges (credits.threshold_missing)
             return _error(exc)
         return Response(_charges_payload(_reload(ticket_id), result))
 
@@ -384,7 +385,7 @@ class TicketChargesCloseView(APIView):
     def post(self, request, ticket_id):
         try:
             result = pricing.close(ticket_id, request.user)
-        except ChargesError as exc:
+        except (ChargesError, CreditError) as exc:  # the credit follows the charges (credits.threshold_missing)
             return _error(exc)
         return Response(_charges_payload(_reload(ticket_id), result))
 
@@ -395,7 +396,7 @@ class TicketChargesReopenView(APIView):
     def post(self, request, ticket_id):
         try:
             result = pricing.reopen(ticket_id, request.user)
-        except ChargesError as exc:
+        except (ChargesError, CreditError) as exc:  # the credit follows the charges (credits.threshold_missing)
             return _error(exc)
         return Response(_charges_payload(_reload(ticket_id), result))
 

@@ -12,8 +12,9 @@ Hooks (§1.5; every one runs inside the caller's transaction, after its writes; 
 - ``on_delivery_undone(ticket, *, actor)``: services.molenda; refuses with
   ``CreditError(409, "credit_has_payments")`` while payments are allocated, else cancels.
 - ``on_pickup_undone(ticket, *, actor)``: a pickup without delivery undone (collected →
-  completed): the provisional credit is cancelled, with the same refusal. The queue has no hook
-  for that move: a ``post_save`` receiver of the ticket calls it (``_ticket_saved``).
+  completed): the provisional credit is cancelled, with the same refusal. ``queue.transition``
+  calls it for that move (set-status, the queue's undo, the delivery's undo), under the ticket's
+  lock and before anything commits: a refusal rolls the move back.
 - ``pickup_warnings(ticket, *, user) -> list[dict]``: the ``set-status`` view (→ collected), in
   the transaction of the move: ``[{"code": "open_balance", "residual"?}]`` (the residual for
   the STAFF only); ``CreditError(409, "open_balance")`` refuses the pickup of a non-STAFF user
@@ -48,12 +49,8 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
 from django.db.models import Min, Sum
-from django.db.models.signals import post_save
-from django.dispatch import receiver
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-
-from config.current_user import get_current_user
 
 from ..models import (
     AdminPolicy,
@@ -231,6 +228,15 @@ def _base_date(credit, *, b2b):
     return timezone.localdate()
 
 
+def threshold(code, *, on=None) -> Decimal:
+    """The legal threshold ``code`` in force ``on`` (services.thresholds); a missing one is a 409
+    ``threshold_missing {threshold}`` (the superuser adds it), never a 500 nor a silent default."""
+    try:
+        return thresholds.value(code, on=on)
+    except thresholds.ThresholdMissing as exc:
+        raise CreditError(409, "threshold_missing", str(exc), threshold=code) from None
+
+
 def terms_for(customer, campaign, base, policy=None):
     """``(due_date, days, basis)`` of a credit of ``customer`` from ``base`` (payments §2.4):
     the customer's own days (beyond ``B2B_TERMS_AGREEMENT_OVER`` for a business only with the
@@ -239,7 +245,7 @@ def terms_for(customer, campaign, base, policy=None):
     b2b = is_b2b(customer)
     days = customer.payment_terms_days
     if days is not None:
-        over = int(thresholds.value(thresholds.B2B_TERMS_AGREEMENT_OVER, on=base))
+        over = int(threshold(thresholds.B2B_TERMS_AGREEMENT_OVER, on=base))
         agreed = bool((customer.payment_terms_agreement or "").strip())
         if not (b2b and days > over and not agreed):
             basis = PartitaCredit.TERMS_AGREEMENT if (b2b and days > over) else PartitaCredit.TERMS_CUSTOMER
@@ -433,8 +439,8 @@ def on_pickup_undone(ticket, *, actor):
     """A pickup without delivery undone (collected → completed, e.g. the queue's undo): its
     provisional credit is cancelled, and refused (409 ``credit_has_payments``, the move rolls
     back) while payments are allocated to it. A delivered partita is left to the delivery's
-    own undo (``on_delivery_undone``). Wired to the ticket's save (``_ticket_saved``): the
-    queue has no hook for this move."""
+    own undo (``on_delivery_undone``). Called by ``queue.transition`` (collected → completed),
+    after the ticket is saved, inside its transaction."""
     if not PartitaCredit.objects.filter(ticket_id=ticket.pk, is_provisional=True).exclude(
         status=PartitaCredit.STATUS_CANCELLED
     ).exists():
@@ -444,17 +450,6 @@ def on_pickup_undone(ticket, *, actor):
     credit = _locked_credit(ticket.pk)
     return _cancel(credit, ticket, actor=actor, cause="pickup_undone",
                    refusal="La partita ha incassi imputati: stornali o spostali prima di annullare il ritiro.")
-
-
-@receiver(post_save, sender=QueueTicket, dispatch_uid="credits_pickup_undone")
-def _ticket_saved(sender, instance, created=False, update_fields=None, raw=False, **kwargs):
-    """A partita that leaves "collected" (its status saved, in the queue's transaction, ticket
-    locked): ``on_pickup_undone`` with the user of the request (the signal has no actor)."""
-    if created or raw or instance.status == QueueTicket.STATUS_COLLECTED:
-        return
-    if update_fields is not None and "status" not in update_fields:
-        return
-    on_pickup_undone(instance, actor=get_current_user())
 
 
 def _cancel(credit, ticket, *, actor, cause, refusal):
@@ -573,7 +568,7 @@ def pickup_warnings(ticket, *, user) -> list:
         return [{"code": "open_balance", "severity": "warning", "residual": text(residual)}]
     if AdminPolicy.get_current().pickup_open_balance_policy == AdminPolicy.PICKUP_BLOCK_TABLET:
         raise CreditError(409, "open_balance", "Saldo da regolare in ufficio prima del ritiro.", ticket_id=ticket.pk)
-    staff_alerts.publish("pickup.open_balance", ticket_id=ticket.pk)
+    staff_alerts.publish("pickup.open_balance", actor=user, ticket_id=ticket.pk)
     return [{"code": "open_balance", "severity": "warning"}]
 
 
@@ -621,10 +616,7 @@ def _cash_on_credit(credit_id, *, exclude_payment=None) -> Decimal:
 
 
 def _cash_limit(day) -> Decimal:
-    try:
-        return money(thresholds.value(thresholds.CASH_LIMIT, on=day))
-    except thresholds.ThresholdMissing as exc:
-        raise CreditError(409, "threshold_missing", str(exc), threshold=thresholds.CASH_LIMIT) from None
+    return money(threshold(thresholds.CASH_LIMIT, on=day))
 
 
 def _check_cash(customer, received_on, amount, plan, *, acknowledge, notes, policy):
@@ -847,7 +839,10 @@ def record_payment(data, *, actor):
     choice, document_value = _document_choice(data)
 
     with transaction.atomic():
-        customer = Customer.objects.filter(pk=customer_id).first()
+        # the customer's row first, then the credits by id (§1.4): two payments of one customer
+        # are serialized, so the cash already received in the window (R6, cash_split_suspect) and
+        # the advances are read after the other one committed
+        customer = Customer.objects.select_for_update().filter(pk=customer_id).first()
         if customer is None:
             raise CreditError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
         policy = AdminPolicy.get_current()
@@ -903,7 +898,7 @@ def record_payment(data, *, actor):
             actor=actor, target=payment,
         )
         _refresh(payment=payment)
-        staff_alerts.publish("payment.recorded", id=payment.id, customer_id=customer.id)
+        staff_alerts.publish("payment.recorded", actor=actor, id=payment.id, customer_id=customer.id)
         for credit, _share in plan:
             _publish_credit(credit.id)
 
@@ -1299,7 +1294,7 @@ def set_payment_terms(customer_id, data, *, actor):
             if regime != customer.vat_regime:
                 customer.vat_regime_checked_at = timezone.now()
             customer.vat_regime = regime
-        over = int(thresholds.value(thresholds.B2B_TERMS_AGREEMENT_OVER))
+        over = int(threshold(thresholds.B2B_TERMS_AGREEMENT_OVER))
         if (is_b2b(customer) and customer.payment_terms_days is not None and customer.payment_terms_days > over
                 and not customer.payment_terms_agreement):
             raise CreditError(400, "terms_agreement_required",

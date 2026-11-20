@@ -30,7 +30,7 @@ from datetime import timedelta
 from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 from ..models import AppConfiguration, DeliveryReceipt, PartitaCharge, PublicLink, QueueTicket, Weighing
@@ -45,7 +45,7 @@ from ..public_payloads import (
     portal_receipt,
     portal_weighing,
 )
-from . import audit, pins, pricing, receipts
+from . import audit, pins, pricing, receipts, staff_alerts
 
 # The counters of the birth-date unlock (views.profile_public: UNLOCK_*), shared with the PIN;
 # a test keeps the two in step.
@@ -136,21 +136,40 @@ def _attempt(link, candidate, *, now, actor):
         link.unlock_locked_until = now + UNLOCK_LOCKOUT
     link.save(update_fields=["unlock_failures", "unlock_locked_until"])
     if locks:
-        # someone may be burning the customer's attempts (the token is also on the TV): the
-        # office sees it here and reissues the link
-        audit.record(
-            "public.portal_locked",
-            {
-                "weighing_id": weighing.pk,
-                "customer_number": customer_number,
-                "failures": link.unlock_failures,
-                "disabled": link.unlock_failures >= UNLOCK_MAX_TOTAL_FAILURES,
-            },
-            actor=actor,
-            target=weighing,
-        )
+        record_lockout(link, actor=actor, path="pin")
     attempts_left = 0 if locks else UNLOCK_MAX_FAILURES - link.unlock_failures % UNLOCK_MAX_FAILURES
     return PortalError(403, "pin_invalid", "PIN non corretto.", attempts_left=attempts_left)
+
+
+def record_lockout(link, *, actor, path):
+    """A link just locked (every 5th wrong answer) or disabled (the 15th), by the PIN or the
+    birth date (``path``): someone may be burning the customer's attempts (the token is also on
+    the TV). The audit ``public.portal_locked`` and the office event ``portal.locked
+    {weighing_id, status: "locked"|"disabled"}`` (ids only), so the office reissues the link."""
+    weighing = link.weighing
+    disabled = link.unlock_failures >= UNLOCK_MAX_TOTAL_FAILURES
+    audit.record(
+        "public.portal_locked",
+        {
+            "weighing_id": weighing.pk,
+            "customer_number": weighing.customer.customer_number if weighing.customer_id else None,
+            "failures": link.unlock_failures,
+            "disabled": disabled,
+            "path": path,
+        },
+        actor=actor,
+        target=weighing,
+    )
+    staff_alerts.publish("portal.locked", weighing_id=weighing.pk, status="disabled" if disabled else "locked")
+
+
+def locked_links_count(now=None) -> int:
+    """The links of the receipts whose portal and birth-date unlock are locked now (for an hour)
+    or disabled (until the office reissues them): ``/staff-alerts/summary/``."""
+    now = now or timezone.now()
+    return PublicLink.objects.filter(revoked_at__isnull=True).filter(
+        Q(unlock_locked_until__gt=now) | Q(unlock_failures__gte=UNLOCK_MAX_TOTAL_FAILURES)
+    ).count()
 
 
 def _related(instance, name):

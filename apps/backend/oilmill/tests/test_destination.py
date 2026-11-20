@@ -11,7 +11,7 @@ from django.utils import timezone
 from oilmill.models import AppConfiguration, AuditEvent, MillingBatch, TankMovement
 from oilmill.services import queue as queue_service
 from oilmill.services import sian_hooks, stock
-from oilmill.tests.adm2_helpers import ROLES, D, Q, R, balance, login, milled, post, put, t0b, tank
+from oilmill.tests.adm2_helpers import ROLES, D, Q, R, balance, login, milled, patch, post, put, t0b, tank
 from oilmill.tests.factories import AdminPolicyFactory, OilCorrectionFactory, OilSettlementFactory, QueueTicketFactory
 
 pytestmark = pytest.mark.django_db
@@ -69,18 +69,19 @@ def test_a_completion_without_a_destination_follows_the_policy(tablet):
     assert other.status == Q.STATUS_MILLING  # rolled back
 
 
-def test_a_t0b_completion_without_oil_records_the_destination_and_the_put_loads_it_later(tablet):
+def test_a_t0b_completion_without_oil_records_the_destination_and_the_oil_recorded_later_loads_it(tablet):
     storage = tank()
     ticket = _milling()
     assert _complete(tablet, ticket, destination="t0b", tank_id=storage.id).status_code == 200
     batch = MillingBatch.objects.get(ticket=ticket)
     assert (batch.sian_mode, batch.storage_tank_id, TM.objects.count()) == ("t0b", storage.id, 0)
-    queue_service.record_oil(batch.id, actor=None, oil_liters=D("41.25"))
-    response = put(tablet, _destination_url(batch), {"sian_mode": "t0b", "tank_id": storage.id})
-    assert response.status_code == 200
-    assert [movement["kind"] for movement in response.json()["movements"]] == ["milling_load"]
+    recorded = patch(tablet, f"/api/v1/milling-batches/{batch.id}/", {"oil_liters": "41.25"})
+    assert recorded.status_code == 200, recorded.content
+    (load,) = TM.objects.all()
+    assert (load.kind, load.owner_id, load.kg, load.liters) == ("milling_load", ticket.customer_id, D("37.79"), D("41.25"))
     assert balance(storage, ticket.customer) == "37.79"
-    # once loaded, the same destination again changes nothing
+    assert AuditEvent.objects.get(event_type="milling.oil_recorded").payload["movement_ids"] == [load.id]
+    # loaded: the same destination again changes nothing
     again = put(tablet, _destination_url(batch), {"sian_mode": "t0b", "tank_id": storage.id})
     assert again.json()["movements"] == [] and TM.objects.count() == 1
 
@@ -210,10 +211,66 @@ def test_the_get_tells_the_destination_and_whether_it_may_change(tablet):
                     "locked": False, "in_sync": True, "default_destination": "t0a"}
 
 
-def test_oil_changed_after_a_t0b_load_is_brought_back_by_saving_the_same_destination(tablet):
+def test_oil_edited_after_a_t0b_load_keeps_the_tank_in_step(tablet):
+    """queue.record_oil calls stock.on_oil_recorded (a foundations request of ADM-2): the oil of
+    a completed T0B milling edited before the lock moves the tank by the delta."""
     storage = tank()
     ticket, batch = t0b(storage)  # 41.25 L = 37.79 kg loaded
-    queue_service.record_oil(batch.id, actor=None, oil_liters=D("40.00"))  # 36.64 kg (no stock seam in record_oil yet)
+    response = patch(tablet, f"/api/v1/milling-batches/{batch.id}/", {"oil_liters": "40.00"})
+    assert response.status_code == 200, response.content  # 36.64 kg
+    correction = TM.objects.get(kind="correction")
+    assert (correction.direction, correction.kg, correction.liters, correction.owner_id, correction.ticket_id) == (
+        -1, D("1.15"), D("1.25"), ticket.customer_id, ticket.id)
+    assert balance(storage, ticket.customer) == "36.64"
+    assert tablet.get(_destination_url(batch)).json()["in_sync"] is True
+    assert AuditEvent.objects.get(event_type="milling.oil_recorded").payload["movement_ids"] == [correction.id]
+    queue_service.record_oil(batch.id, actor=None, oil_liters=D("41.00"))  # up again: a correction in
+    assert balance(storage, ticket.customer) == "37.56"
+
+
+def test_an_oil_edit_the_tank_cannot_follow_is_refused_and_rolled_back(tablet):
+    storage = tank()
+    ticket, batch = t0b(storage)  # 37.79 kg
+    stock.withdraw(customer=ticket.customer, tank=storage, kg=D("37.00"), actor=None)  # 0.79 kg left
+    response = patch(tablet, f"/api/v1/milling-batches/{batch.id}/", {"oil_liters": "40.00"})  # −1.15 kg
+    assert (response.status_code, response.json()["code"]) == (409, "stock_negative")
+    assert MillingBatch.objects.get(pk=batch.pk).oil_liters == D("41.25")
+    assert not TM.objects.filter(kind="correction").exists()
+
+
+def test_the_oil_of_a_reopened_t0b_milling_is_loaded_by_the_completion_only(tablet):
+    storage = tank()
+    ticket, batch = t0b(storage)
+    assert post(tablet, f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "milling"}).status_code == 200
+    assert balance(storage, ticket.customer) == "0.00"  # the load reversed, the destination kept
+    queue_service.record_oil(batch.id, actor=None, oil_liters=D("40.00"))
+    assert balance(storage, ticket.customer) == "0.00"  # still milling: nothing loaded
+    assert _complete(tablet, ticket).status_code == 200
+    assert balance(storage, ticket.customer) == "36.64"  # one load, of the oil recorded
+
+
+def test_a_completion_into_a_tank_with_another_owner_answers_its_warning(tablet):
+    """The warnings of the completion (stock.on_milling_completed) reach set-status and
+    advance-queue."""
+    storage = tank()
+    t0b(storage)  # another customer's oil
+    ticket = _milling()
+    response = _complete(tablet, ticket, oil_liters="41.25", destination="t0b", tank_id=storage.id)
+    assert response.status_code == 200, response.content
+    assert response.json()["warnings"] == [{"code": "tank_multiple_owners", "severity": "info", "tank_id": storage.id, "count": 2}]
+    advanced = _milling()
+    body = post(tablet, "/api/v1/queue-tickets/advance-queue/", {"expected_completed_id": advanced.id, "oil_kg": "10.00",
+                                                                 "destination": "t0b", "tank_id": storage.id}).json()
+    assert body["warnings"] == [{"ticket_id": advanced.id, "code": "tank_multiple_owners", "severity": "info",
+                                 "tank_id": storage.id, "count": 3}]
+
+
+def test_a_stale_tank_is_brought_back_by_saving_the_same_destination(tablet):
+    """Oil that changed outside the API (data of before wave E): the PUT of the same destination
+    repairs the tank."""
+    storage = tank()
+    ticket, batch = t0b(storage)  # 41.25 L = 37.79 kg loaded
+    MillingBatch.objects.filter(pk=batch.pk).update(oil_liters=D("40.00"), oil_kg=D("36.64"))
     body = tablet.get(_destination_url(batch)).json()
     assert body["in_sync"] is False
     response = put(tablet, _destination_url(batch), {"sian_mode": "t0b", "tank_id": storage.id})

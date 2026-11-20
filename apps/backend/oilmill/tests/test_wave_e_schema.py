@@ -61,7 +61,7 @@ POLICY_DEFAULTS = {
     },
     "stock": {
         "default_milling_destination": "t0a", "multi_owner_tank_policy": "warn", "stock_adjustment_roles": "admins",
-        "molenda_tank_required": False,
+        "molenda_tank_required": False, "mixed_origin_tank_policy": "confirm",  # 0068 (wave E integration)
     },
     "credits": {
         "payment_terms_b2b_days": 30, "payment_terms_private_days": 0, "member_due_rule": "campaign_end",

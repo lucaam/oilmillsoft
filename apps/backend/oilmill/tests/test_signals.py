@@ -27,7 +27,7 @@ def test_realtime_or_push_outage_never_breaks_the_write(monkeypatch, django_capt
         raise ConnectionError("redis unreachable")
 
     monkeypatch.setattr(signals, "_publish", redis_down)
-    monkeypatch.setattr(signals, "send_push_event", redis_down)
+    monkeypatch.setattr(signals, "queue_push_event", redis_down)
 
     with django_capture_on_commit_callbacks(execute=True):
         customer = customers_service.create(
@@ -54,7 +54,7 @@ def test_the_weighing_event_carries_the_kilos_as_a_decimal_string(monkeypatch, d
     "412.500", quantized like the column, as the API returns it."""
     published = []
     monkeypatch.setattr(signals, "_publish", lambda group, payload: published.append(payload))
-    monkeypatch.setattr(signals, "send_push_event", lambda payload: None)
+    monkeypatch.setattr(signals, "queue_push_event", lambda payload: None)
     with django_capture_on_commit_callbacks(execute=True):
         weighing = WeighingFactory(net_kg=Decimal("412.5"))
 

@@ -1,6 +1,8 @@
-"""Wave E seams (E0; docs/specs/amministrazione-sian-pacchetti.md §1.5 and §2 E0 points 5-7): with
-the placeholders today's behaviour does not change, and every seam is called where the packages
-expect it, with the arguments of its contract (checked with spies and stubs).
+"""Wave E seams (E0; docs/specs/amministrazione-sian-pacchetti.md §1.5 and §2 E0 points 5-7): every
+seam is called where the packages expect it, with the arguments of its contract (checked with
+spies and stubs). Since the integration of wave E the seams the packages filled answer their real
+rules (the oil lock, the compliance badges, the read-only movements, the completion's stock
+warnings, the pickup undone); the wave F placeholders (SIAN) stay neutral.
 
 - queue: the compliance guard on a start (``override_reason``), the stock and SIAN hooks on a
   completion and a reopening (``destination``, ``tank_id``), the oil lock, the credit hooks on a
@@ -30,12 +32,14 @@ from oilmill.services import compliance, credits, pricing, sian_hooks, staff_ale
 from oilmill.services import queue as queue_service
 from oilmill.services import weighings as lifecycle
 from oilmill.tests.factories import (
+    CustomerCampaignProfileFactory,
     CustomerFactory,
     MillingBatchFactory,
     PriceListFactory,
     PriceListItemFactory,
     QueueTicketFactory,
     StorageTankFactory,
+    TankMovementFactory,
     UserFactory,
     WeighingFactory,
 )
@@ -256,6 +260,69 @@ def test_a_stock_refusal_rolls_the_completion_back(tablet, monkeypatch):
     assert ticket.status == Q.STATUS_MILLING and batch.completed_at is None and batch.oil_liters == D("0")
 
 
+STOCK_WARNING = {"code": "tank_multiple_owners", "severity": "info", "tank_id": 7, "count": 2}
+
+
+def test_the_stock_warnings_of_a_completion_reach_the_response(tablet, monkeypatch):
+    _spy(monkeypatch, stock, "on_milling_completed", result=([], [STOCK_WARNING]))
+    ticket = QueueTicketFactory(status=Q.STATUS_MILLING)
+    MillingBatchFactory(ticket=ticket)
+
+    response = _status(tablet, ticket, "completed", oil_liters="41.25", destination="t0b", tank_id=7)
+
+    assert response.status_code == 200
+    assert response.json()["warnings"] == [STOCK_WARNING]
+    # a seam that answers nothing adds nothing
+    _spy(monkeypatch, stock, "on_milling_completed")
+    other = QueueTicketFactory(status=Q.STATUS_MILLING)
+    MillingBatchFactory(ticket=other)
+    assert "warnings" not in _status(tablet, other, "completed", oil_liters="41.25").json()
+
+
+def test_advance_queue_lists_the_stock_warnings_of_the_completed_milling_first(tablet, monkeypatch):
+    _capacity(1)
+    _spy(monkeypatch, stock, "on_milling_completed", result=([], [STOCK_WARNING]))
+    monkeypatch.setattr(compliance, "guard_milling_start", lambda ticket, *, actor, reason=None: [{"code": "FASCICOLO_NEAR_LIMIT"}])
+    milling = QueueTicketFactory(status=Q.STATUS_MILLING)
+    MillingBatchFactory(ticket=milling)
+    queued = QueueTicketFactory(status=Q.STATUS_QUEUED)
+
+    response = _post(tablet, "/api/v1/queue-tickets/advance-queue/", {"expected_completed_id": milling.id, "oil_kg": "37.79"})
+
+    assert response.status_code == 200
+    assert response.json()["warnings"] == [{"ticket_id": milling.id, **STOCK_WARNING},
+                                           {"ticket_id": queued.id, "code": "FASCICOLO_NEAR_LIMIT"}]
+
+
+def test_a_pickup_undone_calls_the_credits_from_the_queue_and_a_refusal_rolls_it_back(office, monkeypatch):
+    undone = _spy(monkeypatch, credits, "on_pickup_undone")
+    ticket = QueueTicketFactory(status=Q.STATUS_COLLECTED)
+
+    assert _status(office, ticket, "completed").status_code == 200
+    (args, kwargs), = undone.calls
+    assert args[0].pk == ticket.pk and args[0].status == Q.STATUS_COMPLETED and kwargs == {"actor": office.user}
+
+    refusal = credits.CreditError(409, "credit_has_payments", "Incassi imputati.", credit_id=3, allocated="10.00")
+    _spy(monkeypatch, credits, "on_pickup_undone", error=refusal)
+    again = QueueTicketFactory(status=Q.STATUS_COLLECTED)
+    response = _status(office, again, "completed")
+    assert (response.status_code, response.json()["code"], response.json()["allocated"]) == (409, "credit_has_payments", "10.00")
+    again.refresh_from_db()
+    assert again.status == Q.STATUS_COLLECTED
+    assert not AuditEvent.objects.filter(event_type="queue.status_changed", target_id=str(again.pk)).exists()
+
+
+def test_no_save_of_a_ticket_outside_the_queue_service_reaches_the_credits(monkeypatch):
+    """The pickup undone is an explicit call of ``queue.transition``, not a side effect of
+    ``QueueTicket.save``: an unrelated save (e.g. the data of a reset) never cancels a credit."""
+    undone = _spy(monkeypatch, credits, "on_pickup_undone")
+    ticket = QueueTicketFactory(status=Q.STATUS_COLLECTED)
+    ticket.status = Q.STATUS_COMPLETED
+    ticket.save()
+    ticket.save(update_fields=["status"])
+    assert undone.calls == []
+
+
 def test_a_reopening_calls_the_hooks_unless_the_oil_is_locked(tablet, monkeypatch):
     on_stock = _spy(monkeypatch, stock, "on_milling_reopened")
     on_sian = _spy(monkeypatch, sian_hooks, "on_milling_reopened")
@@ -289,12 +356,22 @@ def test_the_oil_lock_applies_to_the_oil_of_a_batch_not_to_its_notes(tablet, mon
     assert notes.status_code == 200 and len(allowed.calls) == 1
 
 
-def test_the_placeholder_lock_keeps_the_oil_editable(tablet):
-    ticket = QueueTicketFactory(status=Q.STATUS_COLLECTED)
-    batch = MillingBatchFactory(ticket=ticket, completed_at=timezone.now(), oil_liters=D("41.25"))
+def test_the_oil_lock_lets_a_completed_partita_be_edited_and_stops_a_collected_one(tablet):
+    """ADM-1 filled the seam: with the default policy (lock at the delivery) the operator still
+    edits the oil of a completed partita; a collected one answers 409 ``oil_locked``."""
+    completed = QueueTicketFactory(status=Q.STATUS_COMPLETED)
+    batch = MillingBatchFactory(ticket=completed, completed_at=timezone.now(), oil_liters=D("41.25"))
     response = tablet.patch(f"/api/v1/milling-batches/{batch.id}/", json.dumps({"oil_liters": "40.65"}),
                             content_type="application/json")
     assert response.status_code == 200 and response.json()["oil_liters"] == "40.65"
+
+    collected = QueueTicketFactory(status=Q.STATUS_COLLECTED)
+    locked = MillingBatchFactory(ticket=collected, completed_at=timezone.now(), oil_liters=D("41.25"))
+    refused = tablet.patch(f"/api/v1/milling-batches/{locked.id}/", json.dumps({"oil_liters": "40.65"}),
+                           content_type="application/json")
+    assert (refused.status_code, refused.json()["code"], refused.json()["batch_id"]) == (409, "oil_locked", locked.id)
+    assert MillingBatch.objects.get(pk=locked.pk).oil_liters == D("41.25")
+    assert AuditEvent.objects.filter(event_type="milling.oil_recorded").count() == 1  # the completed one only
 
 
 # --- pickup: credits ---------------------------------------------------------------------------
@@ -360,17 +437,25 @@ def _rows(response):
     return body["results"] if isinstance(body, dict) else body
 
 
+PROFILE_MISSING = [{"code": "COMPLIANCE_PROFILE_MISSING", "severity": "info"}]  # ADM-1: no profile in the campaign
+
+
 def test_office_sees_compliance_and_credit_on_weighings_and_the_queue(office):
     weighing = WeighingFactory()
     QueueTicketFactory(status=Q.STATUS_QUEUED, customer=weighing.customer)
 
     (row,) = _rows(office.get("/api/v1/weighings/"))
-    assert (row["compliance"], row["customer_credit"]) == ([], None)
+    assert (row["compliance"], row["customer_credit"]) == (PROFILE_MISSING, None)
     assert row["customer_document"] == {"number": "", "date": None}
     (ticket,) = _rows(office.get("/api/v1/queue-tickets/?scope=active"))
-    assert (ticket["compliance"], ticket["customer_credit"]) == ([], None)
+    assert (ticket["compliance"], ticket["customer_credit"]) == (PROFILE_MISSING, None)
     detail = office.get(f"/api/v1/weighings/{weighing.id}/").json()
-    assert "compliance" in detail and "customer_credit" in detail
+    assert (detail["compliance"], detail["customer_credit"]) == (PROFILE_MISSING, None)
+
+    # with the profile collected the badge goes away; the credit is still the summary's (none)
+    CustomerCampaignProfileFactory(customer=weighing.customer, fascicolo_status="present")
+    (row,) = _rows(office.get("/api/v1/weighings/"))
+    assert (row["compliance"], row["customer_credit"]) == ([], None)
 
 
 def test_forklift_and_tablet_never_get_them(client):
@@ -415,7 +500,7 @@ def test_an_action_on_a_weighing_answers_with_the_staff_fields(office):
     response = _post(office, f"/api/v1/weighings/{weighing.id}/validate/")
     assert response.status_code == 200
     body = response.json()
-    assert (body["compliance"], body["customer_credit"], body["is_validated"]) == ([], None, True)
+    assert (body["compliance"], body["customer_credit"], body["is_validated"]) == (PROFILE_MISSING, None, True)
 
 
 @pytest.mark.parametrize("url", ["/api/v1/weighings/", "/api/v1/queue-tickets/?scope=active"])
@@ -462,7 +547,7 @@ def sent(monkeypatch):
 
     monkeypatch.setattr(realtime, "async_to_sync", fake_async_to_sync)
     monkeypatch.setattr(signals, "_publish", lambda group, payload: events.append((group, payload)))
-    monkeypatch.setattr(signals, "send_push_event", lambda payload: None)
+    monkeypatch.setattr(signals, "queue_push_event", lambda payload: None)
     return events
 
 
@@ -593,56 +678,68 @@ def test_the_wave_e_view_modules_are_mounted():
     assert registered["tank-movements"] is tanks.TankMovementViewSet
 
 
-def test_the_other_placeholders_are_neutral():
-    from oilmill.services import reconciliation, reconciliation_sian
+def test_the_wave_f_placeholders_are_neutral():
+    """What is still a placeholder after wave E: the SIAN side (ADM-4, wave F)."""
+    from oilmill.services import reconciliation_sian
 
     ticket = QueueTicketFactory()
-    assert reconciliation.refresh(ticket=ticket) is None
-    assert reconciliation.delivery_blockers(ticket) == []
-    assert reconciliation.count_open(older_than_days=3) == 0
     assert (reconciliation_sian.AVAILABLE, reconciliation_sian.detect([ticket]), reconciliation_sian.oil_registered([ticket.id])) == (
         False, [], {})
     assert (sian_hooks.AVAILABLE, sian_hooks.due_counts(date(2026, 11, 18))) == (False, {"due_soon": 0, "overdue": 0})
+    assert sian_hooks.on_milling_completed(MillingBatchFactory(ticket=ticket), actor=None) is None
+
+
+def test_the_filled_seams_answer_neutral_values_without_data():
+    """The seams the wave E packages filled keep their contract on an empty case: nothing to
+    block, badge, warn or count (reconciliation, compliance, credits, stock)."""
+    from oilmill.services import reconciliation
+
+    ticket = QueueTicketFactory()
+    assert reconciliation.refresh(ticket=ticket) is None
+    assert reconciliation.delivery_blockers(ticket) == []  # no block_delivery policy
+    assert reconciliation.count_open(older_than_days=3) == 0
     assert compliance.oil_edit_allowed(None) == (True, "")
-    assert compliance.badges([1]) == {} and credits.summaries([1]) == {}
+    assert compliance.badges([]) == {} and credits.summaries([]) == {}
+    assert credits.summaries([ticket.customer_id]) == {}  # no credit, no residual
     assert compliance.advisories_for_oil_transfer(None, kind="molenda") == []
     with pytest.raises(ValueError):
         compliance.advisories_for_oil_transfer(None, kind="gift")
     assert credits.pickup_warnings(ticket, user=None) == []
-    with pytest.raises(NotImplementedError):
+    assert stock.balance() == D("0.00")
+    with pytest.raises(stock.StockError) as refused:  # move() is real: a tank is required
         stock.move(kind="loss", tank=None, owner=None, kg=D("1.00"), actor=None)
-    with pytest.raises(NotImplementedError):
-        stock.balance()
+    assert (refused.value.status, refused.value.code) == (400, "invalid_tank")
 
 
-def test_the_tanks_api_speaks_signed_liters_and_stores_the_stock_form(office):
+def test_the_tanks_api_reads_a_legacy_movement_with_its_signed_liters_and_never_edits_it(office):
+    """The generic movements API is read-only since ADM-2 (405 ``movement_immutable``): an old
+    adjustment, as migration 0064 left it (direction −1, litres and kg ≥ 0), reads with its sign."""
     tank = StorageTankFactory(capacity_liters=D("500.00"))
-    created = _post(office, "/api/v1/tank-movements/", {"storage_tank_id": tank.id, "movement_type": "adjustment", "liters": "-5.00"})
-    assert created.status_code == 201 and created.json()["liters"] == "-5.00"
-    movement = TankMovement.objects.get(pk=created.json()["id"])
-    assert (movement.kind, movement.direction, movement.liters, movement.kg) == ("legacy", -1, D("5.00"), D("4.58"))
+    movement = TankMovementFactory(storage_tank=tank, movement_type="adjustment", liters=D("5.00"), direction=-1, kg=D("4.58"))
     assert office.get(f"/api/v1/storage-tanks/{tank.id}/").json()["current_liters"] == "-5.00"
-    assert office.get(f"/api/v1/tank-movements/{movement.id}/").json()["liters"] == "-5.00"
+    body = office.get(f"/api/v1/tank-movements/{movement.id}/").json()
+    assert (body["kind"], body["liters"], body["signed_liters"], body["signed_kg"]) == ("legacy", "5.00", "-5.00", "-4.58")
 
     changed = office.patch(f"/api/v1/tank-movements/{movement.id}/", json.dumps({"liters": "3.00"}), content_type="application/json")
-    assert changed.status_code == 200 and changed.json()["liters"] == "3.00"
+    assert (changed.status_code, changed.json()["code"]) == (405, "movement_immutable")
     movement.refresh_from_db()
-    assert (movement.direction, movement.liters, movement.kg) == (1, D("3.00"), D("2.75"))
-    event = AuditEvent.objects.get(event_type="tank_movement.updated")
-    assert (event.before["liters"], event.after["liters"], event.payload["fields"]) == ("-5.00", "3.00", ["liters"])
-    # the same value is no change at all
-    assert office.patch(f"/api/v1/tank-movements/{movement.id}/", json.dumps({"liters": "3.00"}),
-                        content_type="application/json").status_code == 200
-    assert AuditEvent.objects.filter(event_type="tank_movement.updated").count() == 1
+    assert (movement.direction, movement.liters, movement.kg) == (-1, D("5.00"), D("4.58"))
+    assert not AuditEvent.objects.filter(event_type="tank_movement.updated").exists()
 
 
-def test_a_movement_of_a_milling_gets_its_owner_and_partita(office):
-    tank = StorageTankFactory()
-    batch = MillingBatchFactory(ticket=QueueTicketFactory(status=Q.STATUS_COMPLETED), oil_liters=D("41.25"),
-                                oil_density_kg_per_l=D("0.9200"))
-    created = _post(office, "/api/v1/tank-movements/", {"storage_tank_id": tank.id, "milling_batch_id": batch.id,
-                                                        "movement_type": "load", "liters": "41.25"})
-    assert created.status_code == 201
-    movement = TankMovement.objects.get(pk=created.json()["id"])
-    assert (movement.owner_id, movement.ticket_id, movement.kg, movement.density_kg_per_l) == (
-        batch.ticket.customer_id, batch.ticket_id, D("37.95"), D("0.9200"))
+def test_a_movement_of_a_milling_gets_its_owner_partita_and_the_batch_density(tablet):
+    """The T0B load of a completion (services.stock, the only writer): the customer owns it, it
+    names the partita, and kg and density are the batch's (0.9200, not the configured one)."""
+    tank = StorageTankFactory(capacity_liters=D("500.00"))
+    ticket = QueueTicketFactory(status=Q.STATUS_MILLING)
+    MillingBatchFactory(ticket=ticket, oil_density_kg_per_l=D("0.9200"))
+    with_batch_density = MillingBatch.objects.filter(ticket=ticket)
+    with_batch_density.update(oil_liters=D("41.25"), oil_kg=None, oil_measured_unit="l")
+
+    response = _status(tablet, ticket, "completed", destination="t0b", tank_id=tank.id)
+
+    assert response.status_code == 200, response.content
+    movement = TankMovement.objects.get(ticket=ticket)
+    assert (movement.kind, movement.owner_id, movement.ticket_id, movement.milling_batch_id) == (
+        "milling_load", ticket.customer_id, ticket.id, with_batch_density.get().id)
+    assert (movement.kg, movement.liters, movement.density_kg_per_l) == (D("37.95"), D("41.25"), D("0.9200"))

@@ -645,6 +645,19 @@ def test_the_preferences_keep_every_notification_type(client):
     assert _patch(client, "/api/v1/me/", {"notification_preferences": every}).json()["notification_preferences"] == every
 
 
+@pytest.mark.parametrize("role", [R.ROLE_TABLET, R.ROLE_FORKLIFT, R.ROLE_VIEWER])
+def test_the_preferences_of_a_role_outside_the_staff_keep_only_its_types(client, role):
+    """PATCH /me/ filters with notification_prefs.types_for(role): the office types (staff
+    group) are never saved for a tablet, a forklift or a viewer."""
+    user = UserFactory(role=role)
+    client.force_login(user)
+    chosen = ["weighing.created", "credit.overdue", "oil_correction.requested", "compliance.override", "queue.updated"]
+    response = _patch(client, "/api/v1/me/", {"notification_preferences": chosen})
+    assert response.status_code == 200
+    assert response.json()["notification_preferences"] == ["weighing.created", "queue.updated"]
+    assert UserProfile.objects.get(user=user).notification_preferences == ["weighing.created", "queue.updated"]
+
+
 def test_the_staff_types_are_on_by_default_for_the_staff_only():
     for role in (R.ROLE_SUPERUSER, R.ROLE_ADMIN, R.ROLE_OFFICE):
         assert set(notification_prefs.STAFF_TYPES) <= set(notification_prefs.default_preferences_for(role))
@@ -658,7 +671,8 @@ def test_the_seed_0067_adds_the_types_of_notification_prefs():
     """NOT-P06: the migration's copy of the staff types is the list of notification_prefs (the
     seed itself, forward and back, is tested in test_wave_e_schema.py)."""
     seed = importlib.import_module("oilmill.migrations.0067_not_seed_reminders")
-    assert list(seed.STAFF_TYPES) == notification_prefs.STAFF_TYPES
+    later = importlib.import_module("oilmill.migrations.0070_portal_locked_preference")  # portal.locked
+    assert list(seed.STAFF_TYPES) + list(later.TYPES) == notification_prefs.STAFF_TYPES
     assert NotificationTemplate.objects.filter(event="payment_reminder").count() == 4
     for template in NotificationTemplate.objects.filter(event="payment_reminder"):
         assert notices.text_errors(template.subject, event="payment_reminder") == []
