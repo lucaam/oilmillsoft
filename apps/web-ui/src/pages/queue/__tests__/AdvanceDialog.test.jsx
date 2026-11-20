@@ -87,9 +87,10 @@ describe('AdvanceDialog', { timeout: 20_000 }, () => {
     wrap(<AdvanceDialog preview={{ completed: MILLING, started: [QUEUED, QUEUED_2] }} user={office} result={result} onConfirm={vi.fn()} onClose={onClose} />)
     expect(screen.getByTestId('queue-advance-result')).toHaveTextContent('Completata #9, avviate #10.')
     const skipped = screen.getByTestId('queue-advance-skipped')
-    // the partita of the preview by number and customer; an unknown one by id
-    expect(within(skipped).getByTestId('queue-advance-skipped-12')).toHaveTextContent('#8 (C0022): fascicolo_required')
-    // a known stable code: its translation
+    // the partita of the preview by number and customer; an unknown one by id. A known stable
+    // code (ADM-1's fascicolo_required, the queue's stale_status): its translation
+    expect(within(skipped).getByTestId('queue-advance-skipped-12')).toHaveTextContent('#8 (C0022): Fascicolo richiesto prima della molitura.')
+    expect(within(skipped).getByTestId('queue-advance-skipped-12')).not.toHaveTextContent('fascicolo_required')
     expect(within(skipped).getByTestId('queue-advance-skipped-77')).toHaveTextContent('Partita 77:')
     expect(within(skipped).getByTestId('queue-advance-skipped-77')).not.toHaveTextContent('stale_status')
     expect(within(skipped).getByTestId('queue-advance-skipped-78')).toHaveTextContent('Partita 78: unknown_reason')
