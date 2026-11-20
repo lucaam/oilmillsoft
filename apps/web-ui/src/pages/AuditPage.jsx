@@ -16,7 +16,7 @@ import { useOnlineOnly } from '../offline/OnlineOnly'
 // __tests__/fixtures/backend-audit-event-types.json and its test keep them in step.
 export const AUDIT_EVENT_TYPES = [
   'customer.created', 'customer.updated', 'customer.deleted', 'customer.consent_changed',
-  'customer.notification_requested', 'customer.payment_terms_changed',
+  'customer.notification_requested', 'customer.payment_terms_changed', 'customer.reminders_opt_out_changed',
   'weighing.created', 'weighing.updated', 'weighing.edited', 'weighing.customer_assigned', 'weighing.validated',
   'weighing.invalidated', 'weighing.deleted', 'weighing.ingest_conflict', 'weighing.duplicate_removed',
   'weighing.provenance_changed', 'weighing.customer_document_changed',
@@ -36,6 +36,7 @@ export const AUDIT_EVENT_TYPES = [
   'credit.opened', 'credit.amount_changed', 'credit.due_date_changed', 'credit.cancelled', 'credit.reminder_requested',
   'payment.recorded', 'payment.allocated', 'payment.unallocated', 'payment.document_linked', 'payment.voided',
   'fiscal_document.created', 'fiscal_document.linked', 'fiscal_document.unlinked', 'fiscal_document.voided',
+  'fiscal_document.confirmed',
   'credits.exported',
   'reconciliation.item_opened', 'reconciliation.item_resolved', 'reconciliation.item_closed', 'reconciliation.exported',
   'reconciliation.scanned',

@@ -110,6 +110,18 @@ Branch `fase-2/dom-fiscal`, migrazioni `0075_fiscal_review_schema` (schema), `00
 | D2 | fatto | Il portale mostra totale e righe lordi, l'IVA contenuta, se i prezzi del listino la includono e il contante della consegna lordo. Nessun dato di credito, incassi o documenti. | |
 | ADM-1 | fatto | `SELF_INVOICE_REQUIRED` torna `info` (pagamenti §1.4): la consegna lo mostra ma non lo chiede in conferma. | Unico tocco a `services/compliance.py`. |
 
+**Interfaccia** (namespace `credits`, `reconciliation`, `notices`, `price_list`, `portal`):
+- flyout dell'incasso senza il metodo olio, con la nota "Importi IVA inclusa" e l'avviso della molenda da certificare (`payment-document-molenda-hint`);
+- conto del cliente con la certificazione di ogni credito, il ritardo del documento e lo storno con `VoidModal` (`credits-void-kind-*`, `credits-void-corrective-*`);
+- scheda "Documenti fiscali" con sottotipo e nota dei documenti "altro" (`fiscal-other-kind`, `fiscal-notes`), il filtro e la conferma dei documenti da confermare (`fiscal-filter-to-confirm`, `fiscal-confirm`), lo storno con il tipo;
+- riconciliazione con le colonne "Da certificare", "Molenda", "Ritardo" e la nota IVA; le azioni `link_partita_document` (`recon-partita-document-flyout`) e `confirm_document`; la severità `high` (`recon-severity-<id>`);
+- regole amministrative > Crediti: modalità IVA del listino con l'aliquota di default in vigore (`policy-credits-vat-mode`) e i giorni di tolleranza (`policy-recon-certification-grace`);
+- listino con l'aliquota IVA di ogni voce (`price-item-vat-rate`) e il riquadro "Prezzi IVA inclusa/esclusa"; addebiti con il lordo (`charges-total-gross`, `charges-vat-included`);
+- scheda del cliente con l'opposizione ai riepiloghi (`reminders-opt-out-switch`), nel pannello dei consensi;
+- portale con totale e righe IVA inclusa e la nota sui prezzi (`portal-vat-note`).
+
+E2E: `credits.spec.js` (D2-1…D2-3), `reconciliation.spec.js` (ADM5-4 esteso, D2-4, D2-5), `price-list.spec.js`, `charges.spec.js`, `portal.spec.js`.
+
 ## Domande da inviare
 
 ### ICQRF

@@ -1129,8 +1129,8 @@
       "sms_network_error": "Servizio SMS non raggiungibile",
       "template_invalid": "Il template contiene segnaposto non validi",
       "unknown": "Invio non riuscito ({{code}})",
-      "reminders_opt_out": "il cliente si è opposto ai riepiloghi",
-      "cash_not_allowed": "il testo propone il contante oltre la soglia"
+      "reminders_opt_out": "Il cliente si è opposto ai riepiloghi di pagamento",
+      "cash_not_allowed": "Il testo propone il contante oltre la soglia di legge"
     },
     "bulk_button": "Avvisa i pronti",
     "bulk_title": "Avvisa tutti i clienti con olio pronto",
@@ -3103,7 +3103,9 @@
       "delivery_recorded": "Consegna dell'olio registrata",
       "delivery_undone": "Consegna dell'olio annullata",
       "queue_delivered": "Partita ritirata con la consegna",
-      "queue_delivery_undone": "Ritiro annullato con la consegna"
+      "queue_delivery_undone": "Ritiro annullato con la consegna",
+      "customer_reminders_opt_out_changed": "Opposizione ai riepiloghi di pagamento modificata",
+      "fiscal_document_confirmed": "Documento fiscale \"altro\" confermato"
     },
     "title": "Movimenti",
     "subtitle": "Cronologia globale delle azioni registrate dall'applicazione.",

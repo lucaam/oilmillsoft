@@ -1129,8 +1129,8 @@
       "sms_network_error": "The SMS service cannot be reached",
       "template_invalid": "The template has placeholders that are not valid",
       "unknown": "Sending failed ({{code}})",
-      "reminders_opt_out": "the customer objected to the summaries",
-      "cash_not_allowed": "the text proposes cash above the limit"
+      "reminders_opt_out": "The customer objected to the payment summaries",
+      "cash_not_allowed": "The text proposes cash above the legal limit"
     },
     "bulk_button": "Notify the ready ones",
     "bulk_title": "Notify every customer whose oil is ready",
@@ -3103,7 +3103,9 @@
       "delivery_recorded": "Oil delivery recorded",
       "delivery_undone": "Oil delivery undone",
       "queue_delivered": "Partita collected with the delivery",
-      "queue_delivery_undone": "Collection undone with the delivery"
+      "queue_delivery_undone": "Collection undone with the delivery",
+      "customer_reminders_opt_out_changed": "Objection to the payment summaries changed",
+      "fiscal_document_confirmed": "\"Other\" fiscal document confirmed"
     },
     "title": "Audit",
     "subtitle": "Global history of actions recorded by the application.",

@@ -33,9 +33,12 @@ import {
 } from '@elastic/eui'
 import { can } from '../capabilities'
 import LinkDocumentFlyout from '../features/credits/LinkDocumentFlyout'
+import PartitaDocumentFlyout from '../features/credits/PartitaDocumentFlyout'
 import ReasonModal from '../features/credits/ReasonModal'
+import VoidModal from '../features/credits/VoidModal'
+import useDialog from '../hooks/useDialog'
 import {
-  RECON_CODES, REASON_MIN, VOID_REASON_MIN, documentLabel, downloadCsv, errorText, fetchCounted, loadAccount, parseAmount, useSubmissionKeys,
+  RECON_CODES, REASON_MIN, documentLabel, downloadCsv, errorText, fetchCounted, loadAccount, parseAmount, useSubmissionKeys,
 } from '../features/credits/creditsApi'
 import { apiFetch, onDataChanged } from '../lib/api'
 import { formatEuro, formatKg } from '../lib/format'
@@ -49,6 +52,13 @@ import OnlineOnly from '../offline/OnlineOnly'
 // `?tab=items`): the items with the actions allowed to the user; "Chiudi" with a reason only for
 // can(user, 'reconciliation.close'). No rule here ties the SIAN to the fiscal documents: every
 // difference is shown to be fixed by hand, or closed with a reason.
+// Review of wave E (amministrazione-revisione-ondata-e.md): every amount is gross (C2,
+// `recon-vat-note`); a partita shows its amount to certify, the molenda's value and the
+// certification delay (C1, C5); MILLING_NOT_CERTIFIED has the partita's document
+// (`link_partita_document`); an "other" document is confirmed by an administrator
+// (`confirm_document`, C3); a POS payment without a document is `high` (C6); a void says why (C4).
+const SEVERITY_COLORS = { block: 'danger', high: 'danger', warning: 'warning' }
+const severityColor = (severity) => SEVERITY_COLORS[severity] || 'warning'
 const PAGE_SIZE = 25
 const STATUSES = ['open', 'resolved', 'closed', 'all']
 const EVENTS = ['payment.', 'credit.', 'reconciliation.', 'queue.']
@@ -121,9 +131,25 @@ function PartiteTab() {
       <span data-test-subj="recon-cell-due">{formatEuro(value)}{row.amount_estimated && <> <EuiBadge color="hollow">{t('reconciliation.estimate')}</EuiBadge></>}</span>
     ) },
     { field: 'paid', name: t('reconciliation.columns.paid'), render: (value) => <span data-test-subj="recon-cell-paid">{formatEuro(value)}</span> },
-    { field: 'certified', name: t('reconciliation.columns.certified'), render: (value) => <span data-test-subj="recon-cell-certified">{formatEuro(value)}</span> },
+    { field: 'amount_to_certify', name: t('reconciliation.columns.to_certify'), render: (value, row) => (
+      <span data-test-subj="recon-cell-to-certify">
+        {value == null ? '—' : formatEuro(value)}
+        {Number(row.oil_value) > 0 && (
+          <EuiText size="xs" color="subdued" data-test-subj="recon-cell-oil-value">{t('reconciliation.columns.oil_value')} {formatEuro(row.oil_value)}</EuiText>
+        )}
+      </span>
+    ) },
+    { field: 'certified', name: t('reconciliation.columns.certified'), render: (value, row) => (
+      <span data-test-subj="recon-cell-certified">
+        {formatEuro(value)}
+        {Number(row.certification_missing) > 0 && <> <EuiBadge color="warning">{t('reconciliation.missing', { amount: formatEuro(row.certification_missing) })}</EuiBadge></>}
+      </span>
+    ) },
+    { field: 'certification_delay_days', name: t('reconciliation.columns.delay'), render: (days) => (
+      <span data-test-subj="recon-cell-delay">{days > 0 ? t('reconciliation.delay_days', { days }) : '—'}</span>
+    ) },
     { field: 'items', name: t('reconciliation.columns.items'), render: (items) => items.map((item) => (
-      <EuiBadge key={item.id} color={item.severity === 'block' ? 'danger' : 'warning'} data-test-subj={`recon-item-badge-${item.code}`}>
+      <EuiBadge key={item.id} color={severityColor(item.severity)} data-test-subj={`recon-item-badge-${item.code}`}>
         {t(`reconciliation.codes.${item.code}`)}
       </EuiBadge>
     )) },
@@ -155,7 +181,9 @@ function PartiteTab() {
           <EuiButton size="s" iconType="exportAction" onClick={exportCsv} data-test-subj="recon-export">{t('reconciliation.export')}</EuiButton>
         </EuiFlexItem>
       </EuiFlexGroup>
-      <EuiSpacer size="m" />
+      <EuiSpacer size="s" />
+      <EuiText size="xs" color="subdued" data-test-subj="recon-vat-note"><p>{t('reconciliation.vat_included')}</p></EuiText>
+      <EuiSpacer size="s" />
       {error && <EuiCallOut color="danger" title={error} data-test-subj="recon-partite-error" />}
       <EuiBasicTable
         items={data?.results || []}
@@ -285,7 +313,7 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
 }
 
 function ItemsTab({ user }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { addToast } = useNotificationContext()
   const [filters, setFilters] = useState({ status: 'open', code: '', older: '' })
   const [page, setPage] = useState(0)
@@ -294,6 +322,7 @@ function ItemsTab({ user }) {
   const [error, setError] = useState('')
   const [action, setAction] = useState(null) // { name, item }
   const submissions = useSubmissionKeys()
+  const { confirm, dialog } = useDialog()
   const canClose = can(user, 'reconciliation.close')
 
   const load = useCallback(async () => {
@@ -333,15 +362,33 @@ function ItemsTab({ user }) {
     }
     done(t('reconciliation.closed'))
   }
-  const voidSubject = async ({ reason }) => {
+  // C4: {void_kind, reason, corrective_number?, corrective_date?} from VoidModal
+  const voidSubject = async (fields) => {
     const { name, item } = action
     const path = name === 'void_payment' ? `/payments/${item.payment.id}/void/` : `/fiscal-documents/${item.document.id}/void/`
     try {
-      await submissions.send(`${name}:${item.id}`, (idempotencyKey) => apiFetch(path, { method: 'POST', body: { reason }, idempotencyKey }))
+      await submissions.send(`${name}:${item.id}`, (idempotencyKey) => apiFetch(path, { method: 'POST', body: fields, idempotencyKey }))
     } catch (err) {
       throw new Error(errorText(err, 'reconciliation.action_failed', 'credits'))
     }
     done(t('reconciliation.voided'))
+  }
+
+  // C3: the "other" document of the payment, confirmed by an administrator
+  const confirmDocument = async (item) => {
+    setAction(null)
+    const documentId = item.payment?.fiscal_document_id
+    if (!documentId) return
+    const ok = await confirm(t('credits.fiscal.confirm_text'), { title: t('reconciliation.actions.confirm_document') })
+    if (!ok) return
+    try {
+      await submissions.send(`confirm:${documentId}`, (idempotencyKey) => apiFetch(`/fiscal-documents/${documentId}/confirm/`, {
+        method: 'POST', idempotencyKey,
+      }))
+      done(t('credits.fiscal.confirmed_toast'))
+    } catch (err) {
+      addToast({ title: errorText(err, 'credits.fiscal.confirm_failed'), color: 'danger' })
+    }
   }
 
   const scan = async () => {
@@ -354,7 +401,11 @@ function ItemsTab({ user }) {
   }
 
   const subject = (item) => {
-    if (item.payment) return t('reconciliation.subject.payment', { date: item.payment.received_on, amount: formatEuro(item.payment.amount), method: t(`credits.methods.${item.payment.method}`) })
+    const cause = item.details?.cause && i18n.exists(`reconciliation.causes.${item.details.cause}`) ? ` · ${t(`reconciliation.causes.${item.details.cause}`)}` : ''
+    if (item.payment) return `${t('reconciliation.subject.payment', { date: item.payment.received_on, amount: formatEuro(item.payment.amount), method: t(`credits.methods.${item.payment.method}`) })}${cause}`
+    if (item.code === 'MILLING_NOT_CERTIFIED' && item.ticket) {
+      return `${t('reconciliation.subject.ticket', { number: item.ticket.queue_number })} · ${t('reconciliation.missing', { amount: formatEuro(item.details?.missing) })}`
+    }
     if (item.document) return t('reconciliation.subject.document', { document: documentLabel(t, item.document), amount: formatEuro(item.document.amount) })
     if (item.ticket) return t('reconciliation.subject.ticket', { number: item.ticket.queue_number })
     return item.subject_key
@@ -365,7 +416,7 @@ function ItemsTab({ user }) {
       {item.actions.filter((name) => name !== 'close').map((name) => (
         <EuiFlexItem grow={false} key={name}>
           <OnlineOnly showReason={false}>
-            <EuiButtonEmpty size="xs" onClick={() => setAction({ name, item })} data-test-subj={`recon-action-${name}`}>
+            <EuiButtonEmpty size="xs" onClick={() => (name === 'confirm_document' ? confirmDocument(item) : setAction({ name, item }))} data-test-subj={`recon-action-${name}`}>
               {t(`reconciliation.actions.${name}`)}
             </EuiButtonEmpty>
           </OnlineOnly>
@@ -385,7 +436,10 @@ function ItemsTab({ user }) {
 
   const columns = [
     { field: 'code', name: t('reconciliation.columns.code'), render: (code, item) => (
-      <EuiBadge color={item.severity === 'block' ? 'danger' : 'warning'}>{t(`reconciliation.codes.${code}`)}</EuiBadge>
+      <EuiBadge color={severityColor(item.severity)} title={t(`reconciliation.severities.${item.severity}`, { defaultValue: item.severity })}
+        iconType={item.severity === 'block' ? 'lock' : undefined} data-severity={item.severity} data-test-subj={`recon-severity-${item.id}`}>
+        {t(`reconciliation.codes.${code}`)}
+      </EuiBadge>
     ) },
     { field: 'customer', name: t('reconciliation.columns.customer'), render: (customer) => (customer ? `${customer.customer_number} · ${customer.full_name}` : '—') },
     { name: t('reconciliation.columns.subject'), render: (item) => subject(item) },
@@ -455,18 +509,26 @@ function ItemsTab({ user }) {
         <LinkTargetModal item={action.item} kind={name === 'link_credit' ? 'credit' : 'payment'} onClose={() => setAction(null)} onDone={() => done(t('reconciliation.linked'))} />
       )}
       {(name === 'void_payment' || name === 'void_document') && (
-        <ReasonModal
+        <VoidModal
           title={t(`reconciliation.actions.${name}`)}
           description={subject(action.item)}
-          label={t('credits.reason')}
-          minLength={VOID_REASON_MIN}
           confirmText={t(`reconciliation.actions.${name}`)}
-          danger
+          minDate={name === 'void_payment' ? action.item.payment?.received_on : action.item.document?.issued_on}
           testSubj="recon-void"
           onConfirm={voidSubject}
           onCancel={() => setAction(null)}
         />
       )}
+      {name === 'link_partita_document' && (
+        <PartitaDocumentFlyout
+          ticket={action.item.ticket}
+          customer={action.item.customer}
+          details={action.item.details}
+          onClose={() => setAction(null)}
+          onLinked={() => done()}
+        />
+      )}
+      {dialog}
       {name === 'close' && (
         <ReasonModal
           title={t('reconciliation.close_title', { code: t(`reconciliation.codes.${action.item.code}`) })}
