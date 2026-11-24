@@ -224,7 +224,7 @@ describe('TanksPage', { timeout: 30_000 }, () => {
   })
 
   it('records a withdrawal from the page, with the stock of the customer in each tank', async () => {
-    answers['/stock/withdrawals/'] = json({ movement: { id: 40 }, balance_kg: '490.00', warnings: [{ code: 'late_registration', severity: 'info' }] }, 201)
+    answers['/stock/withdrawals/'] = json({ movement: { id: 40 }, balance_kg: '490.00', warnings: [{ code: 'late_registration', severity: 'info', days: 9, term_days: 6 }] }, 201)
     renderPage(as('office'))
     await screen.findByTestId('tanks-row-T001')
     fireEvent.click(screen.getByTestId('tanks-new-withdrawal'))
@@ -239,7 +239,7 @@ describe('TanksPage', { timeout: 30_000 }, () => {
     fireEvent.click(within(flyout).getByTestId('stock-withdrawal-save'))
     await waitFor(() => expect(screen.queryByTestId('stock-withdrawal-flyout')).toBeNull())
     expect(writes('/stock/withdrawals/')[0].body).toMatchObject({ customer_id: 7, tank_id: 1, kg: '10' })
-    expect(toasts.at(-1)).toMatchObject({ title: 'Ritiro di 10,00 kg registrato: saldo 490,00 kg', text: 'Registrazione oltre i 6 giorni dal fatto: il motivo è annotato.' })
+    expect(toasts.at(-1)).toMatchObject({ title: 'Ritiro di 10,00 kg registrato: saldo 490,00 kg', text: 'Registrazione tardiva: 9 giorni dal fatto (termine 6). Il motivo è annotato.' })
     expect(undoStore.getLastAction()).toBeNull()
   })
 

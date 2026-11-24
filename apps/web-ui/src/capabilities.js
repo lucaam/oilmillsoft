@@ -51,6 +51,7 @@ export const CAPABILITIES = Object.freeze({
   'credits.remind': STAFF,
   'payments.void': ADMINS,
   'thresholds.write': Object.freeze(['superuser']), // GET ADMINS, PATCH superuser (§2.3, §2.9)
+  'thresholds.create': ADMINS, // POST /regulatory-thresholds/, a past date with a reason (domain review A12)
   // docs/specs/amministrazione-sian-pacchetti.md (E0). A `{ policy }` capability follows the
   // AdminPolicy field it names: `admins` or `staff`, from user.policy_roles.
   // ADM-1 §3.4

@@ -18,6 +18,8 @@ import StockOperationFlyout from '../StockOperationFlyout'
 import { isLateDate, kgText, mixedOrigin, parseKg, signedText, tankLabel } from '../stockFormat'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+// the SIAN term the flyouts read for their late hints (useSianTerm, domain review B3)
+const SIAN_TERM = () => json({ sian_reg_days: 6 })
 const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
 const as = (role, extra = {}) => ({ role, username: `e2e.${role}`, ...extra })
 
@@ -394,7 +396,8 @@ describe('StockOperationFlyout', { timeout: 20_000 }, () => {
 
   it('sends the time of a withdrawal when given, never a time of today later than now, and tells an invalid date', async () => {
     const answers = [json({ detail: 'occurred_at: una data.', code: 'invalid_date', field: 'occurred_at' }, 400)]
-    stubFetch(() => answers.shift() ?? json({ movement: { id: 93 }, balance_kg: '480.00', warnings: [] }, 201))
+    stubFetch((url) => (url.includes('/admin-policy/stock/') ? SIAN_TERM()
+      : answers.shift() ?? json({ movement: { id: 93 }, balance_kg: '480.00', warnings: [] }, 201)))
     const onSaved = vi.fn()
     wrap(<StockOperationFlyout kind="withdrawal" tanks={[STAFF_S1, STAFF_S2]} customer={customer} onClose={vi.fn()} onSaved={onSaved} />)
     const flyout = screen.getByTestId('stock-withdrawal-flyout')
@@ -423,7 +426,7 @@ describe('StockOperationFlyout', { timeout: 20_000 }, () => {
 
   it('confirms the warnings of a transfer and sends them as acknowledge, with a new key', async () => {
     const answers = [json({ code: 'confirmation_required', detail: 'Conferma.', warnings: [{ code: 'tank_mixed_origin', severity: 'warning' }, { code: 'tank_multiple_owners', severity: 'info' }] }, 409)]
-    stubFetch(() => answers.shift() ?? json({ movements: [{ id: 91 }, { id: 92 }], warnings: [] }, 201))
+    stubFetch((url) => (url.includes('/admin-policy/stock/') ? SIAN_TERM() : answers.shift() ?? json({ movements: [{ id: 91 }, { id: 92 }], warnings: [] }, 201)))
     const onSaved = vi.fn()
     wrap(<StockOperationFlyout kind="transfer" tanks={[STAFF_S1, STAFF_S2]} onClose={vi.fn()} onSaved={onSaved} />)
     const flyout = screen.getByTestId('stock-transfer-flyout')

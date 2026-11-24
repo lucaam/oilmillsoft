@@ -34,6 +34,7 @@ urlpatterns = []
 
 TANK_SUMMARIES = "tank_summaries"
 TANK_ORIGINS = "tank_origins"
+TANK_MIXES = "tank_mixes"
 PERCENT = Decimal("0.1")
 
 
@@ -82,6 +83,11 @@ def movement_data(movement):
         "reverses_id": movement.reverses_id,
         "reversed_by_id": reversed_by,
         "pair_id": movement.pair_id,
+        # B5: the tank's qualification after a load that mixed oil of different provenance
+        "qualification_after": [
+            {"is_organic": bool(key[0]), "certification": key[1], "certification_name": key[2]}
+            for key in movement.qualification_after
+        ] if movement.qualification_after else None,
         "milling_batch": movement.milling_batch_id,
         "reason": movement.reason,
         "document_ref": movement.document_ref,
@@ -98,7 +104,7 @@ def movement_data(movement):
 
 
 MOVEMENT_RELATED = ("storage_tank", "owner", "ticket", "created_by", "reversed_by")
-FREE_TEXTS = frozenset({"notes", "reason", "document_ref", "override_reason"})
+FREE_TEXTS = frozenset({"notes", "reason", "document_ref", "override_reason", "late_reason"})
 
 
 def without_free_texts(data):
@@ -136,11 +142,19 @@ class _TankSummaryMixin:
     def get_free_liters(self, obj):
         return _text(self._free(obj))
 
+    def _provenance(self, obj):
+        origins, mixes = self.context.get(TANK_ORIGINS), self.context.get(TANK_MIXES)
+        if origins is None or mixes is None or obj.id not in origins:
+            origins, mixes = stock.tank_provenance([obj.id])
+        return origins[obj.id], mixes[obj.id]
+
     def get_origins(self, obj):
-        origins = self.context.get(TANK_ORIGINS)
-        if origins is None or obj.id not in origins:
-            origins = stock.tank_origins([obj.id])
-        return origins[obj.id]
+        return self._provenance(obj)[0]
+
+    def get_mixed_origin(self, obj):
+        """B5: the load whose mix of provenance left the tank its qualification (``origins``), or
+        None."""
+        return self._provenance(obj)[1]
 
 
 class StorageTankSerializer(_TankSummaryMixin, serializers.ModelSerializer):
@@ -151,6 +165,7 @@ class StorageTankSerializer(_TankSummaryMixin, serializers.ModelSerializer):
     fill_percentage = serializers.SerializerMethodField()  # the name before wave E
     owners = serializers.SerializerMethodField()
     origins = serializers.SerializerMethodField()
+    mixed_origin = serializers.SerializerMethodField()
     warnings = serializers.SerializerMethodField()
 
     class Meta:
@@ -158,7 +173,7 @@ class StorageTankSerializer(_TankSummaryMixin, serializers.ModelSerializer):
         fields = [
             "id", "code", "name", "capacity_liters", "current_liters", "current_kg", "free_liters", "fill_percent",
             "fill_percentage", "material", "location", "status", "notes", "sian_code", "retired_at", "owners", "origins",
-            "warnings", "created_at",
+            "mixed_origin", "warnings", "created_at",
         ]
 
     def get_current_liters(self, obj):
@@ -188,10 +203,11 @@ class TabletTankSerializer(_TankSummaryMixin, serializers.ModelSerializer):
 
     free_liters = serializers.SerializerMethodField()
     origins = serializers.SerializerMethodField()
+    mixed_origin = serializers.SerializerMethodField()
 
     class Meta:
         model = StorageTank
-        fields = ["id", "code", "name", "sian_code", "free_liters", "origins"]
+        fields = ["id", "code", "name", "sian_code", "free_liters", "origins", "mixed_origin"]
         read_only_fields = fields
 
 
@@ -235,7 +251,7 @@ class StorageTankViewSet(viewsets.ModelViewSet):
             summaries = stock.tank_summaries(ids)
             context = kwargs.pop("context", None) or self.get_serializer_context()
             context[TANK_SUMMARIES] = summaries
-            context[TANK_ORIGINS] = stock.tank_origins(ids)
+            context[TANK_ORIGINS], context[TANK_MIXES] = stock.tank_provenance(ids)
             kwargs["context"] = context
         return super().get_serializer(*args, **kwargs)
 

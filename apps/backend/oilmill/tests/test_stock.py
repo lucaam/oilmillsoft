@@ -180,7 +180,7 @@ def test_a_late_withdrawal_keeps_the_real_date_with_a_reason_and_a_warning(offic
     assert (refused.status_code, refused.json()["code"]) == (400, "late_reason_required")
     done = post(office, WITHDRAWALS, {**base, "reason": "Registrato in ritardo dall'ufficio"})
     assert done.status_code == 201
-    assert done.json()["warnings"] == [{"code": "late_registration", "severity": "info", "days": 9}]
+    assert done.json()["warnings"] == [{"code": "late_registration", "severity": "info", "days": 9, "term_days": 6}]
     movement = TM.objects.get(pk=done.json()["movement"]["id"])
     assert timezone.localtime(movement.moved_at).date() == day and movement.reason == "Registrato in ritardo dall'ufficio"
 
@@ -324,7 +324,8 @@ def test_p08_organic_oil_into_a_tank_with_conventional_oil_needs_a_confirmation(
     _batch, movements, warnings = stock.change_destination(organic_batch.id, sian_mode="t0b", tank_id=storage.id, actor=None,
                                                            acknowledge=["tank_mixed_origin"])
     assert [movement.kind for movement in movements] == ["milling_load"]
-    assert {"code": "tank_mixed_origin", "severity": "warning", "tank_id": storage.id} in warnings
+    conventional = {"is_organic": False, "certification": "", "certification_name": ""}  # B5: what the mix keeps
+    assert {"code": "tank_mixed_origin", "severity": "warning", "tank_id": storage.id, "qualification": conventional} in warnings
 
 
 def test_p08_oil_of_the_same_origin_does_not_warn_and_the_origins_of_a_tank_are_listed():
@@ -342,7 +343,8 @@ def test_p08_with_the_warn_policy_mixing_is_only_a_warning():
     t0b(storage, weighings=[WeighingFactory(is_organic=False)])
     _ticket, batch = milled(weighings=[WeighingFactory(is_organic=True)])
     _movements, warnings = stock.on_milling_completed(batch, destination="t0b", tank_id=storage.id, actor=None)
-    assert {"code": "tank_mixed_origin", "severity": "info", "tank_id": storage.id} in warnings
+    conventional = {"is_organic": False, "certification": "", "certification_name": ""}
+    assert {"code": "tank_mixed_origin", "severity": "info", "tank_id": storage.id, "qualification": conventional} in warnings
 
 
 def test_the_mixed_origin_policy_defaults_to_a_confirmation():

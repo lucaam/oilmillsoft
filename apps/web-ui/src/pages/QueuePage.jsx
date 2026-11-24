@@ -35,6 +35,7 @@ import { useOfflineOperation } from '../offline/useOfflineOperation'
 import QueueNoticeToolbar from '../features/notifications/QueueNoticeToolbar'
 import usePickupGuard from '../features/credits/usePickupGuard'
 import useMillingStartGuard from '../features/compliance/useMillingStartGuard'
+import OilCorrectionFlyout from '../features/compliance/OilCorrectionFlyout'
 import { codeText, warningText } from '../features/stock/stockFormat'
 import AddToQueueFlyout from './queue/AddToQueueFlyout'
 import AdvanceDialog from './queue/AdvanceDialog'
@@ -77,8 +78,14 @@ async function askAfterRefusal(onRefused, ticket, response) {
     return null
   }
 }
-const START_REFUSAL = 'fascicolo_required'
-const isStartRefusal = (error) => error?.status === 409 && error?.code === START_REFUSAL
+// the guard's refusals a reason may overcome: the fascicolo, and the legal threshold not
+// configured (domain review A6)
+const START_REFUSALS = new Set(['fascicolo_required', 'threshold_missing'])
+const isStartRefusal = (error) => error?.status === 409 && START_REFUSALS.has(error?.code)
+const refusalCode = (ticket) => {
+  const code = ticket.sync?.item?.lastError?.code
+  return START_REFUSALS.has(code) ? code : 'fascicolo_required'
+}
 // a reason the server refused again asks again, a few times at most (each one is the operator's)
 const MAX_START_RETRIES = 3
 // how long a handled refusal may still be in the outbox list once the start is over
@@ -138,6 +145,8 @@ export default function QueuePage({ user }) {
   const [oilDialog, setOilDialog] = useState(null) // { mode: 'complete' | 'edit', ticketId }
   const [oilDialogBusy, setOilDialogBusy] = useState(false)
   const [oilDialogError, setOilDialogError] = useState(null)
+  // A4: the formal correction opened by an edit of a locked oil ({ ticketId, initial })
+  const [correction, setCorrection] = useState(null)
   const [destinationError, setDestinationError] = useState(null)
   const [advance, setAdvance] = useState(null) // { preview }
   const [advanceBusy, setAdvanceBusy] = useState(false)
@@ -172,7 +181,7 @@ export default function QueuePage({ user }) {
   // the start is over: its refusal stays hidden while the outbox list (read asynchronously)
   // still shows the failed operation submit already removed, a moment at most
   const refusalLingers = Boolean(startRefusal) && !startRefusal.active && data.tickets.some((ticket) => (
-    ticket.id === startRefusal.id && ticket.sync?.state === 'failed' && ticket.sync.item?.lastError?.code === START_REFUSAL
+    ticket.id === startRefusal.id && ticket.sync?.state === 'failed' && START_REFUSALS.has(ticket.sync.item?.lastError?.code)
   ))
   useEffect(() => {
     if (!startRefusal || startRefusal.active) return undefined
@@ -266,7 +275,9 @@ export default function QueuePage({ user }) {
       ...oilParams(oil),
       ...(extra && Object.keys(extra).length > 0 ? { extra } : {}),
     }, { user })
-    if (result?.ok && !result.alreadyApplied) {
+    // a completion whose oil the policy locks is not undoable (domain review A4): its oil changes
+    // through the formal correction only
+    if (result?.ok && !result.alreadyApplied && result.data?.undoable !== false) {
       registerUndo('status_change', result.data?.event_id, t('queue.undo_status', { number: ticket.queue_number, status: t(`queue.status.${ticket.status}`) }))
     }
     data.reload()
@@ -287,7 +298,18 @@ export default function QueuePage({ user }) {
         try {
           for (let attempt = 0; ; attempt += 1) {
             try {
-              return await transition(ticket, status, { extra })
+              const started = await transition(ticket, status, { extra })
+              // the start went ahead with warnings (A1: a molenda in the price list of a producer
+              // without a fascicolo; the guard's warn policy...)
+              const startWarnings = started?.ok ? started.data?.warnings || [] : []
+              if (startWarnings.length > 0) {
+                addToast({
+                  title: t('queue.board.started_warnings', { number: ticket.queue_number }),
+                  text: warningsText(startWarnings),
+                  color: warningsColor(startWarnings),
+                })
+              }
+              return started
             } catch (err) {
               if (!isStartRefusal(err) || attempt >= MAX_START_RETRIES) throw err
               const answer = await askAfterRefusal(millingStartGuard.onStartRefused, ticket, err.data)
@@ -394,6 +416,13 @@ export default function QueuePage({ user }) {
         if (result) setOilDialog(null)
       }
     } catch (err) {
+      // A4: the oil locked after the completion changes only through the formal correction, which
+      // opens with the value typed here (for who may correct it)
+      if (oilDialog.mode === 'edit' && err?.code === 'oil_locked' && can(user, 'oil.correct')) {
+        setOilDialog(null)
+        setCorrection({ ticketId: ticket.id, initial: oil ? { unit: oil.unit === 'kg' ? 'kg' : 'l', value: String(oil.value) } : null })
+        return
+      }
       // the oil of a completed T0B milling moves its tank too (ADM-2): its refusals say so
       const message = (oilDialog.mode === 'edit' ? codeText(t, err?.code, ['queue.board.oil_refusals'], err?.data) : null)
         ?? errorText(err, oilDialog.mode === 'complete' ? 'queue.status_failed' : 'queue.liters_save_failed')
@@ -538,7 +567,8 @@ export default function QueuePage({ user }) {
     now,
     busy: busyId === ticket.id,
     highlighted: highlightedId !== null && highlightedId === ticket.id,
-    handledRefusal: startRefusal?.id === ticket.id ? START_REFUSAL : null,
+    // the guard's refusal behind the start the page is handling (fascicolo_required, threshold_missing)
+    handledRefusal: startRefusal?.id === ticket.id ? refusalCode(ticket) : null,
     error: errors[ticket.id] ?? null,
     onAction: onCardAction,
     onDismissError: dismissError,
@@ -723,6 +753,17 @@ export default function QueuePage({ user }) {
         />
       )}
       {weighingsOf && <PartitaWeighingsModal ticket={weighingsOf} onClose={() => setWeighingsOf(null)} />}
+      {correction && data.tickets.some((item) => item.id === correction.ticketId) && (
+        <OilCorrectionFlyout
+          ticket={data.tickets.find((item) => item.id === correction.ticketId)}
+          user={user}
+          initial={correction.initial}
+          onClose={() => {
+            setCorrection(null)
+            data.reload()
+          }}
+        />
+      )}
       {pickupGuard.element}
       {millingStartGuard.element}
     </>

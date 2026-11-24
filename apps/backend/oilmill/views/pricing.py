@@ -66,6 +66,9 @@ class PriceListItemSerializer(serializers.ModelSerializer):
         return attrs
 
 
+MAX_KG_PER_QUINTAL = 60  # the highest yield the profiles accept (60 %): 60 kg of oil per quintal
+
+
 def _non_negative(value):
     if value is not None and value < 0:
         raise serializers.ValidationError("Il valore non può essere negativo.")
@@ -75,7 +78,8 @@ def _non_negative(value):
 class PriceListSerializer(serializers.ModelSerializer):
     class Meta:
         model = PriceList
-        fields = ["id", "name", "valid_from", "notes", "molenda_mode", "molenda_percent", "oil_value_per_kg"]
+        fields = ["id", "name", "valid_from", "notes", "molenda_mode", "molenda_percent", "oil_value_per_kg",
+                  "molenda_kg_per_quintal"]
         read_only_fields = ["id"]
         # valid_from is unique: the view answers 400 valid_from_taken itself
         extra_kwargs = {"valid_from": {"validators": []}}
@@ -87,6 +91,12 @@ class PriceListSerializer(serializers.ModelSerializer):
 
     def validate_oil_value_per_kg(self, value):
         return _non_negative(value)
+
+    def validate_molenda_kg_per_quintal(self, value):
+        # domain review B7: kg of oil per quintal of olives, at most the oil a quintal can give
+        if value is not None and not (0 <= value <= MAX_KG_PER_QUINTAL):
+            raise serializers.ValidationError(f"I kg di olio per quintale vanno da 0 a {MAX_KG_PER_QUINTAL}.")
+        return value
 
 
 def _list_payload(price_list, *, items=True):
@@ -165,7 +175,7 @@ class PriceListsView(APIView):
                                 status=status.HTTP_400_BAD_REQUEST)
         data = {key: value for key, value in request.data.items() if key != "copy_from"}
         if source is not None:
-            for key in ("notes", "molenda_mode", "molenda_percent", "oil_value_per_kg"):
+            for key in ("notes", "molenda_mode", "molenda_percent", "oil_value_per_kg", "molenda_kg_per_quintal"):
                 data.setdefault(key, getattr(source, key))
         serializer = PriceListSerializer(data=data)
         serializer.is_valid(raise_exception=True)

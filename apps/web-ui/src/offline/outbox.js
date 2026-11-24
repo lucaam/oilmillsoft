@@ -63,7 +63,7 @@ const RETRIABLE_FAILURES = new Set(['capacity_full'])
 // (the milling start guard asks for a reason and sends again); an operation sent later fails
 // on its card.
 const REFUSAL_CODES = new Set([
-  'fascicolo_required', 'oil_locked', 'correction_pending', // ADM-1
+  'fascicolo_required', 'threshold_missing', 'oil_locked', 'correction_pending', // ADM-1 (threshold_missing: A6)
   // F6+ADM-2 (tank_mixed_origin: a completion or a corrected oil into a tank of another origin,
   // which set-status and the batch PATCH cannot confirm)
   'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', 'tank_mixed_origin',

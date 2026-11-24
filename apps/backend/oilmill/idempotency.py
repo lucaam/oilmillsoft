@@ -50,6 +50,9 @@ ERROR_KEYS = frozenset({
     # ADM-1: the milling start guard's 409 fascicolo_required and the oil corrections' refusals
     "ticket_id", "reason_required", "overridable", "reason_invalid", "reason_code", "policy", "loaded_kg", "external_kg",
     "forecast_kg", "total_kg", "threshold_kg", "correction_id",
+    # the domain review of wave E: the structured reasons (A8), the missing threshold (A6), the
+    # molenda refused without a fascicolo (A1)
+    "reason_codes", "threshold", "kind", "campaign_id", "forecast_yield_percent",
 })
 SCRUBBED = "[omesso]"
 IN_PROGRESS_RETRY_AFTER = 2  # seconds (Retry-After of a 503 idempotency_in_progress)

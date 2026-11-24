@@ -24,6 +24,50 @@ export function reasonState(text, { min, max }) {
   return 'ok'
 }
 
+// The structured reasons of an override (domain review A8, services.compliance.structured_reason):
+// the fascicolo is being set up at the CAA (the day of the request, required), checked on the
+// SIAN, or another reason (its text, 10-200 characters, required). The other two take a note.
+export const REASON_CODES = Object.freeze(['caa_pending', 'sian_verified', 'other'])
+// a profile carried over from the previous campaign shows it; nobody chooses it (the server's)
+export const FASCICOLO_CARRIED = 'to_reconfirm'
+const REASON_DATE_MAX_AGE_DAYS = 365
+export const EMPTY_STRUCTURED_REASON = Object.freeze({ code: 'other', date: '', text: '' })
+
+const isoToday = () => {
+  const now = new Date()
+  const pad = (value) => String(value).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+// 'ok', or why not: 'code', 'date_required', 'date_future', 'date_old', 'empty', 'short', 'long'
+// (the server checks it again: this only guides the form).
+export function structuredReasonState(reason, { today = isoToday() } = {}) {
+  const code = reason?.code || ''
+  const text = (reason?.text || '').trim()
+  if (!REASON_CODES.includes(code)) return 'code'
+  if (text.length > GUARD_REASON.max) return 'long'
+  if (code === 'other') return reasonState(text, GUARD_REASON)
+  if (code === 'caa_pending') {
+    if (!reason?.date) return 'date_required'
+    if (reason.date > today) return 'date_future'
+    const oldest = new Date(`${today}T00:00:00`)
+    oldest.setDate(oldest.getDate() - REASON_DATE_MAX_AGE_DAYS)
+    if (new Date(`${reason.date}T00:00:00`) < oldest) return 'date_old'
+  }
+  return 'ok'
+}
+
+// The fields of a structured reason for the API: `{reason_code, reason_date, reason}` (a delivery
+// confirmation), or with `prefix` `override_` the set-status body of the milling start guard.
+export function structuredReasonBody(reason, prefix = '') {
+  const code = reason?.code || 'other'
+  return {
+    [`${prefix}reason_code`]: code,
+    [`${prefix}reason_date`]: code === 'caa_pending' && reason?.date ? reason.date : null,
+    [`${prefix}reason`]: (reason?.text || '').trim(),
+  }
+}
+
 // The text of a refusal: compliance.errors.<code> when the UI knows the code (English readers
 // never see the Italian detail of the server), otherwise the shared describeError.
 export function complianceErrorText(t, error, fallbackKey) {

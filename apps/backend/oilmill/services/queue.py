@@ -376,8 +376,10 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
             target=ticket,
             before=before,
             after=_snapshot(ticket),
-            # undoable only if the reverse move exists (registered/accepted -> queued has none)
-            undoable=event_type == "queue.status_changed" and current in TRANSITIONS.get(next_status, ()),
+            # undoable only if the reverse move exists (registered/accepted -> queued has none) and
+            # would be accepted: a completion whose oil the policy locks (A4) is corrected, never undone
+            undoable=(event_type == "queue.status_changed" and current in TRANSITIONS.get(next_status, ())
+                      and (completed_batch is None or compliance.oil_edit_allowed(completed_batch)[0])),
         )
         return ticket, event
 

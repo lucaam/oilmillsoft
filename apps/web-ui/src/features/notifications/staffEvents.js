@@ -21,6 +21,7 @@ const TOASTS = Object.freeze({
   'oil_correction.requested': { kind: 'warning', link: (payload) => queueLink(payload) },
   'oil_correction.decided': { kind: 'info', link: (payload) => queueLink(payload) },
   'oil_correction.reminder': { kind: 'warning', link: () => ({ path: '/queue' }) },
+  'oil_correction.threshold_crossed': { kind: 'warning', link: (payload) => queueLink(payload) },
   'compliance.override': { kind: 'warning', link: (payload) => queueLink(payload) },
   'reconciliation.digest': { kind: 'warning', link: () => ({ path: '/reconciliation?tab=items' }) },
   'sian.due': { kind: 'warning', link: () => SIAN_REGISTRY_LINK },

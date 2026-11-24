@@ -45,7 +45,8 @@ def put(client, weighing, body, **headers):
 
 def test_p20_the_office_records_the_document_with_the_audit():
     office = login(R.ROLE_OFFICE)
-    weighing = WeighingFactory(is_validated=True)
+    # weighed on the fixed day: a document of the day before is no warning (domain review A10)
+    weighing = WeighingFactory(is_validated=True, occurred_at=NOW)
     version = weighing.version
     response = put(office, weighing, {"number": "  DDT 45/2026 ", "date": "2026-11-17"})
     assert response.status_code == 200, response.content

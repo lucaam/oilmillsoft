@@ -61,7 +61,7 @@ def test_p17_the_tablet_reads_the_reduced_form_without_owners_nor_retired_tanks(
     login(client, R.ROLE_TABLET)
     rows = _rows(client.get(TANKS).json())
     assert [row["code"] for row in rows] == ["B2"]
-    assert set(rows[0]) == {"id", "code", "name", "sian_code", "free_liters", "origins"}
+    assert set(rows[0]) == {"id", "code", "name", "sian_code", "free_liters", "origins", "mixed_origin"}  # B5
     assert rows[0]["free_liters"] == "958.75"
     assert "owners" not in json.dumps(rows) and "customer" not in json.dumps(rows)
     assert post(client, TANKS, {"code": "B4", "name": "x", "capacity_liters": "1"}).status_code == 403
@@ -200,14 +200,16 @@ def test_the_tablet_reads_only_the_default_destination_of_the_stock_policy(clien
     login(client, R.ROLE_TABLET)
     assert client.get(POLICY).json() == {"default_milling_destination": "t0a"}
     login(client, R.ROLE_OFFICE)
-    assert set(client.get(POLICY).json()) == {*AdminPolicy.SECTIONS["stock"], "updated_at", "updated_by"}
+    assert set(client.get(POLICY).json()) == {*AdminPolicy.SECTIONS["stock"], "updated_at", "updated_by", "sian_reg_days"}
 
 
 def test_the_stock_policy_patch_validates_its_section_and_audits(client):
     login(client, R.ROLE_ADMIN)
     assert client.get(POLICY).json() | {"updated_at": None} == {
         "default_milling_destination": "t0a", "multi_owner_tank_policy": "warn", "stock_adjustment_roles": "admins",
-        "molenda_tank_required": False, "mixed_origin_tank_policy": "confirm", "updated_at": None, "updated_by": None,
+        # the domain review: B1 the tank of the molenda required, B3 the SIAN term and its broadband exemption
+        "molenda_tank_required": True, "mixed_origin_tank_policy": "confirm", "sian_no_broadband": False, "sian_reg_days": 6,
+        "updated_at": None, "updated_by": None,
     }
     for body, field in (({"self_use_policy": "block"}, "self_use_policy"), ({"multi_owner_tank_policy": "maybe"}, "multi_owner_tank_policy"),
                         ({"molenda_tank_required": "yes"}, "molenda_tank_required"), ({"stock_adjustment_roles": "everyone"}, "stock_adjustment_roles"),
@@ -220,11 +222,11 @@ def test_the_stock_policy_patch_validates_its_section_and_audits(client):
     first = AuditEvent.objects.get(event_type="policy.changed")
     assert (first.payload, first.before["mixed_origin_tank_policy"], first.after["mixed_origin_tank_policy"]) == (
         {"section": "stock", "fields": ["mixed_origin_tank_policy"]}, "confirm", "warn")
-    response = patch(client, POLICY, {"multi_owner_tank_policy": "block", "stock_adjustment_roles": "staff", "molenda_tank_required": True})
+    response = patch(client, POLICY, {"multi_owner_tank_policy": "block", "stock_adjustment_roles": "staff", "molenda_tank_required": False})
     assert response.status_code == 200
     assert (response.json()["multi_owner_tank_policy"], response.json()["updated_by"]) == ("block", client.user.username)
     policy = AdminPolicy.get_current()
-    assert (policy.multi_owner_tank_policy, policy.stock_adjustment_roles, policy.molenda_tank_required) == ("block", "staff", True)
+    assert (policy.multi_owner_tank_policy, policy.stock_adjustment_roles, policy.molenda_tank_required) == ("block", "staff", False)
     event = AuditEvent.objects.filter(event_type="policy.changed").exclude(pk=first.pk).get()
     assert event.payload == {"section": "stock", "fields": ["molenda_tank_required", "multi_owner_tank_policy", "stock_adjustment_roles"]}
     assert (event.before["multi_owner_tank_policy"], event.after["multi_owner_tank_policy"], event.actor) == ("warn", "block", client.user)

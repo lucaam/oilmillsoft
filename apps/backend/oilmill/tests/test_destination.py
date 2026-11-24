@@ -18,6 +18,13 @@ pytestmark = pytest.mark.django_db
 TM = TankMovement
 
 
+@pytest.fixture(autouse=True)
+def oil_editable_until_the_delivery():
+    """These criteria reopen completed millings and edit their oil: the policy ``delivery`` (since
+    the domain review, A4, the default locks the oil at the completion, test_review_compliance.py)."""
+    AdminPolicyFactory(oil_edit_lock="delivery")
+
+
 @pytest.fixture
 def tablet(client):
     return login(client, R.ROLE_TABLET)

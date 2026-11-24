@@ -37,6 +37,7 @@ const EXPECTED = {
   'credits.remind': STAFF,
   'payments.void': ADMINS,
   'thresholds.write': ['superuser'], // PATCH /regulatory-thresholds/: superuser (§2.3, §2.9)
+  'thresholds.create': ADMINS, // POST /regulatory-thresholds/ (domain review A12)
   // amministrazione-sian-pacchetti.md §3.4 (ADM-1)
   'compliance.read': STAFF,
   'compliance.write': STAFF,

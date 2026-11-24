@@ -5,7 +5,6 @@ import {
   EuiButtonEmpty,
   EuiCallOut,
   EuiDescriptionList,
-  EuiFormRow,
   EuiModal,
   EuiModalBody,
   EuiModalFooter,
@@ -13,11 +12,11 @@ import {
   EuiModalHeaderTitle,
   EuiSpacer,
   EuiText,
-  EuiTextArea,
 } from '@elastic/eui'
 import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
-import { formatKg } from '../../lib/format'
-import { GUARD_REASON, reasonState } from './complianceModel'
+import { formatKg, formatPercent } from '../../lib/format'
+import { EMPTY_STRUCTURED_REASON, structuredReasonBody, structuredReasonState } from './complianceModel'
+import StructuredReasonFields from './StructuredReasonFields'
 
 // Starting the milling of a partita whose customer needs a fascicolo (docs/specs/amministrazione-
 // sian-pacchetti.md §3.3 "Guardia all'avvio della molitura", §3.5; the contract changed by E0,
@@ -29,14 +28,18 @@ import { GUARD_REASON, reasonState } from './complianceModel'
 // Contract: ({ user }) -> { beforeStart(ticket), onStartRefused(ticket, response), element }
 //   beforeStart     -> Promise<{ proceed, body }>: always proceeds (the server knows the totals).
 //   onStartRefused  -> Promise<{ retry, body }>, when the set-status answered 409
-//                   `fascicolo_required`; `response` is that answer's body ({ detail, code,
-//                   reason_required, overridable, reason_invalid, total_kg, forecast_kg,
-//                   threshold_kg, policy }). It opens `compliance-override-modal`: with
-//                   `overridable` the reason (`compliance-override-reason`, 10-200 characters)
-//                   and `compliance-override-confirm`, which resolves { retry: true, body:
-//                   { override_reason } }; without it only `compliance-blocked-callout` and
-//                   "Chiudi". Cancelling or closing resolves { retry: false }: the partita stays
-//                   in the queue.
+//                   `fascicolo_required` (or `threshold_missing`: the legal threshold is not
+//                   configured, domain review A6); `response` is that answer's body ({ detail,
+//                   code, reason_required, overridable, reason_invalid, reason_codes, total_kg,
+//                   forecast_kg, forecast_yield_percent, threshold_kg, policy }). It opens
+//                   `compliance-override-modal`: with `overridable` the structured reason (A8,
+//                   StructuredReasonFields: `compliance-override-reason-code-<code>`, the date
+//                   `compliance-override-reason-date` of a fascicolo being set up at the CAA, the
+//                   text `compliance-override-reason`, 10-200 characters for "other") and
+//                   `compliance-override-confirm`, which resolves { retry: true, body:
+//                   { override_reason_code, override_reason_date, override_reason } }; without it
+//                   only `compliance-blocked-callout` and "Chiudi". Cancelling or closing
+//                   resolves { retry: false }: the partita stays in the queue.
 //   element         the modal, rendered by the page (or null).
 // The set-status goes through the outbox: a refusal of the guard is never a conflict
 // (offline/outbox.js REFUSAL_CODES); one sent later from the outbox fails on its card
@@ -46,7 +49,7 @@ export default function useMillingStartGuard() {
   const { touch } = useLayoutMode()
   const target = touch ? TOUCH_TARGET : undefined
   const [refusal, setRefusal] = useState(null) // { ticket, response }
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useState(EMPTY_STRUCTURED_REASON)
   const [touched, setTouched] = useState(false)
   const settle = useRef(null)
 
@@ -66,18 +69,17 @@ export default function useMillingStartGuard() {
     settle.current?.({ retry: false })
     return new Promise((resolve) => {
       settle.current = resolve
-      setReason('')
+      setReason(EMPTY_STRUCTURED_REASON)
       setTouched(Boolean(response?.reason_invalid))
       setRefusal({ ticket, response: response || {} })
     })
   }, [])
 
-  const state = reasonState(reason, GUARD_REASON)
-  const invalid = touched && state !== 'ok'
+  const state = structuredReasonState(reason)
   const confirm = () => {
     setTouched(true)
     if (state !== 'ok') return
-    finish({ retry: true, body: { override_reason: reason.trim() } })
+    finish({ retry: true, body: structuredReasonBody(reason, 'override_') })
   }
 
   let element = null
@@ -88,6 +90,8 @@ export default function useMillingStartGuard() {
       { title: t('compliance.loaded_here'), description: formatKg(response.loaded_kg) },
       { title: t('compliance.external'), description: formatKg(response.external_kg) },
       { title: t('compliance.forecast'), description: formatKg(response.forecast_kg) },
+      // A7: the guard's prudent yield (never below the history)
+      { title: t('compliance.guard.yield'), description: response.forecast_yield_percent != null ? formatPercent(response.forecast_yield_percent) : '' },
       { title: t('compliance.total'), description: formatKg(response.total_kg) },
       { title: t('compliance.threshold'), description: formatKg(response.threshold_kg) },
     ].filter((item) => item.description && !item.description.startsWith('—'))
@@ -100,7 +104,9 @@ export default function useMillingStartGuard() {
         <EuiModalBody>
           <EuiText size="s">
             <p>{t('compliance.guard.partita', { number: ticket?.queue_number ?? '—', customer: ticket?.customer?.customer_number ?? '' })}</p>
-            <p>{response.reason_code === 'destination' ? t('compliance.guard.because_destination') : t('compliance.guard.because_threshold')}</p>
+            <p>{response.code === 'threshold_missing'
+              ? t('compliance.guard.because_threshold_missing')
+              : response.reason_code === 'destination' ? t('compliance.guard.because_destination') : t('compliance.guard.because_threshold')}</p>
           </EuiText>
           {totals.length > 0 && (
             <>
@@ -110,25 +116,15 @@ export default function useMillingStartGuard() {
           )}
           <EuiSpacer size="m" />
           {overridable ? (
-            <EuiFormRow
-              label={t('compliance.guard.reason')}
-              helpText={t('compliance.no_personal_data')}
-              isInvalid={invalid}
-              error={invalid ? t(response.reason_invalid && state === 'empty' ? 'compliance.guard.reason_refused' : `compliance.reason_${state === 'empty' ? 'short' : state}`, { min: GUARD_REASON.min, max: GUARD_REASON.max }) : undefined}
-              fullWidth
-            >
-              <EuiTextArea
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                onBlur={() => setTouched(true)}
-                isInvalid={invalid}
-                maxLength={GUARD_REASON.max + 50}
-                rows={3}
-                fullWidth
-                autoFocus
-                data-test-subj="compliance-override-reason"
-              />
-            </EuiFormRow>
+            <StructuredReasonFields
+              value={reason}
+              onChange={setReason}
+              showErrors={touched}
+              serverRefused={Boolean(response.reason_invalid)}
+              idPrefix="compliance-override"
+              testSubj="compliance-override-reason"
+              autoFocus
+            />
           ) : (
             <EuiCallOut color="danger" iconType="lock" title={t('compliance.guard.blocked_title')} data-test-subj="compliance-blocked-callout">
               <p>{t('compliance.guard.blocked_body')}</p>

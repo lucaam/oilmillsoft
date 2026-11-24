@@ -32,9 +32,13 @@ const documentOf = (weighing) => ({
 })
 
 // The modal of the customer's transport document of one weighing: number and date (not in the
-// future, at most 365 days old: the server checks), PUT with If-Match on the weighing's version.
+// future, at most 365 days old, never after the weighing's day: the server checks, domain review
+// A10), PUT with If-Match on the weighing's version. A date more than 3 days before the weighing
+// is saved with the warning `document_date_early`: the modal stays open on it
+// (`custdoc-warning-early`) until "Chiudi".
 function CustomerDocumentModal({ weighing, onClose }) {
   const { t } = useTranslation()
+  const [early, setEarly] = useState(null)
   const { touch } = useLayoutMode()
   const target = touch ? TOUCH_TARGET : undefined
   const original = documentOf(weighing)
@@ -69,7 +73,9 @@ function CustomerDocumentModal({ weighing, onClose }) {
           undo: { endpoint: `/weighings/${weighing.id}/customer-document/`, method: 'PUT', body: original, ifMatch: data.version },
         })
       }
-      onClose(true)
+      const warning = (data?.warnings || []).find((item) => item.code === 'document_date_early')
+      if (warning) setEarly(warning)
+      else onClose(true)
     } catch (saveError) {
       if (saveError?.code === 'invalid_document' && saveError.data?.errors) setErrors(saveError.data.errors)
       setError(complianceErrorText(t, saveError, 'compliance.document.save_failed'))
@@ -90,6 +96,13 @@ function CustomerDocumentModal({ weighing, onClose }) {
             <EuiSpacer size="m" />
           </>
         )}
+        {early && (
+          <>
+            <EuiCallOut color="warning" iconType="warning" size="s" title={t('compliance.document.date_early', { days: early.days })}
+              data-test-subj="custdoc-warning-early" />
+            <EuiSpacer size="m" />
+          </>
+        )}
         <EuiFormRow label={t('compliance.document.number')} isInvalid={Boolean(errors.number)} error={errors.number} fullWidth>
           <EuiFieldText value={form.number} maxLength={MAX_NUMBER + 10} isInvalid={Boolean(errors.number)} fullWidth
             onChange={(event) => setForm((previous) => ({ ...previous, number: event.target.value }))} data-test-subj="custdoc-number" />
@@ -101,7 +114,7 @@ function CustomerDocumentModal({ weighing, onClose }) {
             onChange={(date) => setForm((previous) => ({ ...previous, date: date ? date.format(DATE_FORMAT) : null }))}
             onClear={() => setForm((previous) => ({ ...previous, date: null }))}
             dateFormat="DD/MM/YYYY"
-            maxDate={moment()}
+            maxDate={weighing.occurred_at ? moment.min(moment(), moment(weighing.occurred_at)) : moment()}
             minDate={moment().subtract(365, 'days')}
             isInvalid={Boolean(errors.date)}
             data-test-subj="custdoc-date"
@@ -109,8 +122,14 @@ function CustomerDocumentModal({ weighing, onClose }) {
         </EuiFormRow>
       </EuiModalBody>
       <EuiModalFooter>
-        <EuiButtonEmpty onClick={() => onClose(false)} css={target} data-test-subj="custdoc-cancel">{t('compliance.document.cancel')}</EuiButtonEmpty>
-        <EuiButton fill isLoading={saving} onClick={save} css={target} data-test-subj="custdoc-save">{t('compliance.document.save')}</EuiButton>
+        {early ? (
+          <EuiButton fill onClick={() => onClose(true)} css={target} data-test-subj="custdoc-close">{t('compliance.guard.close')}</EuiButton>
+        ) : (
+          <>
+            <EuiButtonEmpty onClick={() => onClose(false)} css={target} data-test-subj="custdoc-cancel">{t('compliance.document.cancel')}</EuiButtonEmpty>
+            <EuiButton fill isLoading={saving} onClick={save} css={target} data-test-subj="custdoc-save">{t('compliance.document.save')}</EuiButton>
+          </>
+        )}
       </EuiModalFooter>
     </EuiModal>
   )

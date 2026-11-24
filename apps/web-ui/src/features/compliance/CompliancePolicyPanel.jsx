@@ -29,12 +29,20 @@ import { changedFields, complianceErrorText, decimalOrNull } from './complianceM
 const FIELDS = [
   'self_use_cap_kg', 'self_use_prewarning_ratio', 'self_use_policy', 'forecast_yield_mode', 'forecast_yield_percent',
   'forecast_yield_fallback_percent', 'oil_correction_roles', 'oil_correction_four_eyes_percent', 'oil_edit_lock',
+  'self_use_previous_weighings_days',
 ]
 const DECIMALS = new Set(['self_use_cap_kg', 'self_use_prewarning_ratio', 'forecast_yield_percent', 'forecast_yield_fallback_percent',
   'oil_correction_four_eyes_percent'])
+// whole days: the server wants a number (a text that is not one goes as typed, and comes back 400)
+const INTEGERS = new Set(['self_use_previous_weighings_days'])
 
 const formFrom = (policy) => Object.fromEntries(FIELDS.map((field) => [field, policy[field] ?? '']))
-const payloadOf = (form, fields) => Object.fromEntries(fields.map((field) => [field, DECIMALS.has(field) ? decimalOrNull(form[field]) : form[field]]))
+const integerOf = (value) => (/^\d+$/.test(String(value).trim()) ? Number(String(value).trim()) : value)
+const payloadOf = (form, fields) => Object.fromEntries(fields.map((field) => {
+  if (DECIMALS.has(field)) return [field, decimalOrNull(form[field])]
+  if (INTEGERS.has(field)) return [field, integerOf(form[field])]
+  return [field, form[field]]
+}))
 
 // The prudent yield of one campaign (PATCH /compliance/campaigns/{id}/, ADMINS): empty = none.
 function CampaignYield({ campaign, editable, onSaved }) {
@@ -229,6 +237,14 @@ export default function CompliancePolicyPanel({ user, onSaved }) {
             <EuiFieldNumber value={form.forecast_yield_fallback_percent} min={0} max={60} step={0.01} append="%" disabled={!editable}
               onChange={(event) => set('forecast_yield_fallback_percent', event.target.value)} data-test-subj="policy-forecast-fallback" />
           </EuiFormRow>
+          {/* domain review A9: the free weighings of the previous campaign's last days */}
+          <EuiFormRow label={t('compliance.policy.previous_weighings')} helpText={t('compliance.policy.previous_weighings_help')}
+            isInvalid={Boolean(error('self_use_previous_weighings_days'))} error={error('self_use_previous_weighings_days')}>
+            <EuiFieldNumber value={form.self_use_previous_weighings_days} min={0} max={120} step={1}
+              append={t('compliance.policy.days')} disabled={!editable}
+              onChange={(event) => set('self_use_previous_weighings_days', event.target.value)}
+              data-test-subj="policy-forecast-previous-days" />
+          </EuiFormRow>
           <div data-test-subj="policy-forecast-campaigns">
             <EuiBasicTable items={policy.campaigns || []} columns={campaignColumns} compressed
               rowProps={(campaign) => ({ 'data-test-subj': `policy-forecast-campaign-${campaign.id}` })}
@@ -248,7 +264,7 @@ export default function CompliancePolicyPanel({ user, onSaved }) {
             <EuiFieldNumber value={form.oil_correction_four_eyes_percent} min={0} max={100} step={0.01} append="%" disabled={!editable}
               onChange={(event) => set('oil_correction_four_eyes_percent', event.target.value)} data-test-subj="policy-oilcorr-four-eyes" />
           </EuiFormRow>
-          <EuiFormRow label={t('compliance.policy.oil_lock')}>
+          <EuiFormRow label={t('compliance.policy.oil_lock')} helpText={t('compliance.policy.oil_lock_help')}>
             <EuiSelect options={['delivery', 'completion'].map((value) => ({ value, text: t(`compliance.policy.locks.${value}`) }))}
               value={form.oil_edit_lock} onChange={(event) => set('oil_edit_lock', event.target.value)} disabled={!editable}
               data-test-subj="policy-oil-lock" />

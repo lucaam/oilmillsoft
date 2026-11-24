@@ -683,7 +683,10 @@
       "field_vat_rate": "Aliquota IVA",
       "field_vat_rate_help": "Vuota: l'aliquota di default ({{rate}} %).",
       "field_vat_rate_no_default": "Manca un'aliquota di default: indicala per la voce.",
-      "col_vat": "IVA"
+      "col_vat": "IVA",
+      "molenda_quintal": "Kg di olio per quintale di olive",
+      "molenda_quintal_field": "Molenda per quintale",
+      "kg_per_quintal": "kg/q"
     },
     "kinds": {
       "milling": "Molitura",
@@ -902,6 +905,11 @@
     "_owner": "F5"
   },
   "molenda": {
+    "rate_per_quintal": "{{kg}} per quintale di olive",
+    "occurred_on": "Data della consegna",
+    "occurred_on_help": "Vuota: oggi. Se registri la consegna dopo, indica la data reale.",
+    "late_reason": "Motivo della registrazione tardiva ({{days}} giorni, termine {{term}})",
+    "confirm_structured": "Motivo per «{{warning}}»",
     "warning_generic": "Avviso da confermare ({{code}})",
     "confirm_reason": "Motivo della conferma: {{warning}}",
     "confirm_reason_help": "Da {{min}} a {{max}} caratteri.",
@@ -985,7 +993,11 @@
       "invalid_tank": "Botte non valida.",
       "no_delivery": "Questa partita non ha una consegna.",
       "credit_has_payments": "Il credito della consegna ha già degli incassi: annullali prima.",
-      "confirmation_required": "Conferma gli avvisi per procedere."
+      "confirmation_required": "Conferma gli avvisi per procedere.",
+      "fascicolo_no_sale": "Molenda non consentita: il produttore non ha il fascicolo aziendale. Scegli il pagamento in denaro o aggiorna il profilo.",
+      "molenda_exceeds_oil": "La molenda calcolata supera l'olio prodotto: indica la molenda trattenuta con il motivo.",
+      "invalid_date": "Data non valida: non futura, non prima della fine della molitura, al massimo un anno fa.",
+      "late_reason_required": "Registrazione tardiva: indica il motivo (da 10 a 200 caratteri)."
     },
     "_owner": "F6+ADM-2"
   },
@@ -1626,6 +1638,27 @@
     "_owner": "WP-PAG+ADM-5"
   },
   "compliance": {
+    "reasons": {
+      "label": "Motivo",
+      "caa_pending": "Fascicolo in costituzione presso il CAA",
+      "sian_verified": "Fascicolo verificato sul SIAN",
+      "other": "Altro motivo",
+      "caa_date": "Data della richiesta al CAA",
+      "note": "Nota (facoltativa)",
+      "date_required": "Indica la data della richiesta al CAA.",
+      "date_future": "La data non può essere futura.",
+      "date_old": "La data è più vecchia di un anno.",
+      "code": "Scegli un motivo."
+    },
+    "reconfirm": {
+      "title": "Fascicolo da riconfermare",
+      "body": "Il fascicolo risultava presente nella campagna precedente (data {{date}}): confermalo scegliendo «Presente» o «Verificato»."
+    },
+    "group": {
+      "title": "Clienti con lo stesso CUAA",
+      "customer": "Cliente",
+      "destination": "Destinazione del produttore (la più restrittiva del gruppo): {{destination}}."
+    },
     "tab": "Conformità",
     "retry": "Riprova",
     "no_personal_data": "Non inserire dati personali.",
@@ -1673,14 +1706,18 @@
       "absent": "Assente",
       "present": "Presente",
       "verified": "Verificato",
-      "exempt_declared": "Dichiarato solo autoconsumo"
+      "exempt_declared": "Dichiarato solo autoconsumo",
+      "to_reconfirm": "Da riconfermare"
     },
     "codes": {
       "FASCICOLO_REQUIRED": "Fascicolo richiesto",
       "FASCICOLO_NEAR_LIMIT": "Vicino alla soglia",
       "COMPLIANCE_PROFILE_MISSING": "Profilo da completare",
       "CUSTOMER_REGISTER_REQUIRED": "Registro del cliente",
-      "MONTHLY_REGISTRATION_EXCEEDED": "Registrazioni mensili"
+      "MONTHLY_REGISTRATION_EXCEEDED": "Registrazioni mensili",
+      "FASCICOLO_TO_RECONFIRM": "Fascicolo da riconfermare",
+      "COMPLIANCE_PROFILE_CONFLICT": "Profili del CUAA incoerenti",
+      "MOLENDA_WITHOUT_FASCICOLO": "Molenda senza fascicolo"
     },
     "code_help": {
       "FASCICOLO_REQUIRED": "Fascicolo richiesto prima della molitura: {{total}} su {{threshold}} (olio caricato presso questo frantoio, molito altrove e previsto).",
@@ -1688,7 +1725,10 @@
       "FASCICOLO_NEAR_LIMIT": "{{total}} su {{threshold}}: vicino alla soglia del fascicolo (olio presso questo frantoio, altrove e previsto).",
       "COMPLIANCE_PROFILE_MISSING": "Destinazione dell'olio o fascicolo non ancora registrati per questa campagna.",
       "CUSTOMER_REGISTER_REQUIRED": "Il cliente vende l'olio sfuso: tiene il proprio registro SIAN.",
-      "MONTHLY_REGISTRATION_EXCEEDED": "Oltre {{limit}} di olio: il cliente registra mensilmente."
+      "MONTHLY_REGISTRATION_EXCEEDED": "Oltre {{limit}} di olio: il cliente registra mensilmente.",
+      "FASCICOLO_TO_RECONFIRM": "Il fascicolo vale dalla campagna precedente: l'ufficio lo riconferma nella scheda Conformità.",
+      "COMPLIANCE_PROFILE_CONFLICT": "I clienti con lo stesso CUAA hanno fascicolo o destinazione diversi: vale la situazione del gruppo, correggi i profili.",
+      "MOLENDA_WITHOUT_FASCICOLO": "Il listino prevede la molenda: senza fascicolo, alla consegna la molenda chiede un motivo o non è ammessa."
     },
     "warnings": {
       "forecast_below_history": "Resa sotto lo storico",
@@ -1729,7 +1769,9 @@
       "blocked_body": "Le regole del frantoio non consentono la molitura senza fascicolo: l'ufficio deve aggiornare il profilo del cliente.",
       "cancel": "Annulla, resta in coda",
       "close": "Chiudi",
-      "confirm": "Avvia con il motivo"
+      "confirm": "Avvia con il motivo",
+      "because_threshold_missing": "La soglia di legge dell'autoconsumo non è configurata: la molitura parte solo con un motivo, oppure dopo che un amministratore l'ha registrata.",
+      "yield": "Resa prudente della verifica"
     },
     "correction": {
       "open": "Correggi olio",
@@ -1774,7 +1816,11 @@
         "rejected": "Respinta",
         "cancelled": "Annullata"
       },
-      "by": "Utenti"
+      "by": "Utenti",
+      "cumulative": "Rispetto all'olio misurato al completamento: {{deviation}}.",
+      "cumulative_short": "Cumulato",
+      "crosses_threshold": "La correzione attraversa la soglia del fascicolo: serve la seconda conferma di un altro utente.",
+      "crosses_short": "soglia del fascicolo"
     },
     "document": {
       "action": "DDT del cliente",
@@ -1789,7 +1835,8 @@
       "cancel": "Annulla",
       "save": "Salva",
       "save_failed": "Salvataggio del documento non riuscito.",
-      "undo": "DDT della pesata n. {{id}}"
+      "undo": "DDT della pesata n. {{id}}",
+      "date_early": "Il documento precede la pesata di {{days}} giorni: verificane la data."
     },
     "policy": {
       "title": "Conformità e olio",
@@ -1837,7 +1884,11 @@
       "locks": {
         "delivery": "Alla consegna",
         "completion": "Al completamento della molitura"
-      }
+      },
+      "previous_weighings": "Pesate di fine campagna precedente",
+      "previous_weighings_help": "Le pesate validate non ancora in partita degli ultimi giorni della campagna precedente entrano nella previsione (0: nessuna).",
+      "days": "giorni",
+      "oil_lock_help": "«Al completamento»: dopo il completamento l'olio cambia solo con la correzione formale (motivo, storico, quattro occhi)."
     },
     "thresholds": {
       "title": "Soglie di legge",
@@ -1873,7 +1924,9 @@
         "SIAN_REG_DAYS": "Termine di registrazione SIAN",
         "B2B_TERMS_DAYS": "Termini di pagamento tra imprese",
         "B2B_TERMS_AGREEMENT_OVER": "Termini di pagamento concordati"
-      }
+      },
+      "reason": "Motivo della data passata",
+      "reason_help": "Una versione con una data già passata cambia i controlli da quel giorno: spiega perché, da 10 a 300 caratteri. Non inserire dati personali."
     },
     "selfuse": {
       "description": "Olio per produttore e campagna verso la soglia del fascicolo ({{threshold}}): caricato presso questo frantoio, molito altrove e previsto.",
@@ -1918,11 +1971,19 @@
       "weighing_validated": "Pesata validata: il documento lo corregge l'ufficio.",
       "partita_milling": "La partita è già in molitura: il documento lo corregge un amministratore.",
       "version_mismatch": "La pesata è cambiata nel frattempo: ricarica e riprova.",
-      "invalid_filters": "Filtri non validi."
+      "invalid_filters": "Filtri non validi.",
+      "fascicolo_no_sale": "Molenda non consentita: il produttore non ha il fascicolo aziendale. Registra la consegna in denaro o aggiorna il profilo."
     },
     "_owner": "ADM-1"
   },
   "stock": {
+    "qualification": {
+      "organic": "BIO",
+      "conventional": "Convenzionale",
+      "mixed": "Miscela",
+      "mixed_help": "Nella botte è stato mescolato olio di provenienze diverse (movimento n. {{id}}): resta solo la qualifica comune.",
+      "mixed_into": "Miscela: {{origin}}"
+    },
     "warning_generic": "Avviso ({{code}})",
     "tab": "Conto deposito",
     "mill": "Frantoio",
@@ -1978,7 +2039,7 @@
       "tank_multiple_owners": "La botte contiene olio di più proprietari.",
       "tank_mixed_origin": "La botte contiene olio di provenienza diversa (BIO, DOP/IGP).",
       "stock_negative_legacy": "Giacenza negativa dai dati precedenti: {{customer}} {{kg}}.",
-      "late_registration": "Registrazione oltre i 6 giorni dal fatto: il motivo è annotato."
+      "late_registration": "Registrazione tardiva: {{days}} giorni dal fatto (termine {{term}}). Il motivo è annotato."
     },
     "destination": {
       "label": "Destinazione dell'olio",
@@ -2040,7 +2101,10 @@
       "reason_length": "Il motivo va da {{min}} a {{max}} caratteri.",
       "confirm_title": "Conferma gli avvisi per registrare il movimento",
       "save_confirm": "Conferma e registra",
-      "tanks_failed": "Impossibile caricare le botti."
+      "tanks_failed": "Impossibile caricare le botti.",
+      "date": "Data dell'operazione",
+      "date_help": "La data reale, se la registri dopo.",
+      "late_help": "Oltre {{days}} giorni: registrazione tardiva, il motivo viene annotato."
     },
     "withdrawal": {
       "time": "Ora del ritiro",
@@ -2135,7 +2199,11 @@
       "read_only": "Solo gli amministratori modificano queste regole.",
       "updated": "Ultima modifica {{date}} di {{user}}",
       "load_failed": "Impossibile caricare le regole delle giacenze.",
-      "save_failed": "Salvataggio delle regole non riuscito."
+      "save_failed": "Salvataggio delle regole non riuscito.",
+      "sian_title": "Termine di registrazione SIAN",
+      "sian_help": "Il termine viene dalla soglia di legge in vigore: oltre, la registrazione è tardiva e chiede un motivo.",
+      "sian_no_broadband": "Frantoio in zona senza banda larga (7 giorni, guida SIAN §7.3)",
+      "sian_term": "Termine in vigore: {{days}} giorni."
     },
     "_owner": "F6+ADM-2"
   },
@@ -2337,8 +2405,8 @@
         "message": "Correzioni da confermare da più di 24 ore: {{count}}"
       },
       "compliance_override": {
-        "title": "Molitura avviata in deroga",
-        "message": "Una molitura è partita con il fascicolo da verificare"
+        "title": "Deroga sul fascicolo",
+        "message": "Una molitura o una molenda è stata confermata senza fascicolo, con un motivo"
       },
       "reconciliation_digest": {
         "title": "Punti da riconciliare",
@@ -2352,6 +2420,10 @@
         "title": "Link di una ricevuta bloccato",
         "message_locked": "Troppi tentativi errati sul portale di una ricevuta: bloccato per un'ora. Dalla pesata puoi rigenerare il link.",
         "message_disabled": "Il link di una ricevuta è disattivato dopo troppi tentativi errati: rigeneralo dalla pesata."
+      },
+      "oil_correction_threshold_crossed": {
+        "title": "Correzione olio sulla soglia del fascicolo",
+        "message": "Una correzione dell'olio attraversa la soglia del fascicolo: serve la seconda conferma"
       }
     },
     "titles": {
@@ -2362,7 +2434,7 @@
       "oil_correction_requested": "Correzioni da confermare",
       "oil_correction_decided": "Correzioni decise",
       "oil_correction_reminder": "Correzioni in attesa da più di un giorno",
-      "compliance_override": "Moliture avviate in deroga",
+      "compliance_override": "Deroghe sul fascicolo (molitura o molenda)",
       "reconciliation_digest": "Punti da riconciliare",
       "sian_due": "Scadenze SIAN",
       "customer_created": "Nuovo cliente",
@@ -2370,7 +2442,8 @@
       "weighing_created": "Nuova pesata",
       "weighing_updated": "Pesata aggiornata",
       "queue_created": "Nuovo ticket coda",
-      "queue_updated": "Aggiornamento coda"
+      "queue_updated": "Aggiornamento coda",
+      "oil_correction_threshold_crossed": "Correzioni sulla soglia del fascicolo"
     },
     "messages": {
       "customer_created_generic": "Cliente #{{number}} aggiunto",
@@ -2821,7 +2894,8 @@
       "oil_refusals": {
         "stock_negative": "L'olio della partita è già uscito in parte dalla botte: la correzione la lascerebbe sotto zero (disponibili {{available}}).",
         "tank_mixed_origin": "La botte della partita contiene ora olio di provenienza diversa (BIO, DOP/IGP): l'olio in più non vi si carica. Cambia la destinazione dalla card."
-      }
+      },
+      "started_warnings": "Partita n. {{number}} avviata con avvisi"
     },
     "title": "Coda Attiva",
     "advance": "Avanza molitura",
@@ -3062,7 +3136,7 @@
       "tank_movement_updated": "Movimento di serbatoio modificato (storico)",
       "tank_movement_deleted": "Movimento di serbatoio eliminato (storico)",
       "compliance_milling_warned": "Molitura avviata con avviso sul fascicolo",
-      "compliance_override": "Molitura avviata senza fascicolo, con motivo",
+      "compliance_override": "Deroga sul fascicolo confermata con motivo (molitura o molenda)",
       "compliance_exported": "Export della conformità",
       "compliance_profile_changed": "Profilo di conformità del cliente modificato",
       "compliance_campaign_changed": "Resa prudente della campagna modificata",

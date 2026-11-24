@@ -459,6 +459,7 @@ def test_advances_cover_the_pickup_also_under_block_tablet(client):
 
 
 def test_charges_closed_after_an_undone_pickup_owe_nothing(client):
+    AdminPolicyFactory(oil_edit_lock=AdminPolicy.OIL_LOCK_DELIVERY)  # the oil reopened below (A4 locks it by default)
     admin = login(client, R.ROLE_ADMIN)
     ticket, credit = collected_partita()
     assert _status(admin, ticket, "completed").status_code == 200

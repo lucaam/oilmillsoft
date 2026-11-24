@@ -41,6 +41,7 @@ import {
   warningText,
 } from './stockFormat'
 import useStockTanks from './useStockTanks'
+import useSianTerm from './useSianTerm'
 
 // The four stock operations of the deposit (docs/specs/amministrazione-sian-pacchetti.md §4.3
 // "Ritiri e altri movimenti dal deposito", §4.4), one flyout each:
@@ -51,6 +52,9 @@ import useStockTanks from './useStockTanks'
 //   transfer    oil of one owner from a tank to another: POST /stock/transfers/ (STAFF), with
 //               the confirmation of its warnings (409 confirmation_required -> acknowledge)
 //   loss        a real loss (TP1): POST /stock/losses/ (policy stock_adjustment_roles)
+//   The withdrawal, the transfer and the loss take their real date (`stock-<kind>-date`, domain
+//   review B4; sent as `occurred_on` when it is not today); late past the SIAN term of the stock
+//   policy (`sian_reg_days`, B3; 6 days without it).
 //   opening     the opening balance of a tank: POST /stock/opening-balances/ (same policy)
 // Subjects `stock-<kind>-*`. Every write has its Idempotency-Key; none has an undo (a movement
 // is reversed, §4.5). Props: { kind, tanks? (the staff's tanks; loaded here when absent),
@@ -84,6 +88,8 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
   const target = touch ? TOUCH_TARGET : undefined
   const subj = (field) => `stock-${kind}-${field}`
   const today = millToday()
+  const term = useSianTerm()
+  const dated = kind === 'withdrawal' || kind === 'transfer' || kind === 'loss'
 
   const balanceIn = (tankId) => balances?.find((line) => String(line.tank_id) === String(tankId)) ?? null
   const singleBalance = balances?.filter((line) => Number(line.balance_kg) > 0) ?? []
@@ -119,8 +125,8 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
   const tank = allTanks.find((item) => String(item.id) === form.tankId) ?? null
   const kg = parseKg(form.kg)
   const liters = form.liters.trim() === '' ? null : parseKg(form.liters)
-  const late = kind === 'withdrawal' && isLateDate(form.date, today)
-  const futureDate = kind === 'withdrawal' && form.date > today
+  const late = dated && isLateDate(form.date, today, term)
+  const futureDate = dated && form.date > today
   const timeInvalid = kind === 'withdrawal' && form.time !== '' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(form.time)
   // today's time is never later than now (the server refuses a future moment)
   const futureTime = kind === 'withdrawal' && !timeInvalid && form.time !== '' && form.date === today && form.time > millTimeNow()
@@ -132,6 +138,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
   const valid = Boolean(tank) && Boolean(kg) && ownerChosen && (!needsReason || reasonOk)
     && (kind !== 'transfer' || (form.toTankId && !sameTank)) && (kind !== 'opening' || form.liters.trim() === '' || liters)
     && (kind !== 'withdrawal' || (Boolean(form.date) && !futureDate && !timeInvalid && !futureTime))
+    && (!dated || kind === 'withdrawal' || (Boolean(form.date) && !futureDate))
 
   const body = () => {
     const customerId = (value) => (value === MILL || value === '' ? null : Number(value))
@@ -153,10 +160,16 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
         customer_id: customerId(form.owner),
         kg,
         reason: form.reason.trim(),
+        ...(form.date && form.date !== today ? { occurred_on: form.date } : {}),
         ...(confirmWarnings ? { acknowledge: acknowledgeCodes(confirmWarnings) } : {}),
       }
     }
-    if (kind === 'loss') return { tank_id: Number(form.tankId), customer_id: customerId(form.owner), kg, reason: form.reason.trim() }
+    if (kind === 'loss') {
+      return {
+        tank_id: Number(form.tankId), customer_id: customerId(form.owner), kg, reason: form.reason.trim(),
+        ...(form.date && form.date !== today ? { occurred_on: form.date } : {}),
+      }
+    }
     return {
       tank_id: Number(form.tankId),
       customer_id: form.ownerKind === MILL ? null : Number(form.customerId),
@@ -338,7 +351,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
                 fullWidth
                 isInvalid={!form.date || futureDate}
                 error={futureDate ? t('stock.errors.invalid_date') : !form.date ? t('stock.withdrawal.date_required') : undefined}
-                helpText={late ? t('stock.withdrawal.late_help', { days: 6 }) : undefined}
+                helpText={late ? t('stock.withdrawal.late_help', { days: term }) : undefined}
               >
                 <EuiFieldText fullWidth type="date" max={today} value={form.date} onChange={(event) => set('date')(event.target.value)} disabled={busy} data-test-subj={subj('date')} />
               </EuiFormRow>
@@ -358,6 +371,17 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
                 <EuiFieldText fullWidth maxLength={200} value={form.notes} onChange={(event) => set('notes')(event.target.value)} disabled={busy} data-test-subj={subj('notes')} />
               </EuiFormRow>
             </>
+          )}
+          {(kind === 'transfer' || kind === 'loss') && (
+            <EuiFormRow
+              label={t('stock.form.date')}
+              fullWidth
+              isInvalid={!form.date || futureDate}
+              error={futureDate ? t('stock.errors.invalid_date') : !form.date ? t('stock.withdrawal.date_required') : undefined}
+              helpText={late ? t('stock.form.late_help', { days: term }) : t('stock.form.date_help')}
+            >
+              <EuiFieldText fullWidth type="date" max={today} value={form.date} onChange={(event) => set('date')(event.target.value)} disabled={busy} data-test-subj={subj('date')} />
+            </EuiFormRow>
           )}
           {needsReason && (
             <EuiFormRow

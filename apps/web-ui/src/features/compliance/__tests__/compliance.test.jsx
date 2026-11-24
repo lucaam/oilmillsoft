@@ -103,7 +103,8 @@ describe('useMillingStartGuard', { timeout: 20_000 }, () => {
     expect(screen.getByTestId('compliance-override-modal')).toHaveTextContent('Almeno 10 caratteri')
     fireEvent.change(screen.getByTestId('compliance-override-reason'), { target: { value: '  Fascicolo in corso  ' } })
     fireEvent.click(screen.getByTestId('compliance-override-confirm'))
-    await expect(answer).resolves.toEqual({ retry: true, body: { override_reason: 'Fascicolo in corso' } })
+    // the structured reason (domain review A8): "other" with its text
+    await expect(answer).resolves.toEqual({ retry: true, body: { override_reason_code: 'other', override_reason_date: null, override_reason: 'Fascicolo in corso' } })
     await waitFor(() => expect(screen.queryByTestId('compliance-override-modal')).toBeNull())
   })
 
@@ -318,7 +319,7 @@ describe('the administrative panels', { timeout: 20_000 }, () => {
     expect(await screen.findByTestId('policy-compliance-error')).toHaveTextContent('soglia di legge')
   })
 
-  it('lists the thresholds; only the superuser adds a version', async () => {
+  it('lists the thresholds; the administrators add a version', async () => {
     const rows = { results: [
       { id: 1, code: 'FASCICOLO_SELF_USE_MAX', value: '350', unit: 'KG', period: 'campaign', valid_from: '2016-08-25', valid_to: null,
         source_title: 'L. 9/2013', source_url: 'https://www.normattiva.it/', notes: '', in_force: true, editable_value: false },
@@ -336,7 +337,8 @@ describe('the administrative panels', { timeout: 20_000 }, () => {
     expect(screen.getByTestId('thresholds-source-link-1')).toHaveAttribute('href', 'https://www.normattiva.it/')
     expect(screen.getByTestId('thresholds-source-link-1')).toHaveAttribute('target', '_blank')
     expect(screen.queryByTestId('thresholds-source-link-9')).toBeNull()
-    expect(screen.queryByTestId('thresholds-new')).toBeNull()
+    // the ADMINS add a version (domain review A12; the PATCH of a version stays the superuser's)
+    expect(screen.getByTestId('thresholds-new')).toBeInTheDocument()
     unmount()
     const onSaved = vi.fn()
     render(wrap(<ThresholdsPanel user={{ role: 'superuser' }} onSaved={onSaved} />))

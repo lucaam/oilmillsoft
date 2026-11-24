@@ -33,6 +33,7 @@ import { useNotificationContext } from '../notifications/NotificationProvider'
 import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
 import StockOperationFlyout from '../features/stock/StockOperationFlyout'
 import TankDetailFlyout, { fillColor, fillOf } from '../features/stock/TankDetailFlyout'
+import TankQualificationBadge from '../features/stock/TankQualificationBadge'
 import { KIND_GROUPS, kgText, kindGroup, litersText, ownerLabel, signedText, tankLabel, warningText } from '../features/stock/stockFormat'
 
 const statusColorMap = {
@@ -221,6 +222,8 @@ export default function TanksPage({ user }) {
           {(tank.warnings || []).some((warning) => warning.code === 'stock_negative_legacy') && (
             <EuiFlexItem grow={false}><EuiBadge color="danger" data-test-subj="tanks-badge-negative">{t('tanks.negative_legacy')}</EuiBadge></EuiFlexItem>
           )}
+          {/* the provenance of the oil in it, and the mix that changed it (domain review B5) */}
+          <EuiFlexItem grow={false}><TankQualificationBadge tank={tank} /></EuiFlexItem>
         </EuiFlexGroup>
       ),
     },

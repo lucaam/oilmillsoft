@@ -35,7 +35,8 @@ import { stockErrorText } from './stockFormat'
 //              `policy_roles` (stock_adjustment_roles) may have changed.
 // The PATCH sends only the fields that changed (the audit says what changed); 400
 // `invalid_policy` with `errors: {field: message}` shows each message on its field.
-const FIELDS = ['default_milling_destination', 'multi_owner_tank_policy', 'mixed_origin_tank_policy', 'stock_adjustment_roles', 'molenda_tank_required']
+const FIELDS = ['default_milling_destination', 'multi_owner_tank_policy', 'mixed_origin_tank_policy', 'stock_adjustment_roles', 'molenda_tank_required',
+  'sian_no_broadband']
 
 const pick = (policy) => Object.fromEntries(FIELDS.map((field) => [field, policy?.[field]]))
 const fieldError = (errors, field) => {
@@ -160,6 +161,22 @@ export default function StockPolicyPanel({ user, onSaved }) {
                 data-test-subj="policy-stock-molenda-tank"
               />
             </EuiFormRow>
+          </EuiDescribedFormGroup>
+          {/* domain review B3: the SIAN term of the late registrations, from the legal threshold */}
+          <EuiDescribedFormGroup fullWidth title={<h3>{t('stock.policy.sian_title')}</h3>}
+            description={t('stock.policy.sian_help', { days: policy?.sian_reg_days ?? 6 })}>
+            <EuiFormRow fullWidth isInvalid={Boolean(fieldError(fieldErrors, 'sian_no_broadband'))} error={fieldError(fieldErrors, 'sian_no_broadband') ?? undefined}>
+              <EuiSwitch
+                label={t('stock.policy.sian_no_broadband')}
+                checked={Boolean(form.sian_no_broadband)}
+                onChange={(event) => set('sian_no_broadband')(event.target.checked)}
+                disabled={disabled}
+                data-test-subj="policy-stock-no-broadband"
+              />
+            </EuiFormRow>
+            <EuiText size="xs" color="subdued" data-test-subj="policy-stock-sian-term">
+              <p>{t('stock.policy.sian_term', { days: policy?.sian_reg_days ?? 6 })}</p>
+            </EuiText>
           </EuiDescribedFormGroup>
           <EuiDescribedFormGroup fullWidth title={<h3>{t('stock.policy.roles_title')}</h3>} description={t('stock.policy.roles_help')}>
             {select('stock_adjustment_roles', 'policy-stock-adjust-roles', ['admins', 'staff'])}

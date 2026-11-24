@@ -15,6 +15,7 @@ const OPERATIONS = ['customer.created', 'customer.updated', 'weighing.created', 
 const OFFICE = [
   'credit.overdue', 'payment.recorded', 'pickup.open_balance', 'oil_correction.requested', 'oil_correction.decided',
   'oil_correction.reminder', 'compliance.override', 'reconciliation.digest', 'sian.due', 'portal.locked',
+  'oil_correction.threshold_crossed', // the domain review of wave E (A3)
 ]
 const ALL = [...OPERATIONS, ...OFFICE]
 const lookup = (tree, key) => key.split('.').reduce((node, part) => node?.[part], tree)

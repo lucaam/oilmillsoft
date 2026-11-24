@@ -113,7 +113,7 @@ def test_p18_the_rows_the_stats_and_the_default_order_red_first(campaign_data):
     first = body["results"][0]
     assert first == {
         "customer_id": campaign_data["red"].id, "customer_number": "F2ADM101", "display_name": "Rosso Uno", "group_size": 2,
-        "oil_destination": "self_use", "fascicolo_status": "absent", "fascicolo_checked_on": None, "fascicolo_ok": False,
+        "group_key": "F2ADM101", "group_destination": "self_use", "oil_destination": "self_use", "fascicolo_status": "absent", "fascicolo_checked_on": None, "fascicolo_ok": False,
         "loaded_kg": "310.00", "external_kg": "0.00", "forecast_kg": "90.00", "total_kg": "400.00", "threshold_kg": "350.00",
         "residual_kg": "-50.00", "status": "red",
         "codes": [{"code": "FASCICOLO_REQUIRED", "severity": "danger", "reason": "threshold", "total_kg": "400.00",
@@ -182,9 +182,11 @@ def test_p18_the_csv_has_the_expected_header_no_tax_code_and_is_audited(campaign
     text = response.content.decode("utf-8")
     assert text.startswith("﻿")
     lines = text.lstrip("﻿").split("\r\n")
-    assert lines[0] == ("Numero cliente;Cliente;Clienti con lo stesso CUAA;Destinazione;Fascicolo;Caricato kg;Altrove kg;"
-                        "Previsione kg;Totale kg;Soglia kg;Residuo kg;Stato;Codici")
-    assert lines[1] == "F2ADM101;Rosso Uno;2;self_use;absent;310,00;0,00;90,00;400,00;350,00;-50,00;rosso;FASCICOLO_REQUIRED"
+    # A12: the group's column (its first member's customer number), never the CUAA
+    assert lines[0] == ("Numero cliente;Cliente;Clienti con lo stesso CUAA;Gruppo CUAA;Destinazione;Fascicolo;Caricato kg;"
+                        "Altrove kg;Previsione kg;Totale kg;Soglia kg;Residuo kg;Stato;Codici")
+    assert lines[1] == ("F2ADM101;Rosso Uno;2;F2ADM101;self_use;absent;310,00;0,00;90,00;400,00;350,00;-50,00;rosso;"
+                        "FASCICOLO_REQUIRED")
     assert TAX_CODE not in text and CUAA not in text
     event = AuditEvent.objects.get(event_type="compliance.exported")
     assert event.actor == office.user
@@ -316,7 +318,7 @@ def test_p22_the_policy_patch(monkeypatch):
                                        "oil_correction_four_eyes_percent", "oil_edit_lock", "legal_threshold_kg")} == {
         "self_use_cap_kg": None, "self_use_prewarning_ratio": "0.80", "self_use_policy": "confirm", "forecast_yield_mode": "history",
         "forecast_yield_fallback_percent": "20.00", "oil_correction_roles": "admins", "oil_correction_four_eyes_percent": "2.00",
-        "oil_edit_lock": "delivery", "legal_threshold_kg": "350.00",
+        "oil_edit_lock": "completion", "legal_threshold_kg": "350.00",  # A4: locked at the completion by default
     }
     assert send(login(R.ROLE_OFFICE), "patch", url, {"self_use_policy": "block"}).status_code == 403
     response = send(admin, "patch", url, {"self_use_policy": "block", "self_use_cap_kg": "250.00", "self_use_prewarning_ratio": 0.9,
@@ -391,7 +393,7 @@ def test_the_campaign_yield():
 # --- ADM1-P21 the legal thresholds (and the PATCH half of payments AC-08) --------------------------------
 
 
-def test_p21_admins_read_the_thresholds_the_superuser_adds_a_version():
+def test_p21_admins_read_the_thresholds_and_add_a_version():
     admin = login(R.ROLE_ADMIN)
     listed = admin.get("/api/v1/regulatory-thresholds/").json()["results"]
     row = next(item for item in listed if item["code"] == "FASCICOLO_SELF_USE_MAX")
@@ -399,15 +401,19 @@ def test_p21_admins_read_the_thresholds_the_superuser_adds_a_version():
     assert row["source_title"]
     new = {"code": "FASCICOLO_SELF_USE_MAX", "value": "400", "valid_from": "2027-07-01", "source_title": "Legge di prova",
            "source_url": "https://www.normattiva.it/", "notes": "Da verificare"}
-    assert send(admin, "post", "/api/v1/regulatory-thresholds/", new).status_code == 403
+    # A12: the ADMINS add a version (the PATCH of a version stays the superuser's)
+    by_admin = send(admin, "post", "/api/v1/regulatory-thresholds/", {**new, "valid_from": "2027-08-01"})
+    assert by_admin.status_code == 201, by_admin.content
+    assert send(login(R.ROLE_OFFICE), "post", "/api/v1/regulatory-thresholds/", new).status_code == 403
     superuser = login(R.ROLE_SUPERUSER)
     created = send(superuser, "post", "/api/v1/regulatory-thresholds/", new)
     assert created.status_code == 201, created.content
     body = created.json()
     assert (body["value"], body["unit"], body["period"], body["valid_from"], body["in_force"], body["editable_value"]) == (
         "400", "KG", "campaign", "2027-07-01", False, True)
-    event = AuditEvent.objects.get(event_type="threshold.changed")
-    assert (event.actor, event.payload["action"], event.after["value"]) == (superuser.user, "created", "400.0000")
+    event = AuditEvent.objects.filter(event_type="threshold.changed").latest("id")
+    assert (event.actor, event.payload["action"], event.payload["retroactive"], event.after["value"]) == (
+        superuser.user, "created", False, "400.0000")
     assert send(superuser, "post", "/api/v1/regulatory-thresholds/", new).json()["code"] == "threshold_exists"
     for bad in ({**new, "code": "NOPE"}, {**new, "value": "-1"}, {**new, "valid_from": "domani"}, {**new, "source_url": "ftp://x"}):
         refused = send(superuser, "post", "/api/v1/regulatory-thresholds/", bad)
@@ -453,13 +459,21 @@ def test_a_threshold_version_changes_the_view_from_its_date():
     assert rows(office.get("/api/v1/compliance/self-use/"))[0]["status"] == "red"
 
 
-def test_p21_a_new_version_never_starts_in_the_past():
-    superuser = login(R.ROLE_SUPERUSER)
+def test_a12_a_version_in_the_past_needs_a_reason_and_is_audited_as_retroactive():
+    admin = login(R.ROLE_ADMIN)
     body = {"code": "CASH_LIMIT", "value": "4000", "source_title": "Prova"}
-    past = send(superuser, "post", "/api/v1/regulatory-thresholds/", {**body, "valid_from": "2026-11-17"})
-    assert (past.status_code, past.json()["code"]) == (400, "invalid_threshold") and "valid_from" in past.json()["errors"]
-    today = send(superuser, "post", "/api/v1/regulatory-thresholds/", {**body, "valid_from": "2026-11-18"})
-    assert today.status_code == 201 and today.json()["in_force"] is True
+    past = send(admin, "post", "/api/v1/regulatory-thresholds/", {**body, "valid_from": "2026-11-17"})
+    assert (past.status_code, past.json()["code"]) == (400, "invalid_threshold") and "reason" in past.json()["errors"]
+    short = send(admin, "post", "/api/v1/regulatory-thresholds/", {**body, "valid_from": "2026-11-17", "reason": "breve"})
+    assert "reason" in short.json()["errors"] and not RegulatoryThreshold.objects.filter(valid_from=date(2026, 11, 17)).exists()
+    reason = "Legge pubblicata il 16/11, registrata in ritardo"
+    recorded = send(admin, "post", "/api/v1/regulatory-thresholds/", {**body, "valid_from": "2026-11-17", "reason": reason})
+    assert recorded.status_code == 201, recorded.content
+    assert recorded.json()["in_force"] is True
+    event = AuditEvent.objects.get(event_type="threshold.changed")
+    assert (event.actor, event.payload["retroactive"], event.payload["reason"]) == (admin.user, True, reason)
+    today = send(login(R.ROLE_SUPERUSER), "post", "/api/v1/regulatory-thresholds/", {**body, "valid_from": "2026-11-18"})
+    assert today.status_code == 201 and today.json()["in_force"] is True  # today needs no reason
 
 
 def test_p18_one_request_reads_a_whole_campaign():

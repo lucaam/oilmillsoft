@@ -39,6 +39,7 @@ from ..models import OilSettlement, QueueTicket, TankMovement
 from ..permissions import STAFF, roles_required
 from ..services import compliance, credits, molenda, pricing, stock
 from ..services.molenda import DeliveryError
+from .stock import parse_moment
 from .tanks import MOVEMENT_RELATED, movement_data, tank_ref, without_free_texts
 
 # a refusal of ADM-1 (compliance.ComplianceError) is a block: its status and code, never a
@@ -70,6 +71,7 @@ def _options(data, *, query=False):
     else:
         tank_id = int(str(tank_id).strip())
     reason = data.get("override_reason")
+    late_reason = data.get("late_reason")
     return {
         "payment_mode": payment.strip().lower() if isinstance(payment, str) else payment,
         "covered": covered,
@@ -77,6 +79,9 @@ def _options(data, *, query=False):
         "override_reason": reason if isinstance(reason, str) else "",
         "withdraw_kg": molenda.parse_kg(data.get("withdraw_kg"), "withdraw_kg"),
         "tank_id": tank_id,
+        # B4: the real date of a delivery registered later (a day, or a local moment)
+        "occurred_on": parse_moment(data.get("occurred_on"), "occurred_on"),
+        "late_reason": late_reason if isinstance(late_reason, str) else "",
     }
 
 
@@ -118,6 +123,7 @@ def settlement_data(settlement):
         **molenda.settlement_snapshot(settlement),
         "id": settlement.id,
         "override_reason": settlement.override_reason,
+        "late_reason": settlement.late_reason,
         "delivered_at": settlement.delivered_at.isoformat() if settlement.delivered_at else None,
         "delivered_by": settlement.delivered_by.username if settlement.delivered_by_id else None,
         "notes": settlement.notes,

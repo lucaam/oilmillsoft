@@ -25,6 +25,9 @@ FASCICOLO_SELF_USE_MAX = "FASCICOLO_SELF_USE_MAX"
 MONTHLY_REG_MAX = "MONTHLY_REG_MAX"
 AGRI_EXEMPT_TURNOVER = "AGRI_EXEMPT_TURNOVER"
 SIAN_REG_DAYS = "SIAN_REG_DAYS"
+# the term for the mills in an area without broadband (guida v6 §7.3; AdminPolicy.sian_no_broadband,
+# domain review B3, seeded by migration 0072)
+SIAN_REG_DAYS_NO_BROADBAND = "SIAN_REG_DAYS_NO_BROADBAND"
 B2B_TERMS_DAYS = "B2B_TERMS_DAYS"
 B2B_TERMS_AGREEMENT_OVER = "B2B_TERMS_AGREEMENT_OVER"
 # the VAT rate of a price list item without its own (review C2, percent): the rate of the good
@@ -37,6 +40,7 @@ CODES = (
     MONTHLY_REG_MAX,
     AGRI_EXEMPT_TURNOVER,
     SIAN_REG_DAYS,
+    SIAN_REG_DAYS_NO_BROADBAND,
     B2B_TERMS_DAYS,
     B2B_TERMS_AGREEMENT_OVER,
     DEFAULT_VAT_RATE,

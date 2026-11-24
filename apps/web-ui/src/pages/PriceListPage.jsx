@@ -323,9 +323,12 @@ function MolendaPanel({ priceList, writable, onSaved }) {
   const [mode, setMode] = useState(priceList.molenda_mode || '')
   const [percent, setPercent] = useState(decimalText(priceList.molenda_percent))
   const [oilValue, setOilValue] = useState(decimalText(priceList.oil_value_per_kg))
+  // domain review B7: kg of oil per quintal (100 kg) of olives, at most 60 (the server's bound)
+  const [perQuintal, setPerQuintal] = useState(decimalText(priceList.molenda_kg_per_quintal))
   const [busy, setBusy] = useState(false)
   const percentInvalid = percent !== '' && (parsePrice(percent, 2) === null || Number(percent) > 100)
   const valueInvalid = oilValue !== '' && parsePrice(oilValue, 2) === null
+  const quintalInvalid = perQuintal !== '' && (parsePrice(perQuintal, 2) === null || Number(perQuintal) > 60)
 
   const save = async () => {
     setBusy(true)
@@ -336,6 +339,7 @@ function MolendaPanel({ priceList, writable, onSaved }) {
           molenda_mode: mode,
           molenda_percent: percent === '' ? null : parsePrice(percent, 2),
           oil_value_per_kg: oilValue === '' ? null : parsePrice(oilValue, 2),
+          molenda_kg_per_quintal: perQuintal === '' ? null : parsePrice(perQuintal, 2),
         },
       })
       addToast({ title: t('price_list.page.saved'), color: 'success' })
@@ -360,6 +364,7 @@ function MolendaPanel({ priceList, writable, onSaved }) {
           { id: 'price-molenda-none', label: t('price_list.page.molenda_none'), 'data-test-subj': 'price-molenda-mode-none' },
           { id: 'price-molenda-percent', label: t('price_list.page.molenda_percent'), 'data-test-subj': 'price-molenda-mode-percent' },
           { id: 'price-molenda-value', label: t('price_list.page.molenda_value'), 'data-test-subj': 'price-molenda-mode-value' },
+          { id: 'price-molenda-quintal', label: t('price_list.page.molenda_quintal'), 'data-test-subj': 'price-molenda-mode-quintal' },
         ]}
         data-test-subj="price-molenda-mode"
       />
@@ -377,9 +382,16 @@ function MolendaPanel({ priceList, writable, onSaved }) {
               onChange={(event) => setOilValue(event.target.value)} data-test-subj="price-molenda-oil-value" />
           </EuiFormRow>
         </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiFormRow label={t('price_list.page.molenda_quintal_field')} isInvalid={quintalInvalid}>
+            <EuiFieldNumber min={0} max={60} step={0.01} value={perQuintal} append={t('price_list.page.kg_per_quintal')} readOnly={!writable}
+              isInvalid={quintalInvalid} onChange={(event) => setPerQuintal(event.target.value)} data-test-subj="price-molenda-quintal" />
+          </EuiFormRow>
+        </EuiFlexItem>
       </EuiFlexGroup>
       {writable && (
-        <EuiButton size="s" onClick={save} isLoading={busy} isDisabled={percentInvalid || valueInvalid} data-test-subj="price-molenda-save">
+        <EuiButton size="s" onClick={save} isLoading={busy} isDisabled={percentInvalid || valueInvalid || quintalInvalid}
+          data-test-subj="price-molenda-save">
           {t('price_list.page.molenda_save')}
         </EuiButton>
       )}
@@ -583,7 +595,7 @@ export default function PriceListPage({ user }) {
                   data-test-subj="price-items"
                 />
                 <EuiSpacer size="l" />
-                <MolendaPanel key={`${detail.id}:${detail.molenda_mode}:${detail.molenda_percent}:${detail.oil_value_per_kg}`}
+                <MolendaPanel key={`${detail.id}:${detail.molenda_mode}:${detail.molenda_percent}:${detail.oil_value_per_kg}:${detail.molenda_kg_per_quintal}`}
                   priceList={detail} writable={canWrite} onSaved={refresh} />
               </>
             )}

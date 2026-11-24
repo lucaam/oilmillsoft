@@ -32,6 +32,7 @@ from oilmill.services import compliance, credits, pricing, sian_hooks, staff_ale
 from oilmill.services import queue as queue_service
 from oilmill.services import weighings as lifecycle
 from oilmill.tests.factories import (
+    AdminPolicyFactory,
     CustomerCampaignProfileFactory,
     CustomerFactory,
     MillingBatchFactory,
@@ -111,7 +112,8 @@ def test_set_status_with_an_override_reason_answers_as_before(tablet, monkeypatc
 
     assert response.status_code == 200
     event = AuditEvent.objects.get(event_type="queue.status_changed")
-    assert response.json() == {"status": "milling", "ticket_id": ticket.id, "event_id": event.id, "already_applied": False}
+    assert response.json() == {"status": "milling", "ticket_id": ticket.id, "event_id": event.id, "already_applied": False,
+                               "undoable": True}
     (args, kwargs), = guard.calls
     assert args[0].pk == ticket.pk and kwargs == {"actor": tablet.user, "reason": "Fascicolo consegnato a voce"}
     assert MillingBatch.objects.filter(ticket=ticket).exists()
@@ -324,6 +326,7 @@ def test_no_save_of_a_ticket_outside_the_queue_service_reaches_the_credits(monke
 
 
 def test_a_reopening_calls_the_hooks_unless_the_oil_is_locked(tablet, monkeypatch):
+    AdminPolicyFactory(oil_edit_lock="delivery")  # a completed oil reopened (A4 locks it by default)
     on_stock = _spy(monkeypatch, stock, "on_milling_reopened")
     on_sian = _spy(monkeypatch, sian_hooks, "on_milling_reopened")
     ticket = QueueTicketFactory(status=Q.STATUS_COMPLETED)
@@ -357,8 +360,10 @@ def test_the_oil_lock_applies_to_the_oil_of_a_batch_not_to_its_notes(tablet, mon
 
 
 def test_the_oil_lock_lets_a_completed_partita_be_edited_and_stops_a_collected_one(tablet):
-    """ADM-1 filled the seam: with the default policy (lock at the delivery) the operator still
-    edits the oil of a completed partita; a collected one answers 409 ``oil_locked``."""
+    """ADM-1 filled the seam: with the policy ``delivery`` (the default before the domain review,
+    A4) the operator still edits the oil of a completed partita; a collected one answers 409
+    ``oil_locked``."""
+    AdminPolicyFactory(oil_edit_lock="delivery")
     completed = QueueTicketFactory(status=Q.STATUS_COMPLETED)
     batch = MillingBatchFactory(ticket=completed, completed_at=timezone.now(), oil_liters=D("41.25"))
     response = tablet.patch(f"/api/v1/milling-batches/{batch.id}/", json.dumps({"oil_liters": "40.65"}),
@@ -406,7 +411,8 @@ def test_a_replayed_pickup_asks_no_pickup_warnings(tablet, monkeypatch):
     warnings = _spy(monkeypatch, credits, "pickup_warnings", result=[{"code": "open_balance"}])
     ticket = QueueTicketFactory(status=Q.STATUS_COLLECTED)
     response = _status(tablet, ticket, "collected", expect_status="completed")
-    assert response.json() == {"status": "collected", "ticket_id": ticket.id, "event_id": None, "already_applied": True}
+    assert response.json() == {"status": "collected", "ticket_id": ticket.id, "event_id": None, "already_applied": True,
+                               "undoable": False}
     assert warnings.calls == []
 
 

@@ -2,8 +2,8 @@
 §4 F6, as extended by amministrazione-sian-pacchetti.md §4.3 "Consegna").
 
 At the delivery the office records how the charges are paid: in cash, or partly in oil (the
-molenda, a percentage of the oil or the covered amount at a value per kg, from the price list
-in force). The delivery closes the charges (``pricing.close``), marks the covered lines
+molenda, a percentage of the oil, the covered amount at a value per kg, or kg of oil per quintal
+of olives (domain review B7), from the price list in force). The delivery closes the charges (``pricing.close``), marks the covered lines
 ``settled_in_oil`` and moves a ``completed`` partita to ``collected`` in the same transaction
 (event ``queue.delivered``: the generic undo never reverses it). A partita ``collected``
 without a delivery gets one recorded only.
@@ -27,7 +27,18 @@ confirm) until the request repeats with each code in ``acknowledge: [codes]`` or
 ``confirmations: [{code, reason}]``; a warning with ``reason_required: true`` is confirmed only
 through ``confirmations`` with a reason of 10 to 200 characters (otherwise it comes back with
 ``reason_invalid: true`` when one was given). The confirmed codes and their reasons go to the
-audit ``delivery.recorded``. A refusal (a ``DeliveryError``, ``StockError`` or a
+audit ``delivery.recorded``.
+
+Domain review of wave E:
+- A1: ADM-1's ``FASCICOLO_NO_SALE`` (a molenda from a producer whose CUAA group has no fascicolo
+  in the campaign of the milling) follows ``self_use_policy``: ``confirm`` (default) a structured
+  reason (``confirmations: [{code, reason_code, reason_date?, reason?}]``, ``reason_codes`` on the
+  warning) and the audit ``compliance.override`` with ``kind: molenda``; ``block`` a refusal (409
+  ``fascicolo_no_sale``); ``warn`` an acknowledgement;
+- B1: the molenda goes into a tank by default (``molenda_tank_required``);
+- B4: ``occurred_on``, the real date of a delivery registered later (never before the end of the
+  milling; past the SIAN term with ``late_reason`` and the warning ``late_registration``): the
+  settlement's ``delivered_at`` and its movements' date. A refusal (a ``DeliveryError``, ``StockError`` or a
 ``compliance.ComplianceError`` from ADM-1's seam) is never confirmed. The open reconciliation
 points that block a delivery (``reconciliation.delivery_blockers``) refuse it with 409
 ``reconciliation_open``.
@@ -50,6 +61,7 @@ codes (the override reason included, never the notes).
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
+from django.utils import timezone
 
 from ..models import (
     AdminPolicy,
@@ -161,18 +173,23 @@ def _tank(tank_id):
     return tank
 
 
-def _advisories(customer):
+def _advisories(customer, batch):
+    """ADM-1's advisories of a molenda, on the CUAA group and the campaign of the milling (A1):
+    a refusal (``self_use_policy`` ``block``) is a ``compliance.ComplianceError``."""
+    campaign = compliance.batch_campaign(batch)
     return [
         {**advisory, "severity": advisory.get("severity") or "warning"}
-        for advisory in (compliance.advisories_for_oil_transfer(customer, kind="molenda") or [])
+        for advisory in (compliance.advisories_for_oil_transfer(customer, kind="molenda", campaign=campaign) or [])
     ]
 
 
 def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override_reason="", withdraw_kg=None,
-         tank_id=None, summary=None, policy=None):
+         tank_id=None, summary=None, policy=None, occurred_at=None):
     """What a delivery would record, without writing: lines with their key and ``covered``
     flag, molenda (computed and applied), oil returned, kept in deposit, amounts, the target
-    tank of the molenda and the warnings. 400 ``DeliveryError`` for the validation."""
+    tank of the molenda and the warnings. 400 ``DeliveryError`` for the validation.
+    ``occurred_at``: the real moment of a delivery registered later (B4): the T0B stock is the
+    one available from then on."""
     if payment_mode not in PAYMENT_MODES:
         raise DeliveryError(400, "invalid_payment", "payment_mode: 'cash' (denaro) o 'oil' (molenda).")
     policy = policy or AdminPolicy.get_current()
@@ -188,6 +205,8 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
         rate = price_list.molenda_percent
     elif mode == PriceList.MOLENDA_VALUE:
         rate = price_list.oil_value_per_kg
+    elif mode == PriceList.MOLENDA_QUINTAL:
+        rate = price_list.molenda_kg_per_quintal
     available = bool(mode) and rate is not None and rate > 0
 
     covered_indexes = []
@@ -199,7 +218,7 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
         wanted = _keys_from(covered)
         if wanted is None:
             covered_indexes = [index for index, line in enumerate(lines)
-                               if mode == PriceList.MOLENDA_VALUE or line["kind"] in MILLING_LINE_KINDS]
+                               if mode == PriceList.MOLENDA_VALUE or line["kind"] in MILLING_LINE_KINDS]  # percent, quintal
         else:
             unknown = sorted(set(wanted) - set(keys))
             if unknown:
@@ -209,7 +228,16 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
 
     computed = ZERO
     if payment_mode == OilSettlement.PAYMENT_OIL:
-        computed = kg(oil_kg * rate / HUNDRED) if mode == PriceList.MOLENDA_PERCENT else kg(covered_amount / rate)
+        if mode == PriceList.MOLENDA_PERCENT:
+            computed = kg(oil_kg * rate / HUNDRED)
+        elif mode == PriceList.MOLENDA_QUINTAL:
+            # B7: kg of oil per quintal (100 kg) of the olives milled
+            computed = kg(Decimal(ticket.olives_kg or 0) * rate / HUNDRED)
+        else:
+            computed = kg(covered_amount / rate)
+        if molenda_kg is None and computed > oil_kg:
+            raise DeliveryError(400, "molenda_exceeds_oil", "La molenda calcolata supera l'olio prodotto: indica la molenda "
+                                "trattenuta con il motivo.", molenda_kg_computed=_text(computed), oil_kg=_text(oil_kg))
     molenda = computed
     reason = override_reason.strip() if isinstance(override_reason, str) else ""
     if payment_mode == OilSettlement.PAYMENT_OIL and molenda_kg is not None:
@@ -236,7 +264,7 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
                                 max_kg=_text(max(oil - molenda, ZERO)))
         # the molenda and the withdrawal leave the customer's stock in the batch's tank now: the
         # check of the record's movements (stock.move), so the preview predicts its 409
-        available = stock.available(batch.storage_tank_id, ticket.customer_id)
+        available = stock.available(batch.storage_tank_id, ticket.customer_id, occurred_at)
         if molenda + withdraw > 0 and available - molenda - withdraw < 0:
             raise stock.stock_negative(batch.storage_tank, available)
         returned = withdraw
@@ -247,7 +275,7 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
 
     warnings = []
     if molenda > 0:
-        warnings.extend(_advisories(ticket.customer))
+        warnings.extend(_advisories(ticket.customer, batch))
         if molenda_tank is None:
             if policy.molenda_tank_required:
                 raise DeliveryError(400, "molenda_tank_required", "La molenda va caricata in una botte del frantoio.")
@@ -272,9 +300,11 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
                                         tank_id=molenda_tank.id, count=len(others) + 1)
                 warnings.append({"code": "tank_multiple_owners", "severity": "info", "tank_id": molenda_tank.id,
                                  "count": len(others) + 1})
-            if stock._origin_conflict(molenda_tank, set(stock._origin_keys([ticket.id]).values()), exclude_ticket=ticket.id):
+            mix = stock.origin_mix(molenda_tank, set(stock._origin_keys([ticket.id]).values()), exclude_ticket=ticket.id)
+            if mix is not None:
                 confirm = stock.mixed_origin_policy(policy) == stock.MIXED_ORIGIN_CONFIRM
-                warnings.append({"code": "tank_mixed_origin", "severity": "warning" if confirm else "info", "tank_id": molenda_tank.id})
+                warnings.append({"code": "tank_mixed_origin", "severity": "warning" if confirm else "info", "tank_id": molenda_tank.id,
+                                 "qualification": dict(zip(("is_organic", "certification", "certification_name"), mix, strict=True))})
 
     total = Decimal(summary["total"])
     settled = covered_amount if payment_mode == OilSettlement.PAYMENT_OIL else ZERO
@@ -309,19 +339,23 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
 
 
 def parse_confirmations(acknowledge=(), confirmations=None):
-    """``(codes, reasons)`` of a request: the codes of ``acknowledge`` and of ``confirmations``
-    (``[{code, reason?}]``), and ``{code: reason}`` of the confirmations with a reason (trimmed).
-    400 ``invalid_confirmations`` for a malformed list or a reason above 200 characters."""
+    """``(codes, reasons, items)`` of a request: the codes of ``acknowledge`` and of
+    ``confirmations`` (``[{code, reason?, reason_code?, reason_date?}]``), ``{code: reason}`` of
+    the confirmations with a reason (trimmed), and ``{code: {reason, reason_code, reason_date}}``
+    of every confirmation (the structured reasons of A8). 400 ``invalid_confirmations`` for a
+    malformed list or a reason above 200 characters."""
     codes = {str(code) for code in (acknowledge or []) if isinstance(code, (str, int)) and not isinstance(code, bool)}
-    reasons = {}
+    reasons, items = {}, {}
     if confirmations in (None, ""):
-        return codes, reasons
+        return codes, reasons, items
     if not isinstance(confirmations, (list, tuple)):
         raise DeliveryError(400, "invalid_confirmations", "confirmations: un elenco di {code, reason}.")
     for item in confirmations:
         code = item.get("code") if isinstance(item, dict) else None
         reason = item.get("reason", "") if isinstance(item, dict) else None
-        if not isinstance(code, str) or not code.strip() or not isinstance(reason, (str, type(None))):
+        extra = [item.get(name) for name in ("reason_code", "reason_date")] if isinstance(item, dict) else [None]
+        if (not isinstance(code, str) or not code.strip() or not isinstance(reason, (str, type(None)))
+                or not all(isinstance(value, (str, type(None))) for value in extra)):
             raise DeliveryError(400, "invalid_confirmations", "confirmations: un elenco di {code, reason}.")
         reason = (reason or "").strip()
         if len(reason) > MAX_OVERRIDE_REASON:
@@ -330,19 +364,34 @@ def parse_confirmations(acknowledge=(), confirmations=None):
         codes.add(code.strip())
         if reason:
             reasons[code.strip()] = reason
-    return codes, reasons
+        items[code.strip()] = {"reason": reason, "reason_code": extra[0], "reason_date": extra[1]}
+    return codes, reasons, items
 
 
-def check_confirmations(warnings, codes, reasons):
+def check_confirmations(warnings, codes, reasons, items=None):
     """The warnings of a delivery to confirm (severity other than ``info``), each checked
     against the request: 409 ``confirmation_required`` with all of them while one is missing,
-    or lacks the reason it requires. Returns ``{code: reason}`` of the confirmed ones."""
+    or lacks the reason it requires. A warning with ``reason_codes`` (ADM-1's
+    ``FASCICOLO_NO_SALE`` under the ``confirm`` policy) takes a structured reason
+    (``compliance.structured_reason``: ``reason_code`` and ``reason_date``, or a text of 10-200
+    characters). Returns ``({code: reason text}, {code: structured reason})`` of the confirmed
+    ones."""
+    items = items or {}
     to_confirm = [warning for warning in warnings if warning.get("severity") != "info"]
-    listed, missing, given = [], False, {}
+    listed, missing, given, structured = [], False, {}, {}
     for warning in to_confirm:
         code = warning["code"]
         entry = dict(warning)
-        if warning.get("reason_required"):
+        if warning.get("reason_required") and warning.get("reason_codes"):
+            parsed, offered = compliance.structured_reason(items.get(code) or {})
+            if parsed is None:
+                missing = True
+                if offered:
+                    entry["reason_invalid"] = True
+            else:
+                given[code] = parsed["reason"]
+                structured[code] = parsed
+        elif warning.get("reason_required"):
             reason = reasons.get(code, "")
             if not MIN_CONFIRMATION_REASON <= len(reason) <= MAX_OVERRIDE_REASON:
                 missing = True
@@ -357,7 +406,7 @@ def check_confirmations(warnings, codes, reasons):
         listed.append(entry)
     if missing:
         raise DeliveryError(409, "confirmation_required", "Conferma gli avvisi per registrare la consegna.", warnings=listed)
-    return given
+    return given, structured
 
 
 def _check_deliverable(ticket):
@@ -375,14 +424,27 @@ def _check_deliverable(ticket):
                             "confermala o annullala prima della consegna.", correction_id=pending)
 
 
-def preview(ticket_id, **options):
+def delivery_moment(batch, occurred_on, late_reason, *, check_reason=True):
+    """``(moment, late_reason, warnings)`` of a delivery dated ``occurred_on`` (B4): the rule of
+    the deposit's operations (``stock.registration_moment``), never before the end of the
+    milling; None stays now. The preview does not check the reason (``check_reason``)."""
+    not_before = batch.completed_at if batch is not None else None
+    return stock.registration_moment(occurred_on, late_reason, operation="delivery", not_before=not_before,
+                                     check_reason=check_reason)
+
+
+def preview(ticket_id, *, occurred_on=None, late_reason="", **options):
     """The plan of a delivery and the reconciliation blockers, without locks or writes."""
     ticket = QueueTicket.objects.select_related("customer").filter(pk=ticket_id).first()
     if ticket is None:
         raise DeliveryError(404, "not_found", "Partita non trovata.")
     _check_deliverable(ticket)
     batch = MillingBatch.objects.select_related("storage_tank").filter(ticket=ticket).first()
-    result = plan(ticket, batch, **options)
+    moment, late = None, []
+    if occurred_on is not None:
+        moment, _reason, late = delivery_moment(batch, occurred_on, late_reason, check_reason=False)
+    result = plan(ticket, batch, occurred_at=moment, **options)
+    result["warnings"] = late + result["warnings"]
     result["blockers"] = list(reconciliation.delivery_blockers(ticket) or [])
     return result
 
@@ -415,11 +477,13 @@ def settlement_snapshot(settlement):
         "amount_settled_in_oil": _text(settlement.amount_settled_in_oil),
         "amount_due_cash": _text(settlement.amount_due_cash),
         "tank_movement_id": settlement.tank_movement_id,
+        "delivered_on": timezone.localtime(settlement.delivered_at).date().isoformat() if settlement.delivered_at else None,
     }
 
 
-def _movements(result, settlement, ticket, batch, *, actor, acknowledge):
-    """The tank movements of a delivery (§4.3), all linked to it and to the partita."""
+def _movements(result, settlement, ticket, batch, *, actor, acknowledge, occurred_at=None):
+    """The tank movements of a delivery (§4.3), all linked to it and to the partita, dated
+    ``occurred_at`` (the real moment of a delivery registered later, B4; None: now)."""
     molenda = result["molenda_kg"]
     target = result["molenda_tank"]
     density = batch.oil_density_kg_per_l if batch is not None else None
@@ -429,20 +493,22 @@ def _movements(result, settlement, ticket, batch, *, actor, acknowledge):
         stock.lock_tanks(batch.storage_tank_id, target)
         if molenda > 0:
             movement, _w = stock._move(kind=TM.KIND_MOLENDA_UNLOAD, tank=batch.storage_tank_id, owner=ticket.customer_id, kg=molenda,
-                                       density=density, actor=actor, ticket=ticket.id, settlement=settlement, reason=note)
+                                       density=density, actor=actor, ticket=ticket.id, settlement=settlement, reason=note,
+                                       occurred_at=occurred_at)
             created.append(movement)
     elif target is not None and molenda > 0:
         stock.lock_tanks(target)
     if result["t0b"] and result["withdraw_kg"] and result["withdraw_kg"] > 0:
         movement, _w = stock._move(kind=TM.KIND_RETURN_BULK, tank=batch.storage_tank_id, owner=ticket.customer_id,
                                    kg=result["withdraw_kg"], density=density, actor=actor, ticket=ticket.id, settlement=settlement,
-                                   reason=f"Ritiro alla consegna della partita {ticket.queue_number}/{ticket.campaign.label}")
+                                   reason=f"Ritiro alla consegna della partita {ticket.queue_number}/{ticket.campaign.label}",
+                                   occurred_at=occurred_at)
         created.append(movement)
     # the mill's load last: a tank the customer leaves empty has one owner (block policy)
     if target is not None and molenda > 0:
         movement, move_warnings = stock._move(kind=TM.KIND_MOLENDA_LOAD, tank=target, owner=None, kg=molenda, density=density,
                                               actor=actor, ticket=ticket.id, settlement=settlement, reason=note,
-                                              acknowledge=acknowledge)
+                                              acknowledge=acknowledge, occurred_at=occurred_at)
         created.append(movement)
         warnings.extend(move_warnings)
         settlement.tank_movement = movement
@@ -450,11 +516,13 @@ def _movements(result, settlement, ticket, batch, *, actor, acknowledge):
 
 
 def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, override_reason="", tank_id=None,
-           withdraw_kg=None, notes="", acknowledge=(), confirmations=None):
+           withdraw_kg=None, notes="", acknowledge=(), confirmations=None, occurred_on=None, late_reason=""):
     """Record the delivery (§4.3): returns ``(settlement, movements, warnings)``. The warnings
-    are confirmed with ``acknowledge`` (codes) and ``confirmations`` (``[{code, reason}]``, the
-    only way for a warning with ``reason_required``): see the module doc."""
-    codes, reasons = parse_confirmations(acknowledge, confirmations)
+    are confirmed with ``acknowledge`` (codes) and ``confirmations`` (``[{code, reason,
+    reason_code, reason_date}]``, the only way for a warning with ``reason_required``): see the
+    module doc. ``occurred_on`` (B4): the real date (or moment) of a delivery registered later,
+    with ``late_reason`` past the SIAN term (``late_registration``)."""
+    codes, reasons, items = parse_confirmations(acknowledge, confirmations)
     acknowledge = sorted(codes)
     with transaction.atomic():
         ticket, batch = _lock(ticket_id)
@@ -463,9 +531,12 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
         if blockers:
             raise DeliveryError(409, "reconciliation_open", "Ci sono punti di riconciliazione aperti che bloccano la consegna.",
                                 item_ids=[item.get("id") for item in blockers])
+        moment, late_text, late = None, "", []
+        if occurred_on is not None:
+            moment, late_text, late = delivery_moment(batch, occurred_on, late_reason)
         result = plan(ticket, batch, payment_mode=payment_mode, covered=covered, molenda_kg=molenda_kg,
-                      override_reason=override_reason, withdraw_kg=withdraw_kg, tank_id=tank_id)
-        confirmed_reasons = check_confirmations(result["warnings"], codes, reasons)
+                      override_reason=override_reason, withdraw_kg=withdraw_kg, tank_id=tank_id, occurred_at=moment)
+        confirmed_reasons, structured = check_confirmations(result["warnings"], codes, reasons, items)
 
         closed = pricing.close(ticket, actor)
         if len(closed["lines"]) != len(result["lines"]):  # never under these locks; defensive
@@ -491,8 +562,11 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
             delivered_by=user,
             notes=notes or "",
             collected_before=ticket.status == QueueTicket.STATUS_COLLECTED,
+            late_reason=late_text if late else "",
+            delivered_at=moment if moment is not None else timezone.now(),
         )
-        movements, move_warnings = _movements(result, settlement, ticket, batch, actor=actor, acknowledge=acknowledge)
+        movements, move_warnings = _movements(result, settlement, ticket, batch, actor=actor, acknowledge=acknowledge,
+                                              occurred_at=moment)
         if settlement.tank_movement_id is not None:
             settlement.save(update_fields=["tank_movement"])
 
@@ -504,14 +578,24 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
         credits.on_delivered(settlement, actor=actor)
         sian_hooks.on_delivery(settlement, actor=actor)
         reconciliation.refresh(ticket=ticket)
-        warnings = result["warnings"] + [warning for warning in move_warnings
-                                         if warning["code"] not in {item["code"] for item in result["warnings"]}]
+        for warning in result["warnings"]:
+            if warning["code"] == compliance.FASCICOLO_NO_SALE and warning["code"] in structured:
+                # A1: the molenda of a producer without a fascicolo, confirmed with its reason
+                compliance.record_transfer_override(
+                    ticket, structured[warning["code"]], kind="molenda", actor=actor, policy=warning.get("policy"),
+                    settlement_id=settlement.id, molenda_kg=_text(settlement.molenda_kg), campaign_id=warning.get("campaign_id"),
+                )
+        warnings = late + result["warnings"] + [warning for warning in move_warnings
+                                                if warning["code"] not in {item["code"] for item in result["warnings"]}]
         snapshot = settlement_snapshot(settlement)
         audit("delivery.recorded",
               {**snapshot, "queue_number": ticket.queue_number, "customer_number": ticket.customer.customer_number,
                "override_reason": settlement.override_reason, "covered_line_ids": covered_ids,
                "movement_ids": [movement.id for movement in movements], "acknowledged": acknowledge,
-               "confirmation_reasons": confirmed_reasons, "warnings": sorted({warning["code"] for warning in warnings})},
+               "confirmation_reasons": confirmed_reasons,
+               "confirmation_reason_codes": {code: reason["reason_code"] for code, reason in structured.items()},
+               "late_registration": bool(late), "late_reason": settlement.late_reason,
+               "warnings": sorted({warning["code"] for warning in warnings})},
               actor=actor, target=ticket, after=snapshot)
         return settlement, movements, warnings
 

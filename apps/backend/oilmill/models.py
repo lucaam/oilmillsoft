@@ -457,6 +457,10 @@ class TankMovement(models.Model):
     # ``[[is_organic, certification, certification_name], ...]`` of the owner's oil in the source
     # tank; null for the other movements, whose provenance is their partita's (services.stock)
     origin_keys = models.JSONField(null=True, blank=True)
+    # a load that mixed oil of different provenance in the tank (BIO, DOP/IGP with other oil,
+    # domain review B5): the qualification of the whole tank after it, ``[[is_organic,
+    # certification, certification_name]]`` (the most restrictive one: what every origin shares)
+    qualification_after = models.JSONField(null=True, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
 
@@ -759,7 +763,12 @@ class PriceList(models.Model):
 
     MOLENDA_PERCENT = "percent"  # a percentage of the oil produced
     MOLENDA_VALUE = "value"  # the amount converted at a value of the oil per kg
-    MOLENDA_MODE_CHOICES = [(MOLENDA_PERCENT, "Percentage of the oil"), (MOLENDA_VALUE, "Value of the oil")]
+    MOLENDA_QUINTAL = "quintal"  # kg of oil per quintal of olives milled (domain review B7)
+    MOLENDA_MODE_CHOICES = [
+        (MOLENDA_PERCENT, "Percentage of the oil"),
+        (MOLENDA_VALUE, "Value of the oil"),
+        (MOLENDA_QUINTAL, "Kg of oil per quintal of olives"),
+    ]
 
     name = models.CharField(max_length=80)
     valid_from = models.DateField(unique=True)
@@ -767,6 +776,7 @@ class PriceList(models.Model):
     molenda_mode = models.CharField(max_length=8, choices=MOLENDA_MODE_CHOICES, blank=True, default="", db_default="")
     molenda_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     oil_value_per_kg = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    molenda_kg_per_quintal = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
 
@@ -1041,9 +1051,14 @@ class AdminPolicy(models.Model):
     oil_correction_four_eyes_percent = models.DecimalField(
         max_digits=5, decimal_places=2, null=True, blank=True, default=Decimal("2.00"), db_default=Decimal("2.00")
     )
+    # completion (domain review A4, amministrazione-revisione-ondata-e.md): after the completion the
+    # oil changes only through a formal correction; ``delivery`` stays configurable
     oil_edit_lock = models.CharField(
-        max_length=10, choices=OIL_LOCK_CHOICES, default=OIL_LOCK_DELIVERY, db_default=OIL_LOCK_DELIVERY
+        max_length=10, choices=OIL_LOCK_CHOICES, default=OIL_LOCK_COMPLETION, db_default=OIL_LOCK_COMPLETION
     )
+    # the validated weighings of the previous campaign not yet in a partita, from this many days
+    # before its close, count in the forecast of the current one (A9)
+    self_use_previous_weighings_days = models.PositiveSmallIntegerField(default=30, db_default=30)
 
     # --- section "stock" (F6+ADM-2, §4.2) ---
     DESTINATION_CHOICES = [("t0a", "T0A, given back at once"), ("t0b", "T0B, stored in a tank")]
@@ -1063,12 +1078,16 @@ class AdminPolicy(models.Model):
     stock_adjustment_roles = models.CharField(
         max_length=8, choices=ROLE_GROUP_CHOICES, default=ROLES_ADMINS, db_default=ROLES_ADMINS
     )
-    molenda_tank_required = models.BooleanField(default=False, db_default=False)
+    # True (domain review B1): without a tank the molenda has no movement and no C4
+    molenda_tank_required = models.BooleanField(default=True, db_default=True)
     # loading oil of another provenance (F2: BIO, DOP/IGP) into a tank: a confirmation
     # (``confirm``, coordinator decision of 19/11/2026) or a warning only (services.stock)
     mixed_origin_tank_policy = models.CharField(
         max_length=8, choices=MIXED_ORIGIN_CHOICES, default=MIXED_ORIGIN_CONFIRM, db_default=MIXED_ORIGIN_CONFIRM
     )
+    # the mill is in an area without broadband: the SIAN registration term is the threshold
+    # SIAN_REG_DAYS_NO_BROADBAND (7 days, guida v6 §7.3) instead of SIAN_REG_DAYS (B3)
+    sian_no_broadband = models.BooleanField(default=False, db_default=False)
 
     # --- section "credits" (WP-PAG+ADM-5, §5.2; the AppConfiguration fields of payments §2.3) ---
     MEMBER_DUE_SAME = "same"
@@ -1131,11 +1150,11 @@ class AdminPolicy(models.Model):
         "compliance": (
             "self_use_cap_kg", "self_use_prewarning_ratio", "self_use_policy", "forecast_yield_mode",
             "forecast_yield_percent", "forecast_yield_fallback_percent", "oil_correction_roles",
-            "oil_correction_four_eyes_percent", "oil_edit_lock",
+            "oil_correction_four_eyes_percent", "oil_edit_lock", "self_use_previous_weighings_days",
         ),
         "stock": (
             "default_milling_destination", "multi_owner_tank_policy", "stock_adjustment_roles", "molenda_tank_required",
-            "mixed_origin_tank_policy",
+            "mixed_origin_tank_policy", "sian_no_broadband",
         ),
         "credits": (
             "payment_terms_b2b_days", "payment_terms_private_days", "member_due_rule", "member_payment_terms_days",
@@ -1437,12 +1456,15 @@ class OilSettlement(models.Model):
     molenda_mode = models.CharField(
         max_length=8, choices=PriceList.MOLENDA_MODE_CHOICES, blank=True, default="", db_default=""
     )
-    molenda_rate = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)  # % or EUR/kg
+    molenda_rate = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)  # %, EUR/kg or kg/quintal
     molenda_kg_computed = models.DecimalField(
         max_digits=10, decimal_places=2, default=Decimal("0"), db_default=Decimal("0")
     )
     molenda_kg = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"), db_default=Decimal("0"))
     override_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    # a delivery registered more than the SIAN term after its real date (``delivered_at``, domain
+    # review B4): the reason of the late registration
+    late_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
     oil_returned_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     # T0B partite (ADM-2): the customer's oil left in the tank after the molenda and the withdrawal
     oil_kept_in_stock_kg = models.DecimalField(
@@ -1587,12 +1609,16 @@ class CustomerCampaignProfile(models.Model):
     FASCICOLO_PRESENT = "present"
     FASCICOLO_VERIFIED = "verified"
     FASCICOLO_EXEMPT_DECLARED = "exempt_declared"
+    # present or verified in the previous campaign, not confirmed yet in this one (domain review A8):
+    # written by services.compliance when the profile of the new campaign is created, never by a user
+    FASCICOLO_TO_RECONFIRM = "to_reconfirm"
     FASCICOLO_CHOICES = [
         (FASCICOLO_UNKNOWN, "Unknown"),
         (FASCICOLO_ABSENT, "Absent"),
         (FASCICOLO_PRESENT, "Present"),
         (FASCICOLO_VERIFIED, "Verified"),
         (FASCICOLO_EXEMPT_DECLARED, "Self-use declared"),
+        (FASCICOLO_TO_RECONFIRM, "To be confirmed again"),
     ]
 
     customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name="campaign_profiles")
@@ -1656,6 +1682,12 @@ class OilCorrection(models.Model):
     after_kg = models.DecimalField(max_digits=10, decimal_places=2)
     after_liters = models.DecimalField(max_digits=10, decimal_places=2)
     deviation_percent = models.DecimalField(max_digits=7, decimal_places=2)
+    # domain review A2: the oil measured at the completion (the first correction's before) and the
+    # deviation from it after this correction; A3: whether it crosses the fascicolo threshold of a
+    # producer without one. Null for the corrections recorded before them.
+    baseline_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    cumulative_deviation_percent = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    crosses_fascicolo_threshold = models.BooleanField(default=False, db_default=False)
     requires_second_approval = models.BooleanField(default=False, db_default=False)
     requested_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     requested_by_username = models.CharField(max_length=150, blank=True, default="", db_default="")

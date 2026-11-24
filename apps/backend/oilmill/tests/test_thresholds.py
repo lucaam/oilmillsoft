@@ -19,13 +19,15 @@ from oilmill.tests.factories import RegulatoryThresholdFactory
 pytestmark = pytest.mark.django_db
 ROME = ZoneInfo("Europe/Rome")
 SEED = importlib.import_module("oilmill.migrations.0061_e0_seed_thresholds")
+SEED_NO_BROADBAND = importlib.import_module("oilmill.migrations.0072_seed_sian_reg_days_no_broadband")
 VAT_SEED = importlib.import_module("oilmill.migrations.0077_fiscal_review_seed_vat_rate")
 
 
 @pytest.fixture(autouse=True)
 def seeded():
-    """The rows of migrations 0061 and 0077 (a transactional test elsewhere may have flushed them)."""
+    """The rows of migrations 0061, 0072 and 0077 (a transactional test elsewhere may have flushed them)."""
     SEED.seed_thresholds(django_apps, None)
+    SEED_NO_BROADBAND.seed(django_apps, None)
     VAT_SEED.seed(django_apps, None)
 
 
@@ -36,6 +38,7 @@ def test_the_seeded_thresholds_are_in_force_today():
         "MONTHLY_REG_MAX": "700",
         "AGRI_EXEMPT_TURNOVER": "7000",
         "SIAN_REG_DAYS": "6",
+        "SIAN_REG_DAYS_NO_BROADBAND": "7",  # the domain review B3 (0072)
         "B2B_TERMS_DAYS": "30",
         "B2B_TERMS_AGREEMENT_OVER": "60",
         "DEFAULT_VAT_RATE": "4",  # 0077 (review C2), to be confirmed by the commercialista

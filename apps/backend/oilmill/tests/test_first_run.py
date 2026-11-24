@@ -100,6 +100,7 @@ def test_every_new_account_starts_with_its_roles_notifications(client):
         "credit.overdue", "payment.recorded", "pickup.open_balance", "oil_correction.requested", "oil_correction.decided",
         "oil_correction.reminder", "compliance.override", "reconciliation.digest", "sian.due",
         "portal.locked",  # a receipt link locked by wrong attempts (wave E integration)
+        "oil_correction.threshold_crossed",  # a correction across the fascicolo threshold (domain review A3)
     ]
     # an account made by user management, with a role
     response = client.post(

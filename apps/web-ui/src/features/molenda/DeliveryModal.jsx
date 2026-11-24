@@ -27,11 +27,13 @@ import {
 } from '@elastic/eui'
 import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch, describeError } from '../../lib/api'
-import { formatEuro, formatPercent, formatPricePerKg, toNumber } from '../../lib/format'
+import { formatEuro, formatPercent, formatPricePerKg, millToday, toNumber } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { attemptKeys, codeText, kgText, litersText, parseKg, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
+import StructuredReasonFields from '../compliance/StructuredReasonFields'
+import { EMPTY_STRUCTURED_REASON, structuredReasonBody, structuredReasonState } from '../compliance/complianceModel'
 
 const PREVIEW_DELAY_MS = 300
 // a refusal: the delivery's own codes, then the stock's, then ADM-1's (passed through with their
@@ -60,15 +62,24 @@ const reasonOk = (text) => {
   const length = String(text ?? '').trim().length
   return length >= CONFIRM_REASON.min && length <= CONFIRM_REASON.max
 }
+// a warning confirmed with a structured reason (ADM-1's FASCICOLO_NO_SALE under the confirm
+// policy, domain review A1 and A8): its `reason_codes`
+const isStructured = (warning) => Array.isArray(warning?.reason_codes) && warning.reason_codes.length > 0
+const confirmReasonOk = (warning, value) => (isStructured(warning)
+  ? structuredReasonState(value ?? EMPTY_STRUCTURED_REASON) === 'ok'
+  : reasonOk(value))
 
 // What the confirmation sends for the warnings of a 409 confirmation_required: every one that
 // is not only informative, in `acknowledge`, or in `confirmations` with its reason when it has
-// reason_required (the only way the server accepts it).
+// reason_required (the only way the server accepts it): a text, or for a warning with
+// `reason_codes` the structured reason {reason_code, reason_date, reason}.
 export function confirmationBody(warnings, reasons = {}) {
   const toConfirm = (warnings || []).filter((warning) => warning?.code && warning.severity !== 'info')
   const acknowledge = [...new Set(toConfirm.filter((warning) => !warning.reason_required).map((warning) => warning.code))]
   const confirmations = toConfirm.filter((warning) => warning.reason_required)
-    .map((warning) => ({ code: warning.code, reason: String(reasons[warning.code] ?? '').trim() }))
+    .map((warning) => (isStructured(warning)
+      ? { code: warning.code, ...structuredReasonBody(reasons[warning.code] ?? EMPTY_STRUCTURED_REASON) }
+      : { code: warning.code, reason: String(reasons[warning.code] ?? '').trim() }))
   return {
     ...(acknowledge.length ? { acknowledge } : {}),
     ...(confirmations.length ? { confirmations } : {}),
@@ -85,6 +96,12 @@ export function confirmationBody(warnings, reasons = {}) {
 // warning with reason_required. Unknown codes are shown with a generic text and confirmed as
 // the others. No undo is registered: a delivery is undone with "Annulla consegna" on the card
 // (§4.5).
+// Domain review of wave E: a warning with `reason_codes` (FASCICOLO_NO_SALE) takes the structured
+// reason (StructuredReasonFields: `delivery-confirm-reason-<code>-code-<reason>`, the date
+// `delivery-confirm-reason-<code>-date`, the text `delivery-confirm-reason-<code>`); the real
+// date of a delivery registered later (`delivery-occurred-on`, B4) goes to the preview and the
+// record, with the reason of a late registration (`delivery-late-reason`) when the preview says
+// `late_registration`.
 export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
@@ -104,6 +121,9 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   const [tankId, setTankId] = useState('')
   const [withdrawKg, setWithdrawKg] = useState(null)
   const [notes, setNotes] = useState('')
+  // B4: the real date (empty: today, now) and the reason of a late registration
+  const [occurredOn, setOccurredOn] = useState('')
+  const [lateReason, setLateReason] = useState('')
 
   const [preview, setPreview] = useState(null)
   const [previewLoading, setPreviewLoading] = useState(true)
@@ -138,8 +158,9 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
     if (oil && override && overrideValue !== null) params.set('molenda_kg', overrideValue)
     if (withdrawValue !== null) params.set('withdraw_kg', withdrawValue)
     if (oil && tankId) params.set('tank_id', tankId)
+    if (occurredOn) params.set('occurred_on', occurredOn)
     return params.toString()
-  }, [payment, oil, covered, override, overrideValue, withdrawValue, tankId])
+  }, [payment, oil, covered, override, overrideValue, withdrawValue, tankId, occurredOn])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -191,9 +212,12 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   const warnings = confirmWarnings ?? preview?.warnings ?? []
   const oilPaymentDisabled = !preview?.molenda_available || !(oilKg > 0)
   const reasonWarnings = (confirmWarnings || []).filter((warning) => warning.severity !== 'info' && warning.reason_required)
-  const confirmReasonMissing = reasonWarnings.some((warning) => !reasonOk(confirmReasons[warning.code]))
+  const confirmReasonMissing = reasonWarnings.some((warning) => !confirmReasonOk(warning, confirmReasons[warning.code]))
+  // B4: a date past the SIAN term needs the reason of the late registration (10-200 characters)
+  const late = (preview?.warnings || []).find((warning) => warning.code === 'late_registration') ?? null
+  const lateReasonMissing = Boolean(late) && !reasonOk(lateReason)
   const canConfirm = Boolean(preview) && !previewLoading && !previewError && blockers.length === 0
-    && !overrideInvalid && !reasonMissing && !withdrawInvalid && !confirmReasonMissing && !offline.disabled
+    && !overrideInvalid && !reasonMissing && !withdrawInvalid && !confirmReasonMissing && !lateReasonMissing && !offline.disabled
 
   const confirm = async () => {
     if (busyRef.current || !canConfirm) return
@@ -207,6 +231,8 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
       ...(oil && tankId ? { tank_id: Number(tankId) } : {}),
       ...(t0b && withdrawValue !== null ? { withdraw_kg: withdrawValue } : {}),
       ...(notes.trim() ? { notes: notes.trim() } : {}),
+      ...(occurredOn ? { occurred_on: occurredOn } : {}),
+      ...(occurredOn && late ? { late_reason: lateReason.trim() } : {}),
       ...(confirmWarnings ? confirmationBody(confirmWarnings, confirmReasons) : {}),
     }
     try {
@@ -231,9 +257,13 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
 
   const shownError = submitError ?? previewError
   const batchTank = preview?.storage_tank ?? ticket.batch?.storage_tank ?? null
-  const molendaRate = preview?.molenda_mode === 'percent'
-    ? formatPercent(preview?.molenda_rate, 2)
-    : preview?.molenda_mode === 'value' ? formatPricePerKg(preview?.molenda_rate) : null
+  const molendaRates = {
+    percent: () => formatPercent(preview?.molenda_rate, 2),
+    value: () => formatPricePerKg(preview?.molenda_rate),
+    // B7: kg of oil per quintal of olives
+    quintal: () => t('molenda.rate_per_quintal', { kg: kgText(preview?.molenda_rate) }),
+  }
+  const molendaRate = molendaRates[preview?.molenda_mode]?.() ?? null
   const tankOptions = [
     { value: '', text: t0b ? t('molenda.tank_same', { tank: tankLabel(batchTank) }) : t('molenda.tank_none') },
     ...tanks.active.map((tank) => ({
@@ -361,22 +391,27 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
                     </EuiFormRow>
                   </>
                 )}
-                <EuiFormRow
-                  label={t0b ? t('molenda.tank_t0b') : t('molenda.tank')}
-                  fullWidth
-                  helpText={tanks.error ? describeError(tanks.error, t('molenda.tanks_failed')) : undefined}
-                >
-                  <EuiSelect
-                    fullWidth
-                    options={tankOptions}
-                    value={tankId}
-                    onChange={changed((event) => setTankId(event.target.value))}
-                    isLoading={tanks.loading}
-                    disabled={busy}
-                    data-test-subj="delivery-tank"
-                  />
-                </EuiFormRow>
               </>
+            )}
+            {/* the tank of the molenda as soon as the oil payment is chosen: with the policy that
+                requires one (domain review B1, the default) the preview without it is refused
+                (molenda_tank_required), and the operator picks it here */}
+            {oil && (
+              <EuiFormRow
+                label={t0b ? t('molenda.tank_t0b') : t('molenda.tank')}
+                fullWidth
+                helpText={tanks.error ? describeError(tanks.error, t('molenda.tanks_failed')) : undefined}
+              >
+                <EuiSelect
+                  fullWidth
+                  options={tankOptions}
+                  value={tankId}
+                  onChange={changed((event) => setTankId(event.target.value))}
+                  isLoading={tanks.loading}
+                  disabled={busy}
+                  data-test-subj="delivery-tank"
+                />
+              </EuiFormRow>
             )}
             {t0b && (
               <EuiFormRow
@@ -403,6 +438,22 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
             <EuiFormRow label={t('molenda.notes')} fullWidth helpText={t('molenda.no_personal_data')}>
               <EuiFieldText fullWidth maxLength={200} value={notes} onChange={(event) => setNotes(event.target.value)} disabled={busy} data-test-subj="delivery-notes" />
             </EuiFormRow>
+            <EuiFormRow label={t('molenda.occurred_on')} helpText={t('molenda.occurred_on_help')} fullWidth>
+              <EuiFieldText fullWidth type="date" max={millToday()} value={occurredOn}
+                onChange={changed((event) => setOccurredOn(event.target.value || ''))} disabled={busy} data-test-subj="delivery-occurred-on" />
+            </EuiFormRow>
+            {late && (
+              <EuiFormRow
+                label={t('molenda.late_reason', { days: late.days, term: late.term_days })}
+                fullWidth
+                isInvalid={lateReason.trim() !== '' && !reasonOk(lateReason)}
+                error={lateReason.trim() !== '' && !reasonOk(lateReason) ? t('molenda.confirm_reason_invalid', CONFIRM_REASON) : undefined}
+                helpText={t('molenda.no_personal_data')}
+              >
+                <EuiTextArea fullWidth rows={2} maxLength={CONFIRM_REASON.max} value={lateReason}
+                  onChange={(event) => setLateReason(event.target.value)} disabled={busy} data-test-subj="delivery-late-reason" />
+              </EuiFormRow>
+            )}
             <EuiSpacer size="m" />
             <EuiFlexGroup gutterSize="m" wrap responsive={false}>
               <EuiFlexItem css={{ minWidth: 140 }}>
@@ -451,7 +502,21 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
                   </li>
                 ))}
               </ul>
-              {reasonWarnings.map((warning) => {
+              {reasonWarnings.filter(isStructured).map((warning) => (
+                <div key={warning.code} data-test-subj={`delivery-confirm-structured-${warning.code}`}>
+                  <EuiSpacer size="s" />
+                  <EuiText size="xs"><p>{t('molenda.confirm_structured', { warning: deliveryWarningText(t, warning) })}</p></EuiText>
+                  <StructuredReasonFields
+                    value={confirmReasons[warning.code] ?? EMPTY_STRUCTURED_REASON}
+                    onChange={(next) => setConfirmReasons((previous) => ({ ...previous, [warning.code]: next }))}
+                    showErrors={Boolean(warning.reason_invalid)}
+                    serverRefused={Boolean(warning.reason_invalid)}
+                    idPrefix={`delivery-confirm-${warning.code}`}
+                    testSubj={`delivery-confirm-reason-${warning.code}`}
+                  />
+                </div>
+              ))}
+              {reasonWarnings.filter((warning) => !isStructured(warning)).map((warning) => {
                 const value = confirmReasons[warning.code] ?? ''
                 const invalid = Boolean(warning.reason_invalid) || (value.trim() !== '' && !reasonOk(value))
                 return (

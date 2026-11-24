@@ -119,11 +119,20 @@ def parse_moment(value, field="occurred_at"):
     return parsed
 
 
+def _occurred(data):
+    """The real date of an operation of the deposit (B4): ``occurred_on``, or ``occurred_at`` (the
+    name of the withdrawal before the domain review)."""
+    if data.get("occurred_on") not in (None, ""):
+        return parse_moment(data.get("occurred_on"), "occurred_on")
+    return parse_moment(data.get("occurred_at"))
+
+
 class WithdrawalView(APIView):
-    """POST ``{customer_id, tank_id, kg | liters, occurred_at? (YYYY-MM-DD, or YYYY-MM-DDTHH:MM in
-    local time), document_ref?, notes?, reason?}``: a withdrawal (T6) from the customer's deposit.
-    A past day without a time is dated at the end of that day; a date more than 6 days back needs
-    a ``reason`` and answers the warning ``late_registration``."""
+    """POST ``{customer_id, tank_id, kg | liters, occurred_on? (or occurred_at: YYYY-MM-DD, or
+    YYYY-MM-DDTHH:MM in local time), document_ref?, notes?, reason?}``: a withdrawal (T6) from the
+    customer's deposit. A past day without a time is dated at the end of that day; a date more than
+    the SIAN term back (the threshold SIAN_REG_DAYS, B3) needs a ``reason`` and answers the
+    warning ``late_registration``."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -134,7 +143,7 @@ class WithdrawalView(APIView):
             customer = _owner(data, required=True)
             tank = _tank(data)
             kg, liters = _quantities(data)
-            day = parse_moment(data.get("occurred_at"))
+            day = _occurred(data)
             movement, warnings = stock.withdraw(
                 customer=customer, tank=tank, kg=kg, liters=liters, occurred_on=day, actor=request.user,
                 document_ref=_text_field(data, "document_ref", 60), notes=_text_field(data, "notes", 2000),
@@ -148,7 +157,8 @@ class WithdrawalView(APIView):
 
 
 class TransferView(APIView):
-    """POST ``{from_tank_id, to_tank_id, customer_id|null, kg | liters, reason, acknowledge?}``."""
+    """POST ``{from_tank_id, to_tank_id, customer_id|null, kg | liters, reason, acknowledge?,
+    occurred_on?}``: ``occurred_on`` the real date (B4), the rule of the withdrawals."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -161,14 +171,16 @@ class TransferView(APIView):
             owner = _owner(data, required=False)
             kg, liters = _quantities(data)
             movements, warnings = stock.transfer(from_tank=source, to_tank=target, owner=owner, kg=kg, liters=liters,
-                                                 reason=data.get("reason"), actor=request.user, acknowledge=_acknowledge(data))
+                                                 reason=data.get("reason"), actor=request.user, acknowledge=_acknowledge(data),
+                                                 occurred_on=_occurred(data))
         except stock.StockError as exc:
             return _error(exc)
         return Response({"movements": _movement_rows(movements), "warnings": warnings}, status=status.HTTP_201_CREATED)
 
 
 class LossView(APIView):
-    """POST ``{tank_id, customer_id|null, kg, reason}``: a real loss (TP1 for third-party oil)."""
+    """POST ``{tank_id, customer_id|null, kg, reason, occurred_on?}``: a real loss (TP1 for
+    third-party oil), ``occurred_on`` its real date (B4)."""
 
     permission_classes = [policy_roles("stock_adjustment_roles")]
 
@@ -179,7 +191,8 @@ class LossView(APIView):
             tank = _tank(data)
             owner = _owner(data, required=False)
             kg = stock.parse_quantity(data.get("kg"), "kg")
-            movement, warnings = stock.record_loss(tank=tank, owner=owner, kg=kg, reason=data.get("reason"), actor=request.user)
+            movement, warnings = stock.record_loss(tank=tank, owner=owner, kg=kg, reason=data.get("reason"), actor=request.user,
+                                                   occurred_on=_occurred(data))
         except stock.StockError as exc:
             return _error(exc)
         (row,) = _movement_rows([movement])
@@ -295,6 +308,8 @@ def _policy_data(policy):
     data = {field: getattr(policy, field) for field in AdminPolicy.SECTIONS[SECTION]}
     data["updated_at"] = policy.updated_at.isoformat() if policy.updated_at else None
     data["updated_by"] = policy.updated_by.username if policy.updated_by_id else None
+    # the SIAN term in force today with this policy (B3): the late registrations start after it
+    data["sian_reg_days"] = stock.registration_days()
     return data
 
 
@@ -310,7 +325,7 @@ def _policy_errors(body):
             errors[key] = "Campo non di questa sezione."
         elif key in CHOICES and value not in CHOICES[key]:
             errors[key] = f"Valori ammessi: {', '.join(CHOICES[key])}."
-        elif key == "molenda_tank_required" and not isinstance(value, bool):
+        elif key in ("molenda_tank_required", "sian_no_broadband") and not isinstance(value, bool):
             errors[key] = "Vero o falso."
     return errors
 

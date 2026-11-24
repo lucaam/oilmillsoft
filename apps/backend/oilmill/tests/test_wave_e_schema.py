@@ -57,11 +57,14 @@ POLICY_DEFAULTS = {
     "compliance": {
         "self_use_cap_kg": None, "self_use_prewarning_ratio": D("0.80"), "self_use_policy": "confirm",
         "forecast_yield_mode": "history", "forecast_yield_percent": None, "forecast_yield_fallback_percent": D("20.00"),
-        "oil_correction_roles": "admins", "oil_correction_four_eyes_percent": D("2.00"), "oil_edit_lock": "delivery",
+        "oil_correction_roles": "admins", "oil_correction_four_eyes_percent": D("2.00"),
+        # the domain review (0071): A4 the oil locked at the completion, A9 the previous campaign's last days
+        "oil_edit_lock": "completion", "self_use_previous_weighings_days": 30,
     },
     "stock": {
         "default_milling_destination": "t0a", "multi_owner_tank_policy": "warn", "stock_adjustment_roles": "admins",
-        "molenda_tank_required": False, "mixed_origin_tank_policy": "confirm",  # 0068 (wave E integration)
+        "mixed_origin_tank_policy": "confirm",  # 0068 (wave E integration)
+        "molenda_tank_required": True, "sian_no_broadband": False,  # the domain review (0071): B1, B3
     },
     "credits": {
         "payment_terms_b2b_days": 30, "payment_terms_private_days": 0, "member_due_rule": "campaign_end",

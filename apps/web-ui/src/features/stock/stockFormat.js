@@ -73,7 +73,8 @@ export function daysBefore(date, today = millToday()) {
   const now = dayNumber(today)
   return day === null || now === null ? null : now - day
 }
-export const isLateDate = (date, today = millToday()) => (daysBefore(date, today) ?? 0) > LATE_DAYS
+// `term`: the SIAN term in days (the stock policy's `sian_reg_days`, domain review B3), else 6
+export const isLateDate = (date, today = millToday(), term = LATE_DAYS) => (daysBefore(date, today) ?? 0) > (term ?? LATE_DAYS)
 
 // The oil of a partita and the oil already in a tank have a different provenance (BIO, DOP/IGP:
 // F2): the server refuses such a load at the completion (409 tank_mixed_origin).
@@ -100,6 +101,9 @@ export function codeValues(data, t) {
   if (data.count != null) values.count = data.count
   if ('customer_number' in data || 'customer_id' in data) values.customer = ownerLabel(data, t)
   if (data.action) values.action = t(`stock.source_action.${data.action}`, { defaultValue: data.action })
+  // a late registration (domain review B3): the days since the fact and the SIAN term
+  if (Number.isInteger(data.days)) values.days = data.days
+  values.term = Number.isInteger(data.term_days) ? data.term_days : LATE_DAYS
   return values
 }
 

@@ -24,7 +24,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('oilmill', '0070_portal_locked_preference'),
+        ('oilmill', '0074_threshold_crossed_preference'),  # after the domain round D1 (0071-0074)
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

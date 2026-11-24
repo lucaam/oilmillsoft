@@ -25,6 +25,7 @@ import { apiFetch, describeError, nextPagePath } from '../../lib/api'
 import { formatDateTime, formatPercent, toNumber } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import TankQualificationBadge, { originLabel } from './TankQualificationBadge'
 import ReverseMovementModal from './ReverseMovementModal'
 import { kgText, litersText, ownerKey, ownerLabel, signedText, stockErrorText, tankLabel, warningText } from './stockFormat'
 
@@ -126,6 +127,13 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
           {movement.reversed_by_id && (
             <EuiFlexItem grow={false}><EuiBadge color="warning" data-test-subj="tanks-movement-reversed">{t('stock.reversed')}</EuiBadge></EuiFlexItem>
           )}
+          {Array.isArray(movement.qualification_after) && movement.qualification_after.length > 0 && (
+            <EuiFlexItem grow={false}>
+              <EuiBadge color="hollow" iconType="merge" data-test-subj="tanks-movement-mixed">
+                {t('stock.qualification.mixed_into', { origin: originLabel(t, movement.qualification_after[0]) })}
+              </EuiBadge>
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
       ),
     },
@@ -175,6 +183,8 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
             <EuiBadge color="default" data-test-subj="tanks-detail-retired">{t('tanks.retired_since', { date: formatDateTime(tank.retired_at, { dateStyle: 'short' }) })}</EuiBadge>
           </>
         )}
+        <EuiSpacer size="xs" />
+        <TankQualificationBadge tank={tank} />
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
         <EuiProgress value={fill} max={100} size="m" color={fillColor(fill)} label={t('tanks.fill')} valueText={formatPercent(fill)} />

@@ -36,7 +36,13 @@ const STATUS_COLOR = { pending: 'warning', applied: 'success', rejected: 'danger
 // with a reason, the deviation previewed here (the server computes the real one with the batch's
 // density), the pending correction with its approval, rejection or cancellation, and the history.
 // Online only, no undo: a correction is corrected by another correction. `onClose(changed)`.
-export default function OilCorrectionFlyout({ ticket, user, onClose }) {
+// Domain review of wave E: the four eyes look at the step and at the deviation from the oil
+// measured at the completion (A2, `cumulative_deviation_percent` from the first applied
+// correction's `baseline_kg`), and a correction across the fascicolo threshold of a producer
+// without one always waits for them (A3, `crosses_fascicolo_threshold`, shown on the pending one).
+// `initial` ({ unit, value }): the oil typed in the queue's edit, refused because the oil is
+// locked after the completion (A4), carried over here.
+export default function OilCorrectionFlyout({ ticket, user, onClose, initial = null }) {
   const { t } = useTranslation()
   const { touch, layout } = useLayoutMode()
   const big = touch || layout === 'phone'
@@ -47,8 +53,8 @@ export default function OilCorrectionFlyout({ ticket, user, onClose }) {
   const [history, setHistory] = useState(null)
   const [fourEyes, setFourEyes] = useState(undefined)
   const [loadError, setLoadError] = useState('')
-  const [unit, setUnit] = useState(batch.oil_measured_unit === 'kg' ? 'kg' : 'l')
-  const [value, setValue] = useState('')
+  const [unit, setUnit] = useState(initial?.unit === 'kg' || (!initial && batch.oil_measured_unit === 'kg') ? 'kg' : 'l')
+  const [value, setValue] = useState(initial?.value ?? '')
   const [reason, setReason] = useState('')
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -79,10 +85,15 @@ export default function OilCorrectionFlyout({ ticket, user, onClose }) {
   const density = toNumber(batch.oil_density_kg_per_l) || 0.916
   const beforeKg = batchKg(batch, density)
   const preview = correctionPreview({ value, unit, density, beforeKg })
+  // A2: the oil measured at the completion, from the first applied correction (else the oil now)
+  const firstApplied = (history || []).filter((item) => item.status === 'applied').sort((a, b) => a.id - b.id)[0]
+  const baselineKg = toNumber(firstApplied?.baseline_kg ?? firstApplied?.before_kg) || beforeKg
+  const cumulative = preview && baselineKg > 0 ? correctionPreview({ value, unit, density, beforeKg: baselineKg })?.deviation : null
   const reasonCheck = reasonState(reason, CORRECTION_REASON)
   const reasonInvalid = touched && reasonCheck !== 'ok'
   const valueInvalid = touched && !preview
-  const needsSecond = preview && fourEyes != null && preview.deviation != null && preview.deviation > toNumber(fourEyes)
+  const worst = Math.max(preview?.deviation ?? 0, cumulative ?? 0)
+  const needsSecond = preview && fourEyes != null && worst > toNumber(fourEyes)
 
   const done = (text, color = 'success') => {
     setNotice({ text, color })
@@ -143,6 +154,16 @@ export default function OilCorrectionFlyout({ ticket, user, onClose }) {
     { field: 'after_liters', name: t('compliance.correction.after'), render: (_v, item) => amount(item.after_kg, item.after_liters) },
     { field: 'deviation_percent', name: t('compliance.correction.deviation'), render: (deviation) => formatPercent(deviation, 2) },
     {
+      field: 'cumulative_deviation_percent',
+      name: t('compliance.correction.cumulative_short'),
+      render: (deviation, item) => (
+        <span data-test-subj={`oilcorr-history-cumulative-${item.id}`}>
+          {deviation != null ? formatPercent(deviation, 2) : '—'}
+          {item.crosses_fascicolo_threshold ? ` · ${t('compliance.correction.crosses_short')}` : ''}
+        </span>
+      ),
+    },
+    {
       field: 'status',
       name: t('compliance.correction.status_label'),
       render: (state, item) => <EuiBadge color={STATUS_COLOR[state] ?? 'default'} data-test-subj={`oilcorr-history-status-${item.id}`}>{t(`compliance.correction.status.${state}`)}</EuiBadge>,
@@ -196,6 +217,14 @@ export default function OilCorrectionFlyout({ ticket, user, onClose }) {
                 })}
               </p>
               <p><em>{pending.reason}</em></p>
+              {pending.cumulative_deviation_percent != null && pending.cumulative_deviation_percent !== pending.deviation_percent && (
+                <p data-test-subj="oilcorr-pending-cumulative">
+                  {t('compliance.correction.cumulative', { deviation: formatPercent(pending.cumulative_deviation_percent, 2) })}
+                </p>
+              )}
+              {pending.crosses_fascicolo_threshold && (
+                <p data-test-subj="oilcorr-crosses-threshold"><strong>{t('compliance.correction.crosses_threshold')}</strong></p>
+              )}
               {rejecting ? (
                 <>
                   <EuiFormRow label={t('compliance.correction.reject_reason')} helpText={t('compliance.no_personal_data')}
@@ -283,6 +312,9 @@ export default function OilCorrectionFlyout({ ticket, user, onClose }) {
                     deviation: preview.deviation != null ? formatPercent(preview.deviation, 2) : '—',
                   })
                   : t('compliance.correction.preview_empty')}
+                {preview && cumulative != null && firstApplied
+                  ? ` ${t('compliance.correction.cumulative', { deviation: formatPercent(cumulative, 2) })}`
+                  : ''}
                 {needsSecond ? ` ${t('compliance.correction.needs_second', { threshold: formatPercent(fourEyes, 2) })}` : ''}
               </p>
             </EuiText>

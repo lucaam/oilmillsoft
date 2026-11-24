@@ -2,6 +2,7 @@ const { test, expect } = require('@playwright/test')
 const { apiAs } = require('./authHelper')
 const { lane, openAddFlyout, openCollected, queueApi, ticketCard, withAdminCapacity } = require('./helpers/queue')
 const { confirmPickup } = require('./helpers/credits')
+const { withAdmin } = require('./helpers/compliance')
 
 // long flows (API set-up, offline round trips): more than the default 30 s
 test.describe.configure({ timeout: 90_000 })
@@ -21,6 +22,21 @@ async function undoLast(page, description) {
 }
 
 test.describe('Annulla delle operazioni di coda', () => {
+  // The undo of a completion and the edit of its litres need the oil editable until the delivery:
+  // since the domain review of wave E (A4) the default locks it at the completion, where only the
+  // formal correction changes it (compliance.spec.js, A4). Restored afterwards.
+  let restoreLock = null
+  test.beforeAll(async () => {
+    restoreLock = await withAdmin(async (adm1) => {
+      const { oil_edit_lock: before } = await adm1.policy()
+      await adm1.setPolicy({ oil_edit_lock: 'delivery' })
+      return before
+    })
+  })
+  test.afterAll(async () => {
+    if (restoreLock) await withAdmin((adm1) => adm1.setPolicy({ oil_edit_lock: restoreLock }))
+  })
+
   test('E3: accodamento da suggerimento, avvio (torna nella posizione di prima), completamento, ritiro, litri', async ({ page }) => {
     const q = queueApi(page)
     let ticketId = null

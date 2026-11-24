@@ -205,8 +205,10 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
         if error:
             return error
         ticket, event, warnings = result
+        # ``undoable``: whether the header's undo may be offered (a completion whose oil is locked by
+        # the policy, domain review A4, is not: its oil changes only through a correction)
         body = {"status": ticket.status, "ticket_id": ticket.id, "event_id": event.id if event else None,
-                "already_applied": getattr(ticket, "already_applied", False)}
+                "already_applied": getattr(ticket, "already_applied", False), "undoable": bool(event and event.undoable)}
         if warnings:
             body["warnings"] = warnings
         return Response(body)
@@ -568,13 +570,22 @@ def _occurred_at(value):
 
 def _override_reason(data):
     """``override_reason`` of a move (wave E): None when absent or blank; a text otherwise
-    (_BadRequest ``invalid_override_reason``). Its rules (length, when it is needed) are the
-    compliance guard's."""
+    (_BadRequest ``invalid_override_reason``). With ``override_reason_code`` (and
+    ``override_reason_date``) the structured reason of the domain review (A8): ``{reason_code,
+    reason_date, reason}``. Its rules (codes, dates, length, when it is needed) are the compliance
+    guard's."""
     value = data.get("override_reason")
+    code = data.get("override_reason_code")
+    day = data.get("override_reason_date")
+    if value is not None and (not isinstance(value, str) or len(value) > MAX_OVERRIDE_REASON):
+        raise _BadRequest(f"override_reason: testo di al massimo {MAX_OVERRIDE_REASON} caratteri.", "invalid_override_reason")
+    for name, extra in (("override_reason_code", code), ("override_reason_date", day)):
+        if extra is not None and (not isinstance(extra, str) or len(extra) > 32):
+            raise _BadRequest(f"{name}: un codice o una data (AAAA-MM-GG).", "invalid_override_reason")
+    if (code or "").strip() or (day or "").strip():
+        return {"reason_code": code, "reason_date": day, "reason": value or ""}
     if value is None:
         return None
-    if not isinstance(value, str) or len(value) > MAX_OVERRIDE_REASON:
-        raise _BadRequest(f"override_reason: testo di al massimo {MAX_OVERRIDE_REASON} caratteri.", "invalid_override_reason")
     return value if value.strip() else None
 
 

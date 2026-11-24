@@ -153,8 +153,8 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     expect(within(compliance).getByTestId('policy-selfuse-cap')).not.toBeDisabled()
     expect(within(compliance).getByTestId('policy-compliance-save')).toBeInTheDocument()
     expect(await within(compliance).findByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX')).toHaveTextContent('350 KG')
-    // a new version of a legal threshold: the superuser only
-    expect(within(compliance).queryByTestId('thresholds-new') !== null).toBe(role === 'superuser')
+    // a new version of a legal threshold: the ADMINS (domain review A12)
+    expect(within(compliance).queryByTestId('thresholds-new') !== null).toBe(['superuser', 'admin'].includes(role))
 
     // stock (F6+ADM-2)
     const stock = open('stock')

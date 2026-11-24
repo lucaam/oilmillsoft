@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test')
-const { loginAs } = require('./authHelper')
+const { apiAs, loginAs } = require('./authHelper')
 const { lane, openCollected, ticketCard } = require('./helpers/queue')
+const { api } = require('./helpers/fase2')
 const { kgPattern, stockApi } = require('./helpers/stock')
 
 // F6 + ADM-2 (docs/specs/fase-2-funzioni-competitor.md §4 F6; amministrazione-sian-pacchetti.md
@@ -56,8 +57,41 @@ async function confirmDelivery(page, ticket) {
   return { ...(await response.json()), asked, confirmation }
 }
 
+// The stock policy set to `changes` (as the admin); returns the previous values of those fields.
+async function setStockPolicy(changes) {
+  const admin = await apiAs('admin')
+  try {
+    const client = api(admin.request)
+    const before = await client.getJson('/admin-policy/stock/')
+    const patched = await client.patch('/admin-policy/stock/', changes)
+    expect(patched.ok(), await patched.text()).toBeTruthy()
+    return Object.fromEntries(Object.keys(changes).map((key) => [key, before[key]]))
+  } finally {
+    await admin.dispose()
+  }
+}
+
+// The stock policy for the time of `fn`, then the previous values back.
+async function withStockPolicy(changes, fn) {
+  const restore = await setStockPolicy(changes)
+  try {
+    return await fn()
+  } finally {
+    await setStockPolicy(restore)
+  }
+}
+
 test.describe.serial('Consegna e molenda (T0A)', () => {
   let ticket = null
+  // F6 as the competitors' spec: the molenda without a tank, a warning to confirm. Since the
+  // domain review (B1) the policy requires a tank by default (MOL-5): restored afterwards.
+  let restoreTank = null
+  test.beforeAll(async () => {
+    restoreTank = await setStockPolicy({ molenda_tank_required: false })
+  })
+  test.afterAll(async () => {
+    if (restoreTank) await setStockPolicy(restoreTank)
+  })
 
   test('MOL-1: the modal shows 3.78 kg of molenda and 34.01 kg to return; after the confirmation the card is collected with the badge', async ({ page }) => {
     await loginAs(page, 'office')
@@ -72,9 +106,13 @@ test.describe.serial('Consegna e molenda (T0A)', () => {
     expect(body.settlement).toMatchObject({ payment_mode: 'oil', molenda_kg: '3.78', oil_returned_kg: '34.01' })
     expect(body.warnings.map((warning) => warning.code)).toContain('molenda_without_tank')
     // one confirmation for both packages: ADM-1's FASCICOLO_NO_SALE (a customer without a
-    // fascicolo hands oil over as molenda) next to ADM-2's molenda_without_tank
+    // fascicolo hands oil over as molenda) next to ADM-2's molenda_without_tank; since the domain
+    // review (A1, A8) the first one takes a structured reason, "other" with its text by default
     expect(body.asked).toEqual(expect.arrayContaining(['FASCICOLO_NO_SALE', 'molenda_without_tank']))
-    expect(body.confirmation.acknowledge).toEqual(expect.arrayContaining(['FASCICOLO_NO_SALE', 'molenda_without_tank']))
+    expect(body.confirmation.acknowledge).toEqual(expect.arrayContaining(['molenda_without_tank']))
+    expect(body.confirmation.confirmations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'FASCICOLO_NO_SALE', reason_code: 'other', reason: 'Collaudo E2E: conferma con motivo' }),
+    ]))
 
     await openCollected(page)
     const card = lane(page, 'collected').locator(`[data-ticket-id="${ticket.id}"]`)
@@ -157,4 +195,57 @@ test('ADM2-5: a T0B partita delivered with 10 % molenda and 10 kg withdrawn keep
 
   await openCollected(page)
   await expect(lane(page, 'collected').locator(`[data-ticket-id="${ticket.id}"] [data-test-subj="delivery-badge"]`)).toBeVisible()
+})
+
+// The domain review of wave E (docs/specs/amministrazione-revisione-ondata-e.md): the molenda goes
+// into a tank by default (B1), the producer without a fascicolo confirms it with a structured
+// reason (A1, A8: the fascicolo being set up at the CAA, with the day of the request), audited
+// as compliance.override with kind molenda.
+test('MOL-5: by default the molenda goes into a tank and a producer without fascicolo confirms it with the CAA reason', async ({ page }) => {
+  await withStockPolicy({ molenda_tank_required: true }, async () => {
+    await loginAs(page, 'office')
+    const s = stockApi(page)
+    const tank = await s.createTank({ name: 'Botte molenda F2MOL' })
+    const ticket = await s.completedPartita(await s.customer())
+    await openDelivery(page, ticket)
+    await choosePayment(page, 'oil')
+    await expect(modal(page).locator('[data-test-subj="delivery-error-molenda_tank_required"]')).toBeVisible()
+    await expect(modal(page).locator('[data-test-subj="delivery-confirm"]')).toBeDisabled()
+    await modal(page).locator('[data-test-subj="delivery-tank"]').selectOption(String(tank.id))
+    await expect(modal(page).locator('[data-test-subj="delivery-confirm"]')).toBeEnabled()
+
+    const sent = () => page.waitForResponse((response) => response.request().method() === 'POST'
+      && response.url().endsWith(`/queue-tickets/${ticket.id}/delivery/`))
+    let answer = sent()
+    await modal(page).locator('[data-test-subj="delivery-confirm"]').click()
+    const asked = await answer
+    expect(asked.status()).toBe(409)
+    expect((await asked.json()).warnings.find((warning) => warning.code === 'FASCICOLO_NO_SALE')).toMatchObject({
+      reason_required: true, reason_codes: ['caa_pending', 'sian_verified', 'other'], policy: 'confirm' })
+    const structured = modal(page).locator('[data-test-subj="delivery-confirm-structured-FASCICOLO_NO_SALE"]')
+    await structured.locator('[data-test-subj="delivery-confirm-reason-FASCICOLO_NO_SALE-code-caa_pending"] input').check()
+    const today = new Date()
+    const pad = (value) => String(value).padStart(2, '0')
+    const day = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+    await structured.locator('[data-test-subj="delivery-confirm-reason-FASCICOLO_NO_SALE-date"]').fill(day)
+    answer = sent()
+    await modal(page).locator('[data-test-subj="delivery-confirm"]').click()
+    const done = await answer
+    expect(done.status(), await done.text()).toBe(201)
+    expect(done.request().postDataJSON().confirmations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'FASCICOLO_NO_SALE', reason_code: 'caa_pending', reason_date: day }),
+    ]))
+    const body = await done.json()
+    expect(body.movements.map((movement) => movement.kind)).toEqual(['molenda_load'])
+    await expect(modal(page)).toHaveCount(0)
+
+    const admin = await apiAs('admin')
+    try {
+      const events = await api(admin.request).getJson('/audit-events/?event_type=compliance.override&limit=50')
+      const override = (events.results ?? events).find((event) => event.payload?.ticket_id === ticket.id)
+      expect(override?.payload).toMatchObject({ kind: 'molenda', codes: ['FASCICOLO_NO_SALE'], reason_code: 'caa_pending', reason_date: day })
+    } finally {
+      await admin.dispose()
+    }
+  })
 })

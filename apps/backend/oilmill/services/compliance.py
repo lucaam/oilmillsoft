@@ -44,6 +44,22 @@ audit; a wrong correction is corrected by another one.
 
 Never personal data (name, CF/CUAA, VAT number, notes) in the errors, warnings, badges, audit or
 events: codes, ids, ``customer_number``, kg, policies and the reasons the users typed.
+
+Domain review of wave E (docs/specs/amministrazione-revisione-ondata-e.md):
+- A1: the molenda of a producer without a fascicolo follows ``self_use_policy`` (a structured
+  reason and ``compliance.override`` with ``kind: molenda``, or a refusal), evaluated on the CUAA
+  group in the campaign of the milling; the start of a milling whose price list has a molenda
+  warns ``MOLENDA_WITHOUT_FASCICOLO``;
+- A2, A3: the four eyes on the deviation from the oil measured at the completion (cumulative) and
+  on any correction across the fascicolo threshold of a producer without one;
+- A4: ``oil_edit_lock`` defaults to ``completion`` (a milling completed without oil still gets
+  its first measure);
+- A5: the group's state (one member's fascicolo, the most restrictive destination,
+  ``COMPLIANCE_PROFILE_CONFLICT``); A6: without the legal threshold the guard follows the policy;
+  A7: the guard's manual yield never below the history; A8: structured reasons and the fascicolo
+  carried to the next campaign as ``to_reconfirm``; A9: the free weighings of the previous
+  campaign's last days; A10: the customer's document never after the weighing; A11: the monthly
+  registration of the mixed destination; A12: a past threshold version with a reason.
 """
 
 import logging
@@ -97,9 +113,16 @@ MONTHLY_REGISTRATION_EXCEEDED = "MONTHLY_REGISTRATION_EXCEEDED"
 SELF_INVOICE_REQUIRED = "SELF_INVOICE_REQUIRED"
 OIL_PAYMENT_DOCUMENT = "OIL_PAYMENT_DOCUMENT"
 FASCICOLO_NO_SALE = "FASCICOLO_NO_SALE"
+# domain review (amministrazione-revisione-ondata-e.md): A8, A5 and A1
+FASCICOLO_TO_RECONFIRM = "FASCICOLO_TO_RECONFIRM"
+COMPLIANCE_PROFILE_CONFLICT = "COMPLIANCE_PROFILE_CONFLICT"
+MOLENDA_WITHOUT_FASCICOLO = "MOLENDA_WITHOUT_FASCICOLO"
+THRESHOLD_MISSING = "threshold_missing"
 SEVERITY = {
     FASCICOLO_REQUIRED: "danger",
     FASCICOLO_NEAR_LIMIT: "warning",
+    FASCICOLO_TO_RECONFIRM: "warning",
+    COMPLIANCE_PROFILE_CONFLICT: "warning",
     COMPLIANCE_PROFILE_MISSING: "info",
     CUSTOMER_REGISTER_REQUIRED: "info",
     MONTHLY_REGISTRATION_EXCEEDED: "info",
@@ -109,11 +132,21 @@ STATUSES = (GREEN, YELLOW, RED)
 STATUS_RANK = {RED: 0, YELLOW: 1, GREEN: 2}
 
 P = CustomerCampaignProfile
-FASCICOLO_OK = (P.FASCICOLO_PRESENT, P.FASCICOLO_VERIFIED)
+# a fascicolo of the previous campaign not confirmed again yet still counts (A8), with its code
+FASCICOLO_OK = (P.FASCICOLO_PRESENT, P.FASCICOLO_VERIFIED, P.FASCICOLO_TO_RECONFIRM)
+# the states that carry over to the next campaign as "to be confirmed again" (A8)
+FASCICOLO_CARRIED = (P.FASCICOLO_PRESENT, P.FASCICOLO_VERIFIED)
 SALE_DESTINATIONS = (P.DESTINATION_SALE_OWN, P.DESTINATION_SOLD_TO_MILL, P.DESTINATION_MIXED)
 REGISTER_DESTINATIONS = (P.DESTINATION_SALE_OWN, P.DESTINATION_MIXED)
+# the monthly registration (R3) also for the mixed destination (A11)
+MONTHLY_DESTINATIONS = (P.DESTINATION_SALE_OWN, P.DESTINATION_MIXED)
 DESTINATIONS = tuple(choice for choice, _label in P.DESTINATION_CHOICES)
 FASCICOLO_STATUSES = tuple(choice for choice, _label in P.FASCICOLO_CHOICES)
+# the destination of a CUAA group is its most restrictive one (A5): the higher, the more duties
+DESTINATION_RANK = {
+    P.DESTINATION_UNKNOWN: 0, P.DESTINATION_SELF_USE: 1, P.DESTINATION_SOLD_TO_MILL: 2, P.DESTINATION_SALE_OWN: 3,
+    P.DESTINATION_MIXED: 4,
+}
 OPEN_TICKET_STATUSES = (
     QueueTicket.STATUS_REGISTERED, QueueTicket.STATUS_ACCEPTED, QueueTicket.STATUS_QUEUED, QueueTicket.STATUS_MILLING,
 )
@@ -126,6 +159,21 @@ OWN_MOVEMENT_KINDS = (TankMovement.KIND_MILLING_LOAD, TankMovement.KIND_CORRECTI
 # reasons: a start over the threshold (10-200 characters), a correction and its decisions (10-300)
 MIN_REASON = 10
 MAX_GUARD_REASON = 200
+# the structured reasons of an override (A8): the fascicolo is being set up at the CAA (with the
+# date of the request), checked on the SIAN, or another reason (its text required)
+REASON_CAA_PENDING = "caa_pending"
+REASON_SIAN_VERIFIED = "sian_verified"
+REASON_OTHER = "other"
+OVERRIDE_REASON_CODES = (REASON_CAA_PENDING, REASON_SIAN_VERIFIED, REASON_OTHER)
+REASON_TEXTS = {
+    REASON_CAA_PENDING: "Fascicolo in costituzione presso il CAA",
+    REASON_SIAN_VERIFIED: "Fascicolo verificato sul SIAN",
+}
+REASON_DATE_MAX_AGE_DAYS = 365
+# a customer transport document older than the weighing by more than this many days: a warning
+# (DPR 472/1996 art. 1 c. 3, A10)
+DOCUMENT_EARLY_DAYS = 3
+MAX_PREVIOUS_WEIGHINGS_DAYS = 120  # A9: the policy's days before the previous campaign's close
 MAX_REASON = 300
 MAX_NOTES = 2000
 MAX_DOCUMENT_NUMBER = 40
@@ -249,6 +297,18 @@ def _previous_campaign_start(campaign):
     return date(campaign.start_date.year - 1, 7, 1)
 
 
+def previous_campaign(campaign):
+    """The campaign before ``campaign`` (None when it was never opened)."""
+    return Campaign.objects.filter(end_date__lt=campaign.start_date).order_by("-start_date").first()
+
+
+def batch_campaign(batch):
+    """The campaign the oil of ``batch`` counts in: the local date of its completion (§1.1),
+    or today for a batch not completed."""
+    moment = batch.completed_at if batch is not None and batch.completed_at else None
+    return Campaign.for_date(timezone.localtime(moment).date() if moment else timezone.localdate())
+
+
 def _batch_kg(oil_kg, oil_liters, density, configured):
     """The kg of a batch: its kg, else its litres × its density (the configured one for the
     batches without one); None without oil."""
@@ -313,15 +373,22 @@ class Context:
     """What every position of one evaluation shares: the campaign, the policy, the density, the
     thresholds (read once), and the mill's history yield (read only when a customer needs it)."""
 
-    def __init__(self, campaign=None, *, policy=None):
+    def __init__(self, campaign=None, *, policy=None, guard=False):
         self.today = timezone.localdate()
         self.current = Campaign.current()
         self.campaign = campaign or self.current
         self.is_current = self.campaign.pk == self.current.pk
         self.policy = policy or current_policy()
+        # the milling start guard: a manual yield never below the history's (A7)
+        self.guard = guard
         self.density = read_density()
         self.start, self.end = campaign_range(self.campaign)
         self.history_start = timezone.make_aware(datetime.combine(_previous_campaign_start(self.campaign), time.min))
+        # the free validated weighings of the last days of the previous campaign count too (A9)
+        late_days = self.policy.self_use_previous_weighings_days
+        self.free_start = self.start - timedelta(days=int(late_days if late_days is not None else 30))
+        # the campaign whose fascicolo carries over as "to be confirmed again" (A8)
+        self.previous = previous_campaign(self.campaign)
         self.on = min(self.today, self.campaign.end_date)
         self.legal_row = thresholds.in_force(thresholds.FASCICOLO_SELF_USE_MAX, on=self.on)
         self.legal_kg = q2(self.legal_row.value)
@@ -381,6 +448,11 @@ class Position:
     yield_source: str = ""
     history_yield_percent: Decimal | None = None
     warnings: list = field(default_factory=list)
+    # A5: the group's most restrictive destination; A12: the customer number of the group's first
+    # member (the CSV's group column, "" alone); the members with their own profile and oil
+    group_destination: str = ""
+    group_key: str = ""
+    members: list = field(default_factory=list)
 
     @property
     def required(self):
@@ -407,24 +479,125 @@ def _resolve_yield(ctx, profile, group_history):
             if mill is not None:
                 history, history_source = mill, YIELD_MILL_HISTORY
     if profile is not None and profile.forecast_yield_percent is not None:
-        return q2(profile.forecast_yield_percent), YIELD_CUSTOMER, history
-    if ctx.campaign.forecast_yield_percent is not None:
-        return q2(ctx.campaign.forecast_yield_percent), YIELD_CAMPAIGN, history
-    if history is not None:
+        resolved = q2(profile.forecast_yield_percent), YIELD_CUSTOMER
+    elif ctx.campaign.forecast_yield_percent is not None:
+        resolved = q2(ctx.campaign.forecast_yield_percent), YIELD_CAMPAIGN
+    elif history is not None:
         return history, history_source, history
-    if ctx.policy.forecast_yield_percent is not None:
-        return q2(ctx.policy.forecast_yield_percent), YIELD_POLICY, history
-    return q2(ctx.policy.forecast_yield_fallback_percent), YIELD_FALLBACK, history
+    elif ctx.policy.forecast_yield_percent is not None:
+        resolved = q2(ctx.policy.forecast_yield_percent), YIELD_POLICY
+    else:
+        return q2(ctx.policy.forecast_yield_fallback_percent), YIELD_FALLBACK, history
+    if ctx.guard and history is not None and history > resolved[0]:
+        # the guard never trusts a manual yield below the history (A7): the view keeps the manual
+        # one with its warning, the SIAN never sees either
+        return history, history_source, history
+    return resolved[0], resolved[1], history
 
 
 def _code(code, **extra):
     return {"code": code, "severity": SEVERITY[code], **extra}
 
 
+def _cuaa_groups(customers):
+    """``(groups, members)`` of ``customers`` (``{id: Customer}``): ``groups`` ``{customer_id:
+    (member ids, sorted)}`` (the customers with the same effective CUAA; alone without one), and
+    ``members`` ``{member_id: (customer_number, full_name)}`` of every member. One query."""
+    cuaas = {effective_cuaa(customer) for customer in customers.values()} - {""}
+    members_of = {}  # effective CUAA -> member ids
+    members = {customer_id: (customer.customer_number, customer.full_name) for customer_id, customer in customers.items()}
+    if cuaas:
+        rows = Customer.objects.annotate(effective=_effective_cuaa_expression()).filter(effective__in=cuaas).values_list(
+            "id", "effective", "customer_number", "full_name",
+        )
+        for member_id, effective, number, name in rows:
+            members_of.setdefault(effective, set()).add(member_id)
+            members[member_id] = (number, name)
+    groups = {}
+    for customer_id, customer in customers.items():
+        effective = effective_cuaa(customer)
+        groups[customer_id] = tuple(sorted(members_of.get(effective, {customer_id}) if effective else {customer_id}))
+    return groups, members
+
+
+@dataclass
+class MemberProfile:
+    """The profile of a member for a campaign as the evaluation reads it: the stored one, or the
+    fascicolo carried over from the previous campaign (A8, ``carried``), or the defaults."""
+
+    oil_destination: str = P.DESTINATION_UNKNOWN
+    fascicolo_status: str = P.FASCICOLO_UNKNOWN
+    fascicolo_checked_on: object = None
+    external_oil_kg: Decimal = ZERO
+    forecast_yield_percent: Decimal | None = None
+    stored: bool = False
+    carried: bool = False
+
+
+def member_profiles(member_ids, campaign, previous=None) -> dict:
+    """``{member_id: MemberProfile}`` of ``member_ids`` for ``campaign``: a member without a
+    profile whose fascicolo was present or verified in ``previous`` shows it as
+    ``to_reconfirm`` (A8). Two queries at most."""
+    ids = list(member_ids)
+    stored = {profile.customer_id: profile for profile in P.objects.filter(customer_id__in=ids, campaign=campaign)}
+    result = {}
+    for member_id, profile in stored.items():
+        result[member_id] = MemberProfile(
+            oil_destination=profile.oil_destination, fascicolo_status=profile.fascicolo_status,
+            fascicolo_checked_on=profile.fascicolo_checked_on, external_oil_kg=q2(profile.external_oil_kg),
+            forecast_yield_percent=profile.forecast_yield_percent, stored=True,
+            carried=profile.fascicolo_status == P.FASCICOLO_TO_RECONFIRM,
+        )
+    missing = [member_id for member_id in ids if member_id not in stored]
+    if missing and previous is not None:
+        rows = P.objects.filter(customer_id__in=missing, campaign=previous, fascicolo_status__in=FASCICOLO_CARRIED).values_list(
+            "customer_id", "fascicolo_checked_on",
+        )
+        for member_id, checked_on in rows:
+            result[member_id] = MemberProfile(fascicolo_status=P.FASCICOLO_TO_RECONFIRM, fascicolo_checked_on=checked_on,
+                                              carried=True)
+    for member_id in ids:
+        result.setdefault(member_id, MemberProfile())
+    return result
+
+
+def group_state(group, profiles):
+    """``(fascicolo_ok, destination, conflict_fields)`` of a CUAA group (A5): the fascicolo is
+    valid when at least one member's is present or verified (or carried over), the destination
+    is the most restrictive of the members', and the fields on which the members disagree
+    (a fascicolo valid for some and not for others, two known destinations)."""
+    states = [profiles[member] for member in group]
+    fascicolo_ok = any(state.fascicolo_status in FASCICOLO_OK for state in states)
+    destination = max((state.oil_destination for state in states), key=lambda value: DESTINATION_RANK.get(value, 0))
+    conflicts = []
+    if len(group) > 1:
+        known = {state.fascicolo_status in FASCICOLO_OK for state in states if state.fascicolo_status != P.FASCICOLO_UNKNOWN}
+        if len(known) > 1:
+            conflicts.append("fascicolo_status")
+        if len({state.oil_destination for state in states if state.oil_destination != P.DESTINATION_UNKNOWN}) > 1:
+            conflicts.append("oil_destination")
+    return fascicolo_ok, destination, conflicts
+
+
+def group_fascicolo_ok(customer, *, campaign=None) -> bool:
+    """Whether the CUAA group of ``customer`` has a valid fascicolo in ``campaign`` (default the
+    current one), without any threshold (A1, A6). Four queries at most."""
+    campaign = campaign or Campaign.current()
+    groups, _members = _cuaa_groups({customer.pk: customer})
+    group = groups[customer.pk]
+    profiles = member_profiles(group, campaign, previous_campaign(campaign))
+    return group_state(group, profiles)[0]
+
+
 def evaluate_many(customer_ids, *, campaign=None, ctx=None) -> dict:
     """``{customer_id: Position}`` of ``customer_ids`` for ``campaign`` (default: the current
     one), with a constant number of queries whatever their number. Raises
-    ``thresholds.ThresholdMissing`` when the legal threshold is missing."""
+    ``thresholds.ThresholdMissing`` when the legal threshold is missing.
+
+    The state is the CUAA group's (A5): its fascicolo (one member's is enough), its most
+    restrictive destination, its totals; ``COMPLIANCE_PROFILE_CONFLICT`` when its members
+    disagree. A fascicolo of the previous campaign not confirmed again counts, with
+    ``FASCICOLO_TO_RECONFIRM`` (A8)."""
     ids = sorted({int(customer_id) for customer_id in customer_ids if customer_id is not None})
     if not ids:
         return {}
@@ -437,21 +610,10 @@ def evaluate_many(customer_ids, *, campaign=None, ctx=None) -> dict:
     }
     if not customers:
         return {}
-    cuaas = {effective_cuaa(customer) for customer in customers.values()} - {""}
-    members_of = {}  # effective CUAA -> member ids
-    if cuaas:
-        rows = Customer.objects.annotate(effective=_effective_cuaa_expression()).filter(effective__in=cuaas).values_list(
-            "id", "effective",
-        )
-        for member_id, effective in rows:
-            members_of.setdefault(effective, set()).add(member_id)
-    groups = {}
-    for customer_id, customer in customers.items():
-        effective = effective_cuaa(customer)
-        groups[customer_id] = tuple(sorted(members_of.get(effective, {customer_id}) if effective else {customer_id}))
+    groups, members = _cuaa_groups(customers)
     all_ids = sorted({member for group in groups.values() for member in group})
 
-    profiles = {profile.customer_id: profile for profile in P.objects.filter(customer_id__in=all_ids, campaign=ctx.campaign)}
+    profiles = member_profiles(all_ids, ctx.campaign, ctx.previous)
     loaded = {}
     history = {}  # member -> yields of the last two campaigns
     batches = MillingBatch.objects.filter(
@@ -470,7 +632,8 @@ def evaluate_many(customer_ids, *, campaign=None, ctx=None) -> dict:
     open_olives = {}
     if ctx.is_current:
         # every open partita, whatever campaign numbered it: its olives are milled now (prudent);
-        # the free weighings only of this campaign (an old one never enqueued is no forecast)
+        # the free weighings of this campaign and of the last days of the previous one (A9): an
+        # older one never enqueued is no forecast
         tickets = QueueTicket.objects.filter(customer_id__in=all_ids, status__in=OPEN_TICKET_STATUSES).values_list(
             "customer_id", "olives_kg",
         )
@@ -478,7 +641,7 @@ def evaluate_many(customer_ids, *, campaign=None, ctx=None) -> dict:
             open_olives[member_id] = open_olives.get(member_id, ZERO) + Decimal(olives or 0)
         free = Weighing.objects.filter(
             customer_id__in=all_ids, is_validated=True, queue_ticket__isnull=True,
-            occurred_at__gte=ctx.start, occurred_at__lt=ctx.end,
+            occurred_at__gte=ctx.free_start, occurred_at__lt=ctx.end,
         ).values_list("customer_id", "net_kg")
         for member_id, net_kg in free:
             open_olives[member_id] = open_olives.get(member_id, ZERO) + Decimal(net_kg or 0)
@@ -499,7 +662,7 @@ def evaluate_many(customer_ids, *, campaign=None, ctx=None) -> dict:
         for member in group:
             if member in member_yield:
                 continue
-            resolved = _resolve_yield(ctx, profiles.get(member), group_history[group])
+            resolved = _resolve_yield(ctx, profiles[member], group_history[group])
             member_yield[member] = resolved
             olives = open_olives.get(member, ZERO)
             member_forecast[member] = q2(olives * resolved[0] / HUNDRED) if olives > 0 else ZERO
@@ -507,17 +670,15 @@ def evaluate_many(customer_ids, *, campaign=None, ctx=None) -> dict:
     positions = {}
     for customer_id, customer in customers.items():
         group = groups[customer_id]
-        profile = profiles.get(customer_id)
+        profile = profiles[customer_id]
         loaded_kg = q2(sum((loaded.get(member, ZERO) for member in group), ZERO))
-        external_kg = q2(sum((profiles[member].external_oil_kg for member in group if member in profiles), ZERO))
+        external_kg = q2(sum((profiles[member].external_oil_kg for member in group), ZERO))
         forecast_kg = q2(sum((member_forecast[member] for member in group), ZERO)) if ctx.is_current else ZERO
         total_kg = loaded_kg + external_kg + forecast_kg
-        destination = profile.oil_destination if profile else P.DESTINATION_UNKNOWN
-        fascicolo = profile.fascicolo_status if profile else P.FASCICOLO_UNKNOWN
+        fascicolo_ok, destination, conflicts = group_state(group, profiles)
         kg = {"total_kg": str(total_kg), "threshold_kg": str(ctx.threshold_kg)}
         codes = []
         required_reason = None
-        fascicolo_ok = fascicolo in FASCICOLO_OK
         if fascicolo_ok:
             status = GREEN
         elif destination in SALE_DESTINATIONS:
@@ -531,11 +692,18 @@ def evaluate_many(customer_ids, *, campaign=None, ctx=None) -> dict:
             status = GREEN
         if required_reason:
             codes.append(_code(FASCICOLO_REQUIRED, reason=required_reason, **kg))
-        if (destination == P.DESTINATION_UNKNOWN or fascicolo == P.FASCICOLO_UNKNOWN) and customer_id in weighed:
+        carried = [member for member in group if profiles[member].carried]
+        if fascicolo_ok and carried and not any(profiles[member].fascicolo_status in FASCICOLO_CARRIED for member in group):
+            # valid only through a fascicolo of the previous campaign: the office confirms it again
+            codes.append(_code(FASCICOLO_TO_RECONFIRM, customer_ids=carried))
+        if conflicts:
+            codes.append(_code(COMPLIANCE_PROFILE_CONFLICT, fields=conflicts))
+        if ((profile.oil_destination == P.DESTINATION_UNKNOWN or profile.fascicolo_status == P.FASCICOLO_UNKNOWN)
+                and customer_id in weighed):
             codes.append(_code(COMPLIANCE_PROFILE_MISSING))
         if destination in REGISTER_DESTINATIONS:
             codes.append(_code(CUSTOMER_REGISTER_REQUIRED))
-        if (destination == P.DESTINATION_SALE_OWN and ctx.monthly_kg is not None
+        if (destination in MONTHLY_DESTINATIONS and ctx.monthly_kg is not None
                 and loaded_kg + external_kg > ctx.monthly_kg):
             codes.append(_code(MONTHLY_REGISTRATION_EXCEEDED, loaded_kg=str(loaded_kg + external_kg),
                                limit_kg=str(ctx.monthly_kg)))
@@ -549,10 +717,10 @@ def evaluate_many(customer_ids, *, campaign=None, ctx=None) -> dict:
             customer_number=customer.customer_number,
             display_name=customer.full_name,
             group_ids=group,
-            oil_destination=destination,
-            fascicolo_status=fascicolo,
-            fascicolo_checked_on=profile.fascicolo_checked_on if profile else None,
-            has_profile=profile is not None,
+            oil_destination=profile.oil_destination,
+            fascicolo_status=profile.fascicolo_status,
+            fascicolo_checked_on=profile.fascicolo_checked_on,
+            has_profile=profile.stored,
             loaded_kg=loaded_kg,
             external_kg=external_kg,
             forecast_kg=forecast_kg,
@@ -568,6 +736,17 @@ def evaluate_many(customer_ids, *, campaign=None, ctx=None) -> dict:
             yield_source=yield_source,
             history_yield_percent=history_percent,
             warnings=warnings,
+            group_destination=destination,
+            group_key=members[group[0]][0] if len(group) > 1 else "",
+            members=[
+                {"customer_id": member, "customer_number": members[member][0], "display_name": members[member][1],
+                 "oil_destination": profiles[member].oil_destination, "fascicolo_status": profiles[member].fascicolo_status,
+                 "fascicolo_ok": profiles[member].fascicolo_status in FASCICOLO_OK,
+                 "fascicolo_carried_over": profiles[member].carried,
+                 "loaded_kg": str(q2(loaded.get(member, ZERO))), "external_kg": str(profiles[member].external_oil_kg),
+                 "forecast_kg": str(member_forecast[member] if ctx.is_current else ZERO)}
+                for member in group
+            ],
         )
     return positions
 
@@ -600,9 +779,73 @@ def position_body(position, ctx):
         "codes": position.badges(),
         "warnings": list(position.warnings),
         "group_size": position.group_size,
+        # A5: the state is the CUAA group's; the members with their own profile (STAFF only: the
+        # office's form, never a CF, CUAA or VAT number)
+        "group_destination": position.group_destination,
+        "group_key": position.group_key,
+        "members": [dict(member) for member in position.members] if position.group_size > 1 else [],
+        "fascicolo_status": position.fascicolo_status,
+        "fascicolo_carried_over": position.fascicolo_status == P.FASCICOLO_TO_RECONFIRM,
         "policy": ctx.policy.self_use_policy,
+        "reason_codes": list(OVERRIDE_REASON_CODES),
         "is_current_campaign": ctx.is_current,
     }
+
+
+# --- the structured reasons of an override (A8) -----------------------------------------------
+
+
+def structured_reason(value, *, reason_code=None, reason_date=None):
+    """The reason of an override (a start over the threshold, a molenda without a fascicolo):
+    ``(reason, given)`` where ``reason`` is ``{reason_code, reason_date, note, reason}`` or None
+    when it is missing or not valid, and ``given`` whether the request carried one at all.
+
+    ``value``: the free text, or a dict ``{reason_code, reason_date, reason}`` (the delivery's
+    confirmation item, the set-status body). The codes (A8): ``caa_pending`` (the fascicolo is
+    being set up at the CAA: ``reason_date``, the day of the request, required, not in the future
+    nor more than a year back), ``sian_verified`` (checked on the SIAN), ``other`` (the text of
+    10 to 200 characters required). A text without a code is ``other`` (the clients before the
+    structured reasons). ``reason`` is the text for the audit: the code's text, its date and the
+    note, or the free text."""
+    if isinstance(value, dict):
+        reason_code = value.get("reason_code", reason_code)
+        reason_date = value.get("reason_date", reason_date)
+        value = value.get("reason")
+    note = value.strip() if isinstance(value, str) else ""
+    code = reason_code.strip() if isinstance(reason_code, str) else ""
+    raw_date = reason_date.strip() if isinstance(reason_date, str) else ""
+    given = bool(note or code or raw_date)
+    if not given:
+        return None, False
+    if not code:
+        code = REASON_OTHER
+    if code not in OVERRIDE_REASON_CODES or len(note) > MAX_GUARD_REASON:
+        return None, True
+    day = parse_date(raw_date) if raw_date else None
+    if raw_date and day is None:
+        return None, True
+    today = timezone.localdate()
+    if day is not None and (day > today or day < today - timedelta(days=REASON_DATE_MAX_AGE_DAYS)):
+        return None, True
+    if code == REASON_OTHER:
+        if len(note) < MIN_REASON:
+            return None, True
+        text_value = note
+    else:
+        if code == REASON_CAA_PENDING and day is None:
+            return None, True
+        text_value = REASON_TEXTS[code]
+        if day is not None:
+            text_value += f" (dal {day.strftime('%d/%m/%Y')})"
+        if note:
+            text_value += f": {note}"
+    return {"reason_code": code, "reason_date": day.isoformat() if day else None, "note": note,
+            "reason": text_value[:MAX_REASON]}, True
+
+
+def reason_payload(reason):
+    """The structured reason for an audit payload: the code, the date and the text typed."""
+    return {"reason": reason["reason"], "reason_code": reason["reason_code"], "reason_date": reason["reason_date"]}
 
 
 # --- the seams of §1.5 ------------------------------------------------------------------------
@@ -617,44 +860,103 @@ def _guard_data(ticket, position, ctx):
         "forecast_kg": str(position.forecast_kg),
         "total_kg": str(position.total_kg),
         "threshold_kg": str(position.threshold_kg),
+        "forecast_yield_percent": text(position.yield_percent),
         "policy": ctx.policy.self_use_policy,
     }
+
+
+def _molenda_start_warnings(ticket, *, fascicolo_ok, policy):
+    """A1: the warning at the start of a milling whose price list has a molenda, for a producer
+    whose CUAA group has no fascicolo: the molenda would then follow ``self_use_policy`` at the
+    delivery (a reason, or a refusal). Never a stop here."""
+    if fascicolo_ok:
+        return []
+    from . import pricing  # pricing is read only here: no import cycle at load
+
+    price_list = pricing.applicable_price_list(pricing.partita_day(ticket))
+    if price_list is None or not price_list.molenda_mode:
+        return []
+    return [{"code": MOLENDA_WITHOUT_FASCICOLO, "severity": "warning", "ticket_id": ticket.id, "policy": policy,
+             "molenda_mode": price_list.molenda_mode}]
+
+
+def _reason_refusal(code, detail, *, given, data):
+    return ComplianceError(409, code, detail, reason_required=True, overridable=True, reason_invalid=given,
+                           reason_codes=list(OVERRIDE_REASON_CODES), **data)
+
+
+def _guard_threshold_missing(ticket, exc, policy_row, *, actor, reason):
+    """A6: without the legal threshold the guard cannot weigh the totals. A producer whose group
+    has a fascicolo starts; otherwise ``self_use_policy`` decides: ``warn`` starts with the
+    warning, ``confirm`` asks a reason (409 ``threshold_missing`` until a valid one), ``block``
+    refuses (409, ``overridable: false``)."""
+    logger.error("Self-use threshold %s missing: the milling of ticket %s is checked by the policy", exc.code, ticket.id)
+    customer = ticket.customer
+    fascicolo_ok = group_fascicolo_ok(customer)
+    policy = policy_row.self_use_policy
+    if fascicolo_ok:
+        return []
+    extra = _molenda_start_warnings(ticket, fascicolo_ok=False, policy=policy)
+    data = {"ticket_id": ticket.id, "threshold": exc.code, "policy": policy}
+    payload = {"ticket_id": ticket.id, "customer_number": customer.customer_number, "codes": [THRESHOLD_MISSING],
+               "threshold": exc.code, "policy": policy}
+    warning = {"code": THRESHOLD_MISSING, "severity": "warning", "threshold": exc.code}
+    if policy == AdminPolicy.SELF_USE_WARN:
+        audit("compliance.milling_warned", payload, actor=actor, target=ticket)
+        return [warning] + extra
+    if policy == AdminPolicy.SELF_USE_CONFIRM:
+        parsed, given = structured_reason(reason)
+        if parsed is not None:
+            audit("compliance.override", {**payload, **reason_payload(parsed)}, actor=actor, target=ticket)
+            staff_alerts.publish("compliance.override", actor=actor, ticket_id=ticket.id)
+            return [{**warning, "overridden": True}] + extra
+        raise _reason_refusal(THRESHOLD_MISSING, "Soglia di legge dell'autoconsumo non configurata: indica il motivo dell'avvio "
+                              "o chiedi all'amministratore di registrarla.", given=given, data=data)
+    raise ComplianceError(409, THRESHOLD_MISSING, "Soglia di legge dell'autoconsumo non configurata: la molitura è bloccata.",
+                          reason_required=False, overridable=False, reason_invalid=False, **data)
 
 
 def guard_milling_start(ticket, *, actor, reason=None) -> list:
     """The start of the milling of ``ticket`` (queued → milling) against the fascicolo rule:
     ``[]`` (or the warnings of a start that goes ahead) or ``ComplianceError`` 409
-    ``fascicolo_required``. Writes its audit (``compliance.milling_warned``,
-    ``compliance.override``) and the staff event of an override in the caller's transaction."""
+    ``fascicolo_required`` (``threshold_missing`` without the legal threshold, A6). Writes its
+    audit (``compliance.milling_warned``, ``compliance.override``) and the staff event of an
+    override in the caller's transaction.
+
+    The evaluation is the group's (A5) with the prudent yield of the guard: a manual yield below
+    the history counts as the history (A7). ``reason``: a text (``other``) or a structured reason
+    ``{reason_code, reason_date, reason}`` (A8, ``structured_reason``). A producer without a
+    fascicolo whose price list has a molenda also gets ``MOLENDA_WITHOUT_FASCICOLO`` (A1)."""
+    policy_row = current_policy()
     try:
-        ctx = Context()
+        ctx = Context(policy=policy_row, guard=True)
         position = evaluate(ticket.customer_id, ctx=ctx)
-    except thresholds.ThresholdMissing:
-        logger.error("Self-use threshold missing: the milling of ticket %s starts unchecked", ticket.id)
-        return [{"code": "threshold_missing"}]
-    if position is None or not position.required:
+    except thresholds.ThresholdMissing as exc:
+        return _guard_threshold_missing(ticket, exc, policy_row, actor=actor, reason=reason)
+    if position is None:
         return []
-    data = _guard_data(ticket, position, ctx)
     policy = ctx.policy.self_use_policy
+    extra = _molenda_start_warnings(ticket, fascicolo_ok=position.fascicolo_ok, policy=policy)
+    if not position.required:
+        return extra
+    data = _guard_data(ticket, position, ctx)
     payload = {"ticket_id": ticket.id, "customer_number": position.customer_number, "codes": [FASCICOLO_REQUIRED],
                "reason_code": position.required_reason, "total_kg": data["total_kg"], "forecast_kg": data["forecast_kg"],
-               "threshold_kg": data["threshold_kg"], "policy": policy}
+               "threshold_kg": data["threshold_kg"], "policy": policy, "group_size": position.group_size}
     warning = {"code": FASCICOLO_REQUIRED, "reason": position.required_reason, "total_kg": data["total_kg"],
                "threshold_kg": data["threshold_kg"]}
     if policy == AdminPolicy.SELF_USE_WARN:
         audit("compliance.milling_warned", payload, actor=actor, target=ticket)
-        return [warning]
-    given = (reason or "").strip() if isinstance(reason, str) else ""
+        return [warning] + extra
     if policy == AdminPolicy.SELF_USE_CONFIRM:
-        if MIN_REASON <= len(given) <= MAX_GUARD_REASON:
-            audit("compliance.override", {**payload, "reason": given}, actor=actor, target=ticket)
+        parsed, given = structured_reason(reason)
+        if parsed is not None:
+            audit("compliance.override", {**payload, **reason_payload(parsed)}, actor=actor, target=ticket)
             staff_alerts.publish("compliance.override", actor=actor, ticket_id=ticket.id)
-            return [{**warning, "overridden": True}]
-        raise ComplianceError(
-            409, "fascicolo_required",
-            "Fascicolo richiesto prima della molitura: indica il motivo dell'avvio (da 10 a 200 caratteri).",
-            reason_required=True, overridable=True, reason_invalid=bool(given), **data,
-        )
+            return [{**warning, "overridden": True}] + extra
+        raise _reason_refusal("fascicolo_required",
+                              "Fascicolo richiesto prima della molitura: indica il motivo dell'avvio (da 10 a 200 caratteri).",
+                              given=given, data=data)
     raise ComplianceError(
         409, "fascicolo_required",
         "Fascicolo richiesto prima della molitura: la molitura è bloccata finché il profilo del cliente non è aggiornato.",
@@ -668,7 +970,11 @@ def _has_oil(batch):
 
 def oil_edit_allowed(batch) -> tuple:
     """``(True, "")`` while the operator may still edit the oil of ``batch`` freely; otherwise
-    ``(False, "correction_pending")`` or ``(False, "oil_locked")``."""
+    ``(False, "correction_pending")`` or ``(False, "oil_locked")``.
+
+    With the policy ``completion`` (the default since the domain review, A4) a completed milling
+    is locked once its oil is recorded: a milling completed without oil still gets its first
+    measure (the PATCH, or a reopening), afterwards only a correction changes it."""
     if batch is None or batch.pk is None:
         return True, ""
     if OilCorrection.objects.filter(batch_id=batch.pk, status=OilCorrection.STATUS_PENDING).exists():
@@ -683,7 +989,8 @@ def oil_edit_allowed(batch) -> tuple:
     )
     if moved.exists():
         return False, "oil_locked"  # the oil left the milling's own load (molenda, a withdrawal, a transfer)
-    if ticket.status == QueueTicket.STATUS_COMPLETED and current_policy().oil_edit_lock == AdminPolicy.OIL_LOCK_COMPLETION:
+    if (ticket.status == QueueTicket.STATUS_COMPLETED and _has_oil(batch)
+            and current_policy().oil_edit_lock == AdminPolicy.OIL_LOCK_COMPLETION):
         return False, "oil_locked"
     return True, ""
 
@@ -698,10 +1005,17 @@ def badges(customer_ids, *, campaign=None) -> dict:
     return {customer_id: position.badges() for customer_id, position in positions.items() if position.codes}
 
 
-def advisories_for_oil_transfer(customer, *, kind) -> list:
+def advisories_for_oil_transfer(customer, *, kind, campaign=None) -> list:
     """The notes of an oil transfer of ``customer`` (``kind`` ``molenda`` or ``oil_payment``):
     R8 self-invoice of an exempt agricultural producer, R9 the document, and no sale of oil by a
-    producer without a fascicolo."""
+    producer without a fascicolo.
+
+    The fascicolo is the CUAA group's (A5) in ``campaign`` (the molenda passes the campaign of
+    the milling, ``batch_campaign``; default the current one). For a molenda ``FASCICOLO_NO_SALE``
+    follows ``self_use_policy`` (A1): ``warn`` a warning to acknowledge, ``confirm`` (default) a
+    warning confirmed only with a structured reason (``reason_required``, ``reason_codes``; the
+    delivery then calls ``record_transfer_override``), ``block`` a refusal: ComplianceError 409
+    ``fascicolo_no_sale`` (``overridable: false``)."""
     if kind not in TRANSFER_KINDS:
         raise ValueError(f"unknown oil transfer kind {kind!r}")
     if customer is None:
@@ -711,10 +1025,33 @@ def advisories_for_oil_transfer(customer, *, kind) -> list:
         # info, as payments §1.4 (R8): a note for the office's self-invoice, never a confirmation
         advisories.append({"code": SELF_INVOICE_REQUIRED, "severity": "info", "kind": kind})
     advisories.append({"code": OIL_PAYMENT_DOCUMENT, "severity": "info", "kind": kind})
-    profile = P.objects.filter(customer_id=customer.pk, campaign=Campaign.current()).only("fascicolo_status").first()
-    if profile is None or profile.fascicolo_status not in FASCICOLO_OK:
-        advisories.append({"code": FASCICOLO_NO_SALE, "severity": "warning", "kind": kind})
+    campaign = campaign or Campaign.current()
+    if group_fascicolo_ok(customer, campaign=campaign):
+        return advisories
+    advisory = {"code": FASCICOLO_NO_SALE, "severity": "warning", "kind": kind, "campaign_id": campaign.id}
+    if kind == "molenda":
+        policy = current_policy().self_use_policy
+        advisory["policy"] = policy
+        if policy == AdminPolicy.SELF_USE_BLOCK:
+            raise ComplianceError(409, "fascicolo_no_sale",
+                                  "Molenda non consentita: il produttore non ha il fascicolo aziendale. Registra la consegna "
+                                  "con il pagamento in denaro o aggiorna il profilo del cliente.",
+                                  kind=kind, policy=policy, overridable=False, campaign_id=campaign.id)
+        if policy == AdminPolicy.SELF_USE_CONFIRM:
+            advisory.update(reason_required=True, reason_codes=list(OVERRIDE_REASON_CODES))
+    advisories.append(advisory)
     return advisories
+
+
+def record_transfer_override(ticket, reason, *, kind, actor, policy=None, **data):
+    """The audit ``compliance.override`` (``kind``: ``molenda``) of an oil transfer confirmed for a
+    producer without a fascicolo (A1), with the structured reason, and the staff event. ``data``:
+    ids and kg only."""
+    audit("compliance.override", {
+        "ticket_id": ticket.id, "customer_number": ticket.customer.customer_number, "codes": [FASCICOLO_NO_SALE],
+        "kind": kind, "policy": policy or current_policy().self_use_policy, **data, **reason_payload(reason),
+    }, actor=actor, target=ticket)
+    staff_alerts.publish("compliance.override", actor=actor, ticket_id=ticket.id)
 
 
 # --- the "Autoconsumo" view -------------------------------------------------------------------
@@ -740,6 +1077,8 @@ def self_use_row(position):
         "customer_number": position.customer_number,
         "display_name": position.display_name,
         "group_size": position.group_size,
+        "group_key": position.group_key,
+        "group_destination": position.group_destination,
         "oil_destination": position.oil_destination,
         "fascicolo_status": position.fascicolo_status,
         "fascicolo_checked_on": position.fascicolo_checked_on.isoformat() if position.fascicolo_checked_on else None,
@@ -852,12 +1191,16 @@ def profile_snapshot(profile):
     }
 
 
-def profile_body(profile, customer):
+def profile_body(profile, customer, position=None):
+    """The stored profile of the campaign; without one, the fascicolo carried over from the
+    previous campaign (``to_reconfirm``, A8) as the evaluation (``position``) reads it."""
+    carried = profile is None and position is not None and position.fascicolo_status == P.FASCICOLO_TO_RECONFIRM
+    checked_on = profile.fascicolo_checked_on if profile else (position.fascicolo_checked_on if carried else None)
     return {
         "exists": profile is not None,
         "oil_destination": profile.oil_destination if profile else P.DESTINATION_UNKNOWN,
-        "fascicolo_status": profile.fascicolo_status if profile else P.FASCICOLO_UNKNOWN,
-        "fascicolo_checked_on": profile.fascicolo_checked_on.isoformat() if profile and profile.fascicolo_checked_on else None,
+        "fascicolo_status": profile.fascicolo_status if profile else (P.FASCICOLO_TO_RECONFIRM if carried else P.FASCICOLO_UNKNOWN),
+        "fascicolo_checked_on": checked_on.isoformat() if checked_on else None,
         "external_oil_kg": str(profile.external_oil_kg) if profile else "0.00",
         "forecast_yield_percent": text(profile.forecast_yield_percent) if profile else None,
         "notes": profile.notes if profile else "",
@@ -878,7 +1221,7 @@ def customer_compliance(customer, *, campaign=None, warnings=None):
         "campaigns": campaigns_body(ctx),
         "cuaa": customer.cuaa,
         "cuaa_source": cuaa_source(customer),
-        "profile": profile_body(profile, customer),
+        "profile": profile_body(profile, customer, position),
         "evaluation": position_body(position, ctx),
         "sources": ctx.threshold_sources(),
         "warnings": list(warnings or []),
@@ -908,6 +1251,8 @@ def clean_profile(data):
             errors["oil_destination"] = "Destinazione non valida."
         values["oil_destination"] = data["oil_destination"]
     if "fascicolo_status" in data:
+        # "to_reconfirm" is the service's (update_profile accepts it only unchanged): the office
+        # confirms it with present or verified
         if data["fascicolo_status"] not in FASCICOLO_STATUSES:
             errors["fascicolo_status"] = "Stato del fascicolo non valido."
         values["fascicolo_status"] = data["fascicolo_status"]
@@ -942,6 +1287,19 @@ def clean_profile(data):
     return values
 
 
+def _carried_fascicolo(customer, campaign):
+    """``(fascicolo_checked_on,)`` of the fascicolo present or verified in the campaign before
+    ``campaign`` when ``customer`` has no profile for ``campaign`` yet, else None (A8)."""
+    if P.objects.filter(customer=customer, campaign=campaign).exists():
+        return None
+    previous = previous_campaign(campaign)
+    if previous is None:
+        return None
+    rows = P.objects.filter(customer=customer, campaign=previous, fascicolo_status__in=FASCICOLO_CARRIED).values_list(
+        "fascicolo_checked_on", flat=True)[:1]
+    return (rows[0],) if rows else None
+
+
 def update_profile(customer_id, data, *, campaign=None, actor):
     """PATCH of the profile of a customer for a campaign (created when missing) and of its
     ``cuaa``. Returns ``(customer, warnings)``."""
@@ -951,15 +1309,20 @@ def update_profile(customer_id, data, *, campaign=None, actor):
         if customer is None:
             raise ComplianceError(404, "not_found", "Cliente non trovato.")
         campaign = campaign or Campaign.current()
+        defaults = {"collected_at": timezone.now(), "collected_by": actor if getattr(actor, "is_authenticated", False) else None}
+        carried = _carried_fascicolo(customer, campaign)
+        if carried is not None:
+            # A8: the new campaign's profile starts from the previous fascicolo, to be confirmed again
+            defaults.update(fascicolo_status=P.FASCICOLO_TO_RECONFIRM, fascicolo_checked_on=carried[0])
         try:
             with transaction.atomic():
-                profile, created = P.objects.get_or_create(
-                    customer=customer, campaign=campaign,
-                    defaults={"collected_at": timezone.now(), "collected_by": actor if getattr(actor, "is_authenticated", False) else None},
-                )
+                profile, created = P.objects.get_or_create(customer=customer, campaign=campaign, defaults=defaults)
         except IntegrityError:  # created by a concurrent request: lock it below
             profile, created = P.objects.get(customer=customer, campaign=campaign), False
         profile = P.objects.select_for_update().get(pk=profile.pk)
+        if values.get("fascicolo_status") == P.FASCICOLO_TO_RECONFIRM and profile.fascicolo_status != P.FASCICOLO_TO_RECONFIRM:
+            raise ComplianceError(400, "invalid_profile", "Dati del profilo non validi.", errors={
+                "fascicolo_status": "«Da riconfermare» lo assegna il sistema: indica presente, verificato o assente."})
         before = None if created else profile_snapshot(profile)
         notes_changed = "notes" in values and values["notes"] != profile.notes
         changed = [name for name in PROFILE_FIELDS if name in values and getattr(profile, name) != values[name]]
@@ -1003,6 +1366,8 @@ def policy_body(policy=None):
         "oil_correction_roles": policy.oil_correction_roles,
         "oil_correction_four_eyes_percent": text(policy.oil_correction_four_eyes_percent),
         "oil_edit_lock": policy.oil_edit_lock,
+        "self_use_previous_weighings_days": policy.self_use_previous_weighings_days,
+        "reason_codes": list(OVERRIDE_REASON_CODES),
         "legal_threshold_kg": str(ctx.legal_kg),
         "threshold_kg": str(ctx.threshold_kg),
         "mill_history_yield_percent": text(mill),
@@ -1062,6 +1427,11 @@ def clean_policy(data):
             data["oil_correction_four_eyes_percent"], "oil_correction_four_eyes_percent", errors=errors, minimum=ZERO,
             maximum=MAX_PERCENT, allow_null=True,
         )
+    if "self_use_previous_weighings_days" in data:
+        days = data["self_use_previous_weighings_days"]
+        if isinstance(days, bool) or not isinstance(days, int) or not 0 <= days <= MAX_PREVIOUS_WEIGHINGS_DAYS:
+            errors["self_use_previous_weighings_days"] = f"Un numero intero di giorni da 0 a {MAX_PREVIOUS_WEIGHINGS_DAYS}."
+        values["self_use_previous_weighings_days"] = days
     if errors:
         raise ComplianceError(400, errors.code("invalid_policy"), "Regole non valide.", errors=dict(errors))
     return values
@@ -1187,8 +1557,10 @@ def _threshold_value(data, errors):
 
 
 def create_threshold(data, *, actor):
-    """A new dated version of a legal threshold (superuser): ``{code, value, valid_from,
-    source_title, source_url, notes}``; unit and period come from the code's other versions."""
+    """A new dated version of a legal threshold (ADMINS, A12): ``{code, value, valid_from,
+    source_title, source_url, notes, reason?}``; unit and period come from the code's other
+    versions. A ``valid_from`` in the past (a law already in force, recorded late) needs a
+    ``reason`` of 10 to 300 characters: the audit marks it ``retroactive`` with the reason."""
     if not isinstance(data, dict):
         raise ComplianceError(400, "invalid_threshold", "Soglia non valida.", errors={})
     errors = FieldErrors()
@@ -1203,10 +1575,13 @@ def create_threshold(data, *, actor):
     valid_from = _date_value(data.get("valid_from"), "valid_from", errors)
     if valid_from is None and "valid_from" not in errors:
         errors["valid_from"] = "Obbligatorio."
-    elif valid_from is not None and valid_from < timezone.localdate():
-        # a version dated in the past would change what was already checked (and around the
-        # PATCH's threshold_in_force): the law of a past day stays as it was recorded
-        errors["valid_from"] = "Una nuova versione parte da oggi o da una data futura."
+    retroactive = valid_from is not None and valid_from < timezone.localdate()
+    reason = ""
+    if retroactive:
+        # a version dated in the past changes what is checked from that day on: only with a reason
+        reason = data.get("reason").strip() if isinstance(data.get("reason"), str) else ""
+        if not MIN_REASON <= len(reason) <= MAX_REASON:
+            errors["reason"] = f"Una versione con una data passata richiede il motivo (da {MIN_REASON} a {MAX_REASON} caratteri)."
     texts = _threshold_texts(data, errors)
     if template is None and code in thresholds.CODES and "code" not in errors:
         errors["code"] = "Nessuna versione di questa soglia da cui ricavare unità e periodo."
@@ -1219,8 +1594,10 @@ def create_threshold(data, *, actor):
                 raise exists
             row = RegulatoryThreshold.objects.create(code=code, value=value, unit=template.unit, period=template.period,
                                                      valid_from=valid_from, **texts)
-            audit("threshold.changed", {"threshold_id": row.id, "code": code, "action": "created"}, actor=actor, target=row,
-                  before=None, after=_threshold_snapshot(row))
+            payload = {"threshold_id": row.id, "code": code, "action": "created", "retroactive": retroactive}
+            if retroactive:
+                payload["reason"] = reason
+            audit("threshold.changed", payload, actor=actor, target=row, before=None, after=_threshold_snapshot(row))
     except IntegrityError:  # a concurrent POST of the same version (uq_threshold_code_valid_from)
         raise exists from None
     return row
@@ -1270,7 +1647,7 @@ def update_threshold(threshold_id, data, *, actor):
 # --- the customer's transport document on a weighing (R12) ---------------------------------------
 
 
-def customer_document_body(weighing, *, changed=None):
+def customer_document_body(weighing, *, changed=None, warnings=None):
     body = {
         "weighing_id": weighing.id,
         "version": weighing.version,
@@ -1281,6 +1658,8 @@ def customer_document_body(weighing, *, changed=None):
     }
     if changed is not None:
         body["changed"] = changed
+    if warnings:
+        body["warnings"] = list(warnings)
     return body
 
 
@@ -1296,9 +1675,11 @@ def _document_role_check(weighing, ticket, role):
 
 
 def update_customer_document(weighing_id, data, *, actor, expected_version=None):
-    """PUT of ``{number, date}`` of a weighing: ``(weighing, changed)``; audit
-    ``weighing.customer_document_changed``. The date is not in the future and at most 365 days
-    old; a date needs a number."""
+    """PUT of ``{number, date}`` of a weighing: ``(weighing, changed, warnings)``; audit
+    ``weighing.customer_document_changed``. The date is not in the future, at most 365 days old
+    and not after the weighing's local date (A10); more than 3 days before it, the warning
+    ``document_date_early {days}`` (DPR 472/1996 art. 1 c. 3: the transport document goes with the
+    goods). A date needs a number."""
     errors = {}
     if not isinstance(data, dict):
         raise ComplianceError(400, "invalid_document", "Documento non valido.", errors={})
@@ -1329,10 +1710,18 @@ def update_customer_document(weighing_id, data, *, actor, expected_version=None)
         ticket = QueueTicket.objects.select_for_update().get(pk=weighing.queue_ticket_id) if weighing.queue_ticket_id else None
         _document_role_check(weighing, ticket, user_role(actor))
         check_version(weighing, expected_version)
+        weighed_on = timezone.localtime(weighing.occurred_at).date() if weighing.occurred_at else today
+        warnings = []
+        if day is not None:
+            if day > weighed_on:
+                raise ComplianceError(400, "invalid_document", "Documento non valido.",
+                                      errors={"date": "La data del documento non può essere successiva alla pesata."})
+            if (weighed_on - day).days > DOCUMENT_EARLY_DAYS:
+                warnings.append({"code": "document_date_early", "severity": "warning", "days": (weighed_on - day).days})
         before = {"number": weighing.customer_document_number,
                   "date": weighing.customer_document_date.isoformat() if weighing.customer_document_date else None}
         if weighing.customer_document_number == number and weighing.customer_document_date == day:
-            return weighing, False
+            return weighing, False, warnings
         weighing.customer_document_number = number
         weighing.customer_document_date = day
         weighing.save(update_fields=["customer_document_number", "customer_document_date"])
@@ -1340,7 +1729,7 @@ def update_customer_document(weighing_id, data, *, actor, expected_version=None)
             "weighing_id": weighing.id, "customer_id": weighing.customer_id, "queue_ticket_id": weighing.queue_ticket_id,
         }, actor=actor, target=weighing, before=before,
             after={"number": number, "date": day.isoformat() if day else None})
-        return weighing, True
+        return weighing, True, warnings
 
 
 # --- oil corrections ------------------------------------------------------------------------------
@@ -1397,7 +1786,41 @@ def _correction_payload(correction, ticket, **extra):
     return {"correction_id": correction.id, "batch_id": correction.batch_id, "ticket_id": ticket.id,
             "queue_number": ticket.queue_number, "customer_number": ticket.customer.customer_number,
             "deviation_percent": str(correction.deviation_percent),
+            "cumulative_deviation_percent": text(correction.cumulative_deviation_percent),
+            "crosses_fascicolo_threshold": correction.crosses_fascicolo_threshold,
             "requires_second_approval": correction.requires_second_approval, **extra}
+
+
+def _baseline_kg(batch, before_kg):
+    """The oil measured at the completion (A2): the baseline of the batch's first applied
+    correction (its ``before_kg`` for the corrections before the domain review), else the oil
+    the batch has now (no correction yet)."""
+    first = (OilCorrection.objects.filter(batch_id=batch.pk, status=OilCorrection.STATUS_APPLIED).order_by("id")
+             .values_list("baseline_kg", "before_kg").first())
+    if first is None:
+        return before_kg
+    return q2(first[0] if first[0] is not None else first[1])
+
+
+def _threshold_crossing(ticket, batch, before_kg, after_kg):
+    """A3: whether a correction of ``batch`` from ``before_kg`` to ``after_kg`` moves the total of
+    the CUAA group across the fascicolo threshold (either way) in the campaign of the milling,
+    for a producer without a fascicolo and without a sale destination (which needs one anyway).
+    ``{"crosses", "data"}``, ``data`` for the audit (kg as strings). Without the legal threshold
+    the crossing cannot be ruled out: it counts as one (``threshold_missing``)."""
+    try:
+        ctx = Context(batch_campaign(batch))
+        position = evaluate(ticket.customer_id, ctx=ctx)
+    except thresholds.ThresholdMissing:
+        logger.error("Self-use threshold missing: the correction of batch %s needs a second approval", batch.pk)
+        return {"crosses": True, "data": {"threshold_missing": True}}
+    if position is None or position.fascicolo_ok or position.group_destination in SALE_DESTINATIONS:
+        return {"crosses": False, "data": {}}
+    total_before = position.total_kg
+    total_after = total_before - q2(before_kg) + q2(after_kg)
+    crosses = (total_before > ctx.threshold_kg) != (total_after > ctx.threshold_kg)
+    data = {"total_before_kg": str(total_before), "total_after_kg": str(total_after), "threshold_kg": str(ctx.threshold_kg)}
+    return {"crosses": crosses, "data": data if crosses else {}}
 
 
 def _correction_values(correction, side):
@@ -1464,18 +1887,31 @@ def request_correction(batch_id, data, *, actor):
         if after.oil_kg == before_kg and after.oil_liters == before_liters:
             raise ComplianceError(400, "same_value", "L'olio indicato è uguale a quello registrato.")
         deviation = q2(abs(after.oil_kg - before_kg) / before_kg * HUNDRED)
+        # A2: the deviation from the oil measured at the completion, whatever the corrections in
+        # between (several small ones never add up to a large one with no second user); a single
+        # step above the threshold needs it too (back to the measure after an approved correction)
+        baseline = _baseline_kg(batch, before_kg)
+        cumulative = q2(abs(after.oil_kg - baseline) / baseline * HUNDRED) if baseline > 0 else deviation
         policy = current_policy()
         threshold = policy.oil_correction_four_eyes_percent
-        requires = threshold is not None and deviation > threshold
+        crossing = _threshold_crossing(ticket, batch, before_kg, after.oil_kg)
+        # A3: a correction across the fascicolo threshold of a producer without one: always two users
+        requires = (threshold is not None and max(deviation, cumulative) > threshold) or crossing["crosses"]
         correction = OilCorrection.objects.create(
             batch=batch, status=OilCorrection.STATUS_PENDING, reason=reason, measured_unit=after.unit,
             before_kg=before_kg, before_liters=before_liters, before_unit=batch.oil_measured_unit or "",
             density=after.density, after_kg=after.oil_kg, after_liters=after.oil_liters, deviation_percent=deviation,
+            baseline_kg=baseline, cumulative_deviation_percent=cumulative,
+            crosses_fascicolo_threshold=crossing["crosses"],
             requires_second_approval=requires, requested_by=_actor(actor),
             requested_by_username=actor.get_username() if _actor(actor) else "",
         )
-        audit("oil_correction.requested", _correction_payload(correction, ticket, reason=reason), actor=actor,
+        audit("oil_correction.requested",
+              _correction_payload(correction, ticket, reason=reason, **crossing["data"]), actor=actor,
               target=ticket, before=_correction_values(correction, "before"), after=_correction_values(correction, "after"))
+        if crossing["crosses"]:
+            staff_alerts.publish("oil_correction.threshold_crossed", actor=actor, id=correction.id, batch_id=batch.id,
+                                 ticket_id=ticket.id, customer_id=ticket.customer_id)
         if requires:
             staff_alerts.publish("oil_correction.requested", actor=actor, id=correction.id, batch_id=batch.id, ticket_id=ticket.id)
             return correction, False, []
@@ -1575,6 +2011,9 @@ def correction_body(correction, *, user=None, role=None, policy_roles=None):
         "after_kg": str(correction.after_kg),
         "after_liters": str(correction.after_liters),
         "deviation_percent": str(correction.deviation_percent),
+        "baseline_kg": text(correction.baseline_kg),
+        "cumulative_deviation_percent": text(correction.cumulative_deviation_percent),
+        "crosses_fascicolo_threshold": correction.crosses_fascicolo_threshold,
         "requires_second_approval": correction.requires_second_approval,
         "requested_by_id": correction.requested_by_id,
         "requested_by_username": correction.requested_by_username,

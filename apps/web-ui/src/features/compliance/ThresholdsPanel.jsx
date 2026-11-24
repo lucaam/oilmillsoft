@@ -35,12 +35,16 @@ import { complianceErrorText } from './complianceModel'
 const DATE_FORMAT = 'YYYY-MM-DD'
 const formatDay = (day) => (day ? moment(day, DATE_FORMAT).format('DD/MM/YYYY') : '—')
 
-// A new dated version of a legal threshold (superuser): code, value, start date and source.
+// A new dated version of a legal threshold (ADMINS, domain review A12): code, value, start date
+// and source; a start date in the past (a law already in force, recorded late) needs a reason
+// (`thresholds-new-reason`, 10-300 characters), which goes to the audit.
+const isPast = (day) => Boolean(day) && day < moment().format(DATE_FORMAT)
+
 function NewVersionFlyout({ codes, onClose }) {
   const { t } = useTranslation()
   const { touch } = useLayoutMode()
   const target = touch ? TOUCH_TARGET : undefined
-  const [form, setForm] = useState({ code: codes[0] ?? '', value: '', valid_from: null, source_title: '', source_url: '', notes: '' })
+  const [form, setForm] = useState({ code: codes[0] ?? '', value: '', valid_from: null, source_title: '', source_url: '', notes: '', reason: '' })
   const [errors, setErrors] = useState({})
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -50,7 +54,9 @@ function NewVersionFlyout({ codes, onClose }) {
     setError('')
     setErrors({})
     try {
-      await apiFetch('/regulatory-thresholds/', { method: 'POST', body: { ...form, value: String(form.value).replace(',', '.') } })
+      const { reason, ...fields } = form
+      const body = { ...fields, value: String(form.value).replace(',', '.'), ...(isPast(form.valid_from) ? { reason: reason.trim() } : {}) }
+      await apiFetch('/regulatory-thresholds/', { method: 'POST', body })
       onClose(true)
     } catch (saveError) {
       if (saveError?.data?.errors) setErrors(saveError.data.errors)
@@ -84,6 +90,13 @@ function NewVersionFlyout({ codes, onClose }) {
           <EuiDatePicker selected={form.valid_from ? moment(form.valid_from, DATE_FORMAT) : null} dateFormat="DD/MM/YYYY"
             onChange={(date) => set('valid_from', date ? date.format(DATE_FORMAT) : null)} fullWidth data-test-subj="thresholds-new-valid-from" />
         </EuiFormRow>
+        {isPast(form.valid_from) && (
+          <EuiFormRow label={t('compliance.thresholds.reason')} helpText={t('compliance.thresholds.reason_help')}
+            isInvalid={Boolean(errors.reason)} error={errors.reason} fullWidth>
+            <EuiTextArea value={form.reason} rows={2} maxLength={350} onChange={(event) => set('reason', event.target.value)} fullWidth
+              isInvalid={Boolean(errors.reason)} data-test-subj="thresholds-new-reason" />
+          </EuiFormRow>
+        )}
         <EuiFormRow label={t('compliance.thresholds.source_title')} isInvalid={Boolean(errors.source_title)} error={errors.source_title} fullWidth>
           <EuiFieldText value={form.source_title} maxLength={200} onChange={(event) => set('source_title', event.target.value)} fullWidth
             data-test-subj="thresholds-new-source-title" />
@@ -113,7 +126,8 @@ function NewVersionFlyout({ codes, onClose }) {
 // The legal thresholds (RegulatoryThreshold: docs/specs/amministrazione-sian-pacchetti.md §1.3,
 // §3.4, §3.5): `thresholds-table` with the version in force of each code as `thresholds-row-<code>`
 // (the other versions `thresholds-row-<code>-<id>`), value, unit, validity and source; "New
-// version" (`thresholds-new`, an EuiFlyout) for the superuser only (can(user, 'thresholds.write')).
+// version" (`thresholds-new`, an EuiFlyout) for the ADMINS (can(user, 'thresholds.create'), domain
+// review A12; the PATCH of a version stays the superuser's, 'thresholds.write').
 // A policy may be stricter than these values, never looser. Owner: ADM-1.
 // Contract: { user, onSaved }
 //   it reads GET /regulatory-thresholds/ (ADMINS) through lib/api.js, with its own loading,
@@ -126,7 +140,7 @@ export default function ThresholdsPanel({ user, onSaved }) {
   const { touch } = useLayoutMode()
   const target = touch ? TOUCH_TARGET : undefined
   const readable = can(user, 'compliance.policy')
-  const writable = can(user, 'thresholds.write')
+  const writable = can(user, 'thresholds.create')
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
   const [adding, setAdding] = useState(false)

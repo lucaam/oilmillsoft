@@ -343,6 +343,7 @@ def _patch(batch, liters="40.00"):
 
 
 def test_p16_with_delivery_the_oil_is_editable_until_the_delivery():
+    AdminPolicyFactory(oil_edit_lock=AdminPolicy.OIL_LOCK_DELIVERY)
     batch = milling()
     assert _patch(batch).status_code == 200
     OilSettlementFactory(ticket=QueueTicketFactory(status=Q.STATUS_COLLECTED))  # another partita: no effect
@@ -373,6 +374,7 @@ def test_p16_with_completion_the_oil_is_locked_at_the_completion():
 
 
 def test_p16_the_reopening_of_a_locked_partita_is_refused():
+    AdminPolicyFactory(oil_edit_lock=AdminPolicy.OIL_LOCK_DELIVERY)
     config = AppConfiguration.get_current()
     config.milling_capacity = 5
     config.save()
@@ -388,6 +390,7 @@ def test_p16_the_reopening_of_a_locked_partita_is_refused():
 
 
 def test_the_milling_own_load_and_its_corrections_never_lock_the_oil():
+    AdminPolicyFactory(oil_edit_lock=AdminPolicy.OIL_LOCK_DELIVERY)
     batch = milling()
     tank = StorageTankFactory()
     load = TankMovementFactory(milling_batch=batch, storage_tank=tank, kind=TankMovement.KIND_MILLING_LOAD, kg=D("37.79"),

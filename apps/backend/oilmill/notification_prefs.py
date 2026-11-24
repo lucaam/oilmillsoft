@@ -41,6 +41,7 @@ STAFF_TYPES = [
     "reconciliation.digest",
     "sian.due",
     "portal.locked",  # a receipt link locked by wrong PINs or birth dates (wave E integration, migration 0070)
+    "oil_correction.threshold_crossed",  # a correction across the fascicolo threshold (domain review A3, migration 0074)
 ]
 
 NOTIFICATION_TYPES = OPERATIONS_TYPES + STAFF_TYPES

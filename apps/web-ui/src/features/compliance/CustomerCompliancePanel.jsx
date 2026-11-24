@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import moment from 'moment'
 import {
+  EuiBadge,
+  EuiBasicTable,
   EuiButton,
   EuiCallOut,
   EuiDatePicker,
@@ -32,6 +34,7 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import ComplianceBadges from './ComplianceBadges'
 import {
   DESTINATIONS,
+  FASCICOLO_CARRIED,
   FASCICOLO_STATUSES,
   STATUS_COLOR,
   changedFields,
@@ -76,6 +79,11 @@ function payloadOf(form, fields) {
 //   <CustomerCompliancePanel customer user onChanged />: the content of the tab. GET/PATCH
 //     /customers/{id}/compliance/?campaign=; the PATCH sends only the changed fields and the
 //     header's undo (the PATCH with the previous values) is registered after the ok.
+// Domain review of wave E: the state is the CUAA group's (A5): the members with their own profile
+// and oil (`compliance-group`, rows `compliance-group-member-<id>`) and the group's destination
+// when it is not the customer's (`compliance-group-destination`); a fascicolo carried over from
+// the previous campaign shows "to be confirmed again" (A8, `compliance-reconfirm-callout`): the
+// office confirms it choosing present or verified.
 export function customerComplianceTab({ user, customer } = {}) {
   if (!can(user, 'compliance.read') || !Number.isInteger(customer?.id) || customer?.provisional) return null
   return { id: 'compliance', labelKey: 'compliance.tab', 'data-test-subj': 'compliance-tab' }
@@ -227,6 +235,14 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
           <EuiSpacer size="m" />
         </>
       )}
+      {data.profile.fascicolo_status === FASCICOLO_CARRIED && (
+        <>
+          <EuiCallOut color="warning" iconType="refresh" size="s" title={t('compliance.reconfirm.title')} data-test-subj="compliance-reconfirm-callout">
+            <p>{t('compliance.reconfirm.body', { date: data.profile.fascicolo_checked_on ? formatDateTime(data.profile.fascicolo_checked_on, { dateStyle: 'short' }) : '—' })}</p>
+          </EuiCallOut>
+          <EuiSpacer size="m" />
+        </>
+      )}
 
       <div data-test-subj="compliance-total">
         <EuiFlexGrid columns={touch ? 2 : 5} gutterSize="m">
@@ -267,6 +283,42 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
           {evaluation.group_size > 1 ? ` ${t('compliance.group_note', { count: evaluation.group_size })}` : ''}
         </p>
       </EuiText>
+      {(evaluation.members || []).length > 1 && (
+        <>
+          <EuiSpacer size="m" />
+          <EuiTitle size="xxs"><h4>{t('compliance.group.title')}</h4></EuiTitle>
+          {evaluation.group_destination && evaluation.group_destination !== form.oil_destination && (
+            <EuiText size="xs" data-test-subj="compliance-group-destination">
+              <p>{t('compliance.group.destination', { destination: t(`compliance.destination.${evaluation.group_destination}`) })}</p>
+            </EuiText>
+          )}
+          <EuiBasicTable
+            items={evaluation.members}
+            itemId="customer_id"
+            compressed
+            tableCaption={t('compliance.group.title')}
+            rowProps={(member) => ({ 'data-test-subj': `compliance-group-member-${member.customer_id}` })}
+            columns={[
+              {
+                field: 'customer_number',
+                name: t('compliance.group.customer'),
+                render: (number, member) => `${number}${member.display_name ? ` · ${member.display_name}` : ''}`,
+              },
+              { field: 'oil_destination', name: t('compliance.fields.destination'), render: (value) => t(`compliance.destination.${value}`) },
+              {
+                field: 'fascicolo_status',
+                name: t('compliance.fields.fascicolo'),
+                render: (value, member) => (
+                  <EuiBadge color={member.fascicolo_ok ? 'success' : 'hollow'}>{t(`compliance.fascicolo.${value}`, { defaultValue: value })}</EuiBadge>
+                ),
+              },
+              { field: 'loaded_kg', name: t('compliance.loaded_here'), align: 'right', render: (value) => formatKg(value) },
+              { field: 'external_kg', name: t('compliance.external'), align: 'right', render: (value) => formatKg(value) },
+            ]}
+            data-test-subj="compliance-group"
+          />
+        </>
+      )}
       <EuiSpacer size="l" />
 
       <EuiTitle size="xs"><h3>{t('compliance.panel.profile', { campaign: data.campaign.label })}</h3></EuiTitle>
@@ -300,7 +352,11 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
         </EuiFlexItem>
         <EuiFlexItem>
           <EuiFormRow label={t('compliance.fields.fascicolo')} isInvalid={Boolean(fieldError('fascicolo_status'))} error={fieldError('fascicolo_status')} fullWidth>
-            <EuiSelect options={FASCICOLO_STATUSES.map((value) => ({ value, text: t(`compliance.fascicolo.${value}`) }))}
+            <EuiSelect options={[
+              ...FASCICOLO_STATUSES.map((value) => ({ value, text: t(`compliance.fascicolo.${value}`) })),
+              // carried over from the previous campaign: shown, never chosen (A8)
+              ...(form.fascicolo_status === FASCICOLO_CARRIED ? [{ value: FASCICOLO_CARRIED, text: t(`compliance.fascicolo.${FASCICOLO_CARRIED}`), disabled: true }] : []),
+            ]}
               value={form.fascicolo_status} onChange={(event) => set('fascicolo_status', event.target.value)} disabled={!editable}
               fullWidth data-test-subj="compliance-fascicolo" />
           </EuiFormRow>

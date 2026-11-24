@@ -73,7 +73,7 @@ def test_the_same_move_from_two_tablets_is_already_applied_without_writing(table
     response = _status(tablet, ticket, "milling", expect_status="queued")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "milling", "ticket_id": ticket.id, "event_id": None, "already_applied": True}
+    assert response.json() == {"status": "milling", "ticket_id": ticket.id, "event_id": None, "already_applied": True, "undoable": False}
     assert AuditEvent.objects.count() == events
     assert MillingBatch.objects.get(ticket=ticket).version == batch.version
 

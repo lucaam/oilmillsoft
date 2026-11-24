@@ -14,6 +14,7 @@ from oilmill.models import AppConfiguration, AuditEvent, MillingBatch, PartitaCh
 from oilmill.services import queue as queue_service
 from oilmill.services.insights import build_operations_insights
 from oilmill.tests.factories import (
+    AdminPolicyFactory,
     CustomerFactory,
     CustomerNotificationFactory,
     OilSettlementFactory,
@@ -64,6 +65,7 @@ def test_the_api_lists_the_allowed_moves_and_status_is_not_writable(tablet):
 
 
 def test_a_full_milling_cycle_keeps_the_batch_consistent(tablet):
+    AdminPolicyFactory(oil_edit_lock="delivery")  # the reopening below (the domain review A4 locks it by default)
     _capacity(2)
     ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED, olives_kg=Decimal("500.00"))
 

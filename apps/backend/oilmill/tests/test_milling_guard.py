@@ -239,10 +239,41 @@ def test_a_replayed_override_is_applied_once(tablet, events):
     assert AuditEvent.objects.filter(event_type="compliance.override").count() == 1 and len(events) == 1
 
 
-def test_the_guard_is_neutral_when_the_threshold_is_missing(tablet):
+def test_a6_without_the_threshold_the_policy_decides(tablet, events):
+    """Domain review A6: without FASCICOLO_SELF_USE_MAX the guard no longer lets everything
+    through. ``confirm`` asks a reason (409 threshold_missing), ``block`` refuses, ``warn`` starts
+    with the warning; a producer whose group has a fascicolo starts as always."""
     from oilmill.models import RegulatoryThreshold
 
     RegulatoryThreshold.objects.filter(code="FASCICOLO_SELF_USE_MAX").delete()
     ticket = p09_partita()
+    refused = start(tablet, ticket)
+    assert refused.status_code == 409
+    assert {key: refused.json()[key] for key in ("code", "reason_required", "overridable", "threshold", "policy")} == {
+        "code": "threshold_missing", "reason_required": True, "overridable": True, "threshold": "FASCICOLO_SELF_USE_MAX",
+        "policy": "confirm"}
+    assert QueueTicket.objects.get(pk=ticket.pk).status == Q.STATUS_QUEUED
+    started = start(tablet, ticket, override_reason=REASON)
+    assert started.status_code == 200, started.content
+    assert started.json()["warnings"][0]["code"] == "threshold_missing" and started.json()["warnings"][0]["overridden"] is True
+    event = AuditEvent.objects.get(event_type="compliance.override")
+    assert (event.payload["codes"], event.payload["reason"], event.payload["reason_code"]) == (["threshold_missing"], REASON, "other")
+    assert events == [("compliance.override", {"ticket_id": ticket.id})]
+
+    QueueTicket.objects.filter(status=Q.STATUS_MILLING).update(status=Q.STATUS_COMPLETED)  # the capacity is 1
+    AdminPolicyFactory(self_use_policy=AdminPolicy.SELF_USE_BLOCK)
+    blocked = start(tablet, p09_partita(), override_reason=REASON)
+    assert (blocked.status_code, blocked.json()["code"], blocked.json()["overridable"]) == (409, "threshold_missing", False)
+    AdminPolicyFactory(self_use_policy=AdminPolicy.SELF_USE_WARN)
+    warned = start(tablet, p09_partita())
+    assert warned.status_code == 200 and warned.json()["warnings"][0]["code"] == "threshold_missing"
+
+
+def test_a6_a_producer_with_a_fascicolo_starts_without_the_threshold(tablet):
+    from oilmill.models import RegulatoryThreshold
+
+    RegulatoryThreshold.objects.filter(code="FASCICOLO_SELF_USE_MAX").delete()
+    ticket = p09_partita()
+    CustomerCampaignProfile.objects.filter(customer=ticket.customer).update(fascicolo_status=P.FASCICOLO_VERIFIED)
     response = start(tablet, ticket)
-    assert response.status_code == 200 and response.json()["warnings"] == [{"code": "threshold_missing"}]
+    assert response.status_code == 200 and "warnings" not in response.json()

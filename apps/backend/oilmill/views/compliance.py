@@ -48,7 +48,7 @@ from ..spreadsheet import number_cell, text_cell
 CORRECTION_PROJECTION = ("applied", "correction_id", "status")
 DOCUMENT_PROJECTION = ("weighing_id", "version", "changed")
 CSV_HEADER = (
-    "Numero cliente", "Cliente", "Clienti con lo stesso CUAA", "Destinazione", "Fascicolo", "Caricato kg", "Altrove kg",
+    "Numero cliente", "Cliente", "Clienti con lo stesso CUAA", "Gruppo CUAA", "Destinazione", "Fascicolo", "Caricato kg", "Altrove kg",
     "Previsione kg", "Totale kg", "Soglia kg", "Residuo kg", "Stato", "Codici",
 )
 STATUS_LABELS = {"green": "verde", "yellow": "giallo", "red": "rosso"}
@@ -146,6 +146,9 @@ class SelfUseExportView(APIView):
                 _csv_text(position.customer_number),
                 _csv_text(position.display_name),
                 position.group_size,
+                # A12: the group's totals repeat on every member; the group is named by its first
+                # member's customer number (never the CUAA)
+                _csv_text(position.group_key),
                 position.oil_destination,
                 position.fascicolo_status,
                 _csv_kg(position.loaded_kg),
@@ -214,11 +217,11 @@ class WeighingCustomerDocumentView(APIView):
 
         get_object_or_404(Weighing, pk=pk)
         try:
-            weighing, changed = service.update_customer_document(pk, request.data, actor=request.user,
-                                                                 expected_version=expected_version(request))
+            weighing, changed, warnings = service.update_customer_document(pk, request.data, actor=request.user,
+                                                                           expected_version=expected_version(request))
         except service.ComplianceError as exc:
             return _error(exc)
-        return with_etag(Response(service.customer_document_body(weighing, changed=changed)), weighing)
+        return with_etag(Response(service.customer_document_body(weighing, changed=changed, warnings=warnings)), weighing)
 
 
 # --- oil corrections ----------------------------------------------------------------------------
@@ -366,9 +369,10 @@ class ComplianceCampaignView(APIView):
 
 class RegulatoryThresholdListView(APIView):
     """GET (ADMINS): every version with its source and validity (``in_force``: the one applied
-    today). POST (superuser): a new dated version; audit ``threshold.changed``."""
+    today). POST (ADMINS, domain review A12): a new dated version, a past ``valid_from`` only with
+    a ``reason``; audit ``threshold.changed``. The PATCH of a version stays the superuser's."""
 
-    permission_classes = [roles_required(SUPERUSER, read=(ADMIN,))]
+    permission_classes = [roles_required(*ADMINS)]
 
     def get(self, request):
         return Response({"results": service.thresholds_body(), "today": timezone.localdate().isoformat()})

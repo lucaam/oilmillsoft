@@ -38,6 +38,7 @@ actor (ids, customer number, kg, litres, codes and the reason only), the SIAN ho
 ``stock.updated`` on the staff group once committed.
 """
 
+import logging
 from collections import defaultdict
 from datetime import datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -60,10 +61,12 @@ from ..models import (
     TankMovement,
     Weighing,
 )
-from . import sian_hooks, staff_alerts
+from . import sian_hooks, staff_alerts, thresholds
 from .audit import record as audit
 from .oil import DEFAULT_DENSITY
 from .partita import partita_group_key
+
+logger = logging.getLogger(__name__)
 
 TM = TankMovement
 ANY_OWNER = object()  # balance(): every owner (owner=None is the mill)
@@ -103,9 +106,10 @@ REASON_MIN, REASON_MAX = 10, 200
 REASON_REOPENED = "Molitura riaperta"
 REASON_DESTINATION = "Destinazione cambiata"
 REASON_DELIVERY_UNDONE = "Annullamento consegna"
-# a withdrawal (T6) dated more than this many days back is a late registration: accepted with a
-# reason and the ``late_registration`` warning (coordinator decision of 19/11/2026, the SIAN term
-# of 6 days); never in the future, never more than a year back
+# a withdrawal (T6), a delivery, a transfer or a loss dated more than the SIAN term back is a late
+# registration: accepted with a reason and the ``late_registration`` warning (coordinator decision
+# of 19/11/2026; the term is the threshold SIAN_REG_DAYS since the domain review, B3, and this
+# value only its fallback); never in the future, never more than a year back
 LATE_DAYS = 6
 MAX_BACK_DAYS = 365
 
@@ -338,62 +342,105 @@ def stored_keys(keys):
     return [list(group) for group in groups] or None
 
 
-def _present_origins(tank_ids, *, owners=None, exclude_ticket=None) -> dict:
-    """``{tank_id: {(is_organic, certification, certification_name)}}``: the provenance (F2) of
-    the oil still in each tank. For each owner with a positive stock there (only those of
-    ``owners[tank_id]`` when given), the origins of its live loads since its stock there last
-    went down to zero: the partita of a load, or what a transfer carried (``origin_keys``: a
-    transfer has no partita). So the oil a transfer moved keeps its provenance in the new tank,
-    and a tank emptied by an owner no longer shows that owner's old loads. Reversed loads and
-    those of ``exclude_ticket`` do not count. Two queries whatever the tanks."""
+def _origin_state(tank_ids, *, owners=None, exclude_ticket=None):
+    """``(present, mixed)``: ``present`` ``{tank_id: {(is_organic, certification,
+    certification_name)}}``, the provenance (F2) of the oil still in each tank, and ``mixed``
+    ``{tank_id: movement_id}``, the tanks whose oil is the qualification of a mix (B5).
+
+    For each owner with a positive stock there (only those of ``owners[tank_id]`` when given),
+    the origins of its live loads since its stock there last went down to zero: the partita of
+    a load, or what a transfer carried (``origin_keys``: a transfer has no partita). So the oil a
+    transfer moved keeps its provenance in the new tank, and a tank emptied by an owner no longer
+    shows that owner's old loads. A live load that mixed oil of different provenance
+    (``qualification_after``) gives that qualification to the oil of every owner in the tank at
+    that moment: what comes later adds to it. Reversed loads and those of ``exclude_ticket`` do
+    not count. Two queries whatever the tanks."""
     ids = [_pk(tank_id) for tank_id in tank_ids]
     rows = (
-        TM.objects.filter(storage_tank_id__in=ids).order_by("storage_tank_id", "owner_id", "moved_at", "id")
-        .values_list("storage_tank_id", "owner_id", "kind", "direction", "kg", "ticket_id", "origin_keys", "reversed_by")
+        TM.objects.filter(storage_tank_id__in=ids).order_by("storage_tank_id", "moved_at", "id")
+        .values_list("id", "storage_tank_id", "owner_id", "kind", "direction", "kg", "ticket_id", "origin_keys", "reversed_by",
+                     "qualification_after")
     )
-    state = {}  # (tank_id, owner_id) -> [stock, [(ticket_id, stored keys)]]
-    for tank_id, owner_id, kind, direction, kg, ticket_id, keys, reversed_by in rows:
+    state = {}  # (tank_id, owner_id) -> [stock, [(ticket_id, stored keys, mix movement id or None)]]
+    for movement_id, tank_id, owner_id, kind, direction, kg, ticket_id, keys, reversed_by, qualification in rows:
         entry = state.setdefault((tank_id, owner_id), [ZERO, []])
         entry[0] += (kg or ZERO) * direction
         live_load = direction == TM.DIRECTION_IN and kind in ORIGIN_KINDS and reversed_by is None
         if live_load and (ticket_id is not None or keys) and not (exclude_ticket is not None and ticket_id == exclude_ticket):
-            entry[1].append((ticket_id, keys))
+            entry[1].append((ticket_id, keys, None))
         if entry[0] <= 0:
             entry[1] = []  # the owner's oil left the tank: what comes later is new oil
+        if qualification and live_load:
+            # the oil in the tank is one mix now: its qualification for every owner still there
+            for (other_tank, _other_owner), other in state.items():
+                if other_tank == tank_id and other[0] > 0:
+                    other[1] = [(None, qualification, movement_id)]
     wanted = {key: loads for key, (stock_kg, loads) in state.items()
               if stock_kg > 0 and (owners is None or key[1] in owners.get(key[0], ()))}
-    by_ticket = _origin_keys({ticket_id for loads in wanted.values() for ticket_id, keys in loads if not keys})
+    by_ticket = _origin_keys({ticket_id for loads in wanted.values() for ticket_id, keys, _mix in loads if not keys})
     present = defaultdict(set)
+    mixed = {}
     for (tank_id, _owner_id), loads in wanted.items():
-        for ticket_id, keys in loads:
+        for ticket_id, keys, mix in loads:
             if keys:
                 present[tank_id].update(tuple(group) for group in keys)
             else:
                 present[tank_id].add(by_ticket[ticket_id])
-    return present
+            if mix is not None:
+                mixed[tank_id] = max(mix, mixed.get(tank_id, 0))
+    return present, mixed
 
 
-def tank_origins(tank_ids) -> dict:
-    """``{tank_id: [{is_organic, certification, certification_name}]}``: the provenance of the
-    oil in each tank (F2), from the partite and the transfers still in it. Two queries whatever
-    the tanks."""
+def _present_origins(tank_ids, *, owners=None, exclude_ticket=None) -> dict:
+    """``{tank_id: {(is_organic, certification, certification_name)}}`` of ``_origin_state``."""
+    return _origin_state(tank_ids, owners=owners, exclude_ticket=exclude_ticket)[0]
+
+
+def tank_provenance(tank_ids) -> tuple:
+    """``(origins, mixes)`` of many tanks: ``origins`` ``{tank_id: [{is_organic, certification,
+    certification_name}]}``, the provenance of the oil in each tank (F2), from the partite and the
+    transfers still in it; ``mixes`` ``{tank_id: {movement_id} | None}``, the load whose mix gave
+    the whole tank its present qualification (B5). Two queries whatever the tanks."""
     ids = list(tank_ids)
-    present = _present_origins(ids)
-    return {
+    present, mixed = _origin_state(ids)
+    origins = {
         tank_id: [{"is_organic": organic, "certification": certification, "certification_name": name}
                   for organic, certification, name in sorted(present.get(tank_id, ()))]
         for tank_id in ids
     }
+    return origins, {tank_id: {"movement_id": mixed[tank_id]} if tank_id in mixed else None for tank_id in ids}
+
+
+def tank_origins(tank_ids) -> dict:
+    """The ``origins`` of ``tank_provenance``."""
+    return tank_provenance(tank_ids)[0]
+
+
+def merged_qualification(keys) -> tuple:
+    """The provenance a mix of oil of ``keys`` keeps (B5): organic only when every oil is, a
+    certification (DOP/IGP and its name) only when every oil has the same one."""
+    keys = [tuple(key) for key in keys]
+    certifications = {(key[1], key[2]) for key in keys}
+    certification, name = next(iter(certifications)) if len(certifications) == 1 else ("", "")
+    return (all(key[0] for key in keys), certification, name)
+
+
+def origin_mix(tank, incoming_keys, *, exclude_ticket=None):
+    """The qualification of ``tank``'s oil after a load of oil of ``incoming_keys`` (provenance
+    groups) when it would mix with oil of another origin (``merged_qualification``), else None."""
+    incoming = {tuple(key) for key in incoming_keys or ()}
+    if not incoming:
+        return None
+    present = _present_origins([_pk(tank)], exclude_ticket=exclude_ticket).get(_pk(tank), set())
+    if not present or len(present | incoming) <= 1:
+        return None
+    return merged_qualification(present | incoming)
 
 
 def _origin_conflict(tank, incoming_keys, *, exclude_ticket=None) -> bool:
     """Whether oil of ``incoming_keys`` (provenance groups) would mix with oil of another
     origin already in ``tank``."""
-    incoming = {tuple(key) for key in incoming_keys or ()}
-    if not incoming:
-        return False
-    present = _present_origins([_pk(tank)], exclude_ticket=exclude_ticket).get(_pk(tank), set())
-    return bool(present) and len(present | incoming) > 1
+    return origin_mix(tank, incoming_keys, exclude_ticket=exclude_ticket) is not None
 
 
 def owner_origin_keys(tank, owner) -> set:
@@ -424,6 +471,7 @@ def _snapshot(movement, owner):
         "correction_id": movement.correction_id,
         "reverses_id": movement.reverses_id,
         "pair_id": movement.pair_id,
+        "qualification_after": movement.qualification_after,
     }
 
 
@@ -507,8 +555,11 @@ def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=Non
             # 6. mixed origin (F2: BIO, DOP/IGP): the oil would lose its status
             if origin_keys is None and ticket_id is not None and kind in ORIGIN_KINDS:
                 origin_keys = set(_origin_keys([ticket_id]).values())
-            if _origin_conflict(tank, origin_keys, exclude_ticket=ticket_id):
-                warning = {"code": "tank_mixed_origin", "severity": "info", "tank_id": tank.id}
+            qualification = origin_mix(tank, origin_keys, exclude_ticket=ticket_id) if kind in ORIGIN_KINDS else None
+            if qualification is not None:
+                warning = {"code": "tank_mixed_origin", "severity": "info", "tank_id": tank.id,
+                           "qualification": dict(zip(("is_organic", "certification", "certification_name"), qualification,
+                                                     strict=True))}
                 if mixed_origin_policy() == MIXED_ORIGIN_CONFIRM:
                     warning["severity"] = "warning"
                     if acknowledge is None:
@@ -518,7 +569,8 @@ def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=Non
                     if warning["code"] not in acknowledge:
                         raise StockError(409, "confirmation_required", "Conferma gli avvisi per proseguire.", warnings=[warning])
                 warnings.append(warning)
-
+        else:
+            qualification = None
         user = actor if getattr(actor, "pk", None) else None
         try:
             with transaction.atomic():
@@ -543,6 +595,8 @@ def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=Non
                     document_ref=(document_ref or "")[:60],
                     # a transfer has no partita: it carries the provenance of the oil it moves
                     origin_keys=stored_keys(origin_keys) if kind == TM.KIND_TRANSFER_IN and ticket_id is None else None,
+                    # B5: the mix confirmed (or only warned) leaves the tank its new qualification
+                    qualification_after=stored_keys([qualification]) if qualification is not None else None,
                     created_by=user,
                 )
         except IntegrityError:
@@ -865,40 +919,81 @@ def _amounts(kg, liters):
     return quantize(Decimal(liters) * density), quantize(liters), density
 
 
-def withdrawal_moment(when, reason):
-    """(moved_at, reason, warnings) of a withdrawal ``when``: None (now), a local day, or an
-    aware datetime (the time of the fact). Never in the future nor more than a year back (400
-    ``invalid_date``); more than 6 days back it is a late registration with the real date, a
-    reason (400 ``late_reason_required``) and the warning ``late_registration``. A past day
-    without a time is dated at the end of that local day (23:59:59, Europe/Rome): the stock check
-    also looks at the later movements, so the oil loaded that day counts; today without a time
-    is now."""
+def registration_days(on=None) -> int:
+    """The SIAN term of registration in days (B3): the threshold ``SIAN_REG_DAYS`` in force on
+    ``on`` (the day of the fact), or ``SIAN_REG_DAYS_NO_BROADBAND`` while the stock policy says
+    the mill is in an area without broadband (``sian_no_broadband``, guida v6 §7.3). A new law
+    (the 3 days announced on 9/10/2026) is a new version of the threshold. Without the
+    threshold: the 6 days of DM 23/12/2013 art. 5 c. 4, logged."""
+    no_broadband = AdminPolicy.objects.filter(pk=1).values_list("sian_no_broadband", flat=True).first()
+    code = thresholds.SIAN_REG_DAYS_NO_BROADBAND if no_broadband else thresholds.SIAN_REG_DAYS
+    try:
+        return int(thresholds.value(code, on=on))
+    except thresholds.ThresholdMissing:
+        logger.error("SIAN registration term %s missing: %s days", code, LATE_DAYS)
+        return LATE_DAYS
+
+
+# the subject of the date errors of each operation
+MOMENT_SUBJECTS = {
+    "withdrawal": "Il ritiro",
+    "transfer": "Il travaso",
+    "loss": "La perdita",
+    "delivery": "La consegna",
+}
+
+
+def registration_moment(when, reason, *, operation="withdrawal", not_before=None, check_reason=True):
+    """(moment, reason, warnings) of an operation of the deposit dated ``when``: None (now), a
+    local day, or an aware datetime (the time of the fact). Never in the future nor more than a
+    year back, nor before ``not_before`` (400 ``invalid_date``); more than the SIAN term back
+    (``registration_days`` of that day: D+6 in time, D+7 late) it is a late registration with
+    the real date, a reason (400 ``late_reason_required``) and the warning ``late_registration
+    {days, term_days}``. A past day without a time is dated at the end of that local day
+    (23:59:59, Europe/Rome): the stock check also looks at the later movements, so the oil
+    loaded that day counts; today without a time is now. ``operation``: ``withdrawal``,
+    ``transfer``, ``loss``, ``delivery`` (B4). Without ``check_reason`` (a preview) the
+    reason is not checked (the client asks it on ``late_registration``)."""
+    subject = MOMENT_SUBJECTS.get(operation, "L'operazione")
     now = timezone.now()
     today = timezone.localdate(now)
     if isinstance(when, datetime):
         if when > now + timedelta(minutes=2):  # the clock of the client may be a little ahead
-            raise StockError(400, "invalid_date", "Il ritiro non può essere nel futuro.")
+            raise StockError(400, "invalid_date", f"{subject} non può essere nel futuro.", field="occurred_on")
         moment, day = min(when, now), timezone.localtime(when).date()
     elif when is None or when == today:
         moment, day = now, today
     else:
         moment, day = timezone.make_aware(datetime.combine(when, time(23, 59, 59))), when
     if day > today or day < today - timedelta(days=MAX_BACK_DAYS):
-        raise StockError(400, "invalid_date", "La data del ritiro non può essere futura né più vecchia di un anno.")
+        raise StockError(400, "invalid_date", f"{subject}: la data non può essere futura né più vecchia di un anno.",
+                         field="occurred_on")
+    if not_before is not None and moment < not_before:
+        if timezone.localtime(not_before).date() > day:
+            raise StockError(400, "invalid_date", f"{subject} non può precedere la fine della molitura.", field="occurred_on",
+                             not_before=timezone.localtime(not_before).date().isoformat())
+        moment = not_before  # the same day: never before the completion
     warnings = []
-    if day < today - timedelta(days=LATE_DAYS):
-        reason = clean_reason(reason, code="late_reason_required")
-        warnings.append({"code": "late_registration", "severity": "info", "days": (today - day).days})
-    else:
-        reason = clean_reason(reason, required=False)
+    term = registration_days(day)
+    late = (today - day).days > term
+    if late:
+        warnings.append({"code": "late_registration", "severity": "info", "days": (today - day).days, "term_days": term})
+    if not check_reason:
+        return moment, reason.strip() if isinstance(reason, str) else "", warnings
+    reason = clean_reason(reason, code="late_reason_required") if late else clean_reason(reason, required=False)
     return moment, reason, warnings
+
+
+def withdrawal_moment(when, reason):
+    """``registration_moment`` of a withdrawal (the name before B4)."""
+    return registration_moment(when, reason, operation="withdrawal")
 
 
 def withdraw(*, customer, tank, kg=None, liters=None, occurred_on=None, document_ref="", notes="", reason="", actor):
     """A withdrawal (T6) of ``customer``'s oil from ``tank``: ``(movement, warnings)``.
-    ``occurred_on``: None (now), a local day or an aware datetime (``withdrawal_moment``)."""
+    ``occurred_on``: None (now), a local day or an aware datetime (``registration_moment``)."""
     kg, liters, density = _amounts(kg, liters)
-    moved_at, reason, warnings = withdrawal_moment(occurred_on, reason)
+    moved_at, reason, warnings = registration_moment(occurred_on, reason, operation="withdrawal")
     with transaction.atomic():
         movement, move_warnings = _move(kind=TM.KIND_RETURN_BULK, tank=tank, owner=_customer(customer), kg=kg, liters=liters,
                                         density=density, actor=actor, reason=reason, document_ref=document_ref, notes=notes,
@@ -906,30 +1001,35 @@ def withdraw(*, customer, tank, kg=None, liters=None, occurred_on=None, document
     return movement, warnings + move_warnings
 
 
-def transfer(*, from_tank, to_tank, owner, kg=None, liters=None, reason, actor, acknowledge=()):
+def transfer(*, from_tank, to_tank, owner, kg=None, liters=None, reason, actor, acknowledge=(), occurred_on=None):
     """A transfer of ``owner``'s oil (None: the mill's) between two tanks: ``transfer_out`` and
-    ``transfer_in`` linked by ``pair``. Returns ``([out, in], warnings)``."""
+    ``transfer_in`` linked by ``pair``, both dated ``occurred_on`` (B4, ``registration_moment``).
+    Returns ``([out, in], warnings)``."""
     reason = clean_reason(reason)
     if _pk(from_tank) == _pk(to_tank):
         raise StockError(400, "same_tank", "Scegli due botti diverse.")
     kg, liters, density = _amounts(kg, liters)
+    moment, reason, late = registration_moment(occurred_on, reason, operation="transfer")
     with transaction.atomic():
         lock_tanks(from_tank, to_tank)
         owner = _customer(owner)
         keys = owner_origin_keys(from_tank, owner)
         out, warnings = _move(kind=TM.KIND_TRANSFER_OUT, tank=from_tank, owner=owner, kg=kg, liters=liters, density=density,
-                              actor=actor, reason=reason)
+                              actor=actor, reason=reason, occurred_at=moment)
         into, in_warnings = _move(kind=TM.KIND_TRANSFER_IN, tank=to_tank, owner=owner, kg=kg, liters=out.liters,
                                   density=out.density_kg_per_l, actor=actor, reason=reason, pair=out,
-                                  acknowledge=list(acknowledge or ()), origin_keys=keys)
-    return [out, into], warnings + in_warnings
+                                  acknowledge=list(acknowledge or ()), origin_keys=keys, occurred_at=moment)
+    return [out, into], late + warnings + in_warnings
 
 
-def record_loss(*, tank, owner, kg, reason, actor):
+def record_loss(*, tank, owner, kg, reason, actor, occurred_on=None):
     """A real loss (TP1 for third-party oil; the SIAN code of the mill's own oil is ADM-4's
-    mapping, an open question): ``(movement, warnings)``."""
+    mapping, an open question), dated ``occurred_on`` (B4): ``(movement, warnings)``."""
     reason = clean_reason(reason)
-    return _move(kind=TM.KIND_LOSS, tank=tank, owner=_customer(owner), kg=quantize(kg), actor=actor, reason=reason)
+    moment, reason, late = registration_moment(occurred_on, reason, operation="loss")
+    movement, warnings = _move(kind=TM.KIND_LOSS, tank=tank, owner=_customer(owner), kg=quantize(kg), actor=actor,
+                               reason=reason, occurred_at=moment)
+    return movement, late + warnings
 
 
 def opening_balance(*, tank, owner, kg, liters=None, reason, actor):

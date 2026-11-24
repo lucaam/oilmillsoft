@@ -26,6 +26,8 @@ const TYPES = Object.freeze([
   { type: 'sian.due', roles: STAFF },
   // a receipt link locked by wrong PINs or birth dates (F5): the office reissues it
   { type: 'portal.locked', roles: STAFF },
+  // an oil correction across the fascicolo threshold of a producer without one (domain review A3)
+  { type: 'oil_correction.threshold_crossed', roles: STAFF },
 ].map(Object.freeze))
 
 export const NOTIFICATION_TYPES = Object.freeze(TYPES.map((entry) => entry.type))

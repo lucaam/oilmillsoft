@@ -639,3 +639,70 @@ describe('QueuePage "Avanza…"', { timeout: 20_000 }, () => {
     expect(within(dialog).getByTestId('queue-advance-confirm')).toBeEnabled()
   })
 })
+
+// The domain review of wave E (docs/specs/amministrazione-revisione-ondata-e.md): the guard's
+// refusal without the legal threshold (A6), the warnings of a start (A1), a completion that is
+// not undoable and the oil locked after it, corrected through the formal correction (A4).
+describe('QueuePage and the domain review of wave E', { timeout: 20_000 }, () => {
+  const ADMIN_USER = { id: 5, role: 'admin', username: 'e2e.admin', policy_roles: { oil_correction_roles: 'admins' } }
+
+  it('asks the guard on a 409 threshold_missing too', async () => {
+    statusAnswers = [{ status: 409, body: { detail: 'Soglia mancante', code: 'threshold_missing', reason_required: true, overridable: true, threshold: 'FASCICOLO_SELF_USE_MAX' } }]
+    millingStart.onStartRefused.mockResolvedValue({ retry: true, body: { override_reason_code: 'other', override_reason: 'Soglia da registrare oggi' } })
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests).toHaveLength(2))
+    expect(millingStart.onStartRefused).toHaveBeenCalledWith(expect.objectContaining({ id: 12 }), expect.objectContaining({ code: 'threshold_missing' }))
+    expect(statusRequests[1].body).toMatchObject({ status: 'milling', override_reason_code: 'other', override_reason: 'Soglia da registrare oggi' })
+    // the start is over (its undo registered) before the next test
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 501 } } }))
+    expect(screen.queryByTestId('queue-card-error')).toBeNull()
+  })
+
+  it('tells the warnings of a start in a toast', async () => {
+    statusAnswers = [{ status: 200, body: { status: 'milling', ticket_id: 12, event_id: 503, already_applied: false, undoable: true,
+      warnings: [{ code: 'MOLENDA_WITHOUT_FASCICOLO', severity: 'warning', ticket_id: 12, policy: 'confirm', molenda_mode: 'percent' }] } }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(toasts.some((toast) => toast.title === 'Partita n. 8 avviata con avvisi')).toBe(true))
+    expect(toasts.find((toast) => toast.title === 'Partita n. 8 avviata con avvisi')).toMatchObject({ text: 'Molenda senza fascicolo', color: 'warning' })
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 503 } } }))
+  })
+
+  it('registers no undo for a completion the server says is not undoable', async () => {
+    statusAnswers = [{ status: 200, body: { status: 'completed', ticket_id: 13, event_id: 504, already_applied: false, undoable: false } }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const dialog = await screen.findByTestId('queue-complete-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
+    fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
+    await waitFor(() => expect(screen.queryByTestId('queue-complete-dialog')).toBeNull())
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('opens the formal correction with the typed oil when the oil is locked', async () => {
+    batchAnswers = [{ status: 409, body: { detail: "L'olio non si modifica più.", code: 'oil_locked', current_status: 'completed', batch_id: 31 } }]
+    const { card } = await renderQueue(ADMIN_USER)
+    fireEvent.click(within(card('C0021')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
+    const dialog = await screen.findByTestId('queue-edit-oil-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '40.65' } })
+    fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
+    const flyout = await screen.findByTestId('oilcorr-flyout')
+    expect(screen.queryByTestId('queue-edit-oil-dialog')).toBeNull()
+    expect(await within(flyout).findByTestId('oilcorr-value')).toHaveValue(40.65)
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('leaves the refusal in the dialog for who may not correct the oil', async () => {
+    batchAnswers = [{ status: 409, body: { detail: "L'olio non si modifica più.", code: 'oil_locked', current_status: 'completed', batch_id: 31 } }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
+    const dialog = await screen.findByTestId('queue-edit-oil-dialog')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '40.65' } })
+    fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
+    expect(await within(dialog).findByTestId('queue-dialog-error')).toBeInTheDocument()
+    expect(screen.queryByTestId('oilcorr-flyout')).toBeNull()
+  })
+})

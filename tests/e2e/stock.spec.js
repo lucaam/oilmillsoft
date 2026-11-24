@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
 const { openEdit } = require('./helpers/customers')
-const { queueApi, ticketCard } = require('./helpers/queue')
+const { queueApi, ticketCard, withAdminCapacity } = require('./helpers/queue')
 const { kgPattern, stockApi } = require('./helpers/stock')
 const { pickCustomer } = require('./helpers/weighings')
 
@@ -147,4 +147,41 @@ test.describe.serial('Giacenze, ritiri, storni, conto deposito', () => {
     await expect(panel.locator('[data-test-subj="stock-balance-total"]')).toContainText(kgPattern('500.00'))
     await expect(panel.locator(`[data-test-subj="stock-balance-${tank.code}"]`)).toContainText(kgPattern('500.00'))
   })
+})
+
+// The domain review of wave E (docs/specs/amministrazione-revisione-ondata-e.md B5): after a
+// confirmed mix of organic oil with conventional oil, the tank keeps the qualification they
+// share (conventional), saved on the load and shown on the tank and its movement.
+test('B5: a confirmed mix of organic and conventional oil leaves the tank conventional, with its badge', async ({ page }) => {
+  await loginAs(page, 'admin')
+  const s = stockApi(page)
+  const tank = await s.createTank({ name: 'Botte miscela F2MOL' })
+  await s.completedPartita(await s.customer(), { tank }) // conventional oil in the tank (T0B)
+
+  // an organic partita, completed T0A, then moved into the tank confirming the mix
+  const organic = await s.customer()
+  const weighing = await s.client.createValidatedWeighing({ customer: organic, grossKg: 300 })
+  const provenance = await s.client.put(`/weighings/${weighing.id}/provenance/`, {
+    cultivar_id: null, harvest_date: null, harvest_method: '', is_organic: true, certification: '', certification_name: '', parcels: [],
+  })
+  expect(provenance.ok(), await provenance.text()).toBeTruthy()
+  const enqueued = await s.client.post('/queue-tickets/enqueue-weighings/', { customer_id: organic.id })
+  expect(enqueued.ok(), await enqueued.text()).toBeTruthy()
+  const ticket = await enqueued.json()
+  const q = queueApi(page)
+  await withAdminCapacity(5, () => q.setStatus(ticket, 'milling'))
+  await q.setStatus(ticket, 'completed', { oil_liters: '41.25', destination: 't0a' })
+  const batch = (await s.client.getJson(`/queue-tickets/${ticket.id}/`)).batch
+  const refused = await s.client.put(`/milling-batches/${batch.id}/destination/`, { sian_mode: 't0b', tank_id: tank.id })
+  expect((await refused.json()).code).toBe('confirmation_required')
+  const moved = await s.client.put(`/milling-batches/${batch.id}/destination/`, { sian_mode: 't0b', tank_id: tank.id, acknowledge: ['tank_mixed_origin'] })
+  expect(moved.ok(), await moved.text()).toBeTruthy()
+  const [load] = (await moved.json()).movements
+  expect(load.qualification_after).toEqual([{ is_organic: false, certification: '', certification_name: '' }])
+  expect(await s.tank(tank.id)).toMatchObject({ origins: [{ is_organic: false, certification: '' }], mixed_origin: { movement_id: load.id } })
+
+  const detail = await openTank(page, tank.code)
+  await expect(detail.locator(`[data-test-subj="stock-qualification-${tank.id}"]`)).toContainText(/Convenzionale|Conventional/)
+  await expect(detail.locator('[data-test-subj="stock-qualification-mixed"]')).toBeVisible()
+  await expect(detail.locator(`[data-test-subj="tanks-movement-row-${load.id}"] [data-test-subj="tanks-movement-mixed"]`)).toBeVisible()
 })
