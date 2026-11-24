@@ -951,6 +951,8 @@
     "withdrawn_kg": "Oil taken",
     "kept_kg": "In deposit",
     "cash_due": "Due in cash",
+    "vat_included": "VAT included",
+    "vat_excluded": "VAT excluded",
     "warnings_title": "Warnings",
     "confirm_warnings": "Confirm these warnings to record the delivery",
     "blocked": "The delivery is blocked by open reconciliation items",

@@ -338,6 +338,26 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
     }
 
 
+def gross_of_plan(result):
+    """The gross amounts of a delivery plan (review C2/D2, the rule of
+    ``pricing.delivery_amounts``): the plan's own amounts when every line's prices include VAT,
+    else the gross of the lines, the oil part being the covered ones. None where a gross is
+    unknown (prices without VAT and no rate)."""
+    lines = result["lines"]
+    if not lines or all(line.get("vat_included", True) for line in lines):
+        return {"prices_include_vat": True, "total_gross": result["total"],
+                "amount_settled_in_oil_gross": result["amount_settled_in_oil"], "amount_due_cash_gross": result["amount_due_cash"]}
+
+    def gross(rows):
+        values = [line.get("amount_gross") for line in rows]
+        return None if any(value is None for value in values) else sum((Decimal(value) for value in values), ZERO)
+
+    total = gross(lines)
+    oil = gross([line for line in lines if line["covered"]]) if result["payment_mode"] == OilSettlement.PAYMENT_OIL else ZERO
+    return {"prices_include_vat": False, "total_gross": total, "amount_settled_in_oil_gross": oil,
+            "amount_due_cash_gross": None if total is None or oil is None else total - oil}
+
+
 def parse_confirmations(acknowledge=(), confirmations=None):
     """``(codes, reasons, items)`` of a request: the codes of ``acknowledge`` and of
     ``confirmations`` (``[{code, reason?, reason_code?, reason_date?}]``), ``{code: reason}`` of

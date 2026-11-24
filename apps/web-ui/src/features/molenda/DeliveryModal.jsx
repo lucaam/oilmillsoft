@@ -468,7 +468,15 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
                 </EuiFlexItem>
               )}
               <EuiFlexItem css={{ minWidth: 140 }}>
-                <EuiStat title={formatEuro(preview.amount_due_cash)} description={t('molenda.cash_due')} titleSize="s" isLoading={previewLoading} data-test-subj="delivery-cash-due" />
+                {/* what the customer pays is gross (review C2/D2); without a rate only the net is known */}
+                <EuiStat
+                  title={formatEuro(preview.amount_due_cash_gross ?? preview.amount_due_cash)}
+                  description={`${t('molenda.cash_due')} · ${t(preview.amount_due_cash_gross != null ? 'molenda.vat_included' : 'molenda.vat_excluded')}`}
+                  titleSize="s"
+                  isLoading={previewLoading}
+                  data-test-subj="delivery-cash-due"
+                  data-vat-included={preview.amount_due_cash_gross != null ? 'true' : 'false'}
+                />
               </EuiFlexItem>
             </EuiFlexGroup>
           </>

@@ -951,6 +951,8 @@
     "withdrawn_kg": "Olio ritirato",
     "kept_kg": "In deposito",
     "cash_due": "Da pagare in denaro",
+    "vat_included": "IVA inclusa",
+    "vat_excluded": "IVA esclusa",
     "warnings_title": "Avvisi",
     "confirm_warnings": "Conferma questi avvisi per registrare la consegna",
     "blocked": "La consegna è bloccata da punti di riconciliazione aperti",

@@ -100,7 +100,8 @@ def plan_data(result):
         "molenda_rate": str(result["molenda_rate"]) if result["molenda_rate"] is not None else None,
         "molenda_available": result["molenda_available"],
         "lines": [
-            {key: line[key] for key in ("key", "id", "kind", "description", "quantity", "unit", "amount", "covered")}
+            {key: line.get(key) for key in ("key", "id", "kind", "description", "quantity", "unit", "amount", "covered",
+                                            "vat_included", "vat_rate", "amount_gross")}
             for line in result["lines"]
         ],
         "total": _text(result["total"]),
@@ -112,6 +113,8 @@ def plan_data(result):
         "oil_kept_in_stock_kg": _text(result["oil_kept_in_stock_kg"]),
         "amount_settled_in_oil": _text(result["amount_settled_in_oil"]),
         "amount_due_cash": _text(result["amount_due_cash"]),
+        # what the customer pays is gross (review C2/D2): with prices without VAT the list amounts above are net
+        **{key: value if isinstance(value, bool) else _text(value) for key, value in molenda.gross_of_plan(result).items()},
         "molenda_tank": tank_ref(result["molenda_tank"]) if result["molenda_tank"] is not None else None,
         "warnings": result["warnings"],
     }

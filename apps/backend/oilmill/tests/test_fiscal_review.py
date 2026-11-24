@@ -367,6 +367,57 @@ def test_c2_an_item_rate_wins_over_the_default_and_the_closing_freezes_it(office
     assert PartitaCharge.objects.filter(ticket=ticket, vat_included__isnull=False).count() == 0
 
 
+@pytest.mark.parametrize(("mode", "expected"), [
+    # prices without VAT: the gross of the lines, the oil part the covered milling (55.00 + 4 %)
+    (AdminPolicy.VAT_EXCLUDED, (False, "65.52", "57.20", "8.32")),
+    # prices with VAT: the list amounts themselves (the numbers of before review C2)
+    (AdminPolicy.VAT_INCLUDED, (True, "63.00", "55.00", "8.00")),
+])
+def test_c2_the_delivery_preview_says_what_the_customer_pays_gross(office, mode, expected):
+    AdminPolicyFactory(price_list_vat_mode=mode)
+    listed = adm2_helpers.price_list(mode=PriceList.MOLENDA_VALUE)
+    ticket, _batch = adm2_helpers.milled(customer=_producer())
+    pricing.add_line(ticket, listed.items.get(code="LAT5").id, "2", actor=None)
+    mill_tank = adm2_helpers.tank(code="M1")
+    preview = office.get(f"/api/v1/queue-tickets/{ticket.id}/delivery/preview/",
+                         {"payment": "oil", "covered": "auto-0", "tank_id": mill_tank.id}).json()
+    assert (preview["total"], preview["amount_settled_in_oil"], preview["amount_due_cash"]) == ("63.00", "55.00", "8.00")
+    assert (preview["prices_include_vat"], preview["total_gross"], preview["amount_settled_in_oil_gross"],
+            preview["amount_due_cash_gross"]) == expected
+    assert [line["amount_gross"] for line in preview["lines"]] == (["57.20", "8.32"] if not expected[0] else ["55.00", "8.00"])
+    # the preview's gross is the delivery's own (the credit and the certification read it)
+    response = post(office, f"/api/v1/queue-tickets/{ticket.id}/delivery/",
+                    {"payment_mode": "oil", "covered_line_ids": ["auto-0"], "tank_id": mill_tank.id})
+    assert response.status_code == 201, response.content
+    amounts = credits.delivery_amounts(OilSettlement.objects.get(ticket=ticket))
+    assert (str(amounts["total"]), str(amounts["oil"]), str(amounts["cash"])) == expected[1:]
+
+
+def test_c2_without_a_rate_the_preview_says_the_gross_is_unknown_instead_of_guessing_it(office):
+    AdminPolicyFactory(price_list_vat_mode=AdminPolicy.VAT_EXCLUDED)
+    adm2_helpers.price_list(mode=PriceList.MOLENDA_VALUE)
+    ticket, _batch = adm2_helpers.milled(customer=_producer())
+    RegulatoryThreshold.objects.filter(code=thresholds.DEFAULT_VAT_RATE).delete()
+    answer = office.get(f"/api/v1/queue-tickets/{ticket.id}/delivery/preview/", {"payment": "cash"})
+    assert answer.status_code == 200, answer.content
+    body = answer.json()
+    assert (body["amount_due_cash"], body["lines"][0]["vat_rate"], body["lines"][0]["amount_gross"]) == ("55.00", None, None)
+    assert (body["prices_include_vat"], body["total_gross"], body["amount_due_cash_gross"]) == (False, None, None)
+
+
+def test_c2_the_gross_of_a_plan_is_unknown_when_a_line_has_none():
+    from oilmill.services import molenda
+
+    plan = {"payment_mode": "oil", "total": D("63.00"), "amount_settled_in_oil": D("55.00"), "amount_due_cash": D("8.00"),
+            "lines": [{"vat_included": False, "amount_gross": "57.20", "covered": True},
+                      {"vat_included": False, "amount_gross": None, "covered": False}]}
+    assert molenda.gross_of_plan(plan) == {"prices_include_vat": False, "total_gross": None,
+                                           "amount_settled_in_oil_gross": D("57.20"), "amount_due_cash_gross": None}
+    plan["payment_mode"] = "cash"
+    plan["lines"][1]["amount_gross"] = "8.32"
+    assert molenda.gross_of_plan(plan)["amount_due_cash_gross"] == D("65.52")  # all in cash
+
+
 def test_c2_the_delivery_credit_is_the_gross_of_the_cash_lines(office):
     AdminPolicyFactory(price_list_vat_mode=AdminPolicy.VAT_EXCLUDED)
     ticket, settlement = _molenda_delivery(office)

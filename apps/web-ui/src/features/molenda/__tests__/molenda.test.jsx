@@ -122,6 +122,23 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     expect(requests).toHaveLength(0) // nothing is read before the modal opens
   })
 
+  it('shows what the customer pays gross, and says when only the net is known (review C2/D2)', async () => {
+    // prices without VAT: the server's gross of the cash lines
+    base = { sian_mode: 't0a', prices_include_vat: false, total_gross: '65.52', amount_due_cash_gross: '65.52' }
+    const { modal } = await openModal()
+    expect(statText(modal, 'delivery-cash-due')).toContain('65,52')
+    expect(statText(modal, 'delivery-cash-due')).toContain('IVA inclusa')
+    expect(within(modal).getByTestId('delivery-cash-due')).toHaveAttribute('data-vat-included', 'true')
+  })
+
+  it('falls back to the net amount, said so, when the gross is unknown', async () => {
+    base = { sian_mode: 't0a', prices_include_vat: false, total_gross: null, amount_due_cash_gross: null }
+    const { modal } = await openModal()
+    expect(statText(modal, 'delivery-cash-due')).toContain('63,00')
+    expect(statText(modal, 'delivery-cash-due')).toContain('IVA esclusa')
+    expect(within(modal).getByTestId('delivery-cash-due')).toHaveAttribute('data-vat-included', 'false')
+  })
+
   it('pays the milling in oil from the preview: 3,78 kg of molenda, 34,01 kg returned, the tins in cash', async () => {
     const { modal, onChanged } = await openModal()
     expect(within(modal).getByTestId('delivery-oil')).toHaveTextContent('37,79 kg')
