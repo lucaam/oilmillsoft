@@ -24,10 +24,10 @@
 | **WP-PAG+ADM-5** | E | crediti e incassi, documenti fiscali, riconciliazione per partita | E0, F3 | `0065` | `credits`, `reconciliation` | `credits-`, `payment-`, `fiscal-`, `recon-` | 6 |
 | **F5** | E | portale cliente dal QR | E0, F3, F4 | — | `portal` | `portal-` | 2,5 |
 | **WP-NOT** | E | notifiche all'ufficio (gruppo `staff`), riepilogo giornaliero, solleciti manuali | E0, F8 | `0066`, `0067` | `staff_alerts`, `notices`, `notification_events`, `notifications_panel` | `reminder-`, `staff-alert-` | 3 |
-| **F0** | F, prima | fondamenta dell'ondata F | ondata E fusa | scrive `0068`–`0072` | `admin_policies`, `nav` | — | 1,5 |
-| **ADM-3** | F | formati, richiesta di confezionamento, TL con lotto unico, DDT, quadratura TL/T9 | F0, ADM-2, F4 | `0068`, `0069` | `bottling` | `bottling-`, `format-`, `ddt-` | 5 |
-| **ADM-4** | F | registro SIAN: bozze, controlli, revisione, conferma, export con adattatore, esiti, rettifiche, scadenzario | F0, ADM-1, ADM-2; ADM-3 tramite hook | `0070`, `0071` | `sian` | `sian-` | 7 |
-| **ADM-6** | F | nocciolino: articolo, giacenza dei sacchi, vendita con documento fiscale | F0, F3, WP-PAG | `0072` | `byproducts` | `byprod-` | 2,5 |
+| **F0** | F, prima | fondamenta dell'ondata F | ondata E fusa | scrive `0079`–`0083` | `admin_policies`, `nav` | — | 1,5 |
+| **ADM-3** | F | formati, richiesta di confezionamento, TL con lotto unico, DDT, quadratura TL/T9 | F0, ADM-2, F4 | `0079`, `0080` | `bottling` | `bottling-`, `format-`, `ddt-` | 5 |
+| **ADM-4** | F | registro SIAN: bozze, controlli, revisione, conferma, export con adattatore, esiti, rettifiche, scadenzario | F0, ADM-1, ADM-2; ADM-3 tramite hook | `0081`, `0082` | `sian` | `sian-` | 7 |
+| **ADM-6** | F | nocciolino: articolo, giacenza dei sacchi, vendita con documento fiscale | F0, F3, WP-PAG | `0083` | `byproducts` | `byprod-` | 2,5 |
 
 Ogni ondata chiude con un'integrazione (WP-INT-E, WP-INT-F: §14). Al massimo cinque agenti in parallelo.
 
@@ -303,11 +303,11 @@ E0 e F0 creano questi moduli con le firme definitive e un comportamento neutro; 
 
    | Migrazione | Pacchetto | Tipo | Contenuto |
    |---|---|---|---|
-   | `0068_adm3_bottling` | ADM-3 | schema | §8.2 |
-   | `0069_adm3_seed_formats` | ADM-3 | dati | formati iniziali (§8.2) |
-   | `0070_adm4_sian_registry` | ADM-4 | schema | §9.2 |
-   | `0071_adm4_seed_operation_codes` | ADM-4 | dati | codici della guida v6, con `verified=False` (§9.2) |
-   | `0072_adm6_byproducts` | ADM-6 | schema | §10.2 |
+   | `0079_adm3_bottling` | ADM-3 | schema | §8.2 |
+   | `0080_adm3_seed_formats` | ADM-3 | dati | formati iniziali (§8.2) |
+   | `0081_adm4_sian_registry` | ADM-4 | schema | §9.2 |
+   | `0082_adm4_seed_operation_codes` | ADM-4 | dati | codici della guida v6, con `verified=False` (§9.2) |
+   | `0083_adm6_byproducts` | ADM-6 | schema | §10.2 |
 2. **Modelli, factory e ordine delle cancellazioni** in seed e reset, come in E0.
 3. **`BE/services/pdf.py`**, estratto da `BE/services/receipts.py` senza cambiare l'output delle ricevute (`test_receipts.py` verde):
    - registrazione dei font DejaVu;
@@ -1185,7 +1185,7 @@ Ondata F. Agenti: `esperto-frantoio` (parere su TL, T9, lotto e DDT), poi `backe
 - *admin*: gestisco i formati a catalogo e imposto formato del lotto, limiti del confezionato e intervallo di densità.
 - *tablet, forklift, viewer*: nessun accesso.
 
-### 8.2 Modello dati (migrazioni `0068_adm3_bottling` e `0069_adm3_seed_formats`, scritte da F0)
+### 8.2 Modello dati (migrazioni `0079_adm3_bottling` e `0080_adm3_seed_formats`, scritte da F0)
 
 | Modello | Campi e tipi | Vincoli e note |
 |---|---|---|
@@ -1198,7 +1198,7 @@ Ondata F. Agenti: `esperto-frantoio` (parere su TL, T9, lotto e DDT), poi `backe
 | `DeliveryNoteLine` | `note` FK CASCADE (`lines`); `kind` Char(8): `packaged`, `bulk`; `run` FK BottlingRun PROTECT null; `format` FK PROTECT null; `units` PositiveInt null; `liters` Decimal(10,2) null; `tank_movement` FK TankMovement PROTECT null; `kg` Decimal(10,2) null | CHECK `packaged` → `run`, `format`, `units`, `liters` non null; CHECK `bulk` → `tank_movement`, `kg` non null |
 | `AdminPolicy`, sezione `bottling` | `lot_format` Char(40) `db_default="L{yy}-{nnnn}"`; `packaged_max_liters` Decimal(5,2) `db_default=5.00`; `packaged_max_liters_catering` Decimal(5,2) `db_default=25.00`; `bottling_density_min` Decimal(5,4) `db_default=0.9000`; `bottling_density_max` Decimal(5,4) `db_default=0.9300`; `bottling_autoclose` Bool `db_default=True` | |
 
-Formati iniziali (`0069`, il reverse elimina quelli non usati): `LAT5` latta 5 L, `LAT3` latta 3 L, `BOT100` bottiglia 1 L, `BOT075` bottiglia 0,75 L, `BOT050` bottiglia 0,5 L, `BOT025` bottiglia 0,25 L.
+Formati iniziali (`0080`, il reverse elimina quelli non usati): `LAT5` latta 5 L, `LAT3` latta 3 L, `BOT100` bottiglia 1 L, `BOT075` bottiglia 0,75 L, `BOT050` bottiglia 0,5 L, `BOT025` bottiglia 0,25 L.
 
 ### 8.3 Regole (`BE/services/bottling.py`, `BE/services/delivery_notes.py`)
 - **Formati**:
@@ -1318,7 +1318,7 @@ Ondata F. Agenti: `esperto-frantoio` (parere sulla mappatura dei codici e sui co
 - *office*: in dashboard vedo le registrazioni in scadenza e quelle scadute.
 - *tablet, forklift, viewer*: nessun accesso.
 
-### 9.2 Modello dati (migrazioni `0070_adm4_sian_registry` e `0071_adm4_seed_operation_codes`, scritte da F0)
+### 9.2 Modello dati (migrazioni `0081_adm4_sian_registry` e `0082_adm4_seed_operation_codes`, scritte da F0)
 
 | Modello / campo | Campi e tipi | Vincoli e note |
 |---|---|---|
@@ -1329,7 +1329,7 @@ Ondata F. Agenti: `esperto-frantoio` (parere sulla mappatura dei codici e sui co
 | `ReconciliationItem.sian_operation` | FK SianOperation PROTECT null | |
 | `AdminPolicy`, sezione `sian` | `sian_confirm_roles` Char(8) `db_default="admins"`; `sian_four_eyes` Bool `db_default=False`; `sian_due_warning_days` PositiveSmallInt `db_default=2`; `sian_check_policies` JSON `db_default={}` (eccezioni ai default del §9.3); `sian_export_adapter` Char(32) `db_default="provisional_csv_v0"`; `sian_establishment_code` Char(20) `db_default=""`; `sian_operator_cuaa` Char(16) `db_default=""`; `sian_registry_start_date` Date null | |
 
-Codici iniziali (`0071`), dalla guida SIAN v6 §8.13, tutti con `verified=False` e la fonte. Unità, botte, lotto e documento come nella guida:
+Codici iniziali (`0082`), dalla guida SIAN v6 §8.13, tutti con `verified=False` e la fonte. Unità, botte, lotto e documento come nella guida:
 - **olive e produzione**: `T0A`, `T0B`, `T1`, `T2`, `T3`, `T4`;
 - **restituzioni e confezionamento**: `T6`, `T9`, `TL`, `TL1`, `TL2`;
 - **perdite e movimenti interni**: `TP1`, `T12`, `T16`, `M1`;
@@ -1536,7 +1536,7 @@ Ondata F. Agenti: `esperto-frantoio` (parere su 184-bis e documenti), poi `backe
 - *admin*: storno una vendita sbagliata; segno l'articolo come "sottoprodotto verificato" dopo la verifica delle condizioni dell'art. 184-bis.
 - *tablet, forklift, viewer*: nessun accesso.
 
-### 10.2 Modello dati (migrazione `0072_adm6_byproducts`, scritta da F0)
+### 10.2 Modello dati (migrazione `0083_adm6_byproducts`, scritta da F0)
 
 | Modello / campo | Campi e tipi | Vincoli e note |
 |---|---|---|
@@ -1631,13 +1631,13 @@ Regola: in un'ondata un file esistente ha un solo proprietario. "Segnaposto" è 
 
 | Pacchetto | Crea | Modifica in esclusiva |
 |---|---|---|
-| **F0** | `BE/migrations/0068…0072_*`; `BE/services/pdf.py`; segnaposto `BE/services/{bottling,delivery_notes,byproducts}.py`, `BE/views/{bottling,sian,byproducts}.py`; `BE/tests/{test_wave_f_schema,test_pdf}.py`; segnaposto `WEB/pages/{BottlingPage,SianRegistryPage,ByProductsPage}.jsx`, `WEB/features/{bottling,sian,byproducts}/**`; `E2E/wave-f-scaffold.spec.js` | `BE/models.py`; `BE/serializers.py`; `BE/permissions.py`; `CFG/urls.py`; `CFG/settings.py`; `BE/tasks.py`; `BE/services/receipts.py` (solo l'estrazione verso `pdf.py`); `BE/services/sian_hooks.py` (solo i segnaposto nuovi); `BE/services/reconciliation.py` (solo la riga del provider); `apps/backend/oilmill_dev/{seeding,views}.py`; `BE/tests/factories.py`; `WEB/capabilities.js`; `WEB/routes.jsx`; `WEB/pages/AdminPoliciesPage.jsx`; `WEB/pages/Dashboard.jsx` e `WEB/features/stock/CustomerStockPanel.jsx` (solo i montaggi); le traduzioni (blocchi nuovi, `nav`) |
+| **F0** | `BE/migrations/0079…0083_*`; `BE/services/pdf.py`; segnaposto `BE/services/{bottling,delivery_notes,byproducts}.py`, `BE/views/{bottling,sian,byproducts}.py`; `BE/tests/{test_wave_f_schema,test_pdf}.py`; segnaposto `WEB/pages/{BottlingPage,SianRegistryPage,ByProductsPage}.jsx`, `WEB/features/{bottling,sian,byproducts}/**`; `E2E/wave-f-scaffold.spec.js` | `BE/models.py`; `BE/serializers.py`; `BE/permissions.py`; `CFG/urls.py`; `CFG/settings.py`; `BE/tasks.py`; `BE/services/receipts.py` (solo l'estrazione verso `pdf.py`); `BE/services/sian_hooks.py` (solo i segnaposto nuovi); `BE/services/reconciliation.py` (solo la riga del provider); `apps/backend/oilmill_dev/{seeding,views}.py`; `BE/tests/factories.py`; `WEB/capabilities.js`; `WEB/routes.jsx`; `WEB/pages/AdminPoliciesPage.jsx`; `WEB/pages/Dashboard.jsx` e `WEB/features/stock/CustomerStockPanel.jsx` (solo i montaggi); le traduzioni (blocchi nuovi, `nav`) |
 | **ADM-3** | test e E2E del §8.7 | segnaposto `BE/services/{bottling,delivery_notes}.py`, `BE/views/bottling.py`, `WEB/pages/BottlingPage.jsx`, `WEB/features/bottling/**` |
 | **ADM-4** | `BE/services/sian/**`; test e E2E del §9.7 | segnaposto `BE/services/{sian_hooks,reconciliation_sian}.py`, `BE/views/sian.py`, `WEB/pages/SianRegistryPage.jsx`, `WEB/features/sian/**` |
 | **ADM-6** | test e E2E del §10.7 | segnaposto `BE/services/byproducts.py`, `BE/views/byproducts.py`, `WEB/pages/ByProductsPage.jsx`, `WEB/features/byproducts/**`; `WEB/pages/PriceListPage.jsx` e `BE/services/pricing.py` (solo quanto detto al §10.7) |
 
 ### 11.3 File condivisi e controlli
-- **`models.py`, `migrations/`, `serializers.py`, `permissions.py`, `CFG/urls.py`, `routes.jsx`, `capabilities.js`, `factories.py`, `seeding.py`**: solo E0 ed F0. Un pacchetto che ha bisogno di un campo si ferma e apre una richiesta di fondamenta. L'orchestratore la committa su `fase-2/integrazione` con il numero di migrazione successivo libero (dopo `0067` nell'ondata E, dopo `0072` nella F) e il pacchetto fa rebase.
+- **`models.py`, `migrations/`, `serializers.py`, `permissions.py`, `CFG/urls.py`, `routes.jsx`, `capabilities.js`, `factories.py`, `seeding.py`**: solo E0 ed F0. Un pacchetto che ha bisogno di un campo si ferma e apre una richiesta di fondamenta. L'orchestratore la committa su `fase-2/integrazione` con il numero di migrazione successivo libero (dopo `0078` nell'ondata E (con i round di integrazione e di dominio: `docs/specs/amministrazione-revisione-ondata-e.md`), dopo `0083` nella F) e il pacchetto fa rebase.
 - **Una catena di migrazioni**: i numeri del §2 sono assegnati per pacchetto e scritti dalle fondamenta. `makemigrations --check` deve restare pulito in ogni pacchetto.
 - **Traduzioni** (UX §5.2): ogni pacchetto aggiunge chiavi solo nei propri namespace, identiche in `it` ed `en`, *subito dopo la riga di apertura del blocco*; `_owner` resta l'ultima riga; `common` è congelato.
 - **Moduli di view**: ognuno ha i propri `urlpatterns` sotto `/api/v1/`. Path come `customers/<id>/compliance/` o `credits/remind/` stanno in moduli diversi da quelli del router o dei crediti e non si sovrappongono.

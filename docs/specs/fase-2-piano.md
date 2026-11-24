@@ -65,7 +65,7 @@ I crediti dipendono da F3 e F6. Se mancano, ripiegano sul calcolo pesate × prez
 - **C:** WP5 con l'interfaccia di F1, WP6, WP7, WP8 con la dashboard, più la pulizia (codice inutile, sviluppo separato dalla produzione).
 - **D:** F2, F3, F4, F7, F8.
 - **E:** prima le fondamenta E0 (schema `0060`–`0067`, politiche, seam, slot), poi in parallelo ADM-1 (assorbe WP-LIM), F6 con ADM-2, WP-PAG con ADM-5, F5, WP-NOT.
-- **F:** prima le fondamenta F0 (schema `0068`–`0072`), poi ADM-3, ADM-4 (bozze, revisione, export con adattatore; tracciato ufficiale e credenziali da ottenere), ADM-6.
+- **F:** prima le fondamenta F0 (schema `0079`–`0083`: l'ondata E arriva alla `0078`), poi ADM-3, ADM-4 (bozze, revisione, export con adattatore; tracciato ufficiale e credenziali da ottenere), ADM-6.
 - Dettaglio in [amministrazione-sian-pacchetti.md](amministrazione-sian-pacchetti.md).
 
 ## Regole per ogni pacchetto
