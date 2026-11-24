@@ -39,7 +39,10 @@ test.describe.serial('Addebiti di partita', () => {
     await card.locator('[data-test-subj="charges-open"]').click()
     const flyout = page.locator('[data-test-subj="charges-flyout"]')
     await expect(flyout.locator('[data-test-subj="charges-total"]')).toContainText(amountPattern(before.total))
-    await expect(flyout).toContainText(/IVA esclusa|VAT excluded/)
+    // review C2: by default the list's prices include VAT; the flyout says so and shows the VAT inside
+    await expect(flyout.locator('[data-test-subj="charges-vat-mode"]')).toContainText(/IVA inclusa|VAT included/)
+    await expect(flyout.locator('[data-test-subj="charges-vat-included"]')).toContainText(/di cui IVA|of which VAT/)
+    await expect(flyout.locator('[data-test-subj="charges-total-gross"]')).toHaveCount(0)
 
     await flyout.locator('[data-test-subj="charges-item"] [data-test-subj="comboBoxSearchInput"]').fill('Latta')
     await page.locator('[data-test-subj="charges-item-option-LAT5"]').click()
@@ -68,7 +71,8 @@ test.describe.serial('Addebiti di partita', () => {
     await expect(flyout.locator('[data-test-subj="charges-add"]')).toHaveCount(0)
     await expect(flyout.locator('[data-test-subj="charges-total"]')).toContainText(amountPattern(total))
     const after = await client.getJson(`/queue-tickets/${ticket.id}/charges/`)
-    expect(after).toMatchObject({ closed: true, total })
+    expect(after).toMatchObject({ closed: true, total, total_gross: total, prices_include_vat: true })
+    expect(after.lines.every((line) => line.vat_included === true && line.amount_gross === line.amount)).toBe(true)
     // closed: the API refuses new lines too
     const item = before.available_items.find((entry) => entry.code === 'LAT5')
     expect((await client.post(`/queue-tickets/${ticket.id}/charges/`, { item_id: item.id, quantity: '1' })).status()).toBe(409)

@@ -85,7 +85,9 @@ def public_insights(insights) -> dict:
 # quantized like their columns.
 
 PORTAL_ETA_FIELDS = ("estimated_wait_minutes", "estimated_start_at", "estimated_end_at")
-PORTAL_CHARGE_LINE_FIELDS = ("description", "unit", "quantity", "unit_price", "amount", "settled_in_oil")
+PORTAL_CHARGE_LINE_FIELDS = (
+    "description", "unit", "quantity", "unit_price", "amount", "settled_in_oil", "vat_rate", "amount_gross",
+)
 DESTINATION_IMMEDIATE = "immediate"  # T0A, or a batch from before wave E (sian_mode "")
 DESTINATION_DEPOSIT = "deposit"  # T0B: the customer's oil stays in the mill
 
@@ -166,32 +168,39 @@ def portal_oil(batch, olives_kg):
 
 def portal_charges(summary):
     """The lines of ``services.pricing.summary`` (description, quantity, prices, amount, paid
-    with the molenda), their total and whether they are closed; None without lines. Prices
-    exclude VAT (decision C-5)."""
+    with the molenda, VAT rate and gross amount), their total and whether they are closed; None
+    without lines. Review C2/D2: the consumer sees the gross amount and whether the list's prices
+    include VAT: ``total`` is gross (``vat_included: true``), ``vat_amount`` the VAT in it (None
+    when a rate is unknown), ``prices_include_vat`` how the unit prices read."""
     lines = (summary or {}).get("lines") or []
     if not lines:
         return None
     return {
         "lines": [{key: line.get(key) for key in PORTAL_CHARGE_LINE_FIELDS} for line in lines],
-        "total": summary["total"],
+        "total": summary.get("total_gross"),
+        "vat_amount": summary.get("vat_total"),
+        "vat_included": True,
+        "prices_include_vat": bool(summary.get("prices_include_vat")),
         "closed": bool(summary.get("closed")),
-        "vat_excluded": True,
     }
 
 
-def portal_delivery(settlement, batch):
-    """The delivery (F6): molenda, oil given back, the cash amount of the delivery and its
-    date; ``destination`` ``immediate`` (T0A, or no mode) or ``deposit`` (T0B), and for T0B the
-    kilos left in deposit. Nothing about tanks, credits or what has been paid since. None
-    before the delivery."""
+def portal_delivery(settlement, batch, amounts=None):
+    """The delivery (F6): molenda, oil given back, the cash amount of the delivery (gross, VAT
+    included: ``amounts`` of ``services.pricing.delivery_amounts``, review D2) and its date;
+    ``destination`` ``immediate`` (T0A, or no mode) or ``deposit`` (T0B), and for T0B the kilos
+    left in deposit. Nothing about tanks, credits or what has been paid since. None before the
+    delivery."""
     if settlement is None:
         return None
     deposit = batch is not None and batch.sian_mode == batch.SIAN_MODE_T0B
+    cash = (amounts or {}).get("cash") if amounts is not None else settlement.amount_due_cash
     delivery = {
         "delivered_at": _local_iso(settlement.delivered_at),
         "molenda_kg": decimal_text(settlement.molenda_kg, HUNDREDTHS),
         "oil_returned_kg": _optional_text(settlement.oil_returned_kg, HUNDREDTHS),
-        "amount_due_cash": decimal_text(settlement.amount_due_cash, HUNDREDTHS),
+        "amount_due_cash": _optional_text(cash, HUNDREDTHS),
+        "vat_included": True,
         "destination": DESTINATION_DEPOSIT if deposit else DESTINATION_IMMEDIATE,
     }
     if deposit:

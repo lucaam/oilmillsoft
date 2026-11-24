@@ -606,7 +606,7 @@
     "page": {
       "description": "Prezzi datati della molitura e dei servizi, per soci e non soci. Una partita usa l'ultimo listino iniziato entro la sua prima pesata.",
       "vat_excluded": "Prezzi IVA esclusa",
-      "vat_excluded_text": "Le aliquote IVA arrivano con la fatturazione (Fase 3).",
+      "vat_excluded_text": "I prezzi del listino non comprendono l'IVA: crediti, incassi e portale usano l'importo IVA inclusa, con l'aliquota di ogni voce.",
       "select": "Listino",
       "option": "{{name}} (dal {{date}})",
       "current": "In vigore",
@@ -675,7 +675,15 @@
       "molenda_value": "Importo convertito a un valore dell'olio",
       "molenda_percent_field": "Percentuale dell'olio",
       "molenda_oil_value_field": "Valore dell'olio",
-      "molenda_save": "Salva molenda"
+      "molenda_save": "Salva molenda",
+      "vat_included": "Prezzi IVA inclusa",
+      "vat_included_text": "I prezzi del listino comprendono l'IVA: sono gli importi che il cliente paga.",
+      "vat_default_text": "Aliquota di default {{rate}} % (soglia normativa, da confermare col commercialista); la modalità si cambia in Regole amministrative > Crediti.",
+      "vat_default": "default ({{rate}} %)",
+      "field_vat_rate": "Aliquota IVA",
+      "field_vat_rate_help": "Vuota: l'aliquota di default ({{rate}} %).",
+      "field_vat_rate_no_default": "Manca un'aliquota di default: indicala per la voce.",
+      "col_vat": "IVA"
     },
     "kinds": {
       "milling": "Molitura",
@@ -716,7 +724,7 @@
       "title": "Addebiti della partita n. {{number}}",
       "price_list": "Listino: {{name}}",
       "no_price_list": "Nessun listino: molitura al prezzo delle impostazioni",
-      "vat_excluded": "Importi IVA esclusa",
+      "vat_excluded": "Prezzi IVA esclusa",
       "load_failed": "Impossibile caricare gli addebiti",
       "action_failed": "Operazione non riuscita",
       "lines": "Righe di addebito",
@@ -749,7 +757,11 @@
       "reopen_confirm": "Le righe automatiche vengono ricalcolate dal listino; quelle manuali restano. La riapertura resta nell'audit.",
       "reopened": "Addebiti riaperti",
       "not_yet": "Le righe si aggiungono dalla molitura in poi.",
-      "close_flyout": "Chiudi"
+      "close_flyout": "Chiudi",
+      "vat_included": "Prezzi IVA inclusa",
+      "total_gross": "Totale IVA inclusa {{amount}} (IVA {{vat}})",
+      "total_gross_unknown": "Totale IVA inclusa non calcolabile: manca l'aliquota IVA.",
+      "vat_included_amount": "di cui IVA {{amount}}"
     },
     "revenue": {
       "title": "Righe di partita",
@@ -856,12 +868,13 @@
       "description": "Descrizione",
       "quantity": "Quantità",
       "unit_price": "Prezzo unitario",
-      "amount": "Importo"
+      "amount": "Importo",
+      "unit_price_net": "Prezzo unitario (IVA esclusa)",
+      "amount_gross": "Importo (IVA inclusa)"
     },
     "charges_total": "Totale {{amount}}",
     "charges_closed": "Definitivi",
     "charges_open": "Provvisori",
-    "vat_excluded": "Importi IVA esclusa.",
     "paid_in_oil": "pagato in olio",
     "units": {
       "kg": "kg",
@@ -881,6 +894,11 @@
       "deposit": "In deposito"
     },
     "kept_kg": "Olio in deposito",
+    "charges_total_gross": "Totale IVA inclusa {{amount}}",
+    "vat_amount": "di cui IVA {{amount}}",
+    "prices_include_vat": "I prezzi del listino includono l'IVA.",
+    "prices_exclude_vat": "I prezzi unitari del listino sono IVA esclusa; gli importi sono IVA inclusa.",
+    "amount_due_cash_gross": "Importo in denaro (IVA inclusa)",
     "_owner": "F5"
   },
   "molenda": {
@@ -1110,7 +1128,9 @@
       "sms_http": "Il servizio SMS ha rifiutato l'invio ({{code}})",
       "sms_network_error": "Servizio SMS non raggiungibile",
       "template_invalid": "Il template contiene segnaposto non validi",
-      "unknown": "Invio non riuscito ({{code}})"
+      "unknown": "Invio non riuscito ({{code}})",
+      "reminders_opt_out": "Il cliente si è opposto ai riepiloghi di pagamento",
+      "cash_not_allowed": "Il testo propone il contante oltre la soglia di legge"
     },
     "bulk_button": "Avvisa i pronti",
     "bulk_title": "Avvisa tutti i clienti con olio pronto",
@@ -1169,6 +1189,19 @@
     "channel_not_configured": "Il canale non è configurato in Amministrazione: gli avvisi verranno saltati.",
     "template_saved": "Template salvato",
     "template_save_failed": "Template non salvato",
+    "opt_out_title": "Riepiloghi di pagamento",
+    "opt_out_help": "Se il cliente si oppone, l'ufficio non può inviargli riepiloghi degli importi dovuti, per nessun canale.",
+    "opt_out_label": "Il cliente si oppone ai riepiloghi di pagamento",
+    "opt_out_on": "Opposizione ai riepiloghi registrata",
+    "opt_out_off": "Opposizione ai riepiloghi revocata",
+    "opt_out_undo": "Opposizione ai riepiloghi del cliente {{number}}",
+    "opt_out_failed": "Impossibile salvare l'opposizione",
+    "opt_out_updated": "Ultima modifica {{when}}",
+    "opt_out_never": "Mai modificata",
+    "reminder_codes": {
+      "reminders_opt_out": "il cliente si è opposto ai riepiloghi",
+      "cash_not_allowed": "il testo propone il contante oltre la soglia"
+    },
     "_owner": "WP-NOT"
   },
   "fase2": {
@@ -1205,7 +1238,8 @@
       "private": "Privato",
       "ordinary": "Regime ordinario",
       "agri_exempt": "Produttore agricolo esonerato",
-      "flat_rate": "Regime forfettario"
+      "flat_rate": "Regime forfettario",
+      "agri_special": "Produttore agricolo in regime speciale"
     },
     "kinds": {
       "person": "Persona",
@@ -1275,7 +1309,10 @@
       "save": "Registra",
       "saved": "Incasso di {{amount}} registrato",
       "saved_without_document": "Senza documento fiscale: è aperto un punto di riconciliazione.",
-      "save_failed": "Impossibile registrare l'incasso."
+      "save_failed": "Impossibile registrare l'incasso.",
+      "molenda_hint": "Le partite di questo incasso hanno una molenda di {{amount}} ancora da certificare: lo scontrino della consegna la comprende, indicane l'importo totale.",
+      "document_modes_other": "Altro documento",
+      "oil_disabled": "Il pagamento in olio si registra con la molenda alla consegna."
     },
     "link": {
       "title": "Collega documento fiscale",
@@ -1318,7 +1355,9 @@
         "payment_document_policy": "Documento fiscale dell'incasso",
         "reconciliation_close_roles": "Chi chiude i punti",
         "reconciliation_reminder_days": "Promemoria dei punti aperti (giorni)",
-        "document_unmatched_grace_days": "Giorni prima di «documento senza riscontro»"
+        "document_unmatched_grace_days": "Giorni prima di «documento senza riscontro»",
+        "price_list_vat_mode": "Prezzi del listino",
+        "milling_certification_grace_days": "Giorni dopo la consegna prima di segnalare una molitura non certificata"
       },
       "values": {
         "member_due_rule": {
@@ -1341,8 +1380,16 @@
         "item": {
           "warn": "Avviso",
           "block_delivery": "Blocca la consegna"
+        },
+        "price_list_vat_mode": {
+          "included": "IVA inclusa",
+          "excluded": "IVA esclusa"
         }
-      }
+      },
+      "vat_title": "IVA del listino",
+      "vat_help": "Se i prezzi del listino sono IVA esclusa, crediti, incassi e documenti usano il lordo con l'aliquota di ogni voce. Cambiare la modalità vale dalle partite i cui addebiti cambiano o si chiudono dopo.",
+      "default_vat_rate": "Aliquota di default {{rate}} % dal {{date}} ({{source}}), da confermare col commercialista.",
+      "no_default_vat_rate": "Nessuna aliquota di default in vigore: i prezzi IVA esclusa richiedono la soglia DEFAULT_VAT_RATE."
     },
     "terms": {
       "title": "Termini di pagamento e regime IVA",
@@ -1432,7 +1479,16 @@
       "all_kinds": "Tutti i tipi",
       "unlinked": "Senza collegamenti",
       "search": "Cerca per numero o cliente",
-      "empty": "Nessun documento"
+      "empty": "Nessun documento",
+      "to_confirm": "Da confermare",
+      "confirmed": "Confermato",
+      "confirm": "Conferma",
+      "confirm_title": "Confermare il documento {{number}}?",
+      "confirm_text": "Il documento di tipo \"altro\" certificherà i suoi incassi e le sue partite; l'operazione resta nel registro delle attività.",
+      "confirmed_toast": "Documento confermato",
+      "confirm_failed": "Impossibile confermare il documento",
+      "filter_to_confirm": "Solo da confermare",
+      "partita": "Partita n. {{number}}"
     },
     "page": {
       "description": "Crediti delle partite, incassi e documenti fiscali.",
@@ -1508,7 +1564,64 @@
       "invalid_parameter": "Filtro non valido.",
       "invalid_campaign": "Campagna non trovata.",
       "invalid_policy": "Regole non valide: controlla i campi evidenziati.",
-      "not_found": "Non trovato."
+      "not_found": "Non trovato.",
+      "payment_method_disabled": "Il pagamento in olio si registra con la molenda alla consegna.",
+      "document_subtype_required": "Indica il sottotipo del documento \"altro\".",
+      "document_note_required": "Per un documento \"altro\" scrivi una nota di almeno {{min_length}} caratteri.",
+      "void_kind_required": "Scegli se è un errore di inserimento o un annullamento fiscale.",
+      "corrective_document_required": "Per un annullamento fiscale indica numero e data del documento rettificativo.",
+      "nothing_to_certify": "La partita non ha né una consegna né un credito da certificare.",
+      "document_not_confirmable": "Il documento non richiede una conferma.",
+      "document_confirmed": "Il documento è già confermato."
+    },
+    "void": {
+      "kind": "Tipo di storno",
+      "kinds": {
+        "entry_error": "Errore di inserimento",
+        "fiscal_cancellation": "Annullamento fiscale"
+      },
+      "kind_required": "Scegli se è un errore di inserimento o un annullamento fiscale.",
+      "corrective_help": "Indica il documento rettificativo: annullo o reso del registratore telematico, oppure la nota di variazione (art. 26).",
+      "corrective_number": "Numero del documento rettificativo",
+      "corrective_date": "Data del documento rettificativo",
+      "corrective_required": "Per un annullamento fiscale indica numero e data del documento rettificativo.",
+      "corrective_too_early": "Il documento rettificativo non può precedere il {{date}}.",
+      "badge_fiscal": "Annullamento fiscale {{number}} del {{date}}",
+      "badge_entry": "Errore di inserimento"
+    },
+    "other_kinds": {
+      "self_invoice": "Autofattura",
+      "exempt_operation": "Operazione esonerata",
+      "other": "Altro"
+    },
+    "other_document": {
+      "subtype": "Sottotipo",
+      "note": "Nota",
+      "subtype_required": "Indica il sottotipo del documento.",
+      "note_required": "Scrivi una nota di almeno {{min}} caratteri.",
+      "needs_confirmation": "Un documento \"altro\" certifica l'incasso solo dopo la conferma di un amministratore: fino ad allora il punto di riconciliazione resta aperto."
+    },
+    "partita_document": {
+      "title": "Documento della partita n. {{number}}",
+      "summary": "Da certificare {{total}} (molenda {{oil}}), certificato {{certified}}",
+      "modes": {
+        "new": "Nuovo documento",
+        "existing": "Documento già registrato"
+      },
+      "link_amount": "Importo da collegare alla partita",
+      "link_amount_help": "Manca da certificare {{missing}}.",
+      "link_amount_required": "Indica l'importo da collegare.",
+      "save": "Collega alla partita",
+      "saved": "Documento collegato alla partita",
+      "failed": "Impossibile collegare il documento"
+    },
+    "vat_included_hint": "Importo IVA inclusa.",
+    "amounts_vat_included": "Importi IVA inclusa",
+    "certification": {
+      "title": "Certificazione",
+      "summary": "Da certificare {{total}}, di cui molenda {{oil}}; certificato {{certified}}",
+      "missing": "Manca da certificare {{amount}}",
+      "delay": "Certificato con {{days}} giorni di ritardo"
     },
     "_owner": "WP-PAG+ADM-5"
   },
@@ -2036,7 +2149,8 @@
       "DOCUMENT_UNMATCHED": "Documento senza riscontro",
       "MILLING_WITHOUT_SIAN": "Molitura senza registrazione SIAN",
       "SIAN_OIL_MISMATCH": "SIAN diverso dall'olio misurato",
-      "SALE_WITHOUT_DOCUMENT": "Vendita senza documento"
+      "SALE_WITHOUT_DOCUMENT": "Vendita senza documento",
+      "MILLING_NOT_CERTIFIED": "Molitura non certificata"
     },
     "columns": {
       "partita": "Partita",
@@ -2053,7 +2167,10 @@
       "subject": "Oggetto",
       "age": "Da",
       "status": "Stato",
-      "actions": "Azioni"
+      "actions": "Azioni",
+      "to_certify": "Da certificare",
+      "oil_value": "Molenda",
+      "delay": "Ritardo (gg)"
     },
     "corrected": "corretto",
     "sian_unavailable": "Disponibile con il registro SIAN",
@@ -2091,7 +2208,9 @@
       "create_sian_draft": "Crea bozza SIAN",
       "open_sian_line": "Apri riga SIAN",
       "record_manual_sian": "Registrata a mano",
-      "close": "Chiudi"
+      "close": "Chiudi",
+      "link_partita_document": "Documento della partita",
+      "confirm_document": "Conferma documento"
     },
     "close_title": "Chiudi il punto «{{code}}»",
     "close_help": "Chiudi solo un punto che non richiede azioni: resta chiuso anche alle scansioni successive.",
@@ -2131,6 +2250,19 @@
       "reason_too_long": "Il motivo supera i 200 caratteri.",
       "not_found": "Punto non trovato."
     },
+    "severities": {
+      "warning": "Avviso",
+      "high": "Alta",
+      "block": "Blocca la consegna"
+    },
+    "delay_days": "{{days}} gg",
+    "vat_included": "Importi IVA inclusa.",
+    "causes": {
+      "no_document": "senza documento",
+      "document_voided": "documento stornato",
+      "document_unconfirmed": "documento \"altro\" da confermare"
+    },
+    "missing": "manca {{amount}}",
     "_owner": "WP-PAG+ADM-5"
   },
   "staff_alerts": {
@@ -2971,7 +3103,9 @@
       "delivery_recorded": "Consegna dell'olio registrata",
       "delivery_undone": "Consegna dell'olio annullata",
       "queue_delivered": "Partita ritirata con la consegna",
-      "queue_delivery_undone": "Ritiro annullato con la consegna"
+      "queue_delivery_undone": "Ritiro annullato con la consegna",
+      "customer_reminders_opt_out_changed": "Opposizione ai riepiloghi di pagamento modificata",
+      "fiscal_document_confirmed": "Documento fiscale \"altro\" confermato"
     },
     "title": "Movimenti",
     "subtitle": "Cronologia globale delle azioni registrate dall'applicazione.",

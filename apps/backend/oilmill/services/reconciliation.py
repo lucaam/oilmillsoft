@@ -23,9 +23,22 @@ a later scan never reopens it. A condition found again after a resolution opens 
 ``details`` hold ids, amounts and codes only.
 
 Detectors: the fiscal ones here (payments without a document, documents whose payments exceed
-them, documents without a match), which never read the SIAN; the SIAN ones from
-``reconciliation_sian.detect`` (ADM-4, wave F), which never read payments and documents; from
-wave F, ``byproducts.detect_items`` (ADM-6).
+them, documents without a match, deliveries not certified), which never read the SIAN; the SIAN
+ones from ``reconciliation_sian.detect`` (ADM-4, wave F), which never read payments and
+documents; from wave F, ``byproducts.detect_items`` (ADM-6).
+
+Review of wave E (amministrazione-revisione-ondata-e.md):
+- C1 ``MILLING_NOT_CERTIFIED`` (subject the partita): a delivery whose certified amount is below
+  what has been paid, in oil (the molenda's gross value at the delivery) or in cash with a
+  document (``credits.certification``), from ``milling_certification_grace_days`` days after
+  the delivery (1, the default: from the next day; 0: at once). No SIAN read;
+- C3: a payment whose document is an ``other`` of subtype ``other`` not confirmed by an
+  administrator stays ``PAYMENT_WITHOUT_DOCUMENT`` (``details.cause``: ``no_document``,
+  ``document_voided``, ``document_unconfirmed``);
+- C5: the rows per partita carry the certification delay (``certification_delay_days``), the
+  CSV too;
+- C6: a POS payment without a document has the severity ``high`` (the cash register sees the
+  POS), unless the policy makes the code block the delivery.
 """
 
 import logging
@@ -45,6 +58,7 @@ from ..models import (
     FiscalDocument,
     FiscalDocumentCredit,
     OilCorrection,
+    OilSettlement,
     PartitaCharge,
     PartitaCredit,
     Payment,
@@ -63,12 +77,14 @@ DOCUMENT_UNMATCHED = "DOCUMENT_UNMATCHED"
 MILLING_WITHOUT_SIAN = "MILLING_WITHOUT_SIAN"
 SIAN_OIL_MISMATCH = "SIAN_OIL_MISMATCH"
 SALE_WITHOUT_DOCUMENT = "SALE_WITHOUT_DOCUMENT"
+MILLING_NOT_CERTIFIED = "MILLING_NOT_CERTIFIED"
 
 PAYMENT_CODES = (PAYMENT_WITHOUT_DOCUMENT,)
 DOCUMENT_CODES = (DOCUMENT_AMOUNT_MISMATCH, DOCUMENT_UNMATCHED)
 TICKET_CODES = (MILLING_WITHOUT_SIAN, SIAN_OIL_MISMATCH)
+CERTIFICATION_CODES = (MILLING_NOT_CERTIFIED,)  # also on the partita, never from the SIAN
 SALE_CODES = (SALE_WITHOUT_DOCUMENT,)
-CODES = PAYMENT_CODES + DOCUMENT_CODES + TICKET_CODES + SALE_CODES
+CODES = PAYMENT_CODES + DOCUMENT_CODES + CERTIFICATION_CODES + TICKET_CODES + SALE_CODES
 
 # the actions each code proposes (§5.3); the UI shows those allowed to the user (actions_for)
 ACTIONS = {
@@ -78,8 +94,10 @@ ACTIONS = {
     MILLING_WITHOUT_SIAN: ("create_sian_draft", "open_sian_line", "record_manual_sian", "close"),
     SIAN_OIL_MISMATCH: ("create_sian_draft", "open_sian_line", "record_manual_sian", "close"),
     SALE_WITHOUT_DOCUMENT: ("link_document", "close"),
+    # link an existing document to the partita, or record a new one for it
+    MILLING_NOT_CERTIFIED: ("link_partita_document", "close"),
 }
-ADMIN_ACTIONS = frozenset({"void_payment", "void_document"})
+ADMIN_ACTIONS = frozenset({"void_payment", "void_document", "confirm_document"})
 SIAN_ACTIONS = frozenset({"create_sian_draft", "open_sian_line", "record_manual_sian"})
 
 CLOSE_REASON_MIN_LENGTH = 10
@@ -110,11 +128,15 @@ def subject_key(kind, pk) -> str:
     return f"{kind}:{pk}"
 
 
-def severity_for(code, policy=None) -> str:
+def severity_for(code, policy=None, details=None) -> str:
+    """``block`` when the policy makes the code block the delivery; ``high`` for a POS payment
+    without a document (review C6); else ``warning``."""
     policy = policy or AdminPolicy.get_current()
     value = (policy.reconciliation_item_policies or {}).get(code)
     if value == AdminPolicy.RECONCILIATION_BLOCK_DELIVERY:
         return ReconciliationItem.SEVERITY_BLOCK
+    if code == PAYMENT_WITHOUT_DOCUMENT and (details or {}).get("method") == Payment.METHOD_POS:
+        return ReconciliationItem.SEVERITY_HIGH
     return ReconciliationItem.SEVERITY_WARNING
 
 
@@ -126,16 +148,22 @@ def _finding(code, kind, pk, *, customer_id, campaign_id, **details):
 # --- detectors ---------------------------------------------------------------------------------
 
 
+def _payment_cause(document_id, voided_at):
+    if document_id is None:
+        return "no_document"
+    return "document_voided" if voided_at is not None else "document_unconfirmed"
+
+
 def detect_payments(payments):
-    """``PAYMENT_WITHOUT_DOCUMENT``: a payment not voided without a document, or with a voided
-    one."""
+    """``PAYMENT_WITHOUT_DOCUMENT``: a payment not voided without a document, with a voided one,
+    or with an ``other`` document still to be confirmed by an administrator (C3)."""
     rows = payments.filter(voided_at__isnull=True).filter(
-        Q(fiscal_document__isnull=True) | Q(fiscal_document__voided_at__isnull=False)
-    ).values_list("id", "customer_id", "campaign_id", "amount", "method")
+        Q(fiscal_document__isnull=True) | ~FiscalDocument.certifying_q("fiscal_document__")
+    ).values_list("id", "customer_id", "campaign_id", "amount", "method", "fiscal_document_id", "fiscal_document__voided_at")
     return [
         _finding(PAYMENT_WITHOUT_DOCUMENT, "payment", pk, customer_id=customer_id, campaign_id=campaign_id,
-                 payment_id=pk, amount=_text(amount), method=method)
-        for pk, customer_id, campaign_id, amount, method in rows
+                 payment_id=pk, amount=_text(amount), method=method, cause=_payment_cause(document_id, voided_at))
+        for pk, customer_id, campaign_id, amount, method, document_id, voided_at in rows
     ]
 
 
@@ -185,6 +213,36 @@ def detect_documents(documents, *, today=None, policy=None):
     return findings
 
 
+def detect_milling(ticket_ids, *, today=None, policy=None):
+    """``MILLING_NOT_CERTIFIED`` (C1): a delivered partita whose certified amount is below what has
+    been paid (``credits.certification``: the molenda's value plus the cash with a document),
+    from ``milling_certification_grace_days`` days after the delivery (1, the default: from the
+    next day, when the office has had the day to record its documents; 0: at once). Never reads
+    the SIAN."""
+    from . import credits
+
+    today = today or timezone.localdate()
+    policy = policy or AdminPolicy.get_current()
+    grace = policy.milling_certification_grace_days
+    states = credits.certification(ticket_ids)
+    if not states:
+        return []
+    customers = dict(QueueTicket.objects.filter(pk__in=list(states)).values_list("id", "customer_id"))
+    campaigns = dict(QueueTicket.objects.filter(pk__in=list(states)).values_list("id", "campaign_id"))
+    findings = []
+    for ticket_id, state in states.items():
+        delivered_on = state["delivered_on"]
+        if delivered_on is None or state["missing"] <= 0 or (today - delivered_on).days < grace:
+            continue
+        findings.append(_finding(
+            MILLING_NOT_CERTIFIED, "ticket", ticket_id, customer_id=customers.get(ticket_id),
+            campaign_id=campaigns.get(ticket_id), ticket_id=ticket_id,
+            amount_to_certify=_text(state["amount_to_certify"]), oil_value=_text(state["oil_value"]),
+            certified=_text(state["certified"]), missing=_text(state["missing"]),
+        ))
+    return findings
+
+
 def detect_tickets(tickets):
     """The SIAN side (ADM-4): ``MILLING_WITHOUT_SIAN``, ``SIAN_OIL_MISMATCH``; nothing while the
     register is not available (wave E)."""
@@ -227,7 +285,7 @@ def _sync(subjects, codes, findings, *, actor=None, policy=None):
     now = timezone.now()
     for pair, finding in found.items():
         code, key = pair
-        severity = severity_for(code, policy)
+        severity = severity_for(code, policy, finding["details"])
         item = open_items.get(pair)
         if item is not None:
             fields = []
@@ -286,24 +344,40 @@ def _ticket_subjects(ticket_ids):
 
 def refresh(*, ticket=None, payment=None, document=None, sale=None, actor=None):
     """Recompute the items of the given subjects in the caller's transaction (a payment also
-    recomputes its document). ``sale``: wave F (ADM-6)."""
+    recomputes its document; a payment and a document also the certification of their partite,
+    C1). ``sale``: wave F (ADM-6)."""
     policy = AdminPolicy.get_current()
     with transaction.atomic():
+        certify = set()
         if payment is not None:
             _sync(_payment_subjects([payment.pk]), PAYMENT_CODES,
                   detect_payments(Payment.objects.filter(pk=payment.pk)), actor=actor, policy=policy)
             document_id = Payment.objects.filter(pk=payment.pk).values_list("fiscal_document_id", flat=True).first()
             if document_id is not None and (document is None or document.pk != document_id):
-                _refresh_documents([document_id], actor=actor, policy=policy)
+                certify |= _refresh_documents([document_id], actor=actor, policy=policy)
+            certify |= set(PaymentAllocation.objects.filter(payment_id=payment.pk).values_list("credit__ticket_id", flat=True))
         if document is not None:
-            _refresh_documents([document.pk], actor=actor, policy=policy)
+            certify |= _refresh_documents([document.pk], actor=actor, policy=policy)
         if ticket is not None:
             _sync(_ticket_subjects([ticket.pk]), TICKET_CODES, detect_tickets([ticket]), actor=actor, policy=policy)
+            certify.add(ticket.pk)
+        _refresh_certification(certify, actor=actor, policy=policy)
 
 
 def _refresh_documents(document_ids, *, actor=None, policy=None):
+    """Recompute the documents' items; returns the ids of their partite (C1)."""
     _sync(_document_subjects(document_ids), DOCUMENT_CODES,
           detect_documents(FiscalDocument.objects.filter(pk__in=document_ids), policy=policy), actor=actor, policy=policy)
+    return set(FiscalDocumentCredit.objects.filter(document_id__in=document_ids, ticket__isnull=False).values_list(
+        "ticket_id", flat=True))
+
+
+def _refresh_certification(ticket_ids, *, actor=None, policy=None, today=None):
+    ids = {pk for pk in ticket_ids if pk is not None}
+    if not ids:
+        return 0, 0, []
+    return _sync(_ticket_subjects(ids), CERTIFICATION_CODES, detect_milling(ids, today=today, policy=policy),
+                 actor=actor, policy=policy)
 
 
 def delivery_blockers(ticket) -> list:
@@ -339,7 +413,7 @@ def apply_policy_severity(policy=None):
     changed = []
     # by increasing id, as _sync locks them (the model orders by -detected_at)
     for item in ReconciliationItem.objects.select_for_update().filter(status=ReconciliationItem.STATUS_OPEN).order_by("id"):
-        severity = severity_for(item.code, policy)
+        severity = severity_for(item.code, policy, item.details)
         if item.severity != severity:
             item.severity = severity
             item.save(update_fields=["severity"])
@@ -381,6 +455,14 @@ def scan(*, actor=None, today=None):
         result = _sync(_document_subjects(document_ids), DOCUMENT_CODES,
                        detect_documents(FiscalDocument.objects.filter(pk__in=document_ids), today=today, policy=policy),
                        actor=actor, policy=policy)
+        opened += result[0]
+        resolved += result[1]
+        delivered = set(OilSettlement.objects.filter(
+            delivered_at__date__gte=previous.start_date, delivered_at__date__lte=current.end_date
+        ).values_list("ticket_id", flat=True))
+        delivered |= set(open_items.filter(ticket__isnull=False, code__in=CERTIFICATION_CODES).values_list(
+            "ticket_id", flat=True))
+        result = _refresh_certification(delivered, actor=actor, policy=policy, today=today)
         opened += result[0]
         resolved += result[1]
         ticket_ids = set(open_items.filter(ticket__isnull=False, code__in=TICKET_CODES).values_list("ticket_id", flat=True))
@@ -441,8 +523,12 @@ def actions_for(item, *, can_close, admin):
     items and is or is not an administrator (none for a resolved or closed item)."""
     if item.status != ReconciliationItem.STATUS_OPEN:
         return []
+    actions = ACTIONS.get(item.code, ("close",))
+    if item.code == PAYMENT_WITHOUT_DOCUMENT and (item.details or {}).get("cause") == "document_unconfirmed":
+        # the payment has its "other" document: an administrator confirms it (C3), nothing to link
+        actions = ("confirm_document", "void_payment", "close")
     allowed = []
-    for action in ACTIONS.get(item.code, ("close",)):
+    for action in actions:
         if action == "close" and not can_close:
             continue
         if action in ADMIN_ACTIONS and not admin:
@@ -471,7 +557,7 @@ def partite_queryset(*, campaign, date_from=None, date_to=None, with_items=False
         queryset = queryset.filter(
             Exists(items.filter(ticket=OuterRef("pk")))
             | Exists(items.filter(payment__allocations__credit__ticket=OuterRef("pk")))
-            | Exists(items.filter(document__credit_links__credit__ticket=OuterRef("pk")))
+            | Exists(items.filter(document__credit_links__ticket=OuterRef("pk")))
         )
     if q:
         term = q.strip()
@@ -497,7 +583,10 @@ def partite_rows(queryset, *, offset=0, limit=None):
     """The rows of §5.3 for the partite of ``queryset`` (unsliced: the page is ``offset`` and
     ``limit``), in a constant number of queries: olives, oil (corrected or not), the SIAN (or
     ``{"available": false}``), the amount due (the credit, or the charges as an estimate), paid,
-    certified and the open items."""
+    certified and the open items. Review C1, C2, C5: ``amount_to_certify`` (the delivery's gross
+    total, cash plus ``oil_value``), ``prices_include_vat`` and the certification delay
+    (``certification_delay_days``); all the amounts are gross."""
+    from . import credits as credits_service
     from . import oil as oil_service
     from . import pricing
 
@@ -511,9 +600,11 @@ def partite_rows(queryset, *, offset=0, limit=None):
     if not ids:
         return []
     credits = {credit.ticket_id: credit for credit in PartitaCredit.objects.with_residual().filter(ticket_id__in=ids)}
+    vat = pricing.VatContext(eager=True)
+    certification = credits_service.certification(ids, vat=vat)
     certified = dict(
-        FiscalDocumentCredit.objects.filter(credit__ticket_id__in=ids, document__voided_at__isnull=True)
-        .values("credit__ticket_id").annotate(total=Sum("amount")).values_list("credit__ticket_id", "total")
+        FiscalDocumentCredit.objects.filter(ticket_id__in=ids).filter(FiscalDocument.certifying_q("document__"))
+        .values("ticket_id").annotate(total=Sum("amount")).values_list("ticket_id", "total")
     )
     corrected = set(OilCorrection.objects.filter(
         batch__ticket_id__in=ids, status=OilCorrection.STATUS_APPLIED
@@ -525,11 +616,9 @@ def partite_rows(queryset, *, offset=0, limit=None):
     ):
         payments_of.setdefault(payment_id, set()).add(ticket_id)
     documents_of = {}
-    for document_id, ticket_id in FiscalDocumentCredit.objects.filter(credit__ticket_id__in=ids).values_list(
-        "document_id", "credit__ticket_id"
-    ):
-        documents_of.setdefault(document_id, set()).add(ticket_id)
     items_by_ticket = {}
+    for document_id, ticket_id in FiscalDocumentCredit.objects.filter(ticket_id__in=ids).values_list("document_id", "ticket_id"):
+        documents_of.setdefault(document_id, set()).add(ticket_id)
     items = ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN).filter(
         Q(ticket_id__in=ids) | Q(payment_id__in=list(payments_of)) | Q(document_id__in=list(documents_of))
     ).order_by("id").values_list("id", "code", "severity", "ticket_id", "payment_id", "document_id")
@@ -550,13 +639,19 @@ def partite_rows(queryset, *, offset=0, limit=None):
         batch = ticket.batch
         credit = credits.get(ticket.id)
         live_credit = credit is not None and credit.status != PartitaCredit.STATUS_CANCELLED
+        state = certification.get(ticket.id)
         if live_credit:
             amount_due = credit.amount_due
             estimate = credit.is_provisional
+        elif state is not None:  # delivered and paid with the molenda only: nothing due in cash
+            amount_due = ZERO
+            estimate = False
         else:
-            price_list = catalog.on(pricing.partita_day(ticket))
-            lines = pricing._lines(ticket, price_list, config=config, catalog=catalog)
-            amount_due = sum((Decimal(line["amount"]) for line in lines), ZERO)
+            day = pricing.partita_day(ticket)
+            lines = pricing._lines(ticket, catalog.on(day), config=config, catalog=catalog)
+            pricing.apply_vat(lines, included=vat.included, default_rate=lambda day=day: vat.default_rate(day))
+            gross = pricing.vat_totals(lines, included=vat.included)["total_gross"]
+            amount_due = Decimal(gross) if gross is not None else None
             estimate = True
         completed = timezone.localtime(batch.completed_at)
         rows.append({
@@ -578,6 +673,12 @@ def partite_rows(queryset, *, offset=0, limit=None):
             "amount_estimated": estimate,
             "paid": _text(credit.allocated if live_credit else ZERO),
             "certified": _text(certified.get(ticket.id) or ZERO),
+            "amount_to_certify": _text(state["amount_to_certify"] if state else amount_due),
+            "oil_value": _text(state["oil_value"] if state else ZERO),
+            "certification_missing": _text(state["missing"] if state else ZERO),
+            "certification_delay_days": state["delay_days"] if state else None,
+            "prices_include_vat": vat.included,
+            "vat_included": True,  # every amount of the row is gross (review C2)
             "items": items_by_ticket.get(ticket.id, []),
         })
     return rows

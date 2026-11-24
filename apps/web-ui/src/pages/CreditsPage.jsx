@@ -199,6 +199,8 @@ function CreditsTab({ user }) {
         <EuiFlexItem grow={false}><EuiStat titleSize="s" title={String(data?.totals?.customers_overdue ?? '—')} description={t('credits.page.customers_overdue')} data-test-subj="credits-stat-customers-overdue" /></EuiFlexItem>
         <EuiFlexItem grow={false}><CashToday /></EuiFlexItem>
       </EuiFlexGroup>
+      {/* review C2: credits, payments and documents are gross */}
+      <EuiText size="xs" color="subdued" data-test-subj="credits-vat-note"><p>{t('credits.amounts_vat_included')}</p></EuiText>
       <EuiSpacer size="m" />
       <EuiPanel hasBorder paddingSize="s">
         <EuiFlexGroup gutterSize="s" wrap alignItems="flexEnd">

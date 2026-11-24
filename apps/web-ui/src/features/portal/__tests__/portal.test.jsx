@@ -34,17 +34,20 @@ const delivered = {
   }],
   oil: { oil_kg: '37.79', oil_liters: '41.25', yield_percent: '15.12', completed_at: '2026-11-12T15:00:00+01:00' },
   charges: {
+    // review C2/D2: gross amounts, the list's prices without VAT here (4 % on the milling, 22 % on the tins)
     lines: [
-      { description: 'Molitura', unit: 'kg', quantity: '250.000', unit_price: '0.2000', amount: '50.00', settled_in_oil: true },
-      { description: 'Latta da 5 L', unit: 'piece', quantity: '3.000', unit_price: '4.0000', amount: '12.00', settled_in_oil: false },
+      { description: 'Molitura', unit: 'kg', quantity: '250.000', unit_price: '0.2000', amount: '50.00', settled_in_oil: true, vat_rate: '4.00', amount_gross: '52.00' },
+      { description: 'Latta da 5 L', unit: 'piece', quantity: '3.000', unit_price: '4.0000', amount: '12.00', settled_in_oil: false, vat_rate: '22.00', amount_gross: '14.64' },
     ],
-    total: '62.00',
+    total: '66.64',
+    vat_amount: '4.64',
+    vat_included: true,
+    prices_include_vat: false,
     closed: true,
-    vat_excluded: true,
   },
   delivery: {
-    delivered_at: '2026-11-13T10:00:00+01:00', molenda_kg: '3.78', oil_returned_kg: '10.00', amount_due_cash: '12.00',
-    destination: 'deposit', oil_kept_in_stock_kg: '24.01',
+    delivered_at: '2026-11-13T10:00:00+01:00', molenda_kg: '3.78', oil_returned_kg: '10.00', amount_due_cash: '14.64',
+    vat_included: true, destination: 'deposit', oil_kept_in_stock_kg: '24.01',
   },
 }
 
@@ -162,7 +165,12 @@ describe('CustomerPortal', () => {
     expect(within(row[0]).getByText('261 kg')).toBeInTheDocument()
     expect(within(row[0]).getByText('DOP Terra di Bari')).toBeInTheDocument()
     expect(within(row[0]).getByText('BIO')).toBeInTheDocument()
-    expect(screen.getByTestId('portal-charges-total')).toHaveTextContent('Totale 62,00')
+    expect(screen.getByTestId('portal-charges-total')).toHaveTextContent('Totale IVA inclusa 66,64')
+    expect(screen.getByTestId('portal-vat-note')).toHaveTextContent('di cui IVA 4,64')
+    expect(screen.getByTestId('portal-vat-note')).toHaveTextContent('prezzi unitari del listino sono IVA esclusa')
+    expect(screen.getByText('Prezzo unitario (IVA esclusa)')).toBeInTheDocument()
+    expect(within(screen.getByTestId('portal-charges-table')).getByText('14,64 €', { exact: false })).toBeInTheDocument()
+    expect(screen.getByTestId('portal-delivery')).toHaveTextContent('Importo in denaro (IVA inclusa)')
     expect(screen.getByTestId('portal-charges-state')).toHaveTextContent('Definitivi')
     expect(screen.getByText('pagato in olio')).toBeInTheDocument()
     expect(screen.getByText('3 pz')).toBeInTheDocument()

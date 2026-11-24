@@ -19,12 +19,14 @@ from oilmill.tests.factories import RegulatoryThresholdFactory
 pytestmark = pytest.mark.django_db
 ROME = ZoneInfo("Europe/Rome")
 SEED = importlib.import_module("oilmill.migrations.0061_e0_seed_thresholds")
+VAT_SEED = importlib.import_module("oilmill.migrations.0077_fiscal_review_seed_vat_rate")
 
 
 @pytest.fixture(autouse=True)
 def seeded():
-    """The rows of migration 0061 (a transactional test elsewhere may have flushed them)."""
+    """The rows of migrations 0061 and 0077 (a transactional test elsewhere may have flushed them)."""
     SEED.seed_thresholds(django_apps, None)
+    VAT_SEED.seed(django_apps, None)
 
 
 def test_the_seeded_thresholds_are_in_force_today():
@@ -36,6 +38,7 @@ def test_the_seeded_thresholds_are_in_force_today():
         "SIAN_REG_DAYS": "6",
         "B2B_TERMS_DAYS": "30",
         "B2B_TERMS_AGREEMENT_OVER": "60",
+        "DEFAULT_VAT_RATE": "4",  # 0077 (review C2), to be confirmed by the commercialista
     }
     assert set(thresholds.CODES) == set(expected)
     for code, value in expected.items():

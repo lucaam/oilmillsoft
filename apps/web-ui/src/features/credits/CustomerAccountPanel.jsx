@@ -16,6 +16,7 @@ import {
   EuiSkeletonText,
   EuiSpacer,
   EuiStat,
+  EuiText,
   EuiTitle,
 } from '@elastic/eui'
 import { can } from '../../capabilities'
@@ -28,6 +29,7 @@ import LinkDocumentFlyout from './LinkDocumentFlyout'
 import PaymentFlyout from './PaymentFlyout'
 import ReasonModal from './ReasonModal'
 import { VAT_REGIMES, VOID_REASON_MIN, documentLabel, errorText, loadAccount, useSubmissionKeys } from './creditsApi'
+import VoidModal from './VoidModal'
 
 // The "Contabilità" tab of the customer edit flyout (docs/specs/fase-2-pagamenti-e-limiti.md
 // §2.8): campaign selector, totals, credits and payments, and their actions. Owner: WP-PAG.
@@ -155,10 +157,11 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
     }
   }
 
-  const voidPayment = async ({ reason }) => {
+  // review C4: {void_kind, reason, corrective_number?, corrective_date?} from VoidModal
+  const voidPayment = async (fields) => {
     try {
       await submissions.send(`void:${voiding.id}`, (idempotencyKey) => apiFetch(`/payments/${voiding.id}/void/`, {
-        method: 'POST', body: { reason }, idempotencyKey,
+        method: 'POST', body: fields, idempotencyKey,
       }))
     } catch (err) {
       throw new Error(errorText(err, 'credits.account.void_failed'))
@@ -195,6 +198,15 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
     { field: 'documents', name: t('credits.columns.documents'), render: (documents) => (documents.length
       ? documents.map((document) => <div key={document.link_id}>{documentLabel(t, document)}{document.voided ? ` (${t('credits.voided')})` : ''}</div>)
       : '—') },
+    // review C1: the amount to certify is the delivery's total (cash and the molenda's value)
+    { field: 'certification', name: t('credits.certification.title'), render: (certification, credit) => (certification ? (
+      <span data-test-subj={`credits-account-certification-${credit.id}`}>
+        {t('credits.certification.summary', {
+          total: formatEuro(certification.amount_to_certify), oil: formatEuro(certification.oil_value), certified: formatEuro(certification.certified),
+        })}
+        {Number(certification.missing) > 0 && <> <EuiBadge color="warning">{t('credits.certification.missing', { amount: formatEuro(certification.missing) })}</EuiBadge></>}
+      </span>
+    ) : '—') },
     { field: 'status', name: t('credits.columns.status'), render: (value) => t(`credits.statuses.${value}`) },
     ...(can(user, 'credits.agree_due') ? [{
       name: t('credits.columns.actions'),
@@ -212,11 +224,32 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
       <>{formatEuro(value)}{Number(payment.unallocated) > 0 && !payment.voided_at && <> <EuiBadge color="hollow">{t('credits.account.advance', { amount: formatEuro(payment.unallocated) })}</EuiBadge></>}</>
     ) },
     { field: 'recorded_by_username', name: t('credits.columns.operator') },
-    { field: 'fiscal_document', name: t('credits.columns.document'), render: (document) => {
-      if (document && !document.voided) return documentLabel(t, document)
+    { field: 'fiscal_document', name: t('credits.columns.document'), render: (document, payment) => {
+      if (document && !document.voided) {
+        return (
+          <>
+            {documentLabel(t, document)}
+            {/* C3: an "other" document that still waits for an administrator */}
+            {document.needs_confirmation && !document.confirmed_at && <> <EuiBadge color="warning">{t('credits.fiscal.to_confirm')}</EuiBadge></>}
+            {/* C5: the document issued after the payment */}
+            {payment.certification_delay_days > 0 && (
+              <> <EuiBadge color="hollow" data-test-subj={`credits-account-delay-${payment.id}`}>
+                {t('credits.certification.delay', { days: payment.certification_delay_days })}
+              </EuiBadge></>
+            )}
+          </>
+        )
+      }
       return <EuiBadge color="warning">{t('credits.account.without_document')}</EuiBadge>
     } },
-    { field: 'voided_at', name: t('credits.columns.voided'), render: (value) => (value ? <EuiBadge color="default">{t('credits.voided')}</EuiBadge> : '') },
+    { field: 'voided_at', name: t('credits.columns.voided'), render: (value, payment) => {
+      if (!value) return ''
+      // C4: why it was voided, with the corrective document of a fiscal cancellation
+      const why = payment.void_kind === 'fiscal_cancellation'
+        ? t('credits.void.badge_fiscal', { number: payment.corrective_number, date: payment.corrective_date })
+        : payment.void_kind ? t('credits.void.badge_entry') : ''
+      return <EuiBadge color="default" title={payment.void_reason || undefined}>{t('credits.voided')}{why ? ` · ${why}` : ''}</EuiBadge>
+    } },
     {
       name: t('credits.columns.actions'),
       render: (payment) => (payment.voided_at ? null : (
@@ -291,6 +324,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
           </EuiFlexItem>
         ))}
       </EuiFlexGroup>
+      <EuiText size="xs" color="subdued" data-test-subj="credits-account-vat-note"><p>{t('credits.amounts_vat_included')}</p></EuiText>
       <EuiSpacer size="m" />
       <EuiTitle size="xxs"><h4>{t('credits.account.credits')}</h4></EuiTitle>
       <EuiBasicTable
@@ -322,13 +356,11 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
         <LinkDocumentFlyout payment={linking} customerLabel={account.customer.customer_number} onClose={() => setLinking(null)} onLinked={changed} />
       )}
       {voiding && (
-        <ReasonModal
+        <VoidModal
           title={t('credits.account.void_title', { amount: formatEuro(voiding.amount) })}
           description={t('credits.account.void_help')}
-          label={t('credits.reason')}
-          minLength={VOID_REASON_MIN}
           confirmText={t('credits.account.void')}
-          danger
+          minDate={voiding.received_on}
           testSubj="credits-void"
           onConfirm={voidPayment}
           onCancel={() => setVoiding(null)}

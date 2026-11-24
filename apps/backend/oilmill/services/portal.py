@@ -235,6 +235,9 @@ def portal_data(link, *, request) -> dict:
     batch = _related(ticket, "batch") if ticket is not None else None
     settlement = _related(ticket, "settlement") if ticket is not None else None
     weighings = list(ticket.weighings.all()) if ticket is not None else [weighing]
+    charges = pricing.summary(ticket) if ticket is not None else None
+    # review D2: the gross amounts (VAT included), as the credit and the reminders show them
+    amounts = pricing.delivery_amounts(settlement, charges) if settlement is not None and charges is not None else None
     return {
         "branding": portal_branding(request, AppConfiguration.get_current()),
         "partita": portal_partita(ticket, _prediction(ticket)),
@@ -242,8 +245,8 @@ def portal_data(link, *, request) -> dict:
         "receipt": portal_receipt(_related(weighing, "receipt")),
         "weighings": [portal_weighing(item) for item in weighings],
         "oil": portal_oil(batch, ticket.olives_kg) if ticket is not None else None,
-        "charges": portal_charges(pricing.summary(ticket)) if ticket is not None else None,
-        "delivery": portal_delivery(settlement, batch),
+        "charges": portal_charges(charges) if charges is not None else None,
+        "delivery": portal_delivery(settlement, batch, amounts),
     }
 
 

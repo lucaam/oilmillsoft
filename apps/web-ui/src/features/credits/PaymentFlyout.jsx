@@ -27,7 +27,7 @@ import { formatEuro, millToday } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
 import {
-  METHODS,
+  PAYMENT_METHODS,
   REASON_MIN,
   documentLabel,
   errorText,
@@ -35,7 +35,6 @@ import {
   loadPolicy,
   loadUsableDocuments,
   newIdempotencyKey,
-  oilAmount,
   parseAmount,
   sumAmounts,
 } from './creditsApi'
@@ -50,6 +49,9 @@ import {
 // Props: { customer: { id, customer_number, full_name }, presetCreditId?, presetTicketId?, onClose,
 // onSaved(payment) } (the opener checks can(user, 'payments.write')). A preset credit (by id, or
 // the credit of a partita) is allocated its residual, which is also the proposed amount.
+// Review of wave E (amministrazione-revisione-ondata-e.md): never a payment in oil (B2: it is the
+// molenda at the delivery); the amounts are gross (C2); when the partite paid have a molenda still
+// to certify the document section says so, and the receipt of the delivery certifies it too (C1).
 const DOCUMENT_MODES = ['commercial', 'invoice', 'existing', 'pending']
 const CASH_LIMIT_CODES = new Set(['cash_limit'])
 const DOCUMENT_ERROR_CODES = new Set(['fiscal_document_required', 'document_reason_required', 'document_amount_required', 'invalid_document', 'document_not_found'])
@@ -66,8 +68,6 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
   const [receivedOn, setReceivedOn] = useState(millToday())
   const [reference, setReference] = useState('')
   const [notes, setNotes] = useState('')
-  const [oilKg, setOilKg] = useState('')
-  const [oilValue, setOilValue] = useState('')
   const [allocationMode, setAllocationMode] = useState(presetCreditId || presetTicketId ? 'manual' : 'auto')
   const [shares, setShares] = useState({})
   const [documentMode, setDocumentMode] = useState(null)
@@ -110,9 +110,17 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
     () => (account?.credits || []).filter((credit) => credit.status === 'open' && Number(credit.residual) > 0),
     [account],
   )
-  const isOil = method === 'oil'
-  const computedOil = isOil ? oilAmount(oilKg.replace(',', '.'), oilValue.replace(',', '.')) : ''
-  const effectiveAmount = isOil ? computedOil : amount
+  const effectiveAmount = amount
+  // C1: the molenda's value of the partite this payment goes to, not certified yet: the receipt
+  // of the delivery includes it (the server links it to the partita when the amount leaves room)
+  const molendaToCertify = useMemo(() => {
+    const targets = allocationMode === 'manual'
+      ? openCredits.filter((credit) => String(shares[credit.id] ?? '').trim() !== '')
+      : openCredits
+    return sumAmounts(targets
+      .filter((credit) => Number(credit.certification?.oil_value) > 0 && Number(credit.certification?.missing) > 0)
+      .map((credit) => credit.certification.missing))
+  }, [allocationMode, openCredits, shares])
   const documentPolicy = policy?.payment_document_policy ?? 'require'
 
   const documentOptions = useMemo(() => documents.map((document) => ({
@@ -187,7 +195,6 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
       received_on: receivedOn,
       ...(reference.trim() ? { reference: reference.trim() } : {}),
       ...(notes.trim() ? { notes: notes.trim() } : {}),
-      ...(isOil ? { oil_kg: parseAmount(oilKg), oil_value_per_kg: parseAmount(oilValue) } : {}),
       ...allocations.body,
       ...document.body,
       ...(acknowledge ? { acknowledge } : {}),
@@ -221,7 +228,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
     }
   }
 
-  const methodOptions = METHODS.map((code) => ({ value: code, text: t(`credits.methods.${code}`) }))
+  const methodOptions = PAYMENT_METHODS.map((code) => ({ value: code, text: t(`credits.methods.${code}`) }))
   const documentModeOptions = DOCUMENT_MODES.map((mode) => ({
     id: `payment-document-mode-${mode}`,
     label: t(`credits.payment.document_modes.${mode}`),
@@ -247,10 +254,11 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
             <EuiText size="s" data-test-subj="payment-residual">
               <p>{t('credits.payment.customer_residual', { amount: formatEuro(account.totals.residual) })}</p>
             </EuiText>
+            <EuiText size="xs" color="subdued" data-test-subj="payment-vat-note"><p>{t('credits.amounts_vat_included')}</p></EuiText>
             <EuiSpacer size="m" />
             <EuiFlexGroup gutterSize="m" wrap>
               <EuiFlexItem>
-                <EuiFormRow label={t('credits.payment.method')}>
+                <EuiFormRow label={t('credits.payment.method')} helpText={t('credits.payment.oil_disabled')}>
                   <EuiSelect options={methodOptions} value={method} onChange={(event) => setMethod(event.target.value)} data-test-subj="payment-method" />
                 </EuiFormRow>
               </EuiFlexItem>
@@ -260,29 +268,9 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
                 </EuiFormRow>
               </EuiFlexItem>
             </EuiFlexGroup>
-            {isOil ? (
-              <EuiFlexGroup gutterSize="m">
-                <EuiFlexItem>
-                  <EuiFormRow label={t('credits.payment.oil_kg')}>
-                    <EuiFieldText value={oilKg} inputMode="decimal" onChange={(event) => setOilKg(event.target.value)} data-test-subj="payment-oil-kg" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-                <EuiFlexItem>
-                  <EuiFormRow label={t('credits.payment.oil_value')}>
-                    <EuiFieldText value={oilValue} inputMode="decimal" onChange={(event) => setOilValue(event.target.value)} data-test-subj="payment-oil-value" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-                <EuiFlexItem>
-                  <EuiFormRow label={t('credits.payment.amount')}>
-                    <EuiFieldText value={computedOil ? formatEuro(computedOil) : '—'} readOnly data-test-subj="payment-amount" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-            ) : (
-              <EuiFormRow label={t('credits.payment.amount')}>
-                <EuiFieldText value={amount} inputMode="decimal" onChange={(event) => setAmount(event.target.value)} append="€" data-test-subj="payment-amount" />
-              </EuiFormRow>
-            )}
+            <EuiFormRow label={t('credits.payment.amount')}>
+              <EuiFieldText value={amount} inputMode="decimal" onChange={(event) => setAmount(event.target.value)} append="€" data-test-subj="payment-amount" />
+            </EuiFormRow>
             <EuiFormRow label={t('credits.payment.reference')} helpText={t('credits.payment.reference_help')}>
               <EuiFieldText value={reference} maxLength={64} onChange={(event) => setReference(event.target.value)} data-test-subj="payment-reference" />
             </EuiFormRow>
@@ -322,6 +310,13 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
             <EuiHorizontalRule margin="m" />
             <EuiTitle size="xxs"><h3>{t('credits.payment.document')}</h3></EuiTitle>
             <EuiSpacer size="s" />
+            {Number(molendaToCertify) > 0 && (
+              <>
+                <EuiCallOut color="primary" iconType="iInCircle" size="s" data-test-subj="payment-document-molenda-hint"
+                  title={t('credits.payment.molenda_hint', { amount: formatEuro(molendaToCertify) })} />
+                <EuiSpacer size="s" />
+              </>
+            )}
             <EuiRadioGroup
               options={documentModeOptions}
               idSelected={documentMode ? `payment-document-mode-${documentMode}` : undefined}

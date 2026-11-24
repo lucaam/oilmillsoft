@@ -68,6 +68,8 @@ POLICY_DEFAULTS = {
         "member_payment_terms_days": None, "pickup_open_balance_policy": "warn", "cash_split_window_days": 7,
         "payment_document_policy": "require", "reconciliation_close_roles": "admins", "reconciliation_item_policies": {},
         "reconciliation_reminder_days": 3, "document_unmatched_grace_days": 7,
+        # 0075 (review C1, C2): the prices include VAT, the certification is checked from the next day
+        "price_list_vat_mode": "included", "milling_certification_grace_days": 1,
     },
     "notifications": {
         "reminder_min_interval_days": 7, "reminder_requires_consent": False, "push_staff_events": False,

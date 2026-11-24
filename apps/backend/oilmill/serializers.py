@@ -271,12 +271,18 @@ class CustomerSerializer(serializers.ModelSerializer):
             "consent_sms",
             "consent_updated_at",
             "preferred_language",
+            "reminders_opt_out",
+            "reminders_opt_out_at",
             "created_at",
             "version",
         ]
-        # notice consent (F8): written only by its own endpoint, which audits it; version:
-        # the If-Match of an edit (models.VersionedModel), never written by a client
-        read_only_fields = ["consent_email", "consent_sms", "consent_updated_at", "preferred_language", "version"]
+        # notice consent (F8) and the objection to the reminders (review D1): written only by their
+        # own endpoints, which audit them; version: the If-Match of an edit
+        # (models.VersionedModel), never written by a client
+        read_only_fields = [
+            "consent_email", "consent_sms", "consent_updated_at", "preferred_language", "reminders_opt_out",
+            "reminders_opt_out_at", "version",
+        ]
         extra_kwargs = {
             "tax_code": {"validators": []},
             "vat_number": {"validators": []},

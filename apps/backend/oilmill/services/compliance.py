@@ -708,7 +708,8 @@ def advisories_for_oil_transfer(customer, *, kind) -> list:
         return []
     advisories = []
     if customer.vat_regime == Customer.VAT_REGIME_AGRI_EXEMPT:
-        advisories.append({"code": SELF_INVOICE_REQUIRED, "severity": "warning", "kind": kind})
+        # info, as payments §1.4 (R8): a note for the office's self-invoice, never a confirmation
+        advisories.append({"code": SELF_INVOICE_REQUIRED, "severity": "info", "kind": kind})
     advisories.append({"code": OIL_PAYMENT_DOCUMENT, "severity": "info", "kind": kind})
     profile = P.objects.filter(customer_id=customer.pk, campaign=Campaign.current()).only("fascicolo_status").first()
     if profile is None or profile.fascicolo_status not in FASCICOLO_OK:

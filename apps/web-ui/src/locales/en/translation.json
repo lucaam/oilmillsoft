@@ -606,7 +606,7 @@
     "page": {
       "description": "Dated prices of milling and services, for members and non-members. A partita uses the latest list starting on or before its first weighing.",
       "vat_excluded": "Prices VAT excluded",
-      "vat_excluded_text": "VAT rates arrive with the invoicing (Phase 3).",
+      "vat_excluded_text": "The list's prices do not include VAT: credits, payments and the portal use the amount with VAT, at each item's rate.",
       "select": "Price list",
       "option": "{{name}} (from {{date}})",
       "current": "In force",
@@ -675,7 +675,15 @@
       "molenda_value": "Amount converted at a value of the oil",
       "molenda_percent_field": "Percentage of the oil",
       "molenda_oil_value_field": "Value of the oil",
-      "molenda_save": "Save molenda"
+      "molenda_save": "Save molenda",
+      "vat_included": "Prices VAT included",
+      "vat_included_text": "The list's prices include VAT: they are the amounts the customer pays.",
+      "vat_default_text": "Default rate {{rate}} % (regulatory threshold, to be confirmed by the accountant); the mode is set in Administrative rules > Credits.",
+      "vat_default": "default ({{rate}} %)",
+      "field_vat_rate": "VAT rate",
+      "field_vat_rate_help": "Empty: the default rate ({{rate}} %).",
+      "field_vat_rate_no_default": "There is no default rate: set one for the item.",
+      "col_vat": "VAT"
     },
     "kinds": {
       "milling": "Milling",
@@ -716,7 +724,7 @@
       "title": "Charges of partita #{{number}}",
       "price_list": "Price list: {{name}}",
       "no_price_list": "No price list: milling at the settings' price",
-      "vat_excluded": "Amounts VAT excluded",
+      "vat_excluded": "Prices VAT excluded",
       "load_failed": "Could not load the charges",
       "action_failed": "Operation failed",
       "lines": "Charge lines",
@@ -749,7 +757,11 @@
       "reopen_confirm": "The automatic lines are computed again from the price list; the manual lines stay. The reopening is audited.",
       "reopened": "Charges reopened",
       "not_yet": "Lines are added from the milling on.",
-      "close_flyout": "Close"
+      "close_flyout": "Close",
+      "vat_included": "Prices VAT included",
+      "total_gross": "Total VAT included {{amount}} (VAT {{vat}})",
+      "total_gross_unknown": "Total with VAT unknown: a VAT rate is missing.",
+      "vat_included_amount": "of which VAT {{amount}}"
     },
     "revenue": {
       "title": "Partita lines",
@@ -856,12 +868,13 @@
       "description": "Description",
       "quantity": "Quantity",
       "unit_price": "Unit price",
-      "amount": "Amount"
+      "amount": "Amount",
+      "unit_price_net": "Unit price (VAT excluded)",
+      "amount_gross": "Amount (VAT included)"
     },
     "charges_total": "Total {{amount}}",
     "charges_closed": "Final",
     "charges_open": "Provisional",
-    "vat_excluded": "Amounts exclude VAT.",
     "paid_in_oil": "paid in oil",
     "units": {
       "kg": "kg",
@@ -881,6 +894,11 @@
       "deposit": "In deposit"
     },
     "kept_kg": "Oil in deposit",
+    "charges_total_gross": "Total VAT included {{amount}}",
+    "vat_amount": "of which VAT {{amount}}",
+    "prices_include_vat": "The price list's prices include VAT.",
+    "prices_exclude_vat": "The unit prices of the price list exclude VAT; the amounts include it.",
+    "amount_due_cash_gross": "Cash amount (VAT included)",
     "_owner": "F5"
   },
   "molenda": {
@@ -1110,7 +1128,9 @@
       "sms_http": "The SMS service refused it ({{code}})",
       "sms_network_error": "The SMS service cannot be reached",
       "template_invalid": "The template has placeholders that are not valid",
-      "unknown": "Sending failed ({{code}})"
+      "unknown": "Sending failed ({{code}})",
+      "reminders_opt_out": "The customer objected to the payment summaries",
+      "cash_not_allowed": "The text proposes cash above the legal limit"
     },
     "bulk_button": "Notify the ready ones",
     "bulk_title": "Notify every customer whose oil is ready",
@@ -1169,6 +1189,19 @@
     "channel_not_configured": "The channel is not configured in Administration: the notices will be skipped.",
     "template_saved": "Template saved",
     "template_save_failed": "Template not saved",
+    "opt_out_title": "Payment summaries",
+    "opt_out_help": "When the customer objects, the office cannot send any summary of the amounts due, on any channel.",
+    "opt_out_label": "The customer objects to the payment summaries",
+    "opt_out_on": "Objection to the summaries recorded",
+    "opt_out_off": "Objection to the summaries withdrawn",
+    "opt_out_undo": "Objection to the summaries of customer {{number}}",
+    "opt_out_failed": "The objection could not be saved",
+    "opt_out_updated": "Last changed {{when}}",
+    "opt_out_never": "Never changed",
+    "reminder_codes": {
+      "reminders_opt_out": "the customer objected to the summaries",
+      "cash_not_allowed": "the text proposes cash above the limit"
+    },
     "_owner": "WP-NOT"
   },
   "fase2": {
@@ -1205,7 +1238,8 @@
       "private": "Private person",
       "ordinary": "Ordinary regime",
       "agri_exempt": "Exempt agricultural producer",
-      "flat_rate": "Flat-rate regime"
+      "flat_rate": "Flat-rate regime",
+      "agri_special": "Agricultural producer, special regime"
     },
     "kinds": {
       "person": "Person",
@@ -1275,7 +1309,10 @@
       "save": "Record",
       "saved": "Payment of {{amount}} recorded",
       "saved_without_document": "Without a fiscal document: a reconciliation item is open.",
-      "save_failed": "Could not record the payment."
+      "save_failed": "Could not record the payment.",
+      "molenda_hint": "The batches of this payment have a molenda of {{amount}} still to certify: the delivery's receipt includes it, give its total amount.",
+      "document_modes_other": "Other document",
+      "oil_disabled": "A payment in oil is recorded with the molenda at the delivery."
     },
     "link": {
       "title": "Link fiscal document",
@@ -1318,7 +1355,9 @@
         "payment_document_policy": "Fiscal document of a payment",
         "reconciliation_close_roles": "Who closes the items",
         "reconciliation_reminder_days": "Reminder of open items (days)",
-        "document_unmatched_grace_days": "Days before \"document without match\""
+        "document_unmatched_grace_days": "Days before \"document without match\"",
+        "price_list_vat_mode": "Price list prices",
+        "milling_certification_grace_days": "Days after the delivery before flagging a milling not certified"
       },
       "values": {
         "member_due_rule": {
@@ -1341,8 +1380,16 @@
         "item": {
           "warn": "Warn",
           "block_delivery": "Block the delivery"
+        },
+        "price_list_vat_mode": {
+          "included": "VAT included",
+          "excluded": "VAT excluded"
         }
-      }
+      },
+      "vat_title": "VAT of the price list",
+      "vat_help": "When the price list's prices exclude VAT, credits, payments and documents use the gross amount at each item's rate. A change applies to the partite whose charges change or close afterwards.",
+      "default_vat_rate": "Default rate {{rate}} % since {{date}} ({{source}}), to be confirmed by the accountant.",
+      "no_default_vat_rate": "No default rate in force: prices without VAT need the threshold DEFAULT_VAT_RATE."
     },
     "terms": {
       "title": "Payment terms and VAT regime",
@@ -1432,7 +1479,16 @@
       "all_kinds": "All kinds",
       "unlinked": "Without links",
       "search": "Search by number or customer",
-      "empty": "No documents"
+      "empty": "No documents",
+      "to_confirm": "To confirm",
+      "confirmed": "Confirmed",
+      "confirm": "Confirm",
+      "confirm_title": "Confirm document {{number}}?",
+      "confirm_text": "The \"other\" document will certify its payments and partite; the action stays in the activity log.",
+      "confirmed_toast": "Document confirmed",
+      "confirm_failed": "The document could not be confirmed",
+      "filter_to_confirm": "To confirm only",
+      "partita": "Batch no. {{number}}"
     },
     "page": {
       "description": "Credits of the partite, payments and fiscal documents.",
@@ -1508,7 +1564,64 @@
       "invalid_parameter": "Invalid filter.",
       "invalid_campaign": "Campaign not found.",
       "invalid_policy": "Invalid rules: check the highlighted fields.",
-      "not_found": "Not found."
+      "not_found": "Not found.",
+      "payment_method_disabled": "A payment in oil is recorded with the molenda at the delivery.",
+      "document_subtype_required": "Choose the subtype of the \"other\" document.",
+      "document_note_required": "An \"other\" document needs a note of at least {{min_length}} characters.",
+      "void_kind_required": "Choose whether it is a data entry error or a fiscal cancellation.",
+      "corrective_document_required": "For a fiscal cancellation give the number and date of the corrective document.",
+      "nothing_to_certify": "The batch has neither a delivery nor a credit to certify.",
+      "document_not_confirmable": "The document needs no confirmation.",
+      "document_confirmed": "The document is already confirmed."
+    },
+    "void": {
+      "kind": "Kind of void",
+      "kinds": {
+        "entry_error": "Data entry error",
+        "fiscal_cancellation": "Fiscal cancellation"
+      },
+      "kind_required": "Choose whether it is a data entry error or a fiscal cancellation.",
+      "corrective_help": "Name the corrective document: the void or return on the cash register, or the credit note (art. 26).",
+      "corrective_number": "Number of the corrective document",
+      "corrective_date": "Date of the corrective document",
+      "corrective_required": "For a fiscal cancellation give the number and date of the corrective document.",
+      "corrective_too_early": "The corrective document cannot precede {{date}}.",
+      "badge_fiscal": "Fiscal cancellation {{number}} of {{date}}",
+      "badge_entry": "Data entry error"
+    },
+    "other_kinds": {
+      "self_invoice": "Self-invoice",
+      "exempt_operation": "Exempt operation",
+      "other": "Other"
+    },
+    "other_document": {
+      "subtype": "Subtype",
+      "note": "Note",
+      "subtype_required": "Choose the document's subtype.",
+      "note_required": "Write a note of at least {{min}} characters.",
+      "needs_confirmation": "An \"other\" document certifies the payment only once an administrator confirms it: until then the reconciliation item stays open."
+    },
+    "partita_document": {
+      "title": "Document of batch no. {{number}}",
+      "summary": "To certify {{total}} (molenda {{oil}}), certified {{certified}}",
+      "modes": {
+        "new": "New document",
+        "existing": "Document already recorded"
+      },
+      "link_amount": "Amount linked to the batch",
+      "link_amount_help": "Still to certify {{missing}}.",
+      "link_amount_required": "Give the amount to link.",
+      "save": "Link to the batch",
+      "saved": "Document linked to the batch",
+      "failed": "The document could not be linked"
+    },
+    "vat_included_hint": "Amount VAT included.",
+    "amounts_vat_included": "Amounts VAT included",
+    "certification": {
+      "title": "Certification",
+      "summary": "To certify {{total}}, of which molenda {{oil}}; certified {{certified}}",
+      "missing": "Still to certify {{amount}}",
+      "delay": "Certified {{days}} days late"
     },
     "_owner": "WP-PAG+ADM-5"
   },
@@ -2036,7 +2149,8 @@
       "DOCUMENT_UNMATCHED": "Document without match",
       "MILLING_WITHOUT_SIAN": "Milling without SIAN registration",
       "SIAN_OIL_MISMATCH": "SIAN differs from the measured oil",
-      "SALE_WITHOUT_DOCUMENT": "Sale without document"
+      "SALE_WITHOUT_DOCUMENT": "Sale without document",
+      "MILLING_NOT_CERTIFIED": "Milling not certified"
     },
     "columns": {
       "partita": "Partita",
@@ -2053,7 +2167,10 @@
       "subject": "Subject",
       "age": "Since",
       "status": "Status",
-      "actions": "Actions"
+      "actions": "Actions",
+      "to_certify": "To certify",
+      "oil_value": "Molenda",
+      "delay": "Delay (days)"
     },
     "corrected": "corrected",
     "sian_unavailable": "Available with the SIAN register",
@@ -2091,7 +2208,9 @@
       "create_sian_draft": "Create SIAN draft",
       "open_sian_line": "Open SIAN line",
       "record_manual_sian": "Recorded by hand",
-      "close": "Close"
+      "close": "Close",
+      "link_partita_document": "Batch document",
+      "confirm_document": "Confirm document"
     },
     "close_title": "Close the item \"{{code}}\"",
     "close_help": "Close only an item that needs no action: it stays closed in the next scans too.",
@@ -2131,6 +2250,19 @@
       "reason_too_long": "The reason exceeds 200 characters.",
       "not_found": "Item not found."
     },
+    "severities": {
+      "warning": "Warning",
+      "high": "High",
+      "block": "Blocks the delivery"
+    },
+    "delay_days": "{{days}} d",
+    "vat_included": "Amounts VAT included.",
+    "causes": {
+      "no_document": "without a document",
+      "document_voided": "document voided",
+      "document_unconfirmed": "\"other\" document to confirm"
+    },
+    "missing": "{{amount}} missing",
     "_owner": "WP-PAG+ADM-5"
   },
   "staff_alerts": {
@@ -2971,7 +3103,9 @@
       "delivery_recorded": "Oil delivery recorded",
       "delivery_undone": "Oil delivery undone",
       "queue_delivered": "Partita collected with the delivery",
-      "queue_delivery_undone": "Collection undone with the delivery"
+      "queue_delivery_undone": "Collection undone with the delivery",
+      "customer_reminders_opt_out_changed": "Objection to the payment summaries changed",
+      "fiscal_document_confirmed": "\"Other\" fiscal document confirmed"
     },
     "title": "Audit",
     "subtitle": "Global history of actions recorded by the application.",

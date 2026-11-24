@@ -114,7 +114,9 @@ test.describe('Portale cliente dal QR', () => {
       await expect(page.locator('[data-test-subj="portal-oil-liters"]')).toContainText(both(`${Number(ticket.batch.oil_liters)} L`))
       await expect(page.locator('[data-test-subj="portal-oil-yield"]')).toContainText(both(`${ticket.batch.yield_percent}%`))
       await expect(page.locator('[data-test-subj="portal-charges"]')).toBeVisible()
-      await expect(page.locator('[data-test-subj="portal-charges"]')).toContainText(/IVA esclusa|exclude VAT/)
+      // review C2/D2: gross amounts, and whether the price list's prices include VAT (by default yes)
+      await expect(page.locator('[data-test-subj="portal-charges-total"]')).toContainText(/IVA inclusa|VAT included/)
+      await expect(page.locator('[data-test-subj="portal-vat-note"]')).toContainText(/includono l'IVA|include VAT/)
       await expect(page.locator('[data-test-subj="portal-delivery"]')).toHaveCount(0)
     } finally {
       await context.close()

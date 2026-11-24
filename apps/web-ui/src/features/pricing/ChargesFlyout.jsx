@@ -179,7 +179,9 @@ export default function ChargesFlyout({ ticket, user, onClose, onChanged }) {
           <p>
             {charges?.price_list ? t('price_list.charges.price_list', { name: charges.price_list.name }) : charges ? t('price_list.charges.no_price_list') : ''}
             {' · '}
-            {t('price_list.charges.vat_excluded')}
+            <span data-test-subj="charges-vat-mode">
+              {charges?.prices_include_vat === false ? t('price_list.charges.vat_excluded') : t('price_list.charges.vat_included')}
+            </span>
           </p>
         </EuiText>
       </EuiFlyoutHeader>
@@ -211,6 +213,21 @@ export default function ChargesFlyout({ ticket, user, onClose, onChanged }) {
               textAlign="right"
               data-test-subj="charges-total"
             />
+            {/* review C2: what the customer owes is gross; with prices without VAT it differs */}
+            {charges.prices_include_vat === false && (
+              <EuiText size="s" textAlign="right" data-test-subj="charges-total-gross">
+                <p>
+                  {charges.total_gross != null
+                    ? t('price_list.charges.total_gross', { amount: amountText(charges.total_gross), vat: amountText(charges.vat_total) })
+                    : t('price_list.charges.total_gross_unknown')}
+                </p>
+              </EuiText>
+            )}
+            {charges.prices_include_vat !== false && charges.vat_total != null && (
+              <EuiText size="xs" color="subdued" textAlign="right" data-test-subj="charges-vat-included">
+                <p>{t('price_list.charges.vat_included_amount', { amount: amountText(charges.vat_total) })}</p>
+              </EuiText>
+            )}
             {canAdd && (
               <>
                 <EuiSpacer size="m" />

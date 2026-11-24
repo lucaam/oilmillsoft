@@ -3,7 +3,7 @@
 
 Paths: /credits/[{id}/], /credits/cash-summary/, /credits/pickup-check/{ticket_id}/,
 /customers/{id}/account/, /customers/{id}/payment-terms/,
-/payments/[{id}/void|allocations|fiscal-document/], /fiscal-documents/[{id}/void|credits/],
+/payments/[{id}/void|allocations|fiscal-document/], /fiscal-documents/[{id}/void|confirm|credits/],
 /admin-policy/credits/. /credits/remind/ is in views/reminders.py, /regulatory-thresholds/ in
 views/compliance.py.
 
@@ -14,6 +14,13 @@ read by the STAFF and written by the ADMINS; tablet, forklift, viewer and anonym
 405 for PUT/PATCH/DELETE of payments and documents, 409 conflicts and confirmations). Amounts
 are decimal strings with 2 decimals. The writes of payments and documents accept
 ``Idempotency-Key``.
+
+Review of wave E (amministrazione-revisione-ondata-e.md): every amount is gross
+(``vat_included: true``, C2); a credit carries the certification of its partita (C1:
+``certification {amount_to_certify, oil_value, certified, missing, delay_days}``); a payment its
+certification delay (C5) and why it was voided (C4); a document its subtype and confirmation
+(C3: ``POST /fiscal-documents/{id}/confirm/``, ADMINS) and the corrective document of its void.
+The policy section has ``price_list_vat_mode`` and ``milling_certification_grace_days``.
 """
 
 import csv
@@ -43,7 +50,7 @@ from ..models import (
     QueueTicket,
 )
 from ..permissions import ADMINS, STAFF, roles_required
-from ..services import credits, reconciliation, thresholds
+from ..services import credits, pricing, reconciliation, thresholds
 from ..services.audit import record as audit
 from ..services.credits import CreditError, money, text
 from ..spreadsheet import number_cell, text_cell
@@ -128,9 +135,20 @@ def document_brief(document):
     if document is None:
         return None
     return {
-        "id": document.id, "kind": document.kind, "number": document.number, "rt_serial": document.rt_serial,
-        "issued_on": document.issued_on.isoformat(), "amount": text(document.amount),
+        "id": document.id, "kind": document.kind, "other_kind": document.other_kind, "number": document.number,
+        "rt_serial": document.rt_serial, "issued_on": document.issued_on.isoformat(), "amount": text(document.amount),
         "voided": document.voided_at is not None,
+        "needs_confirmation": document.needs_confirmation,
+        "confirmed_at": _iso(document.confirmed_at),
+        "certifies": document.certifies,
+    }
+
+
+def _void_payload(row):
+    return {
+        "void_kind": row.void_kind,
+        "corrective_number": row.corrective_number,
+        "corrective_date": row.corrective_date.isoformat() if row.corrective_date else None,
     }
 
 
@@ -160,11 +178,16 @@ def payment_payload(payment, *, warnings=None):
         "fiscal_document_id": payment.fiscal_document_id,
         "fiscal_document": document_brief(document),
         "has_document": document is not None and document.voided_at is None,
+        "document_certifies": document is not None and document.certifies,
+        # review C5: the days the document came after the payment (None without a document)
+        "certification_delay_days": credits.certification_delay(payment.received_on, document.issued_on)
+        if document is not None and document.voided_at is None else None,
         "document_pending_reason": payment.document_pending_reason,
         "recorded_by_username": payment.recorded_by_username,
         "recorded_at": _iso(payment.recorded_at),
         "voided_at": _iso(payment.voided_at),
         "void_reason": payment.void_reason,
+        **_void_payload(payment),
         "allocated": text(allocated),
         "unallocated": text(payment.amount - allocated) if payment.voided_at is None else text(0),
         "allocations": [allocation_payload(allocation) for allocation in allocations],
@@ -180,8 +203,9 @@ def _payments_queryset():
     )
 
 
-def credit_payload(credit, today=None):
-    """A credit annotated by ``with_residual()``, with its document links prefetched."""
+def credit_payload(credit, today=None, certification=None):
+    """A credit annotated by ``with_residual()``, with its document links prefetched;
+    ``certification``: ``credits.certification`` of its partita (computed once per page)."""
     today = today or timezone.localdate()
     is_open = credit.status == PartitaCredit.STATUS_OPEN
     residual = credit.residual if is_open else money(0)
@@ -207,7 +231,14 @@ def credit_payload(credit, today=None):
             {"link_id": link.id, "amount": text(link.amount), **document_brief(link.document)}
             for link in credit.document_links.all()
         ],
+        "vat_included": True,  # the amounts are gross (review C2)
+        "certification": credits.certification_payload(certification),
     }
+
+
+def certification_map(credit_list):
+    """``credits.certification`` of the partite of ``credit_list`` (constant queries)."""
+    return credits.certification([credit.ticket_id for credit in credit_list])
 
 
 def _credits_queryset():
@@ -247,8 +278,9 @@ def _customer_filter(request):
 
 
 def _undocumented(queryset):
+    """The payments not voided whose document is missing, voided or still to be confirmed (C3)."""
     return queryset.filter(voided_at__isnull=True).filter(
-        Q(fiscal_document__isnull=True) | Q(fiscal_document__voided_at__isnull=False)
+        Q(fiscal_document__isnull=True) | ~FiscalDocument.certifying_q("fiscal_document__")
     )
 
 
@@ -266,6 +298,7 @@ class CreditsView(APIView):
     def _list(self, request):
         rows = credit_rows(request)
         body = _page(request, rows)
+        body["vat_included"] = True  # every amount is gross (review C2)
         body["totals"] = {
             "residual": text(sum((money(row["residual"]) for row in rows), money(0))),
             "overdue": text(sum((money(row["overdue_residual"]) for row in rows), money(0))),
@@ -413,7 +446,7 @@ class CreditDetailView(APIView):
         credit = _credits_queryset().filter(pk=pk).first()
         if credit is None:
             return Response({"detail": "Credito non trovato.", "code": "not_found"}, status=404)
-        return Response(credit_payload(credit))
+        return Response(credit_payload(credit, certification=certification_map([credit]).get(credit.ticket_id)))
 
     @idempotent(projection=CREDIT_PROJECTION)
     def patch(self, request, pk):
@@ -421,7 +454,8 @@ class CreditDetailView(APIView):
             credits.change_due_date(pk, request.data, actor=request.user)
         except CreditError as exc:
             return _error(exc)
-        return Response(credit_payload(_credits_queryset().get(pk=pk)))
+        credit = _credits_queryset().get(pk=pk)
+        return Response(credit_payload(credit, certification=certification_map([credit]).get(credit.ticket_id)))
 
 
 class CashSummaryView(APIView):
@@ -466,7 +500,9 @@ class CustomerAccountView(APIView):
         if campaign is not None:
             credit_rows = credit_rows.filter(campaign=campaign)
             payments = payments.filter(campaign=campaign)
-        credit_list = [credit_payload(credit, today) for credit in credit_rows]
+        credit_rows = list(credit_rows)
+        states = certification_map(credit_rows)
+        credit_list = [credit_payload(credit, today, states.get(credit.ticket_id)) for credit in credit_rows]
         payment_list = [payment_payload(payment) for payment in payments]
         live = [row for row in credit_list if row["status"] != PartitaCredit.STATUS_CANCELLED]
         campaign_ids = set(PartitaCredit.objects.filter(customer=customer).values_list("campaign_id", flat=True))
@@ -487,6 +523,8 @@ class CustomerAccountView(APIView):
             "credits": credit_list,
             "payments": payment_list,
             "terms": credits.terms_payload(customer),
+            "reminders_opt_out": customer.reminders_opt_out,
+            "vat_included": True,
         })
 
 
@@ -553,8 +591,9 @@ class PaymentVoidView(APIView):
 
     @idempotent(projection=PAYMENT_PROJECTION)
     def post(self, request, pk):
+        """``{void_kind, reason, corrective_number?, corrective_date?}`` (review C4)."""
         try:
-            credits.void_payment(pk, request.data.get("reason"), actor=request.user)
+            credits.void_payment(pk, request.data if isinstance(request.data, dict) else {}, actor=request.user)
         except CreditError as exc:
             return _error(exc)
         return Response(payment_payload(_payments_queryset().get(pk=pk)))
@@ -618,7 +657,7 @@ def _documents_queryset():
         FiscalDocumentCredit.objects.filter(document=OuterRef("pk"))
         .order_by().values("document").annotate(total=Sum("amount")).values("total")
     )
-    return FiscalDocument.objects.select_related("customer").annotate(
+    return FiscalDocument.objects.select_related("customer", "confirmed_by").annotate(
         paid_amount=Coalesce(Subquery(paid, output_field=money_field), money(0), output_field=money_field),
         linked_amount=Coalesce(Subquery(linked, output_field=money_field), money(0), output_field=money_field),
         payments_count=Coalesce(Subquery(
@@ -645,6 +684,8 @@ def document_payload(document, *, detail=False):
         "created_at": _iso(document.created_at),
         "voided_at": _iso(document.voided_at),
         "void_reason": document.void_reason,
+        **_void_payload(document),
+        "confirmed_by": document.confirmed_by.get_username() if document.confirmed_by_id else None,
         "paid_amount": text(getattr(document, "paid_amount", 0)),
         "linked_amount": text(getattr(document, "linked_amount", 0)),
         "payments_count": getattr(document, "payments_count", 0),
@@ -657,10 +698,10 @@ def document_payload(document, *, detail=False):
             for payment in document.payments.order_by("id")
         ]
         data["credits"] = [
-            {"link_id": link.id, "credit_id": link.credit_id, "ticket_id": link.credit.ticket_id,
-             "queue_number": link.credit.ticket.queue_number, "amount": text(link.amount),
-             "credit_status": link.credit.status}
-            for link in document.credit_links.select_related("credit__ticket").order_by("id")
+            {"link_id": link.id, "credit_id": link.credit_id, "ticket_id": link.ticket_id,
+             "queue_number": link.ticket.queue_number if link.ticket_id else None, "amount": text(link.amount),
+             "credit_status": link.credit.status if link.credit_id else None}
+            for link in document.credit_links.select_related("credit", "ticket").order_by("id")
         ]
     return data
 
@@ -695,6 +736,9 @@ class FiscalDocumentsView(APIView):
                 queryset = queryset.filter(voided_at__isnull=True, payments_count=0, links_count=0)
             if (request.query_params.get("include_voided") or "").strip().lower() in {"0", "false", "no"}:
                 queryset = queryset.filter(voided_at__isnull=True)
+            if _bool_param(request, "to_confirm"):  # C3: the "other" documents an administrator confirms
+                queryset = queryset.filter(voided_at__isnull=True, confirmed_at__isnull=True, kind=FiscalDocument.KIND_OTHER).exclude(
+                    other_kind__in=FiscalDocument.OTHER_KINDS_CERTIFYING)
             term = (request.query_params.get("q") or "").strip()
             if term:
                 queryset = queryset.filter(Q(number__icontains=term) | Q(customer__customer_number__icontains=term)
@@ -725,19 +769,35 @@ class FiscalDocumentDetailView(APIView):
 
 
 class FiscalDocumentVoidView(APIView):
+    """``{void_kind, reason, corrective_number?, corrective_date?}`` (ADMINS, review C4)."""
+
     permission_classes = [roles_required(*ADMINS)]
 
     @idempotent(projection=DOCUMENT_PROJECTION)
     def post(self, request, pk):
         try:
-            credits.void_document(pk, request.data.get("reason"), actor=request.user)
+            credits.void_document(pk, request.data if isinstance(request.data, dict) else {}, actor=request.user)
+        except CreditError as exc:
+            return _error(exc)
+        return Response(document_payload(_documents_queryset().get(pk=pk), detail=True))
+
+
+class FiscalDocumentConfirmView(APIView):
+    """An administrator confirms an ``other`` document of subtype ``other`` (review C3)."""
+
+    permission_classes = [roles_required(*ADMINS)]
+
+    @idempotent(projection=DOCUMENT_PROJECTION)
+    def post(self, request, pk):
+        try:
+            credits.confirm_document(pk, actor=request.user)
         except CreditError as exc:
             return _error(exc)
         return Response(document_payload(_documents_queryset().get(pk=pk), detail=True))
 
 
 class FiscalDocumentCreditsView(APIView):
-    """Link the document to a credit: ``{credit_id, amount}``."""
+    """Link the document to a partita: ``{credit_id, amount}`` or ``{ticket_id, amount}`` (C1)."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -772,13 +832,25 @@ DAY_FIELDS = {
     "cash_split_window_days": (1, 60),
     "reconciliation_reminder_days": (0, 365),
     "document_unmatched_grace_days": (0, 365),
+    "milling_certification_grace_days": (0, 365),
 }
 CHOICE_FIELDS = {
     "member_due_rule": dict(AdminPolicy.MEMBER_DUE_CHOICES),
     "pickup_open_balance_policy": dict(AdminPolicy.PICKUP_CHOICES),
     "payment_document_policy": dict(AdminPolicy.DOCUMENT_CHOICES),
     "reconciliation_close_roles": dict(AdminPolicy.ROLE_GROUP_CHOICES),
+    "price_list_vat_mode": dict(AdminPolicy.VAT_MODE_CHOICES),
 }
+
+
+def _default_vat_rate():
+    """The default VAT rate in force today (C2), with its source; None without one."""
+    try:
+        row = thresholds.in_force(thresholds.DEFAULT_VAT_RATE)
+    except thresholds.ThresholdMissing:
+        return None
+    return {"value": str(pricing.rate_value(row.value)), "valid_from": row.valid_from.isoformat(),
+            "source_title": row.source_title, "source_url": row.source_url}
 
 
 def policy_payload(policy):
@@ -788,6 +860,7 @@ def policy_payload(policy):
         for code in reconciliation.CODES
     }
     data["item_codes"] = list(reconciliation.CODES)
+    data["default_vat_rate"] = _default_vat_rate()
     data["updated_at"] = _iso(policy.updated_at)
     return data
 
@@ -835,6 +908,9 @@ def _validate_policy(data, policy):
                 values[field] = policies
         except ValueError as exc:
             errors[field] = str(exc)
+    if values.get("price_list_vat_mode") == AdminPolicy.VAT_EXCLUDED and _default_vat_rate() is None:
+        # prices without VAT need a rate for every item: no gross amount is ever guessed
+        errors["price_list_vat_mode"] = "Manca l'aliquota IVA di default (soglia DEFAULT_VAT_RATE) in vigore oggi."
     rule = values.get("member_due_rule", policy.member_due_rule)
     days = values.get("member_payment_terms_days", policy.member_payment_terms_days)
     if rule == AdminPolicy.MEMBER_DUE_DAYS and days is None and "member_payment_terms_days" not in errors:
@@ -895,6 +971,7 @@ urlpatterns = [
     path("fiscal-documents/", FiscalDocumentsView.as_view(), name="fiscal-documents"),
     path("fiscal-documents/<int:pk>/", FiscalDocumentDetailView.as_view(), name="fiscal-document-detail"),
     path("fiscal-documents/<int:pk>/void/", FiscalDocumentVoidView.as_view(), name="fiscal-document-void"),
+    path("fiscal-documents/<int:pk>/confirm/", FiscalDocumentConfirmView.as_view(), name="fiscal-document-confirm"),
     path("fiscal-documents/<int:pk>/credits/", FiscalDocumentCreditsView.as_view(), name="fiscal-document-credits"),
     path("fiscal-documents/<int:pk>/credits/<int:link_id>/", FiscalDocumentCreditDetailView.as_view(),
          name="fiscal-document-credit-detail"),

@@ -27,6 +27,10 @@ AGRI_EXEMPT_TURNOVER = "AGRI_EXEMPT_TURNOVER"
 SIAN_REG_DAYS = "SIAN_REG_DAYS"
 B2B_TERMS_DAYS = "B2B_TERMS_DAYS"
 B2B_TERMS_AGREEMENT_OVER = "B2B_TERMS_AGREEMENT_OVER"
+# the VAT rate of a price list item without its own (review C2, percent): the rate of the good
+# produced (DPR 633/72 art. 16 c. 3), seeded at 4 % by migration 0077, to be confirmed by the
+# commercialista
+DEFAULT_VAT_RATE = "DEFAULT_VAT_RATE"
 CODES = (
     CASH_LIMIT,
     FASCICOLO_SELF_USE_MAX,
@@ -35,6 +39,7 @@ CODES = (
     SIAN_REG_DAYS,
     B2B_TERMS_DAYS,
     B2B_TERMS_AGREEMENT_OVER,
+    DEFAULT_VAT_RATE,
 )
 
 

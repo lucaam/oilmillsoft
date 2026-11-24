@@ -3,7 +3,9 @@
 Included by config/urls.py under /api/v1/ before the router: paths here are relative to it.
 Permissions are declarative (oilmill.permissions): the lists are read by the STAFF and written
 by the ADMINS; the charges are read and edited by the STAFF, reopened by the ADMINS.
-Errors: ``{detail, code}``; 400 validation, 409 state conflicts. Prices exclude VAT (C-5).
+Errors: ``{detail, code}``; 400 validation, 409 state conflicts. Whether the prices include VAT
+is the policy ``price_list_vat_mode`` (review C2); an item's ``vat_rate`` (percent, null: the
+default rate ``DEFAULT_VAT_RATE``) changes, like its prices, only while the list is not in use.
 """
 
 from datetime import date
@@ -11,6 +13,7 @@ from datetime import date
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.urls import path
+from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -28,9 +31,14 @@ class PriceListItemSerializer(serializers.ModelSerializer):
         model = PriceListItem
         fields = [
             "id", "kind", "code", "name", "unit", "price_member", "price_non_member", "minimum_quantity",
-            "minimum_amount", "auto_apply", "is_active", "position",
+            "minimum_amount", "auto_apply", "is_active", "position", "vat_rate",
         ]
         read_only_fields = ["id"]
+
+    def validate_vat_rate(self, value):
+        if value is not None and not (0 <= value <= 100):
+            raise serializers.ValidationError("L'aliquota IVA va da 0 a 100.")
+        return value
 
     def validate_price_member(self, value):
         return _non_negative(value)
@@ -88,6 +96,11 @@ def _list_payload(price_list, *, items=True):
     data["is_current"] = current is not None and current.id == price_list.id
     if items:
         data["items"] = PriceListItemSerializer(price_list.items.all(), many=True).data
+        # review C2: how the prices read (with or without VAT) and the rate of an item without its own
+        vat = pricing.VatContext()
+        data["prices_include_vat"] = vat.included
+        rate = vat.default_rate(max(price_list.valid_from, timezone.localdate()))
+        data["default_vat_rate"] = None if rate is None else str(rate)
     return data
 
 
@@ -168,6 +181,7 @@ class PriceListsView(APIView):
                             price_member=item.price_member, price_non_member=item.price_non_member,
                             minimum_quantity=item.minimum_quantity, minimum_amount=item.minimum_amount,
                             auto_apply=item.auto_apply, is_active=item.is_active, position=item.position,
+                            vat_rate=item.vat_rate,
                         )
                         for item in source.items.all()
                     ])

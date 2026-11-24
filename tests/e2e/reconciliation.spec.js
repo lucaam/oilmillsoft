@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
-const { amountPattern, creditsApi, millDay } = require('./helpers/credits')
+const { amountPattern, creditsApi, millDay, withCreditsPolicy } = require('./helpers/credits')
 
 // WP-PAG+ADM-5 (docs/specs/amministrazione-sian-pacchetti.md §5.6, ADM5-1…ADM5-4): a payment
 // recorded with "document to be issued" opens an item that linking the receipt resolves; no
@@ -121,5 +121,74 @@ test.describe.serial('Riconciliazione', () => {
     await expect(row.locator('[data-test-subj="recon-cell-certified"]')).toContainText(amountPattern(certified))
     await row.locator('[data-test-subj="recon-sian-unavailable"]').hover()
     await expect(page.getByRole('tooltip')).toContainText(/registro SIAN|SIAN register/)
+    // review C1, C2: the amount to certify of a pickup without delivery is its credit, gross
+    await expect(row.locator('[data-test-subj="recon-cell-to-certify"]')).toContainText(amountPattern(credit.amount_due))
+    await expect(page.locator('[data-test-subj="recon-vat-note"]')).toContainText(/IVA inclusa|VAT included/)
+  })
+
+  // Review of wave E, C1 (amministrazione-revisione-ondata-e.md): the amount to certify is the
+  // delivery's total, cash plus the molenda's value; the point opens at once with the grace at 0
+  // (the policy is put back afterwards) and the partita's document closes it.
+  test('D2-4: a partita paid with the molenda shows its amount to certify; its document closes MILLING_NOT_CERTIFIED', async ({ page }) => {
+    await withCreditsPolicy({ milling_certification_grace_days: 0 }, async () => {
+      await loginAs(page, 'office')
+      const c = creditsApi(page)
+      const customer = await c.client.createCustomer('F2REC')
+      const ticket = await c.client.createCompletedPartita({ customerNumber: customer.customer_number, grossKg: 300, oilKg: '45.00' })
+      const { settlement } = await c.deliverWithMolenda(ticket)
+      expect(Number(settlement.amount_settled_in_oil)).toBeGreaterThan(0)
+      const [item] = await itemsOf(c, customer, 'MILLING_NOT_CERTIFIED')
+      expect(item, 'the point of the delivery').toBeTruthy()
+      expect(item.details.oil_value).toBe(settlement.amount_settled_in_oil)
+
+      await page.goto('/reconciliation')
+      await page.locator('[data-test-subj="recon-filter-search"]').fill(customer.customer_number)
+      const partita = page.locator(`[data-test-subj="recon-partita-row-${ticket.id}"]`)
+      await expect(partita.locator('[data-test-subj="recon-cell-to-certify"]')).toContainText(amountPattern(settlement.amount_total))
+      await expect(partita.locator('[data-test-subj="recon-cell-oil-value"]')).toContainText(amountPattern(settlement.amount_settled_in_oil))
+      await expect(partita.locator('[data-test-subj="recon-item-badge-MILLING_NOT_CERTIFIED"]')).toBeVisible()
+
+      await page.goto('/reconciliation?tab=items')
+      const row = page.locator(`[data-test-subj="recon-item-row-${item.id}"]`)
+      await expect(row).toContainText(/Molitura non certificata|Milling not certified/)
+      await row.locator('[data-test-subj="recon-action-link_partita_document"]').click()
+      const flyout = page.locator('[data-test-subj="recon-partita-document-flyout"]')
+      await expect(flyout.locator('[data-test-subj="recon-partita-link-amount"]')).toHaveValue(item.details.missing)
+      await flyout.locator('[data-test-subj="recon-partita-number"]').fill(c.commercial().number)
+      const created = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/fiscal-documents/'))
+      await flyout.locator('[data-test-subj="recon-partita-save"]').click()
+      expect((await created).status()).toBe(201)
+      await expect(row).toHaveCount(0)
+      expect(await itemsOf(c, customer, 'MILLING_NOT_CERTIFIED')).toEqual([])
+    })
+  })
+
+  // Review C3: an "other" document of subtype "other" certifies nothing until an administrator
+  // confirms it; the office sees why the point is open, the administrator confirms it.
+  test('D2-5: an "other" document waits for the administrator; the confirmation closes its payment\'s point', async ({ page }) => {
+    await loginAs(page, 'office')
+    const c = creditsApi(page)
+    const customer = await c.client.createCustomer('F2REC')
+    await c.pay(customer, '18.00', {
+      method: 'pos',
+      fiscal_document: { kind: 'other', other_kind: 'other', notes: 'Ricevuta di un ente pubblico', number: `ALT-${Date.now() % 100000}`, issued_on: millDay() },
+    })
+    const [item] = await itemsOf(c, customer, 'PAYMENT_WITHOUT_DOCUMENT')
+    expect(item).toMatchObject({ severity: 'high', details: { cause: 'document_unconfirmed', method: 'pos' } })
+
+    await page.goto('/reconciliation?tab=items')
+    const row = page.locator(`[data-test-subj="recon-item-row-${item.id}"]`)
+    await expect(row).toContainText(/da confermare|to confirm/)
+    await expect(row.locator('[data-test-subj="recon-action-confirm_document"]')).toHaveCount(0)
+    await expect(row.locator(`[data-test-subj="recon-severity-${item.id}"]`)).toHaveAttribute('data-severity', 'high')
+
+    await loginAs(page, 'admin')
+    await page.goto('/reconciliation?tab=items')
+    await row.locator('[data-test-subj="recon-action-confirm_document"]').click()
+    const confirmed = page.waitForResponse((response) => response.url().endsWith(`/fiscal-documents/${item.payment.fiscal_document_id}/confirm/`))
+    await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
+    expect((await confirmed).status()).toBe(200)
+    await expect(row).toHaveCount(0)
+    expect(await itemsOf(c, customer, 'PAYMENT_WITHOUT_DOCUMENT')).toEqual([])
   })
 })

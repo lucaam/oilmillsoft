@@ -278,17 +278,17 @@ def test_ac26_a_void_releases_the_allocations(client):
     credit.refresh_from_db()
     assert credit.status == "settled"
 
-    refused = post(office, f"/api/v1/payments/{payment['id']}/void/", {"reason": "Importo sbagliato"})
+    refused = post(office, f"/api/v1/payments/{payment['id']}/void/", {"void_kind": "entry_error", "reason": "Importo sbagliato"})
     assert refused.status_code == 403
     admin = login(client, R.ROLE_ADMIN)
-    assert post(admin, f"/api/v1/payments/{payment['id']}/void/", {"reason": ""}).json()["code"] == "reason_required"
-    voided = post(admin, f"/api/v1/payments/{payment['id']}/void/", {"reason": "Importo sbagliato"})
+    assert post(admin, f"/api/v1/payments/{payment['id']}/void/", {"void_kind": "entry_error", "reason": ""}).json()["code"] == "reason_required"
+    voided = post(admin, f"/api/v1/payments/{payment['id']}/void/", {"void_kind": "entry_error", "reason": "Importo sbagliato"})
     assert voided.status_code == 200 and voided.json()["voided_at"] is not None
     credit.refresh_from_db()
     assert (credit.status, residual(credit)) == ("open", "228.52")
     event = AuditEvent.objects.get(event_type="payment.voided")
     assert event.actor == admin.user and event.payload["credit_ids"] == [credit.id]
-    again = post(admin, f"/api/v1/payments/{payment['id']}/void/", {"reason": "Importo sbagliato"})
+    again = post(admin, f"/api/v1/payments/{payment['id']}/void/", {"void_kind": "entry_error", "reason": "Importo sbagliato"})
     assert (again.status_code, again.json()["code"]) == (409, "payment_voided")
     assert admin.delete(f"/api/v1/payments/{payment['id']}/").status_code == 405
 

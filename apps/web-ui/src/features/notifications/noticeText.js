@@ -7,12 +7,13 @@ export const PLACEHOLDERS = Object.freeze([
   'oil_kg', 'oil_liters', 'yield_percent', 'completed_at', 'portal_url',
 ])
 // The placeholders each event fills in (services.notices.PLACEHOLDERS_BY_EVENT): the payment
-// reminders (WP-NOT) have the partita's residual and due date and the customer's open total.
+// reminders (WP-NOT) have the partita's residual and due date and the customer's open total,
+// and the ways to pay (review D1: without cash when the open total reaches the cash limit).
 export const PLACEHOLDERS_BY_EVENT = Object.freeze({
   oil_ready: PLACEHOLDERS,
   payment_reminder: Object.freeze([
     'mill_name', 'customer_number', 'first_name', 'queue_number', 'campaign',
-    'amount_due', 'due_date', 'open_total', 'partita_count',
+    'amount_due', 'due_date', 'open_total', 'partita_count', 'payment_methods',
   ]),
 })
 
