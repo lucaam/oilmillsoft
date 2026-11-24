@@ -93,35 +93,6 @@ Le politiche hanno un default prudente e restano modificabili dal pannello delle
 | D1 | MEDIO, blocca il rilascio | Base giuridica dei solleciti. | <ul><li>Parere: esecuzione del contratto (GDPR art. 6(1)(b)) o legittimo interesse (art. 6(1)(f)); l'art. 130 non si applica; serve l'informativa dell'art. 13.</li><li>Si aggiunge l'opposizione per cliente ai solleciti (`reminders_opt_out`), rispettata nell'invio.</li><li>I template non propongono il contante quando il totale aperto è pari o superiore a `CASH_LIMIT`.</li><li>La domanda resta aperta per il consulente privacy.</li></ul> |
 | D2 | BASSO | Il portale mostra al consumatore prezzi IVA esclusa. | Segue C2: il portale mostra l'importo lordo e dice se l'IVA è inclusa. |
 
-## Stato dell'implementazione: pacchetto D2 "fiscale e solleciti"
-Branch `fase-2/dom-fiscal`, migrazioni `0075_fiscal_review_schema` (schema), `0076_fiscal_review_link_tickets`, `0077_fiscal_review_seed_vat_rate` e `0078_fiscal_review_reminder_templates` (dati). La prima dipende dalla `0070`: il grafo con le `0071`–`0074` del pacchetto D1 si riconcilia all'integrazione.
-
-| Rif. | Stato | Cosa fa il codice | Scostamenti e note |
-|---|---|---|---|
-| B2 | fatto | `POST /payments/` con `method: "oil"` risponde 409 `payment_method_disabled` e non scrive nulla. Il metodo sparisce dal flyout dell'incasso; gli incassi in olio di prima restano leggibili. | Il valore `oil` resta tra le scelte del modello (dati storici, vincolo `payment_oil_fields`). |
-| C1 | fatto | <ul><li>Importo da certificare = totale lordo della consegna (contanti + valore della molenda), da `credits.certification`.</li><li>`FiscalDocumentCredit.ticket`: un documento si collega alla partita (`{ticket_id, amount}`) anche senza credito; la `0076` valorizza i collegamenti esistenti.</li><li>Il documento registrato con l'incasso copre anche il valore della molenda quando il suo importo lo consente.</li><li>`MILLING_NOT_CERTIFIED` (soggetto la partita, azione `link_partita_document`), senza letture SIAN.</li></ul> | Il punto si apre quando il certificato è inferiore a quanto già pagato: il valore della molenda alla consegna più i contanti con documento. I contanti senza documento sono già `PAYMENT_WITHOUT_DOCUMENT`; un credito non ancora incassato non è ancora da certificare (art. 6 c. 3). Il punto si apre dal giorno dopo la consegna: `milling_certification_grace_days` (politica) vale 1 di default, 0 lo apre subito. |
-| C2 | fatto | <ul><li>Politica `price_list_vat_mode` (`included` di default) e `PriceListItem.vat_rate`.</li><li>Senza aliquota della voce vale la soglia `DEFAULT_VAT_RATE` (4 %, DPR 633/72 art. 16 c. 3, da confermare col commercialista), versionata come le altre.</li><li>L'IVA di ogni riga si congela alla chiusura degli addebiti.</li><li>Crediti, incassi e documenti sono lordi; portale e solleciti dicono "IVA inclusa".</li></ul> | <ul><li>Con `excluded` e un'aliquota mancante il lordo non si indovina mai: 409 `threshold_missing`; il PATCH della politica rifiuta `excluded` senza `DEFAULT_VAT_RATE` in vigore.</li><li>Cambiare la politica non ricalcola i crediti provvisori già aperti: vale dal successivo cambio degli addebiti.</li><li>L'anteprima della consegna (D1, `views/molenda.py`) mostra ancora gli importi del listino.</li></ul> |
-| C3 | fatto | Un documento `other` richiede `other_kind` (`self_invoice`, `exempt_operation`, `other`) e una nota di almeno 10 caratteri. Con `other` non certifica finché un ADMINS non lo conferma (`POST /fiscal-documents/{id}/confirm/`, audit `fiscal_document.confirmed`): `PAYMENT_WITHOUT_DOCUMENT` resta aperto con `cause: document_unconfirmed` e l'azione `confirm_document`. | I documenti `other` creati prima, senza sottotipo, valgono come `other` da confermare. |
-| C4 | fatto | Lo storno di un documento e di un incasso richiede `void_kind` (`entry_error`, `fiscal_cancellation`) oltre al motivo; l'annullamento fiscale richiede `corrective_number` e `corrective_date` (non futura, non prima del documento o dell'incasso). | Esteso anche allo storno degli incassi. |
-| C5 | fatto | Ritardo = data del documento − data dell'incasso (mai negativo): nell'incasso (`certification_delay_days`), nella riga per partita (il massimo, con la molenda rispetto alla consegna) e nel CSV ("Ritardo certificazione (giorni)"). | Calcolato dai dati immutabili, non salvato. |
-| C6 | fatto | Severità `high` per `PAYMENT_WITHOUT_DOCUMENT` di un incasso POS; la politica `block_delivery` prevale. | |
-| C7 | fatto | Regime IVA `agri_special` (produttore agricolo in regime speciale non esonerato): nessuna autofattura. | **Aperto**: le fonti delle soglie fiscali (art. 34 → TU IVA dal 1/1/2027) si versionano quando il commercialista conferma la nuova numerazione. |
-| D1 | fatto | <ul><li>`Customer.reminders_opt_out`, scritto da `PUT /customers/{id}/reminders-opt-out/` con audit `customer.reminders_opt_out_changed`.</li><li>Il sollecito è rifiutato (`reminders_opt_out`), o saltato all'invio se l'opposizione arriva dopo.</li><li>`{payment_methods}` esclude il contante quando il totale aperto è pari o superiore a `CASH_LIMIT`; un testo modificato che propone il contante oltre la soglia è saltato (`cash_not_allowed`).</li></ul> | **Aperto**: la base giuridica resta una domanda per il consulente privacy. |
-| D2 | fatto | Il portale mostra totale e righe lordi, l'IVA contenuta, se i prezzi del listino la includono e il contante della consegna lordo. Nessun dato di credito, incassi o documenti. | |
-| ADM-1 | fatto | `SELF_INVOICE_REQUIRED` torna `info` (pagamenti §1.4): la consegna lo mostra ma non lo chiede in conferma. | Unico tocco a `services/compliance.py`. |
-
-**Interfaccia** (namespace `credits`, `reconciliation`, `notices`, `price_list`, `portal`):
-- flyout dell'incasso senza il metodo olio, con la nota "Importi IVA inclusa" e l'avviso della molenda da certificare (`payment-document-molenda-hint`);
-- conto del cliente con la certificazione di ogni credito, il ritardo del documento e lo storno con `VoidModal` (`credits-void-kind-*`, `credits-void-corrective-*`);
-- scheda "Documenti fiscali" con sottotipo e nota dei documenti "altro" (`fiscal-other-kind`, `fiscal-notes`), il filtro e la conferma dei documenti da confermare (`fiscal-filter-to-confirm`, `fiscal-confirm`), lo storno con il tipo;
-- riconciliazione con le colonne "Da certificare", "Molenda", "Ritardo" e la nota IVA; le azioni `link_partita_document` (`recon-partita-document-flyout`) e `confirm_document`; la severità `high` (`recon-severity-<id>`);
-- regole amministrative > Crediti: modalità IVA del listino con l'aliquota di default in vigore (`policy-credits-vat-mode`) e i giorni di tolleranza (`policy-recon-certification-grace`);
-- listino con l'aliquota IVA di ogni voce (`price-item-vat-rate`) e il riquadro "Prezzi IVA inclusa/esclusa"; addebiti con il lordo (`charges-total-gross`, `charges-vat-included`);
-- scheda del cliente con l'opposizione ai riepiloghi (`reminders-opt-out-switch`), nel pannello dei consensi;
-- portale con totale e righe IVA inclusa e la nota sui prezzi (`portal-vat-note`).
-
-E2E: `credits.spec.js` (D2-1…D2-3), `reconciliation.spec.js` (ADM5-4 esteso, D2-4, D2-5), `price-list.spec.js`, `charges.spec.js`, `portal.spec.js`.
-
 ## Domande da inviare
 
 ### ICQRF
@@ -147,7 +118,7 @@ E2E: `credits.spec.js` (D2-1…D2-3), `reconciliation.spec.js` (ADM5-4 esteso, D
 3. Basta l'opposizione per cliente, o serve un'opposizione per singolo canale?
 4. Per quanto tempo conserviamo le `CustomerNotification`?
 
-## Stato dell'implementazione (round di dominio, pacchetto D1 "conformità e giacenze")
+## Stato dell'implementazione: pacchetto D1 "conformità e giacenze"
 Branch `fase-2/dom-compliance`. Migrazioni `0071_domain_compliance_stock` (schema), `0072_seed_sian_reg_days_no_broadband`, `0073_policy_prudent_defaults` e `0074_threshold_crossed_preference` (dati). I punti C1-C7, D1-D2 e B2 sono del pacchetto D2.
 
 | Rif. | Stato | Cosa c'è | Scostamenti e note |
@@ -182,3 +153,50 @@ Branch `fase-2/dom-compliance`. Migrazioni `0071_domain_compliance_stock` (schem
 - **DDT del cliente**: un documento più vecchio di 3 giorni della pesata lascia il modale aperto con `custdoc-warning-early`.
 - **Contratto API** (in più, compatibile): `set-status` accetta `override_reason_code` e `override_reason_date` e risponde `undoable`; la consegna accetta `confirmations[].reason_code/reason_date`, `occurred_on`, `late_reason` (anche nell'anteprima `occurred_on`) e restituisce `late_reason`, `delivered_on`; travaso e perdita accettano `occurred_on`; `late_registration` ha `term_days`; `/admin-policy/stock/` ha `sian_no_broadband` e `sian_reg_days`; `/admin-policy/compliance/` ha `self_use_previous_weighings_days` e `reason_codes`; le botti hanno `mixed_origin`, i movimenti `qualification_after`; le correzioni `baseline_kg`, `cumulative_deviation_percent`, `crosses_fascicolo_threshold`; la valutazione del cliente `members`, `group_key`, `group_destination`, `fascicolo_carried_over`; le righe di Autoconsumo `group_key`, `group_destination`; i listini `molenda_kg_per_quintal`; il PUT del DDT può avere `warnings`. `POST /regulatory-thresholds/` passa agli ADMINS. Nuovo tipo di notifica staff `oil_correction.threshold_crossed`.
 - **E2E**: `compliance.spec.js` (ADM1-2 con il motivo CAA, ADM1-6 olio bloccato e correzione formale, intestazione CSV), `molenda.spec.js` (MOL-5: botte obbligatoria e motivo strutturato con l'audit `kind: molenda`; MOL-1/2 con la botte non obbligatoria, ripristinata), `stock.spec.js` (B5), `queue-undo.spec.js` (con `oil_edit_lock: delivery`, ripristinato).
+
+## Stato dell'implementazione: pacchetto D2 "fiscale e solleciti"
+Branch `fase-2/dom-fiscal`, migrazioni `0075_fiscal_review_schema` (schema), `0076_fiscal_review_link_tickets`, `0077_fiscal_review_seed_vat_rate` e `0078_fiscal_review_reminder_templates` (dati). La prima dipende dalla `0074` del pacchetto D1 (grafo riconciliato all'integrazione).
+
+| Rif. | Stato | Cosa fa il codice | Scostamenti e note |
+|---|---|---|---|
+| B2 | fatto | `POST /payments/` con `method: "oil"` risponde 409 `payment_method_disabled` e non scrive nulla. Il metodo sparisce dal flyout dell'incasso; gli incassi in olio di prima restano leggibili. | Il valore `oil` resta tra le scelte del modello (dati storici, vincolo `payment_oil_fields`). |
+| C1 | fatto | <ul><li>Importo da certificare = totale lordo della consegna (contanti + valore della molenda), da `credits.certification`.</li><li>`FiscalDocumentCredit.ticket`: un documento si collega alla partita (`{ticket_id, amount}`) anche senza credito; la `0076` valorizza i collegamenti esistenti.</li><li>Il documento registrato con l'incasso copre anche il valore della molenda quando il suo importo lo consente.</li><li>`MILLING_NOT_CERTIFIED` (soggetto la partita, azione `link_partita_document`), senza letture SIAN.</li></ul> | Il punto si apre quando il certificato è inferiore a quanto già pagato: il valore della molenda alla consegna più i contanti con documento. I contanti senza documento sono già `PAYMENT_WITHOUT_DOCUMENT`; un credito non ancora incassato non è ancora da certificare (art. 6 c. 3). Il punto si apre dal giorno dopo la consegna: `milling_certification_grace_days` (politica) vale 1 di default, 0 lo apre subito. |
+| C2 | fatto | <ul><li>Politica `price_list_vat_mode` (`included` di default) e `PriceListItem.vat_rate`.</li><li>Senza aliquota della voce vale la soglia `DEFAULT_VAT_RATE` (4 %, DPR 633/72 art. 16 c. 3, da confermare col commercialista), versionata come le altre.</li><li>L'IVA di ogni riga si congela alla chiusura degli addebiti.</li><li>Crediti, incassi e documenti sono lordi; portale e solleciti dicono "IVA inclusa".</li></ul> | <ul><li>Con `excluded` e un'aliquota mancante il lordo non si indovina mai: 409 `threshold_missing`; il PATCH della politica rifiuta `excluded` senza `DEFAULT_VAT_RATE` in vigore.</li><li>Cambiare la politica non ricalcola i crediti provvisori già aperti: vale dal successivo cambio degli addebiti.</li><li>L'anteprima della consegna dice il lordo (vedi Integrazione).</li></ul> |
+| C3 | fatto | Un documento `other` richiede `other_kind` (`self_invoice`, `exempt_operation`, `other`) e una nota di almeno 10 caratteri. Con `other` non certifica finché un ADMINS non lo conferma (`POST /fiscal-documents/{id}/confirm/`, audit `fiscal_document.confirmed`): `PAYMENT_WITHOUT_DOCUMENT` resta aperto con `cause: document_unconfirmed` e l'azione `confirm_document`. | I documenti `other` creati prima, senza sottotipo, valgono come `other` da confermare. |
+| C4 | fatto | Lo storno di un documento e di un incasso richiede `void_kind` (`entry_error`, `fiscal_cancellation`) oltre al motivo; l'annullamento fiscale richiede `corrective_number` e `corrective_date` (non futura, non prima del documento o dell'incasso). | Esteso anche allo storno degli incassi. |
+| C5 | fatto | Ritardo = data del documento − data dell'incasso (mai negativo): nell'incasso (`certification_delay_days`), nella riga per partita (il massimo, con la molenda rispetto alla consegna) e nel CSV ("Ritardo certificazione (giorni)"). | Calcolato dai dati immutabili, non salvato. |
+| C6 | fatto | Severità `high` per `PAYMENT_WITHOUT_DOCUMENT` di un incasso POS; la politica `block_delivery` prevale. | |
+| C7 | fatto | Regime IVA `agri_special` (produttore agricolo in regime speciale non esonerato): nessuna autofattura. | **Aperto**: le fonti delle soglie fiscali (art. 34 → TU IVA dal 1/1/2027) si versionano quando il commercialista conferma la nuova numerazione. |
+| D1 | fatto | <ul><li>`Customer.reminders_opt_out`, scritto da `PUT /customers/{id}/reminders-opt-out/` con audit `customer.reminders_opt_out_changed`.</li><li>Il sollecito è rifiutato (`reminders_opt_out`), o saltato all'invio se l'opposizione arriva dopo.</li><li>`{payment_methods}` esclude il contante quando il totale aperto è pari o superiore a `CASH_LIMIT`; un testo modificato che propone il contante oltre la soglia è saltato (`cash_not_allowed`).</li></ul> | **Aperto**: la base giuridica resta una domanda per il consulente privacy. |
+| D2 | fatto | Il portale mostra totale e righe lordi, l'IVA contenuta, se i prezzi del listino la includono e il contante della consegna lordo. Nessun dato di credito, incassi o documenti. | |
+| ADM-1 | fatto | `SELF_INVOICE_REQUIRED` torna `info` (pagamenti §1.4): la consegna lo mostra ma non lo chiede in conferma. | Unico tocco a `services/compliance.py`. |
+
+**Interfaccia** (namespace `credits`, `reconciliation`, `notices`, `price_list`, `portal`):
+- flyout dell'incasso senza il metodo olio, con la nota "Importi IVA inclusa" e l'avviso della molenda da certificare (`payment-document-molenda-hint`);
+- conto del cliente con la certificazione di ogni credito, il ritardo del documento e lo storno con `VoidModal` (`credits-void-kind-*`, `credits-void-corrective-*`);
+- scheda "Documenti fiscali" con sottotipo e nota dei documenti "altro" (`fiscal-other-kind`, `fiscal-notes`), il filtro e la conferma dei documenti da confermare (`fiscal-filter-to-confirm`, `fiscal-confirm`), lo storno con il tipo;
+- riconciliazione con le colonne "Da certificare", "Molenda", "Ritardo" e la nota IVA; le azioni `link_partita_document` (`recon-partita-document-flyout`) e `confirm_document`; la severità `high` (`recon-severity-<id>`);
+- regole amministrative > Crediti: modalità IVA del listino con l'aliquota di default in vigore (`policy-credits-vat-mode`) e i giorni di tolleranza (`policy-recon-certification-grace`);
+- listino con l'aliquota IVA di ogni voce (`price-item-vat-rate`) e il riquadro "Prezzi IVA inclusa/esclusa"; addebiti con il lordo (`charges-total-gross`, `charges-vat-included`);
+- scheda del cliente con l'opposizione ai riepiloghi (`reminders-opt-out-switch`), nel pannello dei consensi;
+- portale con totale e righe IVA inclusa e la nota sui prezzi (`portal-vat-note`).
+
+E2E: `credits.spec.js` (D2-1…D2-3), `reconciliation.spec.js` (ADM5-4 esteso, D2-4, D2-5), `price-list.spec.js`, `charges.spec.js`, `portal.spec.js`.
+
+## Integrazione dei due pacchetti
+Su `fase-2/wave-e-int`: D2 con un merge, D1 come un solo commit (squash dei commit intermedi).
+- **Migrazioni**: la `0075_fiscal_review_schema` dipende ora dalla `0074_threshold_crossed_preference`, quindi il grafo è lineare: `0070` → `0071`–`0074` (D1) → `0075`–`0078` (D2). Nessuna di queste è su `main`.
+- **Anteprima della consegna** (aperto di D2 su C2):
+  - l'anteprima aggiunge `prices_include_vat`, `total_gross`, `amount_settled_in_oil_gross`, `amount_due_cash_gross` e l'IVA di ogni riga;
+  - vale la regola di `pricing.delivery_amounts`: gli importi del listino quando tutte le righe includono l'IVA, altrimenti il lordo delle righe, con la parte in olio pari alle righe coperte;
+  - il lordo è `null` quando non è noto (prezzi IVA esclusa senza aliquota): non si indovina mai;
+  - il modale della consegna mostra il dovuto lordo con "IVA inclusa", o il netto con "IVA esclusa" quando è noto solo quello.
+- **Conflitti risolti**:
+  - `test_molenda.py`: `SELF_INVOICE_REQUIRED` è `info` (D2), e `FASCICOLO_NO_SALE` si conferma con un motivo strutturato (D1);
+  - `test_thresholds.py`: entrambe le soglie seminate;
+  - traduzioni: entrambe le chiavi del listino;
+  - `PriceListPage.test.jsx`: due file, IVA (D2) e molenda per quintale (D1, `PriceListPage.molenda.test.jsx`).
+- **Da confermare con il titolare**:
+  - `to_reconfirm` vale come fascicolo presente (A8);
+  - la creazione delle soglie aperta agli ADMINS (A12);
+  - il default "prezzi IVA inclusa" (C2).
