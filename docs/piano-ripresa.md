@@ -1,4 +1,4 @@
-# Piano di ripresa (25 novembre 2026)
+# Piano di ripresa (25 novembre 2026, aggiornato a fine ondata F)
 
 Questo documento serve a riprendere il lavoro su un altro PC, con o senza Claude Code. Raccoglie:
 - lo stato del progetto;
@@ -12,19 +12,20 @@ Gli altri documenti di riferimento restano:
 - [development-guidelines.md](development-guidelines.md): regole di sviluppo;
 - [specs/](specs/): specifiche.
 
-## 1. Stato al 25/11/2026
+## 1. Stato al 25/11/2026 (fine ondata F)
 
-### Branch su GitHub (`lucaam/oilmillsoft`)
+### Branch
+L'ondata F è chiusa sul branch di integrazione `fase-2/wave-f-int` e, in locale, su `fase-2/integrazione`, `dev` e `main`, che avanzano allo stesso commit. Il push su GitHub richiede l'autorizzazione del titolare per ogni push.
 
-| Branch | Commit | Ruolo |
-|---|---|---|
-| `main` | `e21c731` | tutto il lavoro, verificato |
-| `dev` | `e21c731` | uguale a `main` |
-| `fase-2/integrazione` | `e21c731` | branch di integrazione della Fase 2 (uguale a `main`) |
-| `fase-1/stabilizzazione` | `3aa872d` | storico della Fase 1, già contenuto in `main` |
-| `redesign/eui-migration`, `fix/csrf-lan-origin` | — | storici, già contenuti in `main` |
+| Branch | Ruolo |
+|---|---|
+| `main` | tutto il lavoro, verificato (uguale a `dev`) |
+| `dev` | uguale a `main` |
+| `fase-2/integrazione` | branch di integrazione della Fase 2 (uguale a `main`) |
+| `fase-1/stabilizzazione` | storico della Fase 1, già contenuto in `main` |
+| `redesign/eui-migration`, `fix/csrf-lan-origin` | storici, già contenuti in `main` |
 
-La storia è stata riscritta e poi pubblicata con un force push il 25/11:
+La storia è stata riscritta e pubblicata con un force push il 25/11:
 - l'autore di tutti i commit è `Luca <luca.amoriello@hotmail.it>`;
 - su nessun branch remoto resta l'indirizzo di lavoro precedente;
 - un clone fatto prima del 25/11 va riallineato (`git fetch` e `git reset --hard origin/main`), oppure rifatto.
@@ -33,7 +34,7 @@ La storia è stata riscritta e poi pubblicata con un force push il 25/11:
 
 **Fase 1** (stabilizzazione, 24 passi): sicurezza, permessi per ruolo, privacy, partita con N pesate, campagna e contatori, servizio della coda, ricavi in Decimal, operazioni (compose di produzione, backup, runbook).
 
-**Fase 2**, ondate da A a E (specifiche in [specs/fase-2-piano.md](specs/fase-2-piano.md)):
+**Fase 2**, ondate da A a F (specifiche in [specs/fase-2-piano.md](specs/fase-2-piano.md)):
 
 | Ondata | Contenuto |
 |---|---|
@@ -42,26 +43,27 @@ La storia è stata riscritta e poi pubblicata con un force push il 25/11:
 | C | <ul><li>Tabellone della coda.</li><li>Pesate.</li><li>Clienti.</li><li>Liste.</li><li>Dashboard.</li></ul> |
 | D | <ul><li>Provenienza.</li><li>Listino e addebiti.</li><li>Ricevuta con QR e PIN.</li><li>Statistiche per campagna.</li><li>Modelli degli avvisi.</li></ul> |
 | E | <ul><li>Autoconsumo e fascicolo per CUAA (ADM-1).</li><li>Consegna, molenda e giacenze (F6+ADM-2).</li><li>Crediti, incassi, documenti fiscali e riconciliazione (WP-PAG+ADM-5).</li><li>Portale cliente dal QR (F5).</li><li>Notifiche d'ufficio e solleciti (WP-NOT).</li><li>Revisione normativa e round di dominio: [specs/amministrazione-revisione-ondata-e.md](specs/amministrazione-revisione-ondata-e.md).</li></ul> |
+| F | <ul><li>Confezionamento su richiesta con lotto unico (TL/TL1/TL2), DDT di restituzione con dati congelati, quadratura TL/T9 (ADM-3).</li><li>Registro SIAN: bozze dagli eventi, controlli, revisione e conferma (quattro occhi per politica), classificazione dell'olio (T10/O0/T11/O1), export `provisional_csv_v0`, esiti, rettifiche e annullamenti, scadenze (ADM-4).</li><li>Nocciolino: articoli, sacchi, vendita con documento fiscale e IVA per riga (ADM-6).</li><li>Parere di dominio prima del codice e revisione dopo: [specs/amministrazione-parere-ondata-f.md](specs/amministrazione-parere-ondata-f.md).</li></ul> |
 
-**Verifica finale** su `e21c731`:
+**Verifica finale** dell'ondata F (`fase-2/wave-f-int`):
 
 | Controllo | Esito |
 |---|---|
-| Backend: ruff, `makemigrations --check`, pytest su Postgres | 1814 passati |
+| Backend: ruff, `makemigrations --check`, pytest su Postgres | 2308 passati |
 | Frontend: lint | 0 errori |
-| Frontend: vitest | 900 passati |
+| Frontend: vitest | 1069 passati |
 | Frontend: build | OK |
-| E2E, tutti i progetti (chromium, tablet, phone) | 213 passati |
-| Rilancio dei test E2E corretti o non eseguiti nel giro completo | 40/40 |
+| E2E, tutti i progetti (chromium, tablet, phone) | 250 passati nel giro completo |
+| Rilancio di `sian.spec` e `tanks.spec` dopo la correzione dei 2 test sulla paginazione | 21/21 |
 
 **Migrazioni**:
-- sono lineari da `0001` a `0078`;
-- l'ondata F parte dalla `0079` (le tabelle in [specs/amministrazione-sian-pacchetti.md](specs/amministrazione-sian-pacchetti.md) sono già rinumerate).
+- sono lineari da `0001` a `0087`;
+- la prossima è la `0088`.
 
 ## 2. Ripartire su un nuovo PC
 
 ### Prerequisiti
-- **Docker** con compose v2.
+- **Docker** con compose v2. L'utente deve stare nel gruppo `docker` (`sudo usermod -aG docker $USER`, poi un nuovo login; fino ad allora i comandi funzionano con `sg docker -c "..."`).
 - **Git** e una chiave SSH abilitata su GitHub.
 - **Node**: Node 24 LTS, quello delle immagini (va bene anche una versione più recente) per i comandi locali (`npm ci`, lint, vitest).
 - **Python**: non serve in locale, perché i test girano nei container.
@@ -162,33 +164,44 @@ Scelti nell'ondata E e tutti configurabili dalle Regole amministrative:
 4. Un fascicolo `to_reconfirm`, riportato dalla campagna precedente, vale come presente.
 5. Gli ADMINS creano nuove versioni delle soglie di legge; il PATCH resta del superuser.
 
-## 5. Prossimo lavoro: ondata F
+Scelti nell'ondata F:
+6. Il formato del lotto contiene sempre l'anno e il progressivo (`L{yy}-{nnnn}`): altrimenti i lotti si ripeterebbero l'anno dopo.
+7. L'ufficio etichetta le confezioni: il default è il TL; il TL1 (senza etichetta, con il cartello) resta configurabile ed è vietato per i lotti DOP/IGP.
+8. Nessun DDT per le restituzioni T0A immediate in questa ondata.
+9. Ogni voce di listino del nocciolino ha la propria aliquota IVA: nessuna aliquota di default, finché il commercialista non risponde.
+10. Un TL di olio "in attesa di classificazione" chiede una conferma.
+11. I campi DOP/IGP della guida (p. 105) sono un **avviso**, non un blocco, finché il titolare non dice se confeziona olio DOP.
 
-Specifiche in [specs/amministrazione-sian-pacchetti.md](specs/amministrazione-sian-pacchetti.md): §8 ADM-3, §9 ADM-4, §10 ADM-6, §11 matrice delle proprietà dei file.
+## 5. Prossimo lavoro
 
-1. **F0, fondamenta**, prima e da sola. Migrazioni:
+La Fase 2 è completa (ondate A-F). Le specifiche già scritte sono coperte. Restano tre gruppi di lavoro:
+1. **Le risposte esterne** (§7): cambiano default e codici, non l'architettura.
+   - I codici SIAN sono tutti `verified=False` finché l'ICQRF non conferma.
+   - L'adattatore `provisional_csv_v0` va sostituito da quello ufficiale quando arrivano il tracciato S-AGE-ABAA-C3-11002 e le credenziali.
+2. **Le fasi successive della [ROADMAP.md](ROADMAP.md)**:
+   - documenti e incassi (FatturaPA verso lo SdI tramite intermediario);
+   - registro dei sottoprodotti e spandimento delle acque di vegetazione;
+   - HACCP;
+   - vendita al banco con RT;
+   - conto proprio e cooperativa;
+   - integrazione con gli impianti.
 
-   | Migrazione | Contenuto |
-   |---|---|
-   | `0079_adm3_bottling` | schema dell'imbottigliamento |
-   | `0080_adm3_seed_formats` | dati: formati iniziali |
-   | `0081_adm4_sian_registry` | schema del registro SIAN |
-   | `0082_adm4_seed_operation_codes` | dati: codici della guida v6, con `verified=False` |
-   | `0083_adm6_byproducts` | schema dei sottoprodotti |
+   Ogni fase parte, come le ondate E ed F, da un parere di `esperto-frantoio` scritto **prima** del codice.
+3. **I punti aperti non bloccanti** del §6.
 
-   In più: `services/pdf.py`, i segnaposto di servizi, viste e pagine, le rotte (`sian_registry`) e le capability.
-2. **Tre pacchetti in parallelo**, poi integrazione, revisioni e correzioni come per l'ondata E:
-   - **ADM-3**: formati, richiesta di confezionamento, TL con lotto unico, DDT, quadratura TL/T9.
-   - **ADM-4**: registro SIAN con bozze, controlli, revisione e conferma, export con adattatore (`provisional_csv_v0`), esiti, rettifiche, scadenzario. Il tracciato ufficiale S-AGE-ABAA-C3-11002 e le credenziali non ci sono ancora.
-   - **ADM-6**: nocciolino (articolo, giacenza dei sacchi, vendita con documento fiscale).
-
-Cose dell'ondata E che servono all'ondata F (dettagli nella revisione di dominio):
-- **Codici di perdita**: per l'olio del frantoio SP/SS (guida v6 §8.11.8), per l'olio di terzi TP1.
-- **Molenda dentro un T0B**: T6 e poi C4 (§8.13.13). `services/molenda.py` lo fa già.
-- **Miscele confermate**: dopo una miscela BIO o DOP/IGP confermata generare le bozze T11, T16/M2 e O1/N, usando la qualifica salvata sui movimenti (`qualification_after`).
-- **Annullamento della consegna**: oggi cancella l'`OilSettlement`. Per ADM-4 conviene conservarlo e marcarlo come annullato.
-- **Termine SIAN**: va letto dalla soglia `SIAN_REG_DAYS` (7 giorni con la politica `sian_no_broadband`).
-- **Rotte e scadenze**: i link delle notifiche verso il registro SIAN sono `null` finché non esiste la rotta `sian_registry`; `sian_hooks.due_counts` oggi restituisce 0.
+Il metodo è quello delle ondate E ed F:
+- **Fondamenta da sole**: schema, segnaposto, capability.
+- **Pacchetti in parallelo**: worktree e branch propri, numeri di migrazione assegnati per pacchetto.
+- **Integrazione** su un branch dedicato.
+- **Revisioni**:
+  - `revisore` sul backend;
+  - `revisore` su privacy, sicurezza e frontend;
+  - `esperto-frantoio` sul dominio.
+- **Giro di correzione**.
+- **Chiusura**:
+  - suite completa (backend, vitest, E2E di tutti i progetti);
+  - fast-forward di `fase-2/integrazione`, `dev` e `main`;
+  - ricostruzione dello stack di sviluppo.
 
 ## 6. Punti aperti non bloccanti
 
@@ -203,12 +216,49 @@ Cose dell'ondata E che servono all'ondata F (dettagli nella revisione di dominio
 - **Seed E2E**: alcune moliture iniziano prima della loro pesata (coerenza dei dati di prova).
 - **Rinviati dalla Fase 1**: vedi [ROADMAP.md](ROADMAP.md) (undo come log di comandi, ETA sui kg/ora, PWA, parità i18n completa).
 - **Branch locali**: i branch locali `worktree-agent-*` e le cartelle `.claude/worktrees/` del vecchio PC erano residui degli agenti; non servono e non sono sul remoto.
+- **Ondata F, registro SIAN**:
+  - un'uscita registrata nello stesso giorno di una classificazione prende la nuova categoria: l'ordine nel giorno non è considerato, quindi conviene confermare T0B e T10 prima del TL o del T6;
+  - le righe esportate ma non ancora caricate possono mostrare il badge "in scadenza" mentre il filtro `due_state=soon` le esclude;
+  - le conferme prese prima della `0084` passano `source_unchanged` anche senza i campi nuovi.
+- **Ondata F, confezionamento**:
+  - un `return_bulk` nato da una consegna si annulla con l'annullamento della consegna e non è coperto dalla guardia `movement_in_ddt`;
+  - i DDT emessi prima del vocabolario unico conservano nello snapshot la categoria `extra_virgin`: sono un documento congelato;
+  - la creazione di un lotto DOP non ha un E2E proprio (serve un helper dalle pesate alla botte).
+- **Ondata F, TL2**: i litri dell'etichettatura sono quelli del lotto meno quelli già restituiti con DDT precedenti. Se il parere preferisce i litri interi, basta cambiare `labelling_liters`.
+- **Permessi degli agenti**: in questa ondata il sistema di permessi ha rifiutato due volte il merge del branch di integrazione nel branch di un agente, e una volta un `git diff`. L'orchestratore ha fatto i merge di integrazione sul proprio branch.
 
 ## 7. Prima del rilascio
 
-- **Domande esterne**, elenco completo in [specs/amministrazione-revisione-ondata-e.md](specs/amministrazione-revisione-ondata-e.md), sezione "Domande da inviare":
-  - **ICQRF** (8 domande), tra cui la soglia mensile da 500 o 700 kg, il T0A ritirato giorni dopo, la miscela BIO o DOP;
-  - **commercialista** (5), tra cui l'aliquota IVA della molitura, la molenda come permuta e la procedura di storno;
-  - **consulente privacy** (4), tra cui la base giuridica dei solleciti a chi non ha dato il consenso alle notifiche.
+- **Domande esterne**:
+  - ondata E: [specs/amministrazione-revisione-ondata-e.md](specs/amministrazione-revisione-ondata-e.md), "Domande da inviare";
+  - ondata F: [specs/amministrazione-parere-ondata-f.md](specs/amministrazione-parere-ondata-f.md) §4 e §5.
+
+  Si rivolgono a:
+  - **ICQRF e AGEA**:
+    - soglia mensile da 500 o 700 kg;
+    - T0A ritirato giorni dopo;
+    - miscele BIO e DOP (T11 e T12);
+    - TL o TL1 per l'olio di terzi;
+    - campi DOP;
+    - nocciolino come movimento di sansa;
+    - tracciato ufficiale e codici di categoria e di origine.
+  - **Commercialista**:
+    - aliquota IVA della molitura e del nocciolino;
+    - molenda come permuta;
+    - storni;
+    - DDT: numerazione, copie, causale, indirizzo del destinatario;
+    - TU IVA dal 2027.
+  - **Consulente privacy**: base giuridica dei solleciti a chi non ha dato il consenso alle notifiche.
+  - **Consulente ambientale**:
+    - condizioni del 184-bis;
+    - documenti del DM 264/2016;
+    - voce dell'allegato X per il nocciolino.
+  - **Titolare**:
+    - si confeziona olio DOP? Come si gestiscono i collarini?
+    - chi classifica l'olio, e quando?
+    - di chi sono sansa e nocciolino del conto terzi?
+    - formato del lotto con l'anno;
+    - DDT per le restituzioni T0A;
+    - vendita del nocciolino ai privati.
 - **Go-live**: [go-live.md](go-live.md) (compose di produzione, `.env.example`, backup e restore, nginx in `infra/`).
-- **Tag**: non ce n'è ancora uno. Proposta: un tag di rilascio su `main` dopo l'ondata F e le risposte alle domande esterne.
+- **Tag**: non ce n'è ancora uno. Proposta: un tag di rilascio su `main` dopo le risposte alle domande esterne e l'adattatore SIAN ufficiale.
