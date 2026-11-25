@@ -2,12 +2,14 @@
 document and reconciliation, void (amministrazione-sian-pacchetti.md §10.3-§10.6 and the domain
 opinion of wave F §3: ADM6-P01…P08, P10…P12)."""
 
+import importlib
 import json
 import threading
 from datetime import timedelta
 from decimal import Decimal
 
 import pytest
+from django.apps import apps as django_apps
 from django.db import close_old_connections, connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
@@ -21,14 +23,16 @@ from oilmill.models import (
     ByProductSale,
     FiscalDocument,
     IdempotencyKey,
+    Payment,
     ReconciliationItem,
     UserProfile,
 )
 from oilmill.services import byproducts, credits, reconciliation
-from oilmill.tests.credit_helpers import login, patch, post, put
+from oilmill.tests.credit_helpers import login, patch, pay, post, put
 from oilmill.tests.factories import (
     ByProductFactory,
     ByProductMovementFactory,
+    ByProductSaleFactory,
     CustomerFactory,
     FiscalDocumentFactory,
     PaymentFactory,
@@ -47,6 +51,7 @@ ADMINS = {R.ROLE_SUPERUSER, R.ROLE_ADMIN}
 SALES = "/api/v1/byproducts/sales/"
 PRICE = "/api/v1/byproducts/price/"
 PENDING = "Documento commerciale da emettere a fine giornata"
+THRESHOLDS = importlib.import_module("oilmill.migrations.0061_e0_seed_thresholds")
 NOTE = "Scheda tecnica del fornitore e parere del consulente ambientale"
 
 
@@ -408,6 +413,8 @@ def test_p06_waste_is_never_sold_and_an_inactive_article_neither(office, pit):
     ({"lines": [{"product_id": 999999, "units": 1}]}, "invalid_product"),
     ({"method": "oil"}, "invalid_method"),
     ({"method": "barter"}, "invalid_method"),
+    ({"method": ["cash"]}, "invalid_method"),  # a list was a TypeError (500)
+    ({"method": {"cash": True}}, "invalid_method"),
     ({"sold_on": "2999-01-01"}, "invalid_date"),
     ({"customer_id": "abc"}, "invalid_customer"),
     ({"customer_id": 999999}, "invalid_customer"),
@@ -571,3 +578,173 @@ def test_the_sales_list_costs_the_same_queries_with_1_and_20_sales(office, pit):
     assert office.get(f"{SALES}?without_document=true").json()["count"] == 1
     assert office.get(f"{SALES}?customer_id={customer.id}").json()["count"] == 1
     assert office.get(f"{SALES}?date_from=nope").status_code == 400
+
+
+# --- fix round of wave F: the cash of a customer is one ------------------------------------------
+
+
+def test_the_cash_split_counts_the_payments_and_the_sales_both_ways(office, pit):
+    """The window of ``cash_split_suspect`` is one (services.credits.cash_in_window): a sale counts
+    the customer's cash payments and a payment the customer's cash sales (gross, not voided),
+    whichever comes first."""
+    ByProductMovementFactory(product=pit, units=1300)
+    first, second = CustomerFactory(), CustomerFactory()
+    # a sale of 2 600,00, then a payment
+    assert post(office, SALES, sale_body(pit, units=650, customer_id=first.id)).status_code == 201
+    asked = pay(office, first, "2400.00")
+    assert (asked.status_code, asked.json()["code"]) == (409, "confirmation_required")
+    assert asked.json()["warnings"] == [{"code": "cash_split_suspect", "severity": "warning", "total": "5000.00",
+                                         "limit": "5000.00", "window_days": 7}]
+    assert pay(office, first, "2399.99").status_code == 201
+    # a payment, then a sale of 2 600,00
+    assert pay(office, second, "2400.00").status_code == 201
+    asked = post(office, SALES, sale_body(pit, units=650, customer_id=second.id))
+    assert (asked.status_code, asked.json()["warnings"][0]["total"]) == (409, "5000.00")
+    today = timezone.localdate()
+    assert (credits.cash_in_window(first, today, 7), credits.cash_in_window(second, today, 7)) == (D("4999.99"), D("2400.00"))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_sale_and_a_payment_of_one_customer_at_the_same_time_see_each_others_cash():
+    """Both lock the customer first (§1.4): the second one reads the cash of the first one after its
+    commit, so of a cash sale and a cash payment of 2 600,00 each, one asks the confirmation."""
+    THRESHOLDS.seed_thresholds(django_apps, None)  # CASH_LIMIT: a transactional test may follow a flush
+    product = ByProductFactory(classification="by_product", classification_note=NOTE)
+    price_list = PriceListFactory(valid_from=timezone.localdate() - timedelta(days=60))
+    PriceListItemFactory(price_list=price_list, kind="by_product", code="NOC", unit="piece", price_member=D("4.0000"),
+                         price_non_member=D("4.0000"), vat_rate=D("22.00"), by_product=product)
+    ByProductMovementFactory(product=product, units=650)
+    customer = CustomerFactory()
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def run(name):
+        close_old_connections()
+        try:
+            client = Client()
+            client.force_login(UserFactory(role=R.ROLE_OFFICE))
+            barrier.wait()
+            if name == "sale":
+                response = post(client, SALES, sale_body(product, units=650, customer_id=customer.id))
+            else:
+                response = pay(client, customer, "2600.00")
+            results[name] = (response.status_code, response.json().get("code"))
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=run, args=(name,)) for name in ("sale", "payment")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(results.values(), key=lambda result: result[0])[1] == (409, "confirmation_required"), results
+    assert sorted(status for status, _code in results.values()) == [201, 409]
+    assert ByProductSale.objects.count() + Payment.objects.count() == 1
+
+
+# --- fix round of wave F: the document of a sale in the fiscal documents --------------------------
+
+PICKER = "/api/v1/fiscal-documents/?include_voided=false&unlinked=true"  # SaleDocumentSection, a passer-by
+
+
+def _document_ids(client, url):
+    return [row["id"] for row in client.get(url).json()["results"]]
+
+
+def test_the_document_of_a_sale_is_paid_by_it_and_never_offered_as_unlinked(office, pit):
+    """The fiscal documents count the sales not voided in what pays them (``paid_amount``, with
+    ``sales_amount`` and ``sales_count``) and in ``unlinked``: the passer-by's picker never offers
+    a document already used. The reconciliation reads the same amounts."""
+    sale_id = post(office, SALES, sale_body(pit, document_pending_reason=None,
+                                            fiscal_document=commercial("0007-0101"))).json()["id"]
+    document = FiscalDocument.objects.get(number="0007-0101")
+    url = f"/api/v1/fiscal-documents/{document.id}/"
+    detail = office.get(url).json()
+    assert (detail["paid_amount"], detail["sales_amount"], detail["sales_count"], detail["payments_count"],
+            detail["linked_amount"]) == ("40.00", "40.00", 1, 0, "0.00")
+    assert detail["sales"] == [{"id": sale_id, "sold_on": timezone.localdate().isoformat(), "amount": "40.00",
+                                "method": "cash", "voided": False}]
+    row = office.get("/api/v1/fiscal-documents/?q=0007-0101").json()["results"][0]
+    assert (row["id"], row["paid_amount"], row["sales_amount"], row["sales_count"]) == (document.id, "40.00", "40.00", 1)
+    assert "sales" not in row  # the list has the totals only
+    assert document.id not in _document_ids(office, PICKER)
+    assert document.id not in _document_ids(office, "/api/v1/fiscal-documents/?unlinked=1")
+    assert not ReconciliationItem.objects.filter(status="open").exists()  # matched, not exceeded
+    # a payment of 27,00 on the same document exceeds it: the list says what the reconciliation says
+    assert pay(office, CustomerFactory(), "27.00", fiscal_document_id=document.id).status_code == 201
+    item = ReconciliationItem.objects.get(status="open")
+    detail = office.get(url).json()
+    assert (item.code, item.details["paid"], item.details["difference"]) == ("DOCUMENT_AMOUNT_MISMATCH", "67.00", "27.00")
+    assert (detail["paid_amount"], detail["sales_amount"], detail["payments_count"]) == ("67.00", "40.00", 1)
+
+
+def test_a_document_left_with_a_voided_sale_is_offered_again_and_matched_by_the_next_sale(office, pit):
+    sale_id = post(office, SALES, sale_body(pit, document_pending_reason=None,
+                                            fiscal_document=commercial("0007-0102"))).json()["id"]
+    document = FiscalDocument.objects.get(number="0007-0102")
+    url = f"/api/v1/fiscal-documents/{document.id}/"
+    assert post(_client(R.ROLE_ADMIN), f"{SALES}{sale_id}/void/", {"reason": "Venduto per errore"}).status_code == 200
+    detail = office.get(url).json()
+    assert (detail["paid_amount"], detail["sales_amount"], detail["sales_count"]) == ("0.00", "0.00", 0)
+    assert [sale["voided"] for sale in detail["sales"]] == [True]
+    assert document.id in _document_ids(office, PICKER)
+    item = ReconciliationItem.objects.get(status="open")
+    assert (item.code, item.details["cause"]) == ("DOCUMENT_UNMATCHED", "voided_sales")
+    # the sale made again with the same document: matched, the item resolves
+    again = post(office, SALES, sale_body(pit, document_pending_reason=None, fiscal_document_id=document.id))
+    assert again.status_code == 201, again.content
+    item.refresh_from_db()
+    assert item.status == "resolved"
+    assert (office.get(url).json()["sales_count"], document.id in _document_ids(office, PICKER)) == (1, False)
+
+
+def test_the_documents_list_with_sales_costs_the_same_queries(office, pit):
+    ByProductMovementFactory(product=pit, units=100)
+
+    def queries():
+        with CaptureQueriesContext(connection) as captured:
+            assert office.get("/api/v1/fiscal-documents/").status_code == 200
+        return len(captured)
+
+    post(office, SALES, sale_body(pit, units=1, method="pos", document_pending_reason=None, fiscal_document=commercial("0008-0000")))
+    one = queries()
+    for index in range(1, 20):
+        post(office, SALES, sale_body(pit, units=1, method="pos", document_pending_reason=None,
+                                      fiscal_document=commercial(f"0008-{index:04d}")))
+    assert queries() == one
+
+
+# --- fix round of wave F: the refresh of a sale reads that sale -----------------------------------
+
+
+def test_the_provider_reads_only_the_sales_it_is_given():
+    first, second = ByProductSaleFactory(), ByProductSaleFactory()
+    assert {finding["subject"] for finding in byproducts.detect_items()} == {("sale", first.pk), ("sale", second.pk)}
+    assert [finding["subject"] for finding in byproducts.detect_items(sale_ids=[second.pk])] == [("sale", second.pk)]
+    assert byproducts.detect_items(sale_ids=[]) == []
+
+
+def test_the_refresh_of_a_sale_asks_for_that_sale_and_the_other_sales_of_its_document(office, pit, monkeypatch):
+    """``refresh(sale=...)`` asks the providers for the sale and, with its document, for the other
+    sales of the document; never for every sale. The nightly scan asks for all of them."""
+    ByProductSaleFactory()  # an older sale without a document: never read by the refresh of another one
+    calls = []
+    detect = byproducts.detect_items
+
+    def spy(sale_ids=None):
+        calls.append(None if sale_ids is None else sorted(sale_ids))
+        return detect(sale_ids=sale_ids)
+
+    monkeypatch.setattr(byproducts, "detect_items", spy)
+    # one document of 80,00 for two sales of 40,00
+    first = post(office, SALES, sale_body(pit, document_pending_reason=None,
+                                          fiscal_document=commercial("0007-0201", amount="80.00"))).json()
+    assert calls == [[first["id"]]]
+    calls.clear()
+    second = post(office, SALES, sale_body(pit, document_pending_reason=None,
+                                           fiscal_document_id=first["fiscal_document_id"])).json()
+    assert calls == [[first["id"]], [second["id"]]]  # the document's other sale, then the sale
+    assert not ReconciliationItem.objects.filter(status="open").exists()
+    calls.clear()
+    assert reconciliation.scan()["opened"] == 1  # the older sale, found by the scan
+    assert calls == [None]

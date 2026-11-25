@@ -270,14 +270,16 @@ def detect_tickets(tickets):
 
 
 def sale_providers():
-    """The providers of the by-product sales' findings (§1.5, wave F), each ``() -> list[Finding]``
-    of subject ``("sale", id)``: ``byproducts.detect_items`` (ADM-6). Read at call time: the
-    providers may import this module."""
+    """The providers of the by-product sales' findings (§1.5, wave F), each
+    ``(sale_ids=None) -> list[Finding]`` of subject ``("sale", id)``: ``byproducts.detect_items``
+    (ADM-6). Read at call time: the providers may import this module."""
     return (byproducts.detect_items,)
 
 
-def detect_sales():
-    return [finding for provider in sale_providers() for finding in (provider() or [])]
+def detect_sales(sale_ids=None):
+    """The findings of the sales ``sale_ids`` (a refresh: that sale, the other sales of a
+    document), or of every sale (None: the nightly scan)."""
+    return [finding for provider in sale_providers() for finding in (provider(sale_ids=sale_ids) or [])]
 
 
 # --- synchronisation ---------------------------------------------------------------------------
@@ -395,12 +397,12 @@ def refresh(*, ticket=None, payment=None, document=None, sale=None, actor=None):
             sale_ids = set(ByProductSale.objects.filter(fiscal_document_id=document.pk).values_list("id", flat=True))
             sale_ids.discard(getattr(sale, "pk", None))
             if sale_ids:
-                _sync(_sale_subjects(sale_ids), SALE_CODES, detect_sales(), actor=actor, policy=policy)
+                _sync(_sale_subjects(sale_ids), SALE_CODES, detect_sales(sale_ids), actor=actor, policy=policy)
         if ticket is not None:
             _sync(_ticket_subjects([ticket.pk]), TICKET_CODES, detect_tickets([ticket]), actor=actor, policy=policy)
             certify.add(ticket.pk)
         if sale is not None:
-            _sync(_sale_subjects([sale.pk]), SALE_CODES, detect_sales(), actor=actor, policy=policy)
+            _sync(_sale_subjects([sale.pk]), SALE_CODES, detect_sales([sale.pk]), actor=actor, policy=policy)
         _refresh_certification(certify, actor=actor, policy=policy)
 
 

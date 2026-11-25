@@ -43,6 +43,14 @@ export default function MovementModal({ product, kind: initialKind = 'production
   const reasonShort = adjustment && reason.trim().length < REASON_MIN
   const kg = unitsValue ? kgOf(unitsValue, product.unit_weight_kg) : null // as the server computes them
 
+  // A changed field is another request: a new Idempotency-Key (as SaleFlyout). The key survives
+  // only a retry of the same body after a network failure, so the server never answers a new
+  // movement with the stored answer of the previous one.
+  const changed = (setter) => (value) => {
+    setter(value)
+    keyRef.current = null
+  }
+
   const save = async () => {
     if (!unitsValue || reasonShort) {
       setError(!unitsValue ? t('byproducts.movement.invalid_units') : t('byproducts.reason_short', { min: REASON_MIN }))
@@ -72,19 +80,19 @@ export default function MovementModal({ product, kind: initialKind = 'production
       <EuiModalBody>
         <EuiFormRow label={t('byproducts.movement.kind')}>
           <EuiSelect options={kinds.map((value) => ({ value, text: t(`byproducts.movement_kinds.${value}`) }))} value={kind}
-            onChange={(event) => setKind(event.target.value)} data-test-subj="byprod-movement-kind" />
+            onChange={(event) => changed(setKind)(event.target.value)} data-test-subj="byprod-movement-kind" />
         </EuiFormRow>
         <EuiFormRow label={t('byproducts.movement.units')} helpText={kg ? formatKg(kg) : t('byproducts.movement.units_help', { kg: formatKg(product.unit_weight_kg, 3) })}
           isInvalid={units !== '' && !unitsValue}>
           <EuiFieldText value={units} inputMode="numeric" isInvalid={units !== '' && !unitsValue} append={t('byproducts.units_label')}
-            onChange={(event) => setUnits(event.target.value)} data-test-subj="byprod-movement-units" />
+            onChange={(event) => changed(setUnits)(event.target.value)} data-test-subj="byprod-movement-units" />
         </EuiFormRow>
         <EuiFormRow label={t('byproducts.movement.date')}>
-          <EuiFieldText type="date" value={day} max={millToday()} onChange={(event) => setDay(event.target.value)} data-test-subj="byprod-movement-date" />
+          <EuiFieldText type="date" value={day} max={millToday()} onChange={(event) => changed(setDay)(event.target.value)} data-test-subj="byprod-movement-date" />
         </EuiFormRow>
         <EuiFormRow label={t('byproducts.movement.reason')}
           helpText={`${adjustment ? t('byproducts.reason_min', { min: REASON_MIN }) : t('byproducts.optional')} ${t('credits.no_personal_data')}`}>
-          <EuiTextArea rows={2} maxLength={200} value={reason} onChange={(event) => setReason(event.target.value)} data-test-subj="byprod-movement-reason" />
+          <EuiTextArea rows={2} maxLength={200} value={reason} onChange={(event) => changed(setReason)(event.target.value)} data-test-subj="byprod-movement-reason" />
         </EuiFormRow>
         {kind === 'adjustment_out' && (
           <EuiText size="xs" color="subdued"><p>{t('byproducts.movement.available', { units: product.stock_units })}</p></EuiText>

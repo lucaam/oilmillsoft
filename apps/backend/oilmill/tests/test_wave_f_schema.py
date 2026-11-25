@@ -677,21 +677,21 @@ def test_the_by_products_provider_feeds_the_reconciliation(monkeypatch):
     sale = ByProductSaleFactory()
     # ADM-6 filled the provider: the sale without a document is found (test_byproduct_sales.py)
     assert [finding["subject"] for finding in byproducts.detect_items()] == [("sale", sale.pk)]
-    monkeypatch.setattr(byproducts, "detect_items", lambda: [])
+    monkeypatch.setattr(byproducts, "detect_items", lambda sale_ids=None: [])
     reconciliation.refresh(sale=sale)  # a provider that finds nothing
     assert not ReconciliationItem.objects.exists()
     # what ADM-6 returns: the item opens on the sale and resolves when the finding goes away
     finding = {"code": "SALE_WITHOUT_DOCUMENT", "subject": ("sale", sale.pk), "customer_id": None,
                "campaign_id": sale.campaign_id, "details": {"sale_id": sale.pk, "amount": "40.00"}}
-    monkeypatch.setattr(byproducts, "detect_items", lambda: [finding])
+    monkeypatch.setattr(byproducts, "detect_items", lambda sale_ids=None: [finding])
     reconciliation.refresh(sale=sale)
     item = ReconciliationItem.objects.get()
     assert (item.code, item.subject_key, item.sale_id, item.status, item.details) == (
         "SALE_WITHOUT_DOCUMENT", f"sale:{sale.pk}", sale.pk, "open", {"sale_id": sale.pk, "amount": "40.00"})
-    monkeypatch.setattr(byproducts, "detect_items", lambda: [])
+    monkeypatch.setattr(byproducts, "detect_items", lambda sale_ids=None: [])
     assert reconciliation.scan()["resolved"] == 1
     item.refresh_from_db()
     assert item.status == "resolved"
-    monkeypatch.setattr(byproducts, "detect_items", lambda: [finding])
+    monkeypatch.setattr(byproducts, "detect_items", lambda sale_ids=None: [finding])
     assert reconciliation.scan()["opened"] == 1  # the nightly scan finds it again
     assert ReconciliationItem.objects.filter(sale=sale, status="open").count() == 1

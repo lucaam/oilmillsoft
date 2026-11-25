@@ -212,6 +212,13 @@ function DocumentFlyout({ documentId, onClose }) {
             <p>{t('reconciliation.document.amount', { amount: formatEuro(document.amount), paid: formatEuro(document.paid_amount), linked: formatEuro(document.linked_amount) })}</p>
             <h4>{t('reconciliation.document.payments')}</h4>
             <ul>{document.payments.map((payment) => <li key={payment.id}>{payment.received_on} · {t(`credits.methods.${payment.method}`)} · {formatEuro(payment.amount)}{payment.voided ? ` (${t('credits.voided')})` : ''}</li>)}</ul>
+            {/* wave F (ADM-6): the by-product sales it pays count in its paid amount */}
+            {document.sales?.length > 0 && (
+              <>
+                <h4>{t('reconciliation.document.sales')}</h4>
+                <ul data-test-subj="recon-document-sales">{document.sales.map((sale) => <li key={sale.id}>{sale.sold_on} · {t(`credits.methods.${sale.method}`)} · {formatEuro(sale.amount)}{sale.voided ? ` (${t('credits.voided')})` : ''}</li>)}</ul>
+              </>
+            )}
             <h4>{t('reconciliation.document.credits')}</h4>
             <ul>{document.credits.map((link) => <li key={link.link_id}>{t('reconciliation.document.credit', { number: link.queue_number, amount: formatEuro(link.amount) })}</li>)}</ul>
           </EuiText>
@@ -419,7 +426,8 @@ function ItemsTab({ user }) {
     if (item.code === 'MILLING_WITHOUT_SIAN' && item.ticket) {
       return `${t('reconciliation.subject.ticket', { number: item.ticket.queue_number })} · ${t('reconciliation.sian_missing', { oil: formatKg(item.details?.oil_kg) })}`
     }
-    if (item.document) return t('reconciliation.subject.document', { document: documentLabel(t, item.document), amount: formatEuro(item.document.amount) })
+    // the cause of a document's item: voided_sales (ADM-6), cancelled_credits, no_match
+    if (item.document) return `${t('reconciliation.subject.document', { document: documentLabel(t, item.document), amount: formatEuro(item.document.amount) })}${cause}`
     if (item.ticket) return t('reconciliation.subject.ticket', { number: item.ticket.queue_number })
     return item.subject_key
   }

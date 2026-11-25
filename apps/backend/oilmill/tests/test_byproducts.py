@@ -491,3 +491,66 @@ def test_the_audit_of_the_articles_and_movements_names_nobody(admin):
     post(admin, movements_url(product), {"units": 5})
     payloads = json.dumps([[event.payload, event.before, event.after] for event in AuditEvent.objects.all()])
     assert customer.full_name not in payloads
+
+
+# --- fix round of wave F: values that are not a choice, the scope of "other" ---------------------
+
+
+@pytest.mark.parametrize("kind", [["adjustment_out"], {"kind": "production"}, [], 7])
+def test_a_movement_kind_that_is_not_a_string_is_a_400_never_a_500(office, kind):
+    """Security review, BASSO 9: a ``kind`` sent as a list or an object was looked up in a dict
+    (TypeError, 500); it is 400 ``invalid_kind`` and nothing is written."""
+    product = ByProductFactory()
+    response = post(office, movements_url(product), {"units": 3, "kind": kind})
+    assert (response.status_code, response.json()["code"], response.json()["field"]) == (400, "invalid_kind", "kind")
+    assert not BM.objects.exists()
+
+
+@pytest.mark.parametrize("body, code", [
+    ({"kind": ["other"]}, "invalid_kind"),
+    ({"kind": {"value": "other"}}, "invalid_kind"),
+    ({"classification": ["waste"], "classification_note": "Non risponde all'Allegato X"}, "invalid_classification"),
+])
+def test_an_article_choice_that_is_not_a_string_is_a_400_never_a_500(admin, body, code):
+    created = post(admin, PRODUCTS, {"code": "N1", "name": "Nocciolino", "unit_weight_kg": "20", **body})
+    assert (created.status_code, created.json()["code"]) == (400, code)
+    assert not ByProduct.objects.exists()
+    product = ByProductFactory()
+    changed = patch(admin, f"{PRODUCTS}{product.id}/", body)
+    assert (changed.status_code, changed.json()["code"]) == (400, code)
+    product.refresh_from_db()
+    assert (product.kind, product.classification) == ("nocciolino", "unverified")
+
+
+@pytest.mark.parametrize("name", [
+    "Sansa vergine", "sansa esausta in sacchi", "Olio di SANSA", "Sanse denocciolate", "Acque di vegetazione",
+    "acqua  di   vegetazione filtrata",
+])
+def test_an_other_by_product_is_never_sansa_or_vegetation_water(admin, name):
+    """Domain review: ``other`` is only a solid by-product that is not waste; sansa and vegetation
+    water have their own SIAN codes (G*/TG*) and rules: 400 ``kind_not_solid_byproduct``, on
+    creation and on a change of the name or of the kind."""
+    response = post(admin, PRODUCTS, {"code": "ALT1", "name": name, "kind": "other", "unit_weight_kg": "20"})
+    assert (response.status_code, response.json()["code"], response.json()["field"]) == (400, "kind_not_solid_byproduct",
+                                                                                          "name")
+    assert "G*/TG*" in response.json()["detail"]
+    assert not ByProduct.objects.exists()
+    other = ByProductFactory(code="ALT2", name="Foglie di olivo", kind="other")
+    renamed = patch(admin, f"{PRODUCTS}{other.id}/", {"name": name})
+    assert (renamed.status_code, renamed.json()["code"]) == (400, "kind_not_solid_byproduct")
+    # the pit is separated from the sansa: its name may say so, but it never becomes "other"
+    pit = ByProductFactory(code="NOC9", name=name, kind="nocciolino")
+    rekinded = patch(admin, f"{PRODUCTS}{pit.id}/", {"kind": "other"})
+    assert (rekinded.status_code, rekinded.json()["code"]) == (400, "kind_not_solid_byproduct")
+    assert ByProduct.objects.get(pk=other.pk).name == "Foglie di olivo"
+    assert ByProduct.objects.get(pk=pit.pk).kind == "nocciolino"
+    assert not AuditEvent.objects.filter(event_type__in=["byproduct.product_created", "byproduct.product_updated"]).exists()
+
+
+def test_the_pit_and_the_other_solid_by_products_keep_their_names(admin):
+    pit = post(admin, PRODUCTS, {"code": "NOC20", "name": "Nocciolino dalla sansa denocciolata", "unit_weight_kg": "20"})
+    assert (pit.status_code, pit.json()["kind"]) == (201, "nocciolino")
+    leaves = post(admin, PRODUCTS, {"code": "FOG10", "name": "Foglie di olivo", "kind": "other", "unit_weight_kg": "10"})
+    assert leaves.status_code == 201, leaves.content
+    renamed = patch(admin, f"{PRODUCTS}{leaves.json()['id']}/", {"name": "Foglie e rametti di olivo", "is_active": False})
+    assert (renamed.status_code, renamed.json()["name"]) == (200, "Foglie e rametti di olivo")

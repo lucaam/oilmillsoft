@@ -28,6 +28,7 @@ from oilmill.tests.credit_helpers import (
 )
 from oilmill.tests.factories import (
     AdminPolicyFactory,
+    ByProductSaleFactory,
     CustomerFactory,
     FiscalDocumentFactory,
     PaymentFactory,
@@ -118,6 +119,56 @@ def test_ac12_cash_outside_the_window_is_not_suspect(office):
     customer = CustomerFactory()
     PaymentFactory(customer=customer, amount=D("3000.00"), received_on=timezone.localdate() - timedelta(days=8))
     assert pay(office, customer, "2500.00").status_code == 201
+
+
+def test_ac12_the_customers_cash_sales_of_by_products_count_in_the_window(office):
+    """Fix round of wave F: a payment counts the customer's by-product sales in cash within the
+    window (their gross, not voided), as a sale counts the payments (credits.cash_in_window)."""
+    customer = CustomerFactory()
+    today = timezone.localdate()
+    ByProductSaleFactory(customer=customer, amount=D("2600.00"), sold_on=today - timedelta(days=3))
+    ByProductSaleFactory(customer=customer, amount=D("3000.00"), voided_at=timezone.now(), void_reason="Venduto per errore")
+    ByProductSaleFactory(customer=customer, amount=D("3000.00"), method="pos")
+    ByProductSaleFactory(customer=customer, amount=D("3000.00"), sold_on=today - timedelta(days=8))
+    ByProductSaleFactory(customer=CustomerFactory(), amount=D("3000.00"))
+    ByProductSaleFactory(amount=D("3000.00"))  # a passer-by
+    asked = pay(office, customer, "2400.00")
+    assert (asked.status_code, asked.json()["code"]) == (409, "confirmation_required")
+    assert asked.json()["warnings"] == [{"code": "cash_split_suspect", "severity": "warning", "total": "5000.00",
+                                         "limit": "5000.00", "window_days": 7}]
+    assert not Payment.objects.exists()
+    assert pay(office, customer, "2399.99").status_code == 201
+
+
+@pytest.mark.parametrize("extra, code", [
+    ({"method": ["cash"]}, "invalid_method"),
+    ({"method": {"cash": True}}, "invalid_method"),
+    ({"fiscal_document": {"kind": ["commercial"], "number": "0012-0001", "issued_on": "2026-11-20"}}, "invalid_document"),
+    ({"fiscal_document": {"kind": "other", "other_kind": ["other"], "number": "A1", "issued_on": "2026-11-20",
+                          "notes": "Autofattura del socio conferitore"}}, "document_subtype_required"),
+])
+def test_a_choice_that_is_not_a_string_is_a_400_never_a_500(office, extra, code):
+    """A list or an object where a choice is expected was looked up in a dict (TypeError, 500)."""
+    response = pay(office, CustomerFactory(), "10.00", **extra)
+    assert (response.status_code, response.json()["code"]) == (400, code)
+    assert not Payment.objects.exists() and not FiscalDocument.objects.exists()
+
+
+def test_the_void_kind_the_vat_regime_and_the_policy_choices_that_are_not_strings_are_a_400(client):
+    admin = login(client, R.ROLE_ADMIN)
+    document = FiscalDocumentFactory()
+    voided = post(admin, f"/api/v1/fiscal-documents/{document.id}/void/", {"void_kind": ["entry_error"], "reason": "Errore"})
+    assert (voided.status_code, voided.json()["code"]) == (400, "void_kind_required")
+    payment = PaymentFactory()
+    voided = post(admin, f"/api/v1/payments/{payment.id}/void/", {"void_kind": {"entry_error": 1}, "reason": "Errore"})
+    assert (voided.status_code, voided.json()["code"]) == (400, "void_kind_required")
+    customer = CustomerFactory()
+    terms = patch(admin, f"/api/v1/customers/{customer.id}/payment-terms/", {"vat_regime": ["ordinary"]})
+    assert (terms.status_code, terms.json()["code"]) == (400, "invalid_vat_regime")
+    policy = patch(admin, "/api/v1/admin-policy/credits/", {"price_list_vat_mode": ["included"]})
+    assert policy.status_code == 400 and "price_list_vat_mode" in policy.json()["errors"]
+    assert AdminPolicy.get_current().price_list_vat_mode == "included"
+    assert FiscalDocument.objects.get(pk=document.pk).voided_at is None and Payment.objects.get(pk=payment.pk).voided_at is None
 
 
 def test_ac13_a_bank_transfer_has_no_cash_limit(office):
