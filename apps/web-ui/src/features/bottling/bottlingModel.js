@@ -9,10 +9,24 @@ import { codeValues, kgText, litersText, WARNING_NAMESPACES } from '../stock/sto
 // exact integer arithmetic and the server's rounding (half up), and the server computes them
 // again on every write.
 
-// The categories of a TL (the server's services.bottling.CATEGORIES): the lampante is never
-// packaged, "in attesa di classificazione" only warns.
-export const CATEGORIES = Object.freeze(['extra_virgin', 'virgin', 'olive_oil', 'pomace_oil', 'unclassified', 'lampante'])
+// The categories of a TL: the codes of the server's oilmill/oil_categories.py, one vocabulary for
+// bottling and the SIAN register (domain review of wave F, M1). Extra virgin and virgin are
+// packaged; "in attesa di classificazione" only once confirmed (`acknowledge:
+// ['tl_unclassified']`, a question for the ICQRF); the lampante never. Olive oil and
+// olive-pomace oil come from a refinery, never from a milling: not offered.
+export const CATEGORIES = Object.freeze(['evo', 'virgin', 'pending', 'lampante'])
 export const NOT_PACKAGEABLE = Object.freeze(['lampante'])
+export const CONFIRM_CATEGORIES = Object.freeze(['pending'])
+export const UNCLASSIFIED_WARNING = 'tl_unclassified'
+
+// The DOP/IGP provenance of the oil in a tank (its `origins`, services.stock.tank_provenance):
+// `{ certification, name }` when every oil in it shares one certification and no load mixed it
+// (a lot of it is DOP/IGP, origin 13), else null (the server decides again at the TL).
+export function tankCertification(tank) {
+  const origins = Array.isArray(tank?.origins) ? tank.origins : []
+  if (tank?.mixed_origin || origins.length !== 1 || !origins[0]?.certification) return null
+  return { certification: origins[0].certification, name: origins[0].certification_name || '' }
+}
 export const FORMAT_KINDS = Object.freeze(['can', 'bottle', 'bag_in_box', 'other'])
 export const TRANSPORTS = Object.freeze(['recipient', 'sender', 'carrier'])
 export const REASON_MIN = 10
@@ -130,6 +144,7 @@ export function bottlingValues(data, t) {
   if (data.max && !data.max_liters) values.max = densityText(data.max)
   if (Array.isArray(data.fields)) values.fields = data.fields.map((field) => t(`bottling.legal.${field}`, { defaultValue: field })).join(', ')
   if (Array.isArray(data.lots)) values.lots = data.lots.map((lot) => `${lot.lot_code} (${litersText(lot.residual_liters)})`).join(', ')
+  if (data.certification) values.certification = String(data.certification).toUpperCase()
   return values
 }
 

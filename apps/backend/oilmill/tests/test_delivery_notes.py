@@ -1,7 +1,9 @@
 """ADM-3, delivery notes (DDT): issue, lot balances and the closing of the requests, void, bulk
 lines, dates and numbers per year (docs/specs/amministrazione-sian-pacchetti.md §8.3, §8.4,
 §8.6: ADM3-P06, P07, P08, P11, P12; domain opinion amministrazione-parere-ondata-f.md §1,
-decisions 6-8: ADM3-P16). The PDF: test_ddt_pdf.py."""
+decisions 6-8: ADM3-P16; the fix round of wave F: the default causale, the bulk line not before
+its withdrawal, the plant address, the DOP/IGP designation, no-store and the stored answer
+without the sender, the withdrawal in an issued DDT never reversed). The PDF: test_ddt_pdf.py."""
 
 import json
 import threading
@@ -25,6 +27,7 @@ from oilmill.tests.adm3_helpers import (
     R,
     bottle_run,
     can,
+    certified_deposit,
     criteria_lot,
     ddt,
     deposit,
@@ -502,3 +505,139 @@ def test_p12_the_ddt_endpoints_by_role(client, role):
     assert client.get(f"{DDT}bulk-candidates/?customer_id={customer.id}").status_code == (200 if staff else 403)
     assert post(client, f"{DDT}{note.id}/void/", {"reason": "Formati scambiati nel documento"}).status_code == (
         200 if role in ADMINS else 403)
+
+
+# --- fix round of wave F ---------------------------------------------------------------------------
+
+
+def test_the_default_causale_of_the_model_is_the_service_one():
+    assert DeliveryNote.DEFAULT_REASON == delivery_notes.REASON_DEPOSIT == (
+        "Restituzione olio ottenuto da lavorazione conto terzi in conto deposito")
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT column_default FROM information_schema.columns WHERE table_name = 'oilmill_deliverynote' "
+                       "AND column_name = 'reason'")
+        (default,) = cursor.fetchone()
+    assert "Restituzione olio ottenuto da lavorazione conto terzi in conto deposito" in default
+
+
+def test_a_bulk_line_is_never_dated_before_its_withdrawal(office):
+    customer = CustomerFactory()
+    storage = deposit(customer, "100.00")
+    withdrawn_on = timezone.localdate() - timedelta(days=2)
+    movement, _warnings = stock.withdraw(customer=customer, tank=storage, kg=D("10.00"), occurred_on=withdrawn_on, actor=None)
+    body = {"customer_id": customer.id, "lines": [{"kind": "bulk", "movement_id": movement.id}],
+            "backdate_reason": "Merce consegnata giorni fa"}
+    before = post(office, DDT, {**body, "issued_on": (withdrawn_on - timedelta(days=1)).isoformat()})
+    assert before.status_code == 400, before.content
+    assert (before.json()["code"], before.json()["movement_id"], before.json()["not_before"]) == (
+        "ddt_before_withdrawal", movement.id, withdrawn_on.isoformat())
+    assert not DeliveryNote.objects.exists() and not Counter.objects.filter(key__startswith="ddt:").exists()
+    same_day = post(office, DDT, {**body, "issued_on": withdrawn_on.isoformat()})
+    assert same_day.status_code == 201, same_day.content
+
+
+def test_without_the_plant_address_the_issue_says_the_departure_is_the_registered_office(office):
+    mill_data(plant_address="")
+    customer, storage, order, run, five, one = criteria_lot()
+    answer = post(office, DDT, _body(customer, [(run, five, 1)]))
+    assert answer.status_code == 201
+    assert answer.json()["warnings"] == [{"code": "plant_address_missing", "severity": "info"}]
+    mill_data()
+    assert post(office, DDT, _body(customer, [(run, five, 1)])).json()["warnings"] == []
+
+
+def test_a_dop_lot_is_described_atto_a_divenire_with_its_denomination(office):
+    customer = CustomerFactory()
+    storage = certified_deposit(customer, name="Terra di Bari")
+    five = can(name="Latta 5 L")
+    order = request(customer, [(five, 4)])
+    run, _warnings = bottle_run(order, storage, "18.32", [(five, 4)])
+    note = post(office, DDT, _body(customer, [(run, five, 4)])).json()["note"]
+    assert note["lines"][0]["description"] == "Olio extra vergine di oliva, atto a divenire DOP/IGP Terra di Bari - Latta 5 L (5 L)"
+    stored = DeliveryNote.objects.get(pk=note["id"]).snapshot["lines"][0]
+    assert (stored["category"], stored["certification"], stored["certification_name"]) == ("evo", "dop", "Terra di Bari")
+
+
+def test_the_ddt_answers_are_never_cached(admin):
+    customer, storage, order, run, five, one = criteria_lot()
+    key = {"HTTP_IDEMPOTENCY_KEY": "2b7e1c3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e"}
+    issued = post(admin, DDT, _body(customer, [(run, five, 1)]), **key)
+    replayed = post(admin, DDT, _body(customer, [(run, five, 1)]), **key)
+    assert (issued.status_code, replayed.status_code, replayed["Idempotent-Replayed"]) == (201, 201, "true")
+    note_id = issued.json()["note"]["id"]
+    refused = post(admin, DDT, _body(customer, [(run, five, 99)]))
+    voided = post(admin, f"{DDT}{note_id}/void/", {"reason": "Formati scambiati nel documento"})
+    answers = [issued, replayed, refused, voided, admin.get(f"{DDT}{note_id}/"), admin.get(DDT)]
+    assert [answer.status_code for answer in answers] == [201, 201, 409, 200, 200, 200]
+    assert [answer["Cache-Control"] for answer in answers] == ["no-store"] * len(answers)
+
+
+def test_the_stored_answer_of_a_ddt_keeps_no_data_of_the_sender(office):
+    mill_data(tax_code="RSSMRA80A01H501U", vat_number="01234567897")
+    customer, storage, order, run, five, one = criteria_lot()
+    key = {"HTTP_IDEMPOTENCY_KEY": "3c8f2d4e-5a6b-4c7d-9e8f-0a1b2c3d4e5f"}
+    answer = post(office, DDT, _body(customer, [(run, five, 1)]), **key)
+    assert answer.status_code == 201 and answer.json()["note"]["sender"]["tax_code"] == "RSSMRA80A01H501U"
+    stored = json.dumps(IdempotencyKey.objects.get().response_body)
+    for text in ("RSSMRA80A01H501U", "01234567897", "Frantoio Oleario Prova", "Contrada Lama", "Via degli Ulivi"):
+        assert text not in stored, text
+
+
+# --- a withdrawal in an issued DDT is not reversed (stock.reverse) --------------------------------------
+
+
+def test_a_withdrawal_in_an_issued_ddt_is_reversed_only_after_the_void(admin):
+    customer = CustomerFactory()
+    storage = deposit(customer, "100.00")
+    movement = _withdrawal(customer, storage)
+    note = post(admin, DDT, {"customer_id": customer.id, "lines": [{"kind": "bulk", "movement_id": movement.id}]}).json()["note"]
+    url = f"/api/v1/tank-movements/{movement.id}/reverse/"
+    refused = post(admin, url, {"reason": "Ritiro registrato per errore"})
+    assert refused.status_code == 409, refused.content
+    assert (refused.json()["code"], refused.json()["movement_id"], refused.json()["note_id"]) == ("movement_in_ddt", movement.id, note["id"])
+    assert not TankMovement.objects.filter(reverses=movement).exists() and str(stock.balance(storage, owner=customer)) == "90.00"
+    with pytest.raises(stock.StockError) as raised:
+        stock.reverse(movement, reason="Ritiro registrato per errore", actor=admin.user)
+    assert raised.value.code == "movement_in_ddt"
+    post(admin, f"{DDT}{note['id']}/void/", {"reason": "Ritiro registrato per errore"})
+    done = post(admin, url, {"reason": "Ritiro registrato per errore"})
+    assert done.status_code == 201, done.content
+    assert str(stock.balance(storage, owner=customer)) == "100.00"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_ddt_and_the_reversal_of_its_withdrawal_at_once_never_both_succeed():
+    mill_data()
+    customer = CustomerFactory()
+    storage = deposit(customer, "100.00")
+    movement = _withdrawal(customer, storage)
+    users = [UserFactory(role=R.ROLE_ADMIN) for _ in range(2)]
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def act(name, user):
+        close_old_connections()
+        client = Client()
+        client.force_login(user)
+        barrier.wait()
+        if name == "ddt":
+            answer = post(client, DDT, {"customer_id": customer.id, "lines": [{"kind": "bulk", "movement_id": movement.id}]})
+        else:
+            answer = post(client, f"/api/v1/tank-movements/{movement.id}/reverse/", {"reason": "Ritiro registrato per errore"})
+        results[name] = (answer.status_code, answer.json().get("code"))
+        connection.close()
+
+    threads = [threading.Thread(target=act, args=(name, user)) for name, user in zip(("ddt", "reverse"), users, strict=True)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    statuses = sorted(status for status, _code in results.values())
+    assert statuses == [201, 409], results
+    in_ddt = DeliveryNote.objects.filter(lines__tank_movement=movement, status=DeliveryNote.STATUS_ISSUED).exists()
+    reversed_ = TankMovement.objects.filter(reverses=movement).exists()
+    assert in_ddt != reversed_
+    if in_ddt:
+        assert results["reverse"] == (409, "movement_in_ddt")
+    else:
+        assert results["ddt"] == (409, "movement_reversed")

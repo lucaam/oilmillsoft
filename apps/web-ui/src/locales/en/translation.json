@@ -2051,7 +2051,8 @@
       "movement_immutable": "Movements are never edited or deleted: they are reversed.",
       "invalid_policy": "Invalid rules: check the highlighted fields.",
       "invalid_decimal": "Too many decimals: at most 2.",
-      "confirmation_required": "Confirm the warnings to go on."
+      "confirmation_required": "Confirm the warnings to go on.",
+      "movement_in_ddt": "The withdrawal is in an issued delivery note: void the delivery note first."
     },
     "warnings": {
       "tank_multiple_owners": "The tank holds oil of several owners.",
@@ -2429,11 +2430,9 @@
       "voided": "Voided"
     },
     "categories": {
-      "extra_virgin": "Extra virgin olive oil",
+      "evo": "Extra virgin olive oil",
       "virgin": "Virgin olive oil",
-      "olive_oil": "Olive oil (refined and virgin)",
-      "pomace_oil": "Olive-pomace oil",
-      "unclassified": "Awaiting classification",
+      "pending": "Oil awaiting classification",
       "lampante": "Lampante olive oil"
     },
     "kinds": {
@@ -2546,7 +2545,12 @@
       "saved_text": "{{liters}} obtained, density {{density}}.",
       "sign_reminder": "Print the lot's sign from the request.",
       "failed": "Could not record the bottling.",
-      "load_failed": "Could not load the rules and the formats."
+      "load_failed": "Could not load the rules and the formats.",
+      "unclassified_confirm": "I confirm bottling the oil awaiting classification",
+      "unclassified_required": "Confirm bottling the oil awaiting classification.",
+      "dop_title": "{{certification}} lot: origin 13, to become PDO/PGI {{name}}",
+      "dop_help": "The tank holds PDO/PGI oil only: the lot is packaged with its label (TL), a TL1 is not allowed.",
+      "dop_labelled_help": "PDO/PGI oil: always packaged and labelled (TL)."
     },
     "lots": {
       "title": "Lots",
@@ -2563,7 +2567,18 @@
       "reverse_title": "Reverse lot {{lot}}",
       "reverse_text": "The bulk goes back to the customer's tank; the lot number is never reused.",
       "reversed_ok": "Lot {{lot}} reversed.",
-      "reverse_failed": "Could not reverse the bottling."
+      "reverse_failed": "Could not reverse the bottling.",
+      "certified": "{{certification}} {{name}}",
+      "labelled_on": "Labelled on {{date}}",
+      "label": "Labelled on…",
+      "label_title": "Labelling of lot {{lot}} (TL2)",
+      "label_text": "The packages of the lot, packaged without a label (TL1), have been labelled: once it is recorded the sign is no longer needed.",
+      "label_date": "Labelling date",
+      "label_date_help": "Never in the future nor before the bottling.",
+      "label_before_run": "The labelling cannot come before the bottling of {{date}}.",
+      "label_save": "Record the labelling",
+      "labelled_ok": "Labelling of lot {{lot}} recorded.",
+      "label_failed": "Could not record the labelling."
     },
     "ddt": {
       "new": "Issue delivery note",
@@ -2633,7 +2648,7 @@
       "catering": "For catering",
       "catering_help": "Up to the catering limit.",
       "catering_badge": "Catering",
-      "catering_note": "Catering formats: kitchen use only; for the table, labelled packages with a tamper-evident closure (L. 9/2013 art. 7 c. 2).",
+      "catering_note": "Catering formats: kitchen and meal preparation use only; for the table, labelled packages with a tamper-evident closure and a system that prevents their reuse once empty (anti-refill, L. 9/2013 art. 7 c. 2).",
       "active": "Active",
       "in_use": "In use",
       "in_use_help": "The format is already in use: code, kind, capacity and use do not change.",
@@ -2727,10 +2742,9 @@
       "order_without_runs": "The request has no bottling run: cancel it.",
       "liters_mismatch": "There are litres to return: {{lots}}.",
       "category_required": "Enter the oil category.",
-      "invalid_category": "Invalid category.",
       "category_not_packageable": "Lampante oil is never packaged for retail sale.",
       "invalid_harvest_campaign": "Harvest campaign: YYYY/YYYY, e.g. 2026/2027.",
-      "invalid_origin_code": "Invalid origin.",
+      "invalid_origin_code": "Invalid origin: a PDO/PGI lot has origin 13 (to become PDO/PGI), the others an origin that is not PDO/PGI.",
       "invalid_best_before": "The best-before date comes after the bottling.",
       "invalid_labelled": "Say whether the packages are labelled.",
       "tank_retired": "The tank is retired.",
@@ -2763,16 +2777,23 @@
       "movement_in_ddt": "The withdrawal is already in an issued delivery note.",
       "already_voided": "The delivery note is already voided.",
       "not_found": "Not found.",
-      "invalid_parameter": "Invalid filter."
+      "invalid_parameter": "Invalid filter.",
+      "category_not_from_milling": "Not a category of a milling: choose extra virgin, virgin or awaiting classification.",
+      "confirmation_required": "Confirm the warnings to go on.",
+      "tl1_not_allowed_dop": "An oil with {{certification}} is never packaged without a label (TL1): record the bottling with its labelling.",
+      "already_labelled": "The packages of the lot are already labelled.",
+      "lot_delivered": "The whole lot has already been returned: nothing is left to label.",
+      "ddt_before_withdrawal": "The delivery note cannot come before the bulk withdrawal ({{not_before}})."
     },
     "warnings": {
       "density_out_of_range": "Density {{density}} outside the range {{min}}-{{max}}.",
       "tank_mixed_origin": "Tank with oil of mixed provenance: the lot is neither organic nor PDO/PGI.",
-      "tl_unclassified": "Oil awaiting classification: is the TL allowed? An open question for the ICQRF.",
+      "tl_unclassified": "Oil awaiting classification: bottling it needs a confirmation (an open question for the ICQRF).",
       "late_registration": "Late registration: {{days}} days after the fact (term {{term}}). The reason is noted.",
       "ddt_backdated": "Delivery note with a past date ({{days}} days ago): the reason is noted.",
       "no_stock": "The customer has no oil in deposit: the stock is checked at the bottling run.",
-      "recipient_address_missing": "The customer has no address: the delivery note shows it empty."
+      "recipient_address_missing": "The customer has no address: the delivery note shows it empty.",
+      "plant_address_missing": "The plant address is missing: the delivery note shows the registered office as the place of departure. If the plant is elsewhere, enter it in the mill data."
     },
     "_owner": "ADM-3"
   },
@@ -4435,7 +4456,9 @@
       "queue_delivery_undone": "Collection undone with the delivery",
       "customer_reminders_opt_out_changed": "Objection to the payment summaries changed",
       "customer_sian_subject_changed": "Customer's SIAN subject code changed",
-      "fiscal_document_confirmed": "\"Other\" fiscal document confirmed"
+      "fiscal_document_confirmed": "\"Other\" fiscal document confirmed",
+      "bottling_run_labelled": "Lot labelled (TL2)",
+      "settings_changed": "Settings changed"
     },
     "title": "Audit",
     "subtitle": "Global history of actions recorded by the application.",

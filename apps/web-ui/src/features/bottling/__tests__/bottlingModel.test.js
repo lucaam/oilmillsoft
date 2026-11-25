@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import i18n from '../../../i18n'
 import {
+  CATEGORIES,
+  CONFIRM_CATEGORIES,
+  NOT_PACKAGEABLE,
   bottlingErrorText,
   bottlingWarningText,
   densityOutOfRange,
@@ -10,6 +13,7 @@ import {
   parseUnits,
   renderLotCode,
   sumLiters,
+  tankCertification,
 } from '../bottlingModel'
 
 // The previews of the TL and the policy (amministrazione-sian-pacchetti.md §8.3, §8.6 ADM3-P02,
@@ -76,5 +80,36 @@ describe('texts of the codes', () => {
     expect(bottlingWarningText(t, { code: 'late_registration', days: 8, term_days: 6 })).toBe('Late registration: 8 days after the fact (term 6). The reason is noted.')
     expect(bottlingWarningText(t, { code: 'something_new' })).toBe('Warning: something_new')
     await i18n.changeLanguage('it')
+  })
+})
+
+describe('the fix round of wave F', () => {
+  const t = i18n.t.bind(i18n)
+
+  it('offers the categories of a milling, the lampante not packageable, the oil awaiting classification to confirm', () => {
+    expect(CATEGORIES).toEqual(['evo', 'virgin', 'pending', 'lampante'])
+    expect(NOT_PACKAGEABLE).toEqual(['lampante'])
+    expect(CONFIRM_CATEGORIES).toEqual(['pending'])
+    for (const language of ['it', 'en']) {
+      for (const code of CATEGORIES) expect(i18n.exists(`bottling.categories.${code}`, { lng: language }), `${language} ${code}`).toBe(true)
+    }
+  })
+
+  it('reads the DOP/IGP of a tank only when all its oil shares it and no load mixed it', () => {
+    const dop = { certification: 'dop', certification_name: 'Terra di Bari', is_organic: false }
+    expect(tankCertification({ origins: [dop], mixed_origin: null })).toEqual({ certification: 'dop', name: 'Terra di Bari' })
+    expect(tankCertification({ origins: [dop, { certification: '', certification_name: '', is_organic: false }] })).toBeNull()
+    expect(tankCertification({ origins: [dop], mixed_origin: { movement_id: 4 } })).toBeNull()
+    expect(tankCertification({ origins: [{ certification: '', is_organic: true }] })).toBeNull()
+    expect(tankCertification(undefined)).toBeNull()
+  })
+
+  it('translates the new codes with their values', async () => {
+    await i18n.changeLanguage('en')
+    expect(bottlingErrorText(t, { code: 'tl1_not_allowed_dop', data: { certification: 'igp' } }, 'bottling.run.failed')).toMatch(/^An oil with IGP .*TL1/)
+    expect(bottlingErrorText(t, { code: 'ddt_before_withdrawal', data: { not_before: '2026-11-23' } }, 'bottling.ddt.failed')).toMatch(/23\/11\/2026/)
+    expect(bottlingWarningText(t, { code: 'plant_address_missing', severity: 'info' })).toMatch(/registered office/)
+    await i18n.changeLanguage('it')
+    expect(bottlingErrorText(t, { code: 'category_not_from_milling', data: {} }, 'bottling.run.failed')).toMatch(/molitura/)
   })
 })

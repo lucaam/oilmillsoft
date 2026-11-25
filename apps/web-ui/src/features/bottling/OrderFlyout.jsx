@@ -30,6 +30,7 @@ import { attemptKeys, tankLabel } from '../stock/stockFormat'
 import { bottlingErrorText, capacityText, customerLabel, densityText, kgText, litersText } from './bottlingModel'
 import DdtFlyout from './DdtFlyout'
 import { printSign } from './ddtPrint'
+import LabelledModal from './LabelledModal'
 import OrderFormFlyout, { warningsText } from './OrderFormFlyout'
 import ReasonModal from './ReasonModal'
 import RunFlyout from './RunFlyout'
@@ -40,7 +41,9 @@ export const STATUS_COLORS = Object.freeze({ open: 'primary', closed: 'success',
 // §8.5): its lines (`bottling-order-line-<formatCode>`) and expected litres
 // (`bottling-expected-liters`), the litres given back (`bottling-order-progress`), its lots
 // (`bottling-lot-row-<lotCode>`) with the balance per format, the reversal of a TL
-// (`bottling-run-reverse`, can(user, 'stock.adjust')) and the sign of a TL1 (`bottling-run-sign`);
+// (`bottling-run-reverse`, can(user, 'stock.adjust')), the sign of a TL1 (`bottling-run-sign`)
+// until its TL2, "etichettato il" of a TL1 (`bottling-run-labelled`, can(user, 'bottling.write'),
+// the lot then shows `bottling-lot-labelled`);
 // "Registra confezionamento" (`bottling-run-new`), "Emetti DDT" (`ddt-new`), close
 // (`bottling-order-close`: 409 liters_mismatch with the lots left), cancel
 // (`bottling-order-cancel`, with a reason) and the edit of the lines without TL
@@ -165,7 +168,7 @@ export default function OrderFlyout({ orderId, user, onClose, onChanged }) {
       <EuiFlyoutBody>
         {loadError && (
           <EuiCallOut color="danger" iconType="error" size="s" title={loadError} data-test-subj="bottling-order-load-error">
-            <EuiButton size="s" color="danger" iconType="refresh" onClick={load} css={target}>{t('bottling.retry')}</EuiButton>
+            <EuiButton size="s" color="danger" iconType="refresh" onClick={load} css={target} data-test-subj="bottling-order-retry">{t('bottling.retry')}</EuiButton>
           </EuiCallOut>
         )}
         {!order && !loadError && <EuiSkeletonText lines={6} />}
@@ -201,7 +204,20 @@ export default function OrderFlyout({ orderId, user, onClose, onChanged }) {
                   <EuiFlexItem grow={false}><strong data-test-subj="bottling-lot-code">{run.lot_code}</strong></EuiFlexItem>
                   <EuiFlexItem grow={false}><EuiBadge color="hollow">{run.operation}</EuiBadge></EuiFlexItem>
                   {run.is_organic && <EuiFlexItem grow={false}><EuiBadge color="success">{t('bottling.lots.organic')}</EuiBadge></EuiFlexItem>}
-                  {run.certification && <EuiFlexItem grow={false}><EuiBadge color="accent">{run.certification}</EuiBadge></EuiFlexItem>}
+                  {run.certification && (
+                    <EuiFlexItem grow={false}>
+                      <EuiBadge color="accent" data-test-subj="bottling-lot-certification">
+                        {t('bottling.lots.certified', { certification: run.certification.toUpperCase(), name: run.certification_name || '' }).trim()}
+                      </EuiBadge>
+                    </EuiFlexItem>
+                  )}
+                  {run.labelled_at && (
+                    <EuiFlexItem grow={false}>
+                      <EuiBadge color="success" iconType="tag" data-test-subj="bottling-lot-labelled">
+                        {t('bottling.lots.labelled_on', { date: formatDateTime(run.labelled_at, { dateStyle: 'short' }) })}
+                      </EuiBadge>
+                    </EuiFlexItem>
+                  )}
                   {run.reversed_at && <EuiFlexItem grow={false}><EuiBadge color="warning" data-test-subj="bottling-lot-reversed">{t('bottling.lots.reversed')}</EuiBadge></EuiFlexItem>}
                   {!run.reversed_at && !run.open && <EuiFlexItem grow={false}><EuiBadge color="success">{t('bottling.lots.returned')}</EuiBadge></EuiFlexItem>}
                 </EuiFlexGroup>
@@ -226,6 +242,16 @@ export default function OrderFlyout({ orderId, user, onClose, onChanged }) {
                   {run.sign_available && (
                     <EuiFlexItem grow={false}>
                       <EuiButtonEmpty size="s" iconType="document" onClick={() => sign(run)} css={target} data-test-subj="bottling-run-sign">{t('bottling.lots.sign')}</EuiButtonEmpty>
+                    </EuiFlexItem>
+                  )}
+                  {run.labellable && can(user, 'bottling.write') && (
+                    <EuiFlexItem grow={false}>
+                      <OnlineOnly>
+                        <EuiButtonEmpty size="s" iconType="tag" onClick={() => setModal({ kind: 'labelled', run })} css={target}
+                          data-test-subj="bottling-run-labelled">
+                          {t('bottling.lots.label')}
+                        </EuiButtonEmpty>
+                      </OnlineOnly>
                     </EuiFlexItem>
                   )}
                   {run.reversible && can(user, 'stock.adjust') && (
@@ -290,6 +316,13 @@ export default function OrderFlyout({ orderId, user, onClose, onChanged }) {
             addToast({ title: t('bottling.order.cancelled_ok', { id: orderId }), color: 'success' })
             changed()
           }} />
+      )}
+      {modal?.kind === 'labelled' && (
+        <LabelledModal run={modal.run} onClose={() => setModal(null)} onDone={() => {
+          addToast({ title: t('bottling.lots.labelled_ok', { lot: modal.run.lot_code }), color: 'success' })
+          setModal(null)
+          changed()
+        }} />
       )}
       {modal?.kind === 'reverse' && (
         <ReasonModal subject="bottling-run-reverse" title={t('bottling.lots.reverse_title', { lot: modal.run.lot_code })} message={t('bottling.lots.reverse_text')}

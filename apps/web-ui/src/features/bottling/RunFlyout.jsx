@@ -4,6 +4,7 @@ import {
   EuiButton,
   EuiButtonEmpty,
   EuiCallOut,
+  EuiCheckbox,
   EuiDescriptionList,
   EuiFieldNumber,
   EuiFieldText,
@@ -31,6 +32,7 @@ import { attemptKeys, isLateDate, kgText, parseKg, tankLabel } from '../stock/st
 import useStockTanks from '../stock/useStockTanks'
 import {
   CATEGORIES,
+  CONFIRM_CATEGORIES,
   NOT_PACKAGEABLE,
   REASON_MAX,
   REASON_MIN,
@@ -45,6 +47,8 @@ import {
   parseUnits,
   reasonValid,
   sumLiters,
+  tankCertification,
+  UNCLASSIFIED_WARNING,
 } from './bottlingModel'
 
 // "Registra confezionamento": the TL of a request (docs/specs/amministrazione-sian-pacchetti.md
@@ -52,7 +56,9 @@ import {
 // oil (`bottling-run-tank`), the bulk kg measured (`bottling-run-kg`), the units per format
 // (`bottling-run-units-<formatCode>`, from the request's lines), the date (`bottling-run-date`:
 // never in the future; past the SIAN term a reason, `bottling-run-reason`), the category
-// (`bottling-run-category`: lampante not packageable), TL or TL1 (`bottling-run-labelled`), the
+// (`bottling-run-category`: the codes of a milling, lampante not packageable, awaiting
+// classification only once confirmed, `bottling-run-unclassified-confirm`, sent as `acknowledge`),
+// TL or TL1 (`bottling-run-labelled`: always TL for a tank of DOP/IGP oil, `bottling-run-dop`), the
 // best-before date and the harvest campaign. Preview of litres (`bottling-run-liters`: units x
 // capacity, never kg / density) and density (`bottling-run-density`) with a warning outside the
 // policy's range (`bottling-run-density-warning`): a warning only, the save goes on. Saved
@@ -74,7 +80,8 @@ export default function RunFlyout({ order, onClose, onSaved }) {
     kg: '',
     units: Object.fromEntries((order.lines || []).map((line) => [line.format.id, String(line.quantity)])),
     date: today,
-    category: 'extra_virgin',
+    category: 'evo',
+    confirmUnclassified: false,
     labelled: null,
     bestBefore: '',
     harvest: '',
@@ -114,7 +121,11 @@ export default function RunFlyout({ order, onClose, onSaved }) {
     setForm((previous) => ({ ...previous, [key]: value }))
     setError(null)
   }
-  const labelled = form.labelled ?? policy?.bottling_default_labelled ?? true
+  const chosenTank = tanks.tanks.find((tank) => String(tank.id) === form.tankId)
+  // a DOP/IGP lot is never a TL1 (guida v6 p. 105): labelled, whatever the policy's default
+  const certified = tankCertification(chosenTank)
+  const labelled = certified ? true : (form.labelled ?? policy?.bottling_default_labelled ?? true)
+  const toConfirm = CONFIRM_CATEGORIES.includes(form.category)
   const lines = (formats || []).map((fmt) => ({ fmt, units: parseUnits(form.units[fmt.id]) })).filter((line) => line.units)
   const badUnits = Object.values(form.units).some((text) => String(text).trim() !== '' && parseUnits(text) === null)
   const liters = sumLiters(lines.map((line) => lineLiters(line.fmt.capacity_liters, line.units)))
@@ -128,7 +139,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
   const catering = lines.some((line) => line.fmt.for_catering)
   const chosen = ownTanks.find(({ tank }) => String(tank.id) === form.tankId)
   const valid = Boolean(form.tankId) && Boolean(kg) && lines.length > 0 && !badUnits && Boolean(form.date) && !future
-    && (!late || reasonOk) && Boolean(form.category) && !NOT_PACKAGEABLE.includes(form.category)
+    && (!late || reasonOk) && Boolean(form.category) && !NOT_PACKAGEABLE.includes(form.category) && (!toConfirm || form.confirmUnclassified)
 
   const save = async (event) => {
     event?.preventDefault?.()
@@ -143,6 +154,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
       lines: lines.map((line) => ({ format_id: line.fmt.id, units: line.units })),
       category: form.category,
       labelled,
+      ...(toConfirm && form.confirmUnclassified ? { acknowledge: [UNCLASSIFIED_WARNING] } : {}),
       ...(form.date !== today ? { performed_at: form.date } : {}),
       ...(form.bestBefore ? { best_before: form.bestBefore } : {}),
       ...(form.harvest.trim() ? { harvest_campaign: form.harvest.trim() } : {}),
@@ -240,11 +252,29 @@ export default function RunFlyout({ order, onClose, onSaved }) {
                 options={CATEGORIES.map((code) => ({ value: code, text: NOT_PACKAGEABLE.includes(code) ? t('bottling.run.not_packageable', { category: t(`bottling.categories.${code}`) }) : t(`bottling.categories.${code}`), disabled: NOT_PACKAGEABLE.includes(code) }))}
                 data-test-subj="bottling-run-category" />
             </EuiFormRow>
-            {form.category === 'unclassified' && (
-              <EuiCallOut size="s" color="warning" iconType="warning" title={t('bottling.warnings.tl_unclassified')} data-test-subj="bottling-run-unclassified" />
+            {toConfirm && (
+              <>
+                <EuiCallOut size="s" color="warning" iconType="warning" title={t('bottling.warnings.tl_unclassified')} data-test-subj="bottling-run-unclassified">
+                  <EuiCheckbox id="bottling-run-unclassified-confirm" label={t('bottling.run.unclassified_confirm')} checked={form.confirmUnclassified}
+                    onChange={(event) => set('confirmUnclassified')(event.target.checked)} disabled={locked} data-test-subj="bottling-run-unclassified-confirm" />
+                </EuiCallOut>
+                {submitted && !form.confirmUnclassified && (
+                  <EuiText size="s" color="danger" data-test-subj="bottling-run-unclassified-required"><p>{t('bottling.run.unclassified_required')}</p></EuiText>
+                )}
+                <EuiSpacer size="s" />
+              </>
             )}
-            <EuiFormRow fullWidth helpText={labelled ? t('bottling.run.labelled_help') : t('bottling.run.unlabelled_help')}>
-              <EuiSwitch label={t('bottling.run.labelled')} checked={labelled} onChange={(event) => set('labelled')(event.target.checked)} disabled={locked}
+            {certified && (
+              <>
+                <EuiCallOut size="s" iconType="iInCircle" data-test-subj="bottling-run-dop"
+                  title={t('bottling.run.dop_title', { certification: certified.certification.toUpperCase(), name: certified.name || '—' })}>
+                  <p>{t('bottling.run.dop_help')}</p>
+                </EuiCallOut>
+                <EuiSpacer size="s" />
+              </>
+            )}
+            <EuiFormRow fullWidth helpText={certified ? t('bottling.run.dop_labelled_help') : labelled ? t('bottling.run.labelled_help') : t('bottling.run.unlabelled_help')}>
+              <EuiSwitch label={t('bottling.run.labelled')} checked={labelled} onChange={(event) => set('labelled')(event.target.checked)} disabled={locked || Boolean(certified)}
                 data-test-subj="bottling-run-labelled" />
             </EuiFormRow>
             <EuiFlexGroup gutterSize="m" wrap responsive={false}>

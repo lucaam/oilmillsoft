@@ -37,7 +37,7 @@ function stub(routes) {
     const method = options.method || 'GET'
     const path = new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')
     const body = options.body ? JSON.parse(options.body) : undefined
-    requests.push({ method, path, body })
+    requests.push({ method, path, body, headers: options.headers || {} })
     const handler = routes[`${method} ${path}`]
     if (!handler) return json({ detail: 'not mocked' }, 404)
     const [status, answer] = typeof handler === 'function' ? handler(body) : handler
@@ -95,6 +95,8 @@ describe('BottlingPage', { timeout: 30_000 }, () => {
     fireEvent.click(within(modal).getByTestId('ddt-void-confirm'))
     await waitFor(() => expect(requests.some((request) => request.path === '/delivery-notes/3/void/')).toBe(true))
     expect(requests.find((request) => request.path === '/delivery-notes/3/void/').body).toEqual({ reason: 'Formati scambiati nel documento' })
+    // the void is a write the outbox may replay: its Idempotency-Key (security review of wave F, BASSO 6)
+    expect(requests.find((request) => request.path === '/delivery-notes/3/void/').headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     await waitFor(() => expect(within(screen.getByTestId('ddt-row-2026-12')).queryByTestId('ddt-void')).toBeNull())
   })
 

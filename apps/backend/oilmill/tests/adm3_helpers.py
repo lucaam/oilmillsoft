@@ -9,8 +9,8 @@ from django.utils import timezone
 
 from oilmill.models import AppConfiguration, Counter, TankMovement
 from oilmill.services import bottling, delivery_notes, stock
-from oilmill.tests.adm2_helpers import ROLES, D, R, login, patch, post, put, tank  # noqa: F401 (re-exported)
-from oilmill.tests.factories import CustomerFactory, PackagingFormatFactory, UserFactory
+from oilmill.tests.adm2_helpers import ROLES, D, R, login, patch, post, put, t0b, tank  # noqa: F401 (re-exported)
+from oilmill.tests.factories import CustomerFactory, PackagingFormatFactory, UserFactory, WeighingFactory
 
 TL_ORDERS = "/api/v1/bottling/orders/"
 DDT = "/api/v1/delivery-notes/"
@@ -48,6 +48,15 @@ def deposit(customer, kg="500.00", storage=None, *, days=30):
     return storage
 
 
+def certified_deposit(customer, *, certification="dop", name="Terra di Bari", storage=None):
+    """``storage`` (a new tank by default) holding a partita of ``customer``'s DOP/IGP oil
+    (37.79 kg, T0B): its lots are DOP/IGP, origin 13 with the denomination."""
+    storage = storage or tank()
+    t0b(storage, customer=customer,
+        weighings=[WeighingFactory(customer=customer, certification=certification, certification_name=name)])
+    return storage
+
+
 def lots_before(number, year=None):
     """The next lot of ``year`` (default this year) is ``number + 1``."""
     year = year or timezone.localdate().year
@@ -64,7 +73,7 @@ def request(customer, lines, actor=None):
 def bottle_run(order, storage, kg, lines, actor=None, **options):
     """A TL of ``order`` from ``storage``: ``lines`` [(format, units)]; ``(run, warnings)``."""
     return bottling.record_run(order.id, tank_id=storage.id, bulk_kg=kg, lines=[{"format_id": fmt.id, "units": units} for fmt, units in lines],
-                               category=options.pop("category", bottling.CATEGORY_EXTRA_VIRGIN), actor=actor or office_user(), **options)
+                               category=options.pop("category", bottling.CATEGORY_EVO), actor=actor or office_user(), **options)
 
 
 def criteria_lot(customer=None, *, kg="137.40", cans=29, bottles=5, deposit_kg="500.00", **options):

@@ -13,14 +13,19 @@ services.bottling and services.delivery_notes; errors ``{detail, code, ...}`` (4
 - ``bottling/orders/{id}/`` GET, PATCH ``{lines?, preferred_tank_id?, notes?}`` (STAFF);
   ``cancel/`` ``{reason}``, ``runs/`` (the TL: ``{tank_id, bulk_kg, lines: [{format_id, units}],
   performed_at?, category, labelled?, best_before?, harvest_campaign?, origin_code?, notes?,
-  reason?}`` → 201 ``{run, lot_code, warnings, order}``), ``close/`` (STAFF).
+  reason?, acknowledge?}`` → 201 ``{run, lot_code, warnings, order}``; ``category`` ``evo``,
+  ``virgin``, or ``pending`` with ``acknowledge: ["tl_unclassified"]``, else 409
+  ``confirmation_required``), ``close/`` (STAFF).
 - ``bottling/runs/{id}/reverse/`` ``{reason}`` (policy ``stock_adjustment_roles``);
-  ``bottling/runs/{id}/sign/`` GET (STAFF): the PDF sign of an unlabelled lot (TL1).
+  ``bottling/runs/{id}/labelled/`` POST ``{labelled_on?, reason?}`` (STAFF): the TL2 of a TL1
+  lot → ``{run, warnings, order}``; ``bottling/runs/{id}/sign/`` GET (STAFF): the PDF sign of an
+  unlabelled lot (TL1) until its TL2.
 - ``bottling/lots/`` GET (STAFF, ``?customer_id=&order_id=&open=1``): the balance per lot and format.
 - ``delivery-notes/`` GET (STAFF, ``?customer_id=&year=&status=``), POST (STAFF): 201 ``{note,
   warnings, closed_order_ids}``; ``delivery-notes/{id}/`` GET only (PUT, PATCH, DELETE 405);
   ``delivery-notes/{id}/pdf/`` POST (STAFF): ``application/pdf``, ``Cache-Control: no-store``,
-  ``X-DDT-Number``; ``delivery-notes/{id}/void/`` POST ``{reason}`` (ADMINS);
+  ``X-DDT-Number``; ``delivery-notes/{id}/void/`` POST ``{reason}`` (ADMINS); the DDT's answers (list,
+  detail, issue, void) are ``Cache-Control: no-store``;
   ``delivery-notes/bulk-candidates/`` GET (STAFF, ``?customer_id=``): the withdrawals a DDT may carry.
 - ``admin-policy/bottling/`` GET (STAFF), PATCH (ADMINS; 400 ``invalid_lot_format``,
   ``invalid_policy``).
@@ -61,6 +66,8 @@ from ..services.bottling import DENSITY_PLACES, MILLI, BottlingError, as_id, tex
 PERSONAL_OR_FREE = frozenset({
     "full_name", "recipient", "recipient_name", "carrier_name", "notes", "reason", "cancel_reason", "void_reason",
     "reverse_reason", "backdate", "backdate_reason", "description",
+    # the mill's legal data of a DDT (its tax code, VAT number, addresses): read again from the DDT
+    "sender",
 })
 
 
@@ -76,6 +83,21 @@ def without_personal(data):
 
 def _error(exc):
     return Response(exc.as_dict(), status=exc.status)
+
+
+class NoStoreMixin:
+    """``Cache-Control: no-store`` on every answer of the view, the replays of ``@idempotent``
+    and the refusals included: a DDT carries the names and addresses of recipient and sender."""
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "no-store"
+        return response
+
+
+def _acknowledge(data):
+    value = data.get("acknowledge") or []
+    return [str(code) for code in value] if isinstance(value, list) else []
 
 
 def _bad(detail, code, **extra):
@@ -206,7 +228,7 @@ class PackagingFormatDetailView(APIView):
 
 # --- requests and lots ----------------------------------------------------------------------------
 
-RUN_RELATED = ("owner", "tank", "performed_by", "reversed_by")
+RUN_RELATED = ("owner", "tank", "performed_by", "reversed_by", "labelled_by")
 RUN_PREFETCH = ("lines__format",)
 
 
@@ -218,6 +240,7 @@ def run_payload(run, balance):
     ]
     has_ddt = any(item["delivered_units"] for item in balance["lines"])
     live = run.reversed_at is None
+    unlabelled = not run.labelled and run.labelled_at is None  # a TL1 not labelled yet (no TL2)
     return {
         "id": run.id,
         "order_id": run.order_id,
@@ -237,9 +260,14 @@ def run_payload(run, balance):
         "category": run.category,
         "is_organic": run.is_organic,
         "certification": run.certification,
+        "certification_name": run.certification_name,
+        "designation": bottling.designation(run),
         "best_before": run.best_before.isoformat() if run.best_before else None,
         "harvest_campaign": run.harvest_campaign,
         "origin_code": run.origin_code,
+        "origin_label": bottling.origin_label(run.origin_code, bottling.origin_specific(run)),
+        "labelled_at": _datetime(run.labelled_at),
+        "labelled_by": _username(run.labelled_by),
         "movement_id": run.tank_movement_id,
         "notes": run.notes,
         "reversed_at": _datetime(run.reversed_at),
@@ -251,7 +279,9 @@ def run_payload(run, balance):
         "open": live and not balance["zero"],
         "has_ddt": has_ddt,
         "reversible": live and not has_ddt,
-        "sign_available": live and not run.labelled,
+        "sign_available": live and unlabelled,
+        # the TL2 may be recorded: a live TL1 not labelled yet, with units still at the mill
+        "labellable": live and unlabelled and not balance["zero"],
     }
 
 
@@ -403,7 +433,8 @@ class BottlingOrderRunsView(APIView):
                 pk, tank_id=data.get("tank_id"), bulk_kg=data.get("bulk_kg"), lines=data.get("lines"),
                 performed_at=parse_moment(data.get("performed_at")), category=data.get("category"), labelled=data.get("labelled"),
                 best_before=data.get("best_before"), harvest_campaign=data.get("harvest_campaign"),
-                origin_code=data.get("origin_code"), notes=data.get("notes"), reason=data.get("reason"), actor=request.user,
+                origin_code=data.get("origin_code"), notes=data.get("notes"), reason=data.get("reason"),
+                acknowledge=_acknowledge(data), actor=request.user,
             )
         except (BottlingError, stock.StockError) as exc:
             return _error(exc)
@@ -425,6 +456,24 @@ class BottlingRunReverseView(APIView):
             return _error(exc)
         run = BottlingRun.objects.select_related(*RUN_RELATED).prefetch_related(*RUN_PREFETCH).get(pk=run.pk)
         return Response({"run": runs_payload([run])[0], "order": order_payload(run.order_id)})
+
+
+class BottlingRunLabelledView(APIView):
+    """POST ``{labelled_on?, reason?}``: the TL2 of a TL1 lot, "etichettato il <data>" (STAFF):
+    ``{run, warnings, order}``; after it the sign of the lot is no longer due."""
+
+    permission_classes = [roles_required(*STAFF)]
+
+    @idempotent(projection=without_personal)
+    def post(self, request, pk):
+        data = _body(request)
+        try:
+            run, warnings = bottling.record_labelling(pk, labelled_on=parse_moment(data.get("labelled_on"), "labelled_on"),
+                                                      reason=data.get("reason"), actor=request.user)
+        except (BottlingError, stock.StockError) as exc:
+            return _error(exc)
+        run = BottlingRun.objects.select_related(*RUN_RELATED).prefetch_related(*RUN_PREFETCH).get(pk=run.pk)
+        return Response({"run": runs_payload([run])[0], "warnings": warnings, "order": order_payload(run.order_id)})
 
 
 class BottlingRunSignView(APIView):
@@ -542,7 +591,7 @@ def _note_queryset():
 NOTE_STATUSES = tuple(value for value, _label in DeliveryNote.STATUS_CHOICES)
 
 
-class DeliveryNotesView(APIView):
+class DeliveryNotesView(NoStoreMixin, APIView):
     """GET (``?customer_id=&year=&status=``), POST a DDT: 201 ``{note, warnings,
     closed_order_ids}``."""
 
@@ -583,7 +632,7 @@ class DeliveryNotesView(APIView):
                         status=status.HTTP_201_CREATED)
 
 
-class DeliveryNoteDetailView(APIView):
+class DeliveryNoteDetailView(NoStoreMixin, APIView):
     """GET only: an issued DDT is immutable (PUT, PATCH, DELETE: 405)."""
 
     permission_classes = [roles_required(*STAFF)]
@@ -610,7 +659,7 @@ class DeliveryNotePdfView(APIView):
         return response
 
 
-class DeliveryNoteVoidView(APIView):
+class DeliveryNoteVoidView(NoStoreMixin, APIView):
     """POST ``{reason}`` (ADMINS): void a DDT, reopen the requests its lots had closed."""
 
     permission_classes = [roles_required(*ADMINS)]
@@ -655,6 +704,7 @@ def policy_payload(policy):
     data["next_lot"] = bottling.peek_lot(policy)
     data["categories"] = list(bottling.CATEGORIES)
     data["not_packageable_categories"] = sorted(bottling.NOT_PACKAGEABLE)
+    data["confirm_categories"] = [bottling.CATEGORY_PENDING]  # packaged with acknowledge ["tl_unclassified"]
     data["default_origin_code"] = policy.sian_default_origin_code or "1"
     data["origin_codes"] = list(bottling.ORIGIN_CODES)
     # the SIAN term of the late registrations of a TL (stock.registration_days, B3)
@@ -688,6 +738,7 @@ urlpatterns = [
     path("bottling/orders/<int:pk>/runs/", BottlingOrderRunsView.as_view(), name="bottling-order-runs"),
     path("bottling/orders/<int:pk>/close/", BottlingOrderCloseView.as_view(), name="bottling-order-close"),
     path("bottling/runs/<int:pk>/reverse/", BottlingRunReverseView.as_view(), name="bottling-run-reverse"),
+    path("bottling/runs/<int:pk>/labelled/", BottlingRunLabelledView.as_view(), name="bottling-run-labelled"),
     path("bottling/runs/<int:pk>/sign/", BottlingRunSignView.as_view(), name="bottling-run-sign"),
     path("bottling/lots/", BottlingLotsView.as_view(), name="bottling-lots"),
     path("delivery-notes/", DeliveryNotesView.as_view(), name="delivery-notes"),

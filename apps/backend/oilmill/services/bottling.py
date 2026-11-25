@@ -15,13 +15,20 @@ docs/specs/amministrazione-parere-ondata-f.md §1, which prevails).
   bulk_kg / litres (4 decimals) outside the policy's range is the warning
   ``density_out_of_range`` only. The bulk leaves the tank through ``stock.move(kind=
   bottling_unload)`` (409 ``stock_negative``). TL or TL1 by ``labelled`` (default
-  ``bottling_default_labelled``); the category is required (400 ``category_required``),
-  ``lampante`` is never packaged (409 ``category_not_packageable``), "in attesa di
-  classificazione" is the warning ``tl_unclassified``. The date follows the rule of the late
-  registrations (``stock.registration_moment``: never in the future; past the SIAN term a reason,
-  400 ``late_reason_required``, and the warning ``late_registration``). A tank with oil of mixed
-  provenance never gives a BIO or DOP/IGP lot: ``is_organic`` False, no certification, the
-  warning ``tank_mixed_origin``.
+  ``bottling_default_labelled``). The category is a code of ``oilmill.oil_categories`` (the old
+  names read as their codes): required (400 ``category_required``); ``evo`` and ``virgin`` are
+  packaged; ``pending`` ("in attesa di classificazione") only once confirmed (409
+  ``confirmation_required`` with the warning ``tl_unclassified`` until ``acknowledge`` names it:
+  a question for the ICQRF); ``lampante`` never (409 ``category_not_packageable``); any other
+  (olive oil, olive-pomace oil: a refinery's) 409 ``category_not_from_milling``. The date follows
+  the rule of the late registrations (``stock.registration_moment``: never in the future; past
+  the SIAN term a reason, 400 ``late_reason_required``, and the warning ``late_registration``).
+  A tank with oil of mixed provenance never gives a BIO or DOP/IGP lot: ``is_organic`` False, no
+  certification, the warning ``tank_mixed_origin``. A DOP/IGP lot has the origin "13" (atto a
+  divenire DOP/IGP) with its denomination (``certification_name``, the origin specific: guida v6
+  §7.6 p. 55, §11.2 p. 104) and is never a TL1 (409 ``tl1_not_allowed_dop``, p. 105).
+- **TL2** (``record_labelling``): a TL1 lot labelled later, "etichettato il <data>" (the late rule
+  again, never before the TL); after it the sign of the lot is no longer due.
 - **Lot**: ``numbering.allocate("lot:<yy>")`` of the run's year, the code from the policy's
   ``lot_format``, which holds the year (``{yy}``/``{yyyy}``) and the progressive (``{n}``,
   ``{nn}``... ``{nnnn}``), starts with "L", has only ``[A-Z0-9-/]`` besides them and renders at
@@ -50,6 +57,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max, Sum
 from django.utils import timezone
 
+from .. import oil_categories as oc
 from ..models import (
     AdminPolicy,
     BottlingOrder,
@@ -78,33 +86,50 @@ REASON_MIN, REASON_MAX = stock.REASON_MIN, stock.REASON_MAX
 NOTES_MAX = 2000
 EVENT = "bottling.updated"
 
-# The categories of a TL (Reg. UE 1308/2013 all. VII parte VIII, to be verified): the retail
-# sale is for the extra virgin and virgin olive oil, the olive oil and the olive-pomace oil;
-# the lampante never; "in attesa di classificazione" is a question for the ICQRF (a warning).
-CATEGORY_EXTRA_VIRGIN = "extra_virgin"
-CATEGORY_VIRGIN = "virgin"
-CATEGORY_LAMPANTE = "lampante"
-CATEGORY_OLIVE_OIL = "olive_oil"
-CATEGORY_POMACE_OIL = "pomace_oil"
-CATEGORY_UNCLASSIFIED = "unclassified"
-CATEGORIES = {
-    CATEGORY_EXTRA_VIRGIN: "Olio extravergine di oliva",
-    CATEGORY_VIRGIN: "Olio di oliva vergine",
-    CATEGORY_OLIVE_OIL: "Olio di oliva (composto di oli di oliva raffinati e oli di oliva vergini)",
-    CATEGORY_POMACE_OIL: "Olio di sansa di oliva",
-    CATEGORY_LAMPANTE: "Olio di oliva lampante",
-    CATEGORY_UNCLASSIFIED: "Olio in attesa di classificazione",
-}
+# The categories of a TL: the vocabulary of a milling's oil (oilmill.oil_categories, domain
+# review of wave F, M1). The retail sale is for the extra virgin and the virgin olive oil (Reg.
+# UE 1308/2013 all. VII parte VIII, to be verified); the lampante never; the oil "in attesa di
+# classificazione" only with a confirmation (a question for the ICQRF); the olive oil and the
+# olive-pomace oil come from a refinery, never from a milling.
+CATEGORY_EVO = oc.EVO
+CATEGORY_VIRGIN = oc.VIRGIN
+CATEGORY_LAMPANTE = oc.LAMPANTE
+CATEGORY_PENDING = oc.PENDING
+CATEGORIES = oc.LABELS  # {code: the guide's wording}
+PACKAGEABLE = oc.PACKAGEABLE
 NOT_PACKAGEABLE = frozenset({CATEGORY_LAMPANTE})
-# the SIAN origin macro-areas (guida v6 §7.6); "1" is Italy (the policy's default)
+UNCLASSIFIED_WARNING = "tl_unclassified"  # the confirmation a TL of oil "in attesa" asks
+# The SIAN origin macro-areas, "origine olive/olio per macroarea" (guida v6 §7.6 p. 55). "1" is
+# Italy (the policy's default); "13" is the oil of a DOP/IGP lot, "atto a divenire" until its
+# certification (§11.2 p. 104); "12" and "14" are an oil already certified (a later C9/T24).
 ORIGIN_CODES = tuple(str(code) for code in range(1, 15))
-ORIGIN_LABELS = {"1": "Italia"}
+ORIGIN_DOP_IGP = "13"
+CERTIFIED_ORIGINS = frozenset({"12", "13", "14"})
+ORIGIN_LABELS = {
+    "1": "Italia",
+    "2": "paese dell'Unione Europea",
+    "3": "Unione Europea",
+    "4": "paese extra Unione Europea",
+    "5": "miscela di oli di oliva originari dell'Unione Europea",
+    "6": "combinazione stati UE e regione UE",
+    "7": "miscela di oli di oliva non originari dell'Unione Europea",
+    "8": "combinazione stati non dell'UE o regione extra UE",
+    "9": "miscela di oli di oliva originari dell'Unione Europea e non originari dell'Unione",
+    "10": "combinazione stati extra UE e UE/combinazione di regioni UE e extra UE",
+    "11": "olio (extra) vergine di oliva ottenuto nell'Unione o in uno Stato membro da olive raccolte nell'Unione, "
+          "in uno Stato membro o in un paese terzo",
+    "12": "dop/igp (Italia)",
+    "13": "atto a divenire DOP/IGP (Italia)",
+    "14": "dop/igp (Estero)",
+}
+# the designation of a DOP/IGP lot's oil (guida v6 §11.2 p. 104), its denomination after it
+CERTIFICATION_DESIGNATION = "atto a divenire DOP/IGP"
 
 # --- the lot format -------------------------------------------------------------------------------
 
 LOT_TOKEN = re.compile(r"\{(yyyy|yy|n{1,8})\}")
 LOT_LITERAL = re.compile(r"^[A-Z0-9\-/]*$")
-LOT_MAX_LENGTH = 20  # the SIAN length is not verified (domain opinion §1, decision 3)
+LOT_MAX_LENGTH = 20  # at the policy and at the TL alike (the SIAN length is not verified: opinion §1, decision 3)
 LOT_SAMPLE_YEAR = 2026
 
 
@@ -306,6 +331,7 @@ def update_policy(body, *, actor):
 # --- formats --------------------------------------------------------------------------------------
 
 FORMAT_FIELDS = ("code", "name", "kind", "capacity_liters", "for_catering", "is_active", "price_list_item_code", "position")
+MIN_CAPACITY = Decimal("0.010")
 FORMAT_KINDS = tuple(value for value, _label in PackagingFormat.KIND_CHOICES)
 
 
@@ -368,7 +394,10 @@ def _format_values(data, *, creating):
             raise BottlingError(400, "invalid_format", f"Tipo: {', '.join(FORMAT_KINDS)}.", field="kind")
         values["kind"] = data["kind"]
     if "capacity_liters" in data:
-        values["capacity_liters"] = _decimal(data["capacity_liters"], MILLI, "capacity_liters", upper=Decimal("1000"))
+        capacity = _decimal(data["capacity_liters"], MILLI, "capacity_liters", upper=Decimal("1000"))
+        if capacity < MIN_CAPACITY:  # one unit would be 0.00 L: a TL of it would have no litres
+            raise BottlingError(400, "invalid_quantity", "capacity_liters: almeno 0,01 L.", field="capacity_liters")
+        values["capacity_liters"] = capacity
     for field in ("for_catering", "is_active"):
         if field in data:
             if not isinstance(data[field], bool):
@@ -785,19 +814,36 @@ def lock_orders(order_ids) -> dict:
 
 
 def parse_category(value) -> tuple:
-    """``(category, warnings)``: 400 ``category_required``, ``invalid_category``; 409
-    ``category_not_packageable`` (lampante, not overridable); ``tl_unclassified`` a warning."""
-    category = value.strip() if isinstance(value, str) else ""
-    if not category:
+    """``(category, warnings)`` of a TL: the code of ``oilmill.oil_categories`` (an old name reads
+    as its code). 400 ``category_required``; 409 ``category_not_packageable`` (lampante, not
+    overridable), ``category_not_from_milling`` (olive oil, olive-pomace oil, an unknown name).
+    ``pending`` gives the warning ``tl_unclassified``, which the TL asks to confirm
+    (``unclassified_confirmation``)."""
+    raw = value.strip() if isinstance(value, str) else ""
+    if not raw:
         raise BottlingError(400, "category_required", "Indica la categoria dell'olio confezionato.", field="category")
-    if category not in CATEGORIES:
-        raise BottlingError(400, "invalid_category", f"Categoria: {', '.join(CATEGORIES)}.", field="category")
+    category = oc.normalize(raw)
     if category in NOT_PACKAGEABLE:
         raise BottlingError(409, "category_not_packageable", "L'olio lampante non si confeziona per la vendita al dettaglio.",
-                            category=category)
-    if category == CATEGORY_UNCLASSIFIED:
-        return category, [{"code": "tl_unclassified", "severity": "warning", "category": category}]
+                            category=category, field="category")
+    if not oc.is_known(category):
+        raise BottlingError(409, "category_not_from_milling",
+                            "Categoria non di una molitura: extravergine, vergine o in attesa di classificazione.",
+                            category=raw[:32], categories=sorted(PACKAGEABLE | {CATEGORY_PENDING}), field="category")
+    if category == CATEGORY_PENDING:
+        return category, [{"code": UNCLASSIFIED_WARNING, "severity": "warning", "category": category}]
     return category, []
+
+
+def unclassified_confirmation(warnings, acknowledge) -> None:
+    """409 ``confirmation_required {warnings}`` for a TL of oil "in attesa di classificazione"
+    until ``acknowledge`` names ``tl_unclassified`` (domain review of wave F, M5: whether such a
+    TL is admitted is a question for the ICQRF)."""
+    pending = [warning for warning in warnings if warning["code"] == UNCLASSIFIED_WARNING]
+    if pending and UNCLASSIFIED_WARNING not in set(acknowledge or ()):
+        raise BottlingError(409, "confirmation_required",
+                            "Olio in attesa di classificazione: conferma per confezionarlo (domanda aperta all'ICQRF).",
+                            warnings=pending)
 
 
 HARVEST = re.compile(r"^(\d{4})/(\d{4})$")
@@ -814,13 +860,29 @@ def _harvest(value):
     return value
 
 
-def _origin(value, policy):
+def _origin_given(value) -> str:
+    """The origin of the body ("" when absent): a SIAN macro-area "1"-"14", else 400."""
     if value in (None, ""):
-        value = policy.sian_default_origin_code or "1"
+        return ""
     value = str(value).strip()
     if value not in ORIGIN_CODES:
         raise BottlingError(400, "invalid_origin_code", "Origine: la macro-area SIAN da 1 a 14.", field="origin_code")
     return value
+
+
+def lot_origin(given, policy, *, certified) -> str:
+    """The origin of a lot (guida v6 §7.6 p. 55, §11.2 p. 104): a DOP/IGP lot is "13" (atto a
+    divenire DOP/IGP), never the policy's default; another lot the origin given or the policy's
+    default ("1", Italy), never a DOP/IGP one (400 ``invalid_origin_code``)."""
+    if certified:
+        if given and given != ORIGIN_DOP_IGP:
+            raise BottlingError(400, "invalid_origin_code", "Un lotto DOP/IGP ha l'origine 13, atto a divenire DOP/IGP.",
+                                field="origin_code", expected=ORIGIN_DOP_IGP)
+        return ORIGIN_DOP_IGP
+    if given in CERTIFIED_ORIGINS:
+        raise BottlingError(400, "invalid_origin_code", "Le origini DOP/IGP (12, 13, 14) sono di un lotto DOP/IGP.",
+                            field="origin_code")
+    return given or policy.sian_default_origin_code or "1"
 
 
 def _best_before(value, performed_on):
@@ -841,16 +903,18 @@ def _best_before(value, performed_on):
 
 
 def lot_provenance(tank) -> tuple:
-    """``(is_organic, certification, warnings)`` of a lot from ``tank``: the provenance of the oil
-    in the tank (F2, the B5 mixes included); with oil of mixed provenance never BIO or DOP/IGP
-    (domain opinion §1, decision 5), and the warning ``tank_mixed_origin``."""
+    """``(is_organic, certification, certification_name, warnings)`` of a lot from ``tank``: the
+    provenance of the oil in the tank (F2, the B5 mixes included); with oil of mixed provenance
+    never BIO or DOP/IGP (domain opinion §1, decision 5), and the warning ``tank_mixed_origin``."""
     origins, mixes = stock.tank_provenance([tank.id])
     present = origins.get(tank.id) or []
     if len(present) > 1 or mixes.get(tank.id) is not None:
-        return False, "", [{"code": "tank_mixed_origin", "severity": "warning", "tank_id": tank.id}]
+        return False, "", "", [{"code": "tank_mixed_origin", "severity": "warning", "tank_id": tank.id}]
     if len(present) == 1:
-        return bool(present[0]["is_organic"]), present[0]["certification"] or "", []
-    return False, "", []
+        certification = present[0]["certification"] or ""
+        name = (present[0]["certification_name"] or "").strip() if certification else ""
+        return bool(present[0]["is_organic"]), certification, name, []
+    return False, "", "", []
 
 
 def density_warnings(density, policy) -> list:
@@ -879,14 +943,16 @@ def run_snapshot(run, lines=None) -> dict:
         "labelled": run.labelled,
         "is_organic": run.is_organic,
         "certification": run.certification,
+        "certification_name": run.certification_name,
         "origin_code": run.origin_code,
+        "labelled_at": timezone.localtime(run.labelled_at).isoformat() if run.labelled_at else None,
         "lines": [{"format_code": line.format.code, "units": line.units, "liters": text(line.liters)}
                   for line in (lines if lines is not None else run.lines.select_related("format"))],
     }
 
 
 def record_run(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category=None, labelled=None, best_before=None,
-               harvest_campaign="", origin_code=None, notes="", reason="", actor):
+               harvest_campaign="", origin_code=None, notes="", reason="", acknowledge=(), actor):
     """A TL of the request ``order_id`` (§8.3, domain opinion §1): ``(run, warnings)``.
 
     ``performed_at``: None (now), a local day or an aware datetime, through
@@ -894,9 +960,12 @@ def record_run(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category
     required, 400 ``late_reason_required``, and ``late_registration`` warns). Under lock: the
     tank, the request (409 ``order_closed``), then the stock movement ``bottling_unload`` (409
     ``stock_negative``) and the lot number (the counter, last); everything rolls back together.
-    409 ``tank_retired``; 400 ``category_required``, ``invalid_category``, ``invalid_tank``...;
-    409 ``category_not_packageable``. Warnings: ``density_out_of_range``, ``tank_mixed_origin``,
-    ``tl_unclassified``, ``late_registration`` and those of the movement."""
+    409 ``tank_retired``; 400 ``category_required``, ``invalid_tank``, ``invalid_quantity`` (no
+    litres), ``invalid_origin_code``...; 409 ``category_not_packageable``,
+    ``category_not_from_milling``, ``confirmation_required`` (``pending`` without
+    ``acknowledge: ["tl_unclassified"]``), ``tl1_not_allowed_dop`` (a TL1 of a DOP/IGP lot).
+    Warnings: ``density_out_of_range``, ``tank_mixed_origin``, ``tl_unclassified``,
+    ``late_registration`` and those of the movement."""
     policy = AdminPolicy.get_current()
     kg = stock.parse_quantity(bulk_kg, "bulk_kg")
     parsed = _format_lines(lines, quantity_field="units", policy=policy)
@@ -909,16 +978,23 @@ def record_run(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category
     performed_on = timezone.localtime(moment).date()
     best_before = _best_before(best_before, performed_on)
     harvest_campaign = _harvest(harvest_campaign)
-    origin_code = _origin(origin_code, policy)
+    origin_given = _origin_given(origin_code)
     tank = _tank(tank_id)
     line_values = [(fmt, units, line_liters(fmt, units)) for fmt, units in parsed]
+    for index, (fmt, _units, value) in enumerate(line_values):
+        if value <= 0:  # a format of less than 0.005 L (a capacity of before the 0.01 L minimum)
+            raise BottlingError(400, "invalid_quantity", f"Le confezioni del formato {fmt.code} non danno litri.", field="lines",
+                                index=index, format_id=fmt.id)
     total = sum((value for _fmt, _units, value in line_values), ZERO)
+    if total <= 0:
+        raise BottlingError(400, "invalid_quantity", "Le confezioni non danno litri.", field="lines")
     density = (kg / total).quantize(DENSITY_PLACES, rounding=ROUND_HALF_UP)
     if density >= 10:  # the column holds 9.9999: kg and litres that cannot both be right
         raise BottlingError(400, "invalid_quantity", "Kg e confezioni non sono compatibili.", field="bulk_kg")
     lot_check = lot_format_problem(policy.lot_format)
     if lot_check:
         raise BottlingError(409, "invalid_lot_format", f"Formato del lotto non valido nelle regole: {lot_check}")
+    unclassified_confirmation(warnings, acknowledge)
 
     with transaction.atomic():
         # 7. the tank
@@ -929,15 +1005,21 @@ def record_run(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category
         order = _lock_order(order_id)
         _require_open(order)
         customer = order.customer
-        is_organic, certification, origin_warnings = lot_provenance(tank)
+        is_organic, certification, certification_name, origin_warnings = lot_provenance(tank)
+        if certification and not labelled:
+            # TL1 and TL2 are not for the DOP/IGP oils (guida v6 §11.2 p. 105)
+            raise BottlingError(409, "tl1_not_allowed_dop",
+                                "Un olio DOP/IGP non si confeziona senza etichetta (TL1): registra il TL con l'etichettatura.",
+                                tank_id=tank.id, certification=certification)
+        origin_code = lot_origin(origin_given, policy, certified=bool(certification))
         # 13. the counter: the lot code goes on the movement (its reference in the deposit
         # statement); the movement only writes rows under the tank lock already held, and a
         # refusal (stock_negative) rolls the number back with everything else
         year = performed_on.year
         number = numbering.allocate(lot_key(year), floor=_lot_floor(year))
         code = render_lot_code(policy.lot_format, year, number)
-        if len(code) > 24:
-            raise BottlingError(409, "invalid_lot_format", f"Il lotto {code} supera la lunghezza ammessa.")
+        if len(code) > LOT_MAX_LENGTH:  # a progressive beyond the digits of the format
+            raise BottlingError(409, "invalid_lot_format", f"Il lotto {code} supera i {LOT_MAX_LENGTH} caratteri.", lot_code=code)
         movement, move_warnings = stock.move(
             kind=TankMovement.KIND_BOTTLING_UNLOAD, tank=tank, owner=customer, kg=kg, liters=total, density=density,
             actor=actor, reason=reason, document_ref=code, occurred_at=moment,
@@ -947,7 +1029,8 @@ def record_run(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category
                 run = BottlingRun.objects.create(
                     order=order, owner=customer, tank=tank, lot_year=year, lot_number=number, lot_code=code,
                     performed_on=performed_on, performed_at=moment, bulk_kg=kg, liters_obtained=total, density_implied=density,
-                    category=category, is_organic=is_organic, certification=certification, labelled=labelled,
+                    category=category, is_organic=is_organic, certification=certification,
+                    certification_name=certification_name, labelled=labelled,
                     best_before=best_before, harvest_campaign=harvest_campaign, origin_code=origin_code, tank_movement=movement,
                     performed_by=actor if getattr(actor, "pk", None) else None, notes=_clean_notes(notes),
                 )
@@ -997,20 +1080,88 @@ def reverse_run(run_id, *, reason, actor):
     return run
 
 
+# --- the labelling of a TL1 lot (TL2) -------------------------------------------------------------
+
+
+def record_labelling(run_id, *, labelled_on=None, reason="", actor):
+    """The TL2 of a TL1 lot, "etichettato il <data>" (guida v6 §8.13.9 p. 80; domain review of
+    wave F, M4): ``(run, warnings)``. ``labelled_on``: None (now), a local day or an aware
+    datetime, through ``stock.registration_moment`` (never in the future; past the SIAN term a
+    reason, 400 ``late_reason_required``, and the warning ``late_registration``), never before
+    the TL (400 ``invalid_date``). 404; 409 ``lot_reversed``, ``already_labelled`` (a TL, or a TL1
+    already labelled), ``lot_delivered`` (every unit already given back: nothing of it is left
+    to label at the mill). Under lock: the request, then the lot. Then
+    ``sian_hooks.on_bottling_labelled`` and the audit ``bottling.run_labelled``; after it the
+    sign of the lot is no longer due."""
+    found = BottlingRun.objects.filter(pk=run_id).values("order_id").first()
+    if found is None:
+        raise BottlingError(404, "not_found", "Lotto non trovato.")
+    try:
+        moment, reason, late = stock.registration_moment(labelled_on, reason, operation="labelling")
+    except stock.StockError as exc:
+        extra = {**exc.extra, "field": "reason" if exc.code == "late_reason_required" else "labelled_on"}
+        raise BottlingError(exc.status, exc.code, str(exc), **extra) from None
+    with transaction.atomic():
+        order = _lock_order(found["order_id"])  # 11
+        run = (BottlingRun.objects.select_for_update(of=("self",)).select_related("owner", "tank")
+               .prefetch_related("lines__format").get(pk=run_id))
+        if run.reversed_at is not None:
+            raise BottlingError(409, "lot_reversed", f"Il lotto {run.lot_code} è stato stornato.", run_id=run.id, lot_code=run.lot_code)
+        if run.labelled or run.labelled_at is not None:
+            raise BottlingError(409, "already_labelled", f"Le confezioni del lotto {run.lot_code} sono già etichettate.",
+                                run_id=run.id, lot_code=run.lot_code)
+        day = timezone.localtime(moment).date()
+        if day < run.performed_on:
+            raise BottlingError(400, "invalid_date", f"L'etichettatura non può precedere il confezionamento del lotto {run.lot_code}.",
+                                field="labelled_on", run_id=run.id, not_before=run.performed_on.isoformat())
+        if lot_balance(run)["zero"]:
+            raise BottlingError(409, "lot_delivered", f"Le confezioni del lotto {run.lot_code} sono già state restituite.",
+                                run_id=run.id, lot_code=run.lot_code)
+        run.labelled_at = max(moment, run.performed_at)  # the same day: never before the TL
+        run.labelled_by = actor if getattr(actor, "pk", None) else None
+        run.save(update_fields=["labelled_at", "labelled_by"])
+        sian_hooks.on_bottling_labelled(run, actor=actor)
+        labelled = timezone.localtime(run.labelled_at)
+        audit("bottling.run_labelled", {
+            "run_id": run.id, "order_id": order.id, "lot_code": run.lot_code, "customer_number": run.owner.customer_number,
+            "labelled_on": labelled.date().isoformat(), "late": bool(late), "reason": reason,
+        }, actor=actor, target=run, before={"labelled_at": None}, after={"labelled_at": labelled.isoformat()})
+        staff_alerts.publish(EVENT, order_id=order.id, run_id=run.id)
+    return run, late
+
+
 # --- the sign of an unlabelled lot (TL1) ----------------------------------------------------------
 
 SIGN_NOTE = ("Confezionato non etichettato (TL1): il cartello resta esposto finché le confezioni sono in giacenza "
              "(guida SIAN v6, par. 8.13.9).")
 
 
+def certification_text(run) -> str:
+    """"atto a divenire DOP/IGP Terra di Bari": the designation of a DOP/IGP lot's oil (guida v6
+    §11.2 p. 104), "" for a lot without a certification."""
+    if not run.certification:
+        return ""
+    return " ".join(part for part in (CERTIFICATION_DESIGNATION, (run.certification_name or "").strip()) if part)
+
+
 def designation(run) -> str:
-    """The designation of a lot's oil: its category with organic and DOP/IGP."""
-    qualifiers = [part for part in ("biologico" if run.is_organic else "", run.certification) if part]
-    return ", ".join([CATEGORIES.get(run.category, run.category or "Olio"), *qualifiers])
+    """The designation of a lot's oil: the guide's wording of its category, organic, and the
+    DOP/IGP "atto a divenire" with its denomination."""
+    qualifiers = [part for part in ("biologico" if run.is_organic else "", certification_text(run)) if part]
+    return ", ".join([oc.label(run.category) or run.category or "Olio", *qualifiers])
 
 
-def origin_label(code) -> str:
-    return ORIGIN_LABELS.get(code, f"macro-area SIAN {code}") if code else "-"
+def origin_specific(run) -> str:
+    """The "origine specifica" of a lot: the denomination of a DOP/IGP lot (guida v6 p. 55)."""
+    return (run.certification_name or "").strip() if run.certification else ""
+
+
+def origin_label(code, specific="") -> str:
+    """The origin as the guide words it (§7.6 p. 55), with the origin specific when it has one:
+    "Italia", "atto a divenire DOP/IGP (Italia), Terra di Bari"."""
+    if not code:
+        return "-"
+    return ", ".join(part for part in (ORIGIN_LABELS.get(code, code), (specific or "").strip()) if part)
 
 
 def capacity_text(value) -> str:
@@ -1020,8 +1171,10 @@ def capacity_text(value) -> str:
 
 def sign_pdf(run_id) -> tuple:
     """``(run, pdf bytes)``: the sign (cartello) of an unlabelled lot (TL1, domain opinion §1,
-    decision 1): lot, units in stock per format with their capacity, designation with origin and
-    organic. 409 ``sign_not_required`` for a labelled lot (TL), ``lot_reversed``. Read only."""
+    decision 1; guida v6 p. 81): lot, units in stock per format with their capacity, designation
+    with the origin (the guide's macro-area and the origin specific) and organic. 409
+    ``sign_not_required`` for a labelled lot (TL) or one labelled since (TL2), ``lot_reversed``.
+    Read only."""
     from io import BytesIO
 
     from reportlab.lib.units import mm
@@ -1037,6 +1190,10 @@ def sign_pdf(run_id) -> tuple:
     if run.labelled:
         raise BottlingError(409, "sign_not_required", "Le confezioni del lotto sono etichettate (TL): il cartello non serve.",
                             run_id=run.id)
+    if run.labelled_at is not None:
+        raise BottlingError(409, "sign_not_required",
+                            f"Le confezioni del lotto sono state etichettate il {timezone.localtime(run.labelled_at):%d/%m/%Y} (TL2): "
+                            "il cartello non serve più.", run_id=run.id)
     balance = lot_balance(run)
     buffer = BytesIO()
     canvas = pdf.new_canvas(buffer, title=f"Cartello {run.lot_code}")
@@ -1051,7 +1208,7 @@ def sign_pdf(run_id) -> tuple:
     y -= 8 * mm
     rows = [
         ("Designazione", designation(run)),
-        ("Origine", origin_label(run.origin_code)),
+        ("Origine", origin_label(run.origin_code, origin_specific(run))),
         ("Confezionato il", run.performed_on.strftime("%d/%m/%Y")),
         ("Proprietario", f"Cliente n. {run.owner.customer_number}"),
     ]

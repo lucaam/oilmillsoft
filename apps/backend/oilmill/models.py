@@ -2261,7 +2261,10 @@ class BottlingRun(models.Model):
     the tank (its ``bottling_unload`` movement, ``tank_movement``); ``liters_obtained`` is Σ units ×
     capacity of the lines, never kg / density; ``density_implied`` = bulk_kg / liters_obtained.
     The lot number comes from ``numbering.allocate("lot:<yy>")`` and is never reused, also after
-    a reversal. Provenance (``is_organic``, ``certification``) from the tank."""
+    a reversal. Provenance (``is_organic``, ``certification``, ``certification_name``) from the
+    tank; ``category`` is a code of ``oilmill.oil_categories`` (``evo`` or ``virgin``, ``pending``
+    with a confirmation). A TL1 lot (``labelled`` False) is labelled later (``labelled_at``: the
+    TL2); a DOP/IGP lot is never a TL1 (guida v6 p. 105)."""
 
     order = models.ForeignKey(BottlingOrder, on_delete=models.PROTECT, related_name="runs")
     owner = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="bottling_runs")
@@ -2279,8 +2282,14 @@ class BottlingRun(models.Model):
     certification = models.CharField(
         max_length=3, choices=Weighing.CERTIFICATION_CHOICES, blank=True, default="", db_default=""
     )
+    # the DOP/IGP denomination of a certified lot, from the tank's provenance: the "origine
+    # specifica" of the origin 13 "atto a divenire DOP/IGP" (guida v6 §7.6 p. 55, §11.2 p. 104)
+    certification_name = models.CharField(max_length=120, blank=True, default="", db_default="")
     # packaged and labelled (TL), or packaged only (TL1, labelled later: TL2), guida v6 §8.13.9
     labelled = models.BooleanField(default=True, db_default=True)
+    # the TL2 of a TL1 lot: when its packages were labelled and by whom (null: not yet, or a TL)
+    labelled_at = models.DateTimeField(null=True, blank=True)
+    labelled_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     best_before = models.DateField(null=True, blank=True)  # the minimum durability date (TMC)
     harvest_campaign = models.CharField(max_length=9, blank=True, default="", db_default="")  # e.g. "2026/2027"
     origin_code = models.CharField(max_length=2, blank=True, default="", db_default="")  # SIAN origin macro-area
@@ -2297,6 +2306,9 @@ class BottlingRun(models.Model):
             models.UniqueConstraint(fields=["lot_year", "lot_number"], name="uq_bottling_run_lot_number"),
             models.CheckConstraint(condition=models.Q(bulk_kg__gt=0), name="bottling_run_bulk_kg_positive"),
             models.CheckConstraint(condition=models.Q(liters_obtained__gt=0), name="bottling_run_liters_positive"),
+            # the TL2 labels a TL1 lot only
+            models.CheckConstraint(condition=models.Q(labelled_at__isnull=True) | models.Q(labelled=False),
+                                   name="bottling_run_tl2_of_tl1"),
         ]
 
     def __str__(self) -> str:
@@ -2332,7 +2344,8 @@ class DeliveryNote(models.Model):
     STATUS_ISSUED = "issued"
     STATUS_VOIDED = "voided"
     STATUS_CHOICES = [(STATUS_ISSUED, "Issued"), (STATUS_VOIDED, "Voided")]
-    DEFAULT_REASON = "Restituzione olio di proprietà in conto deposito"
+    # the causale of the oil of a deposit (T0B), as services.delivery_notes gives it by default
+    DEFAULT_REASON = "Restituzione olio ottenuto da lavorazione conto terzi in conto deposito"
 
     year = models.PositiveSmallIntegerField()
     number = models.PositiveIntegerField()

@@ -30,8 +30,8 @@ const ORDER = {
 const RUN = {
   id: 9, order_id: 41, customer: { id: 7, customer_number: 'C0007' }, tank: { id: 3, code: 'T001', sian_code: 'S1' }, lot_code: 'L26-0007',
   operation: 'TL', labelled: true, performed_at: '2026-11-25T10:00:00+01:00', bulk_kg: '137.40', liters_obtained: '150.00', density_implied: '0.9160',
-  category: 'extra_virgin', is_organic: false, certification: '', residual_liters: '150.00', open: true, has_ddt: false, reversible: true,
-  sign_available: false, reversed_at: null,
+  category: 'evo', is_organic: false, certification: '', certification_name: '', residual_liters: '150.00', open: true, has_ddt: false, reversible: true,
+  sign_available: false, labellable: false, labelled_at: null, performed_on: '2026-11-25', reversed_at: null,
   lines: [{ format: LAT5, units: 30, liters: '150.00', delivered_units: 0, available_units: 30 }],
 }
 let requests
@@ -85,7 +85,7 @@ describe('RunFlyout (the TL)', { timeout: 30_000 }, () => {
     fireEvent.click(screen.getByTestId('bottling-run-save'))
     expect(await screen.findByTestId('bottling-run-lot')).toHaveTextContent('L26-0007')
     const sent = requests.find((request) => request.method === 'POST')
-    expect(sent.body).toEqual({ tank_id: 3, bulk_kg: '137.40', lines: [{ format_id: 1, units: 29 }, { format_id: 2, units: 5 }], category: 'extra_virgin', labelled: true })
+    expect(sent.body).toEqual({ tank_id: 3, bulk_kg: '137.40', lines: [{ format_id: 1, units: 29 }, { format_id: 2, units: 5 }], category: 'evo', labelled: true })
     expect(sent.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     expect(onSaved).toHaveBeenCalled()
     expect(screen.queryByTestId('bottling-run-save')).toBeNull()
@@ -230,5 +230,141 @@ describe('OrderFlyout', { timeout: 30_000 }, () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
     expect(requests.find((request) => request.path === '/bottling/runs/9/reverse/').body).toEqual({ reason: 'Confezioni contate due volte' })
     expect(await screen.findByTestId('bottling-lot-reversed')).toBeInTheDocument()
+  })
+})
+
+// The fix round of wave F: the categories of a milling, the oil awaiting classification confirmed
+// (M5), the DOP/IGP lot always labelled (M3), the TL2 of a TL1 lot (M4), the retry of a request.
+describe('RunFlyout, fix round of wave F', { timeout: 30_000 }, () => {
+  const DOP_TANK = { ...TANK, origins: [{ is_organic: false, certification: 'dop', certification_name: 'Terra di Bari' }], mixed_origin: null }
+  const routes = (tank, answer, policy = POLICY) => ({
+    'GET /admin-policy/bottling/': [200, policy],
+    'GET /packaging-formats/': page([LAT5, BOT1]),
+    'GET /storage-tanks/': page([tank, OTHER_TANK]),
+    'POST /bottling/orders/41/runs/': answer,
+  })
+
+  it('offers the categories of a milling only and saves the oil awaiting classification once confirmed', async () => {
+    stub(routes(TANK, (body) => [201, { run: { ...RUN, category: body.category }, lot_code: 'L26-0007',
+      warnings: [{ code: 'tl_unclassified', severity: 'warning', category: 'pending' }] }]))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    const select = screen.getByTestId('bottling-run-category')
+    expect(within(select).getAllByRole('option').map((option) => option.value)).toEqual(['evo', 'virgin', 'pending', 'lampante'])
+    expect(select).toHaveValue('evo')
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.change(select, { target: { value: 'pending' } })
+    expect(screen.getByTestId('bottling-run-unclassified')).toHaveTextContent(/ICQRF/)
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    expect(requests.some((request) => request.method === 'POST')).toBe(false)
+    expect(screen.getByTestId('bottling-run-unclassified-required')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('bottling-run-unclassified-confirm'))
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    expect(await screen.findByTestId('bottling-run-lot')).toHaveTextContent('L26-0007')
+    const sent = requests.find((request) => request.method === 'POST')
+    expect(sent.body).toMatchObject({ category: 'pending', acknowledge: ['tl_unclassified'] })
+    expect(screen.getByTestId('bottling-run-warning-tl_unclassified')).toBeInTheDocument()
+  })
+
+  it('a tank of DOP/IGP oil gives a labelled lot (TL), whatever the default of the rules', async () => {
+    stub(routes(DOP_TANK, (body) => [201, { run: { ...RUN, ...body, certification: 'dop', certification_name: 'Terra di Bari', origin_code: '13' },
+      lot_code: 'L26-0008', warnings: [] }], { ...POLICY, bottling_default_labelled: false }))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    expect(screen.getByTestId('bottling-run-dop')).toHaveTextContent(/DOP.*13.*Terra di Bari/)
+    const labelled = screen.getByTestId('bottling-run-labelled')
+    expect(labelled).toBeChecked()
+    expect(labelled).toBeDisabled()
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await screen.findByTestId('bottling-run-lot')
+    expect(requests.find((request) => request.method === 'POST').body).toMatchObject({ labelled: true, category: 'evo' })
+  })
+
+  it('a TL1 of a DOP/IGP lot refused by the server says why', async () => {
+    stub(routes(TANK, [409, { detail: 'Un olio DOP/IGP non si confeziona senza etichetta (TL1).', code: 'tl1_not_allowed_dop', certification: 'igp' }],
+      { ...POLICY, bottling_default_labelled: false }))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    expect(screen.getByTestId('bottling-run-labelled')).not.toBeChecked()
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    const error = await screen.findByTestId('bottling-run-error')
+    expect(error).toHaveAttribute('data-code', 'tl1_not_allowed_dop')
+    expect(error).toHaveTextContent(/IGP.*TL1/)
+  })
+})
+
+describe('OrderFlyout, the TL2 of a TL1 lot', { timeout: 30_000 }, () => {
+  const TL1 = { ...RUN, operation: 'TL1', labelled: false, sign_available: true, labellable: true, labelled_at: null, performed_on: '2026-11-20' }
+
+  it('records "etichettato il" with its key; the lot then shows the date and no sign', async () => {
+    let run = TL1
+    stub({
+      'GET /bottling/orders/41/': () => [200, { ...ORDER, can_edit_lines: false, runs: [run] }],
+      'GET /admin-policy/bottling/': [200, POLICY],
+      'POST /bottling/runs/9/labelled/': () => {
+        run = { ...TL1, sign_available: false, labellable: false, labelled_at: '2026-11-25T10:00:00+01:00' }
+        return [200, { run, warnings: [], order: { ...ORDER, runs: [run] } }]
+      },
+    })
+    const onChanged = vi.fn()
+    wrap(<OrderFlyout orderId={41} user={{ role: 'office' }} onClose={vi.fn()} onChanged={onChanged} />)
+    const lot = await screen.findByTestId('bottling-lot-row-L26-0007')
+    expect(within(lot).getByTestId('bottling-run-sign')).toBeInTheDocument()
+    fireEvent.click(within(lot).getByTestId('bottling-run-labelled'))
+    const modal = await screen.findByTestId('bottling-run-labelled-modal')
+    const date = within(modal).getByTestId('bottling-run-labelled-date')
+    expect(date).toHaveValue(millToday())
+    expect(date).toHaveAttribute('min', '2026-11-20')
+    fireEvent.click(within(modal).getByTestId('bottling-run-labelled-confirm'))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    const sent = requests.find((request) => request.path === '/bottling/runs/9/labelled/')
+    expect(sent.body).toEqual({ labelled_on: millToday() })
+    expect(sent.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(toasts.at(-1)).toMatchObject({ color: 'success' })
+    const after = await screen.findByTestId('bottling-lot-labelled')
+    expect(after).toHaveTextContent(/25\/11\/(20)?26/)
+    expect(screen.queryByTestId('bottling-run-sign')).toBeNull()
+    expect(screen.queryByTestId('bottling-run-labelled')).toBeNull()
+  })
+
+  it('a date past the SIAN term asks a reason; a date before the TL is never sent; a refusal stays in the modal', async () => {
+    stub({
+      'GET /bottling/orders/41/': [200, { ...ORDER, can_edit_lines: false, runs: [{ ...TL1, performed_on: '2026-01-02' }] }],
+      'GET /admin-policy/bottling/': [200, POLICY],
+      'POST /bottling/runs/9/labelled/': [409, { detail: 'Il lotto è già stato restituito.', code: 'lot_delivered', run_id: 9 }],
+    })
+    wrap(<OrderFlyout orderId={41} user={{ role: 'admin' }} onClose={vi.fn()} onChanged={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('bottling-run-labelled'))
+    const modal = await screen.findByTestId('bottling-run-labelled-modal')
+    fireEvent.change(within(modal).getByTestId('bottling-run-labelled-date'), { target: { value: '2026-01-01' } })
+    fireEvent.click(within(modal).getByTestId('bottling-run-labelled-confirm'))
+    expect(requests.some((request) => request.method === 'POST')).toBe(false)
+    const late = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(new Date(Date.now() - 8 * 86_400_000))
+    fireEvent.change(within(modal).getByTestId('bottling-run-labelled-date'), { target: { value: late } })
+    fireEvent.click(within(modal).getByTestId('bottling-run-labelled-confirm'))
+    expect(requests.some((request) => request.method === 'POST')).toBe(false)
+    fireEvent.change(within(modal).getByTestId('bottling-run-labelled-reason'), { target: { value: 'Etichette applicate in ritardo' } })
+    fireEvent.click(within(modal).getByTestId('bottling-run-labelled-confirm'))
+    expect(await within(modal).findByTestId('bottling-run-labelled-error')).toHaveAttribute('data-code', 'lot_delivered')
+    expect(requests.find((request) => request.method === 'POST').body).toEqual({ labelled_on: late, reason: 'Etichette applicate in ritardo' })
+    expect(screen.getByTestId('bottling-run-labelled-modal')).toBeInTheDocument()
+  })
+
+  it('a TL lot, a viewer and a lot labelled since get no "etichettato il"; a failed load has its retry', async () => {
+    stub({ 'GET /bottling/orders/41/': [200, { ...ORDER, can_edit_lines: false, runs: [{ ...RUN, labellable: false }] }] })
+    const { unmount } = wrap(<OrderFlyout orderId={41} user={{ role: 'office' }} onClose={vi.fn()} onChanged={vi.fn()} />)
+    await screen.findByTestId('bottling-lot-row-L26-0007')
+    expect(screen.queryByTestId('bottling-run-labelled')).toBeNull()
+    unmount()
+    stub({ 'GET /bottling/orders/41/': [500, { detail: 'Errore del server' }] })
+    wrap(<OrderFlyout orderId={41} user={{ role: 'office' }} onClose={vi.fn()} onChanged={vi.fn()} />)
+    const retry = await screen.findByTestId('bottling-order-retry')
+    fireEvent.click(retry)
+    await waitFor(() => expect(requests.filter((request) => request.path === '/bottling/orders/41/').length).toBe(2))
   })
 })
