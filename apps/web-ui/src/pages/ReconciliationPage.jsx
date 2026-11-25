@@ -29,10 +29,10 @@ import {
   EuiTabs,
   EuiText,
   EuiTitle,
-  EuiToolTip,
 } from '@elastic/eui'
 import { can } from '../capabilities'
 import SaleDocumentFlyout from '../features/byproducts/SaleDocumentFlyout'
+import { SianReconCell, SIAN_RECON_ACTIONS, useSianReconActions } from '../features/sian/reconciliationSian'
 import LinkDocumentFlyout from '../features/credits/LinkDocumentFlyout'
 import PartitaDocumentFlyout from '../features/credits/PartitaDocumentFlyout'
 import ReasonModal from '../features/credits/ReasonModal'
@@ -64,7 +64,7 @@ const PAGE_SIZE = 25
 const STATUSES = ['open', 'resolved', 'closed', 'all']
 const EVENTS = ['payment.', 'credit.', 'reconciliation.', 'queue.']
 
-function PartiteTab() {
+function PartiteTab({ user }) {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
   const [filters, setFilters] = useState({ campaign: '', with_items: false, code: '', q: '' })
@@ -121,13 +121,10 @@ function PartiteTab() {
     { field: 'oil_kg', name: t('reconciliation.columns.oil'), render: (value, row) => (
       <>{value ? formatKg(value) : '—'}{row.oil_corrected && <> <EuiBadge color="accent" data-test-subj="recon-badge-corrected">{t('reconciliation.corrected')}</EuiBadge></>}</>
     ) },
-    { field: 'sian', name: t('reconciliation.columns.sian'), render: (sian) => (sianAvailable && sian?.available !== false
-      ? (sian?.oil_kg ? formatKg(sian.oil_kg) : '—')
-      : (
-        <EuiToolTip content={t('reconciliation.sian_unavailable')} anchorProps={{ 'data-test-subj': 'recon-sian-unavailable' }}>
-          <span tabIndex={0}>—</span>
-        </EuiToolTip>
-      )) },
+    // wave F (ADM-4): the registry's kg and state of the partita, with its link
+    { field: 'sian', name: t('reconciliation.columns.sian'), render: (sian, row) => (
+      <SianReconCell sian={sian} available={sianAvailable} ticketId={row.ticket_id} user={user} />
+    ) },
     { field: 'amount_due', name: t('reconciliation.columns.due'), render: (value, row) => (
       <span data-test-subj="recon-cell-due">{formatEuro(value)}{row.amount_estimated && <> <EuiBadge color="hollow">{t('reconciliation.estimate')}</EuiBadge></>}</span>
     ) },
@@ -325,6 +322,12 @@ function ItemsTab({ user }) {
   const submissions = useSubmissionKeys()
   const { confirm, dialog } = useDialog()
   const canClose = can(user, 'reconciliation.close')
+  // wave F (ADM-4): the registry's actions of MILLING_WITHOUT_SIAN and SIAN_OIL_MISMATCH
+  const sian = useSianReconActions({
+    user,
+    onDone: (message) => done(message),
+    onError: (message) => addToast({ title: message, color: 'danger' }),
+  })
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -409,6 +412,13 @@ function ItemsTab({ user }) {
     if (item.code === 'MILLING_NOT_CERTIFIED' && item.ticket) {
       return `${t('reconciliation.subject.ticket', { number: item.ticket.queue_number })} · ${t('reconciliation.missing', { amount: formatEuro(item.details?.missing) })}`
     }
+    // wave F (ADM-4): the milling's oil and what the registry has of it
+    if (item.code === 'SIAN_OIL_MISMATCH' && item.ticket) {
+      return `${t('reconciliation.subject.ticket', { number: item.ticket.queue_number })} · ${t('reconciliation.sian_mismatch', { oil: formatKg(item.details?.oil_kg), registered: formatKg(item.details?.registered_kg) })}`
+    }
+    if (item.code === 'MILLING_WITHOUT_SIAN' && item.ticket) {
+      return `${t('reconciliation.subject.ticket', { number: item.ticket.queue_number })} · ${t('reconciliation.sian_missing', { oil: formatKg(item.details?.oil_kg) })}`
+    }
     if (item.document) return t('reconciliation.subject.document', { document: documentLabel(t, item.document), amount: formatEuro(item.document.amount) })
     if (item.ticket) return t('reconciliation.subject.ticket', { number: item.ticket.queue_number })
     return item.subject_key
@@ -416,10 +426,19 @@ function ItemsTab({ user }) {
 
   const actionButtons = (item) => (
     <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
-      {item.actions.filter((name) => name !== 'close').map((name) => (
+      {item.actions.filter((name) => name !== 'close' && (!SIAN_RECON_ACTIONS.includes(name) || sian.allowed(name))).map((name) => (
         <EuiFlexItem grow={false} key={name}>
           <OnlineOnly showReason={false}>
-            <EuiButtonEmpty size="xs" onClick={() => (name === 'confirm_document' ? confirmDocument(item) : setAction({ name, item }))} data-test-subj={`recon-action-${name}`}>
+            <EuiButtonEmpty
+              size="xs"
+              isLoading={name === 'create_sian_draft' && sian.busy === item.id}
+              onClick={() => {
+                if (SIAN_RECON_ACTIONS.includes(name)) sian.run(name, item)
+                else if (name === 'confirm_document') confirmDocument(item)
+                else setAction({ name, item })
+              }}
+              data-test-subj={`recon-action-${name}`}
+            >
               {t(`reconciliation.actions.${name}`)}
             </EuiButtonEmpty>
           </OnlineOnly>
@@ -540,6 +559,7 @@ function ItemsTab({ user }) {
         />
       )}
       {dialog}
+      {sian.modal}
       {name === 'close' && (
         <ReasonModal
           title={t('reconciliation.close_title', { code: t(`reconciliation.codes.${action.item.code}`) })}
@@ -570,7 +590,7 @@ export default function ReconciliationPage({ user }) {
         </EuiTabs>
       </EuiPageTemplate.Header>
       <EuiPageTemplate.Section>
-        {tab === 'items' ? <ItemsTab user={user} /> : <PartiteTab />}
+        {tab === 'items' ? <ItemsTab user={user} /> : <PartiteTab user={user} />}
       </EuiPageTemplate.Section>
     </div>
   )

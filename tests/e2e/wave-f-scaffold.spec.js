@@ -14,7 +14,7 @@ const DENIED = /Non hai permesso|You do not have permission/i
 // [menu label, path, placeholder]
 const PAGES = [
   [BOTTLING, '/bottling', 'bottling-placeholder'],
-  [SIAN_REGISTRY, '/sian_registry', 'sian-placeholder'],
+  [SIAN_REGISTRY, '/sian_registry', 'sian-page'], // ADM-4 filled it in: its page (sian.spec.js)
   [BYPRODUCTS, '/byproducts', 'byprod-page'], // ADM-6 filled it in: its page (byproducts.spec.js)
 ]
 const WAVE_E_SECTIONS = ['compliance', 'stock', 'credits', 'notifications']

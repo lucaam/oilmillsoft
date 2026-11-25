@@ -39,6 +39,7 @@ import CreditBadge from '../../features/credits/CreditBadge'
 import CustomerAccountPanel, { customerAccountTab } from '../../features/credits/CustomerAccountPanel'
 import CustomerCompliancePanel, { customerComplianceTab } from '../../features/compliance/CustomerCompliancePanel'
 import CustomerStockPanel, { customerStockTab } from '../../features/stock/CustomerStockPanel'
+import SianSubjectCodeField from '../../features/sian/SianSubjectCodeField'
 import { customerChanges } from './customerConflictFields'
 import {
   STREET_TYPES,
@@ -534,6 +535,8 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
             onChanged }; it decides its own visibility. Outside the form: its own save
             (notice-consent-save) must not submit the customer form. */}
         {editing && slotCustomer && !activeTab && <ConsentPanel customer={slotCustomer} user={user} onChanged={onChanged} />}
+        {/* ADM-4: the customer's subject code at the SIAN (its own PUT, sian.edit), existing customers only */}
+        {editing && slotCustomer && !activeTab && <SianSubjectCodeField customer={slotCustomer} user={user} />}
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
         <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>

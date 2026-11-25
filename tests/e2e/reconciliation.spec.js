@@ -6,7 +6,7 @@ const { amountPattern, creditsApi, millDay, withCreditsPolicy } = require('./hel
 // recorded with "document to be issued" opens an item that linking the receipt resolves; no
 // payment is saved without a document or a reason; closing an item is for the policy's roles
 // (administrators by default); the view per partita with oil, due, paid, certified and the SIAN
-// column unavailable until the register (wave F). No rule ties the SIAN to the fiscal documents.
+// column (the registry of wave F, ADM-4). No rule ties the SIAN to the fiscal documents.
 // Data of F2REC customers made through the API; the policy is never changed here.
 
 const REASON = 'Registratore guasto, scontrino da emettere domani'
@@ -104,7 +104,7 @@ test.describe.serial('Riconciliazione', () => {
     expect(all).toMatchObject({ status: 'closed', close_reason: 'Fattura di prova, annullata dal commercialista' })
   })
 
-  test('ADM5-4: the partita of F2REC01 shows oil, due, paid and certified; the SIAN waits for the register', async ({ page }) => {
+  test('ADM5-4: the partita of F2REC01 shows oil, due, paid and certified, and what the SIAN register has of it', async ({ page }) => {
     await loginAs(page, 'office')
     const c = creditsApi(page)
     const { customer, ticket, credit } = await c.pickedUpPartita('F2REC', { grossKg: 320, oilKg: '48.00' })
@@ -119,8 +119,11 @@ test.describe.serial('Riconciliazione', () => {
     await expect(row.locator('[data-test-subj="recon-cell-due"]')).toContainText(amountPattern(credit.amount_due))
     await expect(row.locator('[data-test-subj="recon-cell-paid"]')).toContainText(amountPattern(paid))
     await expect(row.locator('[data-test-subj="recon-cell-certified"]')).toContainText(amountPattern(certified))
-    await row.locator('[data-test-subj="recon-sian-unavailable"]').hover()
-    await expect(page.getByRole('tooltip')).toContainText(/registro SIAN|SIAN register/)
+    // wave F (ADM-4): the registry has the partita's T0A draft, with its kg and a link
+    const sian = row.locator('[data-test-subj="recon-cell-sian"]')
+    await expect(sian.locator('[data-test-subj="recon-sian-kg"]')).toContainText(/48(?:[.,]00)? kg/)
+    await expect(sian.locator('[data-test-subj="recon-sian-status"]')).toHaveText(/^(Bozza|Draft)$/)
+    await expect(row.locator('[data-test-subj="recon-sian-unavailable"]')).toHaveCount(0)
     // review C1, C2: the amount to certify of a pickup without delivery is its credit, gross
     await expect(row.locator('[data-test-subj="recon-cell-to-certify"]')).toContainText(amountPattern(credit.amount_due))
     await expect(page.locator('[data-test-subj="recon-vat-note"]')).toContainText(/IVA inclusa|VAT included/)

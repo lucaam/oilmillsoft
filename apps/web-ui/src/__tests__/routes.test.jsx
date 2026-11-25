@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { CAPABILITIES, ROUTES, can, canAccess, landingPathFor } from '../routes'
 import * as capabilities from '../capabilities'
@@ -97,11 +98,10 @@ describe('routes and capabilities', () => {
 
 // Wave F placeholders (amministrazione-sian-pacchetti.md §2 F0): ADM-3, ADM-4 and ADM-6 fill
 // them in; until then a page shows its title and calls no API (ADM-6 filled the by-products:
-// features/byproducts/__tests__).
+// features/byproducts/__tests__; ADM-4 the SIAN registry, below and features/sian/__tests__).
 describe('wave F placeholder pages', () => {
   it.each([
     ['bottling', 'Confezionamento', 'bottling-placeholder'],
-    ['sian_registry', 'Registro SIAN', 'sian-placeholder'],
   ])('%s shows its title and calls no API', (id, title, testSubj) => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
@@ -112,12 +112,41 @@ describe('wave F placeholder pages', () => {
   })
 })
 
+// ADM-4 filled the SIAN registry in (amministrazione-sian-pacchetti.md §9.5): the route opens its
+// page, with its title, its tabs and the notice that the export layout is provisional; it reads
+// the lines, the codes, the SIAN policy and the campaigns, and writes nothing.
+describe('the SIAN registry route', () => {
+  it('opens the registry with its tabs and reads only', async () => {
+    const json = (body) => ({ ok: true, status: 200, headers: new Headers(), json: async () => body })
+    const fetchMock = vi.fn(async (url) => {
+      const path = new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')
+      if (path === '/sian/operations/') return json({ count: 0, next: null, previous: null, results: [] })
+      if (path === '/admin-policy/sian/') return json({ sian_four_eyes: false, sian_due_warning_days: 2 })
+      return json({ results: [] })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { Component } = route('sian_registry')
+    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/sian_registry']}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
+    expect(within(screen.getByTestId('sian-page')).getByRole('heading', { name: 'Registro SIAN', level: 1 })).toBeInTheDocument()
+    expect(screen.getByTestId('sian-provisional-notice')).toHaveTextContent('S-AGE-ABAA-C3-11002')
+    expect(['drafts', 'confirmed', 'sent', 'submissions', 'all', 'codes'].map((id) => screen.getByTestId(`sian-tab-${id}`).textContent))
+      .toEqual(['Da rivedere', 'Confermate', 'Inviate', 'Invii ed esiti', 'Tutte', 'Codici'])
+    expect(await screen.findByTestId('sian-empty')).toHaveTextContent('Nessuna bozza da rivedere')
+    const calls = fetchMock.mock.calls.map(([url, init = {}]) => `${init.method ?? 'GET'} ${new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')}`)
+    expect(new Set(calls)).toEqual(new Set(['GET /sian/operations/', 'GET /sian/codes/', 'GET /admin-policy/sian/', 'GET /campaigns/']))
+    // the office neither rebuilds the drafts nor confirms them (policy sian_confirm_roles: admins)
+    expect(screen.queryByTestId('sian-rebuild')).toBeNull()
+    expect(screen.queryByTestId('sian-confirm')).toBeNull()
+    vi.unstubAllGlobals()
+  })
+})
+
 // The administrative rules with the real panels of the wave E packages (their own behaviour is
 // covered by the feature tests): every tab reads its section of AdminPolicy, the compliance tab
 // also the legal thresholds. The route is for ADMINS only; inside, a new version of a legal
 // threshold is for the superuser only (thresholds.write), every policy is editable by both
 // (compliance.policy, stock.admin, credits.policy, ADMINS for the notifications). The wave F
-// sections (bottling, sian) hold the F0 placeholders: no request until ADM-3 and ADM-4.
+// sections: bottling holds the F0 placeholder (no request until ADM-3), sian its panel (ADM-4).
 describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeout: 20_000 }, () => {
   const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
   const ANSWERS = {
@@ -148,6 +177,13 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
       updated_at: null, updated_by_username: null,
     },
     '/admin-policy/byproducts/': { byproduct_unverified_sale: 'confirm', updated_at: null, updated_by_username: null },
+    '/admin-policy/sian/': {
+      sian_confirm_roles: 'admins', sian_four_eyes: false, sian_rettifica_four_eyes: true, sian_due_warning_days: 2,
+      sian_check_policies: {}, sian_export_adapter: 'provisional_csv_v0', sian_establishment_code: '', sian_operator_cuaa: '',
+      sian_registry_start_date: null, sian_default_origin_code: '1', updated_at: null, updated_by: null, sian_reg_days: 6,
+      checks: [{ code: 'code_valid', default: 'block', fixed: true, severity: 'block' }, { code: 'deadline', default: 'warn', fixed: false, severity: 'warn' }],
+      adapters: [{ code: 'provisional_csv_v0', version: '0', official: false, description: '' }], categories: [], origin_codes: ['1', '2'],
+    },
   }
   // the API path of a request, without the base and the query
   const pathOf = (url) => new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')
@@ -210,8 +246,16 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     expect(within(notifications).getByTestId('policy-notify-save')).toBeInTheDocument()
     expect(within(notifications).queryByTestId('policy-notify-read-only')).toBeNull()
 
-    // bottling (ADM-3) and sian (ADM-4): their tabs open their panel
-    for (const id of ['bottling', 'sian']) expect(open(id)).toBeInTheDocument()
+    // bottling (ADM-3): its tab opens its panel
+    expect(open('bottling')).toBeInTheDocument()
+
+    // sian (ADM-4): the policy, editable by the ADMINS; a fixed check is shown read-only
+    const sian = open('sian')
+    expect(await within(sian).findByTestId('policy-sian-save')).toBeInTheDocument()
+    expect(within(sian).getByTestId('policy-sian-roles')).toHaveValue('admins')
+    expect(within(sian).getByTestId('policy-sian-roles')).not.toBeDisabled()
+    expect(within(sian).getByTestId('policy-sian-check-code_valid-fixed')).toBeInTheDocument()
+    expect(within(sian).getByTestId('policy-sian-check-deadline')).toHaveValue('')
 
     // by-products (ADM-6): the sale of an article not verified, editable by the ADMINS
     const byproducts = open('byproducts')
@@ -222,7 +266,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     // every panel read its own section, and nothing was written
     expect(new Set(requests())).toEqual(new Set([
       'GET /admin-policy/compliance/', 'GET /regulatory-thresholds/', 'GET /admin-policy/stock/', 'GET /admin-policy/credits/',
-      'GET /admin-policy/notifications/', 'GET /admin-policy/byproducts/',
+      'GET /admin-policy/notifications/', 'GET /admin-policy/byproducts/', 'GET /admin-policy/sian/',
     ]))
   })
 })
