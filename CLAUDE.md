@@ -5,7 +5,8 @@ Gestionale on-prem per frantoio oleario (molitura conto terzi e conto proprio, c
 Documenti di riferimento:
 - stato e bug noti: [docs/audit/2026-11-stato-progetto.md](docs/audit/2026-11-stato-progetto.md);
 - fasi e normativa: [docs/ROADMAP.md](docs/ROADMAP.md);
-- regole di sviluppo: [docs/development-guidelines.md](docs/development-guidelines.md).
+- regole di sviluppo: [docs/development-guidelines.md](docs/development-guidelines.md);
+- stato, regole e decisioni del titolare, prossimi passi e ripresa su un altro PC: [docs/piano-ripresa.md](docs/piano-ripresa.md).
 
 ## Mappa
 - `apps/backend/` — Django 5 + DRF + Channels + Celery.
