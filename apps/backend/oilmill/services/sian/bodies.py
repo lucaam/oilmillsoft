@@ -248,16 +248,19 @@ def source_body(line) -> dict:
     if groups.get("mix"):
         return {"kind": "mix", "movement_id": int(groups["mix"]), "ticket_id": line.ticket_id}
     if groups.get("run"):
+        # ``labelling``: the TL2 of the lot (``run:<id>:TL2``), else its TL/TL1
         return {"kind": "run", "bottling_run_id": int(groups["run"]),
-                "lot_code": line.bottling_run.lot_code if line.bottling_run_id else None}
+                "lot_code": line.bottling_run.lot_code if line.bottling_run_id else None,
+                "labelling": bool(groups.get("run_step"))}
     if groups.get("ddt"):
         return {"kind": "ddt", "delivery_note_id": int(groups["ddt"]), "bottling_run_id": int(groups["ddt_run"])}
     if groups.get("settlement"):
         return {"kind": "settlement", "settlement_id": line.settlement_id, "ticket_id": line.ticket_id}
     if groups.get("declass"):
-        side = groups["declass_side"]
-        return {"kind": "declass", "movement_id": int(groups["declass"]), "side": "src" if side == "src" else "dst",
-                "tank_id": line.tank_id}
+        # ``side``: ``src`` the oil moved, ``dst`` an owner's DOP/IGP oil in the destination, ``bio``
+        # an owner's organic oil in the destination that is not organic any more
+        side = groups["declass_side"].split(":", 1)[0]
+        return {"kind": "declass", "movement_id": int(groups["declass"]), "side": side, "tank_id": line.tank_id}
     if groups.get("classification"):
         return {"kind": "classification", "classification_id": int(groups["classification"]), "tank_id": line.tank_id}
     if groups.get("manual"):

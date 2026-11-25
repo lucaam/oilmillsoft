@@ -15,11 +15,13 @@ Contract of every hook:
 |---|---|
 | ``on_milling_completed``, ``on_oil_recorded``, ``on_oil_corrected``, ``on_destination_changed`` | ``batch:<id>:T0A`` and ``batch:<id>:T0B`` (only one exists: the destination's; none without oil) |
 | ``on_milling_reopened`` | the lines of the partita never sent are deleted (the partita may go back to the queue) |
-| ``on_tank_movement`` | ``movement:<id>`` (T6, TP1/SP, C4; a transfer on its out, once its in exists, after the ``declass:<out id>:*`` of the DOP/IGP oil it mixes), ``mix:<id>``; nothing for ``milling_load``, ``correction``, ``opening_balance``, ``bottling_unload``, ``legacy`` |
+| ``on_tank_movement`` | ``movement:<id>`` (T6, TP1/SP, C4; a transfer on its out, once its in exists, after the ``declass:<out id>:*`` of the DOP/IGP oil it mixes and of the organic oil of the destination it makes not organic), ``mix:<id>``; nothing for ``milling_load``, ``correction``, ``opening_balance``, ``bottling_unload``, ``legacy`` |
 | ``on_movement_reversed`` | the same keys: the fact is gone |
 | ``on_delivery`` / ``on_delivery_undone`` | ``settlement:<id>:c4`` (the molenda without a tank); the movements have their own hooks |
-| ``on_bottling_run`` / ``on_bottling_run_reversed`` | ``run:<id>`` |
-| ``on_delivery_note`` / ``on_delivery_note_voided`` | ``ddt:<id>:run:<run id>`` per lot, and the document of the T6 of its bulk lines |
+| ``on_bottling_run`` | ``run:<id>`` |
+| ``on_bottling_labelled`` | ``run:<id>:TL2`` (the TL2 of a TL1 lot) |
+| ``on_bottling_run_reversed`` | ``run:<id>`` and ``run:<id>:TL2`` |
+| ``on_delivery_note`` / ``on_delivery_note_voided`` | ``ddt:<id>:run:<run id>`` per lot, the ``run:<run id>:TL2`` of its lots labelled (the litres given back before the labelling), and the document of the T6 of its bulk lines |
 
 ``due_counts(day)``: ``{"due_soon", "overdue"}`` (services.sian.review.due_counts); the task
 ``deadline_refresh`` recomputes the ``deadline`` check of the open lines every morning.
@@ -142,37 +144,46 @@ def on_bottling_run(run, *, actor):
 
 
 def on_bottling_labelled(run, *, actor):
-    """A TL1 lot labelled later (domain review of wave F, M4: the TL2 of guida v6 §8.13.9 p. 80,
-    key ``run:<id>:TL2``). Placeholder of the fix round: bottling calls it once it records the
-    labelling; the SIAN registry fills it in."""
+    """A TL1 lot labelled later (``labelled_at`` set; domain review of wave F, M4): the TL2 of
+    guida v6 §8.13.9 p. 80, key ``run:<id>:TL2``, dated the day of the labelling (its deadline that
+    day + the term). Nothing for a TL (labelled when packaged)."""
+    from .sian import sources
+
+    _sync([sources.labelling_key(run.pk)], actor=actor, reason="Etichettatura registrata")
     return None
 
 
 def on_bottling_run_reversed(run, *, actor):
-    """A ``BottlingRun`` reversed (``reversed_at`` set, its movement reversed): its TL disappears
-    (a draft is cancelled, a line already sent gets a cancelling rettifica)."""
+    """A ``BottlingRun`` reversed (``reversed_at`` set, its movement reversed): its TL and its TL2
+    disappear (a draft is cancelled, a line already sent gets a cancelling rettifica)."""
     from .sian import sources
 
     reason = f"Lotto stornato: {run.reverse_reason}"[:300] if run.reverse_reason else "Lotto stornato"
-    _sync([sources.run_key(run.pk)], actor=actor, reason=reason)
+    _sync(sources.run_keys(run.pk), actor=actor, reason=reason)
     return None
 
 
 def _note_keys(note):
-    from ..models import DeliveryNoteLine
+    """``(t9, tl2, t6)``: the T9 per lot of the note, the TL2 of its lots labelled (a DDT issued
+    before the labelling gave back unlabelled litres the TL2 does not label), the T6 of its bulk."""
+    from ..models import BottlingRun, DeliveryNoteLine
     from .sian import sources
 
     lines = list(DeliveryNoteLine.objects.filter(note_id=note.pk).values_list("kind", "run_id", "tank_movement_id"))
-    t9 = [sources.ddt_key(note.pk, run_id) for kind, run_id, _movement in lines if kind == DeliveryNoteLine.KIND_PACKAGED and run_id]
+    runs = sorted({run_id for kind, run_id, _movement in lines if kind == DeliveryNoteLine.KIND_PACKAGED and run_id})
+    t9 = [sources.ddt_key(note.pk, run_id) for run_id in runs]
+    labelled = BottlingRun.objects.filter(pk__in=runs, labelled_at__isnull=False).order_by("id").values_list("id", flat=True)
+    tl2 = [sources.labelling_key(run_id) for run_id in labelled]
     t6 = [sources.movement_key(movement) for kind, _run, movement in lines if kind == DeliveryNoteLine.KIND_BULK and movement]
-    return t9, t6
+    return t9, tl2, t6
 
 
 def on_delivery_note(note, *, actor):
-    """A ``DeliveryNote`` issued: the T9 of each lot of its packaged lines and the justifying
-    document of the T6 of its bulk lines."""
-    t9, t6 = _note_keys(note)
-    _sync(t9 + t6, actor=actor, reason=f"DDT {note.number}/{note.year} emesso")
+    """A ``DeliveryNote`` issued: the T9 of each lot of its packaged lines, the TL2 of its lots
+    labelled (a DDT dated before the labelling lowers its litres) and the justifying document of
+    the T6 of its bulk lines."""
+    t9, tl2, t6 = _note_keys(note)
+    _sync(t9 + tl2 + t6, actor=actor, reason=f"DDT {note.number}/{note.year} emesso")
     return None
 
 
@@ -183,10 +194,10 @@ def on_delivery_note_voided(note, *, actor):
     an update revision without it."""
     from .sian import register
 
-    t9, t6 = _note_keys(note)
+    t9, tl2, t6 = _note_keys(note)
     number = f"{note.number}/{note.year}"
     reason = f"DDT {number} annullato: {note.void_reason}"[:300] if note.void_reason else f"DDT {number} annullato"
-    register.sync_keys(t9 + t6, actor=actor, reason=reason)  # every row of the note's keys locked by id first
+    register.sync_keys(t9 + tl2 + t6, actor=actor, reason=reason)  # every row of the note's keys locked by id first
     return None
 
 
