@@ -16,9 +16,11 @@ code ``verified=False`` until checked).
 | ``movement:<id>`` of a ``loss`` | a loss | TP1 (a customer's oil) or SP (the mill's) |
 | ``movement:<out id>`` of a ``transfer_out`` | a transfer (with its ``transfer_in``) | T12 / M1; T16 / M2 only for a change of macro-area (never today: the system records no other one) |
 | ``declass:<out id>:src``, ``declass:<out id>:dst:<customer id or "mill">`` | the DOP/IGP oil a transfer mixes with other oil: the oil moved (``src``, in its tank) or an owner's oil in the destination (``dst``), before the transfer | T11 (a customer's oil) or N (the mill's): the origin out of the DOP/IGP circuit (guida v6 §11.2 pp. 104-105: M2 and T16 are not usable for DOP/IGP) |
+| ``declass:<out id>:bio:<customer id or "mill">`` | an owner's organic oil in the destination of a transfer that brings oil not organic: it is not organic any more (the T12/M1 records the change of the oil moved only, ``biologico_fine``) | none: ``needs_code`` with a suggestion, T11 for a customer, O1 for the mill (the administrator decides) |
 | ``mix:<id>`` of a ``milling_load``/``molenda_load`` with ``qualification_after`` | a mix of provenance confirmed in a tank | none: ``needs_code`` with a suggestion, T11 for a customer, N (origin) or O1 (qualification) for the mill |
 | ``classification:<id>`` | an ``OilClassification`` (services.sian.classifications) | T10 / O0 for oil "in attesa di classificazione", T11 / O1 for a change of category |
 | ``run:<id>`` | a bottling run (ADM-3) | TL (labelled) or TL1: kg unloaded, litres obtained, lot |
+| ``run:<id>:TL2`` | the labelling of a TL1 lot (``labelled_at``, guida v6 §8.13.9 p. 80) | TL2: the litres of the lot still at the mill, lot, tank, the day of the labelling |
 | ``ddt:<id>:run:<run id>`` | a delivery note issued, per lot | T9: litres, lot, DDT number/year and date |
 | ``settlement:<id>:c4`` | a molenda without a tank (policy) | C4 without a tank: the ``tank_code`` check blocks it |
 | ``manual:<hex>`` | a line recorded by hand on the portal with no fact behind it (``review.record_manual``) | T10, O0, T11, O1, Z: never a spec |
@@ -65,10 +67,11 @@ TM = TankMovement
 ANY = object()
 
 KEY_PATTERN = re.compile(
-    r"^(?:batch:(?P<batch>\d+):(?P<mode>T0A|T0B)|movement:(?P<movement>\d+)|mix:(?P<mix>\d+)|run:(?P<run>\d+)"
+    r"^(?:batch:(?P<batch>\d+):(?P<mode>T0A|T0B)|movement:(?P<movement>\d+)|mix:(?P<mix>\d+)"
+    r"|run:(?P<run>\d+)(?::(?P<run_step>TL2))?"
     r"|ddt:(?P<ddt>\d+):run:(?P<ddt_run>\d+)|settlement:(?P<settlement>\d+):c4"
-    r"|declass:(?P<declass>\d+):(?P<declass_side>src|dst:(?:\d+|mill))|classification:(?P<classification>\d+)"
-    r"|manual:(?P<manual>[0-9a-f]{32}))$"
+    r"|declass:(?P<declass>\d+):(?P<declass_side>src|dst:(?:\d+|mill)|bio:(?:\d+|mill))"
+    r"|classification:(?P<classification>\d+)|manual:(?P<manual>[0-9a-f]{32}))$"
 )
 MOVEMENT_KINDS = (TM.KIND_MOLENDA_UNLOAD, TM.KIND_RETURN_BULK, TM.KIND_MOLENDA_LOAD, TM.KIND_LOSS, TM.KIND_TRANSFER_OUT)
 MIX_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD)  # a transfer's mix is its own declassification
@@ -104,6 +107,16 @@ def run_key(run_id) -> str:
     return f"run:{run_id}"
 
 
+def labelling_key(run_id) -> str:
+    """The TL2 of a TL1 lot labelled later."""
+    return f"run:{run_id}:TL2"
+
+
+def run_keys(run_id) -> list:
+    """The keys of a lot: its TL/TL1 and its TL2."""
+    return [run_key(run_id), labelling_key(run_id)]
+
+
 def ddt_key(note_id, run_id) -> str:
     return f"ddt:{note_id}:run:{run_id}"
 
@@ -118,6 +131,12 @@ def declass_key(out_id, *, owner_id=ANY) -> str:
     if owner_id is ANY:
         return f"declass:{out_id}:src"
     return f"declass:{out_id}:dst:{MILL if owner_id is None else owner_id}"
+
+
+def bio_key(out_id, owner_id) -> str:
+    """``declass:<out id>:bio:<owner>``: the organic oil of ``owner_id`` (None the mill) in the
+    destination of a transfer that brings oil not organic."""
+    return f"declass:{out_id}:bio:{MILL if owner_id is None else owner_id}"
 
 
 def classification_key(classification_id) -> str:
@@ -573,7 +592,11 @@ def declass_spec(out_id, side, policy):
     before the transfer (B1, guida v6 §11.2 pp. 104-105): T11 for a customer's oil, N for the
     mill's, origin "13" with the denomination → the policy's macro-area, in the same tank:
     - ``src``: the oil moved, in its tank (the kg of the transfer);
-    - ``dst:<owner>``: the owner's oil in the destination (its kg there before the transfer)."""
+    - ``dst:<owner>``: the owner's oil in the destination (its kg there before the transfer).
+    ``bio:<owner>``: ``bio_spec``."""
+    if side.startswith("bio:"):
+        token = side.split(":", 1)[1]
+        return bio_spec(out_id, None if token == MILL else int(token), policy)
     movement = TM.objects.select_related("ticket__campaign").filter(pk=out_id).first()
     if movement is None:
         return None
@@ -608,6 +631,52 @@ def declass_spec(out_id, side, policy):
                  tank_movement_id=movement.id, ticket_id=movement.ticket_id if side == "src" else None, oil_kg=kg,
                  notes=notes[:1000], **_provenance(group, policy), **_end(declassified(group), policy))
     return _derived(spec, tank_id, owner_id, policy, with_end=True)
+
+
+BIO_LOST_NOTE = (
+    "Perdita della qualifica biologica: l'olio biologico nella botte {tank} non è più biologico dopo il travaso di olio non "
+    "biologico dalla botte {source}. Codice da scegliere (suggerito {code}, cambio di qualifica dell'olio {whose}); se la "
+    "perdita è già registrata altrimenti, scarta la riga con il motivo."
+)
+
+
+def bio_spec(out_id, owner_id, policy):
+    """The organic oil of ``owner_id`` (None the mill) already in the destination of a transfer
+    that brings oil not organic: after the transfer the oil there is not organic (organic only when
+    all of it is, services.stock), and the T12/M1 records the change of the oil moved only
+    (``biologico_fine``). No code is chosen by the system: ``needs_code`` with the suggestion T11
+    (a customer's oil) or O1 (the mill's), the administrator decides; the owner's kg there before
+    the transfer, in the same tank. A DOP/IGP oil that leaves the circuit too has its change of
+    origin first (``dst:<owner>``): this line starts from the oil already declassified."""
+    movement = TM.objects.select_related("storage_tank").filter(pk=out_id).first()
+    if movement is None:
+        return None
+    facts = _transfer(movement)
+    if facts is None:
+        return None
+    day = local_day(movement.moved_at)
+    if _before_start(day, policy):
+        return None
+    _out, into, _incoming, _present, result = facts
+    groups = groups_before(into.storage_tank_id, into, owner_id=owner_id)
+    if not groups:
+        return None
+    group = merged(groups)
+    if not group[0] or result[0]:
+        return None  # not organic before the transfer, or still organic after it
+    kg = owners_before(into.storage_tank_id, into).get(owner_id)
+    if kg is None or kg <= 0:
+        return None
+    start = declassified(group) if loses_certification(group, result) else group
+    end = (False, start[1], start[2])
+    third = owner_id is not None
+    suggested = "T11" if third else "O1"
+    notes = BIO_LOST_NOTE.format(tank=into.storage_tank.code, source=movement.storage_tank.code, code=suggested,
+                                 whose="di terzi" if third else "del frantoio")
+    spec = _spec(bio_key(out_id, owner_id), needs_code=True, suggested_code=suggested, operation_date=day,
+                 moment=movement.moved_at, customer_id=owner_id, is_third_party=third, tank_id=into.storage_tank_id,
+                 tank_movement_id=movement.id, oil_kg=kg, notes=notes[:1000], **_provenance(start, policy), **_end(end, policy))
+    return _derived(spec, into.storage_tank_id, owner_id, policy, with_end=True)
 
 
 def _mix_start(movement, after):
@@ -670,27 +739,80 @@ def classification_spec(classification_id, policy):
                  **_provenance(group, policy), **end)
 
 
+def run_provenance(run, policy) -> dict:
+    """The provenance of the oil of a lot (TL, TL1, TL2, T9) as its run recorded it from the tank:
+    organic, the certification and, for a DOP/IGP lot, the origin "13" (atto a divenire DOP/IGP)
+    with its denomination ``certification_name`` as the origin specific (guida v6 §7.6 p. 55,
+    §11.2 p. 104), whatever origin the run holds; another lot the run's origin, else the policy's
+    default macro-area."""
+    certification = run.certification or ""
+    name = (run.certification_name or "").strip() if certification else ""
+    provenance = _provenance((bool(run.is_organic), certification, name), policy)
+    if not certification and run.origin_code:
+        provenance["origin_code"] = run.origin_code
+    return provenance
+
+
 def run_spec(run_id, policy):
     run = BottlingRun.objects.filter(pk=run_id).first()
     if run is None or run.reversed_at is not None or _before_start(run.performed_on, policy):
         return None
-    group = (bool(run.is_organic), run.certification or "", "")
-    if run.certification:
-        movement = TM.objects.filter(pk=run.tank_movement_id).first()
-        names = {name for _organic, certification, name in (groups_before(run.tank_id, movement, owner_id=run.owner_id)
-                                                            if movement else ()) if certification == run.certification and name}
-        group = (bool(run.is_organic), run.certification, next(iter(names)) if len(names) == 1 else "")
-    provenance = _provenance(group, policy)
-    if run.origin_code:
-        provenance["origin_code"] = run.origin_code
     spec = _spec(run_key(run.id), code="TL" if run.labelled else "TL1", operation_date=run.performed_on, moment=run.performed_at,
                  customer_id=run.owner_id, is_third_party=True, tank_id=run.tank_id, bottling_run_id=run.id,
                  tank_movement_id=run.tank_movement_id, oil_kg=quantize(run.bulk_kg), oil_liters=quantize(run.liters_obtained),
                  category=normalize_category(run.category), category_mode="fixed",
-                 dop=_run_dop(run) if run.certification else {}, **provenance)
+                 dop=_run_dop(run) if run.certification else {}, **run_provenance(run, policy))
     if not spec["category"]:
         return _derived(spec, run.tank_id, run.owner_id, policy)
     return spec
+
+
+def labelling_liters(run):
+    """The litres a TL2 labels: the litres of the lot (its TL1) less those given back unlabelled
+    before the labelling (the T9 of the DDTs issued on an earlier day, or on its day before it)."""
+    labelled_at = run.labelled_at
+    day = local_day(labelled_at)
+    returned = (
+        DeliveryNoteLine.objects.filter(run_id=run.id, kind=DeliveryNoteLine.KIND_PACKAGED, note__status=DeliveryNote.STATUS_ISSUED)
+        .filter(Q(note__issued_on__lt=day) | Q(note__issued_on=day, note__created_at__lte=labelled_at))
+        .aggregate(total=Sum("liters"))["total"]
+    )
+    return quantize(run.liters_obtained - (returned or ZERO))
+
+
+def _tl_category(run_id) -> str:
+    """The category of the TL/TL1 line of a lot (its head not cancelled), "" without one."""
+    row = (
+        SianOperation.objects.filter(source_key=run_key(run_id)).exclude(status="cancelled").order_by("-revision")
+        .values_list("category", flat=True).first()
+    )
+    return row or ""
+
+
+def labelling_spec(run_id, policy):
+    """The TL2 of a TL1 lot labelled later (guida v6 §8.13.9 p. 80; domain review of wave F, M4):
+    in litres only (the unit of the code), the litres of the lot still at the mill at the
+    labelling (``labelling_liters``), the lot, its tank, the local day of ``labelled_at``; the
+    category and the provenance of the lot, no document (as the TL). None for a TL (labelled when
+    packaged), a TL1 not labelled yet, a lot reversed, a labelling before the start of the
+    register or with nothing left to label. A DOP/IGP lot is never a TL1 (bottling refuses it):
+    should one be there, the check ``code_valid`` blocks its TL2 (guida v6 §11.2 p. 105)."""
+    run = BottlingRun.objects.filter(pk=run_id).first()
+    if run is None or run.reversed_at is not None or run.labelled or run.labelled_at is None:
+        return None
+    day = local_day(run.labelled_at)
+    if _before_start(day, policy):
+        return None
+    liters = labelling_liters(run)
+    if liters <= 0:
+        return None
+    # the lot's category; a lot recorded without one (before the vocabulary) takes its TL's, else
+    # the office chooses it
+    category = normalize_category(run.category) or _tl_category(run.id)
+    return _spec(labelling_key(run.id), code="TL2", operation_date=day, moment=run.labelled_at, customer_id=run.owner_id,
+                 is_third_party=True, tank_id=run.tank_id, bottling_run_id=run.id, oil_liters=liters,
+                 category=category, category_mode="fixed" if category else "derived",
+                 dop=_run_dop(run) if run.certification else {}, **run_provenance(run, policy))
 
 
 def ddt_spec(note_id, run_id, policy):
@@ -703,9 +825,7 @@ def ddt_spec(note_id, run_id, policy):
         return None
     run = BottlingRun.objects.filter(pk=run_id).first()
     liters = sum((line.liters or ZERO for line in lines), ZERO).quantize(CENT)
-    provenance = _provenance((bool(run.is_organic), run.certification or "", ""), policy)
-    if run.origin_code:
-        provenance["origin_code"] = run.origin_code
+    provenance = run_provenance(run, policy)
     return _spec(ddt_key(note.id, run_id), code="T9", operation_date=note.issued_on,
                  moment=timezone.make_aware(datetime.combine(note.issued_on, time.min)),
                  customer_id=note.customer_id, is_third_party=True, bottling_run_id=run.id, delivery_note_id=note.id,
@@ -744,6 +864,8 @@ def spec_for(source_key, *, policy=None):
     if groups["mix"]:
         return mix_spec(int(groups["mix"]), policy)
     if groups["run"]:
+        if groups["run_step"]:
+            return labelling_spec(int(groups["run"]), policy)
         return run_spec(int(groups["run"]), policy)
     if groups["ddt"]:
         return ddt_spec(int(groups["ddt"]), int(groups["ddt_run"]), policy)
@@ -756,15 +878,25 @@ def spec_for(source_key, *, policy=None):
     return None  # a manual line: no fact behind it
 
 
+def order_key(source_key) -> tuple:
+    """The order of the keys of facts of the same moment: as the keys sort, but the loss of the
+    organic qualification (``declass:*:bio:*``) after the changes of origin of the same transfer
+    (it starts from the oil they declassified), still before the transfer (``movement:``)."""
+    prefix = source_key.split(":", 1)[0]
+    return (prefix, 1 if prefix == "declass" and ":bio:" in source_key else 0, source_key)
+
+
 def declass_keys(out_id) -> list:
-    """The keys of the declassifications a transfer may need (``src`` and one ``dst`` per owner
-    in the destination) and those already with lines: a key whose spec is None registers nothing."""
+    """The keys of the changes a transfer may need before it (``src``, one ``dst`` and one ``bio``
+    per owner in the destination) and those already with lines: a key whose spec is None
+    registers nothing."""
     keys = set(SianOperation.objects.filter(source_key__startswith=f"declass:{out_id}:").values_list("source_key", flat=True))
     into = TM.objects.filter(pair_id=out_id, kind=TM.KIND_TRANSFER_IN).first()
     if into is not None:
         keys.add(declass_key(out_id))
-        keys.update(declass_key(out_id, owner_id=owner_id) for owner_id in owners_before(into.storage_tank_id, into))
-    return sorted(keys)
+        for owner_id in owners_before(into.storage_tank_id, into):
+            keys.update((declass_key(out_id, owner_id=owner_id), bio_key(out_id, owner_id)))
+    return sorted(keys, key=order_key)
 
 
 def keys_of_movement(movement) -> list:

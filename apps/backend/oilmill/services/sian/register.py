@@ -626,6 +626,12 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
             runs = runs.filter(performed_on__gte=floor)
         for run_id, performed in runs.values_list("id", "performed_at"):
             keys.append((performed, sources.run_key(run_id)))
+        # the TL2 of the TL1 lots labelled since the start of the register (the TL1 may be older)
+        labelled = BottlingRun.objects.filter(reversed_at__isnull=True, labelled=False, labelled_at__isnull=False)
+        if moment_floor is not None:
+            labelled = labelled.filter(labelled_at__gte=moment_floor)
+        for run_id, labelled_at in labelled.values_list("id", "labelled_at"):
+            keys.append((labelled_at, sources.labelling_key(run_id)))
         notes = DeliveryNote.objects.filter(status=DeliveryNote.STATUS_ISSUED).prefetch_related("lines")
         if floor is not None:
             notes = notes.filter(issued_on__gte=floor)
@@ -638,8 +644,9 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
             classifications = classifications.filter(classified_on__gte=floor)
         for classification_id, day in classifications.values_list("id", "classified_on"):
             keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.classification_key(classification_id)))
-    # the declassifications of a transfer come before it (same moment: "declass:" < "movement:")
-    keys.sort(key=lambda item: (item[0], item[1]))
+    # the declassifications of a transfer come before it (same moment: "declass:" < "movement:"),
+    # its loss of the organic qualification after its changes of origin (sources.order_key)
+    keys.sort(key=lambda item: (item[0], sources.order_key(item[1])))
     return keys
 
 
@@ -658,7 +665,7 @@ def rebuild(*, actor, since=None, ticket_id=None):
                 continue
             spec = sources.spec_for(key, policy=policy)
             if spec is None:
-                if not key.startswith("declass:"):  # a transfer that mixes no DOP/IGP oil needs none
+                if not key.startswith("declass:"):  # a transfer that mixes no DOP/IGP or organic oil needs none
                     skipped += 1
                 continue
             for line in sync(key, actor=actor, spec=spec, policy=policy):
