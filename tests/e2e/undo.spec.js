@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test')
 const { csrfHeaders, login } = require('./authHelper')
-const { customerApi, form } = require('./helpers/customers')
+const { TEST_TAX_CODE, customerApi, form } = require('./helpers/customers')
 
 // E1 of fase-2-ux-offline.md §4.2: the creation of a customer is undone from the single undo of
 // the header. The deletion of a customer has no undo (owner decision UX-4): it recreated a
@@ -21,7 +21,7 @@ test('E1: la creazione di un cliente si annulla dall\'header, anche dopo il relo
     await page.locator('[data-test-subj="customers-new"]').click()
     await page.getByPlaceholder('Rossi', { exact: true }).fill('E2E')
     await page.getByPlaceholder('Mario', { exact: true }).fill(firstName)
-    await page.getByPlaceholder('RSSMRA80A01H501U').fill('RSSMRA80A01H501U')
+    await page.getByPlaceholder('RSSMRA80A01H501U').fill(TEST_TAX_CODE)
     await page.getByPlaceholder('+39 02 1234567').fill('021234567')
     await page.getByPlaceholder('Garibaldi').fill('Garibaldi')
     await page.locator('[data-test-subj="customer-form-street_number"]').fill('12')
@@ -54,7 +54,7 @@ test('UX-4: eliminare un cliente chiede conferma con il focus su "Annulla" e non
   const api = customerApi(page.request)
   const undoButton = page.locator('[data-test-subj="undo-button"]')
   const created = await page.request.post('/api/v1/customers/', {
-    data: { first_name: firstName, last_name: 'E2E', tax_code: 'RSSMRA80A01H501U', phone: '021234567', street_type: 'Via', street_name: 'Roma', street_number: '1', country_code: 'IT' },
+    data: { first_name: firstName, last_name: 'E2E', tax_code: TEST_TAX_CODE, phone: '021234567', street_type: 'Via', street_name: 'Roma', street_number: '1', country_code: 'IT' },
     headers: await csrfHeaders(page.request),
   })
   expect(created.ok()).toBeTruthy()

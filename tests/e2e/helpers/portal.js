@@ -50,7 +50,9 @@ async function postConfirmed(client, path, body) {
   if (response.status() === 409) {
     const data = await response.json()
     if (data.code !== 'confirmation_required') throw new Error(`${path}: ${JSON.stringify(data)}`)
-    response = await client.post(path, { ...body, acknowledge: (data.warnings || []).map((warning) => warning.code), reason: REASON })
+    const codes = (data.warnings || []).map((warning) => warning.code)
+    // a warning with reason_required is confirmed only in `confirmations` (a plain reason counts as "other")
+    response = await client.post(path, { ...body, acknowledge: codes, confirmations: codes.map((code) => ({ code, reason: REASON })), reason: REASON })
   }
   expect(response.ok(), `${path}: HTTP ${response.status()} ${await response.text()}`).toBeTruthy()
   return response.json()

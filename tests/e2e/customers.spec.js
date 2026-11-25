@@ -1,6 +1,6 @@
 const { test, expect, request, devices } = require('@playwright/test')
 const { SEED_USERS, apiLogin, csrfHeaders, login } = require('./authHelper')
-const { customerApi, form, formField, openEdit, row, showRow } = require('./helpers/customers')
+const { TEST_TAX_CODE, customerApi, form, formField, openEdit, row, showRow } = require('./helpers/customers')
 
 // The customer registry (fase-2-ux-offline.md §2.3, WP7): F1 list and creation, F3 quality
 // chips with their counts, search and Province kept in the address (never the free text), F5
@@ -38,7 +38,7 @@ test.describe('Anagrafica clienti', () => {
       await expect(form(page)).toContainText(/il prossimo è \S+|next is \S+/)
       await page.getByPlaceholder('Rossi', { exact: true }).fill('Demo')
       await page.getByPlaceholder('Mario', { exact: true }).fill(firstName)
-      await page.getByPlaceholder('RSSMRA80A01H501U').fill('RSSMRA80A01H501U')
+      await page.getByPlaceholder('RSSMRA80A01H501U').fill(TEST_TAX_CODE)
       await page.getByPlaceholder('+39 02 1234567').fill('021234567')
       await page.getByPlaceholder('Garibaldi').fill('Garibaldi')
       await page.locator('[data-test-subj="customer-form-street_number"]').fill('12')
@@ -54,7 +54,7 @@ test.describe('Anagrafica clienti', () => {
       await expect(createdRow).toContainText(firstName)
       await expect(createdRow).toContainText('Demo')
       const [stored] = await api.named(firstName)
-      expect(stored).toMatchObject({ last_name: 'Demo', tax_code: 'RSSMRA80A01H501U', street_name: 'Garibaldi', street_number: '12', phone: '021234567', email: '' })
+      expect(stored).toMatchObject({ last_name: 'Demo', tax_code: TEST_TAX_CODE, street_name: 'Garibaldi', street_number: '12', phone: '021234567', email: '' })
     } finally {
       for (const customer of await api.named(firstName)) await api.remove(customer.id)
     }
@@ -138,7 +138,7 @@ test.describe('Anagrafica clienti', () => {
     await apiLogin(office, SEED_USERS.office.username, SEED_USERS.office.password)
     const suffix = Date.now().toString().slice(-6)
     const created = await office.post('/api/v1/customers/', {
-      data: { first_name: `Notifica${suffix}`, last_name: 'E2E', tax_code: 'RSSMRA80A01H501U', phone: '021234567', street_type: 'Via', street_name: 'Roma', street_number: '1', country_code: 'IT' },
+      data: { first_name: `Notifica${suffix}`, last_name: 'E2E', tax_code: TEST_TAX_CODE, phone: '021234567', street_type: 'Via', street_name: 'Roma', street_number: '1', country_code: 'IT' },
       headers: await csrfHeaders(office),
     })
     expect(created.ok()).toBeTruthy()

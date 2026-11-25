@@ -154,8 +154,10 @@ test.describe.serial('Crediti: revisione fiscale', () => {
     await page.locator('[data-test-subj="credits-filter-search"]').fill(customer.customer_number)
     await page.locator(`[data-test-subj="credits-row-${customer.id}"] [data-test-subj="credits-register-payment"]`).click()
     const flyout = page.locator('[data-test-subj="payment-flyout"]')
-    const methods = await flyout.locator('[data-test-subj="payment-method"] option').evaluateAll((options) => options.map((option) => option.value))
-    expect(methods).toEqual(['cash', 'pos', 'bank_transfer', 'cheque', 'other'])
+    // the select is rendered after the click (evaluateAll does not wait): five methods, no oil
+    const options = flyout.locator('[data-test-subj="payment-method"] option')
+    await expect(options).toHaveCount(5)
+    expect(await options.evaluateAll((items) => items.map((option) => option.value))).toEqual(['cash', 'pos', 'bank_transfer', 'cheque', 'other'])
     await expect(flyout.locator('[data-test-subj="payment-vat-note"]')).toContainText(/IVA inclusa|VAT included/)
     await expect(flyout.locator('[data-test-subj="payment-oil-kg"]')).toHaveCount(0)
     // and the API refuses it

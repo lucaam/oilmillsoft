@@ -1,5 +1,7 @@
 const { test, expect } = require('@playwright/test')
 const { SEED_USERS, login, loginAs } = require('./authHelper')
+// the tax code reserved for created customers: one left behind never outranks the seed's C0001
+const { TEST_TAX_CODE } = require('./helpers/customers')
 
 // The application shell (header, sidebar, the single undo, language) and the admin pages. The
 // users tests that lived here are in users.spec.js (WP0 of fase-2-ux-offline.md).
@@ -8,7 +10,7 @@ async function createCustomer(page, { firstName, lastName }) {
   await page.getByRole('button', { name: /New customer|Nuovo cliente/i }).click()
   await page.getByPlaceholder('Rossi', { exact: true }).fill(lastName)
   await page.getByPlaceholder('Mario', { exact: true }).fill(firstName)
-  await page.getByPlaceholder('RSSMRA80A01H501U').fill('RSSMRA80A01H501U')
+  await page.getByPlaceholder('RSSMRA80A01H501U').fill(TEST_TAX_CODE)
   await page.getByPlaceholder('+39 02 1234567').fill('021234567')
   await page.getByPlaceholder('Garibaldi').fill('Garibaldi')
   await page.locator('[data-test-subj="customer-form-street_number"]').fill('12')
@@ -47,7 +49,8 @@ test.describe('Shell and Admin Flows', () => {
       await page.goto('/customers')
       await expect(undoButton).toBeDisabled() // nothing done yet in this session
       await createCustomer(page, { firstName, lastName })
-      expect(await customersNamed(request, firstName)).toHaveLength(1)
+      // the row is the outbox's own until the server answers: wait for the stored customer
+      await expect.poll(async () => (await customersNamed(request, firstName)).length).toBe(1)
     })
 
     await test.step('Open notification panel and clear notifications', async () => {

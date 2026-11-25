@@ -180,7 +180,8 @@ test.describe('Portale cliente dal QR', () => {
   })
 
   test('PORT-2: dopo la consegna con molenda il portale mostra la molenda e l\'olio restituito', async ({ browser }) => {
-    const delivery = await withAdmin((client) => deliver(client, partita.ticket.id, { payment_mode: 'oil' }))
+    // the molenda of a T0A partita goes into a tank of the mill (review B1: required by default)
+    const delivery = await withAdmin(async (client) => deliver(client, partita.ticket.id, { payment_mode: 'oil', tank_id: (await seededTank(client, 'S2')).id }))
     expect(delivery.settlement.ticket_id, 'the delivery of the partita').toBe(partita.ticket.id)
     const context = await anonymousContext(browser)
     try {
