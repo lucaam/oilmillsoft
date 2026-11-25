@@ -11,9 +11,9 @@ const SIAN_REGISTRY = /^(Registro SIAN|SIAN registry)$/
 const BYPRODUCTS = /^(Sottoprodotti|By-products)$/
 const ADMIN_POLICIES = /^(Regole amministrative|Administrative rules)$/
 const DENIED = /Non hai permesso|You do not have permission/i
-// [menu label, path, placeholder]
+// [menu label, path, placeholder]; ADM-3 filled the bottling page in (its own spec: bottling.spec.js)
 const PAGES = [
-  [BOTTLING, '/bottling', 'bottling-placeholder'],
+  [BOTTLING, '/bottling', 'bottling-page'],
   [SIAN_REGISTRY, '/sian_registry', 'sian-placeholder'],
   [BYPRODUCTS, '/byproducts', 'byprod-placeholder'],
 ]
