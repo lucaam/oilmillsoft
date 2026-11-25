@@ -138,9 +138,9 @@ Passate all'agente F0-BE prima delle migrazioni `0079`-`0083`.
 | Ritiro dello sfuso (`return_bulk`) | T6 | `movement:<id>` | Il documento viene dal DDT dello sfuso, quando c'è |
 | Perdita di olio di terzi | TP1 (p. 81) | `movement:<id>` | Motivo nelle note |
 | Perdita di olio del frantoio | **SP** (§8.11.8 p. 73) | `movement:<id>` | SS per un supero, che oggi le giacenze non registrano |
-| Travaso, olio di terzi | T12, oppure **T16** se la botte di arrivo ha olio di origine diversa (DOP/IGP o macro-area) (§8.13.6 p. 78-79) | `movement:<id dell'uscita>` | Il solo BIO è una qualifica: T12 con categoria e qualifica di inizio e fine |
-| Travaso, olio del frantoio | M1, oppure **M2** con origine diversa (p. 68-69) | `movement:<id dell'uscita>` | |
-| Miscela confermata (`qualification_after`) | terzi: T11 o T16; frantoio: N (origine) o O1 (qualifica) | `mix:<id del movimento>` | `needs_code=True` con un codice suggerito: la guida cita T11 e T16 per lo stesso caso (domanda all'ICQRF) |
+| Travaso, olio di terzi | T12; se mescola olio DOP/IGP con altro olio, **prima T11** sull'olio DOP (chiavi `declass:<id dell'uscita>:src` e `:dst:<proprietario>`), poi T12. **T16 solo** per un cambio di macro-area (corretto dalla revisione, §5) | `movement:<id dell'uscita>` | Il solo BIO è una qualifica: T12 con categoria e qualifica di inizio e fine |
+| Travaso, olio del frantoio | M1; con olio DOP/IGP mescolato, **prima N** (cambio di origine), poi M1. **M2 solo** per un cambio di macro-area (corretto, §5) | `movement:<id dell'uscita>` | |
+| Miscela confermata (`qualification_after`) | terzi: T11; frantoio: N (origine) o O1 (qualifica) | `mix:<id del movimento>` | `needs_code=True` con un codice suggerito (T16 escluso: vietato per DOP/IGP, §5) |
 | TL / TL1 | TL / TL1 | `run:<id>` | `oil_kg` = kg scaricati, `oil_liters` = litri ottenuti, lotto, botte; categoria dal `BottlingRun` |
 | DDT, per ogni lotto | T9 | `ddt:<id>:run:<id del run>` | Litri, lotto, numero/anno e data del DDT; data = `issued_on` |
 | Correzione dell'olio (ADM-1) e movimento `correction` del T0B | nessun codice proprio | aggiorna `batch:*` | `on_tank_movement` **ignora** `milling_load`, `correction`, `opening_balance` e `bottling_unload`, altrimenti le righe si duplicano |
@@ -227,9 +227,10 @@ Le righe sono ordinate per (data, `registration_seq`).
 - **P19**:
   - perdita di olio del frantoio → SP;
   - perdita di olio di terzi → TP1.
-- **P20**:
-  - travaso di olio di terzi in una botte con olio DOP → T16;
-  - lo stesso per il frantoio → M2.
+- **P20** (corretto, §5):
+  - travaso di olio di terzi in una botte con olio DOP → T11 sull'olio DOP, poi T12;
+  - olio del frantoio in una botte DOP di un cliente → T11, poi M1;
+  - olio DOP del frantoio → N, poi M1.
 - **P21**: T0A completata senza olio, poi olio registrato → la T0A ha i kg.
 - **P22**: batch senza olio con una bozza, la partita torna in coda → 200, nessun ProtectedError.
 - **P23**: con `sian_no_broadband`, `due_date` = D+7.
@@ -342,3 +343,63 @@ Le righe sono ordinate per (data, `registration_seq`).
 3. Nelle condizioni del servizio, di chi sono la sansa e il nocciolino della molitura conto terzi?
 4. Va emesso un DDT anche per le restituzioni T0A? In questa ondata non c'è.
 5. La vendita di nocciolino a privati anonimi va fatta solo con il documento commerciale?
+
+## 5. Revisione dell'implementazione (25/11/2026) e correzioni
+
+L'agente `esperto-frantoio` ha confrontato il codice (`668d542`) con questo parere e con la guida. Le correzioni sono nel giro di correzione dell'ondata F.
+
+### Correzione di questo parere
+**T16 e M2 sono vietati per l'olio DOP/IGP.** La guida (§11.2 pp. 104-105) li elenca tra i "codici operazioni non utilizzabili per la gestione degli oli DOP/IGP", insieme a TL1, TL2 e SS.
+- Per togliere un olio dal circuito DOP si usa N per il frantoio (p. 104) e T11 per i terzi (p. 80).
+- Un travaso che mescola olio DOP/IGP con altro olio diventa quindi due righe:
+  - un cambio di origine sull'olio DOP;
+  - poi il travaso T12/M1.
+- T16 e M2 restano solo per un cambio di macro-area, che oggi non si verifica.
+- Sono corretti sopra la tabella degli eventi e il criterio P20.
+
+### Aggiunte decise dalla revisione
+- **Classificazione dell'olio.**
+  - **Nuovo fatto**: `classification:<id>` (modello `OilClassification`). Genera:
+    - T10 per i terzi e O0 per il frantoio, da "in attesa di classificazione" (guida §8.13.8 p. 80, §8.11.4 pp. 69-70);
+    - T11 o O1 per un declassamento.
+  - **Perché serve**: senza, il TL di un olio extra vergine da una botte T0B "in attesa" sarebbe bloccato.
+  - **Riga manuale**: è ammessa anche senza fatto per T10, O0, T11, O1 e Z.
+- **Scadenza di un reinserimento.** Un `insert` dopo uno scarto ha scadenza data dell'operazione + termine. "Creazione + termine" vale solo per le rettifiche (`update`, `cancel`) di righe registrate (guida §7.1 p. 53).
+- **Campi DOP/IGP** (guida p. 105):
+  - data e ora di raccolta;
+  - data e ora di molitura;
+  - annata;
+  - serie dei collarini;
+  - capacità della confezione;
+  - data e numero del certificato.
+
+  Il controllo `dop_fields_required` è per ora un **avviso**, in attesa della risposta del titolare sull'imbottigliamento DOP.
+- **Un solo vocabolario delle categorie** (`oilmill/oil_categories.py`):
+  - le categorie sono extra vergine, vergine, lampante e in attesa di classificazione, con le diciture della guida;
+  - olio di oliva e olio di sansa non escono da una molitura conto terzi;
+  - un TL di olio "in attesa" chiede una conferma.
+- **Lotti DOP/IGP**:
+  - origine 13 "atto a divenire", con la denominazione;
+  - TL1 vietato;
+  - TL2 registrato con un'azione "etichettato il…".
+- **Registro**:
+  - **Valori di fine operazione**: biologico, origine e origine specifica.
+  - **Molenda**: data del documento uguale al giorno del movimento per T6 e C4 con "vedasi note". Il segnaposto "da indicare" della fattura non supera il controllo del documento.
+  - **SP e TP1**: si esportano come scarico.
+
+### Domande nuove
+**ICQRF / AGEA**
+1. Mescolando olio DOP con olio non DOP nel conto terzi, vanno bene T11 e poi T12?
+2. Quali campi DOP di p. 105 valgono per T0A/T0B, TL e T9?
+3. Il C4 della molenda deve indicare il fornitore, cioè il conferente?
+4. Olio biologico mescolato con olio convenzionale nella botte di arrivo:
+   - basta il biologico di fine sul T12?
+   - oppure serve un T11/O1 proprio?
+
+**Commercialista**
+1. L'indirizzo del destinatario è obbligatorio nel DDT (C.M. 225/E/1996)?
+2. Nella nota del T6 della molenda va citata l'autofattura o la fattura del cliente?
+
+**Titolare**
+1. Si confeziona olio DOP/IGP? Se sì, come si gestiscono i collarini?
+2. Chi classifica l'olio (analisi), e quando?
