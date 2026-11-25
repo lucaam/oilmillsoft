@@ -4,7 +4,8 @@ amministrazione-parere-ondata-f.md, which prevails).
 
 Articles (``ByProduct``, ADMINS): code, name, ``kind`` (only solid by-products that are not
 waste: the pit, or another one; sansa and vegetation water have their own SIAN codes and rules
-and never come here), the weight of a unit (a bag: 3 decimals, fixed once the article has
+and never come here: an ``other`` article whose name declares them is 400
+``kind_not_solid_byproduct``), the weight of a unit (a bag: 3 decimals, fixed once the article has
 movements) and its ``classification``. Until an administrator classifies it ``by_product``,
 with a note that points to the technical sheet or the opinion (D.Lgs. 152/2006 art. 184-bis,
 Allegato X), it is ``unverified``: the sale follows the policy ``byproduct_unverified_sale``
@@ -49,6 +50,7 @@ register (an open question for the ICQRF: the pit may be a movement of sansa). `
 gives the kg of pit sold per period, for a manual G* registration should the ICQRF ask for one.
 """
 
+import re
 from datetime import datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -101,6 +103,8 @@ MANUAL_KINDS = {BM.KIND_PRODUCTION: BM.DIRECTION_IN, BM.KIND_ADJUSTMENT_IN: BM.D
 ADJUSTMENT_KINDS = (BM.KIND_ADJUSTMENT_IN, BM.KIND_ADJUSTMENT_OUT)
 REPORT_GROUPS = ("month", "day")
 REPORT_KINDS = ("nocciolino", "other", "all")
+# what an article of kind "other" never is (_check_scope): sansa ("sanse"), vegetation water
+NOT_SOLID_BYPRODUCT = re.compile(r"\bsans[ae]\b|\bacqu[ae]\s+di\s+vegetazione\b", re.IGNORECASE)
 
 
 class ByProductError(Exception):
@@ -288,6 +292,28 @@ def _snapshot(product):
     }
 
 
+def _kind_value(data):
+    """The ``kind`` of a body (400 ``invalid_kind``; a list or an object too, never a TypeError)."""
+    kind = data.get("kind")
+    if not credits.is_choice(kind, ByProduct.KIND_CHOICES):
+        raise ByProductError(400, "invalid_kind", "Tipo di sottoprodotto non valido.", field="kind")
+    return kind
+
+
+def _check_scope(name, kind):
+    """``other`` is only a solid by-product that is not waste (domain opinion of wave F §3,
+    decision 4): a name that declares sansa or vegetation water is refused (400
+    ``kind_not_solid_byproduct``), because they have their own SIAN codes and rules. The pit may
+    say it comes from the sansa."""
+    if kind == ByProduct.KIND_OTHER and NOT_SOLID_BYPRODUCT.search(name or ""):
+        raise ByProductError(
+            400, "kind_not_solid_byproduct",
+            "Sansa e acque di vegetazione non sono sottoprodotti solidi di questo registro: hanno i loro codici SIAN "
+            "(G*/TG*) e le loro regole, anche per lo spandimento.",
+            field="name",
+        )
+
+
 def _product_text(data, field, maximum, *, required):
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ""
@@ -305,7 +331,7 @@ def _classification_values(data, current):
             raise ByProductError(400, "invalid_product", "La nota accompagna la classificazione.", field="classification_note")
         return None
     value = data.get("classification")
-    if value not in dict(ByProduct.CLASSIFICATION_CHOICES):
+    if not credits.is_choice(value, ByProduct.CLASSIFICATION_CHOICES):
         raise ByProductError(400, "invalid_classification", "Classificazione non valida.", field="classification")
     if value == current:
         return None
@@ -331,9 +357,8 @@ def create_product(data, *, actor):
     data = data if isinstance(data, dict) else {}
     code = _product_text(data, "code", CODE_MAX, required=True).upper()
     name = _product_text(data, "name", NAME_MAX, required=True)
-    kind = data.get("kind") or ByProduct.KIND_NOCCIOLINO
-    if kind not in dict(ByProduct.KIND_CHOICES):
-        raise ByProductError(400, "invalid_kind", "Tipo di sottoprodotto non valido.", field="kind")
+    kind = ByProduct.KIND_NOCCIOLINO if data.get("kind") in (None, "") else _kind_value(data)
+    _check_scope(name, kind)
     weight = parse_weight(data.get("unit_weight_kg"))
     is_active = data.get("is_active", True)
     if not isinstance(is_active, bool):
@@ -371,10 +396,10 @@ def update_product(product_id, data, *, actor):
             product.name = _product_text(data, "name", NAME_MAX, required=True)
             fields.append("name")
         if "kind" in data:
-            if data["kind"] not in dict(ByProduct.KIND_CHOICES):
-                raise ByProductError(400, "invalid_kind", "Tipo di sottoprodotto non valido.", field="kind")
-            product.kind = data["kind"]
+            product.kind = _kind_value(data)
             fields.append("kind")
+        if "name" in data or "kind" in data:
+            _check_scope(product.name, product.kind)
         if "is_active" in data:
             if not isinstance(data["is_active"], bool):
                 raise ByProductError(400, "invalid_product", "is_active: vero o falso.", field="is_active")
@@ -441,8 +466,11 @@ def record_movement(product_id, data, *, actor):
     an article: ``{kind?, units, reason?, occurred_at?}``. 409 ``stock_negative``,
     ``product_inactive`` (an inactive article only goes out)."""
     data = data if isinstance(data, dict) else {}
-    kind = data.get("kind") or BM.KIND_PRODUCTION
-    if kind not in MANUAL_KINDS:
+    kind = data.get("kind")
+    if kind in (None, ""):
+        kind = BM.KIND_PRODUCTION
+    # a list or an object is a 400, never the TypeError of the dict lookup (security review, BASSO 9)
+    if not credits.is_choice(kind, MANUAL_KINDS):
         raise ByProductError(400, "invalid_kind", "Movimento: produzione, rettifica in entrata o in uscita.", field="kind")
     units = parse_units(data.get("units"))
     reason = clean_reason(data.get("reason"), required=kind in ADJUSTMENT_KINDS)
@@ -613,16 +641,6 @@ def _cash_limit(day) -> Decimal:
         raise ByProductError(409, "threshold_missing", str(exc), threshold=thresholds.CASH_LIMIT) from None
 
 
-def cash_in_window(customer, day, window_days) -> Decimal:
-    """The customer's cash within ``window_days`` of ``day``: payments and by-product sales not voided."""
-    since, until = day - timedelta(days=window_days), day + timedelta(days=window_days)
-    payments = Payment.objects.filter(customer=customer, method=Payment.METHOD_CASH, voided_at__isnull=True,
-                                      received_on__gte=since, received_on__lte=until).aggregate(total=Sum("amount"))["total"]
-    sales = ByProductSale.objects.filter(customer=customer, method=Payment.METHOD_CASH, voided_at__isnull=True,
-                                         sold_on__gte=since, sold_on__lte=until).aggregate(total=Sum("amount"))["total"]
-    return money((payments or ZERO) + (sales or ZERO))
-
-
 def _acknowledged(data):
     raw = data.get("acknowledge") or []
     return {code for code in raw if isinstance(code, str)} if isinstance(raw, list) else set()
@@ -647,7 +665,7 @@ def record_sale(data, *, actor):
         if customer_id is None:
             raise ByProductError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
     method = data.get("method")
-    if method not in dict(ByProductSale.METHOD_CHOICES):
+    if not credits.is_choice(method, ByProductSale.METHOD_CHOICES):
         raise ByProductError(400, "invalid_method", "Metodo di pagamento non valido.", field="method")
     lines = _parse_lines(data.get("lines"))
     sold_on = _parse_day(data.get("sold_on"), "sold_on", default=timezone.localdate())
@@ -712,7 +730,8 @@ def record_sale(data, *, actor):
             _check_stock(product, units)
         if limit is not None and customer is not None:
             window = policy.cash_split_window_days
-            cumulated = money(cash_in_window(customer, sold_on, window) + total)
+            # one window with the payments (credits.cash_in_window): a payment counts the sales too
+            cumulated = money(credits.cash_in_window(customer, sold_on, window) + total)
             if cumulated >= limit:
                 to_confirm.append({"code": CASH_SPLIT_WARNING, "severity": "warning", "total": text(cumulated),
                                    "limit": text(limit), "window_days": window})
@@ -841,12 +860,16 @@ def _cause(document_id, voided_at):
     return "document_voided" if voided_at is not None else "document_unconfirmed"
 
 
-def detect_items() -> list:
-    """The reconciliation provider of the sales (services.reconciliation, ``refresh(sale=...)``
-    and the nightly scan): ``SALE_WITHOUT_DOCUMENT`` for every sale not voided without a document
-    that certifies (none, voided, or an ``other`` one still to be confirmed). ``details``: ids,
+def detect_items(sale_ids=None) -> list:
+    """The reconciliation provider of the sales (services.reconciliation): ``SALE_WITHOUT_DOCUMENT``
+    for every sale not voided without a document that certifies (none, voided, or an ``other``
+    one still to be confirmed). ``sale_ids``: only those sales (``refresh(sale=...)``, the sale
+    and the other sales of its document); None: all of them (the nightly scan). ``details``: ids,
     the amount, the method and the cause."""
-    rows = ByProductSale.objects.filter(voided_at__isnull=True).filter(
+    sales = ByProductSale.objects.filter(voided_at__isnull=True)
+    if sale_ids is not None:
+        sales = sales.filter(pk__in=list(sale_ids))
+    rows = sales.filter(
         Q(fiscal_document__isnull=True) | ~FiscalDocument.certifying_q("fiscal_document__")
     ).values_list("id", "customer_id", "campaign_id", "amount", "method", "fiscal_document_id", "fiscal_document__voided_at")
     return [

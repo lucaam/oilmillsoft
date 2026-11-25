@@ -12,6 +12,7 @@ import ByProductsPage from '../../../pages/ByProductsPage'
 import PriceListPage from '../../../pages/PriceListPage'
 import ByProductsPolicyPanel from '../ByProductsPolicyPanel'
 import MovementModal from '../MovementModal'
+import ProductFlyout from '../ProductFlyout'
 import SaleFlyout from '../SaleFlyout'
 import { kgOf, parseUnits, parseWeight, signedUnits, sumAmounts } from '../byproductsApi'
 
@@ -187,6 +188,43 @@ describe('MovementModal', () => {
     expect(writes[1].body).toEqual({ kind: 'adjustment_out', units: 2, reason: 'Sacchi rotti in magazzino' })
   })
 
+  it('retries the same movement with its key, and any changed field is a new key', async () => {
+    // security review, BASSO 5: a key kept after a change made the server answer the new movement
+    // with the stored answer of the previous one (Idempotent-Replayed), and nothing was recorded
+    let calls = 0
+    const { writes } = server([[/^POST \/byproducts\/3\/movements\/$/, () => {
+      calls += 1
+      if (calls < 6) throw new TypeError('Failed to fetch') // no answer: the outcome is unknown
+      return [{ id: 5, kind: 'adjustment_out', units: 3 }, 201]
+    }]])
+    const onSaved = vi.fn()
+    wrap(<MovementModal product={pit()} kind="adjustment_in" canAdjust onClose={vi.fn()} onSaved={onSaved} />)
+    const attempt = async (count) => {
+      fireEvent.click(screen.getByTestId('byprod-movement-save'))
+      await waitFor(() => expect(writes).toHaveLength(count))
+      await waitFor(() => expect(screen.getByTestId('byprod-movement-save')).not.toBeDisabled())
+    }
+    fireEvent.change(screen.getByTestId('byprod-movement-units'), { target: { value: '2' } })
+    fireEvent.change(screen.getByTestId('byprod-movement-reason'), { target: { value: 'Sacchi ritrovati in magazzino' } })
+    await attempt(1)
+    expect(screen.getByTestId('byprod-movement-error')).toBeInTheDocument()
+    await attempt(2) // the same body: the same key
+    fireEvent.change(screen.getByTestId('byprod-movement-kind'), { target: { value: 'adjustment_out' } })
+    await attempt(3)
+    fireEvent.change(screen.getByTestId('byprod-movement-date'), { target: { value: '2020-01-15' } })
+    await attempt(4)
+    fireEvent.change(screen.getByTestId('byprod-movement-reason'), { target: { value: 'Sacchi rotti in magazzino' } })
+    await attempt(5)
+    fireEvent.change(screen.getByTestId('byprod-movement-units'), { target: { value: '3' } })
+    fireEvent.click(screen.getByTestId('byprod-movement-save'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const keys = writes.map((write) => write.headers['Idempotency-Key'])
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(keys[1]).toBe(keys[0])
+    expect(new Set(keys).size).toBe(5) // a new key after each change of kind, day, reason and bags
+    expect(writes[5].body).toEqual({ kind: 'adjustment_out', units: 3, occurred_at: '2020-01-15', reason: 'Sacchi rotti in magazzino' })
+  })
+
   it('offers only the production without stock.adjust', () => {
     server([])
     wrap(<MovementModal product={pit()} kind="adjustment_out" canAdjust={false} onClose={vi.fn()} onSaved={vi.fn()} />)
@@ -271,6 +309,22 @@ describe('ByProductsPage', { timeout: 20_000 }, () => {
     wrap(<ByProductsPage user={office} />)
     expect(await screen.findByTestId('byprod-load-error')).toBeInTheDocument()
     expect(screen.queryByTestId('byprod-stock-empty')).toBeNull()
+  })
+})
+
+describe('ProductFlyout', { timeout: 20_000 }, () => {
+  it('explains why an "other" article cannot be sansa or vegetation water', async () => {
+    const { writes } = server([[/^POST \/byproducts\/$/, [{ detail: 'Sansa', code: 'kind_not_solid_byproduct', field: 'name' }, 400]]])
+    const onSaved = vi.fn()
+    wrap(<ProductFlyout product={null} onClose={vi.fn()} onSaved={onSaved} />)
+    fireEvent.change(screen.getByTestId('byprod-product-code'), { target: { value: 'san1' } })
+    fireEvent.change(screen.getByTestId('byprod-product-name'), { target: { value: 'Sansa vergine' } })
+    fireEvent.change(screen.getByTestId('byprod-product-kind'), { target: { value: 'other' } })
+    fireEvent.click(screen.getByTestId('byprod-product-save'))
+    const error = await screen.findByTestId('byprod-product-error')
+    expect(error).toHaveTextContent('hanno i loro codici SIAN (G*/TG*)')
+    expect(writes[0].body).toMatchObject({ code: 'SAN1', name: 'Sansa vergine', kind: 'other' })
+    expect(onSaved).not.toHaveBeenCalled()
   })
 })
 

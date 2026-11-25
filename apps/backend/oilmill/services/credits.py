@@ -35,7 +35,8 @@ Rules: residual = ``amount_due`` − allocations of payments not voided; a resid
 the credit; an amount lowered under what is allocated gives the excess back to the payments
 (most recent allocation first). Cash (R6): a payment, or the cash allocated to one partita, at
 or above ``CASH_LIMIT`` (in force on ``received_on``) is refused; the customer's cash on other
-partite within ``cash_split_window_days`` reaching it asks a confirmation with a note. Every
+partite and in by-product sales (``cash_in_window``, wave F) within ``cash_split_window_days``
+reaching it asks a confirmation with a note. Every
 payment has a fiscal document (a new one, an existing one, or the reason it is still to be
 issued: then the reconciliation item ``PAYMENT_WITHOUT_DOCUMENT`` opens). Never a rule between
 fiscal documents and the SIAN.
@@ -71,6 +72,7 @@ from ..models import (
     VOID_FISCAL_CANCELLATION,
     VOID_KIND_CHOICES,
     AdminPolicy,
+    ByProductSale,
     Campaign,
     Customer,
     FiscalDocument,
@@ -171,6 +173,15 @@ def parse_day(value, field, *, default=None, allow_future=False):
     if not allow_future and day > timezone.localdate():
         raise CreditError(400, "invalid_date", f"La data non può essere futura ({field}).", field=field)
     return day
+
+
+def is_choice(value, choices) -> bool:
+    """``value`` is one of the codes of ``choices`` (Django choices, or a collection of codes): a
+    list or an object sent where a code is expected is a 400 of the caller, never the TypeError
+    of a dict lookup (500)."""
+    if not isinstance(value, str):
+        return False
+    return any(value == (choice[0] if isinstance(choice, (list, tuple)) else choice) for choice in choices)
 
 
 def reason_text(value, *, code, field="reason", minimum=REASON_MIN_LENGTH):
@@ -661,10 +672,26 @@ def _cash_limit(day) -> Decimal:
     return money(threshold(thresholds.CASH_LIMIT, on=day))
 
 
+def cash_in_window(customer, day, window_days) -> Decimal:
+    """The customer's cash within ``window_days`` of ``day`` (R6, ``cash_split_suspect``): the
+    payments in cash and the by-product sales in cash (ADM-6, their gross ``amount``), neither
+    voided. One sum for both: a payment counts the sales and a sale the payments
+    (services.byproducts). The callers hold the customer's lock (§1.4)."""
+    since, until = day - timedelta(days=window_days), day + timedelta(days=window_days)
+    payments = Payment.objects.filter(
+        customer=customer, method=Payment.METHOD_CASH, voided_at__isnull=True, received_on__gte=since, received_on__lte=until,
+    ).aggregate(total=Sum("amount"))["total"]
+    sales = ByProductSale.objects.filter(
+        customer=customer, method=Payment.METHOD_CASH, voided_at__isnull=True, sold_on__gte=since, sold_on__lte=until,
+    ).aggregate(total=Sum("amount"))["total"]
+    return money((payments or ZERO) + (sales or ZERO))
+
+
 def _check_cash(customer, received_on, amount, plan, *, acknowledge, notes, policy):
     """R6: 400 ``cash_limit`` for a payment, or the cash of one partita, at or above the limit;
     409 ``confirmation_required`` (``cash_split_suspect``) for the customer's cash within the
-    window reaching it, unless acknowledged with a note. Returns the acknowledged codes."""
+    window (payments and by-product sales, ``cash_in_window``) reaching it, unless acknowledged
+    with a note. Returns the acknowledged codes."""
     limit = _cash_limit(received_on)
     if amount >= limit:
         raise CreditError(400, "cash_limit", f"Pagamento in contanti non ammesso da {limit} € in su.", limit=text(limit))
@@ -673,11 +700,7 @@ def _check_cash(customer, received_on, amount, plan, *, acknowledge, notes, poli
             raise CreditError(400, "cash_limit", f"I contanti imputati alla partita raggiungerebbero {limit} €.",
                               limit=text(limit), credit_id=credit.id, ticket_id=credit.ticket_id)
     window = policy.cash_split_window_days
-    others = Payment.objects.filter(
-        customer=customer, method=Payment.METHOD_CASH, voided_at__isnull=True,
-        received_on__gte=received_on - timedelta(days=window), received_on__lte=received_on + timedelta(days=window),
-    ).aggregate(total=Sum("amount"))["total"] or ZERO
-    total = money(others + amount)
+    total = money(cash_in_window(customer, received_on, window) + amount)  # the by-product sales count too
     if total < limit:
         return []
     warning = {"code": "cash_split_suspect", "severity": "warning", "total": text(total), "limit": text(limit),
@@ -735,7 +758,7 @@ def _document_fields(raw):
     if not isinstance(raw, dict):
         raise CreditError(400, "invalid_document", "Documento fiscale non valido.")
     kind = raw.get("kind")
-    if kind not in dict(FiscalDocument.KIND_CHOICES):
+    if not is_choice(kind, FiscalDocument.KIND_CHOICES):
         raise CreditError(400, "invalid_document", "Tipo di documento non valido.", field="kind")
     number = raw.get("number").strip() if isinstance(raw.get("number"), str) else ""
     if not number or len(number) > 40:
@@ -750,7 +773,7 @@ def _document_fields(raw):
     if kind == FiscalDocument.KIND_OTHER:
         # review C3: what the "other" document is, and a note that explains it
         other_kind = raw.get("other_kind")
-        if other_kind not in dict(FiscalDocument.OTHER_KIND_CHOICES):
+        if not is_choice(other_kind, FiscalDocument.OTHER_KIND_CHOICES):
             raise CreditError(400, "document_subtype_required",
                               "Indica il sottotipo del documento: autofattura, operazione esonerata o altro.",
                               field="other_kind")
@@ -892,7 +915,7 @@ def record_payment(data, *, actor):
     if not isinstance(customer_id, int) or isinstance(customer_id, bool):
         raise CreditError(400, "invalid_customer", "Cliente mancante.", field="customer_id")
     method = data.get("method")
-    if method not in dict(Payment.METHOD_CHOICES):
+    if not is_choice(method, Payment.METHOD_CHOICES):
         raise CreditError(400, "invalid_method", "Metodo di pagamento non valido.", field="method")
     if method == Payment.METHOD_OIL:
         # review B2: the oil would enter the mill outside its stock and its register; the payment
@@ -1002,7 +1025,7 @@ def void_fields(data, *, earliest):
     ``earliest`` (400 ``corrective_document_required``, ``invalid_date``)."""
     data = data if isinstance(data, dict) else {}
     kind = data.get("void_kind")
-    if kind not in dict(VOID_KIND_CHOICES):
+    if not is_choice(kind, VOID_KIND_CHOICES):
         raise CreditError(400, "void_kind_required",
                           "Indica se è un errore di inserimento o un annullamento fiscale.", field="void_kind")
     reason = reason_text(data.get("reason"), code="reason_required", minimum=3)
@@ -1504,7 +1527,7 @@ def set_payment_terms(customer_id, data, *, actor):
             customer.payment_terms_agreement = agreement
         if "vat_regime" in data:
             regime = data.get("vat_regime")
-            if regime not in dict(Customer.VAT_REGIME_CHOICES):
+            if not is_choice(regime, Customer.VAT_REGIME_CHOICES):
                 raise CreditError(400, "invalid_vat_regime", "Regime IVA non valido.", field="vat_regime")
             if regime != customer.vat_regime:
                 customer.vat_regime_checked_at = timezone.now()

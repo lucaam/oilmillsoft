@@ -21,6 +21,10 @@ Review of wave E (amministrazione-revisione-ondata-e.md): every amount is gross
 certification delay (C5) and why it was voided (C4); a document its subtype and confirmation
 (C3: ``POST /fiscal-documents/{id}/confirm/``, ADMINS) and the corrective document of its void.
 The policy section has ``price_list_vat_mode`` and ``milling_certification_grace_days``.
+
+Wave F (ADM-6): a document pays the by-product sales recorded with it, as the reconciliation
+counts them: ``paid_amount`` includes the sales not voided (``sales_amount``, ``sales_count``;
+the detail lists them in ``sales``) and ``unlinked`` leaves out the documents with a sale.
 """
 
 import csv
@@ -28,7 +32,7 @@ import io
 import re
 
 from django.db import transaction
-from django.db.models import Count, Max, OuterRef, Prefetch, Q, Subquery, Sum
+from django.db.models import Count, ExpressionWrapper, F, Max, OuterRef, Prefetch, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.urls import path
@@ -40,6 +44,7 @@ from rest_framework.views import APIView
 from ..idempotency import idempotent
 from ..models import (
     AdminPolicy,
+    ByProductSale,
     Campaign,
     Customer,
     FiscalDocument,
@@ -648,9 +653,17 @@ class PaymentFiscalDocumentView(APIView):
 
 
 def _documents_queryset():
+    """The documents with what pays them and what they are linked to. Wave F (ADM-6): a by-product
+    sale not voided is paid with its document as a payment is, as the reconciliation counts it
+    (``detect_documents``): ``paid_amount`` is the payments' plus the sales' (``sales_amount``,
+    ``sales_count``), and a document with a sale is never ``unlinked``."""
     money_field = PartitaCredit._meta.get_field("amount_due").clone()
     paid = (
         Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
+        .order_by().values("fiscal_document").annotate(total=Sum("amount")).values("total")
+    )
+    sold = (
+        ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
         .order_by().values("fiscal_document").annotate(total=Sum("amount")).values("total")
     )
     linked = (
@@ -658,16 +671,23 @@ def _documents_queryset():
         .order_by().values("document").annotate(total=Sum("amount")).values("total")
     )
     return FiscalDocument.objects.select_related("customer", "confirmed_by").annotate(
-        paid_amount=Coalesce(Subquery(paid, output_field=money_field), money(0), output_field=money_field),
+        payments_amount=Coalesce(Subquery(paid, output_field=money_field), money(0), output_field=money_field),
+        sales_amount=Coalesce(Subquery(sold, output_field=money_field), money(0), output_field=money_field),
         linked_amount=Coalesce(Subquery(linked, output_field=money_field), money(0), output_field=money_field),
         payments_count=Coalesce(Subquery(
             Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
+            .order_by().values("fiscal_document").annotate(n=Count("id")).values("n")
+        ), 0),
+        sales_count=Coalesce(Subquery(
+            ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
             .order_by().values("fiscal_document").annotate(n=Count("id")).values("n")
         ), 0),
         links_count=Coalesce(Subquery(
             FiscalDocumentCredit.objects.filter(document=OuterRef("pk"))
             .order_by().values("document").annotate(n=Count("id")).values("n")
         ), 0),
+    ).annotate(
+        paid_amount=ExpressionWrapper(F("payments_amount") + F("sales_amount"), output_field=money_field),
     )
 
 
@@ -687,8 +707,10 @@ def document_payload(document, *, detail=False):
         **_void_payload(document),
         "confirmed_by": document.confirmed_by.get_username() if document.confirmed_by_id else None,
         "paid_amount": text(getattr(document, "paid_amount", 0)),
+        "sales_amount": text(getattr(document, "sales_amount", 0)),
         "linked_amount": text(getattr(document, "linked_amount", 0)),
         "payments_count": getattr(document, "payments_count", 0),
+        "sales_count": getattr(document, "sales_count", 0),
         "links_count": getattr(document, "links_count", 0),
     }
     if detail:
@@ -696,6 +718,12 @@ def document_payload(document, *, detail=False):
             {"id": payment.id, "received_on": payment.received_on.isoformat(), "amount": text(payment.amount),
              "method": payment.method, "voided": payment.voided_at is not None}
             for payment in document.payments.order_by("id")
+        ]
+        # wave F (ADM-6): the by-product sales paid with it (ids, day, amount, method: no names)
+        data["sales"] = [
+            {"id": sale.id, "sold_on": sale.sold_on.isoformat(), "amount": text(sale.amount), "method": sale.method,
+             "voided": sale.voided_at is not None}
+            for sale in document.byproduct_sales.order_by("id")
         ]
         data["credits"] = [
             {"link_id": link.id, "credit_id": link.credit_id, "ticket_id": link.ticket_id,
@@ -732,8 +760,8 @@ class FiscalDocumentsView(APIView):
             if request.query_params.get("date_to"):
                 queryset = queryset.filter(issued_on__lte=credits.parse_day(request.query_params["date_to"], "date_to",
                                                                             allow_future=True))
-            if _bool_param(request, "unlinked"):
-                queryset = queryset.filter(voided_at__isnull=True, payments_count=0, links_count=0)
+            if _bool_param(request, "unlinked"):  # nothing pays it (payments, by-product sales) nor links it
+                queryset = queryset.filter(voided_at__isnull=True, payments_count=0, sales_count=0, links_count=0)
             if (request.query_params.get("include_voided") or "").strip().lower() in {"0", "false", "no"}:
                 queryset = queryset.filter(voided_at__isnull=True)
             if _bool_param(request, "to_confirm"):  # C3: the "other" documents an administrator confirms
@@ -891,7 +919,7 @@ def _validate_policy(data, policy):
             elif field == "member_payment_terms_days":
                 values[field] = None if value in (None, "") else _day_value(value, 0, 365)
             elif field in CHOICE_FIELDS:
-                if value not in CHOICE_FIELDS[field]:
+                if not credits.is_choice(value, CHOICE_FIELDS[field]):  # a list is a 400, never a TypeError
                     raise ValueError("Valore non ammesso.")
                 values[field] = value
             elif field == "reconciliation_item_policies":
