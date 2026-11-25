@@ -157,6 +157,9 @@ def parse_json_lines(value):
         message = item.get("message") or ""
         if not isinstance(number, str) or len(number.strip()) > 40 or not isinstance(message, str) or len(message) > 500:
             raise SianError(400, "invalid_outcome", f"lines[{index}]: numero (40) o messaggio (500) troppo lunghi.", field="lines")
+        if "\x00" in number or "\x00" in message:  # Postgres refuses the NUL in a text: a 400, never a 500
+            raise SianError(400, "invalid_outcome", f"lines[{index}]: caratteri non validi nel numero o nel messaggio.",
+                            field="lines")
         lines.append(OutcomeLine(operation_id=operation_id, revision=None, outcome=outcome,
                                  sian_operation_number=number.strip(), message=message.strip()))
     return lines

@@ -231,6 +231,14 @@ class CustomerSerializer(serializers.ModelSerializer):
             "issues": sorted(set(issues)),
         }
 
+    def get_fields(self):
+        """The SIAN subject code for the office (STAFF) only: never for the tablet, the forklift
+        or a nested payload read by them (the queue of the tablet)."""
+        fields = super().get_fields()
+        if not reader_is_staff(self):
+            fields.pop("sian_subject_code", None)
+        return fields
+
     class Meta:
         model = Customer
         fields = [
@@ -273,15 +281,17 @@ class CustomerSerializer(serializers.ModelSerializer):
             "preferred_language",
             "reminders_opt_out",
             "reminders_opt_out_at",
+            "sian_subject_code",
             "created_at",
             "version",
         ]
         # notice consent (F8) and the objection to the reminders (review D1): written only by their
         # own endpoints, which audit them; version: the If-Match of an edit
-        # (models.VersionedModel), never written by a client
+        # (models.VersionedModel), never written by a client; the SIAN subject code (ADM-4) only
+        # by PUT /customers/{id}/sian-subject/, and read by the office only (get_fields)
         read_only_fields = [
             "consent_email", "consent_sms", "consent_updated_at", "preferred_language", "reminders_opt_out",
-            "reminders_opt_out_at", "version",
+            "reminders_opt_out_at", "sian_subject_code", "version",
         ]
         extra_kwargs = {
             "tax_code": {"validators": []},
@@ -353,21 +363,28 @@ class StaffSummariesViewMixin:
         return super().get_serializer(*args, **kwargs)
 
 
+def reader_is_staff(serializer) -> bool:
+    """Whether ``serializer`` is read by the office (STAFF), once per serializer: from the
+    context's ``staff_reader`` when the view set it, else from the request's user (a query); no
+    request (a payload built by a service): not staff."""
+    if not hasattr(serializer, "_staff_reader"):
+        staff = serializer.context.get(STAFF_READER)
+        if staff is None:
+            from .permissions import STAFF, has_role
+
+            request = serializer.context.get("request")
+            staff = request is not None and has_role(request.user, *STAFF)
+        serializer._staff_reader = bool(staff)
+    return serializer._staff_reader
+
+
 class StaffReaderMixin:
     """``_reader_is_staff()``, once per serializer (with many=True one child serializes every
     row): from the context's ``staff_reader`` when the view set it, else from the request's
     user (a query). ``get_fields`` drops STAFF_ONLY_FIELDS for anyone else."""
 
     def _reader_is_staff(self):
-        if not hasattr(self, "_staff_reader"):
-            staff = self.context.get(STAFF_READER)
-            if staff is None:
-                from .permissions import STAFF, has_role
-
-                request = self.context.get("request")
-                staff = request is not None and has_role(request.user, *STAFF)
-            self._staff_reader = bool(staff)
-        return self._staff_reader
+        return reader_is_staff(self)
 
     def get_fields(self):
         fields = super().get_fields()

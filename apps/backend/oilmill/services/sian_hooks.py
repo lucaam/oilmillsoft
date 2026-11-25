@@ -15,7 +15,7 @@ Contract of every hook:
 |---|---|
 | ``on_milling_completed``, ``on_oil_recorded``, ``on_oil_corrected``, ``on_destination_changed`` | ``batch:<id>:T0A`` and ``batch:<id>:T0B`` (only one exists: the destination's; none without oil) |
 | ``on_milling_reopened`` | the lines of the partita never sent are deleted (the partita may go back to the queue) |
-| ``on_tank_movement`` | ``movement:<id>`` (T6, TP1/SP, C4; a transfer on its out, once its in exists), ``mix:<id>``; nothing for ``milling_load``, ``correction``, ``opening_balance``, ``bottling_unload``, ``legacy`` |
+| ``on_tank_movement`` | ``movement:<id>`` (T6, TP1/SP, C4; a transfer on its out, once its in exists, after the ``declass:<out id>:*`` of the DOP/IGP oil it mixes), ``mix:<id>``; nothing for ``milling_load``, ``correction``, ``opening_balance``, ``bottling_unload``, ``legacy`` |
 | ``on_movement_reversed`` | the same keys: the fact is gone |
 | ``on_delivery`` / ``on_delivery_undone`` | ``settlement:<id>:c4`` (the molenda without a tank); the movements have their own hooks |
 | ``on_bottling_run`` / ``on_bottling_run_reversed`` | ``run:<id>`` |
@@ -177,22 +177,16 @@ def on_delivery_note(note, *, actor):
 
 
 def on_delivery_note_voided(note, *, actor):
-    """A ``DeliveryNote`` voided: its T9 disappear and its T6 lose the document."""
-    from ..models import SianOperation
+    """A ``DeliveryNote`` voided: its T9 disappear and its T6 lose the document. The document
+    removed is a change of the source like any other (services.sian.sources ``documents_removed``):
+    a draft clears it, a confirmed line goes back to draft with ``needs_review``, a line sent gets
+    an update revision without it."""
     from .sian import register
 
     t9, t6 = _note_keys(note)
     number = f"{note.number}/{note.year}"
-    register.lock_keys(t9 + t6)  # every row of the note's keys, by increasing id
-    # the T6 drafts that carried this DDT go back to the movement's own reference (or none)
-    for line in SianOperation.objects.filter(source_key__in=t6, status="draft", document_type="ddt",
-                                             document_number=number).order_by("id"):
-        line.document_type = ""
-        line.document_number = ""
-        line.document_date = None
-        line.save(update_fields=["document_type", "document_number", "document_date", "updated_at"])
     reason = f"DDT {number} annullato: {note.void_reason}"[:300] if note.void_reason else f"DDT {number} annullato"
-    register.sync_keys(t9 + t6, actor=actor, reason=reason)
+    register.sync_keys(t9 + t6, actor=actor, reason=reason)  # every row of the note's keys locked by id first
     return None
 
 

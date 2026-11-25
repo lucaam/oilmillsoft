@@ -12,9 +12,11 @@
 
 A line moves the stock by its code: a load (T0B, C4, SS) adds its kg to (tank, owner, category);
 an unload (T6, TP1, SP, TL...) takes them; a transfer (T12, T16, M1, M2) takes them from ``tank``
-and adds them to ``tank_to`` with ``category_end``; a change (T10, T11, O1, N) moves them from
-``category`` to ``category_end`` in the same tank. T0A (given back at once), T9 (packaged oil)
-and the generic Z move nothing here. ``owner`` is the customer, None the mill.
+and adds them to ``tank_to`` with ``category_end``; a change (T10/O0 a classification, T11/O1 a
+change of category, T11/N a change of origin) moves them from ``category`` to ``category_end``
+in the same tank, so the unloads after a classification draw from the new category. T0A (given
+back at once), T9 (packaged oil) and the generic Z move nothing here. ``owner`` is the customer,
+None the mill.
 """
 
 from collections import defaultdict

@@ -55,7 +55,7 @@ def _files(content):
 
 
 def _rows(data):
-    return list(csv.DictReader(io.StringIO(data.decode("utf-8")), delimiter=";"))
+    return list(csv.DictReader(io.StringIO(data.decode("utf-8-sig")), delimiter=";"))
 
 
 def test_p07_three_confirmed_lines_make_the_provisional_zip(client):
@@ -76,7 +76,8 @@ def test_p07_three_confirmed_lines_make_the_provisional_zip(client):
     readme = files["LEGGIMI.txt"].decode("utf-8")
     assert "Non è il tracciato S-AGE-ABAA-C3-11002" in readme and "IT123" in readme
     assert hashlib.sha256(files["operazioni.csv"]).hexdigest() in readme
-    header = files["operazioni.csv"].decode("utf-8").splitlines()[0]
+    assert files["operazioni.csv"].startswith(b"\xef\xbb\xbf")  # the BOM: a spreadsheet reads the accents
+    header = files["operazioni.csv"].decode("utf-8-sig").splitlines()[0]
     assert header == ";".join(OPERATION_COLUMNS)
     rows = _rows(files["operazioni.csv"])
     assert len(rows) == 3

@@ -286,7 +286,16 @@ def test_the_revision_rules(client):
     assert (response.status_code, response.json()["code"]) == (409, "rettifica_exists")
     other, _batch = _draft()
     mark_sent(other)
+    # MEDIO 3: the fact is still there, a cancellation would be undone by the next sync
     response = post(admin, f"{URL}{other.id}/rettifica/", {"reason": "Registrazione da annullare", "action": "cancel"})
+    assert (response.status_code, response.json()["code"], response.json()["source_key"]) == (409, "source_present",
+                                                                                              other.source_key)
+    assert SianOperation.objects.filter(source_key=other.source_key).count() == 1
+    # a line recorded by hand with no fact behind it is cancelled with the original's kg
+    manual = post(admin, f"{URL}manual/", {"code": "Z", "operation_date": TODAY.isoformat(), "sian_operation_number": "2026/77",
+                                           "reason": "Operazione registrata sul portale", "oil_kg": "48.00",
+                                           "notes": "Rettifica inventariale concordata"}).json()
+    response = post(admin, f"{URL}{manual['id']}/rettifica/", {"reason": "Registrazione da annullare", "action": "cancel"})
     assert (response.status_code, response.json()["action"], response.json()["oil_kg"]) == (201, "cancel", "48.00")
 
 

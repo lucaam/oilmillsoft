@@ -8,7 +8,7 @@ import pytest
 
 from oilmill.models import AdminPolicy, SianOperation, TankMovement
 from oilmill.services import sian_hooks, stock
-from oilmill.services.sian import SianError, checks, review
+from oilmill.services.sian import SianError, checks, register, review
 from oilmill.tests.factories import (
     BottlingRunLineFactory,
     DeliveryNoteLineFactory,
@@ -349,7 +349,9 @@ def test_density_out_of_range_warns_for_oil_measured_in_litres(admin):
     assert (result["passed"], result["density"]) == (False, "0.9500")
 
 
-def test_a_transfer_that_changes_category_needs_another_code(admin):
+def test_a_transfer_may_change_category_a_change_of_origin_may_not(admin):
+    """M9 (guida v6 pp. 69, 79): T12 and M1/M2 may change the category from the start to the end;
+    N changes the origin only, so a change of category needs T10/T11 (terzi), O0/O1 (frantoio)."""
     source, target = tank(), tank()
     customer = producer()
     deposit(source, customer=customer, kg="100.00", actor=admin)
@@ -358,7 +360,11 @@ def test_a_transfer_that_changes_category_needs_another_code(admin):
     transfer = line(f"movement:{movements[0].id}")
     SianOperation.objects.filter(pk=transfer.pk).update(category_end="evo")
     result = _raw(transfer)["category_consistent"]
+    assert result["passed"] and "problems" not in result
+    SianOperation.objects.filter(pk=transfer.pk).update(code=register.code_row("N", TODAY), customer=None, is_third_party=False)
+    result = _raw(line(transfer.source_key))["category_consistent"]
     assert "change_requires_code" in result["problems"]
+    assert result["message"] == "Un cambio di categoria richiede T10/T11 (terzi), O0/O1 (frantoio)."
 
 
 def test_the_catalogue_lists_fixed_and_configurable_checks():

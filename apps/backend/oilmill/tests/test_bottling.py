@@ -544,7 +544,9 @@ def test_a_refused_tl_calls_no_hook(office, monkeypatch):
 
 def test_the_staff_event_carries_ids_only(office, monkeypatch):
     published = []
-    monkeypatch.setattr("oilmill.services.staff_alerts.publish", lambda event, **ids: published.append((event, ids)))
+    # ``actor`` is the author (a User, sent as actor_id): the SIAN hook of the TL passes it
+    monkeypatch.setattr("oilmill.services.staff_alerts.publish",
+                        lambda event, actor=None, **ids: published.append((event, ids)))
     customer = CustomerFactory(full_name="Vincenzina Lopopolo")
     storage = deposit(customer)
     five = can()

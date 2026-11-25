@@ -16,6 +16,7 @@ Modules:
   stock per (tank, owner, category);
 - ``review``: the office's actions (edit, check, confirm, withdraw, discard, revision, manual
   entry), the codes, the subject code, the policy, the deadlines;
+- ``classifications``: the classification of the oil of an owner in a tank (T10/O0, T11/O1);
 - ``submissions``: the file of the confirmed lines and its outcome;
 - ``adapters``: the export formats (``provisional_csv_v0``);
 - ``bodies``: the lines and the submissions as the API gives them.
@@ -25,40 +26,42 @@ The vocabulary below is shared by all of them.
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from ... import oil_categories
+
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 REASON_MIN, REASON_MAX = 10, 300
 
-# --- oil categories (the SIAN list of categories is not verified: guida v6 p. 97, ICQRF 9) -----
-CATEGORY_EVO = "evo"
-CATEGORY_VIRGIN = "virgin"
-CATEGORY_LAMPANTE = "lampante"
-CATEGORY_PENDING = "pending"  # "in attesa di classificazione" (guida v6 p. 77)
-CATEGORIES = {
-    CATEGORY_EVO: "Olio extravergine di oliva",
-    CATEGORY_VIRGIN: "Olio vergine di oliva",
-    CATEGORY_LAMPANTE: "Olio lampante",
-    CATEGORY_PENDING: "In attesa di classificazione",
-}
-# the names another package may use for the same category (ADM-3's BottlingRun.category)
-CATEGORY_ALIASES = {
-    "extravergine": CATEGORY_EVO, "extra_virgin": CATEGORY_EVO, "extra-virgin": CATEGORY_EVO, "ev": CATEGORY_EVO,
-    "vergine": CATEGORY_VIRGIN, "lampante_oil": CATEGORY_LAMPANTE, "unclassified": CATEGORY_PENDING,
-    "in_attesa": CATEGORY_PENDING, "awaiting_classification": CATEGORY_PENDING, "pending_classification": CATEGORY_PENDING,
-}
-# the categories that need the origin in the register (guida v6 §7.6 p. 55)
-ORIGIN_CATEGORIES = frozenset({CATEGORY_EVO, CATEGORY_VIRGIN, CATEGORY_PENDING})
-DEFAULT_CATEGORY = CATEGORY_PENDING
+# --- oil categories: one vocabulary, oilmill/oil_categories.py (codes, the guide's labels, the old
+# names read as aliases, the categories with an origin); the SIAN numeric codes of the categories
+# (guida v6 p. 97) are the official adapter's business ------------------------------------------
 
-# --- origin: the SIAN macro-areas "1".."14"; "13" is the DOP/IGP "atto a divenire" -------------
+# --- origin: the SIAN macro-areas "1".."14" (guida v6 §7.6 p. 55); "12" DOP/IGP (Italia), "13"
+# "atto a divenire DOP/IGP (Italia)", "14" DOP/IGP (estero) (§11.2 p. 104) --------------------------
 ORIGIN_CODES = tuple(str(number) for number in range(1, 15))
 ORIGIN_DOP_IGP = "13"
+ORIGIN_CERTIFIED_CODES = frozenset({"12", "13", "14"})
+# the macro-areas that need the "origine specifica" too (p. 55)
+ORIGIN_SPECIFIC_CODES = frozenset({"2", "4", "6", "8", "10", "11", "12", "13", "14"})
 
 # --- codes and what they do to the stock of (tank, owner, category) ------------------------------
 LOAD_CODES = frozenset({"T0B", "C4", "SS"})  # a load of the tank
 UNLOAD_CODES = frozenset({"T6", "TP1", "SP", "TL", "TL1", "L", "L1"})  # an unload of the tank
 TRANSFER_CODES = frozenset({"T12", "T16", "M1", "M2"})  # out of ``tank`` into ``tank_to``
-CHANGE_CODES = frozenset({"T10", "T11", "O1", "N"})  # a change in the same tank (category, origin, qualification)
+# a change in the same tank (category, origin, qualification): T10/O0 classify, T11/O1 change the
+# category (or the qualification), T11/N the origin (guida v6 §8.11.3-4, §8.13.8)
+CHANGE_CODES = frozenset({"T10", "T11", "O0", "O1", "N"})
+# the codes whose category may change from the start to the end: the changes and the transfers
+# (T12 and M1/M2 may change category and qualification, guida v6 pp. 69, 79)
+CATEGORY_CHANGE_CODES = frozenset({"T10", "T11", "O0", "O1"}) | TRANSFER_CODES
+# the codes that carry the values at the end of the operation (category, qualification, origin)
+END_CODES = TRANSFER_CODES | CHANGE_CODES
+# the codes a manual entry may record without a fact of the system (a classification or a change
+# done on the portal, the generic Z)
+MANUAL_CODES = frozenset({"T10", "O0", "T11", "O1", "Z"})
+# the codes the guide forbids for the olives and the oil in the DOP/IGP circuit, among those this
+# register knows (guida v6 §11.2 pp. 104-105)
+DOP_FORBIDDEN_CODES = frozenset({"T1", "T2", "T3", "T4", "T16", "TL1", "TL2", "M2", "SS", "L1", "L2"})
 # the codes whose category the office may change (decision 4: the loads); the others derive it
 CATEGORY_EDITABLE_CODES = frozenset({"T0A", "T0B", "C4", "SS"})
 # the codes whose date the office may change (decision 3), within the bounds of the milling
@@ -105,10 +108,9 @@ def text(value):
 
 
 def normalize_category(value) -> str:
-    """The category in this vocabulary (an alias of another package mapped, an unknown value kept
-    as it is so that the checks show it)."""
-    value = (value or "").strip().lower()
-    return CATEGORY_ALIASES.get(value, value)
+    """The category in the shared vocabulary (``oil_categories.normalize``: an old name mapped, an
+    unknown value kept as it is so that the checks show it)."""
+    return oil_categories.normalize(value)
 
 
 def clean_reason(reason, *, required=True, code="reason_required"):

@@ -2592,6 +2592,24 @@ class SianOperation(models.Model):
     origin_specific = models.CharField(max_length=60, blank=True, default="", db_default="")
     cold_extraction = models.BooleanField(default=False, db_default=False)  # "estratto a freddo"
     first_cold_pressing = models.BooleanField(default=False, db_default=False)  # "prima spremitura a freddo"
+    # the qualification and the origin at the end of the operation (fix round of wave F, M9: the
+    # transfers T12/T16/M1/M2 and the changes T10/T11/O0/O1/N carry both ends, guida v6 pp. 69,
+    # 79); null/"" where the code has no end (a load, an unload)
+    is_organic_end = models.BooleanField(null=True, blank=True)
+    origin_code_end = models.CharField(max_length=2, blank=True, default="", db_default="")
+    origin_specific_end = models.CharField(max_length=60, blank=True, default="", db_default="")
+    # the fields of the DOP/IGP oil (guida v6 §11.2 pp. 105-106), filled where the system knows
+    # them (the milling's day and time) and completed by the office (check dop_fields_required)
+    harvest_date = models.DateField(null=True, blank=True)
+    harvest_time = models.TimeField(null=True, blank=True)
+    milling_date = models.DateField(null=True, blank=True)
+    milling_time = models.TimeField(null=True, blank=True)
+    vintage = models.PositiveSmallIntegerField(null=True, blank=True)  # "annata": the first year of the campaign
+    collar_series_from = models.CharField(max_length=30, blank=True, default="", db_default="")
+    collar_series_to = models.CharField(max_length=30, blank=True, default="", db_default="")
+    package_capacity_liters = models.DecimalField(max_digits=6, decimal_places=3, null=True, blank=True)
+    certificate_date = models.DateField(null=True, blank=True)
+    certificate_number = models.CharField(max_length=40, blank=True, default="", db_default="")
     document_type = models.CharField(max_length=12, choices=DOCUMENT_TYPE_CHOICES, blank=True, default="", db_default="")
     document_number = models.CharField(max_length=40, blank=True, default="", db_default="")
     document_date = models.DateField(null=True, blank=True)
@@ -2645,6 +2663,42 @@ class SianOperation(models.Model):
 
     def __str__(self) -> str:
         return f"SIAN {self.source_key} r{self.revision} ({self.status})"
+
+
+class OilClassification(models.Model):
+    """A classification of the oil of one owner in one tank (fix round of wave F, A1): the
+    category attributed after the analysis to oil "in attesa di classificazione" (T10 for a
+    customer's oil, O0 for the mill's), or a change of category of oil already classified (T11,
+    O1), guida v6 §8.11.4 pp. 69-70 and §8.13.8 pp. 79-80. ``owner`` null = the mill. ``kg`` is the
+    owner's stock in the tank at the end of ``classified_on`` when recorded. A fact like the
+    movements: never edited nor deleted, only reversed (ADMINS, with a reason); its SIAN line is
+    ``classification:<id>`` (services.sian.sources)."""
+
+    tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, related_name="oil_classifications")
+    owner = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="oil_classifications")
+    classified_on = models.DateField()
+    category_from = models.CharField(max_length=16)
+    category_to = models.CharField(max_length=16)
+    kg = models.DecimalField(max_digits=10, decimal_places=2)
+    analysis_ref = models.CharField(max_length=60, blank=True, default="", db_default="")
+    reason = models.CharField(max_length=300)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    reversed_at = models.DateTimeField(null=True, blank=True)
+    reversed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    reverse_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-classified_on", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(kg__gt=0), name="oil_classification_kg_positive"),
+            models.CheckConstraint(condition=~models.Q(category_from=models.F("category_to")),
+                                   name="oil_classification_category_changes"),
+        ]
+        indexes = [models.Index(fields=["tank", "classified_on"], name="oil_classification_tank_day")]
+
+    def __str__(self) -> str:
+        return f"Classificazione {self.id}: {self.category_from} -> {self.category_to}"
 
 
 # --- wave F, ADM-6: by-products, the pit (nocciolino) in bags (§10.2, migration 0083) -----------

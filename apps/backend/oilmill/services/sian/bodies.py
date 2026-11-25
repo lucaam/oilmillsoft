@@ -3,6 +3,8 @@ dates and decimal strings; the subject by its number and name for the office (ne
 tax code here: they are only in the exported file); nothing of this goes to websockets, push or
 the audit."""
 
+from decimal import Decimal
+
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
@@ -13,6 +15,7 @@ from . import (
     AWAITING_SECOND,
     CANCEL,
     CANCELLED,
+    CATEGORY_CHANGE_CODES,
     CATEGORY_EDITABLE_CODES,
     CONFIRMED,
     DATE_EDITABLE_CODES,
@@ -93,11 +96,19 @@ def editable_fields(line, *, spec=None) -> list:
     unknown_stock = spec is not None and spec["category_mode"] == "derived" and not spec["category"]
     if code in CATEGORY_EDITABLE_CODES or unknown_stock or (spec is None and not line.category and code not in ("T9",)):
         fields.append("category")
+    if (code in CATEGORY_CHANGE_CODES or line.needs_code) and not (spec is not None and spec["category_mode"] == "fixed"):
+        fields.append("category_end")
     if line.needs_code or (spec is not None and spec["needs_code"]):
         fields.append("code")
     if code in DATE_EDITABLE_CODES:
         fields.extend(["operation_date", "cold_extraction", "first_cold_pressing"])
+    if line.certification:
+        fields.extend(sources.DOP_FIELD_NAMES)  # guida v6 §11.2: the office completes them
     return fields
+
+
+def _time(value):
+    return value.strftime("%H:%M") if value is not None else None
 
 
 def code_body(code) -> dict:
@@ -157,8 +168,19 @@ def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
         "is_organic": line.is_organic,
         "origin_code": line.origin_code,
         "origin_specific": line.origin_specific,
+        "is_organic_end": line.is_organic_end,
+        "origin_code_end": line.origin_code_end,
+        "origin_specific_end": line.origin_specific_end,
         "cold_extraction": line.cold_extraction,
         "first_cold_pressing": line.first_cold_pressing,
+        "dop": {
+            "harvest_date": _day(line.harvest_date), "harvest_time": _time(line.harvest_time),
+            "milling_date": _day(line.milling_date), "milling_time": _time(line.milling_time), "vintage": line.vintage,
+            "collar_series_from": line.collar_series_from, "collar_series_to": line.collar_series_to,
+            "package_capacity_liters": None if line.package_capacity_liters is None
+            else str(Decimal(line.package_capacity_liters).quantize(Decimal("0.001"))),
+            "certificate_date": _day(line.certificate_date), "certificate_number": line.certificate_number,
+        },
         "document_type": line.document_type,
         "document_number": line.document_number,
         "document_date": _day(line.document_date),
@@ -188,11 +210,15 @@ def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
         "updated_at": _iso(line.updated_at),
     }
     if detail:
-        spec = sources.spec_for(line.source_key) if line.status == DRAFT else None
-        body["editable_fields"] = editable_fields(line, spec=spec)
-        if spec is not None:
+        spec = sources.spec_for(line.source_key)
+        body["editable_fields"] = editable_fields(line, spec=spec if line.status == DRAFT else None)
+        if spec is not None and line.status == DRAFT:
             body["date_bounds"] = [_day(spec["date_bounds"][0]), _day(spec["date_bounds"][1])] if spec["date_bounds"] else None
             body["suggested_code"] = spec["suggested_code"] or None
+        # the fact is still in the system: a line sent is corrected (update), a cancellation would
+        # be undone by the next sync (409 source_present); gone: it is cancelled
+        body["source_present"] = spec is not None
+        body["rettifica_actions"] = (["update"] if spec is not None else ["cancel"]) if "rettifica" in body["actions"] else []
         body["source"] = source_body(line)
         body["revisions"] = [
             {"id": row.id, "revision": row.revision, "action": row.action, "status": row.status, "oil_kg": text(row.oil_kg),
@@ -228,6 +254,14 @@ def source_body(line) -> dict:
         return {"kind": "ddt", "delivery_note_id": int(groups["ddt"]), "bottling_run_id": int(groups["ddt_run"])}
     if groups.get("settlement"):
         return {"kind": "settlement", "settlement_id": line.settlement_id, "ticket_id": line.ticket_id}
+    if groups.get("declass"):
+        side = groups["declass_side"]
+        return {"kind": "declass", "movement_id": int(groups["declass"]), "side": "src" if side == "src" else "dst",
+                "tank_id": line.tank_id}
+    if groups.get("classification"):
+        return {"kind": "classification", "classification_id": int(groups["classification"]), "tank_id": line.tank_id}
+    if groups.get("manual"):
+        return {"kind": "manual"}
     return {"kind": "unknown"}
 
 

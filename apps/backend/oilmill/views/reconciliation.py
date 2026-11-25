@@ -130,6 +130,15 @@ def _cell(value):
 _number = number_cell
 
 
+SIAN_KG_ORDER = ("accepted_kg", "exported_kg", "confirmed_kg", "draft_kg")
+
+
+def _sian_kg(sian):
+    """The kg of the partita in the SIAN register (reconciliation_sian.oil_registered): what the
+    SIAN accepted, else what was sent, else what is confirmed, else the draft's."""
+    return next((sian.get(key) for key in SIAN_KG_ORDER if sian.get(key) is not None), None)
+
+
 class PartiteExportView(APIView):
     """The same rows as CSV (``;``, decimal comma, UTF-8 BOM), with the audit
     ``reconciliation.exported`` (no personal data in it nor in the file name). Amounts gross
@@ -152,7 +161,7 @@ class PartiteExportView(APIView):
             writer.writerow([
                 row["queue_number"], row["campaign"]["label"], _cell(row["customer"]["customer_number"]),
                 _cell(row["customer"]["full_name"]), row["milling_date"], _number(row["olives_kg"]), _number(row["oil_kg"]),
-                _cell(row["oil_corrected"]), _number(sian.get("oil_kg")) if sian.get("available") else "",
+                _cell(row["oil_corrected"]), _number(_sian_kg(sian)) if sian.get("available") else "",
                 _number(row["amount_due"]), _cell(row["amount_estimated"]), _number(row["paid"]),
                 _number(row["amount_to_certify"]), _number(row["oil_value"]), _number(row["certified"]),
                 row["certification_delay_days"] if row["certification_delay_days"] is not None else "",
@@ -169,7 +178,7 @@ class PartiteExportView(APIView):
         return response
 
 
-def _item_payload(item, *, can_close, admin):
+def _item_payload(item, *, can_close, admin, sian_confirm=False):
     payment, document, ticket, customer, sale = item.payment, item.document, item.ticket, item.customer, item.sale
     return {
         "id": item.id,
@@ -197,7 +206,7 @@ def _item_payload(item, *, can_close, admin):
         "closed_at": _iso(item.closed_at),
         "closed_by": item.closed_by.get_username() if item.closed_by else None,
         "close_reason": item.close_reason,
-        "actions": reconciliation.actions_for(item, can_close=can_close, admin=admin),
+        "actions": reconciliation.actions_for(item, can_close=can_close, admin=admin, sian_confirm=sian_confirm),
     }
 
 
@@ -236,7 +245,9 @@ class ItemsView(APIView):
         role = user_role(request.user)
         can_close = role in policy_role_set("reconciliation_close_roles")
         admin = role in ADMINS
-        rows = [_item_payload(item, can_close=can_close, admin=admin) for item in queryset[start:start + size]]
+        sian_confirm = role in policy_role_set("sian_confirm_roles")
+        rows = [_item_payload(item, can_close=can_close, admin=admin, sian_confirm=sian_confirm)
+                for item in queryset[start:start + size]]
         return Response({"count": count, "page": page, "page_size": size, "results": rows,
                          "sian_available": reconciliation_sian.AVAILABLE, "can_close": can_close})
 
@@ -256,7 +267,9 @@ class ItemCloseView(APIView):
         item = ReconciliationItem.objects.select_related(
             "campaign", "customer", "ticket", "payment", "document", "sale", "closed_by"
         ).get(pk=item.pk)
-        return Response(_item_payload(item, can_close=True, admin=user_role(request.user) in ADMINS))
+        role = user_role(request.user)
+        return Response(_item_payload(item, can_close=True, admin=role in ADMINS,
+                                      sian_confirm=role in policy_role_set("sian_confirm_roles")))
 
 
 class ScanView(APIView):

@@ -99,7 +99,7 @@ class QueueError(Exception):
     """A refused queue operation: HTTP ``status`` and a stable ``code`` (the client translates
     it), with ``extra`` data for the response (ids, numbers and states only): not_found,
     stale_status, transition_not_allowed, capacity_full, has_oil, not_editable,
-    not_removable, already_undone, not_undoable, already_advanced, charges_closed."""
+    not_removable, already_undone, not_undoable, already_advanced, charges_closed, sian_line_sent."""
 
     def __init__(self, message, status=409, code="conflict", **extra):
         super().__init__(message)
@@ -740,6 +740,9 @@ def remove(ticket_id, *, actor, event_type="queue.removed", expect_status=None):
         if ticket.notifications.exists():
             raise QueueError("Il cliente ha già ricevuto avvisi per questa partita: non si può rimuovere dalla coda.",
                              code="not_removable", current_status=ticket.status)
+        if ticket.sian_operations.exists():  # a line sent to the SIAN stays (ticket PROTECT): a 409, never a 500
+            raise QueueError("La partita ha righe già inviate al registro SIAN: non si può rimuovere.", code="sian_line_sent",
+                             current_status=ticket.status)
         payload = {
             "ticket_id": ticket.id,
             "customer_number": ticket.customer.customer_number,

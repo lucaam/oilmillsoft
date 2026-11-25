@@ -12,6 +12,8 @@ Paths (under /api/v1/, before the router):
   ``.../file/`` GET (policy, ``Cache-Control: no-store``); ``.../uploaded/``, ``.../outcome/``
   POST (policy);
 - ``sian/codes/`` GET (STAFF); ``sian/codes/{id}/`` PATCH (superuser);
+- ``sian/classifications/`` GET, POST (STAFF); ``sian/classifications/{id}/`` GET (STAFF);
+  ``.../reverse/`` POST (ADMINS): the classification of the oil (T10/O0, T11/O1);
 - ``sian/deadlines/`` GET (STAFF);
 - ``customers/{id}/sian-subject/`` PUT (STAFF);
 - ``admin-policy/sian/`` GET (STAFF), PATCH (ADMINS).
@@ -34,7 +36,7 @@ from ..idempotency import idempotent
 from ..models import AdminPolicy, SianOperation, SianOperationCode, SianSubmission
 from ..pagination import StandardPagination
 from ..permissions import ADMINS, STAFF, SUPERUSER, policy_roles, roles_required
-from ..services.sian import SianError, bodies, register, review, submissions
+from ..services.sian import SianError, bodies, classifications, register, review, submissions
 from ..services.sian.review import LINE_RELATED, parse_day
 
 CONFIRM_ROLES = "sian_confirm_roles"
@@ -122,6 +124,10 @@ def filtered_lines(params):
     if params.get("heads") and _flag(params.get("heads"), "heads"):
         newer = SianOperation.objects.filter(source_key=OuterRef("source_key"), revision__gt=OuterRef("revision"))
         queryset = queryset.exclude(Exists(newer))
+    due_state = (params.get("due_state") or "").strip()
+    if due_state:
+        # the same rule as the dashboard's counts (review.due_counts)
+        queryset = queryset.filter(review.due_filter(due_state, timezone.localdate()))
     ordering = (params.get("ordering") or "").strip()
     fields = [item.strip() for item in ordering.split(",") if item.strip()] if ordering else list(DEFAULT_ORDERING)
     if any(field.lstrip("-") not in ORDERING_FIELDS for field in fields):
@@ -132,8 +138,8 @@ def filtered_lines(params):
 
 
 class SianOperationListView(APIView):
-    """GET ``?status=a,b&code=&due_before=&campaign=&customer_id=&ticket_id=&submission_id=&tank_id=
-    &needs_review=&source_key=&heads=&ordering=&page=&page_size=`` (STAFF)."""
+    """GET ``?status=a,b&code=&due_before=&due_state=overdue|soon&campaign=&customer_id=&ticket_id=
+    &submission_id=&tank_id=&needs_review=&source_key=&heads=&ordering=&page=&page_size=`` (STAFF)."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -239,7 +245,8 @@ class SianDiscardView(_LineActionView):
 
 class SianRettificaView(_LineActionView):
     """POST ``{reason, action?: "update"|"cancel"}``: 201 with the new revision (409
-    ``rettifica_requires_sent``, ``rettifica_exists``, ``source_missing``, ``already_cancelled``)."""
+    ``rettifica_requires_sent``, ``rettifica_exists``, ``source_missing``, ``already_cancelled``,
+    ``source_present``: a cancellation of a fact still there, reversed at its source instead)."""
 
     action = "rettifica"
 
@@ -248,7 +255,10 @@ class SianRettificaView(_LineActionView):
 
 
 class SianManualView(APIView):
-    """POST ``{source_key, sian_operation_number, operation_date, reason}`` (policy): 201."""
+    """POST ``{source_key, sian_operation_number, operation_date, reason}`` (policy): 201; without
+    ``source_key``, ``{code: T10|O0|T11|O1|Z, operation_date, sian_operation_number, reason,
+    tank_id, customer_id, oil_kg, category, category_end, notes?, origin_code?, origin_specific?,
+    is_organic?}`` records a line with no fact behind it (409 ``concurrent_change``)."""
 
     permission_classes = [policy_roles(CONFIRM_ROLES)]
 
@@ -280,9 +290,14 @@ class SianRebuildView(APIView):
         return Response(counts, status=status.HTTP_202_ACCEPTED)
 
 
+def _submissions():
+    """The submissions without their file (``content``: only the download reads it)."""
+    return (SianSubmission.objects.defer("content").select_related("created_by", "uploaded_by", "outcome_imported_by")
+            .annotate(**bodies.SUBMISSION_STATUS_COUNTS))
+
+
 def _submission(pk, *, detail=True):
-    submission = (SianSubmission.objects.select_related("created_by", "uploaded_by", "outcome_imported_by")
-                  .annotate(**bodies.SUBMISSION_STATUS_COUNTS).filter(pk=pk).first())
+    submission = _submissions().filter(pk=pk).first()
     return bodies.submission_body(submission, detail=detail) if submission is not None else None
 
 
@@ -296,8 +311,7 @@ class SianSubmissionListView(APIView):
         return [policy_roles(CONFIRM_ROLES)()]
 
     def get(self, request):
-        queryset = (SianSubmission.objects.select_related("created_by", "uploaded_by", "outcome_imported_by")
-                    .annotate(**bodies.SUBMISSION_STATUS_COUNTS).order_by("-created_at", "-id"))
+        queryset = _submissions().order_by("-created_at", "-id")
         state = (request.query_params.get("status") or "").strip()
         if state:
             if state not in dict(SianSubmission.STATUS_CHOICES):
@@ -451,7 +465,68 @@ class SianPolicyView(APIView):
         return Response(review.policy_body(policy))
 
 
+def _classification_projection(data):
+    return {key: data.get(key) for key in ("id", "kg", "category_from", "category_to", "reversed") if key in data}
+
+
+class SianClassificationListView(APIView):
+    """GET ``?tank_id=&customer_id=&owner=mill&active=true|false&page=`` (STAFF): the
+    classifications, newest first; POST ``{tank_id, customer_id?, classified_on?, category_to,
+    category_from?, analysis_ref?, reason}`` (STAFF): 201, the classification with its SIAN line
+    (T10/O0, T11/O1). 400 ``invalid_value``, ``invalid_category``, ``category_unchanged``,
+    ``invalid_date``, ``before_registry_start``, ``reason_required``; 404; 409 ``no_stock``."""
+
+    permission_classes = [roles_required(*STAFF)]
+
+    def get(self, request):
+        try:
+            queryset = classifications.queryset(request.query_params)
+        except SianError as exc:
+            return _error(exc)
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        return paginator.get_paginated_response(classifications.bodies(page))
+
+    @idempotent(projection=_classification_projection)
+    def post(self, request):
+        try:
+            item = classifications.record(_body(request), actor=request.user)
+        except SianError as exc:
+            return _error(exc)
+        return Response(classifications.body(item), status=status.HTTP_201_CREATED)
+
+
+class SianClassificationDetailView(APIView):
+    """GET (STAFF): one classification with its SIAN line."""
+
+    permission_classes = [roles_required(*STAFF)]
+
+    def get(self, request, pk):
+        item = classifications.queryset({}).filter(pk=pk).first()
+        if item is None:
+            return Response({"detail": "Classificazione non trovata.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+        return Response(classifications.body(item))
+
+
+class SianClassificationReverseView(APIView):
+    """POST ``{reason}`` (ADMINS): the classification reversed; its draft is cancelled, a line
+    already sent gets a cancellation. 409 ``already_reversed``."""
+
+    permission_classes = [roles_required(*ADMINS)]
+
+    @idempotent(projection=_classification_projection)
+    def post(self, request, pk):
+        try:
+            item = classifications.reverse(pk, reason=_body(request).get("reason"), actor=request.user)
+        except SianError as exc:
+            return _error(exc)
+        return Response(classifications.body(item))
+
+
 urlpatterns = [
+    path("sian/classifications/", SianClassificationListView.as_view(), name="sian-classifications"),
+    path("sian/classifications/<int:pk>/", SianClassificationDetailView.as_view(), name="sian-classification-detail"),
+    path("sian/classifications/<int:pk>/reverse/", SianClassificationReverseView.as_view(), name="sian-classification-reverse"),
     path("sian/operations/", SianOperationListView.as_view(), name="sian-operations"),
     path("sian/operations/check/", SianCheckView.as_view(), name="sian-operations-check"),
     path("sian/operations/confirm/", SianConfirmView.as_view(), name="sian-operations-confirm"),
