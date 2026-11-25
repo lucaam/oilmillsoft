@@ -4660,6 +4660,9 @@
     "none": "No customers found."
   },
   "error_boundary": {
+    "root_title": "The interface could not start",
+    "root_body": "An error occurred before the page could be shown. Reload the page; if the error repeats, reset the local settings (theme, language, table preferences): operations waiting to be sent are not touched.",
+    "root_reset": "Reset the local settings and reload",
     "title": "An unexpected error occurred",
     "body": "This screen cannot be displayed. Reload the page; if the problem persists, contact support.",
     "reload": "Reload page",
