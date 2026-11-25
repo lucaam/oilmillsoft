@@ -15,10 +15,10 @@ const DENIED = /Non hai permesso|You do not have permission/i
 const PAGES = [
   [BOTTLING, '/bottling', 'bottling-placeholder'],
   [SIAN_REGISTRY, '/sian_registry', 'sian-placeholder'],
-  [BYPRODUCTS, '/byproducts', 'byprod-placeholder'],
+  [BYPRODUCTS, '/byproducts', 'byprod-page'], // ADM-6 filled it in: its page (byproducts.spec.js)
 ]
 const WAVE_E_SECTIONS = ['compliance', 'stock', 'credits', 'notifications']
-const WAVE_F_SECTIONS = ['bottling', 'sian']
+const WAVE_F_SECTIONS = ['bottling', 'sian', 'byproducts']
 
 test.describe('Ondata F: fondamenta', () => {
   test("l'amministratore vede confezionamento, registro SIAN e sottoprodotti nel menu e li apre", async ({ page }) => {

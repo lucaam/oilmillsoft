@@ -666,7 +666,10 @@ def test_the_by_products_provider_feeds_the_reconciliation(monkeypatch):
     assert byproducts.detect_items() == []
     assert reconciliation.sale_providers() == (byproducts.detect_items,)
     sale = ByProductSaleFactory()
-    reconciliation.refresh(sale=sale)  # the placeholder finds nothing
+    # ADM-6 filled the provider: the sale without a document is found (test_byproduct_sales.py)
+    assert [finding["subject"] for finding in byproducts.detect_items()] == [("sale", sale.pk)]
+    monkeypatch.setattr(byproducts, "detect_items", lambda: [])
+    reconciliation.refresh(sale=sale)  # a provider that finds nothing
     assert not ReconciliationItem.objects.exists()
     # what ADM-6 returns: the item opens on the sale and resolves when the finding goes away
     finding = {"code": "SALE_WITHOUT_DOCUMENT", "subject": ("sale", sale.pk), "customer_id": None,

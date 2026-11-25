@@ -23,6 +23,7 @@ vi.mock('../../features/credits/CreditsPolicyPanel', () => marker('credits'))
 vi.mock('../../features/notifications/StaffAlertsPolicyPanel', () => marker('notifications'))
 vi.mock('../../features/bottling/BottlingPolicyPanel', () => marker('bottling'))
 vi.mock('../../features/sian/SianPolicyPanel', () => marker('sian'))
+vi.mock('../../features/byproducts/ByProductsPolicyPanel', () => marker('byproducts'))
 
 import AdminPoliciesPage from '../AdminPoliciesPage'
 
@@ -52,6 +53,7 @@ describe('AdminPoliciesPage', () => {
     ['notifications', 'notifications'],
     ['bottling', 'bottling'],
     ['sian', 'sian'],
+    ['byproducts', 'byproducts'],
   ])('shows the %s panel in its tab, alone', (tab, name) => {
     renderPage()
     fireEvent.click(screen.getByTestId(`admin-policies-tab-${tab}`))
@@ -65,7 +67,7 @@ describe('AdminPoliciesPage', () => {
     renderPage()
     const tabs = [...document.querySelectorAll('[data-test-subj^="admin-policies-tab-"]')]
     expect(tabs.map((tab) => tab.getAttribute('data-test-subj').replace('admin-policies-tab-', '')))
-      .toEqual(['compliance', 'stock', 'credits', 'notifications', 'bottling', 'sian'])
+      .toEqual(['compliance', 'stock', 'credits', 'notifications', 'bottling', 'sian', 'byproducts'])
   })
 
   it('reloads the user after the SIAN policy is saved (sian_confirm_roles is a policy role)', async () => {

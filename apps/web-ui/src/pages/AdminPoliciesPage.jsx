@@ -13,10 +13,11 @@ import CreditsPolicyPanel from '../features/credits/CreditsPolicyPanel'
 import StaffAlertsPolicyPanel from '../features/notifications/StaffAlertsPolicyPanel'
 import BottlingPolicyPanel from '../features/bottling/BottlingPolicyPanel'
 import SianPolicyPanel from '../features/sian/SianPolicyPanel'
+import ByProductsPolicyPanel from '../features/byproducts/ByProductsPolicyPanel'
 
 // The sections in their order, with their panels (the legal thresholds under the compliance
 // policy: a policy may be stricter than the law, never looser); wave F adds the bottling
-// (ADM-3) and the SIAN registry (ADM-4).
+// (ADM-3), the SIAN registry (ADM-4) and the by-products (ADM-6, labelled with its menu entry).
 const SECTIONS = Object.freeze([
   { id: 'compliance', panels: [CompliancePolicyPanel, ThresholdsPanel] },
   { id: 'stock', panels: [StockPolicyPanel] },
@@ -24,6 +25,7 @@ const SECTIONS = Object.freeze([
   { id: 'notifications', panels: [StaffAlertsPolicyPanel] },
   { id: 'bottling', panels: [BottlingPolicyPanel] },
   { id: 'sian', panels: [SianPolicyPanel] },
+  { id: 'byproducts', panels: [ByProductsPolicyPanel], label: 'nav.byproducts' },
 ])
 
 // "Regole amministrative" (route /admin_policies, ADMINS): one tab per section of the
@@ -48,7 +50,7 @@ export default function AdminPoliciesPage({ user, refreshUser }) {
         pageTitle={t('nav.admin_policies')}
         description={t('admin_policies.description')}
         tabs={SECTIONS.map((item) => ({
-          label: t(`admin_policies.tabs.${item.id}`),
+          label: t(item.label ?? `admin_policies.tabs.${item.id}`),
           isSelected: item.id === section.id,
           onClick: () => setTab(item.id),
           'data-test-subj': `admin-policies-tab-${item.id}`,

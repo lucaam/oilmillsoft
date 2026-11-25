@@ -265,6 +265,43 @@ def default_milling_price(customer, day=None, *, config=None) -> Decimal:
     return _config_price(customer, config)
 
 
+def check_by_product_item(attrs, *, price_list, instance=None):
+    """Wave F (ADM-6, domain opinion of wave F §3): the rules of a ``by_product`` item, on the
+    validated fields of a POST or PATCH of an item (``attrs``, over ``instance``). It names its
+    article (400 ``by_product_required``), has its own VAT rate (400 ``vat_rate_required``: the
+    rate of a by-product is never ``DEFAULT_VAT_RATE``, the oil's), is priced per piece (a bag,
+    400 ``by_product_unit``), is never an automatic line of a partita (400
+    ``by_product_not_automatic``) and is the only active one of its article in the list (400
+    ``by_product_item_exists``). Another kind never names an article (400
+    ``by_product_not_allowed``). The caller holds the list's lock."""
+    value = lambda key: attrs[key] if key in attrs else getattr(instance, key, None)  # noqa: E731
+    product = value("by_product")
+    if value("kind") != PriceListItem.KIND_BY_PRODUCT:
+        if product is not None:
+            raise ChargesError("Solo una voce di tipo sottoprodotto indica un articolo.", 400, code="by_product_not_allowed",
+                               field="by_product")
+        return
+    if product is None:
+        raise ChargesError("Indica l'articolo del sottoprodotto.", 400, code="by_product_required", field="by_product")
+    if value("vat_rate") is None:
+        raise ChargesError("Una voce di sottoprodotto ha la sua aliquota IVA: quella di default è dell'olio.", 400,
+                           code="vat_rate_required", field="vat_rate")
+    if value("unit") != PriceListItem.UNIT_PIECE:
+        raise ChargesError("Un sottoprodotto si prezza a pezzo (sacco).", 400, code="by_product_unit", field="unit")
+    if value("auto_apply"):
+        raise ChargesError("Un sottoprodotto non è una voce automatica della partita.", 400,
+                           code="by_product_not_automatic", field="auto_apply")
+    active = value("is_active")
+    if active is None or active:
+        others = PriceListItem.objects.filter(price_list=price_list, kind=PriceListItem.KIND_BY_PRODUCT, by_product=product,
+                                              is_active=True)
+        if instance is not None:
+            others = others.exclude(pk=instance.pk)
+        if others.exists():
+            raise ChargesError("Il listino ha già una voce attiva per questo articolo.", 400, code="by_product_item_exists",
+                               field="by_product")
+
+
 def price_list_in_use(price_list) -> bool:
     """A list is in use once closed charges price with its items: its items no longer change
     (duplicate it with a new date to change prices)."""
@@ -494,7 +531,8 @@ def available_items(ticket):
     price_list = applicable_price_list(partita_day(ticket))
     if price_list is None:
         return []
-    items = price_list.items.filter(is_active=True).exclude(kind=PriceListItem.KIND_MILLING)
+    # a by-product is sold with its own sale and stock (ADM-6), never as a charge of a partita
+    items = price_list.items.filter(is_active=True).exclude(kind__in=[PriceListItem.KIND_MILLING, PriceListItem.KIND_BY_PRODUCT])
     return [
         {"id": item.id, "code": item.code, "name": item.name, "kind": item.kind, "unit": item.unit,
          "unit_price": str(item_price(item, ticket.customer))}
@@ -579,7 +617,8 @@ def _add_line(ticket, item_id, quantity, *, actor, note):
         if isinstance(item_id, str) and item_id.strip().isdigit():
             item_id = int(item_id)
         if price_list is not None and isinstance(item_id, int) and not isinstance(item_id, bool):
-            item = price_list.items.filter(pk=item_id, is_active=True).exclude(kind=PriceListItem.KIND_MILLING).first()
+            item = price_list.items.filter(pk=item_id, is_active=True).exclude(
+                kind__in=[PriceListItem.KIND_MILLING, PriceListItem.KIND_BY_PRODUCT]).first()
         if item is None:
             raise ChargesError("Voce non valida per il listino della partita.", 400, code="invalid_item")
         unit_price = item_price(item, ticket.customer)

@@ -6,6 +6,8 @@ by the ADMINS; the charges are read and edited by the STAFF, reopened by the ADM
 Errors: ``{detail, code}``; 400 validation, 409 state conflicts. Whether the prices include VAT
 is the policy ``price_list_vat_mode`` (review C2); an item's ``vat_rate`` (percent, null: the
 default rate ``DEFAULT_VAT_RATE``) changes, like its prices, only while the list is not in use.
+Wave F (ADM-6): an item of kind ``by_product`` names its article (``by_product``) and follows
+``pricing.check_by_product_item`` (its own VAT rate, per piece, never automatic); a copy keeps it.
 """
 
 from datetime import date
@@ -31,7 +33,7 @@ class PriceListItemSerializer(serializers.ModelSerializer):
         model = PriceListItem
         fields = [
             "id", "kind", "code", "name", "unit", "price_member", "price_non_member", "minimum_quantity",
-            "minimum_amount", "auto_apply", "is_active", "position", "vat_rate",
+            "minimum_amount", "auto_apply", "is_active", "position", "vat_rate", "by_product",
         ]
         read_only_fields = ["id"]
 
@@ -191,7 +193,7 @@ class PriceListsView(APIView):
                             price_member=item.price_member, price_non_member=item.price_non_member,
                             minimum_quantity=item.minimum_quantity, minimum_amount=item.minimum_amount,
                             auto_apply=item.auto_apply, is_active=item.is_active, position=item.position,
-                            vat_rate=item.vat_rate,
+                            vat_rate=item.vat_rate, by_product_id=item.by_product_id,
                         )
                         for item in source.items.all()
                     ])
@@ -290,6 +292,7 @@ class PriceListItemsView(APIView):
                     raise _in_use()
                 serializer = PriceListItemSerializer(data=request.data)
                 serializer.is_valid(raise_exception=True)
+                pricing.check_by_product_item(serializer.validated_data, price_list=price_list)  # wave F, ADM-6
                 item, error = _save_item(serializer, price_list=price_list)
                 if error is not None:
                     return error
@@ -319,6 +322,7 @@ class PriceListItemDetailView(APIView):
                 before = _item_snapshot(item)
                 serializer = PriceListItemSerializer(item, data=request.data, partial=True)
                 serializer.is_valid(raise_exception=True)
+                pricing.check_by_product_item(serializer.validated_data, price_list=price_list, instance=item)  # wave F, ADM-6
                 item, error = _save_item(serializer)
                 if error is not None:
                     return error
