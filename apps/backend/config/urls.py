@@ -55,6 +55,9 @@ FEATURE_URL_MODULES = (
     "compliance", "stock", "credits", "reconciliation", "reminders", "tanks",
     # wave F (§2 F0): ADM-3, ADM-4, ADM-6, empty until their package fills them
     "bottling", "sian", "byproducts",
+    # wave G (docs/specs/parere-ondata-g.md §0): WG-Q, WG-S, WG-F, WG-H; only their policy section
+    # until their package fills them
+    "quality", "pomace", "einvoicing", "haccp",
 )
 
 router = DefaultRouter()

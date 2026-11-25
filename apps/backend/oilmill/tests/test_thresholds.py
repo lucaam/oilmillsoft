@@ -23,12 +23,19 @@ SEED_NO_BROADBAND = importlib.import_module("oilmill.migrations.0072_seed_sian_r
 VAT_SEED = importlib.import_module("oilmill.migrations.0077_fiscal_review_seed_vat_rate")
 
 
+WAVE_G_SEEDS = tuple(importlib.import_module(f"oilmill.migrations.{name}") for name in (
+    "0089_g0_seed_line_cold_quality_limits", "0091_g0_seed_pomace_codes_spreading", "0093_g0_seed_einvoicing"))
+
+
 @pytest.fixture(autouse=True)
 def seeded():
-    """The rows of migrations 0061, 0072 and 0077 (a transactional test elsewhere may have flushed them)."""
+    """The rows of migrations 0061, 0072, 0077 and of wave G (0089, 0091, 0093): a transactional test
+    elsewhere may have flushed them."""
     SEED.seed_thresholds(django_apps, None)
     SEED_NO_BROADBAND.seed(django_apps, None)
     VAT_SEED.seed(django_apps, None)
+    for seed in WAVE_G_SEEDS:
+        seed.seed(django_apps, None)
 
 
 def test_the_seeded_thresholds_are_in_force_today():
@@ -42,6 +49,17 @@ def test_the_seeded_thresholds_are_in_force_today():
         "B2B_TERMS_DAYS": "30",
         "B2B_TERMS_AGREEMENT_OVER": "60",
         "DEFAULT_VAT_RATE": "4",  # 0077 (review C2), to be confirmed by the commercialista
+        # wave G (G0-1): the "a freddo" limit (0089), the spreading rules of L. 574/1996 (0091), the
+        # e-invoices (0093); AGRI_COMPENSATION_OLIVE_OIL is named but not seeded, not in CODES
+        "COLD_EXTRACTION_MAX_C": "27",
+        "SPREADING_AV_TRADITIONAL_M3_HA": "50",
+        "SPREADING_AV_CONTINUOUS_M3_HA": "80",
+        "SPREADING_NOTICE_LEAD_DAYS": "30",
+        "AV_STORAGE_MAX_DAYS": "30",
+        "INVOICE_ISSUE_DAYS": "12",
+        "DEFERRED_INVOICE_DAY": "15",
+        "BOLLO_THRESHOLD": "77.47",
+        "BOLLO_AMOUNT": "2",
     }
     assert set(thresholds.CODES) == set(expected)
     for code, value in expected.items():

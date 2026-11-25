@@ -29,6 +29,13 @@ NUMERIC_TAX_CODE_RE = re.compile(r"^[0-9]{11}$")  # codice fiscale of companies/
 VAT_NUMBER_RE = re.compile(r"^[0-9]{11}$")
 CUSTOMER_TYPE_PERSON = 1
 CUSTOMER_TYPE_COMPANY = 2
+# wave G (G0-6, docs/specs/parere-ondata-g.md §3.3): the customer's FatturaPA fields, for the STAFF only
+EINVOICE_FIELDS = ("sdi_recipient_code", "pec", "fiscal_regime_code", "einvoice_checked_at")
+# and the mill's (AppConfiguration), in the settings for the STAFF, written by the administrators
+MILL_EINVOICE_FIELDS = (
+    "fiscal_regime_code", "rea_office", "rea_number", "share_capital", "sole_shareholder", "liquidation_status", "iban",
+    "sdi_recipient_code", "pec",
+)
 
 
 class CustomerSerializer(serializers.ModelSerializer):
@@ -74,6 +81,16 @@ class CustomerSerializer(serializers.ModelSerializer):
         value = mutable.get("vat_number")
         if isinstance(value, str):
             mutable["vat_number"] = value.replace(" ", "")
+
+        # wave G (G0-6): the FatturaPA codes in upper case without spaces, the PEC trimmed; then the
+        # model's validators (7 characters [A-Z0-9], RFxx, an e-mail address)
+        for key in ("sdi_recipient_code", "fiscal_regime_code"):
+            value = mutable.get(key)
+            if isinstance(value, str):
+                mutable[key] = value.replace(" ", "").upper()
+        value = mutable.get("pec")
+        if isinstance(value, str):
+            mutable["pec"] = value.strip()
 
         return super().to_internal_value(mutable)
 
@@ -231,12 +248,16 @@ class CustomerSerializer(serializers.ModelSerializer):
             "issues": sorted(set(issues)),
         }
 
+    STAFF_ONLY = ("sian_subject_code", *EINVOICE_FIELDS)
+
     def get_fields(self):
-        """The SIAN subject code for the office (STAFF) only: never for the tablet, the forklift
-        or a nested payload read by them (the queue of the tablet)."""
+        """The SIAN subject code and the FatturaPA fields (wave G) for the office (STAFF) only:
+        never for the tablet, the forklift or a nested payload read by them (the queue of the
+        tablet)."""
         fields = super().get_fields()
         if not reader_is_staff(self):
-            fields.pop("sian_subject_code", None)
+            for name in self.STAFF_ONLY:
+                fields.pop(name, None)
         return fields
 
     class Meta:
@@ -282,16 +303,19 @@ class CustomerSerializer(serializers.ModelSerializer):
             "reminders_opt_out",
             "reminders_opt_out_at",
             "sian_subject_code",
+            *EINVOICE_FIELDS,
             "created_at",
             "version",
         ]
         # notice consent (F8) and the objection to the reminders (review D1): written only by their
         # own endpoints, which audit them; version: the If-Match of an edit
         # (models.VersionedModel), never written by a client; the SIAN subject code (ADM-4) only
-        # by PUT /customers/{id}/sian-subject/, and read by the office only (get_fields)
+        # by PUT /customers/{id}/sian-subject/, and read by the office only (get_fields); the
+        # FatturaPA fields (wave G) written by the office in the customer's edit, read by it only,
+        # ``einvoice_checked_at`` set by WG-F's services
         read_only_fields = [
             "consent_email", "consent_sms", "consent_updated_at", "preferred_language", "reminders_opt_out",
-            "reminders_opt_out_at", "sian_subject_code", "version",
+            "reminders_opt_out_at", "sian_subject_code", "einvoice_checked_at", "version",
         ]
         extra_kwargs = {
             "tax_code": {"validators": []},
@@ -647,6 +671,21 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             )
         return value
 
+    def to_internal_value(self, data):
+        # wave G (G0-6): the mill's FatturaPA codes and IBAN in upper case without spaces, before the
+        # model's validators (RFxx, the REA office's province, the IBAN's mod-97, 7 characters)
+        if hasattr(data, "get"):
+            cleaned = {key: data.get(key).replace(" ", "").upper()
+                       for key in ("fiscal_regime_code", "rea_office", "iban", "sdi_recipient_code")
+                       if isinstance(data.get(key), str)}
+            if isinstance(data.get("pec"), str):
+                cleaned["pec"] = data.get("pec").strip()
+            if cleaned:
+                data = data.copy()
+                for key, value in cleaned.items():
+                    data[key] = value
+        return super().to_internal_value(data)
+
     def get_notification_smtp_password_is_set(self, obj):
         return bool(obj.notification_smtp_password)
 
@@ -690,6 +729,7 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "plant_address",
             "vat_number",
             "tax_code",
+            *MILL_EINVOICE_FIELDS,
             "oidc_enabled",
             "oidc_provider_url",
             "oidc_client_id",

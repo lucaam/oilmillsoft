@@ -16,8 +16,9 @@ Paths (under /api/v1/, before the router; FEATURE_URL_MODULES):
   issued after the sale; ``.../void/`` POST (ADMINS, ``{reason}``);
 - ``byproducts/report/?date_from=&date_to=&group=month|day&kind=nocciolino|other|all`` GET
   (STAFF): the kg sold per period;
-- ``admin-policy/byproducts/`` GET (STAFF), PATCH (ADMINS): ``byproduct_unverified_sale``,
-  audited ``policy.changed``.
+- ``admin-policy/byproducts/`` GET (STAFF), PATCH (ADMINS): ``byproduct_unverified_sale`` and,
+  from wave G (G0-3), the pomace fields (``sian_pomace_percent``, ``pomace_ownership_default``,
+  ``pomace_value_per_tonne``, WG-S's), through services.policy_sections, audited ``policy.changed``.
 Movements and sales are never edited or deleted (PUT, PATCH, DELETE: 405): they are reversed or
 voided. Tablet, forklift, viewer and anonymous users get 403. Permissions are declarative
 (oilmill.permissions); the logic is in services.byproducts. Errors ``{detail, code, ...}``: 400
@@ -29,7 +30,6 @@ amount of a sale is gross (``vat_included: true``), its lines say their VAT. The
 
 from datetime import date
 
-from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.urls import path
 from django.utils import timezone
@@ -40,7 +40,6 @@ from rest_framework.views import APIView
 
 from ..idempotency import idempotent
 from ..models import (
-    AdminPolicy,
     ByProduct,
     ByProductMovement,
     ByProductSale,
@@ -50,9 +49,9 @@ from ..models import (
 )
 from ..permissions import ADMINS, STAFF, policy_roles, roles_required
 from ..services import byproducts, credits, pricing
-from ..services.audit import record as audit
 from ..services.byproducts import ByProductError, text, weight_text
 from .credits import document_brief
+from .policy_sections import section_view
 
 BM = ByProductMovement
 DEFAULT_PAGE_SIZE = 25
@@ -462,53 +461,9 @@ class ReportView(APIView):
 # --- the "byproducts" section of the administrative policies (§1.3) ----------------------------
 
 SECTION = "byproducts"
-CHOICES = {"byproduct_unverified_sale": tuple(value for value, _label in AdminPolicy.BYPRODUCT_SALE_CHOICES)}
-
-
-def _policy_data(policy):
-    data = {field: getattr(policy, field) for field in AdminPolicy.SECTIONS[SECTION]}
-    data["updated_at"] = _iso(policy.updated_at)
-    data["updated_by_username"] = policy.updated_by.get_username() if policy.updated_by_id else None
-    return data
-
-
-def _policy_errors(body):
-    errors = {}
-    for key, value in body.items():
-        if key not in AdminPolicy.SECTIONS[SECTION]:
-            errors[key] = "Campo non di questa sezione."
-        elif key in CHOICES and value not in CHOICES[key]:
-            errors[key] = f"Valori ammessi: {', '.join(CHOICES[key])}."
-    return errors
-
-
-class ByProductsPolicyView(APIView):
-    """GET (STAFF) and PATCH (ADMINS) of the ``byproducts`` section."""
-
-    permission_classes = [roles_required(*ADMINS, read=STAFF)]
-
-    def get(self, request):
-        return Response(_policy_data(AdminPolicy.get_current()))
-
-    def patch(self, request):
-        body = _body(request)
-        errors = _policy_errors(body)
-        if errors or not body:
-            return Response({"detail": "Regole dei sottoprodotti non valide.", "code": "invalid_policy", "errors": errors},
-                            status=status.HTTP_400_BAD_REQUEST)
-        with transaction.atomic():
-            AdminPolicy.get_current()
-            policy = AdminPolicy.objects.select_for_update().get(pk=1)
-            before = {field: getattr(policy, field) for field in AdminPolicy.SECTIONS[SECTION]}
-            for key, value in body.items():
-                setattr(policy, key, value)
-            policy.updated_by = request.user if getattr(request.user, "pk", None) else None
-            policy.save()
-            after = {field: getattr(policy, field) for field in AdminPolicy.SECTIONS[SECTION]}
-            if before != after:
-                audit("policy.changed", {"section": SECTION, "fields": sorted(key for key in after if after[key] != before[key])},
-                      actor=request.user, target=policy, before=before, after=after)
-        return Response(_policy_data(policy))
+# GET (STAFF) and PATCH (ADMINS) of the section, with the pomace fields of wave G (G0-3): the shared
+# service validates every field from its column (decimals as text in the answers and the audit)
+ByProductsPolicyView = section_view(SECTION)
 
 
 urlpatterns = [

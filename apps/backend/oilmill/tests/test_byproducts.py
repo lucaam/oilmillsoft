@@ -457,9 +457,11 @@ def test_the_policy_patch_validates_and_audits(admin):
     assert response.status_code == 200
     assert (response.json()["byproduct_unverified_sale"], response.json()["updated_by_username"]) == ("warn", admin.user.username)
     event = AuditEvent.objects.get(event_type="policy.changed")
+    # the whole section in before and after: with the pomace fields of wave G (G0-3)
+    pomace = {"sian_pomace_percent": None, "pomace_ownership_default": "mill", "pomace_value_per_tonne": None}
     assert (event.payload, event.before, event.after) == (
         {"section": "byproducts", "fields": ["byproduct_unverified_sale"]},
-        {"byproduct_unverified_sale": "confirm"}, {"byproduct_unverified_sale": "warn"})
+        {"byproduct_unverified_sale": "confirm", **pomace}, {"byproduct_unverified_sale": "warn", **pomace})
 
 
 # --- the periodic report ------------------------------------------------------------------------

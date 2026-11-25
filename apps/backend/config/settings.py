@@ -100,6 +100,9 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+# wave G (G0-8): the largest file of the protected archive (certificates, e-invoice XML and receipts,
+# FIR, technical reports), kept in the database and never under MEDIA_ROOT (services.archive)
+PROTECTED_FILE_MAX_BYTES = int(os.getenv("OILMILL_PROTECTED_FILE_MAX_BYTES", str(10 * 1024 * 1024)))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTHENTICATION_BACKENDS = [

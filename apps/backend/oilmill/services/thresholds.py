@@ -34,6 +34,36 @@ B2B_TERMS_AGREEMENT_OVER = "B2B_TERMS_AGREEMENT_OVER"
 # produced (DPR 633/72 art. 16 c. 3), seeded at 4 % by migration 0077, to be confirmed by the
 # commercialista
 DEFAULT_VAT_RATE = "DEFAULT_VAT_RATE"
+# wave G (docs/specs/parere-ondata-g.md §0 G0-1): the "a freddo" limit, 27.0 °C, compared strictly
+# (Reg. UE 2022/2104 art. 10; migration 0089)
+COLD_EXTRACTION_MAX_C = "COLD_EXTRACTION_MAX_C"
+# the national spreading rules of L. 574/1996 (migration 0091): m³/ha/year of vegetation water from a
+# traditional and a continuous plant (art. 2), the days of notice (art. 3) and of storage (art. 6)
+SPREADING_AV_TRADITIONAL_M3_HA = "SPREADING_AV_TRADITIONAL_M3_HA"
+SPREADING_AV_CONTINUOUS_M3_HA = "SPREADING_AV_CONTINUOUS_M3_HA"
+SPREADING_NOTICE_LEAD_DAYS = "SPREADING_NOTICE_LEAD_DAYS"
+AV_STORAGE_MAX_DAYS = "AV_STORAGE_MAX_DAYS"
+# the e-invoices (migration 0093): the days to issue an immediate invoice, the day of the next month
+# of a deferred one, the stamp duty's threshold and amount
+INVOICE_ISSUE_DAYS = "INVOICE_ISSUE_DAYS"
+DEFERRED_INVOICE_DAY = "DEFERRED_INVOICE_DAY"
+BOLLO_THRESHOLD = "BOLLO_THRESHOLD"
+BOLLO_AMOUNT = "BOLLO_AMOUNT"
+# the compensation rate of the olive oil for the self-invoice of art. 34 c. 6 (percent): named, NOT
+# seeded (the table was not read, a question for the commercialista), so not in CODES: until a row
+# exists, ``value`` raises ThresholdMissing (``compensation_rate_missing``, WG-F)
+AGRI_COMPENSATION_OLIVE_OIL = "AGRI_COMPENSATION_OLIVE_OIL"
+WAVE_G_CODES = (
+    COLD_EXTRACTION_MAX_C,
+    SPREADING_AV_TRADITIONAL_M3_HA,
+    SPREADING_AV_CONTINUOUS_M3_HA,
+    SPREADING_NOTICE_LEAD_DAYS,
+    AV_STORAGE_MAX_DAYS,
+    INVOICE_ISSUE_DAYS,
+    DEFERRED_INVOICE_DAY,
+    BOLLO_THRESHOLD,
+    BOLLO_AMOUNT,
+)
 CODES = (
     CASH_LIMIT,
     FASCICOLO_SELF_USE_MAX,
@@ -44,6 +74,7 @@ CODES = (
     B2B_TERMS_DAYS,
     B2B_TERMS_AGREEMENT_OVER,
     DEFAULT_VAT_RATE,
+    *WAVE_G_CODES,
 )
 
 

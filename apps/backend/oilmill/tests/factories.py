@@ -19,6 +19,7 @@ from oilmill.models import (
     ByProductSale,
     ByProductSaleLine,
     Campaign,
+    ComplianceDocument,
     Cultivar,
     Customer,
     CustomerCampaignProfile,
@@ -26,28 +27,55 @@ from oilmill.models import (
     DeliveryNote,
     DeliveryNoteLine,
     DeliveryReceipt,
+    EInvoice,
+    EInvoiceLine,
+    EInvoiceReceipt,
+    EInvoiceSeries,
     FiscalDocument,
     FiscalDocumentCredit,
+    FiscalRegimeCode,
+    HaccpEntry,
+    HaccpRegisterType,
+    Laboratory,
     MillingBatch,
+    MillingTemperatureReading,
+    NonConformity,
     NotificationTemplate,
+    OilAnalysis,
     OilCorrection,
+    OilQualityLimit,
+    OilSample,
     OilSettlement,
     PackagingFormat,
     PartitaCharge,
     PartitaCredit,
     Payment,
     PaymentAllocation,
+    PomaceInventory,
+    PomaceMovement,
     PriceList,
     PriceListItem,
+    ProcessingLine,
+    ProtectedFile,
     QueueTicket,
     ReconciliationItem,
     RegulatoryThreshold,
     SianOperation,
     SianOperationCode,
     SianSubmission,
+    SpreadingEvent,
+    SpreadingNotice,
+    SpreadingNoticePlot,
+    SpreadingParcel,
+    SpreadingRuleSet,
     StorageTank,
     TankMovement,
+    TastingPanel,
+    TaxLegalReference,
     UserProfile,
+    VatNatureCode,
+    VegetationWaterContainer,
+    VegetationWaterMovement,
     Weighing,
     WeighingParcel,
 )
@@ -653,3 +681,393 @@ class ByProductSaleLineFactory(factory.django.DjangoModelFactory):
     amount_gross = factory.LazyAttribute(
         lambda obj: obj.amount if obj.vat_included else (obj.amount * (1 + obj.vat_rate / 100)).quantize(CENT, rounding=ROUND_HALF_UP)
     )
+
+
+# --- wave G (docs/specs/parere-ondata-g.md §0, G0) ------------------------------------------------
+
+
+class ProcessingLineFactory(factory.django.DjangoModelFactory):
+    """A three-phase centrifuge line of its own (``LT<n>``), never the seeded ``L1``."""
+
+    class Meta:
+        model = ProcessingLine
+
+    code = factory.Sequence(lambda n: f"LT{n}")
+    name = factory.Sequence(lambda n: f"Linea di prova {n}")
+    extraction_system = ProcessingLine.SYSTEM_CENTRIFUGE_3PH
+
+
+class ProtectedFileFactory(factory.django.DjangoModelFactory):
+    """A small PDF of the protected archive with its size and sha256 (services.archive.store is the
+    writer of the application; the factory writes the row as it would)."""
+
+    class Meta:
+        model = ProtectedFile
+
+    kind = ProtectedFile.KIND_QUALITY_CERTIFICATE
+    content = factory.Sequence(lambda n: b"%PDF-1.4 documento di prova " + str(n).encode())
+    filename = factory.Sequence(lambda n: f"documento-{n}.pdf")
+    content_type = "application/pdf"
+    size_bytes = factory.LazyAttribute(lambda obj: len(obj.content))
+    sha256 = factory.LazyAttribute(lambda obj: hashlib.sha256(obj.content).hexdigest())
+
+
+class LaboratoryFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = Laboratory
+
+    name = factory.Sequence(lambda n: f"Laboratorio {n}")
+    accreditation_body = "ACCREDIA"
+    accreditation_number = factory.Sequence(lambda n: f"{1000 + n}L")
+
+
+class TastingPanelFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = TastingPanel
+
+    name = factory.Sequence(lambda n: f"Panel {n}")
+    recognition_ref = "Elenco MASAF dei comitati di assaggio"
+
+
+class OilSampleFactory(factory.django.DjangoModelFactory):
+    """A classification sample of a customer's oil in a tank (500.00 kg), now, sent to a laboratory."""
+
+    class Meta:
+        model = OilSample
+
+    campaign = factory.LazyFunction(Campaign.current)
+    code = factory.Sequence(lambda n: f"C-{n + 1:04d}")
+    sampled_at = factory.LazyFunction(timezone.now)
+    tank = factory.SubFactory(StorageTankFactory)
+    owner = factory.SubFactory(CustomerFactory)
+    represented_kg = Decimal("500.00")
+    purpose = OilSample.PURPOSE_CLASSIFICATION
+    laboratory = factory.SubFactory(LaboratoryFactory)
+
+
+class OilAnalysisFactory(factory.django.DjangoModelFactory):
+    """A test report of the sample's laboratory and a panel: an extra virgin within table A."""
+
+    class Meta:
+        model = OilAnalysis
+
+    sample = factory.SubFactory(OilSampleFactory)
+    laboratory = factory.LazyAttribute(lambda obj: obj.sample.laboratory)
+    panel = factory.SubFactory(TastingPanelFactory)
+    report_number = factory.Sequence(lambda n: f"RdP-{n + 1}")
+    report_date = factory.LazyFunction(timezone.localdate)
+    free_acidity = Decimal("0.30")
+    peroxide_value = Decimal("8.0")
+    k232 = Decimal("1.90")
+    k_ext = Decimal("0.15")
+    k_ext_wavelength = OilAnalysis.K270
+    delta_k = Decimal("0.002")
+    median_defect = Decimal("0.0")
+    median_fruity = Decimal("3.5")
+    ethyl_esters = Decimal("12")
+
+
+class OilQualityLimitFactory(factory.django.DjangoModelFactory):
+    """A version of its own (from 2030 on, never a seeded one) of a limit of the waxes of the EVO."""
+
+    class Meta:
+        model = OilQualityLimit
+
+    parameter = "waxes"
+    category = "evo"
+    comparison = OilQualityLimit.COMPARE_LTE
+    value = Decimal("150.000")
+    decimals = 0
+    valid_from = factory.Sequence(lambda n: date(2030, 1, 1) + timedelta(days=n))
+    source = "Fonte di prova"
+
+
+class MillingTemperatureReadingFactory(factory.django.DjangoModelFactory):
+    """24.5 °C of the paste in the malaxer, by hand, now, on the batch's line."""
+
+    class Meta:
+        model = MillingTemperatureReading
+
+    milling_batch = factory.SubFactory(MillingBatchFactory)
+    line = factory.SubFactory(ProcessingLineFactory)
+    point = MillingTemperatureReading.POINT_MALAXER_PASTE
+    measured_at = factory.LazyFunction(timezone.now)
+    celsius = Decimal("24.5")
+    source = MillingTemperatureReading.SOURCE_MANUAL
+
+
+class PomaceInventoryFactory(factory.django.DjangoModelFactory):
+    """A count of today: 4700.00 kg against 5000.00 theoretical (a G6 of 300.00)."""
+
+    class Meta:
+        model = PomaceInventory
+
+    campaign = factory.LazyFunction(Campaign.current)
+    counted_on = factory.LazyFunction(timezone.localdate)
+    theoretical_kg = Decimal("5000.00")
+    physical_kg = Decimal("4700.00")
+
+
+class PomaceMovementFactory(factory.django.DjangoModelFactory):
+    """The theoretical production of a completed partita: 400.00 kg (1000 kg of olives at 40 %).
+    ``PomaceMovementFactory(exit=True)``: 12340.00 kg to a pomace plant (a customer as the
+    counterparty)."""
+
+    class Meta:
+        model = PomaceMovement
+
+    class Params:
+        exit = factory.Trait(
+            kind=PomaceMovement.KIND_EXIT,
+            direction=PomaceMovement.DIRECTION_OUT,
+            kg=Decimal("12340.00"),
+            ticket=None,
+            destination=PomaceMovement.DESTINATION_POMACE_PLANT,
+            counterparty=factory.SubFactory(CustomerFactory),
+        )
+
+    kind = PomaceMovement.KIND_THEORETICAL_PRODUCTION
+    direction = PomaceMovement.DIRECTION_IN
+    kg = Decimal("400.00")
+    occurred_at = factory.LazyFunction(timezone.now)
+    campaign = factory.LazyFunction(Campaign.current)
+    ticket = factory.SubFactory(QueueTicketFactory, status=QueueTicket.STATUS_COMPLETED, olives_kg=Decimal("1000.00"))
+
+
+class VegetationWaterContainerFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = VegetationWaterContainer
+
+    code = factory.Sequence(lambda n: f"V{n:03d}")
+    name = factory.Sequence(lambda n: f"Vasca {n}")
+    volume_m3 = Decimal("50.000")
+    comune_code = "072006"
+
+
+class VegetationWaterMovementFactory(factory.django.DjangoModelFactory):
+    """2.000 m³ estimated from a milling, now."""
+
+    class Meta:
+        model = VegetationWaterMovement
+
+    container = factory.SubFactory(VegetationWaterContainerFactory)
+    kind = VegetationWaterMovement.KIND_PRODUCTION
+    direction = VegetationWaterMovement.DIRECTION_IN
+    m3 = Decimal("2.000")
+    occurred_at = factory.LazyFunction(timezone.now)
+    campaign = factory.LazyFunction(Campaign.current)
+
+
+class SpreadingRuleSetFactory(factory.django.DjangoModelFactory):
+    """A region of its own with the national water limits (50/80, mixed 50), no wet pomace limit."""
+
+    class Meta:
+        model = SpreadingRuleSet
+
+    region = factory.Sequence(lambda n: f"test-{n}")
+    name = factory.Sequence(lambda n: f"Regole di prova {n}")
+    valid_from = date(2020, 1, 1)
+    av_traditional_m3_ha = Decimal("50.000")
+    av_continuous_m3_ha = Decimal("80.000")
+    av_mixed_m3_ha = Decimal("50.000")
+    notice_lead_days = 30
+    storage_max_days = 30
+    year_mode = SpreadingRuleSet.YEAR_ROLLING
+
+
+class SpreadingParcelFactory(factory.django.DjangoModelFactory):
+    """A plot of 2.0000 ha in Bari, held by a customer, without exclusions."""
+
+    class Meta:
+        model = SpreadingParcel
+
+    comune_code = "072006"
+    sheet = "12"
+    parcel = factory.Sequence(lambda n: str(200 + n))
+    area_ha = Decimal("2.0000")
+    holder = factory.SubFactory(CustomerFactory)
+
+
+class SpreadingNoticeFactory(factory.django.DjangoModelFactory):
+    """A draft notice (AV1) to the mayor of Bari for the spreading from 1/12/2026 to 31/3/2027."""
+
+    class Meta:
+        model = SpreadingNotice
+
+    comune_code = "072006"
+    recipient = "Sindaco del Comune di Bari"
+    rule_set = factory.SubFactory(SpreadingRuleSetFactory)
+    year_start = date(2026, 11, 1)
+    period_from = date(2026, 12, 1)
+    period_to = date(2027, 3, 31)
+    form = SpreadingNotice.FORM_AV1
+
+
+class SpreadingNoticePlotFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = SpreadingNoticePlot
+
+    notice = factory.SubFactory(SpreadingNoticeFactory)
+    parcel = factory.SubFactory(SpreadingParcelFactory)
+    material = "vegetation_water"
+    planned_m3 = Decimal("100.000")
+
+
+class SpreadingEventFactory(factory.django.DjangoModelFactory):
+    """10.000 m³ of vegetation water today on a plot of a notice."""
+
+    class Meta:
+        model = SpreadingEvent
+
+    spread_on = factory.LazyFunction(timezone.localdate)
+    parcel = factory.SubFactory(SpreadingParcelFactory)
+    notice = factory.SubFactory(SpreadingNoticeFactory)
+    material = "vegetation_water"
+    m3 = Decimal("10.000")
+
+
+class FiscalRegimeCodeFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = FiscalRegimeCode
+
+    code = "RF01"
+    description = "Ordinario"
+    valid_from = factory.Sequence(lambda n: date(2020, 1, 1) + timedelta(days=n))
+
+
+class VatNatureCodeFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = VatNatureCode
+
+    code = "N2.2"
+    description = "Non soggette, altri casi"
+    valid_from = factory.Sequence(lambda n: date(2020, 1, 1) + timedelta(days=n))
+
+
+class TaxLegalReferenceFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = TaxLegalReference
+
+    concept = "agri_exemption"
+    text = "art. 34, c. 6, DPR 633/72"
+    valid_from = factory.Sequence(lambda n: date(1973, 1, 1) + timedelta(days=n))
+
+
+class EInvoiceSeriesFactory(factory.django.DjangoModelFactory):
+    """A series of its own (``T<nnn>``), never the seeded A and AF."""
+
+    class Meta:
+        model = EInvoiceSeries
+
+    code = factory.Sequence(lambda n: f"T{n % 1000:03d}")
+    description = "Serie di prova"
+    document_types = ["TD01", "TD04", "TD24"]
+
+
+class EInvoiceFactory(factory.django.DjangoModelFactory):
+    """A TD01 draft (no number) for a customer. ``EInvoiceFactory(generated=True)``: generated
+    today with its number, XML and FiscalDocument (``source="sdi"``, 104.00 EUR)."""
+
+    class Meta:
+        model = EInvoice
+
+    class Params:
+        generated = factory.Trait(
+            status=EInvoice.STATUS_GENERATED,
+            year=factory.LazyAttribute(lambda obj: obj.issued_on.year),
+            number=factory.Sequence(lambda n: n + 1),
+            issued_on=factory.LazyFunction(timezone.localdate),
+            schema_version="1.2.3",
+            xml_file=factory.SubFactory(ProtectedFileFactory, kind=ProtectedFile.KIND_EINVOICE_XML,
+                                        filename=factory.Sequence(lambda n: f"IT01234567890_{n:05d}.xml"),
+                                        content_type="application/xml"),
+            fiscal_document=factory.SubFactory(
+                FiscalDocumentFactory, kind=FiscalDocument.KIND_INVOICE, source=FiscalDocument.SOURCE_SDI,
+                amount=Decimal("104.00"), customer=factory.SelfAttribute("..customer"),
+            ),
+            generated_at=factory.LazyFunction(timezone.now),
+            taxable_amount=Decimal("100.00"),
+            vat_amount=Decimal("4.00"),
+            total_amount=Decimal("104.00"),
+        )
+
+    document_type = EInvoice.TD01
+    series = factory.SubFactory(EInvoiceSeriesFactory)
+    customer = factory.SubFactory(CustomerFactory)
+
+
+class EInvoiceLineFactory(factory.django.DjangoModelFactory):
+    """The milling of 500 kg at 0.20 EUR/kg net, 4 % VAT."""
+
+    class Meta:
+        model = EInvoiceLine
+
+    einvoice = factory.SubFactory(EInvoiceFactory)
+    line_number = factory.Sequence(lambda n: n + 1)
+    description = "Molitura olive conto terzi"
+    quantity = Decimal("500.000")
+    unit_of_measure = "kg"
+    unit_price = Decimal("0.20000000")
+    total_price = Decimal("100.00")
+    vat_rate = Decimal("4.00")
+
+
+class EInvoiceReceiptFactory(factory.django.DjangoModelFactory):
+    """A delivery receipt (RC) of a generated e-invoice, its file in the archive."""
+
+    class Meta:
+        model = EInvoiceReceipt
+
+    einvoice = factory.SubFactory(EInvoiceFactory, generated=True)
+    kind = EInvoiceReceipt.KIND_RC
+    file = factory.SubFactory(ProtectedFileFactory, kind=ProtectedFile.KIND_SDI_RECEIPT, content_type="application/xml",
+                              filename=factory.Sequence(lambda n: f"IT01234567890_{n:05d}_RC_001.xml"))
+    sha256 = factory.LazyAttribute(lambda obj: obj.file.sha256)
+
+
+class HaccpRegisterTypeFactory(factory.django.DjangoModelFactory):
+    """A register of its own (``test_<n>``), never a seeded one."""
+
+    class Meta:
+        model = HaccpRegisterType
+
+    code = factory.Sequence(lambda n: f"test_{n}")
+    name = factory.Sequence(lambda n: f"Registro di prova {n}")
+    obligation = HaccpRegisterType.GOOD_PRACTICE
+
+
+class NonConformityFactory(factory.django.DjangoModelFactory):
+    """An open non-conformity of 2026."""
+
+    class Meta:
+        model = NonConformity
+
+    year = 2026
+    number = factory.Sequence(lambda n: n + 1)
+    opened_at = factory.LazyFunction(timezone.now)
+    description = "Guarnizione del decanter usurata"
+
+
+class HaccpEntryFactory(factory.django.DjangoModelFactory):
+    """An entry with an OK outcome, now."""
+
+    class Meta:
+        model = HaccpEntry
+
+    register_type = factory.SubFactory(HaccpRegisterTypeFactory)
+    occurred_at = factory.LazyFunction(timezone.now)
+    area = "Gramola 1"
+    outcome = HaccpEntry.OUTCOME_OK
+
+
+class ComplianceDocumentFactory(factory.django.DjangoModelFactory):
+    """The self-control plan, version 3, valid for the campaign."""
+
+    class Meta:
+        model = ComplianceDocument
+
+    kind = ComplianceDocument.KIND_SELF_CONTROL_PLAN
+    title = "Piano di autocontrollo"
+    version = "3"
+    valid_from = date(2026, 7, 1)
+    valid_to = date(2027, 6, 30)

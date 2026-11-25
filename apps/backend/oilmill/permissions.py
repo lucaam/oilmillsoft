@@ -71,6 +71,38 @@ def roles_required(*roles, read=()):
     )
 
 
+# Wave G (docs/specs/parere-ondata-g.md §0, G0-7): the capabilities of the four packages, the server
+# side of the same names in apps/web-ui/src/capabilities.js. Their views declare
+# ``permission_classes = [capability("quality.write")]``. The reads of the pomace and of the
+# spreading are byproducts.read (STAFF), those of the e-invoices the fiscal documents' (STAFF); the
+# training certificates of the HACCP name a person: ADMINS, whatever haccp.write says.
+CAPABILITIES = {
+    "quality.read": STAFF,  # samples, analyses, certificates, readings, the "a freddo", the deadlines
+    "quality.write": STAFF,  # laboratories, panels, samples, analyses, manual readings, the tank's sign
+    "byproducts.pomace": STAFF,  # pomace exits, inventories, the vegetation water movements
+    "spreading.write": STAFF,  # plots, notices, the spreading register
+    "einvoice.issue": STAFF,  # drafts, generation, sending, receipts
+    "einvoice.void": ADMINS,  # a credit note (TD04) or the discard of a rejected e-invoice
+    "haccp.write": STAFF,  # entries, non-conformities, compliance documents
+    # the PATCH of the new policy sections (G0-3), as views.policy_sections serves them (GET STAFF)
+    "quality.policy": ADMINS,
+    "spreading.policy": ADMINS,
+    "einvoicing.policy": ADMINS,
+    "haccp.policy": ADMINS,
+}
+
+
+def capability(name, *, read=()):
+    """The permission of the capability ``name`` (``CAPABILITIES``): its roles, plus ``read`` for
+    the safe methods as in ``roles_required``. An unknown name is a programming error."""
+    if name not in CAPABILITIES:
+        raise ValueError(f"{name!r} is not a capability of oilmill.permissions.CAPABILITIES")
+    permission = roles_required(*CAPABILITIES[name], read=read)
+    permission.__name__ = f"Capability_{name.replace('.', '_')}"
+    permission.capability = name
+    return permission
+
+
 POLICY_ROLE_GROUPS = {"admins": ADMINS, "staff": STAFF}
 DEFAULT_POLICY_GROUP = "admins"
 
