@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { EuiPageTemplate, EuiSpacer } from '@elastic/eui'
 import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
 // The panels of the packages, one section of AdminPolicy each (docs/specs/amministrazione-sian-
-// pacchetti.md §1.3, §2 E0). Contract of every panel: { user, onSaved }; it reads
+// pacchetti.md §1.3, §2 E0 and F0). Contract of every panel: { user, onSaved }; it reads
 // GET /admin-policy/<section>/ and saves with PATCH (ADMINS), with its own loading, error and
 // saved states, and calls onSaved() after a PATCH the server accepted.
 import CompliancePolicyPanel from '../features/compliance/CompliancePolicyPanel'
@@ -11,15 +11,19 @@ import ThresholdsPanel from '../features/compliance/ThresholdsPanel'
 import StockPolicyPanel from '../features/stock/StockPolicyPanel'
 import CreditsPolicyPanel from '../features/credits/CreditsPolicyPanel'
 import StaffAlertsPolicyPanel from '../features/notifications/StaffAlertsPolicyPanel'
+import BottlingPolicyPanel from '../features/bottling/BottlingPolicyPanel'
+import SianPolicyPanel from '../features/sian/SianPolicyPanel'
 
 // The sections in their order, with their panels (the legal thresholds under the compliance
-// policy: a policy may be stricter than the law, never looser). The wave F foundations add
-// theirs here.
+// policy: a policy may be stricter than the law, never looser); wave F adds the bottling
+// (ADM-3) and the SIAN registry (ADM-4).
 const SECTIONS = Object.freeze([
   { id: 'compliance', panels: [CompliancePolicyPanel, ThresholdsPanel] },
   { id: 'stock', panels: [StockPolicyPanel] },
   { id: 'credits', panels: [CreditsPolicyPanel] },
   { id: 'notifications', panels: [StaffAlertsPolicyPanel] },
+  { id: 'bottling', panels: [BottlingPolicyPanel] },
+  { id: 'sian', panels: [SianPolicyPanel] },
 ])
 
 // "Regole amministrative" (route /admin_policies, ADMINS): one tab per section of the

@@ -62,16 +62,35 @@ const EXPECTED = {
   // D1 the customer's objection to the reminders (permissions of views/credits.py and reminders.py)
   'fiscal_documents.confirm': ADMINS,
   'reminders.opt_out': STAFF,
+  // wave F (F0): §8.4 (ADM-3), with the PATCH of its policy section
+  'bottling.read': STAFF,
+  'bottling.write': STAFF,
+  'ddt.issue': STAFF,
+  'ddt.void': ADMINS,
+  'formats.write': ADMINS,
+  'bottling.policy': ADMINS,
+  // §9.4 (ADM-4)
+  'sian.read': STAFF,
+  'sian.edit': STAFF,
+  'sian.codes': ['superuser'], // PATCH /sian/codes/{id}/
+  'sian.rebuild': ADMINS,
+  'sian.policy': ADMINS,
+  // §10.4 (ADM-6)
+  'byproducts.read': STAFF,
+  'byproducts.write': STAFF,
+  'byproducts.void': ADMINS,
+  'byproducts.classify': ADMINS,
 }
 // The capabilities that follow a `*_roles` field of AdminPolicy (§1.3), with its default.
 const POLICY = {
   'oil.correct': 'oil_correction_roles',
   'stock.adjust': 'stock_adjustment_roles',
   'reconciliation.close': 'reconciliation_close_roles',
+  'sian.confirm': 'sian_confirm_roles', // ADM-4 §9.2
 }
 
 describe('capabilities', () => {
-  it('declares exactly the capabilities of UX WP0, WP0-FE, the payments spec and wave E', () => {
+  it('declares exactly the capabilities of UX WP0, WP0-FE, the payments spec and waves E and F', () => {
     expect(Object.keys(CAPABILITIES).sort()).toEqual([...Object.keys(EXPECTED), ...Object.keys(POLICY)].sort())
   })
 
@@ -131,6 +150,10 @@ describe('policy capabilities (amministrazione-sian-pacchetti.md §1.3)', () => 
     expect(can(office, 'oil.correct')).toBe(true)
     expect(can(office, 'stock.adjust')).toBe(false)
     expect(can(office, 'reconciliation.close')).toBe(false)
+    expect(can(office, 'sian.confirm')).toBe(false)
+    // the SIAN confirmation opened to the office opens nothing else (F0)
+    const sianOffice = as('office', { policy_roles: { sian_confirm_roles: 'staff' } })
+    expect(Object.keys(POLICY).filter((capability) => can(sianOffice, capability))).toEqual(['sian.confirm'])
   })
 
   it('never opens a policy capability to the tablet, the forklift or the viewer', () => {

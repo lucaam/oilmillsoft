@@ -13,6 +13,9 @@
   "brand": "OilMill",
   "access_denied": "Non hai permesso di accedere a questa pagina",
   "nav": {
+    "bottling": "Confezionamento",
+    "sian_registry": "Registro SIAN",
+    "byproducts": "Sottoprodotti",
     "self_use": "Autoconsumo",
     "reconciliation": "Riconciliazione",
     "admin_policies": "Regole amministrative",
@@ -2373,9 +2376,20 @@
       "compliance": "Conformità",
       "stock": "Giacenze",
       "credits": "Crediti e incassi",
-      "notifications": "Notifiche"
+      "notifications": "Notifiche",
+      "bottling": "Confezionamento",
+      "sian": "Registro SIAN"
     },
     "_owner": "E0"
+  },
+  "bottling": {
+    "_owner": "ADM-3"
+  },
+  "sian": {
+    "_owner": "ADM-4"
+  },
+  "byproducts": {
+    "_owner": "ADM-6"
   },
   "notification_events": {
     "staff": {

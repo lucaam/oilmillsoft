@@ -24,6 +24,9 @@ import { skeletonTable } from '../components/DataTable'
 import { apiFetch, describeError, onDataChanged } from '../lib/api'
 import { formatDateTime, formatKg, formatLiters, formatMinutes, formatNumber, formatPercent, formatTime, toNumber } from '../lib/format'
 import useChartBaseTheme from '../lib/useChartBaseTheme'
+import { can } from '../capabilities'
+// wave F (amministrazione-sian-pacchetti.md §2 F0, §9.5): the SIAN deadlines, filled in by ADM-4
+import SianDeadlinesPanel from '../features/sian/SianDeadlinesPanel'
 
 const PERIODS = [
   { key: 'day', labelKey: 'dashboard.period_day' },
@@ -211,6 +214,9 @@ export default function Dashboard({ user }) {
             </EuiPanel>
           </>
         )}
+
+        {/* the registrations due soon and overdue, for the staff: a block with its own spacer */}
+        {can(user, 'sian.read') && <SianDeadlinesPanel user={user} />}
 
         <EuiSpacer size="l" />
 

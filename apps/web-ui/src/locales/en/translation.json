@@ -13,6 +13,9 @@
   "brand": "OilMill",
   "access_denied": "You do not have permission to access this page",
   "nav": {
+    "bottling": "Bottling",
+    "sian_registry": "SIAN registry",
+    "byproducts": "By-products",
     "self_use": "Self-use",
     "reconciliation": "Reconciliation",
     "admin_policies": "Administrative rules",
@@ -2373,9 +2376,20 @@
       "compliance": "Compliance",
       "stock": "Stock",
       "credits": "Credits and payments",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "bottling": "Bottling",
+      "sian": "SIAN registry"
     },
     "_owner": "E0"
+  },
+  "bottling": {
+    "_owner": "ADM-3"
+  },
+  "sian": {
+    "_owner": "ADM-4"
+  },
+  "byproducts": {
+    "_owner": "ADM-6"
   },
   "notification_events": {
     "staff": {
