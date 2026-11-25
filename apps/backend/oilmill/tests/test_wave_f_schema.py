@@ -216,7 +216,7 @@ def test_delivery_notes_are_numbered_per_year_with_their_defaults():
     stored = DeliveryNote.objects.get(pk=note.pk)
     assert (stored.year, stored.reason, stored.transport_by, stored.status, stored.print_count, stored.carrier_name,
             stored.packages_count, stored.snapshot) == (
-        2026, "Restituzione olio di proprietà in conto deposito", "recipient", "issued", 0, "", None, {})
+        2026, "Restituzione olio ottenuto da lavorazione conto terzi in conto deposito", "recipient", "issued", 0, "", None, {})
     _refused(lambda: DeliveryNoteFactory(issued_on=date(2026, 12, 1), number=12))
     DeliveryNoteFactory(issued_on=date(2027, 1, 4), number=12)  # a new year starts again
     frozen = {"sender": {"legal_name": "Oleificio Prova S.r.l."}, "recipient": {"customer_number": "T00001"}}

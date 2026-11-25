@@ -1,7 +1,9 @@
 """ADM-3, bottling on request: formats, the policy section, requests, the TL with its unique lot,
 its reversal and the balance of the lots (docs/specs/amministrazione-sian-pacchetti.md §8.3,
 §8.4, §8.6: ADM3-P01...P05, P09, P11, P12; domain opinion amministrazione-parere-ondata-f.md
-§1: ADM3-P13...P15, P18). The DDT: test_delivery_notes.py; the PDFs: test_ddt_pdf.py."""
+§1: ADM3-P13...P15, P18; the fix round of wave F: M1 the vocabulary, M2 the DOP/IGP lots, M3 no
+TL1 of a DOP/IGP lot, M4 the TL2, M5 the oil awaiting classification confirmed, the TL without
+litres, the lot length). The DDT: test_delivery_notes.py; the PDFs: test_ddt_pdf.py."""
 
 import json
 import threading
@@ -35,6 +37,7 @@ from oilmill.tests.adm3_helpers import (
     bottle,
     bottle_run,
     can,
+    certified_deposit,
     criteria_lot,
     ddt,
     deposit,
@@ -48,7 +51,13 @@ from oilmill.tests.adm3_helpers import (
     tank,
     yy,
 )
-from oilmill.tests.factories import AdminPolicyFactory, CustomerFactory, UserFactory, WeighingFactory
+from oilmill.tests.factories import (
+    AdminPolicyFactory,
+    CustomerFactory,
+    PackagingFormatFactory,
+    UserFactory,
+    WeighingFactory,
+)
 
 pytestmark = pytest.mark.django_db
 TM = TankMovement
@@ -65,7 +74,7 @@ def admin(client):
 
 
 def _run_body(storage, lines, **fields):
-    return {"tank_id": storage.id, "bulk_kg": "137.40", "category": "extra_virgin",
+    return {"tank_id": storage.id, "bulk_kg": "137.40", "category": "evo",
             "lines": [{"format_id": fmt.id, "units": units} for fmt, units in lines], **fields}
 
 
@@ -141,7 +150,8 @@ def test_the_bottling_policy_validates_its_fields_audits_and_previews_the_next_l
     answer = admin.get(POLICY).json()
     assert answer["next_lot"] == {"year": timezone.localdate().year, "number": 7, "code": f"L{yy():02d}-0007"}
     assert answer["lot_format"] == "L{yy}-{nnnn}" and answer["bottling_density_min"] == "0.9000"
-    assert answer["sian_reg_days"] == 6 and "lampante" in answer["not_packageable_categories"]
+    assert answer["sian_reg_days"] == 6 and answer["not_packageable_categories"] == ["lampante"]
+    assert answer["categories"] == ["evo", "virgin", "lampante", "pending"] and answer["confirm_categories"] == ["pending"]
     for body in ({"packaged_max_liters": "6", "packaged_max_liters_catering": "5"}, {"bottling_density_min": "0.93"},
                  {"bottling_density_max": "0.90001"}, {"bottling_autoclose": "yes"}, {"sian_four_eyes": True}, {}):
         refused = patch(admin, POLICY, body)
@@ -278,11 +288,58 @@ def test_p14_the_category_is_required_and_the_lampante_is_never_packaged(office)
     assert missing.status_code == 400 and missing.json()["code"] == "category_required"
     lampante = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 30)]), "category": "lampante"})
     assert lampante.status_code == 409 and lampante.json()["code"] == "category_not_packageable"
-    unknown = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 30)]), "category": "evo"})
-    assert unknown.status_code == 400 and unknown.json()["code"] == "invalid_category"
-    pending = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 30)]), "category": "unclassified"})
-    assert pending.status_code == 201 and [w["code"] for w in pending.json()["warnings"]] == ["tl_unclassified"]
-    assert not BottlingRun.objects.exclude(category="unclassified").exists()
+    assert not BottlingRun.objects.exists()
+
+
+@pytest.mark.parametrize("category", ["olive_oil", "pomace_oil", "unknown", "extra virgin"])
+def test_m1_a_category_no_milling_produces_is_refused(office, category):
+    # olive oil and olive-pomace oil come from a refinery (guida v6 pp. 69, 78, 81), never a milling
+    customer = CustomerFactory()
+    storage = deposit(customer)
+    five = can()
+    order = request(customer, [(five, 30)])
+    refused = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 30)]), "category": category})
+    assert refused.status_code == 409 and refused.json()["code"] == "category_not_from_milling", refused.content
+    assert refused.json()["categories"] == ["evo", "pending", "virgin"]
+    assert not BottlingRun.objects.exists() and not TM.objects.filter(kind="bottling_unload").exists()
+    assert str(stock.balance(storage, owner=customer)) == "500.00"
+
+
+def test_m1_the_lot_stores_the_code_of_the_shared_vocabulary(office):
+    customer = CustomerFactory()
+    storage = deposit(customer)
+    five = can()
+    order = request(customer, [(five, 30)])
+    virgin = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 2)]), "bulk_kg": "9.16", "category": "virgin"})
+    assert virgin.status_code == 201 and virgin.json()["run"]["category"] == "virgin" and virgin.json()["warnings"] == []
+    # an old name of the package reads as its code, and the code is what is stored
+    old = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 2)]), "bulk_kg": "9.16", "category": "extra_virgin"})
+    assert old.status_code == 201 and old.json()["run"]["category"] == "evo"
+    assert old.json()["run"]["designation"] == "Olio extra vergine di oliva"
+    assert sorted(BottlingRun.objects.values_list("category", flat=True)) == ["evo", "virgin"]
+
+
+def test_m5_oil_awaiting_classification_is_packaged_only_once_confirmed(office):
+    customer = CustomerFactory()
+    storage = deposit(customer)
+    five = can()
+    order = request(customer, [(five, 30)])
+    lots_before(3)
+    asked = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 30)]), "category": "pending"})
+    assert asked.status_code == 409 and asked.json()["code"] == "confirmation_required"
+    assert asked.json()["warnings"] == [{"code": "tl_unclassified", "severity": "warning", "category": "pending"}]
+    assert not BottlingRun.objects.exists() and Counter.objects.get(key=bottling.lot_key(timezone.localdate().year)).value == 3
+    # another code acknowledged does not confirm it; the old name asks the same
+    other = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 30)]), "category": "unclassified",
+                                                          "acknowledge": ["density_out_of_range"]})
+    assert other.status_code == 409 and other.json()["code"] == "confirmation_required"
+    confirmed = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 30)]), "category": "pending",
+                                                              "acknowledge": ["tl_unclassified"]})
+    assert confirmed.status_code == 201, confirmed.content
+    assert [w["code"] for w in confirmed.json()["warnings"]] == ["tl_unclassified"]
+    run = BottlingRun.objects.get()
+    assert (run.category, run.lot_number) == ("pending", 4)
+    assert confirmed.json()["run"]["designation"] == "Olio in attesa di classificazione"
 
 
 def test_p15_a_tl_eight_days_back_needs_a_reason_and_warns_of_the_late_registration(office):
@@ -544,7 +601,9 @@ def test_a_refused_tl_calls_no_hook(office, monkeypatch):
 
 def test_the_staff_event_carries_ids_only(office, monkeypatch):
     published = []
-    monkeypatch.setattr("oilmill.services.staff_alerts.publish", lambda event, **ids: published.append((event, ids)))
+    # the signature of staff_alerts.publish: the actor is a keyword of its own (sent as actor_id,
+    # never as the user), so the SIAN hooks' sian.updated with actor=<User> is captured as ids too
+    monkeypatch.setattr("oilmill.services.staff_alerts.publish", lambda event, *, actor=None, **ids: published.append((event, ids)))
     customer = CustomerFactory(full_name="Vincenzina Lopopolo")
     storage = deposit(customer)
     five = can()
@@ -659,3 +718,222 @@ def test_p12_the_bottling_endpoints_by_role(client, role):
     else:
         assert client.get("/api/v1/bottling/runs/1/sign/").status_code == 403
     assert put(client, f"{TL_ORDERS}{order.id}/", {}).status_code == (405 if staff else 403)
+
+
+# --- fix round of wave F: M2, M3 (DOP/IGP lots) ---------------------------------------------------------
+
+
+def test_m2_a_dop_lot_has_the_origin_13_with_its_denomination_never_the_default_1(office):
+    AdminPolicyFactory(sian_default_origin_code="1")
+    customer = CustomerFactory()
+    storage = certified_deposit(customer, name="Terra di Bari")
+    five = can()
+    order = request(customer, [(five, 4)])
+    answer = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 4)]), "bulk_kg": "18.32"})
+    assert answer.status_code == 201, answer.content
+    run = answer.json()["run"]
+    assert (run["certification"], run["certification_name"], run["origin_code"]) == ("dop", "Terra di Bari", "13")
+    assert run["designation"] == "Olio extra vergine di oliva, atto a divenire DOP/IGP Terra di Bari"
+    assert run["origin_label"] == "atto a divenire DOP/IGP (Italia), Terra di Bari"
+    stored = BottlingRun.objects.get()
+    assert (stored.origin_code, stored.certification_name) == ("13", "Terra di Bari")
+    event = AuditEvent.objects.get(event_type="bottling.run_recorded")
+    assert (event.payload["origin_code"], event.payload["certification_name"]) == ("13", "Terra di Bari")
+
+
+def test_m2_the_origin_of_a_dop_lot_is_13_and_a_dop_origin_needs_a_dop_lot(office):
+    customer = CustomerFactory()
+    storage = certified_deposit(customer)
+    plain = deposit(customer)
+    five = can()
+    order = request(customer, [(five, 8)])
+    lots_before(5)
+    italy = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 4)]), "bulk_kg": "18.32", "origin_code": "1"})
+    assert italy.status_code == 400 and (italy.json()["code"], italy.json()["expected"]) == ("invalid_origin_code", "13")
+    for code in ("12", "13", "14"):
+        refused = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(plain, [(five, 4)]), "bulk_kg": "18.32", "origin_code": code})
+        assert refused.status_code == 400 and refused.json()["code"] == "invalid_origin_code", code
+    # nothing recorded, no lot number consumed
+    assert not BottlingRun.objects.exists() and Counter.objects.get(key=bottling.lot_key(timezone.localdate().year)).value == 5
+    explicit = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 4)]), "bulk_kg": "18.32", "origin_code": "13"})
+    assert explicit.status_code == 201 and explicit.json()["run"]["origin_code"] == "13"
+    other = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(plain, [(five, 4)]), "bulk_kg": "18.32", "origin_code": "3"})
+    assert other.status_code == 201 and (other.json()["run"]["origin_code"], other.json()["run"]["certification_name"]) == ("3", "")
+
+
+def test_m2_a_tank_of_mixed_dop_and_plain_oil_gives_a_plain_lot_with_the_default_origin(office):
+    AdminPolicyFactory(mixed_origin_tank_policy="warn")
+    customer = CustomerFactory()
+    storage = certified_deposit(customer)
+    t0b(storage, customer=customer, weighings=[WeighingFactory(customer=customer)])
+    five = can()
+    order = request(customer, [(five, 8)])
+    answer = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 8)]), "bulk_kg": "37.00", "labelled": False})
+    assert answer.status_code == 201, answer.content
+    run = answer.json()["run"]
+    assert (run["certification"], run["certification_name"], run["origin_code"], run["operation"]) == ("", "", "1", "TL1")
+
+
+@pytest.mark.parametrize("default_labelled", [True, False])
+def test_m3_a_dop_lot_is_never_packaged_without_its_label(office, default_labelled):
+    AdminPolicyFactory(bottling_default_labelled=default_labelled)
+    customer = CustomerFactory()
+    storage = certified_deposit(customer, certification="igp", name="Olio di Puglia")
+    five = can()
+    order = request(customer, [(five, 4)])
+    lots_before(2)
+    body = {**_run_body(storage, [(five, 4)]), "bulk_kg": "18.32"}
+    if default_labelled:
+        body["labelled"] = False  # chosen; otherwise the policy's default TL1
+    refused = post(office, f"{TL_ORDERS}{order.id}/runs/", body)
+    assert refused.status_code == 409 and refused.json()["code"] == "tl1_not_allowed_dop"
+    assert refused.json()["certification"] == "igp"
+    assert not BottlingRun.objects.exists() and not TM.objects.filter(kind="bottling_unload").exists()
+    assert Counter.objects.get(key=bottling.lot_key(timezone.localdate().year)).value == 2
+    labelled = post(office, f"{TL_ORDERS}{order.id}/runs/", {**body, "labelled": True})
+    assert labelled.status_code == 201 and labelled.json()["run"]["operation"] == "TL"
+
+
+# --- the TL without litres, the lot length ------------------------------------------------------------
+
+
+def test_a_tl_whose_litres_round_to_zero_is_a_400_not_a_crash(office):
+    customer = CustomerFactory()
+    storage = deposit(customer)
+    tiny = PackagingFormatFactory(code="MINI", capacity_liters=D("0.001"))  # a capacity of before the 0.01 L minimum
+    order = request(customer, [(can(), 1)])
+    answer = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(tiny, 1)]), "bulk_kg": "0.01"})
+    assert answer.status_code == 400 and (answer.json()["code"], answer.json()["field"]) == ("invalid_quantity", "lines")
+    assert not BottlingRun.objects.exists()
+
+
+def test_a_format_holds_at_least_a_hundredth_of_a_litre(admin):
+    small = post(admin, FORMATS, {"code": "MIN5", "name": "Mignon", "kind": "bottle", "capacity_liters": "0.005"})
+    assert small.status_code == 400 and (small.json()["code"], small.json()["field"]) == ("invalid_quantity", "capacity_liters")
+    fmt = post(admin, FORMATS, {"code": "MIN10", "name": "Mignon", "kind": "bottle", "capacity_liters": "0.010"})
+    assert fmt.status_code == 201 and fmt.json()["capacity_liters"] == "0.010"
+    resized = patch(admin, f"{FORMATS}{fmt.json()['id']}/", {"capacity_liters": "0.009"})
+    assert resized.status_code == 400 and resized.json()["code"] == "invalid_quantity"
+
+
+def test_the_lot_is_at_most_20_characters_also_at_the_tl(office):
+    # the format renders 19 characters with 4 digits; the 100000th lot would be 21
+    AdminPolicyFactory(lot_format="L{yyyy}-ABCDEFGH-{n}")
+    customer = CustomerFactory()
+    storage = deposit(customer)
+    five = can()
+    order = request(customer, [(five, 2)])
+    lots_before(99_999)
+    refused = post(office, f"{TL_ORDERS}{order.id}/runs/", {**_run_body(storage, [(five, 2)]), "bulk_kg": "9.16"})
+    assert refused.status_code == 409 and refused.json()["code"] == "invalid_lot_format"
+    assert refused.json()["lot_code"] == f"L{timezone.localdate().year}-ABCDEFGH-100000"
+    assert not BottlingRun.objects.exists() and Counter.objects.get(key=bottling.lot_key(timezone.localdate().year)).value == 99_999
+
+
+# --- M4: the TL2 of a TL1 lot ----------------------------------------------------------------------------
+
+LABELLED = "/api/v1/bottling/runs/{}/labelled/"
+
+
+def _tl1(**options):
+    return criteria_lot(labelled=False, **options)
+
+
+def test_m4_a_tl1_lot_is_labelled_later_and_its_sign_is_no_longer_due(office, monkeypatch, django_capture_on_commit_callbacks):
+    calls = []
+    monkeypatch.setattr(sian_hooks, "on_bottling_labelled",
+                        lambda run, *, actor: calls.append((run.id, run.labelled_at is not None, actor)))
+    customer, storage, order, run, five, one = _tl1()
+    assert office.get(f"/api/v1/bottling/runs/{run.id}/sign/").status_code == 200
+    with django_capture_on_commit_callbacks(execute=False) as callbacks:
+        answer = post(office, LABELLED.format(run.id), {})
+    assert answer.status_code == 200, answer.content
+    body = answer.json()["run"]
+    assert body["operation"] == "TL1" and body["labelled"] is False
+    assert body["labelled_at"] is not None and body["labelled_by"] == office.user.username
+    assert (body["sign_available"], body["labellable"]) == (False, False)
+    assert answer.json()["warnings"] == [] and callbacks
+    assert calls == [(run.id, True, office.user)]
+    run.refresh_from_db()
+    assert run.labelled_by == office.user and timezone.localtime(run.labelled_at).date() == timezone.localdate()
+    sign = office.get(f"/api/v1/bottling/runs/{run.id}/sign/")
+    assert sign.status_code == 409 and sign.json()["code"] == "sign_not_required"
+    event = AuditEvent.objects.get(event_type="bottling.run_labelled")
+    assert event.actor == office.user and event.target_id == str(run.id)
+    assert (event.payload["lot_code"], event.payload["labelled_on"], event.payload["late"]) == (run.lot_code, timezone.localdate().isoformat(), False)
+    assert customer.full_name not in json.dumps([event.payload, event.before, event.after])
+    again = post(office, LABELLED.format(run.id), {})
+    assert again.status_code == 409 and again.json()["code"] == "already_labelled" and len(calls) == 1
+
+
+def test_m4_the_date_of_the_labelling_is_never_future_nor_before_the_tl_and_late_needs_a_reason(office):
+    customer, storage, order, run, five, one = _tl1(performed_at=timezone.localdate() - timedelta(days=10),
+                                                    reason="Registrazione dimenticata in ufficio")
+    url = LABELLED.format(run.id)
+    tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
+    future = post(office, url, {"labelled_on": tomorrow})
+    assert future.status_code == 400 and (future.json()["code"], future.json()["field"]) == ("invalid_date", "labelled_on")
+    before = post(office, url, {"labelled_on": (timezone.localdate() - timedelta(days=11)).isoformat(), "reason": "Etichette applicate in ritardo"})
+    assert before.status_code == 400 and before.json()["code"] == "invalid_date" and before.json()["not_before"] == run.performed_on.isoformat()
+    late_day = (timezone.localdate() - timedelta(days=8)).isoformat()
+    late = post(office, url, {"labelled_on": late_day})
+    assert late.status_code == 400 and (late.json()["code"], late.json()["field"]) == ("late_reason_required", "reason")
+    assert post(office, url, {"labelled_on": "25/11/2026"}).json()["code"] == "invalid_date"
+    run.refresh_from_db()
+    assert run.labelled_at is None
+    done = post(office, url, {"labelled_on": late_day, "reason": "Etichette applicate in ritardo"})
+    assert done.status_code == 200, done.content
+    assert done.json()["warnings"] == [{"code": "late_registration", "severity": "info", "days": 8, "term_days": 6}]
+    run.refresh_from_db()
+    assert timezone.localtime(run.labelled_at).date().isoformat() == late_day
+    event = AuditEvent.objects.get(event_type="bottling.run_labelled")
+    assert (event.payload["late"], event.payload["reason"]) == (True, "Etichette applicate in ritardo")
+
+
+def test_m4_the_labelling_of_the_tl_day_never_precedes_the_tl(office):
+    customer, storage, order, run, five, one = _tl1(performed_at=timezone.localdate() - timedelta(days=2))
+    answer = post(office, LABELLED.format(run.id), {"labelled_on": run.performed_on.isoformat()})
+    assert answer.status_code == 200, answer.content
+    run.refresh_from_db()
+    assert run.labelled_at >= run.performed_at and timezone.localtime(run.labelled_at).date() == run.performed_on
+
+
+def test_m4_only_a_live_tl1_with_units_at_the_mill_is_labelled(admin):
+    mill_data()
+    _c, _s, _o, labelled, _f, _b = criteria_lot()
+    refused = post(admin, LABELLED.format(labelled.id), {})
+    assert refused.status_code == 409 and refused.json()["code"] == "already_labelled"
+    _c, _s, _o, gone, _f, _b = _tl1()
+    bottling.reverse_run(gone.id, reason="Confezioni contate due volte", actor=admin.user)
+    reversed_lot = post(admin, LABELLED.format(gone.id), {})
+    assert reversed_lot.status_code == 409 and reversed_lot.json()["code"] == "lot_reversed"
+    customer, _s, _o, returned, five, one = _tl1()
+    ddt(customer, [(returned, five, 29), (returned, one, 5)])
+    delivered = post(admin, LABELLED.format(returned.id), {})
+    assert delivered.status_code == 409 and delivered.json()["code"] == "lot_delivered"
+    assert admin.get(f"/api/v1/bottling/lots/?order_id={returned.order_id}").json()["results"][0]["labellable"] is False
+    assert post(admin, LABELLED.format(999999), {}).status_code == 404
+    assert not BottlingRun.objects.filter(labelled_at__isnull=False).exists()
+    assert not AuditEvent.objects.filter(event_type="bottling.run_labelled").exists()
+
+
+def test_m4_an_idempotent_labelling_is_recorded_once(office, monkeypatch):
+    calls = []
+    monkeypatch.setattr(sian_hooks, "on_bottling_labelled", lambda run, *, actor: calls.append(run.id))
+    customer, storage, order, run, five, one = _tl1(customer=CustomerFactory(full_name="Assunta Lorusso"))
+    key = {"HTTP_IDEMPOTENCY_KEY": "5f0c2e1a-7b3d-4c8e-9a6f-1d2e3f4a5b6c"}
+    first = post(office, LABELLED.format(run.id), {}, **key)
+    second = post(office, LABELLED.format(run.id), {}, **key)
+    assert (first.status_code, second.status_code) == (200, 200) and second["Idempotent-Replayed"] == "true"
+    assert calls == [run.id] and AuditEvent.objects.filter(event_type="bottling.run_labelled").count() == 1
+    assert "Lorusso" not in json.dumps(IdempotencyKey.objects.get().response_body)
+
+
+@pytest.mark.parametrize("role", ROLES + (None,))
+def test_m4_the_labelling_by_role(client, role):
+    _customer, _storage, _order, run, _five, _one = _tl1()
+    login(client, role)
+    answer = post(client, LABELLED.format(run.id), {})
+    assert answer.status_code == (200 if role in STAFF else 403)
+    run.refresh_from_db()
+    assert (run.labelled_at is not None) == (role in STAFF)

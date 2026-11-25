@@ -35,7 +35,8 @@ export const AUDIT_EVENT_TYPES = [
   // ADM-3: formats, bottling requests and runs (lots), delivery notes
   'packaging_format.created', 'packaging_format.updated', 'packaging_format.deleted',
   'bottling.order_created', 'bottling.order_updated', 'bottling.order_cancelled', 'bottling.order_closed',
-  'bottling.order_reopened', 'bottling.run_recorded', 'bottling.run_reversed', 'ddt.issued', 'ddt.voided', 'ddt.printed',
+  'bottling.order_reopened', 'bottling.run_recorded', 'bottling.run_reversed', 'bottling.run_labelled', 'ddt.issued', 'ddt.voided',
+  'ddt.printed',
   // WP-PAG+ADM-5: credits, payments, fiscal documents, reconciliation
   'credit.opened', 'credit.amount_changed', 'credit.due_date_changed', 'credit.cancelled', 'credit.reminder_requested',
   'payment.recorded', 'payment.allocated', 'payment.unallocated', 'payment.document_linked', 'payment.voided',
@@ -64,6 +65,8 @@ export const AUDIT_EVENT_TYPES = [
   'user.created', 'user.role_changed', 'user.active_changed', 'user.password_reset', 'user.deleted',
   'sso.login', 'sso.link', 'sso.refused', 'sso.unlinked', 'sso.configured',
   'device.activated', 'device.deactivated',
+  // the mill's settings (security review of wave F, BASSO 8): the names of the fields changed only
+  'settings.changed',
   // no longer written, older events keep them: F8 replaced customer.notification_sent with
   // customer.notification_requested, F6+ADM-2 the tank movements with stock.movement_recorded
   'customer.notification_sent',

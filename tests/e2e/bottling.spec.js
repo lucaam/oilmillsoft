@@ -225,3 +225,113 @@ for (const role of ['tablet', 'forklift', 'viewer']) {
     await expect(page.locator('body')).toContainText(/Non hai permesso|You do not have permission/i)
   })
 }
+
+// --- the fix round of wave F (domain review M4, M5; security review BASSO 3, 6) ---------------------
+
+test('ADM3-6: the office records that a TL1 lot was labelled; the lot shows the date and its sign is no longer due', async ({ page }) => {
+  await withAdmin(async (b) => {
+    const { customer, tank } = await b.deposit('500.00')
+    const order = await b.order(customer, [['LAT5', 30]])
+    const { run, lot_code: lotCode } = await b.run(order, tank, '137.40', [['LAT5', 30]], { labelled: false })
+    expect(run.operation).toBe('TL1')
+    await loginAs(page, 'office')
+    const flyout = await openOrder(page, order)
+    const lot = flyout.locator(`[data-test-subj="bottling-lot-row-${lotCode}"]`)
+    await expect(lot.locator('[data-test-subj="bottling-run-sign"]')).toBeVisible()
+    await lot.locator('[data-test-subj="bottling-run-labelled"]').click()
+    const modal = page.locator('[data-test-subj="bottling-run-labelled-modal"]')
+    await expect(modal).toBeVisible()
+    const sent = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith(`/bottling/runs/${run.id}/labelled/`))
+    await modal.locator('[data-test-subj="bottling-run-labelled-confirm"]').click()
+    const answer = await sent
+    expect(answer.status()).toBe(200)
+    expect((answer.request().headers()['idempotency-key'] || '').length).toBe(36)
+    const body = await answer.json()
+    expect(body.run.labelled_at).toBeTruthy()
+    expect(body.run.sign_available).toBe(false)
+    await expect(modal).toHaveCount(0)
+    await expect(lot.locator('[data-test-subj="bottling-lot-labelled"]')).toContainText(/Etichettato il|Labelled on/)
+    await expect(lot.locator('[data-test-subj="bottling-run-sign"]')).toHaveCount(0)
+    await expect(lot.locator('[data-test-subj="bottling-run-labelled"]')).toHaveCount(0)
+    // after a reload too, and the sign is refused by the server
+    await page.reload()
+    const again = await openOrder(page, order)
+    await expect(again.locator(`[data-test-subj="bottling-lot-row-${lotCode}"] [data-test-subj="bottling-lot-labelled"]`)).toBeVisible()
+    const sign = await b.client.get(`/bottling/runs/${run.id}/sign/`)
+    expect(sign.status()).toBe(409)
+    expect((await sign.json()).code).toBe('sign_not_required')
+  })
+})
+
+test('ADM3-7: oil awaiting classification is bottled only once the office confirms it', async ({ page }) => {
+  await withAdmin(async (b) => {
+    const { customer } = await b.deposit('500.00')
+    const order = await b.order(customer, [['LAT5', 30]])
+    await loginAs(page, 'office')
+    const flyout = await openOrder(page, order)
+    await flyout.locator('[data-test-subj="bottling-run-new"]').click()
+    const run = page.locator('[data-test-subj="bottling-run-flyout"]')
+    await expect(run.locator('[data-test-subj="bottling-run-units-LAT5"]')).toHaveValue('30')
+    await run.locator('[data-test-subj="bottling-run-kg"]').fill('137.40')
+    const category = run.locator('[data-test-subj="bottling-run-category"]')
+    await expect(category).toHaveValue('evo')
+    await category.selectOption('pending')
+    await expect(run.locator('[data-test-subj="bottling-run-unclassified"]')).toContainText('ICQRF')
+    const posts = []
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith(`/bottling/orders/${order.id}/runs/`)) posts.push(request)
+    })
+    await run.locator('[data-test-subj="bottling-run-save"]').click()
+    await expect(run.locator('[data-test-subj="bottling-run-unclassified-required"]')).toBeVisible()
+    expect(posts).toHaveLength(0)
+    await run.locator('[data-test-subj="bottling-run-unclassified-confirm"]').check()
+    const sent = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith(`/bottling/orders/${order.id}/runs/`))
+    await run.locator('[data-test-subj="bottling-run-save"]').click()
+    const answer = await sent
+    expect(answer.status()).toBe(201)
+    expect(answer.request().postDataJSON()).toMatchObject({ category: 'pending', acknowledge: ['tl_unclassified'] })
+    const lot = run.locator('[data-test-subj="bottling-run-lot"]')
+    await expect(lot).toContainText(LOT)
+    await expect(lot.locator('[data-test-subj="bottling-run-warning-tl_unclassified"]')).toBeVisible()
+    expect((await answer.json()).run.category).toBe('pending')
+    expect(await b.statementBalance(customer)).toBe('362.60')
+  })
+})
+
+test('ADM3-8: the administrator voids a DDT from its tab with an idempotency key; the DDT answers are never cached', async ({ page }) => {
+  await withAdmin((b) => b.withMillData(async () => {
+    const { customer, tank } = await b.deposit('500.00')
+    const order = await b.order(customer, [['LAT5', 30]])
+    const { run } = await b.run(order, tank, '137.40', [['LAT5', 30]])
+    const format = await b.format('LAT5')
+    const issued = await b.client.post('/delivery-notes/', {
+      customer_id: customer.id, lines: [{ kind: 'packaged', run_id: run.id, format_id: format.id, units: 30 }],
+    })
+    expect(issued.status()).toBe(201)
+    expect(issued.headers()['cache-control']).toBe('no-store')
+    const { note } = await issued.json()
+    const detail = await b.client.get(`/delivery-notes/${note.id}/`)
+    expect(detail.headers()['cache-control']).toBe('no-store')
+
+    await loginAs(page, 'admin')
+    await page.goto('/bottling')
+    await page.locator('[data-test-subj="bottling-tab-ddt"]').click()
+    const row = page.locator(`[data-test-subj="ddt-row-${note.year}-${note.number}"]`)
+    await expect(row).toContainText(/Emesso|Issued/)
+    await row.locator('[data-test-subj="ddt-void"]').click()
+    const modal = page.locator('[data-test-subj="ddt-void-modal"]')
+    await modal.locator('[data-test-subj="ddt-void-reason"]').fill('Formati scambiati nel documento')
+    const voided = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith(`/delivery-notes/${note.id}/void/`))
+    await modal.locator('[data-test-subj="ddt-void-confirm"]').click()
+    const answer = await voided
+    expect(answer.status()).toBe(200)
+    expect((answer.request().headers()['idempotency-key'] || '').length).toBe(36)
+    expect(answer.headers()['cache-control']).toBe('no-store')
+    await expect(modal).toHaveCount(0)
+    await expect(row).toContainText(/Annullato|Voided/)
+    await expect(row.locator('[data-test-subj="ddt-void"]')).toHaveCount(0)
+    // the request its lot had closed is open again
+    const reopened = await b.client.getJson(`/bottling/orders/${order.id}/`)
+    expect(reopened.status).toBe('open')
+  }))
+})

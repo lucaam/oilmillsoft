@@ -69,9 +69,10 @@ function bottlingApi(pageOrRequest) {
       return (await ok(await client.post('/bottling/orders/', body), 'create request')).order
     },
 
-    // The TL of `order` from `tank`: `lines` [[formatCode, units]].
-    async run(order, tank, kg, lines) {
-      const body = { tank_id: tank.id, bulk_kg: String(kg), category: 'extra_virgin', lines: [] }
+    // The TL of `order` from `tank`: `lines` [[formatCode, units]]; `options` more fields of
+    // the body ({ labelled: false } for a TL1). The category is a code of oil_categories.py.
+    async run(order, tank, kg, lines, options = {}) {
+      const body = { tank_id: tank.id, bulk_kg: String(kg), category: 'evo', ...options, lines: [] }
       for (const [code, units] of lines) body.lines.push({ format_id: (await self.format(code)).id, units })
       return ok(await client.post(`/bottling/orders/${order.id}/runs/`, body), `TL of request ${order.id}`)
     },

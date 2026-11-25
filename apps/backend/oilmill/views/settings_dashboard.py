@@ -3,6 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib.auth import get_user_model
 from django.db import models as django_models
+from django.db import transaction
 from django.db.models import Sum
 from django.db.utils import OperationalError, ProgrammingError
 from django.utils import timezone
@@ -34,6 +35,7 @@ from ..serializers import (
     WeighingConfigurationSerializer,
 )
 from ..services import analytics
+from ..services.audit import record as audit
 from ..services.insights import build_operations_insights
 from ..services.pricing import PRICE_STEP
 from ..services.sso import sso_active
@@ -354,11 +356,18 @@ class AppSettingsView(APIView):
 
         serializer = AppConfigurationSerializer(config, data=payload, partial=True, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        serializer.save()
-        if clear_mill_logo and config.mill_logo:
-            config.mill_logo.delete(save=False)
-            config.mill_logo = None
-            config.save(update_fields=["mill_logo", "updated_at"])
+        # what the PATCH changes, by name: the audit never keeps a value (legal data, addresses, secrets)
+        before = {field: getattr(config, field, None) for field in serializer.validated_data}
+        with transaction.atomic():
+            serializer.save()
+            changed = sorted(field for field, value in before.items() if getattr(config, field, None) != value)
+            if clear_mill_logo and config.mill_logo:
+                config.mill_logo.delete(save=False)
+                config.mill_logo = None
+                config.save(update_fields=["mill_logo", "updated_at"])
+                changed = sorted({*changed, "mill_logo"})
+            if changed:
+                audit("settings.changed", {"fields": changed}, actor=request.user, target=config)
 
         return Response(AppConfigurationSerializer(config, context={"request": request}).data)
 

@@ -10,12 +10,13 @@ import pytest
 from django.utils import timezone
 
 from oilmill.models import AuditEvent, DeliveryNote
-from oilmill.services import bottling, pdf
+from oilmill.services import bottling, delivery_notes, pdf
 from oilmill.tests.adm3_helpers import (
     DDT,
     R,
     bottle_run,
     can,
+    certified_deposit,
     criteria_lot,
     ddt,
     deposit,
@@ -55,7 +56,6 @@ def test_p10_the_ddt_prints_two_copies_with_number_lot_and_reason_and_its_audit_
     customer = CustomerFactory(full_name="Leonarda Sgaramella", street_name="Garibaldi", street_number="12", city="Corato")
     _c, storage, order, run, five, one = criteria_lot(customer, cans=30, bottles=0)
     from oilmill.models import Counter
-    from oilmill.services import delivery_notes
 
     Counter.objects.create(key=delivery_notes.key(timezone.localdate().year), value=11)
     note, _warnings, _closed = ddt(customer, [(run, five, 30)])
@@ -146,15 +146,60 @@ def test_the_sign_of_an_unlabelled_lot(office):
     assert answer.status_code == 200 and answer["Content-Type"] == "application/pdf" and answer["Cache-Control"] == "no-store"
     document = answer.content
     assert document.startswith(b"%PDF") and _pages(document) == 1
-    for text in (f"Lotto {run.lot_code}".encode(), b"Olio extravergine di oliva", b"Italia", b"2026/2027",
+    for text in (f"Lotto {run.lot_code}".encode(), b"Olio extra vergine di oliva", b"Italia", b"2026/2027",
                  b"Da consumarsi preferibilmente entro il", customer.customer_number.encode()):
         assert text in document, text
     assert customer.full_name.encode() not in document
     # in stock: 20 cans of 29 and the 5 bottles
     assert b"(20) Tj" in document and b"(29) Tj" in document
-    assert bottling.designation(run) == "Olio extravergine di oliva"
+    assert bottling.designation(run) == "Olio extra vergine di oliva" and b"macro-area" not in document
     # a reversed lot has no sign
     other_customer, _s, _o, reversed_run, _f, _b = criteria_lot(labelled=False)
     bottling.reverse_run(reversed_run.id, reason="Confezioni contate due volte", actor=office.user)
     refused = office.get(f"/api/v1/bottling/runs/{reversed_run.id}/sign/")
     assert refused.status_code == 409 and refused.json()["code"] == "lot_reversed"
+
+
+# --- fix round of wave F ---------------------------------------------------------------------------
+
+
+def test_the_sign_words_the_origin_as_the_guide_does(office):
+    _c, storage, order, run, five, one = criteria_lot(labelled=False, origin_code="5")
+    document = office.get(f"/api/v1/bottling/runs/{run.id}/sign/").content
+    assert b"miscela di oli di oliva originari dell'Unione Europea" in document.replace(b"\\'", b"'")
+    assert b"macro-area" not in document
+    assert bottling.origin_label("13", "Terra di Bari") == "atto a divenire DOP/IGP (Italia), Terra di Bari"
+    assert bottling.origin_label("1") == "Italia" and bottling.origin_label("") == "-"
+
+
+def test_a_tl1_lot_labelled_since_has_no_sign(office):
+    _c, storage, order, run, five, one = criteria_lot(labelled=False)
+    bottling.record_labelling(run.id, actor=office.user)
+    refused = office.get(f"/api/v1/bottling/runs/{run.id}/sign/")
+    assert refused.status_code == 409 and refused.json()["code"] == "sign_not_required"
+
+
+def test_the_catering_note_says_the_closure_must_prevent_the_reuse(office):
+    customer = CustomerFactory()
+    storage = deposit(customer)
+    big = can("10.000", for_catering=True, name="Latta 10 L ristorazione")
+    order = request(customer, [(big, 2)])
+    run, _warnings = bottle_run(order, storage, "18.32", [(big, 2)])
+    note, _w, _c = ddt(customer, [(run, big, 2)])
+    document = post(office, f"{DDT}{note.id}/pdf/").content
+    assert b"antirabbocco" in document and b"riutilizzo" in document
+    assert "L. 9/2013 art. 7 c. 2" in delivery_notes.CATERING_NOTE
+
+
+def test_a_dop_lot_prints_atto_a_divenire_with_its_denomination(office):
+    customer = CustomerFactory()
+    storage = certified_deposit(customer, name="Terra di Bari")
+    five = can(name="Latta 5 L")
+    order = request(customer, [(five, 4)])
+    run, _warnings = bottle_run(order, storage, "18.32", [(five, 4)])
+    note, _w, _c = ddt(customer, [(run, five, 4)])
+    document = post(office, f"{DDT}{note.id}/pdf/").content
+    # the description wraps in its column: the lines of text drawn, joined
+    drawn = b" ".join(re.findall(rb"\((.*?)\) Tj", document))
+    assert b"Olio extra vergine di oliva, atto a divenire DOP/IGP Terra di Bari - Latta 5 L" in drawn
+    assert document.count(b"Terra di Bari") == 2  # once per copy

@@ -53,6 +53,8 @@ from ..models import (
     AppConfiguration,
     Campaign,
     Customer,
+    DeliveryNote,
+    DeliveryNoteLine,
     MillingBatch,
     OilCorrection,
     OilSettlement,
@@ -649,12 +651,25 @@ def _pair_of(movement):
     return TM.objects.filter(pair_id=movement.id).first()
 
 
+def _refuse_in_ddt(movement):
+    """409 ``movement_in_ddt`` for a withdrawal an issued DDT carries (ADM-3): the DDT is voided
+    first. The movement's row is locked as the DDT's issue locks it (services.delivery_notes),
+    so an issue and a reversal of the same withdrawal never both succeed."""
+    TM.objects.select_for_update().filter(pk=movement.id).values_list("id", flat=True).first()
+    note_id = (DeliveryNoteLine.objects.filter(tank_movement_id=movement.id, note__status=DeliveryNote.STATUS_ISSUED)
+               .values_list("note_id", flat=True).first())
+    if note_id is not None:
+        raise StockError(409, "movement_in_ddt", "Il ritiro è in un DDT emesso: annulla prima il DDT.", movement_id=movement.id,
+                         note_id=note_id)
+
+
 def reverse(movement, *, reason, actor):
     """A reversal of ``movement`` with a reason (§4.3): returns ``(reversal, warnings)``; the
     other half of a transfer is reversed with it (``reversal.companions``). The role (policy
     ``stock_adjustment_roles``) is the view's. 400 ``reason_required``; 409 ``not_reversible``
     (a reversal, or a row without kilos), ``already_reversed``, ``use_source_action`` (with
-    ``action``), ``stock_negative``, ``tank_capacity_exceeded``."""
+    ``action``), ``movement_in_ddt`` (a withdrawal in an issued DDT), ``stock_negative``,
+    ``tank_capacity_exceeded``."""
     reason = clean_reason(reason)
     with transaction.atomic():
         movement = TM.objects.filter(pk=_pk(movement)).first()
@@ -670,6 +685,8 @@ def reverse(movement, *, reason, actor):
         if action is not None:
             raise StockError(409, "use_source_action", "Questo movimento si annulla dall'operazione che lo ha generato.",
                              movement_id=movement.id, action=action)
+        if movement.kind == TM.KIND_RETURN_BULK:
+            _refuse_in_ddt(movement)
         if not movement.kg or movement.kg <= 0:
             raise StockError(409, "not_reversible", "Il movimento non ha una quantità in kg da stornare.", movement_id=movement.id)
         # a transfer: the load of the destination first (its stock), then the unload of the source

@@ -8,6 +8,7 @@ import { apiFetch, fetchAll, onDataChanged } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { attemptKeys } from '../stock/stockFormat'
 import { bottlingErrorText, kgText, litersText } from './bottlingModel'
 import DdtFlyout from './DdtFlyout'
 import { printDdt } from './ddtPrint'
@@ -18,8 +19,8 @@ const NOTE_COLORS = Object.freeze({ issued: 'success', voided: 'danger' })
 // "DDT" (`bottling-tab-ddt`, docs/specs/amministrazione-sian-pacchetti.md §8.5): the delivery
 // notes (`ddt-table`, rows `ddt-row-<year>-<number>`), "Nuovo DDT" (`ddt-new`, can(user,
 // 'ddt.issue')), the print of each (`ddt-print`, a new print every time: `print_count`) and the
-// void (`ddt-void`, can(user, 'ddt.void'), with a reason: its lots get their balance back and the
-// requests they had closed reopen).
+// void (`ddt-void`, can(user, 'ddt.void'), with a reason and its Idempotency-Key: its lots get
+// their balance back and the requests they had closed reopen).
 export default function DdtTab({ user }) {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
@@ -32,6 +33,7 @@ export default function DdtTab({ user }) {
   const [voiding, setVoiding] = useState(null)
   const [printing, setPrinting] = useState(null)
   const controller = useRef(null)
+  const keys = useRef(attemptKeys())
 
   const load = useCallback(async () => {
     controller.current?.abort()
@@ -147,12 +149,15 @@ export default function DdtTab({ user }) {
         <ReasonModal subject="ddt-void" title={t('bottling.ddt.void_title', { label: voiding.label })} message={t('bottling.ddt.void_text')}
           confirmText={t('bottling.ddt.void')} onClose={() => setVoiding(null)}
           onConfirm={async (reason) => {
+            const path = `/delivery-notes/${voiding.id}/void/`
             try {
-              const answer = await apiFetch(`/delivery-notes/${voiding.id}/void/`, { method: 'POST', body: { reason } })
+              const answer = await apiFetch(path, { method: 'POST', body: { reason }, idempotencyKey: keys.current.keyFor({ path, reason }) })
+              keys.current.settle()
               addToast({ title: t('bottling.ddt.voided_ok', { label: voiding.label, count: (answer?.reopened_order_ids || []).length }), color: 'success' })
               setVoiding(null)
               load()
             } catch (failure) {
+              keys.current.settle(failure)
               throw bottlingErrorText(t, failure, 'bottling.ddt.void_failed')
             }
           }} />

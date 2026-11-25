@@ -6,14 +6,18 @@ parere-ondata-f.md §1, decisions 6-8 and 10; DPR 472/1996 art. 1 c. 3, DPR 441/
   from the format) or ``bulk`` (``movement_id`` of a ``return_bulk`` of the customer, with its
   kg). Every line is the customer's (400 ``ddt_customer_mismatch``); the units within the lot's
   balance per format (409 ``ddt_exceeds_lot {run_id, format_id, available_units}``); a reversed
-  lot 409 ``lot_reversed``; a bulk movement in another issued DDT 409 ``movement_in_ddt``.
+  lot 409 ``lot_reversed``; a bulk movement in another issued DDT 409 ``movement_in_ddt``, and a
+  DDT dated before its withdrawal 400 ``ddt_before_withdrawal``. A lot's goods are described
+  with the guide's wording of its category, organic and "atto a divenire DOP/IGP <name>".
 - **Sender and recipient**: "Mittente (frantoio)" from the mill's legal data
   (``AppConfiguration``: without the name, the registered office or the VAT number 409
   ``mill_data_missing``) and "Destinatario (proprietario dell'olio)": a return, not a sale. The
   reason (``causale``) is the request's or the default "Restituzione olio ottenuto da
   lavorazione conto terzi", "… in conto deposito" for the oil of a deposit (T0B: every DDT of
   this wave). Sender, recipient, carrier and the lines' descriptions are frozen in ``snapshot``
-  at the issue: a reprint never changes when an address changes later.
+  at the issue: a reprint never changes when an address changes later. Without the plant's
+  address the place of departure is the registered office: the issue warns
+  ``plant_address_missing`` (info), right only if the plant is there.
 - **Date and number**: ``issued_on`` today by default, never in the future; a past date needs a
   ``backdate_reason`` (400 ``backdate_reason_required``) and warns ``ddt_backdated {days}``;
   never before a lot's bottling day. The number is ``numbering.allocate("ddt:<year>")`` of the
@@ -24,8 +28,8 @@ parere-ondata-f.md §1, decisions 6-8 and 10; DPR 472/1996 art. 1 c. 3, DPR 441/
   never reused) and a new one issued. Voiding reopens the requests its lots had closed.
 - **Copies**: two pages, "Copia frantoio" and "Copia cliente"; a third "Copia vettore" when the
   carrier transports (to be confirmed with the accountant). Each print increments
-  ``print_count``; the PDF is never stored. A catering format adds the note "solo uso cucina"
-  (L. 9/2013 art. 7 c. 2).
+  ``print_count``; the PDF is never stored. A catering format adds the note "solo uso cucina",
+  and at the table a tamper-evident closure that prevents the reuse (L. 9/2013 art. 7 c. 2).
 
 Lock order (§1.4): the requests of the lots, the lots, the bulk movements' rows (never their
 tanks), the DDT, then the counter. The SIAN hooks (``on_delivery_note``: the T9 of each lot and
@@ -54,7 +58,7 @@ logger = logging.getLogger(__name__)
 
 ZERO = Decimal("0.00")
 REASON_PROCESSING = "Restituzione olio ottenuto da lavorazione conto terzi"
-REASON_DEPOSIT = "Restituzione olio ottenuto da lavorazione conto terzi in conto deposito"
+REASON_DEPOSIT = DeliveryNote.DEFAULT_REASON  # "… in conto deposito": the model's default too
 REASON_MAX = 120
 CARRIER_MAX = 120
 NOTES_MAX = 1000
@@ -68,8 +72,11 @@ TRANSPORT_LABELS = {
     DeliveryNote.TRANSPORT_RECIPIENT: "Destinatario",
     DeliveryNote.TRANSPORT_CARRIER: "Vettore",
 }
-CATERING_NOTE = ("Formati per la ristorazione: solo uso cucina; per la tavola, confezioni etichettate con chiusura "
-                 "antimanomissione (L. 9/2013 art. 7 c. 2).")
+# L. 9/2013 art. 7 c. 2: at the table, labelled packages whose closure cannot be opened without
+# showing it and whose protection prevents their reuse once empty (the "antirabbocco")
+CATERING_NOTE = ("Formati per la ristorazione: solo uso cucina e preparazione dei pasti; per la tavola, confezioni "
+                 "etichettate con chiusura antimanomissione e un sistema che ne impedisca il riutilizzo una volta "
+                 "esaurite (antirabbocco, L. 9/2013 art. 7 c. 2).")
 EVENT = bottling.EVENT
 
 
@@ -203,7 +210,8 @@ def sender(config) -> dict:
 
 
 def describe_run(run, fmt) -> str:
-    """"Olio extravergine di oliva, biologico - Latta 5 L (5 L)": nature and quality of the goods."""
+    """"Olio extra vergine di oliva, biologico, atto a divenire DOP/IGP Terra di Bari - Latta 5 L (5 L)":
+    nature and quality of the goods."""
     return f"{bottling.designation(run)} - {fmt.name} ({bottling.capacity_text(fmt.capacity_liters)} L)"
 
 
@@ -218,7 +226,8 @@ def _snapshot(note, config, customer, packaged, bulk, *, backdate):
         lines.append({"kind": "packaged", "run_id": run.id, "lot_code": run.lot_code, "format_code": fmt.code,
                       "format_name": fmt.name, "capacity_liters": text(fmt.capacity_liters, bottling.MILLI), "units": units,
                       "liters": text(line_l), "category": run.category, "is_organic": run.is_organic,
-                      "certification": run.certification, "for_catering": fmt.for_catering, "description": describe_run(run, fmt)})
+                      "certification": run.certification, "certification_name": run.certification_name,
+                      "for_catering": fmt.for_catering, "description": describe_run(run, fmt)})
     for movement in bulk:
         tank_label = movement.storage_tank.sian_code or movement.storage_tank.code
         lines.append({"kind": "bulk", "movement_id": movement.id, "tank_code": tank_label, "kg": text(movement.kg),
@@ -319,6 +328,10 @@ def issue(*, customer, lines, issued_on=None, backdate_reason="", reason=None, t
             if movement.id in in_ddt:
                 raise BottlingError(409, "movement_in_ddt", "Il ritiro è già in un DDT emesso.", movement_id=movement.id,
                                     note_id=in_ddt[movement.id])
+            withdrawn_on = timezone.localtime(movement.moved_at).date()
+            if day < withdrawn_on:
+                raise BottlingError(400, "ddt_before_withdrawal", f"Il DDT non può precedere il ritiro del {withdrawn_on:%d/%m/%Y}.",
+                                    field="issued_on", movement_id=movement.id, not_before=withdrawn_on.isoformat())
             bulk.append(movement)
 
         # 13. the counter, then the date against the previous DDT of the year (all committed now)
@@ -356,6 +369,9 @@ def issue(*, customer, lines, issued_on=None, backdate_reason="", reason=None, t
         staff_alerts.publish(EVENT, note_id=note.id, order_ids=order_ids)
     if not recipient(customer)["address"]:
         warnings.append({"code": "recipient_address_missing", "severity": "info", "customer_id": customer.id})
+    if not (config.plant_address or "").strip():
+        # the place of departure printed is then the registered office: right only when the plant is there
+        warnings.append({"code": "plant_address_missing", "severity": "info"})
     return note, warnings, closed
 
 

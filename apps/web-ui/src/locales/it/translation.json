@@ -2051,7 +2051,8 @@
       "movement_immutable": "I movimenti non si modificano né si eliminano: si stornano.",
       "invalid_policy": "Regole non valide: controlla i campi evidenziati.",
       "invalid_decimal": "Troppi decimali: al massimo 2.",
-      "confirmation_required": "Conferma gli avvisi per procedere."
+      "confirmation_required": "Conferma gli avvisi per procedere.",
+      "movement_in_ddt": "Il ritiro è in un DDT emesso: annulla prima il DDT."
     },
     "warnings": {
       "tank_multiple_owners": "La botte contiene olio di più proprietari.",
@@ -2425,11 +2426,9 @@
       "voided": "Annullato"
     },
     "categories": {
-      "extra_virgin": "Olio extravergine di oliva",
+      "evo": "Olio extra vergine di oliva",
       "virgin": "Olio di oliva vergine",
-      "olive_oil": "Olio di oliva (raffinati e vergini)",
-      "pomace_oil": "Olio di sansa di oliva",
-      "unclassified": "In attesa di classificazione",
+      "pending": "Olio in attesa di classificazione",
       "lampante": "Olio di oliva lampante"
     },
     "kinds": {
@@ -2542,7 +2541,12 @@
       "saved_text": "{{liters}} ottenuti, densità {{density}}.",
       "sign_reminder": "Stampa il cartello del lotto dalla richiesta.",
       "failed": "Impossibile registrare il confezionamento.",
-      "load_failed": "Impossibile caricare le regole e i formati."
+      "load_failed": "Impossibile caricare le regole e i formati.",
+      "unclassified_confirm": "Confermo il confezionamento dell'olio in attesa di classificazione",
+      "unclassified_required": "Conferma il confezionamento dell'olio in attesa di classificazione.",
+      "dop_title": "Lotto {{certification}}: origine 13, atto a divenire DOP/IGP {{name}}",
+      "dop_help": "La botte contiene solo olio DOP/IGP: il lotto si confeziona con l'etichetta (TL), il TL1 non è ammesso.",
+      "dop_labelled_help": "Olio DOP/IGP: sempre confezionato ed etichettato (TL)."
     },
     "lots": {
       "title": "Lotti",
@@ -2559,7 +2563,18 @@
       "reverse_title": "Storna il lotto {{lot}}",
       "reverse_text": "Lo sfuso torna nella botte del cliente; il numero del lotto non si riusa.",
       "reversed_ok": "Lotto {{lot}} stornato.",
-      "reverse_failed": "Impossibile stornare il confezionamento."
+      "reverse_failed": "Impossibile stornare il confezionamento.",
+      "certified": "{{certification}} {{name}}",
+      "labelled_on": "Etichettato il {{date}}",
+      "label": "Etichettato il…",
+      "label_title": "Etichettatura del lotto {{lot}} (TL2)",
+      "label_text": "Le confezioni del lotto, confezionate senza etichetta (TL1), sono state etichettate: dopo la registrazione il cartello non serve più.",
+      "label_date": "Data dell'etichettatura",
+      "label_date_help": "Mai futura né prima del confezionamento.",
+      "label_before_run": "L'etichettatura non può precedere il confezionamento del {{date}}.",
+      "label_save": "Registra l'etichettatura",
+      "labelled_ok": "Etichettatura del lotto {{lot}} registrata.",
+      "label_failed": "Impossibile registrare l'etichettatura."
     },
     "ddt": {
       "new": "Emetti DDT",
@@ -2629,7 +2644,7 @@
       "catering": "Per la ristorazione",
       "catering_help": "Fino al limite della ristorazione.",
       "catering_badge": "Ristorazione",
-      "catering_note": "Formati per la ristorazione: solo uso cucina; per la tavola confezioni etichettate con chiusura antimanomissione (L. 9/2013 art. 7 c. 2).",
+      "catering_note": "Formati per la ristorazione: solo uso cucina e preparazione dei pasti; per la tavola confezioni etichettate con chiusura antimanomissione e un sistema che ne impedisca il riutilizzo una volta esaurite (antirabbocco, L. 9/2013 art. 7 c. 2).",
       "active": "Attivo",
       "in_use": "Usato",
       "in_use_help": "Il formato è già usato: codice, tipo, capacità e uso non cambiano.",
@@ -2723,10 +2738,9 @@
       "order_without_runs": "La richiesta non ha confezionamenti: annullala.",
       "liters_mismatch": "Ci sono litri da restituire: {{lots}}.",
       "category_required": "Indica la categoria dell'olio.",
-      "invalid_category": "Categoria non valida.",
       "category_not_packageable": "L'olio lampante non si confeziona per la vendita al dettaglio.",
       "invalid_harvest_campaign": "Campagna di raccolta: AAAA/AAAA, per esempio 2026/2027.",
-      "invalid_origin_code": "Origine non valida.",
+      "invalid_origin_code": "Origine non valida: un lotto DOP/IGP ha l'origine 13 (atto a divenire DOP/IGP), gli altri un'origine non DOP/IGP.",
       "invalid_best_before": "Il termine minimo di conservazione segue il confezionamento.",
       "invalid_labelled": "Indica se le confezioni sono etichettate.",
       "tank_retired": "La botte è ritirata.",
@@ -2759,16 +2773,23 @@
       "movement_in_ddt": "Il ritiro è già in un DDT emesso.",
       "already_voided": "Il DDT è già annullato.",
       "not_found": "Non trovato.",
-      "invalid_parameter": "Filtro non valido."
+      "invalid_parameter": "Filtro non valido.",
+      "category_not_from_milling": "Categoria non di una molitura: scegli extra vergine, vergine o in attesa di classificazione.",
+      "confirmation_required": "Conferma gli avvisi per procedere.",
+      "tl1_not_allowed_dop": "Un olio {{certification}} non si confeziona senza etichetta (TL1): registra il confezionamento con l'etichettatura.",
+      "already_labelled": "Le confezioni del lotto sono già etichettate.",
+      "lot_delivered": "Il lotto è già stato restituito per intero: non resta nulla da etichettare.",
+      "ddt_before_withdrawal": "Il DDT non può precedere il ritiro dello sfuso ({{not_before}})."
     },
     "warnings": {
       "density_out_of_range": "Densità {{density}} fuori dall'intervallo {{min}}-{{max}}.",
       "tank_mixed_origin": "Botte con olio di provenienza mista: il lotto non è biologico né DOP/IGP.",
-      "tl_unclassified": "Olio in attesa di classificazione: il TL è ammesso? Domanda aperta all'ICQRF.",
+      "tl_unclassified": "Olio in attesa di classificazione: il confezionamento richiede una conferma (domanda aperta all'ICQRF).",
       "late_registration": "Registrazione tardiva: {{days}} giorni dal fatto (termine {{term}}). Il motivo è annotato.",
       "ddt_backdated": "DDT con data passata ({{days}} giorni fa): il motivo è annotato.",
       "no_stock": "Il cliente non ha olio in deposito: la giacenza si verifica al confezionamento.",
-      "recipient_address_missing": "Il cliente non ha un indirizzo: il DDT lo riporta vuoto."
+      "recipient_address_missing": "Il cliente non ha un indirizzo: il DDT lo riporta vuoto.",
+      "plant_address_missing": "Manca l'indirizzo dello stabilimento: il DDT riporta la sede legale come luogo di partenza. Se lo stabilimento è altrove, indicalo nei dati del frantoio."
     },
     "_owner": "ADM-3"
   },
@@ -4430,7 +4451,9 @@
       "queue_delivery_undone": "Ritiro annullato con la consegna",
       "customer_reminders_opt_out_changed": "Opposizione ai riepiloghi di pagamento modificata",
       "customer_sian_subject_changed": "Codice soggetto SIAN del cliente modificato",
-      "fiscal_document_confirmed": "Documento fiscale \"altro\" confermato"
+      "fiscal_document_confirmed": "Documento fiscale \"altro\" confermato",
+      "bottling_run_labelled": "Lotto etichettato (TL2)",
+      "settings_changed": "Impostazioni modificate"
     },
     "title": "Movimenti",
     "subtitle": "Cronologia globale delle azioni registrate dall'applicazione.",
