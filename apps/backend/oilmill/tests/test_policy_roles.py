@@ -114,6 +114,7 @@ def test_policy_groups_reads_every_role_field():
         "oil_correction_roles": "staff",
         "stock_adjustment_roles": "admins",
         "reconciliation_close_roles": "admins",
+        "sian_confirm_roles": "admins",  # wave F (F0)
     }
 
 
@@ -126,6 +127,7 @@ def test_me_exposes_the_policy_roles(client, role):
         "oil_correction_roles": "admins",
         "stock_adjustment_roles": "admins",
         "reconciliation_close_roles": "staff",
+        "sian_confirm_roles": "admins",
     }
     assert body["role"] == role
 

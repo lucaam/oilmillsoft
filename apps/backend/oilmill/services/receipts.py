@@ -10,8 +10,10 @@
   row lock: a PDF that fails to render consumes no number and changes no PIN.
 - ``render_pdf(weighing, *, fmt, copy, lang, pin=None, masked=False) -> bytes``: the PDF alone,
   without writes but the weighing's public link (created when missing, for the QR). Also used
-  by the customer portal (F5: ``copy="portal", masked=True``: masked name, never a PIN) and
-  later by the PDF documents of Phase 3 (DDT).
+  by the customer portal (F5: ``copy="portal", masked=True``: masked name, never a PIN).
+
+The fonts, the page sizes, the logo and the paragraph and table styles come from services.pdf
+(F0), shared with the delivery notes of ADM-3.
 
 The PIN is returned in clear once, to the caller, and is never logged, audited or stored.
 """
@@ -19,7 +21,6 @@ The PIN is returned in clear once, to the caller, and is never logged, audited o
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
-from pathlib import Path
 from xml.sax.saxutils import escape
 
 from django.db import transaction
@@ -30,17 +31,16 @@ from config.current_user import get_current_request
 
 from ..models import AppConfiguration, Campaign, DeliveryReceipt, PublicLink, Weighing
 from ..public_payloads import mask_customer_name, public_absolute_url
-from . import audit, numbering, pins
+from . import audit, numbering, pdf, pins
 
-FORMATS = ("a4", "t80", "t58")
+FORMATS = pdf.FORMATS
 COPIES = ("customer", "mill")  # printable from the API; "portal" is render_pdf's only
 RENDER_COPIES = COPIES + ("portal",)
 LANGUAGES = ("it", "en")
 SCALE_SOURCE = "scale_device"
 
-FONT_DIR = Path("/usr/share/fonts/truetype/dejavu")
-FONT = "DejaVuSans"
-FONT_BOLD = "DejaVuSans-Bold"
+FONT = pdf.FONT
+FONT_BOLD = pdf.FONT_BOLD
 # 1 in production; the tests set 0 to read the text of the page in the PDF bytes
 PAGE_COMPRESSION = 1
 
@@ -129,8 +129,8 @@ def print_receipt(weighing_id, *, actor, fmt="t80", copy="customer", lang="it") 
             actor=actor,
             target=receipt,
         )
-        pdf = render_pdf(weighing, fmt=fmt, copy=copy, lang=lang, pin=pin)
-    return PrintedReceipt(receipt=receipt, pdf=pdf, pin=pin, token=link.token)
+        rendered = render_pdf(weighing, fmt=fmt, copy=copy, lang=lang, pin=pin)
+    return PrintedReceipt(receipt=receipt, pdf=rendered, pin=pin, token=link.token)
 
 
 def receipt_status(weighing) -> dict:
@@ -225,18 +225,6 @@ LAYOUT = {
     "t80": {"margin": 4, "qr": 34, "title": 10, "body": 8, "pin": 18},
     "t58": {"margin": 3, "qr": 30, "title": 9, "body": 7, "pin": 15},
 }
-THERMAL_WIDTH_MM = {"t80": 80, "t58": 58}
-
-
-def _register_fonts():
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
-
-    registered = pdfmetrics.getRegisteredFontNames()
-    if FONT not in registered:
-        pdfmetrics.registerFont(TTFont(FONT, str(FONT_DIR / "DejaVuSans.ttf")))
-    if FONT_BOLD not in registered:
-        pdfmetrics.registerFont(TTFont(FONT_BOLD, str(FONT_DIR / "DejaVuSans-Bold.ttf")))
 
 
 def _kg(value, lang) -> str:
@@ -280,19 +268,16 @@ def _qr_url(link) -> str:
 
 
 def _logo(max_width, max_height):
-    from reportlab.lib.utils import ImageReader
     from reportlab.platypus import Image
 
-    config = AppConfiguration.get_current()
-    if not config.mill_logo:
+    logo = pdf.logo_data(AppConfiguration.get_current())
+    if logo is None:  # no logo, missing file, SVG, broken image: the receipt prints without it
         return None
+    data, width, height = logo
     try:
-        with config.mill_logo.open("rb") as handle:
-            data = handle.read()
-        width, height = ImageReader(BytesIO(data)).getSize()  # raster images only (no SVG)
         scale = min(max_width / width, max_height / height, 1)
         return Image(BytesIO(data), width=width * scale, height=height * scale)
-    except Exception:  # missing file, SVG, broken image: the receipt prints without the logo
+    except Exception:
         return None
 
 
@@ -341,13 +326,6 @@ def _provenance_rows(weighing, text, lang):
     return rows
 
 
-def page_width(fmt) -> float:
-    from reportlab.lib.pagesizes import A4
-    from reportlab.lib.units import mm
-
-    return A4[0] if fmt == "a4" else THERMAL_WIDTH_MM[fmt] * mm
-
-
 def render_pdf(weighing, *, fmt, copy, lang, pin=None, masked=False) -> bytes:
     """The receipt of ``weighing`` as PDF bytes (A4, or thermal 80/58 mm as tall as the content).
 
@@ -360,25 +338,22 @@ def render_pdf(weighing, *, fmt, copy, lang, pin=None, masked=False) -> bytes:
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER
     from reportlab.lib.pagesizes import A4
-    from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
     from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
     check_options(fmt, copy, lang, copies=RENDER_COPIES)
     if copy != "customer":
         pin = None  # the mill and portal copies never carry a PIN
-    _register_fonts()
+    pdf.register_fonts()
     text = TEXT[lang]
     layout = LAYOUT[fmt]
-    width = page_width(fmt)
+    width = pdf.page_width(fmt)
     margin = layout["margin"] * mm
     usable = width - 2 * margin
     body, title_size = layout["body"], layout["title"]
 
     def style(name, size=body, font=FONT, align=0, leading=None, space=0):
-        return ParagraphStyle(
-            name, fontName=font, fontSize=size, leading=leading or size * 1.25, alignment=align, spaceAfter=space
-        )
+        return pdf.paragraph_style(name, size=size, font=font, align=align, leading=leading, space=space)
 
     normal = style("body")
     bold = style("bold", font=FONT_BOLD)
@@ -407,13 +382,7 @@ def render_pdf(weighing, *, fmt, copy, lang, pin=None, masked=False) -> bytes:
     def table(rows):
         data = [[p(label, normal), p(value, bold)] for label, value in rows]
         grid = Table(data, colWidths=[label_width, usable - label_width], hAlign="LEFT")
-        grid.setStyle(TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 0),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 2),
-            ("TOPPADDING", (0, 0), (-1, -1), 1),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
-        ]))
+        grid.setStyle(TableStyle(list(pdf.TABLE_STYLE)))
         return grid
 
     story.append(table([
@@ -454,13 +423,13 @@ def render_pdf(weighing, *, fmt, copy, lang, pin=None, masked=False) -> bytes:
     story += [Spacer(1, 4 * mm), p(text["not_fiscal"], style("footer", font=FONT_BOLD, align=TA_CENTER))]
 
     if fmt == "a4":
-        pagesize = A4
+        pagesize = pdf.page_size(fmt)
     else:  # a roll: the page is as tall as the content (plus a margin for rounding)
         height = 2 * margin + 10 * mm
         for flowable in story:
             _, h = flowable.wrap(usable, A4[1] * 10)
             height += h + flowable.getSpaceBefore() + flowable.getSpaceAfter()
-        pagesize = (width, height)
+        pagesize = pdf.page_size(fmt, height=height)
 
     buffer = BytesIO()
     doc = SimpleDocTemplate(

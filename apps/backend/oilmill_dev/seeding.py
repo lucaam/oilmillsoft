@@ -2,9 +2,11 @@
 
 - ``wipe_operational_data`` removes customers, weighings (with parcels and receipts), queue
   (with charges, deliveries and notices), batches, tanks, price lists, audit events,
-  campaigns and numbering counters, and the wave E data (credits, payments, fiscal documents,
-  reconciliation items, oil corrections, campaign profiles); users, configuration,
-  administrative policies, legal thresholds, cultivars and notice templates are kept.
+  campaigns and numbering counters, the wave E data (credits, payments, fiscal documents,
+  reconciliation items, oil corrections, campaign profiles) and the wave F data (SIAN lines and
+  submissions, delivery notes, bottling runs and requests, by-products with their movements and
+  sales); users, configuration, administrative policies, legal thresholds, cultivars, notice
+  templates, packaging formats and SIAN operation codes are kept.
 - ``seed_extended`` builds the large pseudo-random history used by the
   "seed test data" debug button (270 days, 180 customers).
 - ``seed_e2e`` builds the small *deterministic* dataset the Playwright suite
@@ -25,11 +27,17 @@ from django.utils import timezone
 from oilmill.models import (
     AppConfiguration,
     AuditEvent,
+    BottlingOrder,
+    BottlingRun,
+    ByProduct,
+    ByProductMovement,
+    ByProductSale,
     Campaign,
     Counter,
     Customer,
     CustomerCampaignProfile,
     CustomerNotification,
+    DeliveryNote,
     DeliveryReceipt,
     FiscalDocument,
     FiscalDocumentCredit,
@@ -44,6 +52,8 @@ from oilmill.models import (
     PriceListItem,
     QueueTicket,
     ReconciliationItem,
+    SianOperation,
+    SianSubmission,
     SSOIdentity,
     StorageTank,
     TankMovement,
@@ -91,13 +101,25 @@ def _legacy_movement(**fields):
 def wipe_operational_data():
     """Delete the operational data, children before parents (PROTECT relations).
 
-    Wave E first: reconciliation items, allocations, payments, document links and fiscal
-    documents, credits, tank movements (reversals before what they reverse; they hold the oil
-    corrections), oil corrections and campaign profiles. Then deliveries, charges, notices,
-    receipts and parcels before batches, tanks, partite, weighings, customers and campaigns;
-    the price lists too. Reference data and configuration stay (cultivars, notice templates,
-    settings, administrative policies, legal thresholds)."""
-    ReconciliationItem.objects.all().delete()  # PROTECT on payments, documents, partite, customers
+    Reconciliation items first; then wave F: SIAN lines (their revisions unlinked first) and
+    submissions, delivery notes, bottling runs and requests (their lines with them), by-product
+    movements (reversals first) and sales. Then wave E: allocations, payments, document links and
+    fiscal documents, credits, tank movements (reversals before what they reverse; they hold the
+    oil corrections), oil corrections and campaign profiles. Then deliveries, charges, notices,
+    receipts and parcels before batches, tanks, partite, weighings, customers and campaigns; the
+    price lists and the by-products they price too. Reference data and configuration stay
+    (cultivars, notice templates, settings, administrative policies, legal thresholds, packaging
+    formats, SIAN operation codes)."""
+    ReconciliationItem.objects.all().delete()  # PROTECT on payments, documents, partite, SIAN lines, sales
+    SianOperation.objects.update(corrects=None)  # a revision PROTECTs the line it corrects
+    SianOperation.objects.all().delete()  # PROTECT on runs, notes, batches, movements, tanks, submissions
+    SianSubmission.objects.all().delete()
+    DeliveryNote.objects.all().delete()  # its lines PROTECT runs, formats and movements
+    BottlingRun.objects.all().delete()  # PROTECT on its movement, tank, owner and request
+    BottlingOrder.objects.all().delete()
+    ByProductMovement.objects.filter(reverses__isnull=False).delete()  # a reversal PROTECTs its movement
+    ByProductMovement.objects.all().delete()  # PROTECT on the sales
+    ByProductSale.objects.all().delete()  # PROTECT on its fiscal document; its lines on the price list items
     PaymentAllocation.objects.all().delete()
     Payment.objects.all().delete()  # PROTECT on its fiscal document
     FiscalDocumentCredit.objects.all().delete()
@@ -117,8 +139,9 @@ def wipe_operational_data():
     QueueTicket.objects.all().delete()
     Weighing.objects.all().delete()
     Customer.objects.all().delete()
-    PriceListItem.objects.all().delete()
+    PriceListItem.objects.all().delete()  # before the by-products they price (PROTECT)
     PriceList.objects.all().delete()
+    ByProduct.objects.all().delete()
     AuditEvent.objects.all().delete()
     # numbering restarts too (ticket numbers per campaign, positions, customer numbers)
     Counter.objects.all().delete()

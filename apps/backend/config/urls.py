@@ -53,6 +53,8 @@ FEATURE_URL_MODULES = (
     "provenance", "pricing", "receipts", "portal", "molenda", "campaign_stats", "notices",
     # wave E (docs/specs/amministrazione-sian-pacchetti.md §2 E0): empty until their package fills them
     "compliance", "stock", "credits", "reconciliation", "reminders", "tanks",
+    # wave F (§2 F0): ADM-3, ADM-4, ADM-6, empty until their package fills them
+    "bottling", "sian", "byproducts",
 )
 
 router = DefaultRouter()

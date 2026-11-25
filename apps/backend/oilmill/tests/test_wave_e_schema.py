@@ -101,7 +101,8 @@ def test_the_sections_cover_every_policy_field_once():
     concrete = {field.name for field in AdminPolicy._meta.concrete_fields} - {"id", "updated_at", "updated_by"}
     listed = [field for fields in AdminPolicy.SECTIONS.values() for field in fields]
     assert sorted(listed) == sorted(concrete) and len(listed) == len(set(listed))
-    assert {section: set(fields) for section, fields in AdminPolicy.SECTIONS.items()} == {
+    # the sections of wave E (wave F's: test_wave_f_schema)
+    assert {section: set(AdminPolicy.SECTIONS[section]) for section in POLICY_DEFAULTS} == {
         section: set(defaults) for section, defaults in POLICY_DEFAULTS.items()
     }
     role_fields = {f.name for f in AdminPolicy._meta.concrete_fields if f.choices == AdminPolicy.ROLE_GROUP_CHOICES}

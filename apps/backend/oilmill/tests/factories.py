@@ -1,7 +1,8 @@
 """factory_boy factories shared by the backend test-suite."""
 
+import hashlib
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 import factory
 from django.contrib.auth import get_user_model
@@ -9,11 +10,21 @@ from django.utils import timezone
 
 from oilmill.models import (
     AdminPolicy,
+    BottlingOrder,
+    BottlingOrderLine,
+    BottlingRun,
+    BottlingRunLine,
+    ByProduct,
+    ByProductMovement,
+    ByProductSale,
+    ByProductSaleLine,
     Campaign,
     Cultivar,
     Customer,
     CustomerCampaignProfile,
     CustomerNotification,
+    DeliveryNote,
+    DeliveryNoteLine,
     DeliveryReceipt,
     FiscalDocument,
     FiscalDocumentCredit,
@@ -21,6 +32,7 @@ from oilmill.models import (
     NotificationTemplate,
     OilCorrection,
     OilSettlement,
+    PackagingFormat,
     PartitaCharge,
     PartitaCredit,
     Payment,
@@ -30,6 +42,9 @@ from oilmill.models import (
     QueueTicket,
     ReconciliationItem,
     RegulatoryThreshold,
+    SianOperation,
+    SianOperationCode,
+    SianSubmission,
     StorageTank,
     TankMovement,
     UserProfile,
@@ -402,3 +417,239 @@ class ReconciliationItemFactory(factory.django.DjangoModelFactory):
     subject_key = factory.LazyAttribute(lambda obj: f"payment:{obj.payment.id}")
     campaign = factory.LazyAttribute(lambda obj: obj.payment.campaign)
     customer = factory.LazyAttribute(lambda obj: obj.payment.customer)
+
+
+# --- Phase 2, wave F (docs/specs/amministrazione-sian-pacchetti.md §1.6, F0) -------------------
+
+CENT = Decimal("0.01")
+
+
+class PackagingFormatFactory(factory.django.DjangoModelFactory):
+    """A 5 L can; the codes never clash with the seeded formats (migration 0080: LAT5, BOT100...)."""
+
+    class Meta:
+        model = PackagingFormat
+
+    code = factory.Sequence(lambda n: f"FMT{n:03d}")
+    name = factory.Sequence(lambda n: f"Formato {n}")
+    kind = PackagingFormat.KIND_CAN
+    capacity_liters = Decimal("5.000")
+
+
+class BottlingOrderFactory(factory.django.DjangoModelFactory):
+    """An open request of a customer in the current campaign; its lines: BottlingOrderLineFactory."""
+
+    class Meta:
+        model = BottlingOrder
+
+    customer = factory.SubFactory(CustomerFactory)
+    campaign = factory.LazyFunction(Campaign.current)
+    requested_by = factory.SubFactory(UserFactory, role=UserProfile.ROLE_OFFICE)
+
+
+class BottlingOrderLineFactory(factory.django.DjangoModelFactory):
+    """30 units of a 5 L can (150 L expected)."""
+
+    class Meta:
+        model = BottlingOrderLine
+
+    order = factory.SubFactory(BottlingOrderFactory)
+    format = factory.SubFactory(PackagingFormatFactory)
+    quantity = 30
+
+
+class BottlingRunFactory(factory.django.DjangoModelFactory):
+    """A lot ``L26-<n>`` of the request's customer: 137.40 kg out of a tank into 150.00 L (density
+    0.9160), with its ``bottling_unload`` movement (as services.stock writes it: unload, direction
+    −1, the owner, kg and litres). Its lines: BottlingRunLineFactory."""
+
+    class Meta:
+        model = BottlingRun
+
+    order = factory.SubFactory(BottlingOrderFactory)
+    owner = factory.LazyAttribute(lambda obj: obj.order.customer)
+    tank = factory.SubFactory(StorageTankFactory)
+    lot_year = 2026
+    lot_number = factory.Sequence(lambda n: n + 1)
+    lot_code = factory.LazyAttribute(lambda obj: f"L{obj.lot_year % 100:02d}-{obj.lot_number:04d}")
+    performed_at = factory.LazyFunction(timezone.now)
+    performed_on = factory.LazyAttribute(lambda obj: timezone.localtime(obj.performed_at).date())
+    bulk_kg = Decimal("137.40")
+    liters_obtained = Decimal("150.00")
+    density_implied = Decimal("0.9160")
+    tank_movement = factory.SubFactory(
+        TankMovementFactory,
+        storage_tank=factory.SelfAttribute("..tank"),
+        kind=TankMovement.KIND_BOTTLING_UNLOAD,
+        movement_type=TankMovement.TYPE_UNLOAD,
+        direction=TankMovement.DIRECTION_OUT,
+        owner=factory.SelfAttribute("..owner"),
+        kg=factory.SelfAttribute("..bulk_kg"),
+        liters=factory.SelfAttribute("..liters_obtained"),
+    )
+    performed_by = factory.SubFactory(UserFactory, role=UserProfile.ROLE_OFFICE)
+
+
+class BottlingRunLineFactory(factory.django.DjangoModelFactory):
+    """30 units of a 5 L can: 150.00 L."""
+
+    class Meta:
+        model = BottlingRunLine
+
+    run = factory.SubFactory(BottlingRunFactory)
+    format = factory.SubFactory(PackagingFormatFactory)
+    units = 30
+    liters = factory.LazyAttribute(lambda obj: (obj.units * obj.format.capacity_liters).quantize(CENT, rounding=ROUND_HALF_UP))
+
+
+class DeliveryNoteFactory(factory.django.DjangoModelFactory):
+    """An issued delivery note of today, numbered in its year by the factory sequence (the service
+    allocates the numbers); its lines: DeliveryNoteLineFactory."""
+
+    class Meta:
+        model = DeliveryNote
+
+    issued_on = factory.LazyFunction(timezone.localdate)
+    year = factory.LazyAttribute(lambda obj: obj.issued_on.year)
+    number = factory.Sequence(lambda n: n + 1)
+    customer = factory.SubFactory(CustomerFactory)
+    issued_by = factory.SubFactory(UserFactory, role=UserProfile.ROLE_OFFICE)
+
+
+class DeliveryNoteLineFactory(factory.django.DjangoModelFactory):
+    """A packaged line: 30 units of a 5 L can (150.00 L) of a lot of the note's customer.
+    ``DeliveryNoteLineFactory(bulk=True)``: a bulk line, the customer's ``return_bulk`` of 10.00 kg."""
+
+    class Meta:
+        model = DeliveryNoteLine
+
+    class Params:
+        bulk = factory.Trait(
+            kind=DeliveryNoteLine.KIND_BULK,
+            run=None,
+            format=None,
+            units=None,
+            liters=None,
+            tank_movement=factory.SubFactory(
+                TankMovementFactory,
+                kind=TankMovement.KIND_RETURN_BULK,
+                movement_type=TankMovement.TYPE_UNLOAD,
+                direction=TankMovement.DIRECTION_OUT,
+                owner=factory.SelfAttribute("..note.customer"),
+                kg=Decimal("10.00"),
+                liters=Decimal("10.92"),
+            ),
+            kg=Decimal("10.00"),
+        )
+
+    note = factory.SubFactory(DeliveryNoteFactory)
+    kind = DeliveryNoteLine.KIND_PACKAGED
+    run = factory.SubFactory(BottlingRunFactory, order__customer=factory.SelfAttribute("...note.customer"))
+    format = factory.SubFactory(PackagingFormatFactory)
+    units = 30
+    liters = factory.LazyAttribute(
+        lambda obj: (obj.units * obj.format.capacity_liters).quantize(CENT, rounding=ROUND_HALF_UP) if obj.format is not None else None
+    )
+
+
+class SianOperationCodeFactory(factory.django.DjangoModelFactory):
+    """A code of its own (``X<n>``), never one of the seeded ones (migration 0082)."""
+
+    class Meta:
+        model = SianOperationCode
+
+    code = factory.Sequence(lambda n: f"X{n}")
+    description = factory.Sequence(lambda n: f"Operazione di prova {n}")
+    unit = SianOperationCode.UNIT_KG
+    third_party = True
+    valid_from = date(2014, 1, 1)
+    source = "Fonte di prova"
+
+
+class SianSubmissionFactory(factory.django.DjangoModelFactory):
+    """A generated file of the provisional adapter, with its sha256."""
+
+    class Meta:
+        model = SianSubmission
+
+    adapter = AdminPolicy.SIAN_DEFAULT_ADAPTER
+    adapter_version = "0"
+    content = b"PK\x05\x06" + b"\x00" * 18  # an empty ZIP
+    filename = factory.Sequence(lambda n: f"sian-stabilimento-20261125-0900-{n}.zip")
+    sha256 = factory.LazyAttribute(lambda obj: hashlib.sha256(obj.content).hexdigest())
+    line_count = 1
+
+
+class SianOperationFactory(factory.django.DjangoModelFactory):
+    """A third-party draft of today, due in 6 days: 333.50 kg of olives and 48.00 kg of oil of a
+    customer, with a code of its own (pass ``code`` for a seeded one)."""
+
+    class Meta:
+        model = SianOperation
+
+    code = factory.SubFactory(SianOperationCodeFactory)
+    source_key = factory.Sequence(lambda n: f"batch:{n + 1}")
+    operation_date = factory.LazyFunction(timezone.localdate)
+    campaign = factory.LazyAttribute(lambda obj: Campaign.for_date(obj.operation_date))
+    due_date = factory.LazyAttribute(lambda obj: obj.operation_date + timedelta(days=6))
+    customer = factory.SubFactory(CustomerFactory)
+    is_third_party = True
+    olives_kg = Decimal("333.50")
+    oil_kg = Decimal("48.00")
+
+
+class ByProductFactory(factory.django.DjangoModelFactory):
+    """A bag of olive pit of 20 kg, not verified yet."""
+
+    class Meta:
+        model = ByProduct
+
+    code = factory.Sequence(lambda n: f"NOC{n:03d}")
+    name = "Nocciolino sacco 20 kg"
+    unit_weight_kg = Decimal("20.000")
+
+
+class ByProductMovementFactory(factory.django.DjangoModelFactory):
+    """A production of 50 bags (1000.00 kg) now."""
+
+    class Meta:
+        model = ByProductMovement
+
+    product = factory.SubFactory(ByProductFactory)
+    kind = ByProductMovement.KIND_PRODUCTION
+    direction = ByProductMovement.DIRECTION_IN
+    units = 50
+    kg = factory.LazyAttribute(lambda obj: (obj.units * obj.product.unit_weight_kg).quantize(CENT, rounding=ROUND_HALF_UP))
+    occurred_at = factory.LazyFunction(timezone.now)
+
+
+class ByProductSaleFactory(factory.django.DjangoModelFactory):
+    """40.00 EUR in cash today to a passer-by (no customer), the document still to be issued;
+    its lines: ByProductSaleLineFactory."""
+
+    class Meta:
+        model = ByProductSale
+
+    sold_on = factory.LazyFunction(timezone.localdate)
+    campaign = factory.LazyAttribute(lambda obj: Campaign.for_date(obj.sold_on))
+    method = Payment.METHOD_CASH
+    amount = Decimal("40.00")
+    document_pending_reason = "Documento commerciale da emettere"
+
+
+class ByProductSaleLineFactory(factory.django.DjangoModelFactory):
+    """10 bags at 4.0000 EUR, VAT (22 %) included: 40.00 EUR gross."""
+
+    class Meta:
+        model = ByProductSaleLine
+
+    sale = factory.SubFactory(ByProductSaleFactory)
+    product = factory.SubFactory(ByProductFactory)
+    units = 10
+    unit_price = Decimal("4.0000")
+    amount = factory.LazyAttribute(lambda obj: (obj.units * obj.unit_price).quantize(CENT, rounding=ROUND_HALF_UP))
+    vat_rate = Decimal("22.00")
+    vat_included = True
+    amount_gross = factory.LazyAttribute(
+        lambda obj: obj.amount if obj.vat_included else (obj.amount * (1 + obj.vat_rate / 100)).quantize(CENT, rounding=ROUND_HALF_UP)
+    )

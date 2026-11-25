@@ -66,7 +66,7 @@ from ..models import (
     QueueTicket,
     ReconciliationItem,
 )
-from . import reconciliation_sian, staff_alerts
+from . import byproducts, reconciliation_sian, staff_alerts
 from .audit import record as audit
 
 logger = logging.getLogger(__name__)
@@ -252,11 +252,23 @@ def detect_tickets(tickets):
     return list(reconciliation_sian.detect(tickets) or [])
 
 
+def sale_providers():
+    """The providers of the by-product sales' findings (§1.5, wave F), each ``() -> list[Finding]``
+    of subject ``("sale", id)``: ``byproducts.detect_items`` (ADM-6). Read at call time: the
+    providers may import this module."""
+    return (byproducts.detect_items,)
+
+
+def detect_sales():
+    return [finding for provider in sale_providers() for finding in (provider() or [])]
+
+
 # --- synchronisation ---------------------------------------------------------------------------
 
 
 def _subject_fields(kind, pk):
-    return {"ticket": {"ticket_id": pk}, "payment": {"payment_id": pk}, "document": {"document_id": pk}}.get(kind, {})
+    return {"ticket": {"ticket_id": pk}, "payment": {"payment_id": pk}, "document": {"document_id": pk},
+            "sale": {"sale_id": pk}}.get(kind, {})
 
 
 def _sync(subjects, codes, findings, *, actor=None, policy=None):
@@ -342,10 +354,14 @@ def _ticket_subjects(ticket_ids):
     return {subject_key("ticket", pk): ("ticket", pk) for pk in ticket_ids}
 
 
+def _sale_subjects(sale_ids):
+    return {subject_key("sale", pk): ("sale", pk) for pk in sale_ids}
+
+
 def refresh(*, ticket=None, payment=None, document=None, sale=None, actor=None):
     """Recompute the items of the given subjects in the caller's transaction (a payment also
     recomputes its document; a payment and a document also the certification of their partite,
-    C1). ``sale``: wave F (ADM-6)."""
+    C1). ``sale``: a by-product sale (wave F, ADM-6), from ``sale_providers()``."""
     policy = AdminPolicy.get_current()
     with transaction.atomic():
         certify = set()
@@ -361,6 +377,8 @@ def refresh(*, ticket=None, payment=None, document=None, sale=None, actor=None):
         if ticket is not None:
             _sync(_ticket_subjects([ticket.pk]), TICKET_CODES, detect_tickets([ticket]), actor=actor, policy=policy)
             certify.add(ticket.pk)
+        if sale is not None:
+            _sync(_sale_subjects([sale.pk]), SALE_CODES, detect_sales(), actor=actor, policy=policy)
         _refresh_certification(certify, actor=actor, policy=policy)
 
 
@@ -473,6 +491,13 @@ def scan(*, actor=None, today=None):
         if ticket_ids:
             tickets = QueueTicket.objects.filter(pk__in=ticket_ids).select_related("customer", "batch")
             result = _sync(_ticket_subjects(ticket_ids), TICKET_CODES, detect_tickets(tickets), actor=actor, policy=policy)
+            opened += result[0]
+            resolved += result[1]
+        sale_findings = detect_sales()
+        sale_ids = {finding["subject"][1] for finding in sale_findings if finding["subject"][0] == "sale"}
+        sale_ids |= set(open_items.filter(sale__isnull=False).values_list("sale_id", flat=True))
+        if sale_ids:
+            result = _sync(_sale_subjects(sale_ids), SALE_CODES, sale_findings, actor=actor, policy=policy)
             opened += result[0]
             resolved += result[1]
         still_open = ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN).count()
