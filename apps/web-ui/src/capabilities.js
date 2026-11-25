@@ -18,6 +18,7 @@ export const POLICY_DEFAULTS = Object.freeze({
   oil_correction_roles: 'admins', // ADM-1 §3.2
   stock_adjustment_roles: 'admins', // F6+ADM-2 §4.2
   reconciliation_close_roles: 'admins', // WP-PAG+ADM-5 §5.2
+  sian_confirm_roles: 'admins', // ADM-4 §9.2
 })
 const policy = (field) => Object.freeze({ policy: field })
 
@@ -81,6 +82,29 @@ export const CAPABILITIES = Object.freeze({
   'notifications.policy': ADMINS, // PATCH /admin-policy/notifications/
   // review of wave E, D1: PUT /customers/{id}/reminders-opt-out/
   'reminders.opt_out': STAFF,
+  // docs/specs/amministrazione-sian-pacchetti.md (F0). Reversing a TL, the by-product adjustments
+  // and their reversals follow the stock_adjustment_roles policy: 'stock.adjust'.
+  // ADM-3 §8.4
+  'bottling.read': STAFF,
+  'bottling.write': STAFF, // requests, TL (lots), closing and cancelling a request
+  'ddt.issue': STAFF, // issuing and printing a DDT
+  'ddt.void': ADMINS,
+  'formats.write': ADMINS, // POST, PATCH, DELETE /packaging-formats/
+  'bottling.policy': ADMINS, // PATCH /admin-policy/bottling/
+  // ADM-4 §9.4
+  'sian.read': STAFF, // the registry, the deadlines of the dashboard
+  'sian.edit': STAFF, // document and notes of a draft, the customer's SIAN subject code
+  // confirm, unconfirm, discard, rettifica, manual; generate, download, upload and the outcome of
+  // a submission (reading the submissions is sian.read)
+  'sian.confirm': policy('sian_confirm_roles'),
+  'sian.codes': Object.freeze(['superuser']), // PATCH /sian/codes/{id}/
+  'sian.rebuild': ADMINS, // POST /sian/operations/rebuild/
+  'sian.policy': ADMINS, // PATCH /admin-policy/sian/
+  // ADM-6 §10.4
+  'byproducts.read': STAFF,
+  'byproducts.write': STAFF, // production and sales
+  'byproducts.void': ADMINS, // voiding a sale
+  'byproducts.classify': ADMINS, // the articles and their classification (art. 184-bis)
 })
 
 // own keys only: a name such as "constructor" is no capability and no group

@@ -5,6 +5,16 @@ import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
 
 configure({ asyncUtilTimeout: 10_000 })
 
+// The SIAN deadlines of ADM-4 (amministrazione-sian-pacchetti.md §2 F0, §9.5), replaced by a
+// marker that records its props: the dashboard's own requests stay the ones counted below.
+const { deadlines } = vi.hoisted(() => ({ deadlines: [] }))
+vi.mock('../../features/sian/SianDeadlinesPanel', () => ({
+  default: ({ user }) => {
+    deadlines.push(user)
+    return <div data-test-subj="sian-deadlines-slot">{user.role}</div>
+  },
+}))
+
 import Dashboard, { REFRESH_DELAY_MS } from '../Dashboard'
 
 const summary = (weighings, oliveKg) => ({
@@ -32,6 +42,7 @@ const summary = (weighings, oliveKg) => ({
 let responses
 let fetchMock
 beforeEach(() => {
+  deadlines.length = 0
   responses = [summary(8, '499.750'), summary(9, '623.250')]
   fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => responses[Math.min(fetchMock.mock.calls.length - 1, responses.length - 1)] }))
   vi.stubGlobal('fetch', fetchMock)
@@ -127,5 +138,27 @@ describe('Dashboard', { timeout: 20_000 }, () => {
     emit('weighing.created')
     expect(await screen.findByTestId('dashboard-error', {}, { timeout: REFRESH_DELAY_MS + 4000 })).toHaveTextContent('Impossibile caricare la dashboard. (HTTP 502)')
     expect(screen.getByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')
+  })
+})
+
+describe('SIAN deadlines on the dashboard (F0 mount)', { timeout: 20_000 }, () => {
+  it.each(['superuser', 'admin', 'office'])('mounts the panel for the %s, after the metrics and before the charts', async (role) => {
+    const user = { role, username: `e2e.${role}` }
+    render(<EuiProvider colorMode="light"><Dashboard user={user} /></EuiProvider>)
+    const slot = await screen.findByTestId('sian-deadlines-slot')
+    expect(deadlines.at(-1)).toBe(user)
+    const metric = await screen.findByTestId('dashboard-metric-oil-in-tanks')
+    const chart = await screen.findByTestId('dashboard-period-total')
+    expect(metric.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(slot.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // it reads nothing through the dashboard: only the summary was requested
+    expect(fetchMock.mock.calls.map(([url]) => String(url)).every((url) => url.includes('/dashboard/summary/'))).toBe(true)
+  })
+
+  it.each(['tablet', 'forklift', 'viewer'])('does not mount it for the %s', async (role) => {
+    render(<EuiProvider colorMode="light"><Dashboard user={{ role, username: `e2e.${role}` }} /></EuiProvider>)
+    await screen.findByTestId('dashboard-metric-weighings-value')
+    expect(screen.queryByTestId('sian-deadlines-slot')).toBeNull()
+    expect(deadlines).toEqual([])
   })
 })

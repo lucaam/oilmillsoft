@@ -7,10 +7,10 @@
 // the notification history keeps (localStorage) is narrower still: `storedStaffPayload`.
 
 // The SIAN registry is ADM-4's page (wave F: route `sian_registry`, path /sian_registry, spec
-// §2 F0 and §7.5). Until that route exists the SIAN links are null and lead nowhere, so a toast
-// or a count never opens a missing page; staffAlerts.test.jsx fails when the route appears, to
-// set the link here.
-const SIAN_REGISTRY_LINK = null
+// §2 F0 and §7.5), created by the wave F foundations: the SIAN deadlines lead there. A literal
+// path, since routes.jsx imports the pages and this module is under them;
+// staffAlerts.test.jsx ties it to the route.
+const SIAN_REGISTRY_LINK = Object.freeze({ path: '/sian_registry' })
 
 // type -> { kind, link(payload) } (a link may be null: nothing to open); the texts are
 // notification_events.staff.<type with "_">.*

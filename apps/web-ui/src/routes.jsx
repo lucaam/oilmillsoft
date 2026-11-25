@@ -18,6 +18,9 @@ import CreditsPage from './pages/CreditsPage'
 import SelfUsePage from './pages/SelfUsePage'
 import ReconciliationPage from './pages/ReconciliationPage'
 import AdminPoliciesPage from './pages/AdminPoliciesPage'
+import BottlingPage from './pages/BottlingPage'
+import SianRegistryPage from './pages/SianRegistryPage'
+import ByProductsPage from './pages/ByProductsPage'
 import { ADMINS, ALL_ROLES, STAFF } from './capabilities'
 
 // can(user, capability) and the CAPABILITIES map (src/capabilities.js, the mirror of
@@ -33,6 +36,10 @@ export const ROUTES = [
   { id: 'self_use', path: '/self_use', icon: 'visGauge', roles: STAFF, Component: SelfUsePage },
   { id: 'weighings', path: '/weighings', icon: 'scale', roles: [...STAFF, 'forklift'], Component: WeighingsPage },
   { id: 'tanks', path: '/tanks', icon: 'flask', roles: STAFF, Component: TanksPage },
+  // wave F (amministrazione-sian-pacchetti.md §2 F0): ADM-3 fills in the bottling (requests,
+  // lots, DDT, formats), ADM-6 the by-products
+  { id: 'bottling', path: '/bottling', icon: 'package', roles: STAFF, Component: BottlingPage },
+  { id: 'byproducts', path: '/byproducts', icon: 'layers', roles: STAFF, Component: ByProductsPage },
   { id: 'queue', path: '/queue', icon: 'queue', roles: [...STAFF, 'tablet'], Component: QueuePage },
   { id: 'audit', path: '/audit', icon: 'listCheck', roles: STAFF, Component: AuditPage },
   { id: 'tablet_customers', path: '/tablet_customers', icon: 'apps', roles: [...STAFF, 'tablet', 'forklift'], fullscreen: true, Component: TabletCustomersViewPage },
@@ -47,6 +54,8 @@ export const ROUTES = [
   // wave E (amministrazione-sian-pacchetti.md §2 E0): WP-PAG+ADM-5 fills in the reconciliation;
   // the administrative rules hold the packages' policy panels
   { id: 'reconciliation', path: '/reconciliation', icon: 'merge', roles: STAFF, Component: ReconciliationPage },
+  // wave F (§2 F0): ADM-4 fills in the SIAN registry (also the link of the staff notifications)
+  { id: 'sian_registry', path: '/sian_registry', icon: 'documents', roles: STAFF, Component: SianRegistryPage },
   { id: 'notification_templates', path: '/notification_templates', icon: 'mail', roles: ADMINS, Component: NotificationTemplatesPage },
   { id: 'admin_policies', path: '/admin_policies', icon: 'controls', roles: ADMINS, Component: AdminPoliciesPage },
   { id: 'users', path: '/users', icon: 'usersRolesApp', roles: ADMINS, Component: UsersPage },

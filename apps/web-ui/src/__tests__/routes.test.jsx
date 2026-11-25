@@ -59,6 +59,18 @@ describe('routes.canAccess', () => {
     expect(allowed('admin_policies')).toEqual(['superuser', 'admin'])
   })
 
+  // amministrazione-sian-pacchetti.md §2 F0
+  it('opens bottling, the SIAN registry and the by-products to the staff only', () => {
+    expect(route('bottling').path).toBe('/bottling')
+    expect(route('sian_registry').path).toBe('/sian_registry')
+    expect(route('byproducts').path).toBe('/byproducts')
+    for (const id of ['bottling', 'sian_registry', 'byproducts']) {
+      expect(allowed(id), id).toEqual(['superuser', 'admin', 'office'])
+      expect(route(id).fullscreen, id).toBeFalsy()
+      expect(route(id).requires, id).toBeUndefined()
+    }
+  })
+
   it('has a menu label in Italian and English for every route', () => {
     for (const { id } of ROUTES) {
       expect(typeof itLocale.nav[id], `it nav.${id}`).toBe('string')
@@ -67,6 +79,9 @@ describe('routes.canAccess', () => {
     expect(itLocale.nav.self_use).toBe('Autoconsumo')
     expect(itLocale.nav.reconciliation).toBe('Riconciliazione')
     expect(itLocale.nav.admin_policies).toBe('Regole amministrative')
+    expect(itLocale.nav.bottling).toBe('Confezionamento')
+    expect(itLocale.nav.sian_registry).toBe('Registro SIAN')
+    expect(itLocale.nav.byproducts).toBe('Sottoprodotti')
   })
 })
 
@@ -80,11 +95,29 @@ describe('routes and capabilities', () => {
   })
 })
 
+// Wave F placeholders (amministrazione-sian-pacchetti.md §2 F0): ADM-3, ADM-4 and ADM-6 fill
+// them in; until then a page shows its title and calls no API.
+describe('wave F placeholder pages', () => {
+  it.each([
+    ['bottling', 'Confezionamento', 'bottling-placeholder'],
+    ['sian_registry', 'Registro SIAN', 'sian-placeholder'],
+    ['byproducts', 'Sottoprodotti', 'byprod-placeholder'],
+  ])('%s shows its title and calls no API', (id, title, testSubj) => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const { Component } = route(id)
+    render(<EuiProvider colorMode="light"><Component user={as('office')} refreshUser={vi.fn()} /></EuiProvider>)
+    expect(within(screen.getByTestId(testSubj)).getByRole('heading', { name: title })).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
 // The administrative rules with the real panels of the wave E packages (their own behaviour is
 // covered by the feature tests): every tab reads its section of AdminPolicy, the compliance tab
 // also the legal thresholds. The route is for ADMINS only; inside, a new version of a legal
 // threshold is for the superuser only (thresholds.write), every policy is editable by both
-// (compliance.policy, stock.admin, credits.policy, ADMINS for the notifications).
+// (compliance.policy, stock.admin, credits.policy, ADMINS for the notifications). The wave F
+// sections (bottling, sian) hold the F0 placeholders: no request until ADM-3 and ADM-4.
 describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeout: 20_000 }, () => {
   const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
   const ANSWERS = {
@@ -142,9 +175,9 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
   it.each(['admin', 'superuser'])('shows the %s a tab per section, each loading the panel of its package', async (role) => {
     const requests = renderPolicies(role)
     expect(screen.getByRole('heading', { name: 'Regole amministrative' })).toBeInTheDocument()
-    const tabs = ['compliance', 'stock', 'credits', 'notifications']
+    const tabs = ['compliance', 'stock', 'credits', 'notifications', 'bottling', 'sian']
     expect(tabs.map((id) => screen.getByTestId(`admin-policies-tab-${id}`).textContent))
-      .toEqual(['Conformità', 'Giacenze', 'Crediti e incassi', 'Notifiche'])
+      .toEqual(['Conformità', 'Giacenze', 'Crediti e incassi', 'Notifiche', 'Confezionamento', 'Registro SIAN'])
 
     // compliance (ADM-1), open first: the policy, editable, then the legal thresholds
     expect(screen.getByTestId('admin-policies-tab-compliance')).toHaveAttribute('aria-selected', 'true')
@@ -175,6 +208,9 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     expect(within(notifications).getByTestId('policy-notify-interval')).not.toBeDisabled()
     expect(within(notifications).getByTestId('policy-notify-save')).toBeInTheDocument()
     expect(within(notifications).queryByTestId('policy-notify-read-only')).toBeNull()
+
+    // bottling (ADM-3) and sian (ADM-4): their tabs open their panel
+    for (const id of ['bottling', 'sian']) expect(open(id)).toBeInTheDocument()
 
     // every panel read its own section, and nothing was written
     expect(new Set(requests())).toEqual(new Set([

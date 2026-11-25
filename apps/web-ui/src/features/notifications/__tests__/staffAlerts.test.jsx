@@ -11,7 +11,7 @@ import PaymentReminderAction from '../PaymentReminderAction'
 import StaffAlertsPolicyPanel from '../StaffAlertsPolicyPanel'
 import StaffAlertSummary from '../StaffAlertSummary'
 import { SUMMARY_COUNTS, staffLink, staffToast, storedStaffPayload } from '../staffEvents'
-import { ROUTES, pathFor } from '../../../routes'
+import { ROUTES, canAccess, pathFor } from '../../../routes'
 import i18n from '../../../i18n'
 import { can } from '../../../capabilities'
 import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
@@ -314,28 +314,42 @@ describe('staffEvents', () => {
       .toEqual({ event: 'portal.locked', weighing_id: 59, status: 'locked' })
   })
 
-  // the SIAN registry is ADM-4's page (wave F): until its route exists, no SIAN link at all
-  it('links the SIAN deadlines to the SIAN registry only once its route exists', () => {
+  // the SIAN registry is ADM-4's page: its route `sian_registry` comes with the wave F
+  // foundations (amministrazione-sian-pacchetti.md §2 F0), and the SIAN deadlines lead there
+  it('links the SIAN deadlines to the route of the SIAN registry', () => {
     const registry = ROUTES.find((route) => route.id === 'sian_registry')
-    const expected = registry ? { path: pathFor('sian_registry') } : null
+    expect(registry?.path).toBe('/sian_registry')
+    const expected = { path: pathFor('sian_registry') }
     expect(staffLink({ event: 'sian.due', count: 1 })).toEqual(expected)
     expect(staffToast({ event: 'sian.due', count: 1 }, t).link).toEqual(expected)
     expect(SUMMARY_COUNTS.find((item) => item.key === 'sian_due').link).toEqual(expected)
-    // every other link of a count or a toast is a route of the app
+    // the registry is a page of the staff: whoever gets the SIAN counts may open it
+    expect(['superuser', 'admin', 'office', 'tablet', 'forklift', 'viewer'].filter((role) => canAccess(registry, role)))
+      .toEqual(['superuser', 'admin', 'office'])
+    // every link of a count or a toast is a route of the app
     const paths = new Set(ROUTES.map((route) => pathFor(route.id)))
-    for (const { link } of SUMMARY_COUNTS) if (link) expect(paths.has(link.path.split('?')[0]), link.path).toBe(true)
+    for (const { link } of SUMMARY_COUNTS) expect(paths.has(link.path.split('?')[0]), link.path).toBe(true)
   })
 
-  it('makes a SIAN count above zero no link while the registry is missing', async () => {
+  it('makes a SIAN count above zero open the SIAN registry, a zero count nothing', async () => {
     routes({ 'GET /staff-alerts/summary/': { overdue_credits: 0, pending_corrections: 0, open_items: 0, sian_due: 2 } })
     const onOpenLink = vi.fn()
-    wrap(<StaffAlertSummary user={office} onOpenLink={onOpenLink} />)
+    const { unmount } = wrap(<StaffAlertSummary user={office} onOpenLink={onOpenLink} />)
     const badge = await screen.findByTestId('staff-alert-count-sian_due')
     await waitFor(() => expect(badge).toHaveAttribute('data-count', '2'))
-    if (ROUTES.some((route) => route.id === 'sian_registry')) return // wave F: covered above
-    expect(within(badge).queryByRole('button')).toBeNull()
-    expect(badge.tagName).not.toBe('BUTTON')
-    fireEvent.click(badge)
+    // EuiBadge with onClick is a button itself (or holds one)
+    fireEvent.click(badge.tagName === 'BUTTON' ? badge : within(badge).getByRole('button'))
+    expect(onOpenLink).toHaveBeenCalledWith({ path: '/sian_registry' })
+    unmount()
+
+    routes({ 'GET /staff-alerts/summary/': { overdue_credits: 0, pending_corrections: 0, open_items: 0, sian_due: 0 } })
+    onOpenLink.mockClear()
+    wrap(<StaffAlertSummary user={office} onOpenLink={onOpenLink} />)
+    const none = await screen.findByTestId('staff-alert-count-sian_due')
+    await waitFor(() => expect(none).toHaveAttribute('data-count', '0'))
+    expect(within(none).queryByRole('button')).toBeNull()
+    expect(none.tagName).not.toBe('BUTTON')
+    fireEvent.click(none)
     expect(onOpenLink).not.toHaveBeenCalled()
   })
 })

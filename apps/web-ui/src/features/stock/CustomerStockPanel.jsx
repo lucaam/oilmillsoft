@@ -22,6 +22,8 @@ import { apiFetch, describeError, onDataChanged } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import StockOperationFlyout from './StockOperationFlyout'
 import { kgText, litersText, signedText, tankLabel } from './stockFormat'
+// wave F (amministrazione-sian-pacchetti.md §2 F0, §8.5): the bottling request from the deposit
+import StockBottlingAction from '../bottling/StockBottlingAction'
 
 // The "Conto deposito" tab of the customer edit flyout (docs/specs/amministrazione-sian-
 // pacchetti.md §4.3 "Estratto del conto deposito", §4.5): campaign selector (`stock-campaign`),
@@ -40,6 +42,7 @@ export function customerStockTab({ user, customer } = {}) {
 
 const TOTALS = ['opening_kg', 'loaded_kg', 'transfers_kg', 'molenda_kg', 'withdrawn_kg', 'bottled_kg', 'losses_kg', 'adjustments_kg']
 const SIGNED_TOTALS = new Set(['transfers_kg', 'adjustments_kg'])
+const NO_TANKS = Object.freeze([])
 
 export default function CustomerStockPanel({ customer, user }) {
   const { t } = useTranslation()
@@ -146,6 +149,7 @@ export default function CustomerStockPanel({ customer, user }) {
             </EuiButton>
           </EuiFlexItem>
         )}
+        <StockBottlingAction customer={customer} user={user} balances={statement?.tanks ?? NO_TANKS} onChanged={load} />
       </EuiFlexGroup>
       <EuiSpacer size="m" />
       {error && (
