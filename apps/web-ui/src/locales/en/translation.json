@@ -13,6 +13,9 @@
   "brand": "OilMill",
   "access_denied": "You do not have permission to access this page",
   "nav": {
+    "quality": "Quality",
+    "haccp": "HACCP",
+    "einvoices": "E-invoices",
     "bottling": "Bottling",
     "sian_registry": "SIAN registry",
     "byproducts": "By-products",
@@ -2403,7 +2406,11 @@
       "credits": "Credits and payments",
       "notifications": "Notifications",
       "bottling": "Bottling",
-      "sian": "SIAN registry"
+      "sian": "SIAN registry",
+      "quality": "Quality",
+      "spreading": "Spreading",
+      "einvoicing": "E-invoicing",
+      "haccp": "HACCP"
     },
     "_owner": "E0"
   },
@@ -3526,12 +3533,15 @@
     "_owner": "ADM-4"
   },
   "byproducts": {
-    "description": "Olive pit in bags: articles, stock, sales with the fiscal document. It does not enter the SIAN register.",
+    "description": "Olive pit, pomace and vegetation water. The olive pit in bags (articles, stock, sales with the fiscal document) does not enter the SIAN register.",
     "tabs": {
       "stock": "Stock",
       "sales": "Sales",
       "products": "Articles",
-      "report": "Summary"
+      "report": "Summary",
+      "pomace": "Pomace",
+      "vegetation_water": "Vegetation water",
+      "spreading": "Spreading"
     },
     "load_failed": "Could not load the by-products.",
     "retry": "Retry",
@@ -3752,6 +3762,18 @@
       "total": "From {{from}} to {{to}}: {{units}} bags, {{kg}}, {{amount}}"
     },
     "_owner": "ADM-6"
+  },
+  "quality": {
+    "_owner": "WG-Q"
+  },
+  "pomace": {
+    "_owner": "WG-S"
+  },
+  "einvoicing": {
+    "_owner": "WG-F"
+  },
+  "haccp": {
+    "_owner": "WG-H"
   },
   "notification_events": {
     "staff": {

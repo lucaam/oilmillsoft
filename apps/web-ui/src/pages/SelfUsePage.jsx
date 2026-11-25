@@ -206,10 +206,10 @@ export default function SelfUsePage({ user }) {
       name: t('compliance.fields.fascicolo'),
       render: (value) => t(`compliance.fascicolo.${value}`),
     },
+    // a computed column (no field): it does not sort, and EUI takes no `sortable: false` here
     {
       id: 'codes',
       name: t('compliance.selfuse.codes'),
-      sortable: false,
       render: (row) => <ComplianceBadges compliance={row.codes.filter((code) => code.severity === 'info')} user={user} context="selfuse" />,
     },
   ], [t, user])

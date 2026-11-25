@@ -2,8 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { EuiProvider } from '@elastic/eui'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// The policy panels of the wave E and F packages (amministrazione-sian-pacchetti.md §1.3, §2 E0
-// and F0), replaced by markers that record their props and can say "saved".
+// The policy panels of the wave E, F and G packages (amministrazione-sian-pacchetti.md §1.3, §2 E0
+// and F0; parere-ondata-g.md §0 G0-3), replaced by markers that record their props and can say
+// "saved".
 const { received, marker } = vi.hoisted(() => {
   const panels = []
   return {
@@ -24,6 +25,11 @@ vi.mock('../../features/notifications/StaffAlertsPolicyPanel', () => marker('not
 vi.mock('../../features/bottling/BottlingPolicyPanel', () => marker('bottling'))
 vi.mock('../../features/sian/SianPolicyPanel', () => marker('sian'))
 vi.mock('../../features/byproducts/ByProductsPolicyPanel', () => marker('byproducts'))
+vi.mock('../../features/pomace/PomacePolicyPanel', () => marker('pomace'))
+vi.mock('../../features/quality/QualityPolicyPanel', () => marker('quality'))
+vi.mock('../../features/pomace/SpreadingPolicyPanel', () => marker('spreading'))
+vi.mock('../../features/einvoicing/EInvoicingPolicyPanel', () => marker('einvoicing'))
+vi.mock('../../features/haccp/HaccpPolicyPanel', () => marker('haccp'))
 
 import AdminPoliciesPage from '../AdminPoliciesPage'
 
@@ -53,7 +59,10 @@ describe('AdminPoliciesPage', () => {
     ['notifications', 'notifications'],
     ['bottling', 'bottling'],
     ['sian', 'sian'],
-    ['byproducts', 'byproducts'],
+    ['quality', 'quality'],
+    ['spreading', 'spreading'],
+    ['einvoicing', 'einvoicing'],
+    ['haccp', 'haccp'],
   ])('shows the %s panel in its tab, alone', (tab, name) => {
     renderPage()
     fireEvent.click(screen.getByTestId(`admin-policies-tab-${tab}`))
@@ -61,13 +70,30 @@ describe('AdminPoliciesPage', () => {
     expect(within(panel).getByTestId(`panel-${name}`)).toBeInTheDocument()
     expect(screen.queryByTestId('panel-compliance')).toBeNull()
     expect(screen.queryByTestId('panel-thresholds')).toBeNull()
+    expect(within(panel).getAllByRole('button')).toHaveLength(1)
   })
 
-  it('has the sections in their order, the wave F ones last', () => {
+  it('shows the by-products of the pit, then the pomace fields of WG-S (G0-3)', () => {
+    renderPage()
+    fireEvent.click(screen.getByTestId('admin-policies-tab-byproducts'))
+    const panel = screen.getByTestId('admin-policies-panel-byproducts')
+    expect([...panel.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['byproducts', 'pomace'])
+    expect(received.filter((item) => ['byproducts', 'pomace'].includes(item.name)).every((item) => item.user === ADMIN)).toBe(true)
+  })
+
+  it('has the sections in their order, the wave F ones, then the wave G ones', () => {
     renderPage()
     const tabs = [...document.querySelectorAll('[data-test-subj^="admin-policies-tab-"]')]
     expect(tabs.map((tab) => tab.getAttribute('data-test-subj').replace('admin-policies-tab-', '')))
-      .toEqual(['compliance', 'stock', 'credits', 'notifications', 'bottling', 'sian', 'byproducts'])
+      .toEqual(['compliance', 'stock', 'credits', 'notifications', 'bottling', 'sian', 'byproducts', 'quality', 'spreading', 'einvoicing', 'haccp'])
+  })
+
+  it.each(['quality', 'spreading', 'einvoicing', 'haccp'])('reloads the user after the %s policy is saved', async (tab) => {
+    const refreshUser = renderPage()
+    fireEvent.click(screen.getByTestId(`admin-policies-tab-${tab}`))
+    fireEvent.click(screen.getByTestId(`panel-${tab}`))
+    await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1))
+    expect(received.filter((item) => item.name === tab).every((item) => item.user === ADMIN)).toBe(true)
   })
 
   it('reloads the user after the SIAN policy is saved (sian_confirm_roles is a policy role)', async () => {

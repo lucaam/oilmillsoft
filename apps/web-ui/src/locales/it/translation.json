@@ -13,6 +13,9 @@
   "brand": "OilMill",
   "access_denied": "Non hai permesso di accedere a questa pagina",
   "nav": {
+    "quality": "Qualità",
+    "haccp": "HACCP",
+    "einvoices": "Fatture elettroniche",
     "bottling": "Confezionamento",
     "sian_registry": "Registro SIAN",
     "byproducts": "Sottoprodotti",
@@ -2403,7 +2406,11 @@
       "credits": "Crediti e incassi",
       "notifications": "Notifiche",
       "bottling": "Confezionamento",
-      "sian": "Registro SIAN"
+      "sian": "Registro SIAN",
+      "quality": "Qualità",
+      "spreading": "Spandimento",
+      "einvoicing": "Fatturazione elettronica",
+      "haccp": "HACCP"
     },
     "_owner": "E0"
   },
@@ -3526,12 +3533,15 @@
     "_owner": "ADM-4"
   },
   "byproducts": {
-    "description": "Il nocciolino in sacchi: articoli, giacenza, vendite con il documento fiscale. Non entra nel registro SIAN.",
+    "description": "Nocciolino, sansa e acque di vegetazione. Il nocciolino in sacchi (articoli, giacenza, vendite con il documento fiscale) non entra nel registro SIAN.",
     "tabs": {
       "stock": "Giacenza",
       "sales": "Vendite",
       "products": "Articoli",
-      "report": "Riepilogo"
+      "report": "Riepilogo",
+      "pomace": "Sansa",
+      "vegetation_water": "Acque di vegetazione",
+      "spreading": "Spandimento"
     },
     "load_failed": "Impossibile caricare i sottoprodotti.",
     "retry": "Riprova",
@@ -3752,6 +3762,18 @@
       "total": "Dal {{from}} al {{to}}: {{units}} sacchi, {{kg}}, {{amount}}"
     },
     "_owner": "ADM-6"
+  },
+  "quality": {
+    "_owner": "WG-Q"
+  },
+  "pomace": {
+    "_owner": "WG-S"
+  },
+  "einvoicing": {
+    "_owner": "WG-F"
+  },
+  "haccp": {
+    "_owner": "WG-H"
   },
   "notification_events": {
     "staff": {

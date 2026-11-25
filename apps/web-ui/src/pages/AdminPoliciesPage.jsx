@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { EuiPageTemplate, EuiSpacer } from '@elastic/eui'
 import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
 // The panels of the packages, one section of AdminPolicy each (docs/specs/amministrazione-sian-
-// pacchetti.md §1.3, §2 E0 and F0). Contract of every panel: { user, onSaved }; it reads
-// GET /admin-policy/<section>/ and saves with PATCH (ADMINS), with its own loading, error and
-// saved states, and calls onSaved() after a PATCH the server accepted.
+// pacchetti.md §1.3, §2 E0 and F0; parere-ondata-g.md §0 G0-3). Contract of every panel:
+// { user, onSaved }; it reads GET /admin-policy/<section>/ and saves with PATCH (ADMINS), with
+// its own loading, error and saved states, and calls onSaved() after a PATCH the server accepted.
 import CompliancePolicyPanel from '../features/compliance/CompliancePolicyPanel'
 import ThresholdsPanel from '../features/compliance/ThresholdsPanel'
 import StockPolicyPanel from '../features/stock/StockPolicyPanel'
@@ -14,10 +14,17 @@ import StaffAlertsPolicyPanel from '../features/notifications/StaffAlertsPolicyP
 import BottlingPolicyPanel from '../features/bottling/BottlingPolicyPanel'
 import SianPolicyPanel from '../features/sian/SianPolicyPanel'
 import ByProductsPolicyPanel from '../features/byproducts/ByProductsPolicyPanel'
+import PomacePolicyPanel from '../features/pomace/PomacePolicyPanel'
+import QualityPolicyPanel from '../features/quality/QualityPolicyPanel'
+import SpreadingPolicyPanel from '../features/pomace/SpreadingPolicyPanel'
+import EInvoicingPolicyPanel from '../features/einvoicing/EInvoicingPolicyPanel'
+import HaccpPolicyPanel from '../features/haccp/HaccpPolicyPanel'
 
 // The sections in their order, with their panels (the legal thresholds under the compliance
 // policy: a policy may be stricter than the law, never looser); wave F adds the bottling
-// (ADM-3), the SIAN registry (ADM-4) and the by-products (ADM-6, labelled with its menu entry).
+// (ADM-3), the SIAN registry (ADM-4) and the by-products (ADM-6, labelled with its menu entry);
+// wave G the pomace fields of the by-products (WG-S, after the pit's), then the quality (WG-Q),
+// the spreading (WG-S), the e-invoicing (WG-F) and the HACCP (WG-H).
 const SECTIONS = Object.freeze([
   { id: 'compliance', panels: [CompliancePolicyPanel, ThresholdsPanel] },
   { id: 'stock', panels: [StockPolicyPanel] },
@@ -25,7 +32,11 @@ const SECTIONS = Object.freeze([
   { id: 'notifications', panels: [StaffAlertsPolicyPanel] },
   { id: 'bottling', panels: [BottlingPolicyPanel] },
   { id: 'sian', panels: [SianPolicyPanel] },
-  { id: 'byproducts', panels: [ByProductsPolicyPanel], label: 'nav.byproducts' },
+  { id: 'byproducts', panels: [ByProductsPolicyPanel, PomacePolicyPanel], label: 'nav.byproducts' },
+  { id: 'quality', panels: [QualityPolicyPanel] },
+  { id: 'spreading', panels: [SpreadingPolicyPanel] },
+  { id: 'einvoicing', panels: [EInvoicingPolicyPanel] },
+  { id: 'haccp', panels: [HaccpPolicyPanel] },
 ])
 
 // "Regole amministrative" (route /admin_policies, ADMINS): one tab per section of the

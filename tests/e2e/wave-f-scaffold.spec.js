@@ -44,9 +44,10 @@ test.describe('Ondata F: fondamenta', () => {
       await expect(page).toHaveURL(/\/admin_policies$/)
       await expect(page.getByRole('heading', { name: ADMIN_POLICIES, level: 1 })).toBeVisible()
       const tabs = page.locator('[data-test-subj^="admin-policies-tab-"]')
-      await expect(tabs).toHaveCount(WAVE_E_SECTIONS.length + WAVE_F_SECTIONS.length)
+      await expect(tabs.first()).toBeVisible()
       const ids = await tabs.evaluateAll((items) => items.map((item) => item.getAttribute('data-test-subj').replace('admin-policies-tab-', '')))
-      expect(ids).toEqual([...WAVE_E_SECTIONS, ...WAVE_F_SECTIONS])
+      // the later waves add theirs after these (wave G: wave-g-scaffold.spec.js)
+      expect(ids.slice(0, WAVE_E_SECTIONS.length + WAVE_F_SECTIONS.length)).toEqual([...WAVE_E_SECTIONS, ...WAVE_F_SECTIONS])
       for (const section of WAVE_F_SECTIONS) {
         await page.locator(`[data-test-subj="admin-policies-tab-${section}"]`).click()
         await expect(page.locator(`[data-test-subj="admin-policies-tab-${section}"]`)).toHaveAttribute('aria-selected', 'true')

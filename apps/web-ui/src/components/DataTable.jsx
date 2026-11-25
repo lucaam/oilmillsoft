@@ -198,8 +198,16 @@ const dateValue = (value) => {
   const time = value instanceof Date ? value.getTime() : Date.parse(value)
   return Number.isNaN(time) ? null : time
 }
+// A computed column (no field) sorts only by a function: EUI's types reject a boolean there
+// (the dev console's "Invalid prop columns[n]"), and without a field it never sorted anyway.
 export function withSorting(column) {
-  if (!column.field || typeof column.field !== 'string' || (column.sortable !== undefined && column.sortable !== true)) return column
+  if (!column.field || typeof column.field !== 'string') {
+    if (column.sortable === undefined || typeof column.sortable === 'function') return column
+    // eslint-disable-next-line no-unused-vars
+    const { sortable, ...computed } = column
+    return computed
+  }
+  if (column.sortable !== undefined && column.sortable !== true) return column
   const { field } = column
   if (column.dataType === 'number') return { ...column, sortable: (row) => toNumber(fieldValue(row, field)) }
   if (column.dataType === 'date') return { ...column, sortable: (row) => dateValue(fieldValue(row, field)) }
@@ -794,7 +802,9 @@ function DataTableView({
         executeQueryOptions={IN_MEMORY_QUERY_OFF}
         stickyHeader={stickyHeader && !cards}
         stickyScrollbar={!cards}
-        sorting={{ enableAllColumns: true, sort: sort ?? undefined }}
+        // `true` while nothing is sorted: EUI's types want `sort` in an object (the dev console's
+        // "Invalid prop sorting" with `sort: undefined`); enableAllColumns never reached EuiBasicTable
+        sorting={sort ? { sort } : true}
         pagination={{ pageIndex: safePageIndex, pageSize, pageSizeOptions }}
         onTableChange={(criteria) => {
           if (criteria?.page) {
