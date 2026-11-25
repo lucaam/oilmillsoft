@@ -108,6 +108,24 @@ export const CAPABILITIES = Object.freeze({
   'byproducts.write': STAFF, // production and sales
   'byproducts.void': ADMINS, // voiding a sale
   'byproducts.classify': ADMINS, // the articles and their classification (art. 184-bis)
+  // docs/specs/parere-ondata-g.md (G0-7), with the PATCH of each new policy section (G0-3): the
+  // registers are the STAFF's, voids and policies the ADMINS'.
+  // WG-Q §1: samples, analyses, laboratories and panels, temperature readings, the tank sign
+  'quality.read': STAFF,
+  'quality.write': STAFF,
+  'quality.policy': ADMINS, // PATCH /admin-policy/quality/
+  // WG-S §2: the pomace register (production, exits, inventory), the vegetation water and its
+  // containers; the spreading plan (parcels, notices, events)
+  'byproducts.pomace': STAFF,
+  'spreading.write': STAFF,
+  'spreading.policy': ADMINS, // PATCH /admin-policy/spreading/
+  // WG-F §3: generating and sending an e-invoice, importing its SdI receipts; the void
+  'einvoice.issue': STAFF,
+  'einvoice.void': ADMINS,
+  'einvoicing.policy': ADMINS, // PATCH /admin-policy/einvoicing/
+  // WG-H §4: the entries of the registers, the non-conformities, the compliance documents
+  'haccp.write': STAFF,
+  'haccp.policy': ADMINS, // PATCH /admin-policy/haccp/
 })
 
 // own keys only: a name such as "constructor" is no capability and no group

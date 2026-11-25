@@ -480,18 +480,20 @@ export default function WeighingsPage({ user }) {
   const secondaryFor = (weighing) => [
     canAssign(perms, weighing) && (weighing.customer || weighing.pending_customer)
       && { id: 'change-customer', label: t('weighings.change_customer'), icon: 'user', onClick: () => setAssignFor(weighing) },
-    canEditPrice(perms, weighing) && { id: 'edit-price', label: t('weighings_lifecycle.edit_price'), icon: 'currency', onlineOnly: true, onClick: () => openDetail(weighing) },
-    canUnqueue(perms, weighing) && { id: 'unqueue', label: t('weighings.unqueue'), icon: 'exit', color: 'warning', onlineOnly: true, onClick: () => unqueue(weighing) },
+    canEditPrice(perms, weighing) && { id: 'edit-price', label: t('weighings_lifecycle.edit_price'), icon: 'money', onlineOnly: true, onClick: () => openDetail(weighing) },
+    canUnqueue(perms, weighing) && { id: 'unqueue', label: t('weighings.unqueue'), icon: 'logOut', color: 'warning', onlineOnly: true, onClick: () => unqueue(weighing) },
     canInvalidate(perms, weighing) && { id: 'invalidate', label: t('weighings.invalidate'), icon: 'cross', color: 'warning', onlineOnly: true, onClick: () => invalidate(weighing) },
     canReissue(perms, weighing) && { id: 'reissue-public-link', label: t('weighings_reissue.action'), icon: 'refresh', onlineOnly: true, onClick: () => reissue(weighing) },
     canDelete(perms, weighing) && { id: 'delete', label: t('weighings.delete'), icon: 'trash', color: 'danger', onlineOnly: true, onClick: () => remove(weighing) },
   ].filter(Boolean)
 
   const secondaryIds = ['change-customer', 'edit-price', 'unqueue', 'invalidate', 'reissue-public-link', 'delete']
+  // label and EUI icon of each action: names EUI knows (an unknown one, such as the old
+  // `currency` or `exit`, is drawn as a broken <img> and fails the table's prop types)
   const ACTION_TEXT = {
     'change-customer': ['weighings.change_customer', 'user'],
-    'edit-price': ['weighings_lifecycle.edit_price', 'currency'],
-    unqueue: ['weighings.unqueue', 'exit'],
+    'edit-price': ['weighings_lifecycle.edit_price', 'money'],
+    unqueue: ['weighings.unqueue', 'logOut'],
     invalidate: ['weighings.invalidate', 'cross'],
     'reissue-public-link': ['weighings_reissue.action', 'refresh'],
     delete: ['weighings.delete', 'trash'],

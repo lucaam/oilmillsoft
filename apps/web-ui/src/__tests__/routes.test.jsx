@@ -72,6 +72,25 @@ describe('routes.canAccess', () => {
     }
   })
 
+  // parere-ondata-g.md §0 and the orchestrator's decisions: quality, e-invoices and HACCP have a
+  // page each (pomace, vegetation water and spreading are tabs of the by-products page)
+  it('opens quality, e-invoices and HACCP to the staff only, each in its place in the menu', () => {
+    expect(route('quality').path).toBe('/quality')
+    expect(route('einvoices').path).toBe('/einvoices')
+    expect(route('haccp').path).toBe('/haccp')
+    for (const id of ['quality', 'einvoices', 'haccp']) {
+      expect(allowed(id), id).toEqual(['superuser', 'admin', 'office'])
+      expect(route(id).fullscreen, id).toBeFalsy()
+      expect(route(id).requires, id).toBeUndefined()
+    }
+    const ids = ROUTES.map((item) => item.id)
+    const after = (id) => ids[ids.indexOf(id) + 1]
+    expect(after('tanks')).toBe('quality')
+    expect(after('byproducts')).toBe('haccp')
+    expect(after('credits')).toBe('einvoices')
+    expect(after('einvoices')).toBe('reconciliation')
+  })
+
   it('has a menu label in Italian and English for every route', () => {
     for (const { id } of ROUTES) {
       expect(typeof itLocale.nav[id], `it nav.${id}`).toBe('string')
@@ -83,6 +102,10 @@ describe('routes.canAccess', () => {
     expect(itLocale.nav.bottling).toBe('Confezionamento')
     expect(itLocale.nav.sian_registry).toBe('Registro SIAN')
     expect(itLocale.nav.byproducts).toBe('Sottoprodotti')
+    expect(itLocale.nav.quality).toBe('Qualità')
+    expect(itLocale.nav.einvoices).toBe('Fatture elettroniche')
+    expect(itLocale.nav.haccp).toBe('HACCP')
+    expect([enLocale.nav.quality, enLocale.nav.einvoices, enLocale.nav.haccp]).toEqual(['Quality', 'E-invoices', 'HACCP'])
   })
 })
 
@@ -98,6 +121,23 @@ describe('routes and capabilities', () => {
 
 // Wave F (amministrazione-sian-pacchetti.md §2 F0): ADM-3, ADM-4 and ADM-6 filled their pages in;
 // each has its own tests (features/bottling, features/sian, features/byproducts). No placeholder left.
+
+// Wave G placeholders (parere-ondata-g.md §0): WG-Q, WG-F and WG-H fill them in; until then a page
+// shows its title and calls no API.
+describe('wave G placeholder pages', () => {
+  it.each([
+    ['quality', 'Qualità', 'quality-placeholder'],
+    ['einvoices', 'Fatture elettroniche', 'einvoice-placeholder'],
+    ['haccp', 'HACCP', 'haccp-placeholder'],
+  ])('%s shows its title and calls no API', (id, title, testSubj) => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const { Component } = route(id)
+    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[route(id).path]}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
+    expect(within(screen.getByTestId(testSubj)).getByRole('heading', { name: title })).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
 
 // ADM-4 filled the SIAN registry in (amministrazione-sian-pacchetti.md §9.5): the route opens its
 // page, with its title, its tabs and the notice that the export layout is provisional; it reads
@@ -133,7 +173,9 @@ describe('the SIAN registry route', () => {
 // also the legal thresholds. The route is for ADMINS only; inside, a new version of a legal
 // threshold is for the superuser only (thresholds.write), every policy is editable by both
 // (compliance.policy, stock.admin, credits.policy, ADMINS for the notifications). The wave F
-// sections: bottling (ADM-3) and sian (ADM-4) read their own policy.
+// sections: bottling (ADM-3) and sian (ADM-4) read their own policy. The wave G sections (quality,
+// spreading, einvoicing, haccp) and the pomace panel of the by-products hold the G0 placeholders:
+// no request until WG-Q, WG-S, WG-F and WG-H.
 describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeout: 20_000 }, () => {
   const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
   const ANSWERS = {
@@ -204,9 +246,12 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
   it.each(['admin', 'superuser'])('shows the %s a tab per section, each loading the panel of its package', async (role) => {
     const requests = renderPolicies(role)
     expect(screen.getByRole('heading', { name: 'Regole amministrative' })).toBeInTheDocument()
-    const tabs = ['compliance', 'stock', 'credits', 'notifications', 'bottling', 'sian', 'byproducts']
+    const tabs = ['compliance', 'stock', 'credits', 'notifications', 'bottling', 'sian', 'byproducts', 'quality', 'spreading', 'einvoicing', 'haccp']
     expect(tabs.map((id) => screen.getByTestId(`admin-policies-tab-${id}`).textContent))
-      .toEqual(['Conformità', 'Giacenze', 'Crediti e incassi', 'Notifiche', 'Confezionamento', 'Registro SIAN', 'Sottoprodotti'])
+      .toEqual([
+        'Conformità', 'Giacenze', 'Crediti e incassi', 'Notifiche', 'Confezionamento', 'Registro SIAN', 'Sottoprodotti',
+        'Qualità', 'Spandimento', 'Fatturazione elettronica', 'HACCP',
+      ])
 
     // compliance (ADM-1), open first: the policy, editable, then the legal thresholds
     expect(screen.getByTestId('admin-policies-tab-compliance')).toHaveAttribute('aria-selected', 'true')
@@ -257,6 +302,9 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     expect(await within(byproducts).findByTestId('policy-byprod-unverified-confirm')).toBeInTheDocument()
     expect(within(byproducts).getByLabelText('Conferma dell\'ufficio')).toBeChecked()
     expect(within(byproducts).getByTestId('policy-byprod-save')).toBeInTheDocument()
+
+    // wave G (G0): each tab opens its panel, still empty
+    for (const id of ['quality', 'spreading', 'einvoicing', 'haccp']) expect(open(id)).toBeEmptyDOMElement()
 
     // every panel read its own section, and nothing was written
     expect(new Set(requests())).toEqual(new Set([

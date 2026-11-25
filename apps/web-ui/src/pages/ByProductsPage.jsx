@@ -7,6 +7,9 @@ import ProductsTab from '../features/byproducts/ProductsTab'
 import ReportTab from '../features/byproducts/ReportTab'
 import SalesTab from '../features/byproducts/SalesTab'
 import StockTab from '../features/byproducts/StockTab'
+import PomaceTab from '../features/pomace/PomaceTab'
+import SpreadingTab from '../features/pomace/SpreadingTab'
+import VegetationWaterTab from '../features/pomace/VegetationWaterTab'
 import { onDataChanged } from '../lib/api'
 
 // The by-products (ADM-6, docs/specs/amministrazione-sian-pacchetti.md §10.3, §10.5, with the
@@ -18,10 +21,17 @@ import { onDataChanged } from '../lib/api'
 //   byproducts.write, the void with byproducts.void;
 // - "Articoli" (`byprod-tab-products`): the articles and their classification (byproducts.classify);
 // - "Riepilogo" (`byprod-tab-report`): the kg of pit sold per period.
-// While an active article is not verified as a by-product (art. 184-bis, Allegato X) the page
-// shows `byprod-unverified-callout`. The pit never enters the SIAN register. Online only for the
-// writes; `onDataChanged(['byproducts.'])` reloads.
-const TABS = Object.freeze(['stock', 'sales', 'products', 'report'])
+// While an active article is not verified as a by-product (art. 184-bis, Allegato X) the pit's
+// tabs show `byprod-unverified-callout`. The pit never enters the SIAN register. Online only for
+// the writes; `onDataChanged(['byproducts.'])` reloads.
+// Next to the pit, the tabs of WG-S (docs/specs/parere-ondata-g.md §2, decisions at the top),
+// each a slot of features/pomace with the contract { user } that loads its own data: "Sansa"
+// (`byprod-tab-pomace`), "Acque di vegetazione" (`byprod-tab-vegetation_water`) and
+// "Spandimento" (`byprod-tab-spreading`). They never wait for the pit's articles: their
+// loading, their error and the unverified callout are the pit's tabs' only.
+const PIT_TABS = Object.freeze(['stock', 'sales', 'products', 'report'])
+const SLOT_TABS = Object.freeze({ pomace: PomaceTab, vegetation_water: VegetationWaterTab, spreading: SpreadingTab })
+const TABS = Object.freeze([...PIT_TABS, ...Object.keys(SLOT_TABS)])
 
 export default function ByProductsPage({ user }) {
   const { t } = useTranslation()
@@ -49,8 +59,11 @@ export default function ByProductsPage({ user }) {
     return updated
   }, { replace: true })
 
+  const Slot = SLOT_TABS[tab]
   let content
-  if (error && !products) {
+  if (Slot) {
+    content = <Slot user={user} />
+  } else if (error && !products) {
     content = (
       <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="byprod-load-error">
         <EuiButton size="s" onClick={load} data-test-subj="byprod-retry">{t('byproducts.retry')}</EuiButton>
@@ -81,7 +94,7 @@ export default function ByProductsPage({ user }) {
         }))}
       />
       <EuiPageTemplate.Section>
-        {unverified.length > 0 && (
+        {!Slot && unverified.length > 0 && (
           <>
             <EuiCallOut color="warning" iconType="warning" title={t('byproducts.unverified_callout')} data-test-subj="byprod-unverified-callout">
               <p>{t('byproducts.unverified_list', { codes: unverified.map((product) => product.code).join(', ') })}</p>

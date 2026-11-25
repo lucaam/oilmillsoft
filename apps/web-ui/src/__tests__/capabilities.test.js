@@ -81,6 +81,18 @@ const EXPECTED = {
   'byproducts.write': STAFF,
   'byproducts.void': ADMINS,
   'byproducts.classify': ADMINS,
+  // wave G (parere-ondata-g.md §0 G0-7), with the PATCH of its policy sections (G0-3)
+  'quality.read': STAFF, // WG-Q §1
+  'quality.write': STAFF,
+  'quality.policy': ADMINS,
+  'byproducts.pomace': STAFF, // WG-S §2
+  'spreading.write': STAFF,
+  'spreading.policy': ADMINS,
+  'einvoice.issue': STAFF, // WG-F §3
+  'einvoice.void': ADMINS,
+  'einvoicing.policy': ADMINS,
+  'haccp.write': STAFF, // WG-H §4
+  'haccp.policy': ADMINS,
 }
 // The capabilities that follow a `*_roles` field of AdminPolicy (§1.3), with its default.
 const POLICY = {
@@ -91,7 +103,7 @@ const POLICY = {
 }
 
 describe('capabilities', () => {
-  it('declares exactly the capabilities of UX WP0, WP0-FE, the payments spec and waves E and F', () => {
+  it('declares exactly the capabilities of UX WP0, WP0-FE, the payments spec and waves E, F and G', () => {
     expect(Object.keys(CAPABILITIES).sort()).toEqual([...Object.keys(EXPECTED), ...Object.keys(POLICY)].sort())
   })
 

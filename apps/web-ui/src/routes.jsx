@@ -21,6 +21,9 @@ import AdminPoliciesPage from './pages/AdminPoliciesPage'
 import BottlingPage from './pages/BottlingPage'
 import SianRegistryPage from './pages/SianRegistryPage'
 import ByProductsPage from './pages/ByProductsPage'
+import QualityPage from './pages/QualityPage'
+import HaccpPage from './pages/HaccpPage'
+import EInvoicesPage from './pages/EInvoicesPage'
 import { ADMINS, ALL_ROLES, STAFF } from './capabilities'
 
 // can(user, capability) and the CAPABILITIES map (src/capabilities.js, the mirror of
@@ -36,10 +39,15 @@ export const ROUTES = [
   { id: 'self_use', path: '/self_use', icon: 'visGauge', roles: STAFF, Component: SelfUsePage },
   { id: 'weighings', path: '/weighings', icon: 'scale', roles: [...STAFF, 'forklift'], Component: WeighingsPage },
   { id: 'tanks', path: '/tanks', icon: 'flask', roles: STAFF, Component: TanksPage },
+  // wave G (parere-ondata-g.md §0, decisions at the top): WG-Q fills in the quality (samples,
+  // analyses, laboratories and panels, cold extraction, the tank sign)
+  { id: 'quality', path: '/quality', icon: 'inspect', roles: STAFF, Component: QualityPage },
   // wave F (amministrazione-sian-pacchetti.md §2 F0): ADM-3 fills in the bottling (requests,
   // lots, DDT, formats), ADM-6 the by-products
   { id: 'bottling', path: '/bottling', icon: 'package', roles: STAFF, Component: BottlingPage },
   { id: 'byproducts', path: '/byproducts', icon: 'layers', roles: STAFF, Component: ByProductsPage },
+  // wave G: WG-H fills in the light HACCP (registers, non-conformities, compliance documents)
+  { id: 'haccp', path: '/haccp', icon: 'checkCircle', roles: STAFF, Component: HaccpPage },
   { id: 'queue', path: '/queue', icon: 'queue', roles: [...STAFF, 'tablet'], Component: QueuePage },
   { id: 'audit', path: '/audit', icon: 'listCheck', roles: STAFF, Component: AuditPage },
   { id: 'tablet_customers', path: '/tablet_customers', icon: 'apps', roles: [...STAFF, 'tablet', 'forklift'], fullscreen: true, Component: TabletCustomersViewPage },
@@ -51,6 +59,8 @@ export const ROUTES = [
   // (fase-2-pagamenti-e-limiti.md §2.8) fill them in
   { id: 'price_list', path: '/price_list', icon: 'tag', roles: STAFF, Component: PriceListPage },
   { id: 'credits', path: '/credits', icon: 'money', roles: STAFF, Component: CreditsPage },
+  // wave G: WG-F fills in the e-invoices (FatturaPA, SdI receipts, the manual adapter)
+  { id: 'einvoices', path: '/einvoices', icon: 'document', roles: STAFF, Component: EInvoicesPage },
   // wave E (amministrazione-sian-pacchetti.md §2 E0): WP-PAG+ADM-5 fills in the reconciliation;
   // the administrative rules hold the packages' policy panels
   { id: 'reconciliation', path: '/reconciliation', icon: 'merge', roles: STAFF, Component: ReconciliationPage },
