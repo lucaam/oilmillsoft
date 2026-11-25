@@ -42,6 +42,9 @@ export const AUDIT_EVENT_TYPES = [
   'reconciliation.scanned',
   // WP-NOT
   'staff.digest_sent',
+  // ADM-6: by-products (articles, classification, stock movements, sales and their documents)
+  'byproduct.product_created', 'byproduct.product_updated', 'byproduct.classified', 'byproduct.movement_recorded',
+  'byproduct.sale_recorded', 'byproduct.sale_voided', 'byproduct.document_linked',
   'charges.line_added', 'charges.line_removed', 'charges.closed', 'charges.reopened',
   'price_list.created', 'price_list.updated', 'price_list.deleted',
   'price_list.item_added', 'price_list.item_updated', 'price_list.item_removed',

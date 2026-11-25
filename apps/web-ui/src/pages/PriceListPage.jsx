@@ -48,6 +48,13 @@ import { useOnlineOnly } from '../offline/OnlineOnly'
 // it. Whether the prices include VAT is the administrative policy `price_list_vat_mode`
 // (review C2, amministrazione-revisione-ondata-e.md); every item has its VAT rate, empty for
 // the default rate (`default_vat_rate` of the list). Online only.
+// Wave F (ADM-6, amministrazione-sian-pacchetti.md §10.5): the kind "Sottoprodotto" (`by_product`)
+// prices an article of the by-products (`price-item-byproduct`, GET /byproducts/), per piece, never
+// automatic, with its own VAT rate: the default rate is the oil's (400 vat_rate_required).
+
+const BY_PRODUCT = 'by_product'
+const ITEM_KINDS = Object.freeze([...KINDS, BY_PRODUCT])
+const kindLabel = (kind, t) => (kind === BY_PRODUCT ? t('price_list.kind_by_product') : t(`price_list.kinds.${kind}`))
 
 const formatDay = (value) => formatDateTime(`${value}T12:00:00`, { dateStyle: 'medium' })
 
@@ -64,6 +71,7 @@ const EMPTY_ITEM = {
   is_active: true,
   position: 0,
   vat_rate: '',
+  by_product: '',
 }
 
 // a VAT rate typed in the form ("4", "22,5"): the API string with 2 decimals, null for empty,
@@ -153,29 +161,42 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
     minimum_quantity: decimalText(item.minimum_quantity),
     minimum_amount: decimalText(item.minimum_amount),
     vat_rate: decimalText(item.vat_rate),
+    by_product: item.by_product ? String(item.by_product) : '',
   } : { ...EMPTY_ITEM, position: (priceList.items?.length || 0) }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (key, value) => setForm((previous) => ({ ...previous, [key]: value }))
 
   const milling = form.kind === 'milling'
-  const units = milling ? MILLING_UNITS : UNITS
-  const autoAllowed = !milling && AUTO_UNITS.includes(form.unit)
+  const byProduct = form.kind === BY_PRODUCT
+  const units = milling ? MILLING_UNITS : byProduct ? ['piece'] : UNITS
+  const autoAllowed = !milling && !byProduct && AUTO_UNITS.includes(form.unit)
+  const [byProducts, setByProducts] = useState(null)
+  const [byProductsError, setByProductsError] = useState('')
+  useEffect(() => {
+    if (!byProduct || byProducts) return undefined
+    let cancelled = false
+    apiFetch('/byproducts/')
+      .then((rows) => { if (!cancelled) setByProducts(rows) })
+      .catch((err) => { if (!cancelled) setByProductsError(describeError(err, t('price_list.by_product_load_failed'))) })
+    return () => { cancelled = true }
+  }, [byProduct, byProducts, t])
   const priceAppend = t(`price_list.per_unit.${form.unit}`)
   const invalid = {
     price_member: parsePrice(form.price_member) === null,
     price_non_member: parsePrice(form.price_non_member) === null,
     minimum_quantity: form.minimum_quantity !== '' && parsePrice(form.minimum_quantity, 3) === null,
     minimum_amount: form.minimum_amount !== '' && parsePrice(form.minimum_amount, 2) === null,
-    vat_rate: vatRateValue(form.vat_rate) === undefined,
+    vat_rate: vatRateValue(form.vat_rate) === undefined || (byProduct && vatRateValue(form.vat_rate) === null),
+    by_product: byProduct && !form.by_product,
   }
   const valid = form.code.trim() && form.name.trim() && !Object.values(invalid).some(Boolean)
 
   const changeKind = (kind) => setForm((previous) => ({
     ...previous,
     kind,
-    unit: kind === 'milling' && !MILLING_UNITS.includes(previous.unit) ? 'quintal' : previous.unit,
-    auto_apply: kind === 'milling' ? false : previous.auto_apply,
+    unit: kind === BY_PRODUCT ? 'piece' : kind === 'milling' && !MILLING_UNITS.includes(previous.unit) ? 'quintal' : previous.unit,
+    auto_apply: kind === 'milling' || kind === BY_PRODUCT ? false : previous.auto_apply,
   }))
   const changeUnit = (unit) => setForm((previous) => ({ ...previous, unit, auto_apply: AUTO_UNITS.includes(unit) ? previous.auto_apply : false }))
 
@@ -195,6 +216,7 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
       is_active: Boolean(form.is_active),
       position: Number(form.position) || 0,
       vat_rate: vatRateValue(form.vat_rate),
+      by_product: byProduct ? Number(form.by_product) : null,
     }
     try {
       const path = item ? `/price-lists/${priceList.id}/items/${item.id}/` : `/price-lists/${priceList.id}/items/`
@@ -202,7 +224,9 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
       addToast({ title: t('price_list.page.item_saved'), color: 'success' })
       onSaved()
     } catch (err) {
-      setError(describeError(err, t('price_list.page.save_failed')))
+      // the by-product rules of an item (ADM-6) have their own texts; any other refusal as before
+      const byProductError = err?.code ? t(`price_list.by_product_errors.${err.code}`, { defaultValue: '' }) : ''
+      setError(byProductError || describeError(err, t('price_list.page.save_failed')))
     } finally {
       setBusy(false)
     }
@@ -232,9 +256,17 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
         <EuiForm component="form" id="price-item-form" onSubmit={(event) => { event.preventDefault(); if (valid && !busy) save() }}>
           {error && <><EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="price-item-error" /><EuiSpacer size="s" /></>}
           <EuiFormRow label={t('price_list.page.field_kind')}>
-            <EuiSelect options={KINDS.map((kind) => ({ value: kind, text: t(`price_list.kinds.${kind}`) }))} value={form.kind}
+            <EuiSelect options={ITEM_KINDS.map((kind) => ({ value: kind, text: kindLabel(kind, t) }))} value={form.kind}
               onChange={(event) => changeKind(event.target.value)} data-test-subj="price-item-kind" />
           </EuiFormRow>
+          {byProduct && (
+            <EuiFormRow label={t('price_list.field_by_product')} helpText={t('price_list.by_product_help')}
+              isInvalid={Boolean(byProductsError)} error={byProductsError || undefined}>
+              <EuiSelect hasNoInitialSelection isLoading={byProducts === null && !byProductsError}
+                options={(byProducts ?? []).map((product) => ({ value: String(product.id), text: `${product.code} · ${product.name}` }))}
+                value={form.by_product} onChange={(event) => set('by_product', event.target.value)} data-test-subj="price-item-byproduct" />
+            </EuiFormRow>
+          )}
           <EuiFormRow label={t('price_list.page.field_code')}>
             <EuiFieldText value={form.code} maxLength={32} onChange={(event) => set('code', event.target.value)} data-test-subj="price-item-code" />
           </EuiFormRow>
@@ -257,13 +289,13 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
           </EuiFormRow>
           <EuiFormRow
             label={t('price_list.page.field_vat_rate')}
-            helpText={priceList.default_vat_rate
+            helpText={byProduct ? t('price_list.by_product_vat_required') : priceList.default_vat_rate
               ? t('price_list.page.field_vat_rate_help', { rate: formatNumber(priceList.default_vat_rate, { maximumFractionDigits: 2 }) })
               : t('price_list.page.field_vat_rate_no_default')}
-            isInvalid={invalid.vat_rate}
+            isInvalid={form.vat_rate !== '' && invalid.vat_rate}
           >
-            <EuiFieldText value={form.vat_rate ?? ''} inputMode="decimal" append="%" isInvalid={invalid.vat_rate}
-              placeholder={priceList.default_vat_rate ? formatNumber(priceList.default_vat_rate, { maximumFractionDigits: 2 }) : ''}
+            <EuiFieldText value={form.vat_rate ?? ''} inputMode="decimal" append="%" isInvalid={form.vat_rate !== '' && invalid.vat_rate}
+              placeholder={!byProduct && priceList.default_vat_rate ? formatNumber(priceList.default_vat_rate, { maximumFractionDigits: 2 }) : ''}
               onChange={(event) => set('vat_rate', event.target.value)} data-test-subj="price-item-vat-rate" />
           </EuiFormRow>
           {milling && (
@@ -466,7 +498,7 @@ export default function PriceListPage({ user }) {
   const columns = [
     { field: 'code', name: t('price_list.page.col_code') },
     { field: 'name', name: t('price_list.page.col_name') },
-    { field: 'kind', name: t('price_list.page.col_kind'), render: (kind) => t(`price_list.kinds.${kind}`) },
+    { field: 'kind', name: t('price_list.page.col_kind'), render: (kind) => kindLabel(kind, t) },
     { field: 'unit', name: t('price_list.page.col_unit'), render: (unit) => t(`price_list.unit_names.${unit}`) },
     { field: 'price_member', name: t('price_list.page.col_member'), align: 'right', render: (value, item) => unitPriceText(value, item.unit, t) },
     { field: 'price_non_member', name: t('price_list.page.col_non_member'), align: 'right', render: (value, item) => unitPriceText(value, item.unit, t) },

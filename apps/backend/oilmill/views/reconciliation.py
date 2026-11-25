@@ -170,7 +170,7 @@ class PartiteExportView(APIView):
 
 
 def _item_payload(item, *, can_close, admin):
-    payment, document, ticket, customer = item.payment, item.document, item.ticket, item.customer
+    payment, document, ticket, customer, sale = item.payment, item.document, item.ticket, item.customer, item.sale
     return {
         "id": item.id,
         "code": item.code,
@@ -187,6 +187,9 @@ def _item_payload(item, *, can_close, admin):
         "document": {"id": document.id, "kind": document.kind, "number": document.number,
                      "issued_on": document.issued_on.isoformat(), "amount": text(document.amount),
                      "voided": document.voided_at is not None} if document else None,
+        # wave F (ADM-6): the by-product sale of SALE_WITHOUT_DOCUMENT
+        "sale": {"id": sale.id, "sold_on": sale.sold_on.isoformat(), "amount": text(sale.amount), "method": sale.method,
+                 "voided": sale.voided_at is not None, "fiscal_document_id": sale.fiscal_document_id} if sale else None,
         "details": item.details,
         "detected_at": _iso(item.detected_at),
         "age_days": max(0, (timezone.localdate() - timezone.localtime(item.detected_at).date()).days),
@@ -217,7 +220,8 @@ class ItemsView(APIView):
             page, size = _paging(request)
         except CreditError as exc:
             return _error(exc)
-        queryset = ReconciliationItem.objects.select_related("campaign", "customer", "ticket", "payment", "document", "closed_by")
+        queryset = ReconciliationItem.objects.select_related("campaign", "customer", "ticket", "payment", "document", "sale",
+                                                             "closed_by")
         if item_status != "all":
             queryset = queryset.filter(status=item_status)
         if code:
@@ -250,7 +254,7 @@ class ItemCloseView(APIView):
         except ReconciliationError as exc:
             return _error(exc)
         item = ReconciliationItem.objects.select_related(
-            "campaign", "customer", "ticket", "payment", "document", "closed_by"
+            "campaign", "customer", "ticket", "payment", "document", "sale", "closed_by"
         ).get(pk=item.pk)
         return Response(_item_payload(item, can_close=True, admin=user_role(request.user) in ADMINS))
 

@@ -54,6 +54,7 @@ from django.utils import timezone
 from ..models import (
     AdminPolicy,
     AppConfiguration,
+    ByProductSale,
     Campaign,
     FiscalDocument,
     FiscalDocumentCredit,
@@ -175,7 +176,10 @@ def _campaigns_by_day(days):
 def detect_documents(documents, *, today=None, policy=None):
     """``DOCUMENT_AMOUNT_MISMATCH``: the payments not voided linked to a document exceed its
     amount. ``DOCUMENT_UNMATCHED``: a document with no payment and no credit more than
-    ``document_unmatched_grace_days`` after its date, or linked only to cancelled credits."""
+    ``document_unmatched_grace_days`` after its date, or linked only to cancelled credits.
+    Wave F (ADM-6): a by-product sale not voided is paid with its document as a payment is
+    (it counts in what the document covers and matches it); a document left only with voided
+    sales is unmatched at once (``cause: voided_sales``)."""
     today = today or timezone.localdate()
     policy = policy or AdminPolicy.get_current()
     money = DecimalField(**MONEY)
@@ -183,20 +187,29 @@ def detect_documents(documents, *, today=None, policy=None):
         Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
         .order_by().values("fiscal_document").annotate(total=Sum("amount")).values("total")
     )
+    sold = (
+        ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
+        .order_by().values("fiscal_document").annotate(total=Sum("amount")).values("total")
+    )
     rows = documents.filter(voided_at__isnull=True).annotate(
         paid=Coalesce(Subquery(paid, output_field=money), ZERO, output_field=money),
-        has_payment=Exists(Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)),
+        sold=Coalesce(Subquery(sold, output_field=money), ZERO, output_field=money),
+        has_payment=Exists(Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True))
+        | Exists(ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)),
+        has_voided_sale=Exists(ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=False)),
         has_link=Exists(FiscalDocumentCredit.objects.filter(document=OuterRef("pk"))),
         has_live_link=Exists(FiscalDocumentCredit.objects.filter(document=OuterRef("pk")).exclude(
             credit__status=PartitaCredit.STATUS_CANCELLED
         )),
-    ).values_list("id", "customer_id", "issued_on", "amount", "paid", "has_payment", "has_link", "has_live_link")
+    ).values_list("id", "customer_id", "issued_on", "amount", "paid", "sold", "has_payment", "has_voided_sale", "has_link",
+                  "has_live_link")
     rows = list(rows)
     campaigns = _campaigns_by_day(row[2] for row in rows)
     grace = policy.document_unmatched_grace_days
     findings = []
-    for pk, customer_id, issued_on, amount, paid_total, has_payment, has_link, has_live_link in rows:
+    for pk, customer_id, issued_on, amount, paid_total, sold, has_payment, has_voided_sale, has_link, has_live_link in rows:
         campaign_id = campaigns[issued_on]
+        paid_total += sold
         if paid_total > amount:
             findings.append(_finding(DOCUMENT_AMOUNT_MISMATCH, "document", pk, customer_id=customer_id,
                                      campaign_id=campaign_id, document_id=pk, amount=_text(amount),
@@ -206,6 +219,10 @@ def detect_documents(documents, *, today=None, policy=None):
                 findings.append(_finding(DOCUMENT_UNMATCHED, "document", pk, customer_id=customer_id,
                                          campaign_id=campaign_id, document_id=pk, amount=_text(amount),
                                          cause="cancelled_credits"))
+            elif has_voided_sale and not has_link:
+                findings.append(_finding(DOCUMENT_UNMATCHED, "document", pk, customer_id=customer_id,
+                                         campaign_id=campaign_id, document_id=pk, amount=_text(amount),
+                                         cause="voided_sales"))
             elif not has_link and (today - issued_on).days > grace:
                 findings.append(_finding(DOCUMENT_UNMATCHED, "document", pk, customer_id=customer_id,
                                          campaign_id=campaign_id, document_id=pk, amount=_text(amount),
@@ -374,6 +391,11 @@ def refresh(*, ticket=None, payment=None, document=None, sale=None, actor=None):
             certify |= set(PaymentAllocation.objects.filter(payment_id=payment.pk).values_list("credit__ticket_id", flat=True))
         if document is not None:
             certify |= _refresh_documents([document.pk], actor=actor, policy=policy)
+            # wave F (ADM-6): the by-product sales paid with the document (voiding it reopens theirs)
+            sale_ids = set(ByProductSale.objects.filter(fiscal_document_id=document.pk).values_list("id", flat=True))
+            sale_ids.discard(getattr(sale, "pk", None))
+            if sale_ids:
+                _sync(_sale_subjects(sale_ids), SALE_CODES, detect_sales(), actor=actor, policy=policy)
         if ticket is not None:
             _sync(_ticket_subjects([ticket.pk]), TICKET_CODES, detect_tickets([ticket]), actor=actor, policy=policy)
             certify.add(ticket.pk)

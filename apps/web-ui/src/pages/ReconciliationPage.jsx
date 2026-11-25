@@ -32,6 +32,7 @@ import {
   EuiToolTip,
 } from '@elastic/eui'
 import { can } from '../capabilities'
+import SaleDocumentFlyout from '../features/byproducts/SaleDocumentFlyout'
 import LinkDocumentFlyout from '../features/credits/LinkDocumentFlyout'
 import PartitaDocumentFlyout from '../features/credits/PartitaDocumentFlyout'
 import ReasonModal from '../features/credits/ReasonModal'
@@ -403,6 +404,8 @@ function ItemsTab({ user }) {
   const subject = (item) => {
     const cause = item.details?.cause && i18n.exists(`reconciliation.causes.${item.details.cause}`) ? ` · ${t(`reconciliation.causes.${item.details.cause}`)}` : ''
     if (item.payment) return `${t('reconciliation.subject.payment', { date: item.payment.received_on, amount: formatEuro(item.payment.amount), method: t(`credits.methods.${item.payment.method}`) })}${cause}`
+    // wave F (ADM-6): a by-product sale without its document
+    if (item.sale) return `${t('byproducts.recon_subject', { date: item.sale.sold_on, amount: formatEuro(item.sale.amount), method: t(`credits.methods.${item.sale.method}`) })}${cause}`
     if (item.code === 'MILLING_NOT_CERTIFIED' && item.ticket) {
       return `${t('reconciliation.subject.ticket', { number: item.ticket.queue_number })} · ${t('reconciliation.missing', { amount: formatEuro(item.details?.missing) })}`
     }
@@ -496,7 +499,15 @@ function ItemsTab({ user }) {
           data-test-subj="recon-items-table"
         />
       )}
-      {(name === 'link_document' || name === 'create_document') && (
+      {name === 'link_document' && action.item.sale && (
+        <SaleDocumentFlyout
+          sale={{ ...action.item.sale, customer_id: action.item.customer?.id ?? null }}
+          customerLabel={action.item.customer?.customer_number}
+          onClose={() => setAction(null)}
+          onLinked={() => done()}
+        />
+      )}
+      {(name === 'link_document' || name === 'create_document') && !action.item.sale && (
         <LinkDocumentFlyout
           payment={{ ...action.item.payment, customer_id: action.item.customer?.id }}
           customerLabel={action.item.customer?.customer_number}
