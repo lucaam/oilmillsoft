@@ -86,6 +86,7 @@ WAVE_F_POLICY_DEFAULTS = {
         "sian_export_adapter": "provisional_csv_v0", "sian_establishment_code": "", "sian_operator_cuaa": "",
         "sian_registry_start_date": None, "sian_default_origin_code": "1", "sian_rettifica_four_eyes": True,
     },
+    # wave G extends the section with the pomace (test_wave_g_schema.py)
     "byproducts": {"byproduct_unverified_sale": "confirm"},
 }
 
@@ -108,10 +109,13 @@ def test_the_database_defaults_of_the_wave_f_policy_sections():
 
 @pytest.mark.django_db
 def test_the_wave_f_sections_and_the_sian_role_field(client):
-    assert {section: set(AdminPolicy.SECTIONS[section]) for section in WAVE_F_POLICY_DEFAULTS} == {
-        section: set(defaults) for section, defaults in WAVE_F_POLICY_DEFAULTS.items()
+    assert {section: set(AdminPolicy.SECTIONS[section]) for section in ("bottling", "sian")} == {
+        section: set(WAVE_F_POLICY_DEFAULTS[section]) for section in ("bottling", "sian")
     }
-    assert set(AdminPolicy.SECTIONS) == {"compliance", "stock", "credits", "notifications", "bottling", "sian", "byproducts"}
+    # wave G (G0-3) extends byproducts with the pomace and adds spreading, quality, einvoicing and
+    # haccp (test_wave_g_schema.py)
+    assert set(AdminPolicy.SECTIONS["byproducts"]) >= set(WAVE_F_POLICY_DEFAULTS["byproducts"])
+    assert set(AdminPolicy.SECTIONS) >= {"compliance", "stock", "credits", "notifications", "bottling", "sian", "byproducts"}
     assert "sian_confirm_roles" in AdminPolicy.ROLE_FIELDS
     assert policy_roles("sian_confirm_roles").policy_field == "sian_confirm_roles"  # the matrix: test_policy_roles
     assert policy_groups()["sian_confirm_roles"] == "admins"

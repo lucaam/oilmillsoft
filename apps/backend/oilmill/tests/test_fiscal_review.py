@@ -292,15 +292,17 @@ def test_c1_the_0076_backfill_names_the_partita_of_every_credit_link():
             document_id=document.pk, credit_id=credit.pk, amount=D("55.00"))
         assert link.ticket_id is None
 
-        _migrate("0076_fiscal_review_link_tickets")
-        assert FiscalDocumentCredit.objects.get(pk=link.pk).ticket_id == ticket.pk
+        # the models of the schema at 0076: the current ones have columns of later migrations (wave G)
+        apps = _migrate("0076_fiscal_review_link_tickets")
+        links = apps.get_model("oilmill", "FiscalDocumentCredit").objects
+        assert links.get(pk=link.pk).ticket_id == ticket.pk
 
-        other = FiscalDocument.objects.create(kind="commercial", number="0012-0077", issued_on=date(2026, 11, 14),
-                                              amount=D("1.00"), customer_id=customer.pk)
-        FiscalDocumentCredit.objects.create(document=other, ticket_id=ticket.pk, credit=None, amount=D("1.00"))
+        other = apps.get_model("oilmill", "FiscalDocument").objects.create(
+            kind="commercial", number="0012-0077", issued_on=date(2026, 11, 14), amount=D("1.00"), customer_id=customer.pk)
+        links.create(document_id=other.pk, ticket_id=ticket.pk, credit=None, amount=D("1.00"))
         with pytest.raises(RuntimeError, match="without a credit"):
             _migrate("0075_fiscal_review_schema")
-        FiscalDocumentCredit.objects.filter(credit__isnull=True).delete()
+        links.filter(credit__isnull=True).delete()
         apps = _migrate("0075_fiscal_review_schema")
         assert not RegulatoryThreshold.objects.filter(code=thresholds.DEFAULT_VAT_RATE).exists()  # 0077 reversed
         # a template still holding the text of 0067 (a transactional test before may have flushed it)

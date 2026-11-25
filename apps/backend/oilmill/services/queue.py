@@ -33,9 +33,11 @@ transaction of the move, in the lock order of §1.4; their placeholders change n
   warnings end up on ``ticket.warnings``, a refusal is a ``compliance.ComplianceError``;
   ``advance`` leaves a refused partita queued and lists it in ``skipped``;
 - milling → completed (also in ``advance``): ``stock.on_milling_completed`` (``destination``,
-  ``tank_id``) and ``sian_hooks.on_milling_completed``;
+  ``tank_id``), ``milling_hooks.on_milling_completed`` (wave G: quality and pomace, before the
+  SIAN draft reads the "a freddo") and ``sian_hooks.on_milling_completed``;
 - completed → milling: ``compliance.oil_edit_allowed`` (409 with its code when it refuses),
-  then ``stock.on_milling_reopened`` and ``sian_hooks.on_milling_reopened``;
+  then ``stock.on_milling_reopened``, ``milling_hooks.on_milling_reopened`` and
+  ``sian_hooks.on_milling_reopened``;
 - → collected: ``credits.on_collected``; collected → completed: ``credits.on_pickup_undone``
   (409 ``credit_has_payments`` while payments are allocated to the provisional credit), called
   here and not from a signal: every path that brings a partita back (set-status, the undo, the
@@ -64,7 +66,7 @@ from ..models import (
     Weighing,
 )
 from ..preconditions import check_version
-from . import compliance, credits, sian_hooks, stock
+from . import compliance, credits, milling_hooks, sian_hooks, stock
 from . import oil as oil_service
 from .audit import record as audit
 from .numbering import next_position
@@ -351,9 +353,11 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
         if completed_batch is not None:
             completion = stock.on_milling_completed(completed_batch, destination=destination, tank_id=tank_id, actor=actor)
             ticket.warnings.extend(_completion_warnings(completion))
+            milling_hooks.on_milling_completed(completed_batch, actor=actor)
             sian_hooks.on_milling_completed(completed_batch, actor=actor)
         if reopened is not None:
             stock.on_milling_reopened(reopened, actor=actor)
+            milling_hooks.on_milling_reopened(reopened, actor=actor)
             sian_hooks.on_milling_reopened(reopened, actor=actor)
         if next_status == Q.STATUS_COLLECTED:
             credits.on_collected(ticket, actor=actor)
@@ -548,6 +552,7 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
             batch.save()
             completion = stock.on_milling_completed(batch, destination=destination, tank_id=tank_id, actor=actor)
             completion_warnings = [{"ticket_id": completed.id, **warning} for warning in _completion_warnings(completion)]
+            milling_hooks.on_milling_completed(batch, actor=actor)
             sian_hooks.on_milling_completed(batch, actor=actor)
             audit("queue.advanced", {"ticket_id": completed.id, "previous_status": Q.STATUS_MILLING, "current_status": Q.STATUS_COMPLETED,
                                      **_oil_payload(oil_kg, oil_liters)},

@@ -1,8 +1,9 @@
+import re
 from decimal import Decimal
 from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models.functions import Coalesce, Now
@@ -45,6 +46,35 @@ country_validator = RegexValidator(
     regex=r"^[A-Z]{2}$",
     message="Country code must contain 2 uppercase letters.",
 )
+
+# wave G (G0-6, docs/specs/parere-ondata-g.md §3.3): the FatturaPA identifiers
+sdi_recipient_code_validator = RegexValidator(
+    regex=r"^[A-Z0-9]{7}$",
+    message="Codice destinatario: 7 caratteri, lettere maiuscole e cifre.",
+)
+
+fiscal_regime_code_validator = RegexValidator(
+    regex=r"^RF[0-9]{2}$",
+    message="Regime fiscale: RF seguito da due cifre (per esempio RF01).",
+)
+
+rea_office_validator = RegexValidator(
+    regex=r"^[A-Z]{2}$",
+    message="Ufficio del registro delle imprese: la sigla della provincia, due lettere.",
+)
+
+
+def validate_iban(value):
+    """An IBAN: country, check digits and account (no spaces), with the ISO 13616 mod-97 check;
+    27 characters for an Italian one."""
+    if not value:
+        return
+    text = str(value)
+    if not re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}", text) or (text.startswith("IT") and len(text) != 27):
+        raise ValidationError("IBAN non valido.")
+    digits = "".join(str(int(char, 36)) for char in text[4:] + text[:4])
+    if int(digits) % 97 != 1:
+        raise ValidationError("IBAN non valido: le cifre di controllo non tornano.")
 
 
 class VersionedModel(models.Model):
@@ -153,10 +183,34 @@ class Customer(VersionedModel):
     # The customer's subject code at the SIAN (ANAGFCTO, ADM-4), written only through its
     # endpoint (``PUT /customers/{id}/sian-subject/``); not in the customer API's fields.
     sian_subject_code = models.CharField(max_length=20, blank=True, default="", db_default="")
+    # wave G (WG-F, G0-6, docs/specs/parere-ondata-g.md §3.3): the FatturaPA channel and regime: the
+    # recipient code (7 characters, "0000000" when there is none) or the PEC; the fiscal regime
+    # (RFxx) only when the customer is the seller (the self-invoice of art. 34 c. 6); when the
+    # office last checked them with the customer (written by WG-F's services, read-only in the
+    # API). For the STAFF only (CustomerSerializer.get_fields): never in public payloads, events
+    # or the audit
+    sdi_recipient_code = models.CharField(
+        max_length=7, blank=True, default="", db_default="", validators=[sdi_recipient_code_validator]
+    )
+    pec = models.EmailField(blank=True, default="", db_default="")
+    fiscal_regime_code = models.CharField(
+        max_length=4, blank=True, default="", db_default="", validators=[fiscal_regime_code_validator]
+    )
+    einvoice_checked_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(sdi_recipient_code="") | models.Q(sdi_recipient_code__regex=r"^[A-Z0-9]{7}$"),
+                name="customer_sdi_recipient_code",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(fiscal_regime_code="") | models.Q(fiscal_regime_code__regex=r"^RF[0-9]{2}$"),
+                name="customer_fiscal_regime_code",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.customer_number} - {self.full_name}"
@@ -266,6 +320,10 @@ class QueueTicket(models.Model):
     # materialized and no line changes until an administrator reopens them.
     charges_closed_at = models.DateTimeField(null=True, blank=True)
     charges_closed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    # wave G (WG-S, docs/specs/parere-ondata-g.md §2.2): whether the customer keeps the pomace of the
+    # partita (its kg: the ``customer_return`` PomaceMovement); null: the policy
+    # ``pomace_ownership_default`` (the mill's, to be confirmed by the owner)
+    customer_keeps_pomace = models.BooleanField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -329,11 +387,34 @@ class MillingBatch(VersionedModel):
     storage_tank = models.ForeignKey(
         "StorageTank", on_delete=models.PROTECT, null=True, blank=True, related_name="milling_batches"
     )
+    # wave G (G0-2, docs/specs/parere-ondata-g.md §0): the line that milled it; null for the
+    # batches before wave G or when nobody said it (the services read ``ProcessingLine.for_batch``)
+    line = models.ForeignKey(
+        "ProcessingLine", on_delete=models.PROTECT, null=True, blank=True, related_name="milling_batches"
+    )
+    # wave G (WG-Q, §1.2): whether the oil may carry an "a freddo" mention (Reg. UE 2022/2104
+    # art. 10 lett. a/b), computed by services.quality at the completion and at every new reading:
+    # the highest reading in the milling's window (°C, one decimal) and the reasons of a
+    # ``not_eligible`` (codes only, e.g. ``no_readings``, ``max_at_or_above``)
+    COLD_UNKNOWN = "unknown"
+    COLD_ELIGIBLE = "eligible"
+    COLD_NOT_ELIGIBLE = "not_eligible"
+    COLD_STATUS_CHOICES = [(COLD_UNKNOWN, "Unknown"), (COLD_ELIGIBLE, "Eligible"), (COLD_NOT_ELIGIBLE, "Not eligible")]
+    cold_status = models.CharField(
+        max_length=12, choices=COLD_STATUS_CHOICES, default=COLD_UNKNOWN, db_default=COLD_UNKNOWN
+    )
+    cold_max_c = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    cold_reasons = models.JSONField(default=list, db_default=[], blank=True)
 
     class Meta:
         constraints = [
             models.CheckConstraint(
                 condition=~models.Q(sian_mode="t0b") | models.Q(storage_tank__isnull=False), name="milling_batch_t0b_tank"
+            ),
+            # wave G: an eligible milling has its highest reading
+            models.CheckConstraint(
+                condition=~models.Q(cold_status="eligible") | models.Q(cold_max_c__isnull=False),
+                name="milling_batch_cold_eligible_has_max",
             ),
         ]
 
@@ -363,6 +444,12 @@ class StorageTank(models.Model):
     retired_at = models.DateTimeField(null=True, blank=True)
     # wave F (ADM-4): the capacity in kg the SIAN container registry (ANAGSILO) asks for
     capacity_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    # wave G (WG-Q, §1.2): the tank's sign (cartello, art. 5-bis DM 23/12/2013) as last printed: when
+    # and with what (code, capacity, category, origin, organic, optional mentions). A classification,
+    # a load that changes the qualification or a transfer makes it outdated until it is printed
+    # again. Codes and quantities only, never a name
+    sign_printed_at = models.DateTimeField(null=True, blank=True)
+    sign_snapshot = models.JSONField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -466,6 +553,12 @@ class TankMovement(models.Model):
     # domain review B5): the qualification of the whole tank after it, ``[[is_organic,
     # certification, certification_name]]`` (the most restrictive one: what every origin shares)
     qualification_after = models.JSONField(null=True, blank=True)
+    # wave G (WG-Q, §1.2): the "a freddo" qualification of the destination tank after a load or a
+    # transfer, ``{"cold_extraction": bool, "first_cold_pressing": bool}``: a mix of oil that has it
+    # with oil that has not gives false (``cold_lost_mixing``). Null: not computed (the other
+    # movements and every movement before wave G). Kept apart from ``qualification_after``, whose
+    # shape does not change
+    cold_after = models.JSONField(null=True, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
 
@@ -922,6 +1015,29 @@ class AppConfiguration(models.Model):
     plant_address = models.CharField(max_length=255, blank=True, default="", db_default="")
     vat_number = models.CharField(max_length=20, blank=True, default="", db_default="")
     tax_code = models.CharField(max_length=20, blank=True, default="", db_default="")
+    # wave G (WG-F, G0-6, docs/specs/parere-ondata-g.md §3.3): the mill as the seller of its
+    # FatturaPA (CedentePrestatore): the fiscal regime (RFxx, required to issue:
+    # ``mill_fiscal_data_missing``), the REA block (the province of the register's office, the
+    # number, the share capital, sole shareholder SU or several SM, in liquidation LS or not LN),
+    # the IBAN of the payments and the mill's own channel to receive invoices. Written by the
+    # administrators from the settings like the legal data; never in the public settings payload
+    SOLE_SHAREHOLDER_CHOICES = [("", "Not said"), ("SU", "Sole shareholder"), ("SM", "Several shareholders")]
+    LIQUIDATION_CHOICES = [("", "Not said"), ("LN", "Not in liquidation"), ("LS", "In liquidation")]
+    fiscal_regime_code = models.CharField(
+        max_length=4, blank=True, default="", db_default="", validators=[fiscal_regime_code_validator]
+    )
+    rea_office = models.CharField(max_length=2, blank=True, default="", db_default="", validators=[rea_office_validator])
+    rea_number = models.CharField(max_length=20, blank=True, default="", db_default="")
+    share_capital = models.DecimalField(
+        max_digits=15, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0.00"))]
+    )
+    sole_shareholder = models.CharField(max_length=2, choices=SOLE_SHAREHOLDER_CHOICES, blank=True, default="", db_default="")
+    liquidation_status = models.CharField(max_length=2, choices=LIQUIDATION_CHOICES, blank=True, default="", db_default="")
+    iban = models.CharField(max_length=34, blank=True, default="", db_default="", validators=[validate_iban])
+    sdi_recipient_code = models.CharField(
+        max_length=7, blank=True, default="", db_default="", validators=[sdi_recipient_code_validator]
+    )
+    pec = models.EmailField(blank=True, default="", db_default="")
     oidc_enabled = models.BooleanField(default=False)
     oidc_provider_url = models.CharField(
         max_length=255,
@@ -1013,6 +1129,21 @@ class AppConfiguration(models.Model):
     class Meta:
         verbose_name = "App Configuration"
         verbose_name_plural = "App Configurations"
+        constraints = [
+            # wave G (G0-6)
+            models.CheckConstraint(
+                condition=models.Q(fiscal_regime_code="") | models.Q(fiscal_regime_code__regex=r"^RF[0-9]{2}$"),
+                name="app_configuration_fiscal_regime_code",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sdi_recipient_code="") | models.Q(sdi_recipient_code__regex=r"^[A-Z0-9]{7}$"),
+                name="app_configuration_sdi_recipient_code",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(share_capital__isnull=True) | models.Q(share_capital__gte=0),
+                name="app_configuration_share_capital_not_negative",
+            ),
+        ]
 
     @classmethod
     def get_current(cls):
@@ -1227,9 +1358,117 @@ class AdminPolicy(models.Model):
     byproduct_unverified_sale = models.CharField(
         max_length=8, choices=BYPRODUCT_SALE_CHOICES, default=BYPRODUCT_SALE_CONFIRM, db_default=BYPRODUCT_SALE_CONFIRM
     )
+    # wave G (WG-S, docs/specs/parere-ondata-g.md §2.2, §2.4): the pomace. The % of pomace of the
+    # milling declared to the SIAN registry of the establishment (guida v6 §6.2.6 p. 44): no default,
+    # copied from the SIAN registry (without it no pomace draft is coherent: ``pomace_percent_missing``)
+    POMACE_OWNER_MILL = "mill"
+    POMACE_OWNER_CUSTOMER = "customer"
+    POMACE_OWNER_CHOICES = [(POMACE_OWNER_MILL, "The mill"), (POMACE_OWNER_CUSTOMER, "The customer")]
+    sian_pomace_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("100.00"))],
+    )
+    # whose the pomace of a conto terzi milling is (the practice: it stays to the mill; to be
+    # confirmed by the owner); a partita may say otherwise (QueueTicket.customer_keeps_pomace)
+    pomace_ownership_default = models.CharField(
+        max_length=8, choices=POMACE_OWNER_CHOICES, default=POMACE_OWNER_MILL, db_default=POMACE_OWNER_MILL
+    )
+    # €/t of the pomace left to the mill: set, the informative warning ``pomace_value_over_5pct`` (DPR
+    # 633/72 art. 11, from 2027 TU IVA art. 30); null: no warning. Never a block
+    pomace_value_per_tonne = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0.00"))]
+    )
+
+    # --- section "spreading" (WG-S, §2.3; wave G) ---
+    # the region whose SpreadingRuleSet applies (its ``region``): no default, without it the
+    # spreading is off (``region_not_configured``)
+    spreading_region = models.CharField(max_length=32, blank=True, default="", db_default="")
+    # the vegetation water stored for this many days warns (``av_storage_warning``); over the
+    # rule set's ``storage_max_days`` (30, L. 574/1996 art. 6) the item AV_STORAGE_OVER_30_DAYS opens
+    av_storage_warning_days = models.PositiveSmallIntegerField(
+        default=25, db_default=25, validators=[MinValueValidator(1), MaxValueValidator(365)]
+    )
+
+    # --- section "quality" (WG-Q, docs/specs/parere-ondata-g.md §1.2-§1.3; wave G) ---
+    QUALITY_BLOCK = "block"
+    QUALITY_CONFIRM = "confirm"
+    QUALITY_WARN = "warn"
+    QUALITY_REQUIRED_CHOICES = [(QUALITY_BLOCK, "Block"), (QUALITY_CONFIRM, "Confirm with a reason")]
+    QUALITY_CHECK_CHOICES = [(QUALITY_WARN, "Warn"), (QUALITY_CONFIRM, "Confirm")]
+    COLD_FLAG_SUGGEST = "suggest"
+    COLD_FLAG_OFF = "off"
+    COLD_FLAG_CHOICES = [(COLD_FLAG_SUGGEST, "Suggested on the eligible millings"), (COLD_FLAG_OFF, "Off")]
+
+    # a classification in EVO or virgin without an analysis: refused; in lampante: a confirmation
+    # with a reason (declassing without an analysis is no fraud risk)
+    classification_analysis_required = models.CharField(
+        max_length=8, choices=QUALITY_REQUIRED_CHOICES, default=QUALITY_BLOCK, db_default=QUALITY_BLOCK
+    )
+    classification_analysis_required_lampante = models.CharField(
+        max_length=8, choices=QUALITY_REQUIRED_CHOICES, default=QUALITY_CONFIRM, db_default=QUALITY_CONFIRM
+    )
+    # a sample taken before the last load of that owner in that tank (``analysis_predates_load``)
+    analysis_sample_after_last_load = models.CharField(
+        max_length=8, choices=QUALITY_REQUIRED_CHOICES, default=QUALITY_BLOCK, db_default=QUALITY_BLOCK
+    )
+    # an analysis older than this many days at the classification: a warning (``analysis_stale``);
+    # null: never (good practice, ICQRF question Q-ICQRF-5)
+    analysis_max_age_days = models.PositiveSmallIntegerField(
+        null=True, blank=True, default=60, db_default=60, validators=[MinValueValidator(1), MaxValueValidator(730)]
+    )
+    lab_accreditation_check = models.CharField(
+        max_length=8, choices=QUALITY_CHECK_CHOICES, default=QUALITY_CONFIRM, db_default=QUALITY_CONFIRM
+    )
+    panel_recognition_check = models.CharField(
+        max_length=8, choices=QUALITY_CHECK_CHOICES, default=QUALITY_CONFIRM, db_default=QUALITY_CONFIRM
+    )
+    # the "a freddo" flag of the T0A/T0B drafts of an eligible milling: suggested, or never set by
+    # the system (the office may always take it away: the mention is optional)
+    cold_flag_mode = models.CharField(
+        max_length=8, choices=COLD_FLAG_CHOICES, default=COLD_FLAG_SUGGEST, db_default=COLD_FLAG_SUGGEST
+    )
+    # after the end of the campaign (to be verified)
+    quality_document_retention_years = models.PositiveSmallIntegerField(
+        default=5, db_default=5, validators=[MinValueValidator(1), MaxValueValidator(30)]
+    )
+    # the mill's "Dichiarazione a freddo" on the oil portal (DM 8077/2009 art. 8, guida v6 §12.2
+    # p. 110): valid until something changes; withdrawn on a date
+    cold_declaration_submitted_on = models.DateField(null=True, blank=True)
+    cold_declaration_ref = models.CharField(max_length=60, blank=True, default="", db_default="")
+    cold_declaration_withdrawn_on = models.DateField(null=True, blank=True)
+
+    # --- section "einvoicing" (WG-F, §3.5-§3.7; wave G) ---
+    EINVOICE_DEFAULT_ADAPTER = "manual_xml_v1"
+    RT_DEFAULT_ADAPTER = "manual"
+    # the e-invoice adapter (services/einvoicing): the XML downloaded and uploaded by hand to the
+    # SdI, its receipts imported, until an intermediary's adapter is chosen
+    einvoice_adapter = models.CharField(max_length=32, default=EINVOICE_DEFAULT_ADAPTER, db_default=EINVOICE_DEFAULT_ADAPTER)
+    # the cash register (RT) adapter: the operator copies serial, number and date by hand (model
+    # and protocol of the RT in use are a question for the owner)
+    rt_adapter = models.CharField(max_length=32, default=RT_DEFAULT_ADAPTER, db_default=RT_DEFAULT_ADAPTER)
+    # art. 39 DPR 633/72 (from 2027 TU IVA art. 95) and art. 2220 c.c.: the software keeps the files,
+    # the legal preservation is the intermediary's or the AdE's
+    einvoice_retention_years = models.PositiveSmallIntegerField(
+        default=10, db_default=10, validators=[MinValueValidator(1), MaxValueValidator(30)]
+    )
+    # the stamp duty (2 € over 77.47 € without VAT) charged to the customer with a line "Rimborso
+    # imposta di bollo" (N1, art. 15): off by default (a question for the commercialista)
+    bollo_charged_to_customer = models.BooleanField(default=False, db_default=False)
+
+    # --- section "haccp" (WG-H, §4.3; wave G) ---
+    # how long the HACCP records are kept (Reg. CE 852/2004 art. 5 par. 4 "un periodo adeguato": to
+    # be verified with the HACCP consultant or the ASL)
+    haccp_retention_years = models.PositiveSmallIntegerField(
+        default=5, db_default=5, validators=[MinValueValidator(1), MaxValueValidator(30)]
+    )
+    # a compliance document expiring within this many days is announced to the staff (ids only)
+    haccp_expiry_warning_days = models.PositiveSmallIntegerField(
+        default=30, db_default=30, validators=[MinValueValidator(1), MaxValueValidator(365)]
+    )
 
     # The fields of each section (the PATCH of a section accepts only its own) and the
-    # configurable role fields (``admins`` | ``staff``). Wave F adds the sections bottling and sian.
+    # configurable role fields (``admins`` | ``staff``). Wave F adds the sections bottling and sian;
+    # wave G (G0-3) quality, spreading, einvoicing and haccp, and extends byproducts with the pomace.
     SECTIONS = {
         "compliance": (
             "self_use_cap_kg", "self_use_prewarning_ratio", "self_use_policy", "forecast_yield_mode",
@@ -1258,7 +1497,19 @@ class AdminPolicy(models.Model):
             "sian_export_adapter", "sian_establishment_code", "sian_operator_cuaa", "sian_registry_start_date",
             "sian_default_origin_code", "sian_rettifica_four_eyes",
         ),
-        "byproducts": ("byproduct_unverified_sale",),
+        # wave G (G0-3): byproducts with the pomace, then the new sections
+        "byproducts": (
+            "byproduct_unverified_sale", "sian_pomace_percent", "pomace_ownership_default", "pomace_value_per_tonne",
+        ),
+        "spreading": ("spreading_region", "av_storage_warning_days"),
+        "quality": (
+            "classification_analysis_required", "classification_analysis_required_lampante",
+            "analysis_sample_after_last_load", "analysis_max_age_days", "lab_accreditation_check",
+            "panel_recognition_check", "cold_flag_mode", "quality_document_retention_years",
+            "cold_declaration_submitted_on", "cold_declaration_ref", "cold_declaration_withdrawn_on",
+        ),
+        "einvoicing": ("einvoice_adapter", "rt_adapter", "einvoice_retention_years", "bollo_charged_to_customer"),
+        "haccp": ("haccp_retention_years", "haccp_expiry_warning_days"),
     }
     ROLE_FIELDS = ("oil_correction_roles", "stock_adjustment_roles", "reconciliation_close_roles", "sian_confirm_roles")
 
@@ -1300,6 +1551,31 @@ class AdminPolicy(models.Model):
             models.CheckConstraint(
                 condition=models.Q(sian_confirm_roles__in=["admins", "staff"]), name="admin_policy_sian_confirm_roles"
             ),
+            # wave G (G0-3): a withdrawal never precedes the declaration it withdraws
+            models.CheckConstraint(
+                condition=models.Q(cold_declaration_withdrawn_on__isnull=True)
+                | models.Q(cold_declaration_submitted_on__isnull=False,
+                           cold_declaration_withdrawn_on__gte=models.F("cold_declaration_submitted_on")),
+                name="admin_policy_cold_declaration_dates",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quality_document_retention_years__gte=1), name="admin_policy_quality_retention",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sian_pomace_percent__isnull=True)
+                | models.Q(sian_pomace_percent__gt=0, sian_pomace_percent__lte=100),
+                name="admin_policy_sian_pomace_percent_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(pomace_value_per_tonne__isnull=True) | models.Q(pomace_value_per_tonne__gte=0),
+                name="admin_policy_pomace_value_not_negative",
+            ),
+            models.CheckConstraint(condition=models.Q(av_storage_warning_days__gte=1), name="admin_policy_av_warning_days"),
+            models.CheckConstraint(condition=models.Q(einvoice_retention_years__gte=1), name="admin_policy_einvoice_retention"),
+            models.CheckConstraint(
+                condition=models.Q(haccp_retention_years__gte=1, haccp_expiry_warning_days__gte=1),
+                name="admin_policy_haccp_days",
+            ),
         ]
 
     @classmethod
@@ -1321,9 +1597,12 @@ class RegulatoryThreshold(models.Model):
     UNIT_KG_L = "KG_L"
     UNIT_RATIO = "RATIO"
     UNIT_PERCENT = "PERCENT"
+    # wave G (G0-1): the "a freddo" limit (°C) and the spreading limits (m³ per hectare per year)
+    UNIT_CELSIUS = "CELSIUS"
+    UNIT_M3_HA = "M3_HA"
     UNIT_CHOICES = [
         (UNIT_EUR, "EUR"), (UNIT_KG, "kg"), (UNIT_DAYS, "Days"), (UNIT_KG_L, "kg/L"), (UNIT_RATIO, "Ratio"),
-        (UNIT_PERCENT, "Percent"),
+        (UNIT_PERCENT, "Percent"), (UNIT_CELSIUS, "°C"), (UNIT_M3_HA, "m³/ha"),
     ]
     PERIOD_OPERATION = "operation"
     PERIOD_CAMPAIGN = "campaign"
@@ -1942,7 +2221,18 @@ class FiscalDocument(models.Model):
     OTHER_KINDS_CERTIFYING = (OTHER_SELF_INVOICE, OTHER_EXEMPT)
     SOURCE_MANUAL = "manual"
     SOURCE_FIC_IMPORT = "fic_import"
-    SOURCE_CHOICES = [(SOURCE_MANUAL, "Manual"), (SOURCE_FIC_IMPORT, "Fatture in Cloud import")]
+    # wave G (WG-F, §3.4): an e-invoice issued by the mill through the SdI (its ``einvoice``); it
+    # certifies only once delivered or issued without delivery (``EInvoice.CERTIFYING_STATUSES``)
+    SOURCE_SDI = "sdi"
+    SOURCE_CHOICES = [(SOURCE_MANUAL, "Manual"), (SOURCE_FIC_IMPORT, "Fatture in Cloud import"), (SOURCE_SDI, "E-invoice (SdI)")]
+    # wave G (WG-F, §3.6): what a commercial document of the cash register (RT) is, the original of
+    # a void or a return, the payment split (gross: cash, electronic, not collected; their sum is
+    # the amount) and the VAT breakdown ``[{"vat_rate", "nature", "taxable", "vat"}]`` (decimals as
+    # text)
+    RT_SALE = "sale"
+    RT_VOID = "void"
+    RT_RETURN = "return"
+    RT_DOCUMENT_KIND_CHOICES = [("", "Not an RT document"), (RT_SALE, "Sale"), (RT_VOID, "Void"), (RT_RETURN, "Return")]
 
     kind = models.CharField(max_length=12, choices=KIND_CHOICES)
     number = models.CharField(max_length=40)
@@ -1964,6 +2254,16 @@ class FiscalDocument(models.Model):
     void_kind = models.CharField(max_length=20, choices=VOID_KIND_CHOICES, blank=True, default="", db_default="")
     corrective_number = models.CharField(max_length=40, blank=True, default="", db_default="")
     corrective_date = models.DateField(null=True, blank=True)
+    rt_document_kind = models.CharField(
+        max_length=8, choices=RT_DOCUMENT_KIND_CHOICES, blank=True, default="", db_default=""
+    )
+    rt_original = models.ForeignKey(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="rt_corrections"
+    )
+    amount_cash = models.DecimalField(**MONEY, null=True, blank=True)
+    amount_electronic = models.DecimalField(**MONEY, null=True, blank=True)
+    amount_not_collected = models.DecimalField(**MONEY, null=True, blank=True)
+    vat_breakdown = models.JSONField(null=True, blank=True)
 
     class Meta:
         ordering = ["-issued_on", "-id"]
@@ -1973,6 +2273,28 @@ class FiscalDocument(models.Model):
                 fields=["kind", "rt_serial", "number", "issued_on"],
                 condition=models.Q(voided_at__isnull=True),
                 name="uq_fiscal_document_active",
+            ),
+            # wave G (WG-F, §3.6): only a commercial document is an RT document; a void or a return
+            # names its original; the split is never negative and adds up to the amount
+            models.CheckConstraint(
+                condition=models.Q(rt_document_kind="") | models.Q(kind="commercial"), name="fiscal_document_rt_kind",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(rt_document_kind__in=["void", "return"]) | models.Q(rt_original__isnull=False),
+                name="fiscal_document_rt_original",
+            ),
+            models.CheckConstraint(
+                condition=(models.Q(amount_cash__isnull=True) | models.Q(amount_cash__gte=0))
+                & (models.Q(amount_electronic__isnull=True) | models.Q(amount_electronic__gte=0))
+                & (models.Q(amount_not_collected__isnull=True) | models.Q(amount_not_collected__gte=0)),
+                name="fiscal_document_split_not_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount_cash__isnull=True, amount_electronic__isnull=True, amount_not_collected__isnull=True)
+                | models.Q(amount=Coalesce(models.F("amount_cash"), Decimal("0"))
+                           + Coalesce(models.F("amount_electronic"), Decimal("0"))
+                           + Coalesce(models.F("amount_not_collected"), Decimal("0"))),
+                name="fiscal_document_split_sum",
             ),
         ]
         indexes = [models.Index(fields=["customer", "issued_on"], name="fiscal_document_customer_date")]
@@ -1987,8 +2309,17 @@ class FiscalDocument(models.Model):
 
     @property
     def certifies(self) -> bool:
-        """Not voided, and confirmed when it needs it: it certifies its payments and partite."""
-        return self.voided_at is None and (not self.needs_confirmation or self.confirmed_at is not None)
+        """Not voided, and confirmed when it needs it: it certifies its payments and partite. An
+        e-invoice of the SdI (wave G) certifies only once delivered (RC) or issued without delivery
+        (MC): one generated and not sent yet, or rejected (NS), certifies nothing (§3.4)."""
+        if self.voided_at is not None:
+            return False
+        if self.source == self.SOURCE_SDI:
+            try:
+                return self.einvoice.status in EInvoice.CERTIFYING_STATUSES
+            except ObjectDoesNotExist:
+                return False
+        return not self.needs_confirmation or self.confirmed_at is not None
 
     @classmethod
     def certifying_q(cls, prefix=""):
@@ -1998,6 +2329,9 @@ class FiscalDocument(models.Model):
             ~models.Q(**{f"{prefix}kind": cls.KIND_OTHER})
             | models.Q(**{f"{prefix}other_kind__in": cls.OTHER_KINDS_CERTIFYING})
             | models.Q(**{f"{prefix}confirmed_at__isnull": False})
+        ) & (
+            ~models.Q(**{f"{prefix}source": cls.SOURCE_SDI})
+            | models.Q(**{f"{prefix}einvoice__status__in": EInvoice.CERTIFYING_STATUSES})
         )
 
 
@@ -2150,6 +2484,10 @@ class ReconciliationItem(models.Model):
     )
     sale = models.ForeignKey(
         "ByProductSale", on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
+    )
+    # wave G (WG-S, §2.3): the vegetation water container of ``AV_STORAGE_OVER_30_DAYS`` (L. 574/1996 art. 6)
+    vegetation_water_container = models.ForeignKey(
+        "VegetationWaterContainer", on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
     )
     details = models.JSONField(default=dict, db_default={}, blank=True)
     detected_at = models.DateTimeField(auto_now_add=True)
@@ -2346,7 +2684,15 @@ class DeliveryNote(models.Model):
     STATUS_CHOICES = [(STATUS_ISSUED, "Issued"), (STATUS_VOIDED, "Voided")]
     # the causale of the oil of a deposit (T0B), as services.delivery_notes gives it by default
     DEFAULT_REASON = "Restituzione olio ottenuto da lavorazione conto terzi in conto deposito"
+    # wave G (WG-S, §2.4): the DDT of the oil given back (every note before wave G) or of the pomace
+    # sent away (its lines of kind ``pomace``; the default causale "Vendita sansa vergine di oliva"
+    # or "Cessione…" is to be confirmed by the commercialista, the series too)
+    KIND_OIL_RETURN = "oil_return"
+    KIND_POMACE = "pomace"
+    KIND_CHOICES = [(KIND_OIL_RETURN, "Oil given back"), (KIND_POMACE, "Pomace")]
+    POMACE_SALE_REASON = "Vendita sansa vergine di oliva"
 
+    kind = models.CharField(max_length=12, choices=KIND_CHOICES, default=KIND_OIL_RETURN, db_default=KIND_OIL_RETURN)
     year = models.PositiveSmallIntegerField()
     number = models.PositiveIntegerField()
     issued_on = models.DateField()
@@ -2382,11 +2728,13 @@ class DeliveryNote(models.Model):
 class DeliveryNoteLine(models.Model):
     """A line of a delivery note: packaged oil of a lot (``run``, ``format``, ``units``,
     ``liters`` computed from the format) or bulk oil (the customer's ``return_bulk``
-    ``tank_movement`` and its ``kg``)."""
+    ``tank_movement`` and its ``kg``). Wave G (WG-S): pomace, its ``kg`` and the exit ``weighing``
+    (the PomaceMovement names the note)."""
 
     KIND_PACKAGED = "packaged"
     KIND_BULK = "bulk"
-    KIND_CHOICES = [(KIND_PACKAGED, "Packaged"), (KIND_BULK, "Bulk")]
+    KIND_POMACE = "pomace"
+    KIND_CHOICES = [(KIND_PACKAGED, "Packaged"), (KIND_BULK, "Bulk"), (KIND_POMACE, "Pomace")]
 
     note = models.ForeignKey(DeliveryNote, on_delete=models.CASCADE, related_name="lines")
     kind = models.CharField(max_length=8, choices=KIND_CHOICES)
@@ -2400,11 +2748,19 @@ class DeliveryNoteLine(models.Model):
         TankMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="delivery_note_lines"
     )
     kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    weighing = models.ForeignKey(
+        Weighing, on_delete=models.PROTECT, null=True, blank=True, related_name="delivery_note_lines"
+    )
 
     class Meta:
         ordering = ["id"]
         constraints = [
-            models.CheckConstraint(condition=models.Q(kind__in=["packaged", "bulk"]), name="delivery_note_line_kind"),
+            models.CheckConstraint(condition=models.Q(kind__in=["packaged", "bulk", "pomace"]), name="delivery_note_line_kind"),
+            models.CheckConstraint(
+                condition=~models.Q(kind="pomace") | models.Q(kg__isnull=False, kg__gt=0, run__isnull=True,
+                                                             tank_movement__isnull=True),
+                name="delivery_note_line_pomace_fields",
+            ),
             models.CheckConstraint(
                 condition=~models.Q(kind="packaged")
                 | models.Q(run__isnull=False, format__isnull=False, units__isnull=False, liters__isnull=False),
@@ -2523,7 +2879,14 @@ class SianOperation(models.Model):
     internal progressive of the register, unique and never reused, allocated by the SIAN service
     with ``numbering.allocate(REGISTRATION_COUNTER)`` under its lock (null until allocated).
     ``milling_batch`` is SET_NULL: the queue deletes a batch without oil when the partita goes
-    back to the queue; the line keeps its partita (``ticket``) and ``source_key``."""
+    back to the queue; the line keeps its partita (``ticket``) and ``source_key``.
+
+    Wave G (G0-4, docs/specs/parere-ondata-g.md §0): the pomace lines (codes G*/TG*, seeded by
+    migration 0091) carry their kg in ``pomace_kg``, never in ``oil_kg``; their source keys,
+    registered by WG-S through services.sian: ``pomace:<PomaceMovement id>`` (an exit, G3/G4/G5/G9,
+    or TG* for the customer's pomace) and ``pomace_inventory:<PomaceInventory id>`` (G6/G7 for the
+    difference); ``classification:<id>`` stays, its line naming the analysis (``document_type``
+    ``lab_report``). Placeholders until WG-S and WG-Q fill services/sian/sources.py."""
 
     REGISTRATION_COUNTER = "sian:registration"
     ACTION_INSERT = "insert"
@@ -2559,6 +2922,10 @@ class SianOperation(models.Model):
         ("commercial", "Commercial document"),
         ("none", "None"),
         ("see_notes", "See the notes"),  # guida v6 §8.13.13: the T6 of the oil sold to the mill
+        # wave G (G0-4): the test report of a classification (T10/O0, T11/O1; how the official adapter
+        # maps it is question Q-ICQRF-2) and the waste form of a pomace or vegetation water sent away
+        ("lab_report", "Laboratory test report"),
+        ("fir", "Waste identification form (FIR)"),
     ]
 
     code = models.ForeignKey(SianOperationCode, on_delete=models.PROTECT, null=True, blank=True, related_name="operations")
@@ -2593,6 +2960,8 @@ class SianOperation(models.Model):
     olives_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     oil_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     oil_liters = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    # wave G (G0-4): the pomace of the G*/TG* lines, in kg (guida v6 §9.5.3 p. 99), never in oil_kg
+    pomace_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     category = models.CharField(max_length=16, blank=True, default="", db_default="")
     # the category at the end of the operation (the codes with ``requires_category_end``)
     category_end = models.CharField(max_length=16, blank=True, default="", db_default="")
@@ -2694,6 +3063,12 @@ class OilClassification(models.Model):
     category_to = models.CharField(max_length=16)
     kg = models.DecimalField(max_digits=10, decimal_places=2)
     analysis_ref = models.CharField(max_length=60, blank=True, default="", db_default="")
+    # wave G (WG-Q, §1.2): the analysis the classification rests on (``analysis_ref`` stays for the
+    # history and is filled from it: "RdP n. X del gg/mm/aaaa – Lab"); PROTECT: an analysis in use is
+    # not voided while the classification stands (``analysis_in_use``)
+    analysis = models.ForeignKey(
+        "OilAnalysis", on_delete=models.PROTECT, null=True, blank=True, related_name="classifications"
+    )
     reason = models.CharField(max_length=300)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -2881,3 +3256,1496 @@ class ByProductMovement(models.Model):
 
     def __str__(self) -> str:
         return f"{self.product_id} {self.kind} {self.units * self.direction}"
+
+
+# --- wave G, G0: the processing lines and the protected archive (docs/specs/parere-ondata-g.md §0,
+# migration 0088) ----------------------------------------------------------------------------------
+
+
+class ProcessingLine(models.Model):
+    """A processing line of the mill (wave G, G0-2). Its extraction system decides which "a freddo"
+    mention a milling may carry (Reg. UE 2022/2104 art. 10: ``press`` → "prima spremitura a freddo",
+    lett. a; a centrifuge or the percolation → "estratto a freddo", lett. b; never both) and the
+    spreading limit of its vegetation water (L. 574/1996 art. 2, traditional or continuous plant:
+    WG-S). ``""``: not said yet; the line seeded by migration 0089 waits for the owner, and gives
+    no "a freddo" flag. ``vegetation_water_m3_per_t`` and ``wet_pomace_kg_per_kg`` override the
+    estimates by system (services.pomace, §2.3); ``capacity_t_per_8h`` is the potential the
+    spreading notice asks for. A line in use is deactivated, never deleted (PROTECT from the
+    millings and the readings). ``updated_at``: a line created or changed after the cold declaration
+    makes it outdated (``cold_declaration_outdated``, WG-Q)."""
+
+    SYSTEM_UNSET = ""
+    SYSTEM_PRESS = "press"
+    SYSTEM_CENTRIFUGE_2PH = "centrifuge_2ph"
+    SYSTEM_CENTRIFUGE_3PH = "centrifuge_3ph"
+    SYSTEM_CENTRIFUGE_2_5PH = "centrifuge_2_5ph"
+    SYSTEM_PERCOLATION = "percolation"
+    SYSTEM_CHOICES = [
+        (SYSTEM_UNSET, "Not set"),
+        (SYSTEM_PRESS, "Hydraulic press"),
+        (SYSTEM_CENTRIFUGE_2PH, "Two-phase centrifuge"),
+        (SYSTEM_CENTRIFUGE_3PH, "Three-phase centrifuge"),
+        (SYSTEM_CENTRIFUGE_2_5PH, "Two-and-a-half-phase centrifuge"),
+        (SYSTEM_PERCOLATION, "Percolation"),
+    ]
+    # Reg. UE 2022/2104 art. 10 lett. a) and b)
+    FIRST_COLD_PRESSING_SYSTEMS = (SYSTEM_PRESS,)
+    COLD_EXTRACTION_SYSTEMS = (SYSTEM_CENTRIFUGE_2PH, SYSTEM_CENTRIFUGE_3PH, SYSTEM_CENTRIFUGE_2_5PH, SYSTEM_PERCOLATION)
+
+    code = models.CharField(max_length=16, unique=True)
+    name = models.CharField(max_length=80)
+    extraction_system = models.CharField(max_length=20, choices=SYSTEM_CHOICES, blank=True, default="", db_default="")
+    is_active = models.BooleanField(default=True, db_default=True)
+    capacity_t_per_8h = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    vegetation_water_m3_per_t = models.DecimalField(max_digits=5, decimal_places=3, null=True, blank=True)
+    wet_pomace_kg_per_kg = models.DecimalField(max_digits=4, decimal_places=3, null=True, blank=True)
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["code"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(capacity_t_per_8h__isnull=True) | models.Q(capacity_t_per_8h__gt=0),
+                name="processing_line_capacity_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(vegetation_water_m3_per_t__isnull=True) | models.Q(vegetation_water_m3_per_t__gte=0),
+                name="processing_line_water_ratio_not_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(wet_pomace_kg_per_kg__isnull=True)
+                | models.Q(wet_pomace_kg_per_kg__gte=0, wet_pomace_kg_per_kg__lte=1),
+                name="processing_line_pomace_ratio_range",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} - {self.name}"
+
+    @classmethod
+    def for_batch(cls, batch):
+        """The line of ``batch``: its own, else the only active line of the mill, else None."""
+        if batch is not None and batch.line_id is not None:
+            return batch.line
+        active = list(cls.objects.filter(is_active=True).order_by("id")[:2])
+        return active[0] if len(active) == 1 else None
+
+
+class ProtectedFile(models.Model):
+    """A file that may hold personal data, kept in the database (wave G, G0-8): quality
+    certificates, FatturaPA XML and SdI receipts, technical reports of the spreading, FIR,
+    inventory reports, HACCP attachments. Like ``SianSubmission.content`` it never lives under
+    MEDIA_ROOT (served without authentication). Written only by ``services.archive.store``
+    (which computes ``sha256`` and ``size_bytes``), immutable, served only by
+    ``services.archive.response`` (STAFF, ``Cache-Control: no-store``); PROTECT from the rows
+    that cite it. The filename may hold a name: never in the audit, in events or in exports."""
+
+    KIND_QUALITY_CERTIFICATE = "quality_certificate"
+    KIND_EINVOICE_XML = "einvoice_xml"
+    KIND_SDI_RECEIPT = "sdi_receipt"
+    KIND_TECHNICAL_REPORT = "technical_report"
+    KIND_FIR = "fir"
+    KIND_INVENTORY_REPORT = "inventory_report"
+    KIND_HACCP_ATTACHMENT = "haccp_attachment"
+    KIND_COMPLIANCE_DOCUMENT = "compliance_document"
+    KIND_OTHER = "other"
+    KIND_CHOICES = [
+        (KIND_QUALITY_CERTIFICATE, "Quality certificate"),
+        (KIND_EINVOICE_XML, "E-invoice XML"),
+        (KIND_SDI_RECEIPT, "SdI receipt"),
+        (KIND_TECHNICAL_REPORT, "Technical report"),
+        (KIND_FIR, "Waste identification form"),
+        (KIND_INVENTORY_REPORT, "Inventory report"),
+        (KIND_HACCP_ATTACHMENT, "HACCP attachment"),
+        (KIND_COMPLIANCE_DOCUMENT, "Compliance document"),
+        (KIND_OTHER, "Other"),
+    ]
+
+    kind = models.CharField(max_length=24, choices=KIND_CHOICES)
+    content = models.BinaryField()
+    filename = models.CharField(max_length=200)
+    content_type = models.CharField(max_length=100)
+    size_bytes = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64, db_index=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(size_bytes__gt=0), name="protected_file_not_empty"),
+            models.CheckConstraint(condition=models.Q(sha256__regex=r"^[0-9a-f]{64}$"), name="protected_file_sha256"),
+            models.CheckConstraint(condition=~models.Q(filename=""), name="protected_file_named"),
+        ]
+
+    def __str__(self) -> str:
+        return f"File protetto {self.id} ({self.kind})"
+
+
+# --- wave G, WG-Q: quality, analyses and the "a freddo" (§1.2-§1.3, migration 0088) ---------------
+
+
+class Laboratory(models.Model):
+    """A laboratory of the analyses (WG-Q, §1.2): its ISO/IEC 17025 accreditation (ACCREDIA in Italy),
+    the accredited tests and the expiry. A laboratory not accredited does not block the self-control
+    (to be verified with the ICQRF): the classification asks for a confirmation
+    (``lab_accreditation_check``). Deactivated, never deleted when in use (PROTECT)."""
+
+    name = models.CharField(max_length=120)
+    accreditation_body = models.CharField(max_length=60, blank=True, default="", db_default="")
+    accreditation_number = models.CharField(max_length=40, blank=True, default="", db_default="")
+    accredited_tests = models.TextField(blank=True, default="", db_default="")
+    accreditation_expires_on = models.DateField(null=True, blank=True)
+    is_active = models.BooleanField(default=True, db_default=True)
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class TastingPanel(models.Model):
+    """A tasting panel of the organoleptic assessment (WG-Q, §1.2; Reg. UE 2022/2105 art. 10: panels
+    "recognised by the Member States", reviewed every year). ``recognition_ref``: the details of
+    the recognition (the MASAF list of the recognised panels); ``review_due_on``: the date of the
+    yearly review. Not recognised: a confirmation (``panel_recognition_check``)."""
+
+    name = models.CharField(max_length=120)
+    recognition_ref = models.CharField(max_length=120, blank=True, default="", db_default="")
+    review_due_on = models.DateField(null=True, blank=True)
+    is_active = models.BooleanField(default=True, db_default=True)
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class OilSample(models.Model):
+    """A sample of oil (WG-Q, §1.2, good practice modelled on Reg. UE 2022/2105 art. 8): its code,
+    unique in the campaign (``numbering.allocate("sample:<campaign label>")``), when, of what (a tank
+    and its owner, null = the mill; or a partita, its milling, a lot), the kg it represents (the
+    stock at the sampling), where and how (default EN ISO 5555), the aliquots and seals, who took it,
+    the laboratory and the shipping date, the purpose. An official control records where the
+    aliquot left to the operator is kept (the counter-analysis, art. 11). Voided with a reason,
+    never deleted while an analysis cites it. ``sampled_by_text`` may name a person (an inspector):
+    never in the audit nor in events."""
+
+    PURPOSE_CLASSIFICATION = "classification"
+    PURPOSE_SELF_CONTROL = "self_control"
+    PURPOSE_CUSTOMER_REQUEST = "customer_request"
+    PURPOSE_OFFICIAL_CONTROL = "official_control"
+    PURPOSE_CHOICES = [
+        (PURPOSE_CLASSIFICATION, "Classification"),
+        (PURPOSE_SELF_CONTROL, "Self-control"),
+        (PURPOSE_CUSTOMER_REQUEST, "Customer request"),
+        (PURPOSE_OFFICIAL_CONTROL, "Official control"),
+    ]
+    DEFAULT_METHOD = "EN ISO 5555"
+
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="oil_samples")
+    code = models.CharField(max_length=24)
+    sampled_at = models.DateTimeField()
+    tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, null=True, blank=True, related_name="oil_samples")
+    owner = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="oil_samples")
+    ticket = models.ForeignKey(QueueTicket, on_delete=models.PROTECT, null=True, blank=True, related_name="oil_samples")
+    # SET_NULL: the queue deletes a batch without oil when its partita goes back to the queue; the
+    # sample keeps the partita
+    milling_batch = models.ForeignKey(
+        MillingBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="oil_samples"
+    )
+    bottling_run = models.ForeignKey(
+        BottlingRun, on_delete=models.PROTECT, null=True, blank=True, related_name="oil_samples"
+    )
+    represented_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    sampling_point = models.CharField(max_length=120, blank=True, default="", db_default="")
+    method = models.CharField(max_length=60, default=DEFAULT_METHOD, db_default=DEFAULT_METHOD)
+    aliquot_count = models.PositiveSmallIntegerField(default=1, db_default=1)
+    seal_numbers = models.CharField(max_length=200, blank=True, default="", db_default="")
+    sampled_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    sampled_by_text = models.CharField(max_length=120, blank=True, default="", db_default="")
+    laboratory = models.ForeignKey(
+        Laboratory, on_delete=models.PROTECT, null=True, blank=True, related_name="samples"
+    )
+    sent_to_lab_on = models.DateField(null=True, blank=True)
+    purpose = models.CharField(max_length=20, choices=PURPOSE_CHOICES)
+    operator_aliquot_location = models.CharField(max_length=200, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-sampled_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["campaign", "code"], name="uq_oil_sample_code_per_campaign"),
+            models.CheckConstraint(
+                condition=models.Q(tank__isnull=False) | models.Q(ticket__isnull=False) | models.Q(bottling_run__isnull=False),
+                name="oil_sample_has_subject",
+            ),
+            # the owner of the oil in a tank; a milling names its partita
+            models.CheckConstraint(condition=models.Q(owner__isnull=True) | models.Q(tank__isnull=False),
+                                   name="oil_sample_owner_with_tank"),
+            models.CheckConstraint(condition=models.Q(milling_batch__isnull=True) | models.Q(ticket__isnull=False),
+                                   name="oil_sample_batch_with_ticket"),
+            models.CheckConstraint(condition=models.Q(aliquot_count__gte=1), name="oil_sample_aliquots"),
+            models.CheckConstraint(condition=models.Q(represented_kg__isnull=True) | models.Q(represented_kg__gt=0),
+                                   name="oil_sample_represented_kg_positive"),
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="oil_sample_void_reason"),
+        ]
+        indexes = [models.Index(fields=["tank", "owner", "sampled_at"], name="oil_sample_tank_owner")]
+
+    def __str__(self) -> str:
+        return f"Campione {self.code}"
+
+
+class OilAnalysis(models.Model):
+    """The results of an analysis of a sample (WG-Q, §1.2): the parameters of Reg. UE 2022/2104
+    annex I with the decimals of the limits (the comparison is with the rounded values of the test
+    report, art. 9 par. 5 of 2022/2105), the category the laboratory declares and the one
+    services.quality proposes (``proposed_category`` "" = not determinable, with the reasons, e.g.
+    ``organoleptic_missing``, ``purity_out_of_range``), the certificate in the protected archive.
+    Two analyses of the same sample may exist: the classification names the one it uses. Voided
+    with a reason (``analysis_in_use`` while a classification stands on it), never deleted.
+
+    ``k_ext`` is K268 or K270, which one in ``k_ext_wavelength``; ``extra_results`` holds the other
+    parameters (table B, not verified) as ``{name: "value as text"}``."""
+
+    K268 = "268"
+    K270 = "270"
+    K_WAVELENGTH_CHOICES = [("", "Not given"), (K268, "K268"), (K270, "K270")]
+
+    sample = models.ForeignKey(OilSample, on_delete=models.PROTECT, related_name="analyses")
+    laboratory = models.ForeignKey(
+        Laboratory, on_delete=models.PROTECT, null=True, blank=True, related_name="analyses"
+    )
+    panel = models.ForeignKey(TastingPanel, on_delete=models.PROTECT, null=True, blank=True, related_name="analyses")
+    report_number = models.CharField(max_length=40)
+    report_date = models.DateField()
+    received_on = models.DateField(null=True, blank=True)
+    free_acidity = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)  # % oleic acid
+    peroxide_value = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)  # meq O2/kg
+    k232 = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    k_ext = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    k_ext_wavelength = models.CharField(max_length=3, choices=K_WAVELENGTH_CHOICES, blank=True, default="", db_default="")
+    delta_k = models.DecimalField(max_digits=5, decimal_places=3, null=True, blank=True)
+    median_defect = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)  # Md
+    median_fruity = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)  # Mf
+    ethyl_esters = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # FAEE, mg/kg
+    waxes = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # mg/kg
+    polyphenols = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # mg/kg, no legal limit
+    extra_results = models.JSONField(default=dict, db_default={}, blank=True)
+    lab_category = models.CharField(max_length=16, blank=True, default="", db_default="")  # oil_categories
+    proposed_category = models.CharField(max_length=16, blank=True, default="", db_default="")
+    proposal_reasons = models.JSONField(default=list, db_default=[], blank=True)
+    certificate = models.ForeignKey(
+        ProtectedFile, on_delete=models.PROTECT, null=True, blank=True, related_name="oil_analyses"
+    )
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-report_date", "-id"]
+        constraints = [
+            *(
+                models.CheckConstraint(
+                    condition=models.Q(**{f"{field}__isnull": True}) | models.Q(**{f"{field}__gte": 0}),
+                    name=f"oil_analysis_{field}_not_negative",
+                )
+                for field in (
+                    "free_acidity", "peroxide_value", "k232", "k_ext", "median_defect", "median_fruity",
+                    "ethyl_esters", "waxes", "polyphenols",
+                )
+            ),
+            # K268 or K270: which one, when given
+            models.CheckConstraint(
+                condition=(models.Q(k_ext__isnull=True) & models.Q(k_ext_wavelength=""))
+                | (models.Q(k_ext__isnull=False) & ~models.Q(k_ext_wavelength="")),
+                name="oil_analysis_k_ext_wavelength",
+            ),
+            # the panel's medians are 0-10 (COI/T.20/Doc. 15)
+            models.CheckConstraint(
+                condition=(models.Q(median_defect__isnull=True) | models.Q(median_defect__lte=10))
+                & (models.Q(median_fruity__isnull=True) | models.Q(median_fruity__lte=10)),
+                name="oil_analysis_medians_range",
+            ),
+            models.CheckConstraint(condition=models.Q(free_acidity__isnull=True) | models.Q(free_acidity__lte=100),
+                                   name="oil_analysis_free_acidity_range"),
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="oil_analysis_void_reason"),
+        ]
+        indexes = [models.Index(fields=["sample", "report_date"], name="oil_analysis_sample_date")]
+
+    def __str__(self) -> str:
+        return f"Analisi {self.report_number} del {self.report_date}"
+
+
+class OilQualityLimit(models.Model):
+    """A limit of a parameter for a category (WG-Q, §1.2; Reg. UE 2022/2104 annex I, table A), with
+    its validity and source, seeded by migration 0089: the value in force on a day is the row with
+    the latest ``valid_from`` not after it. ``comparison``: how the analysis' value meets it
+    (``lte``: at most, ``gt``: above, ``eq``: equal; EVO Md = 0.0), at ``decimals`` decimals.
+    ``verified`` False for what the opinion could not read (table B, note 3 of the Md of the
+    lampante): a warning, never a block. Only the superuser changes them."""
+
+    PARAMETER_CHOICES = [
+        ("free_acidity", "Free acidity (% oleic acid)"),
+        ("peroxide_value", "Peroxide value (meq O2/kg)"),
+        ("k232", "K232"),
+        ("k_ext", "K268 or K270"),
+        ("delta_k", "Delta K"),
+        ("median_defect", "Median of the defect (Md)"),
+        ("median_fruity", "Median of the fruity attribute (Mf)"),
+        ("ethyl_esters", "Fatty acid ethyl esters (mg/kg)"),
+        ("waxes", "Waxes (mg/kg)"),
+    ]
+    CATEGORY_CHOICES = [("evo", "Extra virgin"), ("virgin", "Virgin"), ("lampante", "Lampante")]
+    COMPARE_LTE = "lte"
+    COMPARE_LT = "lt"
+    COMPARE_GT = "gt"
+    COMPARE_GTE = "gte"
+    COMPARE_EQ = "eq"
+    COMPARISON_CHOICES = [
+        (COMPARE_LTE, "At most"), (COMPARE_LT, "Below"), (COMPARE_GT, "Above"), (COMPARE_GTE, "At least"), (COMPARE_EQ, "Equal"),
+    ]
+
+    parameter = models.CharField(max_length=20, choices=PARAMETER_CHOICES)
+    category = models.CharField(max_length=16, choices=CATEGORY_CHOICES)
+    comparison = models.CharField(max_length=3, choices=COMPARISON_CHOICES)
+    value = models.DecimalField(max_digits=8, decimal_places=3)
+    decimals = models.PositiveSmallIntegerField()
+    valid_from = models.DateField()
+    valid_to = models.DateField(null=True, blank=True)
+    verified = models.BooleanField(default=False, db_default=False)
+    source = models.CharField(max_length=200, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["parameter", "category", "-valid_from"]
+        constraints = [
+            models.UniqueConstraint(fields=["parameter", "category", "valid_from"], name="uq_oil_quality_limit_version"),
+            models.CheckConstraint(
+                condition=models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=models.F("valid_from")),
+                name="oil_quality_limit_valid_to_after_from",
+            ),
+            models.CheckConstraint(condition=models.Q(decimals__lte=3), name="oil_quality_limit_decimals"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.parameter} {self.category} {self.comparison} {self.value} ({self.valid_from})"
+
+
+class MillingTemperatureReading(models.Model):
+    """A temperature reading of a milling (WG-Q owns it, WG-H reads it; §1.2): the line and the
+    milling (the batch running on the line at the instant; SET_NULL because the queue deletes a
+    batch without oil, the reading keeps its line and instant), the point, the instant, the
+    degrees (one decimal; outside −5…60 °C it is a typing error, ``invalid_value``), the source
+    (by hand, a probe with ``Authorization: Device`` like the scale, a CSV import) and the probe.
+    ``(source, source_ref)`` identifies a reading at its producer: a second ingest of the same pair
+    is a duplicate. Immutable: a mistake is voided with a reason, and the "a freddo" eligibility of
+    its milling recomputed."""
+
+    POINT_MALAXER_PASTE = "malaxer_paste"
+    POINT_DECANTER_INLET = "decanter_inlet"
+    POINT_PRESS = "press"
+    POINT_PROCESS_WATER = "process_water"
+    POINT_CHOICES = [
+        (POINT_MALAXER_PASTE, "Paste in the malaxer"),
+        (POINT_DECANTER_INLET, "Decanter inlet"),
+        (POINT_PRESS, "Press"),
+        (POINT_PROCESS_WATER, "Process water"),
+    ]
+    SOURCE_MANUAL = "manual"
+    SOURCE_DEVICE = "device"
+    SOURCE_IMPORT = "import"
+    SOURCE_CHOICES = [(SOURCE_MANUAL, "By hand"), (SOURCE_DEVICE, "Probe"), (SOURCE_IMPORT, "Import")]
+    MIN_CELSIUS = Decimal("-5.0")
+    MAX_CELSIUS = Decimal("60.0")
+
+    line = models.ForeignKey(ProcessingLine, on_delete=models.PROTECT, related_name="temperature_readings")
+    milling_batch = models.ForeignKey(
+        MillingBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="temperature_readings"
+    )
+    point = models.CharField(max_length=16, choices=POINT_CHOICES)
+    measured_at = models.DateTimeField()
+    celsius = models.DecimalField(max_digits=4, decimal_places=1)
+    source = models.CharField(max_length=8, choices=SOURCE_CHOICES)
+    source_ref = models.CharField(max_length=120, blank=True, default="", db_default="")
+    probe_ref = models.CharField(max_length=60, blank=True, default="", db_default="")
+    recorded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-measured_at", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(celsius__gte=Decimal("-5.0"), celsius__lte=Decimal("60.0")),
+                                   name="temperature_reading_range"),
+            models.UniqueConstraint(fields=["source", "source_ref"], condition=~models.Q(source_ref=""),
+                                    name="uq_temperature_reading_source_ref"),
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="temperature_reading_void_reason"),
+        ]
+        indexes = [
+            models.Index(fields=["milling_batch", "measured_at"], name="temperature_reading_batch"),
+            models.Index(fields=["line", "measured_at"], name="temperature_reading_line"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.line_id} {self.point} {self.celsius} °C ({self.measured_at})"
+
+
+# --- wave G, WG-S: pomace, vegetation water and their spreading (§2.2-§2.4, migration 0090) ---------
+
+SPREADING_MATERIAL_VEGETATION_WATER = "vegetation_water"
+SPREADING_MATERIAL_WET_POMACE = "wet_pomace"
+SPREADING_MATERIAL_CHOICES = [
+    (SPREADING_MATERIAL_VEGETATION_WATER, "Vegetation water"),
+    (SPREADING_MATERIAL_WET_POMACE, "Wet pomace"),
+]
+EER_CODE_VALIDATOR = RegexValidator(regex=r"^\d{6}\*?$", message="Codice EER: 6 cifre, con l'asterisco se pericoloso.")
+
+
+class PomaceInventory(models.Model):
+    """A count of the pomace actually there against the theoretical stock of the SIAN register
+    (WG-S, §2.2): the difference is a ``loss`` (G6) or a ``surplus`` (G7) PomaceMovement naming
+    it, whose draft is ``pomace_inventory:<id>``; the report (verbale) in the protected archive.
+    Voided with a reason, never deleted."""
+
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="pomace_inventories")
+    counted_on = models.DateField()
+    theoretical_kg = models.DecimalField(max_digits=10, decimal_places=2)
+    physical_kg = models.DecimalField(max_digits=10, decimal_places=2)
+    report_file = models.ForeignKey(
+        ProtectedFile, on_delete=models.PROTECT, null=True, blank=True, related_name="pomace_inventories"
+    )
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-counted_on", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(physical_kg__gte=0), name="pomace_inventory_physical_not_negative"),
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="pomace_inventory_void_reason"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Inventario sansa {self.id} del {self.counted_on}"
+
+
+class PomaceMovement(models.Model):
+    """A movement of the virgin olive pomace (WG-S, §2.2), in kg with 2 decimals (the SIAN unit,
+    guida v6 §9.5.3 p. 99). ``theoretical_production``: at the completion of a milling,
+    olives_kg × ``sian_pomace_percent`` / 100, an internal movement with **no** SIAN line (G1 and G2
+    are not for the production, p. 74); ``exit``: to a ``destination``, its draft ``pomace:<id>``
+    (G3, G4, G5, G9; TG* for the customer's pomace, question Q-ICQRF-6); ``customer_return``: the
+    pomace the customer keeps; ``loss``/``surplus``: the difference of a PomaceInventory (G6/G7);
+    ``opening_balance``; ``reversal``. Immutable: a mistake is reversed (``reverses``).
+
+    ``owner`` null = the mill's pomace. An exit names its counterparty (a Customer with VAT number,
+    CUAA and SIAN subject code), the exit weighing, the DDT and the fiscal document as they come; a
+    ``waste`` exit its EER code and FIR (``fir_required``; D.Lgs. 152/2006, to be verified). The
+    counterparty and the carrier are personal data: never in the audit nor in events."""
+
+    KIND_THEORETICAL_PRODUCTION = "theoretical_production"
+    KIND_EXIT = "exit"
+    KIND_CUSTOMER_RETURN = "customer_return"
+    KIND_LOSS = "loss"
+    KIND_SURPLUS = "surplus"
+    KIND_OPENING_BALANCE = "opening_balance"
+    KIND_REVERSAL = "reversal"
+    KIND_CHOICES = [
+        (KIND_THEORETICAL_PRODUCTION, "Theoretical production"),
+        (KIND_EXIT, "Exit"),
+        (KIND_CUSTOMER_RETURN, "Kept by the customer"),
+        (KIND_LOSS, "Loss (inventory)"),
+        (KIND_SURPLUS, "Surplus (inventory)"),
+        (KIND_OPENING_BALANCE, "Opening balance"),
+        (KIND_REVERSAL, "Reversal"),
+    ]
+    # the destinations of an exit and their codes for the mill's pomace (§2.2, all verified=False)
+    DESTINATION_POMACE_PLANT = "pomace_plant"  # G3: a pomace extraction plant or another Italian company
+    DESTINATION_FOREIGN_COMPANY = "foreign_company"  # G4
+    DESTINATION_OWN_ESTABLISHMENT = "own_establishment"  # G5
+    DESTINATION_BIOGAS_THIRD_PARTY = "biogas_third_party"  # G3, never G9 (p. 74)
+    DESTINATION_OWN_REUSE = "own_reuse"  # G9: energy, compost or spreading in the mill's own company
+    DESTINATION_SPREADING_THIRD_PARTY = "spreading_third_party"  # G3 (Q-ICQRF-7)
+    DESTINATION_WASTE = "waste"  # the code is question Q-ICQRF-8
+    DESTINATION_CHOICES = [
+        ("", "Not an exit"),
+        (DESTINATION_POMACE_PLANT, "Pomace plant or other Italian company"),
+        (DESTINATION_FOREIGN_COMPANY, "Foreign company"),
+        (DESTINATION_OWN_ESTABLISHMENT, "Another establishment of the mill"),
+        (DESTINATION_BIOGAS_THIRD_PARTY, "Biogas or compost of another company"),
+        (DESTINATION_OWN_REUSE, "Energy, compost or spreading in the mill's company"),
+        (DESTINATION_SPREADING_THIRD_PARTY, "Spreading on third-party land"),
+        (DESTINATION_WASTE, "Waste (disposal or authorised recovery)"),
+    ]
+    DIRECTION_IN = 1
+    DIRECTION_OUT = -1
+    DIRECTION_CHOICES = [(DIRECTION_IN, "In"), (DIRECTION_OUT, "Out")]
+
+    kind = models.CharField(max_length=24, choices=KIND_CHOICES)
+    direction = models.SmallIntegerField(choices=DIRECTION_CHOICES)
+    kg = models.DecimalField(max_digits=10, decimal_places=2)
+    occurred_at = models.DateTimeField()
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="pomace_movements")
+    # SET_NULL: the queue deletes a batch without oil when its partita goes back to the queue
+    milling_batch = models.ForeignKey(
+        MillingBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="pomace_movements"
+    )
+    ticket = models.ForeignKey(QueueTicket, on_delete=models.PROTECT, null=True, blank=True, related_name="pomace_movements")
+    owner = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="pomace_movements")
+    destination = models.CharField(max_length=24, choices=DESTINATION_CHOICES, blank=True, default="", db_default="")
+    counterparty = models.ForeignKey(
+        Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="pomace_received"
+    )
+    weighing = models.ForeignKey(Weighing, on_delete=models.PROTECT, null=True, blank=True, related_name="pomace_movements")
+    delivery_note = models.ForeignKey(
+        DeliveryNote, on_delete=models.PROTECT, null=True, blank=True, related_name="pomace_movements"
+    )
+    fiscal_document = models.ForeignKey(
+        FiscalDocument, on_delete=models.PROTECT, null=True, blank=True, related_name="pomace_movements"
+    )
+    inventory = models.ForeignKey(
+        PomaceInventory, on_delete=models.PROTECT, null=True, blank=True, related_name="movements"
+    )
+    eer_code = models.CharField(max_length=7, blank=True, default="", db_default="", validators=[EER_CODE_VALIDATOR])
+    fir_number = models.CharField(max_length=40, blank=True, default="", db_default="")
+    fir_file = models.ForeignKey(ProtectedFile, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    carrier_text = models.CharField(max_length=200, blank=True, default="", db_default="")
+    # why the movement is recorded after its day (the SIAN term, guida v6 §7.3)
+    delay_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    reverses = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="reversed_by")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-occurred_at", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(kg__gt=0), name="pomace_movement_kg_positive"),
+            models.CheckConstraint(condition=models.Q(direction__in=[1, -1]), name="pomace_movement_direction"),
+            models.CheckConstraint(
+                condition=~models.Q(kind__in=["theoretical_production", "surplus", "opening_balance"]) | models.Q(direction=1),
+                name="pomace_movement_in_kinds",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind__in=["exit", "customer_return", "loss"]) | models.Q(direction=-1),
+                name="pomace_movement_out_kinds",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind="reversal") | models.Q(reverses__isnull=False), name="pomace_movement_reversal_target"
+            ),
+            # an exit has its destination; nothing else has one
+            models.CheckConstraint(
+                condition=(models.Q(kind="exit") & ~models.Q(destination="")) | (~models.Q(kind="exit") & models.Q(destination="")),
+                name="pomace_movement_exit_destination",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind="theoretical_production") | models.Q(ticket__isnull=False),
+                name="pomace_movement_production_partita",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind__in=["loss", "surplus"]) | models.Q(inventory__isnull=False),
+                name="pomace_movement_inventory_difference",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(destination="waste") | (~models.Q(eer_code="") & ~models.Q(fir_number="")),
+                name="pomace_movement_waste_fir",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["campaign", "occurred_at"], name="pomace_movement_campaign"),
+            models.Index(fields=["owner", "occurred_at"], name="pomace_movement_owner"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Sansa {self.kind} {self.kg * self.direction} kg"
+
+
+class VegetationWaterContainer(models.Model):
+    """A container of the vegetation water (WG-S, §2.3; L. 574/1996 art. 6: silos, tanks or basins,
+    with the storage notified to the mayor; the water stays at most 30 days): code, volume (m³,
+    3 decimals), the comune (ISTAT), the details of the storage notice. ``is_default``: where a
+    milling's water goes unless said otherwise (one at most). Deactivated, never deleted in use."""
+
+    code = models.CharField(max_length=16, unique=True)
+    name = models.CharField(max_length=80)
+    volume_m3 = models.DecimalField(max_digits=10, decimal_places=3)
+    comune_code = models.CharField(max_length=6, blank=True, default="", db_default="")
+    location = models.CharField(max_length=200, blank=True, default="", db_default="")
+    storage_notice_ref = models.CharField(max_length=60, blank=True, default="", db_default="")
+    storage_notice_date = models.DateField(null=True, blank=True)
+    is_default = models.BooleanField(default=False, db_default=False)
+    is_active = models.BooleanField(default=True, db_default=True)
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["code"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(volume_m3__gt=0), name="vegetation_water_container_volume_positive"),
+            models.UniqueConstraint(fields=["is_default"], condition=models.Q(is_default=True),
+                                    name="uq_vegetation_water_container_default"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} - {self.name}"
+
+
+class VegetationWaterMovement(models.Model):
+    """A movement of the vegetation water of a container (WG-S, §2.3), in m³ with 3 decimals.
+    ``production``: of a milling, ``measured`` (a flow meter, the level of the basin), which prevails,
+    or estimated (olives_kg / 1000 × the line's ratio, the Campania guide's defaults by system);
+    ``spreading`` (its SpreadingEvent), ``waste_exit`` (EER, FIR, carrier, counterparty), the
+    transfers (``pair``), ``loss``, ``opening_balance``, ``reversal``. The physical stock of a
+    container never goes below zero (``stock_negative``, under the container's lock). Immutable."""
+
+    KIND_PRODUCTION = "production"
+    KIND_SPREADING = "spreading"
+    KIND_WASTE_EXIT = "waste_exit"
+    KIND_TRANSFER_OUT = "transfer_out"
+    KIND_TRANSFER_IN = "transfer_in"
+    KIND_LOSS = "loss"
+    KIND_OPENING_BALANCE = "opening_balance"
+    KIND_REVERSAL = "reversal"
+    KIND_CHOICES = [
+        (KIND_PRODUCTION, "Production"),
+        (KIND_SPREADING, "Spreading"),
+        (KIND_WASTE_EXIT, "Exit as waste"),
+        (KIND_TRANSFER_OUT, "Transfer out"),
+        (KIND_TRANSFER_IN, "Transfer in"),
+        (KIND_LOSS, "Loss"),
+        (KIND_OPENING_BALANCE, "Opening balance"),
+        (KIND_REVERSAL, "Reversal"),
+    ]
+    DIRECTION_IN = 1
+    DIRECTION_OUT = -1
+    DIRECTION_CHOICES = [(DIRECTION_IN, "In"), (DIRECTION_OUT, "Out")]
+
+    container = models.ForeignKey(VegetationWaterContainer, on_delete=models.PROTECT, related_name="movements")
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES)
+    direction = models.SmallIntegerField(choices=DIRECTION_CHOICES)
+    m3 = models.DecimalField(max_digits=10, decimal_places=3)
+    measured = models.BooleanField(default=False, db_default=False)
+    occurred_at = models.DateTimeField()
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="vegetation_water_movements")
+    milling_batch = models.ForeignKey(
+        MillingBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="vegetation_water_movements"
+    )
+    ticket = models.ForeignKey(
+        QueueTicket, on_delete=models.PROTECT, null=True, blank=True, related_name="vegetation_water_movements"
+    )
+    counterparty = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    eer_code = models.CharField(max_length=7, blank=True, default="", db_default="", validators=[EER_CODE_VALIDATOR])
+    fir_number = models.CharField(max_length=40, blank=True, default="", db_default="")
+    fir_file = models.ForeignKey(ProtectedFile, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    carrier_text = models.CharField(max_length=200, blank=True, default="", db_default="")
+    transport_document = models.CharField(max_length=60, blank=True, default="", db_default="")
+    pair = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    reverses = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="reversed_by")
+    reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-occurred_at", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(m3__gt=0), name="vegetation_water_movement_m3_positive"),
+            models.CheckConstraint(condition=models.Q(direction__in=[1, -1]), name="vegetation_water_movement_direction"),
+            models.CheckConstraint(
+                condition=~models.Q(kind__in=["production", "transfer_in", "opening_balance"]) | models.Q(direction=1),
+                name="vegetation_water_movement_in_kinds",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind__in=["spreading", "waste_exit", "transfer_out", "loss"]) | models.Q(direction=-1),
+                name="vegetation_water_movement_out_kinds",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind="reversal") | models.Q(reverses__isnull=False),
+                name="vegetation_water_movement_reversal_target",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind="waste_exit") | (~models.Q(eer_code="") & ~models.Q(fir_number="")),
+                name="vegetation_water_movement_waste_fir",
+            ),
+        ]
+        indexes = [models.Index(fields=["container", "occurred_at"], name="vegetation_water_container_day")]
+
+    def __str__(self) -> str:
+        return f"Acque {self.container_id} {self.kind} {self.m3 * self.direction} m³"
+
+
+class SpreadingRuleSet(models.Model):
+    """The spreading rules of a region, versioned (WG-S, §2.3; seeded by migration 0091): the
+    limits in m³/ha/year of the vegetation water (traditional, continuous or mixed plant) and of
+    the wet pomace (traditional, continuous), the days of notice before the spreading and of
+    storage, the year (``rolling_365`` or ``fixed`` from a day and month), the source. A limit
+    null is not defined: the spreading of that material from that plant is refused
+    (``limit_missing``). A region's limit is never above the national one (L. 574/1996 art. 2, the
+    RegulatoryThreshold rows ``SPREADING_AV_*``). The rules by land type, slope or nitrate zone
+    are regional: they belong here, never in the code."""
+
+    YEAR_ROLLING = "rolling_365"
+    YEAR_FIXED = "fixed"
+    YEAR_MODE_CHOICES = [(YEAR_ROLLING, "Any 365 days"), (YEAR_FIXED, "From a fixed day")]
+    LIMIT_FIELDS = (
+        "av_traditional_m3_ha", "av_continuous_m3_ha", "av_mixed_m3_ha", "wet_pomace_traditional_m3_ha",
+        "wet_pomace_continuous_m3_ha",
+    )
+
+    region = models.CharField(max_length=32)
+    name = models.CharField(max_length=120)
+    valid_from = models.DateField()
+    valid_to = models.DateField(null=True, blank=True)
+    av_traditional_m3_ha = models.DecimalField(max_digits=8, decimal_places=3, null=True, blank=True)
+    av_continuous_m3_ha = models.DecimalField(max_digits=8, decimal_places=3, null=True, blank=True)
+    av_mixed_m3_ha = models.DecimalField(max_digits=8, decimal_places=3, null=True, blank=True)
+    wet_pomace_traditional_m3_ha = models.DecimalField(max_digits=8, decimal_places=3, null=True, blank=True)
+    wet_pomace_continuous_m3_ha = models.DecimalField(max_digits=8, decimal_places=3, null=True, blank=True)
+    notice_lead_days = models.PositiveSmallIntegerField()
+    storage_max_days = models.PositiveSmallIntegerField()
+    year_mode = models.CharField(max_length=12, choices=YEAR_MODE_CHOICES)
+    year_start_month = models.PositiveSmallIntegerField(null=True, blank=True)
+    year_start_day = models.PositiveSmallIntegerField(null=True, blank=True)
+    source_title = models.CharField(max_length=200, blank=True, default="", db_default="")
+    source_url = models.URLField(max_length=500, blank=True, default="", db_default="")
+    verified = models.BooleanField(default=False, db_default=False)
+    notes = models.TextField(blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["region", "-valid_from"]
+        constraints = [
+            models.UniqueConstraint(fields=["region", "valid_from"], name="uq_spreading_rule_set_version"),
+            models.CheckConstraint(
+                condition=models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=models.F("valid_from")),
+                name="spreading_rule_set_valid_to_after_from",
+            ),
+            models.CheckConstraint(
+                # isnull=False: a CHECK with NULL passes
+                condition=(models.Q(year_mode="rolling_365", year_start_month__isnull=True, year_start_day__isnull=True))
+                | models.Q(year_mode="fixed", year_start_month__isnull=False, year_start_day__isnull=False,
+                           year_start_month__gte=1, year_start_month__lte=12, year_start_day__gte=1, year_start_day__lte=31),
+                name="spreading_rule_set_year",
+            ),
+            *(
+                models.CheckConstraint(condition=models.Q(**{f"{field}__isnull": True}) | models.Q(**{f"{field}__gt": 0}),
+                                       name=f"spreading_rule_set_{field}_positive")
+                for field in (
+                    "av_traditional_m3_ha", "av_continuous_m3_ha", "av_mixed_m3_ha", "wet_pomace_traditional_m3_ha",
+                    "wet_pomace_continuous_m3_ha",
+                )
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.valid_from})"
+
+
+class SpreadingParcel(models.Model):
+    """A plot where vegetation water or wet pomace may be spread (WG-S, §2.3): the cadastre (ISTAT
+    comune, section, sheet, parcel), area and utilised agricultural area in ha (4 decimals), the
+    holder (a Customer or a text: personal data, only for the STAFF, never in the audit) and the
+    title, the exclusions of L. 574/1996 art. 5 (lett. a-e) with the date of the last check: an
+    excluded plot takes no spreading (``parcel_excluded``)."""
+
+    TENURE_OWNED = "owned"
+    TENURE_RENTED = "rented"
+    TENURE_LOAN = "loan"
+    TENURE_OTHER = "other"
+    TENURE_CHOICES = [
+        ("", "Not said"), (TENURE_OWNED, "Owned"), (TENURE_RENTED, "Rented"), (TENURE_LOAN, "Free loan"), (TENURE_OTHER, "Other"),
+    ]
+    EXCLUSION_FIELDS = (
+        "excluded_near_water_source", "excluded_near_inhabited_area", "excluded_vegetable_crops",
+        "excluded_shallow_groundwater", "excluded_frozen_or_saturated",
+    )
+
+    comune_code = models.CharField(max_length=6)
+    section = models.CharField(max_length=4, blank=True, default="", db_default="")
+    sheet = models.CharField(max_length=10)
+    parcel = models.CharField(max_length=20)
+    area_ha = models.DecimalField(max_digits=8, decimal_places=4)
+    utilized_area_ha = models.DecimalField(max_digits=8, decimal_places=4, null=True, blank=True)
+    holder = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="spreading_parcels")
+    holder_text = models.CharField(max_length=200, blank=True, default="", db_default="")
+    tenure = models.CharField(max_length=8, choices=TENURE_CHOICES, blank=True, default="", db_default="")
+    # L. 574/1996 art. 5: a) within 300 m of the protection areas of the water intakes; b) within
+    # 200 m of the built-up areas; c) vegetable crops in place; d) groundwater that may meet the
+    # percolating water, or within 10 m; e) frozen, snow-covered, saturated or flooded land
+    excluded_near_water_source = models.BooleanField(default=False, db_default=False)
+    excluded_near_inhabited_area = models.BooleanField(default=False, db_default=False)
+    excluded_vegetable_crops = models.BooleanField(default=False, db_default=False)
+    excluded_shallow_groundwater = models.BooleanField(default=False, db_default=False)
+    excluded_frozen_or_saturated = models.BooleanField(default=False, db_default=False)
+    exclusions_checked_on = models.DateField(null=True, blank=True)
+    is_active = models.BooleanField(default=True, db_default=True)
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["comune_code", "sheet", "parcel", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(area_ha__gt=0), name="spreading_parcel_area_positive"),
+            models.CheckConstraint(
+                condition=models.Q(utilized_area_ha__isnull=True)
+                | models.Q(utilized_area_ha__gt=0, utilized_area_ha__lte=models.F("area_ha")),
+                name="spreading_parcel_utilized_area",
+            ),
+            models.UniqueConstraint(
+                fields=["comune_code", "section", "sheet", "parcel"], condition=models.Q(is_active=True),
+                name="uq_spreading_parcel_active",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.comune_code} fg. {self.sheet} p.lla {self.parcel}"
+
+    @property
+    def is_excluded(self) -> bool:
+        return any(getattr(self, field) for field in self.EXCLUSION_FIELDS)
+
+
+class SpreadingNotice(models.Model):
+    """The notice of the spreading to the mayor of the comune where the plots are (WG-S, §2.3;
+    L. 574/1996 art. 3: at least 30 days before, with a technical report), one per comune and
+    spreading year: the recipient, the dates (sent, protocol number and date), the year and the
+    period, the planned m³ per plot and material (SpreadingNoticePlot), the technical report
+    (the kind of professional, the registration in the roll, the date, the file), the form (AV1 the
+    first time with the report, then AVS, Campania guide) and the state."""
+
+    FORM_AV1 = "AV1"
+    FORM_AVS = "AVS"
+    FORM_CHOICES = [(FORM_AV1, "AV1 (first notice, with the technical report)"), (FORM_AVS, "AVS (following notices)")]
+    PROFESSIONAL_CHOICES = [
+        ("", "Not said"),
+        ("agronomist", "Agronomist"),
+        ("agricultural_expert", "Agricultural expert (perito agrario)"),
+        ("agrotechnician", "Agrotechnician"),
+        ("geologist", "Geologist"),
+    ]
+    STATUS_DRAFT = "draft"
+    STATUS_SENT = "sent"
+    STATUS_WITHDRAWN = "withdrawn"
+    STATUS_CHOICES = [(STATUS_DRAFT, "Draft"), (STATUS_SENT, "Sent"), (STATUS_WITHDRAWN, "Withdrawn")]
+
+    comune_code = models.CharField(max_length=6)
+    recipient = models.CharField(max_length=200)
+    rule_set = models.ForeignKey(SpreadingRuleSet, on_delete=models.PROTECT, related_name="notices")
+    year_start = models.DateField()
+    period_from = models.DateField()
+    period_to = models.DateField()
+    form = models.CharField(max_length=3, choices=FORM_CHOICES)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_DRAFT, db_default=STATUS_DRAFT)
+    sent_on = models.DateField(null=True, blank=True)
+    protocol_number = models.CharField(max_length=40, blank=True, default="", db_default="")
+    protocol_date = models.DateField(null=True, blank=True)
+    professional_kind = models.CharField(max_length=20, choices=PROFESSIONAL_CHOICES, blank=True, default="", db_default="")
+    professional_registration = models.CharField(max_length=80, blank=True, default="", db_default="")
+    report_date = models.DateField(null=True, blank=True)
+    report_file = models.ForeignKey(
+        ProtectedFile, on_delete=models.PROTECT, null=True, blank=True, related_name="spreading_notices"
+    )
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    withdraw_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-year_start", "comune_code", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(period_to__gte=models.F("period_from")), name="spreading_notice_period"),
+            models.CheckConstraint(condition=~models.Q(status="sent") | models.Q(sent_on__isnull=False),
+                                   name="spreading_notice_sent_on"),
+            models.CheckConstraint(condition=~models.Q(status="withdrawn") | models.Q(withdrawn_at__isnull=False),
+                                   name="spreading_notice_withdrawn_at"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Comunicazione di spandimento {self.id} ({self.comune_code})"
+
+
+class SpreadingNoticePlot(models.Model):
+    """A plot of a notice with the m³ planned for one material (3 decimals)."""
+
+    notice = models.ForeignKey(SpreadingNotice, on_delete=models.CASCADE, related_name="plots")
+    parcel = models.ForeignKey(SpreadingParcel, on_delete=models.PROTECT, related_name="notice_plots")
+    material = models.CharField(max_length=16, choices=SPREADING_MATERIAL_CHOICES)
+    planned_m3 = models.DecimalField(max_digits=10, decimal_places=3)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(fields=["notice", "parcel", "material"], name="uq_spreading_notice_plot"),
+            models.CheckConstraint(condition=models.Q(planned_m3__gt=0), name="spreading_notice_plot_m3_positive"),
+            models.CheckConstraint(condition=models.Q(material__in=["vegetation_water", "wet_pomace"]),
+                                   name="spreading_notice_plot_material"),
+        ]
+
+
+class SpreadingEvent(models.Model):
+    """A spreading done (WG-S, §2.3): the day, the plot, the notice, the material and its m³ (the
+    sum in the year over the plot's ha never above the rule set's limit:
+    ``spreading_limit_exceeded``), where it came from (the container and its ``spreading``
+    movement, or the wet pomace's PomaceMovement), the transport document and plate, who did it
+    (a person: never in the audit). The register is kept by default (whether a regional model is
+    mandatory is to be verified); voided with a reason, never deleted."""
+
+    spread_on = models.DateField()
+    parcel = models.ForeignKey(SpreadingParcel, on_delete=models.PROTECT, related_name="spreading_events")
+    notice = models.ForeignKey(SpreadingNotice, on_delete=models.PROTECT, related_name="events")
+    material = models.CharField(max_length=16, choices=SPREADING_MATERIAL_CHOICES)
+    m3 = models.DecimalField(max_digits=10, decimal_places=3)
+    container = models.ForeignKey(
+        VegetationWaterContainer, on_delete=models.PROTECT, null=True, blank=True, related_name="spreading_events"
+    )
+    water_movement = models.OneToOneField(
+        VegetationWaterMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="spreading_event"
+    )
+    pomace_movement = models.OneToOneField(
+        PomaceMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="spreading_event"
+    )
+    transport_document = models.CharField(max_length=60, blank=True, default="", db_default="")
+    vehicle_plate = models.CharField(max_length=16, blank=True, default="", db_default="")
+    performed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    performed_by_text = models.CharField(max_length=120, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-spread_on", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(m3__gt=0), name="spreading_event_m3_positive"),
+            models.CheckConstraint(condition=models.Q(material__in=["vegetation_water", "wet_pomace"]),
+                                   name="spreading_event_material"),
+            models.CheckConstraint(
+                condition=~models.Q(material="vegetation_water") | models.Q(pomace_movement__isnull=True),
+                name="spreading_event_water_source",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(material="wet_pomace") | models.Q(water_movement__isnull=True, container__isnull=True),
+                name="spreading_event_pomace_source",
+            ),
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="spreading_event_void_reason"),
+        ]
+        indexes = [models.Index(fields=["parcel", "spread_on"], name="spreading_event_parcel_day")]
+
+    def __str__(self) -> str:
+        return f"Spandimento {self.id} del {self.spread_on}"
+
+
+# --- wave G, WG-F: the FatturaPA, its SdI receipts and the code tables (§3.3-§3.8, migration 0092) ---
+
+
+class FiscalRegimeCode(models.Model):
+    """A code of the FatturaPA table RegimeFiscale (RF01…; WG-F, §3.3), versioned by ``valid_from``
+    and by the first schema version that accepts it (``schema_from``: RF21 only from 1.2.4, from
+    11/1/2027): a table, never fixed choices. Filled by WG-F with its sources; only the superuser
+    changes it."""
+
+    code = models.CharField(max_length=4, validators=[fiscal_regime_code_validator])
+    description = models.CharField(max_length=200)
+    valid_from = models.DateField()
+    valid_to = models.DateField(null=True, blank=True)
+    schema_from = models.CharField(max_length=8, blank=True, default="", db_default="")
+    verified = models.BooleanField(default=False, db_default=False)
+    source = models.CharField(max_length=200, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["code", "-valid_from"]
+        constraints = [
+            models.UniqueConstraint(fields=["code", "valid_from"], name="uq_fiscal_regime_code_version"),
+            models.CheckConstraint(condition=models.Q(code__regex=r"^RF[0-9]{2}$"), name="fiscal_regime_code_format"),
+            models.CheckConstraint(
+                condition=models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=models.F("valid_from")),
+                name="fiscal_regime_code_valid_to_after_from",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} - {self.description}"
+
+
+class VatNatureCode(models.Model):
+    """A code of the FatturaPA table Natura (N1, N2.1 … N7; WG-F, §3.3) of the lines without VAT,
+    versioned like FiscalRegimeCode. ``stamp_duty``: whether its amounts count for the stamp duty
+    threshold (N1, N2.x, N4: to be verified)."""
+
+    code = models.CharField(max_length=6)
+    description = models.CharField(max_length=200)
+    stamp_duty = models.BooleanField(default=False, db_default=False)
+    valid_from = models.DateField()
+    valid_to = models.DateField(null=True, blank=True)
+    schema_from = models.CharField(max_length=8, blank=True, default="", db_default="")
+    verified = models.BooleanField(default=False, db_default=False)
+    source = models.CharField(max_length=200, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["code", "-valid_from"]
+        constraints = [
+            models.UniqueConstraint(fields=["code", "valid_from"], name="uq_vat_nature_code_version"),
+            models.CheckConstraint(condition=models.Q(code__regex=r"^N[0-9](\.[0-9]{1,2})?$"), name="vat_nature_code_format"),
+            models.CheckConstraint(
+                condition=models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=models.F("valid_from")),
+                name="vat_nature_code_valid_to_after_from",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} - {self.description}"
+
+
+class TaxLegalReference(models.Model):
+    """The legal reference of a concept as printed in documents and notes (WG-F, §3.5): the VAT
+    consolidated text (D.Lgs. 10/2026) renumbers the articles from 1/1/2027, so "art. 34, c. 6,
+    DPR 633/72" becomes "art. 133, c. 5, D.Lgs. 10/2026" for a document of that date.
+    ``concept`` is a stable key (e.g. ``agri_exemption``); the row in force on a day has the latest
+    ``valid_from`` not after it. Filled by WG-F with its sources."""
+
+    concept = models.CharField(max_length=40)
+    text = models.CharField(max_length=200)
+    valid_from = models.DateField()
+    valid_to = models.DateField(null=True, blank=True)
+    source_url = models.URLField(max_length=500, blank=True, default="", db_default="")
+    verified = models.BooleanField(default=False, db_default=False)
+    notes = models.TextField(blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["concept", "-valid_from"]
+        constraints = [
+            models.UniqueConstraint(fields=["concept", "valid_from"], name="uq_tax_legal_reference_version"),
+            models.CheckConstraint(
+                condition=models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=models.F("valid_from")),
+                name="tax_legal_reference_valid_to_after_from",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.concept}: {self.text} ({self.valid_from})"
+
+
+class EInvoiceSeries(models.Model):
+    """A numbering series of the e-invoices (WG-F, §3.4; art. 21: progressive per series and year,
+    allocated at the generation with ``numbering.allocate("einvoice:<code>:<year>")``, never on a
+    draft). Seeded by migration 0093: ``A`` for TD01, TD02, TD04, TD24 and ``AF`` for the
+    self-invoices of art. 34 c. 6 (registered apart); the choice of the series is to be verified
+    with the commercialista. ``document_types``: the TD codes it numbers."""
+
+    code = models.CharField(max_length=4, unique=True, validators=[RegexValidator(r"^[A-Z0-9]{1,4}$")])
+    description = models.CharField(max_length=120)
+    self_invoice = models.BooleanField(default=False, db_default=False)
+    document_types = models.JSONField(default=list, db_default=[], blank=True)
+    is_active = models.BooleanField(default=True, db_default=True)
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+
+    class Meta:
+        ordering = ["code"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(code__regex=r"^[A-Z0-9]{1,4}$"), name="einvoice_series_code_format"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Serie {self.code}"
+
+
+class EInvoice(models.Model):
+    """A FatturaPA of the mill (WG-F, §3.4-§3.8). A ``draft`` has no number: the number is
+    allocated at the generation (``EInvoiceSeries``), with the XML in the protected archive
+    (``xml_file``, ``IT<IdCodice>_<progressive>.xml``), the schema and specification versions of the
+    date (1.2.3 until 10/1/2027, 1.2.4 from 11/1/2027) and the ``FiscalDocument`` it is
+    (``source="sdi"``, which certifies only from ``delivered`` or ``issued_not_delivered``). From
+    ``generated`` on it is immutable (``document_immutable``): a mistake is a TD04 that
+    ``corrects`` it, or a correction and a new sending after a rejection (NS). ``customer`` is the
+    buyer, or the seller of a self-invoice (``self_invoice``: SoggettoEmittente CC, the producer
+    exempt under art. 34 c. 6). ``recipient_snapshot``: the counterparty as at the generation,
+    personal data, never in the audit or in events. Its lines (EInvoiceLine) link the partite,
+    charges and DDT (TD24)."""
+
+    TD01 = "TD01"
+    TD02 = "TD02"
+    TD04 = "TD04"
+    TD24 = "TD24"
+    DOCUMENT_TYPE_CHOICES = [
+        (TD01, "TD01 invoice"), (TD02, "TD02 advance invoice"), (TD04, "TD04 credit note"), (TD24, "TD24 deferred invoice"),
+    ]
+    STATUS_DRAFT = "draft"
+    STATUS_GENERATED = "generated"
+    STATUS_SENT = "sent"
+    STATUS_DELIVERED = "delivered"
+    STATUS_ISSUED_NOT_DELIVERED = "issued_not_delivered"
+    STATUS_REJECTED = "rejected"
+    STATUS_CHOICES = [
+        (STATUS_DRAFT, "Draft"),
+        (STATUS_GENERATED, "Generated"),
+        (STATUS_SENT, "Sent"),
+        (STATUS_DELIVERED, "Delivered (RC)"),
+        (STATUS_ISSUED_NOT_DELIVERED, "Issued, not delivered (MC)"),
+        (STATUS_REJECTED, "Rejected (NS)"),
+    ]
+    # the states that certify (§3.4): delivered, or issued and at the customer's disposal
+    CERTIFYING_STATUSES = (STATUS_DELIVERED, STATUS_ISSUED_NOT_DELIVERED)
+
+    document_type = models.CharField(max_length=4, choices=DOCUMENT_TYPE_CHOICES)
+    series = models.ForeignKey(EInvoiceSeries, on_delete=models.PROTECT, related_name="einvoices")
+    year = models.PositiveSmallIntegerField(null=True, blank=True)
+    number = models.PositiveIntegerField(null=True, blank=True)
+    issued_on = models.DateField(null=True, blank=True)
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="einvoices")
+    self_invoice = models.BooleanField(default=False, db_default=False)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT, db_default=STATUS_DRAFT)
+    schema_version = models.CharField(max_length=8, blank=True, default="", db_default="")
+    spec_version = models.CharField(max_length=8, blank=True, default="", db_default="")
+    xml_file = models.ForeignKey(ProtectedFile, on_delete=models.PROTECT, null=True, blank=True, related_name="einvoices")
+    file_name = models.CharField(max_length=60, blank=True, default="", db_default="")
+    transmission_progressive = models.CharField(max_length=10, blank=True, default="", db_default="")
+    sdi_id = models.CharField(max_length=40, blank=True, default="", db_default="")
+    fiscal_document = models.OneToOneField(
+        FiscalDocument, on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice"
+    )
+    corrects = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True, related_name="credit_notes")
+    recipient_snapshot = models.JSONField(default=dict, db_default={}, blank=True)
+    stamp_duty_virtual = models.BooleanField(default=False, db_default=False)
+    stamp_duty_amount = models.DecimalField(**MONEY, null=True, blank=True)
+    taxable_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    vat_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    total_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    generated_at = models.DateTimeField(null=True, blank=True)
+    generated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    sent_at = models.DateTimeField(null=True, blank=True)
+    sent_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["series", "year", "number"], condition=models.Q(number__isnull=False),
+                                    name="uq_einvoice_number_per_series_year"),
+            # a draft has no number; from the generation on it has its number, date, file and document
+            models.CheckConstraint(
+                condition=models.Q(status="draft")
+                | models.Q(year__isnull=False, number__isnull=False, issued_on__isnull=False, xml_file__isnull=False,
+                           fiscal_document__isnull=False, generated_at__isnull=False),
+                name="einvoice_generated_fields",
+            ),
+            models.CheckConstraint(condition=~models.Q(document_type="TD04") | models.Q(corrects__isnull=False),
+                                   name="einvoice_credit_note_original"),
+            models.CheckConstraint(
+                condition=models.Q(stamp_duty_virtual=False) | models.Q(stamp_duty_amount__isnull=False, stamp_duty_amount__gt=0),
+                name="einvoice_stamp_duty_amount",
+            ),
+            models.CheckConstraint(condition=models.Q(number__isnull=True) | models.Q(number__gte=1), name="einvoice_number_positive"),
+        ]
+        indexes = [
+            models.Index(fields=["status", "issued_on"], name="einvoice_status_issued"),
+            models.Index(fields=["customer", "issued_on"], name="einvoice_customer_issued"),
+        ]
+
+    def __str__(self) -> str:
+        if self.number is None:
+            return f"Fattura elettronica {self.id} (bozza)"
+        return f"Fattura {self.series.code}/{self.year}/{self.number}"
+
+
+class EInvoiceLine(models.Model):
+    """A line of an e-invoice (DettaglioLinee): always net in the file (``unit_price`` up to 8
+    decimals, ``total_price`` at the cent, ``vat_rate`` %), the VAT nature when the rate is zero (and
+    only then), the partita, charge or DDT it bills (TD24: the DDT of DatiDDT) and the
+    ``other_data`` (AltriDatiGestionali, e.g. ``[{"type": "ALI-COMP", "text": ..., "number": ...}]``)."""
+
+    einvoice = models.ForeignKey(EInvoice, on_delete=models.CASCADE, related_name="lines")
+    line_number = models.PositiveSmallIntegerField()
+    description = models.CharField(max_length=1000)
+    quantity = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+    unit_of_measure = models.CharField(max_length=10, blank=True, default="", db_default="")
+    unit_price = models.DecimalField(max_digits=18, decimal_places=8)
+    total_price = models.DecimalField(max_digits=12, decimal_places=2)
+    vat_rate = models.DecimalField(max_digits=5, decimal_places=2)
+    vat_nature = models.CharField(max_length=6, blank=True, default="", db_default="")
+    ticket = models.ForeignKey(QueueTicket, on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice_lines")
+    charge = models.ForeignKey(PartitaCharge, on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice_lines")
+    delivery_note = models.ForeignKey(
+        DeliveryNote, on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice_lines"
+    )
+    other_data = models.JSONField(default=list, db_default=[], blank=True)
+
+    class Meta:
+        ordering = ["einvoice", "line_number"]
+        constraints = [
+            models.UniqueConstraint(fields=["einvoice", "line_number"], name="uq_einvoice_line_number"),
+            models.CheckConstraint(condition=models.Q(line_number__gte=1), name="einvoice_line_number_positive"),
+            models.CheckConstraint(condition=models.Q(vat_rate__gte=0, vat_rate__lte=100), name="einvoice_line_vat_rate_range"),
+            # FatturaPA: Natura when the rate is zero, never otherwise
+            models.CheckConstraint(
+                condition=(models.Q(vat_rate=0) & ~models.Q(vat_nature="")) | (models.Q(vat_rate__gt=0) & models.Q(vat_nature="")),
+                name="einvoice_line_vat_nature",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Riga {self.line_number} della fattura {self.einvoice_id}"
+
+
+class EInvoiceReceipt(models.Model):
+    """A receipt of the SdI imported for an e-invoice (WG-F, §3.4; by hand in this wave): RC
+    (delivered: it certifies), MC (not delivered: issued anyway, the copy to give the customer),
+    NS (rejected with the errors 00xxx: not issued, corrected and sent again). The receipts of the
+    public administration (NE, DT, AT) are refused. The file in the protected archive; its
+    ``sha256`` makes a second import of the same file a duplicate."""
+
+    KIND_RC = "RC"
+    KIND_MC = "MC"
+    KIND_NS = "NS"
+    KIND_CHOICES = [(KIND_RC, "Delivery receipt (RC)"), (KIND_MC, "Failed delivery (MC)"), (KIND_NS, "Rejection (NS)")]
+
+    einvoice = models.ForeignKey(EInvoice, on_delete=models.PROTECT, related_name="receipts")
+    kind = models.CharField(max_length=2, choices=KIND_CHOICES)
+    file = models.ForeignKey(ProtectedFile, on_delete=models.PROTECT, related_name="einvoice_receipts")
+    sha256 = models.CharField(max_length=64, unique=True)
+    sdi_id = models.CharField(max_length=40, blank=True, default="", db_default="")
+    received_at = models.DateTimeField(null=True, blank=True)
+    # the errors of a rejection, ``[{"code": "00305", "description": "..."}]``
+    errors = models.JSONField(default=list, db_default=[], blank=True)
+    imported_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    imported_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-imported_at", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(kind__in=["RC", "MC", "NS"]), name="einvoice_receipt_kind"),
+            models.CheckConstraint(condition=models.Q(sha256__regex=r"^[0-9a-f]{64}$"), name="einvoice_receipt_sha256"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Ricevuta {self.kind} della fattura {self.einvoice_id}"
+
+
+# --- wave G, WG-H: light HACCP (§4.2-§4.3, migration 0094) -------------------------------------------
+
+
+class HaccpRegisterType(models.Model):
+    """A register of the self-control (WG-H, §4.2), seeded by migration 0095 from the opinion's
+    table: an obligation (Reg. CE 852/2004 art. 5 and annex II, not re-read in the opinion) or good
+    practice, what it records, active or not (the mill's plan decides: the obligations start
+    active, the good practices not) and the frequency after which an active register without
+    entries warns (null: never). The temperatures of the paste reuse MillingTemperatureReading."""
+
+    OBLIGATION = "obligation"
+    GOOD_PRACTICE = "good_practice"
+    OBLIGATION_CHOICES = [(OBLIGATION, "Obligation"), (GOOD_PRACTICE, "Good practice")]
+
+    code = models.CharField(max_length=24, unique=True)
+    name = models.CharField(max_length=120)
+    obligation = models.CharField(max_length=16, choices=OBLIGATION_CHOICES)
+    minimum_data = models.TextField(blank=True, default="", db_default="")
+    legal_reference = models.CharField(max_length=200, blank=True, default="", db_default="")
+    verified = models.BooleanField(default=False, db_default=False)
+    expected_frequency_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    is_active = models.BooleanField(default=True, db_default=True)
+    position = models.PositiveSmallIntegerField(default=0, db_default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(expected_frequency_days__isnull=True) | models.Q(expected_frequency_days__gte=1),
+                name="haccp_register_type_frequency",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class NonConformity(models.Model):
+    """A non-conformity and its corrective action (WG-H, §4.2; the HACCP principles), numbered per
+    year (``numbering.allocate("nonconformity:<year>")``): what happened, the tanks, lots and
+    partite involved (the traceability forward goes through the lots' DDT), the immediate action,
+    the cause, the corrective action (required to close: ``corrective_action_required``), the
+    verification."""
+
+    STATUS_OPEN = "open"
+    STATUS_CLOSED = "closed"
+    STATUS_CHOICES = [(STATUS_OPEN, "Open"), (STATUS_CLOSED, "Closed")]
+
+    year = models.PositiveSmallIntegerField()
+    number = models.PositiveIntegerField()
+    opened_at = models.DateTimeField()
+    opened_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    description = models.TextField()
+    tanks = models.ManyToManyField(StorageTank, blank=True, related_name="non_conformities")
+    bottling_runs = models.ManyToManyField(BottlingRun, blank=True, related_name="non_conformities")
+    tickets = models.ManyToManyField(QueueTicket, blank=True, related_name="non_conformities")
+    immediate_action = models.TextField(blank=True, default="", db_default="")
+    cause = models.TextField(blank=True, default="", db_default="")
+    corrective_action = models.TextField(blank=True, default="", db_default="")
+    status = models.CharField(max_length=8, choices=STATUS_CHOICES, default=STATUS_OPEN, db_default=STATUS_OPEN)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    verification = models.TextField(blank=True, default="", db_default="")
+    verified_at = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-year", "-number"]
+        constraints = [
+            models.UniqueConstraint(fields=["year", "number"], name="uq_non_conformity_number_per_year"),
+            models.CheckConstraint(
+                condition=~models.Q(status="closed") | (models.Q(closed_at__isnull=False) & ~models.Q(corrective_action="")),
+                name="non_conformity_closed_with_action",
+            ),
+            models.CheckConstraint(condition=models.Q(verified_at__isnull=True) | models.Q(status="closed"),
+                                   name="non_conformity_verified_when_closed"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Non conformità {self.number}/{self.year}"
+
+
+class HaccpEntry(models.Model):
+    """An entry of a register (WG-H, §4.3): when (never in the future), the area or equipment (or a
+    tank), the values (JSON, by register type, e.g. ``{"celsius": "18.5"}`` for the storage room),
+    the outcome (a KO without a non-conformity warns, ``ko_without_nc``), the operator, the notes,
+    the attachment in the protected archive, the non-conformity it opened or belongs to. Immutable:
+    voided with a reason. ``operator_text`` may name a person: never in the audit nor in events."""
+
+    OUTCOME_OK = "ok"
+    OUTCOME_KO = "ko"
+    OUTCOME_NOT_APPLICABLE = "not_applicable"
+    OUTCOME_CHOICES = [("", "Not given"), (OUTCOME_OK, "OK"), (OUTCOME_KO, "Not OK"), (OUTCOME_NOT_APPLICABLE, "Not applicable")]
+
+    register_type = models.ForeignKey(HaccpRegisterType, on_delete=models.PROTECT, related_name="entries")
+    occurred_at = models.DateTimeField()
+    area = models.CharField(max_length=120, blank=True, default="", db_default="")
+    tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, null=True, blank=True, related_name="haccp_entries")
+    values = models.JSONField(default=dict, db_default={}, blank=True)
+    outcome = models.CharField(max_length=16, choices=OUTCOME_CHOICES, blank=True, default="", db_default="")
+    operator = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    operator_text = models.CharField(max_length=120, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+    attachment = models.ForeignKey(
+        ProtectedFile, on_delete=models.PROTECT, null=True, blank=True, related_name="haccp_entries"
+    )
+    non_conformity = models.ForeignKey(
+        NonConformity, on_delete=models.PROTECT, null=True, blank=True, related_name="entries"
+    )
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-occurred_at", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="haccp_entry_void_reason"),
+        ]
+        indexes = [models.Index(fields=["register_type", "occurred_at"], name="haccp_entry_type_day")]
+
+    def __str__(self) -> str:
+        return f"Registrazione HACCP {self.id} ({self.register_type_id})"
+
+
+class ComplianceDocument(models.Model):
+    """A document of the self-control with its validity (WG-H, §4.2-§4.3): the plan and its
+    revision (version, responsible), a training certificate (the person, the course, the hours:
+    personal data, for the ADMINS only), a water analysis, the pest control contract, a MOCA
+    declaration of a supplier, a calibration certificate. The file in the protected archive; an
+    expiry is announced to the staff with ids only (``document_expired``). Superseded documents are
+    voided with a reason, never deleted."""
+
+    KIND_SELF_CONTROL_PLAN = "self_control_plan"
+    KIND_TRAINING_CERTIFICATE = "training_certificate"
+    KIND_WATER_ANALYSIS = "water_analysis"
+    KIND_PEST_CONTROL_CONTRACT = "pest_control_contract"
+    KIND_MOCA_DECLARATION = "moca_declaration"
+    KIND_CALIBRATION_CERTIFICATE = "calibration_certificate"
+    KIND_OTHER = "other"
+    KIND_CHOICES = [
+        (KIND_SELF_CONTROL_PLAN, "Self-control plan"),
+        (KIND_TRAINING_CERTIFICATE, "Training certificate"),
+        (KIND_WATER_ANALYSIS, "Water analysis"),
+        (KIND_PEST_CONTROL_CONTRACT, "Pest control contract"),
+        (KIND_MOCA_DECLARATION, "Food contact materials declaration"),
+        (KIND_CALIBRATION_CERTIFICATE, "Calibration certificate"),
+        (KIND_OTHER, "Other"),
+    ]
+    # the kinds that name a person (for the ADMINS only)
+    PERSONAL_KINDS = (KIND_TRAINING_CERTIFICATE,)
+
+    kind = models.CharField(max_length=24, choices=KIND_CHOICES)
+    register_type = models.ForeignKey(
+        HaccpRegisterType, on_delete=models.PROTECT, null=True, blank=True, related_name="documents"
+    )
+    title = models.CharField(max_length=200)
+    issuer = models.CharField(max_length=200, blank=True, default="", db_default="")
+    document_number = models.CharField(max_length=60, blank=True, default="", db_default="")
+    version = models.CharField(max_length=20, blank=True, default="", db_default="")
+    valid_from = models.DateField(null=True, blank=True)
+    valid_to = models.DateField(null=True, blank=True)
+    file = models.ForeignKey(ProtectedFile, on_delete=models.PROTECT, null=True, blank=True, related_name="compliance_documents")
+    person = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    person_name = models.CharField(max_length=120, blank=True, default="", db_default="")
+    course = models.CharField(max_length=200, blank=True, default="", db_default="")
+    hours = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
+    responsible = models.CharField(max_length=120, blank=True, default="", db_default="")
+    supplier = models.CharField(max_length=200, blank=True, default="", db_default="")
+    material = models.CharField(max_length=200, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["valid_to", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(valid_to__isnull=True) | models.Q(valid_from__isnull=True)
+                | models.Q(valid_to__gte=models.F("valid_from")),
+                name="compliance_document_validity",
+            ),
+            models.CheckConstraint(condition=models.Q(hours__isnull=True) | models.Q(hours__gt=0),
+                                   name="compliance_document_hours_positive"),
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="compliance_document_void_reason"),
+        ]
+        indexes = [models.Index(fields=["kind", "valid_to"], name="compliance_document_expiry")]
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()} {self.id}"

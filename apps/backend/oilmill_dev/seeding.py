@@ -3,10 +3,15 @@
 - ``wipe_operational_data`` removes customers, weighings (with parcels and receipts), queue
   (with charges, deliveries and notices), batches, tanks, price lists, audit events,
   campaigns and numbering counters, the wave E data (credits, payments, fiscal documents,
-  reconciliation items, oil corrections, campaign profiles) and the wave F data (SIAN lines and
+  reconciliation items, oil corrections, campaign profiles), the wave F data (SIAN lines and
   submissions, delivery notes, bottling runs and requests, by-products with their movements and
-  sales); users, configuration, administrative policies, legal thresholds, cultivars, notice
-  templates, packaging formats and SIAN operation codes are kept.
+  sales) and the wave G data (e-invoices with their lines and receipts, the spreading register,
+  notices and plots, the vegetation water and its containers, the pomace movements and
+  inventories, the HACCP entries, non-conformities and compliance documents, the temperature
+  readings, samples and analyses, the protected files); users, configuration, administrative
+  policies, legal thresholds, cultivars, notice templates, packaging formats, SIAN operation
+  codes, processing lines, laboratories and panels, quality limits, spreading rule sets, HACCP
+  register types, e-invoice series and code tables are kept.
 - ``seed_extended`` builds the large pseudo-random history used by the
   "seed test data" debug button (270 days, 180 customers).
 - ``seed_e2e`` builds the small *deterministic* dataset the Playwright suite
@@ -33,32 +38,48 @@ from oilmill.models import (
     ByProductMovement,
     ByProductSale,
     Campaign,
+    ComplianceDocument,
     Counter,
     Customer,
     CustomerCampaignProfile,
     CustomerNotification,
     DeliveryNote,
     DeliveryReceipt,
+    EInvoice,
+    EInvoiceReceipt,
     FiscalDocument,
     FiscalDocumentCredit,
+    HaccpEntry,
     MillingBatch,
+    MillingTemperatureReading,
+    NonConformity,
+    OilAnalysis,
     OilClassification,
     OilCorrection,
+    OilSample,
     OilSettlement,
     PartitaCharge,
     PartitaCredit,
     Payment,
     PaymentAllocation,
+    PomaceInventory,
+    PomaceMovement,
     PriceList,
     PriceListItem,
+    ProtectedFile,
     QueueTicket,
     ReconciliationItem,
     SianOperation,
     SianSubmission,
+    SpreadingEvent,
+    SpreadingNotice,
+    SpreadingParcel,
     SSOIdentity,
     StorageTank,
     TankMovement,
     UserProfile,
+    VegetationWaterContainer,
+    VegetationWaterMovement,
     Weighing,
     WeighingParcel,
 )
@@ -110,12 +131,44 @@ def wipe_operational_data():
     receipts and parcels before batches, tanks, partite, weighings, customers and campaigns; the
     price lists and the by-products they price too. Reference data and configuration stay
     (cultivars, notice templates, settings, administrative policies, legal thresholds, packaging
-    formats, SIAN operation codes)."""
-    ReconciliationItem.objects.all().delete()  # PROTECT on payments, documents, partite, SIAN lines, sales
+    formats, SIAN operation codes).
+
+    Wave G, after the reconciliation items: the e-invoices (their credit notes unlinked first;
+    their lines PROTECT partite, charges and DDT, they PROTECT their fiscal document) and receipts;
+    the spreading events, notices and plots; the vegetation water movements (reversals first) and
+    containers; the pomace movements (reversals first) and inventories; the HACCP entries,
+    non-conformities and compliance documents; the temperature readings. The analyses and samples
+    after the oil classifications that cite them, the protected files after every row that cites
+    them, and the RT originals unlinked before the fiscal documents. Kept: processing lines,
+    laboratories, panels, quality limits, spreading rule sets, HACCP register types, e-invoice series
+    and code tables."""
+    ReconciliationItem.objects.all().delete()  # PROTECT on payments, documents, partite, SIAN lines, sales, containers
+    EInvoiceReceipt.objects.all().delete()  # PROTECT on the e-invoice and its file
+    # a credit note PROTECTs the invoice it corrects and cannot lose it (a TD04 names its original):
+    # the e-invoices nobody corrects first, until none is left (a chain of credit notes is short)
+    while EInvoice.objects.filter(credit_notes__isnull=True).delete()[0]:
+        pass
+    EInvoice.objects.all().delete()  # its lines with it; PROTECT on documents, customers, series, files
+    SpreadingEvent.objects.all().delete()  # PROTECT on plots, notices, containers and movements
+    SpreadingNotice.objects.all().delete()  # its plots with it; PROTECT on the rule set and the report
+    SpreadingParcel.objects.all().delete()  # PROTECT on the holder
+    VegetationWaterMovement.objects.filter(reverses__isnull=False).delete()  # a reversal PROTECTs its movement
+    VegetationWaterMovement.objects.all().delete()  # PROTECT on containers, partite, counterparties
+    VegetationWaterContainer.objects.all().delete()
+    PomaceMovement.objects.filter(reverses__isnull=False).delete()
+    PomaceMovement.objects.all().delete()  # PROTECT on weighings, DDT, documents, partite, customers, inventories
+    PomaceInventory.objects.all().delete()
+    HaccpEntry.objects.all().delete()  # PROTECT on tanks, non-conformities and files
+    NonConformity.objects.all().delete()  # its links to tanks, lots and partite with it
+    ComplianceDocument.objects.all().delete()
+    MillingTemperatureReading.objects.all().delete()
     SianOperation.objects.update(corrects=None)  # a revision PROTECTs the line it corrects
     SianOperation.objects.all().delete()  # PROTECT on runs, notes, batches, movements, tanks, submissions
     SianSubmission.objects.all().delete()
-    OilClassification.objects.all().delete()  # PROTECT on tanks and owners
+    OilClassification.objects.all().delete()  # PROTECT on tanks, owners and analyses
+    OilAnalysis.objects.all().delete()  # PROTECT on samples, laboratories, panels, certificates
+    OilSample.objects.all().delete()  # PROTECT on tanks, owners, partite and lots
+    ProtectedFile.objects.all().delete()  # after every row that cites one
     DeliveryNote.objects.all().delete()  # its lines PROTECT runs, formats and movements
     BottlingRun.objects.all().delete()  # PROTECT on its movement, tank, owner and request
     BottlingOrder.objects.all().delete()
@@ -125,6 +178,10 @@ def wipe_operational_data():
     PaymentAllocation.objects.all().delete()
     Payment.objects.all().delete()  # PROTECT on its fiscal document
     FiscalDocumentCredit.objects.all().delete()
+    # a void or a return of the RT PROTECTs its original and cannot lose it (wave G): the documents
+    # nobody voids or returns first, until none is left
+    while FiscalDocument.objects.filter(rt_corrections__isnull=True).delete()[0]:
+        pass
     FiscalDocument.objects.all().delete()
     PartitaCredit.objects.all().delete()
     TankMovement.objects.filter(reverses__isnull=False).delete()  # a reversal PROTECTs its movement
