@@ -366,6 +366,8 @@ test.describe.serial('Registro SIAN', () => {
 
       // from the tank's flyout to its classifications in the registry
       await page.goto('/tanks')
+      // the full run makes more tanks than a page: find this one by its code
+      await page.locator('[data-test-subj="tanks-table"] [data-test-subj="data-table-search"]').fill(tank.code)
       await page.locator(`[data-test-subj="tanks-row-${tank.code}"] [data-test-subj="tanks-detail-open"]`).click()
       await page.locator(`[data-test-subj="tanks-detail-${tank.code}"] [data-test-subj="sian-tank-classifications"]`).click()
       await expect(page).toHaveURL(new RegExp(`/sian_registry\\?tab=classifications&tank_id=${tank.id}`))

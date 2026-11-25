@@ -132,7 +132,10 @@ test.describe('Botti e serbatoi', () => {
     const tank = await s.createTank({ capacity: '500' })
     const { movement } = await s.openingBalance({ tank, kg: '7.50' })
     await page.goto('/tanks')
-    await expect(page.locator('[data-test-subj="tanks-table"]')).toContainText('Botte Nord')
+    // the full run makes more tanks than a page (the seed's Botte Nord may be on the next one):
+    // the table is there with this test's own tank, found by its code
+    await page.locator('[data-test-subj="tanks-table"] [data-test-subj="data-table-search"]').fill(tank.code)
+    await expect(page.locator('[data-test-subj="tanks-table"]')).toContainText(tank.code)
     const table = page.locator('[data-test-subj="tanks-recent-movements"] [data-test-subj="data-table"]')
     await expect(table.locator('.euiTableHeaderMobile')).toBeVisible()
     await expect(table.locator(`tbody tr[data-test-subj="tanks-recent-row-${movement.id}"]`)).toContainText(kgPattern('7.50'))
