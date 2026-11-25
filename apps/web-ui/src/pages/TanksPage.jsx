@@ -34,6 +34,8 @@ import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
 import StockOperationFlyout from '../features/stock/StockOperationFlyout'
 import TankDetailFlyout, { fillColor, fillOf } from '../features/stock/TankDetailFlyout'
 import TankQualificationBadge from '../features/stock/TankQualificationBadge'
+// ADM-4: the capacity in kg of the SIAN container registry (ANAGSILO)
+import { TankCapacityKgCell, parseCapacityKg } from '../features/sian/TankCapacityKg'
 import { KIND_GROUPS, kgText, kindGroup, litersText, ownerLabel, signedText, tankLabel, warningText } from '../features/stock/stockFormat'
 
 const statusColorMap = {
@@ -43,7 +45,7 @@ const statusColorMap = {
   full: 'warning',
 }
 const STATUSES = Object.keys(statusColorMap)
-const emptyTankForm = { code: '', sian_code: '', name: '', capacity_liters: '', material: '', location: '', status: 'available', notes: '' }
+const emptyTankForm = { code: '', sian_code: '', name: '', capacity_liters: '', capacity_kg: '', material: '', location: '', status: 'available', notes: '' }
 const RECENT_PAGE_SIZE = 200
 const OPERATIONS = Object.freeze([
   { kind: 'withdrawal', subject: 'tanks-new-withdrawal', capability: 'stock.move', icon: 'exportAction' },
@@ -128,10 +130,17 @@ export default function TanksPage({ user }) {
   const handleCreateTank = async (event) => {
     event.preventDefault()
     if (saving) return
+    // the capacity in kg is optional (ADM-4): sent only when given, as a decimal with 2 decimals
+    const capacityKg = parseCapacityKg(tankForm.capacity_kg)
+    if (capacityKg === undefined) {
+      setSaveError(t('sian.tanks.capacity_invalid'))
+      return
+    }
+    const { capacity_kg: _capacityText, ...fields } = tankForm
     setSaving(true)
     setSaveError('')
     try {
-      const data = await apiFetch('/storage-tanks/', { method: 'POST', body: tankForm })
+      const data = await apiFetch('/storage-tanks/', { method: 'POST', body: capacityKg ? { ...fields, capacity_kg: capacityKg } : fields })
       if (data?.id) {
         undoStore.setLastAction({
           type: 'tank_create',
@@ -157,6 +166,7 @@ export default function TanksPage({ user }) {
     label: tankLabel(tank),
     fill: fillOf(tank),
     kg_number: toNumber(tank.current_kg) ?? 0,
+    capacity_kg_number: toNumber(tank.capacity_kg),
     free_number: toNumber(tank.free_liters) ?? 0,
     owners_text: (tank.owners || []).map((owner) => ownerLabel(owner, t)).join(', '),
     multi_owner: (tank.warnings || []).find((warning) => warning.code === 'tank_multiple_owners') ?? null,
@@ -201,6 +211,10 @@ export default function TanksPage({ user }) {
     },
     { field: 'kg_number', name: t('tanks.kg'), dataType: 'number', align: 'right', render: (_value, tank) => kgText(tank.current_kg) },
     { field: 'free_number', name: t('tanks.free'), dataType: 'number', align: 'right', render: (_value, tank) => `${litersText(tank.free_liters)} / ${litersText(tank.capacity_liters)}` },
+    {
+      id: 'capacity_kg', field: 'capacity_kg_number', name: t('sian.tanks.capacity_kg'), dataType: 'number', align: 'right',
+      render: (_value, tank) => <TankCapacityKgCell tank={tank} user={user} onSaved={() => load()} />,
+    },
     { id: 'owners', field: 'owners_text', name: t('tanks.owners'), render: (value) => value || '—' },
     {
       field: 'status_key',
@@ -355,6 +369,9 @@ export default function TanksPage({ user }) {
               <EuiFormRow label={t('tanks.name')} fullWidth><EuiFieldText fullWidth name="name" data-test-subj="tanks-form-name" value={tankForm.name} onChange={(e) => setTankForm({ ...tankForm, name: e.target.value })} required /></EuiFormRow>
               <EuiFormRow label={t('tanks.capacity')} fullWidth>
                 <EuiFieldNumber fullWidth append="L" inputMode="decimal" min={0.01} step={0.01} data-test-subj="tanks-form-capacity" value={tankForm.capacity_liters} onChange={(e) => setTankForm({ ...tankForm, capacity_liters: e.target.value })} required />
+              </EuiFormRow>
+              <EuiFormRow label={t('sian.tanks.capacity_kg')} fullWidth helpText={t('sian.tanks.capacity_help')}>
+                <EuiFieldText fullWidth append="kg" inputMode="decimal" data-test-subj="tanks-form-capacity-kg" value={tankForm.capacity_kg} onChange={(e) => setTankForm({ ...tankForm, capacity_kg: e.target.value })} />
               </EuiFormRow>
               <EuiFormRow label={t('tanks.material')} fullWidth><EuiFieldText fullWidth data-test-subj="tanks-form-material" value={tankForm.material} onChange={(e) => setTankForm({ ...tankForm, material: e.target.value })} /></EuiFormRow>
               <EuiFormRow label={t('tanks.location')} fullWidth><EuiFieldText fullWidth data-test-subj="tanks-form-location" value={tankForm.location} onChange={(e) => setTankForm({ ...tankForm, location: e.target.value })} /></EuiFormRow>

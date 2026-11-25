@@ -49,6 +49,11 @@ export const AUDIT_EVENT_TYPES = [
   // ADM-6: by-products (articles, classification, stock movements, sales and their documents)
   'byproduct.product_created', 'byproduct.product_updated', 'byproduct.classified', 'byproduct.movement_recorded',
   'byproduct.sale_recorded', 'byproduct.sale_voided', 'byproduct.document_linked',
+  // ADM-4: the SIAN register (drafts, review, confirmation, export, outcome, revisions, codes)
+  'sian.draft_created', 'sian.draft_updated', 'sian.draft_cancelled', 'sian.draft_deleted', 'sian.draft_edited',
+  'sian.confirmation_invalidated', 'sian.rettifica_created', 'sian.confirmed', 'sian.second_confirmed', 'sian.unconfirmed',
+  'sian.discarded', 'sian.manual_recorded', 'sian.rebuilt', 'sian.exported', 'sian.file_downloaded', 'sian.uploaded',
+  'sian.outcome_recorded', 'sian.outcome_imported', 'sian.code_changed', 'customer.sian_subject_changed',
   'charges.line_added', 'charges.line_removed', 'charges.closed', 'charges.reopened',
   'price_list.created', 'price_list.updated', 'price_list.deleted',
   'price_list.item_added', 'price_list.item_updated', 'price_list.item_removed',

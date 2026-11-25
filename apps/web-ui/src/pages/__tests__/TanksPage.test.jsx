@@ -269,6 +269,25 @@ describe('TanksPage', { timeout: 30_000 }, () => {
 
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ type: 'tank_create', page: 'tanks', undo: { endpoint: '/storage-tanks/99/', method: 'DELETE' } }))
     expect(writes('/storage-tanks/')[0].body).toMatchObject({ code: 'T099', sian_code: 'S9', capacity_liters: '500' })
+    // no capacity in kg given: none sent (ADM-4, optional)
+    expect(writes('/storage-tanks/')[0].body).not.toHaveProperty('capacity_kg')
+  })
+
+  // ADM-4: the capacity in kg of the SIAN container registry, optional, two decimals
+  it('sends the capacity in kg of a new tank as a decimal with two decimals', async () => {
+    answers['/storage-tanks/'] = json({ id: 99, code: 'T099' }, 201)
+    renderPage()
+    await screen.findByTestId('tanks-row-T001')
+    expect(screen.getByTestId('tanks-capacity-kg-T001')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('tanks-new'))
+    const flyout = await screen.findByTestId('tanks-form-flyout')
+    fireEvent.change(within(flyout).getByTestId('tanks-form-code'), { target: { value: 'T099' } })
+    fireEvent.change(within(flyout).getByTestId('tanks-form-name'), { target: { value: 'Botte E2E' } })
+    fireEvent.change(within(flyout).getByTestId('tanks-form-capacity'), { target: { value: '500' } })
+    fireEvent.change(within(flyout).getByTestId('tanks-form-capacity-kg'), { target: { value: '458,1' } })
+    fireEvent.click(screen.getByTestId('tanks-form-save'))
+    await waitFor(() => expect(writes('/storage-tanks/')).toHaveLength(1))
+    expect(writes('/storage-tanks/')[0].body).toMatchObject({ code: 'T099', capacity_liters: '500', capacity_kg: '458.10' })
   })
 
   it('registers no undo and keeps the form open when the server refuses', async () => {

@@ -11,10 +11,10 @@ const SIAN_REGISTRY = /^(Registro SIAN|SIAN registry)$/
 const BYPRODUCTS = /^(Sottoprodotti|By-products)$/
 const ADMIN_POLICIES = /^(Regole amministrative|Administrative rules)$/
 const DENIED = /Non hai permesso|You do not have permission/i
-// [menu label, path, placeholder]; ADM-3 filled the bottling page in (its own spec: bottling.spec.js)
+// [menu label, path, page]; ADM-3, ADM-4 and ADM-6 filled their pages in (bottling, sian, byproducts specs)
 const PAGES = [
   [BOTTLING, '/bottling', 'bottling-page'],
-  [SIAN_REGISTRY, '/sian_registry', 'sian-placeholder'],
+  [SIAN_REGISTRY, '/sian_registry', 'sian-page'], // ADM-4 filled it in: its page (sian.spec.js)
   [BYPRODUCTS, '/byproducts', 'byprod-page'], // ADM-6 filled it in: its page (byproducts.spec.js)
 ]
 const WAVE_E_SECTIONS = ['compliance', 'stock', 'credits', 'notifications']

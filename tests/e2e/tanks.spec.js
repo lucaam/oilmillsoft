@@ -34,6 +34,39 @@ test.describe('Botti e serbatoi', () => {
     }
   })
 
+  // ADM-4: the capacity in kg the SIAN container registry (ANAGSILO) asks for, never on the tablet
+  test('ADM-4: la capacità in kg si indica alla creazione e si cambia dalla lista', async ({ page }) => {
+    const code = `E2K${Date.now().toString().slice(-5)}`
+    let tankId = null
+    try {
+      await page.goto('/tanks')
+      await page.locator('[data-test-subj="tanks-new"]').click()
+      await page.locator('[data-test-subj="tanks-form-code"]').fill(code)
+      await page.locator('[data-test-subj="tanks-form-name"]').fill('Botte capacità kg')
+      await page.locator('[data-test-subj="tanks-form-capacity"]').fill('500')
+      await page.locator('[data-test-subj="tanks-form-capacity-kg"]').fill('458')
+      const created = page.waitForResponse((response) => response.url().includes('/api/v1/storage-tanks/') && response.request().method() === 'POST')
+      await page.locator('[data-test-subj="tanks-form-save"]').click()
+      const body = await (await created).json()
+      tankId = body.id
+      expect(body.capacity_kg).toBe('458.00')
+      const row = page.locator(`[data-test-subj="tanks-row-${code}"]`)
+      await expect(row.locator(`[data-test-subj="tanks-capacity-kg-${code}"]`)).toContainText(kgPattern('458'))
+
+      await row.locator('[data-test-subj="tanks-capacity-kg-edit"]').click()
+      const modal = page.locator('[data-test-subj="sian-tank-capacity-modal"]')
+      await modal.locator('[data-test-subj="sian-tank-capacity-input"]').fill('460,5')
+      const saved = page.waitForResponse((response) => response.url().endsWith(`/api/v1/storage-tanks/${tankId}/`) && response.request().method() === 'PATCH')
+      await modal.locator('[data-test-subj="sian-tank-capacity-save"]').click()
+      expect((await saved).status()).toBe(200)
+      await expect(modal).toHaveCount(0)
+      await expect(row.locator(`[data-test-subj="tanks-capacity-kg-${code}"]`)).toContainText(kgPattern('460.5'))
+      expect((await (await page.request.get(`/api/v1/storage-tanks/${tankId}/`)).json()).capacity_kg).toBe('460.50')
+    } finally {
+      if (tankId) await page.request.delete(`/api/v1/storage-tanks/${tankId}/`, { headers: await csrfHeaders(page.request) })
+    }
+  })
+
   test('J4: un movimento compare con i kg, si filtra per tipo e si storna con un motivo (non si elimina)', async ({ page }) => {
     const s = stockApi(page)
     const tank = await s.createTank({ capacity: '500' })
