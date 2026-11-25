@@ -22,6 +22,8 @@ import { useNotificationContext } from '../notifications/NotificationProvider'
 // filtered by role: WP-NOT adds its staff types there, never here
 import { notificationLabelKey, notificationTypesFor } from '../notifications/notificationTypes'
 import { invalidateOilSettings } from '../features/oil/oilSettings'
+// wave F (ADM-3): the mill's legal data, the sender of the DDT
+import MillLegalDataPanel from '../features/bottling/MillLegalDataPanel'
 
 const defaultSettings = {
   box_tare_kg: '5.500',
@@ -374,6 +376,9 @@ export default function SettingsPage({ user, refreshUser }) {
                 <SaveBar isLoading={appSaving} isDisabled={appLoading || !appLoaded} label={t('settings.operational_save')} testSubj="settings-operational-save" />
               </EuiForm>
             </EuiPanel>
+
+            <EuiSpacer size="l" />
+            <MillLegalDataPanel user={user} />
           </>
         )}
       </EuiPageTemplate.Section>

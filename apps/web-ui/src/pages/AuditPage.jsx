@@ -32,6 +32,10 @@ export const AUDIT_EVENT_TYPES = [
   'oil_correction.requested', 'oil_correction.approved', 'oil_correction.rejected', 'oil_correction.cancelled',
   // F6+ADM-2: delivery and molenda, stock
   'delivery.recorded', 'delivery.undone', 'stock.movement_recorded',
+  // ADM-3: formats, bottling requests and runs (lots), delivery notes
+  'packaging_format.created', 'packaging_format.updated', 'packaging_format.deleted',
+  'bottling.order_created', 'bottling.order_updated', 'bottling.order_cancelled', 'bottling.order_closed',
+  'bottling.order_reopened', 'bottling.run_recorded', 'bottling.run_reversed', 'ddt.issued', 'ddt.voided', 'ddt.printed',
   // WP-PAG+ADM-5: credits, payments, fiscal documents, reconciliation
   'credit.opened', 'credit.amount_changed', 'credit.due_date_changed', 'credit.cancelled', 'credit.reminder_requested',
   'payment.recorded', 'payment.allocated', 'payment.unallocated', 'payment.document_linked', 'payment.voided',

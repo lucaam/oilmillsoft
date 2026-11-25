@@ -96,11 +96,11 @@ describe('routes and capabilities', () => {
 })
 
 // Wave F placeholders (amministrazione-sian-pacchetti.md §2 F0): ADM-3, ADM-4 and ADM-6 fill
-// them in; until then a page shows its title and calls no API (ADM-6 filled the by-products:
-// features/byproducts/__tests__).
+// them in; until then a page shows its title and calls no API. ADM-3 filled bottling in (its
+// page: features/bottling/__tests__/bottlingPage.test.jsx) and ADM-6 the by-products
+// (features/byproducts/__tests__).
 describe('wave F placeholder pages', () => {
   it.each([
-    ['bottling', 'Confezionamento', 'bottling-placeholder'],
     ['sian_registry', 'Registro SIAN', 'sian-placeholder'],
   ])('%s shows its title and calls no API', (id, title, testSubj) => {
     const fetchMock = vi.fn()
@@ -117,7 +117,7 @@ describe('wave F placeholder pages', () => {
 // also the legal thresholds. The route is for ADMINS only; inside, a new version of a legal
 // threshold is for the superuser only (thresholds.write), every policy is editable by both
 // (compliance.policy, stock.admin, credits.policy, ADMINS for the notifications). The wave F
-// sections (bottling, sian) hold the F0 placeholders: no request until ADM-3 and ADM-4.
+// section bottling (ADM-3) reads its policy; sian holds the F0 placeholder until ADM-4.
 describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeout: 20_000 }, () => {
   const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
   const ANSWERS = {
@@ -148,6 +148,11 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
       updated_at: null, updated_by_username: null,
     },
     '/admin-policy/byproducts/': { byproduct_unverified_sale: 'confirm', updated_at: null, updated_by_username: null },
+    '/admin-policy/bottling/': {
+      lot_format: 'L{yy}-{nnnn}', packaged_max_liters: '5.00', packaged_max_liters_catering: '25.00', bottling_density_min: '0.9000',
+      bottling_density_max: '0.9300', bottling_autoclose: true, bottling_default_labelled: true, updated_at: null, updated_by: null,
+      next_lot: { year: 2026, number: 7, code: 'L26-0007' },
+    },
   }
   // the API path of a request, without the base and the query
   const pathOf = (url) => new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')
@@ -210,8 +215,13 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     expect(within(notifications).getByTestId('policy-notify-save')).toBeInTheDocument()
     expect(within(notifications).queryByTestId('policy-notify-read-only')).toBeNull()
 
-    // bottling (ADM-3) and sian (ADM-4): their tabs open their panel
-    for (const id of ['bottling', 'sian']) expect(open(id)).toBeInTheDocument()
+    // bottling (ADM-3): the lot format with the preview of the next lot, editable
+    const bottling = open('bottling')
+    expect(await within(bottling).findByTestId('policy-bottling-lot-format')).toHaveValue('L{yy}-{nnnn}')
+    expect(within(bottling).getByTestId('policy-bottling-next-lot')).toHaveTextContent('L26-0007')
+    expect(within(bottling).getByTestId('policy-bottling-save')).toBeInTheDocument()
+    // sian (ADM-4): its tab opens its panel
+    expect(open('sian')).toBeInTheDocument()
 
     // by-products (ADM-6): the sale of an article not verified, editable by the ADMINS
     const byproducts = open('byproducts')
@@ -222,7 +232,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     // every panel read its own section, and nothing was written
     expect(new Set(requests())).toEqual(new Set([
       'GET /admin-policy/compliance/', 'GET /regulatory-thresholds/', 'GET /admin-policy/stock/', 'GET /admin-policy/credits/',
-      'GET /admin-policy/notifications/', 'GET /admin-policy/byproducts/',
+      'GET /admin-policy/notifications/', 'GET /admin-policy/byproducts/', 'GET /admin-policy/bottling/',
     ]))
   })
 })

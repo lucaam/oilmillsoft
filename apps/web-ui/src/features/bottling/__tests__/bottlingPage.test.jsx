@@ -1,0 +1,155 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { EuiProvider } from '@elastic/eui'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const toasts = vi.hoisted(() => [])
+vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }) }))
+const printed = vi.hoisted(() => [])
+vi.mock('../../../lib/print', () => ({ openPdf: (blob, options) => printed.push(options) }))
+
+import BottlingPage from '../../../pages/BottlingPage'
+
+// The page of the bottling (amministrazione-sian-pacchetti.md §8.5): the requests, the DDT and
+// the formats, by role.
+const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body, blob: async () => new Blob(['%PDF']) })
+const LAT5 = { id: 1, code: 'LAT5', name: 'Latta 5 L', kind: 'can', capacity_liters: '5.000', for_catering: false, is_active: true, packaged: true,
+  max_liters: '5.00', in_use: true, position: 1, price_list_item_code: '' }
+const BOT025 = { id: 6, code: 'BOT025', name: 'Bottiglia 0,25 L', kind: 'bottle', capacity_liters: '0.250', for_catering: false, is_active: true,
+  packaged: true, max_liters: '5.00', in_use: false, position: 6, price_list_item_code: '' }
+const ORDER = {
+  id: 41, status: 'open', customer: { id: 7, customer_number: 'C0007', full_name: 'Mario Rossi' }, campaign: { id: 5, label: '2026/27' },
+  preferred_tank: null, requested_at: '2026-11-25T09:00:00+01:00', notes: '', cancel_reason: '', can_edit_lines: true,
+  lines: [{ id: 1, format: LAT5, quantity: 30, liters: '150.00' }], expected_liters: '150.00', bottled_liters: '0.00', returned_liters: '0.00',
+  residual_liters: '0.00', runs: [],
+}
+const NOTE = {
+  id: 3, year: 2026, number: 12, label: '12/2026', issued_on: '2026-11-25', customer: { id: 7, customer_number: 'C0007' }, recipient_name: 'Mario Rossi',
+  status: 'issued', print_count: 0, total_liters: '150.00', total_kg: '0.00', copies: ['mill', 'customer'],
+  lines: [{ id: 1, kind: 'packaged', run_id: 9, lot_code: 'L26-0007', order_id: 41, format: LAT5, units: 30, liters: '150.00' }],
+}
+const page = (results) => [200, { count: results.length, next: null, results }]
+let requests
+
+function stub(routes) {
+  requests = []
+  vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => {
+    const method = options.method || 'GET'
+    const path = new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')
+    const body = options.body ? JSON.parse(options.body) : undefined
+    requests.push({ method, path, body })
+    const handler = routes[`${method} ${path}`]
+    if (!handler) return json({ detail: 'not mocked' }, 404)
+    const [status, answer] = typeof handler === 'function' ? handler(body) : handler
+    return json(answer, status)
+  }))
+}
+const show = (role) => render(
+  <MemoryRouter><EuiProvider colorMode="light"><BottlingPage user={{ role, policy_roles: {} }} /></EuiProvider></MemoryRouter>,
+)
+
+beforeEach(() => {
+  toasts.length = 0
+  printed.length = 0
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('BottlingPage', { timeout: 30_000 }, () => {
+  it('lists the requests and opens one', async () => {
+    stub({ 'GET /bottling/orders/': page([ORDER]), 'GET /bottling/orders/41/': [200, ORDER] })
+    show('office')
+    expect(screen.getByRole('heading', { name: 'Confezionamento' })).toBeInTheDocument()
+    expect(screen.getByTestId('bottling-tab-orders')).toHaveAttribute('aria-selected', 'true')
+    const row = await screen.findByTestId('bottling-order-row-41')
+    expect(row).toHaveTextContent('C0007 · Mario Rossi')
+    expect(row).toHaveTextContent('150,00 L')
+    expect(screen.getByTestId('bottling-order-new')).toBeInTheDocument()
+    fireEvent.click(within(row).getByTestId('bottling-order-open'))
+    expect(await screen.findByTestId('bottling-order-flyout')).toBeInTheDocument()
+    expect(await screen.findByTestId('bottling-expected-liters')).toHaveTextContent('150,00 L')
+  })
+
+  it('the DDT tab prints a DDT; voiding is for the administrators', async () => {
+    let note = NOTE
+    stub({
+      'GET /bottling/orders/': page([]),
+      'GET /delivery-notes/': () => page([note]),
+      'POST /delivery-notes/3/pdf/': [200, {}],
+      'POST /delivery-notes/3/void/': (body) => {
+        note = { ...NOTE, status: 'voided' }
+        return [200, { note, reopened_order_ids: [41], body }]
+      },
+    })
+    show('admin')
+    fireEvent.click(screen.getByTestId('bottling-tab-ddt'))
+    const row = await screen.findByTestId('ddt-row-2026-12')
+    expect(row).toHaveTextContent('12/2026')
+    expect(row).toHaveTextContent('L26-0007')
+    fireEvent.click(within(row).getByTestId('ddt-print'))
+    await waitFor(() => expect(printed).toEqual([{ filename: 'ddt-2026-12.pdf' }]))
+    fireEvent.click(within(row).getByTestId('ddt-void'))
+    const modal = await screen.findByTestId('ddt-void-modal')
+    fireEvent.change(within(modal).getByTestId('ddt-void-reason'), { target: { value: 'Formati scambiati nel documento' } })
+    fireEvent.click(within(modal).getByTestId('ddt-void-confirm'))
+    await waitFor(() => expect(requests.some((request) => request.path === '/delivery-notes/3/void/')).toBe(true))
+    expect(requests.find((request) => request.path === '/delivery-notes/3/void/').body).toEqual({ reason: 'Formati scambiati nel documento' })
+    await waitFor(() => expect(within(screen.getByTestId('ddt-row-2026-12')).queryByTestId('ddt-void')).toBeNull())
+  })
+
+  it('the office sees the DDT without the void and the formats read-only', async () => {
+    stub({ 'GET /bottling/orders/': page([]), 'GET /delivery-notes/': page([NOTE]), 'GET /packaging-formats/': page([LAT5, BOT025]) })
+    show('office')
+    fireEvent.click(screen.getByTestId('bottling-tab-ddt'))
+    const row = await screen.findByTestId('ddt-row-2026-12')
+    expect(within(row).queryByTestId('ddt-void')).toBeNull()
+    expect(within(row).getByTestId('ddt-print')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('bottling-tab-formats'))
+    expect(await screen.findByTestId('format-row-LAT5')).toBeInTheDocument()
+    expect(screen.queryByTestId('format-new')).toBeNull()
+    expect(screen.queryByTestId('format-edit')).toBeNull()
+  })
+
+  it('the administrator edits a format in use without its capacity, and creates a new one', async () => {
+    stub({
+      'GET /bottling/orders/': page([]),
+      'GET /packaging-formats/': page([LAT5, BOT025]),
+      'PATCH /packaging-formats/1/': (body) => [200, { ...LAT5, ...body }],
+      'POST /packaging-formats/': (body) => [201, { ...BOT025, id: 8, ...body }],
+    })
+    show('admin')
+    fireEvent.click(screen.getByTestId('bottling-tab-formats'))
+    const row = await screen.findByTestId('format-row-LAT5')
+    expect(within(row).queryByTestId('format-delete')).toBeNull() // in use
+    expect(within(screen.getByTestId('format-row-BOT025')).getByTestId('format-delete')).toBeInTheDocument()
+    fireEvent.click(within(row).getByTestId('format-edit'))
+    const flyout = await screen.findByTestId('format-flyout')
+    expect(within(flyout).getByTestId('format-in-use')).toBeInTheDocument()
+    expect(within(flyout).getByTestId('format-capacity')).toBeDisabled()
+    fireEvent.change(within(flyout).getByTestId('format-name'), { target: { value: 'Latta da 5 litri' } })
+    fireEvent.click(within(flyout).getByTestId('format-save'))
+    await waitFor(() => expect(screen.queryByTestId('format-flyout')).toBeNull())
+    expect(requests.find((request) => request.method === 'PATCH').body).toEqual({ name: 'Latta da 5 litri', is_active: true, price_list_item_code: '', position: 1 })
+    fireEvent.click(screen.getByTestId('format-new'))
+    const created = await screen.findByTestId('format-flyout')
+    fireEvent.change(within(created).getByTestId('format-code'), { target: { value: 'lat10r' } })
+    fireEvent.change(within(created).getByTestId('format-name'), { target: { value: 'Latta 10 L ristorazione' } })
+    fireEvent.change(within(created).getByTestId('format-kind'), { target: { value: 'can' } })
+    fireEvent.change(within(created).getByTestId('format-capacity'), { target: { value: '10' } })
+    fireEvent.click(within(created).getByTestId('format-catering'))
+    expect(within(created).getByTestId('format-catering-note')).toHaveTextContent(/solo uso cucina/)
+    fireEvent.click(within(created).getByTestId('format-save'))
+    await waitFor(() => expect(requests.some((request) => request.method === 'POST')).toBe(true))
+    expect(requests.find((request) => request.method === 'POST').body).toEqual({
+      code: 'LAT10R', name: 'Latta 10 L ristorazione', kind: 'can', capacity_liters: '10', for_catering: true, is_active: true,
+      price_list_item_code: '', position: 0,
+    })
+  })
+
+  it('a failed load is an error with a retry, never an empty list', async () => {
+    stub({ 'GET /bottling/orders/': [500, { detail: 'Errore del server' }] })
+    show('office')
+    expect(await screen.findByText(/Errore del server/)).toBeInTheDocument()
+  })
+})
