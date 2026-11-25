@@ -25,7 +25,9 @@ from .audit import record as audit
 
 LEGACY_DENSITY = Decimal("0.9160")  # migration 0064's default for a movement without a batch
 
-TANK_FIELDS = ("code", "name", "capacity_liters", "material", "location", "status", "notes", "sian_code", "retired_at")
+TANK_FIELDS = (
+    "code", "name", "capacity_liters", "capacity_kg", "material", "location", "status", "notes", "sian_code", "retired_at",
+)
 
 
 def tank_snapshot(tank):
@@ -33,6 +35,8 @@ def tank_snapshot(tank):
         "id": tank.id,
         "code": tank.code,
         "capacity_liters": decimal_text(tank.capacity_liters, LITERS),
+        # ADM-4 (wave F): the capacity in kg of the SIAN container registry (ANAGSILO)
+        "capacity_kg": decimal_text(tank.capacity_kg, LITERS) if tank.capacity_kg is not None else None,
         "material": tank.material,
         "location": tank.location,
         "status": tank.status,

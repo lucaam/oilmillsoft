@@ -1,0 +1,502 @@
+"""The checks of the SIAN lines before the confirmation and the export (docs/specs/amministrazione-
+parere-ondata-f.md §2, "Controlli prima della conferma", which prevails; amministrazione-sian-
+pacchetti.md §9.3).
+
+Each check is ``block`` (the line is not confirmed) or ``warn`` (confirmed once acknowledged).
+The **fixed** ones are integrity checks and cannot be configured; the others follow
+``AdminPolicy.sian_check_policies`` (``{code: "block" | "warn"}``). A result is ``{"code",
+"severity", "passed", "message"?, ...details}`` with ids, kg, codes and dates only; only the checks
+that apply to the line are listed.
+
+| Code | Default | What |
+|---|---|---|
+| ``code_valid`` | block, fixed | the code exists and is valid on the date; a ``needs_code`` draft has its code |
+| ``campaign_from_date`` | block, fixed | the campaign is the one of ``operation_date`` |
+| ``unit_consistency`` | block, fixed | bulk codes in kg without litres; T9 in litres; TL in both; T0A without a tank |
+| ``quantity_positive`` | block, fixed | kg or litres > 0, but for a ``cancel`` |
+| ``lot_ddt_linked`` | block, fixed | TL/T9 with their lot; T9 with an issued DDT |
+| ``source_unchanged`` | block, fixed, at the export | the snapshot of the confirmation is what the source gives now |
+| ``needs_review`` | warn, fixed | the line changed after a confirmation: acknowledged as reviewed |
+| ``stock_non_negative`` | block | the register's stock of (tank, owner, category) never below zero (``ledger``) |
+| ``category_consistent`` | block | a category on every line; an unload of the category in stock; a transfer keeps it |
+| ``origin_required`` | block | the origin for EVO, virgin, pending; DOP/IGP with "13" and the denomination |
+| ``tl_t9_balance`` | block | Σ T9 litres of a lot ≤ the litres of its TL |
+| ``subject_code`` | block | a third-party line with the customer's effective CUAA |
+| ``tank_code`` | block | the tank (and the destination) with its SIAN code where the code needs one |
+| ``pending_correction`` | block | no oil correction waiting on the partita |
+| ``document_required`` | block for T9; warn for T6, C4, T0A, T0B | a document with its number, or "see the notes" with the notes |
+| ``older_drafts_pending`` | warn | older drafts not sent for the same tank and owner (chronological order) |
+| ``chronological_order`` | warn | no line sent more recent for the same tank and owner |
+| ``deadline`` | warn | ``due_date`` not past; acknowledged with a reason (``sian_malfunction``: AGEA's attestation) |
+| ``density_range`` | warn | oil measured in litres (or a lot): density between 0.9000 and 0.9300 |
+| ``code_unverified`` | warn | a code not verified on the specification in force |
+| ``fascicolo`` | warn | the producer of a T0A/T0B without a fascicolo for the campaign (the message says why it is not a block) |
+| ``establishment_code`` | warn; block with an official adapter | the establishment code of the mill |
+
+Never a check on payments, fiscal documents or the fiscal reconciliation (principle 3).
+"""
+
+from collections import defaultdict
+from decimal import Decimal
+
+from django.utils import timezone
+
+from ...models import Campaign, MillingBatch, OilCorrection, SianOperation
+from . import (
+    AWAITING_SECOND,
+    CANCEL,
+    CANCELLED,
+    CATEGORIES,
+    CONFIRMED,
+    DRAFT,
+    OPEN_STATUSES,
+    ORIGIN_CATEGORIES,
+    ORIGIN_CODES,
+    ORIGIN_DOP_IGP,
+    REJECTED,
+    SENT_STATUSES,
+    TRANSFER_CODES,
+    ZERO,
+    ledger,
+    quantize,
+    text,
+)
+
+BLOCK, WARN = "block", "warn"
+BY_CODE = "by_code"
+CHECKS = {
+    "code_valid": (BLOCK, True),
+    "campaign_from_date": (BLOCK, True),
+    "unit_consistency": (BLOCK, True),
+    "quantity_positive": (BLOCK, True),
+    "lot_ddt_linked": (BLOCK, True),
+    "source_unchanged": (BLOCK, True),
+    "needs_review": (WARN, True),
+    "stock_non_negative": (BLOCK, False),
+    "category_consistent": (BLOCK, False),
+    "origin_required": (BLOCK, False),
+    "tl_t9_balance": (BLOCK, False),
+    "subject_code": (BLOCK, False),
+    "tank_code": (BLOCK, False),
+    "pending_correction": (BLOCK, False),
+    "document_required": (BY_CODE, False),
+    "older_drafts_pending": (WARN, False),
+    "chronological_order": (WARN, False),
+    "deadline": (WARN, False),
+    "density_range": (WARN, False),
+    "code_unverified": (WARN, False),
+    "fascicolo": (WARN, False),
+    "establishment_code": (WARN, False),
+}
+CONFIGURABLE = tuple(code for code, (_default, fixed) in CHECKS.items() if not fixed)
+FIXED = tuple(code for code, (_default, fixed) in CHECKS.items() if fixed)
+DOCUMENT_BLOCK_CODES = frozenset({"T9"})
+DOCUMENT_WARN_CODES = frozenset({"T6", "C4", "T0A", "T0B"})
+DENSITY_MIN, DENSITY_MAX = Decimal("0.9000"), Decimal("0.9300")
+REAL_DOCUMENTS = frozenset({"ddt", "customer_ddt", "invoice", "commercial"})
+DEADLINE_REASON_CODES = ("sian_malfunction", "other")
+FASCICOLO_MESSAGE = (
+    "Il produttore non ha il fascicolo aziendale per la campagna. La registrazione resta dovuta: non "
+    "registrare sarebbe un'omessa registrazione. La L. 9/2013 art. 16 c. 3 sanziona però il frantoio che annota "
+    "olive od olio di un produttore senza fascicolo: verifica il fascicolo prima di inviare."
+)
+
+
+def default_severity(code, line=None) -> str:
+    default, _fixed = CHECKS[code]
+    if default == BY_CODE:
+        return BLOCK if line is not None and ledger.code_of(line) in DOCUMENT_BLOCK_CODES else WARN
+    return default
+
+
+def severity(code, policy, line=None, *, official=False) -> str:
+    """The severity of ``code``: the fixed default, else the policy's exception, else the default;
+    ``establishment_code`` is a block with an official adapter."""
+    if code == "establishment_code" and official:
+        return BLOCK
+    default, fixed = CHECKS[code]
+    if fixed:
+        return default
+    configured = (policy.sian_check_policies or {}).get(code)
+    if configured in (BLOCK, WARN):
+        return configured
+    return default_severity(code, line)
+
+
+def catalogue(policy, *, official=False) -> list:
+    """Every check with its default, whether it is fixed and its severity now (the policy panel)."""
+    rows = []
+    for code, (default, fixed) in CHECKS.items():
+        configured = (policy.sian_check_policies or {}).get(code)
+        rows.append({"code": code, "default": default, "fixed": fixed,
+                     "severity": configured if not fixed and configured in (BLOCK, WARN) else default,
+                     **({"official_block": True} if code == "establishment_code" and official else {})})
+    return rows
+
+
+class Results:
+    """The results of the lines being checked, per line id."""
+
+    def __init__(self, policy, *, official=False):
+        self.policy = policy
+        self.official = official
+        self.by_line = defaultdict(list)
+
+    def add(self, line, check, passed, message="", **details):
+        result = {"code": check, "severity": severity(check, self.policy, line, official=self.official), "passed": bool(passed)}
+        if not passed and message:
+            result["message"] = message
+        result.update({key: value for key, value in details.items() if value is not None and key not in ("code", "severity", "passed")})
+        self.by_line[line.id].append(result)
+
+    def of(self, line) -> list:
+        return list(self.by_line.get(line.id, []))
+
+
+def failed(results, level=None) -> list:
+    """The failed results (of ``level``, ``block`` or ``warn``, when given)."""
+    return [result for result in results if not result["passed"] and (level is None or result["severity"] == level)]
+
+
+def summary(results) -> dict:
+    """``{state, blocks, warnings}``: ``block``, ``warn``, ``ok`` or ``unchecked`` (no results)."""
+    if not results:
+        return {"state": "unchecked", "blocks": 0, "warnings": 0}
+    blocks, warnings = len(failed(results, BLOCK)), len(failed(results, WARN))
+    return {"state": BLOCK if blocks else (WARN if warnings else "ok"), "blocks": blocks, "warnings": warnings}
+
+
+# --- the checks --------------------------------------------------------------------------------
+
+
+def _code_checks(results, line, suggestions):
+    code = line.code if line.code_id else None
+    if code is None:
+        results.add(line, "code_valid", False, "Scegli il codice dell'operazione.", needs_code=True,
+                    suggested_code=suggestions.get(line.id) or None)
+        return
+    day = line.operation_date
+    valid = code.valid_from <= day and (code.valid_to is None or day <= code.valid_to)
+    results.add(line, "code_valid", valid, f"Il codice {code.code} non è valido il {day.isoformat()}.", operation_code=code.code,
+                valid_from=code.valid_from.isoformat(), valid_to=code.valid_to.isoformat() if code.valid_to else None)
+    results.add(line, "code_unverified", code.verified, f"Il codice {code.code} non è ancora verificato sulla specifica vigente.",
+                operation_code=code.code)
+
+
+def _unit_checks(results, line):
+    code = line.code if line.code_id else None
+    if code is None:
+        return
+    has_kg, has_liters = line.oil_kg is not None, line.oil_liters is not None
+    unit = code.unit
+    if unit == "kg":
+        ok = has_kg and not has_liters
+    elif unit == "l":
+        ok = has_liters and not has_kg
+    else:
+        ok = has_kg and has_liters
+    if code.code == "T0A" and line.tank_id is not None:
+        ok = False
+    results.add(line, "unit_consistency", ok, "Unità non coerenti con il codice (sfuso in kg, confezionato in litri).",
+                unit=unit, has_kg=has_kg, has_liters=has_liters)
+    if line.action == CANCEL:
+        results.add(line, "quantity_positive", True)
+        return
+    kg_ok = (line.oil_kg or ZERO) > 0
+    liters_ok = (line.oil_liters or ZERO) > 0
+    positive = {"kg": kg_ok, "l": liters_ok}.get(unit, kg_ok and liters_ok)
+    if code.code in ("T0A", "T0B"):
+        positive = positive and (line.olives_kg or ZERO) > 0
+    results.add(line, "quantity_positive", positive, "Le quantità devono essere maggiori di zero.")
+
+
+def _lot_checks(results, line):
+    code = line.code if line.code_id else None
+    if code is None:
+        return
+    if code.requires_lot or code.code == "T9":
+        run = line.bottling_run if line.bottling_run_id else None
+        ok = run is not None and (line.action == CANCEL or run.reversed_at is None)
+        details = {"bottling_run_id": line.bottling_run_id}
+        if code.code == "T9":
+            note = line.delivery_note if line.delivery_note_id else None
+            ok = ok and note is not None and (line.action == CANCEL or note.status == "issued")
+            details["delivery_note_id"] = line.delivery_note_id
+        results.add(line, "lot_ddt_linked", ok, "Lotto o DDT mancante, stornato o annullato.", **details)
+
+
+def _category_checks(results, line, simulation_violations):
+    code = ledger.code_of(line)
+    problems = []
+    if not line.category:
+        problems.append("missing")
+    elif line.category not in CATEGORIES:
+        problems.append("unknown")
+    if code in TRANSFER_CODES and line.category_end and line.category_end != line.category:
+        problems.append("change_requires_code")
+    expected = sorted({item for violation in simulation_violations if violation["kind"] == "category"
+                       for item in violation["categories"]})
+    if expected:
+        problems.append("not_in_stock")
+    message = {
+        "missing": "Indica la categoria dell'olio.",
+        "unknown": "Categoria non riconosciuta.",
+        "change_requires_code": "Un cambio di categoria richiede T10, O1 o T11, non un travaso.",
+        "not_in_stock": "Lo scarico non ha la categoria della giacenza che scarica.",
+    }
+    results.add(line, "category_consistent", not problems, message[problems[0]] if problems else "",
+                category=line.category or None, problems=problems or None, expected=expected or None)
+
+
+def _origin_check(results, line):
+    if line.category not in ORIGIN_CATEGORIES:
+        return
+    ok = line.origin_code in ORIGIN_CODES
+    message = "Indica l'origine (macro-area SIAN)."
+    if line.certification:
+        ok = ok and line.origin_code == ORIGIN_DOP_IGP and bool(line.origin_specific.strip())
+        message = "Per un olio DOP/IGP l'origine è 13 (atto a divenire) con la denominazione."
+    results.add(line, "origin_required", ok, message, origin_code=line.origin_code or None)
+
+
+def _subject_check(results, line):
+    if not line.is_third_party:
+        return
+    from ..compliance import effective_cuaa
+
+    customer = line.customer if line.customer_id else None
+    has_cuaa = bool(customer is not None and effective_cuaa(customer))
+    results.add(line, "subject_code", has_cuaa, "Il soggetto conto terzi non ha un CUAA (codice fiscale o partita IVA).",
+                customer_id=line.customer_id, has_cuaa=has_cuaa,
+                has_subject_code=bool(customer is not None and customer.sian_subject_code))
+
+
+def _tank_check(results, line):
+    code = line.code if line.code_id else None
+    if code is None or not code.requires_tank:
+        return
+    missing = []
+    if line.tank_id is None:
+        missing.append("tank")
+    elif not line.tank.sian_code:
+        missing.append("tank_sian_code")
+    if code.code in TRANSFER_CODES:
+        if line.tank_to_id is None:
+            missing.append("tank_to")
+        elif not line.tank_to.sian_code:
+            missing.append("tank_to_sian_code")
+    results.add(line, "tank_code", not missing, "Botte mancante o senza codice SIAN.", tank_id=line.tank_id,
+                tank_to_id=line.tank_to_id, missing=missing or None)
+
+
+def _document_check(results, line):
+    code = ledger.code_of(line)
+    if code not in DOCUMENT_BLOCK_CODES | DOCUMENT_WARN_CODES:
+        return
+    if line.action == CANCEL:
+        results.add(line, "document_required", True)
+        return
+    kind = line.document_type
+    ok = (kind == "see_notes" and bool(line.notes.strip())) or (kind in REAL_DOCUMENTS and bool(line.document_number.strip()))
+    message = ("Con «vedasi note» le note sono obbligatorie." if kind == "see_notes"
+               else "Indica il documento giustificativo con il numero.")
+    results.add(line, "document_required", ok, message, document_type=kind or None)
+
+
+def _density_check(results, line):
+    code = ledger.code_of(line)
+    density = None
+    if code in ("T0A", "T0B") and line.milling_batch_id:
+        batch = line.milling_batch
+        if batch is not None and batch.oil_measured_unit == MillingBatch.UNIT_LITERS:
+            density = batch.oil_density_kg_per_l
+    elif code in ("TL", "TL1") and line.bottling_run_id:
+        density = line.bottling_run.density_implied
+    if density is None:
+        return
+    ok = DENSITY_MIN <= Decimal(density) <= DENSITY_MAX
+    results.add(line, "density_range", ok, "Densità fuori dall'intervallo 0,9000-0,9300.", density=str(density))
+
+
+def _deadline_check(results, line, today):
+    if line.status not in OPEN_STATUSES:
+        return
+    late = (today - line.due_date).days
+    results.add(line, "deadline", late <= 0, "Registrazione tardiva: il termine è scaduto.", due_date=line.due_date.isoformat(),
+                days_late=late if late > 0 else None, reason_codes=list(DEADLINE_REASON_CODES) if late > 0 else None)
+
+
+def _stock_checks(results, lines, policy, request_ids, *, export=False):
+    """``stock_non_negative`` and the stock part of ``category_consistent`` on the register view:
+    the lines sent, the confirmed ones (not at the export) and those of the request."""
+    tanks = {tank for line in lines for tank in (line.tank_id, line.tank_to_id) if tank is not None}
+    statuses = SENT_STATUSES if export else SENT_STATUSES + (CONFIRMED, AWAITING_SECOND)
+    by_id = {line.id: line for line in lines}
+    rows = [by_id.get(row.id, row) for row in ledger.candidate_rows(tanks, statuses=statuses, include_ids=request_ids)]
+    known = {row.id for row in rows}
+    rows.extend(line for line in lines if line.id not in known and line.id in request_ids)
+    simulation = ledger.Simulation(ledger.base_stock(tanks, policy)).run(ledger.effective(rows))
+    # a cancellation moves nothing itself: it takes the original's oil away from its stock
+    for line in lines:
+        if line.id in request_ids and line.action == CANCEL:
+            for tank in (line.tank_id, line.tank_to_id):
+                if tank is not None:
+                    simulation.touched[(tank, line.customer_id)].add(line.id)
+    by_line = defaultdict(list)
+    for violation in simulation.violations:
+        if violation["line_id"] in request_ids:
+            by_line[violation["line_id"]].append(violation)
+            continue
+        for line_id in simulation.touched[(violation["tank_id"], violation["owner_id"])] & set(request_ids):
+            by_line[line_id].append(violation)
+    for line in lines:
+        if not ledger.effects(line) and line.action != CANCEL:
+            continue
+        negative = [violation for violation in by_line.get(line.id, []) if violation["kind"] == "negative"]
+        first = negative[0] if negative else None
+        results.add(line, "stock_non_negative", not negative,
+                    "La giacenza del registro diventerebbe negativa: conferma prima (o insieme) i carichi." if negative else "",
+                    tank_id=first["tank_id"] if first else None,
+                    customer_id=first["owner_id"] if first else None,
+                    category=first["category"] if first else None,
+                    available_kg=text(first["available_kg"]) if first else None,
+                    required_kg=text(first["required_kg"]) if first else None)
+    return by_line
+
+
+def _tl_t9_check(results, lines):
+    run_ids = {line.bottling_run_id for line in lines if line.bottling_run_id and ledger.code_of(line) in ("TL", "TL1", "T9")}
+    if not run_ids:
+        return
+    rows = (SianOperation.objects.filter(bottling_run_id__in=run_ids, code__code="T9")
+            .exclude(status__in=[CANCELLED, REJECTED]).select_related("code"))
+    sums = defaultdict(lambda: ZERO)
+    for row in ledger.effective(rows):
+        sums[row.bottling_run_id] += row.oil_liters or ZERO
+    for line in lines:
+        if line.bottling_run_id not in run_ids or ledger.code_of(line) not in ("TL", "TL1", "T9"):
+            continue
+        run = line.bottling_run
+        tl_liters = quantize(run.liters_obtained)
+        t9 = quantize(sums[line.bottling_run_id])
+        results.add(line, "tl_t9_balance", t9 <= tl_liters, "I litri restituiti (T9) superano i litri confezionati del lotto (TL).",
+                    bottling_run_id=line.bottling_run_id, tl_liters=text(tl_liters), t9_liters=text(t9))
+
+
+def _order_checks(results, lines, request_ids):
+    tank_lines = [line for line in lines if line.tank_id is not None]
+    if not tank_lines:
+        return
+    tanks = {line.tank_id for line in tank_lines}
+    others = list(
+        SianOperation.objects.filter(tank_id__in=tanks).exclude(pk__in=list(request_ids))
+        .filter(status__in=(DRAFT, AWAITING_SECOND) + SENT_STATUSES)
+        .values_list("id", "source_key", "tank_id", "customer_id", "operation_date", "status")
+    )
+    for line in tank_lines:
+        older = [row[0] for row in others if row[2] == line.tank_id and row[3] == line.customer_id and row[1] != line.source_key
+                 and row[5] in (DRAFT, AWAITING_SECOND) and row[4] < line.operation_date]
+        results.add(line, "older_drafts_pending", not older, "Ci sono bozze più vecchie non inviate per la stessa botte e lo stesso proprietario.",
+                    count=len(older) or None, operation_ids=sorted(older)[:10] or None)
+        newer = [row[0] for row in others if row[2] == line.tank_id and row[3] == line.customer_id and row[1] != line.source_key
+                 and row[5] in SENT_STATUSES and row[4] > line.operation_date]
+        results.add(line, "chronological_order", not newer, "Ci sono righe già inviate più recenti per la stessa botte e lo stesso proprietario.",
+                    count=len(newer) or None)
+
+
+def _correction_check(results, lines):
+    ticket_ids = {line.ticket_id for line in lines if line.ticket_id}
+    if not ticket_ids:
+        return
+    pending = set(OilCorrection.objects.filter(status=OilCorrection.STATUS_PENDING, batch__ticket_id__in=ticket_ids)
+                  .values_list("batch__ticket_id", flat=True))
+    for line in lines:
+        if line.ticket_id:
+            results.add(line, "pending_correction", line.ticket_id not in pending,
+                        "Una correzione dell'olio della partita è in attesa di approvazione.", ticket_id=line.ticket_id)
+
+
+def _fascicolo_check(results, lines):
+    from .. import thresholds
+    from ..compliance import FASCICOLO_REQUIRED, evaluate_many
+
+    wanted = [line for line in lines if ledger.code_of(line) in ("T0A", "T0B") and line.is_third_party and line.customer_id]
+    by_campaign = defaultdict(set)
+    for line in wanted:
+        by_campaign[line.campaign_id].add(line.customer_id)
+    positions, missing = {}, set()
+    for campaign_id, customer_ids in by_campaign.items():
+        campaign = Campaign.objects.get(pk=campaign_id)
+        try:
+            for customer_id, position in evaluate_many(customer_ids, campaign=campaign).items():
+                positions[(campaign_id, customer_id)] = position
+        except thresholds.ThresholdMissing:
+            missing.add(campaign_id)
+    for line in wanted:
+        if line.campaign_id in missing:
+            results.add(line, "fascicolo", False, "La soglia di legge del fascicolo manca: il fascicolo non si può valutare.",
+                        threshold_missing=True)
+            continue
+        position = positions.get((line.campaign_id, line.customer_id))
+        required = position is not None and any(code.get("code") == FASCICOLO_REQUIRED for code in position.codes)
+        results.add(line, "fascicolo", not required, FASCICOLO_MESSAGE, customer_id=line.customer_id)
+
+
+def run(lines, *, policy, request_ids=None, today=None, official=False, suggestions=None):
+    """The checks of ``lines`` (``select_related`` code, customer, tank, tank_to, bottling_run,
+    delivery_note, milling_batch, campaign): ``{line_id: [results]}``. ``request_ids``: the lines
+    confirmed together (default: all of ``lines``), counted in the register view."""
+    lines = list(lines)
+    today = today or timezone.localdate()
+    request_ids = set(request_ids if request_ids is not None else (line.id for line in lines))
+    suggestions = suggestions or {}
+    results = Results(policy, official=official)
+    stock_violations = _stock_checks(results, lines, policy, request_ids)
+    for line in lines:
+        _code_checks(results, line, suggestions)
+        label, _start, _end = Campaign.bounds_for(line.operation_date)
+        results.add(line, "campaign_from_date", line.campaign.label == label, "La campagna non corrisponde alla data dell'operazione.",
+                    campaign=line.campaign.label, expected=label if line.campaign.label != label else None)
+        _unit_checks(results, line)
+        _lot_checks(results, line)
+        if ledger.code_of(line) not in ("", "Z") or line.needs_code:
+            _category_checks(results, line, stock_violations.get(line.id, []))
+        _origin_check(results, line)
+        _subject_check(results, line)
+        _tank_check(results, line)
+        _document_check(results, line)
+        _density_check(results, line)
+        _deadline_check(results, line, today)
+        results.add(line, "needs_review", not line.needs_review, "La riga è cambiata dopo una conferma: rivedila prima di confermarla.")
+        results.add(line, "establishment_code", bool(policy.sian_establishment_code),
+                    "Manca il codice dello stabilimento nelle regole SIAN.")
+    _tl_t9_check(results, lines)
+    _order_checks(results, lines, request_ids)
+    _correction_check(results, lines)
+    _fascicolo_check(results, lines)
+    return {line.id: results.of(line) for line in lines}
+
+
+def export_checks(lines, *, policy, official=False):
+    """The checks at the export (block only): ``source_unchanged`` (the snapshot of the confirmation
+    against the source now), ``stock_non_negative`` on the lines sent plus those of the file, and
+    ``establishment_code`` with an official adapter. ``{line_id: [failed results]}``."""
+    from .register import content, fresh_copy
+
+    lines = list(lines)
+    results = Results(policy, official=official)
+    request_ids = {line.id for line in lines}
+    for line in lines:
+        fresh = fresh_copy(line, policy=policy)
+        if line.action == CANCEL:
+            unchanged = fresh is None
+        else:
+            unchanged = fresh is not None and content(fresh) == line.content_snapshot
+        results.add(line, "source_unchanged", unchanged,
+                    "La sorgente è cambiata dopo la conferma: verifica e conferma di nuovo la riga.")
+        if official:
+            results.add(line, "establishment_code", bool(policy.sian_establishment_code),
+                        "Manca il codice dello stabilimento nelle regole SIAN.")
+    if severity("stock_non_negative", policy) == BLOCK:
+        _stock_checks(results, lines, policy, request_ids, export=True)
+    return {line.id: failed(results.of(line), BLOCK) for line in lines}

@@ -1,0 +1,307 @@
+"""ADM-4, review and confirmation (docs/specs/amministrazione-sian-pacchetti.md §9.6 ADM4-P04,
+P06; amministrazione-parere-ondata-f.md §2 decisions 3, 5, 7 and the deadline's reason): edits of
+a draft, confirmation with four eyes, withdrawal, discard, revisions, manual entries, through the
+API with the role matrix. Time fixed on 25/11/2026 10:00 Europe/Rome."""
+
+import threading
+from datetime import timedelta
+
+import pytest
+from django.db import close_old_connections, connection
+from django.test import Client
+
+from oilmill.models import AdminPolicy, AuditEvent, SianOperation
+from oilmill.services.sian import review
+from oilmill.tests.factories import UserFactory
+from oilmill.tests.sian_helpers import (
+    REASON,
+    ROLES,
+    TODAY,
+    batch_line,
+    complete,
+    login,
+    mark_sent,
+    patch,
+    post,
+    producer,
+    setup_time,
+)
+
+pytestmark = pytest.mark.django_db
+URL = "/api/v1/sian/operations/"
+ACK = ["code_unverified"]
+
+
+@pytest.fixture(autouse=True)
+def fixed_time(monkeypatch):
+    setup_time(monkeypatch)
+
+
+def _draft():
+    _ticket, batch = complete(weighing_fields={"customer_document_number": "DDT 7", "customer_document_date": TODAY})
+    return batch_line(batch), batch
+
+
+def _confirm(client, ids, **body):
+    return post(client, f"{URL}confirm/", {"ids": ids, **body})
+
+
+# --- ADM4-P04: the derived fields ------------------------------------------------------------------
+
+
+def test_p04_a_patch_of_the_oil_is_refused_the_document_is_accepted_with_a_reason(client):
+    operation, _batch = _draft()
+    office = login(client, "office")
+    response = patch(office, f"{URL}{operation.id}/", {"oil_kg": "50.00", "reason": REASON})
+    assert response.status_code == 400
+    assert (response.json()["code"], response.json()["field"], response.json()["hint"]) == ("field_derived", "oil_kg", "quantity")
+    assert "correggi l'olio misurato" in response.json()["detail"]
+    for field in ("customer_id", "tank_id", "certification", "status", "bottling_run_id"):
+        assert patch(office, f"{URL}{operation.id}/", {field: 1, "reason": REASON}).json()["code"] == "field_derived", field
+    assert patch(office, f"{URL}{operation.id}/", {"document_number": "DDT 8"}).json()["code"] == "reason_required"
+    assert patch(office, f"{URL}{operation.id}/", {"colour": "green", "reason": REASON}).json()["code"] == "unknown_field"
+    response = patch(office, f"{URL}{operation.id}/", {"document_number": "DDT 8", "notes": "Il cliente ha corretto il DDT",
+                                                      "reason": REASON})
+    assert response.status_code == 200, response.content
+    assert (response.json()["document_number"], response.json()["notes"]) == ("DDT 8", "Il cliente ha corretto il DDT")
+    event = AuditEvent.objects.get(event_type="sian.draft_edited")
+    assert (event.actor, event.payload["fields"], event.payload["reason"]) == (office.user, ["document_number", "notes"], REASON)
+    assert event.before == {"document_number": "DDT 7", "has_notes": False}
+    assert "Il cliente" not in str(event.after)  # the notes only as changed
+
+
+def test_p04_the_date_of_a_t0a_moves_within_its_bounds_only(client):
+    operation, _batch = _draft()
+    admin = login(client, "admin")
+    response = patch(admin, f"{URL}{operation.id}/", {"operation_date": (TODAY - timedelta(days=1)).isoformat(), "reason": REASON})
+    assert response.status_code == 400 and response.json()["code"] == "invalid_date"
+    assert response.json()["min"] == response.json()["max"] == TODAY.isoformat()
+
+
+def test_p04_the_category_of_a_load_is_editable_the_code_is_derived(client):
+    operation, _batch = _draft()
+    office = login(client, "office")
+    assert patch(office, f"{URL}{operation.id}/", {"category": "evo", "reason": REASON}).json()["category"] == "evo"
+    assert patch(office, f"{URL}{operation.id}/", {"category": "olio buono", "reason": REASON}).json()["code"] == "invalid_category"
+    assert patch(office, f"{URL}{operation.id}/", {"code": "T0B", "reason": REASON}).json()["code"] == "field_derived"
+
+
+def test_p04_a_confirmed_line_is_not_editable_a_sent_one_is_immutable(client):
+    operation, _batch = _draft()
+    office = login(client, "office")
+    SianOperation.objects.filter(pk=operation.pk).update(status="confirmed")
+    response = patch(office, f"{URL}{operation.id}/", {"notes": "x", "reason": REASON})
+    assert (response.status_code, response.json()["code"]) == (409, "draft_not_editable")
+    mark_sent(operation)
+    response = patch(office, f"{URL}{operation.id}/", {"notes": "x", "reason": REASON})
+    assert (response.status_code, response.json()["code"]) == (409, "line_immutable")
+
+
+# --- ADM4-P06: the confirmation ----------------------------------------------------------------------
+
+
+def test_p06_a_warning_not_acknowledged_asks_for_the_confirmation(client):
+    operation, _batch = _draft()
+    admin = login(client, "admin")
+    response = _confirm(admin, [operation.id])
+    assert response.status_code == 200
+    (row,) = response.json()["results"]
+    assert (row["outcome"], [warning["code"] for warning in row["warnings"]]) == ("confirmation_required", ["code_unverified"])
+    operation.refresh_from_db()
+    assert operation.status == "draft" and operation.check_results  # the results are kept
+    response = _confirm(admin, [operation.id], acknowledge=ACK)
+    (row,) = response.json()["results"]
+    assert (row["outcome"], row["status"]) == ("confirmed", "confirmed")
+    operation.refresh_from_db()
+    assert (operation.status, operation.confirmed_by, operation.registration_seq) == ("confirmed", admin.user, row["registration_seq"])
+    assert operation.content_snapshot["oil_kg"] == "48.00" and operation.content_snapshot["code"] == "T0A"
+    event = AuditEvent.objects.get(event_type="sian.confirmed")
+    assert (event.actor, event.payload["acknowledged"]) == (admin.user, ["code_unverified"])
+    assert response.json()["counts"]["confirmed"] == 1
+
+
+def test_p06_a_block_excludes_the_line_and_the_others_go_on(client):
+    good, _batch = _draft()
+    _ticket, other = complete(customer=producer(cuaa=""), weighing_fields={"customer_document_number": "DDT 9"})
+    bad = batch_line(other)
+    admin = login(client, "admin")
+    rows = {row["id"]: row for row in _confirm(admin, [good.id, bad.id], acknowledge=ACK).json()["results"]}
+    assert rows[good.id]["outcome"] == "confirmed"
+    assert (rows[bad.id]["outcome"], [check["code"] for check in rows[bad.id]["checks"]]) == ("check_failed", ["subject_code"])
+
+
+def test_p06_the_office_with_the_admins_policy_gets_a_403(client):
+    operation, _batch = _draft()
+    office = login(client, "office")
+    assert _confirm(office, [operation.id], acknowledge=ACK).status_code == 403
+    AdminPolicy.objects.filter(pk=1).update(sian_confirm_roles="staff")
+    assert _confirm(office, [operation.id], acknowledge=ACK).json()["results"][0]["outcome"] == "confirmed"
+
+
+@pytest.mark.parametrize("role", ROLES + (None,))
+def test_the_role_matrix_of_the_confirmation(client, role):
+    operation, _batch = _draft()
+    if role is None:
+        assert _confirm(client, [operation.id]).status_code in (401, 403)
+        return
+    expected = 200 if role in ("superuser", "admin") else 403
+    assert _confirm(login(client, role), [operation.id], acknowledge=ACK).status_code == expected
+
+
+def test_p06_four_eyes_the_same_user_is_refused_a_second_admin_confirms(client):
+    AdminPolicy.objects.filter(pk=1).update(sian_four_eyes=True)
+    operation, _batch = _draft()
+    first = login(client, "admin")
+    (row,) = _confirm(first, [operation.id], acknowledge=ACK).json()["results"]
+    assert row["outcome"] == "awaiting_second"
+    response = _confirm(first, [operation.id], acknowledge=ACK)
+    assert (response.status_code, response.json()["code"]) == (409, "four_eyes_same_user")
+    second = login(Client(), "admin")
+    (row,) = _confirm(second, [operation.id], acknowledge=ACK).json()["results"]
+    assert row["outcome"] == "confirmed"
+    operation.refresh_from_db()
+    assert (operation.confirmed_by, operation.second_confirmed_by, operation.status) == (first.user, second.user, "confirmed")
+    assert AuditEvent.objects.filter(event_type="sian.second_confirmed", actor=second.user).exists()
+
+
+def test_a_revision_of_a_line_sent_needs_four_eyes_by_default(client):
+    operation, batch = _draft()
+    mark_sent(operation)
+    admin = login(client, "admin")
+    response = post(admin, f"{URL}{operation.id}/rettifica/", {"reason": "Numero del documento sbagliato"})
+    assert response.status_code == 201, response.content
+    revision = response.json()
+    assert (revision["revision"], revision["action"], revision["corrects_id"], revision["status"]) == (1, "update", operation.id, "draft")
+    (row,) = _confirm(admin, [revision["id"]], acknowledge=ACK).json()["results"]
+    assert row["outcome"] == "awaiting_second"
+    AdminPolicy.objects.filter(pk=1).update(sian_rettifica_four_eyes=False)
+    other, _batch = _draft()
+    mark_sent(other)
+    second = review.rettifica(other.id, reason="Numero del documento sbagliato", actor=admin.user)
+    (row,) = _confirm(admin, [second.id], acknowledge=ACK).json()["results"]
+    assert row["outcome"] == "confirmed"
+
+
+def test_a_late_registration_is_acknowledged_with_a_reason(client):
+    operation, _batch = _draft()
+    SianOperation.objects.filter(pk=operation.pk).update(due_date=TODAY - timedelta(days=1))
+    admin = login(client, "admin")
+    (row,) = _confirm(admin, [operation.id], acknowledge=ACK + ["deadline"]).json()["results"]
+    assert row["outcome"] == "confirmation_required"
+    assert [warning.get("reason_required") for warning in row["warnings"]] == [True]
+    reason = {"code": "sian_malfunction", "text": "Attestazione AGEA n. 123 del 24/11"}
+    (row,) = _confirm(admin, [operation.id], acknowledge=ACK + ["deadline"], deadline_reason=reason).json()["results"]
+    assert row["outcome"] == "confirmed"
+    event = AuditEvent.objects.get(event_type="sian.confirmed")
+    assert (event.payload["deadline_reason_code"], event.payload["deadline_reason"]) == ("sian_malfunction", reason["text"])
+
+
+def test_the_confirmation_needs_the_review_of_a_line_changed_after_a_confirmation(client):
+    operation, _batch = _draft()
+    SianOperation.objects.filter(pk=operation.pk).update(needs_review=True)
+    admin = login(client, "admin")
+    (row,) = _confirm(admin, [operation.id], acknowledge=ACK).json()["results"]
+    assert [warning["code"] for warning in row["warnings"]] == ["needs_review"]
+    (row,) = _confirm(admin, [operation.id], acknowledge=ACK + ["needs_review"]).json()["results"]
+    assert row["outcome"] == "confirmed"
+    operation.refresh_from_db()
+    assert operation.needs_review is False
+
+
+def test_lines_that_are_not_drafts_and_unknown_ids(client):
+    operation, _batch = _draft()
+    mark_sent(operation)
+    admin = login(client, "admin")
+    rows = _confirm(admin, [operation.id, 999999], acknowledge=ACK).json()["results"]
+    assert [(row["id"], row["outcome"]) for row in rows] == [(operation.id, "not_confirmable"), (999999, "not_found")]
+    assert _confirm(admin, []).json()["code"] == "invalid_ids"
+    assert _confirm(admin, ["1"]).json()["code"] == "invalid_ids"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_concurrent_confirmations_give_one_confirmation_and_one_progressive(monkeypatch):
+    setup_time(monkeypatch)
+    operation, _batch = _draft()
+    users = [UserFactory(role="admin"), UserFactory(role="admin")]
+    outcomes, barrier = [], threading.Barrier(2)
+
+    def run(user):
+        try:
+            barrier.wait()
+            outcomes.append(review.confirm([operation.id], actor=user, acknowledge=ACK)[0][0]["outcome"])
+        finally:
+            close_old_connections()
+
+    threads = [threading.Thread(target=run, args=(user,)) for user in users]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    connection.close()
+    assert sorted(outcomes) == ["confirmed", "not_confirmable"]
+    operation.refresh_from_db()
+    assert operation.registration_seq is not None
+    assert AuditEvent.objects.filter(event_type="sian.confirmed").count() == 1
+
+
+# --- unconfirm, discard, revision, manual -----------------------------------------------------------
+
+
+def test_the_withdrawal_of_a_confirmation(client):
+    operation, _batch = _draft()
+    admin = login(client, "admin")
+    _confirm(admin, [operation.id], acknowledge=ACK)
+    assert post(admin, f"{URL}{operation.id}/unconfirm/", {}).json()["code"] == "reason_required"
+    response = post(admin, f"{URL}{operation.id}/unconfirm/", {"reason": "Il documento è da verificare"})
+    assert response.status_code == 200 and response.json()["status"] == "draft"
+    operation.refresh_from_db()
+    assert operation.confirmed_by is None and operation.content_snapshot is None and operation.registration_seq is not None
+    response = post(admin, f"{URL}{operation.id}/unconfirm/", {"reason": "Il documento è da verificare"})
+    assert (response.status_code, response.json()["code"]) == (409, "not_confirmed")
+    office = login(Client(), "office")
+    assert post(office, f"{URL}{operation.id}/unconfirm/", {"reason": "Il documento è da verificare"}).status_code == 403
+
+
+def test_the_discard_of_a_draft(client):
+    operation, _batch = _draft()
+    admin = login(client, "admin")
+    response = post(admin, f"{URL}{operation.id}/discard/", {"reason": "Registrata a mano sul portale"})
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["status"], body["cancel_kind"], body["discarded"]["reason"]) == ("cancelled", "discarded", "Registrata a mano sul portale")
+    assert post(admin, f"{URL}{operation.id}/discard/", {"reason": "Registrata a mano sul portale"}).json()["code"] == "not_draft"
+    sent, _batch = _draft()
+    mark_sent(sent)
+    assert post(admin, f"{URL}{sent.id}/discard/", {"reason": "Registrata a mano sul portale"}).json()["code"] == "line_immutable"
+
+
+def test_the_revision_rules(client):
+    operation, _batch = _draft()
+    admin = login(client, "admin")
+    response = post(admin, f"{URL}{operation.id}/rettifica/", {"reason": "Numero del documento sbagliato"})
+    assert (response.status_code, response.json()["code"]) == (409, "rettifica_requires_sent")
+    mark_sent(operation)
+    post(admin, f"{URL}{operation.id}/rettifica/", {"reason": "Numero del documento sbagliato"})
+    response = post(admin, f"{URL}{operation.id}/rettifica/", {"reason": "Numero del documento sbagliato"})
+    assert (response.status_code, response.json()["code"]) == (409, "rettifica_exists")
+    other, _batch = _draft()
+    mark_sent(other)
+    response = post(admin, f"{URL}{other.id}/rettifica/", {"reason": "Registrazione da annullare", "action": "cancel"})
+    assert (response.status_code, response.json()["action"], response.json()["oil_kg"]) == (201, "cancel", "48.00")
+
+
+def test_a_manual_entry_takes_the_place_of_the_draft(client):
+    operation, batch = _draft()
+    admin = login(client, "admin")
+    body = {"source_key": operation.source_key, "sian_operation_number": "2026/555", "operation_date": TODAY.isoformat(),
+            "reason": "Inserita sul portale durante il guasto"}
+    response = post(admin, f"{URL}manual/", body)
+    assert response.status_code == 201, response.content
+    data = response.json()
+    assert (data["id"], data["status"], data["manual_entry"], data["sian_operation_number"]) == (operation.id, "accepted", True, "2026/555")
+    assert data["registration_seq"] is not None
+    assert post(admin, f"{URL}manual/", body).json()["code"] == "already_sent"
+    assert post(admin, f"{URL}manual/", {**body, "source_key": "batch:x"}).json()["code"] == "invalid_source_key"
+    assert post(admin, f"{URL}manual/", {**body, "source_key": "batch:999999:T0A"}).json()["code"] == "source_unknown"
+    assert post(admin, f"{URL}manual/", {**body, "sian_operation_number": ""}).json()["code"] == "sian_number_required"
+    assert AuditEvent.objects.filter(event_type="sian.manual_recorded", payload__sian_operation_number="2026/555").exists()

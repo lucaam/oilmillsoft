@@ -1,0 +1,267 @@
+"""The SIAN lines, submissions and codes as the API gives them (STAFF only): ids, codes, states,
+dates and decimal strings; the subject by its number and name for the office (never its CUAA or
+tax code here: they are only in the exported file); nothing of this goes to websockets, push or
+the audit."""
+
+from django.db.models import Count, Max, Q
+from django.utils import timezone
+
+from ...models import AuditEvent, SianOperation
+from . import (
+    ACCEPTED,
+    ACCEPTED_WITH_ERRORS,
+    AWAITING_SECOND,
+    CANCEL,
+    CANCELLED,
+    CATEGORY_EDITABLE_CODES,
+    CONFIRMED,
+    DATE_EDITABLE_CODES,
+    DRAFT,
+    EXPORTED,
+    OPEN_STATUSES,
+    REJECTED,
+    SENT_STATUSES,
+    checks,
+    ledger,
+    register,
+    sources,
+    text,
+)
+
+
+def _iso(moment):
+    return timezone.localtime(moment).isoformat() if moment else None
+
+
+def _day(day):
+    return day.isoformat() if day else None
+
+
+def _username(user):
+    return user.get_username() if user is not None else None
+
+
+def due_state(line, *, today, warning_days) -> str:
+    """``overdue``, ``soon``, ``ok``, ``late`` (uploaded after the deadline) or ``none`` (a line
+    with no deadline any more: registered, rejected, cancelled)."""
+    if line.status in OPEN_STATUSES:
+        if line.due_date < today:
+            return "overdue"
+        return "soon" if (line.due_date - today).days <= warning_days else "ok"
+    if line.status == EXPORTED:
+        submission = line.submission if line.submission_id else None
+        if submission is not None and submission.uploaded_at is not None:
+            return "late" if timezone.localdate(submission.uploaded_at) > line.due_date else "ok"
+        return "overdue" if line.due_date < today else ("soon" if (line.due_date - today).days <= warning_days else "ok")
+    if line.status in (ACCEPTED, ACCEPTED_WITH_ERRORS) and line.submission_id and line.submission.uploaded_at:
+        return "late" if timezone.localdate(line.submission.uploaded_at) > line.due_date else "none"
+    return "none"
+
+
+def heads_of(lines) -> set:
+    """The ids of the lines of ``lines`` that are the last revision of their key (one query)."""
+    keys = {line.source_key for line in lines}
+    if not keys:
+        return set()
+    top = dict(SianOperation.objects.filter(source_key__in=keys).values("source_key").annotate(top=Max("revision"))
+               .values_list("source_key", "top"))
+    return {line.id for line in lines if top.get(line.source_key) == line.revision}
+
+
+def actions_of(line, *, is_head) -> list:
+    """What may be done on the line now (the UI also checks the capabilities)."""
+    if line.status == DRAFT:
+        actions = ["edit", "check", "confirm", "discard", "manual"]
+    elif line.status == AWAITING_SECOND:
+        actions = ["confirm", "unconfirm", "manual"]
+    elif line.status == CONFIRMED:
+        actions = ["export", "unconfirm", "manual"]
+    elif line.status in SENT_STATUSES:
+        actions = ["rettifica"] if is_head and line.action != CANCEL else []
+        if line.status == EXPORTED:
+            actions.append("outcome")
+    else:
+        actions = []
+    return actions
+
+
+def editable_fields(line, *, spec=None) -> list:
+    if line.status != DRAFT:
+        return []
+    code = ledger.code_of(line)
+    fields = ["document_type", "document_number", "document_date", "notes"]
+    unknown_stock = spec is not None and spec["category_mode"] == "derived" and not spec["category"]
+    if code in CATEGORY_EDITABLE_CODES or unknown_stock or (spec is None and not line.category and code not in ("T9",)):
+        fields.append("category")
+    if line.needs_code or (spec is not None and spec["needs_code"]):
+        fields.append("code")
+    if code in DATE_EDITABLE_CODES:
+        fields.extend(["operation_date", "cold_extraction", "first_cold_pressing"])
+    return fields
+
+
+def code_body(code) -> dict:
+    if code is None:
+        return None
+    return {
+        "id": code.id, "code": code.code, "description": code.description, "unit": code.unit,
+        "requires_tank": code.requires_tank, "requires_lot": code.requires_lot, "requires_document": code.requires_document,
+        "requires_category_end": code.requires_category_end, "third_party": code.third_party,
+        "valid_from": _day(code.valid_from), "valid_to": _day(code.valid_to), "verified": code.verified, "source": code.source,
+    }
+
+
+def _tank(tank):
+    return {"id": tank.id, "code": tank.code, "name": tank.name, "sian_code": tank.sian_code} if tank is not None else None
+
+
+def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
+    customer = line.customer if line.customer_id else None
+    run = line.bottling_run if line.bottling_run_id else None
+    note = line.delivery_note if line.delivery_note_id else None
+    ticket = line.ticket if line.ticket_id else None
+    submission = line.submission if line.submission_id else None
+    results = line.check_results or []
+    discarded = line.content_snapshot.get("discarded") if register.is_discarded(line) else None
+    body = {
+        "id": line.id,
+        "source_key": line.source_key,
+        "revision": line.revision,
+        "action": line.action,
+        "status": line.status,
+        "is_head": is_head,
+        "code": code_body(line.code) if line.code_id else None,
+        "needs_code": line.needs_code,
+        "operation_date": _day(line.operation_date),
+        "due_date": _day(line.due_date),
+        "due_state": due_state(line, today=today, warning_days=warning_days),
+        "campaign": {"id": line.campaign_id, "label": line.campaign.label},
+        "is_third_party": line.is_third_party,
+        "customer": {"id": customer.id, "customer_number": customer.customer_number, "name": customer.full_name,
+                     "has_subject_code": bool(customer.sian_subject_code)} if customer is not None else None,
+        "tank": _tank(line.tank if line.tank_id else None),
+        "tank_to": _tank(line.tank_to if line.tank_to_id else None),
+        "lot": {"bottling_run_id": run.id, "lot_code": run.lot_code} if run is not None else None,
+        "delivery_note": {"id": note.id, "number": note.number, "year": note.year, "issued_on": _day(note.issued_on),
+                          "status": note.status} if note is not None else None,
+        "ticket": {"id": ticket.id, "queue_number": ticket.queue_number, "campaign": ticket.campaign.label} if ticket else None,
+        "milling_batch_id": line.milling_batch_id,
+        "tank_movement_id": line.tank_movement_id,
+        "settlement_id": line.settlement_id,
+        "olives_kg": text(line.olives_kg),
+        "oil_kg": text(line.oil_kg),
+        "oil_liters": text(line.oil_liters),
+        "category": line.category,
+        "category_end": line.category_end,
+        "certification": line.certification,
+        "is_organic": line.is_organic,
+        "origin_code": line.origin_code,
+        "origin_specific": line.origin_specific,
+        "cold_extraction": line.cold_extraction,
+        "first_cold_pressing": line.first_cold_pressing,
+        "document_type": line.document_type,
+        "document_number": line.document_number,
+        "document_date": _day(line.document_date),
+        "notes": line.notes,
+        "corrects_id": line.corrects_id,
+        "correction_reason": line.correction_reason,
+        "needs_review": line.needs_review,
+        "check_results": results,
+        "checks_summary": checks.summary(results),
+        "registration_seq": line.registration_seq,
+        "confirmed_by": _username(line.confirmed_by) if line.confirmed_by_id else None,
+        "confirmed_at": _iso(line.confirmed_at),
+        "second_confirmed_by": _username(line.second_confirmed_by) if line.second_confirmed_by_id else None,
+        "second_confirmed_at": _iso(line.second_confirmed_at),
+        "submission": {"id": submission.id, "status": submission.status, "uploaded_at": _iso(submission.uploaded_at)}
+        if submission is not None else None,
+        "sian_operation_number": line.sian_operation_number,
+        "outcome_message": line.outcome_message,
+        "outcome_at": _iso(line.outcome_at),
+        "manual_entry": line.manual_entry,
+        "discarded": discarded,
+        "cancel_kind": ("discarded" if discarded else "source_removed") if line.status == CANCELLED else None,
+        "editable_fields": editable_fields(line),
+        "actions": actions_of(line, is_head=is_head),
+        "created_by": _username(line.created_by) if line.created_by_id else None,
+        "created_at": _iso(line.created_at),
+        "updated_at": _iso(line.updated_at),
+    }
+    if detail:
+        spec = sources.spec_for(line.source_key) if line.status == DRAFT else None
+        body["editable_fields"] = editable_fields(line, spec=spec)
+        if spec is not None:
+            body["date_bounds"] = [_day(spec["date_bounds"][0]), _day(spec["date_bounds"][1])] if spec["date_bounds"] else None
+            body["suggested_code"] = spec["suggested_code"] or None
+        body["source"] = source_body(line)
+        body["revisions"] = [
+            {"id": row.id, "revision": row.revision, "action": row.action, "status": row.status, "oil_kg": text(row.oil_kg),
+             "oil_liters": text(row.oil_liters), "olives_kg": text(row.olives_kg),
+             "sian_operation_number": row.sian_operation_number, "correction_reason": row.correction_reason,
+             "submission_id": row.submission_id, "created_at": _iso(row.created_at)}
+            for row in SianOperation.objects.filter(source_key=line.source_key).order_by("revision")
+        ]
+        body["history"] = [
+            {"event_type": event.event_type, "created_at": _iso(event.created_at), "actor": event.actor_username or None,
+             "reason": (event.payload or {}).get("reason"), "status": (event.after or {}).get("status")}
+            for event in AuditEvent.objects.filter(target_type="sianoperation", target_id=str(line.id)).order_by("created_at", "id")
+        ]
+    return body
+
+
+def source_body(line) -> dict:
+    """What the line comes from, with the links of the UI (partita, tank movement, lot, DDT)."""
+    match = sources.parse_key(line.source_key)
+    groups = match.groupdict() if match else {}
+    if groups.get("batch"):
+        return {"kind": "batch", "batch_id": int(groups["batch"]), "mode": groups["mode"], "ticket_id": line.ticket_id}
+    if groups.get("movement"):
+        movement = line.tank_movement if line.tank_movement_id else None
+        return {"kind": "movement", "movement_id": int(groups["movement"]), "movement_kind": movement.kind if movement else None,
+                "moved_at": _iso(movement.moved_at) if movement else None, "ticket_id": line.ticket_id}
+    if groups.get("mix"):
+        return {"kind": "mix", "movement_id": int(groups["mix"]), "ticket_id": line.ticket_id}
+    if groups.get("run"):
+        return {"kind": "run", "bottling_run_id": int(groups["run"]),
+                "lot_code": line.bottling_run.lot_code if line.bottling_run_id else None}
+    if groups.get("ddt"):
+        return {"kind": "ddt", "delivery_note_id": int(groups["ddt"]), "bottling_run_id": int(groups["ddt_run"])}
+    if groups.get("settlement"):
+        return {"kind": "settlement", "settlement_id": line.settlement_id, "ticket_id": line.ticket_id}
+    return {"kind": "unknown"}
+
+
+SUBMISSION_STATUS_COUNTS = {
+    f"{status}_count": Count("operations", filter=Q(operations__status=status))
+    for status in (EXPORTED, ACCEPTED, ACCEPTED_WITH_ERRORS, REJECTED)
+}
+
+
+def submission_body(submission, *, detail=False) -> dict:
+    from . import adapters
+
+    adapter = adapters.get(submission.adapter)
+    body = {
+        "id": submission.id,
+        "adapter": submission.adapter,
+        "adapter_version": submission.adapter_version,
+        "official": bool(adapter is not None and adapter.official),
+        "status": submission.status,
+        "filename": submission.filename,
+        "sha256": submission.sha256,
+        "line_count": submission.line_count,
+        "created_at": _iso(submission.created_at),
+        "created_by": _username(submission.created_by) if submission.created_by_id else None,
+        "uploaded_at": _iso(submission.uploaded_at),
+        "uploaded_by": _username(submission.uploaded_by) if submission.uploaded_by_id else None,
+        "outcome_imported_at": _iso(submission.outcome_imported_at),
+        "outcome_imported_by": _username(submission.outcome_imported_by) if submission.outcome_imported_by_id else None,
+        "outcome_status": submission.outcome_status,
+        "outcome_sha256": submission.outcome_sha256,
+        "counts": {status: getattr(submission, f"{status}_count", None)
+                   for status in (EXPORTED, ACCEPTED, ACCEPTED_WITH_ERRORS, REJECTED)},
+    }
+    if detail:
+        body["operation_ids"] = list(submission.operations.order_by("operation_date", "registration_seq", "id")
+                                     .values_list("id", flat=True))
+    return body

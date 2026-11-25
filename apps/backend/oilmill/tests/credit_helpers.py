@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from oilmill.models import MillingBatch, PartitaCredit, QueueTicket, UserProfile
 from oilmill.services import queue as queue_service
+from oilmill.services import sian_hooks
 from oilmill.tests.factories import (
     CustomerFactory,
     MillingBatchFactory,
@@ -61,11 +62,14 @@ def completed_partita(customer=None, *, nets=DEFAULT_NETS, price="0.1500", oil_k
     weighings = [WeighingFactory(customer=customer, net_kg=D(net), applied_price_per_kg=D(price)) for net in nets]
     olives = sum((D(net) for net in nets), D("0")).quantize(D("0.01"))
     ticket = QueueTicketFactory(customer=customer, status=QueueTicket.STATUS_COMPLETED, olives_kg=olives, weighings=weighings)
-    MillingBatchFactory(
+    batch = MillingBatchFactory(
         ticket=ticket, completed_at=completed_at or timezone.now(), oil_kg=D(oil_kg),
         oil_liters=(D(oil_kg) / D("0.9160")).quantize(D("0.01")), oil_density_kg_per_l=D("0.9160"),
         oil_measured_unit=MillingBatch.UNIT_KG,
     )
+    # as the queue's completion does (wave F, ADM-4): the milling's SIAN draft, so the
+    # reconciliation of these partite has no MILLING_WITHOUT_SIAN of its own
+    sian_hooks.on_milling_completed(batch, actor=None)
     return ticket
 
 

@@ -570,7 +570,10 @@ def test_queue_operations_publish_nothing_to_the_staff_group(tablet, sent, djang
         assert _status(tablet, ticket, "collected").status_code == 200
     assert weighing.id in QueueTicket.objects.get(pk=ticket_id).weighings.values_list("id", flat=True)
     assert sent, "the queue still publishes on its own groups"
-    assert {group for group, _payload in sent} <= {"operations", "customers"}
+    # wave F (ADM-4): the completion's SIAN draft is announced to the office, ids only
+    staff = [payload for group, payload in sent if group == "staff"]
+    assert all(payload["event"] == "sian.updated" and set(payload) <= {"event", "operation_ids", "actor_id"} for payload in staff)
+    assert {group for group, _payload in sent if group != "staff"} <= {"operations", "customers"}
 
 
 def test_staff_alerts_publish_after_the_commit_ids_and_counts_only(sent, django_capture_on_commit_callbacks, monkeypatch):
@@ -684,15 +687,18 @@ def test_the_wave_e_view_modules_are_mounted():
     assert registered["tank-movements"] is tanks.TankMovementViewSet
 
 
-def test_the_wave_f_placeholders_are_neutral():
-    """What is still a placeholder after wave E: the SIAN side (ADM-4, wave F)."""
+def test_the_wave_f_seams_are_neutral_without_data():
+    """The SIAN side, a placeholder after wave E, filled by ADM-4 in wave F: on a partita not
+    completed there is nothing to detect, register or count."""
+    from oilmill.models import SianOperation
     from oilmill.services import reconciliation_sian
 
     ticket = QueueTicketFactory()
     assert (reconciliation_sian.AVAILABLE, reconciliation_sian.detect([ticket]), reconciliation_sian.oil_registered([ticket.id])) == (
-        False, [], {})
-    assert (sian_hooks.AVAILABLE, sian_hooks.due_counts(date(2026, 11, 18))) == (False, {"due_soon": 0, "overdue": 0})
+        True, [], {})
+    assert (sian_hooks.AVAILABLE, sian_hooks.due_counts(date(2026, 11, 18))) == (True, {"due_soon": 0, "overdue": 0})
     assert sian_hooks.on_milling_completed(MillingBatchFactory(ticket=ticket), actor=None) is None
+    assert not SianOperation.objects.exists()  # no oil, no draft
 
 
 def test_the_filled_seams_answer_neutral_values_without_data():

@@ -171,10 +171,12 @@ class StorageTankSerializer(_TankSummaryMixin, serializers.ModelSerializer):
     class Meta:
         model = StorageTank
         fields = [
-            "id", "code", "name", "capacity_liters", "current_liters", "current_kg", "free_liters", "fill_percent",
+            "id", "code", "name", "capacity_liters", "capacity_kg", "current_liters", "current_kg", "free_liters", "fill_percent",
             "fill_percentage", "material", "location", "status", "notes", "sian_code", "retired_at", "owners", "origins",
             "mixed_origin", "warnings", "created_at",
         ]
+        # ADM-4: the capacity in kg the SIAN container registry (ANAGSILO) asks for; null: not set
+        extra_kwargs = {"capacity_kg": {"min_value": Decimal("0.01"), "required": False, "allow_null": True}}
 
     def get_current_liters(self, obj):
         return _text(self._summary(obj)["current_liters"])
