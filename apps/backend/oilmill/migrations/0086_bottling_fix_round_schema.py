@@ -15,7 +15,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('oilmill', '0083_adm6_byproducts'),
+        ('oilmill', '0085_sian_fix_seed_code_o0'),  # after the SIAN fix round (0084-0085)
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

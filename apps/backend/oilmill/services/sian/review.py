@@ -10,24 +10,31 @@ writes an AuditEvent with the actor and publishes ``sian.updated`` after the com
 """
 
 import re
-from datetime import date, timedelta
+import uuid
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
-from ...models import AdminPolicy, Campaign, Customer, SianOperation, SianOperationCode
+from ... import oil_categories
+from ...models import AdminPolicy, Campaign, Customer, SianOperation, SianOperationCode, StorageTank
 from ..audit import record as audit
 from . import (
     AWAITING_SECOND,
     CANCEL,
     CANCELLED,
-    CATEGORIES,
+    CATEGORY_CHANGE_CODES,
     CATEGORY_EDITABLE_CODES,
+    CHANGE_CODES,
     CONFIRMED,
     DATE_EDITABLE_CODES,
     DRAFT,
+    EXPORTED,
     INSERT,
+    MANUAL_CODES,
     OPEN_STATUSES,
     ORIGIN_CODES,
     SENT_STATUSES,
@@ -37,6 +44,7 @@ from . import (
     clean_reason,
     ledger,
     normalize_category,
+    quantize,
     register,
     sources,
 )
@@ -46,10 +54,12 @@ LINE_RELATED = (
     "submission", "confirmed_by", "second_confirmed_by", "created_by",
 )
 MAX_IDS = 500
+# the fields of the DOP/IGP oil the office completes (guida v6 §11.2 pp. 105-106; A3)
+DOP_EDITABLE_FIELDS = frozenset(sources.DOP_FIELD_NAMES)
 EDITABLE_FIELDS = frozenset({
-    "document_type", "document_number", "document_date", "notes", "category", "code", "operation_date",
+    "document_type", "document_number", "document_date", "notes", "category", "category_end", "code", "operation_date",
     "cold_extraction", "first_cold_pressing",
-})
+}) | DOP_EDITABLE_FIELDS
 DERIVED_HINTS = {
     "quantity": "Le quantità vengono dalla sorgente: correggi l'olio misurato (correzione dell'olio).",
     "movement": "Il soggetto e le botti vengono dal movimento: storna il movimento e registralo di nuovo.",
@@ -57,6 +67,8 @@ DERIVED_HINTS = {
     "lot": "Lotto e DDT vengono dal confezionamento: storna il lotto o annulla il DDT.",
     "state": "Lo stato cambia solo con le azioni del registro (conferma, ritiro, scarto, rettifica).",
     "category": "La categoria di uno scarico deriva dalla giacenza della botte nel registro.",
+    "category_end": "La categoria a fine operazione cambia solo con un travaso (T12, M1, M2) o un cambio di categoria; "
+                    "per una classificazione registra la classificazione della botte.",
     "date": "La data deriva dalla sorgente: correggi la data del fatto (occurred_on).",
     "code": "Il codice deriva dalla sorgente; si sceglie solo per le righe senza codice.",
 }
@@ -67,12 +79,13 @@ DERIVED_FIELDS = {
     "settlement": "movement", "settlement_id": "movement", "ticket": "movement", "ticket_id": "movement",
     "milling_batch": "movement", "milling_batch_id": "movement",
     "certification": "provenance", "is_organic": "provenance", "origin_code": "provenance", "origin_specific": "provenance",
+    "is_organic_end": "provenance", "origin_code_end": "provenance", "origin_specific_end": "provenance",
     "bottling_run": "lot", "bottling_run_id": "lot", "lot": "lot", "delivery_note": "lot", "delivery_note_id": "lot",
     "status": "state", "action": "state", "revision": "state", "source_key": "state", "registration_seq": "state",
     "sian_operation_number": "state", "submission": "state", "submission_id": "state", "manual_entry": "state",
     "confirmed_by": "state", "second_confirmed_by": "state", "corrects": "state", "corrects_id": "state",
     "correction_reason": "state", "needs_review": "state", "needs_code": "state", "content_snapshot": "state",
-    "check_results": "state", "campaign": "date", "due_date": "date", "category_end": "category",
+    "check_results": "state", "campaign": "date", "due_date": "date",
 }
 DOCUMENT_TYPES = tuple(code for code, _label in SianOperation.DOCUMENT_TYPE_CHOICES)
 SUBJECT_CODE = re.compile(r"^[A-Za-z0-9]{0,20}$")
@@ -169,10 +182,13 @@ def run_checks(lines, *, policy, request_ids=None):
     return checks.run(lines, policy=policy, request_ids=request_ids, official=_official(policy), suggestions=suggestions_for(lines))
 
 
-def _store(line, results):
+def _store(line, results) -> bool:
+    """The results stored on the line; True when they changed."""
     if line.check_results != results:
         line.check_results = results
         SianOperation.objects.filter(pk=line.pk).update(check_results=results, updated_at=_now())
+        return True
+    return False
 
 
 # --- check -------------------------------------------------------------------------------------
@@ -181,23 +197,29 @@ def _store(line, results):
 def check(ids, *, actor):
     """``POST /sian/operations/check/``: the derived fields again from the source, then the checks
     of the lines together (the register view counts them all). The results are stored on the open
-    lines. Returns ``[{id, status, checks, summary}]``."""
+    lines. Returns ``[{id, status, checks, summary}]``.
+
+    ``sian.updated`` names only the lines that changed (refreshed from the source, or with other
+    results): a check is a read for whoever repeats it, and a client that checks again on every
+    ``sian.`` event (the confirmation dialog of a line reloaded by the event) must not feed itself
+    (the E2E ADM4-2b loop: check → event → reload → check, which starved the single sync thread
+    of daphne)."""
     ids = parse_ids(ids)
     policy = register.policy_now()
     with transaction.atomic():
         lines = lines_for_update(ids)
-        _refresh(lines, actor=actor)
+        changed = {line.id for line in _refresh(lines, actor=actor)}
         current = _reload([line.id for line in lines])
         lines = [current[line.id] for line in lines]
         results = run_checks(lines, policy=policy)
         for line in lines:
-            if line.status in OPEN_STATUSES:
-                _store(line, results[line.id])
+            if line.status in OPEN_STATUSES and _store(line, results[line.id]):
+                changed.add(line.id)
+        register.publish(changed, actor=actor)
     found = {line.id for line in lines}
     rows = [{"id": line.id, "status": line.status, "checks": results[line.id], "summary": checks.summary(results[line.id])}
             for line in lines]
     rows.extend({"id": pk, "status": None, "outcome": "not_found"} for pk in ids if pk not in found)
-    register.publish([line.id for line in lines if line.status in OPEN_STATUSES], actor=actor)
     return rows
 
 
@@ -252,7 +274,7 @@ def confirm(ids, *, actor, acknowledge=None, deadline_reason=None):
     outcomes = {}
     with transaction.atomic():
         lines = lines_for_update(ids)
-        _refresh(lines, actor=actor)
+        changed = {line.id for line in _refresh(lines, actor=actor)}
         current = _reload([line.id for line in lines])
         lines = [current[line.id] for line in lines]
         for pk in ids:
@@ -322,10 +344,12 @@ def confirm(ids, *, actor, acknowledge=None, deadline_reason=None):
                 audit("sian.confirmed", payload, actor=actor, target=line, before=before, after=register.audit_data(line))
             outcomes[line.id] = {"id": line.id, "outcome": line.status, "status": line.status,
                                  "registration_seq": line.registration_seq}
+            changed.add(line.id)
         for line in lines:
-            if line.id in results and line.id not in active:
-                _store(line, results[line.id])
-        register.publish(list(outcomes), actor=actor)
+            if line.id in results and line.id not in active and _store(line, results[line.id]):
+                changed.add(line.id)
+        # only what changed (as ``check``): a refused confirmation that stores the same results is no event
+        register.publish(changed, actor=actor)
     rows = [outcomes[pk] for pk in ids if pk in outcomes]
     if rows and all(row["outcome"] == "four_eyes_same_user" for row in rows):
         return rows, 409
@@ -389,7 +413,9 @@ def rettifica(pk, *, reason, actor, action=UPDATE):
     """A revision of a line already sent (§9.3 "Immutabilità"): ``update`` (the derived fields of
     the source now; the office then edits document and notes) or ``cancel`` (the original's
     quantities). 409 ``rettifica_requires_sent``, ``rettifica_exists`` (a newer revision is open),
-    ``source_missing`` (an update of a fact that is gone: cancel it), ``already_cancelled``."""
+    ``source_missing`` (an update of a fact that is gone: cancel it), ``already_cancelled``,
+    ``source_present`` (a cancellation of a fact that is still there: the next sync would register
+    it again, so the fact is reversed at its source and the hook cancels the line)."""
     reason = clean_reason(reason)
     if action not in (UPDATE, CANCEL):
         raise SianError(400, "invalid_action", "Azione della rettifica: update o cancel.", field="action")
@@ -405,12 +431,15 @@ def rettifica(pk, *, reason, actor, action=UPDATE):
                             head_id=head.id, head_status=head.status)
         if line.action == CANCEL:
             raise SianError(409, "already_cancelled", "La riga è un annullamento.", operation_id=line.id)
-        spec = None
-        if action == UPDATE:
-            spec = sources.spec_for(line.source_key)
-            if spec is None:
-                raise SianError(409, "source_missing", "Il fatto non c'è più: la riga si annulla (action cancel).",
-                                operation_id=line.id)
+        spec = sources.spec_for(line.source_key)
+        if action == UPDATE and spec is None:
+            raise SianError(409, "source_missing", "Il fatto non c'è più: la riga si annulla (action cancel).",
+                            operation_id=line.id)
+        if action == CANCEL:
+            if spec is not None:
+                raise SianError(409, "source_present", "Il fatto c'è ancora nel gestionale: storna il fatto alla sorgente, "
+                                "l'annullamento nasce da solo.", operation_id=line.id, source_key=line.source_key)
+            spec = None
         revision = register._revision(head, spec, actor=actor, reason=reason, action=action, base=line)
         if revision is None:
             raise SianError(409, "rettifica_exists", "La riga ha già una revisione successiva.", operation_id=line.id)
@@ -421,32 +450,172 @@ def rettifica(pk, *, reason, actor, action=UPDATE):
 # --- manual entry ------------------------------------------------------------------------------
 
 
-def record_manual(data, *, actor):
-    """``POST /sian/operations/manual/``: a line already entered by hand on the SIAN portal
-    (``manual_entry``, ``accepted``, its SIAN number), on the same source key: the open line of
-    the key becomes it, or a new one (a new revision after a rejection or a cancellation). 400
-    ``invalid_source_key``, ``source_unknown`` (no fact behind a key without lines),
-    ``sian_number_required``; 409 ``already_sent``."""
-    data = data if isinstance(data, dict) else {}
-    key = data.get("source_key")
-    if not isinstance(key, str) or not sources.valid_key(key):
-        raise SianError(400, "invalid_source_key", "Chiave della sorgente non valida.", field="source_key")
+def _manual_number(data):
     number = data.get("sian_operation_number")
-    if not isinstance(number, str) or not number.strip() or len(number.strip()) > 40:
+    if not isinstance(number, str) or not number.strip() or len(number.strip()) > 40 or "\x00" in number:
         raise SianError(400, "sian_number_required", "Indica il numero dell'operazione sul SIAN (al massimo 40 caratteri).",
                         field="sian_operation_number")
+    return number.strip()
+
+
+def _manual_day(data):
     day = parse_day(data.get("operation_date"), "operation_date")
     if day < timezone.localdate() - timedelta(days=366):
         raise SianError(400, "invalid_date", "operation_date: al massimo un anno fa.", field="operation_date")
+    return day
+
+
+def _mark_manual(line, *, actor, day, number, reason):
+    """``line`` as a registration entered by hand on the portal: ``accepted``, its number, the
+    confirmation of the actor, the internal progressive and the snapshot."""
+    line.operation_date = day
+    line.campaign = Campaign.for_date(day)
+    line.status = "accepted"
+    line.manual_entry = True
+    line.needs_review = False
+    line.sian_operation_number = number
+    line.outcome_message = f"Inserita a mano sul portale SIAN: {reason}"[:500]
+    line.outcome_at = _now()
+    if line.confirmed_by_id is None:
+        line.confirmed_by = _user(actor)
+        line.confirmed_at = _now()
+    line.due_date = register.due_for(line)
+    register.allocate_seq(line)
+    line.content_snapshot = register.content(line)
+
+
+def _save_manual(line, *, creating):
+    """The new line in a savepoint (BASSO 8): a hook writing the same (key, revision) meanwhile is
+    a 409 to retry, never a 500."""
+    if not creating:
+        line.save()
+        return
+    try:
+        with transaction.atomic():
+            line.save()
+    except IntegrityError:
+        raise SianError(409, "concurrent_change", "La riga è stata scritta nel frattempo: aggiorna e riprova.",
+                        source_key=line.source_key) from None
+
+
+def _int_or_none(value, field):
+    if value in (None, ""):
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise SianError(400, "invalid_value", f"{field}: un id.", field=field)
+    return value
+
+
+def _kg(value, field="oil_kg"):
+    try:
+        amount = Decimal(str(value)) if isinstance(value, (str, int)) and not isinstance(value, bool) else None
+    except InvalidOperation:
+        amount = None
+    if amount is None or not amount.is_finite() or amount <= 0 or -amount.as_tuple().exponent > 2 or amount >= Decimal("1e8"):
+        raise SianError(400, "invalid_quantity", f"{field}: kg maggiori di zero, al massimo 2 decimali.", field=field)
+    return quantize(amount)
+
+
+def record_manual_without_fact(data, *, actor):
+    """A line entered by hand on the portal with no fact of the system behind it (fix round A1):
+    a classification or a change of category (T10/T11 of a customer's oil, O0/O1 of the mill's)
+    or the generic Z (notes mandatory). Key ``manual:<hex>``; ``accepted``, ``manual_entry``; it
+    counts in the register view of the stock like any line (a TL of extra vergine after a manual
+    T10 of that tank passes ``category_consistent``). Body: ``{code, operation_date,
+    sian_operation_number, reason, tank_id, customer_id (null: the mill), oil_kg, category,
+    category_end, notes?, origin_code?, origin_specific?, is_organic?}``."""
+    code_value = data.get("code")
+    if code_value not in MANUAL_CODES:
+        raise SianError(400, "invalid_code", f"Senza un fatto del gestionale si registrano a mano solo {', '.join(sorted(MANUAL_CODES))}.",
+                        field="code", allowed=sorted(MANUAL_CODES))
+    number, day, reason = _manual_number(data), _manual_day(data), clean_reason(data.get("reason"))
+    code = register.code_row(code_value, day)
+    if code is None:
+        raise SianError(400, "invalid_code", "Codice dell'operazione sconosciuto.", field="code")
+    customer_id = _int_or_none(data.get("customer_id"), "customer_id")
+    tank_id = _int_or_none(data.get("tank_id"), "tank_id")
+    customer = Customer.objects.filter(pk=customer_id).first() if customer_id else None
+    tank = StorageTank.objects.filter(pk=tank_id).first() if tank_id else None
+    if customer_id and customer is None:
+        raise SianError(400, "invalid_value", "Cliente non trovato.", field="customer_id")
+    if tank_id and tank is None:
+        raise SianError(400, "invalid_value", "Botte non trovata.", field="tank_id")
+    if code_value != "Z" and code.third_party != (customer is not None):
+        raise SianError(400, "invalid_value", "T10 e T11 sono dell'olio di un cliente, O0 e O1 dell'olio del frantoio.",
+                        field="customer_id")
+    if code.requires_tank and tank is None:
+        raise SianError(400, "invalid_value", "Indica la botte.", field="tank_id")
+    category = normalize_category(data.get("category") if isinstance(data.get("category"), str) else "")
+    category_end = normalize_category(data.get("category_end") if isinstance(data.get("category_end"), str) else "")
+    if code_value in CHANGE_CODES:
+        for field, value in (("category", category), ("category_end", category_end)):
+            if not oil_categories.is_known(value):
+                raise SianError(400, "invalid_category", f"Categorie ammesse: {', '.join(oil_categories.CODES)}.", field=field)
+    elif category and not oil_categories.is_known(category):
+        raise SianError(400, "invalid_category", f"Categorie ammesse: {', '.join(oil_categories.CODES)}.", field="category")
+    notes = data.get("notes") or ""
+    if not isinstance(notes, str) or len(notes) > NOTES_MAX:
+        raise SianError(400, "invalid_value", f"notes: al massimo {NOTES_MAX} caratteri.", field="notes")
+    if code_value == "Z" and not notes.strip():
+        raise SianError(400, "notes_required", "Per l'operazione generica Z le note sono obbligatorie.", field="notes")
+    is_organic = data.get("is_organic", False)
+    if not isinstance(is_organic, bool):
+        raise SianError(400, "invalid_value", "is_organic: vero o falso.", field="is_organic")
+    policy = register.policy_now()
+    origin_code = data.get("origin_code") or (policy.sian_default_origin_code or "1")
+    origin_specific = data.get("origin_specific") or ""
+    if origin_code not in ORIGIN_CODES or not isinstance(origin_specific, str) or len(origin_specific) > 60:
+        raise SianError(400, "invalid_value", "origin_code: una macro-area da 1 a 14 (origin_specific: 60 caratteri).",
+                        field="origin_code")
+    with_origin = category in oil_categories.WITH_ORIGIN
+    end_with_origin = (category_end or category) in oil_categories.WITH_ORIGIN
+    kg = _kg(data.get("oil_kg"))
+    with transaction.atomic():
+        line = SianOperation(
+            source_key=sources.manual_key(uuid.uuid4().hex), revision=0, action=INSERT, code=code, customer=customer,
+            is_third_party=customer is not None, tank=tank, oil_kg=kg, category=category, category_end=category_end,
+            is_organic=is_organic, origin_code=origin_code if with_origin else "",
+            origin_specific=origin_specific.strip() if with_origin else "",
+            is_organic_end=is_organic if code_value in CHANGE_CODES else None,
+            origin_code_end=origin_code if code_value in CHANGE_CODES and end_with_origin else "",
+            origin_specific_end=origin_specific.strip() if code_value in CHANGE_CODES and end_with_origin else "",
+            notes=notes.strip(), created_by=_user(actor),
+        )
+        _mark_manual(line, actor=actor, day=day, number=number, reason=reason)
+        _save_manual(line, creating=True)
+        audit("sian.manual_recorded", {**register.audit_data(line), "sian_operation_number": line.sian_operation_number,
+                                       "reason": reason, "without_fact": True},
+              actor=actor, target=line, after=register.audit_data(line))
+        register.publish([line.id], actor=actor)
+    return line
+
+
+def record_manual(data, *, actor):
+    """``POST /sian/operations/manual/``: a line already entered by hand on the SIAN portal
+    (``manual_entry``, ``accepted``, its SIAN number), on the same source key: the open line of
+    the key becomes it, or a new one (a new revision after a rejection or a cancellation). Without
+    ``source_key`` and with a ``code`` among T10, O0, T11, O1, Z: a line with no fact behind it
+    (``record_manual_without_fact``). 400 ``invalid_source_key``, ``source_unknown`` (no fact
+    behind a key without lines), ``sian_number_required``, ``invalid_code``; 409 ``already_sent``,
+    ``concurrent_change``."""
+    data = data if isinstance(data, dict) else {}
+    key = data.get("source_key")
+    if key in (None, "") and data.get("code") is not None:
+        return record_manual_without_fact(data, actor=actor)
+    if not isinstance(key, str) or not sources.valid_key(key) or sources.is_manual_key(key):
+        raise SianError(400, "invalid_source_key", "Chiave della sorgente non valida.", field="source_key")
+    number = _manual_number(data)
+    day = _manual_day(data)
     reason = clean_reason(data.get("reason"))
     policy = register.policy_now()
     with transaction.atomic():
         rows = register.lock_key(key)
         head = rows[-1] if rows else None
-        if head is not None and head.status in SENT_STATUSES:
+        if head is not None and head.status in SENT_STATUSES and head.action != CANCEL:
             raise SianError(409, "already_sent", "La registrazione è già inviata.", operation_id=head.id, current_status=head.status)
         spec = sources.spec_for(key, policy=policy)
-        if head is not None and head.status in OPEN_STATUSES:
+        creating = not (head is not None and head.status in OPEN_STATUSES)
+        if not creating:
             line = head
             before = register.audit_data(line)
             if spec is not None:
@@ -460,21 +629,8 @@ def record_manual(data, *, actor):
             line = register._new_line(spec, actor=actor, revision=(head.revision + 1) if head else 0,
                                       action=UPDATE if registered else INSERT, corrects=head if head is not None else None,
                                       base=sent[-1] if sent else None)
-        line.operation_date = day
-        line.campaign = Campaign.for_date(day)
-        line.status = "accepted"
-        line.manual_entry = True
-        line.needs_review = False
-        line.sian_operation_number = number.strip()
-        line.outcome_message = f"Inserita a mano sul portale SIAN: {reason}"[:500]
-        line.outcome_at = _now()
-        if line.confirmed_by_id is None:
-            line.confirmed_by = _user(actor)
-            line.confirmed_at = _now()
-        line.due_date = register.due_for(line)
-        register.allocate_seq(line)
-        line.content_snapshot = register.content(line)
-        line.save()
+        _mark_manual(line, actor=actor, day=day, number=number, reason=reason)
+        _save_manual(line, creating=creating)
         audit("sian.manual_recorded", {**register.audit_data(line), "sian_operation_number": line.sian_operation_number,
                                        "reason": reason}, actor=actor, target=line, before=before, after=register.audit_data(line))
         register.publish([line.id], actor=actor)
@@ -495,6 +651,49 @@ def _bool(value, field):
     if not isinstance(value, bool):
         raise SianError(400, "invalid_value", f"{field}: vero o falso.", field=field)
     return value
+
+
+TIME_FORMAT = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)(?::00)?$")
+TEXT_LIMITS = {"collar_series_from": 30, "collar_series_to": 30, "certificate_number": 40}
+CAPACITY_MAX = Decimal("999.999")
+
+
+def _dop_value(field, value):
+    """A field of the DOP/IGP oil from a PATCH (None/"" clears it): dates not in the future, times
+    ``HH:MM``, the vintage a year, the series and the certificate texts, the package capacity in
+    litres with 3 decimals at most."""
+    if field in ("harvest_date", "milling_date", "certificate_date"):
+        return parse_day(value, field, required=False)
+    if field in ("harvest_time", "milling_time"):
+        if value in (None, ""):
+            return None
+        match = TIME_FORMAT.match(value) if isinstance(value, str) else None
+        if match is None:
+            raise SianError(400, "invalid_value", f"{field}: un orario HH:MM.", field=field)
+        return datetime.strptime(f"{match.group(1)}:{match.group(2)}", "%H:%M").time()
+    if field == "vintage":
+        if value in (None, ""):
+            return None
+        if isinstance(value, bool) or not isinstance(value, int) or not 2000 <= value <= timezone.localdate().year + 1:
+            raise SianError(400, "invalid_value", "vintage: il primo anno della campagna (per esempio 2026).", field=field)
+        return value
+    if field == "package_capacity_liters":
+        if value in (None, ""):
+            return None
+        try:
+            amount = Decimal(str(value)) if not isinstance(value, (bool, float)) else None
+        except InvalidOperation:
+            amount = None
+        if amount is None or not amount.is_finite() or amount <= 0 or amount > CAPACITY_MAX or -amount.as_tuple().exponent > 3:
+            raise SianError(400, "invalid_value", "package_capacity_liters: litri maggiori di zero, al massimo 3 decimali.",
+                            field=field)
+        return amount.quantize(Decimal("0.001"))
+    limit = TEXT_LIMITS[field]
+    if value is None:
+        return ""
+    if not isinstance(value, str) or len(value.strip()) > limit:
+        raise SianError(400, "invalid_value", f"{field}: al massimo {limit} caratteri.", field=field)
+    return value.strip()
 
 
 def _edits(line, data):
@@ -537,14 +736,28 @@ def _edits(line, data):
             changes[field] = _bool(value, field)
         elif field == "category":
             category = normalize_category(value if isinstance(value, str) else "")
-            if category not in CATEGORIES:
-                raise SianError(400, "invalid_category", f"Categorie ammesse: {', '.join(CATEGORIES)}.", field=field)
+            if not oil_categories.is_known(category):
+                raise SianError(400, "invalid_category", f"Categorie ammesse: {', '.join(oil_categories.CODES)}.", field=field)
             # a load's category is the office's; an unload's derives from the stock, unless the
             # register knows none (only the base of the opening balances)
             unknown_stock = spec() is not None and spec()["category_mode"] == "derived" and not spec()["category"]
             if code not in CATEGORY_EDITABLE_CODES and not unknown_stock:
                 raise SianError(400, "field_derived", f"category: {DERIVED_HINTS['category']}", field=field, hint="category")
             changes[field] = category
+        elif field == "category_end":
+            # the category at the end: a transfer (T12, M1/M2) or a change chosen by hand may change
+            # it (guida v6 pp. 69, 79); a classification's comes from its fact
+            category = normalize_category(value if isinstance(value, str) else "")
+            if not oil_categories.is_known(category):
+                raise SianError(400, "invalid_category", f"Categorie ammesse: {', '.join(oil_categories.CODES)}.", field=field)
+            chosen = changes.get("code").code if changes.get("code") is not None else code
+            fact_end = spec() is not None and spec()["category_mode"] == "fixed"
+            if chosen not in CATEGORY_CHANGE_CODES or fact_end:
+                raise SianError(400, "field_derived", f"category_end: {DERIVED_HINTS['category_end']}", field=field,
+                                hint="category")
+            changes[field] = category
+        elif field in DOP_EDITABLE_FIELDS:
+            changes[field] = _dop_value(field, value)
         elif field == "code":
             # chosen by hand only where the source does not say it (a mix: needs_code)
             if not line.needs_code and not (spec() is not None and spec()["needs_code"]):
@@ -574,8 +787,12 @@ def _edit_view(line, fields):
             view["has_notes"] = bool(value)
         elif field == "code":
             view["code"] = value.code if value is not None else None
-        elif isinstance(value, date):
+        elif field in ("collar_series_from", "collar_series_to", "certificate_number"):
+            view[f"has_{field}"] = bool(value)  # free texts: only whether they are set
+        elif hasattr(value, "isoformat"):
             view[field] = value.isoformat()
+        elif isinstance(value, Decimal):
+            view[field] = str(value)
         else:
             view[field] = value
     return view
@@ -591,6 +808,12 @@ def patch(pk, data, *, actor):
     reason = clean_reason(data.get("reason"))
     policy = register.policy_now()
     with transaction.atomic():
+        dependents = []
+        if "category" in data:
+            # the keys that follow the category, locked with the line's in one pass by increasing id
+            unlocked = SianOperation.objects.select_related("code").filter(pk=pk).first()
+            dependents = dependent_keys(unlocked) if unlocked is not None else []
+            register.lock_keys(dependents + ([unlocked.source_key] if unlocked is not None else []))
         line = line_for_update(pk)
         if line.status in SENT_STATUSES:
             raise _immutable(line)
@@ -616,18 +839,30 @@ def patch(pk, data, *, actor):
         audit("sian.draft_edited", {"operation_id": line.id, "source_key": line.source_key, "fields": fields, "reason": reason},
               actor=actor, target=line, before=before, after=_edit_view(line, fields))
         touched = [line.id]
-        if "category" in changes and changes["category"] != old_category and line.tank_id:
-            touched.extend(item.id for item in _resync_unloads(line, actor=actor))
+        if "category" in changes and changes["category"] != old_category:
+            touched.extend(item.id for item in _resync_dependents(dependents, actor=actor))
         register.publish(touched, actor=actor)
     return line
 
 
-def _resync_unloads(line, *, actor):
-    """The open unloads of the same (tank, owner) take the category of the stock again."""
-    keys = list(SianOperation.objects.filter(tank_id=line.tank_id, customer_id=line.customer_id, status__in=OPEN_STATUSES)
-                .exclude(source_key=line.source_key).values_list("source_key", flat=True))
+def dependent_keys(line) -> list:
+    """The keys whose open lines follow the category of ``line``: the lines of the same (tank,
+    owner) take the category of the stock, the C4 of the partita of a T0A/T0B follow it."""
+    condition = Q(pk__in=[])
+    if line.tank_id:
+        condition |= Q(tank_id=line.tank_id, customer_id=line.customer_id)
+    if ledger.code_of(line) in ("T0A", "T0B") and line.ticket_id:
+        condition |= Q(ticket_id=line.ticket_id, code__code="C4")
+    return sorted(set(SianOperation.objects.filter(condition, status__in=OPEN_STATUSES).exclude(source_key=line.source_key)
+                      .values_list("source_key", flat=True)))
+
+
+def _resync_dependents(keys, *, actor):
+    """``keys`` (``dependent_keys``, locked with the line by the caller) synced one at a time:
+    BASSO 7, every row of every key is locked by increasing id before the first sync."""
+    register.lock_keys(keys)
     changed = []
-    for key in dict.fromkeys(keys):
+    for key in keys:
         changed.extend(register.sync(key, actor=actor, reason="Categoria della giacenza cambiata"))
     return changed
 
@@ -712,8 +947,10 @@ def policy_body(policy=None) -> dict:
     data["updated_by"] = policy.updated_by.username if policy.updated_by_id else None
     data["checks"] = checks.catalogue(policy, official=_official(policy))
     data["adapters"] = adapters.available()
-    data["categories"] = [{"code": code, "label": label} for code, label in CATEGORIES.items()]
+    data["categories"] = [{"code": code, "label": label, "with_origin": code in oil_categories.WITH_ORIGIN}
+                          for code, label in oil_categories.LABELS.items()]
     data["origin_codes"] = list(ORIGIN_CODES)
+    data["manual_codes"] = sorted(MANUAL_CODES)
     data["sian_reg_days"] = register.registration_term(timezone.localdate())
     return data
 
@@ -805,20 +1042,29 @@ def update_policy(body, *, actor):
 # --- deadlines ---------------------------------------------------------------------------------
 
 
-def due_counts(day, policy=None) -> dict:
-    """§9.3 "Scadenzario": ``due_soon`` the open lines due from ``day`` to ``day`` +
-    ``sian_due_warning_days``; ``overdue`` those due before ``day`` that are still open, or
-    exported in a file not yet uploaded (a line uploaded and waiting for its outcome is not late)."""
-    from django.db.models import Q
+DUE_STATES = ("overdue", "soon")
 
+
+def due_filter(state, day, policy=None) -> Q:
+    """The lines of a deadline state, the same rule as ``due_counts`` (the list's
+    ``?due_state=`` and the dashboard count the same lines): ``soon`` the open lines due from
+    ``day`` to ``day`` + ``sian_due_warning_days``; ``overdue`` those due before ``day`` that are
+    still open, or exported in a file not yet uploaded."""
     policy = policy or AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
-    horizon = day + timedelta(days=policy.sian_due_warning_days or 0)
-    open_lines = SianOperation.objects.filter(status__in=OPEN_STATUSES)
-    due_soon = open_lines.filter(due_date__gte=day, due_date__lte=horizon).count()
-    overdue = SianOperation.objects.filter(due_date__lt=day).filter(
-        Q(status__in=OPEN_STATUSES) | Q(status="exported", submission__uploaded_at__isnull=True)
-    ).count()
-    return {"due_soon": due_soon, "overdue": overdue}
+    if state == "soon":
+        horizon = day + timedelta(days=policy.sian_due_warning_days or 0)
+        return Q(status__in=OPEN_STATUSES, due_date__gte=day, due_date__lte=horizon)
+    if state == "overdue":
+        return Q(due_date__lt=day) & (Q(status__in=OPEN_STATUSES) | Q(status=EXPORTED, submission__uploaded_at__isnull=True))
+    raise SianError(400, "invalid_filters", f"due_state: uno di {', '.join(DUE_STATES)}.", field="due_state")
+
+
+def due_counts(day, policy=None) -> dict:
+    """§9.3 "Scadenzario": ``{due_soon, overdue}`` (``due_filter``; a line uploaded and waiting
+    for its outcome is not late)."""
+    policy = policy or AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
+    return {"due_soon": SianOperation.objects.filter(due_filter("soon", day, policy)).count(),
+            "overdue": SianOperation.objects.filter(due_filter("overdue", day, policy)).count()}
 
 
 def deadline_refresh(*, today=None) -> int:

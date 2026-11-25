@@ -284,34 +284,71 @@ def test_p19_a_loss_of_the_mills_oil_is_sp_of_a_customers_tp1(admin, listed):
     assert tp1.notes == "Perdita durante il travaso" and tp1.category == "pending"
 
 
-def test_p20_a_transfer_into_a_tank_with_dop_oil_is_t16_else_t12(admin):
+def test_p20_a_transfer_into_a_tank_with_dop_oil_is_t11_on_the_dop_oil_then_t12(admin):
+    """B1 (guida v6 §11.2 pp. 104-105: T16 and M2 are not usable for DOP/IGP): the DOP oil of the
+    destination leaves the circuit first (T11 of its owner), then the transfer is a T12."""
     source, dop_tank, empty = tank(), tank(), tank()
-    customer = producer()
+    customer, dop_owner = producer(), producer()
     deposit(source, customer=customer, kg="100.00", actor=admin)
-    deposit(dop_tank, kg="50.00", actor=admin, weighing_fields=DOP)
+    deposit(dop_tank, customer=dop_owner, kg="50.00", actor=admin, weighing_fields=DOP)
     movements, _w = stock.transfer(from_tank=source, to_tank=empty, owner=customer, kg=D("10.00"),
                                    reason="Travaso in una botte vuota", actor=admin)
     t12 = line(f"movement:{movements[0].id}")
     assert (t12.code.code, t12.tank_id, t12.tank_to_id, str(t12.oil_kg)) == ("T12", source.id, empty.id, "10.00")
     assert (t12.category, t12.category_end) == ("pending", "pending")
     assert not SianOperation.objects.filter(source_key=f"movement:{movements[1].id}").exists()  # keyed on the out
+    assert not SianOperation.objects.filter(source_key__startswith="declass:").exists()  # nothing DOP was mixed
     movements, _w = stock.transfer(from_tank=source, to_tank=dop_tank, owner=customer, kg=D("10.00"),
                                    reason="Travaso nella botte del DOP", actor=admin, acknowledge=["tank_mixed_origin"])
-    assert line(f"movement:{movements[0].id}").code.code == "T16"
+    out = movements[0]
+    t12 = line(f"movement:{out.id}")
+    t11 = line(f"declass:{out.id}:dst:{dop_owner.id}")
+    assert (t12.code.code, t12.origin_code, t12.origin_code_end, t12.certification) == ("T12", "1", "1", "")
+    assert (t11.code.code, t11.customer_id, t11.tank_id, str(t11.oil_kg)) == ("T11", dop_owner.id, dop_tank.id, "50.00")
+    assert (t11.certification, t11.origin_code, t11.origin_specific) == ("dop", "13", "Terra di Bari")
+    assert (t11.origin_code_end, t11.origin_specific_end, t11.category, t11.category_end) == ("1", "", "pending", "pending")
+    assert t11.id < t12.id  # the change of origin comes first in the register
+    assert not SianOperation.objects.filter(code__code__in=["T16", "M2"]).exists()
 
 
-def test_p20_the_mills_transfer_into_a_tank_with_dop_oil_is_m2(admin, listed):
+def test_p20_the_dop_oil_moved_into_other_oil_is_declassified_in_its_own_tank(admin):
+    dop_source, plain = tank(), tank()
+    dop_owner = producer()
+    deposit(dop_source, customer=dop_owner, kg="80.00", actor=admin, weighing_fields=DOP)
+    deposit(plain, kg="30.00", actor=admin)
+    movements, _w = stock.transfer(from_tank=dop_source, to_tank=plain, owner=dop_owner, kg=D("20.00"),
+                                   reason="Travaso del DOP in altra botte", actor=admin, acknowledge=["tank_mixed_origin"])
+    out = movements[0]
+    t11 = line(f"declass:{out.id}:src")
+    t12 = line(f"movement:{out.id}")
+    assert (t11.code.code, t11.tank_id, t11.customer_id, str(t11.oil_kg)) == ("T11", dop_source.id, dop_owner.id, "20.00")
+    assert (t11.origin_code, t11.origin_code_end) == ("13", "1")
+    assert (t12.code.code, t12.certification, t12.origin_code, t12.origin_code_end) == ("T12", "", "1", "1")
+
+
+def test_p20_the_mills_transfer_into_a_tank_with_dop_oil_is_the_owners_t11_then_m1(admin, listed):
+    """The mill's oil into a tank with a customer's DOP oil: T11 of the customer's oil, then M1;
+    the mill's own DOP oil gives an N (guida v6 p. 104: "N-Cambio designazione origine")."""
     mill_a, dop_tank = tank(), tank()
     ticket, _batch = complete(kg="48.00", actor=admin)
     molenda.record(ticket.id, actor=admin, payment_mode="oil", tank_id=mill_a.id)
-    deposit(dop_tank, kg="50.00", actor=admin, weighing_fields=DOP)
+    dop_owner = producer()
+    deposit(dop_tank, customer=dop_owner, kg="50.00", actor=admin, weighing_fields=DOP)
     movements, _w = stock.transfer(from_tank=mill_a, to_tank=dop_tank, owner=None, kg=D("2.00"), reason="Travaso olio del frantoio",
                                    actor=admin, acknowledge=["tank_mixed_origin"])
-    m2 = line(f"movement:{movements[0].id}")
-    assert (m2.code.code, m2.customer_id, m2.is_third_party) == ("M2", None, False)
-    movements, _w = stock.transfer(from_tank=mill_a, to_tank=tank(), owner=None, kg=D("1.00"), reason="Travaso olio del frantoio",
-                                   actor=admin)
+    m1 = line(f"movement:{movements[0].id}")
+    assert (m1.code.code, m1.customer_id, m1.is_third_party) == ("M1", None, False)
+    assert line(f"declass:{movements[0].id}:dst:{dop_owner.id}").code.code == "T11"
+    # the mill's DOP oil (its molenda of a DOP partita) moved into the plain tank: N, then M1
+    dop_mill = tank()
+    dop_ticket, _batch = complete(kg="48.00", actor=admin, weighing_fields=DOP)
+    molenda.record(dop_ticket.id, actor=admin, payment_mode="oil", tank_id=dop_mill.id)
+    movements, _w = stock.transfer(from_tank=dop_mill, to_tank=mill_a, owner=None, kg=D("1.00"), reason="Travaso olio del frantoio",
+                                   actor=admin, acknowledge=["tank_mixed_origin"])
+    n = line(f"declass:{movements[0].id}:src")
+    assert (n.code.code, n.customer_id, n.tank_id, n.origin_code, n.origin_code_end) == ("N", None, dop_mill.id, "13", "1")
     assert line(f"movement:{movements[0].id}").code.code == "M1"
+    assert not SianOperation.objects.filter(code__code__in=["T16", "M2"]).exists()
 
 
 def test_a_transfer_reversed_cancels_its_draft(admin):
@@ -336,7 +373,10 @@ def test_a_confirmed_mix_is_a_draft_whose_code_is_chosen_by_hand(admin, client):
     load = TM.objects.filter(kind=TM.KIND_MILLING_LOAD, ticket_id=batch.ticket_id).latest("id")
     mix = line(f"mix:{load.id}")
     assert (mix.code, mix.needs_code, mix.customer_id, mix.tank_id, str(mix.oil_kg)) == (None, True, customer.id, storage.id, "120.00")
-    assert (mix.certification, mix.origin_code) == ("", "1")  # the DOP is lost in the mix
+    # the DOP is lost in the mix: the change goes from the DOP oil "atto a divenire" to the macro-area (M9: both ends)
+    assert (mix.certification, mix.origin_code, mix.origin_specific) == ("dop", "13", "Terra di Bari")
+    assert (mix.origin_code_end, mix.origin_specific_end, mix.is_organic_end) == ("1", "", False)
+    assert "T16" not in mix.notes and "T11" in mix.notes  # B1: T16 is never a code for the DOP/IGP oil
     from oilmill.services.sian import review
 
     (result,) = review.check([mix.id], actor=admin)

@@ -10,21 +10,23 @@ that apply to the line are listed.
 
 | Code | Default | What |
 |---|---|---|
-| ``code_valid`` | block, fixed | the code exists and is valid on the date; a ``needs_code`` draft has its code |
+| ``code_valid`` | block, fixed | the code exists and is valid on the date; a ``needs_code`` draft has its code; not a code forbidden for the DOP/IGP oil (T16, M2, TL1, TL2, SS...: guida v6 §11.2 pp. 104-105) |
 | ``campaign_from_date`` | block, fixed | the campaign is the one of ``operation_date`` |
 | ``unit_consistency`` | block, fixed | bulk codes in kg without litres; T9 in litres; TL in both; T0A without a tank |
 | ``quantity_positive`` | block, fixed | kg or litres > 0, but for a ``cancel`` |
 | ``lot_ddt_linked`` | block, fixed | TL/T9 with their lot; T9 with an issued DDT |
 | ``source_unchanged`` | block, fixed, at the export | the snapshot of the confirmation is what the source gives now |
+| ``original_registered`` | block, fixed, at the export | an update or a cancellation leaves once the line it corrects is accepted with its SIAN number |
 | ``needs_review`` | warn, fixed | the line changed after a confirmation: acknowledged as reviewed |
 | ``stock_non_negative`` | block | the register's stock of (tank, owner, category) never below zero (``ledger``) |
-| ``category_consistent`` | block | a category on every line; an unload of the category in stock; a transfer keeps it |
-| ``origin_required`` | block | the origin for EVO, virgin, pending; DOP/IGP with "13" and the denomination |
+| ``category_consistent`` | block | a category on every line; an unload of the category in stock; a change of category with T10/T11 (terzi), O0/O1 (frantoio), or a transfer (T12, M1/M2 may change it: guida v6 pp. 69, 79); a classification from "in attesa" |
+| ``origin_required`` | block | the origin for EVO, virgin, pending (never for the lampante); DOP/IGP with 12, 13 or 14; the "origine specifica" for 2, 4, 6, 8, 10-14 (p. 55); also at the end of a transfer or a change |
 | ``tl_t9_balance`` | block | Σ T9 litres of a lot ≤ the litres of its TL |
 | ``subject_code`` | block | a third-party line with the customer's effective CUAA |
 | ``tank_code`` | block | the tank (and the destination) with its SIAN code where the code needs one |
 | ``pending_correction`` | block | no oil correction waiting on the partita |
-| ``document_required`` | block for T9; warn for T6, C4, T0A, T0B | a document with its number, or "see the notes" with the notes |
+| ``document_required`` | block for T9; warn for T6, C4, T0A, T0B | a document with its number, or "see the notes" with the notes; the molenda's T6 with the reference of the purchase invoice instead of its placeholder (guida v6 p. 82) |
+| ``dop_fields_required`` | warn | a DOP/IGP line with its specific fields (harvest and milling day and time, vintage; for the packaged oil capacity and collar series; the certificate once certified: §11.2 pp. 105-106) |
 | ``older_drafts_pending`` | warn | older drafts not sent for the same tank and owner (chronological order) |
 | ``chronological_order`` | warn | no line sent more recent for the same tank and owner |
 | ``deadline`` | warn | ``due_date`` not past; acknowledged with a reason (``sian_malfunction``: AGEA's attestation) |
@@ -41,21 +43,26 @@ from decimal import Decimal
 
 from django.utils import timezone
 
+from ... import oil_categories
 from ...models import Campaign, MillingBatch, OilCorrection, SianOperation
 from . import (
     AWAITING_SECOND,
     CANCEL,
     CANCELLED,
-    CATEGORIES,
+    CATEGORY_CHANGE_CODES,
     CONFIRMED,
+    DOP_FORBIDDEN_CODES,
     DRAFT,
+    END_CODES,
     OPEN_STATUSES,
-    ORIGIN_CATEGORIES,
+    ORIGIN_CERTIFIED_CODES,
     ORIGIN_CODES,
-    ORIGIN_DOP_IGP,
+    ORIGIN_SPECIFIC_CODES,
+    REGISTERED_STATUSES,
     REJECTED,
     SENT_STATUSES,
     TRANSFER_CODES,
+    UPDATE,
     ZERO,
     ledger,
     quantize,
@@ -71,6 +78,7 @@ CHECKS = {
     "quantity_positive": (BLOCK, True),
     "lot_ddt_linked": (BLOCK, True),
     "source_unchanged": (BLOCK, True),
+    "original_registered": (BLOCK, True),
     "needs_review": (WARN, True),
     "stock_non_negative": (BLOCK, False),
     "category_consistent": (BLOCK, False),
@@ -80,6 +88,7 @@ CHECKS = {
     "tank_code": (BLOCK, False),
     "pending_correction": (BLOCK, False),
     "document_required": (BY_CODE, False),
+    "dop_fields_required": (WARN, False),
     "older_drafts_pending": (WARN, False),
     "chronological_order": (WARN, False),
     "deadline": (WARN, False),
@@ -95,6 +104,11 @@ DOCUMENT_WARN_CODES = frozenset({"T6", "C4", "T0A", "T0B"})
 DENSITY_MIN, DENSITY_MAX = Decimal("0.9000"), Decimal("0.9300")
 REAL_DOCUMENTS = frozenset({"ddt", "customer_ddt", "invoice", "commercial"})
 DEADLINE_REASON_CODES = ("sian_malfunction", "other")
+# the fields of the DOP/IGP oil the register expects by code (guida v6 §11.2 pp. 105-106: which
+# are mandatory depends on the disciplinare and the piano di controllo, hence a warning by default)
+DOP_PRODUCTION_FIELDS = ("harvest_date", "harvest_time", "milling_date", "milling_time", "vintage")
+DOP_PACKAGED_FIELDS = ("vintage", "package_capacity_liters", "collar_series_from", "collar_series_to")
+DOP_MESSAGE = "Partita DOP/IGP: completare i campi."
 FASCICOLO_MESSAGE = (
     "Il produttore non ha il fascicolo aziendale per la campagna. La registrazione resta dovuta: non "
     "registrare sarebbe un'omessa registrazione. La L. 9/2013 art. 16 c. 3 sanziona però il frantoio che annota "
@@ -177,8 +191,16 @@ def _code_checks(results, line, suggestions):
         return
     day = line.operation_date
     valid = code.valid_from <= day and (code.valid_to is None or day <= code.valid_to)
-    results.add(line, "code_valid", valid, f"Il codice {code.code} non è valido il {day.isoformat()}.", operation_code=code.code,
-                valid_from=code.valid_from.isoformat(), valid_to=code.valid_to.isoformat() if code.valid_to else None)
+    message = f"Il codice {code.code} non è valido il {day.isoformat()}."
+    # guida v6 §11.2 pp. 104-105: codes not usable for the DOP/IGP oil (a transfer that mixes it
+    # with other oil is a change of origin first, then T12/M1)
+    dop_forbidden = bool(line.certification) and code.code in DOP_FORBIDDEN_CODES and line.action != CANCEL
+    if valid and dop_forbidden:
+        valid = False
+        message = f"Il codice {code.code} non è utilizzabile per l'olio DOP/IGP (guida SIAN v6 §11.2)."
+    results.add(line, "code_valid", valid, message, operation_code=code.code,
+                valid_from=code.valid_from.isoformat(), valid_to=code.valid_to.isoformat() if code.valid_to else None,
+                dop_forbidden=True if dop_forbidden else None)
     results.add(line, "code_unverified", code.verified, f"Il codice {code.code} non è ancora verificato sulla specifica vigente.",
                 operation_code=code.code)
 
@@ -230,10 +252,19 @@ def _category_checks(results, line, simulation_violations):
     problems = []
     if not line.category:
         problems.append("missing")
-    elif line.category not in CATEGORIES:
+    elif not oil_categories.is_known(line.category):
         problems.append("unknown")
-    if code in TRANSFER_CODES and line.category_end and line.category_end != line.category:
-        problems.append("change_requires_code")
+    if line.category_end and not oil_categories.is_known(line.category_end):
+        problems.append("unknown")
+    changes = bool(line.category_end) and line.category_end != line.category
+    if code in END_CODES and changes and code not in CATEGORY_CHANGE_CODES:
+        problems.append("change_requires_code")  # N changes the origin only
+    if code in ("T10", "O0"):
+        # a classification attributes a category to the oil "in attesa di classificazione" (p. 69)
+        if line.category != oil_categories.PENDING or line.category_end in ("", oil_categories.PENDING):
+            problems.append("classification_from_pending")
+    elif code in ("T11", "O1") and line.category_end == oil_categories.PENDING:
+        problems.append("classification_from_pending")
     expected = sorted({item for violation in simulation_violations if violation["kind"] == "category"
                        for item in violation["categories"]})
     if expected:
@@ -241,22 +272,73 @@ def _category_checks(results, line, simulation_violations):
     message = {
         "missing": "Indica la categoria dell'olio.",
         "unknown": "Categoria non riconosciuta.",
-        "change_requires_code": "Un cambio di categoria richiede T10, O1 o T11, non un travaso.",
+        "change_requires_code": "Un cambio di categoria richiede T10/T11 (terzi), O0/O1 (frantoio).",
+        "classification_from_pending": "La classificazione (T10, O0) attribuisce una categoria all'olio in attesa di classificazione; "
+                                       "un cambio di categoria (T11, O1) non torna «in attesa».",
         "not_in_stock": "Lo scarico non ha la categoria della giacenza che scarica.",
     }
+    problems = list(dict.fromkeys(problems))
     results.add(line, "category_consistent", not problems, message[problems[0]] if problems else "",
-                category=line.category or None, problems=problems or None, expected=expected or None)
+                category=line.category or None, category_end=line.category_end or None, problems=problems or None,
+                expected=expected or None)
+
+
+def _origin_problem(category, origin_code, origin_specific, certification):
+    """What is wrong with an origin (guida v6 §7.6 p. 55, §11.2 p. 104), "" when nothing: an
+    origin for the extra vergine, the vergine and the oil "in attesa" (never for the lampante);
+    DOP/IGP oil with 12, 13 or 14 and the denomination; 2, 4, 6, 8, 10, 11, 12, 13, 14 with the
+    "origine specifica"."""
+    if category not in oil_categories.WITH_ORIGIN:
+        return ""
+    if origin_code not in ORIGIN_CODES:
+        return "missing"
+    if certification and origin_code not in ORIGIN_CERTIFIED_CODES:
+        return "certified_code"
+    if not certification and origin_code in ORIGIN_CERTIFIED_CODES:
+        return "not_certified"
+    if origin_code in ORIGIN_SPECIFIC_CODES and not (origin_specific or "").strip():
+        return "specific_missing"
+    return ""
+
+
+ORIGIN_MESSAGES = {
+    "missing": "Indica l'origine (macro-area SIAN).",
+    "certified_code": "Per un olio DOP/IGP l'origine è 12, 13 (atto a divenire) o 14, con la denominazione.",
+    "not_certified": "Le origini 12, 13 e 14 sono solo per l'olio DOP/IGP.",
+    "specific_missing": "Questa macro-area richiede l'origine specifica (per un DOP/IGP la denominazione).",
+}
 
 
 def _origin_check(results, line):
-    if line.category not in ORIGIN_CATEGORIES:
+    start = _origin_problem(line.category, line.origin_code, line.origin_specific, line.certification)
+    end = ""
+    if ledger.code_of(line) in END_CODES and line.action != CANCEL:
+        end_category = line.category_end or line.category
+        # at the end the oil keeps its certification only when the origin is still a DOP/IGP one
+        end_certified = line.certification if line.origin_code_end in ORIGIN_CERTIFIED_CODES else ""
+        end = _origin_problem(end_category, line.origin_code_end, line.origin_specific_end, end_certified)
+    if line.category not in oil_categories.WITH_ORIGIN and not end:
         return
-    ok = line.origin_code in ORIGIN_CODES
-    message = "Indica l'origine (macro-area SIAN)."
-    if line.certification:
-        ok = ok and line.origin_code == ORIGIN_DOP_IGP and bool(line.origin_specific.strip())
-        message = "Per un olio DOP/IGP l'origine è 13 (atto a divenire) con la denominazione."
-    results.add(line, "origin_required", ok, message, origin_code=line.origin_code or None)
+    problem = start or end
+    results.add(line, "origin_required", not problem, ORIGIN_MESSAGES.get(problem, ""), origin_code=line.origin_code or None,
+                origin_code_end=line.origin_code_end or None, problem=problem or None, at_end=True if end and not start else None)
+
+
+def _dop_check(results, line):
+    """``dop_fields_required``: the DOP/IGP fields of a certified line (A3), warn by default."""
+    if not line.certification or line.action == CANCEL:
+        return
+    code = ledger.code_of(line)
+    if code in ("T0A", "T0B"):
+        wanted = DOP_PRODUCTION_FIELDS
+    elif code in ("TL", "T9", "L"):
+        wanted = DOP_PACKAGED_FIELDS
+    else:
+        wanted = ("vintage",)
+    if line.origin_code in ("12", "14"):  # certified (C9/T24): the certificate too
+        wanted = (*wanted, "certificate_date", "certificate_number")
+    missing = [field for field in wanted if getattr(line, field) in (None, "")]
+    results.add(line, "dop_fields_required", not missing, DOP_MESSAGE, missing=missing or None)
 
 
 def _subject_check(results, line):
@@ -296,11 +378,19 @@ def _document_check(results, line):
     if line.action == CANCEL:
         results.add(line, "document_required", True)
         return
+    from .sources import INVOICE_PLACEHOLDER
+
     kind = line.document_type
     ok = (kind == "see_notes" and bool(line.notes.strip())) or (kind in REAL_DOCUMENTS and bool(line.document_number.strip()))
     message = ("Con «vedasi note» le note sono obbligatorie." if kind == "see_notes"
                else "Indica il documento giustificativo con il numero.")
-    results.add(line, "document_required", ok, message, document_type=kind or None)
+    placeholder = INVOICE_PLACEHOLDER in (line.notes or "")
+    if ok and placeholder:
+        # M7: the molenda's T6 names the purchase invoice in its notes (guida v6 p. 82)
+        ok = False
+        message = "Indica nelle note il riferimento alla fattura d'acquisto dell'olio ceduto."
+    results.add(line, "document_required", ok, message, document_type=kind or None,
+                invoice_reference_missing=True if placeholder else None)
 
 
 def _density_check(results, line):
@@ -462,6 +552,7 @@ def run(lines, *, policy, request_ids=None, today=None, official=False, suggesti
         if ledger.code_of(line) not in ("", "Z") or line.needs_code:
             _category_checks(results, line, stock_violations.get(line.id, []))
         _origin_check(results, line)
+        _dop_check(results, line)
         _subject_check(results, line)
         _tank_check(results, line)
         _document_check(results, line)
@@ -477,23 +568,51 @@ def run(lines, *, policy, request_ids=None, today=None, official=False, suggesti
     return {line.id: results.of(line) for line in lines}
 
 
+def _originals(lines) -> dict:
+    """``{line_id: the last line sent before it}`` of the revisions that update or cancel a line
+    (the line the SIAN must already hold with its number)."""
+    keys = {line.source_key for line in lines if line.revision > 0 and line.action in (UPDATE, CANCEL)}
+    if not keys:
+        return {}
+    rows = list(SianOperation.objects.filter(source_key__in=keys, status__in=SENT_STATUSES).order_by("revision"))
+    found = {}
+    for line in lines:
+        earlier = [row for row in rows if row.source_key == line.source_key and row.revision < line.revision]
+        found[line.id] = earlier[-1] if earlier else None
+    return found
+
+
 def export_checks(lines, *, policy, official=False):
     """The checks at the export (block only): ``source_unchanged`` (the snapshot of the confirmation
-    against the source now), ``stock_non_negative`` on the lines sent plus those of the file, and
-    ``establishment_code`` with an official adapter. ``{line_id: [failed results]}``."""
-    from .register import content, fresh_copy
+    against the source now), ``original_registered`` (MEDIO 5: an update or a cancellation leaves
+    only once the line it corrects is registered with its SIAN number), ``stock_non_negative`` on
+    the lines sent plus those of the file, and ``establishment_code`` with an official adapter.
+    ``{line_id: [failed results]}``."""
+    from . import sources
+    from .register import content, fresh_copy, same_content
 
     lines = list(lines)
     results = Results(policy, official=official)
     request_ids = {line.id for line in lines}
+    originals = _originals(lines)
     for line in lines:
-        fresh = fresh_copy(line, policy=policy)
-        if line.action == CANCEL:
-            unchanged = fresh is None
+        if sources.is_manual_key(line.source_key):
+            unchanged = True  # no fact behind it: what the office recorded is the source
         else:
-            unchanged = fresh is not None and content(fresh) == line.content_snapshot
+            fresh = fresh_copy(line, policy=policy)
+            if line.action == CANCEL:
+                unchanged = fresh is None
+            else:
+                unchanged = fresh is not None and same_content(content(fresh), line.content_snapshot)
         results.add(line, "source_unchanged", unchanged,
                     "La sorgente è cambiata dopo la conferma: verifica e conferma di nuovo la riga.")
+        if line.id in originals:
+            original = originals[line.id]
+            registered = original is not None and original.status in REGISTERED_STATUSES and bool(original.sian_operation_number)
+            results.add(line, "original_registered", registered,
+                        "La riga da rettificare non ha ancora l'esito con il numero SIAN: importa prima il suo esito.",
+                        original_id=original.id if original is not None else None,
+                        original_status=original.status if original is not None else None)
         if official:
             results.add(line, "establishment_code", bool(policy.sian_establishment_code),
                         "Manca il codice dello stabilimento nelle regole SIAN.")

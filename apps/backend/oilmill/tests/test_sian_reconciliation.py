@@ -36,8 +36,13 @@ def test_p11_a_milling_without_lines_opens_milling_without_sian_and_the_rebuild_
     assert finding["details"] == {"batch_id": batch.id, "oil_kg": "40.00", "source_key": f"batch:{batch.id}:T0A"}
     reconciliation.refresh(ticket=ticket)
     item = ReconciliationItem.objects.get(code="MILLING_WITHOUT_SIAN", status="open")
-    assert reconciliation.actions_for(item, can_close=True, admin=True)[:3] == [
+    assert reconciliation.actions_for(item, can_close=True, admin=True, sian_confirm=True)[:3] == [
         "create_sian_draft", "open_sian_line", "record_manual_sian"]
+    # the SIAN actions follow the register's permissions: the rebuild is ADMINS', the manual
+    # entry sian_confirm_roles'
+    assert reconciliation.actions_for(item, can_close=True, admin=False, sian_confirm=False) == ["open_sian_line", "close"]
+    assert reconciliation.actions_for(item, can_close=False, admin=False, sian_confirm=True) == [
+        "open_sian_line", "record_manual_sian"]
     admin = login(client, "admin")
     response = post(admin, "/api/v1/sian/operations/rebuild/", {"ticket_id": ticket.id})
     assert (response.status_code, response.json()["created"]) == (202, 1)

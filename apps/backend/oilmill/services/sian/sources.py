@@ -1,5 +1,6 @@
 """The facts of the system and what each one registers at the SIAN (docs/specs/amministrazione-
-parere-ondata-f.md §2, "Dagli eventi ai codici"; every code ``verified=False`` until checked).
+parere-ondata-f.md §2, "Dagli eventi ai codici", with the fix round of the domain review; every
+code ``verified=False`` until checked).
 
 ``spec_for(source_key)`` reads the fact behind a stable key and returns what its line holds (a
 ``dict``, below), or None when the fact is not there (any more), happened before
@@ -9,15 +10,18 @@ parere-ondata-f.md §2, "Dagli eventi ai codici"; every code ``verified=False`` 
 |---|---|---|
 | ``batch:<id>:T0A`` | a milling completed with oil, given back at once (``sian_mode`` t0a or "") | T0A, no tank; all the oil, molenda included; olives of the partita |
 | ``batch:<id>:T0B`` | a milling completed with oil into a tank | T0B with the tank |
-| ``movement:<id>`` of a ``molenda_unload`` | the molenda of a T0B out of the customer's tank | T6, document "see the notes" |
+| ``movement:<id>`` of a ``molenda_unload`` | the molenda of a T0B out of the customer's tank | T6, document "see the notes" dated the day of the movement (guida v6 p. 82) |
 | ``movement:<id>`` of a ``return_bulk`` | a withdrawal of bulk oil | T6, document from the bulk DDT when there is one |
-| ``movement:<id>`` of a ``molenda_load`` | the molenda into the mill's tank | C4 of the mill, document "see the notes" |
+| ``movement:<id>`` of a ``molenda_load`` | the molenda into the mill's tank | C4 of the mill, document "see the notes" dated the day of the movement |
 | ``movement:<id>`` of a ``loss`` | a loss | TP1 (a customer's oil) or SP (the mill's) |
-| ``movement:<out id>`` of a ``transfer_out`` | a transfer (with its ``transfer_in``) | T12 / M1, or T16 / M2 when the destination holds oil of another origin (DOP/IGP) |
+| ``movement:<out id>`` of a ``transfer_out`` | a transfer (with its ``transfer_in``) | T12 / M1; T16 / M2 only for a change of macro-area (never today: the system records no other one) |
+| ``declass:<out id>:src``, ``declass:<out id>:dst:<customer id or "mill">`` | the DOP/IGP oil a transfer mixes with other oil: the oil moved (``src``, in its tank) or an owner's oil in the destination (``dst``), before the transfer | T11 (a customer's oil) or N (the mill's): the origin out of the DOP/IGP circuit (guida v6 §11.2 pp. 104-105: M2 and T16 are not usable for DOP/IGP) |
 | ``mix:<id>`` of a ``milling_load``/``molenda_load`` with ``qualification_after`` | a mix of provenance confirmed in a tank | none: ``needs_code`` with a suggestion, T11 for a customer, N (origin) or O1 (qualification) for the mill |
+| ``classification:<id>`` | an ``OilClassification`` (services.sian.classifications) | T10 / O0 for oil "in attesa di classificazione", T11 / O1 for a change of category |
 | ``run:<id>`` | a bottling run (ADM-3) | TL (labelled) or TL1: kg unloaded, litres obtained, lot |
 | ``ddt:<id>:run:<run id>`` | a delivery note issued, per lot | T9: litres, lot, DDT number/year and date |
 | ``settlement:<id>:c4`` | a molenda without a tank (policy) | C4 without a tank: the ``tank_code`` check blocks it |
+| ``manual:<hex>`` | a line recorded by hand on the portal with no fact behind it (``review.record_manual``) | T10, O0, T11, O1, Z: never a spec |
 
 No line for ``milling_load``, ``correction`` (the T0B's ``batch:*`` follows the oil),
 ``opening_balance``, ``legacy`` (the base of the register) and ``bottling_unload`` (the TL).
@@ -28,41 +32,57 @@ The spec: the links (``customer_id`` None = the mill; ``tank_id``, ``tank_to_id`
 ``operation_date`` (the local day of the fact) and, for T0A/T0B, ``date_bounds`` (first weighing,
 completion); the quantities (kg with 2 decimals; litres only for the packaged oil); the oil
 (``category`` with its ``category_mode``: ``load`` a default the office may change, ``derived``
-from the register's stock of the tank, ``fixed`` from the bottling run; ``category_end``,
-provenance and origin); the document the source gives (``document_*``) and default ``notes``.
+from the register's stock of the tank, ``fixed`` from the fact; ``category_follows`` a load's
+category that follows the T0A/T0B of its partita while that is a draft; ``category_end``,
+provenance and origin, and the ones at the end, ``*_end``, for a transfer or a change); the
+fields of the DOP/IGP oil the system knows (``dop``: milling day and time, harvest day, vintage,
+package capacity); the document the source gives (``document_*``) and default ``notes``.
 """
 
 import re
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils import timezone
 
+from ... import oil_categories
 from ...models import (
     AdminPolicy,
     BottlingRun,
     DeliveryNote,
     DeliveryNoteLine,
     MillingBatch,
+    OilClassification,
     OilSettlement,
     SianOperation,
     TankMovement,
     Weighing,
 )
 from ..partita import partita_group_key
-from . import CATEGORY_PENDING, CENT, DEFAULT_CATEGORY, ORIGIN_DOP_IGP, ZERO, ledger, normalize_category, quantize
+from . import CENT, ORIGIN_DOP_IGP, ZERO, ledger, normalize_category, quantize
 
 TM = TankMovement
 ANY = object()
 
 KEY_PATTERN = re.compile(
     r"^(?:batch:(?P<batch>\d+):(?P<mode>T0A|T0B)|movement:(?P<movement>\d+)|mix:(?P<mix>\d+)|run:(?P<run>\d+)"
-    r"|ddt:(?P<ddt>\d+):run:(?P<ddt_run>\d+)|settlement:(?P<settlement>\d+):c4)$"
+    r"|ddt:(?P<ddt>\d+):run:(?P<ddt_run>\d+)|settlement:(?P<settlement>\d+):c4"
+    r"|declass:(?P<declass>\d+):(?P<declass_side>src|dst:(?:\d+|mill))|classification:(?P<classification>\d+)"
+    r"|manual:(?P<manual>[0-9a-f]{32}))$"
 )
 MOVEMENT_KINDS = (TM.KIND_MOLENDA_UNLOAD, TM.KIND_RETURN_BULK, TM.KIND_MOLENDA_LOAD, TM.KIND_LOSS, TM.KIND_TRANSFER_OUT)
-MIX_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD)  # a transfer's mix is its own T16/M2
+MIX_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD)  # a transfer's mix is its own declassification
 MOLENDA_T6_NOTE = "Scarico di olio dal conto terzi per acquisto diretto del frantoio (molenda)"
+# the placeholder of the purchase invoice on the molenda's T6 (guida v6 p. 82): the check
+# document_required fails until the office replaces it with the invoice's reference (M7)
+INVOICE_PLACEHOLDER = "riferimento alla fattura d'acquisto: da indicare"
 DOCUMENT_TYPES = frozenset(code for code, _label in SianOperation.DOCUMENT_TYPE_CHOICES if code)
+MILL = "mill"
+DOP_FIELD_NAMES = (
+    "harvest_date", "harvest_time", "milling_date", "milling_time", "vintage", "collar_series_from", "collar_series_to",
+    "package_capacity_liters", "certificate_date", "certificate_number",
+)
+CONVENTIONAL = (False, "", "")
 
 
 # --- keys --------------------------------------------------------------------------------------
@@ -92,6 +112,22 @@ def settlement_key(settlement_id) -> str:
     return f"settlement:{settlement_id}:c4"
 
 
+def declass_key(out_id, *, owner_id=ANY) -> str:
+    """``declass:<out id>:src`` (the oil the transfer moves), or ``declass:<out id>:dst:<owner>``
+    (the oil of ``owner_id`` in the destination; None the mill)."""
+    if owner_id is ANY:
+        return f"declass:{out_id}:src"
+    return f"declass:{out_id}:dst:{MILL if owner_id is None else owner_id}"
+
+
+def classification_key(classification_id) -> str:
+    return f"classification:{classification_id}"
+
+
+def manual_key(token) -> str:
+    return f"manual:{token}"
+
+
 def parse_key(source_key):
     """The match of a valid source key, else None."""
     return KEY_PATTERN.match(source_key or "")
@@ -99,6 +135,11 @@ def parse_key(source_key):
 
 def valid_key(source_key) -> bool:
     return parse_key(source_key) is not None
+
+
+def is_manual_key(source_key) -> bool:
+    match = parse_key(source_key)
+    return bool(match and match.group("manual"))
 
 
 # --- reading the facts -------------------------------------------------------------------------
@@ -133,12 +174,12 @@ def ticket_origin(ticket_id) -> tuple:
     """``(is_organic, certification, certification_name)`` of a partita (F2): its deliveries share
     one group; a partita typed by hand is conventional."""
     if ticket_id is None:
-        return (False, "", "")
+        return CONVENTIONAL
     weighing = (
         Weighing.objects.filter(queue_ticket_id=ticket_id).order_by("occurred_at", "id")
         .only("is_organic", "certification", "certification_name").first()
     )
-    return partita_group_key(weighing) if weighing is not None else (False, "", "")
+    return partita_group_key(weighing) if weighing is not None else CONVENTIONAL
 
 
 def groups_before(tank_id, movement, *, owner_id=ANY) -> set:
@@ -146,9 +187,14 @@ def groups_before(tank_id, movement, *, owner_id=ANY) -> set:
     ``tank_id`` just before ``movement`` (of ``owner_id``, None the mill; ANY: every owner), as
     services.stock reads them: for each owner with a positive stock, its live loads since its stock
     last went to zero; a load that mixed provenance gives its qualification to every owner there."""
+    return groups_until(tank_id, Q(moved_at__lt=movement.moved_at) | Q(moved_at=movement.moved_at, id__lt=movement.id),
+                        owner_id=owner_id)
+
+
+def groups_until(tank_id, cutoff, *, owner_id=ANY) -> set:
+    """``groups_before`` with the movements of ``cutoff`` (a ``Q``)."""
     from ..stock import ORIGIN_KINDS
 
-    cutoff = Q(moved_at__lt=movement.moved_at) | Q(moved_at=movement.moved_at, id__lt=movement.id)
     rows = list(
         TM.objects.filter(storage_tank_id=tank_id).filter(cutoff).order_by("moved_at", "id")
         .values_list("id", "owner_id", "kind", "direction", "kg", "ticket_id", "origin_keys", "reverses_id", "qualification_after")
@@ -179,34 +225,69 @@ def groups_before(tank_id, movement, *, owner_id=ANY) -> set:
     return groups
 
 
+def owners_before(tank_id, movement) -> dict:
+    """``{owner_id: kg}`` of the owners with a positive stock in ``tank_id`` just before ``movement``."""
+    from ..stock import SIGNED_KG
+
+    rows = (
+        TM.objects.filter(storage_tank_id=tank_id)
+        .filter(Q(moved_at__lt=movement.moved_at) | Q(moved_at=movement.moved_at, id__lt=movement.id))
+        .order_by().values("owner_id").annotate(kg=Sum(SIGNED_KG))
+    )
+    return {row["owner_id"]: quantize(row["kg"]) for row in rows if row["kg"] is not None and row["kg"] > 0}
+
+
 def merged(groups) -> tuple:
     """The provenance a mix of ``groups`` keeps: organic only when all are, a certification only
     when all share it (services.stock.merged_qualification); conventional without groups."""
     groups = [tuple(group) for group in groups]
     if not groups:
-        return (False, "", "")
+        return CONVENTIONAL
     certifications = {(group[1], group[2]) for group in groups}
     certification, name = next(iter(certifications)) if len(certifications) == 1 else ("", "")
     return (all(group[0] for group in groups), certification, name)
 
 
-def origin_changed(present, incoming) -> bool:
-    """Whether oil of ``incoming`` groups changes the origin (DOP/IGP) of the oil ``present`` in a
-    tank: both there and their certifications differ."""
+def declassified(group) -> tuple:
+    """``group`` out of the DOP/IGP circuit: the same qualification, no certification."""
+    return (bool(group[0]), "", "")
+
+
+def loses_certification(group, result) -> bool:
+    """Whether oil of ``group`` (DOP/IGP) leaves the circuit in a mix whose provenance is ``result``."""
+    return bool(group[1]) and (group[1], group[2]) != (result[1], result[2])
+
+
+def macro_areas(groups, policy) -> set:
+    """The macro-areas of the oil of ``groups`` outside the DOP/IGP circuit (the system records no
+    origin but the policy's default today)."""
+    return {_provenance(declassified(group), policy)["origin_code"] for group in groups}
+
+
+def macro_area_changed(present, incoming, policy) -> bool:
+    """Whether a transfer brings oil of another macro-area into a tank (T16/M2, guida v6 pp. 68,
+    78; never for the DOP/IGP oil, which a declassification takes out of the circuit first)."""
     if not present or not incoming:
         return False
-    return len({(group[1], group[2]) for group in set(present) | set(incoming)}) > 1
+    return macro_areas(present, policy) != macro_areas(incoming, policy)
 
 
 def _provenance(group, policy) -> dict:
     """The provenance fields of a line from a group: DOP/IGP take the origin "13" (atto a divenire)
-    and the denomination (guida v6 §7.6); the others the policy's default macro-area."""
+    and the denomination (guida v6 §7.6, §11.2); the others the policy's default macro-area."""
     is_organic, certification, name = group
     if certification:
         return {"is_organic": bool(is_organic), "certification": certification, "origin_code": ORIGIN_DOP_IGP,
                 "origin_specific": (name or "")[:60]}
     return {"is_organic": bool(is_organic), "certification": "", "origin_code": policy.sian_default_origin_code or "1",
             "origin_specific": ""}
+
+
+def _end(group, policy) -> dict:
+    """The provenance at the end of an operation (``*_end``) from a group."""
+    fields = _provenance(group, policy)
+    return {"is_organic_end": fields["is_organic"], "origin_code_end": fields["origin_code"],
+            "origin_specific_end": fields["origin_specific"]}
 
 
 def _spec(source_key, **fields) -> dict:
@@ -216,9 +297,11 @@ def _spec(source_key, **fields) -> dict:
         "customer_id": None, "is_third_party": False, "tank_id": None, "tank_to_id": None, "bottling_run_id": None,
         "delivery_note_id": None, "ticket_id": None, "milling_batch_id": None, "tank_movement_id": None,
         "settlement_id": None, "olives_kg": None, "oil_kg": None, "oil_liters": None,
-        "category": "", "category_mode": "load", "category_end": "", "category_end_follows": False, "certification": "",
-        "is_organic": False, "origin_code": "", "origin_specific": "", "document_type": "", "document_number": "",
-        "document_date": None, "notes": "",
+        "category": "", "category_mode": "load", "category_follows": False, "category_end": "", "category_end_follows": False,
+        "certification": "", "is_organic": False, "origin_code": "", "origin_specific": "",
+        "is_organic_end": None, "origin_code_end": "", "origin_specific_end": "",
+        "document_type": "", "document_number": "", "document_date": None, "documents_removed": frozenset(), "notes": "",
+        "dop": {},
     }
     spec.update(fields)
     return spec
@@ -226,7 +309,8 @@ def _spec(source_key, **fields) -> dict:
 
 def _derived(spec, tank_id, owner_id, policy, *, with_end=False):
     """The category of an unload from the register's stock of (tank, owner) on its day; with
-    ``with_end`` (a transfer, a mix) the category at the end is the same."""
+    ``with_end`` (a transfer, a mix) the category at the end is the same (the office may change it
+    where the code allows it)."""
     category = ledger.derived_category(tank_id, owner_id, on=spec["operation_date"], exclude_key=spec["source_key"], policy=policy)
     spec["category"] = category
     spec["category_mode"] = "derived"
@@ -236,18 +320,80 @@ def _derived(spec, tank_id, owner_id, policy, *, with_end=False):
     return spec
 
 
-def load_category_of_ticket(ticket_id) -> str:
-    """The category of the oil of a partita in the register: its T0A/T0B line's, else the default."""
+def batch_line_of_ticket(ticket_id):
+    """``(category, status)`` of the head of the T0A/T0B line of a partita (not cancelled), or
+    ``(default, None)`` without one."""
     if ticket_id is None:
-        return DEFAULT_CATEGORY
+        return oil_categories.DEFAULT, None
     batch_id = MillingBatch.objects.filter(ticket_id=ticket_id).values_list("id", flat=True).first()
     if batch_id is None:
-        return DEFAULT_CATEGORY
-    category = (
+        return oil_categories.DEFAULT, None
+    row = (
         SianOperation.objects.filter(source_key__in=[batch_key(batch_id, mode) for mode in ("T0A", "T0B")])
-        .exclude(status="cancelled").order_by("-revision", "-id").values_list("category", flat=True).first()
+        .exclude(status="cancelled").order_by("-revision", "-id").values_list("category", "status").first()
     )
-    return category or DEFAULT_CATEGORY
+    if row is None:
+        return oil_categories.DEFAULT, None
+    return row[0] or oil_categories.DEFAULT, row[1]
+
+
+def load_category_of_ticket(ticket_id) -> str:
+    """The category of the oil of a partita in the register: its T0A/T0B line's, else the default."""
+    return batch_line_of_ticket(ticket_id)[0]
+
+
+def _load_category(ticket_id) -> dict:
+    """The category of a load of a partita's oil (C4) and whether it follows the T0A/T0B (still a draft)."""
+    category, status = batch_line_of_ticket(ticket_id)
+    return {"category": category, "category_mode": "load", "category_follows": status == "draft"}
+
+
+# --- the fields of the DOP/IGP oil (guida v6 §11.2 pp. 105-106) ----------------------------------
+
+
+def campaign_year(label):
+    """The first year of a campaign "2026/2027" or "2026/27" (the "annata", p. 106), None otherwise."""
+    match = re.match(r"^\s*(\d{4})\s*/", label or "")
+    return int(match.group(1)) if match else None
+
+
+def _ticket_dop(ticket):
+    """What the system knows of a certified partita: the earliest harvest day of its deliveries
+    and the vintage of its campaign."""
+    harvest = (
+        Weighing.objects.filter(queue_ticket_id=ticket.id, harvest_date__isnull=False).order_by("harvest_date")
+        .values_list("harvest_date", flat=True).first()
+    )
+    fields = {"vintage": campaign_year(ticket.campaign.label) if ticket.campaign_id else None}
+    if harvest is not None:
+        fields["harvest_date"] = harvest
+    return fields
+
+
+def _batch_dop(batch):
+    fields = _ticket_dop(batch.ticket)
+    start = batch.started_at or batch.completed_at
+    if start is not None:
+        local = timezone.localtime(start)
+        fields.update({"milling_date": local.date(), "milling_time": local.time().replace(second=0, microsecond=0)})
+    return fields
+
+
+def _capacity(lines):
+    """The capacity of the packages of ``lines`` (BottlingRunLine/DeliveryNoteLine) when they are of one format."""
+    capacities = {line.format.capacity_liters for line in lines if line.format_id is not None}
+    return capacities.pop() if len(capacities) == 1 else None
+
+
+def _run_dop(run, lines=None):
+    fields = {}
+    year = campaign_year(run.harvest_campaign)
+    if year is not None:
+        fields["vintage"] = year
+    capacity = _capacity(lines if lines is not None else list(run.lines.select_related("format")))
+    if capacity is not None:
+        fields["package_capacity_liters"] = capacity
+    return fields
 
 
 # --- the specs ---------------------------------------------------------------------------------
@@ -276,7 +422,7 @@ def _batch_bounds(batch, completion_day):
 
 
 def batch_spec(batch_id, mode, policy):
-    batch = MillingBatch.objects.select_related("ticket").filter(pk=batch_id).first()
+    batch = MillingBatch.objects.select_related("ticket__campaign").filter(pk=batch_id).first()
     if batch is None or batch.completed_at is None:
         return None
     current = "T0B" if batch.sian_mode == MillingBatch.SIAN_MODE_T0B else "T0A"
@@ -290,12 +436,13 @@ def batch_spec(batch_id, mode, policy):
         return None
     ticket = batch.ticket
     document_type, document_number, document_date = _customer_document(ticket.id)
+    group = ticket_origin(ticket.id)
     return _spec(
         batch_key(batch.id, mode), code=mode, operation_date=day, date_bounds=_batch_bounds(batch, day), moment=batch.completed_at,
         customer_id=ticket.customer_id, is_third_party=True, tank_id=batch.storage_tank_id if mode == "T0B" else None,
         ticket_id=ticket.id, milling_batch_id=batch.id, olives_kg=quantize(ticket.olives_kg), oil_kg=kg,
-        category=CATEGORY_PENDING, category_mode="load", document_type=document_type, document_number=document_number,
-        document_date=document_date, **_provenance(ticket_origin(ticket.id), policy),
+        category=oil_categories.DEFAULT, category_mode="load", document_type=document_type, document_number=document_number,
+        document_date=document_date, dop=_batch_dop(batch) if group[1] else {}, **_provenance(group, policy),
     )
 
 
@@ -313,8 +460,27 @@ def _bulk_document(movement):
     return "", "", None
 
 
+def _voided_documents(movement) -> frozenset:
+    """``{("ddt", "<number>/<year>")}`` of the voided DDTs of a withdrawal: a line that still
+    carries one of them loses it (MEDIO 4: a removed document is a change of the source)."""
+    rows = (
+        DeliveryNoteLine.objects.filter(tank_movement_id=movement.id, kind=DeliveryNoteLine.KIND_BULK,
+                                        note__status=DeliveryNote.STATUS_VOIDED)
+        .values_list("note__number", "note__year")
+    )
+    return frozenset(("ddt", f"{number}/{year}") for number, year in rows)
+
+
 def _partita_label(ticket):
     return f"partita {ticket.queue_number}/{ticket.campaign.label}" if ticket is not None else ""
+
+
+def _tank_dop(group, ticket):
+    """The vintage of the oil of a certified group in a tank, when the partita is known."""
+    if not group[1] or ticket is None:
+        return {}
+    year = campaign_year(ticket.campaign.label) if ticket.campaign_id else None
+    return {"vintage": year} if year is not None else {}
 
 
 def movement_spec(movement_id, policy):
@@ -333,43 +499,123 @@ def movement_spec(movement_id, policy):
     key = movement_key(movement.id)
     kind = movement.kind
     if kind == TM.KIND_MOLENDA_UNLOAD:
-        groups = groups_before(movement.storage_tank_id, movement, owner_id=movement.owner_id)
+        group = merged(groups_before(movement.storage_tank_id, movement, owner_id=movement.owner_id))
         label = _partita_label(movement.ticket)
-        spec = _spec(key, code="T6", document_type="see_notes",
-                     notes=f"{MOLENDA_T6_NOTE}, {label}; riferimento alla fattura d'acquisto: da indicare." if label
-                     else f"{MOLENDA_T6_NOTE}; riferimento alla fattura d'acquisto: da indicare.",
-                     **common, **_provenance(merged(groups), policy))
+        # guida v6 p. 82: "vedasi note", the date of the operation, the note and the invoice's reference
+        spec = _spec(key, code="T6", document_type="see_notes", document_date=day,
+                     notes=f"{MOLENDA_T6_NOTE}, {label}; {INVOICE_PLACEHOLDER}." if label
+                     else f"{MOLENDA_T6_NOTE}; {INVOICE_PLACEHOLDER}.",
+                     dop=_tank_dop(group, movement.ticket), **common, **_provenance(group, policy))
         return _derived(spec, movement.storage_tank_id, movement.owner_id, policy)
     if kind == TM.KIND_RETURN_BULK:
-        groups = groups_before(movement.storage_tank_id, movement, owner_id=movement.owner_id)
+        group = merged(groups_before(movement.storage_tank_id, movement, owner_id=movement.owner_id))
         document_type, document_number, document_date = _bulk_document(movement)
         spec = _spec(key, code="T6", document_type=document_type, document_number=document_number,
-                     document_date=document_date, **common, **_provenance(merged(groups), policy))
+                     document_date=document_date, documents_removed=_voided_documents(movement),
+                     dop=_tank_dop(group, movement.ticket), **common, **_provenance(group, policy))
         return _derived(spec, movement.storage_tank_id, movement.owner_id, policy)
     if kind == TM.KIND_LOSS:
-        groups = groups_before(movement.storage_tank_id, movement, owner_id=movement.owner_id)
+        group = merged(groups_before(movement.storage_tank_id, movement, owner_id=movement.owner_id))
         code = "TP1" if movement.owner_id is not None else "SP"
-        spec = _spec(key, code=code, notes=(movement.reason or "")[:300], **common, **_provenance(merged(groups), policy))
+        spec = _spec(key, code=code, notes=(movement.reason or "")[:300], dop=_tank_dop(group, movement.ticket), **common,
+                     **_provenance(group, policy))
         return _derived(spec, movement.storage_tank_id, movement.owner_id, policy)
     if kind == TM.KIND_MOLENDA_LOAD:
         label = _partita_label(movement.ticket)
-        return _spec(key, code="C4", document_type="see_notes",
+        group = ticket_origin(movement.ticket_id)
+        return _spec(key, code="C4", document_type="see_notes", document_date=day,
                      notes=f"Carico olio da molenda, {label}." if label else "Carico olio da molenda.",
-                     category=load_category_of_ticket(movement.ticket_id), category_mode="load",
-                     **{**common, "customer_id": None, "is_third_party": False}, **_provenance(ticket_origin(movement.ticket_id), policy))
-    # a transfer: keyed on its out, registered once its in exists
+                     dop=_tank_dop(group, movement.ticket), **_load_category(movement.ticket_id),
+                     **{**common, "customer_id": None, "is_third_party": False}, **_provenance(group, policy))
+    return transfer_spec(movement, policy)
+
+
+def _transfer(movement):
+    """``(out, into, incoming, present, result)`` of a live transfer keyed on ``movement`` (its
+    out): the provenance groups of the oil moved and of the oil in the destination, and the
+    provenance of the destination after it; None when the transfer is not complete or reversed."""
+    if movement.kind != TM.KIND_TRANSFER_OUT or _is_reversed(movement.id):
+        return None
     into = TM.objects.filter(pair_id=movement.id, kind=TM.KIND_TRANSFER_IN).first()
     if into is None or _is_reversed(into.id):
         return None
     incoming = {tuple(group) for group in (into.origin_keys or [])} or groups_before(
         movement.storage_tank_id, movement, owner_id=movement.owner_id)
     present = groups_before(into.storage_tank_id, into)
-    changed = origin_changed(present, incoming)
+    result = merged(set(present) | set(incoming)) if present else merged(incoming)
+    return movement, into, incoming, present, result
+
+
+def transfer_spec(movement, policy):
+    """T12 (a customer's oil) or M1 (the mill's): the oil moved, with its provenance after any
+    declassification (``declass:*``) at the start and the destination's at the end; T16/M2 only for
+    a change of macro-area."""
+    facts = _transfer(movement)
+    if facts is None:
+        return None
+    _out, into, incoming, present, result = facts
+    moved = merged(incoming)
+    start = declassified(moved) if loses_certification(moved, result) else moved
+    changed = macro_area_changed(present, incoming, policy)
     third = movement.owner_id is not None
     code = ("T16" if changed else "T12") if third else ("M2" if changed else "M1")
-    spec = _spec(key, code=code, tank_to_id=into.storage_tank_id, notes=(movement.reason or "")[:300], **common,
-                 **_provenance(merged(incoming), policy))
+    day = local_day(movement.moved_at)
+    spec = _spec(movement_key(movement.id), code=code, operation_date=day, moment=movement.moved_at,
+                 customer_id=movement.owner_id, is_third_party=third, tank_id=movement.storage_tank_id,
+                 tank_to_id=into.storage_tank_id, tank_movement_id=movement.id, ticket_id=movement.ticket_id,
+                 oil_kg=quantize(movement.kg), notes=(movement.reason or "")[:300],
+                 dop=_tank_dop(start, movement.ticket), **_provenance(start, policy), **_end(result, policy))
     return _derived(spec, movement.storage_tank_id, movement.owner_id, policy, with_end=True)
+
+
+def declass_spec(out_id, side, policy):
+    """The DOP/IGP oil a transfer mixes with oil of another provenance, taken out of the circuit
+    before the transfer (B1, guida v6 §11.2 pp. 104-105): T11 for a customer's oil, N for the
+    mill's, origin "13" with the denomination → the policy's macro-area, in the same tank:
+    - ``src``: the oil moved, in its tank (the kg of the transfer);
+    - ``dst:<owner>``: the owner's oil in the destination (its kg there before the transfer)."""
+    movement = TM.objects.select_related("ticket__campaign").filter(pk=out_id).first()
+    if movement is None:
+        return None
+    facts = _transfer(movement)
+    if facts is None:
+        return None
+    day = local_day(movement.moved_at)
+    if _before_start(day, policy):
+        return None
+    _out, into, incoming, _present, result = facts
+    if side == "src":
+        group = merged(incoming)
+        owner_id, tank_id, kg = movement.owner_id, movement.storage_tank_id, quantize(movement.kg)
+        where = f"prima del travaso nella botte {into.storage_tank.code}"
+    else:
+        token = side.split(":", 1)[1]
+        owner_id = None if token == MILL else int(token)
+        groups = groups_before(into.storage_tank_id, into, owner_id=owner_id)
+        if not groups:
+            return None
+        group = merged(groups)
+        owner_id, tank_id = owner_id, into.storage_tank_id
+        kg = owners_before(into.storage_tank_id, into).get(owner_id)
+        where = f"per il travaso di olio di altra provenienza dalla botte {movement.storage_tank.code}"
+    if not loses_certification(group, result) or kg is None or kg <= 0:
+        return None
+    third = owner_id is not None
+    name = f"{group[1].upper()} {group[2]}".strip()
+    notes = f"Cambio di origine: olio {name} fuori dal circuito DOP/IGP {where} (guida SIAN v6 §11.2)."
+    spec = _spec(declass_key(out_id, owner_id=ANY if side == "src" else owner_id), code="T11" if third else "N",
+                 operation_date=day, moment=movement.moved_at, customer_id=owner_id, is_third_party=third, tank_id=tank_id,
+                 tank_movement_id=movement.id, ticket_id=movement.ticket_id if side == "src" else None, oil_kg=kg,
+                 notes=notes[:1000], **_provenance(group, policy), **_end(declassified(group), policy))
+    return _derived(spec, tank_id, owner_id, policy, with_end=True)
+
+
+def _mix_start(movement, after):
+    """The provenance a mix changes: the owner's oil before the load, or the oil loaded, whichever
+    is not already ``after``."""
+    before = groups_before(movement.storage_tank_id, movement, owner_id=movement.owner_id)
+    candidates = ([merged(before)] if before else []) + [ticket_origin(movement.ticket_id)]
+    return next((group for group in candidates if tuple(group) != tuple(after)), after)
 
 
 def mix_spec(movement_id, policy):
@@ -380,18 +626,48 @@ def mix_spec(movement_id, policy):
     if _before_start(day, policy):
         return None
     after = tuple(movement.qualification_after[0])
-    present = groups_before(movement.storage_tank_id, movement)
-    changed = origin_changed(present, {ticket_origin(movement.ticket_id)})
+    start = _mix_start(movement, after)
+    origin_change = (start[1], start[2]) != (after[1], after[2])
     third = movement.owner_id is not None
-    suggested = "T11" if third else ("N" if changed else "O1")
+    suggested = "T11" if third else ("N" if origin_change else "O1")
     qualification = ("biologico" if after[0] else "non biologico") + (f", {after[1].upper()} {after[2]}".rstrip() if after[1] else "")
     notes = (f"Miscela di olio di provenienza diversa nella botte {movement.storage_tank.code}: dopo il carico l'olio è "
-             f"{qualification}. Codice da scegliere (olio di terzi: T11 o T16; olio del frantoio: N o O1).")
+             f"{qualification}. Codice da scegliere (olio di terzi: T11; olio del frantoio: N per l'origine, O1 per la "
+             "qualifica).")
     spec = _spec(mix_key(movement.id), needs_code=True, suggested_code=suggested, operation_date=day, moment=movement.moved_at,
                  customer_id=movement.owner_id, is_third_party=third, tank_id=movement.storage_tank_id,
                  tank_movement_id=movement.id, ticket_id=movement.ticket_id, oil_kg=ledger.owner_balance_after(movement),
-                 notes=notes[:1000], **_provenance(after, policy))
+                 notes=notes[:1000], **_provenance(start, policy), **_end(after, policy))
     return _derived(spec, movement.storage_tank_id, movement.owner_id, policy, with_end=True)
+
+
+def classification_spec(classification_id, policy):
+    """An ``OilClassification`` (A1): T10 (a customer's oil) / O0 (the mill's) for oil "in attesa
+    di classificazione", T11 / O1 for a change of category; the kg of the owner in the tank, the
+    category at the start and at the end, the provenance of the owner's oil there."""
+    item = OilClassification.objects.select_related("tank").filter(pk=classification_id).first()
+    if item is None or item.reversed_at is not None or _before_start(item.classified_on, policy):
+        return None
+    third = item.owner_id is not None
+    if item.category_from == oil_categories.PENDING:
+        code = "T10" if third else "O0"
+    else:
+        code = "T11" if third else "O1"
+    from ..stock import start_of
+
+    cutoff = Q(moved_at__lt=start_of(item.classified_on + timedelta(days=1)))
+    group = merged(groups_until(item.tank_id, cutoff, owner_id=item.owner_id))
+    label = oil_categories.label(item.category_to) or item.category_to
+    notes = f"Classificazione: {label}" + (f"; analisi {item.analysis_ref}" if item.analysis_ref else "") + "."
+    end = _end(group, policy)
+    if normalize_category(item.category_to) not in oil_categories.WITH_ORIGIN:  # the lampante has no origin (p. 55)
+        end.update({"origin_code_end": "", "origin_specific_end": ""})
+    return _spec(classification_key(item.id), code=code, operation_date=item.classified_on,
+                 moment=timezone.make_aware(datetime.combine(item.classified_on, time.max)), customer_id=item.owner_id,
+                 is_third_party=third, tank_id=item.tank_id, oil_kg=quantize(item.kg),
+                 category=normalize_category(item.category_from), category_mode="fixed",
+                 category_end=normalize_category(item.category_to), notes=notes[:1000],
+                 **_provenance(group, policy), **end)
 
 
 def run_spec(run_id, policy):
@@ -410,7 +686,8 @@ def run_spec(run_id, policy):
     spec = _spec(run_key(run.id), code="TL" if run.labelled else "TL1", operation_date=run.performed_on, moment=run.performed_at,
                  customer_id=run.owner_id, is_third_party=True, tank_id=run.tank_id, bottling_run_id=run.id,
                  tank_movement_id=run.tank_movement_id, oil_kg=quantize(run.bulk_kg), oil_liters=quantize(run.liters_obtained),
-                 category=normalize_category(run.category), category_mode="fixed", **provenance)
+                 category=normalize_category(run.category), category_mode="fixed",
+                 dop=_run_dop(run) if run.certification else {}, **provenance)
     if not spec["category"]:
         return _derived(spec, run.tank_id, run.owner_id, policy)
     return spec
@@ -420,7 +697,8 @@ def ddt_spec(note_id, run_id, policy):
     note = DeliveryNote.objects.filter(pk=note_id).first()
     if note is None or note.status != DeliveryNote.STATUS_ISSUED or _before_start(note.issued_on, policy):
         return None
-    lines = list(DeliveryNoteLine.objects.filter(note_id=note.id, kind=DeliveryNoteLine.KIND_PACKAGED, run_id=run_id))
+    lines = list(DeliveryNoteLine.objects.filter(note_id=note.id, kind=DeliveryNoteLine.KIND_PACKAGED, run_id=run_id)
+                 .select_related("format"))
     if not lines:
         return None
     run = BottlingRun.objects.filter(pk=run_id).first()
@@ -431,8 +709,9 @@ def ddt_spec(note_id, run_id, policy):
     return _spec(ddt_key(note.id, run_id), code="T9", operation_date=note.issued_on,
                  moment=timezone.make_aware(datetime.combine(note.issued_on, time.min)),
                  customer_id=note.customer_id, is_third_party=True, bottling_run_id=run.id, delivery_note_id=note.id,
-                 oil_liters=liters, category=normalize_category(run.category) or DEFAULT_CATEGORY, category_mode="fixed",
-                 document_type="ddt", document_number=f"{note.number}/{note.year}", document_date=note.issued_on, **provenance)
+                 oil_liters=liters, category=normalize_category(run.category) or oil_categories.DEFAULT, category_mode="fixed",
+                 document_type="ddt", document_number=f"{note.number}/{note.year}", document_date=note.issued_on,
+                 dop=_run_dop(run, lines) if run.certification else {}, **provenance)
 
 
 def settlement_spec(settlement_id, policy):
@@ -443,11 +722,12 @@ def settlement_spec(settlement_id, policy):
     if _before_start(day, policy):
         return None
     label = _partita_label(settlement.ticket)
+    group = ticket_origin(settlement.ticket_id)
     return _spec(settlement_key(settlement.id), code="C4", operation_date=day, moment=settlement.delivered_at,
                  ticket_id=settlement.ticket_id, settlement_id=settlement.id, oil_kg=quantize(settlement.molenda_kg),
-                 category=load_category_of_ticket(settlement.ticket_id), category_mode="load", document_type="see_notes",
+                 document_type="see_notes", document_date=day, **_load_category(settlement.ticket_id),
                  notes=f"Carico olio da molenda, {label}: botte da indicare (molenda senza botte)."[:1000],
-                 **_provenance(ticket_origin(settlement.ticket_id), policy))
+                 dop=_tank_dop(group, settlement.ticket), **_provenance(group, policy))
 
 
 def spec_for(source_key, *, policy=None):
@@ -467,15 +747,37 @@ def spec_for(source_key, *, policy=None):
         return run_spec(int(groups["run"]), policy)
     if groups["ddt"]:
         return ddt_spec(int(groups["ddt"]), int(groups["ddt_run"]), policy)
-    return settlement_spec(int(groups["settlement"]), policy)
+    if groups["settlement"]:
+        return settlement_spec(int(groups["settlement"]), policy)
+    if groups["declass"]:
+        return declass_spec(int(groups["declass"]), groups["declass_side"], policy)
+    if groups["classification"]:
+        return classification_spec(int(groups["classification"]), policy)
+    return None  # a manual line: no fact behind it
+
+
+def declass_keys(out_id) -> list:
+    """The keys of the declassifications a transfer may need (``src`` and one ``dst`` per owner
+    in the destination) and those already with lines: a key whose spec is None registers nothing."""
+    keys = set(SianOperation.objects.filter(source_key__startswith=f"declass:{out_id}:").values_list("source_key", flat=True))
+    into = TM.objects.filter(pair_id=out_id, kind=TM.KIND_TRANSFER_IN).first()
+    if into is not None:
+        keys.add(declass_key(out_id))
+        keys.update(declass_key(out_id, owner_id=owner_id) for owner_id in owners_before(into.storage_tank_id, into))
+    return sorted(keys)
 
 
 def keys_of_movement(movement) -> list:
-    """The source keys a movement may give: its own (a transfer's on its out) and its mix."""
+    """The source keys a movement may give: its own (a transfer's on its out, after the
+    declassifications it needs) and its mix."""
     keys = []
     if movement.kind == TM.KIND_TRANSFER_IN:
         if movement.pair_id is not None:
+            keys.extend(declass_keys(movement.pair_id))
             keys.append(movement_key(movement.pair_id))
+    elif movement.kind == TM.KIND_TRANSFER_OUT:
+        keys.extend(declass_keys(movement.id))
+        keys.append(movement_key(movement.id))
     elif movement.kind in MOVEMENT_KINDS:
         keys.append(movement_key(movement.id))
     if movement.kind in MIX_KINDS:

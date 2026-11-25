@@ -14,9 +14,11 @@ the lock of the key's rows (§1.4: the SIAN lines, after everything the caller h
     **revision** ``revision + 1`` (``update``, or ``insert`` after a cancellation at the SIAN)
     with ``corrects`` on the head and the cause as ``correction_reason``
     (``sian.rettifica_created``); a ``rejected`` head gets a new revision too;
-  - a head cancelled by the system (the fact had disappeared): it comes back as a draft; a head
-    discarded by the office stays so (``rebuild`` does not bring it back either), unless a
-    later change of a line already sent needs a revision.
+  - a head cancelled by the system (the fact had disappeared): it comes back as a draft, with
+    the reason it had; a head discarded by the office stays so (``rebuild`` does not bring it
+    back either), unless a later change of a line already sent needs a revision;
+  - the last line sent is a cancellation (the SIAN holds no live registration): a new revision
+    ``insert``, whatever its payload (a line sent, then cancelled, then back as it was).
 - **the fact is gone** (destination changed, delivery undone, movement reversed, lot reversed,
   DDT voided):
   - a line never sent: ``cancelled`` (``sian.draft_cancelled``);
@@ -27,8 +29,11 @@ the lock of the key's rows (§1.4: the SIAN lines, after everything the caller h
 The derived fields (quantities, subject, tanks, lot, DDT, provenance, the category of an unload,
 the date but for the T0A/T0B) always come from the source; the office's fields (document, notes,
 the category of a load, the date of a T0A/T0B within its bounds, the code of a ``needs_code``
-draft) are kept. ``due_date``: the day of the fact + ``stock.registration_days`` (6 days, 7 with
-``sian_no_broadband``); for a revision, the local day of its creation + the term (decision 6).
+draft, the DOP/IGP fields the source does not know) are kept; a document the source lost (a DDT
+voided) goes, and that is a change like any other. ``due_date``: the day of the fact +
+``stock.registration_days`` (6 days, 7 with ``sian_no_broadband``) for an ``insert`` (also a new
+revision after a rejection or a cancellation); for an ``update`` or a ``cancel`` of a registered
+line, the local day of its creation + the term (decision 6).
 
 The internal progressive ``registration_seq`` is allocated at the first confirmation (or the
 manual entry) with ``numbering.allocate(SianOperation.REGISTRATION_COUNTER)``, the last lock
@@ -38,6 +43,7 @@ after the changes; audits with the actor, ids, codes, the customer number and kg
 
 import logging
 from datetime import datetime, time, timedelta
+from decimal import Decimal
 
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
@@ -49,6 +55,7 @@ from ...models import (
     Campaign,
     DeliveryNote,
     MillingBatch,
+    OilClassification,
     OilSettlement,
     SianOperation,
     SianOperationCode,
@@ -60,6 +67,7 @@ from . import (
     AWAITING_SECOND,
     CANCEL,
     CANCELLED,
+    CATEGORY_CHANGE_CODES,
     CONFIRMED,
     DATE_EDITABLE_CODES,
     DRAFT,
@@ -68,6 +76,7 @@ from . import (
     REJECTED,
     SENT_STATUSES,
     UPDATE,
+    ledger,
     normalize_category,
     sources,
     text,
@@ -77,27 +86,35 @@ logger = logging.getLogger(__name__)
 TM = TankMovement
 MISSING = object()
 
+# the values at the end of a transfer or a change (M9) and the fields of the DOP/IGP oil (A3)
+END_FIELDS = ("is_organic_end", "origin_code_end", "origin_specific_end")
+DOP_FIELDS = sources.DOP_FIELD_NAMES
 # what a revision copies from the line it follows
 COPY_FIELDS = (
     "code_id", "operation_date", "campaign_id", "customer_id", "is_third_party", "tank_id", "tank_to_id", "bottling_run_id",
     "delivery_note_id", "ticket_id", "milling_batch_id", "tank_movement_id", "settlement_id", "olives_kg", "oil_kg",
     "oil_liters", "category", "category_end", "certification", "is_organic", "origin_code", "origin_specific",
-    "cold_extraction", "first_cold_pressing", "document_type", "document_number", "document_date", "notes", "needs_code",
+    *END_FIELDS, "cold_extraction", "first_cold_pressing", *DOP_FIELDS, "document_type", "document_number", "document_date",
+    "notes", "needs_code",
 )
 # what the SIAN receives of a line: two lines with the same payload register the same thing
 PAYLOAD_FIELDS = (
     "code_id", "operation_date", "customer_id", "is_third_party", "tank_id", "tank_to_id", "bottling_run_id", "delivery_note_id",
     "olives_kg", "oil_kg", "oil_liters", "category", "category_end", "certification", "is_organic", "origin_code",
-    "origin_specific", "cold_extraction", "first_cold_pressing", "document_type", "document_number", "document_date", "notes",
+    "origin_specific", *END_FIELDS, "cold_extraction", "first_cold_pressing", *DOP_FIELDS, "document_type", "document_number",
+    "document_date", "notes",
 )
 LINK_FIELDS = (
     "customer_id", "is_third_party", "tank_id", "tank_to_id", "bottling_run_id", "delivery_note_id", "ticket_id",
     "milling_batch_id", "tank_movement_id", "settlement_id",
 )
-DERIVED_FIELDS = ("olives_kg", "oil_kg", "oil_liters", "certification", "is_organic", "origin_code", "origin_specific")
+DERIVED_FIELDS = ("olives_kg", "oil_kg", "oil_liters", "certification", "is_organic", "origin_code", "origin_specific",
+                  *END_FIELDS)
 
 REASON_DEFAULT_CHANGE = "Dati della sorgente cambiati"
 REASON_DEFAULT_GONE = "Fatto non più presente nel gestionale"
+REASON_REINSERT = "Fatto di nuovo presente dopo l'annullamento"
+LITER_MILLI = Decimal("0.001")
 
 
 # --- small helpers -----------------------------------------------------------------------------
@@ -121,8 +138,10 @@ def registration_term(day) -> int:
 
 
 def due_for(line, *, today=None):
-    """Decision 6 and §9.3: the day of the fact + the term; for a revision, its creation day + the term."""
-    if line.revision == 0:
+    """§9.3 and decision 6: a registration of a fact the SIAN does not hold (``insert``, also a new
+    revision after a rejection or a cancellation) is due on the day of the fact + the term; an
+    update or a cancellation of a registered line on its creation day + the term."""
+    if line.action == INSERT:
         return line.operation_date + timedelta(days=registration_term(line.operation_date))
     created = timezone.localdate(line.created_at) if line.created_at else (today or timezone.localdate())
     return created + timedelta(days=registration_term(created))
@@ -135,6 +154,24 @@ def is_discarded(line) -> bool:
 
 def payload(line) -> tuple:
     return tuple(getattr(line, field) for field in PAYLOAD_FIELDS)
+
+
+def _iso(value):
+    return value.isoformat() if value is not None else None
+
+
+def same_content(current, snapshot) -> bool:
+    """Whether ``current`` (``content`` now) is the ``snapshot`` of the confirmation: a field the
+    snapshot does not have (taken before it existed) matches its empty value."""
+    if not isinstance(snapshot, dict):
+        return False
+    for key, value in current.items():
+        if key in snapshot:
+            if snapshot[key] != value:
+                return False
+        elif value not in (None, "", False):
+            return False
+    return True
 
 
 def content(line) -> dict:
@@ -161,8 +198,22 @@ def content(line) -> dict:
         "is_organic": bool(line.is_organic),
         "origin_code": line.origin_code,
         "origin_specific": line.origin_specific,
+        "is_organic_end": line.is_organic_end,
+        "origin_code_end": line.origin_code_end,
+        "origin_specific_end": line.origin_specific_end,
         "cold_extraction": bool(line.cold_extraction),
         "first_cold_pressing": bool(line.first_cold_pressing),
+        "harvest_date": _iso(line.harvest_date),
+        "harvest_time": _iso(line.harvest_time),
+        "milling_date": _iso(line.milling_date),
+        "milling_time": _iso(line.milling_time),
+        "vintage": line.vintage,
+        "collar_series_from": line.collar_series_from,
+        "collar_series_to": line.collar_series_to,
+        "package_capacity_liters": None if line.package_capacity_liters is None
+        else str(Decimal(line.package_capacity_liters).quantize(LITER_MILLI)),
+        "certificate_date": _iso(line.certificate_date),
+        "certificate_number": line.certificate_number,
         "document_type": line.document_type,
         "document_number": line.document_number,
         "document_date": line.document_date.isoformat() if line.document_date else None,
@@ -255,19 +306,38 @@ def apply_spec(line, spec, *, creating=False) -> set:
             line.code = row
             line.needs_code = False
     mode = spec["category_mode"]
+    old_category = line.category
     if mode == "load":
-        if creating or not line.category:
+        # the office's; a load of a partita's oil (C4) follows its T0A/T0B while both are drafts
+        follows = spec["category_follows"] and line.status == DRAFT and line.action != CANCEL and spec["category"]
+        if creating or not line.category or follows:
             line.category = normalize_category(spec["category"])
     elif mode == "fixed" or spec["category"]:
         # derived from the register's stock; "" (only the base, no category known): the office's
         line.category = normalize_category(spec["category"])
     if spec["category_end_follows"]:
-        line.category_end = line.category  # a transfer or a mix keeps the category (a change needs T10/T11/O1)
+        # a transfer or a mix keeps the category, unless the office changed the end where the code
+        # allows it (T12, M1/M2 may change the category: guida v6 pp. 69, 79)
+        changeable = ledger.code_of(line) in CATEGORY_CHANGE_CODES
+        if creating or not changeable or not line.category_end or line.category_end == old_category:
+            line.category_end = line.category
+    elif mode == "fixed" and spec["category_end"]:
+        line.category_end = normalize_category(spec["category_end"])  # a classification's end
     elif creating:
         line.category_end = normalize_category(spec["category_end"])
+    # the fields of the DOP/IGP oil: what the source knows fills what is still empty (the office
+    # completes or corrects the rest)
+    for field, value in (spec.get("dop") or {}).items():
+        if value is not None and (creating or getattr(line, field) in (None, "")):
+            setattr(line, field, value)
     # the document: the source's default at the creation; afterwards only a real document of the
-    # source (a DDT, the customer's DDT of the olives) replaces the office's
+    # source (a DDT, the customer's DDT of the olives) replaces the office's, and a document the
+    # source lost (a DDT voided) goes
     if creating or spec["document_number"]:
+        line.document_type = spec["document_type"]
+        line.document_number = spec["document_number"]
+        line.document_date = spec["document_date"]
+    elif (line.document_type, line.document_number) in spec["documents_removed"]:
         line.document_type = spec["document_type"]
         line.document_number = spec["document_number"]
         line.document_date = spec["document_date"]
@@ -323,11 +393,16 @@ def lock_key(source_key) -> list:
 
 
 def _cancel(line, *, actor, reason, event="sian.draft_cancelled"):
+    """A line never sent cancelled by the system (its fact is gone, or a revision no longer
+    needed): the reason of the revision is kept aside, so that the line restored has it again."""
     before = audit_data(line)
     was_confirmed = line.status in (AWAITING_SECOND, CONFIRMED)
+    previous_reason = line.correction_reason
     line.status = CANCELLED
     line.needs_review = False
     clear_confirmation(line)
+    if previous_reason:  # a revision's reason ("Respinta dal SIAN: ..."), back with the line restored
+        line.content_snapshot = {"system_cancelled": {"previous_reason": previous_reason}}
     line.correction_reason = (reason or REASON_DEFAULT_GONE)[:300]
     line.save()
     audit("sian.draft_cancelled", {**audit_data(line), "reason": line.correction_reason, "was_confirmed": was_confirmed},
@@ -415,9 +490,20 @@ def _gone(head, last_sent, *, actor, reason):
     return [line] if line is not None else []
 
 
+def _previous_reason(line) -> str:
+    snapshot = line.content_snapshot if isinstance(line.content_snapshot, dict) else {}
+    return (snapshot.get("system_cancelled") or {}).get("previous_reason") or ""
+
+
 def _present(head, last_sent, spec, *, actor, reason):
-    reason = reason or REASON_DEFAULT_CHANGE
     registered = last_sent is not None and last_sent.action != CANCEL
+    if last_sent is not None and not registered and not is_discarded(head) and (
+            head.status in SENT_STATUSES or head.status == CANCELLED):
+        # ALTO 2: the SIAN holds the cancellation and no live registration of the fact, which is
+        # back: it is registered again (a new insert), whatever the payload of the line cancelled
+        line = _revision(head, spec, actor=actor, reason=reason or REASON_REINSERT, action=INSERT, base=head)
+        return [line] if line is not None else []
+    reason = reason or REASON_DEFAULT_CHANGE
     restorable = head.status == CANCELLED and not is_discarded(head) and last_sent is None
     if head.status in OPEN_STATUSES or restorable:
         before = audit_data(head)
@@ -428,7 +514,9 @@ def _present(head, last_sent, spec, *, actor, reason):
             changed.add("action")
         if restorable:
             head.status = DRAFT
-            head.correction_reason = ""
+            # a revision keeps its reason (a new revision after a rejection: "Respinta dal SIAN")
+            head.correction_reason = _previous_reason(head) if head.revision > 0 else ""
+            head.content_snapshot = None
             changed.add("status")
         if not changed:
             return []
@@ -519,6 +607,8 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
     if moment_floor is not None:
         movements = movements.filter(moved_at__gte=moment_floor)
     for movement_id, kind, moved, qualification in movements.values_list("id", "kind", "moved_at", "qualification_after"):
+        if kind == TM.KIND_TRANSFER_OUT:
+            keys.extend((moved, key) for key in sources.declass_keys(movement_id))  # before the transfer
         if kind in sources.MOVEMENT_KINDS:
             keys.append((moved, sources.movement_key(movement_id)))
         if kind in sources.MIX_KINDS and qualification:
@@ -543,6 +633,12 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
             moment = timezone.make_aware(datetime.combine(note.issued_on, time.max))
             for run_id in sorted({line.run_id for line in note.lines.all() if line.run_id}):
                 keys.append((moment, sources.ddt_key(note.id, run_id)))
+        classifications = OilClassification.objects.filter(reversed_at__isnull=True)
+        if floor is not None:
+            classifications = classifications.filter(classified_on__gte=floor)
+        for classification_id, day in classifications.values_list("id", "classified_on"):
+            keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.classification_key(classification_id)))
+    # the declassifications of a transfer come before it (same moment: "declass:" < "movement:")
     keys.sort(key=lambda item: (item[0], item[1]))
     return keys
 
@@ -562,7 +658,8 @@ def rebuild(*, actor, since=None, ticket_id=None):
                 continue
             spec = sources.spec_for(key, policy=policy)
             if spec is None:
-                skipped += 1
+                if not key.startswith("declass:"):  # a transfer that mixes no DOP/IGP oil needs none
+                    skipped += 1
                 continue
             for line in sync(key, actor=actor, spec=spec, policy=policy):
                 created.append(line.id)

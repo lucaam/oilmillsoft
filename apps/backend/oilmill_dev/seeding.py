@@ -42,6 +42,7 @@ from oilmill.models import (
     FiscalDocument,
     FiscalDocumentCredit,
     MillingBatch,
+    OilClassification,
     OilCorrection,
     OilSettlement,
     PartitaCharge,
@@ -101,8 +102,8 @@ def _legacy_movement(**fields):
 def wipe_operational_data():
     """Delete the operational data, children before parents (PROTECT relations).
 
-    Reconciliation items first; then wave F: SIAN lines (their revisions unlinked first) and
-    submissions, delivery notes, bottling runs and requests (their lines with them), by-product
+    Reconciliation items first; then wave F: SIAN lines (their revisions unlinked first),
+    submissions and oil classifications, delivery notes, bottling runs and requests (their lines with them), by-product
     movements (reversals first) and sales. Then wave E: allocations, payments, document links and
     fiscal documents, credits, tank movements (reversals before what they reverse; they hold the
     oil corrections), oil corrections and campaign profiles. Then deliveries, charges, notices,
@@ -114,6 +115,7 @@ def wipe_operational_data():
     SianOperation.objects.update(corrects=None)  # a revision PROTECTs the line it corrects
     SianOperation.objects.all().delete()  # PROTECT on runs, notes, batches, movements, tanks, submissions
     SianSubmission.objects.all().delete()
+    OilClassification.objects.all().delete()  # PROTECT on tanks and owners
     DeliveryNote.objects.all().delete()  # its lines PROTECT runs, formats and movements
     BottlingRun.objects.all().delete()  # PROTECT on its movement, tank, owner and request
     BottlingOrder.objects.all().delete()

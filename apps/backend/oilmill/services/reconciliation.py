@@ -567,9 +567,13 @@ def close_item(item_id, reason, *, actor):
     return item
 
 
-def actions_for(item, *, can_close, admin):
+def actions_for(item, *, can_close, admin, sian_confirm=False):
     """The actions of an open item allowed to a user who may (``can_close``) or may not close
-    items and is or is not an administrator (none for a resolved or closed item)."""
+    items, is or is not an administrator, and may or may not confirm SIAN lines
+    (``sian_confirm``: the policy ``sian_confirm_roles``); none for a resolved or closed item.
+    The SIAN actions follow the register's permissions: ``create_sian_draft`` is a ``rebuild``
+    (ADMINS), ``record_manual_sian`` a manual entry (``sian_confirm_roles``), ``open_sian_line``
+    a read (STAFF)."""
     if item.status != ReconciliationItem.STATUS_OPEN:
         return []
     actions = ACTIONS.get(item.code, ("close",))
@@ -583,6 +587,10 @@ def actions_for(item, *, can_close, admin):
         if action in ADMIN_ACTIONS and not admin:
             continue
         if action in SIAN_ACTIONS and not reconciliation_sian.AVAILABLE:
+            continue
+        if action == "create_sian_draft" and not admin:
+            continue
+        if action == "record_manual_sian" and not sian_confirm:
             continue
         allowed.append(action)
     return allowed

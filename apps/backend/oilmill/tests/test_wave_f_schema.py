@@ -342,9 +342,9 @@ def test_sian_operation_sources_keep_or_release_it():
 def test_customer_tank_and_reconciliation_columns(client):
     customer = CustomerFactory()
     assert Customer.objects.get(pk=customer.pk).sian_subject_code == ""
-    # written only by its endpoint (ADM-4): not in the customer API
+    # written only by its endpoint (ADM-4): read-only in the customer API, for the office only (fix round)
     client.force_login(UserFactory(role="office"))
-    assert "sian_subject_code" not in client.get(f"/api/v1/customers/{customer.pk}/").json()
+    assert client.get(f"/api/v1/customers/{customer.pk}/").json()["sian_subject_code"] == ""
     client.patch(f"/api/v1/customers/{customer.pk}/", {"sian_subject_code": "X1"}, content_type="application/json")
     assert Customer.objects.get(pk=customer.pk).sian_subject_code == ""
     tank = StorageTankFactory()
