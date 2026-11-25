@@ -1,0 +1,588 @@
+"""The life of the lines of a source key (docs/specs/amministrazione-sian-pacchetti.md §9.3, "Il
+fatto cambia"; amministrazione-parere-ondata-f.md §2, decisions 1, 2, 5, 6).
+
+``sync(source_key)`` brings the lines of a key in line with its fact (``sources.spec_for``), under
+the lock of the key's rows (§1.4: the SIAN lines, after everything the caller holds):
+
+- **the fact is there**:
+  - no line: a draft (revision 0, ``insert``), audit ``sian.draft_created``;
+  - a ``draft`` head: its derived fields follow the source (``sian.draft_updated``); a revision
+    whose content is back to what the SIAN already has is cancelled (no longer needed);
+  - an ``awaiting_second`` or ``confirmed`` head that changes: back to ``draft`` with
+    ``needs_review``, the confirmation dropped (``sian.confirmation_invalidated``);
+  - a head sent (``exported``, ``accepted``, ``accepted_with_errors``) that would change: a
+    **revision** ``revision + 1`` (``update``, or ``insert`` after a cancellation at the SIAN)
+    with ``corrects`` on the head and the cause as ``correction_reason``
+    (``sian.rettifica_created``); a ``rejected`` head gets a new revision too;
+  - a head cancelled by the system (the fact had disappeared): it comes back as a draft; a head
+    discarded by the office stays so (``rebuild`` does not bring it back either), unless a
+    later change of a line already sent needs a revision.
+- **the fact is gone** (destination changed, delivery undone, movement reversed, lot reversed,
+  DDT voided):
+  - a line never sent: ``cancelled`` (``sian.draft_cancelled``);
+  - a line already sent: a **cancellation** ``revision + 1`` with ``action=cancel`` and the
+    quantities of the original (an operation of 0 kg does not exist at the SIAN), or the
+    revision still open turned into one.
+
+The derived fields (quantities, subject, tanks, lot, DDT, provenance, the category of an unload,
+the date but for the T0A/T0B) always come from the source; the office's fields (document, notes,
+the category of a load, the date of a T0A/T0B within its bounds, the code of a ``needs_code``
+draft) are kept. ``due_date``: the day of the fact + ``stock.registration_days`` (6 days, 7 with
+``sian_no_broadband``); for a revision, the local day of its creation + the term (decision 6).
+
+The internal progressive ``registration_seq`` is allocated at the first confirmation (or the
+manual entry) with ``numbering.allocate(SianOperation.REGISTRATION_COUNTER)``, the last lock
+taken, and never changes or comes back. ``staff_alerts.publish("sian.updated", operation_ids)``
+after the changes; audits with the actor, ids, codes, the customer number and kg only.
+"""
+
+import logging
+from datetime import datetime, time, timedelta
+
+from django.db import IntegrityError, transaction
+from django.db.models import Max, Q
+from django.utils import timezone
+
+from ...models import (
+    AdminPolicy,
+    BottlingRun,
+    Campaign,
+    DeliveryNote,
+    MillingBatch,
+    OilSettlement,
+    SianOperation,
+    SianOperationCode,
+    TankMovement,
+)
+from .. import numbering, staff_alerts
+from ..audit import record as audit
+from . import (
+    AWAITING_SECOND,
+    CANCEL,
+    CANCELLED,
+    CONFIRMED,
+    DATE_EDITABLE_CODES,
+    DRAFT,
+    INSERT,
+    OPEN_STATUSES,
+    REJECTED,
+    SENT_STATUSES,
+    UPDATE,
+    normalize_category,
+    sources,
+    text,
+)
+
+logger = logging.getLogger(__name__)
+TM = TankMovement
+MISSING = object()
+
+# what a revision copies from the line it follows
+COPY_FIELDS = (
+    "code_id", "operation_date", "campaign_id", "customer_id", "is_third_party", "tank_id", "tank_to_id", "bottling_run_id",
+    "delivery_note_id", "ticket_id", "milling_batch_id", "tank_movement_id", "settlement_id", "olives_kg", "oil_kg",
+    "oil_liters", "category", "category_end", "certification", "is_organic", "origin_code", "origin_specific",
+    "cold_extraction", "first_cold_pressing", "document_type", "document_number", "document_date", "notes", "needs_code",
+)
+# what the SIAN receives of a line: two lines with the same payload register the same thing
+PAYLOAD_FIELDS = (
+    "code_id", "operation_date", "customer_id", "is_third_party", "tank_id", "tank_to_id", "bottling_run_id", "delivery_note_id",
+    "olives_kg", "oil_kg", "oil_liters", "category", "category_end", "certification", "is_organic", "origin_code",
+    "origin_specific", "cold_extraction", "first_cold_pressing", "document_type", "document_number", "document_date", "notes",
+)
+LINK_FIELDS = (
+    "customer_id", "is_third_party", "tank_id", "tank_to_id", "bottling_run_id", "delivery_note_id", "ticket_id",
+    "milling_batch_id", "tank_movement_id", "settlement_id",
+)
+DERIVED_FIELDS = ("olives_kg", "oil_kg", "oil_liters", "certification", "is_organic", "origin_code", "origin_specific")
+
+REASON_DEFAULT_CHANGE = "Dati della sorgente cambiati"
+REASON_DEFAULT_GONE = "Fatto non più presente nel gestionale"
+
+
+# --- small helpers -----------------------------------------------------------------------------
+
+
+def policy_now():
+    return AdminPolicy.get_current()
+
+
+def code_row(code, on):
+    """The SianOperationCode ``code`` valid on ``on`` (else its latest version), None if unknown."""
+    rows = SianOperationCode.objects.filter(code=code).order_by("-valid_from")
+    valid = rows.filter(valid_from__lte=on).filter(Q(valid_to__isnull=True) | Q(valid_to__gte=on)).first()
+    return valid or rows.first()
+
+
+def registration_term(day) -> int:
+    from ..stock import registration_days  # services.stock imports the hooks, which import this package
+
+    return registration_days(day)
+
+
+def due_for(line, *, today=None):
+    """Decision 6 and §9.3: the day of the fact + the term; for a revision, its creation day + the term."""
+    if line.revision == 0:
+        return line.operation_date + timedelta(days=registration_term(line.operation_date))
+    created = timezone.localdate(line.created_at) if line.created_at else (today or timezone.localdate())
+    return created + timedelta(days=registration_term(created))
+
+
+def is_discarded(line) -> bool:
+    """A line the office discarded (``discard``): cancelled with its marker, never brought back."""
+    return line.status == CANCELLED and isinstance(line.content_snapshot, dict) and "discarded" in line.content_snapshot
+
+
+def payload(line) -> tuple:
+    return tuple(getattr(line, field) for field in PAYLOAD_FIELDS)
+
+
+def content(line) -> dict:
+    """The exported fields of a line (ids, codes, dates and decimal strings): ``content_snapshot``
+    at the confirmation, compared with the source at the export (``source_unchanged``)."""
+    code = line.code.code if line.code_id else ""
+    return {
+        "action": line.action,
+        "revision": line.revision,
+        "code": code,
+        "operation_date": line.operation_date.isoformat() if line.operation_date else None,
+        "customer_id": line.customer_id,
+        "is_third_party": bool(line.is_third_party),
+        "tank_id": line.tank_id,
+        "tank_to_id": line.tank_to_id,
+        "bottling_run_id": line.bottling_run_id,
+        "delivery_note_id": line.delivery_note_id,
+        "olives_kg": text(line.olives_kg),
+        "oil_kg": text(line.oil_kg),
+        "oil_liters": text(line.oil_liters),
+        "category": line.category,
+        "category_end": line.category_end,
+        "certification": line.certification,
+        "is_organic": bool(line.is_organic),
+        "origin_code": line.origin_code,
+        "origin_specific": line.origin_specific,
+        "cold_extraction": bool(line.cold_extraction),
+        "first_cold_pressing": bool(line.first_cold_pressing),
+        "document_type": line.document_type,
+        "document_number": line.document_number,
+        "document_date": line.document_date.isoformat() if line.document_date else None,
+        "notes": line.notes,
+        "correction_reason": line.correction_reason,
+        "corrects_id": line.corrects_id,
+    }
+
+
+def audit_data(line) -> dict:
+    """What the audit keeps of a line: ids, codes, states, dates, kg and litres; the customer by
+    their number only, never a name, a CUAA or a free text but the reasons."""
+    customer_number = None
+    if line.customer_id:
+        customer_number = getattr(line.customer, "customer_number", None)
+    return {
+        "operation_id": line.id,
+        "source_key": line.source_key,
+        "revision": line.revision,
+        "action": line.action,
+        "status": line.status,
+        "code": line.code.code if line.code_id else None,
+        "operation_date": line.operation_date.isoformat() if line.operation_date else None,
+        "due_date": line.due_date.isoformat() if line.due_date else None,
+        "customer_number": customer_number,
+        "ticket_id": line.ticket_id,
+        "tank_id": line.tank_id,
+        "tank_to_id": line.tank_to_id,
+        "bottling_run_id": line.bottling_run_id,
+        "delivery_note_id": line.delivery_note_id,
+        "olives_kg": text(line.olives_kg),
+        "oil_kg": text(line.oil_kg),
+        "oil_liters": text(line.oil_liters),
+        "category": line.category,
+        "registration_seq": line.registration_seq,
+    }
+
+
+def publish(operation_ids, *, actor=None):
+    ids = sorted({operation_id for operation_id in operation_ids if operation_id})
+    if ids:
+        staff_alerts.publish("sian.updated", actor=actor, operation_ids=ids)
+
+
+def allocate_seq(line):
+    """The internal progressive of the register, once (§9.2): under the counter's lock, the last."""
+    if line.registration_seq is None:
+        floor = SianOperation.objects.aggregate(top=Max("registration_seq"))["top"] or 0
+        line.registration_seq = numbering.allocate(SianOperation.REGISTRATION_COUNTER, floor=floor)
+    return line.registration_seq
+
+
+def clear_confirmation(line):
+    line.confirmed_by = None
+    line.confirmed_at = None
+    line.second_confirmed_by = None
+    line.second_confirmed_at = None
+    line.content_snapshot = None
+
+
+# --- applying a source -------------------------------------------------------------------------
+
+
+def apply_spec(line, spec, *, creating=False) -> set:
+    """Put the source's fields on ``line`` (unsaved); returns the names of the fields changed.
+    The office's fields are kept (module doc)."""
+    before = {field: getattr(line, field) for field in COPY_FIELDS}
+    for field in LINK_FIELDS:
+        setattr(line, field, spec[field])
+    for field in DERIVED_FIELDS:
+        setattr(line, field, spec[field])
+    code = spec["code"]
+    # the date: the fact's, but for the T0A/T0B the office may move it within the milling's bounds
+    bounds = spec["date_bounds"]
+    if code in DATE_EDITABLE_CODES and not creating and line.operation_date is not None and bounds is not None \
+            and bounds[0] <= line.operation_date <= bounds[1]:
+        pass
+    else:
+        line.operation_date = spec["operation_date"]
+    if spec["needs_code"]:
+        if creating or line.code_id is None:
+            line.code = None
+            line.needs_code = True
+    else:
+        row = code_row(code, line.operation_date)
+        if row is None:  # a code removed from the table: chosen by hand
+            line.code = None
+            line.needs_code = True
+        else:
+            line.code = row
+            line.needs_code = False
+    mode = spec["category_mode"]
+    if mode == "load":
+        if creating or not line.category:
+            line.category = normalize_category(spec["category"])
+    elif mode == "fixed" or spec["category"]:
+        # derived from the register's stock; "" (only the base, no category known): the office's
+        line.category = normalize_category(spec["category"])
+    if spec["category_end_follows"]:
+        line.category_end = line.category  # a transfer or a mix keeps the category (a change needs T10/T11/O1)
+    elif creating:
+        line.category_end = normalize_category(spec["category_end"])
+    # the document: the source's default at the creation; afterwards only a real document of the
+    # source (a DDT, the customer's DDT of the olives) replaces the office's
+    if creating or spec["document_number"]:
+        line.document_type = spec["document_type"]
+        line.document_number = spec["document_number"]
+        line.document_date = spec["document_date"]
+    if creating or (not line.notes and spec["notes"]):
+        line.notes = spec["notes"]
+    line.campaign = Campaign.for_date(line.operation_date)
+    changed = {field for field in COPY_FIELDS if getattr(line, field) != before[field]}
+    return changed
+
+
+def _new_line(spec, *, actor, revision=0, action=INSERT, corrects=None, reason="", base=None):
+    """A new line (unsaved) from ``spec`` (or, for a cancellation, from ``base``'s fields)."""
+    line = SianOperation(source_key=spec["source_key"] if spec else base.source_key, revision=revision, action=action,
+                         status=DRAFT, corrects=corrects, correction_reason=(reason or "")[:300],
+                         created_by=actor if getattr(actor, "pk", None) else None)
+    if base is not None:
+        for field in COPY_FIELDS:
+            setattr(line, field, getattr(base, field))
+    if spec is not None:
+        apply_spec(line, spec, creating=base is None)
+    line.due_date = due_for(line)
+    return line
+
+
+def _save_new(line):
+    """Insert ``line`` in a savepoint: a concurrent writer of the same (source key, revision)
+    makes it return None (the caller syncs again under the lock)."""
+    try:
+        with transaction.atomic():
+            line.save()
+    except IntegrityError:
+        logger.info("SIAN line %s r%s written meanwhile by another transaction", line.source_key, line.revision)
+        return None
+    return line
+
+
+def lock_keys(keys) -> list:
+    """Lock every row of the source keys ``keys`` by increasing id (§1.4: the SIAN lines by id),
+    before working on them one key at a time: two writers of the same keys always take the same
+    order. Returns the ids locked."""
+    keys = sorted({key for key in keys if key})
+    if not keys:
+        return []
+    return list(SianOperation.objects.select_for_update().filter(source_key__in=keys).order_by("id").values_list("id", flat=True))
+
+
+def lock_key(source_key) -> list:
+    """The rows of ``source_key`` locked (the SIAN lines, §1.4), by revision."""
+    return list(
+        SianOperation.objects.select_for_update(of=("self",)).select_related("code", "customer")
+        .filter(source_key=source_key).order_by("revision")
+    )
+
+
+def _cancel(line, *, actor, reason, event="sian.draft_cancelled"):
+    before = audit_data(line)
+    was_confirmed = line.status in (AWAITING_SECOND, CONFIRMED)
+    line.status = CANCELLED
+    line.needs_review = False
+    clear_confirmation(line)
+    line.correction_reason = (reason or REASON_DEFAULT_GONE)[:300]
+    line.save()
+    audit("sian.draft_cancelled", {**audit_data(line), "reason": line.correction_reason, "was_confirmed": was_confirmed},
+          actor=actor, target=line, before=before, after=audit_data(line))
+    return line
+
+
+def _invalidate(line, *, actor, reason, fields):
+    before = audit_data(line)
+    previous = line.status
+    line.status = DRAFT
+    line.needs_review = True
+    clear_confirmation(line)
+    line.due_date = due_for(line)
+    line.save()
+    audit("sian.confirmation_invalidated",
+          {**audit_data(line), "previous_status": previous, "fields": sorted(fields), "reason": (reason or "")[:300]},
+          actor=actor, target=line, before=before, after=audit_data(line))
+    return line
+
+
+def _revision(head, spec, *, actor, reason, action, base):
+    """A revision after ``head``: ``revision + 1`` that ``corrects`` it, from ``base``'s fields and
+    the source's (None for a cancellation, which keeps ``base``'s quantities)."""
+    line = _new_line(spec, actor=actor, revision=head.revision + 1, action=action, corrects=head,
+                     reason=reason or REASON_DEFAULT_CHANGE, base=base)
+    if _save_new(line) is None:
+        return None
+    audit("sian.rettifica_created", {**audit_data(line), "corrects_id": head.id, "reason": line.correction_reason},
+          actor=actor, target=line, after=audit_data(line))
+    return line
+
+
+def sync(source_key, *, actor, reason="", spec=MISSING, policy=None, _retry=True):
+    """Bring the lines of ``source_key`` in line with its fact (module doc). Returns the lines
+    created or changed. Called inside the caller's transaction; never raises for missing data."""
+    policy = policy or policy_now()
+    if spec is MISSING:
+        spec = sources.spec_for(source_key, policy=policy)
+    with transaction.atomic():
+        rows = lock_key(source_key)
+        if not rows and spec is not None:
+            line = _new_line(spec, actor=actor)
+            if _save_new(line) is None:
+                if not _retry:
+                    raise RuntimeError(f"SIAN line {source_key} cannot be written")
+                # created meanwhile by another transaction: sync again on it, under its lock
+                return sync(source_key, actor=actor, reason=reason, spec=spec, policy=policy, _retry=False)
+            audit("sian.draft_created", audit_data(line), actor=actor, target=line, after=audit_data(line))
+            return [line]
+        if not rows:
+            return []
+        head = rows[-1]
+        sent = [row for row in rows if row.status in SENT_STATUSES]
+        last_sent = sent[-1] if sent else None
+        if spec is None:
+            return _gone(head, last_sent, actor=actor, reason=reason)
+        return _present(head, last_sent, spec, actor=actor, reason=reason)
+
+
+def _gone(head, last_sent, *, actor, reason):
+    reason = reason or REASON_DEFAULT_GONE
+    if last_sent is None or last_sent.action == CANCEL:
+        if head.status in OPEN_STATUSES:
+            return [_cancel(head, actor=actor, reason=reason)]
+        return []
+    if head.status in OPEN_STATUSES:
+        if head.action == CANCEL:
+            return []
+        # the revision still open becomes the cancellation, with the original's quantities
+        before = audit_data(head)
+        for field in COPY_FIELDS:
+            setattr(head, field, getattr(last_sent, field))
+        head.action = CANCEL
+        head.correction_reason = reason[:300]
+        if head.status != DRAFT:
+            head.status = DRAFT
+            head.needs_review = True
+            clear_confirmation(head)
+        head.save()
+        audit("sian.draft_updated", {**audit_data(head), "fields": ["action"], "reason": head.correction_reason},
+              actor=actor, target=head, before=before, after=audit_data(head))
+        return [head]
+    line = _revision(head, None, actor=actor, reason=reason, action=CANCEL, base=last_sent)
+    return [line] if line is not None else []
+
+
+def _present(head, last_sent, spec, *, actor, reason):
+    reason = reason or REASON_DEFAULT_CHANGE
+    registered = last_sent is not None and last_sent.action != CANCEL
+    restorable = head.status == CANCELLED and not is_discarded(head) and last_sent is None
+    if head.status in OPEN_STATUSES or restorable:
+        before = audit_data(head)
+        previous = head.status
+        changed = apply_spec(head, spec)
+        if head.action == CANCEL:  # the fact is back: the revision registers it again
+            head.action = UPDATE if registered else INSERT
+            changed.add("action")
+        if restorable:
+            head.status = DRAFT
+            head.correction_reason = ""
+            changed.add("status")
+        if not changed:
+            return []
+        head.due_date = due_for(head)
+        if registered and head.revision > 0 and payload(head) == payload(last_sent):
+            # the source went back to what the SIAN has: the revision is no longer needed
+            return [_cancel(head, actor=actor, reason="Rettifica non più necessaria: la sorgente è tornata come registrata")]
+        if previous in (AWAITING_SECOND, CONFIRMED):
+            return [_invalidate(head, actor=actor, reason=reason, fields=changed)]
+        head.save()
+        audit("sian.draft_updated", {**audit_data(head), "fields": sorted(changed), "restored": restorable},
+              actor=actor, target=head, before=before, after=audit_data(head))
+        return [head]
+    # a head sent, rejected, discarded, or cancelled after a line sent: a revision when needed
+    base = last_sent if last_sent is not None else head
+    candidate = _new_line(spec, actor=actor, revision=head.revision + 1, base=base)
+    reference = head if head.status in SENT_STATUSES or is_discarded(head) else base
+    if head.status != REJECTED and payload(candidate) == payload(reference):
+        return []
+    action = UPDATE if registered else INSERT
+    line = _revision(head, spec, actor=actor, reason=reason, action=action, base=base)
+    return [line] if line is not None else []
+
+
+def sync_keys(keys, *, actor, reason="", policy=None):
+    """``sync`` of many keys (one fact may give several); publishes ``sian.updated`` once."""
+    policy = policy or policy_now()
+    keys = list(dict.fromkeys(keys))
+    changed = []
+    with transaction.atomic():
+        lock_keys(keys)
+        for key in keys:
+            changed.extend(sync(key, actor=actor, reason=reason, policy=policy))
+    publish([line.id for line in changed], actor=actor)
+    return changed
+
+
+def batch_keys(batch_id) -> list:
+    return [sources.batch_key(batch_id, mode) for mode in ("T0A", "T0B")]
+
+
+# --- the milling reopened: the drafts of a partita that is not completed any more ---------------
+
+
+def drop_unsent_for_ticket(ticket_id, *, actor, reason):
+    """Delete the lines of the partita's source keys that never reached the SIAN (no submission,
+    no manual entry, no line sent or rejected): a milling reopened has no registration, and its
+    drafts must not keep the partita (``ticket`` PROTECT) from going back to the queue and being
+    removed. The keys with a line sent stay as they are. Returns the ids deleted."""
+    keys = sorted(set(SianOperation.objects.filter(ticket_id=ticket_id).values_list("source_key", flat=True)))
+    lock_keys(keys)
+    deleted = []
+    for key in keys:
+        rows = lock_key(key)
+        if any(row.submission_id or row.manual_entry or row.status in SENT_STATUSES + (REJECTED,) for row in rows):
+            continue
+        ids = [row.id for row in rows]
+        for row in sorted(rows, key=lambda item: -item.revision):
+            row.delete()
+        deleted.extend(ids)
+        audit("sian.draft_deleted", {"source_key": key, "operation_ids": ids, "ticket_id": ticket_id, "reason": reason[:300]},
+              actor=actor)
+    return deleted
+
+
+# --- rebuild -----------------------------------------------------------------------------------
+
+
+def _fact_keys(*, since=None, ticket_id=None, policy):
+    """``[(moment, source key)]`` of every fact that may register, in time order."""
+    start = policy.sian_registry_start_date
+    floor = max(day for day in (since, start) if day is not None) if (since or start) else None
+    from ..stock import start_of
+
+    moment_floor = start_of(floor) if floor is not None else None
+    keys = []
+    batches = MillingBatch.objects.filter(completed_at__isnull=False)
+    if ticket_id is not None:
+        batches = batches.filter(ticket_id=ticket_id)
+    if moment_floor is not None:
+        batches = batches.filter(completed_at__gte=moment_floor)
+    for batch_id, mode, completed in batches.values_list("id", "sian_mode", "completed_at"):
+        keys.append((completed, sources.batch_key(batch_id, "T0B" if mode == MillingBatch.SIAN_MODE_T0B else "T0A")))
+    movements = TM.objects.filter(reversed_by__isnull=True).filter(
+        Q(kind__in=sources.MOVEMENT_KINDS) | Q(kind__in=sources.MIX_KINDS, qualification_after__isnull=False))
+    if ticket_id is not None:
+        movements = movements.filter(ticket_id=ticket_id)
+    if moment_floor is not None:
+        movements = movements.filter(moved_at__gte=moment_floor)
+    for movement_id, kind, moved, qualification in movements.values_list("id", "kind", "moved_at", "qualification_after"):
+        if kind in sources.MOVEMENT_KINDS:
+            keys.append((moved, sources.movement_key(movement_id)))
+        if kind in sources.MIX_KINDS and qualification:
+            keys.append((moved, sources.mix_key(movement_id)))
+    settlements = OilSettlement.objects.filter(molenda_kg__gt=0, tank_movement__isnull=True)
+    if ticket_id is not None:
+        settlements = settlements.filter(ticket_id=ticket_id)
+    if moment_floor is not None:
+        settlements = settlements.filter(delivered_at__gte=moment_floor)
+    for settlement_id, delivered in settlements.values_list("id", "delivered_at"):
+        keys.append((delivered, sources.settlement_key(settlement_id)))
+    if ticket_id is None:
+        runs = BottlingRun.objects.filter(reversed_at__isnull=True)
+        if floor is not None:
+            runs = runs.filter(performed_on__gte=floor)
+        for run_id, performed in runs.values_list("id", "performed_at"):
+            keys.append((performed, sources.run_key(run_id)))
+        notes = DeliveryNote.objects.filter(status=DeliveryNote.STATUS_ISSUED).prefetch_related("lines")
+        if floor is not None:
+            notes = notes.filter(issued_on__gte=floor)
+        for note in notes:
+            moment = timezone.make_aware(datetime.combine(note.issued_on, time.max))
+            for run_id in sorted({line.run_id for line in note.lines.all() if line.run_id}):
+                keys.append((moment, sources.ddt_key(note.id, run_id)))
+    keys.sort(key=lambda item: (item[0], item[1]))
+    return keys
+
+
+def rebuild(*, actor, since=None, ticket_id=None):
+    """Create the drafts missing for the facts (§9.3, ADMINS): idempotent, a key with any line
+    (a discarded one included) is left alone, and nothing before ``sian_registry_start_date``.
+    Returns ``{created, existing, skipped, operation_ids, ticket_ids}``."""
+    policy = policy_now()
+    created, existing, skipped, tickets = [], 0, 0, set()
+    with transaction.atomic():
+        keys = [key for _moment, key in _fact_keys(since=since, ticket_id=ticket_id, policy=policy)]
+        present = set(SianOperation.objects.filter(source_key__in=keys).values_list("source_key", flat=True))
+        for key in dict.fromkeys(keys):
+            if key in present:
+                existing += 1
+                continue
+            spec = sources.spec_for(key, policy=policy)
+            if spec is None:
+                skipped += 1
+                continue
+            for line in sync(key, actor=actor, spec=spec, policy=policy):
+                created.append(line.id)
+                if line.ticket_id:
+                    tickets.add(line.ticket_id)
+        counts = {"created": len(created), "existing": existing, "skipped": skipped}
+        audit("sian.rebuilt", {**counts, "since": since.isoformat() if since else None, "ticket_id": ticket_id,
+                               "operation_ids": created[:200]}, actor=actor)
+        publish(created, actor=actor)
+    return {**counts, "operation_ids": created, "ticket_ids": sorted(tickets)}
+
+
+def fresh_copy(line, *, policy=None):
+    """``line`` as its source would make it now (unsaved, a copy): None when the source is gone."""
+    spec = sources.spec_for(line.source_key, policy=policy)
+    if spec is None:
+        return None
+    copy = SianOperation(source_key=line.source_key, revision=line.revision, action=line.action, status=line.status,
+                         corrects_id=line.corrects_id, correction_reason=line.correction_reason, created_at=line.created_at)
+    for field in COPY_FIELDS:
+        setattr(copy, field, getattr(line, field))
+    apply_spec(copy, spec)
+    return copy

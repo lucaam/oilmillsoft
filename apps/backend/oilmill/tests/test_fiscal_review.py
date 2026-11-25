@@ -230,6 +230,9 @@ def test_c1_a_ticket_link_and_its_credit_link_are_the_same_partita(office):
 def test_c1_the_scan_opens_and_is_idempotent_and_reads_no_sian(office, monkeypatch):
     from oilmill.services import reconciliation_sian
 
+    # the SIAN side off (wave F made it available): the fiscal detectors alone must not read it
+    monkeypatch.setattr(reconciliation_sian, "AVAILABLE", False)
+    monkeypatch.setattr(reconciliation_sian, "detect", lambda tickets: [])
     ticket, settlement = _molenda_delivery(office, tins=None)
     _backdate_delivery(settlement, days=3)
     monkeypatch.setattr(reconciliation_sian, "detect", lambda tickets: pytest.fail("the fiscal scan read the SIAN"))

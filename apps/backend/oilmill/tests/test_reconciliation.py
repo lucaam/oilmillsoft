@@ -169,11 +169,11 @@ def test_p09_a_row_with_olives_oil_due_paid_and_certified(client):
     _without_document(office, customer, "28.52")
 
     body = office.get("/api/v1/reconciliation/partite/").json()
-    assert body["sian_available"] is False and body["count"] == 1
+    assert body["sian_available"] is True and body["count"] == 1  # wave F: the SIAN register (ADM-4)
     (row,) = body["results"]
     assert row["ticket_id"] == ticket.id and row["customer"]["customer_number"] == "F2REC01"
     assert (row["olives_kg"], row["oil_kg"], row["oil_corrected"]) == ("1523.46", "150.00", False)
-    assert row["sian"] == {"available": False}
+    assert (row["sian"]["available"], row["sian"]["status"], row["sian"]["draft_kg"]) == (True, "draft", "150.00")
     assert (row["amount_due"], row["amount_estimated"], row["paid"], row["certified"]) == ("228.52", True, "128.52", "100.00")
     assert [(item["code"], item["severity"]) for item in row["items"]] == [("PAYMENT_WITHOUT_DOCUMENT", "warning")]
     assert credit.id == row["credit_id"]
@@ -265,7 +265,7 @@ def test_p10_the_immediate_scan_is_for_the_admins(client):
     PaymentFactory()
     response = post(admin, "/api/v1/reconciliation/scan/")
     assert response.status_code == 202 and response.json()["opened"] == 1
-    assert response.json()["sian_available"] is False
+    assert response.json()["sian_available"] is True  # wave F: the SIAN register (ADM-4)
 
 
 # --- ADM5-P12: privacy ------------------------------------------------------------------------------
@@ -303,7 +303,8 @@ def test_p12_audit_events_and_items_hold_ids_amounts_and_codes_only(client, monk
     sockets = json.dumps(published)
     for secret in SECRETS:
         assert secret not in text and secret not in items and secret not in sockets
-    staff = [payload for groups, payload in published if groups == "staff"]
+    # the SIAN draft of the partita's milling (wave F, ADM-4) has its own event, with ids only
+    staff = [payload for groups, payload in published if groups == "staff" and not payload["event"].startswith("sian.")]
     assert {payload["event"] for payload in staff} == {"payment.recorded", "payment.updated", "payment.voided", "credit.updated",
                                                        "reconciliation.updated"}
     for payload in staff:

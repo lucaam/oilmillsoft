@@ -601,7 +601,10 @@ WAVE_F_HOOKS = {
 
 
 @pytest.mark.django_db
-def test_the_wave_f_sian_hooks_are_neutral_with_the_final_signatures():
+def test_the_wave_f_sian_hooks_keep_the_final_signatures():
+    """F0's signatures, filled by ADM-4 (test_sian_drafts.py covers what they register): a batch
+    without oil and a delivery note without lines register nothing; a run its TL, then cancelled
+    when the run is reversed."""
     for name, first in WAVE_F_HOOKS.items():
         parameters = inspect.signature(getattr(sian_hooks, name)).parameters
         assert list(parameters) == [first, "actor"], name
@@ -609,13 +612,18 @@ def test_the_wave_f_sian_hooks_are_neutral_with_the_final_signatures():
     actor = UserFactory(role="office")
     run, note = BottlingRunFactory(), DeliveryNoteFactory()
     batch = MillingBatchFactory()
-    events = AuditEvent.objects.count()
-    for name, target in (("on_oil_recorded", batch), ("on_bottling_run", run), ("on_bottling_run_reversed", run),
-                         ("on_delivery_note", note), ("on_delivery_note_voided", note)):
+    for name, target in (("on_oil_recorded", batch), ("on_delivery_note", note), ("on_delivery_note_voided", note)):
         assert getattr(sian_hooks, name)(target, actor=actor) is None
-    assert not sian_hooks.AVAILABLE
+    assert not SianOperation.objects.exists()
+    assert sian_hooks.on_bottling_run(run, actor=actor) is None
+    assert SianOperation.objects.get().source_key == f"run:{run.id}"
+    run.reversed_at = run.performed_at
+    run.save(update_fields=["reversed_at"])
+    assert sian_hooks.on_bottling_run_reversed(run, actor=actor) is None
+    assert SianOperation.objects.get().status == "cancelled"
+    assert sian_hooks.AVAILABLE
     assert sian_hooks.due_counts(date(2026, 11, 25)) == {"due_soon": 0, "overdue": 0}
-    assert not SianOperation.objects.exists() and AuditEvent.objects.count() == events
+    assert AuditEvent.objects.filter(event_type__in=["sian.draft_created", "sian.draft_cancelled"]).count() == 2
 
 
 @pytest.mark.django_db
@@ -638,6 +646,7 @@ def test_record_oil_calls_the_sian_hook_for_a_completed_milling(monkeypatch):
     assert len(calls) == 1
 
 
+@pytest.mark.django_db
 def test_the_beat_refreshes_the_sian_deadlines_before_the_scan():
     from config import settings as base_settings
     from oilmill import tasks
@@ -647,7 +656,7 @@ def test_the_beat_refreshes_the_sian_deadlines_before_the_scan():
     assert (entry["schedule"].hour, entry["schedule"].minute) == ({6}, {30})
     scan = base_settings.CELERY_BEAT_SCHEDULE["reconciliation-nightly-scan"]["schedule"]
     assert (6, 30) < (min(scan.hour), min(scan.minute))
-    assert tasks.deadline_refresh.apply().get() is None  # placeholder: it runs and does nothing
+    assert tasks.deadline_refresh.apply().get() == 0  # ADM-4: no open line, nothing to recompute
 
 
 def test_the_wave_f_view_modules_are_mounted():
