@@ -14,6 +14,8 @@ import useCurrentUser from './hooks/useCurrentUser'
 import useNotifications from './hooks/useNotifications'
 import AppShell from './components/AppShell'
 import ErrorBoundary from './components/ErrorBoundary'
+import RootErrorBoundary from './components/RootErrorBoundary'
+import { readColorMode, saveColorMode } from './lib/uiPreferences'
 import FullscreenLayout from './components/FullscreenLayout'
 import { ConnectivityProvider } from './offline/ConnectivityProvider'
 import { afterLogout, beforeLogout } from './offline/logoutGuard'
@@ -188,10 +190,11 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
 
 function AppRoot() {
   const { user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin } = useCurrentUser()
-  const [colorMode, setColorMode] = useState(() => localStorage.getItem('oilmill-color-mode') || 'light')
+  // only 'light' or 'dark': an unknown saved value made EuiProvider throw and the page stayed white
+  const [colorMode, setColorMode] = useState(() => readColorMode())
 
   useEffect(() => {
-    localStorage.setItem('oilmill-color-mode', colorMode)
+    saveColorMode(colorMode)
   }, [colorMode])
 
   // A pending undo belongs to the user who performed the action.
@@ -210,7 +213,9 @@ function AppRoot() {
   const toggleColorMode = () => setColorMode((mode) => (mode === 'dark' ? 'light' : 'dark'))
 
   return (
-    // brand palette of the mill (lost in the EUI migration, restored from 2e1f86d)
+    // brand palette of the mill (lost in the EUI migration, restored from 2e1f86d); the root
+    // boundary catches what EuiProvider and the providers throw (never a white page)
+    <RootErrorBoundary>
     <EuiProvider colorMode={colorMode} modify={oilmillEuiThemeOverrides}>
       <ErrorBoundary>
       <BrowserRouter>
@@ -243,6 +248,7 @@ function AppRoot() {
       </BrowserRouter>
       </ErrorBoundary>
     </EuiProvider>
+    </RootErrorBoundary>
   )
 }
 
