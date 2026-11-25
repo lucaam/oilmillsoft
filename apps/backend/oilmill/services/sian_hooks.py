@@ -141,6 +141,13 @@ def on_bottling_run(run, *, actor):
     return None
 
 
+def on_bottling_labelled(run, *, actor):
+    """A TL1 lot labelled later (domain review of wave F, M4: the TL2 of guida v6 §8.13.9 p. 80,
+    key ``run:<id>:TL2``). Placeholder of the fix round: bottling calls it once it records the
+    labelling; the SIAN registry fills it in."""
+    return None
+
+
 def on_bottling_run_reversed(run, *, actor):
     """A ``BottlingRun`` reversed (``reversed_at`` set, its movement reversed): its TL disappears
     (a draft is cancelled, a line already sent gets a cancelling rettifica)."""
