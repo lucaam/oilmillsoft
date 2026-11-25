@@ -21,7 +21,8 @@ import { paths, sianErrorText } from './sianApi'
 // The registry's route (`sian_registry`): a literal path, as in features/notifications/
 // staffEvents.js, since importing routes.jsx from a feature is a cycle.
 const REGISTRY = '/sian_registry'
-export const DUE_SOON_LINK = `${REGISTRY}?tab=drafts`
+// the lines each count names (the list's ?due_state=, the same rule as /sian/deadlines/)
+export const DUE_SOON_LINK = `${REGISTRY}?tab=all&due=soon`
 export const OVERDUE_LINK = `${REGISTRY}?tab=all&due=overdue`
 
 // The SIAN deadlines on the dashboard (docs/specs/amministrazione-sian-pacchetti.md §9.3

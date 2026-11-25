@@ -75,6 +75,7 @@ const EXPECTED = {
   'sian.codes': ['superuser'], // PATCH /sian/codes/{id}/
   'sian.rebuild': ADMINS,
   'sian.policy': ADMINS,
+  'sian.classify_reverse': ADMINS, // POST /sian/classifications/{id}/reverse/ (fix round of wave F, A1)
   // §10.4 (ADM-6)
   'byproducts.read': STAFF,
   'byproducts.write': STAFF,

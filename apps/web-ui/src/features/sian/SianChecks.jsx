@@ -22,6 +22,7 @@ import { HEALTH_COLORS, failedChecks, kgText, litersText } from './sianApi'
 
 // The details of a failed check, as a sentence (or '' when there is nothing to add).
 export function checkDetail(t, result) {
+  const category = (code) => t(`sian.categories.${code}`, { defaultValue: code ?? '—' })
   switch (result?.code) {
     case 'stock_non_negative':
       return result.available_kg != null ? t('sian.check_details.stock', { available: kgText(result.available_kg), required: kgText(result.required_kg) }) : ''
@@ -29,6 +30,8 @@ export function checkDetail(t, result) {
       return result.days_late ? t('sian.check_details.deadline', { count: result.days_late, date: result.due_date }) : ''
     case 'code_valid':
       if (result.needs_code) return result.suggested_code ? t('sian.check_details.suggested_code', { code: result.suggested_code }) : t('sian.check_details.needs_code')
+      // guida v6 §11.2 pp. 104-105: a code the DOP/IGP oil cannot use
+      if (result.dop_forbidden) return t('sian.check_details.dop_forbidden', { code: result.operation_code ?? '' })
       return result.operation_code ? t('sian.check_details.code_validity', { code: result.operation_code, from: result.valid_from, to: result.valid_to || '—' }) : ''
     case 'tank_code':
       return (result.missing || []).map((item) => t(`sian.check_details.tank_missing.${item}`, { defaultValue: item })).join(' · ')
@@ -44,11 +47,32 @@ export function checkDetail(t, result) {
     case 'category_consistent':
       return [
         ...(result.problems || []).map((problem) => t(`sian.check_details.category.${problem}`, { defaultValue: problem })),
-        result.expected?.length ? t('sian.check_details.category_expected', { categories: result.expected.map((item) => t(`sian.categories.${item}`, { defaultValue: item })).join(', ') }) : '',
+        // the start and the end of a change of category (T10/O0 from "in attesa", T11/O1)
+        result.category_end ? t('sian.check_details.category_change', { from: category(result.category), to: category(result.category_end) }) : '',
+        result.expected?.length ? t('sian.check_details.category_expected', { categories: result.expected.map(category).join(', ') }) : '',
       ].filter(Boolean).join(' · ')
+    case 'origin_required': {
+      if (!result.problem) return ''
+      const problem = t(`sian.check_details.origin.${result.problem}`, { defaultValue: result.problem })
+      const code = result.at_end ? result.origin_code_end : result.origin_code
+      return [
+        result.at_end ? t('sian.check_details.origin_at_end', { problem }) : problem,
+        code ? t('sian.check_details.origin_code', { code }) : '',
+      ].filter(Boolean).join(' · ')
+    }
+    case 'dop_fields_required':
+      return (result.missing || []).length > 0
+        ? t('sian.check_details.dop_missing', { fields: result.missing.map((name) => t(`sian.fields.dop.${name}`, { defaultValue: name })).join(', ') })
+        : ''
+    case 'original_registered':
+      return result.original_id
+        ? t('sian.check_details.original', { id: result.original_id, status: t(`sian.statuses.${result.original_status}`, { defaultValue: result.original_status ?? '—' }) })
+        : t('sian.check_details.original_missing')
     case 'campaign_from_date':
       return result.expected ? t('sian.check_details.campaign', { campaign: result.campaign, expected: result.expected }) : ''
     case 'document_required':
+      // M7: the molenda's T6 with the placeholder of the purchase invoice in its notes
+      if (result.invoice_reference_missing) return t('sian.check_details.invoice_reference_missing')
       return result.document_type === 'see_notes' ? t('sian.check_details.see_notes') : ''
     case 'fascicolo':
       return result.threshold_missing ? t('sian.check_details.fascicolo_threshold') : ''

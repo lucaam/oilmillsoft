@@ -27,18 +27,50 @@ export const STATUS_COLORS = Object.freeze({
 export const DUE_COLORS = Object.freeze({ overdue: 'danger', soon: 'warning', ok: 'hollow', late: 'danger' })
 export const HEALTH_COLORS = Object.freeze({ block: 'danger', warn: 'warning', ok: 'success', unchecked: 'subdued' })
 export const DOCUMENT_TYPES = Object.freeze(['', 'ddt', 'customer_ddt', 'invoice', 'commercial', 'none', 'see_notes'])
+// the oil categories of the shared vocabulary (backend oil_categories.py): the policy GET gives
+// them with the guide's labels and whether they carry an origin (`categories[]`)
 export const CATEGORIES = Object.freeze(['evo', 'virgin', 'lampante', 'pending'])
+export const PENDING = 'pending'
+// what a classification attributes (never "in attesa")
+export const CLASSIFICATION_TARGETS = Object.freeze(['evo', 'virgin', 'lampante'])
+// the categories that carry an origin when the policy does not say (guida v6 §7.6 p. 55: not the lampante)
+const WITH_ORIGIN = Object.freeze(['evo', 'virgin', 'pending'])
+// the codes a manual entry records without a fact of the system (the policy's `manual_codes`)
+export const MANUAL_CODES = Object.freeze(['O0', 'O1', 'T10', 'T11', 'Z'])
+// of those, the ones of a customer's oil (T10, T11) and the changes of category (both ends)
+export const THIRD_PARTY_MANUAL_CODES = Object.freeze(['T10', 'T11'])
+export const CHANGE_CODES = Object.freeze(['T10', 'T11', 'O0', 'O1'])
+export const CLASSIFY_CODES = Object.freeze(['T10', 'O0']) // from "in attesa di classificazione"
+// the macro-areas of the origin (guida v6 §7.6 p. 55) when the policy does not list them
+export const ORIGIN_CODES = Object.freeze(Array.from({ length: 14 }, (_value, index) => String(index + 1)))
+// the fields of the DOP/IGP oil a draft may complete (guida v6 §11.2 pp. 105-106), in the PATCH
+// under their own names, in the line's body under `dop`
+export const DOP_FIELDS = Object.freeze([
+  { name: 'harvest_date', type: 'date' },
+  { name: 'harvest_time', type: 'time' },
+  { name: 'milling_date', type: 'date' },
+  { name: 'milling_time', type: 'time' },
+  { name: 'vintage', type: 'year' },
+  { name: 'collar_series_from', type: 'text', max: 30 },
+  { name: 'collar_series_to', type: 'text', max: 30 },
+  { name: 'package_capacity_liters', type: 'liters' },
+  { name: 'certificate_date', type: 'date' },
+  { name: 'certificate_number', type: 'text', max: 40 },
+])
+export const DOP_FIELD_NAMES = Object.freeze(DOP_FIELDS.map((field) => field.name))
 export const DEADLINE_REASON_CODES = Object.freeze(['sian_malfunction', 'other'])
 export const OUTCOMES = Object.freeze(['accepted', 'accepted_with_errors', 'rejected', 'processing'])
 export const FILE_OUTCOMES = Object.freeze(['acquired', 'acquired_with_errors', 'rejected', 'processing'])
 export const RETTIFICA_ACTIONS = Object.freeze(['update', 'cancel'])
 // the checks of the backend (services/sian/checks.py), in its order: the fixed ones first
 export const CHECK_CODES = Object.freeze([
-  'code_valid', 'campaign_from_date', 'unit_consistency', 'quantity_positive', 'lot_ddt_linked', 'source_unchanged', 'needs_review',
-  'stock_non_negative', 'category_consistent', 'origin_required', 'tl_t9_balance', 'subject_code', 'tank_code', 'pending_correction',
-  'document_required', 'older_drafts_pending', 'chronological_order', 'deadline', 'density_range', 'code_unverified', 'fascicolo',
-  'establishment_code',
+  'code_valid', 'campaign_from_date', 'unit_consistency', 'quantity_positive', 'lot_ddt_linked', 'source_unchanged', 'original_registered',
+  'needs_review', 'stock_non_negative', 'category_consistent', 'origin_required', 'tl_t9_balance', 'subject_code', 'tank_code',
+  'pending_correction', 'document_required', 'dop_fields_required', 'older_drafts_pending', 'chronological_order', 'deadline',
+  'density_range', 'code_unverified', 'fascicolo', 'establishment_code',
 ])
+// the deadline states the list filters by (?due_state=, the dashboard's rule)
+export const DUE_STATES = Object.freeze(['overdue', 'soon'])
 export const REASON_MIN = 10
 export const REASON_MAX = 300
 export const NOTES_MAX = 1000
@@ -68,6 +100,10 @@ export const paths = Object.freeze({
   codes: '/sian/codes/',
   code: (id) => `/sian/codes/${id}/`,
   deadlines: '/sian/deadlines/',
+  classifications: '/sian/classifications/',
+  classification: (id) => `/sian/classifications/${id}/`,
+  classificationReverse: (id) => `/sian/classifications/${id}/reverse/`,
+  tanks: '/storage-tanks/',
   policy: '/admin-policy/sian/',
   subjectCode: (customerId) => `/customers/${customerId}/sian-subject/`,
 })
@@ -75,8 +111,21 @@ export const paths = Object.freeze({
 // The query of a list of lines: only the filters that have a value.
 export function operationsQuery(filters = {}, { page = 0, pageSize = PAGE_SIZE } = {}) {
   const query = new URLSearchParams()
-  for (const key of ['status', 'code', 'due_before', 'campaign', 'customer_id', 'ticket_id', 'submission_id', 'tank_id', 'needs_review',
-    'source_key', 'heads', 'ordering']) {
+  for (const key of ['status', 'code', 'due_state', 'due_before', 'campaign', 'customer_id', 'ticket_id', 'submission_id', 'tank_id',
+    'needs_review', 'source_key', 'heads', 'ordering']) {
+    const value = filters[key]
+    if (value !== undefined && value !== null && String(value) !== '') query.set(key, String(value))
+  }
+  query.set('page', String(page + 1))
+  query.set('page_size', String(pageSize))
+  return query
+}
+
+// The query of a page of classifications (?tank_id=&customer_id=&owner=mill&active=): ids and
+// flags only.
+export function classificationsQuery(filters = {}, { page = 0, pageSize = PAGE_SIZE } = {}) {
+  const query = new URLSearchParams()
+  for (const key of ['tank_id', 'customer_id', 'owner', 'active']) {
     const value = filters[key]
     if (value !== undefined && value !== null && String(value) !== '') query.set(key, String(value))
   }
@@ -123,7 +172,12 @@ export function sianErrorText(error, fallbackKey) {
       if (detail && i18n.language?.startsWith('it')) return detail
       const data = error.data || {}
       const hint = data.hint && i18n.exists(`sian.derived_hints.${data.hint}`) ? i18n.t(`sian.derived_hints.${data.hint}`) : ''
-      return i18n.t(key, { ...data, field: data.field ?? '', min: data.min ?? data.min_length ?? REASON_MIN, max: data.max ?? data.max_length ?? REASON_MAX, hint })
+      // the values the server allows (invalid_code, invalid_category): named when it lists them
+      const allowed = Array.isArray(data.allowed) ? data.allowed.join(', ') : ''
+      const text = allowed && i18n.exists(`${key}_allowed`) ? `${key}_allowed` : key
+      return i18n.t(text, {
+        ...data, field: data.field ?? '', min: data.min ?? data.min_length ?? REASON_MIN, max: data.max ?? data.max_length ?? REASON_MAX, hint, allowed,
+      })
     }
   }
   return describeError(error, i18n.t(fallbackKey))
@@ -162,6 +216,44 @@ export function documentLabel(line, t = i18n.t.bind(i18n)) {
   if (!line?.document_type) return '—'
   const kind = t(`sian.document_types.${line.document_type}`, { defaultValue: line.document_type })
   return [kind, line.document_number, line.document_date].filter(Boolean).join(' · ')
+}
+
+// The label of a category: the guide's wording the policy gives (categories[].label, Italian) to
+// an Italian user, the translation to anyone else; the code itself when nobody knows it.
+export function categoryText(code, policy, t = i18n.t.bind(i18n)) {
+  if (!code) return '—'
+  const known = (policy?.categories ?? []).find((item) => item?.code === code)
+  if (known?.label && i18n.language?.startsWith('it')) return known.label
+  return t(`sian.categories.${code}`, { defaultValue: known?.label || code })
+}
+
+// The categories of the policy (or the shared vocabulary), `only` keeping some of them.
+export function categoryCodes(policy, only = null) {
+  const codes = (policy?.categories ?? []).map((item) => item?.code).filter(Boolean)
+  const all = codes.length > 0 ? codes : [...CATEGORIES]
+  return only ? all.filter((code) => only.includes(code)) : all
+}
+
+export const categoryOptions = (policy, t, only = null) => categoryCodes(policy, only).map((code) => ({ value: code, text: categoryText(code, policy, t) }))
+
+// Whether the oil of a category carries an origin (the policy's `with_origin`; not the lampante).
+export function withOrigin(code, policy) {
+  const known = (policy?.categories ?? []).find((item) => item?.code === code)
+  return known ? Boolean(known.with_origin) : WITH_ORIGIN.includes(code)
+}
+
+// A decimal typed by the user ("100", "100,5", "0.75") as the API's string with `places`
+// decimals ("100.00", "0.750"); null for an empty text, undefined for one that is not a
+// positive decimal with at most `places` decimals. Never through a float.
+export function parseDecimalInput(value, places = 2) {
+  const text = String(value ?? '').trim().replace(',', '.')
+  if (text === '') return null
+  const match = new RegExp(`^(\\d+)(?:\\.(\\d{1,${places}}))?$`).exec(text)
+  if (!match) return undefined
+  const whole = BigInt(match[1])
+  const fraction = (match[2] ?? '').padEnd(places, '0')
+  if (whole === 0n && /^0*$/.test(fraction)) return undefined
+  return places > 0 ? `${whole}.${fraction}` : String(whole)
 }
 
 export const codeLabel = (line) => line?.code?.code || (line?.needs_code ? '?' : '—')

@@ -22,13 +22,15 @@ import { apiFetch } from '../lib/api'
 import { millToday } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import OnlineOnly from '../offline/OnlineOnly'
+import SianClassificationsTab, { CLASSIFICATION_KEYS } from '../features/sian/SianClassificationsTab'
 import SianCodesTab from '../features/sian/SianCodesTab'
+import SianManualModal from '../features/sian/SianManualModal'
 import SianOperationFlyout from '../features/sian/SianOperationFlyout'
 import SianOperationsTab from '../features/sian/SianOperationsTab'
 import SianSubmissionsTab from '../features/sian/SianSubmissionsTab'
 import { loadCodes, loadPolicy, paths, sianErrorText } from '../features/sian/sianApi'
 
-export const TABS = Object.freeze(['drafts', 'confirmed', 'sent', 'submissions', 'all', 'codes'])
+export const TABS = Object.freeze(['drafts', 'confirmed', 'sent', 'submissions', 'all', 'classifications', 'codes'])
 // the filters of "Tutte"; the partita and the customer (?ticket_id=, ?customer_id=) scope every tab
 const FILTER_KEYS = ['status', 'code', 'campaign', 'submission_id', 'due', 'heads']
 
@@ -85,6 +87,10 @@ function RebuildModal({ onClose, onDone }) {
 // (`sian-rebuild`) for can(user, 'sian.rebuild'). No undo: a confirmation is withdrawn, a line
 // sent is corrected with a revision. The tabs reload on onDataChanged(['sian.', 'stock.',
 // 'queue.', 'bottling.']) (the staff websocket's `sian.updated`) and after a resync.
+// "Classificazioni" (`sian-tab-classifications`, ?tank_id= from the tank view): the classifications
+// of the oil (T10/O0, T11/O1) with "Classifica olio". "Registra a mano" (`sian-manual-open`,
+// can(user, 'sian.confirm')): a registration entered on the portal, on a fact or without one
+// (T10, O0, T11, O1, Z); the line it records opens in its flyout.
 export default function SianRegistryPage({ user }) {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
@@ -98,6 +104,7 @@ export default function SianRegistryPage({ user }) {
   const [policy, setPolicy] = useState(null)
   const [campaigns, setCampaigns] = useState([])
   const [rebuilding, setRebuilding] = useState(false)
+  const [recording, setRecording] = useState(false)
   const [focusSubmission, setFocusSubmission] = useState(null)
   // the flyout's and the rebuild's changes reload the tab at once (the websocket may be late or down)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -138,8 +145,9 @@ export default function SianRegistryPage({ user }) {
 
   const selectTab = (next) => {
     const changes = { tab: next }
-    // the filters of "Tutte" belong to it
+    // the filters of "Tutte" belong to it, those of the classifications to theirs
     if (next !== 'all') for (const key of FILTER_KEYS) changes[key] = null
+    if (next !== 'classifications') for (const key of CLASSIFICATION_KEYS) changes[key] = null
     update(changes)
   }
   const openOperation = (id) => update({ operation: id })
@@ -153,6 +161,8 @@ export default function SianRegistryPage({ user }) {
   let content
   if (tab === 'submissions') {
     content = <SianSubmissionsTab user={user} focusId={focusSubmission} refreshKey={refreshKey} onShowLines={showSubmissionLines} />
+  } else if (tab === 'classifications') {
+    content = <SianClassificationsTab user={user} policy={policy} params={params} setParams={update} refreshKey={refreshKey} onOpenOperation={openOperation} />
   } else if (tab === 'codes') {
     content = <SianCodesTab user={user} codes={codes} loading={codes === null && !codesError} error={codesError} onRetry={() => reloadCodes()} onChanged={() => reloadCodes()} />
   } else {
@@ -178,11 +188,18 @@ export default function SianRegistryPage({ user }) {
       <EuiPageTemplate.Header
         pageTitle={t('nav.sian_registry')}
         description={t('sian.description')}
-        rightSideItems={can(user, 'sian.rebuild') ? [
-          <OnlineOnly key="rebuild" showReason={false}>
-            <EuiButton iconType="refresh" size={touch ? 'm' : 's'} css={target} onClick={() => setRebuilding(true)} data-test-subj="sian-rebuild">{t('sian.rebuild.open')}</EuiButton>
-          </OnlineOnly>,
-        ] : []}
+        rightSideItems={[
+          ...(can(user, 'sian.rebuild') ? [
+            <OnlineOnly key="rebuild" showReason={false}>
+              <EuiButton iconType="refresh" size={touch ? 'm' : 's'} css={target} onClick={() => setRebuilding(true)} data-test-subj="sian-rebuild">{t('sian.rebuild.open')}</EuiButton>
+            </OnlineOnly>,
+          ] : []),
+          ...(can(user, 'sian.confirm') ? [
+            <OnlineOnly key="manual" showReason={false}>
+              <EuiButton iconType="pencil" size={touch ? 'm' : 's'} css={target} onClick={() => setRecording(true)} data-test-subj="sian-manual-open">{t('sian.manual.open')}</EuiButton>
+            </OnlineOnly>,
+          ] : []),
+        ]}
         tabs={TABS.map((id) => ({
           label: t(`sian.tabs.${id}`),
           isSelected: id === tab,
@@ -208,6 +225,21 @@ export default function SianRegistryPage({ user }) {
           onChanged={refresh}
           onOpenOperation={openOperation}
           onShowSubmission={showSubmission}
+        />
+      )}
+      {recording && (
+        <SianManualModal
+          allowWithoutFact
+          initialMode="without_fact"
+          editableKey
+          policy={policy}
+          onCancel={() => setRecording(false)}
+          onDone={(line) => {
+            setRecording(false)
+            refresh()
+            addToast({ title: t('sian.manual.done'), color: 'success' })
+            if (line?.id) openOperation(line.id)
+          }}
         />
       )}
       {rebuilding && (

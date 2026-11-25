@@ -64,6 +64,10 @@ export function reviewOf(lines, resultsById, username) {
 // (`sian-confirm-submit`) sends POST /sian/operations/confirm/ {ids, acknowledge, deadline_reason?}
 // with an Idempotency-Key. A line whose answer is not `confirmed`/`awaiting_second` stays in the
 // review with what the server said; `onDone(counts)` when every line went through, or on close.
+// The checks run once for the ids of the lines it opened with (and again only with "Riprova"):
+// the parent may reload the same lines on every `sian.updated` (a check stores its results and
+// publishes it), and a new array of the same lines must never re-run the checks nor reset the
+// review and the warnings already ticked (the loop of E2E ADM4-2b).
 // Props: { lines, user, policy?, onClose(counts | null), onDone(counts) }
 export default function SianConfirmModal({ lines, user, policy, onClose, onDone }) {
   const { t } = useTranslation()
@@ -80,12 +84,15 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
   const sender = useIdempotentSend()
   const busyRef = useRef(false)
   const username = user?.username ?? null
+  // the identity of the selection: the ids, never the objects (a reload gives new ones)
+  const idsKey = lines.map((line) => line.id).join(',')
 
   const runChecks = useCallback(async (signal) => {
     setPhase('checking')
     setError('')
     try {
-      const data = await apiFetch(paths.check, { method: 'POST', body: { ids: lines.map((line) => line.id) }, signal })
+      const ids = idsKey.split(',').filter(Boolean).map(Number)
+      const data = await apiFetch(paths.check, { method: 'POST', body: { ids }, signal })
       setResults(new Map((data?.results ?? []).filter((row) => Array.isArray(row.checks)).map((row) => [row.id, row.checks])))
       setPhase('review')
     } catch (err) {
@@ -93,13 +100,26 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
       setError(sianErrorText(err, 'sian.confirm.check_failed'))
       setPhase('error')
     }
-  }, [lines])
+  }, [idsKey])
 
   useEffect(() => {
     const controller = new AbortController()
     runChecks(controller.signal)
     return () => controller.abort()
   }, [runChecks])
+
+  // another selection (other ids) is a new review: its lines, read through a ref so that a reload
+  // of the same lines changes nothing here
+  const linesRef = useRef(lines)
+  linesRef.current = lines
+  const reviewedIds = useRef(idsKey)
+  useEffect(() => {
+    if (reviewedIds.current === idsKey) return
+    reviewedIds.current = idsKey
+    setPending(linesRef.current)
+    setResults(new Map())
+    setAcknowledged(new Set())
+  }, [idsKey])
 
   const review = useMemo(() => reviewOf(pending, results, username), [pending, results, username])
   const deadline = review.warnings.find((warning) => warning.code === 'deadline')

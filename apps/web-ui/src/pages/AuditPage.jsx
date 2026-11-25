@@ -55,6 +55,7 @@ export const AUDIT_EVENT_TYPES = [
   'sian.confirmation_invalidated', 'sian.rettifica_created', 'sian.confirmed', 'sian.second_confirmed', 'sian.unconfirmed',
   'sian.discarded', 'sian.manual_recorded', 'sian.rebuilt', 'sian.exported', 'sian.file_downloaded', 'sian.uploaded',
   'sian.outcome_recorded', 'sian.outcome_imported', 'sian.code_changed', 'customer.sian_subject_changed',
+  'sian.classification_recorded', 'sian.classification_reversed',
   'charges.line_added', 'charges.line_removed', 'charges.closed', 'charges.reopened',
   'price_list.created', 'price_list.updated', 'price_list.deleted',
   'price_list.item_added', 'price_list.item_updated', 'price_list.item_removed',

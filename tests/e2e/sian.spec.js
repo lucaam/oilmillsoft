@@ -2,14 +2,16 @@ const { test, expect } = require('@playwright/test')
 const { readFileSync } = require('node:fs')
 const { apiAs, login, loginAs } = require('./authHelper')
 const { REASON, kgPattern, millDay, sianApi } = require('./helpers/sian')
+const { stockApi } = require('./helpers/stock')
 
 // ADM-4 (docs/specs/amministrazione-sian-pacchetti.md §9.6, ADM4-1…ADM4-5; domain opinion of
 // wave F §2): every fact that goes in the SIAN register is a draft that an administrator
 // reviews, checks and confirms (four eyes by policy) before the export; the provisional file is
 // downloaded, marked as uploaded, its outcome imported line by line; a line sent is immutable
 // and is corrected with a linked revision (the oil correction of ADM-1, or a cancellation); the
-// dashboard counts the deadlines; the reconciliation points at the registry. Data of F2ADM4
-// customers made through the API; the SIAN policy is restored after every change.
+// dashboard counts the deadlines; the reconciliation points at the registry; the office
+// classifies the oil "in attesa" of a tank (T10). Data of F2ADM4 customers made through the
+// API; the SIAN policy is restored after every change.
 
 const STATUS = {
   draft: /^(Bozza|Draft)$/,
@@ -243,24 +245,48 @@ test.describe.serial('Registro SIAN', () => {
     await expect(flyout.locator('[data-test-subj="sian-op-rettifica"]')).toHaveCount(0) // a revision is already open
   })
 
-  test('ADM4-4b: a line sent is cancelled with a cancellation revision and a reason', async ({ page }) => {
+  test('ADM4-4b: a line sent whose fact is still there takes only an update; once the milling moves to a tank its cancellation is born by itself', async ({ page }) => {
     await loginAs(page, 'admin')
     const adm4 = sianApi(page)
     const { ticket, line } = await adm4.milledT0A({ oilKg: '39.00' })
     await acceptedLine(adm4, line)
+    const sent = await adm4.line(line.id)
+    expect(sent).toMatchObject({ source_present: true, rettifica_actions: ['update'] })
 
+    // the revision the line takes now: the update (a cancellation of a fact still there is undone by the next sync)
     await page.goto(registry({ tab: 'sent', ticket_id: ticket.id, operation: line.id }))
     const flyout = page.locator('[data-test-subj="sian-op-flyout"]')
     await flyout.locator('[data-test-subj="sian-op-rettifica"]').click()
     const modal = page.locator('[data-test-subj="sian-rettifica-modal"]')
-    await modal.locator('label[for="sian-rettifica-cancel"]').click()
-    await modal.locator('[data-test-subj="sian-rettifica-reason"]').fill('Molitura registrata due volte per errore')
-    const created = page.waitForResponse((response) => response.url().endsWith(`/api/v1/sian/operations/${line.id}/rettifica/`))
-    await modal.locator('[data-test-subj="sian-rettifica-confirm"]').click()
-    const revision = await (await created).json()
-    expect(revision).toMatchObject({ revision: 1, action: 'cancel', status: 'draft', corrects_id: line.id, oil_kg: '39.00' })
-    await expect(page).toHaveURL(new RegExp(`operation=${revision.id}`))
+    await expect(modal.locator('[data-test-subj="sian-rettifica-action-update"]')).toBeVisible()
+    await expect(modal.locator('[data-test-subj="sian-rettifica-action-cancel"]')).toHaveCount(0)
+    await expect(modal.locator('[data-test-subj="sian-rettifica-source-present"]')).toContainText(/storna il fatto alla sorgente|reverse the fact at its source/)
+    await modal.locator('[data-test-subj="sian-rettifica-cancel"]').click()
+    await expect(modal).toHaveCount(0)
+    const refused = await adm4.client.post(`/sian/operations/${line.id}/rettifica/`, { reason: 'Molitura registrata due volte per errore', action: 'cancel' })
+    expect(refused.status()).toBe(409)
+    expect((await refused.json()).code).toBe('source_present')
+
+    // the fact changes at its source: the oil goes into a tank, the T0A sent is cancelled by the hooks
+    const tank = await stockApi(page).createTank({ sianCode: `S${Date.now().toString().slice(-6)}`, name: 'Botte F2ADM4' })
+    await adm4.changeDestination(ticket, { sian_mode: 't0b', tank_id: tank.id })
+    const lines = await adm4.lines(`ticket_id=${ticket.id}&ordering=id`)
+    const cancellation = lines.find((item) => item.source_key === line.source_key && item.revision === 1)
+    expect(cancellation).toMatchObject({ action: 'cancel', status: 'draft', corrects_id: line.id, oil_kg: '39.00' })
+    expect(lines.map((item) => [item.code?.code, item.action, item.status])).toContainEqual(['T0B', 'insert', 'draft'])
+
+    await page.goto(registry({ tab: 'drafts', ticket_id: ticket.id }))
+    const row = page.locator(`[data-test-subj="sian-op-row-${cancellation.id}"]`)
+    await expect(row.locator(`[data-test-subj="sian-revision-${cancellation.id}"]`)).toBeVisible()
+    await row.locator('[data-test-subj="sian-op-open"]').click()
+    await expect(page).toHaveURL(new RegExp(`operation=${cancellation.id}`))
     await expect(flyout.locator('[data-test-subj="sian-op-corrects"]')).toContainText(/Annullamento della riga|Cancellation of line/)
+    await expect(flyout.locator('[data-test-subj="sian-op-corrects"]')).toContainText(`#${line.id}`)
+    // the line sent has no revision left to take: its cancellation is open
+    await flyout.locator('[data-test-subj="sian-op-open-corrected"]').click()
+    await expect(page).toHaveURL(new RegExp(`operation=${line.id}`))
+    await expect(flyout.locator('[data-test-subj="sian-op-immutable"]')).toBeVisible()
+    await expect(flyout.locator('[data-test-subj="sian-op-rettifica"]')).toHaveCount(0)
   })
 
   test('ADM4-5: the office dashboard counts the registrations due soon and opens the registry', async ({ page }) => {
@@ -278,9 +304,13 @@ test.describe.serial('Registro SIAN', () => {
         await expect(panel.locator('[data-test-subj="sian-deadlines-due-soon"]')).toContainText(String(expected.due_soon))
         await expect(panel.locator('[data-test-subj="sian-deadlines-due-soon"]')).toContainText(/7/)
         await expect(panel.locator('[data-test-subj="sian-deadlines-overdue"]')).toContainText(String(expected.overdue))
+        // the registry lists what the panel counts: the server's ?due_state=soon
+        const listed = page.waitForResponse((response) => response.url().includes('/api/v1/sian/operations/?') && response.url().includes('due_state=soon'))
         await panel.locator('[data-test-subj="sian-deadlines-open-due-soon"]').click()
-        await expect(page).toHaveURL(/\/sian_registry\?tab=drafts/)
+        await expect(page).toHaveURL(/\/sian_registry\?tab=all&due=soon/)
+        expect((await (await listed).json()).count).toBe(expected.due_soon)
         await expect(page.locator('[data-test-subj="sian-page"]')).toBeVisible()
+        await expect(page.locator('[data-test-subj="sian-filter-due"]')).toHaveValue('soon')
         // the office reviews, the confirmation is the administrators' (policy sian_confirm_roles)
         await expect(page.locator('[data-test-subj="sian-confirm-not-allowed"]')).toBeVisible()
       })
@@ -325,5 +355,57 @@ test.describe.serial('Registro SIAN', () => {
     const partita = page.locator(`[data-test-subj="recon-partita-row-${ticket.id}"] [data-test-subj="recon-cell-sian"]`)
     await expect(partita.locator('[data-test-subj="recon-sian-status"]')).toHaveText(STATUS.accepted)
     await expect(partita.locator('[data-test-subj="recon-sian-kg"]')).toContainText(kgPattern('48.00'))
+  })
+
+  test('ADM4-7: the office classifies the oil of a T0B "in attesa" as extra vergine from the tank: the T10 draft follows', async ({ page }) => {
+    const admin = await apiAs('admin')
+    try {
+      const { customer, tank, line: t0b } = await sianApi(admin.request).pendingT0B()
+      await loginAs(page, 'office')
+      const adm4 = sianApi(page)
+
+      // from the tank's flyout to its classifications in the registry
+      await page.goto('/tanks')
+      await page.locator(`[data-test-subj="tanks-row-${tank.code}"] [data-test-subj="tanks-detail-open"]`).click()
+      await page.locator(`[data-test-subj="tanks-detail-${tank.code}"] [data-test-subj="sian-tank-classifications"]`).click()
+      await expect(page).toHaveURL(new RegExp(`/sian_registry\\?tab=classifications&tank_id=${tank.id}`))
+      await expect(page.locator('[data-test-subj="sian-classifications-empty"]')).toBeVisible()
+
+      await page.locator('[data-test-subj="sian-classify-open"]').click()
+      const flyout = page.locator('[data-test-subj="sian-classify-flyout"]')
+      await expect(flyout.locator('[data-test-subj="sian-classify-tank"]')).toHaveValue(String(tank.id))
+      await flyout.locator('[data-test-subj="sian-classify-owner"]').selectOption(String(customer.id))
+      await flyout.locator('[data-test-subj="sian-classify-category-to"]').selectOption('evo')
+      await flyout.locator('[data-test-subj="sian-classify-analysis"]').fill('RdP E2E/118')
+      await flyout.locator('[data-test-subj="sian-classify-reason"]').fill('Analisi chimico-fisica e panel test del collaudo')
+      const created = page.waitForResponse((response) => response.url().endsWith('/api/v1/sian/classifications/') && response.request().method() === 'POST')
+      await flyout.locator('[data-test-subj="sian-classify-save"]').click()
+      const response = await created
+      expect(response.status()).toBe(201)
+      expect(response.request().headers()['idempotency-key']).toBeTruthy()
+      const classification = await response.json()
+      expect(classification).toMatchObject({ kind: 'classification', category_from: 'pending', category_to: 'evo', kg: t0b.oil_kg, is_mill: false,
+        operation: { code: 'T10', status: 'draft' } })
+      await expect(flyout).toHaveCount(0)
+
+      const row = page.locator(`[data-test-subj="sian-classification-row-${classification.id}"]`)
+      await expect(row.locator(`[data-test-subj="sian-classification-kind-${classification.id}"]`)).toHaveText(/Classificazione|Classification/)
+      await expect(row.locator(`[data-test-subj="sian-classification-line-${classification.id}"]`)).toContainText('T10')
+      // the office classifies; reversing is the administrators'
+      await expect(row.locator(`[data-test-subj="sian-classification-reverse-${classification.id}"]`)).toHaveCount(0)
+      await row.locator(`[data-test-subj="sian-classification-line-${classification.id}"]`).click()
+      const line = page.locator('[data-test-subj="sian-op-flyout"]')
+      await expect(line.locator('[data-test-subj="sian-op-source"]')).toContainText(new RegExp(`(Classificazione|Classification) #${classification.id}`))
+      await expect(line.locator('[data-test-subj="sian-op-category-end-value"]')).toBeVisible()
+
+      const t10 = await adm4.line(classification.operation.id)
+      expect(t10).toMatchObject({ status: 'draft', category: 'pending', category_end: 'evo', oil_kg: t0b.oil_kg, source_key: `classification:${classification.id}`,
+        source: { kind: 'classification', classification_id: classification.id, tank_id: tank.id } })
+      expect(t10.code.code).toBe('T10')
+      expect(t10.customer.id).toBe(customer.id)
+      expect((await adm4.classifications(`tank_id=${tank.id}`)).map((item) => item.id)).toEqual([classification.id])
+    } finally {
+      await admin.dispose()
+    }
   })
 })

@@ -23,7 +23,7 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { checkLabel } from './SianChecks'
 import SianConfirmModal from './SianConfirmModal'
 import SianOperationsTable from './SianOperationsTable'
-import { PAGE_SIZE, SIAN_EVENTS, STATUSES, millDayPlus, millYesterday, operationsQuery, paths, sianErrorText, useIdempotentSend } from './sianApi'
+import { DUE_STATES, PAGE_SIZE, SIAN_EVENTS, STATUSES, operationsQuery, paths, sianErrorText, useIdempotentSend } from './sianApi'
 
 // What each tab lists (§9.5): the lines to review (drafts, waiting for the second confirmation,
 // ordered by deadline), the confirmed ones (the export), the ones sent with their outcome, and all
@@ -36,7 +36,7 @@ export const TAB_QUERIES = Object.freeze({
 })
 const DEFAULT_SORT = { drafts: 'due_date', confirmed: 'due_date', sent: 'operation_date', all: 'due_date' }
 const DEFAULT_DIRECTION = { sent: 'desc' }
-const DUE_FILTERS = ['', 'overdue', 'soon']
+const DUE_FILTERS = ['', ...DUE_STATES]
 
 // The partita or the customer the address scopes every tab to (?ticket_id=, ?customer_id=: the
 // reconciliation's links, a customer's lines), ids only.
@@ -46,8 +46,11 @@ export function scopeFilters(params) {
 }
 
 // The server filters of the "all" tab from the address (?status=&code=&campaign=&customer_id=
-// &ticket_id=&submission_id=&due=&heads=): only ids, codes and states, never personal data.
-export function allFilters(params, warningDays = 2) {
+// &ticket_id=&submission_id=&due=&heads=): only ids, codes and states, never personal data. The
+// deadline (?due=overdue|soon, the dashboard's links) is the server's ?due_state=, the same rule
+// as the dashboard's counts (the open lines due in the warning days; the overdue ones still open,
+// or exported in a file not yet uploaded).
+export function allFilters(params) {
   const filters = {}
   for (const key of ['status', 'code', 'campaign', 'customer_id', 'ticket_id', 'submission_id']) {
     const value = params.get(key)
@@ -55,13 +58,7 @@ export function allFilters(params, warningDays = 2) {
   }
   if (params.get('heads') === 'true') filters.heads = 'true'
   const due = params.get('due')
-  if (due === 'overdue') {
-    filters.due_before = millYesterday()
-    if (!filters.status) filters.status = 'draft,awaiting_second,confirmed,exported'
-  } else if (due === 'soon') {
-    filters.due_before = millDayPlus(warningDays)
-    if (!filters.status) filters.status = 'draft,awaiting_second,confirmed'
-  }
+  if (DUE_STATES.includes(due)) filters.due_state = due
   return filters
 }
 
@@ -92,13 +89,12 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
   const sender = useIdempotentSend()
   const busyRef = useRef(false)
   const canConfirm = can(user, 'sian.confirm')
-  const warningDays = policy?.sian_due_warning_days ?? 2
 
   const filters = useMemo(() => {
-    const base = tab === 'all' ? allFilters(params, warningDays) : { ...TAB_QUERIES[tab], ...scopeFilters(params) }
+    const base = tab === 'all' ? allFilters(params) : { ...TAB_QUERIES[tab], ...scopeFilters(params) }
     base.ordering = `${sort.direction === 'desc' ? '-' : ''}${sort.field},${sort.field === 'due_date' ? 'operation_date' : 'due_date'}`
     return base
-  }, [tab, params, warningDays, sort])
+  }, [tab, params, sort])
   const filterKey = JSON.stringify(filters)
 
   // a new filter or order starts from the first page
