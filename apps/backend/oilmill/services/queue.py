@@ -41,7 +41,8 @@ transaction of the move, in the lock order of §1.4; their placeholders change n
   here and not from a signal: every path that brings a partita back (set-status, the undo, the
   delivery's undo) passes through ``transition``, under the ticket's lock;
 - ``record_oil`` with oil: ``compliance.oil_edit_allowed``, then ``stock.on_oil_recorded`` (a T0B
-  milling's tank follows the oil edited before the lock).
+  milling's tank follows the oil edited before the lock) and, for a completed milling,
+  ``sian_hooks.on_oil_recorded`` (wave F, F0).
 """
 
 from datetime import timedelta
@@ -445,6 +446,8 @@ def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None,
         movements = []
         if oil_given and ticket.status == Q.STATUS_COMPLETED:
             movements = list(stock.on_oil_recorded(batch, actor=actor) or [])
+        if oil_given and batch.completed_at is not None:  # completed or collected: its SIAN draft (wave F)
+            sian_hooks.on_oil_recorded(batch, actor=actor)
         after = {**oil_service.snapshot(batch), "notes": batch.notes}
         audit(
             "milling.oil_recorded",

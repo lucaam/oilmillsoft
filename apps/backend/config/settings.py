@@ -227,8 +227,13 @@ CELERY_BEAT_SCHEDULE = {
         "task": "oilmill.tasks.purge_idempotency_keys",
         "schedule": crontab(hour=4, minute=0),
     },
-    # Wave E (docs/specs/amministrazione-sian-pacchetti.md §5.3, §7.3), Europe/Rome
-    # (CELERY_TIMEZONE): the reconciliation scan before the office opens, then the staff digest.
+    # Wave E and F (docs/specs/amministrazione-sian-pacchetti.md §5.3, §7.3, §9.3), Europe/Rome
+    # (CELERY_TIMEZONE): the SIAN deadlines, the reconciliation scan before the office opens,
+    # then the staff digest.
+    "sian-deadline-refresh": {
+        "task": "oilmill.services.sian_hooks.deadline_refresh",
+        "schedule": crontab(hour=6, minute=30),
+    },
     "reconciliation-nightly-scan": {
         "task": "oilmill.services.reconciliation.nightly_scan",
         "schedule": crontab(hour=6, minute=45),

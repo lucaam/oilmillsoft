@@ -615,6 +615,21 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
 
+    # the mill's legal data (wave F, the sender of the DDT): an Italian VAT number and tax code
+    def validate_vat_number(self, value):
+        value = (value or "").replace(" ", "")
+        if value and not VAT_NUMBER_RE.fullmatch(value):
+            raise serializers.ValidationError("Partita IVA non valida: servono 11 cifre.")
+        return value
+
+    def validate_tax_code(self, value):
+        value = (value or "").strip().upper()
+        if value and not (PERSON_TAX_CODE_RE.fullmatch(value) or NUMERIC_TAX_CODE_RE.fullmatch(value)):
+            raise serializers.ValidationError(
+                "Codice fiscale non valido: 16 caratteri per le persone fisiche, 11 cifre per le società."
+            )
+        return value
+
     def get_notification_smtp_password_is_set(self, obj):
         return bool(obj.notification_smtp_password)
 
@@ -653,6 +668,11 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "mill_name",
             "mill_logo",
             "mill_logo_url",
+            "legal_name",
+            "registered_office",
+            "plant_address",
+            "vat_number",
+            "tax_code",
             "oidc_enabled",
             "oidc_provider_url",
             "oidc_client_id",

@@ -150,6 +150,9 @@ class Customer(VersionedModel):
     # leaves while it is set. Written only through its endpoint, which audits it.
     reminders_opt_out = models.BooleanField(default=False, db_default=False)
     reminders_opt_out_at = models.DateTimeField(null=True, blank=True)
+    # The customer's subject code at the SIAN (ANAGFCTO, ADM-4), written only through its
+    # endpoint (``PUT /customers/{id}/sian-subject/``); not in the customer API's fields.
+    sian_subject_code = models.CharField(max_length=20, blank=True, default="", db_default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -358,6 +361,8 @@ class StorageTank(models.Model):
     # ADM-2: the code of the container at the SIAN (ANAGSILO); a retired tank takes no loads
     sian_code = models.CharField(max_length=20, blank=True, default="", db_default="")
     retired_at = models.DateTimeField(null=True, blank=True)
+    # wave F (ADM-4): the capacity in kg the SIAN container registry (ANAGSILO) asks for
+    capacity_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -801,6 +806,7 @@ class PriceListItem(models.Model):
     KIND_STORAGE = "storage"
     KIND_CONTAINER = "container"
     KIND_OTHER = "other"
+    KIND_BY_PRODUCT = "by_product"  # wave F (ADM-6): the price of a by-product, ``by_product`` set
     KIND_CHOICES = [
         (KIND_MILLING, "Milling"),
         (KIND_WASHING, "Washing"),
@@ -808,6 +814,7 @@ class PriceListItem(models.Model):
         (KIND_STORAGE, "Storage"),
         (KIND_CONTAINER, "Container"),
         (KIND_OTHER, "Other"),
+        (KIND_BY_PRODUCT, "By-product"),
     ]
     UNIT_KG = "kg"
     UNIT_QUINTAL = "quintal"
@@ -837,6 +844,11 @@ class PriceListItem(models.Model):
     is_active = models.BooleanField(default=True, db_default=True)
     position = models.PositiveSmallIntegerField(default=0, db_default=0)
     vat_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    # wave F (ADM-6): the by-product a ``by_product`` item prices; required with that kind
+    # (validated by the price list service, not by a constraint)
+    by_product = models.ForeignKey(
+        "ByProduct", on_delete=models.PROTECT, null=True, blank=True, related_name="price_list_items"
+    )
 
     class Meta:
         ordering = ["position", "id"]
@@ -902,6 +914,14 @@ class AppConfiguration(models.Model):
 
     mill_name = models.CharField(max_length=120, default="OilMill")
     mill_logo = models.FileField(upload_to="branding/", blank=True, null=True)
+    # The mill's legal data, the sender of its documents (wave F, ADM-3: the DDT names the
+    # "generalità del cedente", DPR 472/1996 art. 1 c. 3). Written by the administrators from the
+    # settings; never in the public settings payload.
+    legal_name = models.CharField(max_length=200, blank=True, default="", db_default="")
+    registered_office = models.CharField(max_length=255, blank=True, default="", db_default="")
+    plant_address = models.CharField(max_length=255, blank=True, default="", db_default="")
+    vat_number = models.CharField(max_length=20, blank=True, default="", db_default="")
+    tax_code = models.CharField(max_length=20, blank=True, default="", db_default="")
     oidc_enabled = models.BooleanField(default=False)
     oidc_provider_url = models.CharField(
         max_length=255,
@@ -1144,8 +1164,72 @@ class AdminPolicy(models.Model):
     push_staff_events = models.BooleanField(default=False, db_default=False)
     staff_digest_enabled = models.BooleanField(default=True, db_default=True)
 
+    # --- section "bottling" (ADM-3, §8.2; wave F) ---
+    # the lot code of a bottling run (services.bottling): starts with "L" and holds ``{nnnn}`` or
+    # ``{n}`` (the number in the year) and may hold ``{yy}``/``{yyyy}``; the PATCH validates it
+    lot_format = models.CharField(max_length=40, default="L{yy}-{nnnn}", db_default="L{yy}-{nnnn}")
+    # a format is "packaged" up to this capacity, or up to the catering one with ``for_catering``
+    # (guida v6 §7.5); the defaults are the guide's 5 L and 25 L
+    packaged_max_liters = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("5.00"), db_default=Decimal("5.00")
+    )
+    packaged_max_liters_catering = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("25.00"), db_default=Decimal("25.00")
+    )
+    # the implied density (kg unloaded / litres obtained) outside this range is a warning only
+    bottling_density_min = models.DecimalField(
+        max_digits=5, decimal_places=4, default=Decimal("0.9000"), db_default=Decimal("0.9000")
+    )
+    bottling_density_max = models.DecimalField(
+        max_digits=5, decimal_places=4, default=Decimal("0.9300"), db_default=Decimal("0.9300")
+    )
+    # a request closes by itself at the delivery note that brings its last lot to zero
+    bottling_autoclose = models.BooleanField(default=True, db_default=True)
+    # a new bottling run is packaged and labelled (TL) unless the office says otherwise (TL1)
+    bottling_default_labelled = models.BooleanField(default=True, db_default=True)
+
+    # --- section "sian" (ADM-4, §9.2; wave F) ---
+    SIAN_DEFAULT_ADAPTER = "provisional_csv_v0"
+
+    # who confirms the drafts, withdraws a confirmation, corrects and sends (policy_roles)
+    sian_confirm_roles = models.CharField(
+        max_length=8, choices=ROLE_GROUP_CHOICES, default=ROLES_ADMINS, db_default=ROLES_ADMINS
+    )
+    # a confirmation needs a second, different user (``awaiting_second``)
+    sian_four_eyes = models.BooleanField(default=False, db_default=False)
+    # the registrations due within this many days count as "due soon" (services.sian_hooks.due_counts)
+    sian_due_warning_days = models.PositiveSmallIntegerField(default=2, db_default=2)
+    # {check code: "block" | "warn"}: the exceptions to the default of each check (§9.3)
+    sian_check_policies = models.JSONField(default=dict, db_default={}, blank=True)
+    # the export adapter (services/sian/adapters): the provisional, unofficial one until the
+    # official record layout is available
+    sian_export_adapter = models.CharField(
+        max_length=32, default=SIAN_DEFAULT_ADAPTER, db_default=SIAN_DEFAULT_ADAPTER
+    )
+    sian_establishment_code = models.CharField(max_length=20, blank=True, default="", db_default="")
+    # the CUAA of the mill as the operator keeping the register (never a customer's)
+    sian_operator_cuaa = models.CharField(max_length=16, blank=True, default="", db_default="")
+    # no draft is born for the facts before this date (null: every fact)
+    sian_registry_start_date = models.DateField(null=True, blank=True)
+    # the origin macro-area of the drafts when the source does not say it ("1": Italy)
+    sian_default_origin_code = models.CharField(max_length=2, default="1", db_default="1")
+    # a rettifica of a line already sent needs a second, different user
+    sian_rettifica_four_eyes = models.BooleanField(default=True, db_default=True)
+
+    # --- section "byproducts" (ADM-6, §10.3; wave F) ---
+    BYPRODUCT_SALE_WARN = "warn"
+    BYPRODUCT_SALE_CONFIRM = "confirm"
+    BYPRODUCT_SALE_BLOCK = "block"
+    BYPRODUCT_SALE_CHOICES = [
+        (BYPRODUCT_SALE_WARN, "Warn"), (BYPRODUCT_SALE_CONFIRM, "Confirm"), (BYPRODUCT_SALE_BLOCK, "Block"),
+    ]
+    # the sale of a by-product whose classification is not verified (art. 184-bis)
+    byproduct_unverified_sale = models.CharField(
+        max_length=8, choices=BYPRODUCT_SALE_CHOICES, default=BYPRODUCT_SALE_CONFIRM, db_default=BYPRODUCT_SALE_CONFIRM
+    )
+
     # The fields of each section (the PATCH of a section accepts only its own) and the
-    # configurable role fields (``admins`` | ``staff``). Wave F adds its sections (bottling, sian).
+    # configurable role fields (``admins`` | ``staff``). Wave F adds the sections bottling and sian.
     SECTIONS = {
         "compliance": (
             "self_use_cap_kg", "self_use_prewarning_ratio", "self_use_policy", "forecast_yield_mode",
@@ -1165,8 +1249,18 @@ class AdminPolicy(models.Model):
         "notifications": (
             "reminder_min_interval_days", "reminder_requires_consent", "push_staff_events", "staff_digest_enabled",
         ),
+        "bottling": (
+            "lot_format", "packaged_max_liters", "packaged_max_liters_catering", "bottling_density_min",
+            "bottling_density_max", "bottling_autoclose", "bottling_default_labelled",
+        ),
+        "sian": (
+            "sian_confirm_roles", "sian_four_eyes", "sian_due_warning_days", "sian_check_policies",
+            "sian_export_adapter", "sian_establishment_code", "sian_operator_cuaa", "sian_registry_start_date",
+            "sian_default_origin_code", "sian_rettifica_four_eyes",
+        ),
+        "byproducts": ("byproduct_unverified_sale",),
     }
-    ROLE_FIELDS = ("oil_correction_roles", "stock_adjustment_roles", "reconciliation_close_roles")
+    ROLE_FIELDS = ("oil_correction_roles", "stock_adjustment_roles", "reconciliation_close_roles", "sian_confirm_roles")
 
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -1189,6 +1283,22 @@ class AdminPolicy(models.Model):
             models.CheckConstraint(
                 condition=models.Q(reconciliation_close_roles__in=["admins", "staff"]),
                 name="admin_policy_reconciliation_close_roles",
+            ),
+            # wave F (ADM-3): a positive packaged limit that the catering one never lowers, and a
+            # density range that is one
+            models.CheckConstraint(
+                condition=models.Q(
+                    packaged_max_liters__gt=0, packaged_max_liters_catering__gte=models.F("packaged_max_liters")
+                ),
+                name="admin_policy_packaged_max_liters",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(bottling_density_min__gt=0, bottling_density_max__gt=models.F("bottling_density_min")),
+                name="admin_policy_bottling_density_range",
+            ),
+            # wave F (ADM-4)
+            models.CheckConstraint(
+                condition=models.Q(sian_confirm_roles__in=["admins", "staff"]), name="admin_policy_sian_confirm_roles"
             ),
         ]
 
@@ -2034,6 +2144,13 @@ class ReconciliationItem(models.Model):
     document = models.ForeignKey(
         FiscalDocument, on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
     )
+    # wave F: the SIAN line of a SIAN item (ADM-4) and the by-product sale of a sale item (ADM-6)
+    sian_operation = models.ForeignKey(
+        "SianOperation", on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
+    )
+    sale = models.ForeignKey(
+        "ByProductSale", on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
+    )
     details = models.JSONField(default=dict, db_default={}, blank=True)
     detected_at = models.DateTimeField(auto_now_add=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
@@ -2056,3 +2173,644 @@ class ReconciliationItem(models.Model):
 
     def __str__(self) -> str:
         return f"{self.code} {self.subject_key} ({self.status})"
+
+
+# --- wave F, ADM-3: bottling on request, lots and delivery notes (§8.2, migration 0079) ---------
+
+
+class PackagingFormat(models.Model):
+    """A packaging format of the catalogue (ADM-3): a can, a bottle... of ``capacity_liters``.
+    It is "packaged" (guida v6 §7.5) up to ``AdminPolicy.packaged_max_liters``, or up to
+    ``packaged_max_liters_catering`` with ``for_catering`` (services.bottling). A format in use is
+    deactivated, never deleted (PROTECT from the lines). ``price_list_item_code`` only suggests
+    the F3 item of a manual charge. Seeded by migration 0080."""
+
+    KIND_CAN = "can"
+    KIND_BOTTLE = "bottle"
+    KIND_BAG_IN_BOX = "bag_in_box"
+    KIND_OTHER = "other"
+    KIND_CHOICES = [(KIND_CAN, "Can"), (KIND_BOTTLE, "Bottle"), (KIND_BAG_IN_BOX, "Bag in box"), (KIND_OTHER, "Other")]
+
+    code = models.CharField(max_length=16, unique=True)
+    name = models.CharField(max_length=80)
+    kind = models.CharField(max_length=12, choices=KIND_CHOICES)
+    capacity_liters = models.DecimalField(max_digits=6, decimal_places=3)
+    for_catering = models.BooleanField(default=False, db_default=False)
+    is_active = models.BooleanField(default=True, db_default=True)
+    price_list_item_code = models.CharField(max_length=32, blank=True, default="", db_default="")
+    position = models.PositiveSmallIntegerField(default=0, db_default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(capacity_liters__gt=0), name="packaging_format_capacity_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} - {self.name}"
+
+
+class BottlingOrder(models.Model):
+    """A customer's request to bottle oil of their stock (ADM-3, §8.3): formats × quantities. It
+    closes when every lot not reversed has a zero balance (services.bottling); ``campaign`` is the
+    campaign of the request's local date."""
+
+    STATUS_OPEN = "open"
+    STATUS_CLOSED = "closed"
+    STATUS_CANCELLED = "cancelled"
+    STATUS_CHOICES = [(STATUS_OPEN, "Open"), (STATUS_CLOSED, "Closed"), (STATUS_CANCELLED, "Cancelled")]
+
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="bottling_orders")
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="bottling_orders")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_OPEN, db_default=STATUS_OPEN)
+    preferred_tank = models.ForeignKey(
+        StorageTank, on_delete=models.PROTECT, null=True, blank=True, related_name="bottling_orders"
+    )
+    requested_at = models.DateTimeField(auto_now_add=True)
+    requested_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    cancel_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-requested_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Richiesta di confezionamento {self.id} ({self.status})"
+
+
+class BottlingOrderLine(models.Model):
+    """A format and how many units of it the customer asked for."""
+
+    order = models.ForeignKey(BottlingOrder, on_delete=models.CASCADE, related_name="lines")
+    format = models.ForeignKey(PackagingFormat, on_delete=models.PROTECT, related_name="order_lines")
+    quantity = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="bottling_order_line_quantity_positive"),
+            models.UniqueConstraint(fields=["order", "format"], name="uq_bottling_order_line_format"),
+        ]
+
+
+class BottlingRun(models.Model):
+    """A bottling run (ADM-3, §8.3): one lot, one TL at the SIAN. One owner, one tank, one day:
+    a lot is never shared (D.Lgs. 231/2017 art. 17). ``bulk_kg`` is the bulk oil measured out of
+    the tank (its ``bottling_unload`` movement, ``tank_movement``); ``liters_obtained`` is Σ units ×
+    capacity of the lines, never kg / density; ``density_implied`` = bulk_kg / liters_obtained.
+    The lot number comes from ``numbering.allocate("lot:<yy>")`` and is never reused, also after
+    a reversal. Provenance (``is_organic``, ``certification``) from the tank."""
+
+    order = models.ForeignKey(BottlingOrder, on_delete=models.PROTECT, related_name="runs")
+    owner = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="bottling_runs")
+    tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, related_name="bottling_runs")
+    lot_year = models.PositiveSmallIntegerField()
+    lot_number = models.PositiveIntegerField()
+    lot_code = models.CharField(max_length=24, unique=True)
+    performed_on = models.DateField()
+    performed_at = models.DateTimeField()
+    bulk_kg = models.DecimalField(max_digits=10, decimal_places=2)
+    liters_obtained = models.DecimalField(max_digits=10, decimal_places=2)
+    density_implied = models.DecimalField(max_digits=5, decimal_places=4)
+    category = models.CharField(max_length=16, blank=True, default="", db_default="")
+    is_organic = models.BooleanField(default=False, db_default=False)
+    certification = models.CharField(
+        max_length=3, choices=Weighing.CERTIFICATION_CHOICES, blank=True, default="", db_default=""
+    )
+    # packaged and labelled (TL), or packaged only (TL1, labelled later: TL2), guida v6 §8.13.9
+    labelled = models.BooleanField(default=True, db_default=True)
+    best_before = models.DateField(null=True, blank=True)  # the minimum durability date (TMC)
+    harvest_campaign = models.CharField(max_length=9, blank=True, default="", db_default="")  # e.g. "2026/2027"
+    origin_code = models.CharField(max_length=2, blank=True, default="", db_default="")  # SIAN origin macro-area
+    tank_movement = models.OneToOneField(TankMovement, on_delete=models.PROTECT, related_name="bottling_run")
+    performed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    reversed_at = models.DateTimeField(null=True, blank=True)
+    reversed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    reverse_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-performed_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["lot_year", "lot_number"], name="uq_bottling_run_lot_number"),
+            models.CheckConstraint(condition=models.Q(bulk_kg__gt=0), name="bottling_run_bulk_kg_positive"),
+            models.CheckConstraint(condition=models.Q(liters_obtained__gt=0), name="bottling_run_liters_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Lotto {self.lot_code}"
+
+
+class BottlingRunLine(models.Model):
+    """The units of a format a run produced; ``liters`` = units × capacity (2 decimals)."""
+
+    run = models.ForeignKey(BottlingRun, on_delete=models.CASCADE, related_name="lines")
+    format = models.ForeignKey(PackagingFormat, on_delete=models.PROTECT, related_name="run_lines")
+    units = models.PositiveIntegerField()
+    liters = models.DecimalField(max_digits=10, decimal_places=2)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(units__gt=0), name="bottling_run_line_units_positive"),
+            models.UniqueConstraint(fields=["run", "format"], name="uq_bottling_run_line_format"),
+        ]
+
+
+class DeliveryNote(models.Model):
+    """A delivery note (DDT, DPR 472/1996 art. 1 c. 3) giving a customer's oil back (ADM-3,
+    services.delivery_notes): numbered per year of ``issued_on`` (``numbering.allocate("ddt:<year>")``),
+    immutable once issued. A mistake is voided (ADMINS, with a reason; the number is never
+    reused) and a new one issued. It justifies the T9 of each lot and the T6 of the bulk."""
+
+    TRANSPORT_SENDER = "sender"
+    TRANSPORT_RECIPIENT = "recipient"
+    TRANSPORT_CARRIER = "carrier"
+    TRANSPORT_CHOICES = [(TRANSPORT_SENDER, "Sender"), (TRANSPORT_RECIPIENT, "Recipient"), (TRANSPORT_CARRIER, "Carrier")]
+    STATUS_ISSUED = "issued"
+    STATUS_VOIDED = "voided"
+    STATUS_CHOICES = [(STATUS_ISSUED, "Issued"), (STATUS_VOIDED, "Voided")]
+    DEFAULT_REASON = "Restituzione olio di proprietà in conto deposito"
+
+    year = models.PositiveSmallIntegerField()
+    number = models.PositiveIntegerField()
+    issued_on = models.DateField()
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="delivery_notes")
+    reason = models.CharField(max_length=120, default=DEFAULT_REASON, db_default=DEFAULT_REASON)
+    transport_by = models.CharField(
+        max_length=10, choices=TRANSPORT_CHOICES, default=TRANSPORT_RECIPIENT, db_default=TRANSPORT_RECIPIENT
+    )
+    carrier_name = models.CharField(max_length=120, blank=True, default="", db_default="")
+    packages_count = models.PositiveIntegerField(null=True, blank=True)
+    notes = models.TextField(blank=True, default="", db_default="")
+    status = models.CharField(max_length=8, choices=STATUS_CHOICES, default=STATUS_ISSUED, db_default=STATUS_ISSUED)
+    issued_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    print_count = models.PositiveIntegerField(default=0, db_default=0)
+    # sender, recipient and carrier as they were at the issue: a reprint never changes when an
+    # address changes later. Personal data: printed on the DDT, never in audit or events.
+    snapshot = models.JSONField(default=dict, db_default={}, blank=True)
+
+    class Meta:
+        ordering = ["-year", "-number"]
+        constraints = [
+            models.UniqueConstraint(fields=["year", "number"], name="uq_delivery_note_number_per_year"),
+        ]
+
+    def __str__(self) -> str:
+        return f"DDT {self.number}/{self.year}"
+
+
+class DeliveryNoteLine(models.Model):
+    """A line of a delivery note: packaged oil of a lot (``run``, ``format``, ``units``,
+    ``liters`` computed from the format) or bulk oil (the customer's ``return_bulk``
+    ``tank_movement`` and its ``kg``)."""
+
+    KIND_PACKAGED = "packaged"
+    KIND_BULK = "bulk"
+    KIND_CHOICES = [(KIND_PACKAGED, "Packaged"), (KIND_BULK, "Bulk")]
+
+    note = models.ForeignKey(DeliveryNote, on_delete=models.CASCADE, related_name="lines")
+    kind = models.CharField(max_length=8, choices=KIND_CHOICES)
+    run = models.ForeignKey(BottlingRun, on_delete=models.PROTECT, null=True, blank=True, related_name="delivery_note_lines")
+    format = models.ForeignKey(
+        PackagingFormat, on_delete=models.PROTECT, null=True, blank=True, related_name="delivery_note_lines"
+    )
+    units = models.PositiveIntegerField(null=True, blank=True)
+    liters = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    tank_movement = models.ForeignKey(
+        TankMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="delivery_note_lines"
+    )
+    kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(kind__in=["packaged", "bulk"]), name="delivery_note_line_kind"),
+            models.CheckConstraint(
+                condition=~models.Q(kind="packaged")
+                | models.Q(run__isnull=False, format__isnull=False, units__isnull=False, liters__isnull=False),
+                name="delivery_note_line_packaged_fields",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind="bulk") | models.Q(tank_movement__isnull=False, kg__isnull=False),
+                name="delivery_note_line_bulk_fields",
+            ),
+        ]
+
+
+# --- wave F, ADM-4: the SIAN register (§9.2, migration 0081) --------------------------------------
+
+
+class SianOperationCode(models.Model):
+    """An operation code of the SIAN oil register with its validity (ADM-4): unit (bulk in kg,
+    packaged in litres, or both for the packaging codes: the bulk unloaded in kg and the packaged
+    oil loaded in litres, guida v6 §8.17), whether it needs a tank, a lot, a document, the
+    category at the end of the operation, and whether it is a third-party (conto terzi) operation.
+    Seeded by migration 0082 from the guide v6, all with ``verified=False`` until checked on the
+    specification in force (check ``code_unverified``); only the superuser changes them."""
+
+    UNIT_KG = "kg"
+    UNIT_LITERS = "l"
+    UNIT_KG_LITERS = "kg_l"
+    UNIT_CHOICES = [(UNIT_KG, "kg"), (UNIT_LITERS, "L"), (UNIT_KG_LITERS, "kg and L")]
+
+    code = models.CharField(max_length=8)
+    description = models.CharField(max_length=200)
+    unit = models.CharField(max_length=4, choices=UNIT_CHOICES)
+    requires_tank = models.BooleanField(default=False, db_default=False)
+    requires_lot = models.BooleanField(default=False, db_default=False)
+    requires_document = models.BooleanField(default=False, db_default=False)
+    # the category (and qualification) at the end of the operation too (guida v6 §8.11.2, §8.13.6)
+    requires_category_end = models.BooleanField(default=False, db_default=False)
+    third_party = models.BooleanField(default=False, db_default=False)
+    valid_from = models.DateField()
+    valid_to = models.DateField(null=True, blank=True)
+    verified = models.BooleanField(default=False, db_default=False)
+    source = models.CharField(max_length=200, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["code", "-valid_from"]
+        constraints = [
+            models.UniqueConstraint(fields=["code", "valid_from"], name="uq_sian_operation_code_valid_from"),
+            models.CheckConstraint(
+                condition=models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=models.F("valid_from")),
+                name="sian_operation_code_valid_to_after_from",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} - {self.description}"
+
+
+class SianSubmission(models.Model):
+    """A file of confirmed SIAN lines produced by an export adapter (ADM-4, §9.3): generated,
+    uploaded by hand to the SIAN portal, then its outcome imported. The file holds CUAA and names:
+    it lives here (``content``), never under MEDIA_ROOT (served without authentication), and is
+    downloaded only from an authenticated endpoint with ``Cache-Control: no-store``."""
+
+    STATUS_GENERATED = "generated"
+    STATUS_UPLOADED = "uploaded"
+    STATUS_OUTCOME_IMPORTED = "outcome_imported"
+    STATUS_CHOICES = [
+        (STATUS_GENERATED, "Generated"),
+        (STATUS_UPLOADED, "Uploaded"),
+        (STATUS_OUTCOME_IMPORTED, "Outcome imported"),
+    ]
+    # the outcome of the whole file at the SIAN ("": none yet); the lines keep their own
+    OUTCOME_ACQUIRED = "acquired"
+    OUTCOME_ACQUIRED_WITH_ERRORS = "acquired_with_errors"
+    OUTCOME_REJECTED = "rejected"
+    OUTCOME_PROCESSING = "processing"
+    OUTCOME_CHOICES = [
+        ("", "No outcome yet"),
+        (OUTCOME_ACQUIRED, "Acquired"),
+        (OUTCOME_ACQUIRED_WITH_ERRORS, "Acquired with errors"),
+        (OUTCOME_REJECTED, "Rejected"),
+        (OUTCOME_PROCESSING, "Processing"),
+    ]
+
+    adapter = models.CharField(max_length=32)
+    adapter_version = models.CharField(max_length=16)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_GENERATED, db_default=STATUS_GENERATED)
+    content = models.BinaryField()
+    filename = models.CharField(max_length=120)
+    sha256 = models.CharField(max_length=64)
+    line_count = models.PositiveIntegerField()
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    uploaded_at = models.DateTimeField(null=True, blank=True)
+    uploaded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    outcome_imported_at = models.DateTimeField(null=True, blank=True)
+    outcome_imported_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    outcome_sha256 = models.CharField(max_length=64, blank=True, default="", db_default="")
+    outcome_status = models.CharField(max_length=24, choices=OUTCOME_CHOICES, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Invio SIAN {self.id} ({self.status})"
+
+
+class SianOperation(models.Model):
+    """A line of the SIAN register (ADM-4, §9.3): born as a draft from a fact of the system (the
+    hooks of services.sian_hooks, ``source_key`` stable: ``batch:<id>``, ``movement:<id>``,
+    ``run:<id>``, ``ddt:<id>:run:<run_id>``...), reviewed and confirmed by a person, exported by
+    an adapter, then accepted or rejected. The quantities come from the source, never typed in.
+    From ``exported`` on a line is immutable: a correction is a new ``revision`` that ``corrects``
+    the head. ``customer`` null = the mill's own oil. ``code`` null only for a draft whose code is
+    chosen by hand (``needs_code``). ``action``: what the line does at the SIAN (a new
+    registration, the update or the cancellation of one already there). ``registration_seq``: the
+    internal progressive of the register, unique and never reused, allocated by the SIAN service
+    with ``numbering.allocate(REGISTRATION_COUNTER)`` under its lock (null until allocated).
+    ``milling_batch`` is SET_NULL: the queue deletes a batch without oil when the partita goes
+    back to the queue; the line keeps its partita (``ticket``) and ``source_key``."""
+
+    REGISTRATION_COUNTER = "sian:registration"
+    ACTION_INSERT = "insert"
+    ACTION_UPDATE = "update"
+    ACTION_CANCEL = "cancel"
+    ACTION_CHOICES = [(ACTION_INSERT, "Insert"), (ACTION_UPDATE, "Update"), (ACTION_CANCEL, "Cancel")]
+
+    STATUS_DRAFT = "draft"
+    STATUS_AWAITING_SECOND = "awaiting_second"
+    STATUS_CONFIRMED = "confirmed"
+    STATUS_EXPORTED = "exported"
+    STATUS_ACCEPTED = "accepted"
+    STATUS_ACCEPTED_WITH_ERRORS = "accepted_with_errors"
+    STATUS_REJECTED = "rejected"
+    STATUS_CANCELLED = "cancelled"
+    STATUS_CHOICES = [
+        (STATUS_DRAFT, "Draft"),
+        (STATUS_AWAITING_SECOND, "Awaiting the second confirmation"),
+        (STATUS_CONFIRMED, "Confirmed"),
+        (STATUS_EXPORTED, "Exported"),
+        (STATUS_ACCEPTED, "Accepted"),
+        (STATUS_ACCEPTED_WITH_ERRORS, "Accepted with errors"),
+        (STATUS_REJECTED, "Rejected"),
+        (STATUS_CANCELLED, "Cancelled"),
+    ]
+    # the states of a line sent to the SIAN: from a submission, or entered by hand on the portal
+    SENT_STATUSES = (STATUS_EXPORTED, STATUS_ACCEPTED, STATUS_ACCEPTED_WITH_ERRORS, STATUS_REJECTED)
+    DOCUMENT_TYPE_CHOICES = [
+        ("", "Not set"),
+        ("ddt", "Delivery note of the mill"),
+        ("customer_ddt", "Delivery note of the customer"),
+        ("invoice", "Invoice"),
+        ("commercial", "Commercial document"),
+        ("none", "None"),
+        ("see_notes", "See the notes"),  # guida v6 §8.13.13: the T6 of the oil sold to the mill
+    ]
+
+    code = models.ForeignKey(SianOperationCode, on_delete=models.PROTECT, null=True, blank=True, related_name="operations")
+    status = models.CharField(max_length=24, choices=STATUS_CHOICES, default=STATUS_DRAFT, db_default=STATUS_DRAFT)
+    action = models.CharField(max_length=8, choices=ACTION_CHOICES, default=ACTION_INSERT, db_default=ACTION_INSERT)
+    source_key = models.CharField(max_length=64)
+    revision = models.PositiveSmallIntegerField(default=0, db_default=0)
+    registration_seq = models.PositiveIntegerField(null=True, blank=True, unique=True)
+    operation_date = models.DateField()
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="sian_operations")
+    due_date = models.DateField()
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="sian_operations")
+    is_third_party = models.BooleanField()
+    tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, null=True, blank=True, related_name="sian_operations")
+    tank_to = models.ForeignKey(StorageTank, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    bottling_run = models.ForeignKey(
+        BottlingRun, on_delete=models.PROTECT, null=True, blank=True, related_name="sian_operations"
+    )
+    delivery_note = models.ForeignKey(
+        DeliveryNote, on_delete=models.PROTECT, null=True, blank=True, related_name="sian_operations"
+    )
+    ticket = models.ForeignKey(QueueTicket, on_delete=models.PROTECT, null=True, blank=True, related_name="sian_operations")
+    milling_batch = models.ForeignKey(
+        MillingBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="sian_operations"
+    )
+    tank_movement = models.ForeignKey(
+        TankMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="sian_operations"
+    )
+    settlement = models.ForeignKey(
+        OilSettlement, on_delete=models.SET_NULL, null=True, blank=True, related_name="sian_operations"
+    )
+    olives_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    oil_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    oil_liters = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    category = models.CharField(max_length=16, blank=True, default="", db_default="")
+    # the category at the end of the operation (the codes with ``requires_category_end``)
+    category_end = models.CharField(max_length=16, blank=True, default="", db_default="")
+    certification = models.CharField(
+        max_length=3, choices=Weighing.CERTIFICATION_CHOICES, blank=True, default="", db_default=""
+    )
+    is_organic = models.BooleanField(default=False, db_default=False)
+    # the origin: the SIAN macro-area ("1"-"14") and the specific origin when it asks for one
+    origin_code = models.CharField(max_length=2, blank=True, default="", db_default="")
+    origin_specific = models.CharField(max_length=60, blank=True, default="", db_default="")
+    cold_extraction = models.BooleanField(default=False, db_default=False)  # "estratto a freddo"
+    first_cold_pressing = models.BooleanField(default=False, db_default=False)  # "prima spremitura a freddo"
+    document_type = models.CharField(max_length=12, choices=DOCUMENT_TYPE_CHOICES, blank=True, default="", db_default="")
+    document_number = models.CharField(max_length=40, blank=True, default="", db_default="")
+    document_date = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True, default="", db_default="")
+    corrects = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True, related_name="corrections")
+    correction_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+    needs_review = models.BooleanField(default=False, db_default=False)
+    needs_code = models.BooleanField(default=False, db_default=False)
+    check_results = models.JSONField(default=list, db_default=[], blank=True)
+    content_snapshot = models.JSONField(null=True, blank=True)  # the exported fields, at the confirmation
+    confirmed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    second_confirmed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    second_confirmed_at = models.DateTimeField(null=True, blank=True)
+    submission = models.ForeignKey(
+        SianSubmission, on_delete=models.PROTECT, null=True, blank=True, related_name="operations"
+    )
+    sian_operation_number = models.CharField(max_length=40, blank=True, default="", db_default="")
+    outcome_message = models.CharField(max_length=500, blank=True, default="", db_default="")
+    outcome_at = models.DateTimeField(null=True, blank=True)
+    manual_entry = models.BooleanField(default=False, db_default=False)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["due_date", "operation_date", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["source_key", "revision"], name="uq_sian_operation_source_revision"),
+            models.CheckConstraint(
+                condition=models.Q(second_confirmed_by__isnull=True)
+                | models.Q(confirmed_by__isnull=True)
+                | ~models.Q(second_confirmed_by=models.F("confirmed_by")),
+                name="sian_operation_four_eyes",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(status__in=["exported", "accepted", "accepted_with_errors", "rejected"])
+                | models.Q(submission__isnull=False)
+                | models.Q(manual_entry=True),
+                name="sian_operation_sent_has_submission",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(code__isnull=False) | models.Q(needs_code=True, status__in=["draft", "cancelled"]),
+                name="sian_operation_code_required",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["status", "due_date"], name="sian_operation_status_due"),
+            models.Index(fields=["customer", "operation_date"], name="sian_operation_customer_date"),
+        ]
+
+    def __str__(self) -> str:
+        return f"SIAN {self.source_key} r{self.revision} ({self.status})"
+
+
+# --- wave F, ADM-6: by-products, the pit (nocciolino) in bags (§10.2, migration 0083) -----------
+
+
+class ByProduct(models.Model):
+    """A by-product sold in units (ADM-6): e.g. "Nocciolino sacco 20 kg". Its stock is
+    Σ units × direction of its movements, never below zero (services.byproducts, under the
+    product's lock). ``classification``: until it is ``by_product`` (D.Lgs. 152/2006 art. 184-bis
+    and Allegato X, checked by an administrator with a note) the UI warns; ``waste`` stops the
+    sale. Not in the SIAN register."""
+
+    KIND_NOCCIOLINO = "nocciolino"
+    KIND_OTHER = "other"
+    KIND_CHOICES = [(KIND_NOCCIOLINO, "Olive pit"), (KIND_OTHER, "Other")]
+    CLASSIFICATION_UNVERIFIED = "unverified"
+    CLASSIFICATION_BY_PRODUCT = "by_product"
+    CLASSIFICATION_WASTE = "waste"
+    CLASSIFICATION_CHOICES = [
+        (CLASSIFICATION_UNVERIFIED, "Not verified"),
+        (CLASSIFICATION_BY_PRODUCT, "By-product (art. 184-bis verified)"),
+        (CLASSIFICATION_WASTE, "Waste"),
+    ]
+
+    code = models.CharField(max_length=32, unique=True)
+    name = models.CharField(max_length=80)
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES, default=KIND_NOCCIOLINO, db_default=KIND_NOCCIOLINO)
+    unit_weight_kg = models.DecimalField(max_digits=8, decimal_places=3)
+    is_active = models.BooleanField(default=True, db_default=True)
+    classification = models.CharField(
+        max_length=12, choices=CLASSIFICATION_CHOICES, default=CLASSIFICATION_UNVERIFIED,
+        db_default=CLASSIFICATION_UNVERIFIED,
+    )
+    classification_note = models.CharField(max_length=300, blank=True, default="", db_default="")
+    classified_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    classified_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["code"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(unit_weight_kg__gt=0), name="by_product_unit_weight_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} - {self.name}"
+
+
+class ByProductSale(models.Model):
+    """A sale of by-products paid on the spot (ADM-6, §10.3): lines priced from the price list
+    of ``sold_on``, the fiscal document (or the reason it is still to be issued, which opens
+    ``SALE_WITHOUT_DOCUMENT``), its ``sale`` movements. Never deleted: voided (ADMINS, with a
+    reason), which reverses the movements. ``customer`` null: a passer-by, non-member price.
+    ``amount`` is what the customer pays, VAT included: Σ the lines' ``amount_gross`` (payments
+    and documents are gross, review of wave E C2)."""
+
+    METHOD_CHOICES = [choice for choice in Payment.METHOD_CHOICES if choice[0] != Payment.METHOD_OIL]
+
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="byproduct_sales")  # of ``sold_on``
+    sold_on = models.DateField()
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="byproduct_sales")
+    method = models.CharField(max_length=16, choices=METHOD_CHOICES)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    reference = models.CharField(max_length=64, blank=True, default="", db_default="")
+    fiscal_document = models.ForeignKey(
+        FiscalDocument, on_delete=models.PROTECT, null=True, blank=True, related_name="byproduct_sales"
+    )
+    document_pending_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-sold_on", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="byproduct_sale_amount_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Vendita sottoprodotti {self.id} ({self.amount})"
+
+
+class ByProductSaleLine(models.Model):
+    """A product of a sale: units × the unit price of its price list item (4 decimals, in the
+    list's terms: with or without VAT, ``AdminPolicy.price_list_vat_mode``), the amount with 2.
+    The VAT is frozen at the sale, as on the closed charges (review C2): ``vat_rate`` (percent),
+    ``vat_included`` (whether ``unit_price`` and ``amount`` include it) and ``amount_gross``, what
+    the customer pays for the line (= ``amount`` when included)."""
+
+    sale = models.ForeignKey(ByProductSale, on_delete=models.CASCADE, related_name="lines")
+    product = models.ForeignKey(ByProduct, on_delete=models.PROTECT, related_name="sale_lines")
+    units = models.PositiveIntegerField()
+    unit_price = models.DecimalField(max_digits=10, decimal_places=4)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    vat_rate = models.DecimalField(max_digits=5, decimal_places=2)
+    vat_included = models.BooleanField()
+    amount_gross = models.DecimalField(max_digits=10, decimal_places=2)
+    price_list_item = models.ForeignKey(
+        PriceListItem, on_delete=models.PROTECT, null=True, blank=True, related_name="byproduct_sale_lines"
+    )
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(units__gt=0), name="byproduct_sale_line_units_positive"),
+            models.CheckConstraint(
+                condition=models.Q(vat_rate__gte=0, vat_rate__lte=100), name="byproduct_sale_line_vat_rate_range"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount_gross__gte=models.F("amount")), name="byproduct_sale_line_gross_not_below_amount"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(vat_included=False) | models.Q(amount_gross=models.F("amount")),
+                name="byproduct_sale_line_gross_when_included",
+            ),
+        ]
+
+
+class ByProductMovement(models.Model):
+    """A movement of a by-product's stock (ADM-6): immutable, a mistake is reversed
+    (``reversal``, which ``reverses`` it). ``kg`` = units × the product's unit weight."""
+
+    KIND_PRODUCTION = "production"
+    KIND_SALE = "sale"
+    KIND_ADJUSTMENT_IN = "adjustment_in"
+    KIND_ADJUSTMENT_OUT = "adjustment_out"
+    KIND_REVERSAL = "reversal"
+    KIND_CHOICES = [
+        (KIND_PRODUCTION, "Production"),
+        (KIND_SALE, "Sale"),
+        (KIND_ADJUSTMENT_IN, "Adjustment in"),
+        (KIND_ADJUSTMENT_OUT, "Adjustment out"),
+        (KIND_REVERSAL, "Reversal"),
+    ]
+    DIRECTION_IN = 1
+    DIRECTION_OUT = -1
+    DIRECTION_CHOICES = [(DIRECTION_IN, "In"), (DIRECTION_OUT, "Out")]
+
+    product = models.ForeignKey(ByProduct, on_delete=models.PROTECT, related_name="movements")
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES)
+    direction = models.SmallIntegerField(choices=DIRECTION_CHOICES)
+    units = models.PositiveIntegerField()
+    kg = models.DecimalField(max_digits=10, decimal_places=2)
+    occurred_at = models.DateTimeField()
+    reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    sale = models.ForeignKey(ByProductSale, on_delete=models.PROTECT, null=True, blank=True, related_name="movements")
+    reverses = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="reversed_by")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-occurred_at", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(units__gt=0), name="byproduct_movement_units_positive"),
+            models.CheckConstraint(condition=models.Q(direction__in=[1, -1]), name="byproduct_movement_direction"),
+            models.CheckConstraint(
+                condition=~models.Q(kind="reversal") | models.Q(reverses__isnull=False),
+                name="byproduct_movement_reversal_target",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind="sale") | models.Q(sale__isnull=False), name="byproduct_movement_sale_target"
+            ),
+        ]
+        indexes = [models.Index(fields=["product", "occurred_at"], name="byproduct_movement_product")]
+
+    def __str__(self) -> str:
+        return f"{self.product_id} {self.kind} {self.units * self.direction}"
