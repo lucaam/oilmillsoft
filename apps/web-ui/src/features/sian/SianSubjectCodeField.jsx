@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   EuiButton,
@@ -23,9 +23,10 @@ const SUBJECT_CODE = /^[A-Za-z0-9]{0,20}$/
 // and digits, at most 20; empty clears it. PUT /customers/{id}/sian-subject/ (STAFF,
 // can(user, 'sian.edit')); the audit keeps only whether a code is set. Mounted in the customer's
 // flyout (existing customers) and in the flyout of a SIAN line (the `subject_code` check).
-// The customer's serializer does not give the code: `customer.sian_subject_code` is shown when an
-// answer carries it, otherwise `hasCode` (the line's `customer.has_subject_code`) says whether one
-// is set. Props: { customer, user, hasCode?, onChanged?, embedded? (no panel of its own) }
+// The customer's API gives the code to the office (read-only `sian_subject_code`, STAFF only):
+// the current code is shown, and follows a reload of the customer while the input is not being
+// edited; without it (a SIAN line's customer) `hasCode` (`customer.has_subject_code`) says whether
+// one is set. Props: { customer, user, hasCode?, onChanged?, embedded? (no panel of its own) }
 export default function SianSubjectCodeField({ customer, user, hasCode, onChanged, embedded = false }) {
   const { t } = useTranslation()
   const offline = useOnlineOnly()
@@ -35,6 +36,15 @@ export default function SianSubjectCodeField({ customer, user, hasCode, onChange
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
+  // the code of the customer as the API gives it now (another customer, a reload): it replaces
+  // what is shown unless the user is typing a new one
+  const editing = useRef(false)
+  const current = known ? customer.sian_subject_code : null
+  useEffect(() => {
+    if (current === null) return
+    setSaved(current)
+    if (!editing.current) setValue(current)
+  }, [current, customer?.id])
   if (!customer?.id || !can(user, 'sian.edit')) return null
   const invalid = !SUBJECT_CODE.test(value.trim())
   const unchanged = saved !== null && value.trim() === saved
@@ -48,6 +58,7 @@ export default function SianSubjectCodeField({ customer, user, hasCode, onChange
       const data = await apiFetch(paths.subjectCode(customer.id), { method: 'PUT', body: { sian_subject_code: value.trim() } })
       setSaved(data?.sian_subject_code ?? value.trim())
       setValue(data?.sian_subject_code ?? value.trim())
+      editing.current = false
       setDone(true)
       onChanged?.(data)
     } catch (err) {
@@ -74,7 +85,7 @@ export default function SianSubjectCodeField({ customer, user, hasCode, onChange
         <EuiFlexItem>
           <EuiFormRow fullWidth label={t('sian.subject.label')} helpText={t('sian.subject.help')} isInvalid={invalid}
             error={invalid ? t('sian.subject.invalid') : undefined}>
-            <EuiFieldText fullWidth maxLength={20} value={value} isInvalid={invalid} onChange={(event) => { setValue(event.target.value); setDone(false) }}
+            <EuiFieldText fullWidth maxLength={20} value={value} isInvalid={invalid} onChange={(event) => { editing.current = true; setValue(event.target.value); setDone(false) }}
               data-test-subj="sian-subject-code-input" />
           </EuiFormRow>
         </EuiFlexItem>

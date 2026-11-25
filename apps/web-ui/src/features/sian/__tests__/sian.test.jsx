@@ -77,7 +77,7 @@ describe('SianDeadlinesPanel', () => {
     fireEvent.click(screen.getByTestId('sian-deadlines-open-overdue'))
     expect(screen.getByTestId('where')).toHaveTextContent('/sian_registry?tab=all&due=overdue')
     fireEvent.click(screen.getByTestId('sian-deadlines-open-due-soon'))
-    expect(screen.getByTestId('where')).toHaveTextContent('/sian_registry?tab=drafts')
+    expect(screen.getByTestId('where')).toHaveTextContent('/sian_registry?tab=all&due=soon')
   })
 
   it('says a failed read is a failure, never "no deadline"', async () => {
@@ -381,5 +381,14 @@ describe('the SIAN in the reconciliation', () => {
     expect(within(row).getByTestId('recon-action-open_sian_line')).toBeInTheDocument()
     expect(within(row).queryByTestId('recon-action-create_sian_draft')).toBeNull()
     expect(within(row).queryByTestId('recon-action-record_manual_sian')).toBeNull()
+  })
+
+  it('follows the backend\'s narrowing: the manual entry by sian_confirm_roles, the draft by the administrators', async () => {
+    // the server lists the actions by role (fix round of wave F): the UI keeps the same rule
+    server([[/^GET \/reconciliation\/items\//, { count: 1, page: 1, page_size: 25, results: [item('MILLING_WITHOUT_SIAN', { batch_id: 5, oil_kg: '48.00', source_key: 'batch:5:T0A' }, ['create_sian_draft', 'open_sian_line', 'record_manual_sian'])], sian_available: true }]])
+    wrap(<ReconciliationPage user={{ ...office, policy_roles: { sian_confirm_roles: 'staff' } }} />, '/reconciliation?tab=items')
+    const row = await screen.findByTestId('recon-item-row-90')
+    expect(within(row).getByTestId('recon-action-record_manual_sian')).toBeInTheDocument()
+    expect(within(row).queryByTestId('recon-action-create_sian_draft')).toBeNull()
   })
 })

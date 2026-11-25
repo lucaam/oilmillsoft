@@ -6,8 +6,10 @@
 //   const adm4 = sianApi(page)                      // the page's session (admin by default)
 //   const { customer, ticket, line } = await adm4.milledT0A({ oilKg: '48.00' })
 //   await adm4.withPolicy({ sian_four_eyes: true }, async () => { ... })
+//   const { customer, tank, ticket, line } = await adm4.pendingT0B()   // oil "in attesa" in a new tank
 const { expect } = require('@playwright/test')
 const { api } = require('./fase2')
+const { stockApi } = require('./stock')
 
 const PREFIX = 'F2ADM4'
 // "48.00" -> /48(?:[.,]00)?/: a quantity in either language, as formatKg writes it (no trailing zeros)
@@ -99,6 +101,28 @@ function sianApi(pageOrRequest) {
 
     async items(customer) {
       return (await client.getJson(`/reconciliation/items/?customer_id=${customer.id}`)).results
+    },
+
+    // A tank of the spec (with its SIAN code) holding the oil of a partita of `customer` milled
+    // T0B, "in attesa di classificazione": the T0B draft created by the hooks
+    async pendingT0B({ customer = null, oilLiters = '41.25' } = {}) {
+      const owner = customer ?? await self.customer()
+      const stock = stockApi(pageOrRequest)
+      const tank = await stock.createTank({ sianCode: `S${Date.now().toString().slice(-6)}`, name: 'Botte F2ADM4' })
+      const ticket = await stock.completedPartita(owner, { tank, oilLiters })
+      const lines = await self.lines(`ticket_id=${ticket.id}`)
+      expect(lines.map((item) => [item.code?.code, item.status, item.category]), `the drafts of partita ${ticket.id}`).toEqual([['T0B', 'draft', 'pending']])
+      return { customer: owner, tank, ticket, line: lines[0] }
+    },
+
+    // The milling of `ticket` moved to another destination (the hooks follow: a T0A sent gets its
+    // cancellation, the T0B its draft)
+    async changeDestination(ticket, body) {
+      return ok(await client.put(`/milling-batches/${ticket.batch.id}/destination/`, body), `destination of batch ${ticket.batch.id}`)
+    },
+
+    async classifications(query = '') {
+      return (await client.getJson(`/sian/classifications/?${query}`)).results
     },
   }
   return self

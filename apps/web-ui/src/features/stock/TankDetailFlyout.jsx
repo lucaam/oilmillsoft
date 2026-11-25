@@ -25,6 +25,7 @@ import { apiFetch, describeError, nextPagePath } from '../../lib/api'
 import { formatDateTime, formatPercent, toNumber } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import SianTankClassificationsLink from '../sian/SianTankClassificationsLink'
 import TankQualificationBadge, { originLabel } from './TankQualificationBadge'
 import ReverseMovementModal from './ReverseMovementModal'
 import { kgText, litersText, ownerKey, ownerLabel, signedText, stockErrorText, tankLabel, warningText } from './stockFormat'
@@ -257,6 +258,8 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty onClick={onClose} css={target} data-test-subj="tanks-detail-close">{t('tanks.close')}</EuiButtonEmpty>
           </EuiFlexItem>
+          {/* ADM-4 (fix round A1): the classifications of the tank's oil in the SIAN registry */}
+          <EuiFlexItem grow={false}><SianTankClassificationsLink tank={tank} user={user} /></EuiFlexItem>
           {can(user, 'stock.admin') && (
             <EuiFlexItem grow={false}>
               {tank.retired_at ? (

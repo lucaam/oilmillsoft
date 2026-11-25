@@ -104,6 +104,8 @@
     "reconciliation.scanned",
     "revenue.repriced",
     "settings.changed",
+    "sian.classification_recorded",
+    "sian.classification_reversed",
     "sian.code_changed",
     "sian.confirmation_invalidated",
     "sian.confirmed",

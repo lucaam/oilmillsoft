@@ -100,6 +100,9 @@ export const CAPABILITIES = Object.freeze({
   'sian.codes': Object.freeze(['superuser']), // PATCH /sian/codes/{id}/
   'sian.rebuild': ADMINS, // POST /sian/operations/rebuild/
   'sian.policy': ADMINS, // PATCH /admin-policy/sian/
+  // fix round of wave F (A1): classifying the oil is sian.edit (POST /sian/classifications/, STAFF);
+  // reversing a classification is the administrators' (POST /sian/classifications/{id}/reverse/)
+  'sian.classify_reverse': ADMINS,
   // ADM-6 §10.4
   'byproducts.read': STAFF,
   'byproducts.write': STAFF, // production and sales

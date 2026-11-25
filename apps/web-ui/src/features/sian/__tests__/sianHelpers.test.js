@@ -76,12 +76,13 @@ describe('the registry helpers', () => {
     expect(sianErrorText(new ApiError('x', 500, null), 'sian.flyout.save_failed')).toBe('Saving failed. (HTTP 500)')
   })
 
-  it('turn the address of "all" into the server filters, the overdue ones before today', () => {
+  it('turn the address of "all" into the server filters, the deadline as the dashboard\'s ?due_state=', () => {
     const filters = allFilters(new URLSearchParams('ticket_id=40&due=overdue&heads=true&name=x'))
-    expect(filters).toMatchObject({ ticket_id: '40', heads: 'true', status: 'draft,awaiting_second,confirmed,exported' })
-    expect(filters.due_before).toBe(millYesterday())
-    expect(filters.name).toBeUndefined()
-    expect(allFilters(new URLSearchParams('due=soon&status=draft'), 3)).toEqual({ status: 'draft', due_before: millDayPlus(3) })
+    // the server's rule (the open lines and those exported but not uploaded), never a client approximation
+    expect(filters).toEqual({ ticket_id: '40', heads: 'true', due_state: 'overdue' })
+    expect(allFilters(new URLSearchParams('due=soon&status=draft'))).toEqual({ status: 'draft', due_state: 'soon' })
+    expect(allFilters(new URLSearchParams('due=late'))).toEqual({})
+    expect(Object.fromEntries(operationsQuery({ due_state: 'soon' }))).toEqual({ due_state: 'soon', page: '1', page_size: '25' })
   })
 })
 

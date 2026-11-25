@@ -491,7 +491,8 @@
       "charges_closed": "Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.",
       "partita_has_charges": "La partita ha addebiti registrati: eliminali prima di toglierle l'ultima pesata.",
       "partita_has_notices": "Il cliente ha già ricevuto avvisi per questa partita: non si può togliere la sua ultima pesata.",
-      "price_list_changed": "Il listino è cambiato nel frattempo: ricarica gli addebiti e riprova."
+      "price_list_changed": "Il listino è cambiato nel frattempo: ricarica gli addebiti e riprova.",
+      "sian_line_sent": "La partita ha righe già inviate al registro SIAN: non si può rimuovere dalla coda."
     },
     "errors": {
       "uncertain": "nessuna risposta in tempo: l'operazione potrebbe essere stata eseguita, controlla prima di riprovare",
@@ -2805,7 +2806,8 @@
       "sent": "Inviate",
       "submissions": "Invii ed esiti",
       "all": "Tutte",
-      "codes": "Codici"
+      "codes": "Codici",
+      "classifications": "Classificazioni"
     },
     "provisional": {
       "title": "Tracciato di esportazione provvisorio",
@@ -2862,10 +2864,12 @@
       "density_range": "Densità nell'intervallo",
       "code_unverified": "Codice non verificato",
       "fascicolo": "Fascicolo aziendale",
-      "establishment_code": "Codice dello stabilimento"
+      "establishment_code": "Codice dello stabilimento",
+      "original_registered": "Riga originale acquisita",
+      "dop_fields_required": "Campi DOP/IGP"
     },
     "check_help": {
-      "code_valid": "Il codice esiste ed è valido alla data dell'operazione; una riga senza codice ha bisogno che lo scegli.",
+      "code_valid": "Il codice esiste ed è valido alla data dell'operazione; una riga senza codice ha bisogno che lo scegli. Per l'olio DOP/IGP alcuni codici non si usano (T16, M2, TL1, TL2, SS...: guida SIAN v6 §11.2).",
       "campaign_from_date": "La campagna SIAN (1/7-30/6) è quella della data dell'operazione.",
       "unit_consistency": "Lo sfuso va in kg senza litri, il T9 in litri, il TL in entrambi; il T0A non ha botte.",
       "quantity_positive": "Kg o litri maggiori di zero (un annullamento porta le quantità dell'originale).",
@@ -2873,20 +2877,22 @@
       "source_unchanged": "All'esportazione il contenuto confermato coincide con la sorgente: se è cambiata, la riga va confermata di nuovo.",
       "needs_review": "La riga è cambiata dopo una conferma: rivedila e accetta l'avviso per confermarla.",
       "stock_non_negative": "La giacenza del registro per botte, proprietario e categoria non scende sotto zero applicando le righe in ordine di data: conferma prima, o insieme, i carichi.",
-      "category_consistent": "Ogni riga ha una categoria; uno scarico ha la categoria della giacenza che scarica; un cambio di categoria richiede il suo codice, non un travaso.",
-      "origin_required": "L'origine (macro-area SIAN) per l'extravergine, il vergine e l'olio in attesa di classificazione; per un DOP/IGP l'origine 13 con la denominazione.",
+      "category_consistent": "Ogni riga ha una categoria; uno scarico ha la categoria della giacenza che scarica; un cambio di categoria richiede il suo codice (T10/T11 conto terzi, O0/O1 frantoio) o un travaso; una classificazione (T10, O0) parte dall'olio in attesa di classificazione.",
+      "origin_required": "L'origine (macro-area SIAN) per l'extravergine, il vergine e l'olio in attesa di classificazione, mai per il lampante; per un DOP/IGP l'origine 12, 13 o 14 con la denominazione; le macro-aree 2, 4, 6, 8 e da 10 a 14 con l'origine specifica. Vale anche a fine travaso o cambio.",
       "tl_t9_balance": "I litri restituiti con i T9 del lotto non superano i litri confezionati del TL.",
       "subject_code": "Il soggetto conto terzi ha un CUAA effettivo (CUAA, codice fiscale o partita IVA).",
       "tank_code": "La botte (e quella di destinazione) ha il codice SIAN dove il codice dell'operazione la richiede.",
       "pending_correction": "Nessuna correzione dell'olio della partita in attesa della seconda conferma.",
-      "document_required": "Il documento giustificativo con il numero, oppure «vedasi note» con le note (blocco per il T9, avviso per T6, C4, T0A e T0B).",
+      "document_required": "Il documento giustificativo con il numero, oppure «vedasi note» con le note (blocco per il T9, avviso per T6, C4, T0A e T0B); il T6 della molenda con il riferimento della fattura d'acquisto nelle note.",
       "older_drafts_pending": "Ci sono bozze più vecchie non inviate per la stessa botte e lo stesso proprietario: l'ordine cronologico del registro (DM art. 5 c. 4).",
       "chronological_order": "Ci sono righe già inviate più recenti per la stessa botte e lo stesso proprietario.",
       "deadline": "Il termine di registrazione è scaduto: la registrazione è tardiva. Si conferma con un motivo; un malfunzionamento attestato da AGEA esclude la responsabilità.",
       "density_range": "Per l'olio misurato in litri la densità resta tra 0,9000 e 0,9300.",
       "code_unverified": "Il codice non è ancora verificato sulla specifica SIAN in vigore: accettalo solo se sei sicuro della mappatura.",
       "fascicolo": "Il produttore non ha il fascicolo aziendale per la campagna. La registrazione resta dovuta (non registrare sarebbe un'omessa registrazione), ma la L. 9/2013 art. 16 c. 3 sanziona il frantoio che annota olive od olio di un produttore senza fascicolo: verifica il fascicolo prima di inviare.",
-      "establishment_code": "Il codice dello stabilimento nelle regole SIAN (obbligatorio con un tracciato ufficiale)."
+      "establishment_code": "Il codice dello stabilimento nelle regole SIAN (obbligatorio con un tracciato ufficiale).",
+      "original_registered": "Una rettifica o un annullamento si esporta solo quando la riga che corregge è acquisita dal SIAN con il suo numero: importa prima l'esito della riga originale.",
+      "dop_fields_required": "Una partita DOP/IGP ha i suoi campi: data e ora della raccolta e della molitura, annata; per il confezionato capacità e serie dei contrassegni; il certificato una volta certificata (guida SIAN v6 §11.2). Quali siano obbligatori dipende dal disciplinare: per questo è un avviso."
     },
     "check_details": {
       "stock": "Disponibili {{available}}, richiesti {{required}}.",
@@ -2908,12 +2914,27 @@
         "missing": "Manca la categoria.",
         "unknown": "Categoria non riconosciuta.",
         "change_requires_code": "Un cambio di categoria richiede il suo codice.",
-        "not_in_stock": "La giacenza non ha questa categoria."
+        "not_in_stock": "La giacenza non ha questa categoria.",
+        "classification_from_pending": "Una classificazione (T10, O0) parte dall'olio in attesa di classificazione; un cambio di categoria (T11, O1) non torna «in attesa»."
       },
       "category_expected": "In giacenza: {{categories}}.",
       "campaign": "Campagna {{campaign}}, attesa {{expected}}.",
       "see_notes": "Con «vedasi note» le note sono obbligatorie.",
-      "fascicolo_threshold": "Manca la soglia di legge del fascicolo: non si può valutare."
+      "fascicolo_threshold": "Manca la soglia di legge del fascicolo: non si può valutare.",
+      "dop_forbidden": "Il codice {{code}} non si usa per l'olio DOP/IGP (guida SIAN v6 §11.2): un travaso che lo mescola con altro olio è prima un cambio di origine.",
+      "category_change": "Da {{from}} a {{to}}.",
+      "origin": {
+        "missing": "Manca l'origine (macro-area SIAN).",
+        "certified_code": "Per un olio DOP/IGP l'origine è 12, 13 (atto a divenire) o 14, con la denominazione.",
+        "not_certified": "Le origini 12, 13 e 14 sono solo per l'olio DOP/IGP.",
+        "specific_missing": "Questa macro-area richiede l'origine specifica (per un DOP/IGP la denominazione)."
+      },
+      "origin_at_end": "A fine operazione: {{problem}}",
+      "origin_code": "Macro-area {{code}}.",
+      "dop_missing": "Da completare: {{fields}}.",
+      "original": "Riga originale #{{id}}: {{status}}. Serve il suo esito acquisito con il numero SIAN.",
+      "original_missing": "Manca la riga originale acquisita: importa prima il suo esito.",
+      "invoice_reference_missing": "Nelle note manca il riferimento alla fattura d'acquisto dell'olio ceduto (molenda)."
     },
     "derived_hints": {
       "quantity": "Correggi l'olio misurato (correzione dell'olio).",
@@ -2926,10 +2947,10 @@
       "code": "Il codice si sceglie solo per le righe senza codice."
     },
     "categories": {
-      "evo": "Extravergine di oliva",
-      "virgin": "Vergine di oliva",
-      "lampante": "Lampante",
-      "pending": "In attesa di classificazione"
+      "evo": "Olio extra vergine di oliva",
+      "virgin": "Olio di oliva vergine",
+      "lampante": "Olio di oliva lampante",
+      "pending": "Olio in attesa di classificazione"
     },
     "document_types": {
       "ddt": "DDT del frantoio",
@@ -3020,7 +3041,20 @@
       "document_number": "Numero del documento",
       "document_date": "Data del documento",
       "cold_extraction": "Estratto a freddo",
-      "first_cold_pressing": "Prima spremitura a freddo"
+      "first_cold_pressing": "Prima spremitura a freddo",
+      "origin_end": "Origine a fine operazione",
+      "dop": {
+        "harvest_date": "Data della raccolta",
+        "harvest_time": "Ora della raccolta",
+        "milling_date": "Data della molitura",
+        "milling_time": "Ora della molitura",
+        "vintage": "Annata (campagna)",
+        "collar_series_from": "Contrassegni: serie dal",
+        "collar_series_to": "Contrassegni: serie al",
+        "package_capacity_liters": "Capacità della confezione",
+        "certificate_date": "Data del certificato",
+        "certificate_number": "Numero del certificato"
+      }
     },
     "filters": {
       "status": "Stato",
@@ -3182,7 +3216,15 @@
       "rettifica_help": "Nasce una nuova revisione collegata alla riga inviata, in bozza: rivedila e confermala come le altre.",
       "rettifica_four_eyes": "Le rettifiche di righe inviate richiedono la conferma di due utenti (quattro occhi).",
       "rettifica_done": "Rettifica creata in bozza.",
-      "rettifica_failed": "Rettifica non riuscita."
+      "rettifica_failed": "Rettifica non riuscita.",
+      "category_end_help": "La categoria a fine operazione: la cambia un travaso (T12, M1, M2) o un cambio di categoria.",
+      "dop_title": "Campi {{certification}}",
+      "dop_help": "I campi della partita DOP/IGP (guida SIAN v6 §11.2): quelli che il gestionale conosce sono già compilati, gli altri li completa l'ufficio.",
+      "dop_time_help": "Ore e minuti (HH:MM).",
+      "dop_liters_help": "Litri, al massimo 3 decimali (per esempio 0,750).",
+      "dop_invalid": "Valore non valido: {{field}}.",
+      "rettifica_source_present": "Il fatto c'è ancora nel gestionale: la riga si rettifica con i valori attuali. Per annullarla storna il fatto alla sorgente: l'annullamento nasce da solo.",
+      "rettifica_source_gone": "Il fatto non c'è più nel gestionale: la registrazione inviata si annulla."
     },
     "manual": {
       "title": "Registrata a mano sul portale",
@@ -3195,7 +3237,39 @@
       "save": "Registra",
       "done": "Registrazione manuale salvata.",
       "invalid": "Indica sorgente, numero SIAN, una data non futura e un motivo da {{min}} a {{max}} caratteri.",
-      "failed": "Registrazione manuale non riuscita."
+      "failed": "Registrazione manuale non riuscita.",
+      "open": "Registra a mano",
+      "mode": "Che cosa è stato registrato sul portale",
+      "modes": {
+        "without_fact": "Senza un fatto del gestionale",
+        "fact": "Su un fatto del gestionale"
+      },
+      "description_without_fact": "Registra una riga già inserita a mano sul portale SIAN che nel gestionale non ha un fatto: una classificazione (T10, O0), un cambio di categoria (T11, O1) o un'operazione generica (Z). Diventa acquisita con il numero dell'operazione e conta nella giacenza del registro.",
+      "code": "Codice dell'operazione",
+      "codes": {
+        "T10": "T10 · classificazione dell'olio di un cliente",
+        "O0": "O0 · classificazione dell'olio del frantoio",
+        "T11": "T11 · cambio di categoria dell'olio di un cliente",
+        "O1": "O1 · cambio di categoria dell'olio del frantoio",
+        "Z": "Z · operazione generica"
+      },
+      "code_help": {
+        "T10": "Dall'olio in attesa di classificazione alla sua categoria (conto terzi).",
+        "O0": "Dall'olio in attesa di classificazione alla sua categoria (olio del frantoio).",
+        "T11": "Da una categoria a un'altra (conto terzi).",
+        "O1": "Da una categoria a un'altra (olio del frantoio).",
+        "Z": "Le note sono obbligatorie e spiegano l'operazione."
+      },
+      "tank_optional": "Facoltativa per l'operazione generica.",
+      "customer_help": "Il cliente proprietario dell'olio.",
+      "customer_optional": "Vuoto: l'olio del frantoio.",
+      "mill_subject": "Olio del frantoio: nessun cliente.",
+      "kg_help": "Kg maggiori di zero, al massimo 2 decimali.",
+      "origin_code": "Origine (macro-area SIAN)",
+      "origin_specific": "Origine specifica",
+      "origin_specific_help": "Per le macro-aree che la richiedono (per un DOP/IGP la denominazione), al massimo 60 caratteri.",
+      "notes_required": "Obbligatorie per l'operazione generica Z.",
+      "invalid_without_fact": "Indica codice, botte, cliente (T10, T11), kg, categorie, numero SIAN, una data non futura, le note per Z e un motivo da {{min}} a {{max}} caratteri."
     },
     "rebuild": {
       "open": "Ricrea bozze",
@@ -3313,7 +3387,13 @@
       "run": "Confezionamento #{{id}} · lotto {{lot}}",
       "ddt": "DDT #{{id}} · confezionamento #{{run}}",
       "settlement": "Consegna #{{id}}",
-      "unknown": "Sorgente sconosciuta"
+      "unknown": "Sorgente sconosciuta",
+      "declass_src": "Declassamento DOP/IGP dell'olio travasato (travaso #{{id}})",
+      "declass_dst": "Declassamento DOP/IGP dell'olio della botte di destinazione (travaso #{{id}})",
+      "classification": "Classificazione #{{id}}",
+      "manual": "Inserimento manuale sul portale, senza un fatto del gestionale",
+      "run_labelling": "Etichettatura del lotto {{lot}} (confezionamento #{{id}})",
+      "declass_bio": "Perdita della qualifica biologica dell'olio della botte di destinazione (travaso #{{id}}): scegli il codice"
     },
     "mill_subject": "Frantoio (conto proprio)",
     "third_party": "conto terzi",
@@ -3380,7 +3460,68 @@
       "invalid_policy": "Regole SIAN non valide: controlla i campi segnati.",
       "invalid_filters": "Filtri non validi.",
       "invalid_subject_code": "Codice soggetto SIAN: lettere e cifre, al massimo 20.",
-      "not_found": "Non trovato."
+      "not_found": "Non trovato.",
+      "source_present": "Il fatto c'è ancora nel gestionale: storna il fatto alla sorgente, l'annullamento nasce da solo.",
+      "concurrent_change": "La riga è stata scritta nel frattempo: aggiorna e riprova.",
+      "no_stock": "Il proprietario non ha olio in questa botte in quella data.",
+      "already_reversed": "La classificazione è già stornata.",
+      "category_unchanged": "La categoria è già quella indicata.",
+      "before_registry_start": "La data è prima dell'inizio del registro SIAN ({{registry_start}}).",
+      "invalid_quantity": "Kg maggiori di zero, al massimo 2 decimali.",
+      "notes_required": "Per l'operazione generica Z le note sono obbligatorie.",
+      "invalid_code_allowed": "Codice non ammesso: si registrano solo {{allowed}}.",
+      "invalid_category_allowed": "Categoria non ammessa: {{allowed}}.",
+      "sian_line_sent": "La partita ha righe già inviate al registro SIAN."
+    },
+    "conventional": "Convenzionale",
+    "tanks_load_failed": "Caricamento delle botti non riuscito.",
+    "classifications": {
+      "description": "Dopo l'analisi l'ufficio registra la categoria dell'olio di un proprietario in una botte: dall'olio in attesa di classificazione nasce la bozza T10 (conto terzi) o O0 (frantoio), un cambio di categoria è un T11 o un O1. Le righe che seguono (T6, TL...) prendono la nuova categoria.",
+      "open": "Classifica olio",
+      "new_title": "Classifica l'olio",
+      "new_help": "La botte, il proprietario e la categoria dopo l'analisi: i kg sono la giacenza del proprietario nella botte alla fine di quel giorno.",
+      "owner": "Proprietario",
+      "owner_help": "Chi ha olio nella botte oggi (con i kg), il frantoio o un altro cliente.",
+      "other_customer": "Un altro cliente…",
+      "date": "Data della classificazione",
+      "date_help": "Non futura, non prima dell'inizio del registro SIAN.",
+      "category_to": "Categoria dopo l'analisi",
+      "category_from": "Categoria di partenza",
+      "category_from_help": "Di solito quella del registro: la categoria che il registro dà a quell'olio quel giorno.",
+      "from_register": "Quella del registro",
+      "analysis_ref": "Riferimento dell'analisi",
+      "analysis_help": "Rapporto di prova o panel test, al massimo {{max}} caratteri (facoltativo).",
+      "save": "Registra la classificazione",
+      "done": "Classificazione registrata: {{kg}}, bozza {{code}} nel registro.",
+      "failed": "Classificazione non riuscita.",
+      "invalid": "Indica botte, proprietario, categoria e un motivo da {{min}} a {{max}} caratteri.",
+      "load_failed": "Caricamento delle classificazioni non riuscito.",
+      "caption": "Classificazioni dell'olio",
+      "empty": "Nessuna classificazione con questi filtri",
+      "all_tanks": "Tutte le botti",
+      "any_owner": "Qualsiasi proprietario",
+      "state": "Stato",
+      "active_any": "Tutte",
+      "active_true": "Attive",
+      "active_false": "Stornate",
+      "reversed": "Stornata",
+      "kinds": {
+        "classification": "Classificazione",
+        "declassification": "Cambio di categoria"
+      },
+      "columns": {
+        "date": "Data",
+        "category": "Categoria",
+        "line": "Riga SIAN",
+        "state": "Registrata da",
+        "actions": "Azioni"
+      },
+      "reverse": "Storna",
+      "reverse_title": "Storna la classificazione #{{id}}",
+      "reverse_help": "La classificazione resta nello storico come stornata: la sua bozza si annulla, una riga già inviata riceve un annullamento da confermare.",
+      "reverse_done": "Classificazione #{{id}} stornata.",
+      "reverse_failed": "Storno non riuscito.",
+      "from_tank": "Classificazioni SIAN"
     },
     "_owner": "ADM-4"
   },
@@ -4458,7 +4599,9 @@
       "customer_sian_subject_changed": "Codice soggetto SIAN del cliente modificato",
       "fiscal_document_confirmed": "Documento fiscale \"altro\" confermato",
       "bottling_run_labelled": "Lotto etichettato (TL2)",
-      "settings_changed": "Impostazioni modificate"
+      "settings_changed": "Impostazioni modificate",
+      "sian_classification_recorded": "Classificazione dell'olio registrata",
+      "sian_classification_reversed": "Classificazione dell'olio stornata"
     },
     "title": "Movimenti",
     "subtitle": "Cronologia globale delle azioni registrate dall'applicazione.",
