@@ -89,6 +89,11 @@ export const AUDIT_EVENT_TYPES = [
   'quality.sample_recorded', 'quality.sample_updated', 'quality.sample_voided', 'quality.analysis_recorded',
   'quality.analysis_voided', 'quality.certificate_attached', 'quality.override', 'quality.cold_evaluated',
   'quality.line_created', 'quality.line_updated', 'quality.reading_recorded', 'quality.reading_voided', 'quality.sign_printed',
+  // WG-F: the e-invoices (drafts, generation, sending, SdI receipts, the ZIP, the courtesy copy), the
+  // commercial documents of the cash register, the customer's billing data checked
+  'einvoice.draft_created', 'einvoice.draft_updated', 'einvoice.draft_deleted', 'einvoice.generated', 'einvoice.regenerated',
+  'einvoice.sent', 'einvoice.receipt_imported', 'einvoice.discarded', 'einvoice.courtesy_copy_delivered', 'einvoice.copy_printed',
+  'einvoice.exported', 'rt_document.recorded', 'customer.einvoice_checked',
   // no longer written, older events keep them: F8 replaced customer.notification_sent with
   // customer.notification_requested, F6+ADM-2 the tank movements with stock.movement_recorded
   'customer.notification_sent',

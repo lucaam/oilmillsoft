@@ -122,20 +122,8 @@ describe('routes and capabilities', () => {
 // Wave F (amministrazione-sian-pacchetti.md §2 F0): ADM-3, ADM-4 and ADM-6 filled their pages in;
 // each has its own tests (features/bottling, features/sian, features/byproducts). No placeholder left.
 
-// Wave G placeholders (parere-ondata-g.md §0): WG-Q and WG-F fill them in; until then a page
-// shows its title and calls no API. WG-H filled the HACCP page in (features/haccp has its tests).
-describe('wave G placeholder pages', () => {
-  it.each([
-    ['einvoices', 'Fatture elettroniche', 'einvoice-placeholder'],
-  ])('%s shows its title and calls no API', (id, title, testSubj) => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const { Component } = route(id)
-    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[route(id).path]}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
-    expect(within(screen.getByTestId(testSubj)).getByRole('heading', { name: title })).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-})
+// Wave G (parere-ondata-g.md §0): WG-Q, WG-H and WG-F filled their pages in (features/quality,
+// features/haccp and features/einvoicing have their tests). No placeholder left.
 
 // WG-Q filled the quality in (parere-ondata-g.md §1): the route opens its page on the tanks, with its
 // tabs; it reads the laboratories, the panels, the tanks (its filter) and their quality view, and
@@ -195,10 +183,9 @@ describe('the SIAN registry route', () => {
 // also the legal thresholds. The route is for ADMINS only; inside, a new version of a legal
 // threshold is for the superuser only (thresholds.write), every policy is editable by both
 // (compliance.policy, stock.admin, credits.policy, ADMINS for the notifications). The wave F
-// sections: bottling (ADM-3) and sian (ADM-4) read their own policy. The wave G sections (quality,
-// spreading, einvoicing) and the pomace panel of the by-products hold the G0 placeholders: no
-// request until WG-Q, WG-S and WG-F; haccp (WG-H) reads its section, the registers and the
-// retention report.
+// sections: bottling (ADM-3) and sian (ADM-4) read their own policy. The wave G sections: quality
+// (WG-Q), spreading and the pomace (WG-S), einvoicing (WG-F) read their sections, haccp (WG-H) its
+// section, the registers and the retention report.
 describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeout: 20_000 }, () => {
   const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
   const ANSWERS = {
@@ -261,6 +248,11 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     },
     // WG-S: the spreading section and its rule sets
     '/admin-policy/spreading/': { spreading_region: '', av_storage_warning_days: 25, updated_at: null, updated_by_username: null },
+    // WG-F: the e-invoicing section
+    '/admin-policy/einvoicing/': {
+      einvoice_adapter: 'manual_xml_v1', rt_adapter: 'manual', einvoice_retention_years: 10, bollo_charged_to_customer: false,
+      updated_at: null, updated_by_username: null,
+    },
     '/spreading/rule-sets/': [],
   }
   // the API path of a request, without the base and the query
@@ -352,8 +344,12 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     const spreading = open('spreading')
     expect(await within(spreading).findByTestId('policy-spreading-save')).toBeInTheDocument()
 
-    // wave G (G0): the e-invoicing tab still opens an empty panel
-    for (const id of ['einvoicing']) expect(open(id)).toBeEmptyDOMElement()
+    // einvoicing (WG-F): the adapters, the retention years and the stamp duty, editable by the ADMINS
+    const einvoicing = open('einvoicing')
+    expect(await within(einvoicing).findByTestId('policy-einvoicing-adapter')).toHaveValue('manual_xml_v1')
+    expect(within(einvoicing).getByTestId('policy-einvoicing-retention')).toHaveValue(10)
+    expect(within(einvoicing).getByTestId('policy-einvoicing-adapter')).not.toBeDisabled()
+    expect(within(einvoicing).getByTestId('policy-einvoicing-save')).toBeInTheDocument()
 
     // haccp (WG-H): the section, the registers and the retention report, editable by the ADMINS
     const haccp = open('haccp')
@@ -374,6 +370,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
       'GET /admin-policy/notifications/', 'GET /admin-policy/byproducts/', 'GET /admin-policy/bottling/',
       'GET /admin-policy/sian/', 'GET /admin-policy/haccp/', 'GET /haccp/registers/', 'GET /haccp/retention/',
       'GET /admin-policy/spreading/', 'GET /spreading/rule-sets/', 'GET /admin-policy/quality/',
+      'GET /admin-policy/einvoicing/',
     ]))
   })
 })

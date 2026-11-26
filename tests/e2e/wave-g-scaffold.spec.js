@@ -2,22 +2,21 @@ const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 
 // Wave G foundations (parere-ondata-g.md §0, with the orchestrator's decisions at the top): the
-// three new menu entries with their pages, by role (the quality filled in by WG-Q, quality.spec.js;
-// WG-F and WG-H fill the other placeholders in); the pomace, the vegetation water and the spreading as tabs of the by-products page, next
-// to the pit (WG-S); the four new sections of "Regole amministrative", each holding the panel of
-// its package (empty until the package fills it in). The pages are for the staff; the tablet,
-// the forklift and the viewer are denied them.
+// three new menu entries with their pages, by role (WG-Q, WG-F and WG-H filled them in:
+// quality.spec.js, einvoices.spec.js and haccp.spec.js cover them); the pomace, the vegetation
+// water and the spreading as tabs of the by-products page, next to the pit (WG-S); the four new
+// sections of "Regole amministrative", each holding the panel of its package. The pages are for
+// the staff; the tablet, the forklift and the viewer are denied them.
 const QUALITY = /^(Qualità|Quality)$/
 const EINVOICES = /^(Fatture elettroniche|E-invoices)$/
 const HACCP = /^HACCP$/
 const BYPRODUCTS = /^(Sottoprodotti|By-products)$/
 const ADMIN_POLICIES = /^(Regole amministrative|Administrative rules)$/
 const DENIED = /Non hai permesso|You do not have permission/i
-// [menu label, path, placeholder] (WG-H filled the HACCP page in: its root, haccp-page, with its
-// title; haccp.spec.js covers it)
+// [menu label, path, the root of its page, with its title]
 const PAGES = [
   [QUALITY, '/quality', 'quality-page'],
-  [EINVOICES, '/einvoices', 'einvoice-placeholder'],
+  [EINVOICES, '/einvoices', 'einvoice-page'],
   [HACCP, '/haccp', 'haccp-page'],
 ]
 // [tab id, its name, its content] of the by-products page, after the pit's tabs (WG-S fills them:
@@ -64,12 +63,12 @@ test.describe('Ondata G: fondamenta', () => {
       for (const [label] of PAGES) await expect(sidebar.getByRole('link', { name: label })).toBeVisible()
     })
 
-    await test.step('Each entry opens its placeholder page', async () => {
-      for (const [label, path, placeholder] of PAGES) {
+    await test.step('Each entry opens its page', async () => {
+      for (const [label, path, root] of PAGES) {
         await sidebar.getByRole('link', { name: label }).click()
         await expect(page).toHaveURL(new RegExp(`${path}$`))
-        await expect(page.locator(`[data-test-subj="${placeholder}"]`)).toBeVisible()
-        await expect(page.locator(`[data-test-subj="${placeholder}"]`).getByRole('heading', { name: label })).toBeVisible()
+        await expect(page.locator(`[data-test-subj="${root}"]`)).toBeVisible()
+        await expect(page.locator(`[data-test-subj="${root}"]`).getByRole('heading', { name: label })).toBeVisible()
       }
     })
 
@@ -94,7 +93,7 @@ test.describe('Ondata G: fondamenta', () => {
         await expect(page.locator(`[data-test-subj="admin-policies-panel-${section}"]`)).toBeAttached()
         await expect(page.locator('[data-test-subj="admin-policies-panel-compliance"]')).toHaveCount(0)
       }
-      // the by-products section keeps the pit's policy, the pomace panel after it is still empty
+      // the by-products section keeps the pit's policy, with the pomace panel after it
       await page.locator('[data-test-subj="admin-policies-tab-byproducts"]').click()
       await expect(page.locator('[data-test-subj="admin-policies-panel-byproducts"] [data-test-subj="policy-byprod-save"]')).toBeVisible()
     })
@@ -105,10 +104,10 @@ test.describe('Ondata G: fondamenta', () => {
     await page.goto('/dashboard')
     const sidebar = page.locator('[data-test-subj="app-sidebar"]')
     await expect(page.locator('[data-test-subj="dashboard-metric-customers"]')).toBeVisible()
-    for (const [label, path, placeholder] of PAGES) {
+    for (const [label, path, root] of PAGES) {
       await expect(sidebar.getByRole('link', { name: label })).toBeVisible()
       await page.goto(path)
-      await expect(page.locator(`[data-test-subj="${placeholder}"]`)).toBeVisible()
+      await expect(page.locator(`[data-test-subj="${root}"]`)).toBeVisible()
       await expect(page.locator('body')).not.toContainText(DENIED)
     }
     await openByProductTabs(page)
@@ -122,10 +121,10 @@ test.describe('Ondata G: fondamenta', () => {
       await page.goto(start)
       await expect(page).toHaveURL(new RegExp(`${start}$`))
       for (const [label] of PAGES) await expect(page.getByRole('link', { name: label })).toHaveCount(0)
-      for (const [, path, placeholder] of PAGES) {
+      for (const [, path, root] of PAGES) {
         await page.goto(path)
         await expect(page.locator('body')).toContainText(DENIED)
-        await expect(page.locator(`[data-test-subj="${placeholder}"]`)).toHaveCount(0)
+        await expect(page.locator(`[data-test-subj="${root}"]`)).toHaveCount(0)
       }
       for (const [id, , placeholder] of BYPRODUCT_TABS) {
         await page.goto(`/byproducts?tab=${id}`)

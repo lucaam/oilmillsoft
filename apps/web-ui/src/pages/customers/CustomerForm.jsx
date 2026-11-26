@@ -39,6 +39,7 @@ import CreditBadge from '../../features/credits/CreditBadge'
 import CustomerAccountPanel, { customerAccountTab } from '../../features/credits/CustomerAccountPanel'
 import CustomerCompliancePanel, { customerComplianceTab } from '../../features/compliance/CustomerCompliancePanel'
 import CustomerStockPanel, { customerStockTab } from '../../features/stock/CustomerStockPanel'
+import CustomerEInvoicePanel, { customerEInvoiceTab } from '../../features/einvoicing/CustomerEInvoicePanel'
 import SianSubjectCodeField from '../../features/sian/SianSubjectCodeField'
 import { customerChanges } from './customerConflictFields'
 import {
@@ -114,7 +115,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
 
   // Tabs that features add to the flyout of an existing customer (fase-2-pagamenti-e-limiti.md
   // §2.8; amministrazione-sian-pacchetti.md §2 E0). Contract: customerAccountTab /
-  // customerComplianceTab / customerStockTab ({ user, customer }) ->
+  // customerComplianceTab / customerStockTab / customerEInvoiceTab ({ user, customer }) ->
   // { id, labelKey, 'data-test-subj' } | null; the panel gets { customer, user, onChanged }.
   // With no tab the flyout is the form alone. While a tab is open the form stays mounted (what
   // was typed is kept) but hidden, and so is its save button.
@@ -124,6 +125,8 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
         { tab: customerAccountTab({ user, customer: slotCustomer }), Panel: CustomerAccountPanel },
         { tab: customerComplianceTab({ user, customer: slotCustomer }), Panel: CustomerCompliancePanel },
         { tab: customerStockTab({ user, customer: slotCustomer }), Panel: CustomerStockPanel },
+        // wave G (WG-F): the customer's FatturaPA data (recipient code, PEC, fiscal regime) and their check
+        { tab: customerEInvoiceTab({ user, customer: slotCustomer }), Panel: CustomerEInvoicePanel },
       ].filter((entry) => entry.tab)
     : []
   const [tabId, setTabId] = useState(null) // null: the form

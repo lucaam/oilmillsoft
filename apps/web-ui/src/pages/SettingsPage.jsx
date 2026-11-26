@@ -24,6 +24,8 @@ import { notificationLabelKey, notificationTypesFor } from '../notifications/not
 import { invalidateOilSettings } from '../features/oil/oilSettings'
 // wave F (ADM-3): the mill's legal data, the sender of the DDT
 import MillLegalDataPanel from '../features/bottling/MillLegalDataPanel'
+// wave G (WG-F): the mill's FatturaPA data (regime, seat, REA, IBAN, its channel)
+import MillEInvoiceDataPanel from '../features/einvoicing/MillEInvoiceDataPanel'
 
 const defaultSettings = {
   box_tare_kg: '5.500',
@@ -379,6 +381,8 @@ export default function SettingsPage({ user, refreshUser }) {
 
             <EuiSpacer size="l" />
             <MillLegalDataPanel user={user} />
+            <EuiSpacer size="l" />
+            <MillEInvoiceDataPanel user={user} />
           </>
         )}
       </EuiPageTemplate.Section>

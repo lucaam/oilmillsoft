@@ -122,6 +122,9 @@ export const CAPABILITIES = Object.freeze({
   // WG-F §3: generating and sending an e-invoice, importing its SdI receipts; the void
   'einvoice.issue': STAFF,
   'einvoice.void': ADMINS,
+  // an invoice of partite already certified by another document (`override_reason`, §3.7), a
+  // void or a return of the cash register (`rt_original_id`): fields_require(ADMINS, ...)
+  'einvoice.override': ADMINS,
   'einvoicing.policy': ADMINS, // PATCH /admin-policy/einvoicing/
   // WG-H §4: the entries of the registers, the non-conformities, the compliance documents
   'haccp.write': STAFF,

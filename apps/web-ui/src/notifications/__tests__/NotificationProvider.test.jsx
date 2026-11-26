@@ -285,7 +285,10 @@ describe('NotificationProvider office toasts (WP-NOT)', () => {
     const stored = JSON.parse(window.localStorage.getItem('oilmill_notifications:v2:3'))
     expect(stored[0].eventType).toBe('payment.recorded')
     expect(stored[0].payload).toEqual({ event: 'payment.recorded' })
-    expect(JSON.stringify(stored)).not.toContain('77')
+    // the generated id and the timestamp hold Date.now(), which may contain "77": leave them out
+    const kept = stored.map(({ id: _id, createdAt: _createdAt, ...rest }) => rest)
+    expect(JSON.stringify(kept)).not.toContain('customer_id')
+    expect(JSON.stringify(kept)).not.toContain('77')
     unmount()
   })
 })

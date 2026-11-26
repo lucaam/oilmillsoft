@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 import {
   EuiBadge,
   EuiBasicTable,
@@ -41,6 +42,11 @@ import { DOCUMENT_KINDS, errorText, loadAccount, newIdempotencyKey, parseAmount,
 // and a note (C3), one of subtype "other" waits for an administrator's confirmation
 // (`fiscal-confirm`, filter `fiscal-filter-to-confirm`); a void says why, with the corrective
 // document of a fiscal cancellation (C4, VoidModal).
+// Wave G (WG-F): an e-invoice of the SdI (`source: sdi`, badge `fiscal-badge-sdi`) is never voided
+// here (409 einvoice_credit_note_required): its row leads to the e-invoices
+// (`fiscal-einvoice-credit-note`), where an administrator issues the credit note (TD04). A credit
+// note, a self-invoice, an RT void or return certify nothing: linking them is refused with
+// document_not_linkable (its text in credits.errors).
 const PAGE_SIZE = 25
 
 function NewDocumentFlyout({ onClose, onSaved }) {
@@ -211,6 +217,7 @@ function NewDocumentFlyout({ onClose, onSaved }) {
 
 export default function FiscalDocumentsTab({ user }) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const { addToast } = useNotificationContext()
   const [rows, setRows] = useState([])
   const [count, setCount] = useState(0)
@@ -278,7 +285,10 @@ export default function FiscalDocumentsTab({ user }) {
 
   const columns = [
     { field: 'kind', name: t('credits.fiscal.kind'), render: (value, row) => (
-      <>{t(`credits.document_kinds.${value}`)}{row.other_kind ? ` · ${t(`credits.other_kinds.${row.other_kind}`)}` : ''}</>
+      <>
+        {t(`credits.document_kinds.${value}`)}{row.other_kind ? ` · ${t(`credits.other_kinds.${row.other_kind}`)}` : ''}
+        {row.source === 'sdi' && <> <EuiBadge color="primary" data-test-subj="fiscal-badge-sdi">{t('credits.fiscal.sdi_badge')}</EuiBadge></>}
+      </>
     ) },
     { field: 'number', name: t('credits.payment.document_number'), render: (value, row) => `${value}${row.rt_serial ? ` (${row.rt_serial})` : ''}` },
     { field: 'issued_on', name: t('credits.payment.document_date') },
@@ -311,11 +321,23 @@ export default function FiscalDocumentsTab({ user }) {
     }] : []),
     ...(can(user, 'fiscal_documents.void') ? [{
       name: t('credits.columns.actions'),
-      render: (row) => (row.voided ? null : (
-        <OnlineOnly showReason={false}>
-          <EuiButtonEmpty size="xs" color="danger" onClick={() => setVoiding(row)} data-test-subj="fiscal-void">{t('credits.fiscal.void')}</EuiButtonEmpty>
-        </OnlineOnly>
-      )),
+      render: (row) => {
+        if (row.voided) return null
+        // an e-invoice is voided by its credit note (TD04), issued from the e-invoices
+        if (row.source === 'sdi') {
+          return (
+            <EuiButtonEmpty size="xs" iconType="popout" onClick={() => navigate('/einvoices?tab=issued')} title={t('credits.fiscal.sdi_void_help')}
+              data-test-subj="fiscal-einvoice-credit-note">
+              {t('credits.fiscal.sdi_credit_note')}
+            </EuiButtonEmpty>
+          )
+        }
+        return (
+          <OnlineOnly showReason={false}>
+            <EuiButtonEmpty size="xs" color="danger" onClick={() => setVoiding(row)} data-test-subj="fiscal-void">{t('credits.fiscal.void')}</EuiButtonEmpty>
+          </OnlineOnly>
+        )
+      },
     }] : []),
   ]
 

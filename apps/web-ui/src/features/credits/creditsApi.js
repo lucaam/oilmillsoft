@@ -23,6 +23,8 @@ export const RECON_CODES = Object.freeze([
   'MILLING_WITHOUT_SIAN', 'SIAN_OIL_MISMATCH', 'SALE_WITHOUT_DOCUMENT',
   // wave G (WG-S): the vegetation water stored beyond the limit
   'AV_STORAGE_OVER_30_DAYS',
+  // wave G (WG-F): a commercial document of the RT whose electronic part is not its POS payments
+  'RT_POS_MISMATCH',
 ])
 export const REASON_MIN = 10 // a document to be issued, closing an item
 export const VOID_REASON_MIN = 3 // voids and agreed due dates
