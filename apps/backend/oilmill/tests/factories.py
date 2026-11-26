@@ -5,6 +5,10 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 import factory
+
+# Times: `factory.LazyFunction(lambda: timezone.now())`, never `LazyFunction(timezone.now)`: the latter
+# captures the function at import, so a test that patches timezone.now (sian_helpers.setup_time)
+# would get objects dated with the real clock and fail on another day.
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
@@ -128,7 +132,7 @@ class WeighingFactory(factory.django.DjangoModelFactory):
     customer = factory.SubFactory(CustomerFactory)
     source = "test"
     source_ref = factory.Sequence(lambda n: f"test-{n}")
-    occurred_at = factory.LazyFunction(timezone.now)
+    occurred_at = factory.LazyFunction(lambda: timezone.now())
     net_kg = Decimal("250.000")
     tare_kg = Decimal("11.000")
     is_validated = True
@@ -162,7 +166,7 @@ class MillingBatchFactory(factory.django.DjangoModelFactory):
         model = MillingBatch
 
     ticket = factory.SubFactory(QueueTicketFactory, status=QueueTicket.STATUS_MILLING)
-    started_at = factory.LazyFunction(timezone.now)
+    started_at = factory.LazyFunction(lambda: timezone.now())
 
 
 # --- Phase 2 (docs/specs/fase-2-funzioni-competitor.md §4) -----------------------------------
@@ -242,7 +246,7 @@ class DeliveryReceiptFactory(factory.django.DjangoModelFactory):
     campaign = factory.LazyAttribute(lambda obj: Campaign.for_date(timezone.localtime(obj.weighing.occurred_at).date()))
     number = factory.Sequence(lambda n: n + 1)
     print_count = 1
-    last_printed_at = factory.LazyFunction(timezone.now)
+    last_printed_at = factory.LazyFunction(lambda: timezone.now())
 
 
 class OilSettlementFactory(factory.django.DjangoModelFactory):
@@ -332,7 +336,7 @@ class OilCorrectionFactory(factory.django.DjangoModelFactory):
     batch = factory.SubFactory(
         MillingBatchFactory,
         ticket__status=QueueTicket.STATUS_COMPLETED,
-        completed_at=factory.LazyFunction(timezone.now),
+        completed_at=factory.LazyFunction(lambda: timezone.now()),
         oil_liters=Decimal("41.25"),
         oil_kg=Decimal("37.79"),
         oil_density_kg_per_l=Decimal("0.9160"),
@@ -372,6 +376,8 @@ class TankMovementFactory(factory.django.DjangoModelFactory):
     storage_tank = factory.SubFactory(StorageTankFactory)
     movement_type = TankMovement.TYPE_LOAD
     liters = Decimal("10.00")
+    # the model's default=timezone.now is captured at import: a patched clock would not reach it
+    moved_at = factory.LazyFunction(lambda: timezone.now())
 
 
 class PartitaCreditFactory(factory.django.DjangoModelFactory):
@@ -500,7 +506,7 @@ class BottlingRunFactory(factory.django.DjangoModelFactory):
     lot_year = 2026
     lot_number = factory.Sequence(lambda n: n + 1)
     lot_code = factory.LazyAttribute(lambda obj: f"L{obj.lot_year % 100:02d}-{obj.lot_number:04d}")
-    performed_at = factory.LazyFunction(timezone.now)
+    performed_at = factory.LazyFunction(lambda: timezone.now())
     performed_on = factory.LazyAttribute(lambda obj: timezone.localtime(obj.performed_at).date())
     bulk_kg = Decimal("137.40")
     liters_obtained = Decimal("150.00")
@@ -514,6 +520,7 @@ class BottlingRunFactory(factory.django.DjangoModelFactory):
         owner=factory.SelfAttribute("..owner"),
         kg=factory.SelfAttribute("..bulk_kg"),
         liters=factory.SelfAttribute("..liters_obtained"),
+        moved_at=factory.SelfAttribute("..performed_at"),  # the bulk leaves the tank when the lot is made
     )
     performed_by = factory.SubFactory(UserFactory, role=UserProfile.ROLE_OFFICE)
 
@@ -648,7 +655,7 @@ class ByProductMovementFactory(factory.django.DjangoModelFactory):
     direction = ByProductMovement.DIRECTION_IN
     units = 50
     kg = factory.LazyAttribute(lambda obj: (obj.units * obj.product.unit_weight_kg).quantize(CENT, rounding=ROUND_HALF_UP))
-    occurred_at = factory.LazyFunction(timezone.now)
+    occurred_at = factory.LazyFunction(lambda: timezone.now())
 
 
 class ByProductSaleFactory(factory.django.DjangoModelFactory):
@@ -737,7 +744,7 @@ class OilSampleFactory(factory.django.DjangoModelFactory):
 
     campaign = factory.LazyFunction(Campaign.current)
     code = factory.Sequence(lambda n: f"C-{n + 1:04d}")
-    sampled_at = factory.LazyFunction(timezone.now)
+    sampled_at = factory.LazyFunction(lambda: timezone.now())
     tank = factory.SubFactory(StorageTankFactory)
     owner = factory.SubFactory(CustomerFactory)
     represented_kg = Decimal("500.00")
@@ -791,7 +798,7 @@ class MillingTemperatureReadingFactory(factory.django.DjangoModelFactory):
     milling_batch = factory.SubFactory(MillingBatchFactory)
     line = factory.SubFactory(ProcessingLineFactory)
     point = MillingTemperatureReading.POINT_MALAXER_PASTE
-    measured_at = factory.LazyFunction(timezone.now)
+    measured_at = factory.LazyFunction(lambda: timezone.now())
     celsius = Decimal("24.5")
     source = MillingTemperatureReading.SOURCE_MANUAL
 
@@ -829,7 +836,7 @@ class PomaceMovementFactory(factory.django.DjangoModelFactory):
     kind = PomaceMovement.KIND_THEORETICAL_PRODUCTION
     direction = PomaceMovement.DIRECTION_IN
     kg = Decimal("400.00")
-    occurred_at = factory.LazyFunction(timezone.now)
+    occurred_at = factory.LazyFunction(lambda: timezone.now())
     campaign = factory.LazyFunction(Campaign.current)
     ticket = factory.SubFactory(QueueTicketFactory, status=QueueTicket.STATUS_COMPLETED, olives_kg=Decimal("1000.00"))
 
@@ -854,7 +861,7 @@ class VegetationWaterMovementFactory(factory.django.DjangoModelFactory):
     kind = VegetationWaterMovement.KIND_PRODUCTION
     direction = VegetationWaterMovement.DIRECTION_IN
     m3 = Decimal("2.000")
-    occurred_at = factory.LazyFunction(timezone.now)
+    occurred_at = factory.LazyFunction(lambda: timezone.now())
     campaign = factory.LazyFunction(Campaign.current)
 
 
@@ -985,7 +992,7 @@ class EInvoiceFactory(factory.django.DjangoModelFactory):
                 FiscalDocumentFactory, kind=FiscalDocument.KIND_INVOICE, source=FiscalDocument.SOURCE_SDI,
                 amount=Decimal("104.00"), customer=factory.SelfAttribute("..customer"),
             ),
-            generated_at=factory.LazyFunction(timezone.now),
+            generated_at=factory.LazyFunction(lambda: timezone.now()),
             taxable_amount=Decimal("100.00"),
             vat_amount=Decimal("4.00"),
             total_amount=Decimal("104.00"),
@@ -1044,7 +1051,7 @@ class NonConformityFactory(factory.django.DjangoModelFactory):
 
     year = 2026
     number = factory.Sequence(lambda n: n + 1)
-    opened_at = factory.LazyFunction(timezone.now)
+    opened_at = factory.LazyFunction(lambda: timezone.now())
     description = "Guarnizione del decanter usurata"
 
 
@@ -1055,7 +1062,7 @@ class HaccpEntryFactory(factory.django.DjangoModelFactory):
         model = HaccpEntry
 
     register_type = factory.SubFactory(HaccpRegisterTypeFactory)
-    occurred_at = factory.LazyFunction(timezone.now)
+    occurred_at = factory.LazyFunction(lambda: timezone.now())
     area = "Gramola 1"
     outcome = HaccpEntry.OUTCOME_OK
 
