@@ -13,6 +13,11 @@
   "brand": "OilMill",
   "access_denied": "Non hai permesso di accedere a questa pagina",
   "nav": {
+    "purchases": "Acquisti",
+    "cooperative": "Soci",
+    "bookings": "Prenotazioni",
+    "products": "Prodotto finito",
+    "retail": "Banco",
     "quality": "Qualità",
     "haccp": "HACCP",
     "einvoices": "Fatture elettroniche",
@@ -2429,7 +2434,12 @@
       "quality": "Qualità",
       "spreading": "Spandimento",
       "einvoicing": "Fatturazione elettronica",
-      "haccp": "HACCP"
+      "haccp": "HACCP",
+      "own_account": "Conto proprio",
+      "cooperative": "Cooperativa",
+      "booking": "Prenotazioni",
+      "labels": "Etichette",
+      "retail": "Banco"
     },
     "_owner": "E0"
   },
@@ -5836,6 +5846,21 @@
       "file_content_mismatch": "Il contenuto del file non corrisponde alla sua estensione."
     },
     "_owner": "WG-H"
+  },
+  "purchases": {
+    "_owner": "WH-P"
+  },
+  "cooperative": {
+    "_owner": "WH-C"
+  },
+  "booking": {
+    "_owner": "WH-B"
+  },
+  "labels": {
+    "_owner": "WH-E"
+  },
+  "retail": {
+    "_owner": "WH-R"
   },
   "notification_events": {
     "staff": {

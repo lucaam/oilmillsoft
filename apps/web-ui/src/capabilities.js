@@ -19,6 +19,10 @@ export const POLICY_DEFAULTS = Object.freeze({
   stock_adjustment_roles: 'admins', // F6+ADM-2 §4.2
   reconciliation_close_roles: 'admins', // WP-PAG+ADM-5 §5.2
   sian_confirm_roles: 'admins', // ADM-4 §9.2
+  // docs/specs/parere-ondata-h.md H0-7: voiding a payment to a supplier (WH-P §1.2 point 10)
+  // and a counter sale (WH-R §5.2 point 6)
+  supplier_payment_void_roles: 'admins',
+  retail_void_roles: 'admins',
 })
 const policy = (field) => Object.freeze({ policy: field })
 
@@ -130,6 +134,37 @@ export const CAPABILITIES = Object.freeze({
   'haccp.write': STAFF,
   'haccp.policy': ADMINS, // PATCH /admin-policy/haccp/, the registers' activation, the retention report
   'haccp.training': ADMINS, // the training certificates: they name a person (haccp/training/)
+  // docs/specs/parere-ondata-h.md (H0-8), with the PATCH of each new policy section (H0-7) and
+  // the two new `*_roles` fields of AdminPolicy (H0-7 ROLE_FIELDS)
+  // WH-P §1: contracts, olive intakes, bulk oil purchases and sales, supplier documents; the
+  // payments to the suppliers (WH-C pays the members' advances and balances with them too)
+  'purchases.write': STAFF,
+  'purchases.prices': ADMINS, // contracts, prices, approving the valuation of an intake
+  'supplier_payments.write': STAFF,
+  'supplier_payments.void': policy('supplier_payment_void_roles'),
+  'own_account.policy': ADMINS, // PATCH of the section own_account
+  // WH-C §2: the members' register holds personal and economic data (ADMINS, also to read)
+  'cooperative.members': ADMINS,
+  'cooperative.settlement': ADMINS, // settlement plans, advances, approval, ristorni
+  'cooperative.policy': ADMINS,
+  // WH-B §3: the server grants booking.manage to the STAFF and its reads to the tablet too
+  // (capability("booking.manage", read=(TABLET,))); booking.read is that read on the UI side
+  'booking.read': QUEUE_OPERATORS,
+  'booking.manage': STAFF, // calendars, closures, confirming or cancelling a booking
+  'booking.checkin': QUEUE_OPERATORS, // the check-in: the booking becomes a partita
+  'booking.policy': ADMINS,
+  // WH-E §4: the label data of the articles, the texts, the templates; the prints
+  'labels.write': STAFF,
+  'labels.print': STAFF,
+  'labels.policy': ADMINS,
+  // WH-R §5: the counter sale with the cash register (RT); voids and returns follow the policy
+  'retail.sell': STAFF,
+  'retail.void': policy('retail_void_roles'),
+  'retail.policy': ADMINS,
+  // WH-I §6 (optional, read-only): readings and the devices
+  'plant.read': STAFF,
+  'plant.devices': ADMINS,
+  'plant.policy': ADMINS,
 })
 
 // own keys only: a name such as "constructor" is no capability and no group

@@ -13,7 +13,8 @@ const keysOf = (tree, prefix = '') => Object.entries(tree).flatMap(([key, value]
 // Wave E (amministrazione-sian-pacchetti.md §2 E0, §11.3) hands portal, molenda, notices,
 // credits and compliance to its packages and adds its own namespaces after compliance; wave F
 // (§2 F0) adds bottling, sian and byproducts after admin_policies; wave G (parere-ondata-g.md §0)
-// adds quality, pomace, einvoicing and haccp after byproducts.
+// adds quality, pomace, einvoicing and haccp after byproducts; wave H (parere-ondata-h.md §0) adds
+// purchases, cooperative, booking, labels and retail after haccp.
 const PHASE_2_NAMESPACES = {
   offline: 'WP3',
   oil: 'WP-OLIO',
@@ -43,6 +44,12 @@ const PHASE_2_NAMESPACES = {
   pomace: 'WG-S',
   einvoicing: 'WG-F',
   haccp: 'WG-H',
+  // wave H (parere-ondata-h.md §0, §8): the labels block holds the finished product too (WH-E)
+  purchases: 'WH-P',
+  cooperative: 'WH-C',
+  booking: 'WH-B',
+  labels: 'WH-E',
+  retail: 'WH-R',
 }
 
 describe('translations', () => {
@@ -58,7 +65,7 @@ describe('translations', () => {
     }
   })
 
-  it('put the offline namespace right after notifications_panel, then the competitor, payments, wave E, F and G ones', () => {
+  it('put the offline namespace right after notifications_panel, then the competitor, payments, wave E, F, G and H ones', () => {
     const expected = Object.keys(PHASE_2_NAMESPACES)
     for (const locale of [itLocale, enLocale]) {
       const namespaces = Object.keys(locale)
