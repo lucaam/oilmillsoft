@@ -53,6 +53,9 @@ pickup back (``credits.on_collected``). Movements are never deleted. A partita w
 correction waiting for its second approval is not delivered (409 ``correction_pending``, also in
 the preview).
 
+Wave H (H0-1): a delivery exists for a third-party partita only: the preview, the record and the
+undo of an own partita answer 409 ``own_partita_not_supported`` (``partita.require_third_party``).
+
 Lock order (§1.4): capacity, weighings, ticket, batch, charges and delivery, tanks by id.
 Audit ``delivery.recorded`` / ``delivery.undone`` with ids, customer number, kg, amounts and
 codes (the override reason included, never the notes).
@@ -79,6 +82,7 @@ from . import compliance, credits, pricing, reconciliation, sian_hooks, stock
 from . import queue as queue_service
 from .audit import record as audit
 from .oil import yield_percent as oil_yield_percent
+from .partita import require_third_party
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -430,6 +434,7 @@ def check_confirmations(warnings, codes, reasons, items=None):
 
 
 def _check_deliverable(ticket):
+    require_third_party(ticket)  # H0-1: an own partita has no delivery
     if OilSettlement.objects.filter(ticket_id=ticket.id).exists():
         raise DeliveryError(409, "already_delivered", "La consegna di questa partita è già registrata.", ticket_id=ticket.id)
     if ticket.status not in DELIVERABLE:
@@ -625,6 +630,7 @@ def undo(ticket_id, *, actor):
     ``credit_has_payments`` (credits) and ``stock_negative`` leave the delivery as it is."""
     with transaction.atomic():
         ticket, _batch = _lock(ticket_id)
+        require_third_party(ticket)
         settlement = OilSettlement.objects.select_for_update().filter(ticket=ticket).first()
         if settlement is None:
             raise DeliveryError(409, "no_delivery", "La partita non ha una consegna registrata.", current_status=ticket.status)

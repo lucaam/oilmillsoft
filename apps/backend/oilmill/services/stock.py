@@ -70,7 +70,7 @@ from ..models import (
 from . import sian_hooks, staff_alerts, thresholds
 from .audit import record as audit
 from .oil import DEFAULT_DENSITY
-from .partita import partita_group_key
+from .partita import customer_number_of, is_third_party, partita_group_key, require_third_party
 
 logger = logging.getLogger(__name__)
 
@@ -804,7 +804,12 @@ def _load_batch(batch, tank, *, actor, acknowledge=None):
 def on_milling_completed(batch, *, destination=None, tank_id=None, actor):
     """The destination of a completed milling (§4.3): the body's, else the batch's previous
     one (reopened and completed again, the undo of a reopening included), else the policy's.
-    T0B loads the oil into the tank. Returns ``(movements, warnings)``."""
+    T0B loads the oil into the tank. Returns ``(movements, warnings)``. Wave H (H0-1): the milling
+    of an own partita is the own account's (``purchases.on_own_milling_completed``, WH-P)."""
+    if not is_third_party(batch.ticket):
+        from . import purchases  # at call time: WH-P's services move the oil through this module
+
+        return purchases.on_own_milling_completed(batch, destination=destination, tank_id=tank_id, actor=actor)
     if destination is None:
         if batch.sian_mode in DESTINATIONS:
             destination = batch.sian_mode
@@ -826,7 +831,12 @@ def on_milling_completed(batch, *, destination=None, tank_id=None, actor):
 
 def on_milling_reopened(batch, *, actor):
     """Reverse the live T0B movements of the milling ("Molitura riaperta"). The batch keeps
-    ``sian_mode`` and ``storage_tank``: the next completion without a destination reuses them."""
+    ``sian_mode`` and ``storage_tank``: the next completion without a destination reuses them.
+    Wave H (H0-1): an own milling's load is the own account's (``purchases.on_own_milling_reopened``)."""
+    if not is_third_party(batch.ticket):
+        from . import purchases
+
+        return purchases.on_own_milling_reopened(batch, actor=actor)
     movements = _batch_movements(batch)
     if not movements:
         return []
@@ -927,6 +937,8 @@ def change_destination(batch_id, *, sian_mode, tank_id=None, actor, acknowledge=
         if ticket_id is None:
             raise StockError(404, "not_found", "Molitura non trovata.")
         ticket = QueueTicket.objects.select_for_update(of=("self",)).select_related("customer").get(pk=ticket_id)
+        # wave H (H0-1): T0A/T0B are the third-party destinations; an own milling's tank is WH-P's
+        require_third_party(ticket)
         batch = MillingBatch.objects.select_for_update(of=("self",)).filter(pk=batch_id).first()
         if batch is None:
             raise StockError(404, "not_found", "Molitura non trovata.")
@@ -957,7 +969,7 @@ def change_destination(batch_id, *, sian_mode, tank_id=None, actor, acknowledge=
             after = {"sian_mode": batch.sian_mode, "tank_id": batch.storage_tank_id}
             audit("milling.destination_changed",
                   {"batch_id": batch.id, "ticket_id": ticket.id, "queue_number": ticket.queue_number,
-                   "customer_number": ticket.customer.customer_number, "movement_ids": [movement.id for movement in movements]},
+                   "customer_number": customer_number_of(ticket), "movement_ids": [movement.id for movement in movements]},
                   actor=actor, target=ticket, before=before, after=after)
             sian_hooks.on_destination_changed(batch, actor=actor)
             publish_ticket_updated(ticket, actor=actor, batch_id=batch.id)

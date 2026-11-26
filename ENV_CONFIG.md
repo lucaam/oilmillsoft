@@ -55,6 +55,7 @@ The backend uses environment variables defined in `docker-compose.yml`:
 - `OILMILL_SECRET_KEY_FALLBACKS`: comma-separated previous keys, to rotate `OILMILL_SECRET_KEY` without logging everybody out.
 - `OILMILL_SCALE_DEVICE_TOKEN`, `OILMILL_FORKLIFT_DEVICE_TOKEN`: keys of the scale reader and of the forklift daemon (at least 24 characters, e.g. `python -c "import secrets; print(secrets.token_urlsafe(32))"`). They are applied at startup by `manage.py ensure_device_tokens`; the devices send them as `Authorization: Device <key>`. The development defaults in `docker-compose.yml` are refused when `OILMILL_DEBUG` is off.
 - `OILMILL_TEMPERATURE_DEVICE_TOKEN` (wave G, WG-Q): the key of the temperature probes of the millings, scope `temperature` only (no weighing source). They post `{readings: [{source_ref, line, point, measured_at, celsius, probe_ref?}]}` to `/api/v1/quality/temperature-readings/ingest/`; `(source, source_ref)` is idempotent. Empty: no probe.
+- `OILMILL_PLANT_DEVICE_TOKEN` (wave H, WH-I, optional): the key of the plant gateway (OPC-UA or Modbus, read only), scope `plant` only (no weighing source). Its ingest endpoint is WH-I's; the gateway never receives writes from the backend. Empty: no gateway.
 
 ### Reverse proxy, hosts and public links
 

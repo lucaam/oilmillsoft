@@ -493,6 +493,9 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
     def validate(self, attrs):
         # A partita with deliveries: its customer is theirs and its kilos are their total.
         instance = self.instance
+        if instance is not None and instance.account == QueueTicket.ACCOUNT_OWN and "customer" in attrs:
+            # wave H (H0-1): the mill's own partita has no customer (queue_ticket_account_customer)
+            raise serializers.ValidationError({"customer_id": "Una partita conto proprio non ha un cliente."})
         if instance is not None and instance.weighings.exists():
             if "customer" in attrs and attrs["customer"] != instance.customer:
                 raise serializers.ValidationError({"customer_id": "La partita contiene pesate di questo cliente: non si può cambiare cliente."})
@@ -505,6 +508,8 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
         fields = [
             "id",
             "customer",
+            # wave H (H0-1): "third_party" (customer set) or "own" (the mill's, customer null), read-only
+            "account",
             "weighings",
             "batch",
             "customer_id",
@@ -525,8 +530,9 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "updated_at",
         ]
         # Allocated by services.numbering (per-campaign counter / global position): a client
-        # must never pick them, or it could collide with the unique (campaign, number).
-        read_only_fields = ["queue_number", "position", "campaign", "status"]
+        # must never pick them, or it could collide with the unique (campaign, number). The
+        # account is set by the services that create the partita (wave H).
+        read_only_fields = ["queue_number", "position", "campaign", "status", "account"]
 
 
 def _decimal_text(value):
@@ -883,13 +889,18 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "customer_document",
             "compliance",
             "customer_credit",
+            # wave H (H0-2), read-only: "third_party" or "own" (set by the own account's services), and
+            # when an olive trader acquired the olives (the six hours of DM 18/9/2024, WH-P)
+            "account",
+            "trader_acquired_at",
             "created_at",
             "version",
         ]
         # Validation only through the validate/invalidate actions; device fields only through
         # /ingest/ (a session could otherwise write "scale_device" records and their refs);
         # version: the If-Match of the writes (models.VersionedModel).
-        read_only_fields = ["is_validated", "validated_at", "gross_kg", "box_count", "source", "source_ref", "raw", "version"]
+        read_only_fields = ["is_validated", "validated_at", "gross_kg", "box_count", "source", "source_ref", "raw", "version",
+                            "account", "trader_acquired_at"]
 
 
 class KgField(serializers.DecimalField):

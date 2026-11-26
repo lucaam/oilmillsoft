@@ -48,7 +48,9 @@ def revenue_by_customer(date_from, date_to, *, config=None, catalog=None):
     config = config or AppConfiguration.get_current()
     catalog = catalog or PriceCatalog()
     lines_by_customer = defaultdict(list)
-    for weighing in validated_weighings(date_from, date_to).select_related("customer").order_by("occurred_at", "id"):
+    # wave H (H0-2): the olives the mill buys are no milling revenue
+    for weighing in (validated_weighings(date_from, date_to).filter(account=Weighing.ACCOUNT_THIRD_PARTY)
+                     .select_related("customer").order_by("occurred_at", "id")):
         lines_by_customer[weighing.customer_id].append(weighing)
     partita_lines = revenue_partita_lines(date_from, date_to, config=config, catalog=catalog)
     customers = {customer_id: weighings[0].customer for customer_id, weighings in lines_by_customer.items()}

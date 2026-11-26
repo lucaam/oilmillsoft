@@ -115,6 +115,8 @@ def test_policy_groups_reads_every_role_field():
         "stock_adjustment_roles": "admins",
         "reconciliation_close_roles": "admins",
         "sian_confirm_roles": "admins",  # wave F (F0)
+        "retail_void_roles": "admins",  # wave H (H0-7)
+        "supplier_payment_void_roles": "admins",
     }
 
 
@@ -128,6 +130,8 @@ def test_me_exposes_the_policy_roles(client, role):
         "stock_adjustment_roles": "admins",
         "reconciliation_close_roles": "staff",
         "sian_confirm_roles": "admins",
+        "retail_void_roles": "admins",  # wave H (H0-7)
+        "supplier_payment_void_roles": "admins",
     }
     assert body["role"] == role
 

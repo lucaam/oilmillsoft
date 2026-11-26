@@ -13,6 +13,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from oilmill.models import (
+    ACCOUNT_OWN,
     AdminPolicy,
     BottlingOrder,
     BottlingOrderLine,
@@ -35,6 +36,7 @@ from oilmill.models import (
     EInvoiceLine,
     EInvoiceReceipt,
     EInvoiceSeries,
+    FinishedGoodsMovement,
     FiscalDocument,
     FiscalDocumentCredit,
     FiscalRegimeCode,
@@ -50,6 +52,7 @@ from oilmill.models import (
     OilQualityLimit,
     OilSample,
     OilSettlement,
+    OliveIntake,
     PackagingFormat,
     PartitaCharge,
     PartitaCredit,
@@ -60,6 +63,7 @@ from oilmill.models import (
     PriceList,
     PriceListItem,
     ProcessingLine,
+    ProductArticle,
     ProtectedFile,
     QueueTicket,
     ReconciliationItem,
@@ -73,6 +77,8 @@ from oilmill.models import (
     SpreadingParcel,
     SpreadingRuleSet,
     StorageTank,
+    SupplierPayment,
+    SupplierPaymentAllocation,
     TankMovement,
     TastingPanel,
     TaxLegalReference,
@@ -1080,3 +1086,89 @@ class ComplianceDocumentFactory(factory.django.DjangoModelFactory):
     version = "3"
     valid_from = date(2026, 7, 1)
     valid_to = date(2027, 6, 30)
+
+
+# --- wave H (docs/specs/parere-ondata-h.md §0, H0) ------------------------------------------------
+
+
+class OwnWeighingFactory(WeighingFactory):
+    """A validated delivery of olives that become the mill's (account ``own``), brought by a supplier."""
+
+    account = ACCOUNT_OWN
+
+
+class OwnQueueTicketFactory(QueueTicketFactory):
+    """A partita of the own account (conto proprio): the mill's, no customer."""
+
+    customer = None
+    account = ACCOUNT_OWN
+
+
+class OliveIntakeFactory(factory.django.DjangoModelFactory):
+    """The olives of an own weighing bought from its supplier, in the campaign of its delivery."""
+
+    class Meta:
+        model = OliveIntake
+
+    weighing = factory.SubFactory(OwnWeighingFactory)
+    kind = OliveIntake.KIND_PURCHASE
+    supplier = factory.LazyAttribute(lambda obj: obj.weighing.customer)
+    kg = factory.LazyAttribute(lambda obj: obj.weighing.net_kg)
+    received_at = factory.LazyAttribute(lambda obj: obj.weighing.occurred_at)
+    campaign = factory.LazyAttribute(lambda obj: Campaign.for_date(timezone.localtime(obj.received_at).date()))
+
+
+class SupplierPaymentFactory(factory.django.DjangoModelFactory):
+    """800.00 EUR paid today by bank transfer to a supplier."""
+
+    class Meta:
+        model = SupplierPayment
+
+    supplier = factory.SubFactory(CustomerFactory)
+    paid_on = factory.LazyFunction(timezone.localdate)
+    campaign = factory.LazyAttribute(lambda obj: Campaign.for_date(obj.paid_on))
+    amount = Decimal("800.00")
+    method = SupplierPayment.METHOD_BANK_TRANSFER
+
+
+class SupplierPaymentAllocationFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = SupplierPaymentAllocation
+
+    intake = factory.SubFactory(OliveIntakeFactory)
+    payment = factory.SubFactory(SupplierPaymentFactory, supplier=factory.SelfAttribute("..intake.supplier"))
+    amount = Decimal("800.00")
+
+
+class ProductArticleFactory(factory.django.DjangoModelFactory):
+    """An extra virgin oil of the mill in a 5 L can."""
+
+    class Meta:
+        model = ProductArticle
+
+    code = factory.Sequence(lambda n: f"ART{n:03d}")
+    name = factory.Sequence(lambda n: f"Olio EVO {n}")
+    category = "evo"
+    format = factory.SubFactory(PackagingFormatFactory)
+
+
+class MillBottlingRunFactory(BottlingRunFactory):
+    """A lot of the mill (H0-11): no request, no owner; its unload of the mill's oil."""
+
+    order = None
+    owner = None
+
+
+class FinishedGoodsMovementFactory(factory.django.DjangoModelFactory):
+    """The production of 30 units of a 5 L can of a lot of the mill (150.00 L)."""
+
+    class Meta:
+        model = FinishedGoodsMovement
+
+    run = factory.SubFactory(MillBottlingRunFactory)
+    format = factory.SubFactory(PackagingFormatFactory)
+    units = 30
+    liters = factory.LazyAttribute(lambda obj: (obj.format.capacity_liters * obj.units).quantize(Decimal("0.01")))
+    kind = FinishedGoodsMovement.KIND_PRODUCTION
+    direction = factory.LazyAttribute(lambda obj: FinishedGoodsMovement.DIRECTIONS.get(obj.kind, -1))
+    occurred_at = factory.LazyFunction(lambda: timezone.now())

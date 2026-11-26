@@ -25,7 +25,8 @@ F6; amministrazione-sian-pacchetti.md §4.3, §4.4): /queue-tickets/{id}/deliver
   is ``completed``, or ``collected`` for a partita picked up before its delivery.
 
 Included by config/urls.py under /api/v1/ before the router. STAFF only (tablet, forklift and
-viewer: 403). The logic is services.molenda's; refusals ``{detail, code, ...}``.
+viewer: 403). The logic is services.molenda's; refusals ``{detail, code, ...}``. Wave H (H0-1): an
+own partita (conto proprio) answers 409 ``own_partita_not_supported {ticket_id}`` on every path.
 """
 
 from django.shortcuts import get_object_or_404
@@ -37,7 +38,7 @@ from rest_framework.views import APIView
 from ..idempotency import idempotent
 from ..models import OilSettlement, QueueTicket, TankMovement
 from ..permissions import STAFF, roles_required
-from ..services import compliance, credits, molenda, pricing, stock
+from ..services import compliance, credits, molenda, partita, pricing, stock
 from ..services.molenda import DeliveryError
 from .stock import parse_moment
 from .tanks import MOVEMENT_RELATED, movement_data, tank_ref, without_free_texts
@@ -155,7 +156,7 @@ class DeliveryView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request, pk):
-        ticket = get_object_or_404(QueueTicket, pk=pk)
+        ticket = partita.require_third_party(get_object_or_404(QueueTicket, pk=pk))
         settlement = OilSettlement.objects.select_related("ticket", "delivered_by").filter(ticket=ticket).first()
         if settlement is None:
             return Response({"detail": "La partita non ha una consegna registrata.", "code": "no_delivery"},

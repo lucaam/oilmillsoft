@@ -56,7 +56,9 @@ def _batches(tickets):
     from ..models import MillingBatch
 
     ids = [getattr(ticket, "pk", ticket) for ticket in tickets]
-    return {batch.ticket_id: batch for batch in MillingBatch.objects.filter(ticket_id__in=ids, completed_at__isnull=False)}
+    # wave H (H0-1): the T0A/T0B of the third-party millings; an own one registers B3 (WH-P's checks)
+    return {batch.ticket_id: batch for batch in MillingBatch.objects.filter(
+        ticket_id__in=ids, completed_at__isnull=False, ticket__account="third_party")}
 
 
 def detect(tickets) -> list:

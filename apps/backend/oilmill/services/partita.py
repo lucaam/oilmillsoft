@@ -7,17 +7,83 @@ Invariants, enforced here for every enqueue path:
 - the weighings of a partita share organic farming and certification (F2: organic olives
   are never milled with conventional ones, nor DOP/IGP with others): ``partita_group_key``;
 - ``olives_kg`` of an open partita is the total net weight of its weighings.
+
+Wave H (H0-1, docs/specs/parere-ondata-h.md §0): a partita is ``third_party`` (conto terzi: the
+invariants above, its customer set) or ``own`` (conto proprio: the mill's, no customer, built by
+WH-P's services). ``is_third_party(ticket)`` is the single guard of what exists for the third-party
+partite only: the delivery and the molenda, the charges, the credits, the customer portal, the
+receipt with its PIN, the notices and the customer's fascicolo. Their endpoints answer 409
+``own_partita_not_supported`` on an own partita (``require_third_party``, ``OwnPartitaNotSupported``);
+the hooks those packages run from the queue (the pickup's credit, the fascicolo at the milling start,
+the T0A/T0B draft) do nothing for it. A weighing joins only a partita of its own ``account``
+(``own_partita_account_mismatch``); attaching weighings to an own partita is WH-P's
+(``own_partita_not_supported`` until then).
 """
 
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.db.models import Sum
+from rest_framework import status as http_status
+from rest_framework.exceptions import APIException, ErrorDetail
 
 from ..models import QueueTicket, Weighing
 
 KG = Decimal("0.01")  # QueueTicket.olives_kg has 2 decimals, Weighing.net_kg 3
 GROUP_FIELDS = ("is_organic", "certification", "certification_name")
+OWN_PARTITA_NOT_SUPPORTED = "own_partita_not_supported"
+OWN_PARTITA_ACCOUNT_MISMATCH = "own_partita_account_mismatch"
+
+
+def is_third_party(ticket) -> bool:
+    """Whether ``ticket`` (a QueueTicket) is a third-party partita (conto terzi), the only kind with
+    a customer, a delivery, charges, a credit, a portal, a receipt PIN, notices and a fascicolo."""
+    return ticket.account != QueueTicket.ACCOUNT_OWN
+
+
+class OwnPartitaNotSupported(APIException):
+    """409 ``own_partita_not_supported {detail, code, ticket_id}``: the operation exists for the
+    third-party partite only (H0-1). An API error, so that it answers the same from a view or from a
+    service it calls, idempotent replays included; ``status``, ``code`` and ``as_dict`` as the
+    packages' own refusals."""
+
+    status_code = http_status.HTTP_409_CONFLICT
+    default_code = OWN_PARTITA_NOT_SUPPORTED
+    default_detail = ("Partita conto proprio: consegna e molenda, addebiti, crediti, portale, ricevuta con PIN, "
+                      "avvisi e fascicolo del cliente esistono solo per le partite conto terzi.")
+
+    def __init__(self, ticket_id=None):
+        super().__init__()
+        self.ticket_id = ticket_id
+        self.status = self.status_code
+        self.code = self.default_code
+        self.detail = {"detail": ErrorDetail(self.default_detail, code=self.default_code), "code": self.default_code,
+                       "ticket_id": ticket_id}
+
+    def as_dict(self):
+        return {"detail": self.default_detail, "code": self.code, "ticket_id": self.ticket_id}
+
+
+def require_third_party(ticket):
+    """``ticket`` when it is a third-party partita, else ``OwnPartitaNotSupported``."""
+    if ticket is not None and not is_third_party(ticket):
+        raise OwnPartitaNotSupported(ticket.pk)
+    return ticket
+
+
+def require_third_party_weighing(weighing):
+    """``weighing`` when it is a third-party delivery in no partita or in a third-party one, else
+    ``OwnPartitaNotSupported`` (with its partita's id, or None): the customer portal and the receipt
+    with its PIN (H0-1) exist for the customers' deliveries only."""
+    ticket = weighing.queue_ticket if weighing.queue_ticket_id is not None else None
+    if weighing.account == Weighing.ACCOUNT_OWN or (ticket is not None and not is_third_party(ticket)):
+        raise OwnPartitaNotSupported(weighing.queue_ticket_id)
+    return weighing
+
+
+def customer_number_of(ticket):
+    """The customer number of a partita for the audit and the staff payloads; None for an own one."""
+    return ticket.customer.customer_number if ticket.customer_id is not None else None
 
 
 class PartitaError(ValueError):
@@ -83,7 +149,15 @@ def _check_group(weighings):
 def _check(customer_id, weighings, ticket=None, require_eligible=False):
     if not weighings:
         raise PartitaError("Nessuna pesata da accodare.")
+    if ticket is not None and not is_third_party(ticket):
+        # WH-P builds the own partite (one supplier, or pooled, by its policy): until then a 409
+        raise PartitaError("Le pesate di una partita conto proprio si aggiungono dal conto proprio.",
+                           queue_ticket_id=ticket.pk, status=409, code=OWN_PARTITA_NOT_SUPPORTED)
+    account = ticket.account if ticket is not None else QueueTicket.ACCOUNT_THIRD_PARTY
     for weighing in weighings:
+        if weighing.account != account:
+            raise PartitaError(f"La pesata {weighing.pk} è conto proprio: non entra in una partita conto terzi.",
+                               status=409, code=OWN_PARTITA_ACCOUNT_MISMATCH)
         if require_eligible and not weighing.is_validated and weighing.source != "manual":
             raise PartitaError("Solo pesate validate o inserite manualmente possono essere inserite in coda.")
         if weighing.customer_id != customer_id:

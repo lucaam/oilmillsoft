@@ -33,6 +33,10 @@ prices exclude it and the rate is unknown) and ``vat_amount`` (the VAT in it). T
 VAT of a line is frozen with the line when the charges close (``PartitaCharge.vat_rate`` and
 ``vat_included``), so a later policy, item or threshold never changes a closed partita. What a
 customer owes, pays and is certified is always gross (services.credits).
+
+Wave H (H0-1): an own partita (conto proprio) has no charges, the mill does not charge itself: the
+mutations (``add_line``, ``remove_line``, ``close``, ``reopen``) and the view's reading answer 409
+``own_partita_not_supported``; ``revenue_partita_lines`` leaves the own partite out.
 """
 
 from bisect import bisect_right
@@ -57,6 +61,7 @@ from ..models import (
 )
 from . import thresholds
 from .audit import record as audit
+from .partita import require_third_party
 
 PRICE_STEP = Decimal("0.0001")  # €/unit: Weighing.applied_price_per_kg and PriceListItem prices
 CENT = Decimal("0.01")
@@ -303,6 +308,43 @@ def check_by_product_item(attrs, *, price_list, instance=None):
                                field="by_product")
 
 
+def check_product_article_item(attrs, *, price_list, instance=None):
+    """Wave H (H0-10; docs/specs/parere-ondata-h.md §5.2 point 2): the rules of a ``finished_product``
+    item, as ``check_by_product_item``'s: it names its article (400 ``product_article_required``), has
+    its own VAT rate (400 ``vat_rate_required``: no fallback on ``DEFAULT_VAT_RATE``), is priced per
+    piece (400 ``product_article_unit``), is never an automatic line of a partita (400
+    ``product_article_not_automatic``) and is the only active one of its article in the list (400
+    ``product_article_item_exists``). Another kind never names an article (400
+    ``product_article_not_allowed``). The caller holds the list's lock. WH-R sells at its price."""
+    value = lambda key: attrs[key] if key in attrs else getattr(instance, key, None)  # noqa: E731
+    article = value("product_article")
+    if value("kind") != PriceListItem.KIND_FINISHED_PRODUCT:
+        if article is not None:
+            raise ChargesError("Solo una voce di tipo prodotto finito indica un articolo.", 400,
+                               code="product_article_not_allowed", field="product_article")
+        return
+    if article is None:
+        raise ChargesError("Indica l'articolo del prodotto finito.", 400, code="product_article_required",
+                           field="product_article")
+    if value("vat_rate") is None:
+        raise ChargesError("Una voce di prodotto finito ha la sua aliquota IVA: nessun ripiego su quella di default.", 400,
+                           code="vat_rate_required", field="vat_rate")
+    if value("unit") != PriceListItem.UNIT_PIECE:
+        raise ChargesError("Un prodotto finito si prezza a pezzo (confezione).", 400, code="product_article_unit", field="unit")
+    if value("auto_apply"):
+        raise ChargesError("Un prodotto finito non è una voce automatica della partita.", 400,
+                           code="product_article_not_automatic", field="auto_apply")
+    active = value("is_active")
+    if active is None or active:
+        others = PriceListItem.objects.filter(price_list=price_list, kind=PriceListItem.KIND_FINISHED_PRODUCT,
+                                              product_article=article, is_active=True)
+        if instance is not None:
+            others = others.exclude(pk=instance.pk)
+        if others.exists():
+            raise ChargesError("Il listino ha già una voce attiva per questo articolo.", 400,
+                               code="product_article_item_exists", field="product_article")
+
+
 def price_list_in_use(price_list) -> bool:
     """A list is in use once closed charges price with its items: its items no longer change
     (duplicate it with a new date to change prices)."""
@@ -546,8 +588,10 @@ def available_items(ticket):
     price_list = applicable_price_list(partita_day(ticket))
     if price_list is None:
         return []
-    # a by-product is sold with its own sale and stock (ADM-6), never as a charge of a partita
-    items = price_list.items.filter(is_active=True).exclude(kind__in=[PriceListItem.KIND_MILLING, PriceListItem.KIND_BY_PRODUCT])
+    # a by-product is sold with its own sale and stock (ADM-6), and a finished product at the counter
+    # or wholesale (wave H, H0-10): never as a charge of a partita
+    items = price_list.items.filter(is_active=True).exclude(
+        kind__in=[PriceListItem.KIND_MILLING, PriceListItem.KIND_BY_PRODUCT, PriceListItem.KIND_FINISHED_PRODUCT])
     return [
         {"id": item.id, "code": item.code, "name": item.name, "kind": item.kind, "unit": item.unit,
          "unit_price": str(item_price(item, ticket.customer))}
@@ -565,7 +609,7 @@ def _lock_ticket(ticket):
     locked = QueueTicket.objects.select_for_update(of=("self",)).select_related("customer").filter(pk=ticket_id).first()
     if locked is None:
         raise ChargesError("Partita non trovata.", 404, code="not_found")
-    return locked
+    return require_third_party(locked)
 
 
 def _audit_line(line):
@@ -633,7 +677,7 @@ def _add_line(ticket, item_id, quantity, *, actor, note):
             item_id = int(item_id)
         if price_list is not None and isinstance(item_id, int) and not isinstance(item_id, bool):
             item = price_list.items.filter(pk=item_id, is_active=True).exclude(
-                kind__in=[PriceListItem.KIND_MILLING, PriceListItem.KIND_BY_PRODUCT]).first()
+                kind__in=[PriceListItem.KIND_MILLING, PriceListItem.KIND_BY_PRODUCT, PriceListItem.KIND_FINISHED_PRODUCT]).first()
         if item is None:
             raise ChargesError("Voce non valida per il listino della partita.", 400, code="invalid_item")
         unit_price = item_price(item, ticket.customer)
@@ -815,7 +859,8 @@ def revenue_partita_lines(date_from, date_to, *, config=None, catalog=None):
     catalog = catalog or PriceCatalog()
     computes = {price_list.id for price_list in catalog.lists if _computes_lines(catalog.items(price_list))}
     tickets = (
-        QueueTicket.objects.annotate(first_weighing_at=Min("weighings__occurred_at"))
+        QueueTicket.objects.filter(account=QueueTicket.ACCOUNT_THIRD_PARTY)  # H0-1: the mill charges no own partita
+        .annotate(first_weighing_at=Min("weighings__occurred_at"))
         .filter(
             Q(first_weighing_at__date__gte=date_from, first_weighing_at__date__lte=date_to)
             | Q(first_weighing_at__isnull=True, created_at__date__gte=date_from, created_at__date__lte=date_to)

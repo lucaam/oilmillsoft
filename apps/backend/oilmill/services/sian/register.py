@@ -574,8 +574,11 @@ def sync_keys(keys, *, actor, reason="", policy=None):
     return changed
 
 
-def batch_keys(batch_id) -> list:
-    return [sources.batch_key(batch_id, mode) for mode in ("T0A", "T0B")]
+def batch_keys(batch_id, *, own=False) -> list:
+    """The keys of a milling: T0A and T0B of a third-party partita, B3, B0, B1, B2 of an own one
+    (wave H, H0-5: ``sources.own_batch_spec``, WH-P)."""
+    modes = sources.OWN_BATCH_CODES if own else ("T0A", "T0B")
+    return [sources.batch_key(batch_id, mode) for mode in modes]
 
 
 # --- the milling reopened: the drafts of a partita that is not completed any more ---------------

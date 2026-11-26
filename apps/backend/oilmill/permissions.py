@@ -91,15 +91,54 @@ CAPABILITIES = {
     "spreading.policy": ADMINS,
     "einvoicing.policy": ADMINS,
     "haccp.policy": ADMINS,
+    # Wave H (docs/specs/parere-ondata-h.md §0, H0-8): the registers and the operations are the STAFF's,
+    # prices, members, settlements and devices the ADMINS'.
+    # WH-P §1: olive intakes, bulk oil purchases and sales, purchase documents; payments to the suppliers
+    "purchases.write": STAFF,
+    "supplier_payments.write": STAFF,
+    # contracts, their prices and grids, the approval of an intake's valuation
+    "purchases.prices": ADMINS,
+    # WH-C §2: the members' book (personal and economic data) and the settlements, advances, ristorni
+    "cooperative.members": ADMINS,
+    "cooperative.settlement": ADMINS,
+    # WH-B §3: the calendars, slots and bookings of the office (the tablet reads them: CAPABILITY_READ),
+    # and the check-in of a booking at the arrival
+    "booking.manage": STAFF,
+    "booking.checkin": QUEUE_OPERATORS,
+    # WH-E §4: articles, texts, templates; printing the labels
+    "labels.write": STAFF,
+    "labels.print": STAFF,
+    # WH-R §5: the counter sales (their void and refund follow the policy ``retail_void_roles``)
+    "retail.sell": STAFF,
+    # WH-I §6 (optional, read only): the plant's data, and its devices and tags
+    "plant.read": STAFF,
+    "plant.devices": ADMINS,
+    # the PATCH of the wave H policy sections (H0-7; GET STAFF through views.policy_sections)
+    "own_account.policy": ADMINS,
+    "cooperative.policy": ADMINS,
+    "booking.policy": ADMINS,
+    "labels.policy": ADMINS,
+    "retail.policy": ADMINS,
+    "plant.policy": ADMINS,
 }
+# The roles that may also use the safe methods of a capability (``read`` of ``capability``): part of
+# its definition, so the views and capabilities.js agree. Wave H: the tablet reads the bookings.
+CAPABILITY_READ = {
+    "booking.manage": (TABLET,),
+}
+
+# Wave H (H0-8, WH-I): the scope of the plant gateway's device token (``Authorization: Device``): it
+# pushes the samples of the PLC, read only (``device_required(PLANT_SCOPE)``)
+PLANT_SCOPE = "plant"
 
 
 def capability(name, *, read=()):
     """The permission of the capability ``name`` (``CAPABILITIES``): its roles, plus ``read`` for
-    the safe methods as in ``roles_required``. An unknown name is a programming error."""
+    the safe methods as in ``roles_required`` (by default the capability's ``CAPABILITY_READ``). An
+    unknown name is a programming error."""
     if name not in CAPABILITIES:
         raise ValueError(f"{name!r} is not a capability of oilmill.permissions.CAPABILITIES")
-    permission = roles_required(*CAPABILITIES[name], read=read)
+    permission = roles_required(*CAPABILITIES[name], read=tuple(read) or CAPABILITY_READ.get(name, ()))
     permission.__name__ = f"Capability_{name.replace('.', '_')}"
     permission.capability = name
     return permission

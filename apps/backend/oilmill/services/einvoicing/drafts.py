@@ -86,6 +86,7 @@ from ...models import (
 )
 from .. import credits, pricing, staff_alerts, thresholds
 from ..audit import record as audit
+from ..partita import require_third_party
 from . import amounts, tables
 from .common import (
     GRAM,
@@ -407,8 +408,13 @@ def candidates(customer, source, *, limit=CANDIDATES_LIMIT):
 
 
 def _lock_tickets(ticket_ids):
-    return {ticket.id: ticket for ticket in QueueTicket.objects.select_for_update(of=("self",)).filter(
+    """The partite locked by id; 409 ``own_partita_not_supported`` for an own one (wave H, H0-1: the
+    mill invoices no charge and no molenda of its own olives)."""
+    tickets = {ticket.id: ticket for ticket in QueueTicket.objects.select_for_update(of=("self",)).filter(
         pk__in=list(ticket_ids)).select_related("customer", "campaign", "charges_closed_by").order_by("id")}
+    for ticket in tickets.values():
+        require_third_party(ticket)
+    return tickets
 
 
 def _partita_lines(tickets):

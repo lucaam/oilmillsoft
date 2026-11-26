@@ -2,6 +2,9 @@
 docs/specs/parere-ondata-g.md §0): the sections ``quality``, ``spreading``, ``einvoicing``,
 ``haccp`` and ``byproducts`` (extended with the pomace) are served by
 oilmill/views/policy_sections.py with this service, as the earlier sections are by their packages.
+Wave H (H0-7, docs/specs/parere-ondata-h.md §1-§6): ``own_account``, ``cooperative``, ``booking``,
+``labels``, ``retail`` and ``plant`` too, with the checks of the cooperative (the share values in
+order) and of the labels (the TMC warning not before the proposed one).
 
 - ``snapshot(section, policy)``: the values as JSON (decimals as text, dates ISO), the audit's
   before and after;
@@ -41,6 +44,13 @@ TITLES = {
     "quality": "Regole della qualità non valide.",
     "einvoicing": "Regole della fatturazione elettronica non valide.",
     "haccp": "Regole HACCP non valide.",
+    # wave H (H0-7)
+    "own_account": "Regole del conto proprio non valide.",
+    "cooperative": "Regole della cooperativa non valide.",
+    "booking": "Regole della prenotazione non valide.",
+    "labels": "Regole delle etichette non valide.",
+    "retail": "Regole della vendita al banco non valide.",
+    "plant": "Regole dell'integrazione impianti non valide.",
 }
 
 
@@ -208,8 +218,28 @@ def _einvoicing_checks(merged, errors):
         errors["rt_adapter"] = "Adattatore non disponibile: " + ", ".join(sorted(rt.RT_ADAPTERS)) + "."
 
 
+def _cooperative_checks(merged, errors):
+    """Wave H (WH-C): the statute's share values in order: the least a member holds not above the
+    most, the nominal value within the most."""
+    low, high, nominal = merged["share_value_min"], merged["share_value_max"], merged["share_nominal_value"]
+    fields = {"share_value_min", "share_value_max", "share_nominal_value"}
+    if fields & set(errors):
+        return
+    if low is not None and high is not None and low > high:
+        errors["share_value_min"] = "Il minimo non supera il massimo."
+    if nominal is not None and high is not None and nominal > high:
+        errors["share_nominal_value"] = "Il valore nominale non supera il massimo."
+
+
+def _labels_checks(merged, errors):
+    """Wave H (WH-E): the TMC that warns comes at or after the one proposed."""
+    fields = {"tmc_default_months", "tmc_warning_months"}
+    if not fields & set(errors) and merged["tmc_warning_months"] < merged["tmc_default_months"]:
+        errors["tmc_warning_months"] = "L'avviso non precede la TMC proposta."
+
+
 SECTION_CHECKS = {"quality": _quality_checks, "spreading": _spreading_checks, "haccp": _haccp_checks,
-                  "einvoicing": _einvoicing_checks}
+                  "einvoicing": _einvoicing_checks, "cooperative": _cooperative_checks, "labels": _labels_checks}
 
 
 def validate(section, body, policy):

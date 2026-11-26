@@ -8,6 +8,9 @@ is the policy ``price_list_vat_mode`` (review C2); an item's ``vat_rate`` (perce
 default rate ``DEFAULT_VAT_RATE``) changes, like its prices, only while the list is not in use.
 Wave F (ADM-6): an item of kind ``by_product`` names its article (``by_product``) and follows
 ``pricing.check_by_product_item`` (its own VAT rate, per piece, never automatic); a copy keeps it.
+Wave H (H0-10): the same for an item of kind ``finished_product`` and its ``product_article``
+(``pricing.check_product_article_item``). Wave H (H0-1): the charges of an own partita (conto
+proprio) answer 409 ``own_partita_not_supported``.
 """
 
 from datetime import date
@@ -25,6 +28,7 @@ from ..permissions import ADMINS, STAFF, roles_required
 from ..services import pricing
 from ..services.audit import record as audit
 from ..services.credits import CreditError
+from ..services.partita import require_third_party
 from ..services.pricing import ChargesError
 
 
@@ -34,6 +38,7 @@ class PriceListItemSerializer(serializers.ModelSerializer):
         fields = [
             "id", "kind", "code", "name", "unit", "price_member", "price_non_member", "minimum_quantity",
             "minimum_amount", "auto_apply", "is_active", "position", "vat_rate", "by_product",
+            "product_article",  # wave H (H0-10)
         ]
         read_only_fields = ["id"]
 
@@ -194,6 +199,7 @@ class PriceListsView(APIView):
                             minimum_quantity=item.minimum_quantity, minimum_amount=item.minimum_amount,
                             auto_apply=item.auto_apply, is_active=item.is_active, position=item.position,
                             vat_rate=item.vat_rate, by_product_id=item.by_product_id,
+                            product_article_id=item.product_article_id,
                         )
                         for item in source.items.all()
                     ])
@@ -293,6 +299,7 @@ class PriceListItemsView(APIView):
                 serializer = PriceListItemSerializer(data=request.data)
                 serializer.is_valid(raise_exception=True)
                 pricing.check_by_product_item(serializer.validated_data, price_list=price_list)  # wave F, ADM-6
+                pricing.check_product_article_item(serializer.validated_data, price_list=price_list)  # wave H, H0-10
                 item, error = _save_item(serializer, price_list=price_list)
                 if error is not None:
                     return error
@@ -323,6 +330,7 @@ class PriceListItemDetailView(APIView):
                 serializer = PriceListItemSerializer(item, data=request.data, partial=True)
                 serializer.is_valid(raise_exception=True)
                 pricing.check_by_product_item(serializer.validated_data, price_list=price_list, instance=item)  # wave F, ADM-6
+                pricing.check_product_article_item(serializer.validated_data, price_list=price_list, instance=item)  # H0-10
                 item, error = _save_item(serializer)
                 if error is not None:
                     return error
@@ -359,7 +367,7 @@ def _ticket_or_404(ticket_id):
     ticket = QueueTicket.objects.select_related("customer", "charges_closed_by").filter(pk=ticket_id).first()
     if ticket is None:
         raise ChargesError("Partita non trovata.", 404, code="not_found")
-    return ticket
+    return require_third_party(ticket)  # wave H (H0-1): 409 own_partita_not_supported
 
 
 def _charges_payload(ticket, result=None):

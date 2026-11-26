@@ -59,6 +59,11 @@ Review of wave E (amministrazione-revisione-ondata-e.md):
   until an administrator confirms it (``confirm_document``);
 - C4: a void says why (``entry_error`` or ``fiscal_cancellation``, the latter with the number
   and date of the corrective document).
+
+Wave H (H0-1): an own partita (conto proprio) owes the mill nothing: the hooks of the queue
+(``on_collected``, ``on_amount_changed``, ``on_pickup_undone``) do nothing for it,
+``pickup_warnings`` gives none, and ``pickup_check`` and a document's link to it answer 409
+``own_partita_not_supported``.
 """
 
 from datetime import date, timedelta
@@ -88,6 +93,7 @@ from ..models import (
 )
 from . import staff_alerts, thresholds
 from .audit import record as audit
+from .partita import is_third_party, require_third_party
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -477,8 +483,8 @@ def on_delivered(settlement, *, actor):
 
 def on_collected(ticket, *, actor):
     """A pickup without delivery: a provisional credit of the charges' total (payments §2.2).
-    A delivered partita has its credit from ``on_delivered``."""
-    if OilSettlement.objects.filter(ticket_id=ticket.pk).exists():
+    A delivered partita has its credit from ``on_delivered``; an own partita none (H0-1)."""
+    if not is_third_party(ticket) or OilSettlement.objects.filter(ticket_id=ticket.pk).exists():
         return None
     return _upsert_credit(ticket, _charges_total(ticket), provisional=True, actor=actor, cause="collected")
 
@@ -487,7 +493,8 @@ def on_amount_changed(ticket, *, actor):
     """The charges were closed or reopened: the provisional credit of a collected partita
     follows their total (one is opened when the charges were at 0 at the pickup). A partita not
     collected owes nothing yet: its credit (cancelled by an undone pickup) stays as it is."""
-    if ticket.status != QueueTicket.STATUS_COLLECTED or OilSettlement.objects.filter(ticket_id=ticket.pk).exists():
+    if not is_third_party(ticket) or ticket.status != QueueTicket.STATUS_COLLECTED or OilSettlement.objects.filter(
+            ticket_id=ticket.pk).exists():
         return None
     credit = PartitaCredit.objects.filter(ticket_id=ticket.pk).only("id", "is_provisional").first()
     if credit is not None and not credit.is_provisional:
@@ -510,7 +517,9 @@ def on_pickup_undone(ticket, *, actor):
     provisional credit is cancelled, and refused (409 ``credit_has_payments``, the move rolls
     back) while payments are allocated to it. A delivered partita is left to the delivery's
     own undo (``on_delivery_undone``). Called by ``queue.transition`` (collected → completed),
-    after the ticket is saved, inside its transaction."""
+    after the ticket is saved, inside its transaction. An own partita has no credit (H0-1)."""
+    if not is_third_party(ticket):
+        return None
     if not PartitaCredit.objects.filter(ticket_id=ticket.pk, is_provisional=True).exclude(
         status=PartitaCredit.STATUS_CANCELLED
     ).exists():
@@ -599,7 +608,9 @@ def customer_advances(customer_id) -> Decimal:
 def pickup_check(ticket) -> dict:
     """What a pickup of ``ticket`` would leave open (STAFF, before the move): the customer's
     open residual plus this partita's charges when it has no credit yet (an estimate), net of
-    the advances not allocated yet (payments §2.4: an advance at the olives' delivery)."""
+    the advances not allocated yet (payments §2.4: an advance at the olives' delivery). 409
+    ``own_partita_not_supported`` for an own partita (H0-1)."""
+    require_third_party(ticket)
     customer_open = customer_residual(ticket.customer_id)
     credit = PartitaCredit.objects.filter(ticket_id=ticket.pk).first()
     if credit is None and not OilSettlement.objects.filter(ticket_id=ticket.pk).exists():
@@ -629,6 +640,8 @@ def pickup_warnings(ticket, *, user) -> list:
     amounts)."""
     from ..permissions import STAFF, has_role
 
+    if not is_third_party(ticket):  # H0-1: the mill's own partita leaves no balance
+        return []
     residual = customer_residual(ticket.customer_id)
     if residual > 0:
         residual = max(residual - customer_advances(ticket.customer_id), ZERO)
@@ -1317,6 +1330,7 @@ def _link_targets(keys):
         ticket = tickets.get(pk)
         if ticket is None:
             raise CreditError(400, "invalid_allocation", "Partita non trovata.", ticket_id=pk)
+        require_third_party(ticket)  # H0-1: nothing to certify for the mill's own partita
         credit = credits.get(live_by_ticket.get(pk))
         if credit is None and pk not in delivered:
             raise CreditError(400, "nothing_to_certify", "La partita non ha né una consegna né un credito da certificare.",

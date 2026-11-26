@@ -98,7 +98,8 @@ def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs
     payload = {
         "event": "queue.created" if created else "queue.updated",
         "id": instance.id,
-        "customer_number": instance.customer.customer_number,
+        # wave H (H0-1): an own partita has no customer
+        "customer_number": instance.customer.customer_number if instance.customer_id is not None else None,
         "queue_number": instance.queue_number,
         "status": instance.status,
         "updated_at": instance.updated_at.isoformat(),

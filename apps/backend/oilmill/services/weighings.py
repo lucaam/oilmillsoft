@@ -279,7 +279,8 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
         weighing.validated_at = timezone.now()
         weighing.validated_by = actor if getattr(actor, "is_authenticated", False) else None
         fields = ["is_validated", "validated_at", "validated_by"]
-        if weighing.applied_price_per_kg is None:
+        own = weighing.account == Weighing.ACCOUNT_OWN
+        if weighing.applied_price_per_kg is None and not own:  # wave H: the mill charges no milling of its own olives
             weighing.applied_price_per_kg = default_price(weighing.customer, price_day(weighing))
             fields.append("applied_price_per_kg")
         weighing.save(update_fields=fields)
@@ -291,7 +292,13 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
             undoable=True,
         )
         ticket = None
-        if auto_enqueue and weighing.queue_ticket_id is None:
+        if own:
+            # wave H (H0-3): the olives become the mill's (the OliveIntake and its A1/AP, WH-P); WH-P
+            # builds their own partita, never the third-party auto-enqueue below
+            from . import purchases
+
+            purchases.on_weighing_validated(weighing, actor=actor)
+        elif auto_enqueue and weighing.queue_ticket_id is None:
             from .queue import enqueue_weighings
 
             try:
@@ -315,6 +322,10 @@ def invalidate(pk, *, actor):
         fields = ["is_validated", "validated_at", "validated_by", "queue_ticket"]
         before = _snapshot(weighing, fields)
         _leave_partita(weighing, actor=actor, reason="weighing.invalidated")
+        if weighing.account == Weighing.ACCOUNT_OWN:  # wave H (H0-3): its OliveIntake (WH-P)
+            from . import purchases
+
+            purchases.on_weighing_invalidated(weighing, actor=actor)
         weighing.is_validated = False
         weighing.validated_at = None
         weighing.validated_by = None

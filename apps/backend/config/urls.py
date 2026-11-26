@@ -58,6 +58,9 @@ FEATURE_URL_MODULES = (
     # wave G (docs/specs/parere-ondata-g.md §0): WG-Q, WG-S, WG-F, WG-H; only their policy section
     # until their package fills them
     "quality", "pomace", "einvoicing", "haccp",
+    # wave H (docs/specs/parere-ondata-h.md §0): WH-P, WH-C, WH-B, WH-E, WH-R, WH-I; only their policy
+    # section until their package fills them
+    "purchases", "cooperative", "booking", "labels", "retail", "plant",
 )
 
 router = DefaultRouter()

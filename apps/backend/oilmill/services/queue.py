@@ -45,6 +45,11 @@ transaction of the move, in the lock order of §1.4; their placeholders change n
 - ``record_oil`` with oil: ``compliance.oil_edit_allowed``, then ``stock.on_oil_recorded`` (a T0B
   milling's tank follows the oil edited before the lock) and, for a completed milling,
   ``sian_hooks.on_oil_recorded`` (wave F, F0).
+
+Wave H (H0-1): an own partita (conto proprio) moves through the same states; the hooks of the
+third-party partite do nothing for it (no fascicolo guard, no credit at the pickup, no T0A/T0B), its
+oil is the own account's (``stock.on_milling_completed`` → ``purchases``, WH-P), the audit carries
+``customer_number`` null and a removal keeps its ``account`` for the undo.
 """
 
 from datetime import timedelta
@@ -70,7 +75,15 @@ from . import compliance, credits, milling_hooks, sian_hooks, stock
 from . import oil as oil_service
 from .audit import record as audit
 from .numbering import next_position
-from .partita import GROUP_FIELDS, create_partita, matches_group, partita_group_key, total_kg
+from .partita import (
+    GROUP_FIELDS,
+    create_partita,
+    customer_number_of,
+    is_third_party,
+    matches_group,
+    partita_group_key,
+    total_kg,
+)
 
 Q = QueueTicket
 TRANSITIONS = {
@@ -166,6 +179,11 @@ def _ticket_for_update(ticket_id):
 
 def _snapshot(ticket):
     return {"status": ticket.status, "position": ticket.position, "olives_kg": str(ticket.olives_kg)}
+
+
+def _customer_name(ticket):
+    """The customer's name for the operator's toast (staff only); None for an own partita (H0-1)."""
+    return ticket.customer.full_name if ticket.customer_id is not None else None
 
 
 def due_date_after(moment, days=None):
@@ -372,7 +390,7 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
             event_type,
             {
                 "ticket_id": ticket.id,
-                "customer_number": ticket.customer.customer_number,
+                "customer_number": customer_number_of(ticket),
                 "queue_number": ticket.queue_number,
                 "previous_status": current,
                 "current_status": next_status,
@@ -570,10 +588,10 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
         result = {  # staff-only endpoint: names for the operator's toast
             "completed_id": completed.id if completed else None,
             "completed_queue_number": completed.queue_number if completed else None,
-            "completed_customer": completed.customer.full_name if completed else None,
+            "completed_customer": _customer_name(completed) if completed else None,
             "started_ids": [t.id for t in started],
             "started_queue_numbers": [t.queue_number for t in started],
-            "started_customers": [t.customer.full_name for t in started],
+            "started_customers": [_customer_name(t) for t in started],
             "milling_capacity": capacity,
             "active_milling": running + len(started),
         }
@@ -614,8 +632,10 @@ def enqueue_weighings(customer, weighings, *, actor, auto=False):
 def free_weighings(customer, group=None):
     """Deliveries of ``customer`` ready to be milled: validated and not in a partita yet.
     ``group``: only those of that provenance group (``{is_organic, certification,
-    certification_name}``, every key optional; services.partita.partita_group_key)."""
-    weighings = Weighing.objects.filter(customer=customer, is_validated=True, queue_ticket__isnull=True).order_by("occurred_at", "id")
+    certification_name}``, every key optional; services.partita.partita_group_key). The
+    third-party ones only (wave H: an own delivery joins an own partita, WH-P)."""
+    weighings = Weighing.objects.filter(customer=customer, is_validated=True, queue_ticket__isnull=True,
+                                        account=Weighing.ACCOUNT_THIRD_PARTY).order_by("occurred_at", "id")
     return [weighing for weighing in weighings if not group or matches_group(weighing, group)]
 
 
@@ -685,7 +705,8 @@ def enqueue_request(customer, *, actor, weighing_ids=None, group=None):
         else:
             candidates = (
                 Weighing.objects.select_for_update(of=("self",))
-                .filter(customer=customer, is_validated=True, queue_ticket__isnull=True).order_by("occurred_at", "id")
+                .filter(customer=customer, is_validated=True, queue_ticket__isnull=True, account=Weighing.ACCOUNT_THIRD_PARTY)
+                .order_by("occurred_at", "id")
             )
             free = [w for w in candidates if not group or matches_group(w, group)]
             if not free:
@@ -753,7 +774,7 @@ def remove(ticket_id, *, actor, event_type="queue.removed", expect_status=None):
                              current_status=ticket.status)
         payload = {
             "ticket_id": ticket.id,
-            "customer_number": ticket.customer.customer_number,
+            "customer_number": customer_number_of(ticket),
             "queue_number": ticket.queue_number,
             "campaign": ticket.campaign.label,
             "position": ticket.position,
@@ -761,6 +782,8 @@ def remove(ticket_id, *, actor, event_type="queue.removed", expect_status=None):
             "status": ticket.status,
             "olives_kg": str(ticket.olives_kg),
             "milling_due_date": ticket.milling_due_date.isoformat() if ticket.milling_due_date else None,
+            # wave H (H0-1): an own partita says so, so that its undo restores it without a customer
+            **({"account": ticket.account} if not is_third_party(ticket) else {}),
         }
         event = audit(event_type, payload, actor=actor, target=ticket, before=_snapshot(ticket), undoable=event_type == "queue.removed")
         if batch is not None:
@@ -777,9 +800,14 @@ def _restore_removed(payload, event, *, actor):
     ticket_id = payload.get("ticket_id")
     if ticket_id is None or Q.objects.filter(pk=ticket_id).exists():
         raise QueueError("Il ticket esiste già.", 400, code="not_undoable")
-    customer = Customer.objects.filter(customer_number=payload.get("customer_number")).first()
-    if customer is None:
-        raise QueueError("Cliente originale non trovato.", 400, code="not_undoable")
+    account = payload.get("account", Q.ACCOUNT_THIRD_PARTY)
+    if account == Q.ACCOUNT_OWN:  # H0-1: the mill's partita, its own weighings
+        customer, owned = None, models.Q(account=Weighing.ACCOUNT_OWN)
+    else:
+        customer = Customer.objects.filter(customer_number=payload.get("customer_number")).first()
+        if customer is None:
+            raise QueueError("Cliente originale non trovato.", 400, code="not_undoable")
+        owned = models.Q(customer=customer, account=Weighing.ACCOUNT_THIRD_PARTY)
     campaign = (
         Campaign.objects.filter(label=payload.get("campaign")).first()
         # removal events recorded before per-campaign numbering: campaign of the event date
@@ -791,7 +819,7 @@ def _restore_removed(payload, event, *, actor):
     removed_ids = payload.get("weighing_ids") or []
     free = list(
         Weighing.objects.select_for_update(of=("self",))
-        .filter(pk__in=removed_ids, queue_ticket__isnull=True, customer=customer)
+        .filter(owned, pk__in=removed_ids, queue_ticket__isnull=True)
         # still eligible: invalidated in the meantime it must not come back to be milled
         .filter(models.Q(is_validated=True) | models.Q(source="manual"))
         .order_by("id")
@@ -804,7 +832,7 @@ def _restore_removed(payload, event, *, actor):
         raise QueueError("Le pesate di questa partita ora hanno provenienze diverse: accodale di nuovo separatamente.", code="not_undoable")
     status = payload.get("status", Q.STATUS_QUEUED)
     ticket = Q.objects.create(
-        id=ticket_id, customer=customer, campaign=campaign, queue_number=queue_number,
+        id=ticket_id, customer=customer, account=account, campaign=campaign, queue_number=queue_number,
         position=payload.get("position"), status=status,
         olives_kg=Decimal(str(payload.get("olives_kg", 0))), milling_due_date=payload.get("milling_due_date"),
     )
