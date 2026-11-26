@@ -18,23 +18,49 @@ opposite rows and Postgres aborted one of them (DeadlockDetected).
    the customer FOR UPDATE the generation deadlocks against the pickup of its own partita, and so
    it does when the queue's lock of the partita joins its customer (``queue._ticket_for_update``
    locked both FOR UPDATE until this round, at the partita's place in the order).
+3. The by-product sale (review of f3bc569, MEDIO): ``byproducts.record_sale`` held the customer
+   FOR UPDATE and then waited for the existing fiscal document, while ``credits.void_document``
+   held that document and opened a reconciliation item citing the customer (FOR KEY SHARE at its
+   commit). Now the sale takes the customer with ``credits.lock_customer`` too.
 """
 
 import importlib
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 from django.apps import apps as django_apps
 from django.db import connection
+from django.utils import timezone
 
-from oilmill.models import EInvoice, FiscalDocument, PartitaCredit, Payment, PomaceMovement, QueueTicket, UserProfile
-from oilmill.services import credits, pomace, pricing
+from oilmill.models import (
+    AdminPolicy,
+    ByProductSale,
+    EInvoice,
+    FiscalDocument,
+    PartitaCredit,
+    Payment,
+    PomaceMovement,
+    QueueTicket,
+    ReconciliationItem,
+    UserProfile,
+)
+from oilmill.services import byproducts, credits, pomace, pricing, reconciliation
 from oilmill.services import queue as queue_service
 from oilmill.services.einvoicing import issue, rt
 from oilmill.services.einvoicing.common import EInvoiceError
 from oilmill.tests import einvoice_helpers as eh
 from oilmill.tests import wgs_helpers as wh
 from oilmill.tests.credit_helpers import collected_partita
+from oilmill.tests.factories import (
+    ByProductFactory,
+    ByProductMovementFactory,
+    FiscalDocumentFactory,
+    PaymentFactory,
+    PriceListFactory,
+    PriceListItemFactory,
+    UserFactory,
+)
 from oilmill.tests.lock_helpers import interleave
 
 D = Decimal
@@ -193,6 +219,8 @@ def test_a_new_document_of_a_payment_racing_another_payment_of_its_customer_neve
     leader, follower = (link, payment) if first == "link" else (payment, link)
     result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
     assert not result["errors"], result
+    # the link holds the payment and the credit, the payment the customer: both first locks at once
+    assert result["overlap"] == "both_locked", result
     assert result["outcomes"] == {"link": "ok", "payment": "ok"}
     paid.refresh_from_db()
     assert paid.fiscal_document.customer_id == customer.id
@@ -223,8 +251,58 @@ def test_the_generation_of_an_einvoice_racing_the_pickup_of_its_partita_never_de
     leader, follower = (generation, pickup) if first == "generate" else (pickup, generation)
     result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
     assert not result["errors"], result
+    # the generation holds its draft and the customer, the pickup the partita: both first locks at once
+    assert result["overlap"] == "both_locked", result
     assert result["outcomes"] == {"generate": "ok", "pickup": "ok"}
     assert EInvoice.objects.get(pk=draft.id).status == "generated"
     assert QueueTicket.objects.get(pk=ticket.id).status == QueueTicket.STATUS_COLLECTED
     assert PartitaCredit.objects.get(ticket=ticket).customer_id == customer.id
+    connection.close()
+
+
+# --- 3. the by-product sale against the void of its document ---------------------------------------
+
+# the first lock of a sale: the customer (before the fix an inline FOR UPDATE, so the articles were
+# the first point it passed, with the customer held); of the void: its document (after its payments)
+SALE_LOCKS = ((credits, "lock_customer"), (byproducts, "lock_products"))
+VOID_LOCKS = ((credits, "_locked_document"),)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["sale", "void"])
+def test_a_byproduct_sale_racing_the_void_of_its_document_never_deadlocks(monkeypatch, first):
+    """A sale of the customer names an existing commercial document of its own, which certifies a
+    payment of 27.00; an administrator voids that document meanwhile. The sale holds the customer
+    and waits for the document; the void holds the payment and the document and opens the payment's
+    PAYMENT_WITHOUT_DOCUMENT, a row citing the customer (FOR KEY SHARE at its commit). Before the
+    fix the sale held the customer FOR UPDATE: a deadlock in either order. Now the void commits and
+    the sale is refused (409 ``document_voided``), nothing sold."""
+    _reseed()
+    AdminPolicy.get_current()  # its row, before two transactions would both insert it
+    product = ByProductFactory(classification="by_product", classification_note="Scheda tecnica del fornitore")
+    price_list = PriceListFactory(valid_from=timezone.localdate() - timedelta(days=60))
+    PriceListItemFactory(price_list=price_list, kind="by_product", code="NOC", unit="piece", price_member=D("4.0000"),
+                         price_non_member=D("4.0000"), vat_rate=D("22.00"), by_product=product)
+    ByProductMovementFactory(product=product, units=50)
+    customer = eh.company_customer()
+    document = FiscalDocumentFactory(customer=customer, amount=D("27.00"))
+    paid = PaymentFactory(customer=customer, amount=D("27.00"), method=Payment.METHOD_POS, fiscal_document=document)
+    admin = UserFactory(role=R.ROLE_ADMIN)
+    body = {"customer_id": customer.id, "lines": [{"product_id": product.id, "units": 2}], "method": "pos",
+            "fiscal_document_id": document.id}
+    sale = ("sale", lambda: byproducts.record_sale(body, actor=admin), SALE_LOCKS)
+    void = ("void", lambda: credits.void_document(document.id, {"void_kind": "entry_error", "reason": "Numero errato"},
+                                                  actor=admin), VOID_LOCKS)
+    leader, follower = (sale, void) if first == "sale" else (void, sale)
+    result = interleave(monkeypatch, leader, follower, refusals=(byproducts.ByProductError, credits.CreditError))
+    assert not result["errors"], result
+    # the sale holds the customer, the void the payment and the document: both first locks at once
+    assert result["overlap"] == "both_locked", result
+    assert result["outcomes"] == {"void": "ok", "sale": "document_voided"}
+    assert FiscalDocument.objects.get(pk=document.id).voided_at is not None
+    assert not ByProductSale.objects.exists()
+    assert byproducts.balance(product.id)[0] == 50
+    # the void wrote the row citing the customer that made it wait at its commit before the fix
+    item = ReconciliationItem.objects.get(code=reconciliation.PAYMENT_WITHOUT_DOCUMENT, payment=paid)
+    assert (item.status, item.customer_id) == (ReconciliationItem.STATUS_OPEN, customer.id)
     connection.close()

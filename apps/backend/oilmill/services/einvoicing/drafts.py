@@ -19,8 +19,8 @@ they bill, edited while they are drafts, never numbered (the number comes at the
   the date of the last numbered invoice of its series in that year when that is later (the final
   review of wave G: the default never fails ``date_before_previous``; the info warning
   ``date_after_effettuazione {effettuazione, previous_number, previous_date}``, and the file states
-  the effettuazione in its Causale, art. 21 c. 2 lett. g-bis); a TD24 the last operation of the
-  month. A date the office gives is never changed;
+  the payments' effettuazione in its Causale, art. 21 c. 2 lett. g-bis); a TD24 the last operation
+  of the month. A date the office gives is never changed;
 - ``byproduct_sale`` ``{sale_id, document_type?}``: the lines of a sale (their frozen VAT and
   gross), a sale with a customer (400 ``customer_required``), not voided, not certified already;
 - ``free`` ``{customer_id, prices_include_vat?, lines: [{description, quantity?, unit?,
@@ -284,7 +284,12 @@ def effettuazione(ticket):
     c. 3, from 2027 TU IVA art. 72): at its payments (``payment_days``), else the day of its
     operation (``operation_date``). An immediate invoice (TD01) is dated ``last`` by default and
     is late more than ``INVOICE_ISSUE_DAYS`` after ``first`` (every payment is an effettuazione
-    for its amount)."""
+    for its amount).
+
+    For an unpaid service the ``operation_date`` fallback is a convenience (the default date, the
+    ``invoice_late`` term, ``date_after_effettuazione``), not the legal effettuazione: an invoice
+    issued before any payment effects the operation itself, at the invoice's date (art. 6 c. 4).
+    The Causale's "Data di effettuazione" (``issue.effettuazione_days``) states payments only."""
     days = payment_days(ticket)
     if not days:
         day = operation_date(ticket)
@@ -807,7 +812,8 @@ def default_immediate_date(einvoice, lines):
     (``immediate_effettuazione``), or the date of the last numbered invoice of its series in that
     year when that is later, so that the checks never refuse the default with
     ``date_before_previous`` (``date_after_effettuazione`` says so, and the file states the
-    effettuazione in its Causale); never after today; None without partite (the generation day)."""
+    payments' effettuazione in its Causale); never after today; None without partite (the
+    generation day)."""
     day = immediate_effettuazione(lines)
     if day is None:
         return None

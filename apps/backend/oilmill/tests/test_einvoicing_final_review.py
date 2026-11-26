@@ -5,7 +5,9 @@ test_wave_g_lock_order):
   numbered invoice of its series in that year when that is later, so the checks never refuse the
   default with ``date_before_previous``; the draft says so (``date_after_effettuazione``, info),
   ``invoice_late`` still runs from the effettuazione, a date the office gives is never changed,
-  and the file states the effettuazione in its Causale (art. 21 c. 2 lett. g-bis DPR 633/72);
+  and the file states the effettuazione in its Causale (art. 21 c. 2 lett. g-bis DPR 633/72): the
+  days of the payments only (art. 6 c. 3; the molenda's oil at the delivery is one), since an
+  invoice issued before any payment effects the operation itself, at its date (art. 6 c. 4);
 - BASSO 6: a change of the type alone moves the date and the series to the new type's defaults
   only while they are the previous type's defaults: what the office chose stays, and a free draft
   switched to TD01 keeps its date.
@@ -70,7 +72,9 @@ def test_a_td01_takes_the_date_of_the_last_invoice_of_its_series_and_states_its_
     customer = h.company_customer()
     last = h.generated(h.free_draft(customer, LINES, issued_on="2026-12-10"))
     assert (drafts.number_text(last), last.issued_on) == ("A/1", date(2026, 12, 10))
-    ticket = h.closed_partita(customer, completed_at=h.aware(2026, 12, 3, 10, 0))
+    # milled on 1/12, paid on 3/12: effected at the payment (art. 6 c. 3)
+    ticket, credit = collected_partita(customer, completed_at=h.aware(2026, 12, 1, 10, 0))
+    _paid(customer, ticket, credit, "2026-12-03")
     assert drafts.effettuazione(ticket) == (date(2026, 12, 3), date(2026, 12, 3))
     created = post(office, URL, {"source": "partita", "ticket_ids": [ticket.id]})
     assert created.status_code == 201, created.json()
@@ -97,6 +101,41 @@ def test_a_td01_takes_the_date_of_the_last_invoice_of_its_series_and_states_its_
     assert schema.validate(bytes(einvoice.xml_file.content), "1.2.3") == []
 
 
+def test_an_unpaid_partita_states_no_effettuazione_while_the_date_warning_stays(monkeypatch, client, mill):
+    """Not paid before the invoice: the invoice effects the service at its own date (art. 6 c. 4),
+    so the Causale states no other day; the default date, ``date_after_effettuazione`` and
+    ``invoice_late`` still read the operation's day (a convenience, drafts.effettuazione)."""
+    office = login(client, R.ROLE_OFFICE)
+    _now(monkeypatch, 2026, 12, 20, 10, 0, client=office)
+    customer = h.company_customer()
+    h.generated(h.free_draft(customer, LINES, issued_on="2026-12-10"))  # A/1
+    ticket = h.closed_partita(customer, completed_at=h.aware(2026, 12, 3, 10, 0))
+    assert drafts.payment_days(ticket) == []
+    assert drafts.effettuazione(ticket) == (date(2026, 12, 3), date(2026, 12, 3))
+    created = post(office, URL, {"source": "partita", "ticket_ids": [ticket.id]})
+    assert created.status_code == 201, created.json()
+    body = created.json()
+    assert (body["series"], body["issued_on"]) == ("A", "2026-12-10")
+    warning = {"code": "date_after_effettuazione", "severity": "info", "effettuazione": "2026-12-03",
+               "previous_number": "A/1", "previous_date": "2026-12-10"}
+    assert _by_code(body["warnings"], "date_after_effettuazione") == warning
+    assert _by_code(body["checks"]["warnings"], "date_after_effettuazione") == warning
+    late = _by_code(body["checks"]["warnings"], "invoice_late")
+    assert (late["days"], late["effettuazione"], late["ticket_id"]) == (17, "2026-12-03", ticket.id)
+    generated = post(office, f"{URL}{body['id']}/generate/", {})
+    assert generated.status_code == 200, generated.json()
+    assert (generated.json()["number_text"], generated.json()["issued_on"]) == ("A/2", "2026-12-10")
+    assert {"date_after_effettuazione", "invoice_late"} <= set(_codes(generated.json()["warnings"]))
+    einvoice = EInvoice.objects.get(pk=body["id"])
+    root = h.xml_of(einvoice)
+    assert h.find(root, DATA) == "2026-12-10"
+    causale = " ".join(h.findall(root, CAUSALE))
+    assert "effettuazione" not in causale and "03/12/2026" not in causale
+    assert issue.effettuazione_days(einvoice, day=einvoice.issued_on) == []
+    assert issue.effettuazione_text(einvoice, day=einvoice.issued_on) is None
+    assert schema.validate(bytes(einvoice.xml_file.content), "1.2.3") == []
+
+
 def test_the_effettuazione_is_stated_only_when_it_is_not_the_invoices_date(monkeypatch, client, mill):
     office = login(client, R.ROLE_OFFICE)
     _now(monkeypatch, 2026, 12, 14, 10, 0, client=office)
@@ -110,7 +149,8 @@ def test_the_effettuazione_is_stated_only_when_it_is_not_the_invoices_date(monke
     causale = " ".join(h.findall(h.xml_of(einvoice), CAUSALE))
     assert "effettuazione" not in causale
     assert issue.effettuazione_text(einvoice, day=einvoice.issued_on) is None
-    # a payment of another day and an operation: both stated, after the last invoice's date
+    # a payment of another day and an unpaid operation: only the payment is stated (the invoice
+    # effects the unpaid one, at its own date)
     paid, credit = collected_partita(customer, completed_at=h.aware(2026, 12, 1, 10, 0))
     _paid(customer, paid, credit, "2026-12-02")
     unpaid = h.closed_partita(customer, completed_at=h.aware(2026, 12, 4, 10, 0))
@@ -118,7 +158,9 @@ def test_the_effettuazione_is_stated_only_when_it_is_not_the_invoices_date(monke
     assert two.issued_on == date(2026, 12, 4)  # A/1 of 3/12 is before: the effettuazione
     two = h.generated(two)
     assert drafts.number_text(two) == "A/2"
-    assert "Date di effettuazione delle operazioni: 02/12/2026, 04/12/2026" in h.findall(h.xml_of(two), CAUSALE)
+    causale = h.findall(h.xml_of(two), CAUSALE)
+    assert "Data di effettuazione dell'operazione: 02/12/2026" in causale
+    assert "04/12/2026" not in " ".join(causale)
     assert schema.validate(bytes(two.xml_file.content), "1.2.3") == []
 
 

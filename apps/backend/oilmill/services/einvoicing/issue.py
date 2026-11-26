@@ -21,8 +21,8 @@ same number and date (``regenerate``, a new file; after 5 days the warning
   the first effettuazione of the partite, ``drafts.effettuazione``, or from the invoice's date
   when earlier), ``date_after_effettuazione {effettuazione, previous_number, previous_date}`` (info,
   the final review of wave G: a TD01 of partite dated after its effettuazione to follow the last
-  invoice of its series; the file's Causale states the effettuazione, ``effettuazione_text``, art. 21
-  c. 2 lett. g-bis), ``deferred_late {deadline}``, ``courtesy_copy_required``, ``vat_number_checksum``,
+  invoice of its series; the file's Causale states the payments' effettuazione, ``effettuazione_text``,
+  art. 21 c. 2 lett. g-bis), ``deferred_late {deadline}``, ``courtesy_copy_required``, ``vat_number_checksum``,
   ``tax_code_checksum``, ``bollo_applied``, ``resend_after_5_days {days, notified_on}``: from the
   date of the NS, ``rejected_at``).
 - ``generate(einvoice_id, *, actor, link_payments=True) -> (einvoice, warnings)``: in one
@@ -358,16 +358,18 @@ def _causale(einvoice, day):
 
 
 def effettuazione_days(einvoice, *, day):
-    """The days the partite of a TD01 (not a self-invoice) were effected up to its date ``day``
-    (drafts.effettuazione: their payments, the molenda's oil at the delivery, else the operation),
-    sorted; a day after the invoice's is not one (an invoice issued before the payment effects the
-    operation itself, art. 6 c. 4)."""
+    """The days the partite of a TD01 (not a self-invoice) were effected before or on its date
+    ``day``, sorted: only their payments (``drafts.payment_days``: the payments allocated to them,
+    and the molenda's oil at the delivery, a payment in kind). A service is effected at its payment
+    (art. 6 c. 3 DPR 633/72); an invoice issued before any payment effects the operation itself, at
+    the invoice's date (art. 6 c. 4): an unpaid partita gives no day (its ``operation_date`` is
+    not its effettuazione), nor does a payment after the invoice's date."""
     if einvoice.document_type != EInvoice.TD01 or einvoice.self_invoice or day is None:
         return []
     lines = einvoice.lines.select_related("ticket").filter(kind=EInvoiceLine.KIND_CHARGE, ticket__isnull=False)
     days = set()
     for ticket in drafts._line_tickets(list(lines)):
-        days.update(drafts.payment_days(ticket) or [drafts.operation_date(ticket)])
+        days.update(drafts.payment_days(ticket))
     return sorted(value for value in days if value <= day)
 
 
@@ -375,7 +377,7 @@ def effettuazione_text(einvoice, *, day):
     """Art. 21 c. 2 lett. g-bis DPR 633/72 (the final review of wave G): the date of the
     effettuazione when it differs from the invoice's, in the Causale ("Data di effettuazione
     dell'operazione: dd/mm/yyyy", the days of ``effettuazione_days``); None when every one is the
-    invoice's date, or the invoice has no partite."""
+    invoice's date, or no partita was paid before it (the invoice effects them, at its date)."""
     days = effettuazione_days(einvoice, day=day)
     if not days or days == [day]:
         return None
