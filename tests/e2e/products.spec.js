@@ -1,0 +1,178 @@
+const { test, expect } = require('@playwright/test')
+const { apiAs, loginAs } = require('./authHelper')
+const { bottlingApi } = require('./helpers/bottling')
+
+// WH-E, the finished product and its labels (docs/specs/parere-ondata-h.md §4): the office creates an
+// article; the label of a classified lot of the mill shows its statements (the category and origin
+// texts, the harvest campaign before the TMC, the lot) and the unverified texts their warning; a
+// lot of the mill produces its stock and a movement out lowers it. The data come through the API:
+// the mill's own oil (an opening balance of the mill, policy stock_adjustment_roles: an
+// administrator's session), the texts (none is seeded: entered unverified), a template; the mill's
+// legal data (the food business operator) are set for the label test and restored after it.
+
+test.describe.configure({ timeout: 120_000 })
+
+const unique = () => `${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`
+
+async function ok(response, what) {
+  expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBeTruthy()
+  return response.status() === 204 ? null : response.json()
+}
+
+// An administrator's API session for the data of a test, disposed after it.
+async function withAdmin(fn) {
+  const admin = await apiAs('admin')
+  try {
+    return await fn(bottlingApi(admin.request))
+  } finally {
+    await admin.dispose()
+  }
+}
+
+// A tank with `kg` of the mill's own oil (an opening balance of the mill, category evo).
+async function millOil(b, kg = '500.00') {
+  const tank = await b.createTank()
+  await ok(await b.client.post('/stock/opening-balances/', {
+    tank_id: tank.id, customer_id: null, kg, category: 'evo', reason: 'Giacenza di avvio del frantoio per il collaudo',
+  }), 'opening balance of the mill')
+  return tank
+}
+
+// The active text of a category or of an origin, unverified: created, or changed (a change of
+// the text takes the verification away) when one is there already.
+async function unverifiedText(b, kind, code, text) {
+  const path = kind === 'category' ? '/labels/category-texts/' : '/labels/origin-texts/'
+  const key = kind === 'category' ? 'category' : 'origin_code'
+  const current = (await b.client.getJson(path)).find((row) => row[key] === code && row.is_active)
+  if (current) return ok(await b.client.patch(`${path}${current.id}/`, { text: `${text} (${unique()})`, verified: false }), `${kind} text`)
+  return ok(await b.client.post(path, { [key]: code, text, source: 'Inserito per il collaudo' }), `${kind} text`)
+}
+
+test('WH-E-1: the office creates an article of 0.75 L bottles', async ({ page }) => {
+  const code = `E2E${unique()}`
+  await loginAs(page, 'office')
+  await page.goto('/products')
+  await expect(page.locator('[data-test-subj="products-tab-articles"]')).toHaveAttribute('aria-selected', 'true')
+  await page.locator('[data-test-subj="article-new"]').click()
+  const flyout = page.locator('[data-test-subj="article-flyout"]')
+  await expect(flyout).toBeVisible()
+  await flyout.locator('[data-test-subj="article-code"]').fill(code)
+  await flyout.locator('[data-test-subj="article-name"]').fill('Olio del collaudo 0,75 L')
+  const format = await flyout.locator('[data-test-subj="article-format"] option', { hasText: 'BOT075' }).getAttribute('value')
+  await flyout.locator('[data-test-subj="article-format"]').selectOption(format)
+  await flyout.locator('[data-test-subj="article-storage_text"]').fill('Conservare al riparo dalla luce e dal calore')
+  const sent = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/api/v1/labels/articles/'))
+  await flyout.locator('[data-test-subj="article-save"]').click()
+  const answer = await sent
+  expect(answer.status()).toBe(201)
+  const article = await answer.json()
+  expect([article.code, article.format.code, article.category]).toEqual([code, 'BOT075', 'evo'])
+  await expect(flyout).toHaveCount(0)
+  const row = page.locator(`[data-test-subj="article-row-${code}"]`)
+  await expect(row).toBeVisible()
+  // no nutrition declaration yet: the label will warn, never block
+  await expect(row.locator(`[data-test-subj="article-warnings-${code}"]`)).toContainText(/Dichiarazione nutrizionale assente|No nutrition declaration/)
+})
+
+test('WH-E-2: the label of a classified lot shows its statements, and the unverified texts their warning', async ({ page }) => {
+  await withAdmin((b) => b.withMillData(async () => {
+    const tank = await millOil(b)
+    const category = await unverifiedText(b, 'category', 'evo', 'Olio extra vergine di oliva - categoria superiore ottenuto direttamente dalle olive')
+    const origin = await unverifiedText(b, 'origin', '1', 'Prodotto in Italia da olive raccolte in Italia')
+    const format = await b.format('BOT075')
+    const template = await ok(await b.client.post('/labels/templates/', { code: `T${unique()}`, name: 'Etichetta del collaudo', width_mm: '70', height_mm: '50' }),
+      'template')
+    const article = await ok(await b.client.post('/labels/articles/', { code: `L${unique()}`, name: 'Olio del collaudo', category: 'evo', format_id: format.id,
+      template_id: template.id }), 'article')
+    const proposal = await b.client.getJson(`/labels/tmc-proposal/?performed_on=${new Date().toISOString().slice(0, 10)}`)
+    const { lot_code: lot, run } = await ok(await b.client.post('/finished-goods/lots/', {
+      tank_id: tank.id, bulk_kg: '13.74', category: 'evo', best_before: proposal.best_before, harvest_campaign: '2026/2027',
+      lines: [{ format_id: format.id, units: 20 }],
+    }), 'lot of the mill')
+
+    await loginAs(page, 'office')
+    await page.goto('/products?tab=texts')
+    await expect(page.locator('[data-test-subj="label-text-verified-category-evo"]')).toHaveText(/Da verificare|To be verified/)
+    await expect(page.locator('[data-test-subj="label-text-verified-origin-1"]')).toHaveText(/Da verificare|To be verified/)
+
+    await page.locator('[data-test-subj="products-tab-prints"]').click()
+    await page.locator('[data-test-subj="label-print-new"]').click()
+    const flyout = page.locator('[data-test-subj="label-print-flyout"]')
+    await expect(flyout).toBeVisible()
+    await expect(flyout.locator(`[data-test-subj="label-print-lot"] option[value="${run.id}"]`)).toBeAttached()
+    await flyout.locator('[data-test-subj="label-print-lot"]').selectOption(String(run.id))
+    await flyout.locator('[data-test-subj="label-print-article"]').selectOption(String(article.id))
+    await flyout.locator('[data-test-subj="label-print-template"]').selectOption(String(template.id))
+    await flyout.locator('[data-test-subj="label-print-preview"]').click()
+    await expect(flyout.locator('[data-test-subj="label-preview"]')).toBeVisible()
+    await expect(flyout.locator('[data-test-subj="label-preview-front"] [data-test-subj="label-preview-denomination"]')).toContainText(category.text)
+    await expect(flyout.locator('[data-test-subj="label-preview-front"] [data-test-subj="label-preview-origin"]')).toContainText(origin.text)
+    const tmc = proposal.best_before.split('-').reverse().join('/')
+    const back = flyout.locator('[data-test-subj="label-preview-back"]')
+    await expect(back.locator('[data-test-subj="label-preview-best_before"]')).toHaveText(
+      new RegExp(`Campagna di raccolta 2026/2027\\s*Da consumarsi preferibilmente entro il ${tmc}`))
+    await expect(back.locator('[data-test-subj="label-preview-lot"]')).toHaveText(lot)
+    await expect(flyout.locator('[data-test-subj="label-print-warnings-label_text_unverified"]')).toBeVisible()
+
+    // the print freezes the label and opens its PDF
+    const created = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/api/v1/labels/prints/'))
+    const pdf = page.waitForResponse((response) => /\/api\/v1\/labels\/prints\/\d+\/pdf\/$/.test(response.url()))
+    const popup = page.waitForEvent('popup', { timeout: 10_000 }).catch(() => null)
+    await flyout.locator('[data-test-subj="label-print-save"]').click()
+    const answer = await created
+    expect(answer.status()).toBe(201)
+    const { print, warnings } = await answer.json()
+    expect(warnings.map((warning) => warning.code)).toContain('label_text_unverified')
+    const document = await pdf
+    expect(document.status()).toBe(200)
+    expect(document.headers()['content-type']).toBe('application/pdf')
+    await (await popup)?.close()
+    await expect(page.locator(`[data-test-subj="label-print-row-${print.id}"]`)).toContainText(lot)
+  }))
+})
+
+test('WH-E-3: a lot of the mill produces its stock, and a movement out lowers it', async ({ page }) => {
+  await withAdmin(async (b) => {
+    const tank = await millOil(b, '200.00')
+    await loginAs(page, 'office')
+    await page.goto('/products?tab=stock')
+    await page.locator('[data-test-subj="fg-lot-new"]').click()
+    const flyout = page.locator('[data-test-subj="mill-lot-flyout"]')
+    await expect(flyout).toBeVisible()
+    await expect(flyout.locator(`[data-test-subj="mill-lot-tank"] option[value="${tank.id}"]`)).toBeAttached()
+    await flyout.locator('[data-test-subj="mill-lot-tank"]').selectOption(String(tank.id))
+    await flyout.locator('[data-test-subj="mill-lot-kg"]').fill('82.44')
+    await flyout.locator('[data-test-subj="mill-lot-units-BOT075"]').fill('120')
+    await expect(flyout.locator('[data-test-subj="mill-lot-liters"]')).toContainText(/90[.,]00 L/)
+    await expect(flyout.locator('[data-test-subj="mill-lot-best-before"]')).not.toHaveValue('')  // the TMC proposed by the rules
+    const sent = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/api/v1/finished-goods/lots/'))
+    await flyout.locator('[data-test-subj="mill-lot-save"]').click()
+    const answer = await sent
+    expect(answer.status()).toBe(201)
+    const { lot_code: lot, run } = await answer.json()
+    expect([run.mill_lot, run.customer, run.operation, run.liters_obtained]).toEqual([true, null, 'L', '90.00'])
+    await expect(flyout).toHaveCount(0)
+    const stock = page.locator(`[data-test-subj="fg-lot-stock-${lot}-BOT075"]`)
+    await expect(stock).toContainText(/120 (di|of) 120/)
+
+    // a gift of 10 bottles: the stock goes down to 110
+    await page.locator(`[data-test-subj="fg-lot-row-${lot}"] [data-test-subj="fg-lot-move"]`).click()
+    const move = page.locator('[data-test-subj="fg-movement-flyout"]')
+    await expect(move).toBeVisible()
+    await move.locator('[data-test-subj="fg-movement-kind"]').selectOption('gift')
+    await move.locator('[data-test-subj="fg-movement-units"]').fill('10')
+    const recorded = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/api/v1/finished-goods/movements/'))
+    await move.locator('[data-test-subj="fg-movement-save"]').click()
+    expect((await recorded).status()).toBe(201)
+    await expect(move).toHaveCount(0)
+    await expect(stock).toContainText(/110 (di|of) 120/)
+    expect((await b.client.getJson(`/finished-goods/stock/?format_id=${run.lines[0].format.id}`)).results
+      .find((row) => row.lot_code === lot).available_units).toBe(110)
+
+    // the movements of the lot: its production and the gift
+    await page.locator(`[data-test-subj="fg-lot-row-${lot}"] [data-test-subj="fg-lot-history"]`).click()
+    const history = page.locator(`[data-test-subj="fg-movements-${lot}"]`)
+    await expect(history).toContainText(/Omaggio|Gift/)
+    await expect(history).toContainText(/Produzione|Production/)
+  })
+})

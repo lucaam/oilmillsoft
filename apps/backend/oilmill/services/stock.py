@@ -94,6 +94,7 @@ DIRECTIONS = {
     TM.KIND_TRANSFER_OUT: TM.DIRECTION_OUT,
     TM.KIND_LOSS: TM.DIRECTION_OUT,
     TM.KIND_BOTTLING_UNLOAD: TM.DIRECTION_OUT,
+    TM.KIND_EMPTYING_LOAD: TM.DIRECTION_IN,  # wave H (WH-E): packaged oil of the mill back to bulk (X)
 }
 # the real loads: refused by a retired tank, checked for several owners and mixed origin
 LOAD_KINDS = frozenset(kind for kind, direction in DIRECTIONS.items() if direction == TM.DIRECTION_IN)
@@ -105,6 +106,7 @@ SOURCE_ACTIONS = {
     TM.KIND_MILLING_LOAD: "change_destination",
     TM.KIND_CORRECTION: "new_correction",
     TM.KIND_BOTTLING_UNLOAD: "reverse_bottling",
+    TM.KIND_EMPTYING_LOAD: "reverse_finished_goods",  # wave H (WH-E): through its emptying
 }
 BATCH_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_CORRECTION)  # the movements of a milling's own oil
 

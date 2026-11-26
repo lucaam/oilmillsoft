@@ -1,0 +1,420 @@
+"""WH-E, the lots of the mill and the finished-goods warehouse (docs/specs/parere-ondata-h.md §4.2 points
+2, 8; §4.5 E-09, E-10): the L/L1 of the mill's own oil, its production into the warehouse, the exits
+(gift S6, shop S9, emptying X back to a tank, breakage without a code), the returns in quarantine (C8),
+the sale with a DDT ``product_sale`` (S1/S2/S3), the reversals, the stock never below zero under the
+lot's lock, the events after the commit, the migrations 0125-0126 forward and back."""
+
+import json
+import threading
+from datetime import timedelta
+from decimal import Decimal
+
+import pytest
+from django.db import close_old_connections, connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import Client
+from django.utils import timezone
+
+from oilmill.models import (
+    AdminPolicy,
+    AuditEvent,
+    BottlingRun,
+    DeliveryNote,
+    FinishedGoodsMovement,
+    SianOperation,
+    TankMovement,
+)
+from oilmill.services import bottling, delivery_notes, finished_goods, stock
+from oilmill.services.sian import sources
+from oilmill.tests.adm3_helpers import ROLES, STAFF, criteria_lot, ddt, login, post
+from oilmill.tests.factories import CustomerFactory, UserFactory
+from oilmill.tests.whe_helpers import (
+    LOTS,
+    MOVEMENTS,
+    SALES,
+    STOCK,
+    D,
+    R,
+    mill_data,
+    mill_lot,
+    mill_oil,
+    office_user,
+    tank,
+    three_quarter,
+)
+
+pytestmark = pytest.mark.django_db
+FGM = FinishedGoodsMovement
+
+
+@pytest.fixture
+def office(client):
+    return login(client, R.ROLE_OFFICE)
+
+
+def _move(run, fmt, kind, units, **options):
+    movement, _warnings = finished_goods.record({"run_id": run.id, "format_id": fmt.id, "kind": kind, "units": units, **options},
+                                                actor=office_user())
+    return movement
+
+
+def _refused(call, status, code, error=finished_goods.FinishedGoodsError):
+    with pytest.raises(error) as refused:
+        call()
+    assert (refused.value.status, refused.value.code) == (status, code), refused.value.as_dict()
+    return refused.value
+
+
+def _stock(run, fmt):
+    return finished_goods.units_in_stock(run.id, fmt.id)
+
+
+# --- E-09: a lot of the mill ----------------------------------------------------------------------
+
+
+def test_e09_a_lot_of_the_mill_is_an_l_with_the_kg_of_the_tank_and_its_units_in_the_warehouse():
+    storage = mill_oil("500.00", tank(code="P1", sian_code="P1"))
+    run, warnings, fmt = mill_lot(storage, kg="82.44", units=120)
+    assert (run.owner_id, run.order_id, run.liters_obtained, run.bulk_kg, run.density_implied) == (
+        None, None, D("90.00"), D("82.44"), D("0.9160"))
+    assert stock.balance(storage, owner=None) == D("417.56")
+    spec = sources.spec_for(sources.run_key(run.id))
+    assert (spec["code"], spec["customer_id"], spec["is_third_party"], spec["oil_kg"], spec["oil_liters"], spec["tank_id"]) == (
+        "L", None, False, D("82.44"), D("90.00"), storage.id)
+    line = SianOperation.objects.get(source_key=sources.run_key(run.id))
+    assert (line.code.code, line.customer_id, line.oil_liters) == ("L", None, D("90.00"))
+    (production,) = FGM.objects.filter(run=run)
+    assert (production.kind, production.units, production.liters, production.direction) == ("production", 120, D("90.00"), 1)
+    assert _stock(run, fmt) == 120
+    event = AuditEvent.objects.get(event_type="bottling.run_recorded")
+    assert (event.payload["customer_number"], event.payload["mill_lot"]) == (None, True)
+    assert AuditEvent.objects.filter(event_type="finished_goods.movement_recorded", payload__kind="production").count() == 1
+
+
+def test_e09_an_l1_of_dop_oil_is_refused(monkeypatch):
+    monkeypatch.setattr(bottling, "lot_provenance", lambda storage: (False, "dop", "Terra di Bari", []))
+    with pytest.raises(bottling.BottlingError) as refused:
+        mill_lot(labelled=False)
+    assert (refused.value.status, refused.value.code) == (409, "tl1_not_allowed_dop")
+    assert not BottlingRun.objects.exists() and not FGM.objects.exists()
+
+
+def test_a_lot_of_the_mill_needs_the_mills_oil_in_the_tank():
+    customer = CustomerFactory()
+    storage = tank()
+    stock.move(kind=TankMovement.KIND_OPENING_BALANCE, tank=storage, owner=customer, kg=D("500.00"), actor=None,
+               reason="Giacenza di avvio del cliente", occurred_at=timezone.now() - timedelta(days=30))
+    with pytest.raises(stock.StockError) as refused:
+        mill_lot(storage)
+    assert (refused.value.status, refused.value.code) == (409, "stock_negative")
+
+
+def test_the_lots_endpoint_records_a_lot_of_the_mill_and_shows_its_stock(office):
+    storage = mill_oil()
+    fmt = three_quarter()
+    body = {"tank_id": storage.id, "bulk_kg": "82.44", "category": "evo", "lines": [{"format_id": fmt.id, "units": 120}],
+            "best_before": bottling.tmc_proposal(timezone.localdate()).isoformat(), "harvest_campaign": "2026/2027"}
+    made = post(office, LOTS, body)
+    assert made.status_code == 201, made.content
+    run = made.json()["run"]
+    assert (run["mill_lot"], run["customer"], run["operation"], run["available_units"]) == (True, None, "L", 120)
+    assert run["stock"] == [{"format": run["stock"][0]["format"], "produced_units": 120, "available_units": 120, "quarantine_units": 0}]
+    listed = office.get(LOTS, {"open": 1}).json()["results"]
+    assert [row["lot_code"] for row in listed] == [made.json()["lot_code"]]
+    # a customer's lot is never in the mill's warehouse
+    criteria_lot()
+    assert [row["id"] for row in office.get(LOTS).json()["results"]] == [run["id"]]
+    # the bottling lots list shows it too, without an owner
+    rows = {row["id"]: row for row in office.get("/api/v1/bottling/lots/").json()["results"]}
+    assert rows[run["id"]]["customer"] is None and rows[run["id"]]["lines"][0]["available_units"] == 120
+    bad = post(office, LOTS, {**body, "lines": []})
+    assert bad.status_code == 400 and bad.json()["code"] == "lines_required"
+
+
+# --- E-10 and the exits ---------------------------------------------------------------------------
+
+
+def test_e10_an_emptying_of_10_bottles_into_p3_is_an_x_of_7_50_liters_with_the_bulk_kg():
+    run, _warnings, fmt = mill_lot()
+    p3 = tank(code="P3", sian_code="P3")
+    movement = _move(run, fmt, "emptying", 10, tank_id=p3.id, reason="Bottiglie con tappo difettoso")
+    assert (movement.liters, movement.tank_movement.kg, movement.tank_movement.storage_tank_id, movement.category_end) == (
+        D("7.50"), D("6.87"), p3.id, "evo")
+    assert _stock(run, fmt) == 110
+    assert stock.balance(p3, owner=None) == D("6.87")
+    spec = sources.spec_for(sources.fg_movement_key(movement.id))
+    assert (spec["code"], spec["oil_liters"], spec["oil_kg"], spec["tank_id"], spec["category"], spec["category_end"],
+            spec["bottling_run_id"]) == ("X", D("7.50"), D("6.87"), p3.id, "evo", "evo", run.id)
+    assert SianOperation.objects.get(source_key=sources.fg_movement_key(movement.id)).code.code == "X"
+    # the load of the emptying is reversed only through it
+    with pytest.raises(stock.StockError) as direct:
+        stock.reverse(movement.tank_movement, reason="Storno diretto della botte", actor=office_user())
+    assert (direct.value.code, direct.value.extra["action"]) == ("use_source_action", "reverse_finished_goods")
+    reversal = finished_goods.reverse_movement(movement.id, {"reason": "Svuotamento registrato per errore"}, actor=office_user())
+    assert (reversal.kind, reversal.direction, reversal.tank_movement.kind) == ("reversal", 1, "reversal")
+    assert _stock(run, fmt) == 120 and stock.balance(p3, owner=None) == D("0.00")
+    assert sources.spec_for(sources.fg_movement_key(movement.id)) is None
+    assert not SianOperation.objects.filter(source_key=sources.fg_movement_key(movement.id)).exclude(status="cancelled").exists()
+
+
+def test_the_exits_have_their_codes_and_never_take_more_than_the_stock():
+    run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+    gift = _move(run, fmt, "gift", 2)
+    shop = _move(run, fmt, "shop_transfer", 5)
+    broken = _move(run, fmt, "breakage", 1, reason="Bottiglia caduta dal bancale")
+    assert sources.spec_for(sources.fg_movement_key(gift.id))["code"] == "S6"
+    assert sources.spec_for(sources.fg_movement_key(shop.id))["code"] == "S9"
+    breakage = sources.spec_for(sources.fg_movement_key(broken.id))
+    assert (breakage["code"], breakage["needs_code"], breakage["oil_liters"]) == (None, True, D("0.75"))
+    assert _stock(run, fmt) == 12
+    refused = _refused(lambda: _move(run, fmt, "gift", 13), 409, "lot_stock_negative")
+    assert refused.extra == {"run_id": run.id, "format_id": fmt.id, "available_units": 12}
+    assert _refused(lambda: _move(run, fmt, "breakage", 1), 400, "reason_required")
+    _refused(lambda: _move(run, fmt, "emptying", 1, reason="Svuotamento senza botte"), 400, "tank_required")
+    _refused(lambda: _move(run, fmt, "wholesale", 1), 400, "invalid_kind")  # only with a DDT
+    _refused(lambda: _move(run, three_quarter(), "gift", 1), 400, "format_not_in_lot")
+
+
+def test_a_return_waits_in_quarantine_and_never_exceeds_what_left():
+    run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+    _move(run, fmt, "gift", 3)
+    back = _move(run, fmt, "return", 2, reason="Reso del cliente per tappo")
+    assert (back.quarantine, back.direction) == (True, 1)
+    assert _stock(run, fmt) == 17 and finished_goods.quarantine_by_format(run.id) == {fmt.id: 2}
+    assert sources.spec_for(sources.fg_movement_key(back.id))["code"] == "C8"
+    refused = _refused(lambda: _move(run, fmt, "return", 2, reason="Altro reso del cliente"), 409, "return_exceeds_out")
+    assert refused.extra["returnable_units"] == 1
+    finished_goods.reverse_movement(back.id, {"reason": "Reso registrato per errore"}, actor=office_user())
+    assert finished_goods.quarantine_by_format(run.id) == {}
+
+
+def test_a_customers_lot_is_not_in_the_warehouse_and_an_l1_leaves_only_once_labelled():
+    _customer, _storage, _order, customer_run, five, _one = criteria_lot()
+    _refused(lambda: _move(customer_run, five, "gift", 1), 409, "lot_not_of_mill")
+    run, _warnings, fmt = mill_lot(labelled=False)
+    _refused(lambda: _move(run, fmt, "gift", 1), 409, "lot_unlabelled")
+    _move(run, fmt, "breakage", 1, reason="Bottiglia rotta prima dell'etichettatura")  # not a sale
+    run, _late = bottling.record_labelling(run.id, actor=office_user())
+    labelling = sources.spec_for(sources.labelling_key(run.id))
+    assert (labelling["code"], labelling["is_third_party"]) == ("L2", False)
+    assert _move(run, fmt, "gift", 1).kind == "gift"
+
+
+def test_the_reversals_follow_their_source():
+    run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+    production = FGM.objects.get(run=run)
+    refused = _refused(lambda: finished_goods.reverse_movement(production.id, {"reason": "Storno della produzione"},
+                                                               actor=office_user()), 409, "use_source_action")
+    assert refused.extra["action"] == "reverse_lot"
+    gift = _move(run, fmt, "gift", 4)
+    _refused(lambda: finished_goods.reverse_movement(gift.id, {}, actor=office_user()), 400, "reason_required")
+    reversal = finished_goods.reverse_movement(gift.id, {"reason": "Omaggio non consegnato"}, actor=office_user())
+    _refused(lambda: finished_goods.reverse_movement(gift.id, {"reason": "Omaggio non consegnato"}, actor=office_user()),
+             409, "already_reversed")
+    _refused(lambda: finished_goods.reverse_movement(reversal.id, {"reason": "Storno dello storno"}, actor=office_user()),
+             409, "not_reversible")
+    assert _stock(run, fmt) == 20
+    # the lot is reversed only without other live movements; its production goes away with it
+    other = _move(run, fmt, "gift", 1)
+    with pytest.raises(bottling.BottlingError) as blocked:
+        bottling.reverse_run(run.id, reason="Lotto registrato due volte", actor=office_user())
+    assert (blocked.value.code, blocked.value.extra["movement_ids"]) == ("lot_has_movements", [other.id])
+    finished_goods.reverse_movement(other.id, {"reason": "Omaggio non consegnato"}, actor=office_user())
+    bottling.reverse_run(run.id, reason="Lotto registrato due volte", actor=office_user())
+    assert _stock(run, fmt) == 0 and FGM.objects.filter(reverses=production).exists()
+    _refused(lambda: _move(run, fmt, "gift", 1), 409, "lot_reversed")
+
+
+def test_a_counter_sale_is_written_and_reversed_by_its_source_only():
+    """The seam of WH-R: a ``retail_sale`` takes the stock under the lot's lock, without a SIAN line of
+    its own (the weekly S0 is WH-R's); it is reversed by the void of its sale, never from the office."""
+    run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+    sale, _warnings = finished_goods.record_movement(run, fmt, kind="retail_sale", units=3, occurred_at=None, actor=office_user())
+    assert _stock(run, fmt) == 17 and sources.spec_for(sources.fg_movement_key(sale.id)) is None
+    refused = _refused(lambda: finished_goods.reverse_movement(sale.id, {"reason": "Scontrino annullato"}, actor=office_user()),
+                       409, "use_source_action")
+    assert refused.extra["action"] == "void_retail_sale"
+    reversal = finished_goods.reverse_for_source(sale.id, reason="Scontrino annullato al banco", actor=office_user())
+    assert (reversal.kind, reversal.reverses_id, _stock(run, fmt)) == ("reversal", sale.id, 20)
+    _refused(lambda: finished_goods.reverse_for_source(sale.id, reason="Scontrino annullato al banco", actor=office_user()),
+             409, "already_reversed")
+    production = FGM.objects.get(run=run, kind="production")
+    _refused(lambda: finished_goods.reverse_for_source(production.id, reason="Storno della produzione", actor=office_user()),
+             409, "not_reversible")
+
+
+# --- the sale with a DDT --------------------------------------------------------------------------
+
+
+def test_a_sale_of_the_mills_packages_is_a_ddt_product_sale_with_s1_and_its_void_brings_them_back(office):
+    mill_data()
+    run, _warnings, fmt = mill_lot()
+    buyer = CustomerFactory(full_name="Bottega degli Ulivi", country_code="IT")
+    made = post(office, SALES, {"customer_id": buyer.id, "lines": [{"run_id": run.id, "format_id": fmt.id, "units": 24}]})
+    assert made.status_code == 201, made.content
+    note = made.json()["note"]
+    assert (note["kind"], note["total_units"], note["total_liters"], note["reason"]) == ("product_sale", 24, "18.00",
+                                                                                       "Vendita olio confezionato")
+    assert _stock(run, fmt) == 96
+    sale = FGM.objects.get(kind="wholesale")
+    assert (sale.delivery_note_id, sale.units, sale.liters) == (note["id"], 24, D("18.00"))
+    spec = sources.spec_for(sources.ddt_key(note["id"], run.id))
+    assert (spec["code"], spec["oil_liters"], spec["customer_id"], spec["is_third_party"], spec["document_number"]) == (
+        "S1", D("18.00"), buyer.id, False, note["label"])
+    assert "Bottega" not in json.dumps(AuditEvent.objects.get(event_type="ddt.issued").payload)
+    _refused(lambda: finished_goods.reverse_movement(sale.id, {"reason": "Vendita da annullare"}, actor=office_user()),
+             409, "use_source_action")
+    delivery_notes.void(note["id"], reason="Ordine annullato dal cliente", actor=UserFactory(role=R.ROLE_ADMIN))
+    assert _stock(run, fmt) == 120 and sources.spec_for(sources.ddt_key(note["id"], run.id)) is None
+    # a buyer in another EU state: S2
+    foreign = CustomerFactory(full_name="Épicerie Fine", country_code="FR")
+    note, _warnings = delivery_notes.issue_product_sale(customer=foreign, lines=[{"run_id": run.id, "format_id": fmt.id, "units": 1}],
+                                                        actor=office_user())
+    assert sources.spec_for(sources.ddt_key(note.id, run.id))["code"] == "S2"
+
+
+def test_a_sale_refuses_the_lots_of_customers_and_more_than_the_stock(office):
+    mill_data()
+    run, _warnings, fmt = mill_lot(units=10, kg="6.87")
+    buyer = CustomerFactory(full_name="Bottega degli Ulivi")
+    over = post(office, SALES, {"customer_id": buyer.id, "lines": [{"run_id": run.id, "format_id": fmt.id, "units": 11}]})
+    assert over.status_code == 409 and over.json()["code"] == "lot_stock_negative" and over.json()["available_units"] == 10
+    customer, _storage, _order, customer_run, five, _one = criteria_lot()
+    theirs = post(office, SALES, {"customer_id": buyer.id, "lines": [{"run_id": customer_run.id, "format_id": five.id, "units": 1}]})
+    assert theirs.status_code == 409 and theirs.json()["code"] == "lot_not_of_mill"
+    # a DDT giving a customer's oil back never carries a lot of the mill
+    with pytest.raises(bottling.BottlingError) as mixed:
+        ddt(customer, [(run, fmt, 1)])
+    assert mixed.value.code == "ddt_customer_mismatch"
+    assert not DeliveryNote.objects.filter(kind="product_sale").exists()
+
+
+# --- the API --------------------------------------------------------------------------------------
+
+
+def test_the_movements_api_records_lists_and_reverses(office):
+    run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+    made = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 2})
+    assert made.status_code == 201, made.content
+    movement = made.json()["movement"]
+    assert (movement["kind"], movement["units"], movement["liters"], movement["reversible"]) == ("gift", 2, "1.50", True)
+    for body, code in (({"run_id": run.id, "format_id": fmt.id, "kind": "sale", "units": 1}, "invalid_kind"),
+                       ({"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 0}, "invalid_quantity"),
+                       ({"run_id": 0, "format_id": fmt.id, "kind": "gift", "units": 1}, "invalid_run"),
+                       ({"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1, "occurred_at": "2999-01-01"}, "invalid_date")):
+        answer = post(office, MOVEMENTS, body)
+        assert answer.status_code == 400 and answer.json()["code"] == code, (body, answer.content)
+    listed = office.get(MOVEMENTS, {"run_id": run.id}).json()["results"]
+    assert [row["kind"] for row in listed] == ["gift", "production"]
+    stock_rows = office.get(STOCK).json()
+    assert stock_rows["total_units"] == 18 and stock_rows["results"][0]["available_liters"] == "13.50"
+    # the reversal follows the policy stock_adjustment_roles (ADMINS by default)
+    url = f"{MOVEMENTS}{movement['id']}/reverse/"
+    assert post(office, url, {"reason": "Omaggio non consegnato"}).status_code == 403
+    admin = login(Client(), R.ROLE_ADMIN)
+    reversed_ = post(admin, url, {"reason": "Omaggio non consegnato"})
+    assert reversed_.status_code == 200 and reversed_.json()["movement"]["reversed"] is True
+    AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(stock_adjustment_roles="staff")
+    gift = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1}).json()["movement"]
+    assert post(office, f"{MOVEMENTS}{gift['id']}/reverse/", {"reason": "Omaggio non consegnato"}).status_code == 200
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_the_finished_goods_api_by_role(role):
+    run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+    client = login(Client(), role)
+    staff = role in STAFF
+    assert client.get(LOTS).status_code == (200 if staff else 403)
+    assert client.get(STOCK).status_code == (200 if staff else 403)
+    assert client.get(MOVEMENTS).status_code == (200 if staff else 403)
+    assert post(client, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1}).status_code == (
+        201 if staff else 403)
+    assert post(client, SALES, {}).status_code == (400 if staff else 403)
+
+
+def test_the_events_leave_after_the_commit_with_ids_only(office, monkeypatch, django_capture_on_commit_callbacks):
+    from oilmill import realtime
+
+    sent = []
+    monkeypatch.setattr(realtime, "async_to_sync", lambda send: lambda group, message: sent.append((group, message["payload"])))
+    run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+    with django_capture_on_commit_callbacks(execute=False) as callbacks:
+        made = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1})
+    assert made.status_code == 201 and callbacks and not sent  # nothing before the commit
+    for callback in callbacks:
+        callback()
+    events = [payload for group, payload in sent if payload["event"] == "finished_goods.updated"]
+    assert {"run_id": run.id, "movement_id": made.json()["movement"]["id"]}.items() <= events[0].items()
+
+    def broken_layer():
+        raise ConnectionError("redis down")
+
+    monkeypatch.setattr(realtime, "get_channel_layer", broken_layer)
+    with django_capture_on_commit_callbacks(execute=True):
+        again = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1})
+    assert again.status_code == 201  # Redis down never fails a movement
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_simultaneous_exits_never_take_the_stock_below_zero():
+    run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+    users = [UserFactory(role=R.ROLE_OFFICE) for _ in range(2)]
+    barrier = threading.Barrier(2)
+    results = []
+
+    def go(user):
+        close_old_connections()
+        client = Client()
+        client.force_login(user)
+        barrier.wait()
+        answer = post(client, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 15})
+        results.append(answer.status_code)
+        connection.close()
+
+    threads = [threading.Thread(target=go, args=(user,)) for user in users]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(results) == [201, 409]
+    assert finished_goods.units_in_stock(run.id, fmt.id) == 5
+
+
+# --- the migrations 0125-0126 ---------------------------------------------------------------------
+
+
+def _migrate(target):
+    MigrationExecutor(connection).migrate([("oilmill", target)])
+    return MigrationExecutor(connection).loader.project_state([("oilmill", target)]).apps
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_wh_e_migrations_go_back_and_forward_and_fill_the_cold_flags_of_the_old_lots():
+    leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
+    try:
+        run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+        cold_storage = mill_oil(cold={"cold_extraction": True, "first_cold_pressing": False})
+        cold_run, _warnings, _fmt = mill_lot(cold_storage, units=20, kg="13.74", fmt=fmt)
+        assert cold_run.cold_extraction is True
+        FGM.objects.all().delete()  # the production rows of these lots: not what the way back is about
+        apps = _migrate("0125_whe_labels_schema")
+        assert apps.get_model("oilmill", "BottlingRun").objects.get(pk=cold_run.pk).cold_extraction is False
+        apps = _migrate("0126_whe_backfill_lot_cold_flags")
+        Run = apps.get_model("oilmill", "BottlingRun")
+        assert (Run.objects.get(pk=cold_run.pk).cold_extraction, Run.objects.get(pk=run.pk).cold_extraction) == (True, False)
+        apps = _migrate("0125_whe_labels_schema")
+        Print = apps.get_model("oilmill", "LabelPrint")
+        Template = apps.get_model("oilmill", "LabelTemplate")
+        layout = Template.objects.create(code="MIG", name="Migrazione", width_mm=Decimal("70.0"), height_mm=Decimal("50.0"))
+        Print.objects.create(run_id=run.pk, format_id=fmt.pk, template_id=layout.pk, mode="lot_only", units=1)
+        with pytest.raises(RuntimeError, match="1 stampe di etichette"):
+            _migrate("0112_h0_seed_thresholds_references")
+        Print.objects.all().delete()
+        Template.objects.all().delete()
+        _migrate("0112_h0_seed_thresholds_references")
+        tables = set(connection.introspection.table_names())
+        assert not tables & {"oilmill_labelprint", "oilmill_labeltemplate", "oilmill_categorylabeltext", "oilmill_originlabeltext"}
+        _migrate(leaf)
+        assert {"oilmill_labelprint", "oilmill_labeltemplate"} <= set(connection.introspection.table_names())
+    finally:
+        _migrate(leaf)

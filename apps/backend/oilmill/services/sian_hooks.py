@@ -21,6 +21,7 @@ Contract of every hook:
 | ``on_bottling_run`` | ``run:<id>`` |
 | ``on_bottling_labelled`` | ``run:<id>:TL2`` (the TL2 of a TL1 lot) |
 | ``on_bottling_run_reversed`` | ``run:<id>`` and ``run:<id>:TL2`` |
+| ``on_finished_goods_movement`` (wave H, WH-E) | ``fg_movement:<id>`` of a movement of the finished product (and of its reversal: the original's key) |
 | ``on_delivery_note`` / ``on_delivery_note_voided`` | ``ddt:<id>:run:<run id>`` per lot, the ``run:<run id>:TL2`` of its lots labelled (the litres given back before the labelling), and the document of the T6 of its bulk lines; the ``pomace:<id>`` of the exit of a DDT of the pomace (wave G) |
 
 ``due_counts(day)``: ``{"due_soon", "overdue"}`` (services.sian.review.due_counts); the task
@@ -163,6 +164,24 @@ def on_bottling_run_reversed(run, *, actor):
     reason = f"Lotto stornato: {run.reverse_reason}"[:300] if run.reverse_reason else "Lotto stornato"
     _sync(sources.run_keys(run.pk), actor=actor, reason=reason)
     return None
+
+
+def on_finished_goods_movement(movement, *, actor):
+    """Wave H (WH-E): a movement of the finished product of a lot of the mill recorded or reversed
+    (services.finished_goods): its ``fg_movement:<id>`` (S6 a gift, S9 a transfer to a shop, C8 a
+    return, X an emptying, a breakage without a code); the wholesale has the DDT's key, the
+    production the lot's, the counter sale WH-R's S0."""
+    from .sian import sources
+
+    reason = "Movimento del prodotto finito stornato" if _fg_reversed(movement) else "Movimento del prodotto finito"
+    _sync([sources.fg_movement_key(movement.pk)], actor=actor, reason=reason)
+    return None
+
+
+def _fg_reversed(movement) -> bool:
+    from ..models import FinishedGoodsMovement
+
+    return FinishedGoodsMovement.objects.filter(reverses_id=movement.pk).exists()
 
 
 def _note_keys(note):

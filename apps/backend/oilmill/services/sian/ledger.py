@@ -15,7 +15,8 @@ an unload (T6, TP1, SP, TL...) takes them; a transfer (T12, T16, M1, M2) takes t
 and adds them to ``tank_to`` with ``category_end``; a change (T10/O0 a classification, T11/O1 a
 change of category, T11/N a change of origin) moves them from ``category`` to ``category_end``
 in the same tank, so the unloads after a classification draw from the new category. T0A (given
-back at once), T9 (packaged oil) and the generic Z move nothing here. ``owner`` is the customer,
+back at once), T9 (packaged oil) and the generic Z move nothing here; an X (wave H, WH-E: packaged oil
+of the mill emptied back to bulk) loads its kg into the tank with ``category_end``. ``owner`` is the customer,
 None the mill.
 """
 
@@ -47,6 +48,9 @@ def effects(line) -> list:
     owner = line.customer_id
     category = line.category or ""
     end = line.category_end or category
+    if code == "X" and line.tank_id:
+        # wave H (WH-E): the packaged oil emptied back to bulk loads the tank with its category at the end
+        return [(line.tank_id, owner, end, kg)]
     if code in LOAD_CODES and line.tank_id:
         return [(line.tank_id, owner, category, kg)]
     if code in UNLOAD_CODES and line.tank_id:

@@ -52,6 +52,7 @@ from oilmill.models import (
     FiscalDocument,
     FiscalDocumentCredit,
     HaccpEntry,
+    LabelPrint,
     MillingBatch,
     MillingTemperatureReading,
     NonConformity,
@@ -183,6 +184,9 @@ def wipe_operational_data():
     SupplierPaymentAllocation.objects.all().delete()
     SupplierPayment.objects.all().delete()
     OliveIntake.objects.all().delete()
+    # WH-E: the prints of labels PROTECT their lots, articles and templates (the texts and the templates
+    # stay: the mill's configuration, as the formats)
+    LabelPrint.objects.all().delete()
     FinishedGoodsMovement.objects.filter(reverses__isnull=False).delete()  # a reversal PROTECTs its movement
     FinishedGoodsMovement.objects.all().delete()
     DeliveryNote.objects.all().delete()  # its lines PROTECT runs, formats and movements

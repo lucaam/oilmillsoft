@@ -1,38 +1,96 @@
 """The stock of the mill's finished product: the packages of its own lots, per lot and format, in
 units (wave H, H0-11; docs/specs/parere-ondata-h.md §4.2 point 8). **Owner: WH-E**; WH-R sells from it.
 
-Written by H0 with the final signatures: the **read helpers** and the **lock** are complete (they read
-``FinishedGoodsMovement``, empty until WH-E writes it), the writers are placeholders.
+Only a lot of the mill (``BottlingRun.owner`` null, H0-11) has a stock here: a customer's lot is the
+customer's, given back with a DDT (services.delivery_notes), never in this warehouse (409
+``lot_not_of_mill``).
 
-- ``lock_runs(*run_ids) -> dict``: the lots (``BottlingRun``) locked by increasing id: the lock under
-  which every movement of a lot is written and its stock checked (``lot_stock_negative``). In the
-  order of §1.4 a sale locks its customer first (FOR NO KEY UPDATE), then the lots, then the tank
-  of an emptying;
-- ``units_in_stock(run_id, format_id=None, *, include_quarantine=False) -> int``: the units of a lot
-  (of one format, or all), Σ units × direction; the returns in quarantine are not available stock
-  unless ``include_quarantine``;
+Read helpers and the lock (H0):
+
+- ``lock_runs(*run_ids) -> dict``: the lots locked by increasing id: the lock under which every
+  movement of a lot is written and its stock checked (``lot_stock_negative``);
+- ``units_in_stock(run_id, format_id=None, *, include_quarantine=False) -> int``: Σ units × direction;
+  the returns in quarantine are not available stock unless ``include_quarantine``;
 - ``stock_by_format(run_id, *, include_quarantine=False) -> {format_id: units}``;
-- ``available(run_id, format_id) -> int``: what a sale may take (the stock not in quarantine,
-  never below zero);
-- ``liters_of(units, capacity_liters) -> Decimal``: units × capacity at the cent (HALF_UP), as the
-  bottling run's lines;
-- writers (placeholders, None): ``record_production(run, *, actor)`` (the units of a lot of the
-  mill, L or L1), ``record_movement(run, format, *, kind, units, occurred_at, actor, delivery_note=None,
-  quarantine=False, reason="")`` (wholesale, gift, shop transfer, retail sale, return, emptying,
-  breakage; its SIAN line ``fg_movement:<id>`` or ``ddt:<id>:run:<id>``), ``reverse_movement(movement_id,
-  data, *, actor)``.
+- ``quarantine_by_format(run_id) -> {format_id: units}``: the returns waiting in quarantine;
+- ``available(run_id, format_id) -> int``: what a sale may take (never below zero);
+- ``liters_of(units, capacity_liters) -> Decimal``: units × capacity at the cent (HALF_UP).
 
-Never a customer's name in the audit or the events: ids, lots, formats, units and litres.
+Writers (WH-E):
+
+- ``record_production(run, *, actor)``: the units of a lot of the mill just bottled (services.bottling
+  ``record_mill_run``, in its transaction): one ``production`` per line; None for a customer's lot;
+- ``record_movement(run, format, *, kind, units, occurred_at, actor, ...)``: an exit (``gift`` S6,
+  ``shop_transfer`` S9, ``emptying`` X back to a tank, ``breakage`` without a code yet), a ``return``
+  (C8, in quarantine), a ``wholesale`` of a DDT ``product_sale`` (only services.delivery_notes) or a
+  ``retail_sale`` (WH-R). Under the lock: the tank of an emptying first (it writes a tank movement and
+  its SIAN line references the tank), then the lot; the stock of (lot, format) never below zero (409
+  ``lot_stock_negative {run_id, format_id, available_units}``); a return never more than what left
+  (409 ``return_exceeds_out``); ``lot_reversed``, ``lot_not_of_mill``, ``format_not_in_lot``;
+- ``record(data, *, actor)``: the API's body of ``record_movement`` (the kinds of the office);
+- ``reverse_movement(movement_id, data, *, actor)``: the opposite movement with a reason; 409
+  ``already_reversed``, ``not_reversible`` (a reversal), ``use_source_action`` (the production: the
+  lot's reversal; a wholesale: the DDT's void; a counter sale: WH-R); an emptying reverses its load
+  (``stock.reverse_all``: 409 ``stock_negative`` when the oil is gone);
+- ``reverse_for_source(movement_id, *, reason, actor)``: the reversal by the operation that made the
+  movement (WH-R: a counter sale voided), without the ``use_source_action`` refusal;
+- ``on_run_reversed(run, *, reason, actor)`` and ``on_sale_voided(note, *, reason, actor)``: the
+  reversals of the production of a lot reversed and of the ``wholesale`` of a DDT voided.
+
+Every writer: the SIAN hook (``fg_movement:<id>``; the wholesale has the DDT's key), the audit
+``finished_goods.movement_recorded``/``finished_goods.movement_reversed`` (ids, lot, format, units,
+litres, kg, reasons: never a customer's name) and ``finished_goods.updated`` once committed.
 """
 
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.db import transaction
 from django.db.models import F, IntegerField, Sum
+from django.utils import timezone
 
-from ..models import BottlingRun, FinishedGoodsMovement
+from .. import oil_categories as oc
+from ..models import BottlingRun, FinishedGoodsMovement, PackagingFormat, StorageTank, TankMovement
+from . import sian_hooks, staff_alerts, stock
+from .audit import record as audit
 
 CENT = Decimal("0.01")
 FGM = FinishedGoodsMovement
+EVENT = "finished_goods.updated"
+MAX_UNITS = 1_000_000
+OUT_KINDS = (FGM.KIND_WHOLESALE, FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_RETAIL_SALE, FGM.KIND_EMPTYING, FGM.KIND_BREAKAGE)
+# the exits a return may bring back: what left the mill to someone (not an emptying nor a breakage)
+RETURNABLE_KINDS = (FGM.KIND_WHOLESALE, FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_RETAIL_SALE)
+# the kinds the office records through ``record`` (the wholesale has its DDT, the counter sale WH-R)
+OFFICE_KINDS = (FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_EMPTYING, FGM.KIND_BREAKAGE, FGM.KIND_RETURN)
+# the kinds that need a reason (the SIAN notes of an X and of a breakage, the C8 of a return)
+REASON_KINDS = (FGM.KIND_EMPTYING, FGM.KIND_BREAKAGE, FGM.KIND_RETURN)
+# a movement generated by another operation: reversed only through it
+SOURCE_ACTIONS = {FGM.KIND_PRODUCTION: "reverse_lot", FGM.KIND_WHOLESALE: "void_ddt", FGM.KIND_RETAIL_SALE: "void_retail_sale"}
+
+
+class FinishedGoodsError(Exception):
+    """A movement of the finished product refused: HTTP ``status``, a stable ``code``, ``extra``."""
+
+    def __init__(self, status, code, detail=None, **extra):
+        super().__init__(detail or "Movimento del prodotto finito non consentito.")
+        self.status = status
+        self.code = code
+        self.extra = extra
+
+    def as_dict(self):
+        return {"detail": str(self), "code": self.code, **self.extra}
+
+
+def text(value, places=CENT):
+    return None if value is None else str(Decimal(value).quantize(places, rounding=ROUND_HALF_UP))
+
+
+def _user(actor):
+    return actor if getattr(actor, "pk", None) else None
+
+
+# --- reading the stock ----------------------------------------------------------------------------
 
 
 def lock_runs(*run_ids) -> dict:
@@ -57,12 +115,19 @@ def stock_by_format(run_id, *, include_quarantine=False) -> dict:
     return {row["format_id"]: int(row["units"] or 0) for row in rows}
 
 
+def quarantine_by_format(run_id) -> dict:
+    """``{format_id: units}`` of the returns of the lot still in quarantine."""
+    rows = (FGM.objects.filter(run_id=run_id, quarantine=True).order_by().values("format_id")
+            .annotate(units=Sum(F("units") * F("direction"), output_field=IntegerField())))
+    return {row["format_id"]: int(row["units"] or 0) for row in rows if row["units"]}
+
+
 def units_in_stock(run_id, format_id=None, *, include_quarantine=False) -> int:
     """The units of the lot, of ``format_id`` or of every format."""
-    stock = stock_by_format(run_id, include_quarantine=include_quarantine)
+    stock_units = stock_by_format(run_id, include_quarantine=include_quarantine)
     if format_id is not None:
-        return stock.get(format_id, 0)
-    return sum(stock.values())
+        return stock_units.get(format_id, 0)
+    return sum(stock_units.values())
 
 
 def available(run_id, format_id) -> int:
@@ -75,16 +140,338 @@ def liters_of(units, capacity_liters) -> Decimal:
     return (Decimal(units) * Decimal(capacity_liters)).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+def stocks(run_ids) -> dict:
+    """``{run_id: {"available": {format_id: units}, "quarantine": {format_id: units}}}`` of many lots,
+    two queries (the lots page)."""
+    ids = list(run_ids)
+    result = {run_id: {"available": {}, "quarantine": {}} for run_id in ids}
+    rows = (FGM.objects.filter(run_id__in=ids).order_by().values("run_id", "format_id", "quarantine")
+            .annotate(units=Sum(F("units") * F("direction"), output_field=IntegerField())))
+    for row in rows:
+        key = "quarantine" if row["quarantine"] else "available"
+        result[row["run_id"]][key][row["format_id"]] = int(row["units"] or 0)
+    return result
+
+
+def _returnable(run_id, format_id) -> int:
+    """The units of (lot, format) that left to someone and were not brought back yet."""
+    signed = {}
+    rows = (FGM.objects.filter(run_id=run_id, format_id=format_id).filter(reversed_by__isnull=True)
+            .exclude(kind=FGM.KIND_REVERSAL).values_list("kind", "units"))
+    for kind, units in rows:
+        signed[kind] = signed.get(kind, 0) + units
+    return sum(signed.get(kind, 0) for kind in RETURNABLE_KINDS) - signed.get(FGM.KIND_RETURN, 0)
+
+
+# --- validation -----------------------------------------------------------------------------------
+
+
+def _units(value):
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value.strip())
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 < value <= MAX_UNITS:
+        raise FinishedGoodsError(400, "invalid_quantity", "Confezioni: un intero maggiore di zero.", field="units")
+    return value
+
+
+def _as_id(value):
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value > 0 else None
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip()) or None
+    return None
+
+
+def _day_moment(day, now):
+    """A local day as a moment: now for today (or later: refused after), else its last minute (a
+    movement of that day comes after the lot bottled that day)."""
+    if day >= timezone.localdate():
+        return now if day == timezone.localdate() else timezone.make_aware(datetime.combine(day, time(23, 59)))
+    return timezone.make_aware(datetime.combine(day, time(23, 59)))
+
+
+def _moment(value):
+    """``occurred_at`` of a movement: None (now), a local day, an ISO moment or an aware datetime;
+    never in the future (400 ``invalid_date``)."""
+    now = timezone.now()
+    if value in (None, ""):
+        return now
+    if isinstance(value, datetime):
+        moment = value if timezone.is_aware(value) else timezone.make_aware(value)
+    elif isinstance(value, date):
+        moment = _day_moment(value, now)
+    else:
+        raw = str(value).strip()
+        try:
+            if len(raw) == 10:
+                moment = _day_moment(date.fromisoformat(raw), now)
+            else:
+                parsed = datetime.fromisoformat(raw)
+                moment = parsed if timezone.is_aware(parsed) else timezone.make_aware(parsed)
+        except ValueError:
+            raise FinishedGoodsError(400, "invalid_date", "Data: AAAA-MM-GG o AAAA-MM-GGTHH:MM.", field="occurred_at") from None
+    if moment > now + timedelta(minutes=1):
+        raise FinishedGoodsError(400, "invalid_date", "Il movimento non può essere futuro.", field="occurred_at")
+    return moment
+
+
+def _reason(value, *, required):
+    try:
+        return stock.clean_reason(value, required=required)
+    except stock.StockError as exc:
+        raise FinishedGoodsError(exc.status, exc.code, str(exc), field="reason", **exc.extra) from None
+
+
+def _run_line(run, fmt):
+    line = next((line for line in run.lines.all() if line.format_id == fmt.id), None)
+    if line is None:
+        raise FinishedGoodsError(400, "format_not_in_lot", f"Il lotto {run.lot_code} non ha il formato {fmt.code}.",
+                                 run_id=run.id, format_id=fmt.id, field="format_id")
+    return line
+
+
+def require_mill_lot(run):
+    if run.owner_id is not None:
+        raise FinishedGoodsError(409, "lot_not_of_mill", f"Il lotto {run.lot_code} è di un cliente: non è nel magazzino del frantoio.",
+                                 run_id=run.id, lot_code=run.lot_code)
+    if run.reversed_at is not None:
+        raise FinishedGoodsError(409, "lot_reversed", f"Il lotto {run.lot_code} è stato stornato.", run_id=run.id,
+                                 lot_code=run.lot_code)
+
+
+def _snapshot(movement, run, fmt) -> dict:
+    tank_movement = movement.tank_movement
+    return {
+        "movement_id": movement.id,
+        "run_id": run.id,
+        "lot_code": run.lot_code,
+        "format_id": fmt.id,
+        "format_code": fmt.code,
+        "kind": movement.kind,
+        "direction": movement.direction,
+        "units": movement.units,
+        "liters": text(movement.liters),
+        "quarantine": movement.quarantine,
+        "delivery_note_id": movement.delivery_note_id,
+        "reverses_id": movement.reverses_id,
+        "tank_id": tank_movement.storage_tank_id if tank_movement is not None else None,
+        "tank_movement_id": movement.tank_movement_id,
+        "kg": text(tank_movement.kg) if tank_movement is not None else None,
+        "category_end": movement.category_end,
+    }
+
+
+def _after_write(movement, run, fmt, *, actor, event, extra=None):
+    if movement.kind != FGM.KIND_WHOLESALE and movement.kind != FGM.KIND_PRODUCTION:
+        target = movement.reverses if movement.kind == FGM.KIND_REVERSAL else movement
+        if target.kind not in (FGM.KIND_WHOLESALE, FGM.KIND_PRODUCTION, FGM.KIND_RETAIL_SALE):
+            sian_hooks.on_finished_goods_movement(target, actor=actor)
+    snapshot = _snapshot(movement, run, fmt)
+    audit(event, {**snapshot, "reason": movement.reason, **(extra or {})}, actor=actor, target=movement, after=snapshot)
+    staff_alerts.publish(EVENT, actor=actor, run_id=run.id, movement_id=movement.id)
+
+
+# --- writers --------------------------------------------------------------------------------------
+
+
 def record_production(run, *, actor):
-    """Placeholder (owner: WH-E): no movement."""
-    return None
+    """The units of a lot of the mill just bottled (in the TL's transaction, the lot new): one
+    ``production`` per line, at the lot's moment. None for a customer's lot; else the movements."""
+    if run is None or run.owner_id is not None:
+        return None
+    movements = []
+    for line in run.lines.select_related("format").order_by("id"):
+        movement = FGM.objects.create(run=run, format=line.format, units=line.units, liters=line.liters,
+                                      kind=FGM.KIND_PRODUCTION, direction=FGM.DIRECTION_IN, occurred_at=run.performed_at,
+                                      created_by=_user(actor))
+        movements.append(movement)
+        _after_write(movement, run, line.format, actor=actor, event="finished_goods.movement_recorded")
+    return movements
 
 
-def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_note=None, quarantine=False, reason=""):
-    """Placeholder (owner: WH-E; WH-R the counter sales and returns): no movement."""
-    return None
+def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_note=None, quarantine=False, reason="",
+                    tank=None, kg=None, category_end=""):
+    """A movement of (lot, format) of the mill: ``(movement, warnings)``. See the module. The caller
+    holds the transaction; here the locks: the tank of an emptying (7), then the lot (11)."""
+    if kind not in FGM.DIRECTIONS or kind == FGM.KIND_PRODUCTION:
+        raise FinishedGoodsError(400, "invalid_kind", "Tipo di movimento non valido.", field="kind")
+    units = _units(units)
+    moment = _moment(occurred_at)
+    run_id = getattr(run, "pk", run)
+    fmt = format if isinstance(format, PackagingFormat) else PackagingFormat.objects.filter(pk=_as_id(format)).first()
+    if fmt is None:
+        raise FinishedGoodsError(400, "invalid_format", "Formato non trovato.", field="format_id")
+    if kind == FGM.KIND_RETURN:
+        quarantine = True
+    elif quarantine:
+        raise FinishedGoodsError(400, "invalid_quarantine", "In quarantena va solo un reso.", field="quarantine")
+    warnings = []
+    with transaction.atomic():
+        storage = None
+        if kind == FGM.KIND_EMPTYING:
+            tank_id = _as_id(getattr(tank, "pk", tank))
+            if tank_id is None or not StorageTank.objects.filter(pk=tank_id).exists():
+                raise FinishedGoodsError(400, "tank_required", "Indica la botte in cui va l'olio svuotato.", field="tank_id")
+            storage = stock.lock_tanks(tank_id)[tank_id]  # 7
+        locked = lock_runs(run_id)  # 11
+        if run_id not in locked:
+            raise FinishedGoodsError(404, "not_found", "Lotto non trovato.")
+        run = BottlingRun.objects.prefetch_related("lines").get(pk=run_id)
+        require_mill_lot(run)
+        _run_line(run, fmt)
+        if moment < run.performed_at:
+            raise FinishedGoodsError(400, "invalid_date", f"Il movimento non può precedere il confezionamento del lotto {run.lot_code}.",
+                                     field="occurred_at", not_before=timezone.localtime(run.performed_at).isoformat())
+        if kind in RETURNABLE_KINDS and not run.labelled and run.labelled_at is None:
+            # an L1 lot (packaged, not labelled) leaves the mill only once labelled (its L2, guida v6 p. 81)
+            raise FinishedGoodsError(409, "lot_unlabelled", f"Le confezioni del lotto {run.lot_code} non sono etichettate: registra prima l'etichettatura.",
+                                     run_id=run.id, lot_code=run.lot_code)
+        if FGM.DIRECTIONS[kind] == FGM.DIRECTION_OUT:
+            free = available(run.id, fmt.id)
+            if units > free:
+                raise FinishedGoodsError(409, "lot_stock_negative",
+                                         f"Il lotto {run.lot_code} ha {free} confezioni {fmt.code} disponibili.",
+                                         run_id=run.id, format_id=fmt.id, available_units=free)
+        if kind == FGM.KIND_RETURN:
+            out = _returnable(run.id, fmt.id)
+            if units > out:
+                raise FinishedGoodsError(409, "return_exceeds_out", f"Sono uscite {max(out, 0)} confezioni {fmt.code} del lotto {run.lot_code}.",
+                                         run_id=run.id, format_id=fmt.id, returnable_units=max(out, 0))
+        liters = liters_of(units, fmt.capacity_liters)
+        tank_movement = None
+        if kind == FGM.KIND_EMPTYING:
+            category_end = oc.normalize(category_end) or oc.normalize(run.category)
+            if category_end not in oc.LABELS:
+                raise FinishedGoodsError(400, "invalid_category", "Categoria finale non valida.", field="category_end")
+            bulk_kg = stock.parse_quantity(kg, "kg") if kg not in (None, "") else (liters * run.density_implied).quantize(CENT)
+            tank_movement, move_warnings = stock.move(
+                kind=TankMovement.KIND_EMPTYING_LOAD, tank=storage, owner=None, kg=bulk_kg, liters=liters,
+                density=(bulk_kg / liters).quantize(Decimal("0.0001")) if liters > 0 else None, actor=actor,
+                reason=reason or f"Svuotamento del lotto {run.lot_code}", document_ref=run.lot_code, occurred_at=moment,
+            )
+            warnings.extend(move_warnings)
+        else:
+            category_end = ""
+        movement = FGM.objects.create(
+            run=run, format=fmt, units=units, liters=liters, kind=kind, direction=FGM.DIRECTIONS[kind], occurred_at=moment,
+            quarantine=quarantine, delivery_note=delivery_note, reason=(reason or "")[:200], created_by=_user(actor),
+            tank_movement=tank_movement, category_end=category_end,
+        )
+        _after_write(movement, run, fmt, actor=actor, event="finished_goods.movement_recorded")
+    return movement, warnings
+
+
+def record(data, *, actor):
+    """The body of the office's movement: ``{run_id, format_id, kind, units, occurred_at?, reason?,
+    tank_id?, kg?, category_end?}`` for ``gift``, ``shop_transfer``, ``emptying``, ``breakage`` and
+    ``return``. ``(movement, warnings)``."""
+    if not isinstance(data, dict):
+        raise FinishedGoodsError(400, "invalid_movement", "Corpo non valido.")
+    kind = data.get("kind")
+    if kind not in OFFICE_KINDS:
+        raise FinishedGoodsError(400, "invalid_kind", f"Tipo: {', '.join(OFFICE_KINDS)} (la vendita con il DDT).", field="kind")
+    run_id = _as_id(data.get("run_id"))
+    if run_id is None or not BottlingRun.objects.filter(pk=run_id).exists():
+        raise FinishedGoodsError(400, "invalid_run", "Lotto non trovato.", field="run_id")
+    reason = _reason(data.get("reason"), required=kind in REASON_KINDS)
+    return record_movement(run_id, data.get("format_id"), kind=kind, units=data.get("units"), occurred_at=data.get("occurred_at"),
+                           actor=actor, reason=reason, tank=data.get("tank_id"), kg=data.get("kg"),
+                           category_end=data.get("category_end") or "")
+
+
+def _reverse_one(original, *, reason, actor, event="finished_goods.movement_reversed"):
+    """The reversal of ``original`` (locks held by the caller). The stock never goes below zero."""
+    fmt = original.format
+    run = original.run
+    if original.direction == FGM.DIRECTION_IN:
+        if original.quarantine:
+            left = quarantine_by_format(run.id).get(fmt.id, 0)
+        else:
+            left = available(run.id, fmt.id)
+        if original.units > left:
+            raise FinishedGoodsError(409, "lot_stock_negative", f"Il lotto {run.lot_code} ha {left} confezioni {fmt.code}: lo storno non è possibile.",
+                                     run_id=run.id, format_id=fmt.id, available_units=left)
+    tank_reversal = None
+    if original.tank_movement_id is not None:
+        (tank_reversal,) = stock.reverse_all([original.tank_movement], reason=reason, actor=actor)
+    reversal = FGM.objects.create(
+        run=run, format=fmt, units=original.units, liters=original.liters, kind=FGM.KIND_REVERSAL, direction=-original.direction,
+        occurred_at=timezone.now(), quarantine=original.quarantine, reverses=original, reason=reason[:200],
+        created_by=_user(actor), tank_movement=tank_reversal,
+    )
+    _after_write(reversal, run, fmt, actor=actor, event=event)
+    return reversal
 
 
 def reverse_movement(movement_id, data, *, actor):
-    """Placeholder (owner: WH-E): nothing reversed."""
-    return None
+    """The reversal of a movement of the office with a reason (``data["reason"]``): the reversal. See
+    the module."""
+    reason = _reason((data or {}).get("reason") if isinstance(data, dict) else None, required=True)
+    found = FGM.objects.filter(pk=movement_id).values("run_id", "kind", "tank_movement__storage_tank_id").first()
+    if found is None:
+        raise FinishedGoodsError(404, "not_found", "Movimento non trovato.")
+    with transaction.atomic():
+        stock.lock_tanks(found["tank_movement__storage_tank_id"])  # 7: an emptying reverses its load
+        lock_runs(found["run_id"])  # 11
+        original = FGM.objects.select_related("run", "format", "tank_movement").get(pk=movement_id)
+        if original.kind == FGM.KIND_REVERSAL:
+            raise FinishedGoodsError(409, "not_reversible", "Uno storno non si storna.", movement_id=original.id)
+        if FGM.objects.filter(reverses_id=original.id).exists():
+            raise FinishedGoodsError(409, "already_reversed", "Il movimento è già stato stornato.", movement_id=original.id)
+        if original.kind in SOURCE_ACTIONS:
+            raise FinishedGoodsError(409, "use_source_action", "Questo movimento si annulla dall'operazione che lo ha generato.",
+                                     movement_id=original.id, action=SOURCE_ACTIONS[original.kind])
+        if original.run.reversed_at is not None:
+            raise FinishedGoodsError(409, "lot_reversed", f"Il lotto {original.run.lot_code} è stato stornato.", run_id=original.run_id)
+        return _reverse_one(original, reason=reason, actor=actor)
+
+
+def reverse_for_source(movement_id, *, reason, actor):
+    """The reversal of a movement by the operation that made it (WH-R: the void of a counter sale or
+    of its refund; the caller holds its own locks, then this locks the lot): no ``use_source_action``
+    check, the production excepted (the lot's reversal). 409 ``already_reversed``, ``not_reversible``,
+    ``lot_stock_negative`` (a return already put back on sale). The reversal."""
+    reason = _reason(reason, required=True)
+    with transaction.atomic():
+        found = FGM.objects.filter(pk=movement_id).values("run_id", "tank_movement__storage_tank_id").first()
+        if found is None:
+            raise FinishedGoodsError(404, "not_found", "Movimento non trovato.")
+        stock.lock_tanks(found["tank_movement__storage_tank_id"])
+        lock_runs(found["run_id"])
+        original = FGM.objects.select_related("run", "format", "tank_movement").get(pk=movement_id)
+        if original.kind in (FGM.KIND_REVERSAL, FGM.KIND_PRODUCTION):
+            raise FinishedGoodsError(409, "not_reversible", "Questo movimento non si storna da qui.", movement_id=original.id)
+        if FGM.objects.filter(reverses_id=original.id).exists():
+            raise FinishedGoodsError(409, "already_reversed", "Il movimento è già stato stornato.", movement_id=original.id)
+        return _reverse_one(original, reason=reason, actor=actor)
+
+
+def on_run_reversed(run, *, reason, actor):
+    """A lot of the mill reversed (services.bottling.reverse_run, locks held): its production goes away.
+    409 ``lot_has_movements {movement_ids}`` while another movement of the lot stands (reverse it, or
+    void its DDT, first). The reversals."""
+    if run.owner_id is not None:
+        return []
+    live = list(FGM.objects.filter(run=run, reversed_by__isnull=True).exclude(kind=FGM.KIND_REVERSAL)
+                .select_related("format", "run", "tank_movement").order_by("id"))
+    others = [movement.id for movement in live if movement.kind != FGM.KIND_PRODUCTION]
+    if others:
+        raise FinishedGoodsError(409, "lot_has_movements", f"Il lotto {run.lot_code} ha movimenti del magazzino: stornali prima.",
+                                 run_id=run.id, movement_ids=others)
+    reversals = []
+    for movement in live:
+        movement.run = run
+        reversals.append(_reverse_one(movement, reason=reason, actor=actor))
+    return reversals
+
+
+def on_sale_voided(note, *, reason, actor):
+    """A DDT ``product_sale`` voided (services.delivery_notes.void, locks held): its ``wholesale``
+    movements come back to the stock. The reversals."""
+    reversals = []
+    for movement in (FGM.objects.filter(delivery_note=note, kind=FGM.KIND_WHOLESALE, reversed_by__isnull=True)
+                     .select_related("format", "run", "tank_movement").order_by("id")):
+        reversals.append(_reverse_one(movement, reason=reason, actor=actor))
+    return reversals

@@ -383,6 +383,110 @@ def issue(*, customer, lines, issued_on=None, backdate_reason="", reason=None, t
     return note, warnings, closed
 
 
+# --- wave H (WH-E): the sale of packaged oil of the mill's own lots --------------------------------
+
+PRODUCT_SALE_RECIPIENT_TITLE = "Destinatario (acquirente)"
+
+
+def issue_product_sale(*, customer, lines, issued_on=None, backdate_reason="", reason=None, transport_by=None, carrier_name="",
+                       packages_count=None, notes="", actor):
+    """The DDT ``product_sale`` of packages of the mill's own lots sold to ``customer`` (WH-E,
+    docs/specs/parere-ondata-h.md §4.2 point 8): ``(note, warnings)``. Lines ``[{run_id, format_id,
+    units}]`` of lots of the mill only (409 ``lot_not_of_mill``), labelled (409 ``lot_unlabelled``),
+    within their stock in the warehouse (409 ``lot_stock_negative {run_id, format_id,
+    available_units}``); the rules of ``issue`` for the date, the transport, the mill's data, the
+    recipient and the number (the same series per year). The causale "Vendita olio confezionato" by
+    default. Each line leaves the warehouse with a ``wholesale`` movement naming the DDT; the SIAN
+    line is its ``ddt:<id>:run:<run id>`` (S1/S2/S3 by the buyer's area, never a T9). Locks: the
+    tanks of the lots, the lots, the counter."""
+    from . import finished_goods
+
+    customer = bottling.customer_of(customer)
+    raw_packaged, raw_bulk = _raw_lines(lines)
+    if raw_bulk:
+        raise BottlingError(400, "invalid_line", "La vendita di confezionato ha solo righe di lotti.", index=raw_bulk[0][0])
+    day, backdate_reason, warnings = issue_day(issued_on, backdate_reason)
+    transport_by, carrier_name = _transport(transport_by, carrier_name)
+    packages_count = _packages(packages_count)
+    causale = reason.strip() if isinstance(reason, str) else ""
+    if len(causale) > REASON_MAX:
+        raise BottlingError(400, "invalid_reason", f"Causale: al massimo {REASON_MAX} caratteri.", field="reason")
+    causale = causale or DeliveryNote.PRODUCT_SALE_REASON
+    notes = notes.strip()[:NOTES_MAX] if isinstance(notes, str) else ""
+    config = AppConfiguration.get_current()
+    missing = missing_mill_fields(config)
+    if missing:
+        raise BottlingError(409, "mill_data_missing", "Mancano i dati del frantoio (mittente) nelle impostazioni.", fields=missing)
+    if not (customer.full_name or customer.last_name or customer.first_name):
+        raise BottlingError(409, "recipient_data_missing", "Il cliente non ha un nominativo.", customer_id=customer.id)
+    run_ids = sorted({run_id for _index, run_id, _format, _units in raw_packaged})
+    today = timezone.localdate()
+    moment = timezone.now() if day == today else timezone.make_aware(datetime.combine(day, datetime.min.time()).replace(hour=23, minute=59))
+    with transaction.atomic():
+        bottling.lock_for_ddt(run_ids)  # 7: the tanks of the lots (no request: lots of the mill)
+        finished_goods.lock_runs(*run_ids)  # 11: the lots
+        runs = {run.id: run for run in BottlingRun.objects.filter(pk__in=run_ids).select_related("tank").prefetch_related("lines__format")}
+        packaged = []
+        for index, run_id, format_id, units in raw_packaged:
+            run = runs.get(run_id)
+            if run is None:
+                raise BottlingError(400, "invalid_run", "Lotto non trovato.", index=index, run_id=run_id)
+            try:
+                finished_goods.require_mill_lot(run)
+            except finished_goods.FinishedGoodsError as exc:
+                raise BottlingError(exc.status, exc.code, str(exc), index=index, **exc.extra) from None
+            if day < run.performed_on:
+                raise BottlingError(400, "invalid_date", f"Il DDT non può precedere il confezionamento del lotto {run.lot_code}.",
+                                    field="issued_on", run_id=run.id, not_before=run.performed_on.isoformat())
+            line = next((line for line in run.lines.all() if line.format_id == format_id), None)
+            if line is None:
+                raise BottlingError(400, "format_not_in_lot", f"Il lotto {run.lot_code} non ha questo formato.", run_id=run.id,
+                                    format_id=format_id)
+            packaged.append((run, line.format, units, bottling.line_liters(line.format, units)))
+
+        year = day.year
+        floor = DeliveryNote.objects.filter(year=year).aggregate(top=Max("number"))["top"] or 0
+        number = numbering.allocate(key(year), floor=floor)
+        previous = DeliveryNote.objects.filter(year=year, number__lt=number).order_by("-number").first()
+        if previous is not None and previous.issued_on > day:
+            raise BottlingError(409, "ddt_date_before_previous",
+                                f"Il DDT {previous.number}/{year} è del {previous.issued_on:%d/%m/%Y}: la data non può precederlo.",
+                                previous_number=previous.number, previous_issued_on=previous.issued_on.isoformat())
+        note = DeliveryNote(
+            kind=DeliveryNote.KIND_PRODUCT_SALE, year=year, number=number, issued_on=day, customer=customer, reason=causale,
+            transport_by=transport_by, carrier_name=carrier_name, packages_count=packages_count, notes=notes,
+            issued_by=actor if getattr(actor, "pk", None) else None,
+        )
+        backdate = {"days": warnings[0]["days"], "reason": backdate_reason} if warnings else None
+        note.snapshot = {**_snapshot(note, config, customer, packaged, [], backdate=backdate),
+                         "recipient_title": PRODUCT_SALE_RECIPIENT_TITLE}
+        note.save()
+        DeliveryNoteLine.objects.bulk_create(
+            [DeliveryNoteLine(note=note, kind=DeliveryNoteLine.KIND_PACKAGED, run=run, format=fmt, units=units, liters=line_l)
+             for run, fmt, units, line_l in packaged]
+        )
+        for run, fmt, units, _line_l in packaged:
+            try:
+                finished_goods.record_movement(run, fmt, kind=finished_goods.FGM.KIND_WHOLESALE, units=units, occurred_at=moment,
+                                               actor=actor, delivery_note=note, reason=f"DDT {number}/{year}")
+            except finished_goods.FinishedGoodsError as exc:
+                raise BottlingError(exc.status, exc.code, str(exc), **exc.extra) from None
+        sian_hooks.on_delivery_note(note, actor=actor)
+        audit("ddt.issued", {
+            "note_id": note.id, "kind": note.kind, "year": year, "number": number, "issued_on": day.isoformat(),
+            "customer_number": customer.customer_number, "lines": _audit_lines(packaged, []),
+            "total_liters": note.snapshot["totals"]["liters"], "total_kg": note.snapshot["totals"]["kg"],
+            "transport_by": transport_by, "has_carrier": bool(carrier_name), "order_ids": [], "closed_order_ids": [],
+            "backdated_days": backdate["days"] if backdate else 0, "backdate_reason": backdate_reason,
+        }, actor=actor, target=note)
+        staff_alerts.publish(EVENT, note_id=note.id)
+    if not recipient(customer)["address"]:
+        warnings.append({"code": "recipient_address_missing", "severity": "info", "customer_id": customer.id})
+    if not (config.plant_address or "").strip():
+        warnings.append({"code": "plant_address_missing", "severity": "info"})
+    return note, warnings
+
+
 def void(note_id, *, reason, actor):
     """Void an issued DDT (ADMINS, the view's), with a reason: its number is never reused, its
     lots get their balance back and the requests they had closed reopen. 409 ``already_voided``.
@@ -406,6 +510,10 @@ def void(note_id, *, reason, actor):
         note.voided_by = actor if getattr(actor, "pk", None) else None
         note.void_reason = reason
         note.save(update_fields=["status", "voided_at", "voided_by", "void_reason"])
+        if note.kind == DeliveryNote.KIND_PRODUCT_SALE:  # wave H (WH-E): its packages back to the warehouse
+            from . import finished_goods
+
+            finished_goods.on_sale_voided(note, reason=reason, actor=actor)
         sian_hooks.on_delivery_note_voided(note, actor=actor)
         reopened = bottling.reopen(order_ids, actor=actor, note_id=note.id)
         if note.kind == DeliveryNote.KIND_POMACE:  # wave G (WG-S): the pomace tab reloads

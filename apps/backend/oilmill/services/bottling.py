@@ -54,6 +54,7 @@ there would deadlock with a TL or a reversal, which hold the tank and wait for t
 numbers, kg, litres, codes and the reasons only, never a name.
 """
 
+import calendar
 import logging
 import re
 from datetime import date, datetime
@@ -336,7 +337,10 @@ def update_policy(body, *, actor):
 
 # --- formats --------------------------------------------------------------------------------------
 
-FORMAT_FIELDS = ("code", "name", "kind", "capacity_liters", "for_catering", "is_active", "price_list_item_code", "position")
+FORMAT_FIELDS = ("code", "name", "kind", "capacity_liters", "for_catering", "is_active", "price_list_item_code", "position",
+                 # wave H (WH-E): the label data of the format, changeable also when it is in use
+                 "anti_refill_closure", "environmental_label")
+ENVIRONMENTAL_KEYS = ("component", "material_code", "disposal")
 MIN_CAPACITY = Decimal("0.010")
 FORMAT_KINDS = tuple(value for value, _label in PackagingFormat.KIND_CHOICES)
 
@@ -404,11 +408,13 @@ def _format_values(data, *, creating):
         if capacity < MIN_CAPACITY:  # one unit would be 0.00 L: a TL of it would have no litres
             raise BottlingError(400, "invalid_quantity", "capacity_liters: almeno 0,01 L.", field="capacity_liters")
         values["capacity_liters"] = capacity
-    for field in ("for_catering", "is_active"):
+    for field in ("for_catering", "is_active", "anti_refill_closure"):
         if field in data:
             if not isinstance(data[field], bool):
                 raise BottlingError(400, "invalid_format", f"{field}: vero o falso.", field=field)
             values[field] = data[field]
+    if "environmental_label" in data:
+        values["environmental_label"] = _environmental_label(data["environmental_label"])
     if "price_list_item_code" in data:
         item = data["price_list_item_code"]
         item = item.strip() if isinstance(item, str) else None
@@ -423,10 +429,36 @@ def _format_values(data, *, creating):
     return values
 
 
+def _environmental_label(value) -> list:
+    """The environmental label of a format (wave H, WH-E; D.Lgs. 152/2006 art. 219 c. 5): a list of
+    ``{component, material_code, disposal}`` (texts, at most 20 rows of 120 characters), entered by
+    the user (the codes of decision 97/129/CE are never seeded)."""
+    if not isinstance(value, list) or len(value) > 20:
+        raise BottlingError(400, "invalid_format", "Etichetta ambientale: un elenco di componenti.", field="environmental_label")
+    rows = []
+    for index, row in enumerate(value):
+        if not isinstance(row, dict) or set(row) - set(ENVIRONMENTAL_KEYS):
+            raise BottlingError(400, "invalid_format", "Componente: component, material_code, disposal.", field="environmental_label",
+                                index=index)
+        clean = {}
+        for key in ENVIRONMENTAL_KEYS:
+            item = row.get(key, "")
+            if not isinstance(item, str) or len(item.strip()) > 120:
+                raise BottlingError(400, "invalid_format", f"{key}: un testo di al massimo 120 caratteri.", field="environmental_label",
+                                    index=index)
+            clean[key] = item.strip()
+        if not clean["component"] or not clean["material_code"]:
+            raise BottlingError(400, "invalid_format", "Ogni componente ha il nome e il codice del materiale.",
+                                field="environmental_label", index=index)
+        rows.append(clean)
+    return rows
+
+
 def _format_snapshot(fmt) -> dict:
     return {"format_id": fmt.id, "code": fmt.code, "kind": fmt.kind, "capacity_liters": text(fmt.capacity_liters, MILLI),
             "for_catering": fmt.for_catering, "is_active": fmt.is_active, "position": fmt.position,
-            "price_list_item_code": fmt.price_list_item_code}
+            "price_list_item_code": fmt.price_list_item_code, "anti_refill_closure": fmt.anti_refill_closure,
+            "environmental_components": len(fmt.environmental_label or [])}
 
 
 def create_format(data, *, actor):
@@ -712,28 +744,50 @@ def delivered(run_ids) -> dict:
     return result
 
 
-def lot_balance(run, delivered_lines=None) -> dict:
+def lot_balance(run, delivered_lines=None, warehouse=None) -> dict:
     """The balance of a lot: ``{lines: [{format, units, liters, delivered_units, available_units}],
     delivered_liters, residual_liters, zero}`` (``run.lines`` prefetched with their format; the
-    T9 litres are the litres of its issued DDT lines)."""
+    T9 litres are the litres of its issued DDT lines). Wave H (WH-E): a lot of the mill (no owner)
+    has its units in the finished-goods warehouse: ``available_units`` is its stock there per format
+    (``warehouse``: ``{format_id: units}``, the returns in quarantine included), the residual litres
+    those units' litres."""
     if delivered_lines is None:
         delivered_lines = delivered([run.id]).get(run.id, {})
-    lines, delivered_total = [], ZERO
+    mill = run.owner_id is None
+    if mill and warehouse is None:
+        from . import finished_goods
+
+        warehouse = finished_goods.stock_by_format(run.id, include_quarantine=True)
+    lines, delivered_total, residual_mill = [], ZERO, ZERO
     for line in run.lines.all():
         units, line_l = delivered_lines.get(line.format_id, (0, ZERO))
         delivered_total += line_l
+        free = max(warehouse.get(line.format_id, 0), 0) if mill else max(line.units - units, 0)
+        residual_mill += line_liters(line.format, free) if mill else ZERO
         lines.append({"line": line, "format": line.format, "units": line.units, "liters": line.liters,
-                      "delivered_units": units, "delivered_liters": line_l, "available_units": max(line.units - units, 0)})
-    residual = liters(run.liters_obtained - delivered_total)
+                      "delivered_units": units, "delivered_liters": line_l, "available_units": free})
+    residual = liters(residual_mill) if mill else liters(run.liters_obtained - delivered_total)
     zero = all(item["available_units"] == 0 for item in lines) and residual <= 0
     return {"lines": lines, "delivered_liters": liters(delivered_total), "residual_liters": residual, "zero": zero}
 
 
 def balances(runs) -> dict:
-    """``{run_id: lot_balance}`` of many runs (their lines prefetched), one query."""
+    """``{run_id: lot_balance}`` of many runs (their lines prefetched), one query (two with lots of
+    the mill: their warehouse)."""
     runs = list(runs)
     done = delivered([run.id for run in runs])
-    return {run.id: lot_balance(run, done.get(run.id, {})) for run in runs}
+    mill_ids = [run.id for run in runs if run.owner_id is None]
+    warehouse = {}
+    if mill_ids:
+        from . import finished_goods
+
+        for run_id, stock_units in finished_goods.stocks(mill_ids).items():
+            merged = dict(stock_units["available"])
+            for format_id, units in stock_units["quarantine"].items():
+                merged[format_id] = merged.get(format_id, 0) + units
+            warehouse[run_id] = merged
+    return {run.id: lot_balance(run, done.get(run.id, {}), warehouse.get(run.id, {}) if run.owner_id is None else None)
+            for run in runs}
 
 
 def _live_runs(order):
@@ -917,7 +971,11 @@ def _best_before(value, performed_on):
         except ValueError:
             raise BottlingError(400, "invalid_best_before", "Termine minimo di conservazione: una data AAAA-MM-GG.",
                                 field="best_before") from None
-    if day <= performed_on:
+    if day < performed_on:
+        # wave H (WH-E, §4.4): a TMC before the bottling day
+        raise BottlingError(400, "tmc_before_bottling", "Il termine minimo di conservazione non può precedere il confezionamento.",
+                            field="best_before", not_before=performed_on.isoformat())
+    if day == performed_on:
         raise BottlingError(400, "invalid_best_before", "Il termine minimo di conservazione segue il confezionamento.",
                             field="best_before")
     return day
@@ -952,7 +1010,11 @@ def run_snapshot(run, lines=None) -> dict:
         "lot_code": run.lot_code,
         "lot_year": run.lot_year,
         "lot_number": run.lot_number,
-        "customer_number": run.owner.customer_number,
+        # wave H (H0-11): a lot of the mill has no owner
+        "customer_number": run.owner.customer_number if run.owner_id else None,
+        "mill_lot": run.owner_id is None,
+        "cold_extraction": run.cold_extraction,
+        "first_cold_pressing": run.first_cold_pressing,
         "tank_id": run.tank_id,
         "tank_code": run.tank.code,
         "movement_id": run.tank_movement_id,
@@ -974,7 +1036,26 @@ def run_snapshot(run, lines=None) -> dict:
 
 def record_run(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category=None, labelled=None, best_before=None,
                harvest_campaign="", origin_code=None, notes="", reason="", acknowledge=(), actor):
-    """A TL of the request ``order_id`` (§8.3, domain opinion §1): ``(run, warnings)``.
+    """A TL of the request ``order_id`` (§8.3, domain opinion §1): ``(run, warnings)`` (``_record_lot``)."""
+    return _record_lot(order_id, tank_id=tank_id, bulk_kg=bulk_kg, lines=lines, performed_at=performed_at, category=category,
+                       labelled=labelled, best_before=best_before, harvest_campaign=harvest_campaign, origin_code=origin_code,
+                       notes=notes, reason=reason, acknowledge=acknowledge, actor=actor)
+
+
+def record_mill_run(*, tank_id, bulk_kg, lines, performed_at=None, category=None, labelled=None, best_before=None,
+                    harvest_campaign="", origin_code=None, notes="", reason="", acknowledge=(), actor):
+    """Wave H (WH-E, H0-11; guida v6 §8.11.6): a lot of the mill's own oil, L (labelled) or L1, from the
+    mill's stock in the tank (``owner`` null, no request): the rules of the TL (``_record_lot``), the
+    stock of the mill (409 ``stock_negative``), then its units into the finished-goods warehouse
+    (``finished_goods.record_production``). ``(run, warnings)``."""
+    return _record_lot(None, tank_id=tank_id, bulk_kg=bulk_kg, lines=lines, performed_at=performed_at, category=category,
+                       labelled=labelled, best_before=best_before, harvest_campaign=harvest_campaign, origin_code=origin_code,
+                       notes=notes, reason=reason, acknowledge=acknowledge, actor=actor)
+
+
+def _record_lot(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category=None, labelled=None, best_before=None,
+                harvest_campaign="", origin_code=None, notes="", reason="", acknowledge=(), actor):
+    """A TL of the request ``order_id``, or (``order_id`` None) an L/L1 of the mill: ``(run, warnings)``.
 
     ``performed_at``: None (now), a local day or an aware datetime, through
     ``stock.registration_moment`` (never in the future; past the SIAN term ``reason`` is
@@ -986,7 +1067,9 @@ def record_run(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category
     ``category_not_from_milling``, ``confirmation_required`` (``pending`` without
     ``acknowledge: ["tl_unclassified"]``), ``tl1_not_allowed_dop`` (a TL1 of a DOP/IGP lot).
     Warnings: ``density_out_of_range``, ``tank_mixed_origin``, ``tl_unclassified``,
-    ``late_registration`` and those of the movement."""
+    ``late_registration``, ``tmc_long`` (wave H: a TMC beyond the policy's ``tmc_warning_months``) and
+    those of the movement. Wave H (WH-E): the lot keeps the "a freddo" of the tank before its unload
+    (``cold_extraction``, ``first_cold_pressing``)."""
     policy = AdminPolicy.get_current()
     kg = stock.parse_quantity(bulk_kg, "bulk_kg")
     parsed = _format_lines(lines, quantity_field="units", policy=policy)
@@ -1022,10 +1105,13 @@ def record_run(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category
         tank = stock.lock_tanks(tank.id)[tank.id]
         if tank.retired_at is not None:
             raise BottlingError(409, "tank_retired", f"La botte {tank.code} è ritirata.", tank_id=tank.id)
-        # 11. the request
-        order = _lock_order(order_id)
-        _require_open(order)
-        customer = order.customer
+        # 11. the request (none for a lot of the mill)
+        if order_id is not None:
+            order = _lock_order(order_id)
+            _require_open(order)
+            customer = order.customer
+        else:
+            order = customer = None
         is_organic, certification, certification_name, origin_warnings = lot_provenance(tank)
         if certification and not labelled:
             # TL1 and TL2 are not for the DOP/IGP oils (guida v6 §11.2 p. 105)
@@ -1045,6 +1131,8 @@ def record_run(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category
             kind=TankMovement.KIND_BOTTLING_UNLOAD, tank=tank, owner=customer, kg=kg, liters=total, density=density,
             actor=actor, reason=reason, document_ref=code, occurred_at=moment,
         )
+        # wave H (WH-E): the "a freddo" of the oil bottled, the tank's just before this unload
+        cold = _cold_before(tank.id, movement)
         try:
             with transaction.atomic():
                 run = BottlingRun.objects.create(
@@ -1053,7 +1141,7 @@ def record_run(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category
                     category=category, is_organic=is_organic, certification=certification,
                     certification_name=certification_name, labelled=labelled,
                     best_before=best_before, harvest_campaign=harvest_campaign, origin_code=origin_code, tank_movement=movement,
-                    performed_by=actor if getattr(actor, "pk", None) else None, notes=_clean_notes(notes),
+                    performed_by=actor if getattr(actor, "pk", None) else None, notes=_clean_notes(notes), **cold,
                 )
         except IntegrityError:
             raise BottlingError(409, "lot_code_taken", f"Il lotto {code} esiste già: controlla il formato del lotto.",
@@ -1064,8 +1152,50 @@ def record_run(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category
         sian_hooks.on_bottling_run(run, actor=actor)
         snapshot = run_snapshot(run, run_lines)
         audit("bottling.run_recorded", {**snapshot, "late": bool(late), "reason": reason}, actor=actor, target=run, after=snapshot)
-        staff_alerts.publish(EVENT, order_id=order.id, run_id=run.id)
-    return run, late + warnings + density_warnings(density, policy) + origin_warnings + move_warnings
+        if order is None:
+            from . import finished_goods  # it imports services.stock and the hooks, as this module does
+
+            finished_goods.record_production(run, actor=actor)
+        staff_alerts.publish(EVENT, order_id=order.id if order is not None else None, run_id=run.id)
+    return run, (late + warnings + density_warnings(density, policy) + origin_warnings + move_warnings
+                 + tmc_warnings(best_before, performed_on, policy))
+
+
+def _cold_before(tank_id, movement) -> dict:
+    """``{cold_extraction, first_cold_pressing}`` of the oil in the tank just before ``movement``."""
+    from . import quality_cold  # services.quality_cold reads the stock
+
+    state = quality_cold.tank_cold_state(tank_id, before=(movement.moved_at, movement.id)) or {}
+    return {flag: bool(state.get(flag)) for flag in quality_cold.COLD_FLAGS}
+
+
+# --- the TMC (wave H, WH-E: docs/specs/parere-ondata-h.md §4.2 point 3) ----------------------------
+
+
+def add_months(day, months) -> date:
+    """``day`` plus ``months`` calendar months, the day clamped to the month's last (31/1 + 1 = 28/2)."""
+    index = day.month - 1 + months
+    year, month = day.year + index // 12, index % 12 + 1
+    return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def tmc_proposal(performed_on, policy=None) -> date:
+    """The proposed TMC: the bottling day + ``tmc_default_months`` (18, a practice, never a legal limit:
+    L. 9/2013 art. 7 sets no maximum)."""
+    policy = policy or AdminPolicy.get_current()
+    return add_months(performed_on, policy.tmc_default_months)
+
+
+def tmc_warnings(best_before, performed_on, policy=None) -> list:
+    """``tmc_long`` (a warning, never a refusal) for a TMC after the bottling day + ``tmc_warning_months``."""
+    if best_before is None or performed_on is None:
+        return []
+    policy = policy or AdminPolicy.get_current()
+    if best_before <= add_months(performed_on, policy.tmc_warning_months):
+        return []
+    months = (best_before.year - performed_on.year) * 12 + best_before.month - performed_on.month
+    return [{"code": "tmc_long", "severity": "warning", "months": months, "warning_months": policy.tmc_warning_months,
+             "best_before": best_before.isoformat()}]
 
 
 def reverse_run(run_id, *, reason, actor):
@@ -1079,7 +1209,8 @@ def reverse_run(run_id, *, reason, actor):
         raise BottlingError(404, "not_found", "Lotto non trovato.")
     with transaction.atomic():
         stock.lock_tanks(found["tank_id"])  # 7
-        order = _lock_order(found["order_id"])  # 11
+        # 11: the request (a lot of the mill has none, H0-11)
+        order = _lock_order(found["order_id"]) if found["order_id"] is not None else None
         run = BottlingRun.objects.select_for_update(of=("self",)).select_related("owner", "tank", "tank_movement").get(pk=run_id)
         if run.reversed_at is not None:
             raise BottlingError(409, "already_reversed", "Il confezionamento è già stato stornato.", run_id=run.id)
@@ -1088,6 +1219,15 @@ def reverse_run(run_id, *, reason, actor):
         if notes:
             raise BottlingError(409, "lot_has_ddt", f"Il lotto {run.lot_code} è in un DDT emesso: annulla prima il DDT.",
                                 run_id=run.id, note_ids=notes)
+        if order is None:
+            # wave H (WH-E): the production of a lot of the mill leaves the warehouse (409
+            # ``lot_has_movements`` while another movement of the lot stands)
+            from . import finished_goods
+
+            try:
+                finished_goods.on_run_reversed(run, reason=reason, actor=actor)
+            except finished_goods.FinishedGoodsError as exc:
+                raise BottlingError(exc.status, exc.code, str(exc), **exc.extra) from None
         (reversal,) = stock.reverse_all([run.tank_movement], reason=reason, actor=actor)
         run.reversed_at = timezone.now()
         run.reversed_by = actor if getattr(actor, "pk", None) else None
@@ -1097,7 +1237,7 @@ def reverse_run(run_id, *, reason, actor):
         snapshot = run_snapshot(run)
         audit("bottling.run_reversed", {**snapshot, "reversal_id": reversal.id, "reason": reason}, actor=actor, target=run,
               before=snapshot)
-        staff_alerts.publish(EVENT, order_id=order.id, run_id=run.id)
+        staff_alerts.publish(EVENT, order_id=order.id if order is not None else None, run_id=run.id)
     return run
 
 
@@ -1127,7 +1267,7 @@ def record_labelling(run_id, *, labelled_on=None, reason="", actor):
         # key at the commit would wait for a TL or a reversal holding the tank and waiting for the
         # request this transaction holds (a deadlock)
         stock.lock_tanks(found["tank_id"])
-        order = _lock_order(found["order_id"])  # 11
+        order = _lock_order(found["order_id"]) if found["order_id"] is not None else None  # 11 (none: a lot of the mill)
         run = (BottlingRun.objects.select_for_update(of=("self",)).select_related("owner", "tank")
                .prefetch_related("lines__format").get(pk=run_id))
         if run.reversed_at is not None:
@@ -1139,7 +1279,7 @@ def record_labelling(run_id, *, labelled_on=None, reason="", actor):
         if day < run.performed_on:
             raise BottlingError(400, "invalid_date", f"L'etichettatura non può precedere il confezionamento del lotto {run.lot_code}.",
                                 field="labelled_on", run_id=run.id, not_before=run.performed_on.isoformat())
-        if lot_balance(run)["zero"]:
+        if _nothing_to_label(run):
             raise BottlingError(409, "lot_delivered", f"Le confezioni del lotto {run.lot_code} sono già state restituite.",
                                 run_id=run.id, lot_code=run.lot_code)
         run.labelled_at = max(moment, run.performed_at)  # the same day: never before the TL
@@ -1148,11 +1288,22 @@ def record_labelling(run_id, *, labelled_on=None, reason="", actor):
         sian_hooks.on_bottling_labelled(run, actor=actor)
         labelled = timezone.localtime(run.labelled_at)
         audit("bottling.run_labelled", {
-            "run_id": run.id, "order_id": order.id, "lot_code": run.lot_code, "customer_number": run.owner.customer_number,
+            "run_id": run.id, "order_id": run.order_id, "lot_code": run.lot_code,
+            "customer_number": run.owner.customer_number if run.owner_id else None,
             "labelled_on": labelled.date().isoformat(), "late": bool(late), "reason": reason,
         }, actor=actor, target=run, before={"labelled_at": None}, after={"labelled_at": labelled.isoformat()})
-        staff_alerts.publish(EVENT, order_id=order.id, run_id=run.id)
+        staff_alerts.publish(EVENT, order_id=order.id if order is not None else None, run_id=run.id)
     return run, late
+
+
+def _nothing_to_label(run) -> bool:
+    """Nothing of the lot is left at the mill to label: a customer's lot given back in full (its DDTs),
+    a lot of the mill with no unit in the warehouse (wave H, WH-E)."""
+    if run.owner_id is not None:
+        return lot_balance(run)["zero"]
+    from . import finished_goods
+
+    return finished_goods.units_in_stock(run.id, include_quarantine=True) <= 0
 
 
 # --- the sign of an unlabelled lot (TL1) ----------------------------------------------------------
@@ -1235,7 +1386,7 @@ def sign_pdf(run_id) -> tuple:
         ("Designazione", designation(run)),
         ("Origine", origin_label(run.origin_code, origin_specific(run))),
         ("Confezionato il", run.performed_on.strftime("%d/%m/%Y")),
-        ("Proprietario", f"Cliente n. {run.owner.customer_number}"),
+        ("Proprietario", f"Cliente n. {run.owner.customer_number}" if run.owner_id else "Frantoio (conto proprio)"),
     ]
     if run.best_before:
         rows.append(("Termine minimo", f"Da consumarsi preferibilmente entro il {run.best_before:%d/%m/%Y}"))
