@@ -93,14 +93,14 @@ DOP_FIELDS = sources.DOP_FIELD_NAMES
 COPY_FIELDS = (
     "code_id", "operation_date", "campaign_id", "customer_id", "is_third_party", "tank_id", "tank_to_id", "bottling_run_id",
     "delivery_note_id", "ticket_id", "milling_batch_id", "tank_movement_id", "settlement_id", "olives_kg", "oil_kg",
-    "oil_liters", "category", "category_end", "certification", "is_organic", "origin_code", "origin_specific",
+    "oil_liters", "pomace_kg", "category", "category_end", "certification", "is_organic", "origin_code", "origin_specific",
     *END_FIELDS, "cold_extraction", "first_cold_pressing", *DOP_FIELDS, "document_type", "document_number", "document_date",
     "notes", "needs_code",
 )
 # what the SIAN receives of a line: two lines with the same payload register the same thing
 PAYLOAD_FIELDS = (
     "code_id", "operation_date", "customer_id", "is_third_party", "tank_id", "tank_to_id", "bottling_run_id", "delivery_note_id",
-    "olives_kg", "oil_kg", "oil_liters", "category", "category_end", "certification", "is_organic", "origin_code",
+    "olives_kg", "oil_kg", "oil_liters", "pomace_kg", "category", "category_end", "certification", "is_organic", "origin_code",
     "origin_specific", *END_FIELDS, "cold_extraction", "first_cold_pressing", *DOP_FIELDS, "document_type", "document_number",
     "document_date", "notes",
 )
@@ -108,7 +108,7 @@ LINK_FIELDS = (
     "customer_id", "is_third_party", "tank_id", "tank_to_id", "bottling_run_id", "delivery_note_id", "ticket_id",
     "milling_batch_id", "tank_movement_id", "settlement_id",
 )
-DERIVED_FIELDS = ("olives_kg", "oil_kg", "oil_liters", "certification", "is_organic", "origin_code", "origin_specific",
+DERIVED_FIELDS = ("olives_kg", "oil_kg", "oil_liters", "pomace_kg", "certification", "is_organic", "origin_code", "origin_specific",
                   *END_FIELDS)
 
 REASON_DEFAULT_CHANGE = "Dati della sorgente cambiati"
@@ -192,6 +192,7 @@ def content(line) -> dict:
         "olives_kg": text(line.olives_kg),
         "oil_kg": text(line.oil_kg),
         "oil_liters": text(line.oil_liters),
+        "pomace_kg": text(line.pomace_kg),
         "category": line.category,
         "category_end": line.category_end,
         "certification": line.certification,
@@ -247,6 +248,7 @@ def audit_data(line) -> dict:
         "olives_kg": text(line.olives_kg),
         "oil_kg": text(line.oil_kg),
         "oil_liters": text(line.oil_liters),
+        "pomace_kg": text(line.pomace_kg),
         "category": line.category,
         "registration_seq": line.registration_seq,
     }
@@ -644,6 +646,20 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
             classifications = classifications.filter(classified_on__gte=floor)
         for classification_id, day in classifications.values_list("id", "classified_on"):
             keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.classification_key(classification_id)))
+        # wave G (WG-S): the pomace exits and returns not reversed, the inventories with a difference
+        from ...models import PomaceInventory, PomaceMovement
+
+        pomace = PomaceMovement.objects.filter(kind__in=[PomaceMovement.KIND_EXIT, PomaceMovement.KIND_CUSTOMER_RETURN],
+                                               reversed_by__isnull=True)
+        if moment_floor is not None:
+            pomace = pomace.filter(occurred_at__gte=moment_floor)
+        for movement_id, occurred in pomace.values_list("id", "occurred_at"):
+            keys.append((occurred, sources.pomace_key(movement_id)))
+        inventories = PomaceInventory.objects.filter(voided_at__isnull=True, movements__isnull=False).distinct()
+        if floor is not None:
+            inventories = inventories.filter(counted_on__gte=floor)
+        for inventory_id, day in inventories.values_list("id", "counted_on"):
+            keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.pomace_inventory_key(inventory_id)))
     # the declassifications of a transfer come before it (same moment: "declass:" < "movement:"),
     # its loss of the organic qualification after its changes of origin (sources.order_key)
     keys.sort(key=lambda item: (item[0], sources.order_key(item[1])))

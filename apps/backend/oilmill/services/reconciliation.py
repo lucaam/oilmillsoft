@@ -25,7 +25,8 @@ a later scan never reopens it. A condition found again after a resolution opens 
 Detectors: the fiscal ones here (payments without a document, documents whose payments exceed
 them, documents without a match, deliveries not certified), which never read the SIAN; the SIAN
 ones from ``reconciliation_sian.detect`` (ADM-4, wave F), which never read payments and
-documents; from wave F, ``byproducts.detect_items`` (ADM-6).
+documents; from wave F, ``byproducts.detect_items`` (ADM-6); from wave G, ``spreading.detect_items``
+(WG-S: ``AV_STORAGE_OVER_30_DAYS``, the vegetation water stored beyond 30 days, severity high).
 
 Review of wave E (amministrazione-revisione-ondata-e.md):
 - C1 ``MILLING_NOT_CERTIFIED`` (subject the partita): a delivery whose certified amount is below
@@ -79,13 +80,16 @@ MILLING_WITHOUT_SIAN = "MILLING_WITHOUT_SIAN"
 SIAN_OIL_MISMATCH = "SIAN_OIL_MISMATCH"
 SALE_WITHOUT_DOCUMENT = "SALE_WITHOUT_DOCUMENT"
 MILLING_NOT_CERTIFIED = "MILLING_NOT_CERTIFIED"
+# wave G (WG-S): the vegetation water of a container stored beyond the limit (L. 574/1996 art. 6)
+AV_STORAGE_OVER_30_DAYS = "AV_STORAGE_OVER_30_DAYS"
 
 PAYMENT_CODES = (PAYMENT_WITHOUT_DOCUMENT,)
 DOCUMENT_CODES = (DOCUMENT_AMOUNT_MISMATCH, DOCUMENT_UNMATCHED)
 TICKET_CODES = (MILLING_WITHOUT_SIAN, SIAN_OIL_MISMATCH)
 CERTIFICATION_CODES = (MILLING_NOT_CERTIFIED,)  # also on the partita, never from the SIAN
 SALE_CODES = (SALE_WITHOUT_DOCUMENT,)
-CODES = PAYMENT_CODES + DOCUMENT_CODES + CERTIFICATION_CODES + TICKET_CODES + SALE_CODES
+CONTAINER_CODES = (AV_STORAGE_OVER_30_DAYS,)
+CODES = PAYMENT_CODES + DOCUMENT_CODES + CERTIFICATION_CODES + TICKET_CODES + SALE_CODES + CONTAINER_CODES
 
 # the actions each code proposes (§5.3); the UI shows those allowed to the user (actions_for)
 ACTIONS = {
@@ -97,6 +101,8 @@ ACTIONS = {
     SALE_WITHOUT_DOCUMENT: ("link_document", "close"),
     # link an existing document to the partita, or record a new one for it
     MILLING_NOT_CERTIFIED: ("link_partita_document", "close"),
+    # spread, send away or move the water (the by-products page), or close with a reason
+    AV_STORAGE_OVER_30_DAYS: ("open_vegetation_water", "close"),
 }
 ADMIN_ACTIONS = frozenset({"void_payment", "void_document", "confirm_document"})
 SIAN_ACTIONS = frozenset({"create_sian_draft", "open_sian_line", "record_manual_sian"})
@@ -137,6 +143,8 @@ def severity_for(code, policy=None, details=None) -> str:
     if value == AdminPolicy.RECONCILIATION_BLOCK_DELIVERY:
         return ReconciliationItem.SEVERITY_BLOCK
     if code == PAYMENT_WITHOUT_DOCUMENT and (details or {}).get("method") == Payment.METHOD_POS:
+        return ReconciliationItem.SEVERITY_HIGH
+    if code == AV_STORAGE_OVER_30_DAYS:  # wave G (WG-S, §2.3): a legal limit, severity high
         return ReconciliationItem.SEVERITY_HIGH
     return ReconciliationItem.SEVERITY_WARNING
 
@@ -282,12 +290,20 @@ def detect_sales(sale_ids=None):
     return [finding for provider in sale_providers() for finding in (provider(sale_ids=sale_ids) or [])]
 
 
+def detect_containers(container_ids=None):
+    """Wave G (WG-S): ``AV_STORAGE_OVER_30_DAYS`` of the vegetation water containers
+    (``spreading.detect_items``), never reading payments or documents."""
+    from . import spreading  # at call time: spreading reaches this module through vegetation_water
+
+    return list(spreading.detect_items(container_ids=container_ids) or [])
+
+
 # --- synchronisation ---------------------------------------------------------------------------
 
 
 def _subject_fields(kind, pk):
     return {"ticket": {"ticket_id": pk}, "payment": {"payment_id": pk}, "document": {"document_id": pk},
-            "sale": {"sale_id": pk}}.get(kind, {})
+            "sale": {"sale_id": pk}, "vegetation_water_container": {"vegetation_water_container_id": pk}}.get(kind, {})
 
 
 def _sync(subjects, codes, findings, *, actor=None, policy=None):
@@ -377,10 +393,15 @@ def _sale_subjects(sale_ids):
     return {subject_key("sale", pk): ("sale", pk) for pk in sale_ids}
 
 
-def refresh(*, ticket=None, payment=None, document=None, sale=None, actor=None):
+def _container_subjects(container_ids):
+    return {subject_key("vegetation_water_container", pk): ("vegetation_water_container", pk) for pk in container_ids}
+
+
+def refresh(*, ticket=None, payment=None, document=None, sale=None, container=None, actor=None):
     """Recompute the items of the given subjects in the caller's transaction (a payment also
     recomputes its document; a payment and a document also the certification of their partite,
-    C1). ``sale``: a by-product sale (wave F, ADM-6), from ``sale_providers()``."""
+    C1). ``sale``: a by-product sale (wave F, ADM-6), from ``sale_providers()``; ``container``: a
+    vegetation water container (wave G, WG-S), ``detect_containers``."""
     policy = AdminPolicy.get_current()
     with transaction.atomic():
         certify = set()
@@ -403,6 +424,9 @@ def refresh(*, ticket=None, payment=None, document=None, sale=None, actor=None):
             certify.add(ticket.pk)
         if sale is not None:
             _sync(_sale_subjects([sale.pk]), SALE_CODES, detect_sales([sale.pk]), actor=actor, policy=policy)
+        if container is not None:
+            _sync(_container_subjects([container.pk]), CONTAINER_CODES, detect_containers([container.pk]), actor=actor,
+                  policy=policy)
         _refresh_certification(certify, actor=actor, policy=policy)
 
 
@@ -522,6 +546,15 @@ def scan(*, actor=None, today=None):
         sale_ids |= set(open_items.filter(sale__isnull=False).values_list("sale_id", flat=True))
         if sale_ids:
             result = _sync(_sale_subjects(sale_ids), SALE_CODES, sale_findings, actor=actor, policy=policy)
+            opened += result[0]
+            resolved += result[1]
+        # wave G (WG-S): every container (the age grows with the days, nothing else touches it)
+        container_findings = detect_containers()
+        container_ids = {finding["subject"][1] for finding in container_findings}
+        container_ids |= set(open_items.filter(vegetation_water_container__isnull=False).values_list(
+            "vegetation_water_container_id", flat=True))
+        if container_ids:
+            result = _sync(_container_subjects(container_ids), CONTAINER_CODES, container_findings, actor=actor, policy=policy)
             opened += result[0]
             resolved += result[1]
         still_open = ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN).count()

@@ -24,6 +24,8 @@ code ``verified=False`` until checked).
 | ``ddt:<id>:run:<run id>`` | a delivery note issued, per lot | T9: litres, lot, DDT number/year and date |
 | ``settlement:<id>:c4`` | a molenda without a tank (policy) | C4 without a tank: the ``tank_code`` check blocks it |
 | ``manual:<hex>`` | a line recorded by hand on the portal with no fact behind it (``review.record_manual``) | T10, O0, T11, O1, Z: never a spec |
+| ``pomace:<id>`` | a pomace exit or the pomace a customer takes away (WG-S, services.pomace; ``PomaceMovement``) | G3 (a pomace plant or another Italian company, a biogas of another company, a spreading on third-party land), G4, G5, G9 (the mill's own reuse); a waste and the customer's pomace ``needs_code`` (G9 / TG<n> suggested: Q-ICQRF-6, Q-ICQRF-8); kg in ``pomace_kg``, the DDT of the pomace or the FIR as document |
+| ``pomace_inventory:<id>`` | the difference of a pomace inventory (``PomaceInventory``) | G6 (physical below the book) or G7 (above), kg in ``pomace_kg`` |
 
 No line for ``milling_load``, ``correction`` (the T0B's ``batch:*`` follows the oil),
 ``opening_balance``, ``legacy`` (the base of the register) and ``bottling_unload`` (the TL).
@@ -71,7 +73,8 @@ KEY_PATTERN = re.compile(
     r"|run:(?P<run>\d+)(?::(?P<run_step>TL2))?"
     r"|ddt:(?P<ddt>\d+):run:(?P<ddt_run>\d+)|settlement:(?P<settlement>\d+):c4"
     r"|declass:(?P<declass>\d+):(?P<declass_side>src|dst:(?:\d+|mill)|bio:(?:\d+|mill))"
-    r"|classification:(?P<classification>\d+)|manual:(?P<manual>[0-9a-f]{32}))$"
+    r"|classification:(?P<classification>\d+)|manual:(?P<manual>[0-9a-f]{32})"
+    r"|pomace:(?P<pomace>\d+)|pomace_inventory:(?P<pomace_inventory>\d+))$"
 )
 MOVEMENT_KINDS = (TM.KIND_MOLENDA_UNLOAD, TM.KIND_RETURN_BULK, TM.KIND_MOLENDA_LOAD, TM.KIND_LOSS, TM.KIND_TRANSFER_OUT)
 MIX_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD)  # a transfer's mix is its own declassification
@@ -145,6 +148,16 @@ def classification_key(classification_id) -> str:
 
 def manual_key(token) -> str:
     return f"manual:{token}"
+
+
+def pomace_key(movement_id) -> str:
+    """A pomace exit or return (WG-S)."""
+    return f"pomace:{movement_id}"
+
+
+def pomace_inventory_key(inventory_id) -> str:
+    """The difference of a pomace inventory (WG-S)."""
+    return f"pomace_inventory:{inventory_id}"
 
 
 def parse_key(source_key):
@@ -315,7 +328,7 @@ def _spec(source_key, **fields) -> dict:
         "operation_date": None, "date_bounds": None, "moment": None,
         "customer_id": None, "is_third_party": False, "tank_id": None, "tank_to_id": None, "bottling_run_id": None,
         "delivery_note_id": None, "ticket_id": None, "milling_batch_id": None, "tank_movement_id": None,
-        "settlement_id": None, "olives_kg": None, "oil_kg": None, "oil_liters": None,
+        "settlement_id": None, "olives_kg": None, "oil_kg": None, "oil_liters": None, "pomace_kg": None,
         "category": "", "category_mode": "load", "category_follows": False, "category_end": "", "category_end_follows": False,
         "certification": "", "is_organic": False, "origin_code": "", "origin_specific": "",
         "is_organic_end": None, "origin_code_end": "", "origin_specific_end": "",
@@ -850,6 +863,92 @@ def settlement_spec(settlement_id, policy):
                  dop=_tank_dop(group, settlement.ticket), **_provenance(group, policy))
 
 
+POMACE_DESTINATION_NOTES = {
+    "pomace_plant": "Vendita o cessione di sansa a ditta italiana",
+    "foreign_company": "Vendita o cessione di sansa a ditta estera",
+    "own_establishment": "Trasferimento di sansa verso altro stabilimento proprio",
+    "biogas_third_party": "Cessione di sansa a impianto di biogas o compostaggio di altra impresa (G3, mai G9: guida v6 p. 74)",
+    "own_reuse": "Sansa reimpiegata nell'impresa (energia, compost o spandimento)",
+    "spreading_third_party": "Cessione di sansa umida per lo spandimento su terreni di terzi (codice da verificare con l'ICQRF)",
+    "waste": "Sansa smaltita come rifiuto: codice da scegliere (domanda Q-ICQRF-8)",
+}
+CUSTOMER_POMACE_NOTE = "Sansa del conto terzi: codice da scegliere (TG3 o TG9, domanda Q-ICQRF-6)"
+
+
+def pomace_spec(movement_id, policy):
+    """A pomace exit or return (WG-S, services.pomace): the mill's pomace by its destination (G3,
+    G4, G5, G9), a waste or the customer's pomace without a code (``needs_code``: G9, TG<n>
+    suggested); the subject is the counterparty of a G3/G4 or the customer whose pomace it is; the
+    kg in ``pomace_kg``; the document the issued DDT of the pomace, or the FIR of a waste."""
+    from ...models import PomaceMovement
+    from ..pomace import DESTINATION_SUFFIX
+
+    PM = PomaceMovement
+    movement = PM.objects.select_related("delivery_note", "ticket__campaign").filter(pk=movement_id).first()
+    if movement is None or movement.kind not in (PM.KIND_EXIT, PM.KIND_CUSTOMER_RETURN):
+        return None
+    if PM.objects.filter(reverses_id=movement.pk).exists():
+        return None
+    day = local_day(movement.occurred_at)
+    if _before_start(day, policy):
+        return None
+    third = movement.owner_id is not None
+    suffix = DESTINATION_SUFFIX.get(movement.destination) if movement.kind == PM.KIND_EXIT else "3"
+    if third:
+        code, needs, suggested = None, True, f"TG{suffix or '9'}"
+        notes = CUSTOMER_POMACE_NOTE
+        if movement.kind == PM.KIND_CUSTOMER_RETURN:
+            notes += f": ritirata dal cliente, {_partita_label(movement.ticket)}"
+    elif suffix is None:
+        code, needs, suggested = None, True, "G9"
+        notes = POMACE_DESTINATION_NOTES.get(movement.destination, "")
+    else:
+        code, needs, suggested = f"G{suffix}", False, ""
+        notes = POMACE_DESTINATION_NOTES.get(movement.destination, "")
+    if movement.destination == PM.DESTINATION_WASTE:
+        notes += f"; EER {movement.eer_code}, FIR {movement.fir_number}"
+    note = movement.delivery_note
+    removed = frozenset()
+    if note is not None and note.status == DeliveryNote.STATUS_ISSUED:
+        document = ("ddt", f"{note.number}/{note.year}", note.issued_on)
+    elif movement.destination == PM.DESTINATION_WASTE and movement.fir_number:
+        document = ("fir", movement.fir_number[:40], day)
+    else:
+        document = ("", "", None)
+    if note is not None and note.status == DeliveryNote.STATUS_VOIDED:
+        removed = frozenset({("ddt", f"{note.number}/{note.year}")})
+    return _spec(pomace_key(movement.pk), code=code, needs_code=needs, suggested_code=suggested, operation_date=day,
+                 moment=movement.occurred_at, customer_id=movement.owner_id if third else movement.counterparty_id,
+                 is_third_party=third, delivery_note_id=note.pk if document[0] == "ddt" else None,
+                 pomace_kg=quantize(movement.kg), category_mode="fixed", document_type=document[0],
+                 document_number=document[1], document_date=document[2], documents_removed=removed, notes=notes[:1000])
+
+
+def pomace_inventory_spec(inventory_id, policy):
+    """The difference of a pomace inventory not voided (WG-S): G6 when the count is below the book
+    stock, G7 above, in ``pomace_kg``, dated the day of the count."""
+    from ...models import PomaceInventory, PomaceMovement
+
+    inventory = PomaceInventory.objects.filter(pk=inventory_id).first()
+    if inventory is None or inventory.voided_at is not None or _before_start(inventory.counted_on, policy):
+        return None
+    movement = (PomaceMovement.objects.filter(inventory=inventory, kind__in=[PomaceMovement.KIND_LOSS, PomaceMovement.KIND_SURPLUS])
+                .order_by("id").first())
+    if movement is None or PomaceMovement.objects.filter(reverses_id=movement.pk).exists():
+        return None
+    loss = movement.kind == PomaceMovement.KIND_LOSS
+    notes = (f"Inventario della sansa del {inventory.counted_on:%d/%m/%Y} (n. {inventory.pk}): giacenza teorica "
+             f"{quantize(inventory.theoretical_kg)} kg, fisica {quantize(inventory.physical_kg)} kg; "
+             f"{'perdite o cali' if loss else 'superi'} di sansa (guida v6 §8.12.3).")
+    return _spec(pomace_inventory_key(inventory.pk), code="G6" if loss else "G7", operation_date=inventory.counted_on,
+                 moment=movement.occurred_at, pomace_kg=quantize(movement.kg), category_mode="fixed", notes=notes[:1000])
+
+
+def is_pomace_key(source_key) -> bool:
+    match = parse_key(source_key)
+    return bool(match and (match.group("pomace") or match.group("pomace_inventory")))
+
+
 def spec_for(source_key, *, policy=None):
     """The spec of ``source_key`` (module doc), or None."""
     match = parse_key(source_key)
@@ -875,6 +974,10 @@ def spec_for(source_key, *, policy=None):
         return declass_spec(int(groups["declass"]), groups["declass_side"], policy)
     if groups["classification"]:
         return classification_spec(int(groups["classification"]), policy)
+    if groups["pomace"]:
+        return pomace_spec(int(groups["pomace"]), policy)
+    if groups["pomace_inventory"]:
+        return pomace_inventory_spec(int(groups["pomace_inventory"]), policy)
     return None  # a manual line: no fact behind it
 
 

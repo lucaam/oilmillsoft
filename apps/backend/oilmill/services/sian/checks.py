@@ -12,17 +12,17 @@ that apply to the line are listed.
 |---|---|---|
 | ``code_valid`` | block, fixed | the code exists and is valid on the date; a ``needs_code`` draft has its code; not a code forbidden for the DOP/IGP oil (T16, M2, TL1, TL2, SS...: guida v6 §11.2 pp. 104-105) |
 | ``campaign_from_date`` | block, fixed | the campaign is the one of ``operation_date`` |
-| ``unit_consistency`` | block, fixed | bulk codes in kg without litres; T9 in litres; TL in both; T0A without a tank |
+| ``unit_consistency`` | block, fixed | bulk codes in kg without litres; T9 in litres; TL in both; T0A without a tank; the pomace in ``pomace_kg`` with a G/TG code |
 | ``quantity_positive`` | block, fixed | kg or litres > 0, but for a ``cancel`` |
 | ``lot_ddt_linked`` | block, fixed | TL/T9 with their lot; T9 with an issued DDT |
 | ``source_unchanged`` | block, fixed, at the export | the snapshot of the confirmation is what the source gives now |
 | ``original_registered`` | block, fixed, at the export | an update or a cancellation leaves once the line it corrects is accepted with its SIAN number |
 | ``needs_review`` | warn, fixed | the line changed after a confirmation: acknowledged as reviewed |
-| ``stock_non_negative`` | block | the register's stock of (tank, owner, category) never below zero (``ledger``) |
+| ``stock_non_negative`` | block | the register's stock of (tank, owner, category) never below zero (``ledger``); the pomace's per owner, day by day (wave G, ``_pomace_stock_checks``) |
 | ``category_consistent`` | block | a category on every line; an unload of the category in stock; a change of category with T10/T11 (terzi), O0/O1 (frantoio), or a transfer (T12, M1/M2 may change it: guida v6 pp. 69, 79); a classification from "in attesa" |
 | ``origin_required`` | block | the origin for EVO, virgin, pending (never for the lampante); DOP/IGP with 12, 13 or 14; the "origine specifica" for 2, 4, 6, 8, 10-14 (p. 55); also at the end of a transfer or a change |
 | ``tl_t9_balance`` | block | Σ T9 litres of a lot ≤ the litres of its TL |
-| ``subject_code`` | block | a third-party line with the customer's effective CUAA |
+| ``subject_code`` | block | a third-party line with the customer's effective CUAA; a G3/G4 with the company's SIAN subject code (and CUAA, but for a foreign G4) |
 | ``tank_code`` | block | the tank (and the destination) with its SIAN code where the code needs one |
 | ``pending_correction`` | block | no oil correction waiting on the partita |
 | ``document_required`` | block for T9; warn for T6, C4, T0A, T0B | a document with its number, or "see the notes" with the notes; the molenda's T6 with the reference of the purchase invoice instead of its placeholder (guida v6 p. 82) |
@@ -41,6 +41,7 @@ Never a check on payments, fiscal documents or the fiscal reconciliation (princi
 from collections import defaultdict
 from decimal import Decimal
 
+from django.db.models import Q
 from django.utils import timezone
 
 from ... import oil_categories
@@ -58,12 +59,18 @@ from . import (
     ORIGIN_CERTIFIED_CODES,
     ORIGIN_CODES,
     ORIGIN_SPECIFIC_CODES,
+    POMACE_CODES,
+    POMACE_COUNTERPARTY_CODES,
+    POMACE_DOCUMENT_CODES,
+    POMACE_KEY_PREFIXES,
+    POMACE_LOAD_CODES,
     REGISTERED_STATUSES,
     REJECTED,
     SENT_STATUSES,
     TRANSFER_CODES,
     UPDATE,
     ZERO,
+    is_pomace,
     ledger,
     quantize,
     text,
@@ -100,7 +107,8 @@ CHECKS = {
 CONFIGURABLE = tuple(code for code, (_default, fixed) in CHECKS.items() if not fixed)
 FIXED = tuple(code for code, (_default, fixed) in CHECKS.items() if fixed)
 DOCUMENT_BLOCK_CODES = frozenset({"T9"})
-DOCUMENT_WARN_CODES = frozenset({"T6", "C4", "T0A", "T0B"})
+# wave G (WG-S): the pomace exits with a transport document (G3, G4, G5 and their TG) warn too
+DOCUMENT_WARN_CODES = frozenset({"T6", "C4", "T0A", "T0B"}) | POMACE_DOCUMENT_CODES
 DENSITY_MIN, DENSITY_MAX = Decimal("0.9000"), Decimal("0.9300")
 REAL_DOCUMENTS = frozenset({"ddt", "customer_ddt", "invoice", "commercial"})
 DEADLINE_REASON_CODES = ("sian_malfunction", "other")
@@ -208,6 +216,15 @@ def _code_checks(results, line, suggestions):
 def _unit_checks(results, line):
     code = line.code if line.code_id else None
     if code is None:
+        return
+    if is_pomace(line):
+        # wave G (WG-S): the pomace in kg in pomace_kg, never oil (G0-4)
+        has_kg = line.pomace_kg is not None
+        ok = has_kg and line.oil_kg is None and line.oil_liters is None and code.unit == "kg" and code.code in POMACE_CODES
+        results.add(line, "unit_consistency", ok, "La sansa si registra in kg (pomace_kg) con un codice G o TG.",
+                    unit=code.unit, has_kg=has_kg, has_liters=False)
+        results.add(line, "quantity_positive", line.action == CANCEL or (line.pomace_kg or ZERO) > 0,
+                    "Le quantità devono essere maggiori di zero.")
         return
     has_kg, has_liters = line.oil_kg is not None, line.oil_liters is not None
     unit = code.unit
@@ -342,9 +359,20 @@ def _dop_check(results, line):
 
 
 def _subject_check(results, line):
+    from ..compliance import effective_cuaa
+
+    if ledger.code_of(line) in POMACE_COUNTERPARTY_CODES and line.action != CANCEL:
+        # wave G (WG-S, S-02): a G3/G4 names the company with its CUAA (a G4's may be foreign) and
+        # its SIAN subject code (ANAGFCTO)
+        customer = line.customer if line.customer_id else None
+        has_cuaa = bool(customer is not None and effective_cuaa(customer))
+        has_code = bool(customer is not None and customer.sian_subject_code)
+        ok = customer is not None and has_code and (has_cuaa or ledger.code_of(line) == "G4")
+        results.add(line, "subject_code", ok, "La ditta che riceve la sansa non ha il codice soggetto SIAN (o il CUAA).",
+                    customer_id=line.customer_id, has_cuaa=has_cuaa, has_subject_code=has_code)
+        return
     if not line.is_third_party:
         return
-    from ..compliance import effective_cuaa
 
     customer = line.customer if line.customer_id else None
     has_cuaa = bool(customer is not None and effective_cuaa(customer))
@@ -440,6 +468,8 @@ def _stock_checks(results, lines, policy, request_ids, *, export=False):
         for line_id in simulation.touched[(violation["tank_id"], violation["owner_id"])] & set(request_ids):
             by_line[line_id].append(violation)
     for line in lines:
+        if is_pomace(line):  # wave G: the pomace has its own stock (_pomace_stock_checks)
+            continue
         if not ledger.effects(line) and line.action != CANCEL:
             continue
         negative = [violation for violation in by_line.get(line.id, []) if violation["kind"] == "negative"]
@@ -452,6 +482,65 @@ def _stock_checks(results, lines, policy, request_ids, *, export=False):
                     available_kg=text(first["available_kg"]) if first else None,
                     required_kg=text(first["required_kg"]) if first else None)
     return by_line
+
+
+def _pomace_owner(line):
+    """The owner of the pomace of a line: the third party (TG*), None the mill (a G3/G4's customer
+    is the company that receives it)."""
+    return line.customer_id if line.is_third_party else None
+
+
+def _pomace_stock_checks(results, lines, policy, request_ids, *, export=False):
+    """``stock_non_negative`` of the pomace (wave G, WG-S; S-06): the book stock of each owner day
+    by day, from the base (the production and the opening balances, which the SIAN computes from
+    the percentage: no line of their own, services.pomace.register_base) and the effective lines
+    sent, confirmed (not at the export) and of the request; within a day the loads (G7) before the
+    unloads. An unload, or the cancellation of a load, of the request fails when the stock is below
+    zero at the end of its day or of any later one."""
+    from ..pomace import register_base
+
+    wanted = [line for line in lines if is_pomace(line) and line.id in request_ids]
+    if not wanted:
+        return
+    statuses = SENT_STATUSES if export else SENT_STATUSES + (CONFIRMED, AWAITING_SECOND)
+    by_id = {line.id: line for line in lines}
+    prefixes = Q(source_key__startswith=POMACE_KEY_PREFIXES[0]) | Q(source_key__startswith=POMACE_KEY_PREFIXES[1])
+    rows = [by_id.get(row.id, row) for row in SianOperation.objects.filter(prefixes).filter(
+        Q(status__in=statuses) | Q(pk__in=list(request_ids))).select_related("code")]
+    known = {row.id for row in rows}
+    rows.extend(line for line in wanted if line.id not in known)
+    owners = {_pomace_owner(line) for line in wanted}
+    base = register_base(owners, policy.sian_registry_start_date)
+    moves = defaultdict(lambda: defaultdict(lambda: [ZERO, ZERO]))  # owner -> day -> [in, out]
+    for owner, days in base.items():
+        for day, amount in days.items():
+            moves[owner][day][0 if amount >= 0 else 1] += abs(amount)
+    for row in ledger.effective(rows):
+        code = ledger.code_of(row)
+        owner = _pomace_owner(row)
+        if not code or owner not in owners:
+            continue
+        amount = quantize(row.pomace_kg or ZERO)
+        moves[owner][row.operation_date][0 if code in POMACE_LOAD_CODES else 1] += amount
+    for line in wanted:
+        code = ledger.code_of(line)
+        owner = _pomace_owner(line)
+        loads = code in POMACE_LOAD_CODES
+        # only what takes pomace away may fail: an unload, or the cancellation of a load
+        if not code or loads != (line.action == CANCEL):
+            continue
+        running = ZERO
+        failure = None
+        for day in sorted(moves[owner]):
+            ins, outs = moves[owner][day]
+            available = running + ins
+            running = available - outs
+            if day >= line.operation_date and running < 0 and failure is None:
+                failure = (day, available, outs)
+        results.add(line, "stock_non_negative", failure is None,
+                    "La giacenza di sansa del registro diventerebbe negativa: conferma prima (o insieme) i superi (G7)."
+                    if failure else "", customer_id=owner, day=failure[0].isoformat() if failure else None,
+                    available_kg=text(failure[1]) if failure else None, required_kg=text(failure[2]) if failure else None)
 
 
 def _tl_t9_check(results, lines):
@@ -542,6 +631,7 @@ def run(lines, *, policy, request_ids=None, today=None, official=False, suggesti
     suggestions = suggestions or {}
     results = Results(policy, official=official)
     stock_violations = _stock_checks(results, lines, policy, request_ids)
+    _pomace_stock_checks(results, lines, policy, request_ids)
     for line in lines:
         _code_checks(results, line, suggestions)
         label, _start, _end = Campaign.bounds_for(line.operation_date)
@@ -549,7 +639,7 @@ def run(lines, *, policy, request_ids=None, today=None, official=False, suggesti
                     campaign=line.campaign.label, expected=label if line.campaign.label != label else None)
         _unit_checks(results, line)
         _lot_checks(results, line)
-        if ledger.code_of(line) not in ("", "Z") or line.needs_code:
+        if (ledger.code_of(line) not in ("", "Z") or line.needs_code) and not is_pomace(line):
             _category_checks(results, line, stock_violations.get(line.id, []))
         _origin_check(results, line)
         _dop_check(results, line)
@@ -618,4 +708,5 @@ def export_checks(lines, *, policy, official=False):
                         "Manca il codice dello stabilimento nelle regole SIAN.")
     if severity("stock_non_negative", policy) == BLOCK:
         _stock_checks(results, lines, policy, request_ids, export=True)
+        _pomace_stock_checks(results, lines, policy, request_ids, export=True)
     return {line.id: failed(results.of(line), BLOCK) for line in lines}

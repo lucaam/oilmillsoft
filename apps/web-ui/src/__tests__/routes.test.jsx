@@ -218,6 +218,9 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
       checks: [{ code: 'code_valid', default: 'block', fixed: true, severity: 'block' }, { code: 'deadline', default: 'warn', fixed: false, severity: 'warn' }],
       adapters: [{ code: 'provisional_csv_v0', version: '0', official: false, description: '' }], categories: [], origin_codes: ['1', '2'],
     },
+    // WG-S: the spreading section and its rule sets
+    '/admin-policy/spreading/': { spreading_region: '', av_storage_warning_days: 25, updated_at: null, updated_by_username: null },
+    '/spreading/rule-sets/': [],
   }
   // the API path of a request, without the base and the query
   const pathOf = (url) => new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')
@@ -303,14 +306,19 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     expect(within(byproducts).getByLabelText('Conferma dell\'ufficio')).toBeChecked()
     expect(within(byproducts).getByTestId('policy-byprod-save')).toBeInTheDocument()
 
+    // WG-S: the pomace after the pit's policy, the spreading in its own tab
+    expect(await within(byproducts).findByTestId('policy-pomace-save')).toBeInTheDocument()
+    const spreading = open('spreading')
+    expect(await within(spreading).findByTestId('policy-spreading-save')).toBeInTheDocument()
+
     // wave G (G0): each tab opens its panel, still empty
-    for (const id of ['quality', 'spreading', 'einvoicing', 'haccp']) expect(open(id)).toBeEmptyDOMElement()
+    for (const id of ['quality', 'einvoicing', 'haccp']) expect(open(id)).toBeEmptyDOMElement()
 
     // every panel read its own section, and nothing was written
     expect(new Set(requests())).toEqual(new Set([
       'GET /admin-policy/compliance/', 'GET /regulatory-thresholds/', 'GET /admin-policy/stock/', 'GET /admin-policy/credits/',
       'GET /admin-policy/notifications/', 'GET /admin-policy/byproducts/', 'GET /admin-policy/bottling/',
-      'GET /admin-policy/sian/',
+      'GET /admin-policy/sian/', 'GET /admin-policy/spreading/', 'GET /spreading/rule-sets/',
     ]))
   })
 })

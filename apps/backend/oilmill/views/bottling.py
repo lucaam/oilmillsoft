@@ -536,7 +536,11 @@ def note_payload(note, *, detail=False):
         described[identity] = line.get("description", "")
     lines = []
     for line in note.lines.all():
-        if line.kind == DeliveryNoteLine.KIND_PACKAGED:
+        if line.kind == DeliveryNoteLine.KIND_POMACE:  # wave G (WG-S): the DDT of the pomace
+            pomace = next((item for item in snapshot.get("lines", []) if item.get("kind") == "pomace"), {})
+            lines.append({"id": line.id, "kind": line.kind, "movement_id": pomace.get("movement_id"),
+                          "weighing_id": line.weighing_id, "kg": text(line.kg), "description": pomace.get("description", "")})
+        elif line.kind == DeliveryNoteLine.KIND_PACKAGED:
             lines.append({"id": line.id, "kind": line.kind, "run_id": line.run_id, "lot_code": line.run.lot_code,
                           "order_id": line.run.order_id, "format": format_ref(line.format), "units": line.units,
                           "liters": text(line.liters), "description": described.get(("packaged", line.run_id, line.format.code), "")})
@@ -547,6 +551,7 @@ def note_payload(note, *, detail=False):
     totals = snapshot.get("totals", {})
     data = {
         "id": note.id,
+        "kind": note.kind,
         "year": note.year,
         "number": note.number,
         "label": f"{note.number}/{note.year}",

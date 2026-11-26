@@ -67,6 +67,22 @@ CATEGORY_EDITABLE_CODES = frozenset({"T0A", "T0B", "C4", "SS"})
 # the codes whose date the office may change (decision 3), within the bounds of the milling
 DATE_EDITABLE_CODES = frozenset({"T0A", "T0B"})
 BATCH_CODES = ("T0A", "T0B")
+# wave G (WG-S, docs/specs/parere-ondata-g.md §2.2): the pomace, in kg in ``pomace_kg`` (guida v6
+# §8.12, §8.13.12): G1-G9 of the mill and TG1-TG9 of the third parties; the loads (G1, G2 from
+# another company, G7 a surplus) and the unloads (the rest); the exits to another company that name
+# it (G3, G4: its SIAN subject code) and those with a transport document (G3, G4, G5)
+POMACE_CODES = frozenset(f"{prefix}{number}" for prefix in ("G", "TG") for number in range(1, 10))
+POMACE_LOAD_CODES = frozenset({"G1", "G2", "G7", "TG1", "TG2", "TG7"})
+POMACE_COUNTERPARTY_CODES = frozenset({"G3", "G4"})
+POMACE_DOCUMENT_CODES = frozenset({"G3", "G4", "G5", "TG3", "TG4", "TG5"})
+POMACE_KEY_PREFIXES = ("pomace:", "pomace_inventory:")
+
+
+def is_pomace(line) -> bool:
+    """Whether ``line`` registers pomace: a G*/TG* code, or a key of the pomace (a draft whose code
+    is still to choose)."""
+    code = line.code.code if getattr(line, "code_id", None) else ""
+    return code in POMACE_CODES or (line.source_key or "").startswith(POMACE_KEY_PREFIXES)
 
 # --- statuses (SianOperation) --------------------------------------------------------------------
 DRAFT = "draft"

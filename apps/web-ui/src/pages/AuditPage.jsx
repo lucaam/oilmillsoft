@@ -56,6 +56,16 @@ export const AUDIT_EVENT_TYPES = [
   'sian.discarded', 'sian.manual_recorded', 'sian.rebuilt', 'sian.exported', 'sian.file_downloaded', 'sian.uploaded',
   'sian.outcome_recorded', 'sian.outcome_imported', 'sian.code_changed', 'customer.sian_subject_changed',
   'sian.classification_recorded', 'sian.classification_reversed',
+  // wave G (G0-8): the protected archive (the FIR and the reports of WG-S among its files)
+  'archive.stored', 'archive.downloaded',
+  // WG-S (wave G): the pomace, the vegetation water and the spreading
+  'pomace.production_recorded', 'pomace.production_withdrawn', 'pomace.exit_recorded', 'pomace.opening_balance_recorded',
+  'pomace.movement_reversed', 'pomace.ownership_changed', 'pomace.inventory_recorded', 'pomace.inventory_voided',
+  'vegetation_water.movement_recorded', 'vegetation_water.movement_reversed', 'vegetation_water.production_withdrawn',
+  'vegetation_water.container_created', 'vegetation_water.container_updated',
+  'spreading.parcel_created', 'spreading.parcel_updated', 'spreading.notice_created', 'spreading.notice_updated',
+  'spreading.notice_sent', 'spreading.notice_withdrawn', 'spreading.notice_printed', 'spreading.event_recorded',
+  'spreading.event_voided', 'spreading.exported',
   'charges.line_added', 'charges.line_removed', 'charges.closed', 'charges.reopened',
   'price_list.created', 'price_list.updated', 'price_list.deleted',
   'price_list.item_added', 'price_list.item_updated', 'price_list.item_removed',

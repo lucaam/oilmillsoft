@@ -94,7 +94,8 @@ export default function SianOperationsTable({
     { field: 'customer', name: t('sian.columns.subject'), render: (_customer, line) => subjectLabel(line, t) },
     { field: 'tank', name: t('sian.columns.place'), render: (_tank, line) => placeLabel(line) },
     { field: 'olives_kg', name: t('sian.columns.olives'), align: 'right', render: (value) => kgText(value) },
-    { field: 'oil_kg', name: t('sian.columns.oil'), align: 'right', render: (value, line) => <span data-test-subj={`sian-oil-${line.id}`}>{kgText(value)}</span> },
+    // wave G (WG-S): a pomace line (G*/TG*) has its kg in pomace_kg, never oil
+    { field: 'oil_kg', name: t('sian.columns.oil'), align: 'right', render: (value, line) => <span data-test-subj={`sian-oil-${line.id}`}>{line.is_pomace ? `${kgText(line.pomace_kg)} ${t('sian.columns.pomace')}` : kgText(value)}</span> },
     { field: 'oil_liters', name: t('sian.columns.liters'), align: 'right', render: (value) => litersText(value) },
     { field: 'document_type', name: t('sian.columns.document'), render: (_value, line) => documentLabel(line, t) },
     { field: 'status', name: t('sian.columns.status'), render: (_status, line) => <StatusBadges line={line} /> },

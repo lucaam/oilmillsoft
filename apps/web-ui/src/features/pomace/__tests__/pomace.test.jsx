@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+const toasts = []
 vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn() }),
+  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
 }))
 
 import ByProductsPage from '../../../pages/ByProductsPage'
@@ -13,122 +14,310 @@ import VegetationWaterTab from '../VegetationWaterTab'
 import SpreadingTab from '../SpreadingTab'
 import SpreadingPolicyPanel from '../SpreadingPolicyPanel'
 import PomacePolicyPanel from '../PomacePolicyPanel'
+import { parseHa, parseKg, parseM3, subtractKg, writeBody } from '../pomaceApi'
 
-// G0 placeholders of WG-S (parere-ondata-g.md §0, §2; the orchestrator's decision: pomace,
-// vegetation water and spreading are tabs of the by-products page, next to the pit). The tabs
-// show their placeholder and call no API; the policy panels render nothing until WG-S.
+// WG-S (parere-ondata-g.md §2; the orchestrator's decision: pomace, vegetation water and spreading
+// are tabs of the by-products page, next to the pit): the three tabs with their reads and writes,
+// the refusals by code, the policy panels.
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const office = { role: 'office', policy_roles: { stock_adjustment_roles: 'admins' } }
-const pit = (fields = {}) => ({
-  id: 3, code: 'NOC20', name: 'Nocciolino sacco 20 kg', kind: 'nocciolino', unit_weight_kg: '20.000', is_active: true,
-  classification: 'by_product', classification_note: '', classified_by: null, classified_at: null,
-  stock_units: 50, stock_kg: '1000.00', in_use: true, ...fields,
+const admin = { role: 'admin', policy_roles: { stock_adjustment_roles: 'admins' } }
+const pit = { id: 3, code: 'NOC20', name: 'Nocciolino', kind: 'nocciolino', unit_weight_kg: '20.000', is_active: true,
+  classification: 'by_product', classification_note: '', classified_by: null, classified_at: null, stock_units: 50, stock_kg: '1000.00', in_use: true }
+const summary = (fields = {}) => ({
+  sian_pomace_percent: '40.00', percent_configured: true, pomace_ownership_default: 'mill', pomace_value_per_tonne: null,
+  mill_book_kg: '1000.00', campaign_production_kg: '400.00', customers: [], last_inventory: null, destinations: [], ...fields,
 })
-const SLOTS = [
-  ['pomace', 'Sansa', 'pomace-placeholder'],
-  ['vegetation_water', 'Acque di vegetazione', 'vegwater-placeholder'],
-  ['spreading', 'Spandimento', 'spreading-placeholder'],
-]
+const movement = (fields = {}) => ({
+  id: 7, kind: 'exit', direction: -1, kg: '1200.00', signed_kg: '-1200.00', occurred_at: '2026-11-25T10:00:00+01:00', campaign: '2026/27',
+  owner: null, destination: 'pomace_plant', code: 'G3', counterparty: { id: 4, customer_number: 'C4', full_name: 'Sansificio Srl' },
+  ticket: null, milling_batch_id: null, weighing_id: null, delivery_note: null, inventory_id: null, eer_code: '', fir_number: '', has_fir: false,
+  carrier_text: '', delay_reason: '', reason: '', reverses_id: null, reversed_by_id: null, reversible: true, source_action: null, ddt_allowed: true,
+  sian: { id: 30, status: 'draft', code: 'G3', needs_code: false, revision: 0 }, created_by: 'e2e.office', created_at: null, ...fields,
+})
+const container = (fields = {}) => ({
+  id: 2, code: 'V1', name: 'Vasca 1', volume_m3: '50.000', comune_code: '072006', location: '', storage_notice_ref: '', storage_notice_date: null,
+  is_default: true, is_active: true, notes: '', stock_m3: '5.000', oldest_on: '2026-11-01', age_days: 24, age_state: 'ok', warning_days: 25,
+  storage_max_days: 30, ...fields,
+})
+const status = (fields = {}) => ({
+  region: 'national', enabled: true, plant_cycle: 'continuous', limits: { vegetation_water: '80.000', wet_pomace: null }, notice_lead_days: 30,
+  av_storage_warning_days: 25, storage_max_days: 30, year_start: '2026-11-25',
+  rule_set: { id: 1, region: 'national', name: 'Nazionale L. 574/1996', year_mode: 'rolling_365', year_start_day: null, year_start_month: null, verified: false },
+  ...fields,
+})
+const parcel = { id: 5, comune_code: '072006', section: '', sheet: '12', parcel: '345', area_ha: '2.0000', utilized_area_ha: null, holder: null,
+  holder_text: 'Azienda Rossi', tenure: 'owned', excluded_near_water_source: false, excluded_near_inhabited_area: false, excluded_vegetable_crops: false,
+  excluded_shallow_groundwater: false, excluded_frozen_or_saturated: false, exclusions: [], is_excluded: false, exclusions_checked_on: '2026-10-01',
+  check_stale: false, is_active: true, notes: '' }
+
+afterEach(() => {
+  toasts.length = 0
+  vi.unstubAllGlobals()
+})
+
+// a fetch that answers by "METHOD path" (exact) or a function; `calls` collects every request
+function server(routes) {
+  const calls = []
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+    const [path] = String(url).replace(/^.*\/api\/v1/, '').split('?')
+    const method = init.method || 'GET'
+    const body = init.body instanceof FormData ? init.body : (init.body ? JSON.parse(init.body) : null)
+    calls.push({ method, path, url: String(url), body, headers: init.headers })
+    const answer = routes[`${method} ${path}`]
+    if (answer === undefined) return json({ results: [], count: 0 })
+    const value = typeof answer === 'function' ? answer({ method, path, body }) : answer
+    return Array.isArray(value) && typeof value[1] === 'number' ? json(value[0], value[1]) : json(value)
+  }))
+  return calls
+}
+
+const wrap = (node, url = '/') => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[url]}>{node}</MemoryRouter></EuiProvider>)
 
 function Address() {
   return <output data-test-subj="address">{useLocation().search}</output>
 }
 
-// the page with a fetch that answers the pit's articles (or fails them) and records every request
-function renderPage({ url = '/byproducts', articles = [pit()], status = 200 } = {}) {
-  const fetchMock = vi.fn(async (input, init = {}) => {
-    const path = String(input).replace(/^.*\/api\/v1/, '').split('?')[0]
-    if ((init.method ?? 'GET') === 'GET' && path === '/byproducts/') return status < 400 ? json(articles) : json({ detail: 'boom' }, status)
-    return json({ results: [], count: 0, next: null })
-  })
-  vi.stubGlobal('fetch', fetchMock)
-  render(
-    <EuiProvider colorMode="light">
-      <MemoryRouter initialEntries={[url]}>
-        <ByProductsPage user={office} />
-        <Address />
-      </MemoryRouter>
-    </EuiProvider>,
-  )
-  return () => fetchMock.mock.calls.map(([input, init = {}]) => `${init.method ?? 'GET'} ${String(input).replace(/^.*\/api\/v1/, '').split('?')[0]}`)
-}
-
-describe('WG-S slots (G0)', () => {
-  it.each([
-    ['PomaceTab', PomaceTab, ...SLOTS[0].slice(1)],
-    ['VegetationWaterTab', VegetationWaterTab, ...SLOTS[1].slice(1)],
-    ['SpreadingTab', SpreadingTab, ...SLOTS[2].slice(1)],
-  ])('%s shows its title and calls no API', (name, Tab, title, subj) => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    render(<EuiProvider colorMode="light"><Tab user={office} /></EuiProvider>)
-    expect(within(screen.getByTestId(subj)).getByRole('heading', { name: title })).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
+describe('pomaceApi', () => {
+  it('parses the decimals as the API strings, never floats', () => {
+    expect([parseKg('12,5'), parseKg('0'), parseKg('1.234'), parseKg('0', { allowZero: true })]).toEqual(['12.5', null, null, '0'])
+    expect([parseM3('2.000'), parseM3('2.0001'), parseHa('1.2500'), parseHa('abc')]).toEqual(['2.000', null, '1.2500', null])
+    expect([subtractKg('4700.00', '5000.00'), subtractKg('5200', '5000.00'), subtractKg('0', '-200.00')]).toEqual(['-300.00', '200.00', '200.00'])
   })
 
-  it.each(['superuser', 'admin', 'office'])('the spreading and pomace policies render nothing for the %s, and call no API', (role) => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const onSaved = vi.fn()
-    const { container } = render(
-      <EuiProvider colorMode="light">
-        <SpreadingPolicyPanel user={{ role }} onSaved={onSaved} />
-        <PomacePolicyPanel user={{ role }} onSaved={onSaved} />
-      </EuiProvider>,
-    )
-    expect(container).toBeEmptyDOMElement()
-    expect(onSaved).not.toHaveBeenCalled()
-    expect(fetchMock).not.toHaveBeenCalled()
+  it('sends a file as multipart and the rest as JSON', () => {
+    expect(writeBody({ kg: '1.00' })).toEqual({ kg: '1.00' })
+    const form = writeBody({ kg: '1.00', empty: '', flag: true }, { fir_file: new File(['x'], 'fir.pdf') })
+    expect([form.get('kg'), form.get('empty'), form.get('flag'), form.get('fir_file').name]).toEqual(['1.00', null, 'true', 'fir.pdf'])
   })
 })
 
-describe('ByProductsPage with the WG-S tabs (G0)', { timeout: 20_000 }, () => {
-  it('puts the three tabs after the pit\'s, with their names', async () => {
-    renderPage()
+describe('ByProductsPage with the WG-S tabs', { timeout: 20_000 }, () => {
+  it('puts the three tabs after the pit\'s and opens each in place of the pit', async () => {
+    server({
+      'GET /byproducts/': [pit],
+      'GET /pomace/summary/': summary(),
+      'GET /vegetation-water/containers/': [container()],
+      'GET /spreading/status/': status({ enabled: false, rule_set: null }),
+    })
+    wrap(<><ByProductsPage user={office} /><Address /></>, '/byproducts')
     await screen.findByTestId('byprod-stock-NOC20')
     const tabs = [...document.querySelectorAll('[data-test-subj^="byprod-tab-"]')]
     expect(tabs.map((tab) => tab.getAttribute('data-test-subj').replace('byprod-tab-', '')))
       .toEqual(['stock', 'sales', 'products', 'report', 'pomace', 'vegetation_water', 'spreading'])
-    expect(tabs.slice(4).map((tab) => tab.textContent)).toEqual(['Sansa', 'Acque di vegetazione', 'Spandimento'])
-  })
-
-  it.each(SLOTS)('opens %s from the tabs, in the address, in place of the pit', async (id, title, subj) => {
-    renderPage()
-    await screen.findByTestId('byprod-stock-NOC20')
-    fireEvent.click(screen.getByTestId(`byprod-tab-${id}`))
-    expect(within(await screen.findByTestId(subj)).getByRole('heading', { name: title })).toBeInTheDocument()
-    expect(screen.getByTestId(`byprod-tab-${id}`)).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByTestId('address')).toHaveTextContent(`tab=${id}`)
+    fireEvent.click(screen.getByTestId('byprod-tab-pomace'))
+    expect(await screen.findByTestId('pomace-book-kg')).toHaveTextContent('1000 kg')
+    expect(screen.getByTestId('address')).toHaveTextContent('tab=pomace')
     expect(screen.queryByTestId('byprod-stock-NOC20')).toBeNull()
-  })
-
-  it.each(SLOTS)('%s opened from its address adds no request to the page\'s own read of the articles', async (id, title, subj) => {
-    const requests = renderPage({ url: `/byproducts?tab=${id}` })
-    expect(within(screen.getByTestId(subj)).getByRole('heading', { name: title })).toBeInTheDocument()
-    await waitFor(() => expect(requests()).toEqual(['GET /byproducts/']))
-    // the other WG-S tabs neither
-    for (const [other] of SLOTS) fireEvent.click(screen.getByTestId(`byprod-tab-${other}`))
-    expect(requests()).toEqual(['GET /byproducts/'])
-  })
-
-  it('a tab of WG-S never waits for the pit, nor shows the pit\'s error or warning', async () => {
-    renderPage({ url: '/byproducts?tab=pomace', status: 500 })
-    expect(screen.getByTestId('pomace-placeholder')).toBeInTheDocument()
-    expect(screen.queryByTestId('byprod-loading')).toBeNull()
-    // the pit's read failed: its error belongs to its tabs only
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
-    expect(screen.queryByTestId('byprod-load-error')).toBeNull()
-    fireEvent.click(screen.getByTestId('byprod-tab-stock'))
-    expect(await screen.findByTestId('byprod-load-error')).toBeInTheDocument()
-  })
-
-  it('keeps the unverified article\'s callout on the pit\'s tabs', async () => {
-    renderPage({ articles: [pit({ classification: 'unverified' })] })
-    expect(await screen.findByTestId('byprod-unverified-callout')).toHaveTextContent('NOC20')
+    fireEvent.click(screen.getByTestId('byprod-tab-vegetation_water'))
+    expect(await screen.findByTestId('vegwater-container-V1')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('byprod-tab-spreading'))
-    expect(await screen.findByTestId('spreading-placeholder')).toBeInTheDocument()
-    expect(screen.queryByTestId('byprod-unverified-callout')).toBeNull()
-    fireEvent.click(screen.getByTestId('byprod-tab-sales'))
-    expect(await screen.findByTestId('byprod-unverified-callout')).toBeInTheDocument()
+    expect(await screen.findByTestId('spreading-off')).toBeInTheDocument()
+  })
+})
+
+describe('PomaceTab', { timeout: 20_000 }, () => {
+  it('without the SIAN percentage says so and disables the writes', async () => {
+    server({ 'GET /pomace/summary/': summary({ percent_configured: false, sian_pomace_percent: null }), 'GET /pomace/movements/': { results: [], count: 0 } })
+    wrap(<PomaceTab user={office} />)
+    expect(await screen.findByTestId('pomace-percent-missing')).toBeInTheDocument()
+    expect(screen.getByTestId('pomace-exit-new')).toBeDisabled()
+    expect(screen.getByTestId('pomace-inventory-new')).toBeDisabled()
+    expect(screen.queryByTestId('pomace-opening-new')).toBeNull() // stock.adjust: the administrators
+  })
+
+  it('shows the movements with their code and SIAN draft, the DDT action and no reversal for the office', async () => {
+    server({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [movement()], count: 1 } })
+    wrap(<PomaceTab user={office} />)
+    const row = await screen.findByTestId('pomace-movement-row-7')
+    expect(within(row).getByTestId('pomace-kind-7')).toHaveTextContent('Uscita · Sansificio o altra ditta italiana')
+    expect(within(row).getByTestId('pomace-sian-7')).toHaveTextContent('G3 · bozza')
+    expect(within(row).getByTestId('pomace-ddt-7')).toBeInTheDocument()
+    expect(within(row).queryByTestId('pomace-reverse-7')).toBeNull()
+  })
+
+  it('an exit to a pomace plant needs the counterparty and warns beyond the book stock', async () => {
+    const calls = server({
+      'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 },
+      'GET /customers/': { results: [{ id: 4, customer_number: 'C4', full_name: 'Sansificio Srl' }], count: 1 },
+      'POST /pomace/exits/': [movement({ warnings: [{ code: 'pomace_theoretical_negative', severity: 'warning', available_kg: '1000.00', required_kg: '1200.00' }] }), 201],
+    })
+    wrap(<PomaceTab user={office} />)
+    fireEvent.click(await screen.findByTestId('pomace-exit-new'))
+    const flyout = await screen.findByTestId('pomace-exit-flyout')
+    fireEvent.change(within(flyout).getByTestId('pomace-exit-kg'), { target: { value: '1200' } })
+    expect(within(flyout).getByTestId('pomace-exit-save')).toBeDisabled() // the counterparty of a G3
+    expect(flyout).toHaveTextContent('Codice SIAN: G3')
+    fireEvent.change(within(flyout).getByTestId('pomace-exit-destination'), { target: { value: 'own_reuse' } })
+    expect(flyout).toHaveTextContent('Codice SIAN: G9')
+    fireEvent.click(within(flyout).getByTestId('pomace-exit-save'))
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST' && call.path === '/pomace/exits/')).toBe(true))
+    const post = calls.find((call) => call.method === 'POST')
+    expect(post.body).toEqual({ destination: 'own_reuse', kg: '1200' })
+    expect(post.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    await waitFor(() => expect(toasts.at(-1).color).toBe('warning'))
+    expect(toasts.at(-1).text).toContain('oltre la giacenza teorica')
+  })
+
+  it('a waste exit goes as multipart with EER, FIR number and FIR file', async () => {
+    const calls = server({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 },
+      'POST /pomace/exits/': [movement({ destination: 'waste', warnings: [] }), 201] })
+    wrap(<PomaceTab user={office} />)
+    fireEvent.click(await screen.findByTestId('pomace-exit-new'))
+    const flyout = await screen.findByTestId('pomace-exit-flyout')
+    fireEvent.change(within(flyout).getByTestId('pomace-exit-destination'), { target: { value: 'waste' } })
+    fireEvent.change(within(flyout).getByTestId('pomace-exit-kg'), { target: { value: '300' } })
+    fireEvent.change(within(flyout).getByTestId('pomace-exit-eer'), { target: { value: '020301' } })
+    fireEvent.change(within(flyout).getByTestId('pomace-exit-fir-number'), { target: { value: 'FIR 1' } })
+    expect(within(flyout).getByTestId('pomace-exit-save')).toBeDisabled()
+    const input = flyout.querySelector('input[type="file"]')
+    fireEvent.change(input, { target: { files: [new File(['%PDF'], 'fir.pdf', { type: 'application/pdf' })] } })
+    fireEvent.click(within(flyout).getByTestId('pomace-exit-save'))
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true))
+    const form = calls.find((call) => call.method === 'POST').body
+    expect(form).toBeInstanceOf(FormData)
+    expect([form.get('destination'), form.get('kg'), form.get('eer_code'), form.get('fir_number'), form.get('fir_file').name])
+      .toEqual(['waste', '300', '020301', 'FIR 1', 'fir.pdf'])
+  })
+
+  it('a refusal shows its translated code and the flyout stays open', async () => {
+    server({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 },
+      'POST /pomace/exits/': [{ detail: 'x', code: 'fir_required', missing: ['fir_file'] }, 400] })
+    wrap(<PomaceTab user={office} />)
+    fireEvent.click(await screen.findByTestId('pomace-exit-new'))
+    const flyout = await screen.findByTestId('pomace-exit-flyout')
+    fireEvent.change(within(flyout).getByTestId('pomace-exit-destination'), { target: { value: 'own_reuse' } })
+    fireEvent.change(within(flyout).getByTestId('pomace-exit-kg'), { target: { value: '10' } })
+    fireEvent.click(within(flyout).getByTestId('pomace-exit-save'))
+    expect(await within(flyout).findByTestId('pomace-exit-error')).toHaveTextContent('Mancano: fir_file')
+    expect(toasts).toEqual([])
+  })
+
+  it('the inventory shows the book stock of the day and the code of the difference', async () => {
+    const calls = server({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 },
+      'GET /pomace/inventories/preview/': { counted_on: '2026-11-25', theoretical_kg: '5000.00' },
+      'POST /pomace/inventories/': [{ id: 1 }, 201] })
+    wrap(<PomaceTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('pomace-inventory-new'))
+    const modal = await screen.findByTestId('pomace-inventory-modal')
+    await waitFor(() => expect(within(modal).getByTestId('pomace-inventory-book')).toHaveTextContent('5000 kg'))
+    fireEvent.change(within(modal).getByTestId('pomace-inventory-physical'), { target: { value: '4700' } })
+    expect(within(modal).getByTestId('pomace-inventory-preview')).toHaveTextContent('300 kg: bozza G6')
+    fireEvent.click(within(modal).getByTestId('pomace-inventory-save'))
+    await waitFor(() => expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ physical_kg: '4700' }))
+    expect(screen.getByTestId('pomace-opening-new')).toBeInTheDocument() // the administrator adjusts
+  })
+})
+
+describe('VegetationWaterTab', { timeout: 20_000 }, () => {
+  it('shows the age of the oldest water and the callout beyond the storage limit', async () => {
+    server({ 'GET /vegetation-water/containers/': [container({ age_days: 31, age_state: 'over' })], 'GET /vegetation-water/movements/': { results: [], count: 0 } })
+    wrap(<VegetationWaterTab user={office} />)
+    expect(await screen.findByTestId('vegwater-age-V1')).toHaveAttribute('data-state', 'over')
+    expect(screen.getByTestId('vegwater-over-callout')).toHaveTextContent('V1')
+    expect(screen.getByTestId('vegwater-stock-V1')).toHaveTextContent('5,000 m³')
+  })
+
+  it('a waste exit of the water needs EER, FIR and its file; a measure prevails over the estimate', async () => {
+    const estimate = { id: 9, container: { id: 2, code: 'V1' }, kind: 'production', direction: 1, m3: '2.000', signed_m3: '2.000', measured: false,
+      occurred_at: '2026-11-25T10:00:00+01:00', campaign: '2026/27', milling_batch_id: 4, ticket: { id: 3, queue_number: 12 }, counterparty: null,
+      eer_code: '', fir_number: '', has_fir: false, carrier_text: '', transport_document: '', pair_id: null, reverses_id: null, reversed_by_id: null,
+      reversible: false, reason: '', created_by: null, created_at: null }
+    const calls = server({ 'GET /vegetation-water/containers/': [container()], 'GET /vegetation-water/movements/': { results: [estimate], count: 1 },
+      'POST /vegetation-water/movements/': [{ ...estimate, id: 10, measured: true, warnings: [] }, 201] })
+    wrap(<VegetationWaterTab user={office} />)
+    fireEvent.click(await screen.findByTestId('vegwater-movement-new'))
+    let modal = await screen.findByTestId('vegwater-movement-modal')
+    fireEvent.change(within(modal).getByTestId('vegwater-movement-m3'), { target: { value: '1' } })
+    expect(within(modal).getByTestId('vegwater-movement-save')).toBeDisabled()
+    fireEvent.click(within(modal).getByTestId('vegwater-movement-cancel'))
+    fireEvent.click(screen.getByTestId('vegwater-measure-9'))
+    modal = await screen.findByTestId('vegwater-movement-modal')
+    fireEvent.change(within(modal).getByTestId('vegwater-movement-m3'), { target: { value: '2.350' } })
+    fireEvent.click(within(modal).getByTestId('vegwater-movement-save'))
+    await waitFor(() => expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ container_id: 2, kind: 'production', m3: '2.350',
+      milling_batch_id: 4 }))
+  })
+})
+
+describe('SpreadingTab', { timeout: 20_000 }, () => {
+  it('says the spreading is off without a region and asks nothing else', async () => {
+    const calls = server({ 'GET /spreading/status/': status({ enabled: false, rule_set: null, region: null }) })
+    wrap(<SpreadingTab user={office} />)
+    expect(await screen.findByTestId('spreading-off')).toHaveTextContent('Spandimento disattivato')
+    expect(calls.map((call) => call.path)).toEqual(['/spreading/status/'])
+  })
+
+  it('shows the rules in force and refuses a spreading by its code', async () => {
+    const sent = { id: 8, comune_code: '072006', status: 'sent', sent_on: '2026-11-01', protocol_number: 'PG 1', form: 'AVS', period_from: '2026-12-01',
+      period_to: '2027-03-31', planned_m3: { vegetation_water: '100.000', wet_pomace: '0.000' }, has_report: false,
+      plots: [{ id: 1, parcel_id: 5, material: 'vegetation_water', planned_m3: '100.000' }] }
+    const calls = server({
+      'GET /spreading/status/': status(), 'GET /spreading/parcels/': [parcel], 'GET /spreading/notices/': { results: [sent], count: 1 },
+      'GET /spreading/events/': { results: [], count: 0 }, 'GET /vegetation-water/containers/': [container()],
+      'POST /spreading/events/': [{ detail: 'x', code: 'notice_too_recent', lead_days: 30, earliest_on: '2026-12-01' }, 409],
+    })
+    wrap(<SpreadingTab user={office} />)
+    expect(await screen.findByTestId('spreading-rule-set')).toHaveTextContent('Nazionale L. 574/1996')
+    expect(screen.getByTestId('spreading-limit-vegetation_water')).toHaveTextContent('80,000 m³/ha')
+    expect(screen.getByTestId('spreading-limit-wet_pomace')).toHaveTextContent('non definito')
+    expect(screen.getByTestId('spreading-parcel-cadastre-5')).toHaveTextContent('072006 · 12/345')
+    fireEvent.click(screen.getByTestId('spreading-subtab-events'))
+    fireEvent.click(screen.getByTestId('spreading-event-new'))
+    const modal = await screen.findByTestId('spreading-event-modal')
+    fireEvent.change(within(modal).getByTestId('spreading-event-m3'), { target: { value: '10' } })
+    fireEvent.click(within(modal).getByTestId('spreading-event-save'))
+    expect(await within(modal).findByTestId('spreading-event-error')).toHaveTextContent('almeno 30 giorni prima: si può spandere dal 2026-12-01')
+    expect(calls.find((call) => call.method === 'POST').body).toMatchObject({ parcel_id: 5, material: 'vegetation_water', m3: '10', container_id: 2 })
+  })
+})
+
+describe('the policy panels', { timeout: 20_000 }, () => {
+  const policy = { sian_pomace_percent: null, pomace_ownership_default: 'mill', pomace_value_per_tonne: null, byproduct_unverified_sale: 'confirm',
+    updated_at: null, updated_by_username: null }
+
+  it('the administrator sets the pomace percentage and the owner', async () => {
+    const calls = server({ 'GET /admin-policy/byproducts/': policy,
+      'PATCH /admin-policy/byproducts/': ({ body }) => ({ ...policy, ...body, sian_pomace_percent: '40.00' }) })
+    const onSaved = vi.fn()
+    wrap(<PomacePolicyPanel user={admin} onSaved={onSaved} />)
+    fireEvent.change(await screen.findByTestId('policy-pomace-sian_pomace_percent'), { target: { value: '40' } })
+    fireEvent.click(screen.getByLabelText('cliente'))
+    fireEvent.click(screen.getByTestId('policy-pomace-save'))
+    expect(await screen.findByTestId('policy-pomace-saved')).toBeInTheDocument()
+    expect(calls.find((call) => call.method === 'PATCH').body).toEqual({ sian_pomace_percent: '40', pomace_ownership_default: 'customer',
+      pomace_value_per_tonne: null })
+    expect(onSaved).toHaveBeenCalledTimes(1)
+  })
+
+  it('the office reads the pomace rules only', async () => {
+    server({ 'GET /admin-policy/byproducts/': policy })
+    wrap(<PomacePolicyPanel user={office} />)
+    expect(await screen.findByTestId('policy-pomace-read-only')).toBeInTheDocument()
+    expect(screen.queryByTestId('policy-pomace-save')).toBeNull()
+  })
+
+  it('the spreading region turns the spreading on and the rule sets are listed', async () => {
+    const calls = server({
+      'GET /admin-policy/spreading/': { spreading_region: '', av_storage_warning_days: 25, updated_at: null, updated_by_username: null },
+      'GET /spreading/rule-sets/': [{ id: 1, region: 'national', name: 'Nazionale L. 574/1996', valid_from: '1996-11-27', av_traditional_m3_ha: '50.000',
+        av_continuous_m3_ha: '80.000', av_mixed_m3_ha: '50.000', wet_pomace_traditional_m3_ha: null, wet_pomace_continuous_m3_ha: null,
+        notice_lead_days: 30, year_mode: 'rolling_365', verified: false }],
+      'PATCH /admin-policy/spreading/': ({ body }) => ({ ...body, updated_at: null, updated_by_username: 'admin' }),
+    })
+    wrap(<SpreadingPolicyPanel user={admin} />)
+    expect(await screen.findByTestId('policy-spreading-rule-set-national')).toHaveTextContent('50,000 m³ / 80,000 m³ / 50,000 m³')
+    fireEvent.change(screen.getByTestId('policy-spreading-spreading_region'), { target: { value: 'national' } })
+    fireEvent.click(screen.getByTestId('policy-spreading-save'))
+    expect(await screen.findByTestId('policy-spreading-saved')).toBeInTheDocument()
+    expect(calls.find((call) => call.method === 'PATCH').body).toEqual({ spreading_region: 'national', av_storage_warning_days: 25 })
+  })
+
+  it('renders nothing for the roles outside the staff', () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const { container: node } = wrap(<><PomacePolicyPanel user={{ role: 'viewer' }} /><SpreadingPolicyPanel user={{ role: 'tablet' }} /></>)
+    expect(node.querySelector('[data-test-subj^="policy-"]')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

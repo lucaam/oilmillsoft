@@ -308,6 +308,8 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     { title: t('sian.fields.delivery_note'), description: line.delivery_note ? `${line.delivery_note.number}/${line.delivery_note.year} · ${line.delivery_note.issued_on ?? ''}` : '—' },
     { title: t('sian.fields.olives_kg'), description: kgText(line.olives_kg) },
     { title: t('sian.fields.oil_kg'), description: <span data-test-subj="sian-op-oil-kg">{kgText(line.oil_kg)}</span> },
+    // wave G (WG-S): the pomace of the G*/TG* lines
+    ...(line.is_pomace ? [{ title: t('sian.fields.pomace_kg'), description: <span data-test-subj="sian-op-pomace-kg">{kgText(line.pomace_kg)}</span> }] : []),
     { title: t('sian.fields.oil_liters'), description: litersText(line.oil_liters) },
     { title: t('sian.fields.category'), description: <span data-test-subj="sian-op-category-value">{categoryText(line.category, policy, t)}</span> },
     ...(line.category_end ? [{ title: t('sian.fields.category_end'), description: <span data-test-subj="sian-op-category-end-value">{categoryText(line.category_end, policy, t)}</span> }] : []),
