@@ -126,7 +126,6 @@ describe('routes and capabilities', () => {
 // shows its title and calls no API.
 describe('wave G placeholder pages', () => {
   it.each([
-    ['quality', 'Qualità', 'quality-placeholder'],
     ['einvoices', 'Fatture elettroniche', 'einvoice-placeholder'],
     ['haccp', 'HACCP', 'haccp-placeholder'],
   ])('%s shows its title and calls no API', (id, title, testSubj) => {
@@ -136,6 +135,30 @@ describe('wave G placeholder pages', () => {
     render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[route(id).path]}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
     expect(within(screen.getByTestId(testSubj)).getByRole('heading', { name: title })).toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+// WG-Q filled the quality in (parere-ondata-g.md §1): the route opens its page on the tanks, with its
+// tabs; it reads the laboratories, the panels, the tanks (its filter) and their quality view, and
+// writes nothing.
+describe('the quality route', () => {
+  it('opens the quality on the tanks and reads only', async () => {
+    const json = (body) => ({ ok: true, status: 200, headers: new Headers(), json: async () => body })
+    const fetchMock = vi.fn(async (url) => {
+      const path = new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')
+      if (path === '/quality/tanks/') return json({ count: 0, next: null, previous: null, results: [] })
+      return json([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { Component } = route('quality')
+    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/quality']}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
+    expect(within(screen.getByTestId('quality-page')).getByRole('heading', { name: 'Qualità', level: 1 })).toBeInTheDocument()
+    expect(['tanks', 'samples', 'analyses', 'millings', 'registries', 'lines'].map((id) => screen.getByTestId(`quality-tab-${id}`).textContent))
+      .toEqual(['Botti', 'Campioni', 'Analisi', 'Moliture e temperature', 'Laboratori e panel', 'Linee'])
+    expect(await screen.findByTestId('quality-tanks-empty')).toHaveTextContent('Nessuna botte con questi filtri')
+    const calls = fetchMock.mock.calls.map(([url, init = {}]) => `${init.method ?? 'GET'} ${new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')}`)
+    expect(new Set(calls)).toEqual(new Set(['GET /quality/laboratories/', 'GET /quality/panels/', 'GET /quality/tanks/', 'GET /storage-tanks/']))
+    vi.unstubAllGlobals()
   })
 })
 
@@ -206,6 +229,12 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
       updated_at: null, updated_by_username: null,
     },
     '/admin-policy/byproducts/': { byproduct_unverified_sale: 'confirm', updated_at: null, updated_by_username: null },
+    '/admin-policy/quality/': {
+      classification_analysis_required: 'block', classification_analysis_required_lampante: 'confirm', analysis_sample_after_last_load: 'block',
+      analysis_max_age_days: 60, lab_accreditation_check: 'confirm', panel_recognition_check: 'confirm', cold_flag_mode: 'suggest',
+      quality_document_retention_years: 5, cold_declaration_submitted_on: null, cold_declaration_ref: '', cold_declaration_withdrawn_on: null,
+      updated_at: null, updated_by_username: null,
+    },
     '/admin-policy/bottling/': {
       lot_format: 'L{yy}-{nnnn}', packaged_max_liters: '5.00', packaged_max_liters_catering: '25.00', bottling_density_min: '0.9000',
       bottling_density_max: '0.9300', bottling_autoclose: true, bottling_default_labelled: true, updated_at: null, updated_by: null,
@@ -303,14 +332,20 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     expect(within(byproducts).getByLabelText('Conferma dell\'ufficio')).toBeChecked()
     expect(within(byproducts).getByTestId('policy-byprod-save')).toBeInTheDocument()
 
-    // wave G (G0): each tab opens its panel, still empty
-    for (const id of ['quality', 'spreading', 'einvoicing', 'haccp']) expect(open(id)).toBeEmptyDOMElement()
+    // quality (WG-Q): the policy, editable by the ADMINS
+    const quality = open('quality')
+    expect(await within(quality).findByTestId('policy-quality-save')).toBeInTheDocument()
+    expect(within(quality).getByTestId('policy-quality-classification-analysis-required')).toHaveValue('block')
+    expect(within(quality).getByTestId('policy-quality-cold-flag-mode')).not.toBeDisabled()
+
+    // wave G (G0): each other tab opens its panel, still empty
+    for (const id of ['spreading', 'einvoicing', 'haccp']) expect(open(id)).toBeEmptyDOMElement()
 
     // every panel read its own section, and nothing was written
     expect(new Set(requests())).toEqual(new Set([
       'GET /admin-policy/compliance/', 'GET /regulatory-thresholds/', 'GET /admin-policy/stock/', 'GET /admin-policy/credits/',
       'GET /admin-policy/notifications/', 'GET /admin-policy/byproducts/', 'GET /admin-policy/bottling/',
-      'GET /admin-policy/sian/',
+      'GET /admin-policy/sian/', 'GET /admin-policy/quality/',
     ]))
   })
 })

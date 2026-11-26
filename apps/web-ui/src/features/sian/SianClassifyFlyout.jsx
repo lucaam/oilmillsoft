@@ -25,6 +25,8 @@ import { apiFetch } from '../../lib/api'
 import { millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import useStockTanks from '../stock/useStockTanks'
+import ClassificationQualitySection, { EMPTY_QUALITY, pendingConfirmations } from '../quality/ClassificationQualitySection'
+import { classificationQuality, isQualityRefusal, qualityErrorText } from '../quality/qualityApi'
 import {
   CLASSIFICATION_TARGETS, REASON_MAX, REASON_MIN, categoryCodes, categoryText, errorField, kgText, paths, reasonState, sianErrorText, tankText,
   useIdempotentSend,
@@ -60,6 +62,10 @@ export function classificationBody(form) {
 // register's), the analysis' reference (`sian-classify-analysis`, 60 characters) and the reason
 // (`sian-classify-reason`). The server takes the owner's kg in the tank that day and generates the
 // draft T10 (a customer's oil) / O0 (the mill's) from "in attesa", T11 / O1 for another change.
+// Wave G (WG-Q): the analysis it rests on and the confirmations of the quality policy come from
+// ClassificationQualitySection (features/quality): `analysis_id`, `acknowledge`, `override_reason`;
+// a 409 confirmation_required shows the warnings to confirm, the other refusals of the quality
+// (analysis_required, analysis_does_not_support, analysis_predates_load...) their text.
 // POST /sian/classifications/ (STAFF, can(user, 'sian.edit'), Idempotency-Key): 400 invalid_value,
 // invalid_category, category_unchanged, invalid_date, before_registry_start, reason_required; 404;
 // 409 no_stock. `onDone(classification)` after the 201. No undo: a classification is reversed.
@@ -83,9 +89,22 @@ export default function SianClassifyFlyout({ policy, initialTankId = '', initial
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [errorOn, setErrorOn] = useState(null)
+  const [quality, setQuality] = useState(EMPTY_QUALITY)
+  const [confirmation, setConfirmation] = useState(null)
   const sender = useIdempotentSend()
   const set = (name) => (value) => {
     setForm((previous) => ({ ...previous, [name]: value, ...(name === 'tank_id' ? { owner: previous.owner === OTHER ? OTHER : '' } : {}) }))
+    setError('')
+    setErrorOn(null)
+    // another subject or category: the analysis and the confirmations are chosen again
+    if (['tank_id', 'owner', 'customer_id', 'category_to'].includes(name)) {
+      setQuality(EMPTY_QUALITY)
+      setConfirmation(null)
+    }
+  }
+  const setQualityValue = (value) => {
+    if (value.analysisId !== quality.analysisId) setConfirmation(null)
+    setQuality(value)
     setError('')
     setErrorOn(null)
   }
@@ -102,7 +121,11 @@ export default function SianClassifyFlyout({ policy, initialTankId = '', initial
     ...(owners.some((owner) => owner.customer_id == null) ? [] : [{ value: MILL, text: t('sian.mill_subject') }]),
     { value: OTHER, text: t('sian.classifications.other_customer') },
   ]
-  const body = classificationBody(form)
+  const base = classificationBody(form)
+  const body = base ? { ...base, ...classificationQuality(quality) } : null
+  const subjectOwner = form.owner === OTHER ? form.customer_id : form.owner
+  const subjectCustomer = !subjectOwner ? undefined : subjectOwner === MILL ? null : Number(subjectOwner) || undefined
+  const unconfirmed = confirmation ? pendingConfirmations(confirmation, quality).length > 0 : false
   const reasonInvalid = form.reason.length > 0 && reasonState(form.reason) !== 'ok'
 
   const submit = async (event) => {
@@ -116,13 +139,14 @@ export default function SianClassifyFlyout({ policy, initialTankId = '', initial
     setError('')
     setErrorOn(null)
     try {
-      const item = await sender.send(`classify:${body.tank_id}:${body.customer_id ?? MILL}:${body.classified_on}:${body.category_to}`,
+      const item = await sender.send(`classify:${body.tank_id}:${body.customer_id ?? MILL}:${body.classified_on}:${body.category_to}:${JSON.stringify(classificationQuality(quality))}`,
         (idempotencyKey) => apiFetch(paths.classifications, { method: 'POST', body, idempotencyKey }))
       onDone?.(item)
     } catch (err) {
+      if (err?.code === 'confirmation_required' && Array.isArray(err.data?.warnings)) setConfirmation(err.data.warnings)
       const field = errorField(err)
       setErrorOn(field === 'customer_id' ? 'owner' : field ?? (err?.code === 'no_stock' ? 'owner' : null))
-      setError(sianErrorText(err, 'sian.classifications.failed'))
+      setError(isQualityRefusal(err) ? qualityErrorText(err, 'sian.classifications.failed') : sianErrorText(err, 'sian.classifications.failed'))
     } finally {
       setBusy(false)
     }
@@ -172,6 +196,8 @@ export default function SianClassifyFlyout({ policy, initialTankId = '', initial
                 ...categoryCodes(policy).map((code) => ({ value: code, text: categoryText(code, policy, t) }))]}
               data-test-subj="sian-classify-category-from" />
           </EuiFormRow>
+          <ClassificationQualitySection tankId={form.tank_id} customerId={subjectCustomer} categoryTo={form.category_to} value={quality}
+            onChange={setQualityValue} confirmation={confirmation} error={errorOn === 'analysis_id' ? error : ''} />
           <EuiFormRow fullWidth label={t('sian.classifications.analysis_ref')} helpText={t('sian.classifications.analysis_help', { max: ANALYSIS_MAX })}
             isInvalid={errorOn === 'analysis_ref' || form.analysis_ref.trim().length > ANALYSIS_MAX} error={rowError('analysis_ref')}>
             <EuiFieldText fullWidth maxLength={ANALYSIS_MAX} value={form.analysis_ref} onChange={(event) => set('analysis_ref')(event.target.value)}
@@ -182,7 +208,7 @@ export default function SianClassifyFlyout({ policy, initialTankId = '', initial
             <EuiTextArea fullWidth rows={2} maxLength={REASON_MAX} value={form.reason} onChange={(event) => set('reason')(event.target.value)}
               isInvalid={reasonInvalid} data-test-subj="sian-classify-reason" />
           </EuiFormRow>
-          {error && !['tank_id', 'owner', 'classified_on', 'category_to', 'category_from', 'analysis_ref'].includes(errorOn) && (
+          {error && !['tank_id', 'owner', 'classified_on', 'category_to', 'category_from', 'analysis_ref', 'analysis_id'].includes(errorOn) && (
             <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="sian-classify-error" />
           )}
         </EuiForm>
@@ -194,7 +220,7 @@ export default function SianClassifyFlyout({ policy, initialTankId = '', initial
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <OnlineOnly>
-              <EuiButton fill isLoading={busy} isDisabled={busy || !body} onClick={submit} css={target} data-test-subj="sian-classify-save">
+              <EuiButton fill isLoading={busy} isDisabled={busy || !body || unconfirmed} onClick={submit} css={target} data-test-subj="sian-classify-save">
                 {t('sian.classifications.save')}
               </EuiButton>
             </OnlineOnly>

@@ -321,6 +321,8 @@ def _spec(source_key, **fields) -> dict:
         "is_organic_end": None, "origin_code_end": "", "origin_specific_end": "",
         "document_type": "", "document_number": "", "document_date": None, "documents_removed": frozenset(), "notes": "",
         "dop": {},
+        # wave G (WG-Q): the "a freddo" of a T0A/T0B, ``{"allowed", "suggested"}`` (services.quality_cold.cold_spec)
+        "cold": None,
     }
     spec.update(fields)
     return spec
@@ -456,12 +458,15 @@ def batch_spec(batch_id, mode, policy):
     ticket = batch.ticket
     document_type, document_number, document_date = _customer_document(ticket.id)
     group = ticket_origin(ticket.id)
+    from .. import quality_cold
+
     return _spec(
         batch_key(batch.id, mode), code=mode, operation_date=day, date_bounds=_batch_bounds(batch, day), moment=batch.completed_at,
         customer_id=ticket.customer_id, is_third_party=True, tank_id=batch.storage_tank_id if mode == "T0B" else None,
         ticket_id=ticket.id, milling_batch_id=batch.id, olives_kg=quantize(ticket.olives_kg), oil_kg=kg,
         category=oil_categories.DEFAULT, category_mode="load", document_type=document_type, document_number=document_number,
-        document_date=document_date, dop=_batch_dop(batch) if group[1] else {}, **_provenance(group, policy),
+        document_date=document_date, dop=_batch_dop(batch) if group[1] else {}, cold=quality_cold.cold_spec(batch, policy),
+        **_provenance(group, policy),
     )
 
 
@@ -714,7 +719,8 @@ def classification_spec(classification_id, policy):
     """An ``OilClassification`` (A1): T10 (a customer's oil) / O0 (the mill's) for oil "in attesa
     di classificazione", T11 / O1 for a change of category; the kg of the owner in the tank, the
     category at the start and at the end, the provenance of the owner's oil there."""
-    item = OilClassification.objects.select_related("tank").filter(pk=classification_id).first()
+    item = (OilClassification.objects.select_related("tank", "analysis", "analysis__laboratory", "analysis__panel")
+            .filter(pk=classification_id).first())
     if item is None or item.reversed_at is not None or _before_start(item.classified_on, policy):
         return None
     third = item.owner_id is not None
@@ -728,6 +734,14 @@ def classification_spec(classification_id, policy):
     group = merged(groups_until(item.tank_id, cutoff, owner_id=item.owner_id))
     label = oil_categories.label(item.category_to) or item.category_to
     notes = f"Classificazione: {label}" + (f"; analisi {item.analysis_ref}" if item.analysis_ref else "") + "."
+    # wave G (WG-Q, §1.2): the test report the classification rests on, as the document of the line
+    # (how the official adapter maps it is question Q-ICQRF-2)
+    document = {}
+    if item.analysis_id is not None:
+        analysis = item.analysis
+        notes = f"Classificazione: {label}. {lab_report_note(analysis)}"
+        document = {"document_type": "lab_report", "document_number": analysis.report_number[:40],
+                    "document_date": analysis.report_date}
     end = _end(group, policy)
     if normalize_category(item.category_to) not in oil_categories.WITH_ORIGIN:  # the lampante has no origin (p. 55)
         end.update({"origin_code_end": "", "origin_specific_end": ""})
@@ -736,7 +750,18 @@ def classification_spec(classification_id, policy):
                  is_third_party=third, tank_id=item.tank_id, oil_kg=quantize(item.kg),
                  category=normalize_category(item.category_from), category_mode="fixed",
                  category_end=normalize_category(item.category_to), notes=notes[:1000],
-                 **_provenance(group, policy), **end)
+                 **_provenance(group, policy), **end, **document)
+
+
+def lab_report_note(analysis) -> str:
+    """"Rapporto di prova n. X del gg/mm/aaaa (laboratorio L), panel P.": the note of a T10/O0
+    (T11/O1) resting on an analysis (wave G, WG-Q)."""
+    note = f"Rapporto di prova n. {analysis.report_number} del {analysis.report_date:%d/%m/%Y}"
+    if analysis.laboratory_id:
+        note += f" (laboratorio {analysis.laboratory.name})"
+    if analysis.panel_id:
+        note += f", panel {analysis.panel.name}"
+    return note + "."
 
 
 def run_provenance(run, policy) -> dict:

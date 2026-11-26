@@ -500,7 +500,8 @@ class BottlingRunFactory(factory.django.DjangoModelFactory):
     lot_year = 2026
     lot_number = factory.Sequence(lambda n: n + 1)
     lot_code = factory.LazyAttribute(lambda obj: f"L{obj.lot_year % 100:02d}-{obj.lot_number:04d}")
-    performed_at = factory.LazyFunction(timezone.now)
+    # looked up at each call: a test that fixes the clock (monkeypatch of timezone.now) dates the run then
+    performed_at = factory.LazyFunction(lambda: timezone.now())
     performed_on = factory.LazyAttribute(lambda obj: timezone.localtime(obj.performed_at).date())
     bulk_kg = Decimal("137.40")
     liters_obtained = Decimal("150.00")
@@ -514,6 +515,9 @@ class BottlingRunFactory(factory.django.DjangoModelFactory):
         owner=factory.SelfAttribute("..owner"),
         kg=factory.SelfAttribute("..bulk_kg"),
         liters=factory.SelfAttribute("..liters_obtained"),
+        # the unload happens with the run: the model's default is the real clock, which a test
+        # that fixes the time would put on another day (the stock of that day then misses it)
+        moved_at=factory.SelfAttribute("..performed_at"),
     )
     performed_by = factory.SubFactory(UserFactory, role=UserProfile.ROLE_OFFICE)
 

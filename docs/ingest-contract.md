@@ -77,3 +77,17 @@ Each record gets one status:
 - Every captured weight is first written to a local spool (`SCALE_SPOOL_PATH`, by default `/var/lib/oilmill/scale-spool.jsonl`, on the `scale_spool` volume). Writes use `fsync`, and an unreadable line is moved to `.corrupt` so it does not block the rest.
 - A dedicated thread sends the spool in order, in chunks of 50: right after each new weighing, and every 30 seconds. It holds no lock while it waits for the backend, so reading from the scale never stops.
 - Weighings refused with 400 or 422 go to `scale-rejected.jsonl`.
+
+## Temperature probes of the millings (wave G, WG-Q)
+
+The probes of the "a freddo" (docs/specs/parere-ondata-g.md §1.2) authenticate with `Authorization: Device <OILMILL_TEMPERATURE_DEVICE_TOKEN>`: a token with the scope `temperature` only (a session user, or the scale's and forklift's tokens, are refused with 401 or 403). They send:
+
+```
+POST /api/v1/quality/temperature-readings/ingest/
+{"readings": [{"source_ref": "probe-1/000123", "line": "L1", "point": "malaxer_paste",
+               "measured_at": "2026-11-25T10:31:00+01:00", "celsius": "24.6", "probe_ref": "PT100-1"}]}
+```
+
+- `point`: `malaxer_paste`, `decanter_inlet`, `press`, `process_water`; `celsius` one decimal, from −5.0 to 60.0 (otherwise the record is `invalid` with `invalid_value`); `measured_at` not in the future (two minutes of clock skew); `milling_batch_id` optional: without it the reading goes to the only milling running on the line at that instant.
+- `(source, source_ref)` is idempotent: the same reference again is a `duplicate`, with other values a `conflict`; at most 500 records per request.
+- The answer is `201` when something was created, else `200`: `{created, duplicates, conflicts, invalid, results: [{index, source_ref, status, id?, code?, field?}]}`. A reading is never edited: the office voids a wrong one with a reason, and the eligibility of its milling is recomputed.

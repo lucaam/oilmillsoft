@@ -103,6 +103,27 @@ def capability(name, *, read=()):
     return permission
 
 
+def device_required(scope):
+    """Only a field device (``Authorization: Device <key>``, oilmill.device_auth) whose token carries
+    ``scope``: a session user is refused, whatever its role (the office records by hand through
+    its own endpoints). Wave G, WG-Q: the temperature probes (``temperature``).
+    ``authentication_classes = [DeviceTokenAuthentication]``, ``permission_classes =
+    [device_required("temperature")]``."""
+
+    class DeviceRequired(BasePermission):
+        message = "Serve il token di un dispositivo abilitato a questa operazione."
+        device_scope = scope
+
+        def has_permission(self, request, view):
+            from .models import DeviceToken
+
+            token = getattr(request, "auth", None)
+            return isinstance(token, DeviceToken) and scope in (token.scopes or [])
+
+    DeviceRequired.__name__ = f"DeviceRequired_{scope}"
+    return DeviceRequired
+
+
 POLICY_ROLE_GROUPS = {"admins": ADMINS, "staff": STAFF}
 DEFAULT_POLICY_GROUP = "admins"
 

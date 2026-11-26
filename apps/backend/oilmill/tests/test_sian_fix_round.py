@@ -49,11 +49,16 @@ CLASSIFICATIONS = "/api/v1/sian/classifications/"
 DOP = {"certification": "dop", "certification_name": "Terra di Bari"}
 DOCUMENT = {"customer_document_number": "DDT 7", "customer_document_date": TODAY}
 REASON = "Analisi chimico-fisica e panel test"
+# wave G (WG-Q): a classification rests on an analysis (test_quality_classification.py); these tests
+# of the register classify with the policy "confirm" and the missing analysis confirmed
+NO_ANALYSIS = {"acknowledge": ["analysis_missing"], "override_reason": "Analisi registrata fuori dal gestionale"}
 
 
 @pytest.fixture(autouse=True)
 def fixed_time(monkeypatch):
     setup_time(monkeypatch)
+    AdminPolicy.objects.filter(pk=1).update(classification_analysis_required="confirm",
+                                            classification_analysis_required_lampante="confirm")
 
 
 @pytest.fixture
@@ -193,7 +198,7 @@ def test_a1_a_classification_makes_the_pending_oil_extra_vergine_and_the_tl_of_e
     storage, customer, t0b = _pending_tank(admin)
     office = login(client, "office")
     response = post(office, CLASSIFICATIONS, {"tank_id": storage.id, "customer_id": customer.id, "category_to": "evo",
-                                              "analysis_ref": "RdP 2026/118", "reason": REASON})
+                                              "analysis_ref": "RdP 2026/118", "reason": REASON, **NO_ANALYSIS})
     assert response.status_code == 201, response.content
     body = response.json()
     assert (body["kind"], body["category_from"], body["category_to"], body["kg"], body["is_mill"]) == (
@@ -214,7 +219,7 @@ def test_a1_a_classification_makes_the_pending_oil_extra_vergine_and_the_tl_of_e
 
 def test_a1_the_unloads_follow_the_classification_and_a_declassification_is_t11(admin):
     storage, customer, t0b = _pending_tank(admin)
-    item = classifications.record({"tank_id": storage.id, "customer_id": customer.id, "category_to": "evo", "reason": REASON},
+    item = classifications.record({"tank_id": storage.id, "customer_id": customer.id, "category_to": "evo", "reason": REASON, **NO_ANALYSIS},
                                   actor=admin)
     t10 = line(f"classification:{item.id}")
     assert (item.kg, t10.category_end) == (D("100.00"), "evo")
@@ -228,7 +233,7 @@ def test_a1_the_unloads_follow_the_classification_and_a_declassification_is_t11(
     tl = _results(line(f"run:{run.id}"), admin, with_ids=[t6.id])
     assert tl["category_consistent"]["passed"] and tl["stock_non_negative"]["passed"]
     later = classifications.record({"tank_id": storage.id, "customer_id": customer.id, "category_to": "virgin",
-                                    "reason": "Perdita dei requisiti dell'extra vergine"}, actor=admin)
+                                    "reason": "Perdita dei requisiti dell'extra vergine", **NO_ANALYSIS}, actor=admin)
     t11 = line(f"classification:{later.id}")
     assert (later.category_from, t11.code.code, t11.category, t11.category_end, str(t11.oil_kg)) == (
         "evo", "T11", "evo", "virgin", "50.00")
@@ -238,7 +243,7 @@ def test_a1_the_mills_oil_is_classified_with_o0(admin, listed):
     mill_tank = tank(sian_code="M9")
     ticket, _batch = complete(kg="48.00", actor=admin)
     molenda.record(ticket.id, actor=admin, payment_mode="oil", tank_id=mill_tank.id)
-    item = classifications.record({"tank_id": mill_tank.id, "category_to": "evo", "reason": REASON}, actor=admin)
+    item = classifications.record({"tank_id": mill_tank.id, "category_to": "evo", "reason": REASON, **NO_ANALYSIS}, actor=admin)
     o0 = line(f"classification:{item.id}")
     assert (o0.code.code, o0.customer_id, o0.is_third_party, str(o0.oil_kg), o0.category_end) == ("O0", None, False, "4.80", "evo")
     assert (o0.code.verified, o0.code.source.startswith("Guida rapida registro olio SIAN v6.0")) == (False, True)
@@ -270,7 +275,7 @@ def test_a1_the_classification_validations_and_roles(client, admin):
 
 def test_a1_the_reversal_is_for_the_admins_and_cancels_the_line(client, admin):
     storage, customer, _t0b = _pending_tank(admin)
-    item = classifications.record({"tank_id": storage.id, "customer_id": customer.id, "category_to": "evo", "reason": REASON},
+    item = classifications.record({"tank_id": storage.id, "customer_id": customer.id, "category_to": "evo", "reason": REASON, **NO_ANALYSIS},
                                   actor=admin)
     url = f"{CLASSIFICATIONS}{item.id}/reverse/"
     office = login(client, "office")
@@ -308,7 +313,7 @@ def test_a1_a_line_recorded_by_hand_without_a_fact(client, admin):
 
 def test_a1_the_checks_of_a_classification(admin):
     storage, customer, _t0b = _pending_tank(admin)
-    item = classifications.record({"tank_id": storage.id, "customer_id": customer.id, "category_to": "evo", "reason": REASON},
+    item = classifications.record({"tank_id": storage.id, "customer_id": customer.id, "category_to": "evo", "reason": REASON, **NO_ANALYSIS},
                                   actor=admin)
     t10 = line(f"classification:{item.id}")
     SianOperation.objects.filter(pk=t10.pk).update(category="virgin")
@@ -745,7 +750,7 @@ def test_a_partita_with_a_line_sent_is_not_removed_with_a_500(admin):
 def test_kg_are_two_decimal_strings_in_the_classification_body(admin):
     storage, customer, _t0b = _pending_tank(admin, kg="12.34")
     item = classifications.record({"tank_id": storage.id, "customer_id": customer.id, "category_to": "lampante",
-                                   "reason": REASON}, actor=admin)
+                                   "reason": REASON, **NO_ANALYSIS}, actor=admin)
     body = classifications.body(item)
     assert body["kg"] == "12.34" and isinstance(item.kg, Decimal)
     assert line(f"classification:{item.id}").origin_code_end == ""  # the lampante has no origin

@@ -343,9 +343,27 @@ def apply_spec(line, spec, *, creating=False) -> set:
         line.document_date = spec["document_date"]
     if creating or (not line.notes and spec["notes"]):
         line.notes = spec["notes"]
+    _apply_cold(line, spec, creating=creating)
     line.campaign = Campaign.for_date(line.operation_date)
     changed = {field for field in COPY_FIELDS if getattr(line, field) != before[field]}
     return changed
+
+
+def _apply_cold(line, spec, *, creating):
+    """Wave G (WG-Q, services.quality_cold): the "a freddo" flags of a T0A/T0B. A new line takes the
+    suggestion of its milling; a ``draft`` takes it again when the eligibility was recomputed
+    (``refresh``); otherwise the office's flags stay, but a flag the milling no longer allows goes
+    (a confirmation is invalidated, a line sent gets a revision)."""
+    cold = spec.get("cold")
+    if not cold:
+        return
+    if creating or (cold.get("refresh") and line.status == DRAFT and line.action != CANCEL):
+        for field, value in cold["suggested"].items():
+            setattr(line, field, bool(value))
+        return
+    for field, allowed in cold["allowed"].items():
+        if getattr(line, field) and not allowed:
+            setattr(line, field, False)
 
 
 def _new_line(spec, *, actor, revision=0, action=INSERT, corrects=None, reason="", base=None):

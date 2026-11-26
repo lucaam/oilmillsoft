@@ -68,6 +68,14 @@ export const AUDIT_EVENT_TYPES = [
   'device.activated', 'device.deactivated',
   // the mill's settings (security review of wave F, BASSO 8): the names of the fields changed only
   'settings.changed',
+  // wave G: the protected archive (G0-8); WG-Q, the quality (laboratories and panels, samples,
+  // analyses and certificates, the confirmations of the policy, the "a freddo", the lines, the
+  // temperature readings, the tank sign)
+  'archive.stored', 'archive.downloaded',
+  'quality.laboratory_created', 'quality.laboratory_updated', 'quality.panel_created', 'quality.panel_updated',
+  'quality.sample_recorded', 'quality.sample_updated', 'quality.sample_voided', 'quality.analysis_recorded',
+  'quality.analysis_voided', 'quality.certificate_attached', 'quality.override', 'quality.cold_evaluated',
+  'quality.line_created', 'quality.line_updated', 'quality.reading_recorded', 'quality.reading_voided', 'quality.sign_printed',
   // no longer written, older events keep them: F8 replaced customer.notification_sent with
   // customer.notification_requested, F6+ADM-2 the tank movements with stock.movement_recorded
   'customer.notification_sent',
