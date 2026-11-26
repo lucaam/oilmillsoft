@@ -101,7 +101,11 @@ const destinationBody = (destination) => Object.fromEntries(
 // refusals about the destination, shown on its field (§4.4: 400 tank_required; 409
 // tank_retired, tank_capacity_exceeded, stock_negative, tank_multiple_owners, and
 // tank_mixed_origin under the confirm policy: a completion has no confirmation)
-const DESTINATION_ERRORS = new Set(['tank_required', 'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', 'tank_mixed_origin'])
+// WH-P: an own partita's tank of the mill (400 tank_required, invalid_tank, invalid_destination)
+const DESTINATION_ERRORS = new Set([
+  'tank_required', 'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', 'tank_mixed_origin', 'invalid_tank',
+  'invalid_destination',
+])
 // this device has an operation on the partita that the server has not applied (yet)
 const hasOperation = (ticket) => Boolean(ticket.provisional || ticket.sync)
 
@@ -553,7 +557,7 @@ export default function QueuePage({ user }) {
   const shown = data.tickets.filter((ticket) => {
     if (chip === 'overdue' && dueState(ticket, now) !== 'overdue') return false
     if (chip === 'pending' && !ticket.sync) return false
-    return matchesSearch(ticket, search)
+    return matchesSearch(ticket, search, t('purchases.account.own'))
   })
   const lanes = groupByLane(shown)
   const predictions = useMemo(() => new Map((data.insights?.predictions || []).map((item) => [item.ticket_id, item])), [data.insights])

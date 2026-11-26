@@ -30,8 +30,9 @@ const kg = (value) => (value === null || value === undefined || value === '' ? '
 // of the row as a labelled button. `actions` are the page's own: [{ id, label, icon, color,
 // onClick, onlineOnly, isDisabled, isLoading, testSubj }], the same ones the row offers; the
 // button's data-test-subj is `weighing-detail-<id>`, or `testSubj` for the Phase 2 slots
-// (`receipt-open`, `prov-open`: the same subject as in the row).
-export default function WeighingDetailFlyout({ weighing, perms, actions = [], onClose, onPriceSaved }) {
+// (`receipt-open`, `prov-open`: the same subject as in the row). `children`: the slots of the
+// packages under the details (WH-P WeighingAccountPanel: the account, own or third party).
+export default function WeighingDetailFlyout({ weighing, perms, actions = [], onClose, onPriceSaved, children = null }) {
   const { t } = useTranslation()
   const { touch, layout } = useLayoutMode()
   const big = touch || layout === 'phone'
@@ -89,6 +90,7 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
         <EuiDescriptionList type={layout === 'phone' ? 'row' : 'column'} compressed listItems={details} data-test-subj="weighing-detail-list" />
+        {children}
         {perms.price && !weighing.provisional && (
           <>
             <EuiHorizontalRule margin="m" />

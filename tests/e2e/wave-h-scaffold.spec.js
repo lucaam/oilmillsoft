@@ -21,9 +21,9 @@ const RETAIL = /^(Banco|Counter)$/
 // [menu label, path, placeholder, the entry it follows in the menu]: one line each, as each
 // package replaces its own placeholder with the root of its page
 const PAGES = [
-  [PURCHASES, '/purchases', 'purchases-placeholder', /^(Clienti|Customers)$/],
+  // WH-P, WH-E and WH-B filled their pages in (purchases.spec.js, products.spec.js, bookings.spec.js): their roots
+  [PURCHASES, '/purchases', 'purchases-page', /^(Clienti|Customers)$/],
   [COOPERATIVE, '/cooperative', 'cooperative-placeholder', PURCHASES],
-  // WH-E and WH-B filled their pages in (products.spec.js, bookings.spec.js): their roots
   [PRODUCTS, '/products', 'products-page', /^(Confezionamento|Bottling)$/],
   [BOOKINGS, '/bookings', 'bookings-page', /^(Coda Attiva|Active Queue)$/],
   [RETAIL, '/retail', 'retail-placeholder', /^(Fatture elettroniche|E-invoices)$/],

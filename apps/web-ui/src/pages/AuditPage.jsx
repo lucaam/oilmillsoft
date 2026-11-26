@@ -105,6 +105,15 @@ export const AUDIT_EVENT_TYPES = [
   'booking.cancelled', 'booking.link_reissued', 'booking.checked_in', 'booking.converted', 'booking.reverted',
   'booking.no_show', 'booking.anonymized', 'booking_calendar.created', 'booking_calendar.updated',
   'booking_closure.created', 'booking_closure.deleted', 'privacy_notice.published',
+  // WH-P: the own account (contracts and prices, the account of a weighing, the olive intakes and
+  // their valuation, the own partite and millings, the bulk oil bought and sold, the suppliers'
+  // documents and payments)
+  'purchase.contract_created', 'purchase.contract_updated', 'purchase.contract_price_added', 'purchase.contract_voided',
+  'purchase.contract_file_attached', 'purchase.weighing_account_set', 'purchase.intake_recorded', 'purchase.intake_voided',
+  'purchase.intake_updated', 'purchase.intake_confirmed', 'purchase.intake_priced', 'purchase.intake_approved',
+  'purchase.intake_approval_revoked', 'purchase.partita_extended', 'purchase.own_milling_completed', 'purchase.oil_recorded',
+  'purchase.oil_voided', 'sale.recorded', 'sale.voided', 'purchase.document_recorded', 'purchase.document_voided',
+  'supplier_payment.recorded', 'supplier_payment.voided',
   // no longer written, older events keep them: F8 replaced customer.notification_sent with
   // customer.notification_requested, F6+ADM-2 the tank movements with stock.movement_recorded
   'customer.notification_sent',

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import {
+  EuiBadge,
   EuiButton,
   EuiButtonGroup,
   EuiCallOut,
@@ -37,6 +38,7 @@ import AssignCustomerModal from './weighings/AssignCustomerModal'
 import ManualWeighingFlyout, { formFromBody } from './weighings/ManualWeighingFlyout'
 import { StatusBadge, SyncBadge } from './weighings/WeighingBadges'
 import WeighingDetailFlyout from './weighings/WeighingDetailFlyout'
+import WeighingAccountPanel from '../features/purchases/WeighingAccountPanel'
 import useWeighingsData, { MAX_ROWS, useWeighingSettings } from './weighings/useWeighingsData'
 import {
   DEFAULT_PERIOD,
@@ -90,6 +92,8 @@ function CustomerCell({ weighing, user, onOpen }) {
       <EuiFlexItem grow={false}>
         <EuiText size="xs" color="subdued">
           {weighing.provisional ? t('weighings_lifecycle.provisional_number') : t('weighings.weighing_number', { id: weighing.id })}
+          {/* WH-P: the mill's own olives (bought), never the customer's */}
+          {weighing.account === 'own' && <> <EuiBadge color="accent" data-test-subj="weighing-own-badge">{t('purchases.account.own')}</EuiBadge></>}
         </EuiText>
       </EuiFlexItem>
     </EuiFlexGroup>
@@ -816,7 +820,10 @@ export default function WeighingsPage({ user }) {
           actions={detailActions}
           onClose={() => setDetailId(null)}
           onPriceSaved={() => reload({ quiet: true })}
-        />
+        >
+          {/* WH-P WeighingAccountPanel { weighing, user, onChanged }: own or third party, before the validation (purchases.write), or null */}
+          <WeighingAccountPanel weighing={detail} user={user} onChanged={() => reload({ quiet: true })} />
+        </WeighingDetailFlyout>
       )}
       {/* Slot elements (WP-RIC modal, WP-PROV flyout, ADM-1 modal): rendered at the end of the page */}
       {receiptActions.element}

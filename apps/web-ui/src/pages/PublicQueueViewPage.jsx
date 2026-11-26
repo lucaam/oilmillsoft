@@ -37,7 +37,8 @@ const POLL_MS = 30000
 const STALE_AFTER_MS = 2 * POLL_MS
 // the read cache's name for the public payload (docs/specs/fase-2-ux-offline.md §3.8)
 const SNAPSHOT = 'public:queue'
-const SNAPSHOT_TICKET_FIELDS = ['id', 'queue_number', 'position', 'status', 'olives_kg', 'oil_liters', 'started_at', 'completed_at', 'public_qr_url']
+// `account`: "own" for a partita of the mill (WH-P, no customer), when the payload names it
+const SNAPSHOT_TICKET_FIELDS = ['id', 'queue_number', 'position', 'status', 'account', 'olives_kg', 'oil_liters', 'started_at', 'completed_at', 'public_qr_url']
 
 // What the TV keeps on this device to start again without the network: a closed list of the
 // fields it shows, from a payload the server already masked (never a name in clear, even if
@@ -78,7 +79,10 @@ const STATUS_HEALTH = { milling: 'warning', queued: 'subdued', completed: 'succe
 // EuiFlexGrid supports at most 4 columns.
 const MAX_COLUMNS = 4
 
-const displayNameOf = (ticket, fallback) => ticket.customer?.full_name || ticket.customer?.masked || maskCustomerName(ticket.customer, fallback)
+// an own partita (WH-P) is the mill's: "Conto proprio", never a customer's (masked) name
+const displayNameOf = (ticket, fallback, ownLabel = fallback) => (ticket.account === 'own'
+  ? ownLabel
+  : ticket.customer?.full_name || ticket.customer?.masked || maskCustomerName(ticket.customer, fallback))
 
 // No unlock actions here: the TV is public. Customers unlock their own name on their phone
 // through the QR code (token link), never on the shared screen.
@@ -92,7 +96,7 @@ function TicketCard({ ticket, position, pred, qrSize }) {
   const timeLabel = ticket.status === 'queued' ? t('public_queue.estimated_start') : ticket.status === 'completed' ? t('public_queue.finished_at') : t('public_queue.expected_end')
   const timeValue = ticket.status === 'queued' ? startAt : ticket.status === 'completed' ? completedAt : endAt
   const details = [
-    { title: t('public_queue.customer'), description: displayNameOf(ticket, t('public_queue.customer')) },
+    { title: t('public_queue.customer'), description: displayNameOf(ticket, t('public_queue.customer'), t('purchases.account.own')) },
     ...(displayCode ? [{ title: t('public_queue.customer_code'), description: displayCode }] : []),
     { title: t('public_queue.olives'), description: formatKg(ticket.olives_kg) },
     ...(ticket.status === 'queued' ? [{ title: t('public_queue.position'), description: String(position) }] : []),
@@ -493,7 +497,7 @@ export default function PublicQueueViewPage() {
                     return (
                       <React.Fragment key={`m-${m.id}`}>
                         <EuiPanel hasBorder paddingSize="s">
-                          <EuiTitle size="xxs"><h4>{`#${m.queue_number} - ${displayNameOf(m, t('public_queue.customer'))}${code}`}</h4></EuiTitle>
+                          <EuiTitle size="xxs"><h4>{`#${m.queue_number} - ${displayNameOf(m, t('public_queue.customer'), t('purchases.account.own'))}${code}`}</h4></EuiTitle>
                           <EuiSpacer size="xs" />
                           <EuiProgress
                             value={pct}
@@ -522,7 +526,7 @@ export default function PublicQueueViewPage() {
                         .sort((a, b) => String(a.completed_at || '').localeCompare(String(b.completed_at || '')))
                         .map((m) => ({
                           key: `r-${m.id}`,
-                          label: `#${m.queue_number} - ${displayNameOf(m, t('public_queue.customer'))}${m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''} — ${toNumber(m.oil_liters) > 0 ? `${formatKg(m.olives_kg)} • ${formatLiters(m.oil_liters)}` : formatKg(m.olives_kg)}${m.completed_at ? ` — ${t('public_queue.ready_since', { time: formatTime(m.completed_at) })}` : ''}`,
+                          label: `#${m.queue_number} - ${displayNameOf(m, t('public_queue.customer'), t('purchases.account.own'))}${m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''} — ${toNumber(m.oil_liters) > 0 ? `${formatKg(m.olives_kg)} • ${formatLiters(m.oil_liters)}` : formatKg(m.olives_kg)}${m.completed_at ? ` — ${t('public_queue.ready_since', { time: formatTime(m.completed_at) })}` : ''}`,
                           iconType: 'checkCircleFill',
                           wrapText: true,
                           'data-test-subj': 'public-ready-item',

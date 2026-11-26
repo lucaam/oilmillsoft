@@ -43,9 +43,10 @@ export default function QueueArchive() {
   const items = useMemo(() => (tickets || []).map((ticket) => ({
     ...ticket,
     number_text: `#${ticket.queue_number}`,
-    customer_number: ticket.customer?.customer_number ?? '',
+    // an own partita (WH-P) has no customer: the mill's "Conto proprio"
+    customer_number: ticket.account === 'own' ? t('purchases.account.own') : (ticket.customer?.customer_number ?? ''),
     customer_name: ticket.customer?.full_name ?? '',
-  })), [tickets])
+  })), [tickets, t])
 
   const columns = useMemo(() => [
     { field: 'queue_number', name: '#', width: '5rem', render: (value) => `#${value}`, mobileOptions: { header: false, enlarge: true } },

@@ -179,12 +179,11 @@ describe('routes and capabilities', () => {
 // Wave G (parere-ondata-g.md §0): WG-Q, WG-H and WG-F filled their pages in (features/quality,
 // features/haccp and features/einvoicing have their tests). No placeholder left.
 
-// Wave H placeholders (parere-ondata-h.md §0): WH-P, WH-C, WH-B and WH-R fill them in (WH-E filled the
-// products page: features/labels has its tests); until then a page shows its title and calls no API,
-// for each role the route admits.
+// Wave H placeholders (parere-ondata-h.md §0): WH-C and WH-R fill them in (WH-E filled the products
+// page, WH-B the bookings and WH-P the purchases: their features have their tests); until then a page
+// shows its title and calls no API, for each role the route admits.
 describe('wave H placeholder pages', () => {
   it.each([
-    ['purchases', 'Acquisti', 'purchases-placeholder', 'office'],
     ['cooperative', 'Soci', 'cooperative-placeholder', 'office'],
     ['retail', 'Banco', 'retail-placeholder', 'admin'],
   ])('%s shows its title and calls no API (%s, %s, %s)', (id, title, testSubj, role) => {
@@ -200,7 +199,7 @@ describe('wave H placeholder pages', () => {
     const { default: i18n } = await import('../i18n')
     await i18n.changeLanguage('en')
     try {
-      for (const [id, title] of [['purchases', 'Purchases'], ['cooperative', 'Members'], ['retail', 'Counter']]) {
+      for (const [id, title] of [['cooperative', 'Members'], ['retail', 'Counter']]) {
         const { Component } = route(id)
         const { unmount } = render(<EuiProvider colorMode="light"><MemoryRouter><Component user={as('office')} /></MemoryRouter></EuiProvider>)
         expect(within(screen.getByTestId(`${id}-placeholder`)).getByRole('heading', { name: title })).toBeInTheDocument()
@@ -209,6 +208,24 @@ describe('wave H placeholder pages', () => {
     } finally {
       await i18n.changeLanguage('it')
     }
+  })
+})
+
+// WH-P filled the purchases in (parere-ondata-h.md §1): the route opens the page on the intakes, with
+// a tab per part of the own account for the office, and reads only the intakes.
+describe('the purchases route', () => {
+  it('opens the own account on the intakes for the office and reads only', async () => {
+    const json = (body) => ({ ok: true, status: 200, headers: new Headers(), json: async () => body })
+    const fetchMock = vi.fn(async () => json({ count: 0, next: null, previous: null, results: [] }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { Component } = route('purchases')
+    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/purchases']}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
+    expect(within(screen.getByTestId('purchases-page')).getByRole('heading', { name: 'Acquisti', level: 1 })).toBeInTheDocument()
+    expect(screen.getAllByTestId(/^purchases-tab-/).map((tab) => tab.getAttribute('data-test-subj')))
+      .toEqual(['intakes', 'partite', 'contracts', 'oil', 'sales', 'documents', 'payments'].map((id) => `purchases-tab-${id}`))
+    expect(await screen.findByText('Nessuna assunzione')).toBeInTheDocument()
+    const paths = fetchMock.mock.calls.map(([url, init = {}]) => `${init.method ?? 'GET'} ${new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')}`)
+    expect(new Set(paths)).toEqual(new Set(['GET /purchases/intakes/']))
   })
 })
 
@@ -380,6 +397,13 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
       booking_cutoff_hours: 12, booking_cancel_cutoff_hours: 6, booking_no_show_limit: 2, booking_queue_priority: 'none',
       booking_overbooking_ratio: '1.00', booking_retention_days: 90, updated_at: null, updated_by_username: null,
     },
+    // WH-P: the own account section
+    '/admin-policy/own_account/': {
+      own_milling_pooling: 'per_supplier', own_milling_codes: 'b3', a1_aggregation: 'per_weighing', purchase_contract_required: 'confirm',
+      perishable_olives: true, bulk_sale_unclassified: 'block', bulk_sale_invoice_mode: 'ask', self_invoice_deferred: 'off',
+      einvoice_ali_comp: 'off', supplier_payment_due_warning_days: 5, supplier_payment_void_roles: 'admins', updated_at: null,
+      updated_by_username: null,
+    },
   }
   // the API path of a request, without the base and the query
   const pathOf = (url) => new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')
@@ -508,8 +532,15 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     expect(within(booking).getByTestId('policy-booking-booking_window_days')).not.toBeDisabled()
     expect(within(booking).getByTestId('policy-booking-save')).toBeInTheDocument()
 
+    // own account (WH-P): the section, editable by the ADMINS
+    const ownAccount = open('own_account')
+    expect(await within(ownAccount).findByTestId('policy-own-account-own_milling_pooling')).toHaveValue('per_supplier')
+    expect(within(ownAccount).getByTestId('policy-own-account-supplier_payment_due_warning_days')).toHaveValue(5)
+    expect(within(ownAccount).getByTestId('policy-own-account-own_milling_codes')).not.toBeDisabled()
+    expect(within(ownAccount).getByTestId('policy-own-account-save')).toBeInTheDocument()
+
     // wave H (H0): each tab not filled in yet opens its panel, still empty
-    for (const id of ['own_account', 'cooperative', 'retail']) expect(open(id)).toBeEmptyDOMElement()
+    for (const id of ['cooperative', 'retail']) expect(open(id)).toBeEmptyDOMElement()
 
     // every panel read its own section, and nothing was written
     expect(new Set(requests())).toEqual(new Set([
@@ -517,7 +548,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
       'GET /admin-policy/notifications/', 'GET /admin-policy/byproducts/', 'GET /admin-policy/bottling/',
       'GET /admin-policy/sian/', 'GET /admin-policy/haccp/', 'GET /haccp/registers/', 'GET /haccp/retention/',
       'GET /admin-policy/spreading/', 'GET /spreading/rule-sets/', 'GET /admin-policy/quality/',
-      'GET /admin-policy/einvoicing/', 'GET /admin-policy/labels/', 'GET /admin-policy/booking/',
+      'GET /admin-policy/einvoicing/', 'GET /admin-policy/labels/', 'GET /admin-policy/booking/', 'GET /admin-policy/own_account/',
     ]))
   })
 })

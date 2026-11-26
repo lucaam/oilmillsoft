@@ -45,7 +45,11 @@ export const TAB_IDS = Object.freeze(Object.keys(TABS))
 // TD01 immediate, TD24 deferred (the self-invoice is always a TD01), TD04 the credit note
 export const DOCUMENT_TYPES = Object.freeze(['TD01', 'TD24', 'TD04'])
 export const INVOICE_TYPES = Object.freeze(['TD01', 'TD24'])
-export const SOURCES = Object.freeze(['partita', 'byproduct_sale', 'free', 'self_invoice'])
+// WH-P: `bulk_sale` (the bulk oil sold to a buyer, TD01 or TD24 with its DDT) and `purchase` (the
+// self-invoice of an exempt producer's approved intakes and priced oil purchases, TD01 series AF)
+export const SOURCES = Object.freeze(['partita', 'byproduct_sale', 'free', 'self_invoice', 'bulk_sale', 'purchase'])
+// the sources billed by the mill for its supplier (always a TD01 in a self-invoice series)
+export const SELF_BILLED_SOURCES = Object.freeze(['self_invoice', 'purchase'])
 export const LIST_SOURCES = Object.freeze([...SOURCES, 'credit_note'])
 export const PAYMENT_METHODS = Object.freeze(Array.from({ length: 23 }, (_, index) => `MP${String(index + 1).padStart(2, '0')}`))
 export const RT_KINDS = Object.freeze(['sale', 'void', 'return'])
