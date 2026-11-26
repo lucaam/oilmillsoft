@@ -279,6 +279,44 @@ describe('non-conformities', { timeout: 30_000 }, () => {
     expect(screen.queryByTestId('haccp-nc-close')).toBeNull()
     expect(screen.getByTestId('haccp-nc-verify')).toBeDisabled()
   })
+
+  it('show the versions of their texts, newest first and without who (H-2)', async () => {
+    const history = [
+      { version: 1, event: 'opened', recorded_at: '2026-11-25T09:00:00+01:00', changed_fields: ['description'], description: 'Acqua: esito non conforme.',
+        immediate_action: '', cause: '', corrective_action: '' },
+      { version: 2, event: 'updated', recorded_at: '2026-11-25T10:00:00+01:00', changed_fields: ['cause'], description: 'Acqua: esito non conforme.',
+        immediate_action: '', cause: 'Filtro intasato', corrective_action: '' },
+    ]
+    server([
+      [/^GET \/haccp\/non-conformities\/7\//, { ...NC, cause: 'Filtro intasato', history }],
+      ['/storage-tanks/', []],
+      ['/bottling/lots/', page([])],
+    ])
+    wrap(<NcFlyout user={office} ncId={7} onClose={vi.fn()} onSaved={vi.fn()} />)
+    const panel = await screen.findByTestId('haccp-nc-history')
+    expect(panel).toHaveTextContent('Storico delle versioni (2)')
+    fireEvent.click(within(panel).getByText('Storico delle versioni (2)'))
+    const versions = within(panel).getAllByTestId(/^haccp-nc-version-/)
+    expect(versions.map((node) => node.getAttribute('data-test-subj'))).toEqual(['haccp-nc-version-2', 'haccp-nc-version-1'])
+    expect(versions[0]).toHaveTextContent('Versione 2')
+    expect(versions[0]).toHaveTextContent('Modificati: Causa')
+    expect(versions[0]).toHaveTextContent('Causa: Filtro intasato')
+    expect(versions[1]).toHaveTextContent('Apertura')
+    expect(versions[1]).not.toHaveTextContent('Filtro intasato')
+    expect(panel).not.toHaveTextContent('e2e.office')
+  })
+
+  it('hide the history of a non-conformity never edited', async () => {
+    server([
+      [/^GET \/haccp\/non-conformities\/7\//, { ...NC, history: [{ version: 1, event: 'opened', recorded_at: NC.opened_at, changed_fields: ['description'],
+        description: NC.description, immediate_action: '', cause: '', corrective_action: '' }] }],
+      ['/storage-tanks/', []],
+      ['/bottling/lots/', page([])],
+    ])
+    wrap(<NcFlyout user={office} ncId={7} onClose={vi.fn()} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('haccp-nc-title')).toBeInTheDocument()
+    expect(screen.queryByTestId('haccp-nc-history')).toBeNull()
+  })
 })
 
 describe('documents', { timeout: 30_000 }, () => {
@@ -306,6 +344,23 @@ describe('documents', { timeout: 30_000 }, () => {
     expect(screen.queryByTestId('haccp-training-table')).toBeNull()
     expect(screen.queryByTestId('haccp-training-new')).toBeNull()
     expect(reads()).not.toContain('/haccp/training/')
+  })
+
+  it('show a superseded document in the history only, with its successor (H-1)', async () => {
+    const superseded = { ...DOCS.results[0], id: 3, title: 'Dichiarazione tubazioni 2025', status: 'superseded', superseded_at: '2026-11-20T10:00:00+01:00',
+      superseded_by_id: 4, supersedes_ids: [] }
+    const { fetchMock } = server([
+      [/^GET \/haccp\/documents\/\?include_voided=true&include_superseded=true/, { ...DOCS, count: 2, results: [superseded, { ...DOCS.results[0], supersedes_ids: [3] }] }],
+      [/^GET \/haccp\/documents\//, DOCS],
+    ])
+    wrap(<DocumentsTab user={office} />)
+    expect(await screen.findByTestId('haccp-document-row-4')).toBeInTheDocument()
+    expect(screen.queryByTestId('haccp-document-row-3')).toBeNull()
+    expect(String(fetchMock.mock.calls[0][0])).toContain('include_voided=false&include_superseded=false')
+    fireEvent.click(screen.getByTestId('haccp-documents-include-voided'))
+    const row = await screen.findByTestId('haccp-document-row-3')
+    expect(within(row).getByTestId('haccp-document-status')).toHaveTextContent('Sostituito')
+    expect(within(row).getByTestId('haccp-document-superseded-by')).toHaveTextContent('Sostituito dal documento n. 4')
   })
 
   it('show the administrators the certificates with the names, and record a new document', async () => {

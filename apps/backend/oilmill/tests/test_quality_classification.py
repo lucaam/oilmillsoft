@@ -6,7 +6,7 @@ analysis supports, the laboratory and the panel, the T10 draft citing the test r
 ``quality.override`` without names."""
 
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from django.utils import timezone
@@ -16,7 +16,7 @@ from oilmill.services import quality
 from oilmill.services.sian import SianError, classifications
 from oilmill.tests import quality_helpers as qh
 from oilmill.tests import sian_helpers as sh
-from oilmill.tests.factories import LaboratoryFactory, TastingPanelFactory, UserFactory
+from oilmill.tests.factories import LaboratoryFactory, OilQualityLimitFactory, TastingPanelFactory, UserFactory
 
 pytestmark = pytest.mark.django_db
 URL = "/api/v1/sian/classifications/"
@@ -221,3 +221,136 @@ def test_a_sample_of_the_partita_classifies_its_t0b_tank():
     with pytest.raises(SianError) as refused:
         classifications.record(body(other_tank, customer, analysis_id=analysis.id), actor=None)
     assert refused.value.code in ("no_stock", "analysis_subject_mismatch")
+
+
+# --- fix round of wave G (Q-2, Q-3, Q-5) ------------------------------------------------------
+
+
+FAEE_REASON = "Esteri etilici richiesti al laboratorio, in arrivo"
+
+
+def test_q2_a_missing_chemical_parameter_asks_a_confirmation_with_a_reason(office):
+    customer, tank, _ticket, _batch = qh.stocked_tank()
+    _sample, analysis = qh.sample_and_analysis(tank, customer, body=qh.values(ethyl_esters=None))
+    assert (analysis.proposed_category, analysis.proposal_reasons) == ("virgin", ["parameter_missing"])
+    asked = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id))
+    assert (asked.status_code, asked.json()["code"]) == (409, "confirmation_required")
+    assert asked.json()["warnings"] == [{"code": "parameter_missing", "severity": "warning", "reason_required": True,
+                                         "analysis_id": analysis.id, "category": "evo", "parameters": ["ethyl_esters"]}]
+    no_reason = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id, acknowledge=["parameter_missing"]))
+    assert no_reason.json()["code"] == "confirmation_required"
+    done = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id, acknowledge=["parameter_missing"],
+                                    override_reason=FAEE_REASON))
+    assert done.status_code == 201, done.content
+    assert done.json()["category_to"] == "evo"
+    event = AuditEvent.objects.get(event_type="quality.override")
+    assert (event.payload["codes"], event.payload["analysis_id"], event.actor_id) == (["parameter_missing"], analysis.id, office.user.id)
+
+
+def test_q2_the_policy_may_refuse_a_missing_parameter_and_a_value_out_of_range_is_never_confirmed(office):
+    qh.policy(analysis_parameters_required="block")
+    customer, tank, _ticket, _batch = qh.stocked_tank()
+    _sample, analysis = qh.sample_and_analysis(tank, customer, body=qh.values(ethyl_esters=None))
+    refused = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id))
+    assert (refused.status_code, refused.json()["code"], refused.json()["parameters"]) == (409, "parameter_missing", ["ethyl_esters"])
+    # the vergine has no FAEE limit: proved without a confirmation
+    assert sh.post(office, URL, body(tank, customer, "virgin", analysis_id=analysis.id)).status_code == 201
+    qh.policy(analysis_parameters_required="confirm")
+    other, other_tank, _t, _b = qh.stocked_tank()
+    _sample, out = qh.sample_and_analysis(other_tank, other, body=qh.values(ethyl_esters=None, k232="2.55"))
+    response = sh.post(office, URL, body(other_tank, other, analysis_id=out.id, acknowledge=["parameter_missing"],
+                                         override_reason=FAEE_REASON))
+    assert (response.status_code, response.json()["code"], response.json()["out_of_range"]) == (
+        409, "analysis_does_not_support", ["k232"])
+
+
+def test_q3_a_sample_of_the_tank_before_a_load_of_another_owner(monkeypatch, client):
+    rome = sh.ROME
+    customer, other = sh.producer(), sh.producer()
+    tank = sh.tank()
+    at(monkeypatch, datetime(2026, 11, 10, 7, 0, tzinfo=rome))
+    sh.complete(customer=customer, kg="200.00", destination="t0b", storage=tank, when=datetime(2026, 11, 10, 7, 0, tzinfo=rome))
+    at(monkeypatch, datetime(2026, 11, 10, 8, 0, tzinfo=rome))
+    sample = quality.create_sample({"tank_id": tank.id, "customer_id": customer.id, "purpose": "classification",
+                                    "laboratory_id": LaboratoryFactory().id}, actor=None)
+    at(monkeypatch, datetime(2026, 11, 10, 15, 0, tzinfo=rome))
+    sh.complete(customer=other, kg="100.00", destination="t0b", storage=tank, when=datetime(2026, 11, 10, 15, 0, tzinfo=rome))
+    at(monkeypatch, datetime(2026, 11, 12, 10, 0, tzinfo=rome))
+    analysis, _w = quality.create_analysis({"sample_id": sample.id, "report_number": "78/26", "report_date": "2026-11-11",
+                                            "panel_id": TastingPanelFactory().id, **qh.EVO_AT_LIMIT}, actor=None)
+    office = sh.login(client, "office")
+    # the oil of the tank is one mass: another owner's load changes the customer's oil too
+    refused = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id))
+    assert (refused.status_code, refused.json()["code"]) == (409, "analysis_predates_load")
+
+
+def test_q3_a_sample_of_a_partita_for_a_tank_holding_other_loads(monkeypatch, client):
+    rome = sh.ROME
+    customer = sh.producer()
+    tank = sh.tank()
+    at(monkeypatch, datetime(2026, 11, 10, 7, 0, tzinfo=rome))
+    first, _batch = sh.complete(customer=customer, kg="200.00", destination="t0b", storage=tank,
+                                when=datetime(2026, 11, 10, 7, 0, tzinfo=rome))
+    sample = quality.create_sample({"ticket_id": first.id, "purpose": "classification"}, actor=None)
+    at(monkeypatch, datetime(2026, 11, 11, 9, 0, tzinfo=rome))
+    sh.complete(customer=customer, kg="150.00", destination="t0b", storage=tank, when=datetime(2026, 11, 11, 9, 0, tzinfo=rome))
+    at(monkeypatch, datetime(2026, 11, 12, 10, 0, tzinfo=rome))
+    analysis, _w = quality.create_analysis({"sample_id": sample.id, "report_number": "79/26", "report_date": "2026-11-11",
+                                            "laboratory_id": LaboratoryFactory().id, "panel_id": TastingPanelFactory().id,
+                                            **qh.EVO_AT_LIMIT}, actor=None)
+    office = sh.login(client, "office")
+    asked = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id))
+    assert (asked.status_code, asked.json()["code"]) == (409, "confirmation_required")
+    (warning,) = asked.json()["warnings"]
+    assert (warning["code"], warning["reason_required"], warning["stock_before_kg"], len(warning["movement_ids"])) == (
+        "analysis_not_representative", True, "0.00", 1)
+    qh.policy(analysis_representativeness="block")
+    assert sh.post(office, URL, body(tank, customer, analysis_id=analysis.id)).json()["code"] == "analysis_not_representative"
+    qh.policy(analysis_representativeness="confirm")
+    done = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id, acknowledge=["analysis_not_representative"],
+                                    override_reason="Le due partite vengono dallo stesso oliveto e raccolta"))
+    assert done.status_code == 201, done.content
+    assert done.json()["kg"] == "350.00"
+    assert AuditEvent.objects.get(event_type="quality.override").payload["codes"] == ["analysis_not_representative"]
+
+
+def test_q3_a_partita_loaded_on_oil_already_in_the_tank_is_not_representative():
+    customer = sh.producer()
+    tank = sh.tank()
+    sh.complete(customer=sh.producer(), kg="90.00", destination="t0b", storage=tank, when=sh.NOW - timedelta(hours=5))
+    ticket, _batch = sh.complete(customer=customer, kg="200.00", destination="t0b", storage=tank)
+    sample = quality.create_sample({"ticket_id": ticket.id, "purpose": "classification"}, actor=None)
+    analysis, _w = quality.create_analysis({"sample_id": sample.id, "report_number": "80/26", "report_date": sh.TODAY.isoformat(),
+                                            "laboratory_id": LaboratoryFactory().id, "panel_id": TastingPanelFactory().id,
+                                            **qh.EVO_AT_LIMIT}, actor=None)
+    with pytest.raises(SianError) as asked:
+        classifications.record(body(tank, customer, analysis_id=analysis.id), actor=None)
+    assert asked.value.code == "confirmation_required"
+    (warning,) = asked.value.extra["warnings"]
+    assert (warning["code"], warning["stock_before_kg"], warning["movement_ids"]) == ("analysis_not_representative", "90.00", [])
+
+
+def test_q5_the_classification_reads_the_limits_of_its_own_day(monkeypatch, client):
+    rome = sh.ROME
+    customer = sh.producer()
+    tank = sh.tank()
+    at(monkeypatch, datetime(2026, 11, 10, 7, 0, tzinfo=rome))
+    sh.complete(customer=customer, kg="200.00", destination="t0b", storage=tank, when=datetime(2026, 11, 10, 7, 0, tzinfo=rome))
+    at(monkeypatch, datetime(2026, 11, 10, 8, 0, tzinfo=rome))
+    sample = quality.create_sample({"tank_id": tank.id, "customer_id": customer.id, "purpose": "classification",
+                                    "laboratory_id": LaboratoryFactory().id}, actor=None)
+    # a stricter acidity of the extra vergine in force from 20/11 (the other limits unchanged)
+    OilQualityLimitFactory(parameter="free_acidity", category="evo", value=qh.D("0.50"), decimals=2, valid_from=date(2026, 11, 20),
+                           verified=True)
+    at(monkeypatch, sh.NOW)
+    analysis, _w = quality.create_analysis({"sample_id": sample.id, "report_number": "81/26", "report_date": "2026-11-11",
+                                            "panel_id": TastingPanelFactory().id, **qh.values(free_acidity="0.70")}, actor=None)
+    assert analysis.proposed_category == "evo"  # with the limits of the sampling day
+    office = sh.login(client, "office")
+    refused = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id))
+    assert (refused.status_code, refused.json()["code"], refused.json()["proposed_category"]) == (
+        409, "analysis_does_not_support", "virgin")
+    # classified on a day before the new limit: the old one holds
+    done = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id, classified_on="2026-11-15"))
+    assert done.status_code == 201, done.content
+    assert done.json()["category_to"] == "evo"

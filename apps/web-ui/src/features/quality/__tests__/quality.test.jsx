@@ -21,7 +21,7 @@ import { registryChanges } from '../RegistriesTab'
 import { sampleBody } from '../SampleFlyout'
 import { subjectText } from '../SamplesTab'
 import {
-  celsiusText, classificationQuality, decimalText, isQualityRefusal, parameterBody, qualityErrorText,
+  analysisHint, celsiusText, classificationQuality, decimalText, isQualityRefusal, parameterBody, qualityErrorText,
 } from '../qualityApi'
 
 // WG-Q (parere-ondata-g.md §1): the quality's forms and their bodies, the policy panel, the quality
@@ -56,6 +56,7 @@ const POLICY = {
   classification_analysis_required: 'block', classification_analysis_required_lampante: 'confirm', analysis_sample_after_last_load: 'block',
   analysis_max_age_days: 60, lab_accreditation_check: 'confirm', panel_recognition_check: 'confirm', cold_flag_mode: 'suggest',
   quality_document_retention_years: 5, cold_declaration_submitted_on: null, cold_declaration_ref: '', cold_declaration_withdrawn_on: null,
+  analysis_parameters_required: 'confirm', analysis_representativeness: 'confirm', cold_temperature_points: [],
   updated_at: null, updated_by_username: null,
 }
 const ANALYSIS = {
@@ -157,6 +158,25 @@ describe('quality bodies', () => {
     expect(coldText(i18n.t.bind(i18n), { cold_extraction: true, first_cold_pressing: false })).toBe('Cold extraction')
     expect(subjectText(i18n.t.bind(i18n), { subject: 'partita', ticket: { queue_number: 12 } })).toBe('Partita no. 12')
   })
+
+  it('sends the two waxes and tells a refused category from a missing parameter (Q-2, Q-6)', () => {
+    expect(parameterBody({ waxes: '140', waxes_c40_c46: '290' }).body).toEqual({ waxes: '140', waxes_c40_c46: '290' })
+    expect(parameterBody({ waxes_c40_c46: '290.5' }).invalid).toEqual(['waxes_c40_c46'])
+    const missing = { proposed_category: 'virgin', proposal: { status: { evo: 'unknown', virgin: 'met' },
+      missing: [{ parameter: 'ethyl_esters', category: 'evo' }] } }
+    expect(analysisHint(missing, 'evo')).toBe('parameters')
+    expect(analysisHint(missing, 'virgin')).toBeNull()
+    expect(analysisHint(missing, 'lampante')).toBe('below')
+    const panel = { proposed_category: null, proposal: { status: { evo: 'unknown', virgin: 'unknown' },
+      missing: [{ parameter: 'median_defect', category: 'evo' }, { parameter: 'median_defect', category: 'virgin' }] } }
+    expect(analysisHint(panel, 'virgin')).toBe('refused')
+    const out = { proposed_category: 'virgin', proposal: { status: { evo: 'failed', virgin: 'met' }, missing: [] } }
+    expect(analysisHint(out, 'evo')).toBe('refused')
+    expect(analysisHint({ proposed_category: 'virgin' }, 'evo')).toBe('refused') // a body without the status: by the ranks
+    expect(analysisHint(null, 'evo')).toBeNull()
+    expect(isQualityRefusal(new ApiError('x', 409, { code: 'parameter_missing' }))).toBe(true)
+    expect(isQualityRefusal(new ApiError('x', 409, { code: 'analysis_not_representative' }))).toBe(true)
+  })
 })
 
 describe('the quality policy panel', () => {
@@ -188,6 +208,29 @@ describe('the quality policy panel', () => {
     fireEvent.click(screen.getByTestId('policy-quality-save'))
     expect(await screen.findByTestId('policy-quality-saved')).toBeInTheDocument()
     expect(onSaved).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the points of the "a freddo" as a list in their order, and the new rules (Q-2, Q-3, Q-7)', async () => {
+    const form = { ...Object.fromEntries(Object.entries(POLICY).map(([key, value]) => [key, value === null ? '' : String(value)])) }
+    expect(policyChanges(POLICY, { ...form, cold_temperature_points: ['process_water', 'malaxer_paste'] })).toEqual({
+      cold_temperature_points: ['malaxer_paste', 'process_water'] })
+    expect(policyChanges({ ...POLICY, cold_temperature_points: ['press'] }, { ...form, cold_temperature_points: ['press'] })).toEqual({})
+    const { writes } = server([
+      [/^GET \/admin-policy\/quality\/$/, POLICY],
+      [/^PATCH \/admin-policy\/quality\/$/, ({ init }) => ({ ...POLICY, ...JSON.parse(init.body) })],
+    ])
+    render(<EuiProvider colorMode="light"><QualityPolicyPanel user={admin} onSaved={vi.fn()} /></EuiProvider>)
+    const points = await screen.findByTestId('policy-quality-cold-temperature-points')
+    fireEvent.click(within(points).getByLabelText('Acqua di processo'))
+    fireEvent.click(within(points).getByLabelText('Pasta in gramola'))
+    fireEvent.change(screen.getByTestId('policy-quality-analysis-parameters-required'), { target: { value: 'block' } })
+    fireEvent.change(screen.getByTestId('policy-quality-analysis-representativeness'), { target: { value: 'block' } })
+    fireEvent.click(screen.getByTestId('policy-quality-save'))
+    expect(await screen.findByTestId('policy-quality-saved')).toBeInTheDocument()
+    expect(writes[0].body).toEqual({ analysis_parameters_required: 'block', analysis_representativeness: 'block',
+      cold_temperature_points: ['malaxer_paste', 'process_water'] })
+    expect(within(points).getByLabelText('Pasta in gramola')).toBeChecked()
+    expect(within(points).getByLabelText('Pressa')).not.toBeChecked()
   })
 
   it('is read-only for the office', async () => {

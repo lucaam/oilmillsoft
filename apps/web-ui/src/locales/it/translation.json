@@ -3877,11 +3877,13 @@
       "median_defect": "Mediana del difetto (Md)",
       "median_fruity": "Mediana del fruttato (Mf)",
       "ethyl_esters": "Esteri etilici (mg/kg)",
-      "waxes": "Cere (mg/kg)",
+      "waxes": "Cere C42+C44+C46 (mg/kg)",
+      "waxes_c40_c46": "Cere C40+C42+C44+C46 (mg/kg)",
       "polyphenols": "Polifenoli (mg/kg)"
     },
     "codes": {
       "organoleptic_missing": "Manca la valutazione del panel (Md e Mf)",
+      "analysis_not_representative": "Il campione della partita non rappresenta l'olio della botte, che contiene altri carichi",
       "parameter_missing": "Manca un parametro chimico",
       "purity_out_of_range": "Un criterio di purezza è fuori limite: decide l'ufficio",
       "unverified_limit_out_of_range": "Fuori da un limite non verificato",
@@ -3893,13 +3895,13 @@
       "max_at_or_above": "Temperatura massima non inferiore a 27 °C",
       "threshold_missing": "Soglia dei 27 °C non definita",
       "extraction_system_unset": "Sistema di estrazione da indicare",
-      "cold_declaration_outdated": "Linea cambiata dopo la dichiarazione a freddo",
+      "cold_declaration_outdated": "Impianto della linea cambiato dopo la dichiarazione a freddo",
       "classification_overdue": "Classificazione scaduta",
       "classification_due_soon": "Classificazione in scadenza",
       "classified_tank_mixed": "Olio in attesa su olio già classificato: serve una nuova analisi",
       "tank_sign_outdated": "Cartello da aggiornare",
       "analysis_missing": "Classificazione senza analisi",
-      "analysis_predates_load": "Campione prelevato prima dell'ultimo carico",
+      "analysis_predates_load": "Campione prelevato prima di un carico successivo nella botte",
       "lab_not_accredited": "Laboratorio non accreditato",
       "panel_not_recognized": "Panel non riconosciuto",
       "classification_below_analysis": "Categoria inferiore a quella dell'analisi",
@@ -3914,7 +3916,9 @@
       "analysis_required": "La classificazione richiede l'analisi dell'olio.",
       "analysis_voided": "L'analisi o il suo campione sono stornati.",
       "analysis_subject_mismatch": "Il campione è di un'altra botte o di un altro proprietario.",
-      "analysis_predates_load": "Il campione è stato prelevato prima dell'ultimo carico.",
+      "analysis_predates_load": "Il campione è stato prelevato prima di un carico successivo nella botte.",
+      "analysis_not_representative": "Il campione della partita non rappresenta l'olio della botte: contiene anche altri carichi.",
+      "parameter_missing": "L'analisi non riporta tutti i parametri della categoria scelta.",
       "organoleptic_missing": "Senza Md e Mf l'olio non si classifica extra vergine né vergine.",
       "analysis_does_not_support": "L'analisi non dimostra la categoria scelta.",
       "analysis_after_classification": "Il campione è successivo alla classificazione.",
@@ -3969,7 +3973,10 @@
       "fields": {
         "classification_analysis_required": "Extra vergine e vergine senza analisi",
         "classification_analysis_required_lampante": "Lampante senza analisi",
-        "analysis_sample_after_last_load": "Campione precedente all'ultimo carico",
+        "analysis_sample_after_last_load": "Campione della botte precedente a un carico",
+        "analysis_representativeness": "Campione della partita in una botte con altri carichi",
+        "analysis_parameters_required": "Parametro chimico mancante nell'analisi",
+        "cold_temperature_points": "Punti di misura che contano",
         "analysis_max_age_days": "Età massima dell'analisi (giorni)",
         "lab_accreditation_check": "Laboratorio non accreditato",
         "panel_recognition_check": "Panel non riconosciuto",
@@ -3982,7 +3989,10 @@
       "help": {
         "classification_analysis_required": "Blocca, oppure chiedi una conferma con un motivo.",
         "classification_analysis_required_lampante": "Declassare non è un rischio di frode: di norma basta una conferma.",
-        "analysis_sample_after_last_load": "Il campione deve rappresentare l'olio dopo l'ultimo carico del proprietario.",
+        "analysis_sample_after_last_load": "Il campione deve rappresentare l'olio dopo l'ultimo carico nella botte, di qualsiasi proprietario.",
+        "analysis_representativeness": "Il campione rappresentativo (Reg. UE 2022/2105 art. 5 par. 2): una partita mescolata ad altro olio non rappresenta la botte.",
+        "analysis_parameters_required": "Un valore fuori limite è sempre un rifiuto; un parametro chimico non riportato blocca o chiede una conferma con un motivo.",
+        "cold_temperature_points": "Le letture che devono restare sotto i 27 °C (domanda all'ICQRF); nessuno spuntato: tutte le letture della molitura.",
         "analysis_max_age_days": "Oltre questa età dal prelievo è un avviso; vuoto: mai.",
         "lab_accreditation_check": "ISO/IEC 17025 (ACCREDIA).",
         "panel_recognition_check": "Comitati di assaggio riconosciuti, con il riesame annuale.",
@@ -4268,6 +4278,7 @@
       "no_analysis": "Nessuna analisi",
       "analysis_option": "RdP {{number}} del {{day}} · {{sample}} · proposta {{category}}",
       "above": "L'analisi propone {{category}}: una categoria superiore non è ammessa.",
+      "parameters_missing": "Per {{category}} l'analisi non riporta tutti i parametri chimici: serve una conferma con un motivo, se le regole lo ammettono.",
       "below": "L'analisi propone {{category}}: classifichi volontariamente più in basso.",
       "confirm_title": "Conferma richiesta",
       "confirm_help": "La politica della qualità chiede di confermare questi avvisi.",
@@ -5488,6 +5499,17 @@
       },
       "corrective_help": "Senza azione correttiva la non conformità non si chiude.",
       "entries_title": "Registrazioni collegate",
+      "history": {
+        "title": "Storico delle versioni ({{count}})",
+        "version": "Versione {{version}}",
+        "changed": "Modificati: {{fields}}",
+        "events": {
+          "baseline": "Testi in vigore all'avvio dello storico",
+          "opened": "Apertura",
+          "updated": "Modifica",
+          "closed": "Chiusura"
+        }
+      },
       "trace": {
         "title": "Rintracciabilità in avanti",
         "help": "I DDT che hanno restituito i lotti coinvolti e i loro destinatari.",
@@ -5546,7 +5568,9 @@
         "notes": "Note",
         "file": "File"
       },
-      "supersedes_help": "Il documento sostituito resta in archivio, annullato con il riferimento a questo.",
+      "supersedes_help": "Il documento sostituito resta in archivio come «sostituito», con il riferimento a questo: non è annullato.",
+      "include_history": "Mostra anche gli annullati e i sostituiti",
+      "superseded_by": "Sostituito dal documento n. {{id}} il {{date}}",
       "immutable": "Un documento salvato non si modifica: si sostituisce o si annulla con un motivo.",
       "save": "Salva il documento",
       "columns": {
@@ -5581,7 +5605,8 @@
       "expiring_other": "Scade tra {{count}} giorni",
       "expired": "Scaduto",
       "no_expiry": "Senza scadenza",
-      "voided": "Annullato"
+      "voided": "Annullato",
+      "superseded": "Sostituito"
     },
     "training": {
       "title": "Formazione del personale",

@@ -113,7 +113,7 @@ export default function NonConformitiesTab({ user }) {
       <EuiSpacer size="m" />
       {error && !page && (
         <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="haccp-ncs-error">
-          <EuiButton size="s" onClick={load}>{t('haccp.retry')}</EuiButton>
+          <EuiButton size="s" onClick={load} data-test-subj="haccp-ncs-retry">{t('haccp.retry')}</EuiButton>
         </EuiCallOut>
       )}
       {!error && !page && <EuiSkeletonText lines={4} />}

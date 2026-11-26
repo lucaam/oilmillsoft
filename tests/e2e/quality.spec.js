@@ -254,4 +254,72 @@ test.describe.serial('Qualità', () => {
       await admin.dispose()
     }
   })
+
+  test('Q-2/Q-3/Q-7: le nuove regole della qualità; una classificazione senza un parametro chimico chiede una conferma con un motivo', async ({ page }) => {
+    const admin = await apiAs('admin')
+    const q = qualityApi(admin.request)
+    const policy = await q.policy()
+    try {
+      await test.step('The administrator sets the points that count and the representativeness in the quality rules', async () => {
+        await loginAs(page, 'admin')
+        await page.goto('/admin_policies')
+        await page.locator(POLICY_TAB).click()
+        const panel = page.locator('[data-test-subj="policy-quality"]')
+        await expect(panel.locator('[data-test-subj="policy-quality-analysis-parameters-required"]')).toHaveValue(policy.analysis_parameters_required)
+        await panel.locator('[data-test-subj="policy-quality-analysis-representativeness"]').selectOption('block')
+        const points = panel.locator('[data-test-subj="policy-quality-cold-temperature-points"]')
+        await points.getByLabel(/Pasta in gramola|Paste in the malaxer/).check()
+        await points.getByLabel(/Ingresso decanter|Decanter inlet/).check()
+        const saved = page.waitForResponse((response) => response.url().endsWith('/api/v1/admin-policy/quality/') && response.request().method() === 'PATCH')
+        await panel.locator('[data-test-subj="policy-quality-save"]').click()
+        const answer = await saved
+        expect(answer.status()).toBe(200)
+        expect(answer.request().postDataJSON()).toEqual({ analysis_representativeness: 'block',
+          cold_temperature_points: ['malaxer_paste', 'decanter_inlet'] })
+        expect(await answer.json()).toMatchObject({ analysis_representativeness: 'block', cold_temperature_points: ['malaxer_paste', 'decanter_inlet'] })
+        await expect(panel.locator('[data-test-subj="policy-quality-saved"]')).toBeVisible()
+      })
+
+      await test.step('An analysis without the ethyl esters: extra vergine with a confirmation and its reason (Q-2)', async () => {
+        const { customer, tank } = await sianApi(admin.request).pendingT0B()
+        const { ethyl_esters: _faee, ...values } = EVO_AT_LIMIT
+        const { analysis } = await q.analysisOf({ tank, customer, values })
+        expect(analysis).toMatchObject({ proposed_category: 'virgin', proposal_reasons: ['parameter_missing'] })
+        await loginAs(page, 'office')
+        await page.goto(`/sian_registry?tab=classifications&tank_id=${tank.id}`)
+        await page.locator('[data-test-subj="sian-classify-open"]').click()
+        const flyout = page.locator('[data-test-subj="sian-classify-flyout"]')
+        await flyout.locator('[data-test-subj="sian-classify-owner"]').selectOption(String(customer.id))
+        await flyout.locator('[data-test-subj="sian-classify-category-to"]').selectOption('evo')
+        await flyout.locator('[data-test-subj="sian-classify-analysis-id"]').selectOption(String(analysis.id))
+        await expect(flyout.locator('[data-test-subj="sian-classify-analysis-parameters"]')).toBeVisible()
+        await expect(flyout.locator('[data-test-subj="sian-classify-analysis-above"]')).toHaveCount(0)
+        await flyout.locator('[data-test-subj="sian-classify-reason"]').fill('Classificazione dal rapporto di prova del laboratorio')
+        const asked = page.waitForResponse((response) => response.url().endsWith('/api/v1/sian/classifications/') && response.request().method() === 'POST')
+        await flyout.locator('[data-test-subj="sian-classify-save"]').click()
+        const refusal = await asked
+        expect(refusal.status()).toBe(409)
+        const body = await refusal.json()
+        expect(body.code).toBe('confirmation_required')
+        expect(body.warnings).toEqual([expect.objectContaining({ code: 'parameter_missing', reason_required: true, parameters: ['ethyl_esters'] })])
+        const confirmation = flyout.locator('[data-test-subj="sian-classify-confirmation"]')
+        await confirmation.locator('[data-test-subj="sian-classify-ack-parameter_missing"]').check()
+        await confirmation.locator('[data-test-subj="sian-classify-override-reason"]').fill('Esteri etilici richiesti al laboratorio, in arrivo')
+        const created = page.waitForResponse((response) => response.url().endsWith('/api/v1/sian/classifications/') && response.request().method() === 'POST')
+        await flyout.locator('[data-test-subj="sian-classify-save"]').click()
+        const answer = await created
+        expect(answer.status()).toBe(201)
+        expect(answer.request().postDataJSON()).toMatchObject({ analysis_id: analysis.id, acknowledge: ['parameter_missing'],
+          override_reason: 'Esteri etilici richiesti al laboratorio, in arrivo' })
+        expect(await answer.json()).toMatchObject({ category_to: 'evo', analysis: { id: analysis.id } })
+        await expect(flyout).toHaveCount(0)
+      })
+    } finally {
+      await q.client.patch('/admin-policy/quality/', {
+        analysis_parameters_required: policy.analysis_parameters_required, analysis_representativeness: policy.analysis_representativeness,
+        cold_temperature_points: policy.cold_temperature_points,
+      })
+      await admin.dispose()
+    }
+  })
 })

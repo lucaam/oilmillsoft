@@ -9,16 +9,19 @@ the harvest campaign when all the oil present comes from one, the "a freddo" of 
 ``sampled``, ``sample_sent``, ``report_received``, ``classified``), the sign.
 
 **Deadlines** (circolare ICQRF 0316321/2025, "tutti gli operatori"): the pending loads still
-present (first in, first out; a classification from "in attesa" classifies its kg, the oldest
-pending first, at the end of its day) and the oldest of them: produced by 31/12, classified by 10/1; produced in
-January, by 10/2; from 1/2, within D+6. ``classification_overdue`` after the day,
+present (``lots_by_owner``: first in, first out; a classification from "in attesa" classifies its
+kg, the oldest pending first, at the end of its day; a transfer and the molenda taken from a T0B
+tank carry the production day and the state of the lots they took from the source, an opening
+balance its registered category) and the oldest of them: produced by 31/12, classified by 10/1;
+produced in January, by 10/2; from 1/2, within D+6. ``classification_overdue`` after the day,
 ``classification_due_soon`` within ``DUE_SOON_DAYS``. The registration of the classification within 6
 days is the SIAN line's own ``due_date``; the T0A oil given back at once never enters a tank, so
 never here.
 
 **The sign** (art. 5-bis c. 1 DM 23/12/2013, circolare p. 4): code, SIAN code and total capacity, per
 owner (the customer number, never a name) category, origin, organic, the optional mentions used
-("a freddo", harvest campaign). ``sign_content(tank)`` is what it would show now; ``print_sign``
+("a freddo", harvest campaign: both only on extra vergine and vergine, Reg. UE 2022/2104 artt. 10
+and 11 par. 1). ``sign_content(tank)`` is what it would show now; ``print_sign``
 records it in ``StorageTank.sign_snapshot`` with ``sign_printed_at`` and returns the PDF. A change of
 what it shows (a classification, a load that changes the qualification, a transfer, the tank
 emptied) makes it ``tank_sign_outdated`` until it is printed again. Audit ``quality.sign_printed``
@@ -67,53 +70,137 @@ def due_state(due, today=None):
     return "ok"
 
 
-def owner_lots(tank_id, owner_id) -> list:
-    """The loads of ``owner_id`` (None: the mill) still in the tank, oldest first: ``[{"moment",
-    "day", "kg", "campaign", "pending"}]`` (first in, first out; reversed movements count as never
-    made; a classification from "in attesa" classifies its kg, oldest pending first, at the end of
-    its day)."""
+def feeding_tanks(tank_ids) -> set:
+    """``tank_ids`` and the tanks whose oil reached them, recursively: the source of a transfer, the
+    T0B tank a molenda load was taken from (the unload of the same delivery)."""
+    seen = {tank_id for tank_id in tank_ids if tank_id is not None}
+    frontier = set(seen)
+    while frontier:
+        sources = set(TM.objects.filter(storage_tank_id__in=frontier, kind=TM.KIND_TRANSFER_IN, pair__isnull=False)
+                      .values_list("pair__storage_tank_id", flat=True))
+        settlements = TM.objects.filter(storage_tank_id__in=frontier, kind=TM.KIND_MOLENDA_LOAD,
+                                        settlement__isnull=False).values_list("settlement_id", flat=True)
+        sources |= set(TM.objects.filter(settlement_id__in=settlements, kind=TM.KIND_MOLENDA_UNLOAD)
+                       .values_list("storage_tank_id", flat=True))
+        frontier = sources - seen
+        seen |= frontier
+    return seen
+
+
+def _take(queue, amount) -> list:
+    """The lots ``amount`` kg take from ``queue``, first in, first out (the queue shrinks)."""
+    taken = []
+    while amount > 0 and queue:
+        head = queue[0]
+        part = min(head["kg"], amount)
+        taken.append({**head, "kg": part})
+        head["kg"] -= part
+        amount -= part
+        if head["kg"] <= 0:
+            queue.pop(0)
+    return taken
+
+
+def _classify(queue, kg):
+    """The kg a classification from "in attesa" takes (the register's T10/O0), oldest pending first."""
+    left = quantize(kg)
+    position = 0
+    while left > 0 and position < len(queue):
+        lot = queue[position]
+        if lot["pending"]:
+            if lot["kg"] > left:
+                queue.insert(position + 1, {**lot, "kg": lot["kg"] - left})
+                lot["kg"] = left
+            lot["pending"] = False
+            left -= lot["kg"]
+        position += 1
+
+
+def lots_by_owner(tank_ids) -> dict:
+    """``{(tank_id, owner_id): [lot]}``: the loads still in each of ``tank_ids``, per owner (None: the
+    mill), oldest first, ``{"moment", "day", "kg", "campaign", "pending"}`` (module doc; Q-4):
+
+    - first in, first out; reversed movements count as never made; a classification from "in attesa"
+      classifies its kg, oldest pending first, when it was recorded (at the end of its day when it was
+      recorded later);
+    - ``moment``: when the oil arrived in this tank (the samples of its classification come after
+      it); ``day``: when it was produced, the deadline's;
+    - a milling's load, or a molenda load of a T0A, is produced at the completion of its milling and
+      pending while the register's T0A/T0B says "in attesa"; a transfer and a molenda load taken from
+      a T0B tank carry the lots their unload took from the source (production day, pending or
+      classified, campaign); an opening balance is pending unless its registered category
+      (``opening_category``) is one, produced on its day."""
+    from collections import defaultdict
+
+    from .sian import sources
     from .stock import start_of
 
-    movements = TM.objects.filter(storage_tank_id=tank_id).exclude(kind=TM.KIND_REVERSAL).filter(reversed_by__isnull=True)
-    movements = movements.filter(owner__isnull=True) if owner_id is None else movements.filter(owner_id=owner_id)
-    events = [(moment, 0, movement_id, ("move", kind, direction, kg, label, batch_completed))
-              for movement_id, moment, kind, direction, kg, label, batch_completed in movements.values_list(
-                  "id", "moved_at", "kind", "direction", "kg", "ticket__campaign__label", "milling_batch__completed_at")]
-    classifications = OilClassification.objects.filter(tank_id=tank_id, reversed_at__isnull=True,
-                                                       category_from=PENDING)
-    classifications = classifications.filter(owner__isnull=True) if owner_id is None else classifications.filter(owner_id=owner_id)
-    for classification_id, day, kg in classifications.values_list("id", "classified_on", "kg"):
-        events.append((start_of(day + timedelta(days=1)) - timedelta(microseconds=1), 1, classification_id, ("classify", kg)))
-    lots = []
-    for moment, _order, _id, event in sorted(events, key=lambda item: (item[0], item[1], item[2])):
-        if event[0] == "classify":
-            # the kg the classification took (the register's T10/O0), oldest pending first
-            left = quantize(event[1])
-            position = 0
-            while left > 0 and position < len(lots):
-                lot = lots[position]
-                if lot["pending"]:
-                    if lot["kg"] > left:
-                        lots.insert(position + 1, {**lot, "kg": lot["kg"] - left})
-                        lot["kg"] = left
-                    lot["pending"] = False
-                    left -= lot["kg"]
-                position += 1
+    tanks = feeding_tanks(tank_ids)
+    movements = (TM.objects.filter(storage_tank_id__in=tanks).exclude(kind=TM.KIND_REVERSAL).filter(reversed_by__isnull=True)
+                 .values_list("id", "storage_tank_id", "owner_id", "moved_at", "kind", "direction", "kg", "ticket_id",
+                              "ticket__campaign__label", "milling_batch__completed_at", "pair_id", "settlement_id",
+                              "opening_category"))
+    events = [(row[3], 0, row[0], ("move", row)) for row in movements]
+    classifications = OilClassification.objects.filter(tank_id__in=tanks, reversed_at__isnull=True, category_from=PENDING)
+    for classification_id, tank_id, owner_id, day, kg, created in classifications.values_list(
+            "id", "tank_id", "owner_id", "classified_on", "kg", "created_at"):
+        # when it was recorded, on its own day (a transfer later that day moves classified oil); at the
+        # end of the day it names when recorded later
+        moment = min(created, start_of(day + timedelta(days=1)) - timedelta(microseconds=1))
+        events.append((moment, 1, classification_id, ("classify", (tank_id, owner_id, kg))))
+    categories = {}
+
+    def pending_of(ticket_id):
+        if ticket_id is None:
+            return True
+        if ticket_id not in categories:
+            categories[ticket_id] = sources.load_category_of_ticket(ticket_id)
+        return categories[ticket_id] in ("", PENDING)
+
+    queues, moved, molenda = defaultdict(list), {}, defaultdict(list)
+    for _moment, _order, _id, (event, row) in sorted(events, key=lambda item: (item[0], item[1], item[2])):
+        if event == "classify":
+            tank_id, owner_id, kg = row
+            _classify(queues[(tank_id, owner_id)], kg)
             continue
-        _move, kind, direction, kg, label, batch_completed = event
+        (movement_id, tank_id, owner_id, moment, kind, direction, kg, ticket_id, label, completed, pair_id, settlement_id,
+         opening) = row
+        queue = queues[(tank_id, owner_id)]
         amount = quantize(kg or Decimal("0"))
-        if direction == TM.DIRECTION_IN:
-            produced = batch_completed if kind == TM.KIND_MILLING_LOAD and batch_completed else moment
-            lots.append({"moment": moment, "day": local_day(produced), "kg": amount, "campaign": label, "pending": True})
+        if direction != TM.DIRECTION_IN:
+            taken = _take(queue, amount)
+            if kind == TM.KIND_TRANSFER_OUT:
+                moved[movement_id] = taken
+            elif kind == TM.KIND_MOLENDA_UNLOAD and settlement_id is not None:
+                molenda[settlement_id].extend(taken)
             continue
-        while amount > 0 and lots:
-            head = lots[0]
-            taken = min(head["kg"], amount)
-            head["kg"] -= taken
-            amount -= taken
-            if head["kg"] <= 0:
-                lots.pop(0)
-    return [lot for lot in lots if lot["kg"] > 0]
+        carried = None
+        if kind == TM.KIND_TRANSFER_IN and pair_id is not None:
+            carried = moved.pop(pair_id, None)
+        elif kind == TM.KIND_MOLENDA_LOAD and settlement_id in molenda:
+            carried = molenda.pop(settlement_id)
+        if carried is not None:
+            for lot in carried:
+                queue.append({**lot, "moment": moment})
+            amount -= sum((lot["kg"] for lot in carried), Decimal("0"))
+            if amount <= 0:
+                continue
+        if kind in (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD, TM.KIND_CORRECTION) and ticket_id is not None:
+            produced, pending = completed or moment, pending_of(ticket_id)
+        elif kind == TM.KIND_OPENING_BALANCE:
+            produced, pending = moment, (opening or PENDING) == PENDING
+        else:  # a transfer whose source is unknown, a legacy row
+            produced, pending = moment, True
+        queue.append({"moment": moment, "day": local_day(produced), "kg": amount, "campaign": label, "pending": pending})
+    wanted = {tank_id for tank_id in tank_ids if tank_id is not None}
+    return {key: [lot for lot in queue if lot["kg"] > 0] for key, queue in queues.items() if key[0] in wanted}
+
+
+def owner_lots(tank_id, owner_id, *, lots=None) -> list:
+    """The loads of ``owner_id`` (None: the mill) still in the tank, oldest first (``lots_by_owner``;
+    ``lots`` its result when already computed)."""
+    lots = lots if lots is not None else lots_by_owner([tank_id])
+    return lots.get((tank_id, owner_id), [])
 
 
 def _stage(tank_id, owner_id, since):
@@ -152,13 +239,16 @@ def _register(tank_id, policy):
     return ledger.Simulation(ledger.base_stock([tank_id], policy)).run(ledger.effective(rows))
 
 
-def _owner_view(tank, owner_id, kg, *, simulation, cold, policy, customers, today):
+def _owner_view(tank, owner_id, kg, *, simulation, cold, policy, customers, today, lots=None):
     present = {category: quantize(value) for category, value in simulation.present(tank.id, owner_id).items()}
     category = sorted(present.items(), key=lambda item: (-item[1], item[0]))[0][0] if present else ""
-    lots = owner_lots(tank.id, owner_id)
+    lots = owner_lots(tank.id, owner_id, lots=lots)
     pending = [lot for lot in lots if lot["pending"]]
     campaigns = {lot["campaign"] for lot in lots}
-    harvest = next(iter(campaigns)) if len(campaigns) == 1 and None not in campaigns else ""
+    mention = category in MENTION_CATEGORIES
+    # the harvest campaign only when all the oil comes from it, and only on extra vergine and vergine
+    # (Reg. UE 2022/2104 art. 11 par. 1, Q-9)
+    harvest = next(iter(campaigns)) if mention and len(campaigns) == 1 and None not in campaigns else ""
     warnings = []
     oldest = pending[0] if pending else None
     due = due_date(oldest["day"]) if oldest else None
@@ -174,7 +264,7 @@ def _owner_view(tank, owner_id, kg, *, simulation, cold, policy, customers, toda
         stage, sample, analysis = _stage(tank.id, owner_id, oldest["moment"])
     else:
         stage, sample, analysis = ("classified" if lots else None), None, None
-    mention = category in MENTION_CATEGORIES and cold is not None
+    mention = mention and cold is not None
     provenance = _provenance(tank, owner_id, policy)
     return {
         "customer": customer_ref(customers.get(owner_id)) if owner_id is not None else None,
@@ -214,8 +304,9 @@ def sign_content(tank, owners) -> dict:
     }
 
 
-def tank_view(tank, *, policy=None, today=None, summaries=None) -> dict:
-    """The quality view of ``tank`` (module doc)."""
+def tank_view(tank, *, policy=None, today=None, summaries=None, lots=None) -> dict:
+    """The quality view of ``tank`` (module doc); ``summaries`` and ``lots`` (``lots_by_owner``)
+    when already computed for many tanks."""
     from ..models import AdminPolicy, Customer
     from .quality_cold import tank_cold_state
     from .stock import tank_summaries
@@ -227,7 +318,9 @@ def tank_view(tank, *, policy=None, today=None, summaries=None) -> dict:
     customers = {customer.id: customer for customer in Customer.objects.filter(pk__in=[owner for owner, _kg in stocked if owner])}
     cold = tank_cold_state(tank.id)
     simulation = _register(tank.id, policy)
-    owners = [_owner_view(tank, owner_id, kg, simulation=simulation, cold=cold, policy=policy, customers=customers, today=today)
+    lots = lots if lots is not None else lots_by_owner([tank.id])
+    owners = [_owner_view(tank, owner_id, kg, simulation=simulation, cold=cold, policy=policy, customers=customers, today=today,
+                          lots=lots)
               for owner_id, kg in stocked]
     content = sign_content(tank, owners)
     printed = (tank.sign_snapshot or {}).get("content") if isinstance(tank.sign_snapshot, dict) else None
@@ -286,11 +379,10 @@ def tank_views(items, *, params=None) -> list:
     policy = AdminPolicy.get_current()
     summaries = tank_summaries([tank.id for tank in items])
     today = timezone.localdate()
-    views = []
-    for tank in items:
-        if tank.retired_at is not None and summaries[tank.id]["current_kg"] <= 0 and tank.sign_snapshot is None:
-            continue
-        views.append(tank_view(tank, policy=policy, today=today, summaries=summaries))
+    shown = [tank for tank in items
+             if not (tank.retired_at is not None and summaries[tank.id]["current_kg"] <= 0 and tank.sign_snapshot is None)]
+    lots = lots_by_owner([tank.id for tank in shown])
+    views = [tank_view(tank, policy=policy, today=today, summaries=summaries, lots=lots) for tank in shown]
     wanted = (params.get("due_state") or "").strip()
     if wanted:
         if wanted not in ("overdue", "soon"):

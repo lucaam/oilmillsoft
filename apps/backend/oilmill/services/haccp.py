@@ -32,12 +32,18 @@ Non-conformities (``NonConformity``): numbered per year of the opening
 tanks, lots (bottling runs) and partite (queue tickets of the opening's campaign, by number), and to
 the entries that showed them (an entry belongs to one non-conformity: 409 ``entry_already_linked``).
 Edited while open; closed only with a corrective action (400 ``corrective_action_required``, H-02;
-also a database constraint); verified once closed. The forward traceability of its lots is the
-DDT that gave them back (``forward_traceability``, H-04).
+also a database constraint); verified once closed. Every change of its texts (description,
+immediate action, cause, corrective action) at the opening, while open or at the closing is a new
+``NonConformityVersion`` (fix round of wave G, H-2: the texts only, never a person's name; a
+non-conformity opened before the history gets a ``baseline`` first). The forward traceability of
+its lots is the DDT that gave them back (``forward_traceability``, H-04).
 
 Compliance documents: the kind, the title, issuer, number, version, validity, the file in the
-protected archive; a newer document may supersede an older one of the same kind, which is voided
-in the same transaction. A training certificate names a person: personal data, the ADMINS only
+protected archive; a newer document may supersede an older one of the same kind, which becomes
+``superseded`` (``superseded_at``, ``superseded_by``; H-1: never voided, it was valid) in the same
+transaction (409 ``already_superseded``, ``already_voided``); voiding the newer one (a mistake) puts
+the older one back in force. The documents in force (``in_force``) are neither voided nor
+superseded: only they count and expire. A training certificate names a person: personal data, the ADMINS only
 (``personal=True``, the views of ``haccp.training``); the other STAFF see their counts only.
 ``document_alerts(day)``: the documents expired (``document_expired``) or expiring within
 ``haccp_expiry_warning_days`` (``document_expiring``), ids and dates only: the morning digest and the
@@ -77,6 +83,7 @@ from ..models import (
     HaccpRegisterType,
     MillingTemperatureReading,
     NonConformity,
+    NonConformityVersion,
     ProtectedFile,
     QueueTicket,
     StorageTank,
@@ -453,7 +460,7 @@ def registers_overview(*, now=None):
     }
     documents = {
         row["register_type_id"]: row
-        for row in ComplianceDocument.objects.filter(voided_at__isnull=True, register_type__isnull=False)
+        for row in in_force(ComplianceDocument.objects.filter(register_type__isnull=False))
         .values("register_type_id").annotate(count=Count("id"), last=Max("created_at"))
     }
     non_conformities = NonConformity.objects.aggregate(open=Count("id", filter=Q(status=NonConformity.STATUS_OPEN)),
@@ -800,10 +807,33 @@ def _link_entries(nc, entry_ids):
 
 
 NC_TEXTS = ("immediate_action", "cause", "corrective_action")
+NC_VERSION_TEXTS = ("description", *NC_TEXTS)
+
+
+def _version_texts(nc) -> dict:
+    return {name: getattr(nc, name) for name in NC_VERSION_TEXTS}
+
+
+def _ensure_baseline(nc):
+    """Before the texts of ``nc`` change: version 1 ``baseline`` with the texts in force, when its
+    history is empty (a non-conformity opened before the history, H-2)."""
+    if not nc.versions.exists():
+        NonConformityVersion.objects.create(non_conformity=nc, version=1, event=NonConformityVersion.EVENT_BASELINE,
+                                            recorded_at=nc.opened_at, changed_fields=[], **_version_texts(nc))
+
+
+def _record_version(nc, event, changed) -> int:
+    """The texts of ``nc`` as saved now, the next version (H-2): in the caller's transaction, under
+    the non-conformity's lock (the versions are numbered without gaps). Returns its number."""
+    last = nc.versions.aggregate(top=Max("version"))["top"] or 0
+    NonConformityVersion.objects.create(non_conformity=nc, version=last + 1, event=event, recorded_at=timezone.now(),
+                                        changed_fields=sorted(changed), **_version_texts(nc))
+    return last + 1
 
 
 def _create_non_conformity(body, *, opened_at, actor, entry_ids=()):
-    """In the caller's transaction: the next number of the year, the links, the entries."""
+    """In the caller's transaction: the next number of the year, the links, the entries, version 1
+    of its texts."""
     description = _text(body, "description", TEXT_MAX, required=True, code="description_required")
     texts = {name: _text(body, name, TEXT_MAX) for name in NC_TEXTS}
     links = _resolve_links(body, opened_at=opened_at)
@@ -814,6 +844,7 @@ def _create_non_conformity(body, *, opened_at, actor, entry_ids=()):
         year=year, number=number, opened_at=opened_at, description=description,
         opened_by=actor if getattr(actor, "pk", None) else None, **texts,
     )
+    _record_version(nc, NonConformityVersion.EVENT_OPENED, [name for name in NC_VERSION_TEXTS if getattr(nc, name)])
     _apply_links(nc, links)
     linked = _link_entries(nc, entry_ids)
     audit("haccp.nc_opened", {"non_conformity_id": nc.id, "year": nc.year, "number": nc.number,
@@ -853,20 +884,20 @@ def update_non_conformity(pk, body, *, actor):
         nc = _locked_nc(pk)
         if nc.status != NonConformity.STATUS_OPEN:
             raise HaccpError(409, "non_conformity_closed", "La non conformità è chiusa.", non_conformity_id=nc.id)
-        changed = []
+        texts = {}
         if "description" in body:
-            value = _text(body, "description", TEXT_MAX, required=True, code="description_required")
-            if value != nc.description:
-                nc.description = value
-                changed.append("description")
+            texts["description"] = _text(body, "description", TEXT_MAX, required=True, code="description_required")
         for name in NC_TEXTS:
             if name in body:
-                value = _text(body, name, TEXT_MAX)
-                if value != getattr(nc, name):
-                    setattr(nc, name, value)
-                    changed.append(name)
+                texts[name] = _text(body, name, TEXT_MAX)
+        changed = [name for name in NC_VERSION_TEXTS if name in texts and texts[name] != getattr(nc, name)]
+        version = None
         if changed:
+            _ensure_baseline(nc)
+            for name in changed:
+                setattr(nc, name, texts[name])
             nc.save(update_fields=changed)
+            version = _record_version(nc, NonConformityVersion.EVENT_UPDATED, changed)
         before = _link_ids(nc)
         _apply_links(nc, _resolve_links(body, opened_at=nc.opened_at))
         after = _link_ids(nc)
@@ -875,7 +906,8 @@ def update_non_conformity(pk, body, *, actor):
         if linked:
             changed.append("entry_ids")
         if changed:
-            audit("haccp.nc_updated", {"non_conformity_id": nc.id, "fields": sorted(changed), **after, "entry_ids": linked},
+            audit("haccp.nc_updated", {"non_conformity_id": nc.id, "fields": sorted(changed), **after, "entry_ids": linked,
+                                       "version": version},
                   actor=actor, target=nc)
             _publish(actor, non_conformity_id=nc.id, entry_ids=linked)
     return nc
@@ -890,19 +922,22 @@ def close_non_conformity(pk, body, *, actor):
         if nc.status != NonConformity.STATUS_OPEN:
             raise HaccpError(409, "already_closed", "La non conformità è già chiusa.")
         fields = ["status", "closed_at", "closed_by"]
-        if "corrective_action" in body:
-            action = _text(body, "corrective_action", TEXT_MAX)
-            if action and action != nc.corrective_action:
-                nc.corrective_action = action
-                fields.append("corrective_action")
-        if not nc.corrective_action.strip():
+        action = _text(body, "corrective_action", TEXT_MAX) if "corrective_action" in body else ""
+        if not (action or nc.corrective_action).strip():
             raise HaccpError(400, "corrective_action_required", "Per chiudere serve l'azione correttiva.",
                              field="corrective_action")
+        if action and action != nc.corrective_action:
+            _ensure_baseline(nc)
+            nc.corrective_action = action
+            fields.append("corrective_action")
         nc.status = NonConformity.STATUS_CLOSED
         nc.closed_at = timezone.now()
         nc.closed_by = actor if getattr(actor, "pk", None) else None
         nc.save(update_fields=fields)
-        audit("haccp.nc_closed", {"non_conformity_id": nc.id, "year": nc.year, "number": nc.number},
+        version = None
+        if "corrective_action" in fields:
+            version = _record_version(nc, NonConformityVersion.EVENT_CLOSED, ["corrective_action"])
+        audit("haccp.nc_closed", {"non_conformity_id": nc.id, "year": nc.year, "number": nc.number, "version": version},
               actor=actor, target=nc)
         _publish(actor, non_conformity_id=nc.id, status=nc.status)
     return nc
@@ -950,11 +985,18 @@ def warning_days(policy=None) -> int:
     return (policy or AdminPolicy.get_current()).haccp_expiry_warning_days
 
 
+def in_force(queryset):
+    """The documents of ``queryset`` neither voided nor superseded."""
+    return queryset.filter(voided_at__isnull=True, superseded_at__isnull=True)
+
+
 def document_status(document, day, days) -> str:
-    """``voided``, ``no_expiry``, ``expired`` (``valid_to`` before ``day``), ``expiring`` (within
-    ``days``) or ``valid``."""
+    """``voided``, ``superseded`` (replaced by a newer document, H-1), ``no_expiry``, ``expired``
+    (``valid_to`` before ``day``), ``expiring`` (within ``days``) or ``valid``."""
     if document.voided_at is not None:
         return "voided"
+    if document.superseded_at is not None:
+        return "superseded"
     if document.valid_to is None:
         return "no_expiry"
     if document.valid_to < day:
@@ -966,7 +1008,7 @@ def document_status(document, day, days) -> str:
 
 def documents_counts(queryset, day, days) -> dict:
     """``{count, expired, expiring}`` of the documents still in force among ``queryset``."""
-    live = queryset.filter(voided_at__isnull=True)
+    live = in_force(queryset)
     return {
         "count": live.count(),
         "expired": live.filter(valid_to__lt=day).count(),
@@ -1044,10 +1086,13 @@ def record_document(body, *, actor, file=None, personal=False):
             if superseded.voided_at is not None:
                 raise HaccpError(409, "already_voided", "Il documento da sostituire è già annullato.",
                                  document_id=superseded.id)
-            superseded.voided_at = timezone.now()
-            superseded.voided_by = document.created_by
-            superseded.void_reason = f"Sostituito dal documento {document.id}."
-            superseded.save(update_fields=["voided_at", "voided_by", "void_reason"])
+            if superseded.superseded_at is not None:
+                raise HaccpError(409, "already_superseded", "Il documento da sostituire è già stato sostituito.",
+                                 document_id=superseded.id, superseded_by_id=superseded.superseded_by_id)
+            # H-1: replaced, not voided (it was valid until now)
+            superseded.superseded_at = timezone.now()
+            superseded.superseded_by = document
+            superseded.save(update_fields=["superseded_at", "superseded_by"])
         audit("haccp.document_recorded",
               {"document_id": document.id, "kind": kind, "valid_from": fields["valid_from"] and fields["valid_from"].isoformat(),
                "valid_to": fields["valid_to"] and fields["valid_to"].isoformat(), "file_id": document.file_id,
@@ -1077,8 +1122,16 @@ def void_document(pk, body, *, actor, personal=False):
         document.voided_by = actor if getattr(actor, "pk", None) else None
         document.void_reason = reason
         document.save(update_fields=["voided_at", "voided_by", "void_reason"])
-        audit("haccp.document_voided", {"document_id": document.id, "kind": document.kind}, actor=actor, target=document)
-        _publish(actor, document_id=document.id)
+        # a document recorded by mistake: the one it superseded is in force again (H-1)
+        reinstated = list(ComplianceDocument.objects.select_for_update().filter(superseded_by=document).order_by("id"))
+        for older in reinstated:
+            older.superseded_at = None
+            older.superseded_by = None
+            older.save(update_fields=["superseded_at", "superseded_by"])
+        reinstated_ids = [older.id for older in reinstated]
+        audit("haccp.document_voided", {"document_id": document.id, "kind": document.kind, "reinstated_ids": reinstated_ids},
+              actor=actor, target=document)
+        _publish(actor, document_id=document.id, **({"reinstated_ids": reinstated_ids} if reinstated_ids else {}))
     return document
 
 
@@ -1088,7 +1141,7 @@ def document_alerts(day=None) -> list:
     ``[{"code", "document_id", "kind", "valid_to"}]``, ids and dates only, oldest first."""
     day = day or timezone.localdate()
     limit = day + timedelta(days=warning_days())
-    documents = (ComplianceDocument.objects.filter(voided_at__isnull=True, valid_to__isnull=False, valid_to__lte=limit)
+    documents = (in_force(ComplianceDocument.objects.filter(valid_to__isnull=False, valid_to__lte=limit))
                  .order_by("valid_to", "id").values_list("id", "kind", "valid_to"))
     return [{"code": EXPIRED if valid_to < day else EXPIRING, "document_id": document_id, "kind": kind,
              "valid_to": valid_to.isoformat()} for document_id, kind, valid_to in documents]
@@ -1129,7 +1182,8 @@ def retention_report(day=None) -> dict:
         "held_by_open_non_conformities": old_entries.filter(held).count(),
         "non_conformities": NonConformity.objects.filter(status=NonConformity.STATUS_CLOSED, closed_at__lt=start).count(),
         "documents": ComplianceDocument.objects.filter(
-            Q(voided_at__lt=start) | Q(voided_at__isnull=True, valid_to__lt=cutoff)).count(),
+            Q(voided_at__lt=start) | Q(superseded_at__lt=start)
+            | Q(voided_at__isnull=True, superseded_at__isnull=True, valid_to__lt=cutoff)).count(),
         "automatic_purge": False,
     }
 

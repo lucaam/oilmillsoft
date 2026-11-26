@@ -10,7 +10,7 @@ import pytest
 from django.utils import timezone
 
 from oilmill.models import AuditEvent, StorageTank
-from oilmill.services import pdf, quality, quality_tanks
+from oilmill.services import pdf, quality, quality_tanks, stock
 from oilmill.services.sian import classifications
 from oilmill.tests import quality_helpers as qh
 from oilmill.tests import sian_helpers as sh
@@ -142,6 +142,22 @@ def test_q16_the_sign_is_outdated_after_a_classification_and_printed_again(clien
     assert sh.post(sh.login(client, "office"), f"{TANKS}999999/sign/").status_code == 404
 
 
+def test_the_sign_of_a_tank_with_any_code_has_a_safe_header(client):
+    from urllib.parse import unquote
+
+    storage = sh.tank(code='B"1\nè/2')
+    office = sh.login(client, "office")
+    printed = sh.post(office, f"{TANKS}{storage.id}/sign/")
+    assert printed.status_code == 200 and printed["Content-Type"] == "application/pdf"
+    disposition = printed["Content-Disposition"]
+    assert "\n" not in disposition and "\r" not in disposition
+    assert disposition.startswith("inline; filename*=utf-8''")
+    assert unquote(disposition.split("''", 1)[1]) == 'cartello-B"1\nè-2.pdf'
+    assert (printed["X-Content-Type-Options"], printed["Cache-Control"]) == ("nosniff", "no-store")
+    plain = sh.tank(code="S7")
+    assert sh.post(office, f"{TANKS}{plain.id}/sign/")["Content-Disposition"] == 'inline; filename="cartello-S7.pdf"'
+
+
 def test_the_list_pages_the_tanks_and_hides_a_retired_empty_one(client):
     _customer, storage, _ticket, _batch = qh.stocked_tank()
     retired = sh.tank(retired_at=sh.NOW)
@@ -183,3 +199,117 @@ def test_the_cold_mention_on_the_sign_only_for_extra_vergine_and_vergine(monkeyp
     assert (owner["category"], owner["cold_extraction"]) == ("evo", True)
     _tank, document = quality_tanks.print_sign(storage.id, actor=None)
     assert b"Estratto a freddo" in document
+
+
+# --- fix round of wave G (Q-4, Q-9) -----------------------------------------------------------
+
+TRANSFER_REASON = "Travaso per la pulizia della botte"
+
+
+def owner_view(storage):
+    return quality_tanks.tank_view(StorageTank.objects.get(pk=storage.id))["owners"][0]
+
+
+def test_q4_a_transfer_carries_the_production_day_of_the_pending_oil(monkeypatch):
+    rome = sh.ROME
+    customer = sh.producer()
+    first, second = sh.tank(), sh.tank()
+    produced = datetime(2026, 12, 20, 10, 0, tzinfo=rome)
+    at(monkeypatch, produced)
+    sh.complete(customer=customer, kg="100.00", destination="t0b", storage=first, when=produced)
+    at(monkeypatch, datetime(2027, 1, 5, 10, 0, tzinfo=rome))
+    stock.transfer(from_tank=first, to_tank=second, owner=customer, kg=qh.D("60.00"), reason=TRANSFER_REASON, actor=None)
+    at(monkeypatch, datetime(2027, 1, 7, 9, 0, tzinfo=rome))
+    moved = owner_view(second)
+    # produced in December: classified by 10/1, not by 10/2 as the day of the transfer would say
+    assert (moved["oldest_pending_on"], moved["due_on"], moved["pending_kg"], moved["due_state"]) == (
+        "2026-12-20", "2027-01-10", "60.00", "soon")
+    left = owner_view(first)
+    assert (left["oldest_pending_on"], left["pending_kg"]) == ("2026-12-20", "40.00")
+    # the samples of the classification count from the oil's arrival in the tank
+    assert moved["classification_state"] == "no_sample"
+
+
+def test_q4_classified_oil_moved_stays_classified_and_a_chain_of_transfers_too(monkeypatch):
+    customer, first, _ticket, _batch = qh.stocked_tank()
+    second, third = sh.tank(), sh.tank()
+    _sample, analysis = qh.sample_and_analysis(first, customer)
+    classifications.record({"tank_id": first.id, "customer_id": customer.id, "category_to": "evo", "analysis_id": analysis.id,
+                            "reason": "Classificazione dal rapporto di prova"}, actor=None)
+    at(monkeypatch, sh.NOW + timedelta(hours=1))
+    stock.transfer(from_tank=first, to_tank=second, owner=customer, kg=qh.D("480.00"), reason=TRANSFER_REASON, actor=None)
+    at(monkeypatch, sh.NOW + timedelta(hours=2))
+    stock.transfer(from_tank=second, to_tank=third, owner=customer, kg=qh.D("200.00"), reason=TRANSFER_REASON, actor=None)
+    for storage in (second, third):
+        view = owner_view(storage)
+        assert (view["pending_kg"], view["due_on"], view["classification_state"], view["category"]) == ("0.00", None, "classified",
+                                                                                                         "evo")
+    lots = quality_tanks.lots_by_owner([third.id])[(third.id, customer.id)]
+    assert [(lot["kg"], lot["pending"], lot["day"]) for lot in lots] == [(qh.D("200.00"), False, sh.TODAY)]
+
+
+def test_q4_an_opening_balance_takes_its_registered_category(client):
+    customer = sh.producer()
+    classified, pending = sh.tank(), sh.tank()
+    stock.opening_balance(tank=classified, owner=customer, kg=qh.D("50.00"), reason="Giacenza di avvio del registro", actor=None,
+                          category="evo")
+    stock.opening_balance(tank=pending, owner=customer, kg=qh.D("30.00"), reason="Giacenza di avvio del registro", actor=None)
+    assert (owner_view(classified)["pending_kg"], owner_view(classified)["due_on"]) == ("0.00", None)
+    assert (owner_view(pending)["pending_kg"], owner_view(pending)["oldest_pending_on"]) == ("30.00", sh.TODAY.isoformat())
+    assert StorageTank.objects.get(pk=classified.id).movements.get().opening_category == "evo"
+    # the API: a known category, or nothing
+    admin = sh.login(client, "admin")
+    url = "/api/v1/stock/opening-balances/"
+    body = {"tank_id": sh.tank().id, "customer_id": customer.id, "kg": "10.00", "reason": "Giacenza di avvio del registro"}
+    refused = sh.post(admin, url, {**body, "category": "olive_oil"})
+    assert (refused.status_code, refused.json()["code"]) == (400, "invalid_category")
+    assert sh.post(admin, url, {**body, "category": "virgin"}).status_code == 201
+    event = AuditEvent.objects.filter(event_type="stock.movement_recorded").latest("id")
+    assert event.payload["opening_category"] == "virgin"
+
+
+def test_q4_the_molenda_carries_the_lots_of_the_customer_or_the_milling(monkeypatch):
+    from oilmill.models import TankMovement
+    from oilmill.services import molenda
+    from oilmill.tests.adm2_helpers import price_list
+
+    price_list()
+    admin = UserFactory(role="admin")
+    rome = sh.ROME
+    storage, mill_tank, other_mill_tank = sh.tank(), sh.tank(), sh.tank()
+    produced = datetime(2026, 12, 20, 10, 0, tzinfo=rome)
+    at(monkeypatch, produced)
+    ticket, _batch = sh.deposit(storage, kg="48.00", actor=admin, when=produced)
+    at(monkeypatch, datetime(2027, 1, 5, 10, 0, tzinfo=rome))
+    molenda.record(ticket.id, actor=admin, payment_mode="oil", tank_id=mill_tank.id)
+    load = TankMovement.objects.get(kind=TankMovement.KIND_MOLENDA_LOAD)
+    lots = quality_tanks.lots_by_owner([mill_tank.id])[(mill_tank.id, None)]
+    # the mill's molenda is the customer's oil of 20/12: the deadline of 10/1
+    assert [(lot["day"], lot["kg"], lot["pending"]) for lot in lots] == [(date(2026, 12, 20), load.kg, True)]
+    # a T0A completed on 5/1: the molenda produced at the completion
+    t0a, _t0a_batch = sh.complete(kg="48.00", actor=admin, when=datetime(2027, 1, 5, 10, 0, tzinfo=rome))
+    molenda.record(t0a.id, actor=admin, payment_mode="oil", tank_id=other_mill_tank.id)
+    (lot,) = quality_tanks.lots_by_owner([other_mill_tank.id])[(other_mill_tank.id, None)]
+    assert (lot["day"], lot["pending"]) == (date(2027, 1, 5), True)
+
+
+def test_q9_the_sign_prints_the_harvest_campaign_only_for_extra_vergine_and_vergine(client):
+    customer, storage, ticket, _batch = qh.stocked_tank()
+    pending = owner_view(storage)
+    assert (pending["category"], pending["harvest_campaign"]) == ("pending", "")
+    _tank, document = quality_tanks.print_sign(storage.id, actor=None)
+    assert b"Campagna di raccolta" not in document
+    _sample, analysis = qh.sample_and_analysis(storage, customer)
+    classifications.record({"tank_id": storage.id, "customer_id": customer.id, "category_to": "evo", "analysis_id": analysis.id,
+                            "reason": "Classificazione dal rapporto di prova"}, actor=None)
+    classified = owner_view(storage)
+    assert classified["harvest_campaign"] == ticket.campaign.label != ""
+    _tank, document = quality_tanks.print_sign(storage.id, actor=None)
+    assert f"Campagna di raccolta {ticket.campaign.label}".encode() in document
+    # lampante: never
+    other, lampante_tank, _t, _b = qh.stocked_tank()
+    _sample, lampante = qh.sample_and_analysis(lampante_tank, other, body=qh.values(free_acidity="2.50"))
+    classifications.record({"tank_id": lampante_tank.id, "customer_id": other.id, "category_to": "lampante",
+                            "analysis_id": lampante.id, "reason": "Classificazione dal rapporto di prova"}, actor=None)
+    view = owner_view(lampante_tank)
+    assert (view["category"], view["harvest_campaign"]) == ("lampante", "")

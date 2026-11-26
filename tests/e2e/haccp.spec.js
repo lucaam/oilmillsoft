@@ -322,4 +322,68 @@ test.describe('HACCP leggero', () => {
     await expect(page.locator('[data-test-subj="haccp-room-table"]')).toBeVisible()
     expect((await api(page).post('/haccp/temperatures/', { celsius: '20.0' })).status()).toBe(405)
   })
+
+  test('H-1: un documento sostituito resta «sostituito», non annullato; H-2: le modifiche di una non conformità restano nello storico', async ({ page }) => {
+    const mark = stamp()
+    await loginAs(page, 'office')
+    const client = api(page)
+    const created = await client.post('/haccp/documents/', { kind: 'moca_declaration', title: `Dichiarazione guarnizioni ${mark}`,
+      supplier: `Guarnizioni E2E ${mark}`, material: 'EPDM', valid_to: dayOffset(20) })
+    expect(created.status()).toBe(201)
+    const old = await created.json()
+
+    await test.step('The newer declaration supersedes the older one', async () => {
+      await page.goto('/haccp?tab=documents')
+      await expect(page.locator(`[data-test-subj="haccp-document-row-${old.id}"]`)).toBeVisible()
+      await page.locator('[data-test-subj="haccp-document-new"]').click()
+      const flyout = page.locator('[data-test-subj="haccp-document-flyout"]')
+      await flyout.locator('[data-test-subj="haccp-document-kind"]').selectOption('moca_declaration')
+      await flyout.locator('[data-test-subj="haccp-document-title"]').fill(`Dichiarazione guarnizioni 2027 ${mark}`)
+      await flyout.locator('[data-test-subj="haccp-document-supplier"]').fill(`Guarnizioni E2E ${mark}`)
+      await flyout.locator('[data-test-subj="haccp-document-material"]').fill('EPDM')
+      await flyout.locator('[data-test-subj="haccp-document-supersedes"]').selectOption(String(old.id))
+      const sent = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/api/v1/haccp/documents/'))
+      await flyout.locator('[data-test-subj="haccp-document-save"]').click()
+      const answer = await sent
+      expect(answer.status()).toBe(201)
+      expect(answer.request().postDataJSON()).toMatchObject({ supersedes_id: old.id })
+      const newer = await answer.json()
+      expect(newer.supersedes_ids).toEqual([old.id])
+      await expect(page.locator(`[data-test-subj="haccp-document-row-${newer.id}"]`)).toBeVisible()
+      // no longer in force: out of the list, in the history as superseded (never voided)
+      const row = page.locator(`[data-test-subj="haccp-document-row-${old.id}"]`)
+      await expect(row).toHaveCount(0)
+      await page.locator('[data-test-subj="haccp-documents-include-voided"]').click()
+      await expect(row.locator('[data-test-subj="haccp-document-status"]')).toHaveText(/^(Sostituito|Superseded)$/)
+      await expect(row.locator('[data-test-subj="haccp-document-superseded-by"]')).toContainText(String(newer.id))
+      const stored = (await (await client.get('/haccp/documents/?include_voided=true&include_superseded=true')).json()).results
+        .find((item) => item.id === old.id)
+      expect(stored).toMatchObject({ status: 'superseded', superseded_by_id: newer.id, voided_at: null, void_reason: '' })
+    })
+
+    await test.step('The edits of a non-conformity keep the versions of its texts', async () => {
+      const opened = await client.post('/haccp/non-conformities/', { description: `Guarnizione del decanter usurata ${mark}` })
+      expect(opened.status()).toBe(201)
+      const nc = await opened.json()
+      await page.goto('/haccp?tab=non_conformities')
+      const row = page.locator(`[data-test-subj="haccp-nc-row-${nc.id}"]`)
+      await row.locator('[data-test-subj="haccp-nc-open"]').click()
+      const flyout = page.locator('[data-test-subj="haccp-nc-flyout"]')
+      await expect(flyout.locator('[data-test-subj="haccp-nc-history"]')).toHaveCount(0) // never edited
+      await flyout.locator('[data-test-subj="haccp-nc-cause"]').fill(`Usura per ore di lavoro ${mark}`)
+      const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1/haccp/non-conformities/${nc.id}/`))
+      await flyout.locator('[data-test-subj="haccp-nc-save"]').click()
+      const answer = await saved
+      expect(answer.status()).toBe(200)
+      expect((await answer.json()).history.map((version) => [version.version, version.event, version.changed_fields])).toEqual([
+        [1, 'opened', ['description']], [2, 'updated', ['cause']]])
+      // the flyout stays open with the saved non-conformity: its history now has two versions
+      const history = flyout.locator('[data-test-subj="haccp-nc-history"]')
+      await expect(history).toContainText(/Storico delle versioni \(2\)|Version history \(2\)/)
+      await history.getByRole('button', { name: /Storico delle versioni|Version history/ }).click()
+      await expect(history.locator('[data-test-subj="haccp-nc-version-2"]')).toContainText(`Usura per ore di lavoro ${mark}`)
+      await expect(history.locator('[data-test-subj="haccp-nc-version-1"]')).not.toContainText('Usura per ore di lavoro')
+      await expect(history).not.toContainText('e2e.office')
+    })
+  })
 })

@@ -508,7 +508,7 @@ def test_a_non_conformity_names_its_tanks_lots_and_partite(office):
     assert (response.json()["tanks"], response.json()["cause"], len(response.json()["lots"])) == ([], "Filtrazione saltata", 1)
     event = AuditEvent.objects.get(event_type="haccp.nc_updated")
     assert event.payload == {"non_conformity_id": nc.id, "fields": ["cause", "tank_ids"], "tank_ids": [],
-                             "lot_ids": [run.id], "ticket_ids": [ticket.id], "entry_ids": []}
+                             "lot_ids": [run.id], "ticket_ids": [ticket.id], "entry_ids": [], "version": 2}
     assert patch(office, f"{NCS}{nc.id}/", {"status": "closed"}).json()["code"] == "invalid_non_conformity"
 
 
@@ -526,9 +526,40 @@ def test_h02_a_non_conformity_closes_only_with_its_corrective_action(office):
     assert (data["status"], data["corrective_action"], data["closed_by"]) == (
         "closed", "Taratura della sonda e nuova soglia di allarme", office.user.username)
     assert AuditEvent.objects.get(event_type="haccp.nc_closed").payload == {
-        "non_conformity_id": nc["id"], "year": nc["year"], "number": nc["number"]}
+        "non_conformity_id": nc["id"], "year": nc["year"], "number": nc["number"], "version": 2}
     assert post(office, f"{url}close/", {"corrective_action": "Ancora"}).json()["code"] == "already_closed"
     assert patch(office, url, {"cause": "Sonda starata"}).json()["code"] == "non_conformity_closed"
+
+
+def test_h2_the_edits_of_a_non_conformity_keep_the_versions_of_its_texts(office):
+    nc = post(office, NCS, {"description": "Gramola oltre i 27 °C", "immediate_action": "Linea fermata"}).json()
+    url = f"{NCS}{nc['id']}/"
+    assert [(row["version"], row["event"], row["changed_fields"]) for row in office.get(url).json()["history"]] == [
+        (1, "opened", ["description", "immediate_action"])]
+    patch(office, url, {"cause": "Sonda starata", "description": "Gramola 2 oltre i 27 °C"})
+    patch(office, url, {"tank_ids": [StorageTankFactory().id]})  # no text changed: no new version
+    patch(office, url, {"cause": "Sonda starata"})  # the same text: no new version
+    post(office, f"{url}close/", {"corrective_action": "Sonda sostituita e tarata"})
+    history = office.get(url).json()["history"]
+    assert [(row["version"], row["event"], row["changed_fields"]) for row in history] == [
+        (1, "opened", ["description", "immediate_action"]), (2, "updated", ["cause", "description"]),
+        (3, "closed", ["corrective_action"])]
+    assert (history[0]["description"], history[0]["cause"], history[1]["description"], history[1]["cause"]) == (
+        "Gramola oltre i 27 °C", "", "Gramola 2 oltre i 27 °C", "Sonda starata")
+    assert history[2]["corrective_action"] == "Sonda sostituita e tarata" and history[1]["corrective_action"] == ""
+    # the texts only: never who changed them
+    assert all(set(row) == {"version", "event", "recorded_at", "changed_fields", "description", "immediate_action", "cause",
+                            "corrective_action"} for row in history)
+    assert office.user.username not in json.dumps(history)
+    assert [event.payload["version"] for event in AuditEvent.objects.filter(event_type="haccp.nc_updated").order_by("id")] == [2, None]
+
+
+def test_h2_a_non_conformity_opened_before_the_history_keeps_its_texts_as_a_baseline(office):
+    nc = NonConformityFactory(cause="Usura")
+    response = patch(office, f"{NCS}{nc.id}/", {"cause": "Usura della guarnizione"})
+    assert response.status_code == 200
+    assert [(row["version"], row["event"], row["cause"]) for row in response.json()["history"]] == [
+        (1, "baseline", "Usura"), (2, "updated", "Usura della guarnizione")]
 
 
 def test_a_closed_non_conformity_is_verified_once(office):
@@ -713,15 +744,54 @@ def test_a_document_is_superseded_or_voided(office):
     assert (response.status_code, response.json()["code"]) == (400, "invalid_supersedes")
     new = post(office, DOCUMENTS, {"kind": "self_control_plan", "title": "Piano", "version": "4",
                                    "valid_from": "2026-07-01", "supersedes_id": old["id"]}).json()
+    # H-1: the older plan is superseded, never voided (it was valid)
     stored = ComplianceDocument.objects.get(pk=old["id"])
-    assert (stored.void_reason, stored.voided_by_id) == (f"Sostituito dal documento {new['id']}.", office.user.id)
+    assert (stored.voided_at, stored.void_reason, stored.superseded_by_id) == (None, "", new["id"])
+    assert stored.superseded_at is not None
+    assert new["supersedes_ids"] == [old["id"]] and new["status"] == "no_expiry"
     # in force: the two without an expiry, by id
     assert [row["id"] for row in office.get(DOCUMENTS).json()["results"]] == [other["id"], new["id"]]
-    assert office.get(f"{DOCUMENTS}?include_voided=true&status=voided").json()["results"][0]["id"] == old["id"]
+    assert office.get(f"{DOCUMENTS}?include_voided=true&status=voided").json()["results"] == []
+    (superseded,) = office.get(f"{DOCUMENTS}?include_superseded=true&status=superseded").json()["results"]
+    assert (superseded["id"], superseded["status"], superseded["superseded_by_id"], superseded["voided_at"]) == (
+        old["id"], "superseded", new["id"], None)
     response = post(office, f"{DOCUMENTS}{other['id']}/void/", {"reason": "Superata"})
     assert (response.status_code, response.json()["status"]) == (200, "voided")
     assert post(office, f"{DOCUMENTS}{other['id']}/void/", {"reason": "Superata"}).json()["code"] == "already_voided"
-    assert AuditEvent.objects.get(event_type="haccp.document_voided").payload == {"document_id": other["id"], "kind": "other"}
+    assert AuditEvent.objects.get(event_type="haccp.document_voided").payload == {"document_id": other["id"], "kind": "other",
+                                                                                 "reinstated_ids": []}
+    event = AuditEvent.objects.filter(event_type="haccp.document_recorded").latest("id")
+    assert (event.payload["supersedes_id"], event.actor_id) == (old["id"], office.user.id)
+
+
+def test_h1_a_document_is_superseded_once_and_voiding_its_successor_puts_it_back_in_force(office):
+    old = post(office, DOCUMENTS, {"kind": "water_analysis", "title": "Analisi pozzo 2025", "valid_from": "2025-06-01",
+                                   "valid_to": ago(days=-3)[:10]}).json()
+    assert [alert["document_id"] for alert in haccp.document_alerts()] == [old["id"]]  # expiring
+    new = post(office, DOCUMENTS, {"kind": "water_analysis", "title": "Analisi pozzo 2026", "valid_from": ago(days=1)[:10],
+                                   "valid_to": ago(days=-365)[:10], "supersedes_id": old["id"]}).json()
+    # superseded: no longer in force, no alert, not counted
+    assert haccp.document_alerts() == []
+    assert haccp.documents_counts(ComplianceDocument.objects.all(), timezone.localdate(), 30)["count"] == 1
+    again = post(office, DOCUMENTS, {"kind": "water_analysis", "title": "Analisi pozzo bis", "supersedes_id": old["id"]})
+    assert (again.status_code, again.json()["code"], again.json()["superseded_by_id"]) == (409, "already_superseded", new["id"])
+    # the new analysis was recorded by mistake: voided, the older one is in force again
+    response = post(office, f"{DOCUMENTS}{new['id']}/void/", {"reason": "Registrata per errore"})
+    assert response.status_code == 200 and response.json()["supersedes_ids"] == []
+    restored = ComplianceDocument.objects.get(pk=old["id"])
+    assert (restored.superseded_at, restored.superseded_by_id, restored.voided_at) == (None, None, None)
+    assert [alert["document_id"] for alert in haccp.document_alerts()] == [old["id"]]
+    assert AuditEvent.objects.get(event_type="haccp.document_voided").payload == {
+        "document_id": new["id"], "kind": "water_analysis", "reinstated_ids": [old["id"]]}
+
+
+def test_h1_the_retention_counts_a_superseded_document_from_its_replacement(admin):
+    old = ComplianceDocumentFactory(kind="self_control_plan")
+    newer = ComplianceDocumentFactory(kind="self_control_plan")
+    ComplianceDocument.objects.filter(pk=old.pk).update(superseded_at=timezone.now() - timedelta(days=6 * 366),
+                                                        superseded_by=newer)
+    report = admin.get(f"{API}/retention/").json()
+    assert report["documents"] == 1
 
 
 # --- alerts --------------------------------------------------------------------------------------
@@ -858,3 +928,46 @@ def test_the_millings_temperatures_are_read_only(office):
     assert office.get(f"{API}/temperatures/?point=oven").json()["code"] == "invalid_parameter"
     assert post(office, f"{API}/temperatures/", {"celsius": "20"}).status_code == 405
     assert _client(R.ROLE_VIEWER).get(f"{API}/temperatures/").status_code == 403
+
+
+# --- migration 0105 (H-1, H-2) -------------------------------------------------------------------
+
+
+@pytest.mark.django_db(transaction=True)
+def test_migration_0105_turns_the_voids_by_supersession_into_superseded_and_back():
+    from django.db import connection
+    from django.db.migrations.executor import MigrationExecutor
+
+    def migrate(target):
+        MigrationExecutor(connection).migrate([("oilmill", target)])
+        return MigrationExecutor(connection).loader.project_state([("oilmill", target)]).apps
+
+    leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
+    try:
+        apps = migrate("0104_wg_fix_quality_haccp")
+        Document = apps.get_model("oilmill", "ComplianceDocument")
+        author = apps.get_model("auth", "User").objects.create(username="h1-author")
+        newer = Document.objects.create(kind="self_control_plan", title="Piano v4", created_by_id=author.id)
+        older = Document.objects.create(kind="self_control_plan", title="Piano v3", voided_at=timezone.now(),
+                                        voided_by_id=author.id, void_reason=f"Sostituito dal documento {newer.id}.")
+        mistaken = Document.objects.create(kind="other", title="Planimetria", voided_at=timezone.now(), void_reason="Errata")
+        nc = apps.get_model("oilmill", "NonConformity").objects.create(
+            year=2026, number=9001, opened_at=timezone.now(), description="Olio torbido", cause="Filtro")
+
+        apps = migrate("0105_wg_fix_quality_haccp_data")
+        Document = apps.get_model("oilmill", "ComplianceDocument")
+        converted = Document.objects.get(pk=older.pk)
+        assert (converted.voided_at, converted.void_reason, converted.superseded_by_id) == (None, "", newer.id)
+        assert converted.superseded_at is not None
+        assert Document.objects.get(pk=mistaken.pk).void_reason == "Errata"  # a real void stays one
+        versions = list(apps.get_model("oilmill", "NonConformityVersion").objects.filter(non_conformity_id=nc.pk)
+                        .values_list("version", "event", "description", "cause"))
+        assert versions == [(1, "baseline", "Olio torbido", "Filtro")]
+
+        apps = migrate("0104_wg_fix_quality_haccp")
+        restored = apps.get_model("oilmill", "ComplianceDocument").objects.get(pk=older.pk)
+        assert (restored.superseded_at, restored.void_reason, restored.voided_by_id) == (
+            None, f"Sostituito dal documento {newer.id}.", author.id)
+        assert not apps.get_model("oilmill", "NonConformityVersion").objects.exists()
+    finally:
+        migrate(leaf)

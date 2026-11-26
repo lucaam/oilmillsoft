@@ -143,6 +143,8 @@ WAVE_G_POLICY_DEFAULTS = {
         "analysis_sample_after_last_load": "block", "analysis_max_age_days": 60, "lab_accreditation_check": "confirm",
         "panel_recognition_check": "confirm", "cold_flag_mode": "suggest", "quality_document_retention_years": 5,
         "cold_declaration_submitted_on": None, "cold_declaration_ref": "", "cold_declaration_withdrawn_on": None,
+        # fix round of wave G (Q-2, Q-3, Q-7)
+        "analysis_parameters_required": "confirm", "analysis_representativeness": "confirm", "cold_temperature_points": [],
     },
     "einvoicing": {
         "einvoice_adapter": "manual_xml_v1", "rt_adapter": "manual", "einvoice_retention_years": 10,
@@ -985,20 +987,31 @@ def test_the_seeded_table_a_proposes_the_categories_of_the_opinion():
     _reseed()
     rows = {(row.parameter, row.category): row for row in OilQualityLimit.objects.filter(valid_from=date(2022, 11, 24))}
     assert len(rows) == 17
+    # fix round of wave G (Q-1): the decimals the table prints (note a): ΔK "≤ 0,01", the virgin's and the
+    # lampante's acidity "2,0"
     expected = {
         ("free_acidity", "evo"): ("lte", "0.800", 2), ("peroxide_value", "evo"): ("lte", "20.000", 1),
-        ("k232", "evo"): ("lte", "2.500", 2), ("k_ext", "evo"): ("lte", "0.220", 2), ("delta_k", "evo"): ("lte", "0.010", 3),
+        ("k232", "evo"): ("lte", "2.500", 2), ("k_ext", "evo"): ("lte", "0.220", 2), ("delta_k", "evo"): ("lte", "0.010", 2),
         ("median_defect", "evo"): ("eq", "0.000", 1), ("median_fruity", "evo"): ("gt", "0.000", 1),
-        ("ethyl_esters", "evo"): ("lte", "35.000", 0), ("free_acidity", "virgin"): ("lte", "2.000", 2),
+        ("ethyl_esters", "evo"): ("lte", "35.000", 0), ("free_acidity", "virgin"): ("lte", "2.000", 1),
         ("peroxide_value", "virgin"): ("lte", "20.000", 1), ("k232", "virgin"): ("lte", "2.600", 2),
-        ("k_ext", "virgin"): ("lte", "0.250", 2), ("delta_k", "virgin"): ("lte", "0.010", 3),
+        ("k_ext", "virgin"): ("lte", "0.250", 2), ("delta_k", "virgin"): ("lte", "0.010", 2),
         ("median_defect", "virgin"): ("lte", "3.500", 1), ("median_fruity", "virgin"): ("gt", "0.000", 1),
-        ("free_acidity", "lampante"): ("gt", "2.000", 2), ("median_defect", "lampante"): ("gt", "3.500", 1),
+        ("free_acidity", "lampante"): ("gt", "2.000", 1), ("median_defect", "lampante"): ("gt", "3.500", 1),
     }
     assert {key: (row.comparison, str(row.value), row.decimals) for key, row in rows.items()} == expected
-    assert {key for key, row in rows.items() if not row.verified} == {("median_defect", "lampante")}  # note 3 not read
+    assert all(row.verified for row in rows.values())  # note 3 read in the text of 2026/2358 (Q-6)
+    assert "Nota 3" in rows[("median_defect", "lampante")].notes
     assert not OilQualityLimit.objects.filter(parameter="waxes", valid_from=date(2022, 11, 24)).exists()  # table B
-    assert all("2022/2104" in row.source for row in rows.values())
+    assert all("2022/2104" in row.source and row.valid_to == date(2026, 10, 23) for row in rows.values())
+    # Q-6: from 24/10/2026 the annex I of Reg. delegato UE 2026/2358, the same values and the waxes (purity)
+    current = {(row.parameter, row.category): row for row in OilQualityLimit.objects.filter(valid_from=date(2026, 10, 24))}
+    assert len(current) == 20
+    assert {key: (row.comparison, str(row.value), row.decimals) for key, row in current.items() if key in rows} == expected
+    assert {key: (row.comparison, str(row.value), row.decimals) for key, row in current.items() if key not in rows} == {
+        ("waxes", "evo"): ("lte", "150.000", 0), ("waxes", "virgin"): ("lte", "150.000", 0),
+        ("waxes_c40_c46", "lampante"): ("lte", "300.000", 0)}
+    assert all("2026/2358" in row.source and row.valid_to is None and row.verified for row in current.values())
 
 
 @pytest.mark.django_db
@@ -1103,7 +1116,7 @@ def test_the_wave_g_migrations_go_back_to_0087_and_forward_with_their_seeds():
         apps = _migrate("0089_g0_seed_line_cold_quality_limits")
         Line = apps.get_model("oilmill", "ProcessingLine")
         assert list(Line.objects.values_list("code", "extraction_system")) == [("L1", "")]
-        assert apps.get_model("oilmill", "OilQualityLimit").objects.count() == 17
+        assert apps.get_model("oilmill", "OilQualityLimit").objects.count() == 37  # 2022/2104 and 2026/2358
         cold = apps.get_model("oilmill", "RegulatoryThreshold").objects.get(code="COLD_EXTRACTION_MAX_C")
         assert (cold.value, cold.unit) == (D("27.0000"), "CELSIUS")
         ticket = apps.get_model("oilmill", "QueueTicket").objects.create(
@@ -1115,7 +1128,7 @@ def test_the_wave_g_migrations_go_back_to_0087_and_forward_with_their_seeds():
         assert not apps.get_model("oilmill", "RegulatoryThreshold").objects.filter(code="COLD_EXTRACTION_MAX_C").exists()
         apps = _migrate("0089_g0_seed_line_cold_quality_limits")  # forward again: the line is left alone
         assert apps.get_model("oilmill", "ProcessingLine").objects.count() == 1
-        assert apps.get_model("oilmill", "OilQualityLimit").objects.count() == 17
+        assert apps.get_model("oilmill", "OilQualityLimit").objects.count() == 37  # 2022/2104 and 2026/2358
 
         apps = _migrate("0090_g0_pomace_spreading")
         assert not apps.get_model("oilmill", "SpreadingRuleSet").objects.exists()

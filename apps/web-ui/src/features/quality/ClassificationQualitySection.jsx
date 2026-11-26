@@ -10,9 +10,8 @@ import {
   EuiTextArea,
 } from '@elastic/eui'
 import { fetchAll } from '../../lib/api'
-import { REASON_MAX, REASON_MIN, categoryLabel, codeText, paths, reasonState } from './qualityApi'
+import { REASON_MAX, REASON_MIN, analysisHint, categoryLabel, codeText, paths, reasonState } from './qualityApi'
 
-const RANK = Object.freeze({ lampante: 1, virgin: 2, evo: 3 })
 export const EMPTY_QUALITY = Object.freeze({ analysisId: '', acknowledge: [], overrideReason: '' })
 
 // The analyses a classification of (tank, owner) may rest on: not voided, of a sample of that tank
@@ -35,9 +34,11 @@ export function pendingConfirmations(warnings, value) {
 // The quality part of "Classifica olio" (SianClassifyFlyout; parere-ondata-g.md §1.2-§1.4, owner
 // WG-Q): the analysis the classification rests on (`sian-classify-analysis-id`, the usable analyses
 // of the tank and owner with the category each proposes; its reference fills the classification's
-// and its test report is the document of the T10/O0), a hint when the category chosen is above the
-// proposal (`sian-classify-analysis-above`: the server refuses it, analysis_does_not_support) or
-// below it; after a 409 confirmation_required the warnings to confirm (`sian-classify-ack-<code>`)
+// and its test report is the document of the T10/O0), a hint when the analysis does not prove the
+// category chosen (`sian-classify-analysis-above`: a value out of the limits or no panel, the server
+// refuses it), when only chemical parameters are missing (`sian-classify-analysis-parameters`: a
+// confirmation with a reason, parameter_missing) or when it is below the proposal; after a 409
+// confirmation_required the warnings to confirm (`sian-classify-ack-<code>`)
 // and, when one asks it, the reason of the confirmation (`sian-classify-override-reason`, 10-300
 // characters, in the audit `quality.override`).
 // Props: { tankId, customerId (null: the mill), categoryTo, value: {analysisId, acknowledge,
@@ -70,8 +71,9 @@ export default function ClassificationQualitySection({ tankId, customerId, categ
 
   const selected = useMemo(() => analyses.find((item) => String(item.id) === String(value.analysisId)) ?? null, [analyses, value.analysisId])
   const proposed = selected?.proposed_category ?? null
-  const above = selected && (!proposed || RANK[categoryTo] > RANK[proposed])
-  const below = selected && proposed && RANK[categoryTo] < RANK[proposed]
+  const hint = analysisHint(selected, categoryTo)
+  const above = hint === 'refused'
+  const below = hint === 'below'
   const needsReason = (confirmation ?? []).some((warning) => warning.reason_required)
   const reasonInvalid = value.overrideReason.length > 0 && reasonState(value.overrideReason) !== 'ok'
   const toggle = (code) => (event) => onChange({
@@ -94,6 +96,10 @@ export default function ClassificationQualitySection({ tankId, customerId, categ
       {above && (
         <EuiCallOut size="s" color="danger" iconType="error" data-test-subj="sian-classify-analysis-above"
           title={t('quality.classification.above', { category: categoryLabel(proposed, t) })} />
+      )}
+      {hint === 'parameters' && (
+        <EuiCallOut size="s" color="warning" iconType="warning" data-test-subj="sian-classify-analysis-parameters"
+          title={t('quality.classification.parameters_missing', { category: categoryLabel(categoryTo, t) })} />
       )}
       {below && (
         <EuiCallOut size="s" color="primary" iconType="iInCircle" data-test-subj="sian-classify-analysis-below"

@@ -5,7 +5,8 @@ eligibility of a milling, the flags of its T0A/T0B draft and their propagation i
 **Processing lines** (``save_line``, ADMINS): code, name, extraction system (``press`` gives only
 "prima spremitura a freddo", a centrifuge or the percolation only "estratto a freddo": Reg. UE
 2022/2104 art. 10 lett. a/b; never both), active, the ratios WG-S reads. Never deleted. A line
-created or changed after the mill's declaration warns ``cold_declaration_outdated``.
+created, or whose extraction system or capacity changed (``plant_changed_at``: a variation of the
+plant, not of its notes or name), after the mill's declaration warns ``cold_declaration_outdated``.
 
 **Readings** (``MillingTemperatureReading``, immutable): by hand (``record_reading``, STAFF) or from
 a probe (``ingest``, ``Authorization: Device`` with the scope ``temperature``; ``source_ref``
@@ -19,7 +20,9 @@ completion) and the highest strictly below ``COLD_EXTRACTION_MAX_C`` (27.0 °C, 
 the declaration presented and not withdrawn on the completion day, a line with an extraction
 system. Reasons of a ``not_eligible``: ``line_missing``, ``line_system_unset``,
 ``declaration_missing``, ``no_readings``, ``max_at_or_above``, ``threshold_missing``. Which points
-must stay below the threshold is question Q-ICQRF-3: today every reading of the milling counts.
+must stay below the threshold is question Q-ICQRF-3: the policy ``cold_temperature_points`` names
+them (``counted_points``), empty by default, i.e. every reading of the milling counts; a change of
+it shows in the ``current`` evaluation and is saved at the next recomputation.
 Computed at the completion (``on_milling_completed``, before the SIAN draft), back to ``unknown``
 at a reopening, recomputed by every reading recorded or voided afterwards (``recompute``): the
 T0A/T0B line still a ``draft`` then takes the new suggestion; a line confirmed or sent loses only a
@@ -80,6 +83,8 @@ SOURCE_REF_MAX = 120
 LINE_CODE_PATTERN = r"^[A-Za-z0-9_-]{1,16}$"
 INCOMING_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD, TM.KIND_TRANSFER_IN, TM.KIND_OPENING_BALANCE, TM.KIND_LEGACY)
 REASONS = ("line_missing", "line_system_unset", "declaration_missing", "no_readings", "max_at_or_above", "threshold_missing")
+# the fields of a line whose change is a variation of the plant the cold declaration describes (Q-8)
+PLANT_FIELDS = ("extraction_system", "capacity_t_per_8h")
 
 
 def _policy(policy=None):
@@ -145,9 +150,12 @@ def line_warnings(line, policy=None) -> list:
     if not line.extraction_system:
         warnings.append({"code": "extraction_system_unset", "severity": "warning"})
     submitted = policy.cold_declaration_submitted_on
-    if submitted is not None and policy.cold_declaration_withdrawn_on is None and line.updated_at is not None \
-            and local_day(line.updated_at) > submitted:
-        warnings.append({"code": "cold_declaration_outdated", "severity": "warning", "declared_on": submitted.isoformat()})
+    # a variation of the plant (created, its extraction system or capacity changed), not of its
+    # notes or name (Q-8)
+    if submitted is not None and policy.cold_declaration_withdrawn_on is None and line.plant_changed_at is not None \
+            and local_day(line.plant_changed_at) > submitted:
+        warnings.append({"code": "cold_declaration_outdated", "severity": "warning", "declared_on": submitted.isoformat(),
+                         "changed_on": local_day(line.plant_changed_at).isoformat()})
     return warnings
 
 
@@ -158,7 +166,8 @@ def line_body(line, policy=None) -> dict:
         "vegetation_water_m3_per_t": None if line.vegetation_water_m3_per_t is None else str(line.vegetation_water_m3_per_t),
         "wet_pomace_kg_per_kg": None if line.wet_pomace_kg_per_kg is None else str(line.wet_pomace_kg_per_kg),
         "notes": line.notes, "allowed_flags": flags_for_system(line.extraction_system),
-        "created_at": iso(line.created_at), "updated_at": iso(line.updated_at), "warnings": line_warnings(line, policy),
+        "created_at": iso(line.created_at), "updated_at": iso(line.updated_at), "plant_changed_at": iso(line.plant_changed_at),
+        "warnings": line_warnings(line, policy),
     }
 
 
@@ -191,7 +200,7 @@ def save_line(data, *, actor, pk=None):
         if creating:
             try:
                 with transaction.atomic():
-                    line = ProcessingLine.objects.create(**changes)
+                    line = ProcessingLine.objects.create(**changes, plant_changed_at=timezone.now())
             except IntegrityError:
                 raise QualityError(409, "code_taken", "Esiste già una linea con questo codice.", field="code") from None
             fields = sorted(changes)
@@ -206,7 +215,12 @@ def save_line(data, *, actor, pk=None):
             before = {field: _plain(getattr(line, field)) for field in fields}
             for field in fields:
                 setattr(line, field, changes[field])
-            line.save(update_fields=[*fields, "updated_at"])
+            saved = [*fields, "updated_at"]
+            if set(fields) & set(PLANT_FIELDS):
+                # a variation of the plant: the cold declaration is outdated (Q-8)
+                line.plant_changed_at = timezone.now()
+                saved.append("plant_changed_at")
+            line.save(update_fields=saved)
         after = {field: _plain(getattr(line, field)) for field in fields if field != "notes"}
         audit("quality.line_created" if creating else "quality.line_updated",
               {"line_id": line.id, "code": line.code, "fields": fields, "extraction_system": line.extraction_system,
@@ -233,9 +247,17 @@ def threshold(on):
         return None
 
 
-def window_readings(batch):
-    """The live readings of the milling in its window (start, completion)."""
-    queryset = R.objects.filter(milling_batch_id=batch.id, voided_at__isnull=True)
+def counted_points(policy=None) -> list:
+    """The points whose readings count for the "a freddo" (policy ``cold_temperature_points``, Q-7):
+    the ones chosen, or every point when none is."""
+    chosen = [point for point in (_policy(policy).cold_temperature_points or []) if point in dict(R.POINT_CHOICES)]
+    return chosen or [point for point, _label in R.POINT_CHOICES]
+
+
+def window_readings(batch, policy=None):
+    """The live readings of the milling in its window (start, completion), at the points that count
+    (``counted_points``)."""
+    queryset = R.objects.filter(milling_batch_id=batch.id, voided_at__isnull=True, point__in=counted_points(policy))
     if batch.started_at is not None:
         queryset = queryset.filter(measured_at__gte=batch.started_at)
     if batch.completed_at is not None:
@@ -252,7 +274,7 @@ def evaluate(batch, *, policy=None) -> dict:
     base = {"line_id": getattr(line, "id", None), "line_code": getattr(line, "code", None), "extraction_system": system}
     if batch.completed_at is None:
         return {**base, "status": MillingBatch.COLD_UNKNOWN, "max_c": None, "reasons": [], "warnings": [], "threshold_c": None,
-                "readings": 0, "allowed": dict(NOT_COLD)}
+                "readings": 0, "points": counted_points(policy), "allowed": dict(NOT_COLD)}
     day = local_day(batch.completed_at)
     reasons = []
     if line is None:
@@ -261,7 +283,7 @@ def evaluate(batch, *, policy=None) -> dict:
         reasons.append("line_system_unset")
     if not declaration_active(policy, day):
         reasons.append("declaration_missing")
-    values = list(window_readings(batch).values_list("celsius", flat=True))
+    values = list(window_readings(batch, policy).values_list("celsius", flat=True))
     highest = max(values) if values else None
     limit = threshold(day)
     if not values:
@@ -274,6 +296,7 @@ def evaluate(batch, *, policy=None) -> dict:
     status = MillingBatch.COLD_NOT_ELIGIBLE if reasons else MillingBatch.COLD_ELIGIBLE
     return {**base, "status": status, "max_c": highest, "reasons": reasons, "warnings": warnings,
             "threshold_c": None if limit is None else str(limit), "readings": len(values),
+            "points": counted_points(policy),
             "allowed": flags_for_system(system) if status == MillingBatch.COLD_ELIGIBLE else dict(NOT_COLD)}
 
 
@@ -410,7 +433,7 @@ def batch_body(batch, *, readings=None, policy=None) -> dict:
         "cold_reasons": list(batch.cold_reasons or []), "allowed_flags": cold_spec(batch, policy)["allowed"],
         "current": {"status": now["status"], "reasons": now["reasons"], "warnings": now["warnings"],
                     "max_c": None if now["max_c"] is None else str(now["max_c"]), "threshold_c": now["threshold_c"],
-                    "readings": now["readings"]},
+                    "readings": now["readings"], "points": now["points"]},
     }
     if readings is not None:
         body["readings"] = [reading_body(reading) for reading in readings]

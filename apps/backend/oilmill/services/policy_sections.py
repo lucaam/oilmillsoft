@@ -9,8 +9,9 @@ oilmill/views/policy_sections.py with this service, as the earlier sections are 
 - ``validate(section, body, policy) -> (values, errors)``: every field its own message; a field of
   another section or an unknown one is an error. Booleans are booleans; integers and decimals
   (string or number, never more decimals than the column) within the field's validators; dates
-  ISO; texts stripped, within ``max_length`` and the choices; ``null`` only where the column takes
-  it. Then the section's own rules (``SECTION_CHECKS``): the cold declaration's dates, a region
+  ISO; texts stripped, within ``max_length`` and the choices; the JSON fields of ``LIST_FIELDS`` a
+  list of their codes (``cold_temperature_points``); ``null`` only where the column takes it. Then
+  the section's own rules (``SECTION_CHECKS``): the cold declaration's dates, a region
   that has a SpreadingRuleSet, the storage room's minimum below its maximum (haccp);
 - ``update(section, body, *, actor)``: under the policy row's lock; 400 ``invalid_policy``
   (``PolicyError``, with ``errors``) or the new row; audit ``policy.changed`` (section, fields,
@@ -28,8 +29,11 @@ from django.db import models, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
-from ..models import AdminPolicy, SpreadingRuleSet
+from ..models import AdminPolicy, MillingTemperatureReading, SpreadingRuleSet
 from .audit import record as audit
+
+# the JSON fields edited as a list of codes, with their choices (fix round of wave G, Q-7)
+LIST_FIELDS = {"cold_temperature_points": MillingTemperatureReading.POINT_CHOICES}
 
 TITLES = {
     "byproducts": "Regole dei sottoprodotti non valide.",
@@ -123,6 +127,17 @@ def _text(field, value):
     return value
 
 
+def _codes(value, choices):
+    """A list of codes among ``choices`` (no repetition), in the order of the choices."""
+    allowed = [code for code, _label in choices]
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise _Invalid("Serve un elenco di codici.")
+    unknown = sorted({item for item in value if item not in allowed})
+    if unknown:
+        raise _Invalid(f"Valori ammessi: {', '.join(allowed)}.")
+    return [code for code in allowed if code in value]
+
+
 def parse_field(field, value):
     """The value of ``field`` from a JSON body, or ``_Invalid`` with the message."""
     if value is None:
@@ -146,6 +161,8 @@ def parse_field(field, value):
             raise _Invalid("Serve una data (AAAA-MM-GG).")
     elif isinstance(field, models.CharField):
         parsed = _text(field, value)
+    elif isinstance(field, models.JSONField) and field.name in LIST_FIELDS:
+        parsed = _codes(value, LIST_FIELDS[field.name])
     else:
         raise _Invalid("Campo non modificabile da qui.")
     for validator in field.validators:
