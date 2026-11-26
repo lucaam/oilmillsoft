@@ -566,6 +566,9 @@ class TankMovement(models.Model):
     KIND_CUSTOMER_RETURN_LOAD = "customer_return_load"  # bulk oil given back by a buyer (C7)
     KIND_SUPPLIER_RETURN_UNLOAD = "supplier_return_unload"  # bulk oil given back to the supplier (S10)
     KIND_SURPLUS = "surplus"  # an inventory surplus (SS; the code was seeded by 0082, no movement made it)
+    # wave H (WH-E, §4.2 point 8): the packaged oil of a lot of the mill emptied back into a tank (X), the
+    # load of its ``FinishedGoodsMovement`` ``emptying``; reversed only through it
+    KIND_EMPTYING_LOAD = "emptying_load"
     KIND_CHOICES = [
         (KIND_LEGACY, "Legacy"),
         (KIND_MILLING_LOAD, "Milling load (T0B)"),
@@ -589,6 +592,7 @@ class TankMovement(models.Model):
         (KIND_CUSTOMER_RETURN_LOAD, "Bulk oil returned by a buyer"),
         (KIND_SUPPLIER_RETURN_UNLOAD, "Bulk oil returned to the supplier"),
         (KIND_SURPLUS, "Inventory surplus"),
+        (KIND_EMPTYING_LOAD, "Packaged oil emptied back to bulk (X)"),
     ]
     DIRECTION_IN = 1
     DIRECTION_OUT = -1
@@ -3126,6 +3130,14 @@ class PackagingFormat(models.Model):
     is_active = models.BooleanField(default=True, db_default=True)
     price_list_item_code = models.CharField(max_length=32, blank=True, default="", db_default="")
     position = models.PositiveSmallIntegerField(default=0, db_default=0)
+    # wave H (WH-E, docs/specs/parere-ondata-h.md §4.2 point 9): a catering format at the table needs a
+    # closure that shows its opening and prevents the refill (L. 9/2013 art. 7 c. 2): without it the
+    # labels warn ``catering_closure_missing``
+    anti_refill_closure = models.BooleanField(default=False, db_default=False)
+    # the environmental label of the package per component (D.Lgs. 152/2006 art. 219 c. 5), entered by
+    # the user: ``[{"component": "bottle", "material_code": "GL 70", "disposal": "Raccolta vetro"}]``
+    # (the codes of decision 97/129/CE, never seeded); empty: the warning ``environmental_label_missing``
+    environmental_label = models.JSONField(default=list, db_default=[], blank=True)
 
     class Meta:
         ordering = ["position", "id"]
@@ -3153,11 +3165,51 @@ class ProductArticle(models.Model):
     is_active = models.BooleanField(default=True, db_default=True)
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
 
+    # --- wave H, WH-E (§4.2 point 1): the label of the article (services.labels) ---
+    # who answers for the food (Reg. UE 1169/2011 art. 8, not reread): the mill, the customer whose
+    # lot it is, or "Confezionato da <mill> per <customer>" (to be verified)
+    FBO_MILL = "mill"
+    FBO_CUSTOMER = "customer"
+    FBO_PACKED_FOR = "packed_for"
+    FBO_CHOICES = [(FBO_MILL, "The mill"), (FBO_CUSTOMER, "The customer"), (FBO_PACKED_FOR, "Packed by the mill for the customer")]
+    # the basis of the nutrition declaration per 100 ml, or an exemption declared with its reason
+    # (Reg. UE 1169/2011 annex V point 19, to be verified): never a default
+    NUTRITION_ANALYSIS = "analysis"
+    NUTRITION_CALCULATION = "calculation"
+    NUTRITION_GENERALLY_ACCEPTED = "generally_accepted"
+    NUTRITION_EXEMPT = "exempt"
+    NUTRITION_CHOICES = [("", "Not declared"), (NUTRITION_ANALYSIS, "Analysis"), (NUTRITION_CALCULATION, "Calculation"),
+                         (NUTRITION_GENERALLY_ACCEPTED, "Generally accepted data"), (NUTRITION_EXEMPT, "Exempt")]
+    brand = models.CharField(max_length=120, blank=True, default="", db_default="")
+    ean = models.CharField(max_length=14, blank=True, default="", db_default="")  # GTIN-8/12/13/14, optional
+    storage_text = models.CharField(max_length=300, blank=True, default="", db_default="")  # conditions of storage
+    fbo_mode = models.CharField(max_length=12, choices=FBO_CHOICES, default=FBO_MILL, db_default=FBO_MILL)
+    # the optional statements: each one blocks a print whose lot does not support it (§4.2 point 4)
+    claim_cold = models.BooleanField(default=False, db_default=False)  # "estratto"/"prima spremitura a freddo"
+    claim_vintage = models.BooleanField(default=False, db_default=False)  # the harvest campaign as a claim
+    claim_acidity = models.BooleanField(default=False, db_default=False)  # acidity with peroxides, waxes, UV
+    organoleptic_terms = models.CharField(max_length=300, blank=True, default="", db_default="")
+    claim_organic = models.BooleanField(default=False, db_default=False)  # the EU organic logo
+    organic_control_code = models.CharField(max_length=40, blank=True, default="", db_default="")  # e.g. IT-BIO-009
+    claim_dop = models.BooleanField(default=False, db_default=False)  # the DOP/IGP denomination of a certified lot
+    nutrition_basis = models.CharField(max_length=20, choices=NUTRITION_CHOICES, blank=True, default="", db_default="")
+    # per 100 ml, decimals as text: energy_kj, energy_kcal, fat, saturates, carbohydrate, sugars, protein, salt
+    nutrition = models.JSONField(default=dict, db_default={}, blank=True)
+    nutrition_exempt_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+    # the template a print of this article starts from (a print names its own)
+    template = models.ForeignKey("LabelTemplate", on_delete=models.SET_NULL, null=True, blank=True, related_name="articles")
+    updated_at = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         ordering = ["code"]
         constraints = [
             models.CheckConstraint(condition=models.Q(category__in=["evo", "virgin"]), name="product_article_category"),
             models.CheckConstraint(condition=~models.Q(code=""), name="product_article_code"),
+            models.CheckConstraint(condition=models.Q(fbo_mode__in=["mill", "customer", "packed_for"]),
+                                   name="product_article_fbo_mode"),
+            # an exemption names its reason
+            models.CheckConstraint(condition=~models.Q(nutrition_basis="exempt") | ~models.Q(nutrition_exempt_reason=""),
+                                   name="product_article_nutrition_exempt_reason"),
         ]
 
     def __str__(self) -> str:
@@ -3250,6 +3302,11 @@ class BottlingRun(models.Model):
     best_before = models.DateField(null=True, blank=True)  # the minimum durability date (TMC)
     harvest_campaign = models.CharField(max_length=9, blank=True, default="", db_default="")  # e.g. "2026/2027"
     origin_code = models.CharField(max_length=2, blank=True, default="", db_default="")  # SIAN origin macro-area
+    # wave H (WH-E, §4.2 point 2): the "a freddo" of the oil bottled, the tank's before the unload
+    # (services.quality_cold.run_cold), frozen with the lot: the only ground of the label's statements
+    # "estratto a freddo" and "prima spremitura a freddo" (Reg. UE 2022/2104 art. 10 lett. a, b)
+    cold_extraction = models.BooleanField(default=False, db_default=False)
+    first_cold_pressing = models.BooleanField(default=False, db_default=False)
     tank_movement = models.OneToOneField(TankMovement, on_delete=models.PROTECT, related_name="bottling_run")
     performed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     reversed_at = models.DateTimeField(null=True, blank=True)
@@ -3361,10 +3418,19 @@ class FinishedGoodsMovement(models.Model):
     reason = models.CharField(max_length=200, blank=True, default="", db_default="")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+    # wave H (WH-E): an ``emptying`` names the load of the bulk into its tank (``emptying_load``, its kg)
+    # and the category of the bulk at the end (X, guida v6 §8.11.6: category at the start and at the end)
+    tank_movement = models.OneToOneField(
+        TankMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="finished_goods_movement"
+    )
+    category_end = models.CharField(max_length=16, blank=True, default="", db_default="")
 
     class Meta:
         ordering = ["-occurred_at", "-id"]
         constraints = [
+            # an emptying names its load, and only an emptying (or its reversal) has one
+            models.CheckConstraint(condition=models.Q(tank_movement__isnull=True) | models.Q(kind__in=["emptying", "reversal"]),
+                                   name="finished_goods_movement_tank_of_emptying"),
             models.CheckConstraint(condition=models.Q(units__gt=0), name="finished_goods_movement_units_positive"),
             models.CheckConstraint(condition=models.Q(liters__gt=0), name="finished_goods_movement_liters_positive"),
             models.CheckConstraint(condition=models.Q(direction__in=[1, -1]), name="finished_goods_movement_direction"),
@@ -3388,6 +3454,144 @@ class FinishedGoodsMovement(models.Model):
         return f"Prodotto finito {self.kind} {self.units} ({self.run_id})"
 
 
+class LabelText(models.Model):
+    """The base of a mandatory wording of the labels (wave H, WH-E; docs/specs/parere-ondata-h.md §4.2
+    point 1): **none is seeded** (Reg. UE 2022/2104 not reread in the opinion). The owner enters them
+    with the consultant; ``verified`` False until confirmed (the warning ``label_text_unverified``):
+    a change of the text takes the verification away. One active text per code; the old ones stay
+    (a print froze its text in its snapshot)."""
+
+    text = models.TextField()
+    verified = models.BooleanField(default=False, db_default=False)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    source = models.CharField(max_length=200, blank=True, default="", db_default="")  # the norm, the consultant's opinion
+    is_active = models.BooleanField(default=True, db_default=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        abstract = True
+
+
+class CategoryLabelText(LabelText):
+    """The wording of a category on the label (the sales denomination and its description, e.g. "Olio
+    extra vergine di oliva" with "olio d'oliva di categoria superiore…"): ``evo`` or ``virgin``."""
+
+    category = models.CharField(max_length=16, choices=ProductArticle.CATEGORY_CHOICES)
+
+    class Meta:
+        ordering = ["category", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["category"], condition=models.Q(is_active=True), name="uq_category_label_text_active"),
+            models.CheckConstraint(condition=models.Q(category__in=["evo", "virgin"]), name="category_label_text_category"),
+            models.CheckConstraint(condition=models.Q(verified=False) | models.Q(verified_at__isnull=False),
+                                   name="category_label_text_verified_at"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Testo della categoria {self.category}"
+
+
+class OriginLabelText(LabelText):
+    """The wording of an origin on the label (L. 9/2013 art. 1; Reg. UE 2022/2104, not reread) for a SIAN
+    origin macro-area ``origin_code`` ("1"…"14", the lot's ``origin_code``)."""
+
+    origin_code = models.CharField(max_length=2)
+
+    class Meta:
+        ordering = ["origin_code", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["origin_code"], condition=models.Q(is_active=True), name="uq_origin_label_text_active"),
+            models.CheckConstraint(condition=models.Q(verified=False) | models.Q(verified_at__isnull=False),
+                                   name="origin_label_text_verified_at"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Testo dell'origine {self.origin_code}"
+
+
+class LabelTemplate(models.Model):
+    """A label layout (wave H, WH-E, §4.2 points 5-6): the size of one label, the page (an A4 sheet of
+    labels side by side, or a roll of one label per page) and, per field, its panel (``front`` or
+    ``back``) and its body in points (``fields``, services.labels.FIELDS). Versioned: a change of a
+    template already printed makes a new version (``version`` + 1, ``supersedes``) and leaves the old
+    one inactive, so a print always names the layout it used. The sales denomination and the quantity
+    are on the front; the origin's legibility is checked at the print (``origin_text_too_small``,
+    ``origin_not_front``)."""
+
+    PAGE_A4 = "a4"
+    PAGE_ROLL = "roll"
+    PAGE_CHOICES = [(PAGE_A4, "A4 sheet"), (PAGE_ROLL, "Roll")]
+
+    code = models.CharField(max_length=32)
+    name = models.CharField(max_length=120)
+    version = models.PositiveSmallIntegerField(default=1, db_default=1)
+    supersedes = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="superseded_by")
+    page = models.CharField(max_length=8, choices=PAGE_CHOICES, default=PAGE_A4, db_default=PAGE_A4)
+    width_mm = models.DecimalField(max_digits=5, decimal_places=1)
+    height_mm = models.DecimalField(max_digits=5, decimal_places=1)
+    margin_mm = models.DecimalField(max_digits=4, decimal_places=1, default=Decimal("3.0"), db_default=Decimal("3.0"))
+    # {field: {"panel": "front"|"back", "size_pt": "7.0"}} (services.labels.FIELDS; the missing ones the defaults)
+    fields = models.JSONField(default=dict, db_default={}, blank=True)
+    is_active = models.BooleanField(default=True, db_default=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+
+    class Meta:
+        ordering = ["code", "-version"]
+        constraints = [
+            models.UniqueConstraint(fields=["code", "version"], name="uq_label_template_code_version"),
+            models.UniqueConstraint(fields=["code"], condition=models.Q(is_active=True), name="uq_label_template_active"),
+            models.CheckConstraint(condition=models.Q(width_mm__gt=0, height_mm__gt=0), name="label_template_size_positive"),
+            models.CheckConstraint(condition=models.Q(page__in=["a4", "roll"]), name="label_template_page"),
+            models.CheckConstraint(condition=~models.Q(code=""), name="label_template_code"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Modello {self.code} v{self.version}"
+
+
+class LabelPrint(models.Model):
+    """A print of labels from a lot (wave H, WH-E, §4.2 point 6): ``units`` of the lot's format plus
+    ``spare``, with an article (a third party's lot with ``third_party_label_mode=lot_only`` has none:
+    lot, TMC and campaign only), a template version, and the **snapshot** of what was printed, frozen:
+    a reprint renders the snapshot again and is identical, whatever changed since in the article, its
+    texts, the template or the lot. The snapshot may hold the name of the food business operator (a
+    customer for ``fbo_mode`` customer/packed_for): printed on the label, never in the audit."""
+
+    MODE_FULL = "full"
+    MODE_LOT_ONLY = "lot_only"
+    MODE_CHOICES = [(MODE_FULL, "Full label"), (MODE_LOT_ONLY, "Lot, TMC and campaign only")]
+
+    run = models.ForeignKey(BottlingRun, on_delete=models.PROTECT, related_name="label_prints")
+    format = models.ForeignKey(PackagingFormat, on_delete=models.PROTECT, related_name="label_prints")
+    article = models.ForeignKey(ProductArticle, on_delete=models.PROTECT, null=True, blank=True, related_name="label_prints")
+    template = models.ForeignKey(LabelTemplate, on_delete=models.PROTECT, related_name="prints")
+    mode = models.CharField(max_length=8, choices=MODE_CHOICES)
+    units = models.PositiveIntegerField()
+    spare = models.PositiveIntegerField(default=0, db_default=0)
+    snapshot = models.JSONField(default=dict, db_default={})
+    warnings = models.JSONField(default=list, db_default=[], blank=True)
+    print_count = models.PositiveIntegerField(default=0, db_default=0)  # the PDFs produced (the first print and the reprints)
+    printed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    printed_at = models.DateTimeField(default=timezone.now, db_default=Now())
+    last_printed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-printed_at", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(units__gt=0), name="label_print_units_positive"),
+            models.CheckConstraint(condition=models.Q(mode__in=["full", "lot_only"]), name="label_print_mode"),
+            models.CheckConstraint(condition=models.Q(mode="lot_only") | models.Q(article__isnull=False),
+                                   name="label_print_article_of_full"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Stampa etichette {self.id} ({self.run_id})"
+
+
 class DeliveryNote(models.Model):
     """A delivery note (DDT, DPR 472/1996 art. 1 c. 3) giving a customer's oil back (ADM-3,
     services.delivery_notes): numbered per year of ``issued_on`` (``numbering.allocate("ddt:<year>")``),
@@ -3408,8 +3612,12 @@ class DeliveryNote(models.Model):
     # or "Cessione…" is to be confirmed by the commercialista, the series too)
     KIND_OIL_RETURN = "oil_return"
     KIND_POMACE = "pomace"
-    KIND_CHOICES = [(KIND_OIL_RETURN, "Oil given back"), (KIND_POMACE, "Pomace")]
+    # wave H (WH-E, §4.2 point 8): the sale of packages of the mill's own lots to a buyer (its lines of
+    # lots without owner; the S1/S2/S3 of ``ddt:<id>:run:<run id>``, the ``wholesale`` movements)
+    KIND_PRODUCT_SALE = "product_sale"
+    KIND_CHOICES = [(KIND_OIL_RETURN, "Oil given back"), (KIND_POMACE, "Pomace"), (KIND_PRODUCT_SALE, "Sale of packaged oil")]
     POMACE_SALE_REASON = "Vendita sansa vergine di oliva"
+    PRODUCT_SALE_REASON = "Vendita olio confezionato"
 
     kind = models.CharField(max_length=12, choices=KIND_CHOICES, default=KIND_OIL_RETURN, db_default=KIND_OIL_RETURN)
     year = models.PositiveSmallIntegerField()

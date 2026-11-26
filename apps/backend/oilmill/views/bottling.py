@@ -176,6 +176,11 @@ def format_payload(fmt, *, policy, used):
         "packaged": bottling.is_packaged(fmt, policy),
         "max_liters": text(bottling.packaged_limit(fmt, policy)),
         "in_use": fmt.id in used,
+        # wave H (WH-E, §4.2 point 9): the label data of the format
+        "anti_refill_closure": fmt.anti_refill_closure,
+        "environmental_label": fmt.environmental_label or [],
+        "warnings": ([{"code": "catering_closure_missing", "severity": "warning"}]
+                     if fmt.for_catering and not fmt.anti_refill_closure else []),
     }
 
 
@@ -244,12 +249,16 @@ def run_payload(run, balance):
     return {
         "id": run.id,
         "order_id": run.order_id,
-        "customer": {"id": run.owner_id, "customer_number": run.owner.customer_number},
+        # wave H (H0-11, WH-E): a lot of the mill has no owner (L/L1 instead of TL/TL1)
+        "customer": {"id": run.owner_id, "customer_number": run.owner.customer_number} if run.owner_id else None,
+        "mill_lot": run.owner_id is None,
         "tank": tank_ref(run.tank),
         "lot_code": run.lot_code,
         "lot_year": run.lot_year,
         "lot_number": run.lot_number,
-        "operation": "TL" if run.labelled else "TL1",
+        "operation": ("TL" if run.labelled else "TL1") if run.owner_id else ("L" if run.labelled else "L1"),
+        "cold_extraction": run.cold_extraction,
+        "first_cold_pressing": run.first_cold_pressing,
         "labelled": run.labelled,
         "performed_on": run.performed_on.isoformat(),
         "performed_at": _datetime(run.performed_at),

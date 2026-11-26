@@ -94,6 +94,11 @@ export const AUDIT_EVENT_TYPES = [
   'einvoice.draft_created', 'einvoice.draft_updated', 'einvoice.draft_deleted', 'einvoice.generated', 'einvoice.regenerated',
   'einvoice.sent', 'einvoice.receipt_imported', 'einvoice.discarded', 'einvoice.courtesy_copy_delivered', 'einvoice.copy_printed',
   'einvoice.exported', 'rt_document.recorded', 'customer.einvoice_checked',
+  // WH-E: the finished product (articles, label texts and templates, the prints and their PDFs, the
+  // movements of the warehouse of the mill's lots)
+  'product_article.created', 'product_article.updated', 'label_text.created', 'label_text.updated', 'label_text.verified',
+  'label_template.created', 'label_template.updated', 'labels.printed', 'labels.pdf_generated',
+  'finished_goods.movement_recorded', 'finished_goods.movement_reversed',
   // no longer written, older events keep them: F8 replaced customer.notification_sent with
   // customer.notification_requested, F6+ADM-2 the tank movements with stock.movement_recorded
   'customer.notification_sent',

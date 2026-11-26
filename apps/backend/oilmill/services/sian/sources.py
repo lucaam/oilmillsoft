@@ -31,8 +31,8 @@ code ``verified=False`` until checked).
 | ``intake:<id>``, ``intake_day:<supplier>:<aaaammgg>`` (H0-5) | an ``OliveIntake``, or a supplier's day | A1/A2/A3, AP. Placeholder (WH-P) |
 | ``sale:<id>`` (H0-5) | a bulk oil sale | S1/S2/S3, S4, S5. Placeholder (WH-P) |
 | ``retail:<run id>:<aaaa-Wss>`` (or ``<aaaammgg>``, H0-5) | a lot sold at the counter in a week (or a day) | S0. Placeholder (WH-R) |
-| ``fg_movement:<id>`` (H0-5) | a movement of the finished product | C8, X, S6, S9. Placeholder (WH-E) |
-| ``ddt:<id>:run:<run id>`` of a lot of the mill | a sale of packaged oil of the mill | S1/S2/S3 in litres. Placeholder (WH-E): never a T9 |
+| ``fg_movement:<id>`` (H0-5, WH-E) | a movement of the finished product of a lot of the mill (``FinishedGoodsMovement``) | S6 a gift, S9 a transfer to a shop, C8 a return, X an emptying (litres out of the lot, kg into the tank, category at the end), a breakage ``needs_code`` (F-ICQRF-3); nothing for the production, the wholesale and the counter sale |
+| ``ddt:<id>:run:<run id>`` of a lot of the mill (WH-E) | a sale of packaged oil of the mill (DDT ``product_sale``) | S1/S2/S3 in litres by the buyer's area, never a T9 |
 
 No line for ``milling_load``, ``correction`` (the T0B's ``batch:*`` follows the oil),
 ``opening_balance``, ``legacy`` (the base of the register) and ``bottling_unload`` (the TL).
@@ -1094,17 +1094,75 @@ def retail_spec(run_id, period, policy):
     return None
 
 
+# WH-E (docs/specs/parere-ondata-h.md §4.2 point 8): the codes of the movements of the finished
+# product of a lot of the mill; the production has the lot's L/L1, the wholesale its DDT's
+# S1/S2/S3, the counter sale WH-R's S0
+FG_CODES = {"gift": "S6", "shop_transfer": "S9", "return": "C8", "emptying": "X"}
+FG_NOTES = {
+    "gift": "Omaggio di olio confezionato del lotto {lot}",
+    "shop_transfer": "Uscita di olio confezionato del lotto {lot} verso un punto vendita aziendale: documento da indicare",
+    "return": "Reso di olio confezionato del lotto {lot}, in quarantena (rimessa in vendita da verificare, Q-H-ICQRF-7)",
+    "emptying": "Svuotamento di olio confezionato del lotto {lot} in olio sfuso",
+    "breakage": "Rottura di olio confezionato del lotto {lot}: codice da scegliere (domanda F-ICQRF-3)",
+}
+# the area of the buyer of a DDT of the mill's lot (services.countries): S1 Italy, S2 EU, S3 outside
+SALE_CODES = {"it": "S1", "eu": "S2", "extra_eu": "S3"}
+
+
 def fg_movement_spec(movement_id, policy):
-    """``fg_movement:<id>``: the line of a movement of the finished product (C8 of a return, X of an
-    emptying, S6, S9; a breakage ``needs_code``). Placeholder (owner: WH-E; WH-R the returns): None."""
-    return None
+    """``fg_movement:<id>``: the line of a movement of the finished product of a lot of the mill, in
+    litres with the lot, the provenance and the category of the lot (WH-E): S6 a gift, S9 a transfer
+    to a shop of the company, C8 a return ("vedi note"), X an emptying (the litres of the lot out, the
+    kg of bulk into the tank, the category at the end), a breakage without a code (``needs_code``:
+    F-ICQRF-3). None for the production (L/L1), the wholesale (its DDT's key), the counter sale (WH-R),
+    a reversal, a movement reversed, a customer's lot, a day before the register's start."""
+    from ...models import FinishedGoodsMovement
+
+    FGM = FinishedGoodsMovement
+    movement = FGM.objects.select_related("run", "format", "tank_movement").filter(pk=movement_id).first()
+    if movement is None or movement.kind not in (*FG_CODES, FGM.KIND_BREAKAGE):
+        return None
+    run = movement.run
+    if run.owner_id is not None or FGM.objects.filter(reverses_id=movement.pk).exists():
+        return None
+    day = local_day(movement.occurred_at)
+    if _before_start(day, policy):
+        return None
+    category = normalize_category(run.category)
+    code = FG_CODES.get(movement.kind)
+    fields = {
+        "code": code, "needs_code": code is None, "operation_date": day, "moment": movement.occurred_at,
+        "customer_id": None, "is_third_party": False, "bottling_run_id": run.id, "oil_liters": quantize(movement.liters),
+        "category": category, "category_mode": "fixed", "notes": FG_NOTES[movement.kind].format(lot=run.lot_code)[:1000],
+        "dop": _run_dop(run) if run.certification else {}, **run_provenance(run, policy),
+    }
+    if movement.kind == FGM.KIND_RETURN:
+        fields.update(document_type="see_notes", document_date=day)
+    if movement.kind == FGM.KIND_EMPTYING and movement.tank_movement is not None:
+        load = movement.tank_movement
+        fields.update(tank_id=load.storage_tank_id, tank_movement_id=load.id, oil_kg=quantize(load.kg),
+                      category_end=normalize_category(movement.category_end) or category)
+    return _spec(fg_movement_key(movement.pk), **fields)
 
 
 def mill_lot_ddt_spec(note, run, lines, policy):
-    """``ddt:<id>:run:<run id>`` of a lot of the mill (no owner): the sale of its packages (S1/S2/S3
-    in litres with the lot, by the buyer's area, with the DDT ``product_sale``), never a T9.
-    Placeholder (owner: WH-E): None."""
-    return None
+    """``ddt:<id>:run:<run id>`` of a lot of the mill (no owner): the sale of its packages with the DDT
+    ``product_sale`` (WH-E), never a T9: S1/S2/S3 by the buyer's area, in litres with the lot (§4.2
+    point 8; the codes seeded by H0-5 say kg and a tank: the check ``unit_consistency`` shows it until
+    the code table is verified), the DDT as its document, the lot's category and provenance."""
+    if run is None or note.customer_id is None:
+        return None
+    from ..countries import counterparty_area
+
+    liters = sum((line.liters or ZERO for line in lines), ZERO).quantize(CENT)
+    code = SALE_CODES.get(counterparty_area(note.customer) or "it", "S1")
+    return _spec(ddt_key(note.id, run.id), code=code, operation_date=note.issued_on,
+                 moment=timezone.make_aware(datetime.combine(note.issued_on, time.min)),
+                 customer_id=note.customer_id, is_third_party=False, bottling_run_id=run.id, delivery_note_id=note.id,
+                 oil_liters=liters, category=normalize_category(run.category) or oil_categories.DEFAULT, category_mode="fixed",
+                 document_type="ddt", document_number=f"{note.number}/{note.year}", document_date=note.issued_on,
+                 notes=f"Vendita di olio confezionato del lotto {run.lot_code}"[:1000],
+                 dop=_run_dop(run, lines) if run.certification else {}, **run_provenance(run, policy))
 
 
 def is_pomace_key(source_key) -> bool:

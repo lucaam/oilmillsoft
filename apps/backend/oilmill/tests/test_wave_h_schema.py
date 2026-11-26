@@ -779,12 +779,18 @@ def test_the_wipe_removes_the_wave_h_data_children_first(client, settings):
                                     price_non_member=D("1"), vat_rate=D("4.00"), product_article=article)
     OwnQueueTicketFactory()
     fmt = article.format
+    # WH-E: a print of labels PROTECTs its lot, article and template; the template is configuration
+    from oilmill.models import LabelPrint, LabelTemplate
+
+    layout = LabelTemplate.objects.create(code="WIPE", name="Modello", width_mm=D("70.0"), height_mm=D("50.0"))
+    LabelPrint.objects.create(run=production.run, format=production.format, article=article, template=layout, mode="full", units=1)
     client.force_login(UserFactory(role="superuser"))
     assert client.post("/api/v1/debug/reset-production-clean/").status_code == 200
     for model in (SupplierPaymentAllocation, SupplierPayment, OliveIntake, FinishedGoodsMovement, ProductArticle, BottlingRun,
-                  QueueTicket, Weighing):
+                  QueueTicket, Weighing, LabelPrint):
         assert not model.objects.exists(), model.__name__
     assert type(fmt).objects.filter(pk=fmt.pk).exists()  # the formats are reference data
+    assert LabelTemplate.objects.filter(pk=layout.pk).exists()
     assert not SupplierPaymentAllocation.objects.filter(pk=allocation.pk).exists()
 
 
@@ -818,12 +824,13 @@ def test_a_lot_of_the_mill_registers_l_l1_and_l2():
     BottlingRun.objects.filter(pk=unlabelled.pk).update(labelled_at=timezone.now())
     labelling = sources.spec_for(sources.labelling_key(unlabelled.pk))
     assert (labelling["code"], labelling["is_third_party"]) == ("L2", False)
-    # a customer's lot keeps TL, and a DDT of the mill's lot is a sale (WH-E), never a T9
+    # a customer's lot keeps TL, and a DDT of the mill's lot is a sale (WH-E: S1/S2/S3 in litres), never a T9
     customer_run = BottlingRunLineFactory().run
     assert sources.spec_for(sources.run_key(customer_run.pk))["code"] == "TL"
     note = DeliveryNoteFactory()
     note.lines.create(kind="packaged", run=run, format=PackagingFormatFactory(), units=1, liters=D("5.00"))
-    assert sources.spec_for(sources.ddt_key(note.pk, run.pk)) is None
+    sale = sources.spec_for(sources.ddt_key(note.pk, run.pk))
+    assert (sale["code"], sale["is_third_party"], sale["oil_liters"]) == ("S1", False, D("5.00"))
 
 
 @pytest.mark.django_db
@@ -834,8 +841,8 @@ def test_the_wave_h_placeholders_are_neutral():
                    purchases.record_intake(weighing, actor=None), purchases.void_intake(1, {}, actor=None),
                    purchases.price_intake(1, {}, actor=None), purchases.approve_intake(1, actor=None),
                    purchases.record_supplier_payment({}, actor=None), purchases.void_supplier_payment(1, {}, actor=None),
-                   finished_goods.record_production(None, actor=None), finished_goods.reverse_movement(1, {}, actor=None),
-                   finished_goods.record_movement(None, None, kind="gift", units=1, occurred_at=None, actor=None)):
+                   # WH-E filled the writers of the finished goods (test_finished_goods.py): no lot, no movement
+                   finished_goods.record_production(None, actor=None)):
         assert result is None
     assert purchases.on_own_milling_completed(batch, actor=None) == ([], [])
     assert purchases.on_own_milling_reopened(batch, actor=None) == []
