@@ -42,10 +42,16 @@ docs/specs/amministrazione-parere-ondata-f.md §1, which prevails).
   ``bottling_autoclose`` (services.delivery_notes), else with ``close_order`` (409
   ``liters_mismatch``); voiding a DDT reopens it.
 
-Lock order (§1.4): the tanks (7), then the requests, the lots and the DDTs (11), the counters
-last (13). The SIAN hooks run after the writes, in the same transaction; ``bottling.updated``
-goes to the staff group once committed; the audit carries ids, customer numbers, kg, litres,
-codes and the reasons only, never a name.
+Lock order (§1.4): the tanks (7), then the requests, the lots and the DDTs (11), the SIAN lines
+of their keys (12: the hooks run after the writes, in the same transaction), the counters last
+(13); a TL allocates its lot (13) before the line of the new lot (``run:<id>``), a key no other
+transaction can hold yet. Every path that writes a row referencing a tank (a movement, a lot,
+a SIAN line, the preferred tank of a request) locks that tank first: the foreign keys are
+``DEFERRABLE INITIALLY DEFERRED``, so their check takes the tank's row (``FOR KEY SHARE``) at the
+commit, after every other lock, and waits for whoever holds the tank; a path holding the request
+there would deadlock with a TL or a reversal, which hold the tank and wait for the request.
+``bottling.updated`` goes to the staff group once committed; the audit carries ids, customer
+numbers, kg, litres, codes and the reasons only, never a name.
 """
 
 import logging
@@ -647,7 +653,9 @@ def update_order(order_id, data, *, actor):
     if data.get("preferred_tank_id") not in (None, ""):
         tank = _tank(data["preferred_tank_id"], "preferred_tank_id")
     with transaction.atomic():
-        order = _lock_order(order_id)
+        # 7. the new preferred tank: the request references it (its key checked at the commit)
+        stock.lock_tanks(tank)
+        order = _lock_order(order_id)  # 11
         _require_open(order)
         current = [(line.format, line.quantity) for line in order.lines.select_related("format").order_by("id")]
         before = _order_audit(order, current)
@@ -808,6 +816,7 @@ def reopen(order_ids, *, actor, note_id) -> list:
 def lock_orders(order_ids) -> dict:
     ids = sorted({order_id for order_id in order_ids if order_id is not None})
     return {order.id: order for order in BottlingOrder.objects.select_for_update().filter(pk__in=ids).order_by("id")}
+
 
 
 # --- the TL ---------------------------------------------------------------------------------------
@@ -1090,10 +1099,10 @@ def record_labelling(run_id, *, labelled_on=None, reason="", actor):
     reason, 400 ``late_reason_required``, and the warning ``late_registration``), never before
     the TL (400 ``invalid_date``). 404; 409 ``lot_reversed``, ``already_labelled`` (a TL, or a TL1
     already labelled), ``lot_delivered`` (every unit already given back: nothing of it is left
-    to label at the mill). Under lock: the request, then the lot. Then
-    ``sian_hooks.on_bottling_labelled`` and the audit ``bottling.run_labelled``; after it the
-    sign of the lot is no longer due."""
-    found = BottlingRun.objects.filter(pk=run_id).values("order_id").first()
+    to label at the mill). Under lock, as the TL and its reversal: the lot's tank, the request,
+    then the lot. Then ``sian_hooks.on_bottling_labelled`` and the audit ``bottling.run_labelled``;
+    after it the sign of the lot is no longer due."""
+    found = BottlingRun.objects.filter(pk=run_id).values("tank_id", "order_id").first()
     if found is None:
         raise BottlingError(404, "not_found", "Lotto non trovato.")
     try:
@@ -1102,6 +1111,10 @@ def record_labelling(run_id, *, labelled_on=None, reason="", actor):
         extra = {**exc.extra, "field": "reason" if exc.code == "late_reason_required" else "labelled_on"}
         raise BottlingError(exc.status, exc.code, str(exc), **extra) from None
     with transaction.atomic():
+        # 7. the tank first (a lot never changes tank): the TL2 references it, and the check of that
+        # key at the commit would wait for a TL or a reversal holding the tank and waiting for the
+        # request this transaction holds (a deadlock)
+        stock.lock_tanks(found["tank_id"])
         order = _lock_order(found["order_id"])  # 11
         run = (BottlingRun.objects.select_for_update(of=("self",)).select_related("owner", "tank")
                .prefetch_related("lines__format").get(pk=run_id))
