@@ -82,6 +82,11 @@ export const AUDIT_EVENT_TYPES = [
   'haccp.register_changed', 'haccp.entry_recorded', 'haccp.entry_voided',
   'haccp.nc_opened', 'haccp.nc_updated', 'haccp.nc_closed', 'haccp.nc_verified',
   'haccp.document_recorded', 'haccp.document_voided',
+  // WG-F: the e-invoices (drafts, generation, sending, SdI receipts, the ZIP, the courtesy copy), the
+  // commercial documents of the cash register, the customer's billing data checked
+  'einvoice.draft_created', 'einvoice.draft_updated', 'einvoice.draft_deleted', 'einvoice.generated', 'einvoice.regenerated',
+  'einvoice.sent', 'einvoice.receipt_imported', 'einvoice.discarded', 'einvoice.courtesy_copy_delivered', 'einvoice.copy_printed',
+  'einvoice.exported', 'rt_document.recorded', 'customer.einvoice_checked',
   // no longer written, older events keep them: F8 replaced customer.notification_sent with
   // customer.notification_requested, F6+ADM-2 the tank movements with stock.movement_recorded
   'customer.notification_sent',

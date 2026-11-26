@@ -1,0 +1,217 @@
+// Shared helpers of the e-invoicing package (WG-F, docs/specs/parere-ondata-g.md §3): the API
+// paths, the closed lists (states, document types, sources, payment methods, RT kinds), the text
+// of a refusal or a warning (`einvoicing.codes.<code>` with its data, else describeError), the
+// decimal strings of the forms (never floats: unit prices 8 decimals, quantities 3, rates 2,
+// amounts 2) and the downloads of the protected files (through the blob helper of lib/api.js).
+import i18n from '../../i18n'
+import { ApiError, apiFetch, apiFetchBlob, describeError } from '../../lib/api'
+import { formatDateTime, formatEuro } from '../../lib/format'
+
+export const EINVOICES_PATH = '/einvoices/'
+export const SERIES_PATH = '/einvoices/series/'
+export const CODE_TABLES_PATH = '/einvoices/code-tables/'
+export const RECEIPTS_PATH = '/einvoices/receipts/'
+export const EXPORT_ZIP_PATH = '/einvoices/export-zip/'
+export const RT_DOCUMENTS_PATH = '/rt-documents/'
+export const POLICY_PATH = '/admin-policy/einvoicing/'
+
+export const einvoicePath = (id) => `${EINVOICES_PATH}${id}/`
+export const actionPath = (id, action) => `${einvoicePath(id)}${action}/`
+export const xmlPath = (id) => `${einvoicePath(id)}xml/`
+export const pdfPath = (id) => `${einvoicePath(id)}pdf/`
+export const transmissionXmlPath = (id, transmissionId) => `${einvoicePath(id)}transmissions/${transmissionId}/xml/`
+export const receiptFilePath = (id, receiptId) => `${einvoicePath(id)}receipts/${receiptId}/file/`
+export const customerCheckPath = (customerId) => `${EINVOICES_PATH}customers/${customerId}/check/`
+
+export const STATUSES = Object.freeze(['draft', 'generated', 'sent', 'delivered', 'issued_not_delivered', 'rejected', 'discarded'])
+export const STATUS_COLORS = Object.freeze({
+  draft: 'hollow', generated: 'primary', sent: 'accent', delivered: 'success', issued_not_delivered: 'warning',
+  rejected: 'danger', discarded: 'default',
+})
+// the tabs of the page and the states each lists (`all`: no filter)
+export const TABS = Object.freeze({
+  drafts: Object.freeze(['draft']),
+  issued: Object.freeze(['generated', 'sent', 'delivered', 'issued_not_delivered']),
+  rejected: Object.freeze(['rejected', 'discarded']),
+  all: Object.freeze([]),
+})
+export const TAB_IDS = Object.freeze(Object.keys(TABS))
+// TD01 immediate, TD24 deferred (the self-invoice is always a TD01), TD04 the credit note
+export const DOCUMENT_TYPES = Object.freeze(['TD01', 'TD24', 'TD04'])
+export const INVOICE_TYPES = Object.freeze(['TD01', 'TD24'])
+export const SOURCES = Object.freeze(['partita', 'byproduct_sale', 'free', 'self_invoice'])
+export const LIST_SOURCES = Object.freeze([...SOURCES, 'credit_note'])
+export const PAYMENT_METHODS = Object.freeze(Array.from({ length: 23 }, (_, index) => `MP${String(index + 1).padStart(2, '0')}`))
+export const RT_KINDS = Object.freeze(['sale', 'void', 'return'])
+export const RECEIPT_KINDS = Object.freeze(['RC', 'MC', 'NS'])
+export const RECEIPT_COLORS = Object.freeze({ RC: 'success', MC: 'warning', NS: 'danger' })
+export const REASON_MIN = 10
+export const REASON_MAX = 200
+export const NOTES_MAX = 1000
+export const MAX_RECEIPTS = 50
+export const PAGE_SIZE = 25
+// the fields the customer edits for the e-invoices (the customer API takes them from the STAFF)
+export const CUSTOMER_FIELDS = Object.freeze(['sdi_recipient_code', 'pec', 'fiscal_regime_code'])
+export const SDI_CODE_RE = /^[A-Z0-9]{7}$/
+export const RT_NUMBER_RE = /^[0-9]{4}-[0-9]{4}$/
+export const RT_SERIAL_RE = /^[A-Z0-9]{1,20}$/
+export const FISCAL_REGIME_RE = /^RF[0-9]{2}$/
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+export const isEmail = (value) => EMAIL_RE.test(String(value ?? '').trim())
+
+export const loadSeries = (options) => apiFetch(SERIES_PATH, options)
+export const loadCodeTables = (day, options) => apiFetch(`${CODE_TABLES_PATH}${day ? `?date=${day}` : ''}`, options)
+export const loadPolicy = (options) => apiFetch(POLICY_PATH, options)
+
+// --- texts ------------------------------------------------------------------------------------
+
+const has = (key) => i18n.exists(key)
+const dayText = (value) => (value ? formatDateTime(`${value}T12:00:00`, { dateStyle: 'short' }) : '')
+export const formatDay = (value) => (value ? dayText(value) : '—')
+export const statusText = (status) => (has(`einvoicing.statuses.${status}`) ? i18n.t(`einvoicing.statuses.${status}`) : String(status ?? ''))
+export const fieldText = (field) => (has(`einvoicing.fields.${field}`) ? i18n.t(`einvoicing.fields.${field}`) : String(field))
+export const paymentMethodText = (code) => (code ? `${code} · ${i18n.t(`einvoicing.payment_methods.${code}`, { defaultValue: code })}` : '—')
+
+// The number of an e-invoice for people: "A/12 del 25/11/2026", a draft "Bozza n. 7"
+export function einvoiceLabel(einvoice) {
+  if (!einvoice) return ''
+  if (einvoice.number_text) {
+    return einvoice.issued_on
+      ? i18n.t('einvoicing.label_number_date', { number: einvoice.number_text, date: dayText(einvoice.issued_on) })
+      : einvoice.number_text
+  }
+  return i18n.t('einvoicing.label_draft', { id: einvoice.id })
+}
+
+// The values a code's text interpolates, from the refusal's or the warning's own data (ids,
+// codes, field names, amounts as strings, ISO dates: never a name)
+function codeValues(data = {}) {
+  const join = (values) => (Array.isArray(values) ? values.join(', ') : '')
+  return {
+    ...data,
+    fields: Array.isArray(data.fields) ? data.fields.map(fieldText).join(', ') : '',
+    error_codes: join(data.error_codes),
+    allowed: join(data.allowed),
+    status: data.status ? statusText(data.status) : '',
+    deadline: dayText(data.deadline),
+    previous_date: dayText(data.previous_date),
+    original_date: dayText(data.original_date),
+    operation_date: dayText(data.operation_date),
+    amount: data.amount ? formatEuro(data.amount) : '',
+    available: data.available ? formatEuro(data.available) : '',
+    original_amount: data.original_amount ? formatEuro(data.original_amount) : '',
+    breakdown_total: data.breakdown_total ? formatEuro(data.breakdown_total) : '',
+    certified: data.certified ? formatEuro(data.certified) : '',
+    vat_regime: data.vat_regime ? i18n.t(`credits.vat_regimes.${data.vat_regime}`, { defaultValue: data.vat_regime }) : '',
+    line: Number.isInteger(data.index) ? data.index + 1 : data.line_number ?? '',
+  }
+}
+
+// The text of a stable code (a refusal of the API, an error or a warning of the checks):
+// einvoicing.codes.<code>, else credits.errors.<code> (the fiscal document and its links), else null
+export function codeText(code, data = {}) {
+  if (!code) return null
+  const values = codeValues(data)
+  for (const key of [`einvoicing.codes.${code}`, `credits.errors.${code}`]) {
+    if (has(key)) return i18n.t(key, values)
+  }
+  return null
+}
+
+// A check's error or warning ({code, ...}) as a text: its code's, else the server's detail
+export const itemText = (item) => codeText(item?.code, item) ?? item?.detail ?? String(item?.code ?? '')
+
+// The text of a failed request: the code's, else describeError with the fallback key
+export function errorText(error, fallbackKey) {
+  if (error instanceof ApiError && error.code) {
+    const text = codeText(error.code, error.data || {})
+    if (text) return text
+  }
+  return describeError(error, i18n.t(fallbackKey))
+}
+
+// The other errors a refusal lists: the generation's checks (`errors`, each a code) after the
+// first, the file's validation (`errors` of schema_invalid: {code, path, message})
+export function errorDetails(error) {
+  const list = error instanceof ApiError && Array.isArray(error.data?.errors) ? error.data.errors : []
+  if (error?.code === 'schema_invalid') return list.map((item) => [item.path, item.message].filter(Boolean).join(': '))
+  return list.slice(1).map(itemText)
+}
+
+// --- decimal strings ------------------------------------------------------------------------
+
+// "12,5" -> "12.5": a non-negative decimal of at most `places` decimals, or null
+export function decimalText(value, places) {
+  const text = String(value ?? '').trim().replace(',', '.')
+  const pattern = new RegExp(`^\\d+(\\.\\d{1,${places}})?$`)
+  if (!pattern.test(text)) return null
+  const [whole, fraction] = text.split('.')
+  return fraction === undefined ? String(BigInt(whole)) : `${BigInt(whole)}.${fraction}`
+}
+
+const isZero = (text) => text !== null && /^0+(\.0+)?$/.test(text)
+export const parsePrice = (value) => decimalText(value, 8)
+export const parseQuantity = (value) => {
+  const text = decimalText(value, 3)
+  return text === null || isZero(text) ? null : text
+}
+export const parseRate = (value) => {
+  const text = decimalText(value, 2)
+  return text === null || Number(text) > 100 ? null : text
+}
+// an amount at the cent, zero allowed
+export const parseMoney = (value) => decimalText(value, 2)
+export const isZeroRate = (value) => isZero(decimalText(value, 2))
+
+// "12.300" -> "12.3", "5.000" -> "5": a decimal string without its trailing zeros (the inputs)
+export function trimDecimal(value) {
+  if (value === null || value === undefined || value === '') return ''
+  const text = String(value)
+  return text.includes('.') ? text.replace(/0+$/, '').replace(/\.$/, '') : text
+}
+
+const scaled = (text, places) => {
+  const [whole, fraction = ''] = String(text).split('.')
+  return BigInt(`${whole || '0'}${fraction.padEnd(places, '0').slice(0, places)}`)
+}
+
+// `amount` / `quantity` at `places` decimals, half up, with integers (never floats): the gross
+// unit price of a free line kept gross (the API stores the gross amount and the quantity). null
+// when either is not a positive decimal.
+export function divideDecimal(amount, quantity, places = 8) {
+  const a = decimalText(amount, 2)
+  const q = decimalText(quantity, 3)
+  if (a === null || q === null || isZero(q)) return null
+  // amount (10^-2) / quantity (10^-3) in 10^-places units: a * 10^(places + 1) / q
+  const numerator = scaled(a, 2) * 10n ** BigInt(places + 1)
+  const denominator = scaled(q, 3)
+  const units = (numerator * 2n + denominator) / (denominator * 2n)
+  const factor = 10n ** BigInt(places)
+  return trimDecimal(`${units / factor}.${String(units % factor).padStart(places, '0')}`)
+}
+
+// --- downloads ------------------------------------------------------------------------------
+
+function fileNameOf(headers, fallback) {
+  const disposition = headers?.get?.('Content-Disposition') || ''
+  const encoded = /filename\*=utf-8''([^;]+)/i.exec(disposition)
+  const quoted = /filename="([^"]+)"/.exec(disposition)
+  return encoded ? decodeURIComponent(encoded[1]) : quoted ? quoted[1] : fallback
+}
+
+// A file of the protected archive (the XML, a receipt, the courtesy copy, the ZIP): through the
+// blob path of lib/api.js (credentials, CSRF, the DRF error), saved with the name it comes with.
+// `options` for a POST (the ZIP: { method, body }).
+export async function downloadFile(path, fallbackName, options = {}) {
+  const { blob, headers } = await apiFetchBlob(path, options)
+  const name = fileNameOf(headers, fallbackName)
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return name
+}

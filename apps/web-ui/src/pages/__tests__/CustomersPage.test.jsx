@@ -37,6 +37,13 @@ vi.mock('../../features/stock/CustomerStockPanel', () => ({
   ),
 }))
 
+// ... and the "Fattura elettronica" tab (WG-F), after them
+const { einvoiceTab } = vi.hoisted(() => ({ einvoiceTab: vi.fn() }))
+vi.mock('../../features/einvoicing/CustomerEInvoicePanel', () => ({
+  customerEInvoiceTab: einvoiceTab,
+  default: ({ customer }) => <p data-test-subj="einvoice-panel">{`fattura elettronica di ${customer.customer_number}`}</p>,
+}))
+
 import CustomersPage from '../CustomersPage'
 
 const OFFICE = { id: 5, role: 'office', username: 'e2e.office' }
@@ -103,6 +110,7 @@ beforeEach(() => {
   accountTab.mockReset().mockReturnValue(null)
   complianceTab.mockReset().mockReturnValue(null)
   stockTab.mockReset().mockReturnValue(null)
+  einvoiceTab.mockReset().mockReturnValue(null)
   addToast.mockReset()
   undoStore.setLastAction(null)
   installApi()
@@ -151,6 +159,20 @@ describe('customer edit flyout and the Phase 2 tabs', { timeout: 60_000 }, () =>
     fireEvent.click(within(panel).getByTestId('stock-tab'))
     expect(within(panel).getByTestId('stock-panel')).toHaveTextContent('deposito di C0007 per office')
     expect(within(panel).getByTestId('stock-panel')).toHaveAttribute('data-has-changed', 'true')
+    expect(saveButton(panel)).not.toBeInTheDocument()
+  })
+
+  it('puts the e-invoicing tab (WG-F) last, with the same panel contract', async () => {
+    stockTab.mockReturnValue({ id: 'stock', labelKey: 'admin_policies.tabs.stock', 'data-test-subj': 'stock-tab' })
+    einvoiceTab.mockReturnValue({ id: 'einvoice', labelKey: 'einvoicing.customer.tab', 'data-test-subj': 'einvoice-customer-tab' })
+    renderPage()
+    const panel = await openEdit()
+    expect(einvoiceTab).toHaveBeenCalledWith(expect.objectContaining({ user: OFFICE, customer: expect.objectContaining({ id: 7 }) }))
+    const tabs = [...panel.querySelectorAll('[role="tab"]')].map((tab) => tab.getAttribute('data-test-subj'))
+    expect(tabs).toEqual(['customer-form-tab', 'stock-tab', 'einvoice-customer-tab'])
+    expect(within(panel).getByTestId('einvoice-customer-tab')).toHaveTextContent('Fattura elettronica')
+    fireEvent.click(within(panel).getByTestId('einvoice-customer-tab'))
+    expect(within(panel).getByTestId('einvoice-panel')).toHaveTextContent('fattura elettronica di C0007')
     expect(saveButton(panel)).not.toBeInTheDocument()
   })
 })

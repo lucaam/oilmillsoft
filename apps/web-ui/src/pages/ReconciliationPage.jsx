@@ -197,16 +197,28 @@ function PartiteTab({ user }) {
   )
 }
 
+// The document of an item (DOCUMENT_AMOUNT_MISMATCH, RT_POS_MISMATCH): its amount, its payments
+// with their method (the POS ones against the RT's electronic part), its sales and its partite. A
+// failed read says so (`recon-document-error`), it is never an empty document.
 function DocumentFlyout({ documentId, onClose }) {
   const { t } = useTranslation()
   const [document, setDocument] = useState(null)
+  const [error, setError] = useState('')
   useEffect(() => {
-    apiFetch(`/fiscal-documents/${documentId}/`).then(setDocument).catch(() => setDocument(null))
+    const request = new AbortController()
+    setError('')
+    apiFetch(`/fiscal-documents/${documentId}/`, { signal: request.signal }).then(setDocument).catch((err) => {
+      if (err?.name === 'AbortError') return
+      setDocument(null)
+      setError(errorText(err, 'reconciliation.document.load_failed', 'reconciliation'))
+    })
+    return () => request.abort()
   }, [documentId])
   return (
     <EuiFlyout onClose={onClose} size="s" ownFocus aria-labelledby="recon-document-title" data-test-subj="recon-document-flyout">
       <EuiFlyoutHeader hasBorder><EuiTitle size="s"><h2 id="recon-document-title">{document ? documentLabel(t, document) : '…'}</h2></EuiTitle></EuiFlyoutHeader>
       <EuiFlyoutBody>
+        {error && <EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="recon-document-error" />}
         {document && (
           <EuiText size="s">
             <p>{t('reconciliation.document.amount', { amount: formatEuro(document.amount), paid: formatEuro(document.paid_amount), linked: formatEuro(document.linked_amount) })}</p>
@@ -426,6 +438,12 @@ function ItemsTab({ user }) {
     }
     if (item.code === 'MILLING_WITHOUT_SIAN' && item.ticket) {
       return `${t('reconciliation.subject.ticket', { number: item.ticket.queue_number })} · ${t('reconciliation.sian_missing', { oil: formatKg(item.details?.oil_kg) })}`
+    }
+    // wave G (WG-F, §3.6): the RT's electronic part against the POS payments of the document
+    if (item.code === 'RT_POS_MISMATCH' && item.document) {
+      return `${t('reconciliation.subject.document', { document: documentLabel(t, item.document), amount: formatEuro(item.document.amount) })} · ${t('reconciliation.rt_pos_mismatch', {
+        electronic: formatEuro(item.details?.amount_electronic), pos: formatEuro(item.details?.pos_payments), difference: formatEuro(item.details?.difference),
+      })}`
     }
     // the cause of a document's item: voided_sales (ADM-6), cancelled_credits, no_match
     // wave G (WG-S): the vegetation water stored beyond the limit (L. 574/1996 art. 6)

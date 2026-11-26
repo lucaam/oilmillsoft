@@ -1,0 +1,425 @@
+const fs = require('fs')
+const { test, expect } = require('@playwright/test')
+const { apiAs, loginAs } = require('./authHelper')
+const { creditsApi } = require('./helpers/credits')
+const { openEdit } = require('./helpers/customers')
+const { dismissToasts } = require('./helpers/lists')
+const { MILL_VAT, einvoicesApi } = require('./helpers/einvoices')
+const { pickCustomer } = require('./helpers/weighings')
+
+// WG-F, e-invoicing (docs/specs/parere-ondata-g.md §3): the office bills a milled partita from the
+// page (draft, checks, header, generation with the series' number), downloads the FatturaPA XML,
+// marks it sent by hand, imports the SdI's delivery receipt and hands the courtesy copy over
+// (F-01, F-02, F-11); a free invoice for a customer without CAP is blocked by the checks until
+// the customer is completed (F-04), and the customer's FatturaPA tab saves the recipient code; the
+// administrator issues the credit note TD04 of a delivered invoice (F-05) and, after a rejection
+// with its errors, generates the file again and then voids it (F-10); the mill's FatturaPA data,
+// the e-invoicing policy and the RT's commercial document with its POS mismatch (F-17). The
+// adapter is the manual one: nothing is sent to any provider. Each test makes its own customers
+// (WGFE<nn>) and sets the mill's FatturaPA data for its duration only.
+
+test.describe.configure({ timeout: 180_000 })
+
+// "104.00" -> /104[.,]00/: an amount in either language; the field's name in either
+const POSTAL_CODE = /CAP|Postal code/
+const amountPattern = (value) => new RegExp(String(value).replace('.', '[.,]'))
+const post = (path) => (response) => response.request().method() === 'POST' && response.url().endsWith(`/api/v1${path}`)
+
+async function withAdmin(fn) {
+  const admin = await apiAs('admin')
+  try {
+    const e = einvoicesApi(admin.request)
+    return await e.withMill(() => fn(e, admin))
+  } finally {
+    await admin.dispose()
+  }
+}
+
+const flyoutOf = (page) => page.locator('[data-test-subj="einvoice-flyout"]')
+
+// A click on a button the global toasts may cover (the flyouts' footers, the bottom of a page): the
+// toasts of the office's events (a customer changed, a payment recorded) are dismissed first
+async function press(page, locator) {
+  await dismissToasts(page)
+  await locator.click()
+}
+const statusOf = (page) => flyoutOf(page).locator('[data-test-subj="einvoice-status"]')
+
+// the generation of the open draft, confirmed: its answer
+async function generate(page) {
+  const flyout = flyoutOf(page)
+  await expect(flyout.locator('[data-test-subj="einvoice-generate"]')).toBeEnabled()
+  await press(page, flyout.locator('[data-test-subj="einvoice-generate"]'))
+  const generated = page.waitForResponse((response) => response.request().method() === 'POST' && /\/api\/v1\/einvoices\/\d+\/generate\/$/.test(response.url()))
+  await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
+  const response = await generated
+  expect(response.status()).toBe(200)
+  expect(response.request().headers()['idempotency-key']).toBeTruthy()
+  await expect(statusOf(page)).toHaveText(/^(Generata|Generated)$/)
+  return response.json()
+}
+
+test.describe('Fatturazione elettronica', () => {
+  test("l'ufficio fattura una partita: bozza, controlli, numero, XML, invio a mano, consegna e copia di cortesia", async ({ page }) => {
+    await withAdmin(async (e) => {
+      const customer = await e.customer()
+      const ticket = await e.closedPartita(customer)
+      await loginAs(page, 'office')
+      await page.goto('/einvoices')
+      await expect(page.locator('[data-test-subj="einvoice-manual-notice"]')).toBeVisible()
+
+      let draft
+      await test.step('A draft from the partita: the summary of its charges, the courtesy copy warned', async () => {
+        await page.locator('[data-test-subj="einvoice-new-open"]').click()
+        const create = page.locator('[data-test-subj="einvoice-new"]')
+        await pickCustomer(page, create, customer.customer_number, { picker: 'einvoice-new-customer' })
+        await create.locator(`[data-test-subj="einvoice-new-ticket-${ticket.id}"]`).check()
+        const created = page.waitForResponse(post('/einvoices/'))
+        await press(page, create.locator('[data-test-subj="einvoice-new-save"]'))
+        const response = await created
+        expect(response.status()).toBe(201)
+        expect(response.request().headers()['idempotency-key']).toBeTruthy()
+        expect(response.request().postDataJSON()).toEqual({ source: 'partita', document_type: 'TD01', ticket_ids: [ticket.id] })
+        draft = await response.json()
+        expect(draft).toMatchObject({ status: 'draft', number: null, document_type: 'TD01', customer_id: customer.id })
+        const flyout = flyoutOf(page)
+        await expect(statusOf(page)).toHaveText(/^(Bozza|Draft)$/)
+        await expect(page).toHaveURL(new RegExp(`einvoice=${draft.id}`))
+        // the description is the server's (Italian, as in the file), editable while a draft
+        await expect(flyout.locator('[data-test-subj="einvoice-line-description-1"]')).toHaveValue(new RegExp(`partita n\\. ${ticket.queue_number} `))
+        await expect(flyout.locator('[data-test-subj="einvoice-total"]')).toContainText(amountPattern(draft.total_amount))
+        await expect(flyout.locator('[data-test-subj="einvoice-checks-errors"]')).toHaveCount(0)
+        await expect(flyout.locator('[data-test-subj="einvoice-check-courtesy_copy_required"]')).toBeVisible()
+      })
+
+      await test.step('The header is saved, only what changed', async () => {
+        const flyout = flyoutOf(page)
+        await flyout.locator('[data-test-subj="einvoice-form-notes"]').fill('Molitura conto terzi')
+        await expect(flyout.locator('[data-test-subj="einvoice-generate"]')).toBeDisabled()
+        const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1/einvoices/${draft.id}/`))
+        await press(page, flyout.locator('[data-test-subj="einvoice-save"]'))
+        const response = await saved
+        expect(response.status()).toBe(200)
+        expect(response.request().postDataJSON()).toEqual({ notes: 'Molitura conto terzi' })
+      })
+
+      let invoice
+      await test.step('Generated: the number of the series, the file named for the SdI, then immutable', async () => {
+        invoice = await generate(page)
+        expect(invoice.number_text).toMatch(/^A\/\d+$/)
+        expect(invoice.file_name).toMatch(new RegExp(`^IT${MILL_VAT}_\\w{5}\\.xml$`))
+        const flyout = flyoutOf(page)
+        await expect(flyout.locator('[data-test-subj="einvoice-flyout-title"]')).toContainText(invoice.number_text)
+        await expect(flyout.locator('[data-test-subj="einvoice-file-name"]')).toHaveText(invoice.file_name)
+        await expect(flyout.locator('[data-test-subj="einvoice-save"]')).toHaveCount(0)
+        await expect(flyout.locator('[data-test-subj="einvoice-delete"]')).toHaveCount(0)
+        // a generated invoice never changes: the API says so too
+        expect((await e.client.patch(`/einvoices/${invoice.id}/`, { notes: 'x' })).status()).toBe(409)
+      })
+
+      await test.step('The XML: FPR12, its number, 0000000 with the customer\'s tax code', async () => {
+        const download = page.waitForEvent('download')
+        await press(page, flyoutOf(page).locator('[data-test-subj="einvoice-download-xml"]'))
+        const file = await download
+        expect(file.suggestedFilename()).toBe(invoice.file_name)
+        const xml = fs.readFileSync(await file.path(), 'utf8')
+        expect(xml).toContain('<FormatoTrasmissione>FPR12</FormatoTrasmissione>')
+        expect(xml).toContain(`<Numero>${invoice.number_text}</Numero>`)
+        expect(xml).toContain('<CodiceDestinatario>0000000</CodiceDestinatario>')
+        expect(xml).toContain('<CodiceFiscale>RSSMRA80A01H501U</CodiceFiscale>')
+        expect(xml).toContain(`<ImportoTotaleDocumento>${invoice.total_amount}</ImportoTotaleDocumento>`)
+      })
+
+      await test.step('Sent by hand with the SdI id', async () => {
+        const flyout = flyoutOf(page)
+        await flyout.locator('[data-test-subj="einvoice-sdi-id"]').fill('4410325')
+        const sent = page.waitForResponse(post(`/einvoices/${invoice.id}/mark-sent/`))
+        await press(page, flyout.locator('[data-test-subj="einvoice-mark-sent"]'))
+        expect((await sent).request().postDataJSON()).toEqual({ sdi_id: '4410325' })
+        await expect(statusOf(page)).toHaveText(/^(Inviata|Sent)$/)
+      })
+
+      await test.step('The delivery receipt (RC) certifies the partita', async () => {
+        const flyout = flyoutOf(page)
+        await press(page, flyout.locator('[data-test-subj="einvoice-import-receipt"]'))
+        const modal = page.locator('[data-test-subj="einvoice-receipts-modal"]')
+        await modal.locator('[data-test-subj="einvoice-receipts-file"]').setInputFiles({
+          name: `${invoice.file_name.replace('.xml', '')}_RC_001.xml`, mimeType: 'application/xml', buffer: e.receiptXml('RC', invoice.file_name),
+        })
+        const imported = page.waitForResponse(post('/einvoices/receipts/'))
+        await press(page, modal.locator('[data-test-subj="einvoice-receipts-send"]'))
+        expect((await imported).status()).toBe(201)
+        const result = modal.locator('[data-test-subj="einvoice-receipt-result-0"]')
+        await expect(result).toHaveAttribute('data-ok', 'true')
+        await expect(result).toContainText(/Consegnata|Delivered/)
+        await modal.locator('[data-test-subj="einvoice-receipts-close"]').click()
+        await expect(statusOf(page)).toHaveText(/^(Consegnata|Delivered)$/)
+        await expect(flyout.locator('[data-test-subj="einvoice-receipts"]')).toContainText(/Ricevuta di consegna|Delivery receipt/)
+        await expect(flyout.locator('[data-test-subj="einvoice-fiscal-document"]')).toContainText(/Certifica|Certifies/)
+        expect((await e.client.getJson(`/fiscal-documents/${invoice.fiscal_document_id}/`)).certifies).toBe(true)
+      })
+
+      await test.step('The courtesy copy: the PDF, then handed over', async () => {
+        const flyout = flyoutOf(page)
+        const download = page.waitForEvent('download')
+        await press(page, flyout.locator('[data-test-subj="einvoice-pdf"]'))
+        expect((await download).suggestedFilename()).toMatch(/\.pdf$/)
+        await press(page, flyout.locator('[data-test-subj="einvoice-courtesy-done"]'))
+        const given = page.waitForResponse(post(`/einvoices/${invoice.id}/courtesy-copy/`))
+        await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
+        expect((await given).status()).toBe(200)
+        await expect(flyout.locator('[data-test-subj="einvoice-courtesy-done"]')).toHaveCount(0)
+      })
+
+      await test.step('The issued tab lists it, delivered', async () => {
+        await page.locator('[data-test-subj="einvoice-flyout"] [data-test-subj="euiFlyoutCloseButton"]').click()
+        await page.locator('[data-test-subj="einvoice-tab-issued"]').click()
+        const row = page.locator(`[data-test-subj="einvoice-row-${invoice.id}"]`)
+        await expect(row).toContainText(invoice.number_text)
+        await expect(row.locator('[data-test-subj="einvoice-row-status"]')).toHaveText(/^(Consegnata|Delivered)$/)
+        await expect(row.locator('[data-test-subj="einvoice-row-courtesy"]')).toHaveCount(0)
+      })
+    })
+  })
+
+  test("l'ufficio completa i dati del cliente: senza CAP la fattura libera non si genera, con il CAP e il codice destinatario sì", async ({ page }) => {
+    await withAdmin(async (e, admin) => {
+      const customer = await e.customer({ postal_code: '' })
+      await loginAs(page, 'office')
+
+      await test.step('The customer\'s FatturaPA tab names what is missing and saves the recipient code', async () => {
+        await page.goto('/customers')
+        await openEdit(page, customer.customer_number)
+        await page.locator('[data-test-subj="einvoice-customer-tab"]').click()
+        const panel = page.locator('[data-test-subj="einvoice-customer-panel"]')
+        await expect(panel.locator('[data-test-subj="einvoice-customer-missing"]')).toContainText(POSTAL_CODE)
+        await expect(panel.locator('[data-test-subj="einvoice-customer-channel"]')).toContainText('0000000')
+        await panel.locator('[data-test-subj="einvoice-customer-sdi_recipient_code"]').fill('m5uxcr1')
+        const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1/customers/${customer.id}/`))
+        await press(page, panel.locator('[data-test-subj="einvoice-customer-save"]'))
+        const response = await saved
+        expect(response.status()).toBe(200)
+        expect(response.request().postDataJSON()).toEqual({ sdi_recipient_code: 'M5UXCR1' })
+        expect(response.request().headers()['if-match']).toBe(`"${customer.version}"`)
+        await expect(panel.locator('[data-test-subj="einvoice-customer-channel"]')).toContainText('M5UXCR1')
+        const checked = page.waitForResponse(post(`/einvoices/customers/${customer.id}/check/`))
+        await press(page, panel.locator('[data-test-subj="einvoice-customer-checked"]'))
+        expect((await checked).status()).toBe(200)
+        await expect(panel.locator('[data-test-subj="einvoice-customer-checked-at"]')).not.toHaveText(/^(Mai|Never)$/)
+        await press(page, page.locator('[data-test-subj="customer-form-cancel"]'))
+      })
+
+      let draft
+      await test.step('A free invoice: gross lines at 4 %, refused while the CAP is missing', async () => {
+        await page.goto('/einvoices')
+        await page.locator('[data-test-subj="einvoice-new-open"]').click()
+        const create = page.locator('[data-test-subj="einvoice-new"]')
+        await create.locator('[data-test-subj="einvoice-new-source-free"]').click()
+        await pickCustomer(page, create, customer.customer_number, { picker: 'einvoice-new-customer' })
+        await create.locator('[data-test-subj="einvoice-line-0-description"]').fill('Stoccaggio olio in fusti')
+        await create.locator('[data-test-subj="einvoice-line-0-quantity"]').fill('2')
+        await create.locator('[data-test-subj="einvoice-line-0-unit"]').fill('mesi')
+        await create.locator('[data-test-subj="einvoice-line-0-price"]').fill('10,40')
+        await create.locator('[data-test-subj="einvoice-line-0-rate"]').fill('4')
+        const created = page.waitForResponse(post('/einvoices/'))
+        await press(page, create.locator('[data-test-subj="einvoice-new-save"]'))
+        const response = await created
+        expect(response.status()).toBe(201)
+        expect(response.request().postDataJSON()).toEqual({
+          source: 'free', document_type: 'TD01', customer_id: customer.id, prices_include_vat: true,
+          lines: [{ description: 'Stoccaggio olio in fusti', quantity: '2', unit: 'mesi', unit_price: '10.40', vat_rate: '4' }],
+        })
+        draft = await response.json()
+        expect(draft).toMatchObject({ taxable_amount: '20.00', vat_amount: '0.80', total_amount: '20.80' })
+        const flyout = flyoutOf(page)
+        await expect(flyout.locator('[data-test-subj="einvoice-check-customer_data_incomplete"]')).toContainText(POSTAL_CODE)
+        await expect(flyout.locator('[data-test-subj="einvoice-generate"]')).toBeDisabled()
+        // the API refuses it too, and no number is taken
+        const refused = await e.client.post(`/einvoices/${draft.id}/generate/`, {})
+        expect(refused.status()).toBe(400)
+        expect((await refused.json()).code).toBe('customer_data_incomplete')
+      })
+
+      await test.step('With the CAP the checks pass and the invoice goes to the recipient code', async () => {
+        expect((await admin.patch(`/api/v1/customers/${customer.id}/`, { postal_code: '70033' })).ok()).toBeTruthy()
+        const flyout = flyoutOf(page)
+        await press(page, flyout.locator('[data-test-subj="einvoice-recheck"]'))
+        await expect(flyout.locator('[data-test-subj="einvoice-checks-ok"]')).toBeVisible()
+        const invoice = await generate(page)
+        expect(invoice.recipient_snapshot.channel).toEqual({ recipient_code: 'M5UXCR1', pec: '' })
+        await expect(flyout.locator('[data-test-subj="einvoice-facts"]')).toContainText('M5UXCR1')
+        await expect(flyout.locator('[data-test-subj="einvoice-courtesy-done"]')).toHaveCount(0)
+      })
+    })
+  })
+
+  test("l'amministratore emette la nota di credito di una fattura consegnata, e rigenera e poi annulla una fattura scartata", async ({ page }) => {
+    await withAdmin(async (e) => {
+      const customer = await e.customer()
+      const ticket = await e.closedPartita(customer)
+      const invoice = await e.issue(await e.draft({ source: 'partita', ticket_ids: [ticket.id] }))
+      await e.importReceipt(invoice, 'RC')
+      const free = await e.issue(await e.draft({
+        source: 'free', customer_id: customer.id, lines: [{ description: 'Lavaggio olive', unit_price: '20.80', vat_rate: '4.00' }],
+      }))
+      await e.importReceipt(free, 'NS', { errors: [['00305', 'IdFiscaleIVA del cessionario non valido']] })
+      await loginAs(page, 'admin')
+
+      await test.step('The credit note TD04 names the original and is generated', async () => {
+        await page.goto(`/einvoices?tab=issued&einvoice=${invoice.id}`)
+        await expect(statusOf(page)).toHaveText(/^(Consegnata|Delivered)$/)
+        await press(page, flyoutOf(page).locator('[data-test-subj="einvoice-credit-note"]'))
+        const modal = page.locator('[data-test-subj="einvoice-credit-note-modal"]')
+        await modal.locator('[data-test-subj="einvoice-credit-note-reason"]').fill('Prezzo della molitura errato')
+        const created = page.waitForResponse(post(`/einvoices/${invoice.id}/credit-note/`))
+        await modal.locator('[data-test-subj="einvoice-credit-note-confirm"]').click()
+        const response = await created
+        expect(response.status()).toBe(201)
+        const note = await response.json()
+        expect(note).toMatchObject({ document_type: 'TD04', source: 'credit_note', status: 'draft', corrects_id: invoice.id, total_amount: invoice.total_amount })
+        await expect(page).toHaveURL(new RegExp(`einvoice=${note.id}`))
+        await expect(flyoutOf(page).locator('[data-test-subj="einvoice-link-corrects"]')).toContainText(invoice.number_text)
+        const generated = await generate(page)
+        expect(generated.number_text).toMatch(/^A\/\d+$/)
+        // an issued invoice has one credit note only
+        expect((await e.client.post(`/einvoices/${invoice.id}/credit-note/`, { reason: 'Una seconda nota di credito' })).status()).toBe(409)
+      })
+
+      await test.step('A rejection: its errors, a new file with the same number and date', async () => {
+        await page.goto(`/einvoices?tab=rejected&einvoice=${free.id}`)
+        const flyout = flyoutOf(page)
+        await expect(statusOf(page)).toHaveText(/^(Scartata dallo SdI|Rejected by the SdI)$/)
+        await expect(flyout.locator('[data-test-subj="einvoice-receipt-errors"]')).toContainText('00305')
+        await press(page, flyout.locator('[data-test-subj="einvoice-regenerate"]'))
+        const regenerated = page.waitForResponse(post(`/einvoices/${free.id}/regenerate/`))
+        await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
+        const body = await (await regenerated).json()
+        expect(body).toMatchObject({ status: 'generated', number_text: free.number_text, issued_on: free.issued_on })
+        expect(body.file_name).not.toBe(free.file_name)
+        await expect(statusOf(page)).toHaveText(/^(Generata|Generated)$/)
+        await expect(flyout.locator('[data-test-subj^="einvoice-transmission-download-"]')).toHaveCount(2)
+      })
+
+      await test.step('Rejected again, the administrator voids it with a reason', async () => {
+        await e.importReceipt(free, 'NS', { errors: [['00305', 'IdFiscaleIVA del cessionario non valido']] })
+        await page.reload()
+        const flyout = flyoutOf(page)
+        await expect(statusOf(page)).toHaveText(/^(Scartata dallo SdI|Rejected by the SdI)$/)
+        await press(page, flyout.locator('[data-test-subj="einvoice-discard"]'))
+        const modal = page.locator('[data-test-subj="einvoice-discard-modal"]')
+        await modal.locator('[data-test-subj="einvoice-discard-reason"]').fill('Partita IVA del cliente da correggere')
+        const discarded = page.waitForResponse(post(`/einvoices/${free.id}/discard/`))
+        await modal.locator('[data-test-subj="einvoice-discard-confirm"]').click()
+        expect((await discarded).status()).toBe(200)
+        await expect(statusOf(page)).toHaveText(/^(Annullata dopo lo scarto|Voided after the rejection)$/)
+        await expect(flyout.locator('[data-test-subj="einvoice-discard"]')).toHaveCount(0)
+      })
+    })
+  })
+
+  test("una fattura emessa si annulla solo con la nota di credito degli amministratori, mai dai documenti fiscali", async ({ page }) => {
+    await withAdmin(async (e) => {
+      const customer = await e.customer()
+      const invoice = await e.issue(await e.draft({
+        source: 'free', customer_id: customer.id, lines: [{ description: 'Servizio', unit_price: '10.40', vat_rate: '4.00' }],
+      }))
+      await e.importReceipt(invoice, 'RC')
+      await loginAs(page, 'office')
+      await page.goto(`/einvoices?tab=issued&einvoice=${invoice.id}`)
+      await expect(statusOf(page)).toHaveText(/^(Consegnata|Delivered)$/)
+      await expect(flyoutOf(page).locator('[data-test-subj="einvoice-download-xml"]')).toBeVisible()
+      await expect(flyoutOf(page).locator('[data-test-subj="einvoice-credit-note"]')).toHaveCount(0)
+      // its fiscal document is voided only by the credit note: the administrators' credits page
+      // sends there instead of voiding it
+      await loginAs(page, 'admin')
+      await page.goto('/credits')
+      await page.locator('[data-test-subj="credits-tab-documents"]').click()
+      await page.locator('[data-test-subj="fiscal-filter-search"]').fill(invoice.number_text)
+      const row = page.locator(`[data-test-subj="fiscal-row-${invoice.fiscal_document_id}"]`)
+      await expect(row.locator('[data-test-subj="fiscal-badge-sdi"]')).toBeVisible()
+      await expect(row.locator('[data-test-subj="fiscal-void"]')).toHaveCount(0)
+      await row.locator('[data-test-subj="fiscal-einvoice-credit-note"]').click()
+      await expect(page).toHaveURL(/\/einvoices\?tab=issued$/)
+      // and by hand the API refuses it (einvoice_credit_note_required), even to an administrator
+      const voided = await e.client.post(`/fiscal-documents/${invoice.fiscal_document_id}/void/`, { void_kind: 'entry_error', reason: 'Prova di annullo' })
+      expect(voided.status()).toBe(409)
+      expect((await voided.json()).code).toBe('einvoice_credit_note_required')
+    })
+  })
+
+  test("l'amministratore imposta i dati fiscali del frantoio e le regole, e registra un documento RT il cui POS non torna", async ({ page }) => {
+    await withAdmin(async (e) => {
+      await loginAs(page, 'admin')
+
+      await test.step('The mill\'s FatturaPA data in the settings: only the changed field is saved', async () => {
+        await page.goto('/settings')
+        const panel = page.locator('[data-test-subj="settings-einvoice"]')
+        await expect(panel.locator('[data-test-subj="settings-einvoice-seat_city"]')).toHaveValue('Corato')
+        await expect(panel.locator('[data-test-subj="settings-einvoice-fiscal_regime_code"]')).toHaveValue('RF01')
+        await expect(panel.locator('[data-test-subj="settings-einvoice-missing"]')).toHaveCount(0)
+        await panel.locator('[data-test-subj="settings-einvoice-seat_postal_code"]').fill('7003')
+        await expect(panel.locator('[data-test-subj="settings-einvoice-save"]')).toBeDisabled()
+        await panel.locator('[data-test-subj="settings-einvoice-seat_street_number"]').fill('12')
+        await panel.locator('[data-test-subj="settings-einvoice-seat_postal_code"]').fill('70033')
+        const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith('/api/v1/app-settings/'))
+        await press(page, panel.locator('[data-test-subj="settings-einvoice-save"]'))
+        const response = await saved
+        expect(response.status()).toBe(200)
+        expect(response.request().postDataJSON()).toEqual({ seat_street_number: '12' })
+        await expect(panel.locator('[data-test-subj="settings-einvoice-saved"]')).toBeVisible()
+      })
+
+      await test.step('The e-invoicing policy refuses an adapter that does not exist', async () => {
+        await page.goto('/admin_policies')
+        await page.locator('[data-test-subj="admin-policies-tab-einvoicing"]').click()
+        const panel = page.locator('[data-test-subj="admin-policies-panel-einvoicing"]')
+        const adapter = panel.locator('[data-test-subj="policy-einvoicing-adapter"]')
+        await expect(adapter).toHaveValue('manual_xml_v1')
+        await expect(panel.locator('[data-test-subj="policy-einvoicing-retention"]')).toHaveValue('10')
+        await adapter.fill('intermediario_x')
+        const refused = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith('/api/v1/admin-policy/einvoicing/'))
+        await press(page, panel.locator('[data-test-subj="policy-einvoicing-save"]'))
+        expect((await refused).status()).toBe(400)
+        await expect(panel.locator('[data-test-subj="policy-einvoicing-save-error"]')).toBeVisible()
+        await expect(panel).toContainText('manual_xml_v1')
+        await adapter.fill('manual_xml_v1')
+        await expect(panel.locator('[data-test-subj="policy-einvoicing-save"]')).toBeDisabled()
+        expect((await e.client.getJson('/admin-policy/einvoicing/')).einvoice_adapter).toBe('manual_xml_v1')
+      })
+
+      await test.step('An RT sale of 30 in cash and 20 by card, with a POS payment of 15: RT_POS_MISMATCH', async () => {
+        const customer = await e.customer()
+        const payment = await creditsApi(e.client.request).pay(customer, '15.00', { method: 'pos', document_pending_reason: 'E2E: scontrino da registrare' })
+        const number = `${String(Date.now() % 10000).padStart(4, '0')}-${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`
+        await page.goto('/einvoices')
+        await page.locator('[data-test-subj="einvoice-rt-open"]').click()
+        const rt = page.locator('[data-test-subj="einvoice-rt"]')
+        await rt.locator('[data-test-subj="einvoice-rt-serial"]').fill('e2ert01')
+        await rt.locator('[data-test-subj="einvoice-rt-number"]').fill(number)
+        await rt.locator('[data-test-subj="einvoice-rt-cash"]').fill('30')
+        await rt.locator('[data-test-subj="einvoice-rt-electronic"]').fill('20,00')
+        await expect(rt.locator('[data-test-subj="einvoice-rt-total"]')).toContainText(/50[.,]00/)
+        await pickCustomer(page, rt, customer.customer_number, { picker: 'einvoice-rt-customer' })
+        await rt.locator(`[data-test-subj="einvoice-rt-payment-${payment.id}"]`).check()
+        const recorded = page.waitForResponse(post('/rt-documents/'))
+        await press(page, rt.locator('[data-test-subj="einvoice-rt-save"]'))
+        const response = await recorded
+        expect(response.status()).toBe(201)
+        expect(response.request().postDataJSON()).toMatchObject({
+          rt_document_kind: 'sale', rt_serial: 'E2ERT01', number, amount_cash: '30', amount_electronic: '20.00', customer_id: customer.id, payment_ids: [payment.id],
+        })
+        const document = await response.json()
+        expect(document).toMatchObject({ kind: 'commercial', amount: '50.00', amount_electronic: '20.00' })
+        await expect(rt).toHaveCount(0)
+
+        await page.goto('/reconciliation?tab=items')
+        await page.locator('[data-test-subj="recon-filter-code"]').selectOption('RT_POS_MISMATCH')
+        const item = page.locator('[data-test-subj^="recon-item-row-"]', { hasText: number })
+        await expect(item).toContainText(/(elettronico|electronic) (€\s?)?20[.,]00/)
+        await expect(item).toContainText(/POS (€\s?)?15[.,]00/)
+        await item.locator('[data-test-subj="recon-action-open_document"]').click()
+        await expect(page.locator('[data-test-subj="recon-document-flyout"]')).toContainText(/15[.,]00/)
+      })
+    })
+  })
+})

@@ -13,11 +13,12 @@ const HACCP = /^HACCP$/
 const BYPRODUCTS = /^(Sottoprodotti|By-products)$/
 const ADMIN_POLICIES = /^(Regole amministrative|Administrative rules)$/
 const DENIED = /Non hai permesso|You do not have permission/i
-// [menu label, path, placeholder] (WG-H filled the HACCP page in: its root, haccp-page, with its
-// title; haccp.spec.js covers it)
+// [menu label, path, placeholder] (WG-H filled the HACCP page in and WG-F the e-invoices: their
+// roots, haccp-page and einvoice-page, with their titles; haccp.spec.js and einvoices.spec.js
+// cover them)
 const PAGES = [
   [QUALITY, '/quality', 'quality-placeholder'],
-  [EINVOICES, '/einvoices', 'einvoice-placeholder'],
+  [EINVOICES, '/einvoices', 'einvoice-page'],
   [HACCP, '/haccp', 'haccp-page'],
 ]
 // [tab id, its name, its content] of the by-products page, after the pit's tabs (WG-S fills them:

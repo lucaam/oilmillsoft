@@ -90,6 +90,7 @@ const EXPECTED = {
   'spreading.policy': ADMINS,
   'einvoice.issue': STAFF, // WG-F §3
   'einvoice.void': ADMINS,
+  'einvoice.override': ADMINS, // override_reason, rt_original_id
   'einvoicing.policy': ADMINS,
   'haccp.write': STAFF, // WG-H §4
   'haccp.policy': ADMINS,
