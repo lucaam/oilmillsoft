@@ -200,8 +200,9 @@ class LossView(APIView):
 
 
 class OpeningBalanceView(APIView):
-    """POST ``{tank_id, customer_id|null, kg, liters?, reason}``: the stock at the start of the
-    register (excluded from the SIAN drafts)."""
+    """POST ``{tank_id, customer_id|null, kg, liters?, reason, category?}``: the stock at the start of
+    the register (excluded from the SIAN drafts); ``category`` the one the register had for it (""
+    or absent: "in attesa"; 400 ``invalid_category``)."""
 
     permission_classes = [policy_roles("stock_adjustment_roles")]
 
@@ -214,7 +215,7 @@ class OpeningBalanceView(APIView):
             kg = stock.parse_quantity(data.get("kg"), "kg")
             liters = stock.parse_quantity(data["liters"], "liters") if data.get("liters") not in (None, "") else None
             movement, warnings = stock.opening_balance(tank=tank, owner=owner, kg=kg, liters=liters, reason=data.get("reason"),
-                                                       actor=request.user)
+                                                       actor=request.user, category=data.get("category") or "")
         except stock.StockError as exc:
             return _error(exc)
         (row,) = _movement_rows([movement])

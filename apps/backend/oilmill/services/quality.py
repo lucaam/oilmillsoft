@@ -15,12 +15,17 @@ view of a tank, the classification deadlines and the tank's sign are services.qu
   virgin a category is *met* when no limit fails and every parameter it limits is given, *failed*
   when one present value is out (note b: one is enough), *unknown* otherwise. EVO when met; else
   virgin when met; else lampante when virgin failed (the fallback of note c, also with acidity
-  ≤ 2.0); else None, with ``organoleptic_missing`` (no Md or Mf) and/or ``parameter_missing``. A
-  limit of the purity (waxes, table B) or one not ``verified`` never decides: out of range it is
-  the warning ``purity_out_of_range`` / ``unverified_limit_out_of_range``, the decision stays
-  human. The lampante's own limits only explain a certain lampante (``lampante_certain``). The
-  polyphenols have no rule. Without any limit in force for a category (a table not seeded) nothing
-  is proved: ``limits_missing``, never an extra vergine by default.
+  ≤ 2.0); else None, with ``organoleptic_missing`` (no Md or Mf) and/or ``parameter_missing``. The
+  rounding is the one of annex I note a): the value at the limit's decimals, half up (ΔK 0.014 is
+  0.01, 0.015 is 0.02). A limit of the purity (the waxes: C42+C44+C46 for extra vergine and
+  vergine, C40+C42+C44+C46 for lampante) or one not ``verified`` never decides: out of range it is
+  the warning ``purity_out_of_range`` (only for the category proposed, or for extra vergine and
+  vergine when none is) / ``unverified_limit_out_of_range``, the decision stays human; ``purity``
+  lists them per category. The lampante's own limits only explain a certain lampante
+  (``lampante_certain``; the Md also by note 3, Md ≤ 3.5 with Mf = 0.0). The polyphenols have no
+  rule. Without any limit in force for a category (a table not seeded) nothing is proved:
+  ``limits_missing``, never an extra vergine by default. ``evaluate_stricter(values, days)``: the
+  limits of several days, the stricter result (Q-5).
 
 **Laboratories and panels**: ``laboratory_state`` (``accredited``: body and number, not expired;
 ``expired``; ``not_accredited``) and ``panel_state`` (``recognized``; ``review_overdue``;
@@ -42,12 +47,20 @@ archive (services.archive, never under MEDIA; once: 409 ``certificate_present``)
 with a reason (409 ``analysis_in_use`` while a classification not reversed rests on it).
 
 **The classification** (``classification_check``, called by services.sian.classifications.record
-under the tank's lock): with ``analysis_id`` 409 ``analysis_voided``, ``analysis_subject_mismatch``
-(another tank or owner), ``analysis_predates_load`` (a load of the owner in the tank after the
+under the tank's lock): the analysis read again with the limits in force on the day of the
+sampling and on the day of the classification, the stricter of the two (Q-5). With
+``analysis_id`` 409 ``analysis_voided``, ``analysis_subject_mismatch`` (another tank or owner),
+``analysis_predates_load`` (a sample of the tank and a load into it, of any owner, after the
 sampling: policy ``analysis_sample_after_last_load`` block, else a confirmation with a reason),
-``organoleptic_missing`` (EVO or virgin without Md and Mf), ``analysis_does_not_support`` (a
-category above the proposal: never overridden); the warnings ``classification_below_analysis``,
-``analysis_stale`` (older than ``analysis_max_age_days`` from the sampling), ``purity_out_of_range``;
+``analysis_not_representative`` (a sample of a partita while the tank held other oil at its load or
+received other loads after it, up to the classification day; Reg. UE 2022/2105 art. 5 par. 2:
+policy ``analysis_representativeness``, a confirmation with a reason by default, else block),
+``organoleptic_missing`` (EVO or virgin without Md and Mf), ``analysis_does_not_support`` (a value
+out of the limits of the category chosen: never overridden), ``parameter_missing`` (a chemical
+parameter of that category not given: policy ``analysis_parameters_required``, a confirmation with
+a reason by default, else block); the warnings ``classification_below_analysis``,
+``analysis_stale`` (older than ``analysis_max_age_days`` from the sampling), ``purity_out_of_range``
+(a purity limit of the category chosen);
 ``lab_not_accredited`` and ``panel_not_recognized`` (the panel only for EVO and virgin) a warning or a
 confirmation by the policy. Without an analysis: 409 ``analysis_required`` (policy ``block``) or the
 confirmation ``analysis_missing`` with a reason (``confirm``; the lampante's own policy). A
@@ -114,7 +127,10 @@ CATEGORIES = (EVO, VIRGIN, LAMPANTE)
 DECIDING = (EVO, VIRGIN)
 RANK = {LAMPANTE: 1, VIRGIN: 2, EVO: 3}
 ORGANOLEPTIC = ("median_defect", "median_fruity")
-PURITY = frozenset({"waxes"})
+# the purity criteria (the waxes: C42+C44+C46 for extra vergine and vergine, C40+C42+C44+C46 for
+# lampante, Reg. delegato UE 2026/2358): out of range a warning, never a category
+PURITY = frozenset({"waxes", "waxes_c40_c46"})
+STATUS_RANK = {"met": 0, "unknown": 1, "failed": 2}
 # the parameters of an analysis: (decimals, max digits, minimum, maximum) of their columns
 PARAMETERS = {
     "free_acidity": (2, 5, Decimal("0"), Decimal("100")),
@@ -126,6 +142,7 @@ PARAMETERS = {
     "median_fruity": (1, 3, Decimal("0"), Decimal("10")),
     "ethyl_esters": (0, 6, Decimal("0"), None),
     "waxes": (0, 6, Decimal("0"), None),
+    "waxes_c40_c46": (0, 6, Decimal("0"), None),
     "polyphenols": (0, 6, Decimal("0"), None),
 }
 EXTRA_MAX = 30
@@ -172,19 +189,38 @@ def meets(value, limit) -> bool:
     return number == bound
 
 
-def _limit_view(limit, value) -> dict:
-    return {
+def _limit_view(limit, value, *, note=None) -> dict:
+    view = {
         "parameter": limit.parameter, "category": limit.category, "comparison": limit.comparison,
         "limit": column_text(limit.value, limit.decimals), "value": None if value is None else column_text(value, limit.decimals),
         "verified": limit.verified,
     }
+    if note:
+        view["note"] = note
+    return view
 
 
-def evaluate(values, *, on, limits=None) -> dict:
-    """The proposal for the parameter ``values`` (``{field: Decimal | None}``) with the limits in
-    force on ``on`` (module doc)."""
-    limits = limits if limits is not None else limits_on(on)
-    status, out_of_range, missing, warnings = {}, [], [], set()
+def lampante_note(values, limit):
+    """Why a lampante's limit is met: ``"limit"`` (its own comparison), ``"note_3"`` (annex I note 3:
+    the Md may be ≤ 3.5 when the Mf is 0.0), None when it is not."""
+    value = values.get(limit.parameter)
+    if value is None:
+        return None
+    if meets(value, limit):
+        return "limit"
+    if limit.parameter == "median_defect":
+        fruity = values.get("median_fruity")
+        if fruity is not None and quantize(fruity, _places(1)) == 0:
+            return "note_3"
+    return None
+
+
+def _assess(values, limits) -> dict:
+    """The comparison of ``values`` with ``limits`` before the category is chosen (module doc): per
+    deciding category its status (``met``, ``unknown``, ``failed``), the values out of range, the
+    parameters missing, the warnings, the purity limits out of range per category, the lampante's
+    limits met."""
+    status, out_of_range, missing, warnings, purity = {}, [], [], set(), {}
     for category in DECIDING:
         if not any(limit.verified and parameter not in PURITY for (parameter, limit_category), limit in limits.items()
                    if limit_category == category):
@@ -194,28 +230,71 @@ def evaluate(values, *, on, limits=None) -> dict:
             continue
         failed = unknown = False
         for (parameter, limit_category), limit in sorted(limits.items()):
-            if limit_category != category:
+            if limit_category != category or parameter in PURITY:
                 continue
             value = values.get(parameter)
-            deciding = limit.verified and parameter not in PURITY
             if value is None:
-                if deciding:
+                if limit.verified:
                     unknown = True
                     missing.append({"parameter": parameter, "category": category})
                 continue
             if meets(value, limit):
                 continue
             out_of_range.append(_limit_view(limit, value))
-            if not deciding:
-                warnings.add("purity_out_of_range" if parameter in PURITY else "unverified_limit_out_of_range")
+            if not limit.verified:
+                warnings.add("unverified_limit_out_of_range")
                 continue
             failed = True
         status[category] = "failed" if failed else "unknown" if unknown else "met"
-    lampante_certain = [
-        _limit_view(limit, values.get(parameter))
-        for (parameter, category), limit in sorted(limits.items())
-        if category == LAMPANTE and values.get(parameter) is not None and meets(values[parameter], limit)
-    ]
+    for (parameter, category), limit in sorted(limits.items()):
+        value = values.get(parameter)
+        if parameter in PURITY and value is not None and not meets(value, limit):
+            view = _limit_view(limit, value)
+            purity.setdefault(category, []).append(view)
+            out_of_range.append(view)
+    lampante_certain = []
+    for (parameter, category), limit in sorted(limits.items()):
+        note = lampante_note(values, limit) if category == LAMPANTE and parameter not in PURITY else None
+        if note is not None:
+            lampante_certain.append(_limit_view(limit, values.get(parameter), note=None if note == "limit" else note))
+    return {"status": status, "out_of_range": out_of_range, "missing": missing, "warnings": warnings, "purity": purity,
+            "lampante_certain": lampante_certain}
+
+
+def _unique(items, key) -> list:
+    seen, kept = set(), []
+    for item in items:
+        mark = key(item)
+        if mark not in seen:
+            seen.add(mark)
+            kept.append(item)
+    return kept
+
+
+def _limit_key(item):
+    return item["parameter"], item["category"], item["comparison"], item["limit"]
+
+
+def _merge(first, second) -> dict:
+    """The stricter of two assessments of the same values (Q-5): per category the worse status, the
+    union of what is out of range, missing or warned, the lampante's limits met in both."""
+    purity = {category: _unique(first["purity"].get(category, []) + second["purity"].get(category, []), _limit_key)
+              for category in sorted(set(first["purity"]) | set(second["purity"]))}
+    certain = {item["parameter"] for item in second["lampante_certain"]}
+    return {
+        "status": {category: max(first["status"][category], second["status"][category], key=STATUS_RANK.get)
+                   for category in DECIDING},
+        "out_of_range": _unique(first["out_of_range"] + second["out_of_range"], _limit_key),
+        "missing": _unique(first["missing"] + second["missing"], lambda item: (item["parameter"], item["category"])),
+        "warnings": first["warnings"] | second["warnings"],
+        "purity": purity,
+        "lampante_certain": [item for item in first["lampante_certain"] if item["parameter"] in certain],
+    }
+
+
+def _proposal(assessment) -> dict:
+    """The category and the reasons of an assessment (module doc)."""
+    status = assessment["status"]
     if status[EVO] == "met":
         category = EVO
     elif status[VIRGIN] == "met":
@@ -224,21 +303,44 @@ def evaluate(values, *, on, limits=None) -> dict:
         category = LAMPANTE
     else:
         category = None
-    reasons = set(warnings)
-    undecided = [item for item in missing if category is None or (category == VIRGIN and item["category"] == EVO)]
+    reasons = set(assessment["warnings"])
+    undecided = [item for item in assessment["missing"]
+                 if category is None or (category == VIRGIN and item["category"] == EVO)]
     if any(item["parameter"] in ORGANOLEPTIC for item in undecided):
         reasons.add("organoleptic_missing")
     if any(item["parameter"] not in ORGANOLEPTIC for item in undecided):
         reasons.add("parameter_missing")
+    # the purity of the category proposed (none proposed: of the categories still open)
+    purity = assessment["purity"]
+    if purity.get(category) if category is not None else any(purity.get(name) for name in DECIDING):
+        reasons.add("purity_out_of_range")
     return {
         "category": category,
         "reasons": sorted(reasons),
         "status": status,
-        "out_of_range": out_of_range,
-        "missing": missing,
-        "lampante_certain": lampante_certain,
-        "limits_on": on.isoformat(),
+        "out_of_range": assessment["out_of_range"],
+        "missing": assessment["missing"],
+        "purity": {name: [item["parameter"] for item in items] for name, items in sorted(purity.items())},
+        "lampante_certain": assessment["lampante_certain"],
     }
+
+
+def evaluate(values, *, on, limits=None) -> dict:
+    """The proposal for the parameter ``values`` (``{field: Decimal | None}``) with the limits in
+    force on ``on`` (module doc)."""
+    limits = limits if limits is not None else limits_on(on)
+    return {**_proposal(_assess(values, limits)), "limits_on": on.isoformat()}
+
+
+def evaluate_stricter(values, days) -> dict:
+    """The proposal with the limits in force on each of ``days``, the stricter result (Q-5: the
+    classification reads the analysis with the limits of its sampling and of its own day)."""
+    days = sorted(set(days))
+    assessment = None
+    for day in days:
+        current = _assess(values, limits_on(day))
+        assessment = current if assessment is None else _merge(assessment, current)
+    return {**_proposal(assessment), "limits_on": days[0].isoformat(), "limits_days": [day.isoformat() for day in days]}
 
 
 def analysis_values(analysis) -> dict:
@@ -701,6 +803,12 @@ ANALYSIS_RELATED = ("sample", "sample__tank", "sample__owner", "sample__ticket",
                     "laboratory", "panel", "certificate", "created_by", "voided_by")
 
 
+def analysis_queryset():
+    """The analyses with what their body shows, without the certificate's content (a blob: only its
+    download reads it)."""
+    return OilAnalysis.objects.select_related(*ANALYSIS_RELATED).defer("certificate__content")
+
+
 def parse_values(data) -> dict:
     """The parameters of a body at the decimals of their columns (module doc)."""
     values = {}
@@ -852,7 +960,7 @@ def analyses(params):
     """The analyses filtered by ``sample_id``, ``tank_id``, ``customer_id``, ``owner=mill``,
     ``proposed_category``, ``usable=true`` (neither the analysis nor its sample voided),
     ``voided`` (true/false/all, default all)."""
-    items = OilAnalysis.objects.select_related(*ANALYSIS_RELATED).order_by("-report_date", "-id")
+    items = analysis_queryset().order_by("-report_date", "-id")
     for name, lookup in (("sample_id", "sample_id"), ("tank_id", "sample__tank_id"), ("customer_id", "sample__owner_id")):
         value = (params.get(name) or "").strip()
         if value:
@@ -955,17 +1063,64 @@ def _subject_matches(sample, tank, owner) -> bool:
     return False
 
 
-def loads_after(sample, tank, owner, day):
-    """The live loads of ``owner`` into ``tank`` after the sampling, up to the end of ``day`` (the
-    partita's own load does not count for a sample of the partita)."""
+def loads_after(sample, tank, day):
+    """The live loads into ``tank`` after the sampling, up to the end of ``day``, of any owner (the
+    oil in a tank is one mass: another owner's load changes it too, Q-3)."""
     from .stock import LOAD_KINDS, start_of
 
-    queryset = TM.objects.filter(storage_tank_id=tank.id, kind__in=LOAD_KINDS, reversed_by__isnull=True,
-                                 moved_at__gt=sample.sampled_at, moved_at__lt=start_of(day + timedelta(days=1)))
-    queryset = queryset.filter(owner__isnull=True) if owner is None else queryset.filter(owner_id=owner.id)
-    if sample.ticket_id is not None:
-        queryset = queryset.exclude(ticket_id=sample.ticket_id)
-    return queryset
+    return TM.objects.filter(storage_tank_id=tank.id, kind__in=LOAD_KINDS, reversed_by__isnull=True,
+                             moved_at__gt=sample.sampled_at, moved_at__lt=start_of(day + timedelta(days=1)))
+
+
+def partita_mixing(sample, tank, day) -> dict | None:
+    """What makes a sample of a partita not represent the oil in its T0B tank on ``day`` (Q-3, Reg.
+    UE 2022/2105 art. 5 par. 2): the oil already in the tank when the partita was loaded
+    (``stock_before_kg``, every owner) and the live loads into it after that, of any owner, up to the
+    end of ``day`` (``movement_ids``; the partita's own corrections do not count). None when the
+    partita's oil is alone in the tank, or its load is not found."""
+    from django.db.models import Sum
+
+    from .stock import LOAD_KINDS, SIGNED_KG, start_of
+
+    own = (TM.objects.filter(storage_tank_id=tank.id, ticket_id=sample.ticket_id, kind=TM.KIND_MILLING_LOAD,
+                             reversed_by__isnull=True).order_by("moved_at", "id").first())
+    if own is None:
+        return None
+    earlier = Q(moved_at__lt=own.moved_at) | Q(moved_at=own.moved_at, id__lt=own.id)
+    before = quantize(TM.objects.filter(storage_tank_id=tank.id).filter(earlier).order_by()
+                      .aggregate(total=Sum(SIGNED_KG))["total"] or 0)
+    later = list(
+        TM.objects.filter(storage_tank_id=tank.id, kind__in=LOAD_KINDS, reversed_by__isnull=True,
+                          moved_at__lt=start_of(day + timedelta(days=1)))
+        .filter(Q(moved_at__gt=own.moved_at) | Q(moved_at=own.moved_at, id__gt=own.id))
+        .exclude(ticket_id=sample.ticket_id).order_by("moved_at", "id").values_list("id", flat=True)
+    )
+    if before <= 0 and not later:
+        return None
+    return {"stock_before_kg": text(max(before, Decimal("0"))), "movement_ids": later}
+
+
+def _category_refusal(proposal, category_to, analysis):
+    """The refusal of a category the analysis does not prove (module doc), None when it may stand:
+    a value out of the limits (``analysis_does_not_support``, never overridden), no panel
+    (``organoleptic_missing``), no limit in force; ``"parameter_missing"`` and the parameters when
+    only chemical parameters of the category are missing."""
+    state = proposal["status"].get(category_to)
+    if state in (None, "met"):
+        return None
+    if state == "failed":
+        raise QualityError(409, "analysis_does_not_support", "Un valore dell'analisi è fuori dai limiti della categoria scelta.",
+                           analysis_id=analysis.id, proposed_category=proposal["category"],
+                           out_of_range=[item["parameter"] for item in proposal["out_of_range"]
+                                         if item["category"] == category_to and item["parameter"] not in PURITY])
+    gaps = [item["parameter"] for item in proposal["missing"] if item["category"] == category_to]
+    if any(parameter in ORGANOLEPTIC for parameter in gaps):
+        raise QualityError(409, "organoleptic_missing", "Senza la valutazione del panel (Md e Mf) l'olio non si classifica "
+                                                       "extra vergine né vergine.", analysis_id=analysis.id)
+    if not gaps:  # no limit in force for the category: nothing is proved
+        raise QualityError(409, "analysis_does_not_support", "L'analisi non dimostra la categoria scelta.",
+                           analysis_id=analysis.id, proposed_category=proposal["category"])
+    return gaps
 
 
 def _require(policy_value, code, detail, **extra):
@@ -1018,26 +1173,31 @@ def classification_check(data, *, tank, owner, day, category_to, category_from, 
         if sampling_day(sample) > day:
             raise QualityError(409, "analysis_after_classification", "Il campione è successivo alla data della classificazione.",
                                analysis_id=analysis.id)
-        later = loads_after(sample, tank, owner, day).order_by("moved_at").values_list("id", flat=True).first()
-        if later is not None:
-            to_confirm.append(_require(policy.analysis_sample_after_last_load, "analysis_predates_load",
-                                       "Il campione è stato prelevato prima dell'ultimo carico di questo proprietario nella botte.",
-                                       analysis_id=analysis.id, movement_id=later))
-        proposed = analysis.proposed_category or None
-        reasons = list(analysis.proposal_reasons or [])
-        if category_to in DECIDING and proposed is None:
-            if "organoleptic_missing" in reasons:
-                raise QualityError(409, "organoleptic_missing", "Senza la valutazione del panel (Md e Mf) l'olio non si classifica "
-                                                               "extra vergine né vergine.", analysis_id=analysis.id)
-            raise QualityError(409, "analysis_does_not_support", "L'analisi non dimostra la categoria scelta.",
-                               analysis_id=analysis.id, proposed_category=None)
-        if proposed is not None and RANK[category_to] > RANK[proposed]:
-            raise QualityError(409, "analysis_does_not_support", "La categoria scelta è superiore a quella che l'analisi dimostra.",
-                               analysis_id=analysis.id, proposed_category=proposed)
+        # Q-5: the limits of the sampling and of the classification's day, the stricter of the two
+        proposal = evaluate_stricter(analysis_values(analysis), [sampling_day(sample), day])
+        proposed = proposal["category"]
+        gaps = _category_refusal(proposal, category_to, analysis)
+        if sample.tank_id is not None:
+            later = loads_after(sample, tank, day).order_by("moved_at", "id").values_list("id", flat=True).first()
+            if later is not None:
+                to_confirm.append(_require(policy.analysis_sample_after_last_load, "analysis_predates_load",
+                                           "Il campione è stato prelevato prima di un carico successivo nella botte.",
+                                           analysis_id=analysis.id, movement_id=later))
+        else:
+            mixing = partita_mixing(sample, tank, day)
+            if mixing is not None:
+                to_confirm.append(_require(policy.analysis_representativeness, "analysis_not_representative",
+                                           "Il campione della partita non rappresenta l'olio della botte: contiene anche altri "
+                                           "carichi.", analysis_id=analysis.id, **mixing))
+        if gaps:
+            to_confirm.append(_require(policy.analysis_parameters_required, "parameter_missing",
+                                       "L'analisi non riporta tutti i parametri della categoria scelta.", analysis_id=analysis.id,
+                                       category=category_to, parameters=gaps))
         if proposed is not None and RANK[category_to] < RANK[proposed]:
             info.append({"code": "classification_below_analysis", "severity": "info", "proposed_category": proposed})
-        if "purity_out_of_range" in reasons:
-            info.append({"code": "purity_out_of_range", "severity": "info", "analysis_id": analysis.id})
+        purity = proposal["purity"].get(category_to)
+        if purity:
+            info.append({"code": "purity_out_of_range", "severity": "info", "analysis_id": analysis.id, "parameters": purity})
         age = (day - sampling_day(sample)).days
         if policy.analysis_max_age_days is not None and age > policy.analysis_max_age_days:
             info.append({"code": "analysis_stale", "severity": "info", "days": age, "max_days": policy.analysis_max_age_days})

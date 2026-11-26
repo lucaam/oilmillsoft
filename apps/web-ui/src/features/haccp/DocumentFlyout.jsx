@@ -23,7 +23,7 @@ import {
 import { apiFetch } from '../../lib/api'
 import { millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DOCUMENTS_PATH, DOCUMENT_KINDS, KIND_REQUIRED, TRAINING_PATH, errorText, formBody } from './haccpApi'
+import { DOCUMENTS_PATH, DOCUMENT_KINDS, KIND_REQUIRED, TRAINING_PATH, errorText, formBody, inForce } from './haccpApi'
 
 // What each kind asks besides the title and the validity
 const KIND_FIELDS = Object.freeze({
@@ -39,8 +39,9 @@ const LIMITS = Object.freeze({ title: 200, issuer: 200, document_number: 60, ver
 
 // A new compliance document (haccp.write; parere-ondata-g.md §4.2): the kind
 // (`haccp-document-kind`), the title, the fields of the kind (`haccp-document-<field>`), the validity
-// (`haccp-document-valid-from`, `haccp-document-valid-to`), the document it supersedes (voided with
-// it, `haccp-document-supersedes`), the notes and the file (`haccp-document-file`, multipart, the
+// (`haccp-document-valid-from`, `haccp-document-valid-to`), the document in force it supersedes
+// (`haccp-document-supersedes`: it becomes "superseded", never voided, H-1), the notes and the file
+// (`haccp-document-file`, multipart, the
 // protected archive). `personal`: a training certificate (haccp.training, ADMINS): the person, the
 // course, the date and the hours, the expiry, the certificate (personal data).
 // Props: { personal, documents (the ones in force, for the supersede), onClose, onSaved(document) }
@@ -63,7 +64,7 @@ export default function DocumentFlyout({ personal = false, documents = [], onClo
   const futureCourse = personal && form.valid_from && form.valid_from > millToday()
   const badHours = personal && form.hours && !/^\d{1,3}([.,]\d)?$/.test(form.hours.trim())
   const valid = missing.length === 0 && !badValidity && !futureCourse && !badHours
-  const candidates = documents.filter((document) => document.kind === kind && !document.voided_at)
+  const candidates = documents.filter((document) => document.kind === kind && inForce(document))
 
   const save = async (event) => {
     event?.preventDefault?.()

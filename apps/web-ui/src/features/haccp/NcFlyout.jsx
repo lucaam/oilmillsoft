@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  EuiAccordion,
   EuiBadge,
   EuiBasicTable,
   EuiButton,
@@ -17,6 +18,7 @@ import {
   EuiForm,
   EuiFormRow,
   EuiHorizontalRule,
+  EuiPanel,
   EuiSkeletonText,
   EuiSpacer,
   EuiText,
@@ -38,8 +40,9 @@ const TEXTS = Object.freeze(['description', 'immediate_action', 'cause', 'correc
 // tanks (`haccp-nc-tanks`), lots (`haccp-nc-lots`) and partite of the opening's campaign by number
 // (`haccp-nc-tickets`). Edited while open (`haccp-nc-save`); closed only with its corrective action
 // (`haccp-nc-close`: 400 `corrective_action_required`, H-02), then verified once
-// (`haccp-nc-verification`, `haccp-nc-verify`). The DDT that gave its lots back and their
-// recipients (`haccp-nc-trace`, rows `haccp-nc-ddt-<id>`, H-04).
+// (`haccp-nc-verification`, `haccp-nc-verify`). The versions of its texts, newest first
+// (`haccp-nc-history`, `haccp-nc-version-<n>`, H-2: the texts and what changed, never who). The DDT
+// that gave its lots back and their recipients (`haccp-nc-trace`, rows `haccp-nc-ddt-<id>`, H-04).
 // Props: { user, ncId?, proposal?, onClose, onSaved(nc) }
 export default function NcFlyout({ user, ncId = null, proposal = null, onClose, onSaved }) {
   const { t } = useTranslation()
@@ -248,6 +251,33 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
                 </p>
               </EuiText>
             ))}
+          </>
+        )}
+
+        {nc && nc.history?.length > 1 && (
+          <>
+            <EuiHorizontalRule margin="m" />
+            <EuiAccordion id={`haccp-nc-history-${nc.id}`} buttonContent={t('haccp.ncs.history.title', { count: nc.history.length })}
+              data-test-subj="haccp-nc-history">
+              <EuiSpacer size="s" />
+              {[...nc.history].reverse().map((version) => (
+                <EuiPanel key={version.version} hasBorder paddingSize="s" data-test-subj={`haccp-nc-version-${version.version}`}>
+                  <EuiText size="xs">
+                    <p>
+                      <strong>{t('haccp.ncs.history.version', { version: version.version })}</strong>
+                      {' · '}{t(`haccp.ncs.history.events.${version.event}`)}{' · '}{formatDateTime(version.recorded_at)}
+                    </p>
+                    {version.changed_fields.length > 0 && (
+                      <p>{t('haccp.ncs.history.changed', { fields: version.changed_fields.map((field) => t(`haccp.ncs.fields.${field}`)).join(', ') })}</p>
+                    )}
+                    {TEXTS.filter((field) => version[field]).map((field) => (
+                      <p key={field}><strong>{t(`haccp.ncs.fields.${field}`)}</strong>: {version[field]}</p>
+                    ))}
+                  </EuiText>
+                  <EuiSpacer size="xs" />
+                </EuiPanel>
+              ))}
+            </EuiAccordion>
           </>
         )}
 

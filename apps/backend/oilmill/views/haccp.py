@@ -17,11 +17,13 @@ Paths (under /api/v1/, before the router; FEATURE_URL_MODULES):
   ``.../attachment/`` GET (STAFF): the file, ``no-store``;
 - ``haccp/non-conformities/`` GET (STAFF, paginated; ``status``, ``year``), POST (``haccp.write``);
 - ``haccp/non-conformities/{id}/`` GET (with the forward ``traceability`` of its lots: the DDT and
-  their recipients, H-04), PATCH (``haccp.write``, while open); ``.../close/`` POST (400
-  ``corrective_action_required``, H-02); ``.../verify/`` POST;
-- ``haccp/documents/`` GET (STAFF; ``kind``, ``status``, ``include_voided`` default false): the
-  documents but the training certificates, with ``training`` (their counts only); POST
-  (``haccp.write``, JSON or multipart with ``file``); ``.../{id}/void/`` POST; ``.../{id}/file/`` GET;
+  their recipients, H-04, and the ``history`` of its texts, H-2), PATCH (``haccp.write``, while
+  open); ``.../close/`` POST (400 ``corrective_action_required``, H-02); ``.../verify/`` POST;
+- ``haccp/documents/`` GET (STAFF; ``kind``, ``status``, ``include_voided`` and
+  ``include_superseded`` default false): the documents but the training certificates, with
+  ``training`` (their counts only); POST (``haccp.write``, JSON or multipart with ``file``;
+  ``supersedes_id``: the older one becomes ``superseded``, H-1); ``.../{id}/void/`` POST (the ones
+  it superseded back in force); ``.../{id}/file/`` GET;
 - ``haccp/training/`` GET and POST, ``.../{id}/void/``, ``.../{id}/file/``: the training
   certificates, which name a person (``haccp.training``, ADMINS);
 - ``haccp/temperatures/`` GET (STAFF, paginated; ``date_from``, ``date_to``, ``line_id``, ``point``,
@@ -52,6 +54,7 @@ from ..models import (
     HaccpRegisterType,
     MillingTemperatureReading,
     NonConformity,
+    NonConformityVersion,
     QueueTicket,
 )
 from ..pagination import StandardPagination
@@ -389,6 +392,11 @@ def nc_payload(nc, *, detail=False):
         data["entries"] = [{"id": entry.id, "register_code": entry.register_type.code, "register_name": entry.register_type.name,
                             "occurred_at": _iso(entry.occurred_at), "area": entry.area, "outcome": entry.outcome,
                             "voided": entry.voided_at is not None} for entry in nc.entries.all()]
+        # H-2: the versions of its texts, oldest first (never who: the actor is in the audit)
+        data["history"] = [{"version": version.version, "event": version.event, "recorded_at": _iso(version.recorded_at),
+                            "changed_fields": list(version.changed_fields or []),
+                            **{name: getattr(version, name) for name in haccp.NC_VERSION_TEXTS}}
+                           for version in nc.versions.all()]
         data["traceability"] = [
             {"lot_id": item["run"].id, "lot_code": item["run"].lot_code,
              "delivery_notes": [
@@ -408,6 +416,7 @@ def _ncs():
         "tanks", "bottling_runs",
         Prefetch("tickets", queryset=_tickets_queryset()),
         Prefetch("entries", queryset=HaccpEntry.objects.select_related("register_type").order_by("occurred_at", "id")),
+        Prefetch("versions", queryset=NonConformityVersion.objects.order_by("version")),
     )
 
 
@@ -517,6 +526,10 @@ def document_payload(document, *, day, days):
         "voided_at": _iso(document.voided_at),
         "voided_by": _username(document.voided_by),
         "void_reason": document.void_reason,
+        # H-1: replaced by a newer document (not voided), and the ones this one replaced
+        "superseded_at": _iso(document.superseded_at),
+        "superseded_by_id": document.superseded_by_id,
+        "supersedes_ids": sorted(older.id for older in document.superseded_documents.all()),
     }
     if document.kind in ComplianceDocument.PERSONAL_KINDS:
         data.update({"person_name": document.person_name, "person_id": document.person_id,
@@ -525,7 +538,12 @@ def document_payload(document, *, day, days):
     return data
 
 
-STATUSES = ("valid", "expiring", "expired", "no_expiry", "voided")
+STATUSES = ("valid", "expiring", "expired", "no_expiry", "voided", "superseded")
+
+
+def _superseded_prefetch():
+    """The ids of the documents a document superseded (H-1), without their files."""
+    return Prefetch("superseded_documents", queryset=ComplianceDocument.objects.only("id", "superseded_by"))
 
 
 def _documents_response(request, *, personal):
@@ -537,7 +555,10 @@ def _documents_response(request, *, personal):
         queryset = queryset.filter(kind=kind)
     if not _flag(request, "include_voided"):
         queryset = queryset.filter(voided_at__isnull=True)
-    rows = [document_payload(document, day=day, days=days) for document in queryset.order_by("valid_to", "id")]
+    if not _flag(request, "include_superseded"):
+        queryset = queryset.filter(superseded_at__isnull=True)
+    queryset = queryset.prefetch_related(_superseded_prefetch())
+    rows =[document_payload(document, day=day, days=days) for document in queryset.order_by("valid_to", "id")]
     wanted = request.query_params.get("status")
     if wanted:
         if wanted not in STATUSES:

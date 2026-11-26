@@ -64,12 +64,79 @@ def test_q01_extra_vergine_at_every_limit_is_extra_vergine():
     ({"k232": "2.61"}, "lampante", [("k232", "evo", "2.61", "2.50"), ("k232", "virgin", "2.61", "2.60")]),  # Q-04
     ({"median_fruity": "0.0"}, "lampante", [("median_fruity", "evo", "0.0", "0.0"), ("median_fruity", "virgin", "0.0", "0.0")]),  # Q-05
     ({"ethyl_esters": "36"}, "virgin", [("ethyl_esters", "evo", "36", "35")]),
-    ({"delta_k": "0.011"}, "lampante", [("delta_k", "evo", "0.011", "0.010"), ("delta_k", "virgin", "0.011", "0.010")]),
+    # ΔK "≤ 0,01" at two decimals (note a): 0.015 is 0.02
+    ({"delta_k": "0.015"}, "lampante", [("delta_k", "evo", "0.02", "0.01"), ("delta_k", "virgin", "0.02", "0.01")]),
 ])
 def test_one_value_out_of_range_is_enough_and_is_explained(changes, expected, failed):
     result = propose(**changes)
     assert result["category"] == expected
     assert [(item["parameter"], item["category"], item["value"], item["limit"]) for item in result["out_of_range"]] == failed
+
+
+@pytest.mark.parametrize(("changes", "expected"), [
+    # Q-1: annex I note a), the result at the decimals of the characteristic, the last digit raised by
+    # one when the next is above 4: ΔK "≤ 0,01" (2 decimals), the virgin's acidity "≤ 2,0" (1 decimal)
+    ({"delta_k": "0.014"}, "evo"),
+    ({"delta_k": "0.015"}, "lampante"),
+    ({"delta_k": "-0.004"}, "evo"),
+    ({"free_acidity": "2.04"}, "virgin"),
+    ({"free_acidity": "2.05"}, "lampante"),
+    ({"free_acidity": "0.80"}, "evo"),
+    ({"free_acidity": "0.81"}, "virgin"),
+])
+def test_q1_the_values_are_rounded_to_the_decimals_of_the_table(changes, expected):
+    assert propose(**changes)["category"] == expected
+
+
+def test_q1_a_lampante_by_its_acidity_at_one_decimal():
+    result = propose(free_acidity="2.05", median_defect=None, median_fruity=None)
+    assert result["category"] == "lampante"
+    assert [(item["parameter"], item["comparison"], item["value"], item["limit"]) for item in result["lampante_certain"]] == [
+        ("free_acidity", "gt", "2.1", "2.0")]
+    # 2.04 is 2.0: not above the lampante's limit, and without the panel nothing is proved
+    unknown = propose(free_acidity="2.04", median_defect=None, median_fruity=None)
+    assert (unknown["category"], unknown["reasons"], unknown["lampante_certain"]) == (None, ["organoleptic_missing"], [])
+
+
+def test_q6_note_3_the_lampante_md_may_be_low_when_the_fruity_is_zero():
+    result = propose(median_defect="2.0", median_fruity="0.0")
+    assert result["category"] == "lampante"
+    assert [(item["parameter"], item.get("note")) for item in result["lampante_certain"]] == [("median_defect", "note_3")]
+    above = propose(median_defect="4.0", median_fruity="1.0")
+    assert above["category"] == "lampante"
+    assert [(item["parameter"], item.get("note")) for item in above["lampante_certain"]] == [("median_defect", None)]
+    assert propose(median_defect="2.0", median_fruity="1.0")["lampante_certain"] == []  # a vergine
+
+
+def test_q6_the_waxes_are_purity_of_their_own_category_and_never_decide():
+    # C42+C44+C46 over 150: a warning on an extra vergine, still extra vergine
+    evo = propose(waxes="151")
+    assert (evo["category"], evo["reasons"], evo["purity"]) == ("evo", ["purity_out_of_range"], {"evo": ["waxes"], "virgin": ["waxes"]})
+    # C40+C42+C44+C46 over 300 is the lampante's limit: no warning for an extra vergine
+    clean = propose(waxes="140", waxes_c40_c46="320")
+    assert (clean["category"], clean["reasons"], clean["purity"]) == ("evo", [], {"lampante": ["waxes_c40_c46"]})
+    lampante = propose(free_acidity="2.50", waxes="200", waxes_c40_c46="320")
+    assert (lampante["category"], lampante["reasons"]) == ("lampante", ["purity_out_of_range"])
+    assert propose(free_acidity="2.50", waxes="200", waxes_c40_c46="290")["reasons"] == []
+    limits = {(row.parameter, row.category): row for row in quality.limits_on(sh.TODAY).values() if row.parameter in quality.PURITY}
+    assert {key: (row.comparison, str(row.value), row.decimals) for key, row in limits.items()} == {
+        ("waxes", "evo"): ("lte", "150.000", 0), ("waxes", "virgin"): ("lte", "150.000", 0),
+        ("waxes_c40_c46", "lampante"): ("lte", "300.000", 0)}
+
+
+def test_q6_the_limits_of_2022_2104_until_23_10_2026_then_those_of_2026_2358():
+    before = quality.limits_on(date(2026, 10, 23))
+    after = quality.limits_on(date(2026, 10, 24))
+    assert all("2022/2104" in row.source and row.valid_to == date(2026, 10, 23) for row in before.values())
+    assert all("2026/2358" in row.source and row.valid_from == date(2026, 10, 24) and row.valid_to is None for row in after.values())
+    # identical values; 2026/2358 adds the waxes
+    assert set(after) - set(before) == {("waxes", "evo"), ("waxes", "virgin"), ("waxes_c40_c46", "lampante")}
+    assert {key: (row.comparison, row.value, row.decimals) for key, row in before.items()} == {
+        key: (row.comparison, row.value, row.decimals) for key, row in after.items() if key in before}
+    assert all(row.verified for row in [*before.values(), *after.values()])
+    assert (before[("delta_k", "evo")].decimals, before[("free_acidity", "virgin")].decimals,
+            before[("free_acidity", "lampante")].decimals) == (2, 1, 1)
+    assert "Nota 3" in after[("median_defect", "lampante")].notes
 
 
 def test_q06_without_the_panel_a_certain_lampante_or_no_proposal():
@@ -91,8 +158,9 @@ def test_a_missing_chemical_parameter_never_proves_the_higher_category():
 
 
 def test_the_waxes_and_an_unverified_limit_never_decide():
-    OilQualityLimitFactory(parameter="waxes", category="evo", value=D("150"), valid_from=date(2026, 1, 1), verified=True)
-    OilQualityLimitFactory(parameter="peroxide_value", category="evo", value=D("10.0"), decimals=1, valid_from=date(2026, 1, 1),
+    # versions after the seeded ones of 24/10/2026
+    OilQualityLimitFactory(parameter="waxes", category="evo", value=D("150"), valid_from=date(2026, 11, 1), verified=True)
+    OilQualityLimitFactory(parameter="peroxide_value", category="evo", value=D("10.0"), decimals=1, valid_from=date(2026, 11, 1),
                            verified=False)
     result = quality.evaluate(qh.decimals(qh.values(waxes="200")), on=sh.TODAY)
     assert result["category"] == "evo"
@@ -112,10 +180,23 @@ def test_the_limits_in_force_on_the_sampling_day():
                            verified=True)
     assert quality.evaluate(qh.decimals(qh.values(free_acidity="0.70")), on=date(2026, 11, 25))["category"] == "evo"
     assert quality.evaluate(qh.decimals(qh.values(free_acidity="0.70")), on=date(2027, 1, 2))["category"] == "virgin"
-    ended = OilQualityLimit.objects.get(parameter="ethyl_esters", category="evo", valid_from=date(2022, 11, 24))
-    ended.valid_to = date(2025, 12, 31)
+    ended = OilQualityLimit.objects.get(parameter="ethyl_esters", category="evo", valid_from=date(2026, 10, 24))
+    ended.valid_to = date(2026, 10, 31)
     ended.save()
     assert ("ethyl_esters", "evo") not in quality.limits_on(sh.TODAY)
+    assert ("ethyl_esters", "evo") in quality.limits_on(date(2026, 10, 23))  # the version of 2022/2104
+
+
+def test_q5_the_stricter_of_the_limits_of_two_days():
+    OilQualityLimitFactory(parameter="free_acidity", category="evo", value=D("0.50"), decimals=2, valid_from=date(2026, 11, 20),
+                           verified=True)
+    values = qh.decimals(qh.values(free_acidity="0.70"))
+    assert quality.evaluate(values, on=date(2026, 11, 10))["category"] == "evo"
+    result = quality.evaluate_stricter(values, [date(2026, 11, 10), sh.TODAY])
+    assert (result["category"], result["status"]["evo"], result["limits_days"]) == ("virgin", "failed", ["2026-11-10", "2026-11-25"])
+    assert [(item["parameter"], item["limit"]) for item in result["out_of_range"]] == [("free_acidity", "0.50")]
+    # one day only: the same as evaluate
+    assert quality.evaluate_stricter(values, [date(2026, 11, 10)])["category"] == "evo"
 
 
 # --- laboratories and panels ------------------------------------------------------------------
@@ -309,6 +390,20 @@ def test_q18_the_certificate_is_archived_and_served_to_the_staff_only(client, se
         assert client.get(url).status_code == 403
     client.logout()
     assert client.get(url).status_code in (401, 403)
+
+
+def test_the_analyses_never_load_the_certificate_content(client):
+    customer, tank, _ticket, _batch = qh.stocked_tank()
+    _sample, analysis = qh.sample_and_analysis(tank, customer, body=qh.values(waxes="140", waxes_c40_c46="290"))
+    quality.attach_certificate(analysis.id, SimpleUploadedFile("rdp.pdf", b"%PDF-1.4 " + b"x" * 4096,
+                                                               content_type="application/pdf"), actor=None)
+    loaded = quality.analysis_queryset().get(pk=analysis.id)
+    assert "content" in loaded.certificate.get_deferred_fields()
+    assert [item.certificate.get_deferred_fields() >= {"content"} for item in quality.analyses({})] == [True]
+    sh.login(client, "office")
+    listed = client.get(ANALYSES).json()["results"][0]
+    assert (listed["waxes"], listed["waxes_c40_c46"], listed["certificate"]["size_bytes"]) == ("140", "290", 4105)
+    assert client.get(f"{ANALYSES}{analysis.id}/").json()["waxes_c40_c46"] == "290"
 
 
 def test_q19_two_analyses_of_one_sample_and_the_void_of_one_in_use(client):

@@ -559,6 +559,10 @@ class TankMovement(models.Model):
     # movements and every movement before wave G). Kept apart from ``qualification_after``, whose
     # shape does not change
     cold_after = models.JSONField(null=True, blank=True)
+    # fix round of wave G (Q-4): the category the register had for the oil of an ``opening_balance``
+    # (oil_categories; "" not said: "in attesa", as the register's base without a category), so the
+    # classification deadlines know whether it still waits for one. Empty for the other kinds
+    opening_category = models.CharField(max_length=16, blank=True, default="", db_default="")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
 
@@ -1421,9 +1425,21 @@ class AdminPolicy(models.Model):
     classification_analysis_required_lampante = models.CharField(
         max_length=8, choices=QUALITY_REQUIRED_CHOICES, default=QUALITY_CONFIRM, db_default=QUALITY_CONFIRM
     )
-    # a sample taken before the last load of that owner in that tank (``analysis_predates_load``)
+    # a sample of a tank taken before a later load into it, of any owner (``analysis_predates_load``)
     analysis_sample_after_last_load = models.CharField(
         max_length=8, choices=QUALITY_REQUIRED_CHOICES, default=QUALITY_BLOCK, db_default=QUALITY_BLOCK
+    )
+    # fix round of wave G (Q-2): a chemical parameter of the category not given by the analysis
+    # (``parameter_missing``: the category neither proved nor disproved) asks a confirmation with a
+    # reason, or is refused; a value out of the limits and the panel missing are always refused
+    analysis_parameters_required = models.CharField(
+        max_length=8, choices=QUALITY_REQUIRED_CHOICES, default=QUALITY_CONFIRM, db_default=QUALITY_CONFIRM
+    )
+    # fix round of wave G (Q-3, Reg. UE 2022/2105 art. 5 par. 2, representative samples): a sample of
+    # a partita classifying the owner's stock in a tank that holds other loads too
+    # (``analysis_not_representative``): a confirmation with a reason, or refused
+    analysis_representativeness = models.CharField(
+        max_length=8, choices=QUALITY_REQUIRED_CHOICES, default=QUALITY_CONFIRM, db_default=QUALITY_CONFIRM
     )
     # an analysis older than this many days at the classification: a warning (``analysis_stale``);
     # null: never (good practice, ICQRF question Q-ICQRF-5)
@@ -1441,6 +1457,10 @@ class AdminPolicy(models.Model):
     cold_flag_mode = models.CharField(
         max_length=8, choices=COLD_FLAG_CHOICES, default=COLD_FLAG_SUGGEST, db_default=COLD_FLAG_SUGGEST
     )
+    # fix round of wave G (Q-7): the points (MillingTemperatureReading.POINT_CHOICES) whose readings
+    # must stay below the "a freddo" limit; empty: every reading of the milling (which points count
+    # is question Q-ICQRF-3)
+    cold_temperature_points = models.JSONField(default=list, db_default=[], blank=True)
     # after the end of the campaign (to be verified)
     quality_document_retention_years = models.PositiveSmallIntegerField(
         default=5, db_default=5, validators=[MinValueValidator(1), MaxValueValidator(30)]
@@ -1532,6 +1552,8 @@ class AdminPolicy(models.Model):
             "analysis_sample_after_last_load", "analysis_max_age_days", "lab_accreditation_check",
             "panel_recognition_check", "cold_flag_mode", "quality_document_retention_years",
             "cold_declaration_submitted_on", "cold_declaration_ref", "cold_declaration_withdrawn_on",
+            # fix round of wave G (Q-2, Q-3, Q-7)
+            "analysis_parameters_required", "analysis_representativeness", "cold_temperature_points",
         ),
         "einvoicing": ("einvoice_adapter", "rt_adapter", "einvoice_retention_years", "bollo_charged_to_customer"),
         "haccp": ("haccp_retention_years", "haccp_expiry_warning_days", "haccp_storage_min_celsius",
@@ -3302,8 +3324,10 @@ class ProcessingLine(models.Model):
     no "a freddo" flag. ``vegetation_water_m3_per_t`` and ``wet_pomace_kg_per_kg`` override the
     estimates by system (services.pomace, §2.3); ``capacity_t_per_8h`` is the potential the
     spreading notice asks for. A line in use is deactivated, never deleted (PROTECT from the
-    millings and the readings). ``updated_at``: a line created or changed after the cold declaration
-    makes it outdated (``cold_declaration_outdated``, WG-Q)."""
+    millings and the readings). ``plant_changed_at``: when the line was created or its extraction
+    system or capacity changed through services.quality_cold (fix round of wave G, Q-8: the notes or
+    the name are no variation of the plant); after the cold declaration it makes it outdated
+    (``cold_declaration_outdated``, WG-Q). Null: never changed since this field (the seeded line)."""
 
     SYSTEM_UNSET = ""
     SYSTEM_PRESS = "press"
@@ -3333,6 +3357,7 @@ class ProcessingLine(models.Model):
     notes = models.TextField(blank=True, default="", db_default="")
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
     updated_at = models.DateTimeField(auto_now=True)
+    plant_changed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["code"]
@@ -3574,7 +3599,9 @@ class OilAnalysis(models.Model):
     median_defect = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)  # Md
     median_fruity = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)  # Mf
     ethyl_esters = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # FAEE, mg/kg
-    waxes = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # mg/kg
+    waxes = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # C42+C44+C46, mg/kg
+    # fix round of wave G (Q-6): the lampante's waxes limit is on C40+C42+C44+C46 (Reg. 2026/2358)
+    waxes_c40_c46 = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # mg/kg
     polyphenols = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # mg/kg, no legal limit
     extra_results = models.JSONField(default=dict, db_default={}, blank=True)
     lab_category = models.CharField(max_length=16, blank=True, default="", db_default="")  # oil_categories
@@ -3600,7 +3627,7 @@ class OilAnalysis(models.Model):
                 )
                 for field in (
                     "free_acidity", "peroxide_value", "k232", "k_ext", "median_defect", "median_fruity",
-                    "ethyl_esters", "waxes", "polyphenols",
+                    "ethyl_esters", "waxes", "waxes_c40_c46", "polyphenols",
                 )
             ),
             # K268 or K270: which one, when given
@@ -3631,8 +3658,8 @@ class OilQualityLimit(models.Model):
     its validity and source, seeded by migration 0089: the value in force on a day is the row with
     the latest ``valid_from`` not after it. ``comparison``: how the analysis' value meets it
     (``lte``: at most, ``gt``: above, ``eq``: equal; EVO Md = 0.0), at ``decimals`` decimals.
-    ``verified`` False for what the opinion could not read (table B, note 3 of the Md of the
-    lampante): a warning, never a block. Only the superuser changes them."""
+    ``verified`` False for what a domain review could not read: a warning, never a block. The waxes
+    (purity) never decide either. Only the superuser changes them."""
 
     PARAMETER_CHOICES = [
         ("free_acidity", "Free acidity (% oleic acid)"),
@@ -3643,7 +3670,8 @@ class OilQualityLimit(models.Model):
         ("median_defect", "Median of the defect (Md)"),
         ("median_fruity", "Median of the fruity attribute (Mf)"),
         ("ethyl_esters", "Fatty acid ethyl esters (mg/kg)"),
-        ("waxes", "Waxes (mg/kg)"),
+        ("waxes", "Waxes C42+C44+C46 (mg/kg)"),
+        ("waxes_c40_c46", "Waxes C40+C42+C44+C46 (mg/kg)"),
     ]
     CATEGORY_CHOICES = [("evo", "Extra virgin"), ("virgin", "Virgin"), ("lampante", "Lampante")]
     COMPARE_LTE = "lte"
@@ -4760,6 +4788,42 @@ class NonConformity(models.Model):
         return f"Non conformità {self.number}/{self.year}"
 
 
+class NonConformityVersion(models.Model):
+    """A version of the texts of a non-conformity (fix round of wave G, H-2): the description, the
+    immediate action, the cause and the corrective action as they were saved by its opening
+    (``opened``), by an edit while open (``updated``) or by its closing (``closed``), with the texts
+    changed from the previous version. ``baseline``: the texts in force when the history began, for a
+    non-conformity opened before it. Written only by services.haccp in the transaction of the change,
+    never edited nor deleted. The texts only: never a person's name (the actor is in the audit)."""
+
+    EVENT_BASELINE = "baseline"
+    EVENT_OPENED = "opened"
+    EVENT_UPDATED = "updated"
+    EVENT_CLOSED = "closed"
+    EVENT_CHOICES = [(EVENT_BASELINE, "Baseline"), (EVENT_OPENED, "Opened"), (EVENT_UPDATED, "Updated"),
+                     (EVENT_CLOSED, "Closed")]
+
+    non_conformity = models.ForeignKey(NonConformity, on_delete=models.PROTECT, related_name="versions")
+    version = models.PositiveSmallIntegerField()
+    event = models.CharField(max_length=8, choices=EVENT_CHOICES)
+    recorded_at = models.DateTimeField()
+    changed_fields = models.JSONField(default=list, db_default=[], blank=True)
+    description = models.TextField()
+    immediate_action = models.TextField(blank=True, default="", db_default="")
+    cause = models.TextField(blank=True, default="", db_default="")
+    corrective_action = models.TextField(blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["non_conformity", "version"]
+        constraints = [
+            models.UniqueConstraint(fields=["non_conformity", "version"], name="uq_non_conformity_version"),
+            models.CheckConstraint(condition=models.Q(version__gte=1), name="non_conformity_version_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Non conformità {self.non_conformity_id} v{self.version}"
+
+
 class HaccpEntry(models.Model):
     """An entry of a register (WG-H, §4.3): when (never in the future), the area or equipment (or a
     tank), the values (JSON, by register type, e.g. ``{"celsius": "18.5"}`` for the storage room),
@@ -4810,8 +4874,10 @@ class ComplianceDocument(models.Model):
     revision (version, responsible), a training certificate (the person, the course, the hours:
     personal data, for the ADMINS only), a water analysis, the pest control contract, a MOCA
     declaration of a supplier, a calibration certificate. The file in the protected archive; an
-    expiry is announced to the staff with ids only (``document_expired``). Superseded documents are
-    voided with a reason, never deleted."""
+    expiry is announced to the staff with ids only (``document_expired``). A document replaced by a
+    newer one is ``superseded`` (``superseded_at`` and ``superseded_by``, fix round of wave G, H-1):
+    no longer in force but never voided (it was valid). A mistake is voided with a reason; nothing
+    is deleted."""
 
     KIND_SELF_CONTROL_PLAN = "self_control_plan"
     KIND_TRAINING_CERTIFICATE = "training_certificate"
@@ -4856,6 +4922,9 @@ class ComplianceDocument(models.Model):
     voided_at = models.DateTimeField(null=True, blank=True)
     voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     void_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+    superseded_at = models.DateTimeField(null=True, blank=True)
+    superseded_by = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True,
+                                      related_name="superseded_documents")
 
     class Meta:
         ordering = ["valid_to", "id"]
@@ -4869,6 +4938,13 @@ class ComplianceDocument(models.Model):
                                    name="compliance_document_hours_positive"),
             models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
                                    name="compliance_document_void_reason"),
+            models.CheckConstraint(
+                condition=models.Q(superseded_at__isnull=True, superseded_by__isnull=True)
+                | models.Q(superseded_at__isnull=False, superseded_by__isnull=False),
+                name="compliance_document_superseded_by",
+            ),
+            models.CheckConstraint(condition=~models.Q(superseded_by=models.F("id")),
+                                   name="compliance_document_not_self_superseded"),
         ]
         indexes = [models.Index(fields=["kind", "valid_to"], name="compliance_document_expiry")]
 

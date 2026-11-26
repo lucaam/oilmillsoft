@@ -48,7 +48,9 @@ export const PARAMETERS = Object.freeze([
   { field: 'median_defect', decimals: 1 },
   { field: 'median_fruity', decimals: 1 },
   { field: 'ethyl_esters', decimals: 0 },
+  // the waxes: C42+C44+C46 (extra vergine and vergine), C40+C42+C44+C46 (lampante); purity, a warning
   { field: 'waxes', decimals: 0 },
+  { field: 'waxes_c40_c46', decimals: 0 },
   { field: 'polyphenols', decimals: 0 },
 ])
 export const CELSIUS_MIN = -5
@@ -134,8 +136,32 @@ export function qualityErrorText(error, fallbackKey) {
 // The refusals of a classification that the quality adds (services/quality.classification_check)
 export const CLASSIFICATION_REFUSALS = Object.freeze([
   'analysis_required', 'analysis_voided', 'analysis_subject_mismatch', 'analysis_predates_load', 'organoleptic_missing',
-  'analysis_does_not_support', 'analysis_after_classification', 'confirmation_required',
+  'analysis_does_not_support', 'analysis_after_classification', 'confirmation_required', 'parameter_missing',
+  'analysis_not_representative',
 ])
+
+const ORGANOLEPTIC = Object.freeze(['median_defect', 'median_fruity'])
+
+// What the analysis says of the category chosen, from its proposal (the server decides with the
+// limits of the sampling day and of the classification day, the stricter): 'refused' (a value out
+// of the limits, or no panel: analysis_does_not_support / organoleptic_missing), 'parameters'
+// (only chemical parameters missing: a confirmation with a reason, parameter_missing), 'below'
+// (lower than the proposal), or null.
+export function analysisHint(analysis, categoryTo) {
+  if (!analysis || !categoryTo) return null
+  const proposal = analysis.proposal ?? {}
+  const proposed = analysis.proposed_category ?? null
+  const status = proposal.status?.[categoryTo]
+  if (status === 'failed') return 'refused'
+  if (status === 'unknown') {
+    const gaps = (proposal.missing ?? []).filter((item) => item.category === categoryTo).map((item) => item.parameter)
+    return gaps.length && !gaps.some((parameter) => ORGANOLEPTIC.includes(parameter)) ? 'parameters' : 'refused'
+  }
+  const rank = { lampante: 1, virgin: 2, evo: 3 }
+  // without the status of the category (the lampante, an older body): by the ranks
+  if (!status && categoryTo !== 'lampante' && (!proposed || rank[categoryTo] > rank[proposed])) return 'refused'
+  return proposed && rank[categoryTo] < rank[proposed] ? 'below' : null
+}
 
 // Whether a refusal of a classification is the quality's: its text comes from quality.errors
 export const isQualityRefusal = (error) => error instanceof ApiError && CLASSIFICATION_REFUSALS.includes(error.code)

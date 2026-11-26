@@ -434,3 +434,80 @@ def test_parse_reading_refuses_an_unknown_line():
     with pytest.raises(QualityError) as refused:
         quality_cold.parse_reading({"line": "NOPE", "point": "press", "celsius": "20.0"}, source="manual")
     assert refused.value.code == "invalid_value"
+
+
+# --- fix round of wave G (Q-7, Q-8) -----------------------------------------------------------
+
+ALL_POINTS = ["malaxer_paste", "decanter_inlet", "press", "process_water"]
+POLICY = "/api/v1/admin-policy/quality/"
+
+
+def codes(response):
+    return {warning["code"] for warning in response.json()["warnings"]}
+
+
+def test_q7_the_policy_names_the_points_whose_readings_count():
+    qh.cold_line(ProcessingLine.SYSTEM_CENTRIFUGE_2PH)
+    qh.declare()
+    qh.policy(cold_temperature_points=["malaxer_paste", "decanter_inlet"])
+    ticket, batch = milling()
+    read(batch, "24.0", minutes_ago=90)
+    read(batch, "28.5", minutes_ago=60, point="process_water")
+    batch = finish(ticket)
+    assert (batch.cold_status, batch.cold_max_c, batch.cold_reasons) == ("eligible", D("24.0"), [])
+    assert sh.batch_line(batch).cold_extraction is True
+    # every reading (the default): the process water at 28.5 °C counts too
+    qh.policy(cold_temperature_points=[])
+    result = quality_cold.recompute(batch.id, actor=None)
+    assert (result["status"], result["max_c"], result["reasons"], result["points"]) == (
+        "not_eligible", D("28.5"), ["max_at_or_above"], ALL_POINTS)
+    assert sh.batch_line(batch).cold_extraction is False
+    # a point without readings: nothing proves the temperature
+    qh.policy(cold_temperature_points=["press"])
+    assert quality_cold.evaluate(MillingBatch.objects.get(pk=batch.id))["reasons"] == ["no_readings"]
+
+
+def test_q7_the_points_and_the_new_quality_rules_in_the_policy_api(client):
+    admin = sh.login(client, "admin")
+    current = admin.get(POLICY).json()
+    assert (current["cold_temperature_points"], current["analysis_parameters_required"], current["analysis_representativeness"]) == (
+        [], "confirm", "confirm")
+    response = sh.patch(admin, POLICY, {"cold_temperature_points": ["process_water", "malaxer_paste", "malaxer_paste"],
+                                        "analysis_parameters_required": "block", "analysis_representativeness": "block"})
+    assert response.status_code == 200, response.content
+    data = response.json()
+    assert (data["cold_temperature_points"], data["analysis_parameters_required"], data["analysis_representativeness"]) == (
+        ["malaxer_paste", "process_water"], "block", "block")
+    event = AuditEvent.objects.filter(event_type="policy.changed").latest("id")
+    assert (event.payload["section"], event.actor_id) == ("quality", admin.user.id)
+    assert event.payload["fields"] == ["analysis_parameters_required", "analysis_representativeness", "cold_temperature_points"]
+    for body in ({"cold_temperature_points": ["oven"]}, {"cold_temperature_points": "malaxer_paste"},
+                 {"cold_temperature_points": [1]}, {"analysis_parameters_required": "warn"},
+                 {"analysis_representativeness": ""}):
+        refused = sh.patch(admin, POLICY, body)
+        assert (refused.status_code, refused.json()["code"], list(refused.json()["errors"])) == (400, "invalid_policy", list(body))
+    office = sh.login(client, "office")
+    assert office.get(POLICY).status_code == 200
+    assert sh.patch(office, POLICY, {"cold_temperature_points": []}).status_code == 403
+    for role in ("tablet", "forklift", "viewer"):
+        assert sh.login(client, role).get(POLICY).status_code == 403
+
+
+def test_q8_only_a_variation_of_the_plant_outdates_the_declaration(client):
+    qh.seed()
+    qh.declare()
+    admin = sh.login(client, "admin")
+    l1 = ProcessingLine.objects.get(code="L1")
+    edited = sh.patch(admin, f"{LINES}{l1.id}/", {"notes": "Revisione annuale della gramola", "name": "Linea principale"})
+    assert edited.status_code == 200, edited.content
+    assert "cold_declaration_outdated" not in codes(edited) and edited.json()["plant_changed_at"] is None
+    assert sh.patch(admin, f"{LINES}{l1.id}/", {"is_active": True, "notes": "Revisione"}).json()["plant_changed_at"] is None
+    changed = sh.patch(admin, f"{LINES}{l1.id}/", {"capacity_t_per_8h": "10.00"})
+    assert "cold_declaration_outdated" in codes(changed)
+    outdated = next(item for item in changed.json()["warnings"] if item["code"] == "cold_declaration_outdated")
+    assert (outdated["changed_on"], changed.json()["plant_changed_at"][:10]) == (sh.TODAY.isoformat(), sh.TODAY.isoformat())
+    created = sh.post(admin, LINES, {"code": "L5", "name": "Linea 5", "extraction_system": "press"})
+    assert created.status_code == 201 and "cold_declaration_outdated" in codes(created)
+    # the declaration presented again after the change: in order
+    qh.declare(on=sh.TODAY)
+    assert "cold_declaration_outdated" not in codes(admin.get(f"{LINES}{l1.id}/"))

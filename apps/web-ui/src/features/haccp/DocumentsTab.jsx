@@ -26,7 +26,9 @@ import { DOCUMENTS_PATH, DOCUMENT_STATUS_COLORS, TRAINING_PATH, dayText, documen
 
 // The tab "Documenti" (parere-ondata-g.md §4.2-§4.3): the compliance documents with their validity
 // (`haccp-documents-table`, rows `haccp-document-row-<id>`, the state `haccp-document-status`:
-// valid, expiring within the policy's days, expired, without expiry, voided), the file
+// valid, expiring within the policy's days, expired, without expiry, voided, superseded by a newer
+// one, H-1, named in `haccp-document-superseded-by`; the history switch
+// `haccp-documents-include-voided` shows the voided and the superseded ones), the file
 // (`haccp-document-download`), the void with a reason (`haccp-document-void`) and a new one
 // (`haccp-document-new`, haccp.write). The training certificates name a person
 // (`haccp-training-section`): the ADMINS (haccp.training) see and record them
@@ -48,7 +50,8 @@ export default function DocumentsTab({ user }) {
 
   const load = useCallback(async () => {
     try {
-      const query = `?include_voided=${includeVoided}`
+      // the history: the voided documents and the superseded ones (H-1)
+      const query = `?include_voided=${includeVoided}&include_superseded=${includeVoided}`
       const [documents, certificates] = await Promise.all([
         apiFetch(`${DOCUMENTS_PATH}${query}`),
         canTraining ? apiFetch(`${TRAINING_PATH}${query}`) : Promise.resolve(null),
@@ -121,6 +124,11 @@ export default function DocumentsTab({ user }) {
         <EuiText size="s">
           <strong>{title}</strong>{document.version ? ` · ${t('haccp.documents.version', { version: document.version })}` : ''}
           {(document.supplier || document.issuer) && <div><small>{[document.supplier, document.material, document.issuer].filter(Boolean).join(' · ')}</small></div>}
+          {document.superseded_by_id && (
+            <div data-test-subj="haccp-document-superseded-by">
+              <small>{t('haccp.documents.superseded_by', { id: document.superseded_by_id, date: dayText(document.superseded_at?.slice(0, 10)) })}</small>
+            </div>
+          )}
         </EuiText>
       ),
     },
@@ -140,7 +148,7 @@ export default function DocumentsTab({ user }) {
   if (error && !data) {
     return (
       <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="haccp-documents-error">
-        <EuiButton size="s" onClick={load}>{t('haccp.retry')}</EuiButton>
+        <EuiButton size="s" onClick={load} data-test-subj="haccp-documents-retry">{t('haccp.retry')}</EuiButton>
       </EuiCallOut>
     )
   }
@@ -156,7 +164,7 @@ export default function DocumentsTab({ user }) {
         <EuiFlexItem grow={false}>
           <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
             <EuiFlexItem grow={false}>
-              <EuiSwitch label={t('haccp.entries.include_voided')} checked={includeVoided} onChange={(event) => setIncludeVoided(event.target.checked)}
+              <EuiSwitch label={t('haccp.documents.include_history')} checked={includeVoided} onChange={(event) => setIncludeVoided(event.target.checked)}
                 data-test-subj="haccp-documents-include-voided" />
             </EuiFlexItem>
             {canWrite && (

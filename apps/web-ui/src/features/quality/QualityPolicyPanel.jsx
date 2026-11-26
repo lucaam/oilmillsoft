@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import {
   EuiButton,
   EuiCallOut,
+  EuiCheckboxGroup,
   EuiDescribedFormGroup,
   EuiFieldNumber,
   EuiFieldText,
@@ -20,15 +21,19 @@ import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { paths, qualityErrorText } from './qualityApi'
+import { POINTS, paths, qualityErrorText } from './qualityApi'
 
 // The `quality` section of the administrative rules (docs/specs/parere-ondata-g.md §0 G0-3, §1.3
 // "Politiche"): the analysis a classification requires (`classification_analysis_required`:
 // block for extra vergine and vergine; `..._lampante`: confirm with a reason), a sample taken
-// before the last load (`analysis_sample_after_last_load`), the age of an analysis that warns
+// before a later load (`analysis_sample_after_last_load`), a sample of a partita for a tank with
+// other loads (`analysis_representativeness`) and a chemical parameter missing
+// (`analysis_parameters_required`: block or confirm), the age of an analysis that warns
 // (`analysis_max_age_days`, empty: never), the checks of the laboratory's accreditation and of the
 // panel's recognition (warn or confirm), the "a freddo" suggestion on the T0A/T0B drafts
-// (`cold_flag_mode`), the retention of the documents, and the mill's "Dichiarazione a freddo"
+// (`cold_flag_mode`), the points whose readings count (`cold_temperature_points`, checkboxes
+// `policy-quality-cold-temperature-points-<point>`; none ticked: every reading), the retention of
+// the documents, and the mill's "Dichiarazione a freddo"
 // (presented on, reference, withdrawn on: DM 8077/2009 art. 8). `policy-quality-<field>`,
 // `policy-quality-save`. Owner: WG-Q.
 // Contract: { user, onSaved }
@@ -41,19 +46,30 @@ const SELECTS = Object.freeze({
   classification_analysis_required: ['block', 'confirm'],
   classification_analysis_required_lampante: ['block', 'confirm'],
   analysis_sample_after_last_load: ['block', 'confirm'],
+  analysis_parameters_required: ['block', 'confirm'],
+  analysis_representativeness: ['block', 'confirm'],
   lab_accreditation_check: ['warn', 'confirm'],
   panel_recognition_check: ['warn', 'confirm'],
   cold_flag_mode: ['suggest', 'off'],
 })
 const NUMBERS = Object.freeze(['analysis_max_age_days', 'quality_document_retention_years'])
 const DATES = Object.freeze(['cold_declaration_submitted_on', 'cold_declaration_withdrawn_on'])
+// the lists of codes (the points of the "a freddo" readings; empty: every reading)
+const LISTS = Object.freeze({ cold_temperature_points: POINTS })
 const FIELDS = Object.freeze([...Object.keys(SELECTS), ...NUMBERS, ...DATES, 'cold_declaration_ref'])
 const SUBJ = (field) => `policy-quality-${field.replaceAll('_', '-')}`
 
-// the form's values from the policy: numbers and dates as text ('' for null)
-const pick = (policy) => Object.fromEntries(FIELDS.map((field) => [field, policy?.[field] === null || policy?.[field] === undefined ? '' : String(policy[field])]))
+// a list of codes in the order of its choices, without repetitions
+const ordered = (field, values) => LISTS[field].filter((code) => (values ?? []).includes(code))
 
-// what changed, as the PATCH takes it: integers, dates and texts ('' -> null where the field takes it)
+// the form's values from the policy: numbers and dates as text ('' for null), the lists as lists
+const pick = (policy) => ({
+  ...Object.fromEntries(FIELDS.map((field) => [field, policy?.[field] === null || policy?.[field] === undefined ? '' : String(policy[field])])),
+  ...Object.fromEntries(Object.keys(LISTS).map((field) => [field, ordered(field, policy?.[field])])),
+})
+
+// what changed, as the PATCH takes it: integers, dates and texts ('' -> null where the field takes it),
+// the lists in the order of their choices
 export function policyChanges(policy, form) {
   if (!policy || !form) return {}
   const changes = {}
@@ -63,6 +79,11 @@ export function policyChanges(policy, form) {
     if (NUMBERS.includes(field)) changes[field] = form[field] === '' ? null : Number(form[field])
     else if (DATES.includes(field)) changes[field] = form[field] || null
     else changes[field] = form[field]
+  }
+  for (const field of Object.keys(LISTS)) {
+    if (form[field] === undefined) continue
+    const after = ordered(field, form[field])
+    if (after.join(',') !== ordered(field, policy[field]).join(',')) changes[field] = after
   }
   return changes
 }
@@ -158,6 +179,16 @@ export default function QualityPolicyPanel({ user, onSaved }) {
     <EuiFieldText fullWidth type="date" max={millToday()} value={form[field]} onChange={(event) => set(field)(event.target.value)}
       disabled={disabled} data-test-subj={SUBJ(field)} />
   ))
+  // a list of codes: none ticked is every one (the help says it)
+  const list = (field, labelKey) => row(field, (
+    <EuiCheckboxGroup disabled={disabled} data-test-subj={SUBJ(field)}
+      options={LISTS[field].map((code) => ({ id: `${SUBJ(field)}-${code}`, label: t(`${labelKey}.${code}`), 'data-test-subj': `${SUBJ(field)}-${code.replaceAll('_', '-')}` }))}
+      idToSelectedMap={Object.fromEntries(LISTS[field].map((code) => [`${SUBJ(field)}-${code}`, form[field].includes(code)]))}
+      onChange={(id) => {
+        const code = id.slice(SUBJ(field).length + 1)
+        set(field)(form[field].includes(code) ? form[field].filter((item) => item !== code) : ordered(field, [...form[field], code]))
+      }} />
+  ))
 
   return (
     <EuiPanel hasBorder data-test-subj="policy-quality">
@@ -183,6 +214,8 @@ export default function QualityPolicyPanel({ user, onSaved }) {
             {select('classification_analysis_required')}
             {select('classification_analysis_required_lampante')}
             {select('analysis_sample_after_last_load')}
+            {select('analysis_representativeness')}
+            {select('analysis_parameters_required')}
             {number('analysis_max_age_days', 1, 730)}
           </EuiDescribedFormGroup>
           <EuiDescribedFormGroup fullWidth title={<h3>{t('quality.policy.checks_title')}</h3>} description={t('quality.policy.checks_help')}>
@@ -191,6 +224,7 @@ export default function QualityPolicyPanel({ user, onSaved }) {
           </EuiDescribedFormGroup>
           <EuiDescribedFormGroup fullWidth title={<h3>{t('quality.policy.cold_title')}</h3>} description={t('quality.policy.cold_help')}>
             {select('cold_flag_mode')}
+            {list('cold_temperature_points', 'quality.points')}
             {day('cold_declaration_submitted_on')}
             {row('cold_declaration_ref', (
               <EuiFieldText fullWidth maxLength={60} value={form.cold_declaration_ref} onChange={(event) => set('cold_declaration_ref')(event.target.value)}

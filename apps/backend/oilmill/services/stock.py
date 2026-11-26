@@ -478,6 +478,7 @@ def _snapshot(movement, owner):
         "reverses_id": movement.reverses_id,
         "pair_id": movement.pair_id,
         "qualification_after": movement.qualification_after,
+        **({"opening_category": movement.opening_category} if movement.opening_category else {}),
     }
 
 
@@ -493,11 +494,12 @@ def move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=None
 
 def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=None, settlement=None, correction=None,
           reason="", document_ref="", occurred_at=None, reverses=None, notes="", pair=None, acknowledge=None,
-          origin_keys=None):
+          origin_keys=None, opening_category=""):
     """``move`` with the internal options: ``notes`` (free text, never audited), ``pair`` (the
     other half of a transfer), ``acknowledge`` (the confirmed warning codes; None: the caller
-    has no confirmation, so a confirmation needed is a 409 ``tank_mixed_origin``) and
-    ``origin_keys`` (the provenance of oil without a partita, a transfer's)."""
+    has no confirmation, so a confirmation needed is a 409 ``tank_mixed_origin``),
+    ``origin_keys`` (the provenance of oil without a partita, a transfer's) and
+    ``opening_category`` (the registered category of an opening balance)."""
     if kind == TM.KIND_REVERSAL:
         if reverses is None:
             raise ValueError("a reversal needs the movement it reverses")
@@ -610,6 +612,7 @@ def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=Non
                     # B5: the mix confirmed (or only warned) leaves the tank its new qualification
                     qualification_after=stored_keys([qualification]) if qualification is not None else None,
                     cold_after=cold_after,
+                    opening_category=opening_category if kind == TM.KIND_OPENING_BALANCE else "",
                     created_by=user,
                 )
         except IntegrityError:
@@ -1088,11 +1091,18 @@ def record_loss(*, tank, owner, kg, reason, actor, occurred_on=None):
     return movement, late + warnings
 
 
-def opening_balance(*, tank, owner, kg, liters=None, reason, actor):
-    """The stock at the start of the register (excluded from the SIAN drafts, §9.3)."""
+def opening_balance(*, tank, owner, kg, liters=None, reason, actor, category=""):
+    """The stock at the start of the register (excluded from the SIAN drafts, §9.3); ``category``
+    the one the register had for it (oil_categories; "" not said: "in attesa", fix round of wave G,
+    Q-4), 400 ``invalid_category``."""
+    from .. import oil_categories
+
     reason = clean_reason(reason)
+    category = oil_categories.normalize(category if isinstance(category, str) else "")
+    if category and not oil_categories.is_known(category):
+        raise StockError(400, "invalid_category", f"Categorie ammesse: {', '.join(oil_categories.CODES)}.", field="category")
     return _move(kind=TM.KIND_OPENING_BALANCE, tank=tank, owner=_customer(owner), kg=quantize(kg), liters=liters,
-                 actor=actor, reason=reason)
+                 actor=actor, reason=reason, opening_category=category)
 
 
 # --- the statement of a customer's deposit ------------------------------------------------------

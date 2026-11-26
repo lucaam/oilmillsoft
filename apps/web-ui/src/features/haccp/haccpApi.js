@@ -32,8 +32,10 @@ export const KIND_REQUIRED = Object.freeze({
   moca_declaration: Object.freeze(['supplier', 'material']),
 })
 export const DOCUMENT_STATUS_COLORS = Object.freeze({
-  valid: 'success', expiring: 'warning', expired: 'danger', no_expiry: 'hollow', voided: 'default',
+  valid: 'success', expiring: 'warning', expired: 'danger', no_expiry: 'hollow', voided: 'default', superseded: 'default',
 })
+// the documents still in force: neither voided nor superseded (H-1)
+export const inForce = (document) => !document.voided_at && !document.superseded_at
 export const OUTCOME_COLORS = Object.freeze({ ok: 'success', ko: 'danger', not_applicable: 'hollow' })
 export const VOID_REASON_MIN = 3
 export const REASON_MAX = 300

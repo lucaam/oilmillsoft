@@ -3869,11 +3869,13 @@
       "median_defect": "Median of the defect (Md)",
       "median_fruity": "Median of the fruity (Mf)",
       "ethyl_esters": "Ethyl esters (mg/kg)",
-      "waxes": "Waxes (mg/kg)",
+      "waxes": "Waxes C42+C44+C46 (mg/kg)",
+      "waxes_c40_c46": "Waxes C40+C42+C44+C46 (mg/kg)",
       "polyphenols": "Polyphenols (mg/kg)"
     },
     "codes": {
       "organoleptic_missing": "The panel's assessment (Md and Mf) is missing",
+      "analysis_not_representative": "The sample of the partita does not represent the oil of the tank, which holds other loads",
       "parameter_missing": "A chemical parameter is missing",
       "purity_out_of_range": "A purity criterion is out of range: the office decides",
       "unverified_limit_out_of_range": "Outside a limit not verified",
@@ -3885,13 +3887,13 @@
       "max_at_or_above": "Highest temperature not below 27 °C",
       "threshold_missing": "The 27 °C threshold is not defined",
       "extraction_system_unset": "Extraction system to set",
-      "cold_declaration_outdated": "Line changed after the cold declaration",
+      "cold_declaration_outdated": "The line's plant changed after the cold declaration",
       "classification_overdue": "Classification overdue",
       "classification_due_soon": "Classification due soon",
       "classified_tank_mixed": "Pending oil on oil already classified: a new analysis is needed",
       "tank_sign_outdated": "Sign to update",
       "analysis_missing": "Classification without an analysis",
-      "analysis_predates_load": "Sample taken before the last load",
+      "analysis_predates_load": "Sample taken before a later load into the tank",
       "lab_not_accredited": "Laboratory not accredited",
       "panel_not_recognized": "Panel not recognised",
       "classification_below_analysis": "Category below the analysis'",
@@ -3906,7 +3908,9 @@
       "analysis_required": "The classification needs the oil's analysis.",
       "analysis_voided": "The analysis or its sample is voided.",
       "analysis_subject_mismatch": "The sample is of another tank or owner.",
-      "analysis_predates_load": "The sample was taken before the last load.",
+      "analysis_predates_load": "The sample was taken before a later load into the tank.",
+      "analysis_not_representative": "The sample of the partita does not represent the oil of the tank: it holds other loads too.",
+      "parameter_missing": "The analysis does not give every parameter of the category chosen.",
       "organoleptic_missing": "Without Md and Mf the oil is classified neither extra virgin nor virgin.",
       "analysis_does_not_support": "The analysis does not prove the chosen category.",
       "analysis_after_classification": "The sample is after the classification.",
@@ -3959,7 +3963,10 @@
       "fields": {
         "classification_analysis_required": "Extra virgin and virgin without an analysis",
         "classification_analysis_required_lampante": "Lampante without an analysis",
-        "analysis_sample_after_last_load": "Sample before the last load",
+        "analysis_sample_after_last_load": "Sample of the tank before a load",
+        "analysis_representativeness": "Sample of a partita for a tank with other loads",
+        "analysis_parameters_required": "Chemical parameter missing from the analysis",
+        "cold_temperature_points": "Measuring points that count",
         "analysis_max_age_days": "Maximum age of the analysis (days)",
         "lab_accreditation_check": "Laboratory not accredited",
         "panel_recognition_check": "Panel not recognised",
@@ -3972,7 +3979,10 @@
       "help": {
         "classification_analysis_required": "Block, or ask a confirmation with a reason.",
         "classification_analysis_required_lampante": "Declassing is no fraud risk: a confirmation is usually enough.",
-        "analysis_sample_after_last_load": "The sample must represent the oil after the owner's last load.",
+        "analysis_sample_after_last_load": "The sample must represent the oil after the last load into the tank, of any owner.",
+        "analysis_representativeness": "A representative sample (Reg. EU 2022/2105 art. 5(2)): a partita mixed with other oil does not represent the tank.",
+        "analysis_parameters_required": "A value out of the limits is always refused; a chemical parameter not given blocks or asks a confirmation with a reason.",
+        "cold_temperature_points": "The readings that must stay below 27 °C (a question for the ICQRF); none ticked: every reading of the milling.",
         "analysis_max_age_days": "Beyond this age from the sampling it is a warning; empty: never.",
         "lab_accreditation_check": "ISO/IEC 17025 (ACCREDIA).",
         "panel_recognition_check": "Recognised tasting panels, with their yearly review.",
@@ -4258,6 +4268,7 @@
       "no_analysis": "No analysis",
       "analysis_option": "Report {{number}} of {{day}} · {{sample}} · proposed {{category}}",
       "above": "The analysis proposes {{category}}: a higher category is not allowed.",
+      "parameters_missing": "For {{category}} the analysis does not give every chemical parameter: a confirmation with a reason is needed, if the rules allow it.",
       "below": "The analysis proposes {{category}}: you classify lower on purpose.",
       "confirm_title": "Confirmation needed",
       "confirm_help": "The quality policy asks to confirm these warnings.",
@@ -4924,6 +4935,17 @@
       },
       "corrective_help": "Without a corrective action the non-conformity does not close.",
       "entries_title": "Linked entries",
+      "history": {
+        "title": "Version history ({{count}})",
+        "version": "Version {{version}}",
+        "changed": "Changed: {{fields}}",
+        "events": {
+          "baseline": "Texts in force when the history began",
+          "opened": "Opening",
+          "updated": "Edit",
+          "closed": "Closing"
+        }
+      },
       "trace": {
         "title": "Forward traceability",
         "help": "The delivery notes that gave the lots involved back, and their recipients.",
@@ -4982,7 +5004,9 @@
         "notes": "Notes",
         "file": "File"
       },
-      "supersedes_help": "The replaced document stays in the archive, voided with a reference to this one.",
+      "supersedes_help": "The replaced document stays in the archive as \"superseded\", with a reference to this one: it is not voided.",
+      "include_history": "Show the voided and superseded ones too",
+      "superseded_by": "Superseded by document no. {{id}} on {{date}}",
       "immutable": "A saved document is never edited: it is replaced or voided with a reason.",
       "save": "Save the document",
       "columns": {
@@ -5017,7 +5041,8 @@
       "expiring_other": "Expires in {{count}} days",
       "expired": "Expired",
       "no_expiry": "No expiry",
-      "voided": "Voided"
+      "voided": "Voided",
+      "superseded": "Superseded"
     },
     "training": {
       "title": "Staff training",

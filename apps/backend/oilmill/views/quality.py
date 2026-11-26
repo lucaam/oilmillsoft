@@ -37,6 +37,7 @@ The writes accept ``Idempotency-Key`` (bodies of ids, codes and values only are 
 
 from django.http import HttpResponse
 from django.urls import path
+from django.utils.http import content_disposition_header
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -254,7 +255,7 @@ class SampleVoidView(APIView):
 
 
 def _analysis(pk):
-    return OilAnalysis.objects.select_related(*quality.ANALYSIS_RELATED).filter(pk=pk).first()
+    return quality.analysis_queryset().filter(pk=pk).first()
 
 
 class AnalysisListView(APIView):
@@ -477,7 +478,10 @@ class TankSignView(APIView):
         except QualityError as exc:
             return _error(exc)
         response = HttpResponse(document, content_type="application/pdf")
-        response["Content-Disposition"] = f'inline; filename="cartello-{tank.code.replace("/", "-").replace(chr(34), "")}.pdf"'
+        # the tank's code is free text: RFC 6266/5987 encoded (a quote, CR/LF or non-ASCII never break
+        # the header)
+        response["Content-Disposition"] = content_disposition_header(False, f"cartello-{tank.code.replace('/', '-')}.pdf")
+        response["X-Content-Type-Options"] = "nosniff"
         return no_store(response)
 
 
