@@ -50,9 +50,11 @@ STAFF_PUSH_TEXTS = {
     # WG-H: the HACCP compliance documents (a training certificate names a person: never here)
     "haccp.document_expired": ("Documenti HACCP scaduti: {count}", "Apri OilMill per i dettagli."),
     "haccp.document_expiring": ("Documenti HACCP in scadenza: {count}", "Apri OilMill per i dettagli."),
+    # WH-B: a booking waiting for the office's confirmation (never who booked)
+    "booking.requested": ("Prenotazione da confermare", "Apri le prenotazioni di OilMill."),
 }
 # what the notification carries for the app (ids and counts, as the socket)
-STAFF_PUSH_DATA_KEYS = ("event", "id", "ticket_id", "batch_id", "weighing_id", "status", "count")
+STAFF_PUSH_DATA_KEYS = ("event", "id", "ticket_id", "batch_id", "weighing_id", "booking_id", "status", "count")
 
 
 def _vapid():

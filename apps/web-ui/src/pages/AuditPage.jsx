@@ -94,6 +94,12 @@ export const AUDIT_EVENT_TYPES = [
   'einvoice.draft_created', 'einvoice.draft_updated', 'einvoice.draft_deleted', 'einvoice.generated', 'einvoice.regenerated',
   'einvoice.sent', 'einvoice.receipt_imported', 'einvoice.discarded', 'einvoice.courtesy_copy_delivered', 'einvoice.copy_printed',
   'einvoice.exported', 'rt_document.recorded', 'customer.einvoice_checked',
+  // WH-B: the online booking (requests, the contact's code, confirmations, cancellations, check-in
+  // and partita, no-shows, the retention; calendars, closures, the privacy information)
+  'booking.created', 'booking.verified', 'booking.verification_failed', 'booking.code_resent', 'booking.confirmed',
+  'booking.cancelled', 'booking.link_reissued', 'booking.checked_in', 'booking.converted', 'booking.reverted',
+  'booking.no_show', 'booking.anonymized', 'booking_calendar.created', 'booking_calendar.updated',
+  'booking_closure.created', 'booking_closure.deleted', 'privacy_notice.published',
   // no longer written, older events keep them: F8 replaced customer.notification_sent with
   // customer.notification_requested, F6+ADM-2 the tank movements with stock.movement_recorded
   'customer.notification_sent',

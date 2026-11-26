@@ -445,6 +445,16 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
     # {state, residual, overdue_days} or null (WP-PAG+ADM-5) of the partita's customer
     compliance = serializers.SerializerMethodField()
     customer_credit = serializers.SerializerMethodField()
+    # wave H (WH-B), read-only: the booking the partita comes from (code and slot), linked by
+    # services.booking; null for a partita that arrived without one
+    booking = serializers.SerializerMethodField()
+
+    def get_booking(self, obj):
+        booking = obj.booking if obj.booking_id else None
+        if booking is None:
+            return None
+        return {"id": booking.id, "code": booking.code,
+                "slot_starts_at": serializers.DateTimeField().to_representation(booking.slot.starts_at)}
 
     def get_has_charges(self, obj):
         if obj.charges_closed_at is not None:
@@ -526,6 +536,7 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "settlement",
             "compliance",
             "customer_credit",
+            "booking",
             "created_at",
             "updated_at",
         ]

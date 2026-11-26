@@ -55,7 +55,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
     # provenance (it was one query per ticket); has_charge_lines: whether the partita has F3
     # charge lines, for ``has_charges`` (a subquery, not a query per ticket)
     queryset = (
-        QueueTicket.objects.select_related("customer", "batch", "batch__storage_tank", "campaign", "settlement")
+        QueueTicket.objects.select_related("customer", "batch", "batch__storage_tank", "campaign", "settlement", "booking__slot")
         .prefetch_related(
             Prefetch(
                 "weighings",

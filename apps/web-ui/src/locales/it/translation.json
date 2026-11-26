@@ -1205,7 +1205,11 @@
     "column_updated": "Modificato",
     "event": {
       "payment_reminder": "Riepilogo di pagamento",
-      "oil_ready": "Olio pronto"
+      "oil_ready": "Olio pronto",
+      "booking_verification": "Codice della prenotazione",
+      "booking_confirmed": "Prenotazione confermata",
+      "booking_reminder": "Promemoria della prenotazione",
+      "booking_cancelled": "Prenotazione annullata"
     },
     "active": "Attivo",
     "inactive": "Spento",
@@ -5854,6 +5858,367 @@
     "_owner": "WH-C"
   },
   "booking": {
+    "retry": "Riprova",
+    "close": "Chiudi",
+    "copy": "Copia",
+    "page": {
+      "description": "Calendari per linea, slot e prenotazioni della molitura; l'arrivo collega la prenotazione alla partita.",
+      "tab_day": "Giorno",
+      "tab_list": "Elenco",
+      "tab_calendars": "Calendari",
+      "tab_privacy": "Informativa",
+      "load_failed": "Impossibile caricare le prenotazioni.",
+      "off": "La prenotazione online è spenta.",
+      "off_help": "La pagina pubblica non accetta richieste: l'ufficio può comunque registrare prenotazioni (per esempio al telefono). Si accende in Regole amministrative, dopo aver pubblicato l'informativa.",
+      "on": "La prenotazione online è attiva: conferma {{mode}}.",
+      "pending": "Prenotazioni in attesa della conferma dell'ufficio: {{count}}."
+    },
+    "mode": {
+      "verify_contact": "con il codice inviato al contatto",
+      "manual": "dell'ufficio",
+      "auto": "automatica"
+    },
+    "status": {
+      "pending_verification": "In attesa di conferma",
+      "confirmed": "Confermata",
+      "checked_in": "Arrivata",
+      "converted": "Diventata partita",
+      "no_show": "Assente",
+      "cancelled_by_customer": "Annullata dal cliente",
+      "cancelled_by_mill": "Annullata dal frantoio"
+    },
+    "queue_status": {
+      "registered": "registrata",
+      "accepted": "accettata",
+      "queued": "in coda",
+      "milling": "in molitura",
+      "completed": "pronta",
+      "collected": "ritirata"
+    },
+    "availability": {
+      "available": "Disponibile",
+      "limited": "Pochi posti",
+      "full": "Completo"
+    },
+    "source": {
+      "public": "Pagina pubblica",
+      "office": "Ufficio"
+    },
+    "destination": {
+      "unknown": "Non indicata",
+      "self_use": "Autoconsumo",
+      "sale": "Vendita"
+    },
+    "certification": {
+      "none": "Nessuna",
+      "dop": "DOP",
+      "igp": "IGP"
+    },
+    "language": {
+      "it": "Italiano",
+      "en": "Inglese"
+    },
+    "notification_status": {
+      "queued": "In invio",
+      "sent": "Inviato",
+      "failed": "Non riuscito",
+      "skipped": "Non inviato"
+    },
+    "weekdays": {
+      "mon": "Lunedì",
+      "tue": "Martedì",
+      "wed": "Mercoledì",
+      "thu": "Giovedì",
+      "fri": "Venerdì",
+      "sat": "Sabato",
+      "sun": "Domenica"
+    },
+    "fields": {
+      "slot": "Slot",
+      "estimated_kg": "Olive stimate (kg)",
+      "provenance": "Provenienza",
+      "organic": "Biologico",
+      "conventional": "Convenzionale",
+      "oil_destination": "Destinazione dell'olio",
+      "contact_name": "Nome",
+      "contact_phone": "Telefono",
+      "contact_email": "Email",
+      "customer": "Cliente",
+      "partita": "Partita",
+      "partita_value": "n. {{number}}, {{status}}",
+      "source": "Origine",
+      "created_at": "Registrata il",
+      "cancel_reason": "Motivo dell'annullamento",
+      "overbooked_reason": "Motivo del superamento della capienza",
+      "line": "Linea",
+      "day": "Giorno",
+      "certification": "DOP/IGP",
+      "language": "Lingua dei messaggi",
+      "code": "Codice",
+      "who": "Chi",
+      "status": "Stato"
+    },
+    "actions": {
+      "check_in": "Registra arrivo",
+      "confirm": "Conferma",
+      "cancel": "Annulla prenotazione",
+      "reissue_link": "Nuovo link di gestione",
+      "open": "Dettagli"
+    },
+    "warnings": {
+      "slot_overbooked": "Confermata oltre la capienza dello slot, con un motivo.",
+      "booking_no_show_history": "Questo contatto è risultato assente {{count}} volte in questa campagna.",
+      "fascicolo_may_be_required": "Olio destinato alla vendita: può servire il fascicolo aziendale prima della molitura.",
+      "booking_unmatched_customer": "Arrivo senza un cliente associato: collegalo appena possibile.",
+      "closure_has_bookings": "Nel periodo chiuso ci sono {{count}} prenotazioni attive: annullale con un motivo se serve."
+    },
+    "errors": {
+      "slot_full": "Lo slot non ha più posto per questa quantità.",
+      "slot_closed": "Lo slot è chiuso.",
+      "slot_in_past": "Lo slot è già passato.",
+      "outside_booking_window": "Lo slot è oltre la finestra prenotabile ({{window_days}} giorni).",
+      "booking_cutoff": "Lo slot è troppo vicino: serve un preavviso di almeno {{cutoff_hours}} ore.",
+      "kg_out_of_range": "Quantità di olive fuori dai limiti della linea.",
+      "contact_required": "Servono il nome e un telefono o un'email.",
+      "invalid_contact": "Telefono o email non validi.",
+      "privacy_notice_required": "Conferma di aver letto l'informativa sulla privacy (la versione in vigore).",
+      "verification_failed": "Codice non corretto o scaduto.",
+      "verification_locked": "Troppi tentativi: chiedi un nuovo codice o contatta il frantoio.",
+      "booking_cancel_cutoff": "Troppo tardi per annullare dal link: contatta il frantoio.",
+      "booking_not_cancellable": "La prenotazione non si può più annullare.",
+      "throttled": "Troppe richieste: riprova più tardi.",
+      "booking_disabled": "La prenotazione online non è attiva.",
+      "invalid_slot": "Slot non disponibile per questa linea.",
+      "invalid_booking": "Dati della prenotazione non validi.",
+      "booking_invalid_status": "La prenotazione non è in uno stato che lo consente.",
+      "invalid_calendar": "Calendario non valido: controlla i campi evidenziati.",
+      "calendar_exists": "La linea ha già un calendario.",
+      "line_capacity_missing": "La linea non ha una capacità (t/8 h): indicala nella scheda della linea (Qualità).",
+      "invalid_closure": "Chiusura non valida: la fine segue l'inizio.",
+      "invalid_privacy_notice": "Informativa non valida: servono il titolo e il testo italiano.",
+      "invalid_range": "Intervallo di date non valido.",
+      "not_found": "Prenotazione non trovata.",
+      "invalid_policy": "Regole della prenotazione non valide: controlla i campi evidenziati."
+    },
+    "flyout": {
+      "title": "Prenotazione",
+      "load_failed": "Impossibile caricare la prenotazione.",
+      "confirm_failed": "Conferma non riuscita.",
+      "link_failed": "Impossibile creare il nuovo link.",
+      "link_ready": "Nuovo link di gestione (il precedente non funziona più): dallo al cliente.",
+      "overbook_title": "Slot pieno: {{confirmed}} confermati su {{limit}}. Per confermare comunque serve un motivo.",
+      "overbook_reason": "Motivo",
+      "overbook_confirm": "Conferma oltre la capienza",
+      "notifications": "Messaggi al contatto",
+      "notification_event": "Messaggio",
+      "notification_channel": "Canale",
+      "notification_status": "Esito",
+      "notification_at": "Quando",
+      "cancel_title": "Annulla la prenotazione {{code}}",
+      "cancel_reason": "Motivo",
+      "cancel_help": "Resta sulla prenotazione per l'ufficio; il cliente riceve solo l'avviso dell'annullamento.",
+      "cancel_confirm": "Annulla la prenotazione",
+      "cancel_failed": "Annullamento non riuscito."
+    },
+    "checkin": {
+      "title": "Arrivo della prenotazione {{code}}",
+      "summary": "{{date}}, {{time}} · {{line}} · {{kg}} · {{name}}",
+      "customer": "Cliente",
+      "customer_help": "Cerca il cliente per numero o nome; un cliente nuovo si crea dall'anagrafica.",
+      "consent": "Consenso agli avvisi",
+      "consent_help": "Registra il consenso del cliente agli avvisi (olio pronto), se lo dà ora.",
+      "consent_sms": "SMS",
+      "consent_email": "Email",
+      "confirm": "Registra arrivo",
+      "failed": "Registrazione dell'arrivo non riuscita.",
+      "done_queued": "{{code}}: arrivata, in coda come partita n. {{number}}.",
+      "done_waiting": "{{code}}: arrivata. La partita nascerà con la prima pesata del cliente."
+    },
+    "new": {
+      "title": "Nuova prenotazione",
+      "open": "Nuova prenotazione",
+      "pick_slot": "Scegli lo slot",
+      "free": "liberi {{kg}}",
+      "no_slots": "Nessuno slot prenotabile in questo giorno.",
+      "no_lines": "Nessuna linea ha un calendario attivo: configuralo in Calendari.",
+      "kg_invalid": "Indica i kg (al massimo 3 decimali).",
+      "customer_help": "Un cliente esistente, oppure il nome e il recapito di chi prenota.",
+      "confirm_now": "Conferma subito",
+      "save": "Registra la prenotazione",
+      "failed": "Prenotazione non registrata.",
+      "created": "Prenotazione {{code}} registrata.",
+      "link_help": "Link di gestione per il cliente (mostrato solo ora):"
+    },
+    "day": {
+      "previous": "Giorno precedente",
+      "next": "Giorno successivo",
+      "today": "Oggi",
+      "all_lines": "Tutte le linee",
+      "slots": "Slot",
+      "no_slots": "Nessuno slot in questo giorno.",
+      "closed": "Chiuso",
+      "kilos": "{{confirmed}} confermati su {{limit}}",
+      "pending": "{{kg}} in attesa",
+      "bookings": "Prenotazioni del giorno",
+      "empty": "Nessuna prenotazione in questo giorno.",
+      "partita": "partita n. {{number}}",
+      "load_failed": "Impossibile caricare il giorno."
+    },
+    "list": {
+      "all_statuses": "Tutti gli stati",
+      "from": "Dal",
+      "to": "Al",
+      "search": "Cerca",
+      "search_placeholder": "Codice, nome o cliente",
+      "empty": "Nessuna prenotazione.",
+      "load_failed": "Impossibile caricare le prenotazioni."
+    },
+    "calendars": {
+      "title": "Calendari delle linee",
+      "description": "Orari settimanali, durata dello slot e kg ammessi; la capienza di uno slot viene dalla capacità della linea per la quota delle regole.",
+      "capacity": "Capacità",
+      "capacity_value": "{{value}} t/8 h",
+      "no_capacity": "Non indicata",
+      "slot": "Slot",
+      "slot_value": "{{minutes}} min, {{kg}}",
+      "hours": "Orari",
+      "hours_help": "Per ogni giorno le fasce, per esempio 08:00-12:00, 14:00-18:00; vuoto: chiuso.",
+      "state": "Stato",
+      "active": "Attivo",
+      "inactive": "Spento",
+      "none": "Nessun calendario",
+      "edit": "Modifica",
+      "create": "Crea calendario",
+      "flyout_title": "Calendario di {{line}}",
+      "slot_minutes": "Durata dello slot (minuti)",
+      "min_kg": "Kg minimi",
+      "max_kg": "Kg massimi",
+      "valid_from": "Aperto dal",
+      "valid_to": "Aperto fino al",
+      "save": "Salva il calendario",
+      "load_failed": "Impossibile caricare i calendari.",
+      "save_failed": "Calendario non salvato."
+    },
+    "closures": {
+      "title": "Chiusure",
+      "all_lines": "Tutte le linee",
+      "starts_at": "Dalle",
+      "ends_at": "Alle",
+      "reason": "Motivo (per l'ufficio)",
+      "delete": "Elimina la chiusura",
+      "add": "Aggiungi chiusura",
+      "empty": "Nessuna chiusura.",
+      "save_failed": "Chiusura non salvata.",
+      "delete_failed": "Chiusura non eliminata."
+    },
+    "privacy": {
+      "consultant": "Il testo dell'informativa è del titolare, da scrivere con il consulente privacy: nessun testo è predefinito.",
+      "versions": "Versioni pubblicate",
+      "none": "Nessuna informativa pubblicata: la prenotazione online resta spenta.",
+      "version": "Versione {{version}}: {{title}} ({{when}})",
+      "new": "Nuova versione",
+      "title": "Titolo",
+      "body_it": "Testo (italiano)",
+      "body_en": "Testo (inglese)",
+      "body_en_help": "Facoltativo: senza, la pagina inglese mostra il testo italiano.",
+      "published": "Versione {{version}} pubblicata.",
+      "publish": "Pubblica la nuova versione",
+      "load_failed": "Impossibile caricare l'informativa.",
+      "publish_failed": "Informativa non pubblicata."
+    },
+    "policy": {
+      "title": "Prenotazione online",
+      "description": "Quando è accesa, la pagina pubblica accetta richieste negli slot dei calendari; senza un canale SMS o email la conferma è dell'ufficio.",
+      "read_only": "Solo gli amministratori modificano queste regole.",
+      "enabled_on": "Accesa",
+      "enabled_off": "Spenta",
+      "invalid_value": "Valore non valido.",
+      "saved": "Regole salvate.",
+      "updated": "Aggiornate il {{when}} da {{who}}",
+      "never_updated": "Valori predefiniti, mai modificati.",
+      "save": "Salva",
+      "load_failed": "Impossibile caricare le regole della prenotazione.",
+      "save_failed": "Regole non salvate.",
+      "fields": {
+        "booking_enabled": "Prenotazione online",
+        "booking_confirmation": "Conferma",
+        "booking_capacity_ratio": "Quota della capienza offerta alle prenotazioni",
+        "booking_window_days": "Finestra prenotabile (giorni)",
+        "booking_cutoff_hours": "Preavviso minimo (ore)",
+        "booking_cancel_cutoff_hours": "Annullamento dal link fino a (ore prima)",
+        "booking_no_show_limit": "Assenze dopo cui conferma l'ufficio",
+        "booking_queue_priority": "Priorità in coda",
+        "booking_overbooking_ratio": "Sovraprenotazione ammessa",
+        "booking_retention_days": "Conservazione (giorni dopo lo slot)"
+      },
+      "help": {
+        "booking_enabled": "Si accende dopo aver pubblicato l'informativa sulla privacy.",
+        "booking_confirmation": "Con il codice serve un canale SMS o email attivo; senza, conferma l'ufficio.",
+        "booking_capacity_ratio": "Per esempio 0,80: il resto della capacità resta a chi arriva senza prenotare.",
+        "booking_window_days": "Quanti giorni avanti si può prenotare.",
+        "booking_cutoff_hours": "Quante ore prima dello slot si chiude la prenotazione online.",
+        "booking_cancel_cutoff_hours": "Dopo, il cliente annulla solo contattando il frantoio.",
+        "booking_no_show_limit": "Contate nella campagna con lo stesso contatto.",
+        "booking_queue_priority": "Con l'ordine degli slot la partita prenotata passa davanti a chi è arrivato dopo l'inizio del suo slot.",
+        "booking_overbooking_ratio": "1,00: mai oltre la capienza; l'ufficio la supera solo con un motivo.",
+        "booking_retention_days": "Dopo, le prenotazioni non diventate partita perdono nome e contatto; restano stato e kg."
+      },
+      "choices": {
+        "booking_confirmation": {
+          "verify_contact": "Codice al contatto",
+          "manual": "Ufficio",
+          "auto": "Automatica"
+        },
+        "booking_queue_priority": {
+          "none": "Ordine di arrivo",
+          "slot_order": "Ordine degli slot"
+        }
+      }
+    },
+    "public": {
+      "subtitle": "Prenota la molitura delle tue olive.",
+      "load_failed": "Impossibile caricare la pagina di prenotazione.",
+      "disabled": "La prenotazione online non è attiva: contatta il frantoio.",
+      "no_lines": "In questo momento non ci sono linee prenotabili.",
+      "when": "Quando",
+      "window": "Prenotabile fino a {{days}} giorni avanti, con almeno {{hours}} ore di preavviso.",
+      "no_slots": "Nessuno slot prenotabile in questo giorno.",
+      "what": "Le olive",
+      "kg_limits": "Da {{min}} a {{max}} kg.",
+      "fascicolo": "Se vendi l'olio, può servire il fascicolo aziendale prima della molitura: portalo all'arrivo.",
+      "who": "Chi prenota",
+      "who_help": "Il nome come vuoi che lo usiamo e un telefono o un'email per la prenotazione. Codice fiscale e partita IVA li chiede l'ufficio all'arrivo.",
+      "code_will_come": "Riceverai un codice per confermare la prenotazione.",
+      "office_will_confirm": "La prenotazione sarà confermata dal frantoio.",
+      "privacy": "Informativa sulla privacy",
+      "privacy_read": "Ho letto l'informativa sulla privacy (versione {{version}})",
+      "submit": "Prenota",
+      "failed": "Prenotazione non inviata."
+    },
+    "manage": {
+      "title": "La tua prenotazione",
+      "subtitle": "Conserva questo link: serve per vedere, confermare o annullare la prenotazione.",
+      "missing_token": "Link incompleto: aprilo dal messaggio o dalla pagina di prenotazione.",
+      "load_failed": "Prenotazione non trovata.",
+      "code": "Codice da dare all'arrivo",
+      "contact": "Contatto",
+      "cancel_until": "Annullabile da qui fino al",
+      "partita": "In coda come partita n. {{number}}: {{status}}.",
+      "awaiting_office": "La richiesta è arrivata al frantoio: riceverai la conferma.",
+      "code_sent": "Abbiamo inviato un codice di 6 cifre a {{contact}}: inseriscilo entro 10 minuti.",
+      "code_label": "Codice",
+      "verify": "Conferma",
+      "resend": "Invia un nuovo codice",
+      "resent": "Nuovo codice inviato.",
+      "cancel": "Annulla la prenotazione",
+      "cancel_title": "Annullare la prenotazione {{code}}?",
+      "cancel_text": "Lo slot torna disponibile per altri.",
+      "cancel_confirm": "Annulla la prenotazione",
+      "cancelled": "Prenotazione annullata.",
+      "verify_failed": "Codice non accettato.",
+      "resend_failed": "Nuovo codice non inviato.",
+      "cancel_failed": "Annullamento non riuscito."
+    },
     "_owner": "WH-B"
   },
   "labels": {
@@ -5919,6 +6284,10 @@
       "haccp_document_expiring": {
         "title": "Documenti HACCP in scadenza",
         "message": "Documenti dell'autocontrollo in scadenza: {{count}}"
+      },
+      "booking_requested": {
+        "title": "Prenotazione da confermare",
+        "message": "Una prenotazione attende la conferma dell'ufficio"
       }
     },
     "titles": {
@@ -5940,7 +6309,8 @@
       "queue_updated": "Aggiornamento coda",
       "oil_correction_threshold_crossed": "Correzioni sulla soglia del fascicolo",
       "haccp_document_expired": "Documenti HACCP scaduti",
-      "haccp_document_expiring": "Documenti HACCP in scadenza"
+      "haccp_document_expiring": "Documenti HACCP in scadenza",
+      "booking_requested": "Prenotazioni da confermare"
     },
     "messages": {
       "customer_created_generic": "Cliente #{{number}} aggiunto",
@@ -6786,7 +7156,24 @@
       "einvoice_sent": "Fattura elettronica inviata",
       "rt_document_recorded": "Documento commerciale RT registrato",
       "spreading_ordinance_recorded": "Ordinanza del sindaco registrata",
-      "spreading_ordinance_revoked": "Ordinanza del sindaco revocata"
+      "spreading_ordinance_revoked": "Ordinanza del sindaco revocata",
+      "booking_created": "Prenotazione registrata",
+      "booking_verified": "Contatto della prenotazione verificato",
+      "booking_verification_failed": "Codice della prenotazione errato",
+      "booking_code_resent": "Nuovo codice della prenotazione",
+      "booking_confirmed": "Prenotazione confermata",
+      "booking_cancelled": "Prenotazione annullata",
+      "booking_link_reissued": "Nuovo link di gestione della prenotazione",
+      "booking_checked_in": "Arrivo della prenotazione",
+      "booking_converted": "Prenotazione diventata partita",
+      "booking_reverted": "Partita della prenotazione rimossa",
+      "booking_no_show": "Prenotazione: cliente assente",
+      "booking_anonymized": "Prenotazioni anonimizzate",
+      "booking_calendar_created": "Calendario di prenotazione creato",
+      "booking_calendar_updated": "Calendario di prenotazione modificato",
+      "booking_closure_created": "Chiusura delle prenotazioni aggiunta",
+      "booking_closure_deleted": "Chiusura delle prenotazioni eliminata",
+      "privacy_notice_published": "Informativa della prenotazione pubblicata"
     },
     "title": "Movimenti",
     "subtitle": "Cronologia globale delle azioni registrate dall'applicazione.",

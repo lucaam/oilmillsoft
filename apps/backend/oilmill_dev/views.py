@@ -58,3 +58,29 @@ def debug_seed_test_data(request):
     if err:
         return err
     return Response(seed_extended(actor=request.user))
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def debug_booking_code(request):
+    """E2E only (WH-B): a fresh verification code of a booking waiting for its contact's code, given
+    back in clear: ``{code: "PR-XXXX"}`` -> ``{verification_code}``. In production the code exists only
+    in the message the worker sends (services.booking_notices); the E2E stack has no SMS provider."""
+    err = _debug_require_superuser(request)
+    if err:
+        return err
+    from oilmill.models import Booking, BookingVerification
+    from oilmill.services.booking import issue_verification_code
+
+    code = str((request.data or {}).get("code") or "") if isinstance(request.data, dict) else ""
+    with transaction.atomic():
+        booking = Booking.objects.select_for_update().filter(code=code).first()
+        if booking is None:
+            return Response({"detail": "Prenotazione non trovata.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+        verification = (BookingVerification.objects.select_for_update()
+                        .filter(booking=booking, superseded_at__isnull=True).order_by("-created_at", "-id").first())
+        if verification is None:
+            return Response({"detail": "La prenotazione non attende un codice.", "code": "booking_invalid_status"},
+                            status=status.HTTP_409_CONFLICT)
+        value = issue_verification_code(verification)
+    return Response({"verification_code": value})

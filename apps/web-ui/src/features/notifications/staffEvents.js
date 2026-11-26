@@ -15,6 +15,9 @@ const SIAN_REGISTRY_LINK = Object.freeze({ path: '/sian_registry' })
 // The HACCP documents (WG-H): the documents tab of the HACCP page, where their expiry shows
 const HACCP_DOCUMENTS_LINK = Object.freeze({ path: '/haccp?tab=documents' })
 
+// WH-B: the bookings waiting for the office, in the list of the bookings page
+const BOOKINGS_PENDING_LINK = Object.freeze({ path: '/bookings?tab=list&status=pending_verification' })
+
 // type -> { kind, link(payload) } (a link may be null: nothing to open); the texts are
 // notification_events.staff.<type with "_">.*
 const TOASTS = Object.freeze({
@@ -34,6 +37,8 @@ const TOASTS = Object.freeze({
   // WG-H: compliance documents expired or expiring (the payload names ids only, never a person)
   'haccp.document_expired': { kind: 'warning', link: () => HACCP_DOCUMENTS_LINK },
   'haccp.document_expiring': { kind: 'info', link: () => HACCP_DOCUMENTS_LINK },
+  // WH-B: a booking waiting for the office's confirmation (ids only, never who booked)
+  'booking.requested': { kind: 'info', link: () => BOOKINGS_PENDING_LINK },
 })
 
 const DECISIONS = Object.freeze(['applied', 'rejected', 'cancelled'])

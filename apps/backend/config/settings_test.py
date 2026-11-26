@@ -39,5 +39,6 @@ EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 # Generous limits for the suite; throttling tests lower the rate explicitly.
 REST_FRAMEWORK = {
     **REST_FRAMEWORK,  # noqa: F405
-    "DEFAULT_THROTTLE_RATES": {"login": "1000/min", "public_unlock": "1000/min", "sso": "1000/min"},
+    "DEFAULT_THROTTLE_RATES": {"login": "1000/min", "public_unlock": "1000/min", "sso": "1000/min",
+                               "public_booking": "1000/min", "public_booking_read": "1000/min"},
 }

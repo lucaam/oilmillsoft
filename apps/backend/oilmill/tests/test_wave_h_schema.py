@@ -406,8 +406,10 @@ def test_the_wave_h_policy_limits_in_the_database():
 def test_the_wave_h_sections_are_read_by_the_staff_and_written_by_the_administrators(client, role):
     if role:
         client.force_login(UserFactory(role=role))
+    # WH-B: the booking opens only with its privacy information published (test_booking.py), so its
+    # section is written through another field here
     changes = {"own_account": {"a1_aggregation": "daily_per_supplier"}, "cooperative": {"cooperative_mode": "on"},
-               "booking": {"booking_enabled": True}, "labels": {"tmc_default_months": 20},
+               "booking": {"booking_window_days": 21}, "labels": {"tmc_default_months": 20},
                "retail": {"retail_s0_period": "daily"}, "plant": {"plant_sample_retention_days": 7}}
     for section, url in SECTION_URLS.items():
         read = client.get(url)
@@ -415,10 +417,10 @@ def test_the_wave_h_sections_are_read_by_the_staff_and_written_by_the_administra
         write = _json(client, "patch", url, changes[section])
         assert write.status_code == (200 if role in ADMINS else 403), (section, role)
     policy = AdminPolicy.get_current()
-    changed = (policy.a1_aggregation, policy.cooperative_mode, policy.booking_enabled, policy.tmc_default_months,
+    changed = (policy.a1_aggregation, policy.cooperative_mode, policy.booking_window_days, policy.tmc_default_months,
                policy.retail_s0_period, policy.plant_sample_retention_days)
-    assert changed == (("daily_per_supplier", "on", True, 20, "daily", 7) if role in ADMINS else
-                       ("per_weighing", "off", False, 18, "weekly", 30))
+    assert changed == (("daily_per_supplier", "on", 21, 20, "daily", 7) if role in ADMINS else
+                       ("per_weighing", "off", 14, 18, "weekly", 30))
 
 
 @pytest.mark.django_db

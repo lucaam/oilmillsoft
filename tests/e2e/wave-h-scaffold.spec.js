@@ -7,6 +7,9 @@ const { loginAs } = require('./authHelper')
 // each holding the panel of its package (empty until the package fills it in). The plant section
 // (WH-I, optional) stays hidden until WH-I. The pages are for the staff; the bookings for the
 // tablet too; the forklift and the viewer are denied them all.
+// every role visits each of the five pages and the rules: more than the default 30 s on a busy machine
+test.describe.configure({ timeout: 60_000 })
+
 const ADMIN_POLICIES = /^(Regole amministrative|Administrative rules)$/
 const DENIED = /Non hai permesso|You do not have permission/i
 const PURCHASES = /^(Acquisti|Purchases)$/
@@ -20,7 +23,8 @@ const PAGES = [
   [PURCHASES, '/purchases', 'purchases-placeholder', /^(Clienti|Customers)$/],
   [COOPERATIVE, '/cooperative', 'cooperative-placeholder', PURCHASES],
   [PRODUCTS, '/products', 'products-placeholder', /^(Confezionamento|Bottling)$/],
-  [BOOKINGS, '/bookings', 'bookings-placeholder', /^(Coda Attiva|Active Queue)$/],
+  // WH-B replaced its placeholder with the bookings page (bookings.spec.js covers it)
+  [BOOKINGS, '/bookings', 'bookings-page', /^(Coda Attiva|Active Queue)$/],
   [RETAIL, '/retail', 'retail-placeholder', /^(Fatture elettroniche|E-invoices)$/],
 ]
 const BOOKINGS_PAGE = PAGES.find(([label]) => label === BOOKINGS)

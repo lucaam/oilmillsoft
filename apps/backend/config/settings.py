@@ -245,6 +245,20 @@ CELERY_BEAT_SCHEDULE = {
         "task": "oilmill.services.staff_alerts.daily_digest",
         "schedule": crontab(hour=7, minute=30),
     },
+    # Wave H (WH-B, parere-ondata-h.md §3.2 points 4, 8 and 9): the no-shows two hours after a slot,
+    # the reminders of tomorrow's bookings, the retention of the bookings never converted
+    "booking-no-shows": {
+        "task": "oilmill.services.booking.mark_no_shows",
+        "schedule": crontab(minute="*/30"),
+    },
+    "booking-reminders": {
+        "task": "oilmill.services.booking.send_reminders",
+        "schedule": crontab(hour=17, minute=0),
+    },
+    "booking-retention": {
+        "task": "oilmill.services.booking.purge_retention",
+        "schedule": crontab(hour=3, minute=30),
+    },
 }
 
 # Logs on stdout (docker collects them), one line per record; OILMILL_LOG_LEVEL for ours.
@@ -282,6 +296,9 @@ REST_FRAMEWORK = {
         "public_unlock": os.getenv("OILMILL_THROTTLE_PUBLIC_UNLOCK", "10/min"),
         # SSO start and callback per client IP (oilmill.throttling.SSORateThrottle)
         "sso": os.getenv("OILMILL_THROTTLE_SSO", "30/min"),
+        # wave H (WH-B): the public booking per client IP, requests and resends, and reads
+        "public_booking": os.getenv("OILMILL_THROTTLE_PUBLIC_BOOKING", "10/hour"),
+        "public_booking_read": os.getenv("OILMILL_THROTTLE_PUBLIC_BOOKING_READ", "120/min"),
     },
     # Trusted reverse proxies in front of Django (nginx, Vite) that append to X-Forwarded-For.
     # 0 = use REMOTE_ADDR only: a client-supplied X-Forwarded-For must never pick its own

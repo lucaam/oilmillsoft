@@ -25,6 +25,8 @@ import PublicQueueViewPage from './pages/PublicQueueViewPage'
 import PublicWeighingPage from './pages/PublicWeighingPage'
 import PublicUnlockPage from './pages/PublicUnlockPage'
 import SSOLinkConfirmPage from './pages/SSOLinkConfirmPage'
+import PublicBookingManagePage from './features/booking/PublicBookingManagePage'
+import PublicBookingPage from './features/booking/PublicBookingPage'
 import { ROUTES, canAccess, landingPathFor, pathFor, routeForPath } from './routes'
 import { apiFetch } from './lib/api'
 import { NotificationProvider } from './notifications/NotificationProvider'
@@ -225,6 +227,9 @@ function AppRoot() {
           <Routes>
             <Route path="/public/unlock" element={<PublicLayout><PublicUnlockPage /></PublicLayout>} />
             <Route path="/public/weighing" element={<PublicLayout><PublicWeighingPage /></PublicLayout>} />
+            {/* wave H (WH-B): the online booking, without login (the server answers booking_disabled while it is off) */}
+            <Route path="/public/booking" element={<PublicLayout><PublicBookingPage /></PublicLayout>} />
+            <Route path="/public/booking/manage" element={<PublicLayout><PublicBookingManagePage /></PublicLayout>} />
             <Route path="/confirm-oidc-link" element={<SSOLinkConfirmPage onAuthSuccess={refreshUser} />} />
             <Route
               path="*"

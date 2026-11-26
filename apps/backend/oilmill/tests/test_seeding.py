@@ -245,12 +245,15 @@ def test_seed_test_data_works_for_superusers(client, settings, monkeypatch):
     assert response.json()["status"] == "seed_complete"
 
 
-def test_the_dev_app_exposes_only_its_two_debug_endpoints():
+def test_the_dev_app_exposes_only_its_debug_endpoints():
     # the allow-list of what the development stacks add to the API: a new debug route (or the
-    # former reset-and-seed alias coming back) must be a deliberate change of this list
+    # former reset-and-seed alias coming back) must be a deliberate change of this list. Wave H
+    # (WH-B): the E2E reads a booking's verification code (no SMS provider in the stack)
     from oilmill_dev.urls import urlpatterns
 
-    assert sorted(str(pattern.pattern) for pattern in urlpatterns) == ["debug/reset-production-clean/", "debug/seed-test-data/"]
+    assert sorted(str(pattern.pattern) for pattern in urlpatterns) == [
+        "debug/booking-code/", "debug/reset-production-clean/", "debug/seed-test-data/",
+    ]
 
 
 def test_ensure_superuser_does_not_label_the_account_as_e2e():
