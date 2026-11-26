@@ -25,6 +25,8 @@ export const RECON_CODES = Object.freeze([
   'AV_STORAGE_OVER_30_DAYS',
   // wave G (WG-F): a commercial document of the RT whose electronic part is not its POS payments
   'RT_POS_MISMATCH',
+  // wave H (WH-R): a counter sale without its commercial document; a daily close against its documents
+  'RETAIL_WITHOUT_RT_DOCUMENT', 'RT_DAILY_TOTAL_MISMATCH',
 ])
 export const REASON_MIN = 10 // a document to be issued, closing an item
 export const VOID_REASON_MIN = 3 // voids and agreed due dates

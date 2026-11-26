@@ -99,6 +99,10 @@ export const AUDIT_EVENT_TYPES = [
   'product_article.created', 'product_article.updated', 'label_text.created', 'label_text.updated', 'label_text.verified',
   'label_template.created', 'label_template.updated', 'labels.printed', 'labels.pdf_generated',
   'finished_goods.movement_recorded', 'finished_goods.movement_reversed',
+  // WH-R: the counter (drafts, confirmations, the documents recorded later, the invoices asked, voids,
+  // returns and restocks, the daily closes of the cash register)
+  'retail.sale_drafted', 'retail.sale_cancelled', 'retail.sale_confirmed', 'retail.document_recorded', 'retail.invoice_requested',
+  'retail.sale_voided', 'retail.sale_returned', 'retail.restocked', 'retail.daily_close_recorded', 'retail.daily_close_voided',
   // no longer written, older events keep them: F8 replaced customer.notification_sent with
   // customer.notification_requested, F6+ADM-2 the tank movements with stock.movement_recorded
   'customer.notification_sent',

@@ -30,7 +30,7 @@ code ``verified=False`` until checked).
 | ``batch:<id>:B3``, ``batch:<id>:B0``, ``batch:<id>:B1``, ``batch:<id>:B2`` (wave H, H0-5) | a completed milling of an own partita | B3, or B0 + B1/B2 (``own_milling_codes``). Placeholder: none yet (WH-P); T0A/T0B never for an own partita |
 | ``intake:<id>``, ``intake_day:<supplier>:<aaaammgg>`` (H0-5) | an ``OliveIntake``, or a supplier's day | A1/A2/A3, AP. Placeholder (WH-P) |
 | ``sale:<id>`` (H0-5) | a bulk oil sale | S1/S2/S3, S4, S5. Placeholder (WH-P) |
-| ``retail:<run id>:<aaaa-Wss>`` (or ``<aaaammgg>``, H0-5) | a lot sold at the counter in a week (or a day) | S0. Placeholder (WH-R) |
+| ``retail:<run id>:<aaaa-Wss>`` (or ``<aaaammgg>``, or ``sale-<sale id>``; H0-5, WH-R) | a lot of the mill sold at the counter in a week (``retail_s0_period=weekly``, the default), a day (``daily``) or one sale (``per_sale``) | S0 in litres with the lot: the litres of the counter's lines of that lot and period not voided, dated the Sunday of the week (the day; the sale's day), the lot's category and provenance |
 | ``fg_movement:<id>`` (H0-5, WH-E) | a movement of the finished product of a lot of the mill (``FinishedGoodsMovement``) | S6 a gift, S9 a transfer to a shop, C8 a return, X an emptying (litres out of the lot, kg into the tank, category at the end), a breakage ``needs_code`` (F-ICQRF-3); nothing for the production, the wholesale and the counter sale |
 | ``ddt:<id>:run:<run id>`` of a lot of the mill (WH-E) | a sale of packaged oil of the mill (DDT ``product_sale``) | S1/S2/S3 in litres by the buyer's area, never a T9 |
 
@@ -85,7 +85,7 @@ KEY_PATTERN = re.compile(
     r"|pomace:(?P<pomace>\d+)|pomace_inventory:(?P<pomace_inventory>\d+)"
     # wave H (H0-5): the own account (WH-P), the counter (WH-R), the finished product (WH-E)
     r"|intake:(?P<intake>\d+)|intake_day:(?P<intake_day_supplier>\d+):(?P<intake_day>\d{8})"
-    r"|sale:(?P<sale>\d+)|retail:(?P<retail_run>\d+):(?P<retail_period>\d{4}-W\d{2}|\d{8})"
+    r"|sale:(?P<sale>\d+)|retail:(?P<retail_run>\d+):(?P<retail_period>\d{4}-W\d{2}|\d{8}|sale-\d+)"
     r"|fg_movement:(?P<fg_movement>\d+))$"
 )
 # the codes of a milling of the own account (H0-5): B3, or B0 with B1 or B2 (``own_milling_codes``)
@@ -197,7 +197,7 @@ def sale_key(sale_id) -> str:
 def retail_key(run_id, period) -> str:
     """The S0 of a lot of the mill sold at the counter (WH-R): ``period`` is a date (a day of the
     week: the ISO week ``aaaa-Wss``, the default ``retail_s0_period=weekly``) or the text of the
-    period itself (``aaaa-Wss``, or ``aaaammgg`` for ``daily``)."""
+    period itself (``aaaa-Wss``, ``aaaammgg`` for ``daily``, ``sale-<sale id>`` for ``per_sale``)."""
     if hasattr(period, "isocalendar"):
         year, week, _weekday = period.isocalendar()
         period = f"{year}-W{week:02d}"
@@ -1088,10 +1088,43 @@ def sale_spec(sale_id, policy):
 
 
 def retail_spec(run_id, period, policy):
-    """``retail:<run id>:<aaaa-Wss>`` (or ``<aaaammgg>`` with ``retail_s0_period=daily``): the S0 of
-    the litres of a lot sold at the counter in the period, dated the Sunday of the week (or the day).
-    Placeholder (owner: WH-R): None."""
-    return None
+    """``retail:<run id>:<period>`` (WH-R, docs/specs/parere-ondata-h.md §5.2 point 7): the S0 of the
+    litres of a lot of the mill sold at the counter in the period (the lines of the confirmed sales,
+    not voided, whose ``s0_period`` is it: frozen at the confirmation, a change of the policy never
+    moves a sale), dated the Sunday of the ISO week (guida v6 §7.1 p. 53: the total of the week from
+    Monday to Sunday, registered by the next Saturday, the term after the Sunday), the day, or the
+    sale's day; the lot, its category and provenance; no document (the commercial documents are not
+    named one by one). None without litres (every sale voided), for a customer's lot, before the
+    register's start."""
+    from ...models import RetailSale, RetailSaleLine
+    from ..retail import period_day
+
+    run = BottlingRun.objects.filter(pk=run_id).first()
+    if run is None or run.owner_id is not None:
+        return None
+    day = period_day(period)
+    if day is None or _before_start(day, policy):
+        return None
+    lines = RetailSaleLine.objects.filter(run_id=run.id, s0_period=period, kind=RetailSaleLine.KIND_FINISHED_PRODUCT,
+                                          sale__status=RetailSale.STATUS_CONFIRMED)
+    totals = lines.aggregate(liters=Sum("liters"))
+    liters = quantize(totals["liters"] or ZERO)
+    if liters <= 0:
+        return None
+    sales = lines.values("sale_id").distinct().count()
+    if period.startswith("sale-"):
+        what = f"vendita al banco n. {period[5:]}"
+    elif "-W" in period:
+        monday = day - timedelta(days=6)
+        what = f"settimana {period} ({monday.strftime('%d/%m')}-{day.strftime('%d/%m/%Y')})"
+    else:
+        what = f"giorno {day.strftime('%d/%m/%Y')}"
+    notes = f"Vendita al consumatore finale di olio confezionato del lotto {run.lot_code}, {what}: {sales} vendite al banco"
+    return _spec(retail_key(run.id, period), code="S0", operation_date=day,
+                 moment=timezone.make_aware(datetime.combine(day, time(23, 59))), customer_id=None, is_third_party=False,
+                 bottling_run_id=run.id, oil_liters=liters, category=normalize_category(run.category) or oil_categories.DEFAULT,
+                 category_mode="fixed", notes=notes[:1000], dop=_run_dop(run) if run.certification else {},
+                 **run_provenance(run, policy))
 
 
 # WH-E (docs/specs/parere-ondata-h.md §4.2 point 8): the codes of the movements of the finished
@@ -1138,6 +1171,10 @@ def fg_movement_spec(movement_id, policy):
     }
     if movement.kind == FGM.KIND_RETURN:
         fields.update(document_type="see_notes", document_date=day)
+        if movement.retail_sale_id is not None:
+            # wave H (WH-R, §5.2 point 6; guida v6 §8.11.1 p. 68): the consumer's return at the counter
+            fields["notes"] = (f"Reso di olio confezionato da consumatore finale, lotto {run.lot_code}, vendita al banco "
+                               f"n. {movement.retail_sale_id} (rimessa in vendita da verificare, Q-H-ICQRF-7)")[:1000]
     if movement.kind == FGM.KIND_EMPTYING and movement.tank_movement is not None:
         load = movement.tank_movement
         fields.update(tank_id=load.storage_tank_id, tank_movement_id=load.id, oil_kg=quantize(load.kg),

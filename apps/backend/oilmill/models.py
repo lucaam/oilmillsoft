@@ -1,4 +1,5 @@
 import re
+import uuid
 from decimal import Decimal
 from urllib.parse import urlsplit
 
@@ -3082,6 +3083,14 @@ class ReconciliationItem(models.Model):
     vegetation_water_container = models.ForeignKey(
         "VegetationWaterContainer", on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
     )
+    # wave H (WH-R, §5.2 points 4 and 8): the counter sale of RETAIL_WITHOUT_RT_DOCUMENT, the daily close
+    # of RT_DAILY_TOTAL_MISMATCH
+    retail_sale = models.ForeignKey(
+        "RetailSale", on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
+    )
+    rt_daily_close = models.ForeignKey(
+        "RtDailyClose", on_delete=models.PROTECT, null=True, blank=True, related_name="reconciliation_items"
+    )
     details = models.JSONField(default=dict, db_default={}, blank=True)
     detected_at = models.DateTimeField(auto_now_add=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
@@ -3381,6 +3390,9 @@ class FinishedGoodsMovement(models.Model):
     KIND_EMPTYING = "emptying"
     KIND_BREAKAGE = "breakage"
     KIND_REVERSAL = "reversal"
+    # wave H (WH-R, §5.2 point 6): a return put back on sale, as a pair of the same units out of the
+    # quarantine (direction -1, ``quarantine``) and into the stock (+1): only services.retail writes it
+    KIND_RESTOCK = "restock"
     KIND_CHOICES = [
         (KIND_PRODUCTION, "Production of a lot"),
         (KIND_WHOLESALE, "Wholesale"),
@@ -3391,8 +3403,9 @@ class FinishedGoodsMovement(models.Model):
         (KIND_EMPTYING, "Emptying back to bulk"),
         (KIND_BREAKAGE, "Breakage"),
         (KIND_REVERSAL, "Reversal"),
+        (KIND_RESTOCK, "Return put back on sale"),
     ]
-    # the direction of each kind but the reversal (the opposite of its original's)
+    # the direction of each kind but the reversal (the opposite of its original's) and the restock (a pair)
     DIRECTIONS = {
         KIND_PRODUCTION: 1, KIND_RETURN: 1, KIND_WHOLESALE: -1, KIND_GIFT: -1, KIND_SHOP_TRANSFER: -1,
         KIND_RETAIL_SALE: -1, KIND_EMPTYING: -1, KIND_BREAKAGE: -1,
@@ -3424,6 +3437,11 @@ class FinishedGoodsMovement(models.Model):
         TankMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="finished_goods_movement"
     )
     category_end = models.CharField(max_length=16, blank=True, default="", db_default="")
+    # wave H (WH-R, migration 0129): the counter sale of a ``retail_sale``, of the ``return`` of one and
+    # of a ``restock`` of that return (services.retail)
+    retail_sale = models.ForeignKey(
+        "RetailSale", on_delete=models.PROTECT, null=True, blank=True, related_name="finished_goods_movements"
+    )
 
     class Meta:
         ordering = ["-occurred_at", "-id"]
@@ -3439,14 +3457,23 @@ class FinishedGoodsMovement(models.Model):
                 name="finished_goods_movement_reversal_target",
             ),
             models.CheckConstraint(
-                condition=models.Q(kind="reversal")
+                condition=models.Q(kind__in=["reversal", "restock"])
                 | models.Q(kind__in=["production", "return"], direction=1)
                 | models.Q(kind__in=["wholesale", "gift", "shop_transfer", "retail_sale", "emptying", "breakage"], direction=-1),
                 name="finished_goods_movement_kind_direction",
             ),
-            # a return in quarantine, or the reversal of one (it cancels inside the quarantine)
-            models.CheckConstraint(condition=models.Q(quarantine=False) | models.Q(kind__in=["return", "reversal"]),
-                                   name="finished_goods_movement_quarantine_return"),
+            # a return in quarantine, the reversal of one (it cancels inside the quarantine) or the side of
+            # a restock that takes it out of the quarantine (wave H, WH-R)
+            models.CheckConstraint(
+                condition=models.Q(quarantine=False) | models.Q(kind__in=["return", "reversal"])
+                | models.Q(kind="restock", direction=-1),
+                name="finished_goods_movement_quarantine_return",
+            ),
+            # wave H (WH-R): the restock takes out of the quarantine (-1) and puts into the stock (+1)
+            models.CheckConstraint(
+                condition=~models.Q(kind="restock") | models.Q(direction=-1, quarantine=True) | models.Q(direction=1, quarantine=False),
+                name="finished_goods_movement_restock_sides",
+            ),
         ]
         indexes = [models.Index(fields=["run", "format"], name="finished_goods_run_format")]
 
@@ -4100,6 +4127,11 @@ class ByProductSale(models.Model):
     void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
+    # wave H (WH-R, §5.2 point 1): the counter sale whose by-product lines this sale unloads (its fiscal
+    # document is the counter sale's commercial document; RETAIL_WITHOUT_RT_DOCUMENT covers it)
+    retail_sale = models.ForeignKey(
+        "RetailSale", on_delete=models.PROTECT, null=True, blank=True, related_name="byproduct_sales"
+    )
 
     class Meta:
         ordering = ["-sold_on", "-id"]
@@ -4196,6 +4228,231 @@ class ByProductMovement(models.Model):
 
     def __str__(self) -> str:
         return f"{self.product_id} {self.kind} {self.units * self.direction}"
+
+
+# --- wave H, WH-R: the counter sale with the cash register (docs/specs/parere-ondata-h.md §5,
+# migration 0129) ---------------------------------------------------------------------------------
+
+
+class RetailSale(models.Model):
+    """A sale at the counter (WH-R, §5.2 point 2; services.retail), in two phases: a ``draft`` books
+    the stock of its lines under the lots' lock until ``expires_at`` (``finished_goods.available``
+    leaves it out for every other exit); the confirmation records the commercial document of the
+    cash register (``fiscal_document``, ``rt.record`` with ``retail_sale_id``), writes the
+    ``retail_sale`` movements and its by-product sale, and dates the sale (``sold_on``, the day of the
+    document). A sale confirmed without the document (``rt_document_pending``, "emesso dopo") opens
+    ``RETAIL_WITHOUT_RT_DOCUMENT`` until the document is recorded. ``total_amount`` is what the
+    customer pays, VAT included (Σ the lines' ``amount_gross``); the split is what was collected
+    (cash, electronic through the POS, not collected) and adds up to it. ``customer``: null for an
+    anonymous sale, required only for an invoice (``invoice_requested``). Never deleted: a draft is
+    ``cancelled``, a confirmed sale ``voided`` (its movements reversed, the RT void in
+    ``void_document``) or returned (``RetailReturn``). ``idempotency_key``: the key of a future
+    driver that issues the document itself (``RtAdapter.issue``). No personal data."""
+
+    STATUS_DRAFT = "draft"
+    STATUS_CONFIRMED = "confirmed"
+    STATUS_CANCELLED = "cancelled"
+    STATUS_VOIDED = "voided"
+    STATUS_CHOICES = [(STATUS_DRAFT, "Draft"), (STATUS_CONFIRMED, "Confirmed"), (STATUS_CANCELLED, "Cancelled"),
+                      (STATUS_VOIDED, "Voided")]
+
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_DRAFT, db_default=STATUS_DRAFT)
+    sold_on = models.DateField(null=True, blank=True)
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="retail_sales")
+    invoice_requested = models.BooleanField(default=False, db_default=False)
+    total_amount = models.DecimalField(max_digits=10, decimal_places=2)
+    amount_cash = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"), db_default=Decimal("0.00"))
+    amount_electronic = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"), db_default=Decimal("0.00"))
+    amount_not_collected = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"),
+                                               db_default=Decimal("0.00"))
+    fiscal_document = models.ForeignKey(
+        FiscalDocument, on_delete=models.PROTECT, null=True, blank=True, related_name="retail_sales"
+    )
+    rt_document_pending = models.BooleanField(default=False, db_default=False)
+    void_document = models.ForeignKey(
+        FiscalDocument, on_delete=models.PROTECT, null=True, blank=True, related_name="retail_voids"
+    )
+    idempotency_key = models.UUIDField(default=uuid.uuid4, unique=True)
+    # the warnings the operator confirmed at the draft (codes only)
+    acknowledged = models.JSONField(default=list, db_default=[], blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    notes = models.CharField(max_length=300, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    confirmed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(status__in=["draft", "confirmed", "cancelled", "voided"]),
+                                   name="retail_sale_status"),
+            models.CheckConstraint(condition=models.Q(total_amount__gt=0), name="retail_sale_total_positive"),
+            models.CheckConstraint(
+                condition=models.Q(amount_cash__gte=0, amount_electronic__gte=0, amount_not_collected__gte=0),
+                name="retail_sale_split_not_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(total_amount=models.F("amount_cash") + models.F("amount_electronic")
+                                   + models.F("amount_not_collected")),
+                name="retail_sale_split_sum",
+            ),
+            # a sale is dated and confirmed from its confirmation on (a void keeps them)
+            models.CheckConstraint(
+                condition=models.Q(status__in=["draft", "cancelled"])
+                | models.Q(sold_on__isnull=False, confirmed_at__isnull=False),
+                name="retail_sale_confirmed_fields",
+            ),
+            models.CheckConstraint(condition=~models.Q(status="voided") | models.Q(voided_at__isnull=False),
+                                   name="retail_sale_voided_at"),
+            # an invoice is the customer's
+            models.CheckConstraint(condition=models.Q(invoice_requested=False) | models.Q(customer__isnull=False),
+                                   name="retail_sale_invoice_customer"),
+            # a document to be issued is a sale without its document
+            models.CheckConstraint(condition=models.Q(rt_document_pending=False) | models.Q(fiscal_document__isnull=True),
+                                   name="retail_sale_pending_without_document"),
+        ]
+        indexes = [models.Index(fields=["status", "sold_on"], name="retail_sale_status_day")]
+
+    def __str__(self) -> str:
+        return f"Vendita al banco {self.id} ({self.status} {self.total_amount})"
+
+
+class RetailSaleLine(models.Model):
+    """A line of a counter sale: an article of the finished product from a lot of the mill
+    (``finished_product``: article, lot and the article's format, ``liters`` = units × capacity) or a
+    by-product (``byproduct``: its own ``ByProductSale`` is written at the confirmation,
+    ``ByProductSale.retail_sale``). The price is frozen at the draft from the price list item
+    (``unit_price`` in the list's terms, ``vat_included``), with its explicit ``vat_rate`` and the
+    ``amount_gross`` the customer pays. ``s0_period``: the period of its S0 (``aaaa-Wss``,
+    ``aaaammgg`` or ``sale-<id>``, the policy ``retail_s0_period`` at the confirmation; services/sian
+    ``retail:<run id>:<period>``)."""
+
+    KIND_FINISHED_PRODUCT = "finished_product"
+    KIND_BYPRODUCT = "byproduct"
+    KIND_CHOICES = [(KIND_FINISHED_PRODUCT, "Finished product"), (KIND_BYPRODUCT, "By-product")]
+
+    sale = models.ForeignKey(RetailSale, on_delete=models.CASCADE, related_name="lines")
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES)
+    article = models.ForeignKey("ProductArticle", on_delete=models.PROTECT, null=True, blank=True, related_name="retail_lines")
+    run = models.ForeignKey("BottlingRun", on_delete=models.PROTECT, null=True, blank=True, related_name="retail_lines")
+    format = models.ForeignKey("PackagingFormat", on_delete=models.PROTECT, null=True, blank=True, related_name="retail_lines")
+    byproduct = models.ForeignKey(ByProduct, on_delete=models.PROTECT, null=True, blank=True, related_name="retail_lines")
+    units = models.PositiveIntegerField()
+    liters = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=4)
+    vat_rate = models.DecimalField(max_digits=5, decimal_places=2)
+    vat_included = models.BooleanField()
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    amount_gross = models.DecimalField(max_digits=10, decimal_places=2)
+    price_list_item = models.ForeignKey(PriceListItem, on_delete=models.PROTECT, null=True, blank=True,
+                                        related_name="retail_lines")
+    s0_period = models.CharField(max_length=16, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(units__gt=0), name="retail_sale_line_units_positive"),
+            models.CheckConstraint(condition=models.Q(vat_rate__gte=0, vat_rate__lte=100), name="retail_sale_line_vat_rate_range"),
+            models.CheckConstraint(condition=models.Q(amount_gross__gte=models.F("amount")),
+                                   name="retail_sale_line_gross_not_below_amount"),
+            models.CheckConstraint(
+                condition=models.Q(kind="finished_product", article__isnull=False, run__isnull=False, format__isnull=False,
+                                   liters__isnull=False, byproduct__isnull=True)
+                | models.Q(kind="byproduct", byproduct__isnull=False, article__isnull=True, run__isnull=True,
+                           format__isnull=True),
+                name="retail_sale_line_kind_fields",
+            ),
+            models.UniqueConstraint(fields=["sale", "run", "format"], condition=models.Q(kind="finished_product"),
+                                    name="uq_retail_sale_line_lot_format"),
+            models.UniqueConstraint(fields=["sale", "byproduct"], condition=models.Q(kind="byproduct"),
+                                    name="uq_retail_sale_line_byproduct"),
+        ]
+        indexes = [models.Index(fields=["run", "s0_period"], name="retail_sale_line_run_period")]
+
+
+class RetailReturn(models.Model):
+    """A return of a confirmed counter sale by the consumer (§5.2 point 6): the RT's return document
+    (``fiscal_document``, ``rt_document_kind=return`` naming the sale's document), its lines with the
+    units given back and the ``return`` movements (C8, in quarantine unless ``restocked`` by the policy
+    ``retail_return_restock``)."""
+
+    sale = models.ForeignKey(RetailSale, on_delete=models.PROTECT, related_name="returns")
+    fiscal_document = models.OneToOneField(FiscalDocument, on_delete=models.PROTECT, related_name="retail_return")
+    returned_on = models.DateField()
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    restocked = models.BooleanField(default=False, db_default=False)
+    reason = models.CharField(max_length=200)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name="retail_return_amount_positive")]
+
+
+class RetailReturnLine(models.Model):
+    """The units of a sale's line given back, their refund and their ``return`` movement."""
+
+    retail_return = models.ForeignKey(RetailReturn, on_delete=models.CASCADE, related_name="lines")
+    sale_line = models.ForeignKey(RetailSaleLine, on_delete=models.PROTECT, related_name="return_lines")
+    units = models.PositiveIntegerField()
+    amount_gross = models.DecimalField(max_digits=10, decimal_places=2)
+    movement = models.OneToOneField("FinishedGoodsMovement", on_delete=models.PROTECT, null=True, blank=True,
+                                    related_name="retail_return_line")
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(units__gt=0), name="retail_return_line_units_positive"),
+            models.CheckConstraint(condition=models.Q(amount_gross__gt=0), name="retail_return_line_amount_positive"),
+        ]
+
+
+class RtDailyClose(models.Model):
+    """The daily close ("chiusura Z") of a cash register (§5.2 point 8): with the ``manual`` adapter the
+    operator copies its totals. ``z_number`` is the close's progressive (the ``zzzz`` of the day's
+    document numbers). services.retail compares it with the RT documents of that register and day
+    (sales less voids and returns): a difference opens ``RT_DAILY_TOTAL_MISMATCH`` (a warning). One
+    close per register and day; a mistake is voided with a reason and entered again."""
+
+    closed_on = models.DateField()
+    rt_serial = models.CharField(max_length=20)
+    z_number = models.CharField(max_length=4)
+    total_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    amount_cash = models.DecimalField(max_digits=12, decimal_places=2)
+    amount_electronic = models.DecimalField(max_digits=12, decimal_places=2)
+    amount_not_collected = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"),
+                                               db_default=Decimal("0.00"))
+    notes = models.CharField(max_length=300, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-closed_on", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["rt_serial", "closed_on"], condition=models.Q(voided_at__isnull=True),
+                                    name="uq_rt_daily_close_active"),
+            models.CheckConstraint(
+                condition=models.Q(total_amount__gte=0, amount_cash__gte=0, amount_electronic__gte=0, amount_not_collected__gte=0),
+                name="rt_daily_close_amounts_not_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(total_amount=models.F("amount_cash") + models.F("amount_electronic")
+                                   + models.F("amount_not_collected")),
+                name="rt_daily_close_split_sum",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Chiusura {self.rt_serial} {self.z_number} del {self.closed_on}"
 
 
 # --- wave G, G0: the processing lines and the protected archive (docs/specs/parere-ondata-g.md §0,
@@ -5434,12 +5691,16 @@ class EInvoice(models.Model):
     SOURCE_FREE = "free"
     SOURCE_CREDIT_NOTE = "credit_note"
     SOURCE_SELF_INVOICE = "self_invoice"
+    # wave H (WH-R, §5.2 point 5): the invoice a customer asks for at the counter (a TD01 that refers to
+    # the commercial document of its sale, ``retail_sale``)
+    SOURCE_RETAIL_SALE = "retail_sale"
     SOURCE_CHOICES = [
         (SOURCE_PARTITA, "Partite (charges)"),
         (SOURCE_BYPRODUCT_SALE, "By-product sale"),
         (SOURCE_FREE, "Free lines"),
         (SOURCE_CREDIT_NOTE, "Credit note of an invoice"),
         (SOURCE_SELF_INVOICE, "Self-invoice of the molenda (art. 34 c. 6)"),
+        (SOURCE_RETAIL_SALE, "Counter sale (invoice on request)"),
     ]
 
     document_type = models.CharField(max_length=4, choices=DOCUMENT_TYPE_CHOICES)
@@ -5483,6 +5744,8 @@ class EInvoice(models.Model):
     byproduct_sale = models.ForeignKey(
         "ByProductSale", on_delete=models.PROTECT, null=True, blank=True, related_name="einvoices"
     )
+    # wave H (WH-R): the counter sale an invoice on request bills (source ``retail_sale``)
+    retail_sale = models.ForeignKey("RetailSale", on_delete=models.PROTECT, null=True, blank=True, related_name="einvoices")
     rejected_at = models.DateTimeField(null=True, blank=True)
     discarded_at = models.DateTimeField(null=True, blank=True)
     discarded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")

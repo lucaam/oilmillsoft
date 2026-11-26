@@ -182,6 +182,7 @@ class PartiteExportView(APIView):
 def _item_payload(item, *, can_close, admin, sian_confirm=False):
     payment, document, ticket, customer, sale = item.payment, item.document, item.ticket, item.customer, item.sale
     container = item.vegetation_water_container
+    counter, close = item.retail_sale, item.rt_daily_close
     return {
         "id": item.id,
         "code": item.code,
@@ -206,6 +207,11 @@ def _item_payload(item, *, can_close, admin, sian_confirm=False):
         # wave G (WG-S): the vegetation water container of AV_STORAGE_OVER_30_DAYS
         "vegetation_water_container": {"id": container.id, "code": container.code, "name": container.name}
         if container else None,
+        # wave H (WH-R): the counter sale of RETAIL_WITHOUT_RT_DOCUMENT, the daily close of RT_DAILY_TOTAL_MISMATCH
+        "retail_sale": {"id": counter.id, "status": counter.status, "sold_on": counter.sold_on.isoformat() if counter.sold_on else None,
+                        "total_amount": text(counter.total_amount)} if counter else None,
+        "rt_daily_close": {"id": close.id, "rt_serial": close.rt_serial, "closed_on": close.closed_on.isoformat(),
+                           "z_number": close.z_number, "total_amount": text(close.total_amount)} if close else None,
         "details": item.details,
         "detected_at": _iso(item.detected_at),
         "age_days": max(0, (timezone.localdate() - timezone.localtime(item.detected_at).date()).days),
@@ -238,7 +244,7 @@ class ItemsView(APIView):
             return _error(exc)
         queryset = ReconciliationItem.objects.select_related("campaign", "customer", "ticket", "payment", "document",
                                                              "document__einvoice", "sale", "vegetation_water_container",
-                                                             "closed_by")
+                                                             "retail_sale", "rt_daily_close", "closed_by")
         if item_status != "all":
             queryset = queryset.filter(status=item_status)
         if code:
@@ -274,7 +280,7 @@ class ItemCloseView(APIView):
             return _error(exc)
         item = ReconciliationItem.objects.select_related(
             "campaign", "customer", "ticket", "payment", "document", "document__einvoice", "sale",
-            "vegetation_water_container", "closed_by",
+            "vegetation_water_container", "retail_sale", "rt_daily_close", "closed_by",
         ).get(pk=item.pk)
         role = user_role(request.user)
         return Response(_item_payload(item, can_close=True, admin=role in ADMINS,

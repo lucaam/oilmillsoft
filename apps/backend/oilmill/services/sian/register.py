@@ -681,6 +681,14 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
             inventories = inventories.filter(counted_on__gte=floor)
         for inventory_id, day in inventories.values_list("id", "counted_on"):
             keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.pomace_inventory_key(inventory_id)))
+        # wave H (WH-R): the S0 of the lots and periods of the counter's confirmed sales
+        from ...models import RetailSaleLine
+
+        retail = RetailSaleLine.objects.filter(kind=RetailSaleLine.KIND_FINISHED_PRODUCT, sale__status="confirmed").exclude(s0_period="")
+        if floor is not None:
+            retail = retail.filter(sale__sold_on__gte=floor)
+        for run_id, period, day in retail.order_by().values_list("run_id", "s0_period", "sale__sold_on").distinct():
+            keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.retail_key(run_id, period)))
     # the declassifications of a transfer come before it (same moment: "declass:" < "movement:"),
     # its loss of the organic qualification after its changes of origin (sources.order_key)
     keys.sort(key=lambda item: (item[0], sources.order_key(item[1])))

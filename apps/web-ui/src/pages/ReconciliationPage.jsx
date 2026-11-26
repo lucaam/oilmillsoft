@@ -432,6 +432,11 @@ function ItemsTab({ user }) {
   const subject = (item) => {
     const cause = item.details?.cause && i18n.exists(`reconciliation.causes.${item.details.cause}`) ? ` · ${t(`reconciliation.causes.${item.details.cause}`)}` : ''
     if (item.payment) return `${t('reconciliation.subject.payment', { date: item.payment.received_on, amount: formatEuro(item.payment.amount), method: t(`credits.methods.${item.payment.method}`) })}${cause}`
+    // wave H (WH-R): a counter sale without its commercial document, a daily close of the register
+    if (item.retail_sale) return `${t('reconciliation.subject.retail_sale', { id: item.retail_sale.id, date: item.retail_sale.sold_on, amount: formatEuro(item.retail_sale.total_amount) })}${cause}`
+    if (item.rt_daily_close) {
+      return `${t('reconciliation.subject.rt_daily_close', { z: item.rt_daily_close.z_number, serial: item.rt_daily_close.rt_serial, date: item.rt_daily_close.closed_on })} · ${formatEuro(item.details?.difference_total)}`
+    }
     // wave F (ADM-6): a by-product sale without its document
     if (item.sale) return `${t('byproducts.recon_subject', { date: item.sale.sold_on, amount: formatEuro(item.sale.amount), method: t(`credits.methods.${item.sale.method}`) })}${cause}`
     if (item.code === 'MILLING_NOT_CERTIFIED' && item.ticket) {
@@ -473,6 +478,9 @@ function ItemsTab({ user }) {
                 else if (name === 'confirm_document') confirmDocument(item)
                 // wave G (WG-S): the water of the container is spread, sent away or moved from its tab
                 else if (name === 'open_vegetation_water') navigate('/byproducts?tab=vegetation_water')
+                // wave H (WH-R): the document of a counter sale, the daily close of the register
+                else if (name === 'open_retail_sale') navigate('/retail?tab=sales')
+                else if (name === 'open_retail_close') navigate('/retail?tab=close')
                 else setAction({ name, item })
               }}
               data-test-subj={`recon-action-${name}`}

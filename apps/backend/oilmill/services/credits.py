@@ -90,6 +90,7 @@ from ..models import (
     Payment,
     PaymentAllocation,
     QueueTicket,
+    RetailSale,
 )
 from . import staff_alerts, thresholds
 from .audit import record as audit
@@ -704,17 +705,23 @@ def _cash_limit(day) -> Decimal:
 
 def cash_in_window(customer, day, window_days) -> Decimal:
     """The customer's cash within ``window_days`` of ``day`` (R6, ``cash_split_suspect``): the
-    payments in cash and the by-product sales in cash (ADM-6, their gross ``amount``), neither
-    voided. One sum for both: a payment counts the sales and a sale the payments
-    (services.byproducts). The callers hold the customer's lock (§1.4)."""
+    payments in cash, the by-product sales in cash (ADM-6, their gross ``amount``) and the cash of
+    the counter sales confirmed (wave H, WH-R), none voided. One sum for all: a payment counts the
+    sales and a sale the payments (services.byproducts, services.retail). The callers hold the
+    customer's lock (§1.4)."""
     since, until = day - timedelta(days=window_days), day + timedelta(days=window_days)
     payments = Payment.objects.filter(
         customer=customer, method=Payment.METHOD_CASH, voided_at__isnull=True, received_on__gte=since, received_on__lte=until,
     ).aggregate(total=Sum("amount"))["total"]
+    # wave H (WH-R): the by-product lines of a counter sale count with the cash of the counter sale
     sales = ByProductSale.objects.filter(
         customer=customer, method=Payment.METHOD_CASH, voided_at__isnull=True, sold_on__gte=since, sold_on__lte=until,
+        retail_sale__isnull=True,
     ).aggregate(total=Sum("amount"))["total"]
-    return money((payments or ZERO) + (sales or ZERO))
+    counter = RetailSale.objects.filter(
+        customer=customer, status=RetailSale.STATUS_CONFIRMED, sold_on__gte=since, sold_on__lte=until,
+    ).aggregate(total=Sum("amount_cash"))["total"]
+    return money((payments or ZERO) + (sales or ZERO) + (counter or ZERO))
 
 
 def _check_cash(customer, received_on, amount, plan, *, acknowledge, notes, policy):

@@ -605,7 +605,9 @@ def movement_payload(movement):
         "category_end": movement.category_end,
         "reason": movement.reason,
         "created_by": _username(movement.created_by),
-        "reversible": movement.kind in finished_goods.OFFICE_KINDS and not _reversed(movement),
+        # wave H (WH-R): a return at the counter is reversed by its sale, never from here
+        "retail_sale_id": movement.retail_sale_id,
+        "reversible": movement.kind in finished_goods.OFFICE_KINDS and movement.retail_sale_id is None and not _reversed(movement),
     }
 
 

@@ -847,15 +847,16 @@ def test_the_wave_h_placeholders_are_neutral():
     assert purchases.on_own_milling_completed(batch, actor=None) == ([], [])
     assert purchases.on_own_milling_reopened(batch, actor=None) == []
     assert not OliveIntake.objects.exists() and not FinishedGoodsMovement.objects.exists()
-    # the retail branch of the RT: without a counter sale nothing, with one refused until WH-R
+    # the retail branch of the RT (WH-R filled it, test_retail.py): without a counter sale nothing, a
+    # counter sale that does not exist refused
     assert rt.retail_branch(None, {}, actor=None) is None
     with pytest.raises(EInvoiceError) as refused:
         rt.retail_branch(None, {"retail_sale_id": 3}, actor=None)
-    assert (refused.value.status, refused.value.code) == (400, "retail_sale_not_available")
+    assert (refused.value.status, refused.value.code) == (400, "invalid_retail_sale")
     adapter = rt.rt_adapter("manual")
-    assert adapter.issues is False
+    assert adapter.issues is False and adapter.status()["issues"] is False and adapter.last_document() is None
     for call in (lambda: adapter.issue(None, idempotency_key="k"), lambda: adapter.void(None),
-                 lambda: adapter.refund(None, []), adapter.last_document, adapter.status):
+                 lambda: adapter.refund(None, [])):
         with pytest.raises(NotImplementedError):
             call()
 

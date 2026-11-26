@@ -16,7 +16,10 @@ warnings)`` registers the ``FiscalDocument(kind=commercial)`` of a document issu
 - ``vat_breakdown`` (optional): ``[{vat_rate, nature?, taxable, vat}]`` adding up to the amount;
 - ``customer_id`` (optional), ``credits`` (a sale only: ``[{ticket_id | credit_id, amount}]``, the
   partite it certifies, as ``POST /fiscal-documents/{id}/credits/``) and ``payment_ids`` (a sale
-  only: the payments it documents).
+  only: the payments it documents);
+- wave H (WH-R): ``retail_sale_id`` (a sale only): the counter sale it certifies, a draft it confirms
+  or a sale confirmed without its document (``retail_branch``, services.retail.attach_document; the
+  document is the sale's customer's, its amount the sale's: 409 ``rt_amount_mismatch``).
 
 A void has the original's amount (400 ``void_amount_mismatch``) and voids it as a fiscal
 cancellation with its own number and date; a return up to what is left of the original (400
@@ -56,11 +59,13 @@ class RtAdapter:
 
     Wave H (WH-R, docs/specs/parere-ondata-h.md §5.2 point 3; **owner: WH-R**): a driver that talks to
     the till (``issues = True``) implements, with its I/O always **outside** the database transaction
-    and an idempotency key per sale (before issuing again it asks ``last_document``):
-    ``issue(sale, *, idempotency_key) -> {serial, number, issued_on, amounts}``, ``void(original)``,
-    ``refund(original, lines)``, ``last_document()`` and ``status()``. The ``manual`` adapter issues
-    nothing: the operator copies the till's document and the counter sale confirms it with
-    ``record``."""
+    and an idempotency key per sale (``RetailSale.idempotency_key``; before issuing again it asks
+    ``last_document``): ``issue(sale, *, idempotency_key) -> {serial, number, issued_on, amounts}``,
+    ``void(original)``, ``refund(original, lines)``, ``last_document()`` and ``status()``. The
+    ``manual`` adapter issues nothing (``issue``, ``void`` and ``refund`` stay NotImplemented): the
+    operator copies the till's document and the counter sale confirms it with ``record``; its
+    ``last_document`` is the last commercial document recorded (the counter suggests the next number),
+    its ``status`` says it issues nothing."""
 
     name = ""
     issues = False
@@ -90,15 +95,32 @@ RETAIL_SALE_FIELD = "retail_sale_id"
 
 def retail_branch(document, data, *, actor):
     """The counter sale of a commercial document of the till (wave H, §5.2 point 2; **owner: WH-R**):
-    with ``retail_sale_id`` the confirmation of a ``RetailSale`` in ``draft`` (the amount equal to the
-    document's: 409 ``rt_amount_mismatch``; its ``retail_sale`` movements of the finished product;
-    the sale closed), called by ``record`` in its transaction after the document is created.
-    Placeholder: without ``retail_sale_id`` nothing; with it 400 ``retail_sale_not_available`` (the
-    counter is not there yet)."""
+    with ``retail_sale_id`` the confirmation of a ``RetailSale`` in ``draft``, or the document of a sale
+    confirmed without it (services.retail.attach_document: the amount equal to the document's, 409
+    ``rt_amount_mismatch``; its ``retail_sale`` movements of the finished product, its by-products, its
+    S0; the sale closed), called by ``record`` in its transaction after the document is created.
+    Without ``retail_sale_id`` nothing (None); else the warnings of the counter."""
     if data.get(RETAIL_SALE_FIELD) in (None, ""):
         return None
-    raise EInvoiceError(400, "retail_sale_not_available", "La vendita al banco non è ancora disponibile.",
-                        field=RETAIL_SALE_FIELD)
+    from .. import retail  # at call time: services.retail calls this module
+
+    try:
+        return retail.attach_document(document, data.get(RETAIL_SALE_FIELD), actor=actor)
+    except retail.RetailError as exc:
+        raise EInvoiceError(exc.status, exc.code, str(exc), **exc.extra) from None
+
+
+def _retail_customer_id(data):
+    """The customer of the counter sale a sale's body names (``retail_sale_id``), None without one: the
+    document is that customer's, and the customer is locked first (§1.4)."""
+    from ...models import RetailSale
+
+    sale_id = data.get(RETAIL_SALE_FIELD)
+    if isinstance(sale_id, str) and sale_id.strip().isdigit():
+        sale_id = int(sale_id)
+    if not isinstance(sale_id, int) or isinstance(sale_id, bool):
+        return None
+    return RetailSale.objects.filter(pk=sale_id).values_list("customer_id", flat=True).first()
 
 
 def _credit_error(exc):
@@ -192,6 +214,23 @@ class ManualRtAdapter(RtAdapter):
 
     name = "manual"
 
+    def status(self):
+        """Nothing to ask a till: the adapter issues nothing (wave H, WH-R)."""
+        return {"adapter": self.name, "issues": self.issues, "connected": None}
+
+    def last_document(self, rt_serial=None):
+        """The last commercial document of the till recorded (of ``rt_serial`` when given), None
+        without one: ``{rt_serial, number, issued_on}`` (wave H, WH-R: the counter suggests the next
+        number)."""
+        queryset = FiscalDocument.objects.filter(kind=FiscalDocument.KIND_COMMERCIAL).exclude(rt_serial="").exclude(
+            rt_document_kind="")
+        if rt_serial:
+            queryset = queryset.filter(rt_serial=rt_serial)
+        row = queryset.order_by("-issued_on", "-number", "-id").values("rt_serial", "number", "issued_on").first()
+        if row is None:
+            return None
+        return {"rt_serial": row["rt_serial"], "number": row["number"], "issued_on": row["issued_on"].isoformat()}
+
     def record(self, data, *, actor):
         data = data if isinstance(data, dict) else {}
         kind = data.get("rt_document_kind") or FiscalDocument.RT_SALE
@@ -214,6 +253,8 @@ class ManualRtAdapter(RtAdapter):
             raise EInvoiceError(400, "invalid_links", "credits e payment_ids sono elenchi.")
         payment_ids = [parse_id(value, "payment_ids") for value in payment_ids]
         customer_id = parse_id(data.get("customer_id"), "customer_id") if data.get("customer_id") not in (None, "") else None
+        if customer_id is None and kind == FiscalDocument.RT_SALE:
+            customer_id = _retail_customer_id(data)  # wave H (WH-R): the counter sale's customer
         original_id = None
         if kind != FiscalDocument.RT_SALE:
             if data.get("rt_original_id") in (None, ""):
@@ -297,7 +338,7 @@ class ManualRtAdapter(RtAdapter):
             except credits.CreditError as exc:
                 raise _credit_error(exc) from None
             if kind == FiscalDocument.RT_SALE:
-                retail_branch(document, data, actor=actor)  # wave H (WH-R): the counter sale it certifies
+                warnings.extend(retail_branch(document, data, actor=actor) or [])  # wave H (WH-R): the counter sale it certifies
             audit("rt_document.recorded", {
                 "document_id": document.id, "rt_document_kind": kind, "rt_serial": serial, "number": number,
                 "issued_on": issued_on.isoformat(), "amount": text(amount), "amount_cash": text(split["amount_cash"]),

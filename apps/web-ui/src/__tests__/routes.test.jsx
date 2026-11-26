@@ -179,16 +179,15 @@ describe('routes and capabilities', () => {
 // Wave G (parere-ondata-g.md §0): WG-Q, WG-H and WG-F filled their pages in (features/quality,
 // features/haccp and features/einvoicing have their tests). No placeholder left.
 
-// Wave H placeholders (parere-ondata-h.md §0): WH-P, WH-C, WH-B and WH-R fill them in (WH-E filled the
-// products page: features/labels has its tests); until then a page shows its title and calls no API,
-// for each role the route admits.
+// Wave H placeholders (parere-ondata-h.md §0): WH-P, WH-C and WH-B fill them in (WH-E filled the
+// products page, WH-R the counter: features/labels and features/retail have their tests); until then a
+// page shows its title and calls no API, for each role the route admits.
 describe('wave H placeholder pages', () => {
   it.each([
     ['purchases', 'Acquisti', 'purchases-placeholder', 'office'],
     ['cooperative', 'Soci', 'cooperative-placeholder', 'office'],
     ['bookings', 'Prenotazioni', 'bookings-placeholder', 'office'],
     ['bookings', 'Prenotazioni', 'bookings-placeholder', 'tablet'],
-    ['retail', 'Banco', 'retail-placeholder', 'admin'],
   ])('%s shows its title and calls no API (%s, %s, %s)', (id, title, testSubj, role) => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
@@ -202,7 +201,7 @@ describe('wave H placeholder pages', () => {
     const { default: i18n } = await import('../i18n')
     await i18n.changeLanguage('en')
     try {
-      for (const [id, title] of [['purchases', 'Purchases'], ['cooperative', 'Members'], ['bookings', 'Bookings'], ['retail', 'Counter']]) {
+      for (const [id, title] of [['purchases', 'Purchases'], ['cooperative', 'Members'], ['bookings', 'Bookings']]) {
         const { Component } = route(id)
         const { unmount } = render(<EuiProvider colorMode="light"><MemoryRouter><Component user={as('office')} /></MemoryRouter></EuiProvider>)
         expect(within(screen.getByTestId(`${id}-placeholder`)).getByRole('heading', { name: title })).toBeInTheDocument()
@@ -275,7 +274,8 @@ describe('the SIAN registry route', () => {
 // sections: bottling (ADM-3) and sian (ADM-4) read their own policy. The wave G sections: quality
 // (WG-Q), spreading and the pomace (WG-S), einvoicing (WG-F) read their sections, haccp (WG-H) its
 // section, the registers and the retention report. The wave H sections (own_account, cooperative,
-// booking, labels, retail) hold the H0 placeholders: no request until their packages.
+// booking) hold the H0 placeholders: no request until their packages; labels (WH-E) and retail (WH-R)
+// read their sections.
 describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeout: 20_000 }, () => {
   const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
   const ANSWERS = {
@@ -346,6 +346,11 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     '/spreading/rule-sets/': [],
     // WH-E: the labels section
     '/admin-policy/labels/': { tmc_default_months: 18, tmc_warning_months: 24, third_party_label_mode: 'lot_only', updated_at: null, updated_by_username: null },
+    // WH-R: the retail section
+    '/admin-policy/retail/': {
+      retail_require_rt_document: 'require', retail_s0_period: 'weekly', retail_return_restock: false, retail_bulk_sale: 'confirm',
+      retail_void_roles: 'admins', updated_at: null, updated_by_username: null,
+    },
   }
   // the API path of a request, without the base and the query
   const pathOf = (url) => new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')
@@ -467,8 +472,14 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     expect(within(labels).getByTestId('policy-labels-third_party_label_mode')).not.toBeDisabled()
     expect(within(labels).getByTestId('policy-labels-save')).toBeInTheDocument()
 
+    // retail (WH-R): the counter's rules, editable by the ADMINS
+    const retail = open('retail')
+    expect(await within(retail).findByTestId('policy-retail-retail_s0_period')).toHaveValue('weekly')
+    expect(within(retail).getByTestId('policy-retail-retail_void_roles')).not.toBeDisabled()
+    expect(within(retail).getByTestId('policy-retail-save')).toBeInTheDocument()
+
     // wave H (H0): each tab opens its panel, still empty
-    for (const id of ['own_account', 'cooperative', 'booking', 'retail']) expect(open(id)).toBeEmptyDOMElement()
+    for (const id of ['own_account', 'cooperative', 'booking']) expect(open(id)).toBeEmptyDOMElement()
 
     // every panel read its own section, and nothing was written
     expect(new Set(requests())).toEqual(new Set([
@@ -476,7 +487,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
       'GET /admin-policy/notifications/', 'GET /admin-policy/byproducts/', 'GET /admin-policy/bottling/',
       'GET /admin-policy/sian/', 'GET /admin-policy/haccp/', 'GET /haccp/registers/', 'GET /haccp/retention/',
       'GET /admin-policy/spreading/', 'GET /spreading/rule-sets/', 'GET /admin-policy/quality/',
-      'GET /admin-policy/einvoicing/', 'GET /admin-policy/labels/',
+      'GET /admin-policy/einvoicing/', 'GET /admin-policy/labels/', 'GET /admin-policy/retail/',
     ]))
   })
 })

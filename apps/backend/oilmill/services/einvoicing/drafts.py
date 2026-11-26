@@ -23,6 +23,13 @@ they bill, edited while they are drafts, never numbered (the number comes at the
   of the month. A date the office gives is never changed;
 - ``byproduct_sale`` ``{sale_id, document_type?}``: the lines of a sale (their frozen VAT and
   gross), a sale with a customer (400 ``customer_required``), not voided, not certified already;
+- ``retail_sale`` ``{sale_id}`` (wave H, WH-R, docs/specs/parere-ondata-h.md §5.2 point 5): the
+  invoice a customer asks for at the counter, a TD01 with the lines of the counter sale (an article
+  with its lot, a by-product; their frozen rate and gross) and the commercial document it refers to
+  in its Causale (``notes``); a sale confirmed, not voided, with its customer (400
+  ``customer_required``), not in another live invoice (409 ``already_invoiced``). Its commercial
+  document certifies the sale anyway: how not to count the fees twice is to be verified (the
+  counter warns ``invoice_double_count_unverified``);
 - ``free`` ``{customer_id, prices_include_vat?, lines: [{description, quantity?, unit?,
   unit_price, vat_rate, vat_nature?, delivery_note_id?}]}``: lines entered by the office (gross
   or net per ``prices_include_vat``, default the price list's policy), a DDT of the customer per
@@ -108,7 +115,8 @@ from .common import (
 from .parties import latin
 
 MAX_LINES = 200
-DRAFT_SOURCES = (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_BYPRODUCT_SALE, EInvoice.SOURCE_FREE, EInvoice.SOURCE_SELF_INVOICE)
+DRAFT_SOURCES = (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_BYPRODUCT_SALE, EInvoice.SOURCE_FREE, EInvoice.SOURCE_SELF_INVOICE,
+                 EInvoice.SOURCE_RETAIL_SALE)
 INVOICE_TYPES = (EInvoice.TD01, EInvoice.TD24)
 BILLING_TYPES = (EInvoice.TD01, EInvoice.TD02, EInvoice.TD24)
 UNITS = {
@@ -638,7 +646,8 @@ def _snapshot(einvoice):
             "vat_amount": text(einvoice.vat_amount), "total_amount": text(einvoice.total_amount),
             "stamp_duty_amount": text(einvoice.stamp_duty_amount),
             "ticket_ids": sorted({line.ticket_id for line in einvoice.lines.all() if line.ticket_id}),
-            "byproduct_sale_id": einvoice.byproduct_sale_id, "corrects_id": einvoice.corrects_id}
+            "byproduct_sale_id": einvoice.byproduct_sale_id, "retail_sale_id": einvoice.retail_sale_id,
+            "corrects_id": einvoice.corrects_id}
 
 
 # --- the writes -----------------------------------------------------------------------------------
@@ -699,6 +708,8 @@ def _build_source(einvoice, data, *, policy, actor):
         einvoice.byproduct_sale, einvoice.customer = sale, sale.customer
         einvoice.prices_include_vat = True
         return _sale_lines(sale)
+    if source == EInvoice.SOURCE_RETAIL_SALE:
+        return _retail_sale_lines(einvoice, data)
     if source == EInvoice.SOURCE_SELF_INVOICE:
         ids = _ticket_ids(data) if einvoice.pk is None else sorted({line.ticket_id for line in einvoice.lines.all()})
         if len(ids) != 1:
@@ -717,12 +728,50 @@ def _build_source(einvoice, data, *, policy, actor):
     raise EInvoiceError(400, "invalid_source", "Origine della bozza non valida.", field="source")
 
 
+def _retail_sale_lines(einvoice, data):
+    """The lines of the invoice of a counter sale (wave H, WH-R): see the module."""
+    from ...models import RetailSale
+    from .. import retail
+
+    sale = einvoice.retail_sale
+    if sale is None:
+        sale_id = parse_id(data.get("sale_id"), "sale_id")
+        sale = RetailSale.objects.select_for_update(of=("self",)).select_related("customer", "fiscal_document").filter(
+            pk=sale_id).first()
+        if sale is None:
+            raise EInvoiceError(400, "invalid_sale", "Vendita al banco non trovata.", sale_id=sale_id)
+    if sale.status == RetailSale.STATUS_VOIDED:
+        raise EInvoiceError(409, "sale_voided", "La vendita al banco è annullata.", sale_id=sale.id)
+    if sale.status != RetailSale.STATUS_CONFIRMED:
+        raise EInvoiceError(409, "sale_not_confirmed", "La vendita al banco non è confermata.", sale_id=sale.id)
+    if sale.customer_id is None:
+        raise EInvoiceError(400, "customer_required", "Una fattura richiede il cliente della vendita.", sale_id=sale.id)
+    busy = live_invoices().filter(retail_sale=sale)
+    if einvoice.pk:
+        busy = busy.exclude(pk=einvoice.pk)
+    busy = busy.first()
+    if busy is not None:
+        raise EInvoiceError(409, "already_invoiced", "La vendita è già in una fattura elettronica.", sale_id=sale.id,
+                            einvoice_id=busy.id, status=busy.status)
+    einvoice.retail_sale, einvoice.customer = sale, sale.customer
+    einvoice.prices_include_vat = True
+    if not einvoice.notes:
+        einvoice.notes = retail.invoice_note(sale)
+    try:
+        rows = retail.invoice_lines(sale)
+    except retail.RetailError as exc:
+        raise EInvoiceError(exc.status, exc.code, str(exc), **exc.extra) from None
+    return [EInvoiceLine(kind=EInvoiceLine.KIND_FREE, description=row["description"], quantity=row["quantity"],
+                         unit_of_measure=row["unit"], unit_price=None, total_price=ZERO, vat_rate=row["vat_rate"], vat_nature="",
+                         amount_gross=row["amount_gross"]) for row in rows]
+
+
 def create(data, *, actor):
     data = data if isinstance(data, dict) else {}
     source = data.get("source")
     if source not in DRAFT_SOURCES:
-        raise EInvoiceError(400, "invalid_source", "Origine: partita, byproduct_sale, free o self_invoice (la nota di "
-                            "credito ha il suo endpoint).", field="source", allowed=list(DRAFT_SOURCES))
+        raise EInvoiceError(400, "invalid_source", "Origine: partita, byproduct_sale, free, self_invoice o retail_sale (la "
+                            "nota di credito ha il suo endpoint).", field="source", allowed=list(DRAFT_SOURCES))
     policy = AdminPolicy.get_current()
     override = data.get("override_reason")
     with transaction.atomic():
@@ -944,7 +993,8 @@ def refresh(einvoice_id, *, actor):
         einvoice = locked(einvoice_id)
         if einvoice.status != EInvoice.STATUS_DRAFT:
             raise _immutable(einvoice)
-        if einvoice.source not in (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_BYPRODUCT_SALE, EInvoice.SOURCE_SELF_INVOICE):
+        if einvoice.source not in (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_BYPRODUCT_SALE, EInvoice.SOURCE_SELF_INVOICE,
+                                   EInvoice.SOURCE_RETAIL_SALE):
             raise EInvoiceError(409, "nothing_to_refresh", "Le righe di questa bozza non vengono da un'origine.")
         before = _snapshot(einvoice)
         if einvoice.source == EInvoice.SOURCE_PARTITA:
