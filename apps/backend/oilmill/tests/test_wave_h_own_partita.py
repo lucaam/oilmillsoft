@@ -259,16 +259,22 @@ def test_an_own_partita_moves_through_the_queue_without_the_third_party_hooks(of
     weighing = OwnWeighingFactory(net_kg=D("2000.000"))
     ticket = OwnQueueTicketFactory(status=QueueTicket.STATUS_QUEUED, weighings=[weighing], olives_kg=D("2000.00"))
     url = f"/api/v1/queue-tickets/{ticket.pk}/set-status/"
-    for body in ({"status": "milling"}, {"status": "completed", "oil_kg": "300.00"}, {"status": "collected"}):
+    # WH-P: the oil of an own milling goes into a tank of the mill (``destination`` own)
+    storage = StorageTankFactory(capacity_liters=D("5000.00"))
+    refused = _json(office, "post", url, {"status": "milling"})
+    assert refused.status_code == 200
+    refused = _json(office, "post", url, {"status": "completed", "oil_kg": "300.00"})
+    assert (refused.status_code, refused.json()["code"]) == (400, "tank_required")
+    for body in ({"status": "completed", "oil_kg": "300.00", "destination": "own", "tank_id": storage.pk}, {"status": "collected"}):
         response = _json(office, "post", url, body)
         assert response.status_code == 200, (body, response.content)
         assert "open_balance" not in {warning.get("code") for warning in response.json().get("warnings", [])}
     ticket.refresh_from_db()
     batch = MillingBatch.objects.get(ticket=ticket)
-    assert (ticket.status, ticket.account, batch.oil_kg) == ("collected", "own", D("300.00"))
-    # no T0A/T0B, no movement of a customer, no credit (the own milling's oil is WH-P's)
-    assert not SianOperation.objects.filter(ticket=ticket).exists()
-    assert not TankMovement.objects.filter(ticket=ticket).exists()
+    assert (ticket.status, ticket.account, batch.oil_kg, batch.sian_mode) == ("collected", "own", D("300.00"), "own")
+    # no T0A/T0B (its B3), no movement of a customer (the mill's load), no credit
+    assert set(SianOperation.objects.filter(ticket=ticket).values_list("code__code", flat=True)) == {"B3"}
+    assert list(TankMovement.objects.filter(ticket=ticket).values_list("kind", "owner_id")) == [("own_milling_load", None)]
     assert not PartitaCredit.objects.filter(ticket=ticket).exists()
     events = AuditEvent.objects.filter(event_type="queue.status_changed", payload__ticket_id=ticket.pk)
     assert events.count() == 3 and all(event.payload["customer_number"] is None for event in events)

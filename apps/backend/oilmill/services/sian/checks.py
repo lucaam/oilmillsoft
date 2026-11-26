@@ -34,6 +34,14 @@ that apply to the line are listed.
 | ``code_unverified`` | warn | a code not verified on the specification in force |
 | ``fascicolo`` | warn | the producer of a T0A/T0B without a fascicolo for the campaign (the message says why it is not a block) |
 | ``establishment_code`` | warn; block with an official adapter | the establishment code of the mill |
+| ``olive_stock_non_negative`` (WH-P) | block | the mill's olives in the register (per organic and certification, day by day) never below zero: B3, B0, A9-A13, A15 after their A1/A2/A3/AP |
+
+Wave H, WH-P (docs/specs/parere-ondata-h.md §1.4): the olive codes (A*, AP, B0) register ``olives_kg``
+only, B3 the olives and the oil (``unit_consistency``), no category for the olives; ``code_valid`` refuses
+the own account's codes of guida v6 p. 105 on DOP/IGP olives or oil (``problem: dop_code_not_allowed``);
+``subject_code`` asks the SIAN subject code of the counterparty of A1-A3, C0-C2, S1-S3, S5 (and the
+CUAA of the Italian A1, C0, S1); ``document_required`` warns for A1-A3, C0-C2 and S1-S5, the weighing
+receipt counting as a document (Q-H-ICQRF-2).
 
 Never a check on payments, fiscal documents or the fiscal reconciliation (principle 3).
 """
@@ -52,9 +60,14 @@ from . import (
     CANCELLED,
     CATEGORY_CHANGE_CODES,
     CONFIRMED,
+    COUNTERPARTY_CODES,
     DOP_FORBIDDEN_CODES,
     DRAFT,
     END_CODES,
+    ITALIAN_COUNTERPARTY_CODES,
+    OLIVE_CODES,
+    OLIVE_LOAD_CODES,
+    OLIVE_ONLY_CODES,
     OPEN_STATUSES,
     ORIGIN_CERTIFIED_CODES,
     ORIGIN_CODES,
@@ -88,6 +101,8 @@ CHECKS = {
     "original_registered": (BLOCK, True),
     "needs_review": (WARN, True),
     "stock_non_negative": (BLOCK, False),
+    # WH-P (docs/specs/parere-ondata-h.md §1.2 point 4): the mill's olives in the register
+    "olive_stock_non_negative": (BLOCK, False),
     "category_consistent": (BLOCK, False),
     "origin_required": (BLOCK, False),
     "tl_t9_balance": (BLOCK, False),
@@ -108,9 +123,15 @@ CONFIGURABLE = tuple(code for code, (_default, fixed) in CHECKS.items() if not f
 FIXED = tuple(code for code, (_default, fixed) in CHECKS.items() if fixed)
 DOCUMENT_BLOCK_CODES = frozenset({"T9"})
 # wave G (WG-S): the pomace exits with a transport document (G3, G4, G5 and their TG) warn too
-DOCUMENT_WARN_CODES = frozenset({"T6", "C4", "T0A", "T0B"}) | POMACE_DOCUMENT_CODES
+DOCUMENT_WARN_CODES = frozenset({"T6", "C4", "T0A", "T0B"}) | POMACE_DOCUMENT_CODES | frozenset({
+    # WH-P: the olives bought, the bulk oil bought and sold
+    "A1", "A2", "A3", "C0", "C1", "C2", "S1", "S2", "S3", "S4", "S5",
+})
 DENSITY_MIN, DENSITY_MAX = Decimal("0.9000"), Decimal("0.9300")
-REAL_DOCUMENTS = frozenset({"ddt", "customer_ddt", "invoice", "commercial"})
+# WH-P: the mill's weighing receipt is the document of an A1 until the invoice comes (Q-H-ICQRF-2)
+REAL_DOCUMENTS = frozenset({"ddt", "customer_ddt", "invoice", "commercial", "receipt"})
+# the codes that read the density of their milling (T0A/T0B; WH-P the own milling's B3 and B2)
+MILLING_DENSITY_CODES = frozenset({"T0A", "T0B", "B3", "B1", "B2"})
 DEADLINE_REASON_CODES = ("sian_malfunction", "other")
 # the fields of the DOP/IGP oil the register expects by code (guida v6 §11.2 pp. 105-106: which
 # are mandatory depends on the disciplinare and the piano di controllo, hence a warning by default)
@@ -206,9 +227,10 @@ def _code_checks(results, line, suggestions):
     if valid and dop_forbidden:
         valid = False
         message = f"Il codice {code.code} non è utilizzabile per l'olio DOP/IGP (guida SIAN v6 §11.2)."
+    # WH-P (§1.4): the stable code of the refusal of a code the DOP/IGP circuit forbids
     results.add(line, "code_valid", valid, message, operation_code=code.code,
                 valid_from=code.valid_from.isoformat(), valid_to=code.valid_to.isoformat() if code.valid_to else None,
-                dop_forbidden=True if dop_forbidden else None)
+                dop_forbidden=True if dop_forbidden else None, problem="dop_code_not_allowed" if dop_forbidden else None)
     results.add(line, "code_unverified", code.verified, f"Il codice {code.code} non è ancora verificato sulla specifica vigente.",
                 operation_code=code.code)
 
@@ -225,6 +247,15 @@ def _unit_checks(results, line):
                     unit=code.unit, has_kg=has_kg, has_liters=False)
         results.add(line, "quantity_positive", line.action == CANCEL or (line.pomace_kg or ZERO) > 0,
                     "Le quantità devono essere maggiori di zero.")
+        return
+    if code.code in OLIVE_CODES:
+        # WH-P: the olives in olives_kg, never oil; B3 the olives and the oil it gives (guida v6 §8.6.4)
+        has_olives, has_kg, has_liters = line.olives_kg is not None, line.oil_kg is not None, line.oil_liters is not None
+        ok = has_olives and not has_liters and (has_kg if code.code == "B3" else not has_kg)
+        results.add(line, "unit_consistency", ok, "Le olive si registrano in kg (olives_kg); B3 anche con l'olio in kg.",
+                    unit=code.unit, has_kg=has_kg, has_liters=has_liters)
+        positive = (line.olives_kg or ZERO) > 0 and (code.code != "B3" or (line.oil_kg or ZERO) > 0)
+        results.add(line, "quantity_positive", line.action == CANCEL or positive, "Le quantità devono essere maggiori di zero.")
         return
     has_kg, has_liters = line.oil_kg is not None, line.oil_liters is not None
     unit = code.unit
@@ -346,7 +377,7 @@ def _dop_check(results, line):
     if not line.certification or line.action == CANCEL:
         return
     code = ledger.code_of(line)
-    if code in ("T0A", "T0B"):
+    if code in ("T0A", "T0B", "B3"):
         wanted = DOP_PRODUCTION_FIELDS
     elif code in ("TL", "T9", "L"):
         wanted = DOP_PACKAGED_FIELDS
@@ -369,6 +400,17 @@ def _subject_check(results, line):
         has_code = bool(customer is not None and customer.sian_subject_code)
         ok = customer is not None and has_code and (has_cuaa or ledger.code_of(line) == "G4")
         results.add(line, "subject_code", ok, "La ditta che riceve la sansa non ha il codice soggetto SIAN (o il CUAA).",
+                    customer_id=line.customer_id, has_cuaa=has_cuaa, has_subject_code=has_code)
+        return
+    code = ledger.code_of(line)
+    if code in COUNTERPARTY_CODES and line.action != CANCEL:
+        # WH-P: the supplier of the olives or of the oil, the buyer or the depositary of the oil sold, with
+        # its SIAN subject code (ANAGFCTO) and, for an Italian one (A1, C0, S1), its CUAA
+        customer = line.customer if line.customer_id else None
+        has_cuaa = bool(customer is not None and effective_cuaa(customer))
+        has_code = bool(customer is not None and customer.sian_subject_code)
+        ok = customer is not None and has_code and (has_cuaa or code not in ITALIAN_COUNTERPARTY_CODES)
+        results.add(line, "subject_code", ok, "La controparte non ha il codice soggetto SIAN (o il CUAA).",
                     customer_id=line.customer_id, has_cuaa=has_cuaa, has_subject_code=has_code)
         return
     if not line.is_third_party:
@@ -424,7 +466,7 @@ def _document_check(results, line):
 def _density_check(results, line):
     code = ledger.code_of(line)
     density = None
-    if code in ("T0A", "T0B") and line.milling_batch_id:
+    if code in MILLING_DENSITY_CODES and line.milling_batch_id:
         batch = line.milling_batch
         if batch is not None and batch.oil_measured_unit == MillingBatch.UNIT_LITERS:
             density = batch.oil_density_kg_per_l
@@ -459,7 +501,7 @@ def _stock_checks(results, lines, policy, request_ids, *, export=False):
         if line.id in request_ids and line.action == CANCEL:
             for tank in (line.tank_id, line.tank_to_id):
                 if tank is not None:
-                    simulation.touched[(tank, line.customer_id)].add(line.id)
+                    simulation.touched[(tank, ledger.line_owner(line))].add(line.id)
     by_line = defaultdict(list)
     for violation in simulation.violations:
         if violation["line_id"] in request_ids:
@@ -469,6 +511,8 @@ def _stock_checks(results, lines, policy, request_ids, *, export=False):
             by_line[line_id].append(violation)
     for line in lines:
         if is_pomace(line):  # wave G: the pomace has its own stock (_pomace_stock_checks)
+            continue
+        if ledger.code_of(line) in OLIVE_ONLY_CODES:  # WH-P: the olives have theirs (_olive_stock_checks)
             continue
         if not ledger.effects(line) and line.action != CANCEL:
             continue
@@ -540,6 +584,56 @@ def _pomace_stock_checks(results, lines, policy, request_ids, *, export=False):
         results.add(line, "stock_non_negative", failure is None,
                     "La giacenza di sansa del registro diventerebbe negativa: conferma prima (o insieme) i superi (G7)."
                     if failure else "", customer_id=owner, day=failure[0].isoformat() if failure else None,
+                    available_kg=text(failure[1]) if failure else None, required_kg=text(failure[2]) if failure else None)
+
+
+def olive_group(line) -> tuple:
+    """The stock of the mill's olives a line moves: organic and certification (the register view of
+    the olives, §1.2 point 4; the origin stays out: a B3 of a pooled partita blends the origins of
+    its A1s)."""
+    return (bool(line.is_organic), line.certification or "")
+
+
+def _olive_stock_checks(results, lines, policy, request_ids, *, export=False):
+    """``olive_stock_non_negative`` (WH-P, docs/specs/parere-ondata-h.md §1.4): the mill's olives in
+    the register, per ``olive_group``, day by day from the effective lines sent, confirmed (not at the
+    export) and of the request, the loads (A1/A2/A3, AP...) before the unloads (B3, B0, A9-A13, A15)
+    within a day. An unload, or the cancellation of a load, of the request fails when the olives are
+    below zero at the end of its day or of any later one: a B3 confirmed without its A1 is refused,
+    with it it passes (P-04)."""
+    wanted = [line for line in lines if ledger.code_of(line) in OLIVE_CODES and line.id in request_ids]
+    if not wanted:
+        return
+    statuses = SENT_STATUSES if export else SENT_STATUSES + (CONFIRMED, AWAITING_SECOND)
+    by_id = {line.id: line for line in lines}
+    rows = [by_id.get(row.id, row) for row in SianOperation.objects.filter(code__code__in=sorted(OLIVE_CODES)).filter(
+        Q(status__in=statuses) | Q(pk__in=list(request_ids))).select_related("code")]
+    known = {row.id for row in rows}
+    rows.extend(line for line in wanted if line.id not in known)
+    groups = {olive_group(line) for line in wanted}
+    moves = defaultdict(lambda: defaultdict(lambda: [ZERO, ZERO]))  # group -> day -> [in, out]
+    for row in ledger.effective(rows):
+        group = olive_group(row)
+        if group not in groups:
+            continue
+        amount = quantize(row.olives_kg or ZERO)
+        moves[group][row.operation_date][0 if ledger.code_of(row) in OLIVE_LOAD_CODES else 1] += amount
+    for line in wanted:
+        group = olive_group(line)
+        loads = ledger.code_of(line) in OLIVE_LOAD_CODES
+        if loads != (line.action == CANCEL):  # only what takes olives away may fail
+            continue
+        running = ZERO
+        failure = None
+        for day in sorted(moves[group]):
+            ins, outs = moves[group][day]
+            available = running + ins
+            running = available - outs
+            if day >= line.operation_date and running < 0 and failure is None:
+                failure = (day, available, outs)
+        results.add(line, "olive_stock_non_negative", failure is None,
+                    "La giacenza di olive del registro diventerebbe negativa: conferma prima (o insieme) i carichi di olive "
+                    "(A1, A2, A3, AP)." if failure else "", day=failure[0].isoformat() if failure else None,
                     available_kg=text(failure[1]) if failure else None, required_kg=text(failure[2]) if failure else None)
 
 
@@ -632,6 +726,7 @@ def run(lines, *, policy, request_ids=None, today=None, official=False, suggesti
     results = Results(policy, official=official)
     stock_violations = _stock_checks(results, lines, policy, request_ids)
     _pomace_stock_checks(results, lines, policy, request_ids)
+    _olive_stock_checks(results, lines, policy, request_ids)
     for line in lines:
         _code_checks(results, line, suggestions)
         label, _start, _end = Campaign.bounds_for(line.operation_date)
@@ -639,7 +734,9 @@ def run(lines, *, policy, request_ids=None, today=None, official=False, suggesti
                     campaign=line.campaign.label, expected=label if line.campaign.label != label else None)
         _unit_checks(results, line)
         _lot_checks(results, line)
-        if (ledger.code_of(line) not in ("", "Z") or line.needs_code) and not is_pomace(line):
+        # WH-P: the olives have no category (B3's oil has)
+        if ((ledger.code_of(line) not in ("", "Z") or line.needs_code) and not is_pomace(line)
+                and ledger.code_of(line) not in OLIVE_ONLY_CODES):
             _category_checks(results, line, stock_violations.get(line.id, []))
         _origin_check(results, line)
         _dop_check(results, line)
@@ -709,4 +806,6 @@ def export_checks(lines, *, policy, official=False):
     if severity("stock_non_negative", policy) == BLOCK:
         _stock_checks(results, lines, policy, request_ids, export=True)
         _pomace_stock_checks(results, lines, policy, request_ids, export=True)
+    if severity("olive_stock_non_negative", policy) == BLOCK:
+        _olive_stock_checks(results, lines, policy, request_ids, export=True)
     return {line.id: failed(results.of(line), BLOCK) for line in lines}

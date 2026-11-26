@@ -151,6 +151,8 @@ def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
         "is_third_party": line.is_third_party,
         "customer": {"id": customer.id, "customer_number": customer.customer_number, "name": customer.full_name,
                      "has_subject_code": bool(customer.sian_subject_code)} if customer is not None else None,
+        # WH-P: the "committente" of a triangulation of the own account (guida v6 p. 83), its id only
+        "principal_customer_id": line.principal_customer_id,
         "tank": _tank(line.tank if line.tank_id else None),
         "tank_to": _tank(line.tank_to if line.tank_to_id else None),
         "lot": {"bottling_run_id": run.id, "lot_code": run.lot_code} if run is not None else None,

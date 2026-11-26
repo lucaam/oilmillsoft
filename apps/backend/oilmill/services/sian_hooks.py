@@ -189,12 +189,23 @@ def _pomace_note_keys(note):
             PomaceMovement.objects.filter(delivery_note_id=note.pk).order_by("id").values_list("id", flat=True)]
 
 
+def _sale_note_keys(note):
+    """WH-P: the ``sale:<line id>`` of the tanks of a bulk sale its DDT (``oil_sale``) carries."""
+    from ..models import BulkOilSaleLine
+    from .sian import sources
+
+    lines = BulkOilSaleLine.objects.filter(tank_movement__delivery_note_lines__note_id=note.pk).order_by("id")
+    return [sources.sale_key(pk) for pk in lines.values_list("id", flat=True).distinct()]
+
+
 def on_delivery_note(note, *, actor):
     """A ``DeliveryNote`` issued: the T9 of each lot of its packaged lines, the TL2 of its lots
     labelled (a DDT dated before the labelling lowers its litres) and the justifying document of
-    the T6 of its bulk lines; for a DDT of the pomace (wave G), the document of its exit's line."""
+    the T6 of its bulk lines; for a DDT of the pomace (wave G), the document of its exit's line; for
+    a DDT of a bulk sale (WH-P), the document of its S lines."""
     t9, tl2, t6 = _note_keys(note)
-    _sync(t9 + tl2 + t6 + _pomace_note_keys(note), actor=actor, reason=f"DDT {note.number}/{note.year} emesso")
+    _sync(t9 + tl2 + t6 + _pomace_note_keys(note) + _sale_note_keys(note), actor=actor,
+          reason=f"DDT {note.number}/{note.year} emesso")
     return None
 
 
@@ -209,7 +220,7 @@ def on_delivery_note_voided(note, *, actor):
     number = f"{note.number}/{note.year}"
     reason = f"DDT {number} annullato: {note.void_reason}"[:300] if note.void_reason else f"DDT {number} annullato"
     # every row of the note's keys locked by id first
-    register.sync_keys(t9 + tl2 + t6 + _pomace_note_keys(note), actor=actor, reason=reason)
+    register.sync_keys(t9 + tl2 + t6 + _pomace_note_keys(note) + _sale_note_keys(note), actor=actor, reason=reason)
     return None
 
 

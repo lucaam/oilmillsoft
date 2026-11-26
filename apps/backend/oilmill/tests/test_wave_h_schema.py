@@ -828,17 +828,13 @@ def test_a_lot_of_the_mill_registers_l_l1_and_l2():
 
 @pytest.mark.django_db
 def test_the_wave_h_placeholders_are_neutral():
-    weighing = OwnWeighingFactory()
-    batch = MillingBatchFactory(ticket=OwnQueueTicketFactory(status=QueueTicket.STATUS_MILLING))
-    for result in (purchases.on_weighing_validated(weighing, actor=None), purchases.on_weighing_invalidated(weighing, actor=None),
-                   purchases.record_intake(weighing, actor=None), purchases.void_intake(1, {}, actor=None),
-                   purchases.price_intake(1, {}, actor=None), purchases.approve_intake(1, actor=None),
-                   purchases.record_supplier_payment({}, actor=None), purchases.void_supplier_payment(1, {}, actor=None),
-                   finished_goods.record_production(None, actor=None), finished_goods.reverse_movement(1, {}, actor=None),
+    # the own account's seams (services.purchases) are WH-P's now: test_wave_h_purchases.py
+    weighing = OwnWeighingFactory(is_validated=False, validated_at=None)
+    assert purchases.on_weighing_validated(WeighingFactory(), actor=None) is None  # a third-party weighing: nothing
+    assert purchases.on_weighing_invalidated(weighing, actor=None) is None  # no intake to void
+    for result in (finished_goods.record_production(None, actor=None), finished_goods.reverse_movement(1, {}, actor=None),
                    finished_goods.record_movement(None, None, kind="gift", units=1, occurred_at=None, actor=None)):
         assert result is None
-    assert purchases.on_own_milling_completed(batch, actor=None) == ([], [])
-    assert purchases.on_own_milling_reopened(batch, actor=None) == []
     assert not OliveIntake.objects.exists() and not FinishedGoodsMovement.objects.exists()
     # the retail branch of the RT: without a counter sale nothing, with one refused until WH-R
     assert rt.retail_branch(None, {}, actor=None) is None

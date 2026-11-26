@@ -440,6 +440,12 @@ class MillingBatch(VersionedModel):
     )
     cold_max_c = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
     cold_reasons = models.JSONField(default=list, db_default=[], blank=True)
+    # WH-P (migration 0114): the codes of an own milling, chosen at its completion and kept
+    # (``own_milling_codes``; a DOP/IGP provenance is always ``b3``, guida v6 p. 64); "" for the others
+    OWN_CODES_B3 = "b3"
+    OWN_CODES_B0_B2 = "b0_b2"
+    OWN_CODES_CHOICES = [("", "Not an own milling"), (OWN_CODES_B3, "B3"), (OWN_CODES_B0_B2, "B0 and B2")]
+    own_codes = models.CharField(max_length=6, choices=OWN_CODES_CHOICES, blank=True, default="", db_default="")
 
     class Meta:
         constraints = [
@@ -2911,6 +2917,30 @@ class OliveIntake(models.Model):
     void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+    # --- WH-P (migration 0114, §1.2 points 2-4): the contract, the valuation and the register key ---
+    # the purchase contract the olives are delivered under (null: none, ``contract_missing``)
+    contract = models.ForeignKey(
+        "PurchaseContract", on_delete=models.PROTECT, null=True, blank=True, related_name="intakes"
+    )
+    # the price mode used (the contract's at the valuation), the oil attributed to the intake (its
+    # partita's when the partita is of one supplier), the analysis of a ``per_quality`` price, the
+    # day the amount was established (D.Lgs. 198/2021 art. 4: the payment term runs from the later of
+    # the delivery and this day) and the lines of the valuation (base and premiums, decimals as text)
+    price_mode = models.CharField(max_length=16, blank=True, default="", db_default="")
+    oil_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    analysis = models.ForeignKey(
+        "OilAnalysis", on_delete=models.PROTECT, null=True, blank=True, related_name="olive_intakes"
+    )
+    amount_fixed_on = models.DateField(null=True, blank=True)
+    price_lines = models.JSONField(default=list, db_default=[], blank=True)
+    # the warnings found when the intake was recorded (codes and ids only: ``contract_missing``,
+    # ``FASCICOLO_REQUIRED``, ``olive_trader_delivery_late``...), the ones confirmed and why
+    warnings = models.JSONField(default=list, db_default=[], blank=True)
+    acknowledged = models.JSONField(default=list, db_default=[], blank=True)
+    confirmation_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    # the SIAN key of its A1/A2/A3 (AP), chosen when recorded (``a1_aggregation``) and never changed:
+    # ``intake:<id>`` or ``intake_day:<supplier>:<aaaammgg>``
+    sian_key = models.CharField(max_length=64, blank=True, default="", db_default="")
 
     class Meta:
         ordering = ["-received_at", "-id"]
@@ -2931,7 +2961,10 @@ class OliveIntake(models.Model):
             models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
                                    name="olive_intake_void_reason"),
         ]
-        indexes = [models.Index(fields=["supplier", "received_at"], name="olive_intake_supplier_received")]
+        indexes = [
+            models.Index(fields=["supplier", "received_at"], name="olive_intake_supplier_received"),
+            models.Index(fields=["sian_key"], name="olive_intake_sian_key"),
+        ]
 
     def __str__(self) -> str:
         return f"Assunzione di olive {self.id} ({self.kind})"
@@ -2990,6 +3023,10 @@ class SupplierPaymentAllocation(models.Model):
 
     payment = models.ForeignKey(SupplierPayment, on_delete=models.PROTECT, related_name="allocations")
     intake = models.ForeignKey(OliveIntake, on_delete=models.PROTECT, null=True, blank=True, related_name="allocations")
+    # WH-P (migration 0114): a bulk oil purchase (a supplier's, or a customer's oil bought by the mill)
+    oil_purchase = models.ForeignKey(
+        "OilPurchase", on_delete=models.PROTECT, null=True, blank=True, related_name="allocations"
+    )
     amount = models.DecimalField(**MONEY)
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -2998,9 +3035,395 @@ class SupplierPaymentAllocation(models.Model):
         ordering = ["id"]
         constraints = [
             models.CheckConstraint(condition=models.Q(amount__gt=0), name="supplier_payment_allocation_amount_positive"),
-            models.CheckConstraint(condition=models.Q(intake__isnull=False), name="supplier_payment_allocation_target"),
+            # WH-P: exactly one of the targets (WH-C adds the members' settlements to the same rule)
+            models.CheckConstraint(
+                condition=models.Q(intake__isnull=False, oil_purchase__isnull=True)
+                | models.Q(intake__isnull=True, oil_purchase__isnull=False),
+                name="supplier_payment_allocation_target",
+            ),
             models.UniqueConstraint(fields=["payment", "intake"], condition=models.Q(intake__isnull=False),
                                     name="uq_supplier_payment_allocation_intake"),
+            models.UniqueConstraint(fields=["payment", "oil_purchase"], condition=models.Q(oil_purchase__isnull=False),
+                                    name="uq_supplier_payment_allocation_oil_purchase"),
+        ]
+
+
+# --- wave H, WH-P: the own account's contracts, bulk oil bought and sold, suppliers' documents (0114) ---
+
+
+class PurchaseContract(models.Model):
+    """A written contract of transfer of agricultural products (WH-P, docs/specs/parere-ondata-h.md
+    §1.2 point 2; D.Lgs. 198/2021 art. 3): the mill buys olives or bulk oil from a supplier, or
+    sells bulk oil (``bulk_oil_sale``: the mill is then the "fornitore", art. 2 lett. i). Numbered
+    per year of ``start_date`` (``numbering.allocate("contract:<aaaa>")``). A duration below
+    ``AGRI_CONTRACT_MIN_MONTHS`` needs ``derogation_reason`` (art. 3 c. 4: otherwise it counts as
+    twelve months). Prices versioned by day in ``PurchaseContractPrice``. Never deleted: voided with a
+    reason while no intake nor purchase uses it. ``signed_file``: the signed copy (personal data,
+    served only to the STAFF with ``no-store``). Audit ``purchase.contract_*`` with ids, codes, kg and
+    amounts, never the counterparty's name."""
+
+    SUBJECT_OLIVES = "olives"
+    SUBJECT_BULK_OIL = "bulk_oil"
+    SUBJECT_BULK_OIL_SALE = "bulk_oil_sale"
+    SUBJECT_CHOICES = [
+        (SUBJECT_OLIVES, "Olives bought"), (SUBJECT_BULK_OIL, "Bulk oil bought"), (SUBJECT_BULK_OIL_SALE, "Bulk oil sold"),
+    ]
+    PRICE_PER_KG_OLIVES = "per_kg_olives"
+    PRICE_PER_YIELD = "per_yield"
+    PRICE_PER_KG_OIL = "per_kg_oil"
+    PRICE_PER_QUALITY = "per_quality"
+    PRICE_TO_BE_FIXED = "to_be_fixed"
+    PRICE_MODE_CHOICES = [
+        (PRICE_PER_KG_OLIVES, "EUR per kg of olives"),
+        (PRICE_PER_YIELD, "EUR per kg of olives per point of yield"),
+        (PRICE_PER_KG_OIL, "EUR per kg of oil obtained"),
+        (PRICE_PER_QUALITY, "EUR per kg of oil by category"),
+        (PRICE_TO_BE_FIXED, "Determinable price, fixed later"),
+    ]
+    # the modes that need the individual yield of the supplier's olives (``yield_not_individual``)
+    YIELD_MODES = (PRICE_PER_YIELD, PRICE_PER_KG_OIL, PRICE_PER_QUALITY)
+    YIELD_INDUSTRIAL = "industrial"
+    YIELD_LAB = "lab"
+    YIELD_BASIS_CHOICES = [(YIELD_INDUSTRIAL, "Industrial yield of the partita"), (YIELD_LAB, "Laboratory yield")]
+
+    counterparty = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="purchase_contracts")
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="purchase_contracts")
+    year = models.PositiveSmallIntegerField()
+    number = models.PositiveIntegerField()
+    subject = models.CharField(max_length=16, choices=SUBJECT_CHOICES)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    expected_kg = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    max_kg = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    cultivar = models.ForeignKey("Cultivar", on_delete=models.PROTECT, null=True, blank=True, related_name="purchase_contracts")
+    is_organic = models.BooleanField(default=False, db_default=False)
+    certification = models.CharField(max_length=3, blank=True, default="", db_default="")
+    certification_name = models.CharField(max_length=120, blank=True, default="", db_default="")
+    harvest_method = models.CharField(max_length=12, blank=True, default="", db_default="")
+    max_days_harvest_to_delivery = models.PositiveSmallIntegerField(null=True, blank=True)
+    price_mode = models.CharField(max_length=16, choices=PRICE_MODE_CHOICES)
+    # ``to_be_fixed``: the criterion and the day the price is fixed (art. 3 c. 2, "determinabile")
+    price_criterion = models.TextField(blank=True, default="", db_default="")
+    price_fixing_date = models.DateField(null=True, blank=True)
+    yield_basis = models.CharField(max_length=12, choices=YIELD_BASIS_CHOICES, default=YIELD_INDUSTRIAL,
+                                   db_default=YIELD_INDUSTRIAL)
+    # a yield agreed by contract, kept apart from the register (``price_yield_differs_from_register``)
+    conventional_yield_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    payment_terms_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    payment_terms = models.TextField(blank=True, default="", db_default="")
+    delivery_terms = models.TextField(blank=True, default="", db_default="")
+    signed_on = models.DateField(null=True, blank=True)
+    signed_file = models.ForeignKey(
+        "ProtectedFile", on_delete=models.PROTECT, null=True, blank=True, related_name="purchase_contracts"
+    )
+    derogation_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-start_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["year", "number"], name="uq_purchase_contract_number_per_year"),
+            models.CheckConstraint(condition=models.Q(end_date__gte=models.F("start_date")), name="purchase_contract_dates"),
+            models.CheckConstraint(condition=models.Q(max_kg__isnull=True) | models.Q(max_kg__gt=0),
+                                   name="purchase_contract_max_kg_positive"),
+            models.CheckConstraint(condition=models.Q(expected_kg__isnull=True) | models.Q(expected_kg__gt=0),
+                                   name="purchase_contract_expected_kg_positive"),
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="purchase_contract_void_reason"),
+        ]
+        indexes = [models.Index(fields=["counterparty", "start_date"], name="purchase_contract_party_start")]
+
+    def __str__(self) -> str:
+        return f"Contratto {self.number}/{self.year}"
+
+
+class PurchaseContractPrice(models.Model):
+    """A price of a contract from a day on (WH-P, §1.2 point 3): the ``base`` price of its mode (EUR
+    per kg of olives, per point of yield, per kg of oil; for ``per_quality`` one row per category of
+    the oil), or a ``premium`` agreed by contract (organic, DOP/IGP, a cultivar) added per kg of the
+    same basis. 4 decimals. Immutable: a new price is a new row with a later ``valid_from``."""
+
+    KIND_BASE = "base"
+    KIND_PREMIUM = "premium"
+    KIND_CHOICES = [(KIND_BASE, "Base price"), (KIND_PREMIUM, "Contractual premium")]
+    PREMIUM_ORGANIC = "organic"
+    PREMIUM_CERTIFIED = "certified"
+    PREMIUM_CULTIVAR = "cultivar"
+    PREMIUM_CHOICES = [("", "Not a premium"), (PREMIUM_ORGANIC, "Organic"), (PREMIUM_CERTIFIED, "DOP/IGP"),
+                       (PREMIUM_CULTIVAR, "Cultivar")]
+
+    contract = models.ForeignKey(PurchaseContract, on_delete=models.PROTECT, related_name="prices")
+    valid_from = models.DateField()
+    kind = models.CharField(max_length=8, choices=KIND_CHOICES, default=KIND_BASE, db_default=KIND_BASE)
+    category = models.CharField(max_length=16, blank=True, default="", db_default="")  # oil_categories, per_quality
+    premium = models.CharField(max_length=12, choices=PREMIUM_CHOICES, blank=True, default="", db_default="")
+    cultivar = models.ForeignKey("Cultivar", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    unit_price = models.DecimalField(max_digits=10, decimal_places=4)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+
+    class Meta:
+        ordering = ["contract", "-valid_from", "kind", "category", "premium", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(unit_price__gte=0), name="purchase_contract_price_not_negative"),
+            models.CheckConstraint(
+                condition=(models.Q(kind="base") & models.Q(premium=""))
+                | (models.Q(kind="premium") & ~models.Q(premium="") & models.Q(category="")),
+                name="purchase_contract_price_kind",
+            ),
+            models.CheckConstraint(condition=models.Q(cultivar__isnull=True) | models.Q(premium="cultivar"),
+                                   name="purchase_contract_price_cultivar"),
+        ]
+
+
+class OilPurchase(models.Model):
+    """Bulk oil the mill bought (WH-P, §1.2 points 6-7), loaded into one of its tanks with a
+    ``purchase_load`` (C0/C1/C2 by the seller's area, ``movement:<id>`` of the load):
+
+    - ``supplier``: from a company, with the category it declares, its origin (the register's one,
+      ``origin_code``, may be the destination tank's designation after a confirmation:
+      ``origin_tank_mismatch``, guida v6 p. 56), its DDT and the analysis it sent;
+    - ``customer_tank``: a customer's oil in deposit (T0B) bought by the mill: the
+      ``sold_to_mill_unload`` (T6, "vedasi note", guida v6 p. 82) of the customer's oil and the C0 of
+      the mill, the same tank or another;
+    - ``customer_milling``: the oil of a partita given back at once (T0A) and bought in part: the C0 of
+      the part bought (the T0A registers all the oil).
+
+    Never edited: voided with a reason (its movements reversed). Audit ``purchase.oil_*`` with ids,
+    kg, codes and amounts, never a name."""
+
+    SOURCE_SUPPLIER = "supplier"
+    SOURCE_CUSTOMER_TANK = "customer_tank"
+    SOURCE_CUSTOMER_MILLING = "customer_milling"
+    SOURCE_CHOICES = [
+        (SOURCE_SUPPLIER, "Bought from a supplier"),
+        (SOURCE_CUSTOMER_TANK, "A customer's oil in deposit bought by the mill"),
+        (SOURCE_CUSTOMER_MILLING, "A customer's oil bought at the milling (T0A)"),
+    ]
+
+    source = models.CharField(max_length=16, choices=SOURCE_CHOICES)
+    supplier = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="oil_sales_to_mill")
+    contract = models.ForeignKey(PurchaseContract, on_delete=models.PROTECT, null=True, blank=True, related_name="oil_purchases")
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="oil_purchases")
+    purchased_at = models.DateTimeField()
+    tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, related_name="oil_purchases")
+    kg = models.DecimalField(max_digits=10, decimal_places=2)
+    category = models.CharField(max_length=16)
+    declared_origin_code = models.CharField(max_length=2, blank=True, default="", db_default="")
+    declared_origin_specific = models.CharField(max_length=60, blank=True, default="", db_default="")
+    origin_code = models.CharField(max_length=2, blank=True, default="", db_default="")
+    origin_specific = models.CharField(max_length=60, blank=True, default="", db_default="")
+    is_organic = models.BooleanField(default=False, db_default=False)
+    certification = models.CharField(max_length=3, blank=True, default="", db_default="")
+    certification_name = models.CharField(max_length=120, blank=True, default="", db_default="")
+    ddt_number = models.CharField(max_length=40, blank=True, default="", db_default="")
+    ddt_date = models.DateField(null=True, blank=True)
+    analysis_file = models.ForeignKey(
+        "ProtectedFile", on_delete=models.PROTECT, null=True, blank=True, related_name="oil_purchases"
+    )
+    unit_price = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
+    amount = models.DecimalField(**MONEY, null=True, blank=True)
+    amount_fixed_on = models.DateField(null=True, blank=True)
+    from_tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    ticket = models.ForeignKey(QueueTicket, on_delete=models.PROTECT, null=True, blank=True, related_name="oil_purchases")
+    load_movement = models.OneToOneField(
+        TankMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="oil_purchase_load"
+    )
+    unload_movement = models.OneToOneField(
+        TankMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="oil_purchase_unload"
+    )
+    warnings = models.JSONField(default=list, db_default=[], blank=True)
+    acknowledged = models.JSONField(default=list, db_default=[], blank=True)
+    confirmation_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+
+    class Meta:
+        ordering = ["-purchased_at", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(kg__gt=0), name="oil_purchase_kg_positive"),
+            models.CheckConstraint(condition=models.Q(amount__isnull=True) | models.Q(amount__gte=0),
+                                   name="oil_purchase_amount_not_negative"),
+            models.CheckConstraint(condition=~models.Q(source="customer_tank") | models.Q(from_tank__isnull=False),
+                                   name="oil_purchase_customer_tank_source"),
+            models.CheckConstraint(condition=~models.Q(source="customer_milling") | models.Q(ticket__isnull=False),
+                                   name="oil_purchase_customer_milling_ticket"),
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="oil_purchase_void_reason"),
+        ]
+        indexes = [models.Index(fields=["supplier", "purchased_at"], name="oil_purchase_supplier_at")]
+
+    def __str__(self) -> str:
+        return f"Acquisto di olio {self.id} ({self.source})"
+
+
+class BulkOilSale(models.Model):
+    """Bulk oil the mill sold (WH-P, §1.2 point 9): its lines per tank, each a ``sale_unload`` with
+    its register line ``sale:<line id>`` (S1/S2/S3 by the buyer's area; S5 to a third party's deposit,
+    the oil still the mill's; S4 to another establishment of the company). ``recipient``: who receives
+    the goods when it is not the buyer (a triangulation, guida v6 p. 83: the line's ``customer`` is the
+    recipient, ``principal_customer`` the buyer). Oil "in attesa di classificazione" is not sold
+    (``category_unclassified_sale``, policy ``bulk_sale_unclassified``). The DDT (``DeliveryNote`` of
+    kind ``oil_sale``) and the invoice (TD01 within 12 days, or TD24 with the month's DDTs: policy
+    ``bulk_sale_invoice_mode``) follow. Never edited: voided with a reason (its movements reversed,
+    409 ``sale_in_ddt`` while its DDT is issued)."""
+
+    DEST_SALE = "sale"
+    DEST_THIRD_PARTY_DEPOSIT = "third_party_deposit"
+    DEST_OWN_SITE = "own_site"
+    DESTINATION_CHOICES = [
+        (DEST_SALE, "Sale (S1/S2/S3)"),
+        (DEST_THIRD_PARTY_DEPOSIT, "To a third party's deposit (S5)"),
+        (DEST_OWN_SITE, "To another establishment of the company (S4)"),
+    ]
+
+    buyer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="bulk_oil_purchases")
+    recipient = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="bulk_oil_receptions")
+    contract = models.ForeignKey(PurchaseContract, on_delete=models.PROTECT, null=True, blank=True, related_name="bulk_sales")
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="bulk_oil_sales")
+    destination = models.CharField(max_length=20, choices=DESTINATION_CHOICES, default=DEST_SALE, db_default=DEST_SALE)
+    delivered_at = models.DateTimeField()
+    taxable_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    vat_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    total_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    delivery_note = models.ForeignKey(
+        "DeliveryNote", on_delete=models.PROTECT, null=True, blank=True, related_name="bulk_sales"
+    )
+    warnings = models.JSONField(default=list, db_default=[], blank=True)
+    acknowledged = models.JSONField(default=list, db_default=[], blank=True)
+    confirmation_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+
+    class Meta:
+        ordering = ["-delivered_at", "-id"]
+        constraints = [
+            # a sale and a deposit have their counterparty; a transfer between the company's sites none
+            models.CheckConstraint(
+                condition=models.Q(destination="own_site", buyer__isnull=True, recipient__isnull=True)
+                | (~models.Q(destination="own_site") & models.Q(buyer__isnull=False)),
+                name="bulk_oil_sale_parties",
+            ),
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="bulk_oil_sale_void_reason"),
+        ]
+        indexes = [models.Index(fields=["buyer", "delivered_at"], name="bulk_oil_sale_buyer_at")]
+
+    def __str__(self) -> str:
+        return f"Vendita di olio sfuso {self.id}"
+
+
+class BulkOilSaleLine(models.Model):
+    """A tank of a bulk sale (WH-P): its kg, the register's category of the oil there and its
+    provenance at the sale, the analysis it refers to, the price per kg (4 decimals), the net amount
+    and the VAT rate (explicit and saved: ``DEFAULT_VAT_RATE`` is the milling's, never a sale's)."""
+
+    sale = models.ForeignKey(BulkOilSale, on_delete=models.CASCADE, related_name="lines")
+    tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, related_name="bulk_sale_lines")
+    kg = models.DecimalField(max_digits=10, decimal_places=2)
+    category = models.CharField(max_length=16, blank=True, default="", db_default="")
+    origin_code = models.CharField(max_length=2, blank=True, default="", db_default="")
+    origin_specific = models.CharField(max_length=60, blank=True, default="", db_default="")
+    is_organic = models.BooleanField(default=False, db_default=False)
+    certification = models.CharField(max_length=3, blank=True, default="", db_default="")
+    certification_name = models.CharField(max_length=120, blank=True, default="", db_default="")
+    analysis = models.ForeignKey("OilAnalysis", on_delete=models.PROTECT, null=True, blank=True, related_name="bulk_sale_lines")
+    unit_price = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
+    amount = models.DecimalField(**MONEY, null=True, blank=True)
+    vat_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    vat_nature = models.CharField(max_length=6, blank=True, default="", db_default="")
+    tank_movement = models.OneToOneField(
+        TankMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="bulk_sale_line"
+    )
+
+    class Meta:
+        ordering = ["sale", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(kg__gt=0), name="bulk_oil_sale_line_kg_positive"),
+            models.CheckConstraint(condition=models.Q(amount__isnull=True) | models.Q(amount__gte=0),
+                                   name="bulk_oil_sale_line_amount_not_negative"),
+            models.CheckConstraint(
+                condition=models.Q(vat_rate__isnull=True) | models.Q(vat_rate__gte=0, vat_rate__lte=100),
+                name="bulk_oil_sale_line_vat_rate_range",
+            ),
+        ]
+
+
+class PurchaseDocument(models.Model):
+    """A document of a supplier the mill received (WH-P, §1.2 point 8): the purchase invoice (TD01, or
+    TD24 with the month's DDTs) of a supplier in the special, ordinary or flat-rate regime, with its
+    amounts and its file (``purchase_document``, personal data). Linked to the intakes and the oil
+    purchases it bills (``PurchaseDocumentLink``). The self-invoice of an exempt producer is the
+    mill's own e-invoice (series AF), not this. Voided with a reason, never deleted."""
+
+    TYPE_CHOICES = [("TD01", "TD01 invoice"), ("TD24", "TD24 deferred invoice"), ("TD02", "TD02 advance invoice"),
+                    ("TD04", "TD04 credit note"), ("other", "Other document")]
+
+    supplier = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="purchase_documents")
+    document_type = models.CharField(max_length=5, choices=TYPE_CHOICES, default="TD01", db_default="TD01")
+    number = models.CharField(max_length=40)
+    issued_on = models.DateField()
+    received_on = models.DateField(null=True, blank=True)
+    taxable_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    vat_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"), db_default=Decimal("0"))
+    total_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    file = models.ForeignKey("ProtectedFile", on_delete=models.PROTECT, null=True, blank=True, related_name="purchase_documents")
+    notes = models.TextField(blank=True, default="", db_default="")
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+
+    class Meta:
+        ordering = ["-issued_on", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["supplier", "number", "issued_on"], condition=models.Q(voided_at__isnull=True),
+                                    name="uq_purchase_document_active"),
+            models.CheckConstraint(condition=models.Q(taxable_amount__gte=0, vat_amount__gte=0, total_amount__gt=0),
+                                   name="purchase_document_amounts"),
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="purchase_document_void_reason"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Documento del fornitore {self.number} ({self.issued_on})"
+
+
+class PurchaseDocumentLink(models.Model):
+    """What a supplier's document bills: one intake or one oil purchase per link (WH-P)."""
+
+    document = models.ForeignKey(PurchaseDocument, on_delete=models.PROTECT, related_name="links")
+    intake = models.ForeignKey(OliveIntake, on_delete=models.PROTECT, null=True, blank=True, related_name="document_links")
+    oil_purchase = models.ForeignKey(OilPurchase, on_delete=models.PROTECT, null=True, blank=True, related_name="document_links")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(intake__isnull=False, oil_purchase__isnull=True)
+                | models.Q(intake__isnull=True, oil_purchase__isnull=False),
+                name="purchase_document_link_target",
+            ),
+            models.UniqueConstraint(fields=["document", "intake"], condition=models.Q(intake__isnull=False),
+                                    name="uq_purchase_document_link_intake"),
+            models.UniqueConstraint(fields=["document", "oil_purchase"], condition=models.Q(oil_purchase__isnull=False),
+                                    name="uq_purchase_document_link_oil_purchase"),
         ]
 
 
@@ -3408,7 +3831,10 @@ class DeliveryNote(models.Model):
     # or "Cessione…" is to be confirmed by the commercialista, the series too)
     KIND_OIL_RETURN = "oil_return"
     KIND_POMACE = "pomace"
-    KIND_CHOICES = [(KIND_OIL_RETURN, "Oil given back"), (KIND_POMACE, "Pomace")]
+    # WH-P (§1.2 point 9): the mill's bulk oil sold (or sent to a deposit, or to another site: no customer)
+    KIND_OIL_SALE = "oil_sale"
+    KIND_CHOICES = [(KIND_OIL_RETURN, "Oil given back"), (KIND_POMACE, "Pomace"), (KIND_OIL_SALE, "Bulk oil sold")]
+    OIL_SALE_REASON = "Vendita olio sfuso"
     POMACE_SALE_REASON = "Vendita sansa vergine di oliva"
 
     kind = models.CharField(max_length=12, choices=KIND_CHOICES, default=KIND_OIL_RETURN, db_default=KIND_OIL_RETURN)
@@ -3440,7 +3866,8 @@ class DeliveryNote(models.Model):
         ordering = ["-year", "-number"]
         constraints = [
             models.UniqueConstraint(fields=["year", "number"], name="uq_delivery_note_number_per_year"),
-            models.CheckConstraint(condition=models.Q(customer__isnull=False) | models.Q(kind="pomace"),
+            # WH-P: an oil sale to another site of the company has no customer either (S4)
+            models.CheckConstraint(condition=models.Q(customer__isnull=False) | models.Q(kind__in=["pomace", "oil_sale"]),
                                    name="delivery_note_customer_unless_pomace"),
         ]
 
@@ -5226,12 +5653,18 @@ class EInvoice(models.Model):
     SOURCE_FREE = "free"
     SOURCE_CREDIT_NOTE = "credit_note"
     SOURCE_SELF_INVOICE = "self_invoice"
+    # WH-P (§1.2 points 8-9): the bulk oil sold (TD01, or TD24 with its DDTs) and the self-invoice of
+    # the olives or the oil bought from an exempt producer (art. 34 c. 6, series AF)
+    SOURCE_BULK_SALE = "bulk_sale"
+    SOURCE_PURCHASE = "purchase"
     SOURCE_CHOICES = [
         (SOURCE_PARTITA, "Partite (charges)"),
         (SOURCE_BYPRODUCT_SALE, "By-product sale"),
         (SOURCE_FREE, "Free lines"),
         (SOURCE_CREDIT_NOTE, "Credit note of an invoice"),
         (SOURCE_SELF_INVOICE, "Self-invoice of the molenda (art. 34 c. 6)"),
+        (SOURCE_BULK_SALE, "Bulk oil sale"),
+        (SOURCE_PURCHASE, "Self-invoice of a purchase (art. 34 c. 6)"),
     ]
 
     document_type = models.CharField(max_length=4, choices=DOCUMENT_TYPE_CHOICES)
@@ -5350,6 +5783,10 @@ class EInvoiceLine(models.Model):
     KIND_STAMP_DUTY = "stamp_duty"
     KIND_CREDIT = "credit"
     KIND_FREE = "free"
+    # WH-P: a line of bulk oil sold, the olives or the oil bought (self-invoice)
+    KIND_OIL_SALE = "oil_sale"
+    KIND_OLIVES_PURCHASE = "olives_purchase"
+    KIND_OIL_PURCHASE = "oil_purchase"
     KIND_CHOICES = [
         (KIND_CHARGE, "Charge of a partita"),
         (KIND_BYPRODUCT, "By-product sold"),
@@ -5357,9 +5794,22 @@ class EInvoiceLine(models.Model):
         (KIND_STAMP_DUTY, "Stamp duty charged to the customer"),
         (KIND_CREDIT, "Line of a credit note"),
         (KIND_FREE, "Free line"),
+        (KIND_OIL_SALE, "Bulk oil sold"),
+        (KIND_OLIVES_PURCHASE, "Olives bought (self-invoice)"),
+        (KIND_OIL_PURCHASE, "Bulk oil bought (self-invoice)"),
     ]
     kind = models.CharField(max_length=16, choices=KIND_CHOICES, default=KIND_FREE, db_default=KIND_FREE)
     amount_gross = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    # WH-P (migration 0114): what a line of the own account bills
+    bulk_sale_line = models.ForeignKey(
+        "BulkOilSaleLine", on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice_lines"
+    )
+    olive_intake = models.ForeignKey(
+        "OliveIntake", on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice_lines"
+    )
+    oil_purchase = models.ForeignKey(
+        "OilPurchase", on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice_lines"
+    )
 
     class Meta:
         ordering = ["einvoice", "line_number"]

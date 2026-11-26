@@ -36,6 +36,13 @@ def code_of(line) -> str:
     return line.code.code if line.code_id else ""
 
 
+def line_owner(line):
+    """Whose oil a line moves: the customer of a third-party line, the mill (None) for the others. WH-P:
+    a line of the own account names its counterparty (the supplier of a C0, the buyer of an S1) as
+    ``customer``, never the oil's owner."""
+    return line.customer_id if line.is_third_party else None
+
+
 def effects(line) -> list:
     """``[(tank_id, owner_id, category, signed kg)]`` of ``line`` on the register's stock."""
     if line.action == CANCEL:
@@ -44,7 +51,7 @@ def effects(line) -> list:
     kg = quantize(line.oil_kg or ZERO)
     if kg <= 0:
         return []
-    owner = line.customer_id
+    owner = line_owner(line)
     category = line.category or ""
     end = line.category_end or category
     if code in LOAD_CODES and line.tank_id:

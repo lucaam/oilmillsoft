@@ -45,8 +45,30 @@ ORIGIN_CERTIFIED_CODES = frozenset({"12", "13", "14"})
 ORIGIN_SPECIFIC_CODES = frozenset({"2", "4", "6", "8", "10", "11", "12", "13", "14"})
 
 # --- codes and what they do to the stock of (tank, owner, category) ------------------------------
-LOAD_CODES = frozenset({"T0B", "C4", "SS"})  # a load of the tank
-UNLOAD_CODES = frozenset({"T6", "TP1", "SP", "TL", "TL1", "L", "L1"})  # an unload of the tank
+LOAD_CODES = frozenset({
+    "T0B", "C4", "SS",
+    # WH-P: the oil of an own milling (B3, B1, B2) and the bulk oil bought (C0, C1, C2)
+    "B3", "B1", "B2", "C0", "C1", "C2",
+})  # a load of the tank
+UNLOAD_CODES = frozenset({
+    "T6", "TP1", "SP", "TL", "TL1", "L", "L1",
+    # WH-P: the bulk oil sold (S1, S2, S3), to another site (S4), to a third party's deposit (S5)
+    "S1", "S2", "S3", "S4", "S5",
+})  # an unload of the tank
+# WH-P (docs/specs/parere-ondata-h.md §1.2 point 4): the olives of the mill in the register, in
+# ``olives_kg`` (guida v6 §8.6-§8.10): the loads (AP own harvest, A1/A2/A3 bought by area, A7 from
+# another establishment, A8 returned, A14 surplus) and the unloads (B3 and B0 to the milling, A9-A12
+# sold or moved, A13 losses, A15 returned to the supplier); B3 also loads its oil (LOAD_CODES).
+# ``olive_stock_non_negative`` never lets the olives go below zero
+OLIVE_LOAD_CODES = frozenset({"AP", "A1", "A2", "A3", "A7", "A8", "A14"})
+OLIVE_UNLOAD_CODES = frozenset({"B3", "B0", "A9", "A10", "A11", "A12", "A13", "A15"})
+OLIVE_CODES = OLIVE_LOAD_CODES | OLIVE_UNLOAD_CODES | {"A16"}
+# the olive codes with no oil (in ``olives_kg`` only); B3 has both
+OLIVE_ONLY_CODES = OLIVE_CODES - {"B3"}
+# the codes of the own account that name a counterparty of the SIAN registry (ANAGFCTO): the supplier
+# of the olives or of the oil, the buyer or the depositary of the oil sold; the Italian ones with its CUAA
+COUNTERPARTY_CODES = frozenset({"A1", "A2", "A3", "C0", "C1", "C2", "S1", "S2", "S3", "S5"})
+ITALIAN_COUNTERPARTY_CODES = frozenset({"A1", "C0", "S1"})
 TRANSFER_CODES = frozenset({"T12", "T16", "M1", "M2"})  # out of ``tank`` into ``tank_to``
 # a change in the same tank (category, origin, qualification): T10/O0 classify, T11/O1 change the
 # category (or the qualification), T11/N the origin (guida v6 §8.11.3-4, §8.13.8)
@@ -61,7 +83,11 @@ END_CODES = TRANSFER_CODES | CHANGE_CODES
 MANUAL_CODES = frozenset({"T10", "O0", "T11", "O1", "Z"})
 # the codes the guide forbids for the olives and the oil in the DOP/IGP circuit, among those this
 # register knows (guida v6 §11.2 pp. 104-105)
-DOP_FORBIDDEN_CODES = frozenset({"T1", "T2", "T3", "T4", "T16", "TL1", "TL2", "M2", "SS", "L1", "L2"})
+DOP_FORBIDDEN_CODES = frozenset({
+    "T1", "T2", "T3", "T4", "T16", "TL1", "TL2", "M2", "SS", "L1", "L2",
+    # WH-P (guida v6 §11.2 p. 105): the own account's codes not usable in the DOP/IGP circuit
+    "A2", "A3", "A5", "A6", "A10", "A14", "B0", "B1", "B2", "C2",
+})
 # the codes whose category the office may change (decision 4: the loads); the others derive it
 CATEGORY_EDITABLE_CODES = frozenset({"T0A", "T0B", "C4", "SS"})
 # the codes whose date the office may change (decision 3), within the bounds of the milling

@@ -160,7 +160,8 @@ MILLED_STATUSES = (QueueTicket.STATUS_MILLING, QueueTicket.STATUS_COMPLETED, Que
 CORRECTABLE_STATUSES = (QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED)
 # the tank movements of a milling's own oil (its T0B load and the corrections of it): they never
 # lock the oil, the stock follows a reopening or a correction (ADM2-P11, ADM2-P12)
-OWN_MOVEMENT_KINDS = (TankMovement.KIND_MILLING_LOAD, TankMovement.KIND_CORRECTION)
+# the movements of the milling's own oil (WH-P: the load of an own milling into the mill's tank)
+OWN_MOVEMENT_KINDS = (TankMovement.KIND_MILLING_LOAD, TankMovement.KIND_CORRECTION, TankMovement.KIND_OWN_MILLING_LOAD)
 
 # reasons: a start over the threshold (10-200 characters), a correction and its decisions (10-300)
 MIN_REASON = 10

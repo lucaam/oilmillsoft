@@ -96,17 +96,19 @@ COPY_FIELDS = (
     "oil_liters", "pomace_kg", "category", "category_end", "certification", "is_organic", "origin_code", "origin_specific",
     *END_FIELDS, "cold_extraction", "first_cold_pressing", *DOP_FIELDS, "document_type", "document_number", "document_date",
     "notes", "needs_code",
+    # WH-P: the "committente" of a triangulation of the own account (guida v6 p. 83)
+    "principal_customer_id",
 )
 # what the SIAN receives of a line: two lines with the same payload register the same thing
 PAYLOAD_FIELDS = (
     "code_id", "operation_date", "customer_id", "is_third_party", "tank_id", "tank_to_id", "bottling_run_id", "delivery_note_id",
     "olives_kg", "oil_kg", "oil_liters", "pomace_kg", "category", "category_end", "certification", "is_organic", "origin_code",
     "origin_specific", *END_FIELDS, "cold_extraction", "first_cold_pressing", *DOP_FIELDS, "document_type", "document_number",
-    "document_date", "notes",
+    "document_date", "notes", "principal_customer_id",
 )
 LINK_FIELDS = (
-    "customer_id", "is_third_party", "tank_id", "tank_to_id", "bottling_run_id", "delivery_note_id", "ticket_id",
-    "milling_batch_id", "tank_movement_id", "settlement_id",
+    "customer_id", "principal_customer_id", "is_third_party", "tank_id", "tank_to_id", "bottling_run_id", "delivery_note_id",
+    "ticket_id", "milling_batch_id", "tank_movement_id", "settlement_id",
 )
 DERIVED_FIELDS = ("olives_kg", "oil_kg", "oil_liters", "pomace_kg", "certification", "is_organic", "origin_code", "origin_specific",
                   *END_FIELDS)
@@ -184,6 +186,7 @@ def content(line) -> dict:
         "code": code,
         "operation_date": line.operation_date.isoformat() if line.operation_date else None,
         "customer_id": line.customer_id,
+        "principal_customer_id": line.principal_customer_id,
         "is_third_party": bool(line.is_third_party),
         "tank_id": line.tank_id,
         "tank_to_id": line.tank_to_id,
@@ -622,7 +625,20 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
     if moment_floor is not None:
         batches = batches.filter(completed_at__gte=moment_floor)
     for batch_id, mode, completed in batches.values_list("id", "sian_mode", "completed_at"):
+        if mode == MillingBatch.SIAN_MODE_OWN:  # WH-P: B3, or B0 and B2 (their specs say which)
+            keys.extend((completed, key) for key in batch_keys(batch_id, own=True))
+            continue
         keys.append((completed, sources.batch_key(batch_id, "T0B" if mode == MillingBatch.SIAN_MODE_T0B else "T0A")))
+    # WH-P: the olives that became the mill's (A1/A2/A3, AP), per intake or per supplier and day
+    from ...models import BulkOilSaleLine, OliveIntake
+
+    intakes = OliveIntake.objects.filter(voided_at__isnull=True).exclude(sian_key="")
+    if ticket_id is not None:
+        intakes = intakes.none()  # an intake is not a fact of a partita
+    if moment_floor is not None:
+        intakes = intakes.filter(received_at__gte=moment_floor)
+    for received, key in intakes.values_list("received_at", "sian_key"):
+        keys.append((received, key))
     movements = TM.objects.filter(reversed_by__isnull=True).filter(
         Q(kind__in=sources.MOVEMENT_KINDS) | Q(kind__in=sources.MIX_KINDS, qualification_after__isnull=False))
     if ticket_id is not None:
@@ -681,6 +697,12 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
             inventories = inventories.filter(counted_on__gte=floor)
         for inventory_id, day in inventories.values_list("id", "counted_on"):
             keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.pomace_inventory_key(inventory_id)))
+        # WH-P: the tanks of the bulk oil sales not voided (S1/S2/S3, S4, S5)
+        lines = BulkOilSaleLine.objects.filter(sale__voided_at__isnull=True, tank_movement__isnull=False)
+        if moment_floor is not None:
+            lines = lines.filter(sale__delivered_at__gte=moment_floor)
+        for line_id, delivered in lines.values_list("id", "sale__delivered_at"):
+            keys.append((delivered, sources.sale_key(line_id)))
     # the declassifications of a transfer come before it (same moment: "declass:" < "movement:"),
     # its loss of the organic qualification after its changes of origin (sources.order_key)
     keys.sort(key=lambda item: (item[0], sources.order_key(item[1])))

@@ -108,7 +108,11 @@ from .common import (
 from .parties import latin
 
 MAX_LINES = 200
-DRAFT_SOURCES = (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_BYPRODUCT_SALE, EInvoice.SOURCE_FREE, EInvoice.SOURCE_SELF_INVOICE)
+DRAFT_SOURCES = (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_BYPRODUCT_SALE, EInvoice.SOURCE_FREE, EInvoice.SOURCE_SELF_INVOICE,
+                 # WH-P: the bulk oil sold, the self-invoice of the olives or the oil bought from an exempt producer
+                 EInvoice.SOURCE_BULK_SALE, EInvoice.SOURCE_PURCHASE)
+# the sources of a self-invoice (art. 34 c. 6: series AF, SoggettoEmittente CC, TD01)
+SELF_INVOICE_SOURCES = (EInvoice.SOURCE_SELF_INVOICE, EInvoice.SOURCE_PURCHASE)
 INVOICE_TYPES = (EInvoice.TD01, EInvoice.TD24)
 BILLING_TYPES = (EInvoice.TD01, EInvoice.TD02, EInvoice.TD24)
 UNITS = {
@@ -543,16 +547,35 @@ def oil_value_per_kg(settlement):
     return None
 
 
-def compensation_rate(day):
+def compensation_rate(day, code=thresholds.AGRI_COMPENSATION_OLIVE_OIL):
+    """The compensation rate ``code`` in force on ``day`` (the oil's by default; WH-P the olives'
+    ``AGRI_COMPENSATION_OLIVES``): 409 ``compensation_rate_missing {threshold}`` while it is not set."""
     try:
-        value = thresholds.value(thresholds.AGRI_COMPENSATION_OLIVE_OIL, on=day)
+        value = thresholds.value(code, on=day)
     except thresholds.ThresholdMissing:
         value = None
     if value is None or value <= 0:
+        what = "delle olive" if code == thresholds.AGRI_COMPENSATION_OLIVES else "dell'olio"
         raise EInvoiceError(409, "compensation_rate_missing",
-                            "Percentuale di compensazione dell'olio non definita: si chiede al commercialista.",
-                            threshold=thresholds.AGRI_COMPENSATION_OLIVE_OIL)
+                            f"Percentuale di compensazione {what} non definita: si chiede al commercialista.", threshold=code)
     return Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+# the compensation rate of each kind of line of a self-invoice (WH-P, §1.2 point 8)
+SELF_INVOICE_RATES = {
+    EInvoiceLine.KIND_MOLENDA_OIL: thresholds.AGRI_COMPENSATION_OLIVE_OIL,
+    EInvoiceLine.KIND_OIL_PURCHASE: thresholds.AGRI_COMPENSATION_OLIVE_OIL,
+    EInvoiceLine.KIND_OLIVES_PURCHASE: thresholds.AGRI_COMPENSATION_OLIVES,
+}
+
+
+def self_invoice_rates(lines, day) -> dict:
+    """``{line kind: rate}`` of the kinds of ``lines`` (409 ``compensation_rate_missing`` for one not
+    set); the oil's alone for a self-invoice without lines yet."""
+    codes = {SELF_INVOICE_RATES[line.kind] for line in lines if line.kind in SELF_INVOICE_RATES} or {
+        thresholds.AGRI_COMPENSATION_OLIVE_OIL}
+    rates = {code: compensation_rate(day, code) for code in sorted(codes)}
+    return {kind: rates[code] for kind, code in SELF_INVOICE_RATES.items() if code in rates}
 
 
 def _self_invoice_line(ticket, data, day):
@@ -714,7 +737,175 @@ def _build_source(einvoice, data, *, policy, actor):
         einvoice.customer = ticket.customer
         einvoice.prices_include_vat = False
         return [_self_invoice_line(ticket, data, _day(einvoice))]
+    if source == EInvoice.SOURCE_BULK_SALE:
+        return _bulk_sale_lines(einvoice, data, policy=policy)
+    if source == EInvoice.SOURCE_PURCHASE:
+        return _purchase_lines(einvoice, data)
     raise EInvoiceError(400, "invalid_source", "Origine della bozza non valida.", field="source")
+
+
+# --- WH-P: the bulk oil sold and the self-invoice of a purchase (docs/specs/parere-ondata-h.md §1.2) ---
+
+
+def bulk_sale_document_type(data, policy):
+    """TD01 or TD24 of a bulk sale: the body's, else the policy ``bulk_sale_invoice_mode`` (``ask``: 400
+    ``document_type_required`` with the choices)."""
+    kind = data.get("document_type")
+    if kind in (None, ""):
+        kind = {AdminPolicy.INVOICE_TD01: EInvoice.TD01, AdminPolicy.INVOICE_TD24: EInvoice.TD24}.get(
+            policy.bulk_sale_invoice_mode)
+    if kind not in INVOICE_TYPES:
+        raise EInvoiceError(400, "document_type_required", "Scegli fattura immediata (TD01) o differita con i DDT (TD24).",
+                            field="document_type", allowed=list(INVOICE_TYPES))
+    return kind
+
+
+def _ids(data, field, existing):
+    raw = data.get(field)
+    if raw in (None, "") and existing is not None:
+        return sorted(existing)
+    if raw in (None, ""):
+        return []
+    if not isinstance(raw, list):
+        raise EInvoiceError(400, "invalid_id", f"{field}: un elenco di identificativi.", field=field)
+    ids = [parse_id(value, field) for value in raw]
+    if len(set(ids)) != len(ids):
+        raise EInvoiceError(400, "invalid_id", "Un elemento compare due volte.", field=field)
+    return ids
+
+
+def _busy(exclude, **target):
+    lines = EInvoiceLine.objects.filter(**target).exclude(einvoice__status=EInvoice.STATUS_DISCARDED)
+    if exclude is not None:
+        lines = lines.exclude(einvoice_id=exclude)
+    return lines.select_related("einvoice").first()
+
+
+def _bulk_sale_lines(einvoice, data, *, policy):
+    """The lines of the bulk sales ``sale_ids`` of one buyer (their tanks' kg, prices and rates; for a
+    TD24 their DDT in DatiDDT): 400 ``sale_ids_required``, ``customer_mismatch``, ``price_missing``; 409
+    ``sale_voided``, ``not_a_sale``, ``ddt_required`` (TD24), ``already_invoiced``. With the policy
+    ``einvoice_ali_comp`` on, ``ALI-COMP`` and the compensation rate in AltriDatiGestionali (AdE guide
+    v1.10 pp. 41-42; 409 ``compensation_rate_missing`` without it)."""
+    from ... import oil_categories
+    from ...models import BulkOilSale, BulkOilSaleLine
+
+    existing = None
+    if einvoice.pk is not None:
+        existing = set(einvoice.lines.exclude(bulk_sale_line__isnull=True).values_list("bulk_sale_line__sale_id", flat=True))
+    ids = _ids(data, "sale_ids", existing)
+    if not ids:
+        raise EInvoiceError(400, "sale_ids_required", "Indica le vendite di olio sfuso da fatturare.", field="sale_ids")
+    sales = {sale.id: sale for sale in BulkOilSale.objects.select_for_update(of=("self",)).select_related(
+        "buyer", "delivery_note").filter(pk__in=ids).order_by("id")}
+    missing = [pk for pk in ids if pk not in sales]
+    if missing:
+        raise EInvoiceError(400, "invalid_sale", "Vendita non trovata.", sale_id=missing[0])
+    if len({sale.buyer_id for sale in sales.values()}) != 1:
+        raise EInvoiceError(400, "customer_mismatch", "Le vendite di una fattura sono di un solo acquirente.")
+    ali_comp = compensation_rate(_day(einvoice)) if policy.einvoice_ali_comp == AdminPolicy.ON else None
+    lines = []
+    for sale in (sales[pk] for pk in sorted(ids)):
+        if sale.voided_at is not None:
+            raise EInvoiceError(409, "sale_voided", "La vendita è stornata.", sale_id=sale.id)
+        if sale.destination != BulkOilSale.DEST_SALE:
+            raise EInvoiceError(409, "not_a_sale", "Un trasferimento o un deposito non si fattura.", sale_id=sale.id)
+        note = sale.delivery_note if sale.delivery_note_id and sale.delivery_note.status == DeliveryNote.STATUS_ISSUED else None
+        if einvoice.document_type == EInvoice.TD24 and note is None:
+            raise EInvoiceError(409, "ddt_required", "La fattura differita (TD24) richiede il DDT della vendita.", sale_id=sale.id)
+        for row in BulkOilSaleLine.objects.filter(sale=sale).select_related("tank").order_by("id"):
+            if row.unit_price is None or row.vat_rate is None:
+                raise EInvoiceError(400, "price_missing", "La vendita ha una riga senza prezzo o aliquota.", sale_id=sale.id,
+                                    line_id=row.id)
+            busy = _busy(einvoice.pk, bulk_sale_line=row)
+            if busy is not None:
+                raise EInvoiceError(409, "already_invoiced", "La vendita è già in una fattura elettronica.", sale_id=sale.id,
+                                    einvoice_id=busy.einvoice_id, status=busy.einvoice.status)
+            label = oil_categories.label(row.category) or "Olio di oliva"
+            where = f", DDT n. {note.number}/{note.year}" if note is not None else ""
+            quantity = Decimal(row.kg).quantize(GRAM)
+            other = [{"type": "ALI-COMP", "text": "Aliquota di compensazione", "number": str(ali_comp)}] if ali_comp else []
+            lines.append(EInvoiceLine(
+                kind=EInvoiceLine.KIND_OIL_SALE,
+                description=latin(f"{label} sfuso - botte {row.tank.code}{where}", 1000),
+                quantity=quantity, unit_of_measure="kg", unit_price=Decimal(row.unit_price).quantize(PRICE_STEP),
+                total_price=money(row.amount if row.amount is not None else quantity * row.unit_price),
+                vat_rate=row.vat_rate, vat_nature=row.vat_nature if row.vat_rate == 0 else "", bulk_sale_line=row,
+                delivery_note=note if einvoice.document_type == EInvoice.TD24 else None, other_data=other,
+            ))
+    einvoice.customer = next(iter(sales.values())).buyer
+    einvoice.prices_include_vat = False
+    return lines
+
+
+def _purchase_lines(einvoice, data):
+    """The self-invoice (art. 34 c. 6, from 2027 TU IVA art. 133 c. 5) of the approved intakes
+    (``intake_ids``) and the priced oil purchases (``oil_purchase_ids``) of one exempt producer: TD01 in
+    the series AF, the producer the seller, at the compensation rates ``AGRI_COMPENSATION_OLIVES`` (the
+    olives) and ``AGRI_COMPENSATION_OLIVE_OIL`` (the oil); 409 ``self_invoice_not_exempt``,
+    ``intake_not_approved``, ``amount_missing``, ``already_invoiced``, ``compensation_rate_missing``;
+    400 ``customer_mismatch``."""
+    from ...models import OilPurchase, OliveIntake
+
+    existing_intakes = existing_purchases = None
+    if einvoice.pk is not None:
+        existing_intakes = set(einvoice.lines.exclude(olive_intake__isnull=True).values_list("olive_intake_id", flat=True))
+        existing_purchases = set(einvoice.lines.exclude(oil_purchase__isnull=True).values_list("oil_purchase_id", flat=True))
+    intake_ids = _ids(data, "intake_ids", existing_intakes)
+    purchase_ids = _ids(data, "oil_purchase_ids", existing_purchases)
+    if not intake_ids and not purchase_ids:
+        raise EInvoiceError(400, "lines_required", "Indica le assunzioni o gli acquisti di olio da autofatturare.",
+                            field="intake_ids")
+    intakes = list(OliveIntake.objects.select_for_update(of=("self",)).select_related("supplier")
+                   .filter(pk__in=intake_ids).order_by("id"))
+    purchases = list(OilPurchase.objects.select_for_update(of=("self",)).select_related("supplier")
+                     .filter(pk__in=purchase_ids).order_by("id"))
+    if len(intakes) != len(intake_ids) or len(purchases) != len(purchase_ids):
+        raise EInvoiceError(400, "invalid_id", "Assunzione o acquisto non trovato.")
+    suppliers = {row.supplier_id for row in [*intakes, *purchases]}
+    if len(suppliers) != 1 or None in suppliers:
+        raise EInvoiceError(400, "customer_mismatch", "Un'autofattura è di un solo produttore.")
+    supplier = (intakes or purchases)[0].supplier
+    if supplier.vat_regime != Customer.VAT_REGIME_AGRI_EXEMPT:
+        raise EInvoiceError(409, "self_invoice_not_exempt", "L'autofattura vale solo per un produttore agricolo esonerato "
+                            "(art. 34 c. 6).", vat_regime=supplier.vat_regime)
+    day = _day(einvoice)
+    lines = []
+    olives_rate = compensation_rate(day, thresholds.AGRI_COMPENSATION_OLIVES) if intakes else None
+    for intake in intakes:
+        if intake.voided_at is not None or intake.price_status != OliveIntake.PRICE_APPROVED or intake.amount is None:
+            raise EInvoiceError(409, "intake_not_approved", "Si autofattura un'assunzione con la valorizzazione approvata.",
+                                intake_id=intake.id)
+        busy = _busy(einvoice.pk, olive_intake=intake)
+        if busy is not None:
+            raise EInvoiceError(409, "already_invoiced", "L'assunzione è già in un'autofattura.", intake_id=intake.id,
+                                einvoice_id=busy.einvoice_id, status=busy.einvoice.status)
+        quantity = Decimal(intake.kg).quantize(GRAM)
+        delivered = timezone.localtime(intake.received_at).strftime("%d/%m/%Y")
+        lines.append(EInvoiceLine(
+            kind=EInvoiceLine.KIND_OLIVES_PURCHASE,
+            description=latin(f"Olive da olio - consegna del {delivered} (pesata n. {intake.weighing_id})", 1000),
+            quantity=quantity, unit_of_measure="kg", unit_price=(Decimal(intake.amount) / quantity).quantize(PRICE_STEP),
+            total_price=money(intake.amount), vat_rate=olives_rate, vat_nature="", olive_intake=intake,
+        ))
+    oil_rate = compensation_rate(day) if purchases else None
+    for purchase in purchases:
+        if purchase.voided_at is not None or purchase.amount is None:
+            raise EInvoiceError(409, "amount_missing", "L'acquisto di olio non ha un importo.", oil_purchase_id=purchase.id)
+        busy = _busy(einvoice.pk, oil_purchase=purchase)
+        if busy is not None:
+            raise EInvoiceError(409, "already_invoiced", "L'acquisto è già in un'autofattura.", oil_purchase_id=purchase.id,
+                                einvoice_id=busy.einvoice_id, status=busy.einvoice.status)
+        quantity = Decimal(purchase.kg).quantize(GRAM)
+        bought = timezone.localtime(purchase.purchased_at).strftime("%d/%m/%Y")
+        lines.append(EInvoiceLine(
+            kind=EInvoiceLine.KIND_OIL_PURCHASE, description=latin(f"Olio di oliva sfuso - acquisto del {bought}", 1000),
+            quantity=quantity, unit_of_measure="kg", unit_price=(Decimal(purchase.amount) / quantity).quantize(PRICE_STEP),
+            total_price=money(purchase.amount), vat_rate=oil_rate, vat_nature="", oil_purchase=purchase,
+        ))
+    einvoice.customer = supplier
+    einvoice.prices_include_vat = False
+    return lines
 
 
 def create(data, *, actor):
@@ -727,14 +918,16 @@ def create(data, *, actor):
     override = data.get("override_reason")
     with transaction.atomic():
         einvoice = EInvoice(source=source, status=EInvoice.STATUS_DRAFT, created_by=user_or_none(actor),
-                            self_invoice=source == EInvoice.SOURCE_SELF_INVOICE,
+                            self_invoice=source in SELF_INVOICE_SOURCES,
                             document_type=EInvoice.TD01)
         if override not in (None, ""):
             einvoice.certification_override_reason = reason_text(override, field="override_reason")
-        if source == EInvoice.SOURCE_SELF_INVOICE and data.get("document_type") not in (None, "", EInvoice.TD01):
+        if source in SELF_INVOICE_SOURCES and data.get("document_type") not in (None, "", EInvoice.TD01):
             raise EInvoiceError(400, "invalid_document_type", "L'autofattura è un TD01.", field="document_type")
-        _header({key: value for key, value in data.items() if key != "series"}, einvoice,
-                allow_type=source != EInvoice.SOURCE_SELF_INVOICE)
+        header = {key: value for key, value in data.items() if key != "series"}
+        if source == EInvoice.SOURCE_BULK_SALE:
+            header["document_type"] = bulk_sale_document_type(data, policy)
+        _header(header, einvoice, allow_type=source not in SELF_INVOICE_SOURCES)
         if source == EInvoice.SOURCE_FREE:
             customer_id = parse_id(data.get("customer_id"), "customer_id")
             customer = Customer.objects.filter(pk=customer_id).first()
@@ -871,7 +1064,8 @@ def update(einvoice_id, data, *, actor):
         if einvoice.status != EInvoice.STATUS_DRAFT:
             raise _immutable(einvoice)
         before = _snapshot(einvoice)
-        allowed_type = einvoice.source in (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_FREE, EInvoice.SOURCE_BYPRODUCT_SALE)
+        allowed_type = einvoice.source in (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_FREE, EInvoice.SOURCE_BYPRODUCT_SALE,
+                                           EInvoice.SOURCE_BULK_SALE)
         previous_type = einvoice.document_type
         lines = list(einvoice.lines.select_related("ticket", "delivery_note").order_by("line_number"))
         # the previous type's default date, before the header changes the type and the series
@@ -920,11 +1114,11 @@ def update(einvoice_id, data, *, actor):
             if new_default is not None:
                 einvoice.issued_on = new_default
         if einvoice.self_invoice:
-            # the compensation rate of the self-invoice's date (a new date may fall under a new version)
-            rate = compensation_rate(_day(einvoice))
+            # the compensation rates of the self-invoice's date (a new date may fall under a new version)
+            rates = self_invoice_rates(lines, _day(einvoice))
             for line in lines:
-                if line.kind == EInvoiceLine.KIND_MOLENDA_OIL:
-                    line.vat_rate = rate
+                if line.kind in rates:
+                    line.vat_rate = rates[line.kind]
         lines, warnings = apply_amounts(einvoice, lines, policy)
         warnings = _with_date_warning(einvoice, lines, warnings)
         einvoice.save()
@@ -944,11 +1138,14 @@ def refresh(einvoice_id, *, actor):
         einvoice = locked(einvoice_id)
         if einvoice.status != EInvoice.STATUS_DRAFT:
             raise _immutable(einvoice)
-        if einvoice.source not in (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_BYPRODUCT_SALE, EInvoice.SOURCE_SELF_INVOICE):
+        if einvoice.source not in (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_BYPRODUCT_SALE, EInvoice.SOURCE_SELF_INVOICE,
+                                   EInvoice.SOURCE_BULK_SALE, EInvoice.SOURCE_PURCHASE):
             raise EInvoiceError(409, "nothing_to_refresh", "Le righe di questa bozza non vengono da un'origine.")
         before = _snapshot(einvoice)
         if einvoice.source == EInvoice.SOURCE_PARTITA:
             data = {"ticket_ids": sorted({line.ticket_id for line in einvoice.lines.all() if line.ticket_id})}
+        elif einvoice.source in (EInvoice.SOURCE_BULK_SALE, EInvoice.SOURCE_PURCHASE):
+            data = {}  # the sale's or the purchase's lines name what they bill
         elif einvoice.source == EInvoice.SOURCE_SELF_INVOICE:
             line = einvoice.lines.filter(kind=EInvoiceLine.KIND_MOLENDA_OIL).first()
             data = {"ticket_ids": [line.ticket_id], "unit_price": str(line.unit_price)} if line else {}

@@ -46,7 +46,7 @@ from .common import (
 # wave E (docs/specs/amministrazione-sian-pacchetti.md §1.5): refusals raised by the seams of the
 # queue service, answered as ``{"detail", "code", **extra}`` with their status
 SEAM_ERRORS = (compliance.ComplianceError, stock.StockError, credits.CreditError)
-DESTINATIONS = ("t0a", "t0b")
+DESTINATIONS = ("t0a", "t0b", "own")  # WH-P: "own", the tank of an own milling (services.purchases)
 MAX_OVERRIDE_REASON = 1000  # a sanity bound; the guard applies the rule (ADM-1: 10 to 200 characters)
 
 
@@ -600,7 +600,8 @@ def _destination_from(data):
     if destination in (None, ""):
         destination = None
     elif not isinstance(destination, str) or destination.strip().lower() not in DESTINATIONS:
-        raise _BadRequest("destination: 't0a' (restituzione immediata) o 't0b' (in deposito).", "invalid_destination")
+        raise _BadRequest("destination: 't0a' (restituzione immediata), 't0b' (in deposito) o 'own' (conto proprio).",
+                          "invalid_destination")
     else:
         destination = destination.strip().lower()
     tank_id = data.get("tank_id")

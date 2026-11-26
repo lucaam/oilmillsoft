@@ -273,20 +273,21 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
         if weighing.is_validated:
             return ValidationResult(weighing, None, already_applied=True)
         check_version(weighing, expected_version)
-        if weighing.customer is None:
+        own = weighing.account == Weighing.ACCOUNT_OWN
+        if weighing.customer is None and not own:  # WH-P: an own delivery without a supplier is the own harvest (AP)
             raise LifecycleError("Impossibile validare: la pesata non ha un cliente associato.", code="customer_required")
         weighing.is_validated = True
         weighing.validated_at = timezone.now()
         weighing.validated_by = actor if getattr(actor, "is_authenticated", False) else None
         fields = ["is_validated", "validated_at", "validated_by"]
-        own = weighing.account == Weighing.ACCOUNT_OWN
         if weighing.applied_price_per_kg is None and not own:  # wave H: the mill charges no milling of its own olives
             weighing.applied_price_per_kg = default_price(weighing.customer, price_day(weighing))
             fields.append("applied_price_per_kg")
         weighing.save(update_fields=fields)
         audit(
             "weighing.validated",
-            {"weighing_id": weighing.id, "customer_number": weighing.customer.customer_number, "net_kg": str(weighing.net_kg)},
+            {"weighing_id": weighing.id, "customer_number": weighing.customer.customer_number if weighing.customer else None,
+             "net_kg": str(weighing.net_kg)},
             actor=actor,
             target=weighing,
             undoable=True,
@@ -297,7 +298,10 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
             # builds their own partita, never the third-party auto-enqueue below
             from . import purchases
 
-            purchases.on_weighing_validated(weighing, actor=actor)
+            try:
+                purchases.on_weighing_validated(weighing, actor=actor)
+            except purchases.PurchaseError as exc:  # e.g. 409 contract_missing with the policy "block"
+                raise LifecycleError(str(exc), exc.status, code=exc.code, **exc.extra) from None
         elif auto_enqueue and weighing.queue_ticket_id is None:
             from .queue import enqueue_weighings
 
@@ -325,7 +329,10 @@ def invalidate(pk, *, actor):
         if weighing.account == Weighing.ACCOUNT_OWN:  # wave H (H0-3): its OliveIntake (WH-P)
             from . import purchases
 
-            purchases.on_weighing_invalidated(weighing, actor=actor)
+            try:
+                purchases.on_weighing_invalidated(weighing, actor=actor)
+            except purchases.PurchaseError as exc:  # its intake paid or invoiced (WH-P)
+                raise LifecycleError(str(exc), exc.status, code=exc.code, **exc.extra) from None
         weighing.is_validated = False
         weighing.validated_at = None
         weighing.validated_by = None
@@ -349,6 +356,10 @@ def delete(pk, *, actor):
             raise LifecycleError("Solo l'ufficio può eliminare una pesata.", 403, code="forbidden")
         if weighing.is_validated and role not in ADMINS:
             raise LifecycleError("Solo gli amministratori possono eliminare una pesata validata.", 403, code="weighing_validated")
+        if weighing.account == Weighing.ACCOUNT_OWN and hasattr(weighing, "olive_intake"):
+            # WH-P: the intake (PROTECT) is the olives' history and its A1: invalidate the weighing instead
+            raise LifecycleError("La pesata ha un'assunzione di olive del frantoio: si invalida, non si elimina.", 409,
+                                 code="weighing_has_intake", intake_id=weighing.olive_intake.id)
         snapshot = _snapshot(
             weighing,
             ["source", "source_ref", "occurred_at", "gross_kg", "tare_kg", "net_kg", "is_validated", "queue_ticket", "applied_price_per_kg",

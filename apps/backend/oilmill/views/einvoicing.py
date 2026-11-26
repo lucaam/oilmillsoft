@@ -9,8 +9,10 @@ Paths (under /api/v1/, before the router; FEATURE_URL_MODULES):
   ``date_from``, ``date_to`` (the invoice's date), ``courtesy_copy=pending``, ``q`` (the number as
   printed, ``A/12``, the customer's number or name); each row says whether a certifying credit
   note reversed it, ``credited``), POST (``einvoice.issue``): a draft from
-  ``source`` ``partita``, ``byproduct_sale``, ``free``, ``self_invoice``; ``override_reason`` (an
-  invoice of partite already certified) only for the ADMINS;
+  ``source`` ``partita``, ``byproduct_sale``, ``free``, ``self_invoice``, and from WH-P ``bulk_sale``
+  (``{sale_ids, document_type?}``: TD01 or TD24 by the policy ``bulk_sale_invoice_mode``) and
+  ``purchase`` (``{intake_ids?, oil_purchase_ids?}``: the self-invoice AF of an exempt producer);
+  ``override_reason`` (an invoice of partite already certified) only for the ADMINS;
 - ``einvoices/candidates/?customer_id=&source=partita|self_invoice`` GET (STAFF): the partite the
   customer can be billed for, with their olives' kg and the gross total of their charges
   (``olives_kg``, ``charges_total``) and the e-invoice that already bills each;
@@ -152,6 +154,10 @@ def line_payload(line):
         "queue_number": line.ticket.queue_number if line.ticket_id else None,
         "charge_id": line.charge_id,
         "delivery_note_id": line.delivery_note_id,
+        # WH-P: the bulk sale line, the intake or the oil purchase a line bills
+        "bulk_sale_line_id": line.bulk_sale_line_id,
+        "olive_intake_id": line.olive_intake_id,
+        "oil_purchase_id": line.oil_purchase_id,
         "settled_in_oil": any(isinstance(item, dict) and item.get("type") == "MOLENDA" for item in line.other_data or []),
         "other_data": line.other_data,
     }
