@@ -9,10 +9,11 @@ Paths (under /api/v1/, before the router; FEATURE_URL_MODULES):
   ``date_from``, ``date_to`` (the invoice's date), ``courtesy_copy=pending``, ``q`` (the number as
   printed, ``A/12``, the customer's number or name); each row says whether a certifying credit
   note reversed it, ``credited``), POST (``einvoice.issue``): a draft from
-  ``source`` ``partita``, ``byproduct_sale``, ``free``, ``self_invoice``, and from WH-P ``bulk_sale``
+  ``source`` ``partita``, ``byproduct_sale``, ``free``, ``self_invoice``, from WH-P ``bulk_sale``
   (``{sale_ids, document_type?}``: TD01 or TD24 by the policy ``bulk_sale_invoice_mode``) and
-  ``purchase`` (``{intake_ids?, oil_purchase_ids?}``: the self-invoice AF of an exempt producer);
-  ``override_reason`` (an invoice of partite already certified) only for the ADMINS;
+  ``purchase`` (``{intake_ids?, oil_purchase_ids?}``: the self-invoice AF of an exempt producer), and from
+  WH-R ``retail_sale`` (the invoice of a counter sale, ``{sale_id}``); ``override_reason`` (an invoice of
+  partite already certified) only for the ADMINS;
 - ``einvoices/candidates/?customer_id=&source=partita|self_invoice`` GET (STAFF): the partite the
   customer can be billed for, with their olives' kg and the gross total of their charges
   (``olives_kg``, ``charges_total``) and the e-invoice that already bills each;
@@ -264,6 +265,7 @@ def einvoice_payload(einvoice, *, warnings=None, policy=None, with_checks=True):
         "lines": [line_payload(line) for line in lines],
         "ticket_ids": sorted({line.ticket_id for line in lines if line.ticket_id}),
         "byproduct_sale_id": einvoice.byproduct_sale_id,
+        "retail_sale_id": einvoice.retail_sale_id,  # wave H (WH-R): the invoice of a counter sale
         "notes": einvoice.notes,
         "payment_method": einvoice.payment_method,
         "payment_due_date": iso(einvoice.payment_due_date),

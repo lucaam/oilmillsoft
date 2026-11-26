@@ -82,6 +82,9 @@ from oilmill.models import (
     PurchaseDocumentLink,
     QueueTicket,
     ReconciliationItem,
+    RetailReturn,
+    RetailSale,
+    RtDailyClose,
     SianOperation,
     SianSubmission,
     SpreadingEvent,
@@ -204,8 +207,16 @@ def wipe_operational_data():
     # WH-E: the prints of labels PROTECT their lots, articles and templates (the texts and the templates
     # stay: the mill's configuration, as the formats)
     LabelPrint.objects.all().delete()
+    # WH-R: the counter's returns (their lines PROTECT the sale's lines and the movements, their RT
+    # document), the movements of the finished product (below), then the counter's sales (their lines
+    # PROTECT lots, articles, formats, by-products and price items; they PROTECT their RT documents)
+    # once their by-product sales let them go, and the daily closes
+    RetailReturn.objects.all().delete()
     FinishedGoodsMovement.objects.filter(reverses__isnull=False).delete()  # a reversal PROTECTs its movement
     FinishedGoodsMovement.objects.all().delete()
+    ByProductSale.objects.filter(retail_sale__isnull=False).update(retail_sale=None)
+    RetailSale.objects.all().delete()
+    RtDailyClose.objects.all().delete()
     DeliveryNote.objects.all().delete()  # its lines PROTECT runs, formats and movements
     BottlingRun.objects.all().delete()  # PROTECT on its movement, tank, owner and request
     BottlingOrder.objects.all().delete()

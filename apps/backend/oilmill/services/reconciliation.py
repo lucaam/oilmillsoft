@@ -68,6 +68,7 @@ from ..models import (
     PaymentAllocation,
     QueueTicket,
     ReconciliationItem,
+    RetailSale,
 )
 from . import byproducts, reconciliation_sian, staff_alerts
 from .audit import record as audit
@@ -86,6 +87,11 @@ AV_STORAGE_OVER_30_DAYS = "AV_STORAGE_OVER_30_DAYS"
 # wave G (WG-F, §3.6, F-17): a commercial document of the cash register whose electronic part
 # differs from the POS payments recorded with it (the RT transmits the POS data since 2026)
 RT_POS_MISMATCH = "RT_POS_MISMATCH"
+# wave H (WH-R, docs/specs/parere-ondata-h.md §5.2 points 4 and 8): a counter sale confirmed without the
+# commercial document of the till (high under ``retail_require_rt_document=require``); a daily close
+# ("Z") whose totals are not the documents of its register and day (a warning)
+RETAIL_WITHOUT_RT_DOCUMENT = "RETAIL_WITHOUT_RT_DOCUMENT"
+RT_DAILY_TOTAL_MISMATCH = "RT_DAILY_TOTAL_MISMATCH"
 
 PAYMENT_CODES = (PAYMENT_WITHOUT_DOCUMENT,)
 DOCUMENT_CODES = (DOCUMENT_AMOUNT_MISMATCH, DOCUMENT_UNMATCHED, RT_POS_MISMATCH)
@@ -93,7 +99,10 @@ TICKET_CODES = (MILLING_WITHOUT_SIAN, SIAN_OIL_MISMATCH)
 CERTIFICATION_CODES = (MILLING_NOT_CERTIFIED,)  # also on the partita, never from the SIAN
 SALE_CODES = (SALE_WITHOUT_DOCUMENT,)
 CONTAINER_CODES = (AV_STORAGE_OVER_30_DAYS,)
-CODES = PAYMENT_CODES + DOCUMENT_CODES + CERTIFICATION_CODES + TICKET_CODES + SALE_CODES + CONTAINER_CODES
+RETAIL_CODES = (RETAIL_WITHOUT_RT_DOCUMENT,)
+CLOSE_CODES = (RT_DAILY_TOTAL_MISMATCH,)
+CODES = (PAYMENT_CODES + DOCUMENT_CODES + CERTIFICATION_CODES + TICKET_CODES + SALE_CODES + CONTAINER_CODES + RETAIL_CODES
+         + CLOSE_CODES)
 
 # the actions each code proposes (§5.3); the UI shows those allowed to the user (actions_for)
 ACTIONS = {
@@ -108,6 +117,9 @@ ACTIONS = {
     MILLING_NOT_CERTIFIED: ("link_partita_document", "close"),
     # spread, send away or move the water (the by-products page), or close with a reason
     AV_STORAGE_OVER_30_DAYS: ("open_vegetation_water", "close"),
+    # wave H (WH-R): record the document of the sale, or check the close (the counter page)
+    RETAIL_WITHOUT_RT_DOCUMENT: ("open_retail_sale", "close"),
+    RT_DAILY_TOTAL_MISMATCH: ("open_retail_close", "close"),
 }
 ADMIN_ACTIONS = frozenset({"void_payment", "void_document", "confirm_document"})
 SIAN_ACTIONS = frozenset({"create_sian_draft", "open_sian_line", "record_manual_sian"})
@@ -157,6 +169,8 @@ def severity_for(code, policy=None, details=None) -> str:
         return ReconciliationItem.SEVERITY_HIGH
     if code in (AV_STORAGE_OVER_30_DAYS, RT_POS_MISMATCH):  # wave G: WG-S legal limit (§2.3), WG-F POS mismatch (§3.6)
         return ReconciliationItem.SEVERITY_HIGH
+    if code == RETAIL_WITHOUT_RT_DOCUMENT and policy.retail_require_rt_document == AdminPolicy.DOCUMENT_REQUIRE:
+        return ReconciliationItem.SEVERITY_HIGH  # wave H (WH-R, §5.2 point 4)
     return ReconciliationItem.SEVERITY_WARNING
 
 
@@ -202,7 +216,10 @@ def detect_documents(documents, *, today=None, policy=None):
     Wave G (WG-F): a document that is a correction or a purchase (an RT void or return, an
     e-invoice credit note or self-invoice: ``credits.linkable`` False) is never unmatched;
     ``RT_POS_MISMATCH``: an RT sale with payments whose POS total differs from its electronic
-    part (``amount_electronic``)."""
+    part (``amount_electronic``).
+    Wave H (WH-R): a counter sale confirmed with the document pays it as a sale does (its total, its
+    electronic part collected counts with the POS payments; its by-product sale counts with it, not
+    on its own); an e-invoice of a counter sale (the invoice on request) is matched by its sale."""
     today = today or timezone.localdate()
     policy = policy or AdminPolicy.get_current()
     money = DecimalField(**MONEY)
@@ -217,20 +234,27 @@ def detect_documents(documents, *, today=None, policy=None):
     correction = Exists(EInvoice.objects.filter(fiscal_document=OuterRef("pk")).filter(
         Q(document_type=EInvoice.TD04) | Q(self_invoice=True)))
     sold = (
-        ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
+        ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True, retail_sale__isnull=True)
         .order_by().values("fiscal_document").annotate(total=Sum("amount")).values("total")
     )
+    # wave H (WH-R): the counter sales the document certifies
+    counter = RetailSale.objects.filter(fiscal_document=OuterRef("pk"), status=RetailSale.STATUS_CONFIRMED)
+    counter_sold = counter.order_by().values("fiscal_document").annotate(total=Sum("total_amount")).values("total")
+    counter_pos = counter.order_by().values("fiscal_document").annotate(total=Sum("amount_electronic")).values("total")
     rows = documents.filter(voided_at__isnull=True).annotate(
         paid=Coalesce(Subquery(paid, output_field=money), ZERO, output_field=money),
-        sold=Coalesce(Subquery(sold, output_field=money), ZERO, output_field=money),
+        sold=Coalesce(Subquery(sold, output_field=money), ZERO, output_field=money)
+        + Coalesce(Subquery(counter_sold, output_field=money), ZERO, output_field=money),
         has_payment=Exists(Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True))
-        | Exists(ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)),
+        | Exists(ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True))
+        | Exists(counter) | Exists(EInvoice.objects.filter(fiscal_document=OuterRef("pk"), retail_sale__isnull=False)),
         has_voided_sale=Exists(ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=False)),
         has_link=Exists(FiscalDocumentCredit.objects.filter(document=OuterRef("pk"))),
         has_live_link=Exists(FiscalDocumentCredit.objects.filter(document=OuterRef("pk")).exclude(
             credit__status=PartitaCredit.STATUS_CANCELLED
         )),
-        pos=Coalesce(Subquery(pos, output_field=money), ZERO, output_field=money),
+        pos=Coalesce(Subquery(pos, output_field=money), ZERO, output_field=money)
+        + Coalesce(Subquery(counter_pos, output_field=money), ZERO, output_field=money),
         is_correction=correction,
     ).values_list("id", "customer_id", "issued_on", "amount", "paid", "sold", "has_payment", "has_voided_sale", "has_link",
                   "has_live_link", "rt_document_kind", "amount_electronic", "pos", "is_correction")
@@ -333,7 +357,8 @@ def detect_containers(container_ids=None):
 
 def _subject_fields(kind, pk):
     return {"ticket": {"ticket_id": pk}, "payment": {"payment_id": pk}, "document": {"document_id": pk},
-            "sale": {"sale_id": pk}, "vegetation_water_container": {"vegetation_water_container_id": pk}}.get(kind, {})
+            "sale": {"sale_id": pk}, "vegetation_water_container": {"vegetation_water_container_id": pk},
+            "retail_sale": {"retail_sale_id": pk}, "rt_daily_close": {"rt_daily_close_id": pk}}.get(kind, {})
 
 
 def _sync(subjects, codes, findings, *, actor=None, policy=None):
@@ -427,11 +452,34 @@ def _container_subjects(container_ids):
     return {subject_key("vegetation_water_container", pk): ("vegetation_water_container", pk) for pk in container_ids}
 
 
-def refresh(*, ticket=None, payment=None, document=None, sale=None, container=None, actor=None):
+def _retail_subjects(sale_ids):
+    return {subject_key("retail_sale", pk): ("retail_sale", pk) for pk in sale_ids}
+
+
+def _close_subjects(close_ids):
+    return {subject_key("rt_daily_close", pk): ("rt_daily_close", pk) for pk in close_ids}
+
+
+def _sync_retail(sale_ids, *, actor=None, policy=None):
+    from . import retail  # at call time: services.retail calls this module
+
+    return _sync(_retail_subjects(sale_ids), RETAIL_CODES, retail.detect_sale_items(sale_ids), actor=actor, policy=policy)
+
+
+def _sync_closes(close_ids, *, actor=None, policy=None):
+    from . import retail
+
+    return _sync(_close_subjects(close_ids), CLOSE_CODES, retail.detect_close_items(close_ids), actor=actor, policy=policy)
+
+
+def refresh(*, ticket=None, payment=None, document=None, sale=None, container=None, retail_sale=None, rt_daily_close=None,
+            actor=None):
     """Recompute the items of the given subjects in the caller's transaction (a payment also
     recomputes its document; a payment and a document also the certification of their partite,
     C1). ``sale``: a by-product sale (wave F, ADM-6), from ``sale_providers()``; ``container``: a
-    vegetation water container (wave G, WG-S), ``detect_containers``."""
+    vegetation water container (wave G, WG-S), ``detect_containers``. Wave H (WH-R): ``retail_sale``
+    a counter sale, ``rt_daily_close`` a daily close; a document also recomputes the closes of its
+    register and day and its counter sales."""
     policy = AdminPolicy.get_current()
     with transaction.atomic():
         certify = set()
@@ -457,6 +505,17 @@ def refresh(*, ticket=None, payment=None, document=None, sale=None, container=No
         if container is not None:
             _sync(_container_subjects([container.pk]), CONTAINER_CODES, detect_containers([container.pk]), actor=actor,
                   policy=policy)
+        retail_ids = {retail_sale.pk} if retail_sale is not None else set()
+        close_ids = {rt_daily_close.pk} if rt_daily_close is not None else set()
+        if document is not None:
+            from . import retail
+
+            retail_ids |= set(RetailSale.objects.filter(fiscal_document_id=document.pk).values_list("id", flat=True))
+            close_ids |= {close.pk for close in retail.closes_of_documents([document.pk])}
+        if retail_ids:
+            _sync_retail(retail_ids, actor=actor, policy=policy)
+        if close_ids:
+            _sync_closes(close_ids, actor=actor, policy=policy)
         _refresh_certification(certify, actor=actor, policy=policy)
 
 
@@ -585,6 +644,21 @@ def scan(*, actor=None, today=None):
             "vegetation_water_container_id", flat=True))
         if container_ids:
             result = _sync(_container_subjects(container_ids), CONTAINER_CODES, container_findings, actor=actor, policy=policy)
+            opened += result[0]
+            resolved += result[1]
+        # wave H (WH-R): the counter sales of the two campaigns and those with an open item, the closes
+        from . import retail
+
+        retail_ids = retail.recent_sale_ids(previous.start_date)
+        retail_ids |= set(open_items.filter(retail_sale__isnull=False).values_list("retail_sale_id", flat=True))
+        if retail_ids:
+            result = _sync_retail(retail_ids, actor=actor, policy=policy)
+            opened += result[0]
+            resolved += result[1]
+        close_ids = retail.close_ids_since(previous.start_date)
+        close_ids |= set(open_items.filter(rt_daily_close__isnull=False).values_list("rt_daily_close_id", flat=True))
+        if close_ids:
+            result = _sync_closes(close_ids, actor=actor, policy=policy)
             opened += result[0]
             resolved += result[1]
         still_open = ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN).count()

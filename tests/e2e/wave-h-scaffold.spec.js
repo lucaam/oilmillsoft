@@ -26,7 +26,8 @@ const PAGES = [
   [COOPERATIVE, '/cooperative', 'cooperative-placeholder', PURCHASES],
   [PRODUCTS, '/products', 'products-page', /^(Confezionamento|Bottling)$/],
   [BOOKINGS, '/bookings', 'bookings-page', /^(Coda Attiva|Active Queue)$/],
-  [RETAIL, '/retail', 'retail-placeholder', /^(Fatture elettroniche|E-invoices)$/],
+  // WH-R filled the counter in (retail.spec.js): its root, with the page title
+  [RETAIL, '/retail', 'retail-page', /^(Fatture elettroniche|E-invoices)$/],
 ]
 const BOOKINGS_PAGE = PAGES.find(([label]) => label === BOOKINGS)
 const STAFF_ONLY_PAGES = PAGES.filter(([label]) => label !== BOOKINGS)

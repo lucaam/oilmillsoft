@@ -786,6 +786,52 @@ def record_sale(data, *, actor):
     return sale, warnings
 
 
+def record_counter_sale(retail_sale, lines, *, document, actor):
+    """Wave H (WH-R, docs/specs/parere-ondata-h.md §5.2 point 1): the by-product lines of a counter sale
+    confirmed (services.retail, which holds the customer, the counter sale and these articles' locks):
+    one ``ByProductSale`` linked to it (``retail_sale``), at the prices frozen in the counter's lines,
+    with the counter's commercial document (``document``; None: to be issued, the counter's
+    ``RETAIL_WITHOUT_RT_DOCUMENT`` covers it), its ``sale`` movements under the articles' stock (409
+    ``stock_negative``). The method is the counter's split: cash or the POS when the sale is paid with
+    one of them only, else ``other``. The sale."""
+    products = lock_products([line.byproduct_id for line in lines])
+    for line in lines:
+        _check_stock(products[line.byproduct_id], line.units)
+    if retail_sale.amount_electronic == 0 and retail_sale.amount_not_collected == 0:
+        method = Payment.METHOD_CASH
+    elif retail_sale.amount_cash == 0 and retail_sale.amount_not_collected == 0:
+        method = Payment.METHOD_POS
+    else:
+        method = Payment.METHOD_OTHER
+    total = money(sum((line.amount_gross for line in lines), ZERO))
+    sold_on = retail_sale.sold_on
+    sale = ByProductSale.objects.create(
+        campaign=Campaign.for_date(sold_on), sold_on=sold_on, customer=retail_sale.customer, method=method, amount=total,
+        fiscal_document=document, retail_sale=retail_sale, created_by=_user(actor),
+        document_pending_reason="" if document is not None else f"Documento commerciale della vendita al banco n. {retail_sale.id} da emettere",
+    )
+    moment = timezone.now() if sold_on == timezone.localdate() else timezone.make_aware(datetime.combine(sold_on, time(12, 0)))
+    audit_lines = []
+    for line in lines:
+        product = products[line.byproduct_id]
+        sale_line = ByProductSaleLine.objects.create(
+            sale=sale, product=product, units=line.units, unit_price=line.unit_price, amount=line.amount, vat_rate=line.vat_rate,
+            vat_included=line.vat_included, amount_gross=line.amount_gross, price_list_item=line.price_list_item,
+        )
+        movement = BM.objects.create(product=product, kind=BM.KIND_SALE, direction=BM.DIRECTION_OUT, units=line.units,
+                                     kg=kg_of(line.units, product.unit_weight_kg), occurred_at=moment, sale=sale, created_by=_user(actor))
+        audit_lines.append({"line_id": sale_line.id, "product_id": product.id, "code": product.code, "units": line.units,
+                            "kg": text(movement.kg), "amount_gross": text(line.amount_gross), "movement_id": movement.id})
+    audit("byproduct.sale_recorded", {
+        "sale_id": sale.id, "customer_number": retail_sale.customer.customer_number if retail_sale.customer_id else None,
+        "amount": text(total), "method": method, "sold_on": sold_on.isoformat(), "campaign_id": sale.campaign_id,
+        "fiscal_document_id": document.id if document else None, "document_pending": document is None,
+        "retail_sale_id": retail_sale.id, "lines": audit_lines,
+    }, actor=actor, target=sale)
+    _publish(actor, sale_id=sale.id, product_ids=sorted(products))
+    return sale
+
+
 def _locked_sale(sale_id):
     sale = ByProductSale.objects.select_for_update(of=("self",)).select_related("customer", "fiscal_document").filter(
         pk=sale_id).first()
@@ -871,7 +917,8 @@ def detect_items(sale_ids=None) -> list:
     one still to be confirmed). ``sale_ids``: only those sales (``refresh(sale=...)``, the sale
     and the other sales of its document); None: all of them (the nightly scan). ``details``: ids,
     the amount, the method and the cause."""
-    sales = ByProductSale.objects.filter(voided_at__isnull=True)
+    # wave H (WH-R): a sale of the counter has the counter's item (RETAIL_WITHOUT_RT_DOCUMENT)
+    sales = ByProductSale.objects.filter(voided_at__isnull=True, retail_sale__isnull=True)
     if sale_ids is not None:
         sales = sales.filter(pk__in=list(sale_ids))
     rows = sales.filter(

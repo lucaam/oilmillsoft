@@ -1,25 +1,46 @@
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import { EuiPageTemplate } from '@elastic/eui'
+import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
+import { CloseTab, SalesTab, SaleTab } from '../features/retail'
 
-// Placeholder of the counter (docs/specs/parere-ondata-h.md §5, decisions at the top: the existing
-// `manual` RT adapter, a weekly S0 per lot), route /retail for the STAFF: WH-R builds it here,
-// with its own tabs (`retail-tab-<id>`, `?tab=`), for instance:
-// - the sale (RetailSale in two phases: the draft books the stock, the confirmation records the
-//   document of the cash register; can(user, 'retail.sell'), a busy state against double clicks);
-// - the day's sales and the void or return of a sale (can(user, 'retail.void'), the policy field
-//   retail_void_roles; a confirmation with the focus on "Annulla");
-// - the daily close (RtDailyClose, the "Z" totals entered by hand).
-// An anonymous sale stores no personal data; a customer only for an invoice. The retail policy is
-// in "Regole amministrative" (features/retail RetailPolicyPanel, retail.policy). Until then it
-// calls no API.
-export default function RetailPage() {
+const TABS = Object.freeze(['sale', 'sales', 'close'])
+
+// The counter (docs/specs/parere-ondata-h.md §5, WH-R; the orchestrator's defaults: the existing
+// `manual` RT adapter, a weekly S0 per lot), route /retail for the STAFF, one tab each
+// (`retail-tab-<id>`, `?tab=`):
+//   "Vendita" (`retail-tab-sale`): the quick sale in two phases (the draft books the stock, the
+//              document the till printed confirms it; can(user, 'retail.sell'));
+//   "Vendite" (`retail-tab-sales`): the sales of a day, the document recorded later, the invoice on
+//              request, the return and the void (can(user, 'retail.void'): the policy retail_void_roles);
+//   "Chiusura" (`retail-tab-close`): the daily close ("Z" totals entered by hand), the S0 lines, the
+//              quarantine of the returns.
+// An anonymous sale stores no personal data; a customer only for an invoice. The retail policy is in
+// "Regole amministrative" (features/retail RetailPolicyPanel, retail.policy). Usable on a tablet: the
+// tabs and buttons are 48 px targets in touch mode.
+export default function RetailPage({ user }) {
   const { t } = useTranslation()
+  const { touch } = useLayoutMode()
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.includes(params.get('tab')) ? params.get('tab') : TABS[0]
   return (
-    <EuiPageTemplate.EmptyPrompt
-      iconType="payment"
-      title={<h2>{t('nav.retail')}</h2>}
-      body={<p>{t('common.no_data_available')}</p>}
-      data-test-subj="retail-placeholder"
-    />
+    <div data-test-subj="retail-page">
+      <EuiPageTemplate.Header
+        pageTitle={t('nav.retail')}
+        description={t('retail.page.description')}
+        tabs={TABS.map((id) => ({
+          label: t(`retail.page.tab_${id}`),
+          isSelected: id === tab,
+          onClick: () => setParams({ tab: id }, { replace: true }),
+          'data-test-subj': `retail-tab-${id}`,
+          css: touch ? TOUCH_TARGET : undefined,
+        }))}
+      />
+      <EuiPageTemplate.Section>
+        {tab === 'sale' && <SaleTab user={user} />}
+        {tab === 'sales' && <SalesTab user={user} />}
+        {tab === 'close' && <CloseTab user={user} />}
+      </EuiPageTemplate.Section>
+    </div>
   )
 }
