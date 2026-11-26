@@ -5077,8 +5077,8 @@
       "credited_help": "An issued credit note reverses this invoice: its partite and its sale can be invoiced again.",
       "series_auto": "The type's default, chosen when saved",
       "series_auto_code": "The type's default ({{code}}), chosen when saved",
-      "date_auto": "When saved: the new type's default date (type one to choose it yourself).",
-      "date_help_partita": "Default: the day of the effettuazione, the partite's last payment, else the milling."
+      "date_auto": "When saved: if it is the previous type's default date it becomes the new type's, otherwise it stays (type one to choose it yourself).",
+      "date_help_partita": "Default: the day of the effettuazione (the partite's last payment, else the milling), or that of the series' last invoice when later."
     },
     "transmissions": {
       "title": "Files generated",
@@ -5155,7 +5155,7 @@
       "fix_lines": "Fix the highlighted lines.",
       "save": "Create the draft",
       "failed": "Could not create the draft.",
-      "date_help_partita": "Empty: the day of the effettuazione, the partite's last payment (or the delivery of the molenda's oil), else the milling.",
+      "date_help_partita": "Empty: the day of the effettuazione, the partite's last payment (or the delivery of the molenda's oil), else the milling; or that of the series' last invoice, when later.",
       "series_default": "Default: {{series}}.",
       "series_default_unknown": "Empty: the default series of the document type.",
       "billed": "Already on invoice {{type}} {{number}} ({{status}})",
@@ -5308,6 +5308,7 @@
       "deferred_outside_month": "A deferred invoice covers the operations of its date's month: there is an operation of {{operation_date}}.",
       "date_in_future": "The date cannot be in the future.",
       "date_before_previous": "The date precedes the last invoice of the series ({{previous_number}} of {{previous_date}}): choose a date from that day on, or another series.",
+      "date_after_effettuazione": "Dated as the last invoice of the series ({{previous_number}} of {{previous_date}}), after the effettuazione of {{effettuazione}}: the file states the date of the effettuazione in its reason, and the issue term runs from it.",
       "self_invoice_not_exempt": "The self-invoice is only for an exempt agricultural producer (art. 34 c. 6).",
       "compensation_rate_missing": "Compensation percentage of the oil not set: ask the accountant.",
       "already_certified": "The partita is already certified by another fiscal document.",

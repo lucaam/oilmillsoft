@@ -155,7 +155,10 @@ def _has_oil(batch):
 
 
 def _ticket_for_update(ticket_id):
-    ticket = Q.objects.select_for_update().select_related("customer").filter(pk=ticket_id).first()
+    # the partita's row only (``of``), as molenda, pricing and stock lock it: without ``of`` the join
+    # locked its customer FOR UPDATE too, at the partita's place in the order of §1.4, where the
+    # customer comes first (FOR NO KEY UPDATE, credits.lock_customer: the final review of wave G)
+    ticket = Q.objects.select_for_update(of=("self",)).select_related("customer").filter(pk=ticket_id).first()
     if ticket is None:
         raise QueueError("Ticket non trovato.", 404, code="not_found")
     return ticket
@@ -724,7 +727,7 @@ def remove(ticket_id, *, actor, event_type="queue.removed", expect_status=None):
     with transaction.atomic():
         lock_capacity()  # same lock order as every queue operation: capacity, deliveries, ticket
         list(Weighing.objects.select_for_update(of=("self",)).filter(queue_ticket_id=ticket_id).order_by("id"))
-        ticket = Q.objects.select_for_update().select_related("customer", "campaign").filter(pk=ticket_id).first()
+        ticket = Q.objects.select_for_update(of=("self",)).select_related("customer", "campaign").filter(pk=ticket_id).first()
         if ticket is None:
             raise QueueError("Ticket non trovato.", 404, code="not_found")
         if expect_status is not None and ticket.status != expect_status:

@@ -27,7 +27,8 @@ Writes (the views of views/credits.py): ``record_payment``, ``void_payment``, ``
 ``unallocate``, ``link_payment_document``, ``create_document``, ``void_document``,
 ``link_credit``, ``unlink_credit``, ``change_due_date``, ``set_payment_terms``. Each one runs in
 one transaction with the locks of §1.4 (payment, then credits by id, documents, reconciliation
-items), writes its audit with the actor, calls ``reconciliation.refresh`` on what it changed and
+items; ``record_payment`` and ``set_payment_terms`` the customer before them, ``lock_customer``,
+FOR NO KEY UPDATE), writes its audit with the actor, calls ``reconciliation.refresh`` on what it changed and
 publishes ``payment.recorded`` / ``payment.voided`` / ``payment.updated`` (document linked)
 ``{id, customer_id}`` and ``credit.updated {id}`` to the ``staff`` group after the commit.
 
@@ -331,6 +332,21 @@ def _credit_snapshot(credit):
 # --- hooks ------------------------------------------------------------------------------------
 
 
+def lock_customer(customer_id):
+    """The customer's row locked FOR NO KEY UPDATE, or None (§1.4: the customer first, before the
+    partite, the tanks, the payments and the credits). It serialises the writers of the customer's
+    money: two payments (the cash already received in the window, R6), a payment and an e-invoice's
+    generation or an RT document of the customer (wave G, final review). Never FOR UPDATE: the
+    foreign keys are deferred, and a path that holds a partita, a credit or a payment and writes a
+    row citing the customer (the pickup's credit, a FiscalDocument, a reconciliation item) takes the
+    customer FOR KEY SHARE at its commit; FOR UPDATE would make it wait for this holder, which waits
+    for that partita or credit (a deadlock). FOR NO KEY UPDATE conflicts with the other writers'
+    lock and with an UPDATE of the row, never with a KEY SHARE."""
+    if customer_id is None:
+        return None
+    return Customer.objects.select_for_update(of=("self",), no_key=True).filter(pk=customer_id).first()
+
+
 def _locked_credit(ticket_id):
     return PartitaCredit.objects.select_for_update(of=("self",)).select_related("customer", "campaign").filter(
         ticket_id=ticket_id
@@ -630,7 +646,7 @@ def pickup_warnings(ticket, *, user) -> list:
 
 
 def _locked_credits(credit_ids):
-    """The credits, locked by increasing id (§1.4 point 8)."""
+    """The credits, locked by increasing id (§1.4 point 9)."""
     ids = sorted(set(credit_ids))
     if not ids:
         return {}
@@ -977,8 +993,8 @@ def record_payment(data, *, actor):
     with transaction.atomic():
         # the customer's row first, then the credits by id (§1.4): two payments of one customer
         # are serialized, so the cash already received in the window (R6, cash_split_suspect) and
-        # the advances are read after the other one committed
-        customer = Customer.objects.select_for_update().filter(pk=customer_id).first()
+        # the advances are read after the other one committed (lock_customer: FOR NO KEY UPDATE)
+        customer = lock_customer(customer_id)
         if customer is None:
             raise CreditError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
         policy = AdminPolicy.get_current()
@@ -1560,7 +1576,7 @@ def set_payment_terms(customer_id, data, *, actor):
     with terms beyond ``B2B_TERMS_AGREEMENT_OVER`` days needs the written agreement (400
     ``terms_agreement_required``)."""
     with transaction.atomic():
-        customer = Customer.objects.select_for_update().filter(pk=customer_id).first()
+        customer = lock_customer(customer_id)
         if customer is None:
             raise CreditError(404, "not_found", "Cliente non trovato.")
         before = _terms_snapshot(customer)

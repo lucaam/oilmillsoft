@@ -110,20 +110,26 @@ Ogni ondata chiude con un'integrazione (WP-INT-E, WP-INT-F: §14). Al massimo ci
   - `realtime.EVENT_KEYS` riceve anche `count`;
   - `services/staff_alerts.publish(event, **ids)` chiama `realtime.publish_after_commit("staff", {...}, push=False)`. WP-NOT aggiunge il push filtrato.
 - **Ordine dei lock** (estende il §3.3 della spec dei concorrenti). Si prendono sempre in quest'ordine, saltando quelli che non servono:
-  1. capienza (`queue.lock_capacity`);
-  2. pesate;
-  3. ticket;
-  4. batch;
-  5. correzioni dell'olio;
-  6. addebiti e consegna;
-  7. botti, per id crescente;
-  8. incasso, poi crediti per id crescente;
-  9. documenti fiscali;
-  10. punti di riconciliazione;
-  11. ordini e lotti di confezionamento, DDT;
-  12. righe SIAN, per id crescente;
-  13. contatori (`numbering.allocate`), sempre per ultimi. Eccezione innocua: `record_run` e l'emissione del DDT prendono il loro contatore prima delle righe SIAN del fatto nuovo, che nessun'altra transazione può ancora tenere (documentato in `services/bottling.py`).
-- **Righe che citano una botte** (correzione dell'ondata G). Le FK di Django su Postgres sono `DEFERRABLE INITIALLY DEFERRED`: chi scrive una riga che cita una botte (una riga SIAN, un movimento, un ordine con la botte preferita) prende `FOR KEY SHARE` sulla botte **al COMMIT**. Chi tiene altre righe e scrive una riga che cita una botte deve quindi bloccare prima la botte, anche se non la modifica; altrimenti va in deadlock con chi tiene la botte `FOR UPDATE` e aspetta quelle righe (etichettatura contro storno del TL, rettifica SIAN contro storno, DDT contro storno del ritiro). Lo stesso vale per il cliente, che più moduli bloccano `FOR UPDATE`.
+  1. cliente, `FOR NO KEY UPDATE` (`credits.lock_customer`), per id crescente se più d'uno: incasso e termini di pagamento, generazione della fattura elettronica (dopo la riga della sua bozza, che è l'oggetto della chiamata), documento dell'RT. Viene prima di ticket, botti e incassi, come in `record_payment`, che blocca il cliente e poi i suoi crediti;
+  2. registro della sansa (`pomace.lock_ledger`): uscite, ritiri, inventari, storni, giacenze iniziali e proprietà della sansa (`set_ownership`, che dopo il registro blocca la partita);
+  3. capienza (`queue.lock_capacity`);
+  4. pesate;
+  5. ticket, solo la riga della partita (`of=("self",)`, anche quando si legge il cliente con `select_related`);
+  6. batch;
+  7. correzioni dell'olio;
+  8. addebiti e consegna;
+  9. botti, per id crescente;
+  10. incasso, poi crediti per id crescente;
+  11. documenti fiscali;
+  12. punti di riconciliazione;
+  13. ordini e lotti di confezionamento, DDT;
+  14. righe SIAN, per id crescente;
+  15. contatori (`numbering.allocate`), sempre per ultimi. Eccezione innocua: `record_run` e l'emissione del DDT prendono il loro contatore prima delle righe SIAN del fatto nuovo, che nessun'altra transazione può ancora tenere (documentato in `services/bottling.py`).
+- **Righe che citano una botte** (correzione dell'ondata G). Le FK di Django su Postgres sono `DEFERRABLE INITIALLY DEFERRED`: chi scrive una riga che cita una botte (una riga SIAN, un movimento, un ordine con la botte preferita) prende `FOR KEY SHARE` sulla botte **al COMMIT**. Chi tiene altre righe e scrive una riga che cita una botte deve quindi bloccare prima la botte, anche se non la modifica; altrimenti va in deadlock con chi tiene la botte `FOR UPDATE` e aspetta quelle righe (etichettatura contro storno del TL, rettifica SIAN contro storno, DDT contro storno del ritiro).
+- **Righe che citano un cliente o una partita** (revisione finale dell'ondata G). Vale la stessa regola:
+  - **partita**: chi tiene il registro della sansa e scrive un movimento che cita la partita (ritiro del cliente, storno) prende la partita `FOR KEY SHARE` al COMMIT. Per questo `set_ownership` prende il registro prima della partita: prima la prendeva dopo, e il cambio di proprietà andava in deadlock con un ritiro;
+  - **cliente**: moltissime righe lo citano (il credito del ritiro, un `FiscalDocument`, una voce di riconciliazione, una riga SIAN, un movimento di botte) e le scrivono percorsi che tengono una partita, un credito o un incasso. Chi blocca il cliente per serializzarne incassi e documenti lo blocca per primo e `FOR NO KEY UPDATE` (`credits.lock_customer`), che non è in conflitto con `FOR KEY SHARE`. Con `FOR UPDATE` la generazione della fattura andrebbe in deadlock con il ritiro della sua partita, e l'incasso con la generazione, con lo storno dell'RT e con il documento nuovo di un incasso. Per lo stesso motivo il lock della partita nella coda non blocca più il suo cliente (`queue._ticket_for_update`, `queue.remove`: `of=("self",)`, come molenda, prezzi e botti);
+  - **fuori da crediti e fatturazione**: vendita dei sottoprodotti, anagrafica, consensi, profilo di conformità e codice soggetto SIAN bloccano ancora il cliente `FOR UPDATE`, sempre per primo. Dopo il cliente, la vendita dei sottoprodotti attende articoli, il documento fiscale esistente e la riconciliazione; gli altri non attendono nulla. Vanno portati a `lock_customer` quando cambiano.
 
 ### 1.5 Seam e hook tra pacchetti
 E0 e F0 creano questi moduli con le firme definitive e un comportamento neutro; il proprietario li completa. Cambiare una firma richiede una *richiesta di fondamenta* all'orchestratore (competitor §5.1, punto 2).

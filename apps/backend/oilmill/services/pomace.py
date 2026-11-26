@@ -47,11 +47,18 @@ reverses its difference.
 **DDT** (``issue_ddt``): services.delivery_notes.issue_pomace, the same numbering per year as the
 oil's (to be verified with the commercialista).
 
-Lock order: the partita when the caller holds it (the queue), then the pomace ledger (a ``Counter``
-row, ``LEDGER_KEY``: exits, returns, inventories, reversals and opening balances serialise on it),
-the movement, the DDT counter, the SIAN lines last. Every write audits ``pomace.*`` with the actor,
-ids, kg, destinations and codes only (never the counterparty's or the carrier's name) and publishes
-``pomace.updated`` with ids to the staff after the commit.
+Lock order: the pomace ledger first (a ``Counter`` row, ``LEDGER_KEY``: exits, returns, inventories,
+reversals, opening balances and the changes of the owner serialise on it), then the partita
+(``set_ownership``; no other path of the ledger locks one), the movement, the DDT counter, the SIAN
+lines last. The foreign keys are deferred: a return or a reversal that writes a movement citing
+the partita takes the partita's row FOR KEY SHARE at its commit, while it holds the ledger; so
+``set_ownership``, which holds the partita FOR UPDATE, takes the ledger before it (before the fix it
+took the partita first and the two deadlocked). The production of a completed milling
+(``on_milling_completed``, under the queue's lock of the partita) never takes the ledger.
+
+Every write audits ``pomace.*`` with the actor, ids, kg, destinations and codes only (never the
+counterparty's or the carrier's name) and publishes ``pomace.updated`` with ids to the staff after
+the commit.
 """
 
 import logging
@@ -507,6 +514,11 @@ def on_milling_reopened(batch, *, actor):
     return None
 
 
+def _lock_partita(ticket_id):
+    """The partita of ``ticket_id`` with its customer, locked FOR UPDATE (after the ledger), or None."""
+    return QueueTicket.objects.select_for_update(of=("self",)).select_related("customer").filter(pk=ticket_id).first()
+
+
 def set_ownership(ticket_id, value, *, actor):
     """Who keeps the pomace of a partita (``True`` the customer, ``False`` the mill, ``None`` the
     policy). After the completion its production follows: reversed and recorded again with the new
@@ -516,10 +528,12 @@ def set_ownership(ticket_id, value, *, actor):
         raise PomaceError(400, "invalid_value", "customer_keeps_pomace: true, false o null.", field="customer_keeps_pomace")
     policy = AdminPolicy.get_current()
     with transaction.atomic():
-        ticket = QueueTicket.objects.select_for_update(of=("self",)).select_related("customer").filter(pk=ticket_id).first()
+        # the ledger, then the partita (module doc): a return or a reversal holding the ledger takes
+        # the partita FOR KEY SHARE at its commit (the movement's deferred foreign key)
+        lock_ledger()
+        ticket = _lock_partita(ticket_id)
         if ticket is None:
             raise PomaceError(404, "not_found", "Partita non trovata.")
-        lock_ledger()  # the partita, then the ledger (module doc): the stock of the owners changes
         before = {"customer_keeps_pomace": ticket.customer_keeps_pomace, "customer_keeps": customer_keeps(ticket, policy)}
         ticket.customer_keeps_pomace = value
         ticket.save(update_fields=["customer_keeps_pomace", "updated_at"])
@@ -662,6 +676,13 @@ def record_customer_return(data, *, actor):
         raise PomaceError(409, "partita_not_milled", "La partita non ha ancora una sansa prodotta.", ticket_id=ticket.pk)
     with transaction.atomic():
         lock_ledger()
+        # the owner read again under the ledger: a set_ownership(False) that committed while this
+        # waited moved the production to the mill (set_ownership holds the ledger too)
+        ticket = QueueTicket.objects.select_related("customer").filter(pk=ticket.pk).first()
+        if ticket is None:
+            raise PomaceError(400, "invalid_ticket", "Partita non trovata.", field="ticket_id")
+        if not customer_keeps(ticket, policy):
+            raise PomaceError(409, "pomace_not_customer", "La sansa di questa partita resta al frantoio.", ticket_id=ticket.pk)
         warnings = _stock_warning(ticket.customer_id, amount, occurred_at)
         movement = PM.objects.create(
             kind=PM.KIND_CUSTOMER_RETURN, direction=PM.DIRECTION_OUT, kg=amount, occurred_at=occurred_at,

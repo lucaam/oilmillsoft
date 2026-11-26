@@ -81,9 +81,10 @@ def test_the_checks_say_a_date_before_the_last_invoice_of_the_series(monkeypatch
     customer = h.company_customer()
     last = h.generated(h.free_draft(customer, LINES, issued_on="2026-12-10"))
     assert drafts.number_text(last) == "A/1"
-    # a TD01 of partite takes the day of its effettuazione: here before A/1
+    # the office dates a TD01 of partite at its effettuazione, before A/1 (by default it would take
+    # the day of A/1: test_einvoicing_final_review)
     ticket = h.closed_partita(customer, completed_at=h.aware(2026, 12, 3, 10, 0))
-    draft = h.partita_draft([ticket])
+    draft = h.partita_draft([ticket], issued_on="2026-12-03")
     assert (draft.series.code, draft.issued_on) == ("A", date(2026, 12, 3))
     checks = office.get(f"{URL}{draft.id}/checks/")
     assert checks.status_code == 200, checks.json()
@@ -126,13 +127,14 @@ def test_the_checks_say_a_date_before_the_last_invoice_of_the_series(monkeypatch
 def test_the_generation_reads_the_previous_date_again_under_the_counter(monkeypatch):
     """Both drafts pass the checks while the series is empty; the later one takes the counter
     first and holds it: the earlier one waits for it, then finds A/1 after its date (409, no
-    number), although its own checks, read without a lock, had found nothing."""
+    number), although its own checks, read without a lock, had found nothing. Two customers: the
+    generations of one customer follow one another at its row (credits.lock_customer), before the
+    checks."""
     h.reseed()
     h.configure_mill()
     _now(monkeypatch, 2026, 12, 14, 10, 0)
-    customer = h.company_customer()
-    late = h.free_draft(customer, LINES, issued_on="2026-12-10")
-    early = h.free_draft(customer, LINES, issued_on="2026-12-09")
+    late = h.free_draft(h.company_customer(), LINES, issued_on="2026-12-10")
+    early = h.free_draft(h.private_customer(), LINES, issued_on="2026-12-09")
     held = threading.Event()
     allocate, checks = numbering.allocate, issue.checks
     unlocked = {}

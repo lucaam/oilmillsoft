@@ -13,7 +13,9 @@ const { pickCustomer } = require('./helpers/weighings')
 // (F-01, F-02, F-11); a free invoice for a customer without CAP is blocked by the checks until
 // the customer is completed (F-04), and the customer's FatturaPA tab saves the recipient code; a
 // draft dated before the series' last invoice is held by the checks (date_before_previous) until
-// it is dated after it; the administrator issues the credit note TD04 of a delivered invoice
+// it is dated after it, while a TD01 of a partita paid yesterday is dated by default as the
+// series' last invoice (the warning date_after_effettuazione, the effettuazione in the file's
+// Causale) and a free deferred draft made immediate keeps its date; the administrator issues the credit note TD04 of a delivered invoice
 // (F-05) and, after a rejection with its errors, generates the file again and then voids it
 // (F-10); the mill's FatturaPA data,
 // the e-invoicing policy and the RT's commercial document with its POS mismatch (F-17). The
@@ -480,6 +482,75 @@ test.describe('Fatturazione elettronica', () => {
         await expect(flyout.locator('[data-test-subj="einvoice-check-date_before_previous"]')).toHaveCount(0)
         const invoice = await generate(page)
         expect(invoice).toMatchObject({ series: 'A', issued_on: today })
+      })
+    })
+  })
+
+  test("una fattura immediata pagata ieri si data come l'ultima della serie: l'avviso lo dice, il file indica l'effettuazione; un nuovo tipo non cancella la data", async ({ page }) => {
+    await withAdmin(async (e) => {
+      const today = e.today()
+      const yesterday = dayBefore(today)
+      test.skip(yesterday.slice(0, 4) !== today.slice(0, 4), 'on 1 January the series start again: nothing precedes')
+      const customer = await e.customer()
+      const line = { description: 'Servizio di stoccaggio', unit_price: '10.40', vat_rate: '4.00' }
+      // a partita picked up and paid in part yesterday: its effettuazione is yesterday
+      const credits = creditsApi(e.client.request)
+      const { ticket } = await credits.pickedUpPartita('WGFE', { customer })
+      expect((await e.client.post(`/queue-tickets/${ticket.id}/charges/close/`)).ok()).toBe(true)
+      await credits.pay(customer, '1.00', { received_on: yesterday, document_pending_reason: 'Fattura elettronica da emettere' })
+      // an invoice of today in the series A
+      await e.issue(await e.draft({ source: 'free', customer_id: customer.id, lines: [line], issued_on: today }))
+      await loginAs(page, 'office')
+      await page.goto('/einvoices')
+
+      let draft
+      await test.step('The draft takes the day of the last invoice of A, and says it is after the effettuazione', async () => {
+        await page.locator('[data-test-subj="einvoice-new-open"]').click()
+        const create = page.locator('[data-test-subj="einvoice-new"]')
+        await pickCustomer(page, create, customer.customer_number, { picker: 'einvoice-new-customer' })
+        await create.locator(`[data-test-subj="einvoice-new-ticket-${ticket.id}"]`).check()
+        const created = page.waitForResponse(post('/einvoices/'))
+        await press(page, create.locator('[data-test-subj="einvoice-new-save"]'))
+        const response = await created
+        expect(response.status()).toBe(201)
+        draft = await response.json()
+        expect(draft).toMatchObject({ series: 'A', issued_on: today })
+        const warning = { code: 'date_after_effettuazione', severity: 'info', effettuazione: yesterday, previous_date: today }
+        expect(draft.warnings).toEqual(expect.arrayContaining([expect.objectContaining(warning)]))
+        expect(draft.checks.errors).toEqual([])
+        const flyout = flyoutOf(page)
+        await expect(flyout.locator('[data-test-subj="einvoice-form-date"]')).toHaveValue(today)
+        await expect(flyout.locator('[data-test-subj="einvoice-warning-date_after_effettuazione"]')).toContainText(/effettuazione/)
+        await expect(flyout.locator('[data-test-subj="einvoice-check-date_after_effettuazione"]')).toContainText(/A\/\d+/)
+      })
+
+      await test.step('Generated with that date: the Causale of the file states the effettuazione', async () => {
+        const invoice = await generate(page)
+        expect(invoice).toMatchObject({ series: 'A', issued_on: today })
+        const download = page.waitForEvent('download')
+        await press(page, flyoutOf(page).locator('[data-test-subj="einvoice-download-xml"]'))
+        const xml = fs.readFileSync(await (await download).path(), 'utf8')
+        const [year, month, day] = yesterday.split('-')
+        expect(xml).toContain(`<Data>${today}</Data>`)
+        expect(xml).toContain(`<Causale>Data di effettuazione dell'operazione: ${day}/${month}/${year}</Causale>`)
+        await page.locator('[data-test-subj="einvoice-flyout"] [data-test-subj="euiFlyoutCloseButton"]').click()
+      })
+
+      await test.step('A free deferred draft made immediate keeps its date (a free TD01 has no default of its own)', async () => {
+        const deferred = await e.draft({ source: 'free', customer_id: customer.id, lines: [line], document_type: 'TD24' })
+        expect(deferred).toMatchObject({ series: 'D', issued_on: today })
+        await page.goto(`/einvoices?tab=drafts&einvoice=${deferred.id}`)
+        const flyout = flyoutOf(page)
+        await flyout.locator('[data-test-subj="einvoice-form-type"]').selectOption('TD01')
+        await expect(flyout.locator('[data-test-subj="einvoice-form-date"]')).toHaveValue(today)
+        const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1/einvoices/${deferred.id}/`))
+        await press(page, flyout.locator('[data-test-subj="einvoice-save"]'))
+        const response = await saved
+        expect(response.status()).toBe(200)
+        expect(response.request().postDataJSON()).toEqual({ document_type: 'TD01' })
+        expect(await response.json()).toMatchObject({ document_type: 'TD01', series: 'A', issued_on: today })
+        await expect(flyout.locator('[data-test-subj="einvoice-form-series"]')).toHaveValue('A')
+        await expect(flyout.locator('[data-test-subj="einvoice-form-date"]')).toHaveValue(today)
       })
     })
   })
