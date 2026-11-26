@@ -4,11 +4,10 @@ denomination (``certification_name``), and the open point "BIO lost in a transfe
 oil already in the destination of a transfer that makes it not organic gets a line whose code the
 administrator chooses. Time fixed on 25/11/2026 10:00 Europe/Rome; kg and litres as strings."""
 
-import threading
 from datetime import timedelta
 
 import pytest
-from django.db import close_old_connections, connection
+from django.db import connection
 from django.utils import timezone
 
 from oilmill.models import AdminPolicy, AuditEvent, SianOperation
@@ -17,6 +16,7 @@ from oilmill.services.sian import register, review
 from oilmill.tests.adm2_helpers import price_list
 from oilmill.tests.adm3_helpers import bottle_run, can, certified_deposit, criteria_lot, ddt, mill_data, request
 from oilmill.tests.factories import BottlingRunFactory, UserFactory
+from oilmill.tests.lock_helpers import interleave
 from oilmill.tests.sian_helpers import (
     NOW,
     TODAY,
@@ -214,42 +214,50 @@ def test_tl2_through_the_labelling_endpoint_and_the_register_api(client, monkeyp
     assert login(client, "viewer").get(f"{OPS}{tl2.id}/").status_code == 403
 
 
+LOCKS = ((stock, "lock_tanks"), (bottling, "_lock_order"))  # the first lock of a bottling path
+
+
 @pytest.mark.django_db(transaction=True)
-def test_tl2_a_labelling_racing_the_reversal_never_leaves_a_live_tl2(monkeypatch):
+@pytest.mark.parametrize("first", ["reverse", "label"])
+def test_tl2_a_labelling_racing_the_reversal_never_deadlocks_nor_leaves_a_live_tl2(monkeypatch, first):
+    """The labelling locks the lot's tank before its request, as the reversal does (§1.4: the tank,
+    the request, the lot). Before the fix it locked the request first: its TL2 references the tank,
+    and the deferred FK, checked at the commit, waited for the reversal holding the tank and
+    waiting for the request, so Postgres aborted one of them (DeadlockDetected). The interleaving
+    is forced: whichever comes first, the other waits at the tank, and the TL2 is never left live."""
     setup_time(monkeypatch)
     admin = UserFactory(role="admin")
     _c, _s, _o, run, _f, _b = _tl1(admin)
-    barrier = threading.Barrier(2)
-    outcomes, errors = {}, []
-
-    def act(name, call):
-        close_old_connections()
-        try:
-            barrier.wait()
-            call()
-            outcomes[name] = "ok"
-        except bottling.BottlingError as exc:
-            outcomes[name] = exc.code
-        except Exception as exc:  # pragma: no cover - reported by the assert below
-            errors.append(exc)
-        finally:
-            connection.close()
-
-    threads = [
-        threading.Thread(target=act, args=("label", lambda: bottling.record_labelling(run.id, actor=admin))),
-        threading.Thread(target=act, args=("reverse", lambda: bottling.reverse_run(run.id, reason="Confezioni contate due volte",
-                                                                                    actor=admin))),
-    ]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=20)
-    assert not errors, errors
-    assert outcomes["reverse"] == "ok" and outcomes["label"] in ("ok", "lot_reversed"), outcomes
+    label = ("label", lambda: bottling.record_labelling(run.id, actor=admin), LOCKS)
+    reverse = ("reverse", lambda: bottling.reverse_run(run.id, reason="Confezioni contate due volte", actor=admin), LOCKS)
+    leader, follower = (reverse, label) if first == "reverse" else (label, reverse)
+    result = interleave(monkeypatch, leader, follower, refusals=(bottling.BottlingError,))
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result  # the same first lock: the tank
+    assert result["outcomes"] == {"reverse": "ok", "label": "lot_reversed" if first == "reverse" else "ok"}
     assert line(f"run:{run.id}").status == "cancelled"
     rows = list(SianOperation.objects.filter(source_key=f"run:{run.id}:TL2"))
-    assert len(rows) == (1 if outcomes["label"] == "ok" else 0)
-    assert all(row.status == "cancelled" for row in rows)
+    assert [row.status for row in rows] == (["cancelled"] if first == "label" else [])
+    connection.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["tl", "label"])
+def test_tl2_a_labelling_racing_a_tl_of_the_same_request_and_tank_never_deadlocks(monkeypatch, first):
+    """A new TL of the same request from the same tank (the tank, then the request) and the
+    labelling of a lot of it: the same deadlock before the fix, the tank first now."""
+    setup_time(monkeypatch)
+    admin = UserFactory(role="admin")
+    _c, storage, order, run, five, _b = _tl1(admin)
+    label = ("label", lambda: bottling.record_labelling(run.id, actor=admin), LOCKS)
+    tl = ("tl", lambda: bottle_run(order, storage, "4.58", [(five, 1)], actor=admin, labelled=False), LOCKS)
+    leader, follower = (tl, label) if first == "tl" else (label, tl)
+    result = interleave(monkeypatch, leader, follower, refusals=(bottling.BottlingError,))
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result
+    assert result["outcomes"] == {"tl": "ok", "label": "ok"}
+    assert line(f"run:{run.id}:TL2").status == "draft"
+    assert order.runs.filter(reversed_at__isnull=True).count() == 2
     connection.close()
 
 

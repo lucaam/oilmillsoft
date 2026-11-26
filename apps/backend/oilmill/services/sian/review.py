@@ -4,8 +4,9 @@ withdraw a confirmation, discard, correct a line sent (revision), record a line 
 the portal; the codes, the customer's subject code, the ``sian`` policy, the deadlines.
 
 Every write locks the lines (§1.4: the SIAN lines by increasing id, then the counter of the
-progressive), recomputes the derived fields from the source where the rules say so (decision 1),
-writes an AuditEvent with the actor and publishes ``sian.updated`` after the commit. Refusals are
+progressive; a rettifica and a manual entry, which write a new line, lock the tanks of the key
+before its rows, ``lock_key_tanks``), recomputes the derived fields from the source where the
+rules say so (decision 1), writes an AuditEvent with the actor and publishes ``sian.updated`` after the commit. Refusals are
 ``SianError`` with a stable code. The permissions are the views' (``sian_confirm_roles``).
 """
 
@@ -137,6 +138,25 @@ def lines_for_update(ids):
     keys = set(SianOperation.objects.filter(pk__in=ids).values_list("source_key", flat=True))
     register.lock_keys(keys)
     return list(SianOperation.objects.select_for_update(of=("self",)).select_related(*LINE_RELATED).filter(pk__in=ids).order_by("id"))
+
+
+def lock_key_tanks(source_key, *, policy=None) -> dict:
+    """The tanks a new line of ``source_key`` may reference (those of its rows and of its fact now),
+    locked by id before the key's rows (§1.4: the tanks, then the SIAN lines). A revision or a
+    manual line written under the rows' lock references them, and its deferred foreign keys are
+    checked at the commit: with the rows only it would deadlock with a reversal of the fact (of a
+    lot, of a movement), which holds the tank and waits for the rows."""
+    from ..stock import lock_tanks  # services.stock imports the hooks, which import this package
+
+    if not source_key:
+        return {}
+    tanks = set()
+    for pair in SianOperation.objects.filter(source_key=source_key).values_list("tank_id", "tank_to_id"):
+        tanks.update(pair)
+    spec = sources.spec_for(source_key, policy=policy)
+    if spec is not None:
+        tanks.update((spec["tank_id"], spec["tank_to_id"]))
+    return lock_tanks(*tanks)
 
 
 def line_for_update(pk):
@@ -421,6 +441,8 @@ def rettifica(pk, *, reason, actor, action=UPDATE):
     if action not in (UPDATE, CANCEL):
         raise SianError(400, "invalid_action", "Azione della rettifica: update o cancel.", field="action")
     with transaction.atomic():
+        # 7. the tanks the revision references, before the rows (12)
+        lock_key_tanks(SianOperation.objects.filter(pk=pk).values_list("source_key", flat=True).first())
         line = line_for_update(pk)
         rows = register.lock_key(line.source_key)
         head = rows[-1]
@@ -610,6 +632,7 @@ def record_manual(data, *, actor):
     reason = clean_reason(data.get("reason"))
     policy = register.policy_now()
     with transaction.atomic():
+        lock_key_tanks(key, policy=policy)  # 7. the tanks the line references, before the rows (12)
         rows = register.lock_key(key)
         head = rows[-1] if rows else None
         if head is not None and head.status in SENT_STATUSES and head.action != CANCEL:

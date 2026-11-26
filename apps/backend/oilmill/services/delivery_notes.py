@@ -35,8 +35,10 @@ Wave G (WG-S): ``issue_pomace``, the DDT of a pomace exit (kind ``pomace``, one 
 its kg and weighing, the recipient the counterparty), in the same series per year; voided and
 printed as the others (the PDF names the "Destinatario").
 
-Lock order (§1.4): the requests of the lots, the lots, the bulk movements' rows (never their
-tanks), the DDT, then the counter. The SIAN hooks (``on_delivery_note``: the T9 of each lot and
+Lock order (§1.4): the tanks of the lots and of the bulk withdrawals (``bottling.lock_for_ddt``,
+as a TL and its reversal: the SIAN lines the hooks write reference them, and the deferred foreign
+keys are checked at the commit), the requests of the lots, the lots, the bulk movements' rows, the
+DDT, then the counter. The SIAN hooks (``on_delivery_note``: the T9 of each lot and
 the document of the T6 of the bulk lines; ``on_delivery_note_voided``) run after the writes;
 ``bottling.updated`` goes to the staff group once committed; the audit (``ddt.issued``,
 ``ddt.voided``, ``ddt.printed``) never names the customer.
@@ -289,8 +291,9 @@ def issue(*, customer, lines, issued_on=None, backdate_reason="", reason=None, t
     run_ids = sorted({run_id for _index, run_id, _format, _units in raw_packaged})
     movement_ids = sorted({movement_id for _index, movement_id in raw_bulk})
     with transaction.atomic():
-        known = dict(BottlingRun.objects.filter(pk__in=run_ids).values_list("id", "order_id"))
-        bottling.lock_orders(known.values())  # 11: the requests
+        # 7: the tanks of the lots and of the bulk (the SIAN lines reference them), 11: the requests
+        bulk_tanks = TankMovement.objects.filter(pk__in=movement_ids).values_list("storage_tank_id", flat=True)
+        bottling.lock_for_ddt(run_ids, tank_ids=list(bulk_tanks))
         runs = {run.id: run for run in BottlingRun.objects.select_for_update().filter(pk__in=run_ids).order_by("id")}  # the lots
         movements = {movement.id: movement for movement in TankMovement.objects.select_for_update().filter(pk__in=movement_ids).order_by("id")}
         runs = {run.id: run for run in BottlingRun.objects.filter(pk__in=list(runs)).select_related("tank").prefetch_related("lines__format")}
@@ -389,8 +392,9 @@ def void(note_id, *, reason, actor):
         raise BottlingError(404, "not_found", "DDT non trovato.")
     run_ids = sorted(set(found.lines.exclude(run__isnull=True).values_list("run_id", flat=True)))
     with transaction.atomic():
-        order_ids = sorted(set(BottlingRun.objects.filter(pk__in=run_ids).values_list("order_id", flat=True)))
-        bottling.lock_orders(order_ids)  # 11: the requests, the lots, the DDT
+        # 7: the tanks of the lots and of the bulk; 11: the requests, the lots, the DDT
+        bulk_tanks = found.lines.filter(tank_movement__isnull=False).values_list("tank_movement__storage_tank_id", flat=True)
+        order_ids = bottling.lock_for_ddt(run_ids, tank_ids=list(bulk_tanks))
         list(BottlingRun.objects.select_for_update().filter(pk__in=run_ids).order_by("id").values_list("id", flat=True))
         note = DeliveryNote.objects.select_for_update().select_related("customer").get(pk=note_id)
         if note.status != DeliveryNote.STATUS_ISSUED:
