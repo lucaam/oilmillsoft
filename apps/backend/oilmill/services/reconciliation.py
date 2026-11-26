@@ -685,8 +685,10 @@ def actions_for(item, *, can_close, admin, sian_confirm=False):
 
 def partite_queryset(*, campaign, date_from=None, date_to=None, with_items=False, code=None, q=None):
     """The partite with a completed milling in ``campaign`` (by the date of the milling's end,
-    Europe/Rome), filtered; newest first."""
+    Europe/Rome), filtered; newest first. The third-party ones only (wave H, H0-1: an own partita has
+    no customer, no credit and nothing to certify)."""
     queryset = QueueTicket.objects.filter(
+        account=QueueTicket.ACCOUNT_THIRD_PARTY,
         batch__completed_at__isnull=False,
         batch__completed_at__date__gte=max(campaign.start_date, date_from) if date_from else campaign.start_date,
         batch__completed_at__date__lte=min(campaign.end_date, date_to) if date_to else campaign.end_date,

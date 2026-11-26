@@ -52,13 +52,53 @@ MAX = Decimal("99999999.99")
 
 class RtAdapter:
     """The interface of a cash register adapter: ``record`` registers a document the till issued;
-    a driver may also ``issue`` it (a later package)."""
+    a driver may also ``issue`` it (a later package).
+
+    Wave H (WH-R, docs/specs/parere-ondata-h.md §5.2 point 3; **owner: WH-R**): a driver that talks to
+    the till (``issues = True``) implements, with its I/O always **outside** the database transaction
+    and an idempotency key per sale (before issuing again it asks ``last_document``):
+    ``issue(sale, *, idempotency_key) -> {serial, number, issued_on, amounts}``, ``void(original)``,
+    ``refund(original, lines)``, ``last_document()`` and ``status()``. The ``manual`` adapter issues
+    nothing: the operator copies the till's document and the counter sale confirms it with
+    ``record``."""
 
     name = ""
     issues = False
 
     def record(self, data, *, actor):
         raise NotImplementedError
+
+    def issue(self, sale, *, idempotency_key):
+        raise NotImplementedError
+
+    def void(self, original):
+        raise NotImplementedError
+
+    def refund(self, original, lines):
+        raise NotImplementedError
+
+    def last_document(self):
+        raise NotImplementedError
+
+    def status(self):
+        raise NotImplementedError
+
+
+# the field of a ``record`` body naming the counter sale the document certifies (wave H, WH-R)
+RETAIL_SALE_FIELD = "retail_sale_id"
+
+
+def retail_branch(document, data, *, actor):
+    """The counter sale of a commercial document of the till (wave H, §5.2 point 2; **owner: WH-R**):
+    with ``retail_sale_id`` the confirmation of a ``RetailSale`` in ``draft`` (the amount equal to the
+    document's: 409 ``rt_amount_mismatch``; its ``retail_sale`` movements of the finished product;
+    the sale closed), called by ``record`` in its transaction after the document is created.
+    Placeholder: without ``retail_sale_id`` nothing; with it 400 ``retail_sale_not_available`` (the
+    counter is not there yet)."""
+    if data.get(RETAIL_SALE_FIELD) in (None, ""):
+        return None
+    raise EInvoiceError(400, "retail_sale_not_available", "La vendita al banco non è ancora disponibile.",
+                        field=RETAIL_SALE_FIELD)
 
 
 def _credit_error(exc):
@@ -96,7 +136,8 @@ def _customer_ids(customer_id, original_id, links):
     found = set(QueueTicket.objects.filter(pk__in=ticket_ids).values_list("customer_id", flat=True)) if ticket_ids else set()
     if credit_ids:
         found |= set(PartitaCredit.objects.filter(pk__in=credit_ids).values_list("customer_id", flat=True))
-    return found
+    # an own partita has no customer (wave H): its link is refused later (own_partita_not_supported)
+    return {customer_id for customer_id in found if customer_id is not None}
 
 
 def _lock_customers(customer_ids):
@@ -255,6 +296,8 @@ class ManualRtAdapter(RtAdapter):
                     credits.link_payment_document(payment_id, {"fiscal_document_id": document.id}, actor=actor)
             except credits.CreditError as exc:
                 raise _credit_error(exc) from None
+            if kind == FiscalDocument.RT_SALE:
+                retail_branch(document, data, actor=actor)  # wave H (WH-R): the counter sale it certifies
             audit("rt_document.recorded", {
                 "document_id": document.id, "rt_document_kind": kind, "rt_serial": serial, "number": number,
                 "issued_on": issued_on.isoformat(), "amount": text(amount), "amount_cash": text(split["amount_cash"]),

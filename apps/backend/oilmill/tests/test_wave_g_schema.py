@@ -178,11 +178,13 @@ def test_the_wave_g_sections_of_the_policy():
     assert set(AdminPolicy.SECTIONS) == {
         "compliance", "stock", "credits", "notifications", "bottling", "sian", "byproducts", "spreading", "quality",
         "einvoicing", "haccp",
+        # wave H (H0-7): test_wave_h_schema
+        "own_account", "cooperative", "booking", "labels", "retail", "plant",
     }
-    # no field in two sections, and no new configurable role field in wave G
+    # no field in two sections, and no new configurable role field in wave G (wave H's: test_wave_h_schema)
     names = [name for fields in AdminPolicy.SECTIONS.values() for name in fields]
     assert len(names) == len(set(names))
-    assert AdminPolicy.ROLE_FIELDS == (
+    assert AdminPolicy.ROLE_FIELDS[:4] == (
         "oil_correction_roles", "stock_adjustment_roles", "reconciliation_close_roles", "sian_confirm_roles")
 
 
@@ -311,13 +313,14 @@ def test_a_section_patch_validates_every_field(client, section, body, field):
 
 @pytest.mark.django_db
 def test_the_wave_g_capabilities():
-    assert CAPABILITIES == {
+    wave_g = {
         "quality.read": STAFF, "quality.write": STAFF, "byproducts.pomace": STAFF, "spreading.write": STAFF,
         "einvoice.issue": STAFF, "einvoice.void": ADMINS, "haccp.write": STAFF, "haccp.training": ADMINS,
         "quality.policy": ADMINS, "spreading.policy": ADMINS, "einvoicing.policy": ADMINS, "haccp.policy": ADMINS,
     }
+    assert {name: CAPABILITIES[name] for name in wave_g} == wave_g  # wave H adds its own (test_wave_h_schema)
     users = {role: UserFactory(role=role) for role in ("superuser", "admin", "office", "tablet", "forklift", "viewer")}
-    for name, roles in CAPABILITIES.items():
+    for name, roles in wave_g.items():
         permission = capability(name)
         assert (permission.capability, permission.__name__) == (name, f"Capability_{name.replace('.', '_')}")
         for role, user in users.items():

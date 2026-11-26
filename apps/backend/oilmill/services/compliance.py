@@ -60,6 +60,11 @@ Domain review of wave E (docs/specs/amministrazione-revisione-ondata-e.md):
   carried to the next campaign as ``to_reconfirm``; A9: the free weighings of the previous
   campaign's last days; A10: the customer's document never after the weighing; A11: the monthly
   registration of the mixed destination; A12: a past threshold version with a reason.
+
+Wave H (H0-1): the fascicolo rule is the customer's: an own partita (conto proprio, no customer) is
+not guarded at its start (``guard_milling_start`` gives no warning; the suppliers' fascicolo is
+checked at the intake by WH-P) and an oil correction of its batch never crosses a customer's
+threshold; the audit of its corrections carries ``customer_number`` null.
 """
 
 import logging
@@ -93,6 +98,7 @@ from ..preconditions import check_version
 from . import oil as oil_service
 from . import reconciliation, sian_hooks, staff_alerts, stock, thresholds
 from .audit import record as audit
+from .partita import customer_number_of, is_third_party
 
 logger = logging.getLogger(__name__)
 
@@ -926,7 +932,10 @@ def guard_milling_start(ticket, *, actor, reason=None) -> list:
     The evaluation is the group's (A5) with the prudent yield of the guard: a manual yield below
     the history counts as the history (A7). ``reason``: a text (``other``) or a structured reason
     ``{reason_code, reason_date, reason}`` (A8, ``structured_reason``). A producer without a
-    fascicolo whose price list has a molenda also gets ``MOLENDA_WITHOUT_FASCICOLO`` (A1)."""
+    fascicolo whose price list has a molenda also gets ``MOLENDA_WITHOUT_FASCICOLO`` (A1). An own
+    partita (H0-1) has no customer to guard: ``[]``."""
+    if not is_third_party(ticket):
+        return []
     policy_row = current_policy()
     try:
         ctx = Context(policy=policy_row, guard=True)
@@ -1784,7 +1793,7 @@ def _batch_kg_now(batch):
 
 def _correction_payload(correction, ticket, **extra):
     return {"correction_id": correction.id, "batch_id": correction.batch_id, "ticket_id": ticket.id,
-            "queue_number": ticket.queue_number, "customer_number": ticket.customer.customer_number,
+            "queue_number": ticket.queue_number, "customer_number": customer_number_of(ticket),
             "deviation_percent": str(correction.deviation_percent),
             "cumulative_deviation_percent": text(correction.cumulative_deviation_percent),
             "crosses_fascicolo_threshold": correction.crosses_fascicolo_threshold,
@@ -1807,7 +1816,10 @@ def _threshold_crossing(ticket, batch, before_kg, after_kg):
     the CUAA group across the fascicolo threshold (either way) in the campaign of the milling,
     for a producer without a fascicolo and without a sale destination (which needs one anyway).
     ``{"crosses", "data"}``, ``data`` for the audit (kg as strings). Without the legal threshold
-    the crossing cannot be ruled out: it counts as one (``threshold_missing``)."""
+    the crossing cannot be ruled out: it counts as one (``threshold_missing``). An own partita has
+    no customer, hence no threshold (H0-1)."""
+    if not is_third_party(ticket):
+        return {"crosses": False, "data": {}}
     try:
         ctx = Context(batch_campaign(batch))
         position = evaluate(ticket.customer_id, ctx=ctx)
@@ -2000,7 +2012,7 @@ def correction_body(correction, *, user=None, role=None, policy_roles=None):
         "batch_id": correction.batch_id,
         "ticket_id": ticket.id,
         "queue_number": ticket.queue_number,
-        "customer_number": ticket.customer.customer_number,
+        "customer_number": customer_number_of(ticket),
         "status": correction.status,
         "reason": correction.reason,
         "measured_unit": correction.measured_unit,

@@ -16,6 +16,9 @@ The fonts, the page sizes, the logo and the paragraph and table styles come from
 (F0), shared with the delivery notes of ADM-3.
 
 The PIN is returned in clear once, to the caller, and is never logged, audited or stored.
+
+Wave H (H0-1): the customer copy, the one with the PIN of the portal, of a weighing of account
+``own`` or in an own partita answers 409 ``own_partita_not_supported``; its mill copy prints.
 """
 
 from dataclasses import dataclass
@@ -32,6 +35,7 @@ from config.current_user import get_current_request
 from ..models import AppConfiguration, Campaign, DeliveryReceipt, PublicLink, Weighing
 from ..public_payloads import mask_customer_name, public_absolute_url
 from . import audit, numbering, pdf, pins
+from .partita import require_third_party_weighing
 
 FORMATS = pdf.FORMATS
 COPIES = ("customer", "mill")  # printable from the API; "portal" is render_pdf's only
@@ -91,6 +95,10 @@ def print_receipt(weighing_id, *, actor, fmt="t80", copy="customer", lang="it") 
     with transaction.atomic():
         # lock order (spec §3.3): the weighing, then its receipt, the counter and the link
         weighing = Weighing.objects.select_for_update().get(pk=weighing_id)
+        if copy == "customer":
+            # H0-1: the PIN opens the customer portal, which the mill's own olives do not have (409
+            # own_partita_not_supported); the mill copy, without a PIN, stays (WH-P's purchase receipt)
+            require_third_party_weighing(weighing)
         if weighing.customer_id is None:
             raise ReceiptError(
                 "customer_required", "Assegna un cliente alla pesata prima di stampare la ricevuta.", status=409

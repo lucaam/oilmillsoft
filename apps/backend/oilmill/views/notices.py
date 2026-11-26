@@ -5,6 +5,9 @@ Included by config/urls.py under /api/v1/ before the router: paths here are rela
 Permissions are declarative (oilmill.permissions). ``POST /notifications/customer/`` keeps its
 path in config/urls.py (``profile_public.send_customer_notification`` is this module's
 ``CustomerNotificationSendView``). Errors are ``{detail, code}``; logic in services.notices.
+Wave H (H0-1): the notices of an own partita (conto proprio: no customer) answer 409
+``own_partita_not_supported``: the send, the list with its availability, the preview with its
+values; the bulk "notify every ready" leaves them out.
 """
 
 from django.db import transaction
@@ -19,6 +22,7 @@ from ..models import Customer, CustomerNotification, NotificationTemplate, Queue
 from ..permissions import ADMINS, STAFF, roles_required
 from ..services import notices
 from ..services.audit import record as audit
+from ..services.partita import require_third_party
 
 TEMPLATE_TEXT_FIELDS = ("subject", "body", "is_active")
 
@@ -229,9 +233,10 @@ class CustomerNotificationSendView(APIView):
         if channels is None:
             return error("Selezionare almeno un canale tra email e sms.", "invalid_channels")
         ticket_id = _int_or_none(request.data.get("ticket_id"))
-        ticket = QueueTicket.objects.filter(pk=ticket_id).only("id", "status").first() if ticket_id else None
+        ticket = QueueTicket.objects.filter(pk=ticket_id).only("id", "status", "account").first() if ticket_id else None
         if ticket is None:
             return error("Partita non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
+        require_third_party(ticket)  # wave H (H0-1): 409 own_partita_not_supported, whatever its state
         created = notices.request_notifications(ticket.id, channels, actor=request.user) if ticket.status in notices.READY_STATUSES else None
         if created is None:
             return error("L'avviso è disponibile solo per moliture completate.", "ticket_not_ready")

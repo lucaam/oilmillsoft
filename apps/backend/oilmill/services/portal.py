@@ -22,6 +22,10 @@ partita (``views.portal``).
 - ``receipt_pdf(link, *, fmt, lang)``: the receipt's portal copy (masked name, never a PIN).
 
 The PIN and the portal key are never logged, audited or stored in clear.
+
+Wave H (H0-1): the portal is the customers': for a weighing of account ``own`` or in an own partita
+(conto proprio) ``unlock`` (before counting the attempt), ``portal_data`` and ``receipt_pdf`` answer
+409 ``own_partita_not_supported`` (``partita.require_third_party_weighing``).
 """
 
 import math
@@ -46,6 +50,7 @@ from ..public_payloads import (
     portal_weighing,
 )
 from . import audit, pins, pricing, receipts, staff_alerts
+from .partita import require_third_party_weighing
 
 # The counters of the birth-date unlock (views.profile_public: UNLOCK_*), shared with the PIN;
 # a test keeps the two in step.
@@ -92,6 +97,7 @@ def unlock(link, pin, *, actor) -> dict:
     """``{portal_key, expires_in}`` for the link's current PIN; ``PortalError`` otherwise (see
     the module doc). The counters change under the link's row lock and are committed before
     a refusal is raised."""
+    require_third_party_weighing(link.weighing)  # H0-1: never an attempt counted on the mill's own olives
     candidate = _pin_text(pin)
     if candidate is None:
         raise PortalError(400, "invalid_pin", "Il PIN è di 6 cifre: lo trovi sulla ricevuta.")
@@ -230,7 +236,9 @@ def _prediction(ticket):
 def portal_data(link, *, request) -> dict:
     """The portal of the link's partita (see the module doc); for a delivery not yet in a
     partita, the delivery alone."""
-    weighing = Weighing.objects.select_related("customer", "cultivar", "receipt__campaign").get(pk=link.weighing_id)
+    weighing = Weighing.objects.select_related("customer", "cultivar", "receipt__campaign", "queue_ticket").get(
+        pk=link.weighing_id)
+    require_third_party_weighing(weighing)
     ticket = _partita_of(weighing)
     batch = _related(ticket, "batch") if ticket is not None else None
     settlement = _related(ticket, "settlement") if ticket is not None else None
@@ -258,6 +266,7 @@ def receipt_pdf(link, *, fmt=DEFAULT_RECEIPT_FORMAT, lang="it"):
     except receipts.ReceiptError as error:
         raise PortalError(400, error.code, error.detail) from None
     weighing = Weighing.objects.select_related("customer", "cultivar", "queue_ticket").get(pk=link.weighing_id)
+    require_third_party_weighing(weighing)
     pdf = receipts.render_pdf(weighing, fmt=fmt, copy="portal", lang=lang, masked=True)
     receipt = DeliveryReceipt.objects.select_related("campaign").filter(weighing=weighing).first()
     if receipt is not None:

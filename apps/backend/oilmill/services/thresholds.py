@@ -53,6 +53,27 @@ BOLLO_AMOUNT = "BOLLO_AMOUNT"
 # seeded (the table was not read, a question for the commercialista), so not in CODES: until a row
 # exists, ``value`` raises ThresholdMissing (``compensation_rate_missing``, WG-F)
 AGRI_COMPENSATION_OLIVE_OIL = "AGRI_COMPENSATION_OLIVE_OIL"
+# wave H (docs/specs/parere-ondata-h.md §0 H0-6; migration 0112): the six hours of the olive traders
+# (DM MASAF 18/9/2024 art. 1 c. 2, from 1/7/2025: a warning for the mill), the payment terms of the
+# agricultural products and the extra points of the late interest (D.Lgs. 198/2021 art. 4 cc. 1-2), the
+# minimum length of a contract (art. 3 c. 4), the x-height of the origin on the label (L. 9/2013 art. 1
+# c. 2). AGRI_COMPENSATION_OLIVES, the compensation rate of the olives for the self-invoice of a
+# purchase (WH-P), is named and NOT seeded, as AGRI_COMPENSATION_OLIVE_OIL
+OLIVE_TRADER_DELIVERY_HOURS = "OLIVE_TRADER_DELIVERY_HOURS"
+AGRI_PAYMENT_DAYS_PERISHABLE = "AGRI_PAYMENT_DAYS_PERISHABLE"
+AGRI_PAYMENT_DAYS_NON_PERISHABLE = "AGRI_PAYMENT_DAYS_NON_PERISHABLE"
+AGRI_LATE_PAYMENT_EXTRA_POINTS = "AGRI_LATE_PAYMENT_EXTRA_POINTS"
+AGRI_CONTRACT_MIN_MONTHS = "AGRI_CONTRACT_MIN_MONTHS"
+LABEL_ORIGIN_MIN_X_HEIGHT_MM = "LABEL_ORIGIN_MIN_X_HEIGHT_MM"
+AGRI_COMPENSATION_OLIVES = "AGRI_COMPENSATION_OLIVES"
+WAVE_H_CODES = (
+    OLIVE_TRADER_DELIVERY_HOURS,
+    AGRI_PAYMENT_DAYS_PERISHABLE,
+    AGRI_PAYMENT_DAYS_NON_PERISHABLE,
+    AGRI_LATE_PAYMENT_EXTRA_POINTS,
+    AGRI_CONTRACT_MIN_MONTHS,
+    LABEL_ORIGIN_MIN_X_HEIGHT_MM,
+)
 WAVE_G_CODES = (
     COLD_EXTRACTION_MAX_C,
     SPREADING_AV_TRADITIONAL_M3_HA,
@@ -75,6 +96,7 @@ CODES = (
     B2B_TERMS_AGREEMENT_OVER,
     DEFAULT_VAT_RATE,
     *WAVE_G_CODES,
+    *WAVE_H_CODES,
 )
 
 

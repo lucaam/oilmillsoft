@@ -361,7 +361,9 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
         from django.contrib.postgres.aggregates import ArrayAgg
         from django.db.models import Count, Min
 
-        qs = Weighing.objects.filter(is_validated=True, queue_ticket__isnull=True, customer__isnull=False)
+        # wave H: the own deliveries (conto proprio) are not suggested for a customer's partita
+        qs = Weighing.objects.filter(is_validated=True, queue_ticket__isnull=True, customer__isnull=False,
+                                     account=Weighing.ACCOUNT_THIRD_PARTY)
         rows = qs.values("customer", *GROUP_FIELDS).annotate(
             total_kg=Sum("net_kg"),
             first_validated=Min("validated_at"),

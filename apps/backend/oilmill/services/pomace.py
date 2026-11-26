@@ -86,6 +86,7 @@ from ..models import (
 )
 from . import archive, staff_alerts
 from .audit import record as audit
+from .partita import is_third_party, require_third_party
 
 logger = logging.getLogger(__name__)
 
@@ -422,7 +423,10 @@ def _require_percent(policy):
 
 
 def customer_keeps(ticket, policy=None) -> bool:
-    """Whether the customer keeps the pomace of ``ticket``: its own choice, else the policy."""
+    """Whether the customer keeps the pomace of ``ticket``: its own choice, else the policy. Never
+    for an own partita (wave H, §1.2 point 5: the pomace of the mill's own milling is the mill's)."""
+    if not is_third_party(ticket):
+        return False
     if ticket.customer_keeps_pomace is not None:
         return bool(ticket.customer_keeps_pomace)
     policy = policy or AdminPolicy.get_current()
@@ -534,6 +538,7 @@ def set_ownership(ticket_id, value, *, actor):
         ticket = _lock_partita(ticket_id)
         if ticket is None:
             raise PomaceError(404, "not_found", "Partita non trovata.")
+        require_third_party(ticket)  # H0-1: the pomace of an own partita is the mill's, no choice
         before = {"customer_keeps_pomace": ticket.customer_keeps_pomace, "customer_keeps": customer_keeps(ticket, policy)}
         ticket.customer_keeps_pomace = value
         ticket.save(update_fields=["customer_keeps_pomace", "updated_at"])

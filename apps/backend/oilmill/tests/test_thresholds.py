@@ -60,6 +60,13 @@ def test_the_seeded_thresholds_are_in_force_today():
         "DEFERRED_INVOICE_DAY": "15",
         "BOLLO_THRESHOLD": "77.47",
         "BOLLO_AMOUNT": "2",
+        # wave H (H0-6, 0112): AGRI_COMPENSATION_OLIVES is named but not seeded, not in CODES
+        "OLIVE_TRADER_DELIVERY_HOURS": "6",
+        "AGRI_PAYMENT_DAYS_PERISHABLE": "30",
+        "AGRI_PAYMENT_DAYS_NON_PERISHABLE": "60",
+        "AGRI_LATE_PAYMENT_EXTRA_POINTS": "4",
+        "AGRI_CONTRACT_MIN_MONTHS": "12",
+        "LABEL_ORIGIN_MIN_X_HEIGHT_MM": "1.2",
     }
     assert set(thresholds.CODES) == set(expected)
     for code, value in expected.items():

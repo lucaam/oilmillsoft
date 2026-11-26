@@ -53,6 +53,10 @@ for the privacy consultant):
   or above ``CASH_LIMIT`` (D.Lgs. 231/2007 art. 49; a missing threshold leaves cash out too); a
   text that names cash anyway (an edited template) is skipped with ``cash_not_allowed``, and
   the preview warns about it. The amounts are gross: the seeded texts say "IVA inclusa" (C2).
+
+Wave H (H0-1): an own partita (conto proprio) has no customer to notify: ``availability``,
+``values_for`` and ``request_notifications`` answer 409 ``own_partita_not_supported``
+(``partita.require_third_party``) and ``bulk_candidates`` leaves it out.
 """
 
 import logging
@@ -85,6 +89,7 @@ from ..models import (
 )
 from . import oil
 from .audit import record as audit
+from .partita import require_third_party
 
 logger = logging.getLogger(__name__)
 
@@ -350,6 +355,7 @@ def proposes_cash(*texts) -> bool:
 
 
 def values_for(ticket, language: str, *, config=None, base_url=None, create_link=True) -> dict:
+    require_third_party(ticket)  # H0-1: an own partita has no customer to write to
     config = config or AppConfiguration.get_current()
     return format_values(
         raw_values(ticket),
@@ -417,7 +423,9 @@ def check(ticket, channel: str, *, event=EVENT_OIL_READY, config=None) -> Check:
 
 
 def availability(ticket, *, event=EVENT_OIL_READY) -> dict:
-    """``{channel: {ok, reason}}`` for the buttons of a partita (also "not ready")."""
+    """``{channel: {ok, reason}}`` for the buttons of a partita (also "not ready"); 409
+    ``own_partita_not_supported`` for an own partita (H0-1)."""
+    require_third_party(ticket)
     config = AppConfiguration.get_current()
     result = {}
     for channel in CHANNELS:
@@ -497,6 +505,7 @@ def request_notifications(ticket_id, channels, *, actor, event=EVENT_OIL_READY, 
         raise ValueError(f"unknown event {event!r}")
     with transaction.atomic():
         ticket = _locked_ticket(ticket_id)
+        require_third_party(ticket)  # H0-1: 409 own_partita_not_supported
         if ticket is None or ticket.status not in READY_STATUSES:
             return None
         if skip_if_notified and CustomerNotification.objects.filter(ticket=ticket, event=event).filter(_notified_q()).exists():
@@ -539,9 +548,10 @@ def request_notifications(ticket_id, channels, *, actor, event=EVENT_OIL_READY, 
 
 def bulk_candidates(event=EVENT_OIL_READY):
     """Completed partite without a ``sent`` notice, or a ``queued`` one not expired, for
-    ``event``."""
+    ``event``; the third-party ones only (H0-1: an own partita has no customer to notify)."""
     notified = CustomerNotification.objects.filter(event=event).filter(_notified_q()).values("ticket_id")
-    return QueueTicket.objects.filter(status=QueueTicket.STATUS_COMPLETED).exclude(pk__in=notified).order_by("pk")
+    return (QueueTicket.objects.filter(status=QueueTicket.STATUS_COMPLETED, account=QueueTicket.ACCOUNT_THIRD_PARTY)
+            .exclude(pk__in=notified).order_by("pk"))
 
 
 def is_expired(notification, now=None) -> bool:

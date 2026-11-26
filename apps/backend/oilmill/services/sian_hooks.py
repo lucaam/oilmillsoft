@@ -13,7 +13,7 @@ Contract of every hook:
 
 | Hook | Source keys |
 |---|---|
-| ``on_milling_completed``, ``on_oil_recorded``, ``on_oil_corrected``, ``on_destination_changed`` | ``batch:<id>:T0A`` and ``batch:<id>:T0B`` (only one exists: the destination's; none without oil) |
+| ``on_milling_completed``, ``on_oil_recorded``, ``on_oil_corrected``, ``on_destination_changed`` | ``batch:<id>:T0A`` and ``batch:<id>:T0B`` (only one exists: the destination's; none without oil); for an own partita (wave H) ``batch:<id>:B3``, ``B0``, ``B1``, ``B2`` (WH-P's specs) |
 | ``on_milling_reopened`` | the lines of the partita never sent are deleted (the partita may go back to the queue) |
 | ``on_tank_movement`` | ``movement:<id>`` (T6, TP1/SP, C4; a transfer on its out, once its in exists, after the ``declass:<out id>:*`` of the DOP/IGP oil it mixes and of the organic oil of the destination it makes not organic), ``mix:<id>``; nothing for ``milling_load``, ``correction``, ``opening_balance``, ``bottling_unload``, ``legacy`` |
 | ``on_movement_reversed`` | the same keys: the fact is gone |
@@ -43,9 +43,11 @@ def _sync(keys, *, actor, reason=""):
 
 
 def _batch_keys(batch):
+    """T0A/T0B of a third-party milling; B3, B0, B1, B2 of an own one (wave H, H0-5)."""
+    from .partita import is_third_party
     from .sian import register
 
-    return register.batch_keys(batch.pk)
+    return register.batch_keys(batch.pk, own=not is_third_party(batch.ticket))
 
 
 def on_milling_completed(batch, *, actor):

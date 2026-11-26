@@ -5,11 +5,12 @@ from django.core.management.base import BaseCommand, CommandError
 
 from oilmill.device_auth import issue_device_token
 from oilmill.models import DeviceToken
+from oilmill.permissions import PLANT_SCOPE
 from oilmill.services.quality_cold import TEMPERATURE_SCOPE
 
 # Public development defaults (docker-compose.yml): never valid with debug off.
 DEVELOPMENT_KEYS = {"dev-scale-token-0123456789abcdef", "dev-forklift-token-0123456789abcdef",
-                    "dev-temperature-token-0123456789abcdef"}
+                    "dev-temperature-token-0123456789abcdef", "dev-plant-token-0123456789abcdef"}
 
 # name -> (env var holding the key, allowed Weighing.source values, scopes)
 DEVICES = {
@@ -17,13 +18,16 @@ DEVICES = {
     "forklift": ("OILMILL_FORKLIFT_DEVICE_TOKEN", ["forklift.log"], [DeviceToken.SCOPE_INGEST]),
     # wave G (WG-Q): the temperature probes of the millings, no weighing source
     "temperature": ("OILMILL_TEMPERATURE_DEVICE_TOKEN", [], [TEMPERATURE_SCOPE]),
+    # wave H (H0-8, WH-I): the plant gateway (OPC-UA/Modbus, read only), no weighing source
+    "plant": ("OILMILL_PLANT_DEVICE_TOKEN", [], [PLANT_SCOPE]),
 }
 
 
 class Command(BaseCommand):
     help = (
-        "Create/update the device tokens of the scale reader, the forklift daemon and the temperature "
-        "probes from OILMILL_SCALE_DEVICE_TOKEN / OILMILL_FORKLIFT_DEVICE_TOKEN / OILMILL_TEMPERATURE_DEVICE_TOKEN "
+        "Create/update the device tokens of the scale reader, the forklift daemon, the temperature probes and "
+        "the plant gateway from OILMILL_SCALE_DEVICE_TOKEN / OILMILL_FORKLIFT_DEVICE_TOKEN / "
+        "OILMILL_TEMPERATURE_DEVICE_TOKEN / OILMILL_PLANT_DEVICE_TOKEN "
         "(idempotent, run at startup). "
         "Devices whose variable is unset are left untouched."
     )

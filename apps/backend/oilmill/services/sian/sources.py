@@ -26,6 +26,13 @@ code ``verified=False`` until checked).
 | ``manual:<hex>`` | a line recorded by hand on the portal with no fact behind it (``review.record_manual``) | T10, O0, T11, O1, Z: never a spec |
 | ``pomace:<id>`` | a pomace exit or the pomace a customer takes away (WG-S, services.pomace; ``PomaceMovement``) | G3 (a pomace plant or another Italian company, a biogas of another company, a spreading on third-party land), G4, G5, G9 (the mill's own reuse); a waste and the customer's pomace ``needs_code`` (G9 / TG<n> suggested: Q-ICQRF-6, Q-ICQRF-8); kg in ``pomace_kg``, the DDT of the pomace or the FIR as document |
 | ``pomace_inventory:<id>`` | the difference of a pomace inventory (``PomaceInventory``) | G6 (physical below the book) or G7 (above), kg in ``pomace_kg`` |
+| ``run:<id>``, ``run:<id>:TL2`` of a lot of the mill (H0-11, no owner) | the mill's own packaging | L or L1, and L2 (guida v6 §8.11.6): the same spec as a customer's lot, the mill's |
+| ``batch:<id>:B3``, ``batch:<id>:B0``, ``batch:<id>:B1``, ``batch:<id>:B2`` (wave H, H0-5) | a completed milling of an own partita | B3, or B0 + B1/B2 (``own_milling_codes``). Placeholder: none yet (WH-P); T0A/T0B never for an own partita |
+| ``intake:<id>``, ``intake_day:<supplier>:<aaaammgg>`` (H0-5) | an ``OliveIntake``, or a supplier's day | A1/A2/A3, AP. Placeholder (WH-P) |
+| ``sale:<id>`` (H0-5) | a bulk oil sale | S1/S2/S3, S4, S5. Placeholder (WH-P) |
+| ``retail:<run id>:<aaaa-Wss>`` (or ``<aaaammgg>``, H0-5) | a lot sold at the counter in a week (or a day) | S0. Placeholder (WH-R) |
+| ``fg_movement:<id>`` (H0-5) | a movement of the finished product | C8, X, S6, S9. Placeholder (WH-E) |
+| ``ddt:<id>:run:<run id>`` of a lot of the mill | a sale of packaged oil of the mill | S1/S2/S3 in litres. Placeholder (WH-E): never a T9 |
 
 No line for ``milling_load``, ``correction`` (the T0B's ``batch:*`` follows the oil),
 ``opening_balance``, ``legacy`` (the base of the register) and ``bottling_unload`` (the TL).
@@ -58,6 +65,7 @@ from ...models import (
     MillingBatch,
     OilClassification,
     OilSettlement,
+    QueueTicket,
     SianOperation,
     TankMovement,
     Weighing,
@@ -69,13 +77,19 @@ TM = TankMovement
 ANY = object()
 
 KEY_PATTERN = re.compile(
-    r"^(?:batch:(?P<batch>\d+):(?P<mode>T0A|T0B)|movement:(?P<movement>\d+)|mix:(?P<mix>\d+)"
+    r"^(?:batch:(?P<batch>\d+):(?P<mode>T0A|T0B|B3|B0|B1|B2)|movement:(?P<movement>\d+)|mix:(?P<mix>\d+)"
     r"|run:(?P<run>\d+)(?::(?P<run_step>TL2))?"
     r"|ddt:(?P<ddt>\d+):run:(?P<ddt_run>\d+)|settlement:(?P<settlement>\d+):c4"
     r"|declass:(?P<declass>\d+):(?P<declass_side>src|dst:(?:\d+|mill)|bio:(?:\d+|mill))"
     r"|classification:(?P<classification>\d+)|manual:(?P<manual>[0-9a-f]{32})"
-    r"|pomace:(?P<pomace>\d+)|pomace_inventory:(?P<pomace_inventory>\d+))$"
+    r"|pomace:(?P<pomace>\d+)|pomace_inventory:(?P<pomace_inventory>\d+)"
+    # wave H (H0-5): the own account (WH-P), the counter (WH-R), the finished product (WH-E)
+    r"|intake:(?P<intake>\d+)|intake_day:(?P<intake_day_supplier>\d+):(?P<intake_day>\d{8})"
+    r"|sale:(?P<sale>\d+)|retail:(?P<retail_run>\d+):(?P<retail_period>\d{4}-W\d{2}|\d{8})"
+    r"|fg_movement:(?P<fg_movement>\d+))$"
 )
+# the codes of a milling of the own account (H0-5): B3, or B0 with B1 or B2 (``own_milling_codes``)
+OWN_BATCH_CODES = ("B3", "B0", "B1", "B2")
 MOVEMENT_KINDS = (TM.KIND_MOLENDA_UNLOAD, TM.KIND_RETURN_BULK, TM.KIND_MOLENDA_LOAD, TM.KIND_LOSS, TM.KIND_TRANSFER_OUT)
 MIX_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD)  # a transfer's mix is its own declassification
 MOLENDA_T6_NOTE = "Scarico di olio dal conto terzi per acquisto diretto del frantoio (molenda)"
@@ -158,6 +172,42 @@ def pomace_key(movement_id) -> str:
 def pomace_inventory_key(inventory_id) -> str:
     """The difference of a pomace inventory (WG-S)."""
     return f"pomace_inventory:{inventory_id}"
+
+
+# wave H (H0-5): the keys of the own account, the counter and the finished product, registered by
+# their packages here (as WG-S and WG-Q did); their specs are placeholders until then
+
+
+def intake_key(intake_id) -> str:
+    """The A1/A2/A3 (or AP) of one ``OliveIntake`` (``a1_aggregation=per_weighing``, WH-P)."""
+    return f"intake:{intake_id}"
+
+
+def intake_day_key(supplier_id, day) -> str:
+    """The daily A1 of a supplier (``a1_aggregation=daily_per_supplier``, guida v6 p. 63; WH-P):
+    ``intake_day:<supplier id>:<aaaammgg>``."""
+    return f"intake_day:{supplier_id}:{day:%Y%m%d}"
+
+
+def sale_key(sale_id) -> str:
+    """The S1/S2/S3 (S4, S5) of a bulk oil sale (WH-P)."""
+    return f"sale:{sale_id}"
+
+
+def retail_key(run_id, period) -> str:
+    """The S0 of a lot of the mill sold at the counter (WH-R): ``period`` is a date (a day of the
+    week: the ISO week ``aaaa-Wss``, the default ``retail_s0_period=weekly``) or the text of the
+    period itself (``aaaa-Wss``, or ``aaaammgg`` for ``daily``)."""
+    if hasattr(period, "isocalendar"):
+        year, week, _weekday = period.isocalendar()
+        period = f"{year}-W{week:02d}"
+    return f"retail:{run_id}:{period}"
+
+
+def fg_movement_key(movement_id) -> str:
+    """The line of a movement of the finished product (WH-E, WH-R): C8 of a return, X of an
+    emptying, S6/S9, a breakage (``needs_code``)."""
+    return f"fg_movement:{movement_id}"
 
 
 def parse_key(source_key):
@@ -479,8 +529,14 @@ def _batch_bounds(batch, completion_day):
 
 
 def batch_spec(batch_id, mode, policy):
+    if mode in OWN_BATCH_CODES:
+        return own_batch_spec(batch_id, mode, policy)
     batch = MillingBatch.objects.select_related("ticket__campaign").filter(pk=batch_id).first()
     if batch is None or batch.completed_at is None:
+        return None
+    if batch.ticket.account == QueueTicket.ACCOUNT_OWN:
+        return None  # H0-1: T0A/T0B are the third-party millings; an own one registers B3 or B0 + B1/B2
+    if batch.sian_mode == MillingBatch.SIAN_MODE_OWN:
         return None
     current = "T0B" if batch.sian_mode == MillingBatch.SIAN_MODE_T0B else "T0A"
     if current != mode:
@@ -818,8 +874,11 @@ def run_spec(run_id, policy):
     run = BottlingRun.objects.filter(pk=run_id).first()
     if run is None or run.reversed_at is not None or _before_start(run.performed_on, policy):
         return None
-    spec = _spec(run_key(run.id), code="TL" if run.labelled else "TL1", operation_date=run.performed_on, moment=run.performed_at,
-                 customer_id=run.owner_id, is_third_party=True, tank_id=run.tank_id, bottling_run_id=run.id,
+    # H0-11: a lot of the mill (no owner) is the mill's own packaging, L or L1 (guida v6 §8.11.6)
+    third = run.owner_id is not None
+    code = ("TL" if run.labelled else "TL1") if third else ("L" if run.labelled else "L1")
+    spec = _spec(run_key(run.id), code=code, operation_date=run.performed_on, moment=run.performed_at,
+                 customer_id=run.owner_id, is_third_party=third, tank_id=run.tank_id, bottling_run_id=run.id,
                  tank_movement_id=run.tank_movement_id, oil_kg=quantize(run.bulk_kg), oil_liters=quantize(run.liters_obtained),
                  category=normalize_category(run.category), category_mode="fixed",
                  dop=_run_dop(run) if run.certification else {}, **run_provenance(run, policy))
@@ -870,8 +929,9 @@ def labelling_spec(run_id, policy):
     # the lot's category; a lot recorded without one (before the vocabulary) takes its TL's, else
     # the office chooses it
     category = normalize_category(run.category) or _tl_category(run.id)
-    return _spec(labelling_key(run.id), code="TL2", operation_date=day, moment=run.labelled_at, customer_id=run.owner_id,
-                 is_third_party=True, tank_id=run.tank_id, bottling_run_id=run.id, oil_liters=liters,
+    third = run.owner_id is not None  # H0-11: L2 for a lot of the mill
+    return _spec(labelling_key(run.id), code="TL2" if third else "L2", operation_date=day, moment=run.labelled_at,
+                 customer_id=run.owner_id, is_third_party=third, tank_id=run.tank_id, bottling_run_id=run.id, oil_liters=liters,
                  category=category, category_mode="fixed" if category else "derived",
                  dop=_run_dop(run) if run.certification else {}, **run_provenance(run, policy))
 
@@ -885,6 +945,9 @@ def ddt_spec(note_id, run_id, policy):
     if not lines:
         return None
     run = BottlingRun.objects.filter(pk=run_id).first()
+    if run is None or run.owner_id is None:
+        # H0-11: a lot of the mill leaves with a sale (S1/S2/S3 in litres with the lot, WH-E), not a T9
+        return mill_lot_ddt_spec(note, run, lines, policy)
     liters = sum((line.liters or ZERO for line in lines), ZERO).quantize(CENT)
     provenance = run_provenance(run, policy)
     return _spec(ddt_key(note.id, run_id), code="T9", operation_date=note.issued_on,
@@ -992,6 +1055,58 @@ def pomace_inventory_spec(inventory_id, policy):
                  moment=movement.occurred_at, pomace_kg=quantize(movement.kg), category_mode="fixed", notes=notes[:1000])
 
 
+# --- wave H (H0-5): the seams of the own account, the counter and the finished product -----------
+# Placeholders with their final signatures: each returns the spec of its key (module doc) or None;
+# None today, so no draft is born until its package fills it.
+
+
+def own_batch_spec(batch_id, code, policy):
+    """``batch:<id>:B3`` (olives and oil, tank, category "in attesa" by default, origin, organic,
+    the "a freddo" of the batch and the DOP fields; always for a DOP/IGP provenance:
+    ``dop_requires_b3``), or ``batch:<id>:B0`` with ``batch:<id>:B1``/``B2`` (``own_milling_codes``)
+    of a completed milling of an own partita. Placeholder (owner: WH-P): None."""
+    return None
+
+
+def intake_spec(intake_id, policy):
+    """``intake:<id>``: A1/A2/A3 by the supplier's area (``countries.counterparty_area``), AP for the
+    own harvest; the document of the supplier (``customer_ddt``) or the mill's ``receipt``.
+    Placeholder (owner: WH-P): None."""
+    return None
+
+
+def intake_day_spec(supplier_id, day, policy):
+    """``intake_day:<supplier>:<aaaammgg>``: the daily A1 of a supplier, the receipts' numbers in the
+    document ("da 12 a 14"). Placeholder (owner: WH-P): None."""
+    return None
+
+
+def sale_spec(sale_id, policy):
+    """``sale:<id>``: S1/S2/S3 by the buyer's area, S4, S5; ``principal_customer`` for a
+    triangulation (guida v6 p. 83). Placeholder (owner: WH-P): None."""
+    return None
+
+
+def retail_spec(run_id, period, policy):
+    """``retail:<run id>:<aaaa-Wss>`` (or ``<aaaammgg>`` with ``retail_s0_period=daily``): the S0 of
+    the litres of a lot sold at the counter in the period, dated the Sunday of the week (or the day).
+    Placeholder (owner: WH-R): None."""
+    return None
+
+
+def fg_movement_spec(movement_id, policy):
+    """``fg_movement:<id>``: the line of a movement of the finished product (C8 of a return, X of an
+    emptying, S6, S9; a breakage ``needs_code``). Placeholder (owner: WH-E; WH-R the returns): None."""
+    return None
+
+
+def mill_lot_ddt_spec(note, run, lines, policy):
+    """``ddt:<id>:run:<run id>`` of a lot of the mill (no owner): the sale of its packages (S1/S2/S3
+    in litres with the lot, by the buyer's area, with the DDT ``product_sale``), never a T9.
+    Placeholder (owner: WH-E): None."""
+    return None
+
+
 def is_pomace_key(source_key) -> bool:
     match = parse_key(source_key)
     return bool(match and (match.group("pomace") or match.group("pomace_inventory")))
@@ -1026,6 +1141,20 @@ def spec_for(source_key, *, policy=None):
         return pomace_spec(int(groups["pomace"]), policy)
     if groups["pomace_inventory"]:
         return pomace_inventory_spec(int(groups["pomace_inventory"]), policy)
+    if groups["intake"]:
+        return intake_spec(int(groups["intake"]), policy)
+    if groups["intake_day"]:
+        try:
+            day = datetime.strptime(groups["intake_day"], "%Y%m%d").date()
+        except ValueError:
+            return None  # not a day
+        return intake_day_spec(int(groups["intake_day_supplier"]), day, policy)
+    if groups["sale"]:
+        return sale_spec(int(groups["sale"]), policy)
+    if groups["retail_run"]:
+        return retail_spec(int(groups["retail_run"]), groups["retail_period"], policy)
+    if groups["fg_movement"]:
+        return fg_movement_spec(int(groups["fg_movement"]), policy)
     return None  # a manual line: no fact behind it
 
 

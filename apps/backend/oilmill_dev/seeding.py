@@ -48,6 +48,7 @@ from oilmill.models import (
     EInvoice,
     EInvoiceReceipt,
     EInvoiceTransmission,
+    FinishedGoodsMovement,
     FiscalDocument,
     FiscalDocumentCredit,
     HaccpEntry,
@@ -59,6 +60,7 @@ from oilmill.models import (
     OilCorrection,
     OilSample,
     OilSettlement,
+    OliveIntake,
     PartitaCharge,
     PartitaCredit,
     Payment,
@@ -67,6 +69,7 @@ from oilmill.models import (
     PomaceMovement,
     PriceList,
     PriceListItem,
+    ProductArticle,
     ProtectedFile,
     QueueTicket,
     ReconciliationItem,
@@ -77,6 +80,8 @@ from oilmill.models import (
     SpreadingParcel,
     SSOIdentity,
     StorageTank,
+    SupplierPayment,
+    SupplierPaymentAllocation,
     TankMovement,
     UserProfile,
     VegetationWaterContainer,
@@ -172,6 +177,14 @@ def wipe_operational_data():
     OilAnalysis.objects.all().delete()  # PROTECT on samples, laboratories, panels, certificates
     OilSample.objects.all().delete()  # PROTECT on tanks, owners, partite and lots
     ProtectedFile.objects.all().delete()  # after every row that cites one
+    # wave H (H0): the payments to the suppliers and their allocations, the olive intakes (PROTECT on
+    # weighings, suppliers, campaigns), the movements of the finished product (reversals first; PROTECT
+    # on lots, formats and DDT)
+    SupplierPaymentAllocation.objects.all().delete()
+    SupplierPayment.objects.all().delete()
+    OliveIntake.objects.all().delete()
+    FinishedGoodsMovement.objects.filter(reverses__isnull=False).delete()  # a reversal PROTECTs its movement
+    FinishedGoodsMovement.objects.all().delete()
     DeliveryNote.objects.all().delete()  # its lines PROTECT runs, formats and movements
     BottlingRun.objects.all().delete()  # PROTECT on its movement, tank, owner and request
     BottlingOrder.objects.all().delete()
@@ -201,9 +214,10 @@ def wipe_operational_data():
     QueueTicket.objects.all().delete()
     Weighing.objects.all().delete()
     Customer.objects.all().delete()
-    PriceListItem.objects.all().delete()  # before the by-products they price (PROTECT)
+    PriceListItem.objects.all().delete()  # before the by-products and the articles they price (PROTECT)
     PriceList.objects.all().delete()
     ByProduct.objects.all().delete()
+    ProductArticle.objects.all().delete()  # wave H (H0-10): the articles of the mill, their formats stay
     AuditEvent.objects.all().delete()
     # numbering restarts too (ticket numbers per campaign, positions, customer numbers)
     Counter.objects.all().delete()
