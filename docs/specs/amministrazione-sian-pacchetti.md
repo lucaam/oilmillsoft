@@ -122,7 +122,8 @@ Ogni ondata chiude con un'integrazione (WP-INT-E, WP-INT-F: §14). Al massimo ci
   10. punti di riconciliazione;
   11. ordini e lotti di confezionamento, DDT;
   12. righe SIAN, per id crescente;
-  13. contatori (`numbering.allocate`), sempre per ultimi.
+  13. contatori (`numbering.allocate`), sempre per ultimi. Eccezione innocua: `record_run` e l'emissione del DDT prendono il loro contatore prima delle righe SIAN del fatto nuovo, che nessun'altra transazione può ancora tenere (documentato in `services/bottling.py`).
+- **Righe che citano una botte** (correzione dell'ondata G). Le FK di Django su Postgres sono `DEFERRABLE INITIALLY DEFERRED`: chi scrive una riga che cita una botte (una riga SIAN, un movimento, un ordine con la botte preferita) prende `FOR KEY SHARE` sulla botte **al COMMIT**. Chi tiene altre righe e scrive una riga che cita una botte deve quindi bloccare prima la botte, anche se non la modifica; altrimenti va in deadlock con chi tiene la botte `FOR UPDATE` e aspetta quelle righe (etichettatura contro storno del TL, rettifica SIAN contro storno, DDT contro storno del ritiro). Lo stesso vale per il cliente, che più moduli bloccano `FOR UPDATE`.
 
 ### 1.5 Seam e hook tra pacchetti
 E0 e F0 creano questi moduli con le firme definitive e un comportamento neutro; il proprietario li completa. Cambiare una firma richiede una *richiesta di fondamenta* all'orchestratore (competitor §5.1, punto 2).
@@ -1206,7 +1207,7 @@ Formati iniziali (`0080`, il reverse elimina quelli non usati): `LAT5` latta 5 L
   - in una richiesta o in un TL un formato oltre il limite → 400 `format_not_packaged`;
   - un formato usato non si elimina (409 `format_in_use`), si disattiva.
 - **Richiesta**: righe formato × quantità; i litri attesi sono Σ quantità × capacità. Il cliente deve avere giacenza in deposito, altrimenti solo l'avviso `no_stock`: la giacenza si verifica al TL.
-- **Esecuzione TL** (`POST /bottling/orders/{id}/runs/`), sotto lock: ordine, botte, poi contatore.
+- **Esecuzione TL** (`POST /bottling/orders/{id}/runs/`), sotto lock: botte, ordine, poi contatore (§1.4).
   - Corpo: `tank_id`, `bulk_kg` (misurato), righe `{format_id, units}`, `performed_at` (non futuro, al massimo 6 giorni indietro), `category`.
   - `liters` di riga = unità × capacità, con quantize 0,01. `liters_obtained` = Σ righe. **Mai** kg / densità.
   - Movimento `stock.move(kind=bottling_unload, owner=cliente, kg=bulk_kg, liters=liters_obtained)`: 409 `stock_negative` se la giacenza non basta.
