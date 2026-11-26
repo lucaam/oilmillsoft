@@ -1038,6 +1038,20 @@ class AppConfiguration(models.Model):
         max_length=7, blank=True, default="", db_default="", validators=[sdi_recipient_code_validator]
     )
     pec = models.EmailField(blank=True, default="", db_default="")
+    # wave G (WG-F, §3.3): the mill's seat (Sede of CedentePrestatore) in the FatturaPA's own
+    # fields: ``registered_office`` is a free text for the prints, the e-invoice needs the street,
+    # the house number, the CAP, the comune, the province and the country apart
+    # (``mill_fiscal_data_missing`` names the missing ones). Written by the administrators from the
+    # settings like the other FatturaPA data
+    seat_address = models.CharField(max_length=60, blank=True, default="", db_default="")
+    seat_street_number = models.CharField(max_length=8, blank=True, default="", db_default="")
+    seat_postal_code = models.CharField(
+        max_length=5, blank=True, default="", db_default="",
+        validators=[RegexValidator(r"^[0-9]{5}$", "CAP: cinque cifre.")],
+    )
+    seat_city = models.CharField(max_length=60, blank=True, default="", db_default="")
+    seat_province = models.CharField(max_length=2, blank=True, default="", db_default="", validators=[rea_office_validator])
+    seat_country_code = models.CharField(max_length=2, default="IT", db_default="IT", validators=[country_validator])
     oidc_enabled = models.BooleanField(default=False)
     oidc_provider_url = models.CharField(
         max_length=255,
@@ -4422,6 +4436,9 @@ class EInvoice(models.Model):
     STATUS_DELIVERED = "delivered"
     STATUS_ISSUED_NOT_DELIVERED = "issued_not_delivered"
     STATUS_REJECTED = "rejected"
+    # WG-F: a rejected e-invoice (NS) that will not be sent again with its number (ADMINS, with a
+    # reason): its FiscalDocument is voided, a new invoice (``replaces``) bills the same operations
+    STATUS_DISCARDED = "discarded"
     STATUS_CHOICES = [
         (STATUS_DRAFT, "Draft"),
         (STATUS_GENERATED, "Generated"),
@@ -4429,9 +4446,23 @@ class EInvoice(models.Model):
         (STATUS_DELIVERED, "Delivered (RC)"),
         (STATUS_ISSUED_NOT_DELIVERED, "Issued, not delivered (MC)"),
         (STATUS_REJECTED, "Rejected (NS)"),
+        (STATUS_DISCARDED, "Discarded after a rejection"),
     ]
     # the states that certify (§3.4): delivered, or issued and at the customer's disposal
     CERTIFYING_STATUSES = (STATUS_DELIVERED, STATUS_ISSUED_NOT_DELIVERED)
+    # WG-F: what the draft was built from (services.einvoicing.drafts)
+    SOURCE_PARTITA = "partita"
+    SOURCE_BYPRODUCT_SALE = "byproduct_sale"
+    SOURCE_FREE = "free"
+    SOURCE_CREDIT_NOTE = "credit_note"
+    SOURCE_SELF_INVOICE = "self_invoice"
+    SOURCE_CHOICES = [
+        (SOURCE_PARTITA, "Partite (charges)"),
+        (SOURCE_BYPRODUCT_SALE, "By-product sale"),
+        (SOURCE_FREE, "Free lines"),
+        (SOURCE_CREDIT_NOTE, "Credit note of an invoice"),
+        (SOURCE_SELF_INVOICE, "Self-invoice of the molenda (art. 34 c. 6)"),
+    ]
 
     document_type = models.CharField(max_length=4, choices=DOCUMENT_TYPE_CHOICES)
     series = models.ForeignKey(EInvoiceSeries, on_delete=models.PROTECT, related_name="einvoices")
@@ -4464,12 +4495,36 @@ class EInvoice(models.Model):
     generated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     sent_at = models.DateTimeField(null=True, blank=True)
     sent_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    # WG-F (migration 0100): the source of the draft; whether its amounts were entered gross (the
+    # price list's ``included`` mode: the VAT is taken out per rate, so the gross is what was paid)
+    source = models.CharField(max_length=16, choices=SOURCE_CHOICES, default=SOURCE_FREE, db_default=SOURCE_FREE)
+    prices_include_vat = models.BooleanField(default=True, db_default=True)
+    # DatiPagamento, only when the office says how the customer pays (ModalitaPagamento MPxx)
+    payment_method = models.CharField(max_length=4, blank=True, default="", db_default="")
+    payment_due_date = models.DateField(null=True, blank=True)
+    byproduct_sale = models.ForeignKey(
+        "ByProductSale", on_delete=models.PROTECT, null=True, blank=True, related_name="einvoices"
+    )
+    rejected_at = models.DateTimeField(null=True, blank=True)
+    discarded_at = models.DateTimeField(null=True, blank=True)
+    discarded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    discard_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    # the discarded (rejected) invoice this one is issued for, with a new number and date
+    replaces = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True, related_name="replaced_by")
+    # the copy the office gave the customer (no recipient code nor PEC, an MC, a self-invoice's
+    # copy to the producer)
+    courtesy_copy_done_at = models.DateTimeField(null=True, blank=True)
+    courtesy_copy_done_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    # an administrator invoiced partite already certified by another document (§3.7, F-16): why
+    certification_override_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
 
     class Meta:
         ordering = ["-created_at", "-id"]
         constraints = [
             models.UniqueConstraint(fields=["series", "year", "number"], condition=models.Q(number__isnull=False),
                                     name="uq_einvoice_number_per_series_year"),
+            models.CheckConstraint(condition=~models.Q(status="discarded") | models.Q(discarded_at__isnull=False),
+                                   name="einvoice_discarded_at"),
             # a draft has no number; from the generation on it has its number, date, file and document
             models.CheckConstraint(
                 condition=models.Q(status="draft")
@@ -4517,6 +4572,24 @@ class EInvoiceLine(models.Model):
         DeliveryNote, on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice_lines"
     )
     other_data = models.JSONField(default=list, db_default=[], blank=True)
+    # WG-F (migration 0100): what the line bills, and its gross (what the customer pays for it: the
+    # entered amount when the draft's prices include VAT, else the net plus its share of the VAT)
+    KIND_CHARGE = "charge"
+    KIND_BYPRODUCT = "byproduct"
+    KIND_MOLENDA_OIL = "molenda_oil"
+    KIND_STAMP_DUTY = "stamp_duty"
+    KIND_CREDIT = "credit"
+    KIND_FREE = "free"
+    KIND_CHOICES = [
+        (KIND_CHARGE, "Charge of a partita"),
+        (KIND_BYPRODUCT, "By-product sold"),
+        (KIND_MOLENDA_OIL, "Oil of the molenda (self-invoice)"),
+        (KIND_STAMP_DUTY, "Stamp duty charged to the customer"),
+        (KIND_CREDIT, "Line of a credit note"),
+        (KIND_FREE, "Free line"),
+    ]
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES, default=KIND_FREE, db_default=KIND_FREE)
+    amount_gross = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
 
     class Meta:
         ordering = ["einvoice", "line_number"]
@@ -4533,6 +4606,37 @@ class EInvoiceLine(models.Model):
 
     def __str__(self) -> str:
         return f"Riga {self.line_number} della fattura {self.einvoice_id}"
+
+
+class EInvoiceTransmission(models.Model):
+    """One file of an e-invoice sent to the SdI (WG-F, migration 0100): the first generation and
+    every correction sent again after a rejection (NS) with the same number and date. The file
+    name (``IT<IdCodice>_<progressive>.xml``) is unique: the SdI refuses a name already received.
+    The receipts name the file they answer (``NomeFile``); the e-invoice's ``xml_file``,
+    ``file_name`` and ``transmission_progressive`` are those of its latest transmission. Never
+    deleted (the retention of the policy ``einvoice_retention_years``)."""
+
+    einvoice = models.ForeignKey(EInvoice, on_delete=models.PROTECT, related_name="transmissions")
+    file = models.ForeignKey(ProtectedFile, on_delete=models.PROTECT, related_name="einvoice_transmissions")
+    file_name = models.CharField(max_length=60, unique=True)
+    progressive = models.CharField(max_length=10)
+    schema_version = models.CharField(max_length=8)
+    spec_version = models.CharField(max_length=8, blank=True, default="", db_default="")
+    sha256 = models.CharField(max_length=64)
+    generated_at = models.DateTimeField()
+    generated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    sent_at = models.DateTimeField(null=True, blank=True)
+    sent_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    sdi_id = models.CharField(max_length=40, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["einvoice", "generated_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(sha256__regex=r"^[0-9a-f]{64}$"), name="einvoice_transmission_sha256"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Invio {self.file_name} della fattura {self.einvoice_id}"
 
 
 class EInvoiceReceipt(models.Model):
@@ -4557,6 +4661,10 @@ class EInvoiceReceipt(models.Model):
     errors = models.JSONField(default=list, db_default=[], blank=True)
     imported_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     imported_at = models.DateTimeField(auto_now_add=True)
+    # WG-F (migration 0100): the file it answers (null for the receipts imported before)
+    transmission = models.ForeignKey(
+        EInvoiceTransmission, on_delete=models.PROTECT, null=True, blank=True, related_name="receipts"
+    )
 
     class Meta:
         ordering = ["-imported_at", "-id"]

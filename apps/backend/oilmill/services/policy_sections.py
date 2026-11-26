@@ -180,7 +180,19 @@ def _haccp_checks(merged, errors):
         errors["haccp_storage_min_celsius"] = "La minima deve essere sotto la massima."
 
 
-SECTION_CHECKS = {"quality": _quality_checks, "spreading": _spreading_checks, "haccp": _haccp_checks}
+def _einvoicing_checks(merged, errors):
+    """WG-F: the adapters exist (services.einvoicing.ADAPTERS, services.einvoicing.rt.RT_ADAPTERS)."""
+    from . import einvoicing
+    from .einvoicing import rt
+
+    if "einvoice_adapter" not in errors and merged["einvoice_adapter"] not in einvoicing.ADAPTERS:
+        errors["einvoice_adapter"] = "Adattatore non disponibile: " + ", ".join(sorted(einvoicing.ADAPTERS)) + "."
+    if "rt_adapter" not in errors and merged["rt_adapter"] not in rt.RT_ADAPTERS:
+        errors["rt_adapter"] = "Adattatore non disponibile: " + ", ".join(sorted(rt.RT_ADAPTERS)) + "."
+
+
+SECTION_CHECKS = {"quality": _quality_checks, "spreading": _spreading_checks, "haccp": _haccp_checks,
+                  "einvoicing": _einvoicing_checks}
 
 
 def validate(section, body, policy):

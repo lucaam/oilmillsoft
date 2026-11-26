@@ -15,7 +15,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('oilmill', '0095_g0_seed_haccp_registers'),
+        ('oilmill', '0101_wgf_seed_einvoicing_codes'),  # after WG-F (0100-0101)
     ]
 
     operations = [

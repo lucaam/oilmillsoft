@@ -1,0 +1,735 @@
+"""The drafts of the e-invoices (WG-F, docs/specs/parere-ondata-g.md §3.2-§3.4, §3.9): built from what
+they bill, edited while they are drafts, never numbered (the number comes at the generation).
+
+``create(data, *, actor) -> (einvoice, warnings)``, ``source``:
+
+- ``partita`` ``{ticket_ids, document_type: TD01|TD24}``: the closed charges of the partite of one
+  customer (409 ``charges_open``), each line gross as the partita's summary says (review C2: what
+  the customer pays), the molenda's lines too: the service is invoiced for its total, cash plus
+  the value of the oil (permuta, review C1). A partita already in an e-invoice that is not
+  discarded: 409 ``already_invoiced {ticket_id, einvoice_id, status}``; already certified by
+  another document (an import from Fatture in Cloud, a manual one): 409 ``already_certified``,
+  unless an administrator gives ``override_reason`` (the view lets only the ADMINS send it). A
+  line whose item is not the milling and has no rate of its own: 400 ``vat_rate_required`` (the
+  default rate is the oil's, for the milling only); a rate of zero: 400 ``vat_nature_required``;
+- ``byproduct_sale`` ``{sale_id, document_type?}``: the lines of a sale (their frozen VAT and
+  gross), a sale with a customer (400 ``customer_required``), not voided, not certified already;
+- ``free`` ``{customer_id, prices_include_vat?, lines: [{description, quantity?, unit?,
+  unit_price, vat_rate, vat_nature?, delivery_note_id?}]}``: lines entered by the office (gross
+  or net per ``prices_include_vat``, default the price list's policy), a DDT of the customer per
+  line for a TD24 of goods;
+- ``self_invoice`` ``{ticket_id, unit_price?}``: the self-invoice of the oil of the molenda given by
+  an exempt agricultural producer (DPR 633/72 art. 34 c. 6; from 2027 TU IVA art. 133 c. 5):
+  TD01 in the series of the self-invoices (AF), the producer as the seller and the mill as the
+  buyer, SoggettoEmittente CC; quantity the molenda's kg, the value per kg the delivery's (the
+  price list's ``oil_value_per_kg``) unless given, the taxable kg × value at the cent, the VAT at
+  the compensation rate ``AGRI_COMPENSATION_OLIVE_OIL`` (409 ``compensation_rate_missing`` while
+  it is not set: the opinion did not read the table); 409 ``self_invoice_not_exempt`` for a
+  producer that is not ``agri_exempt``, ``no_molenda`` without a molenda;
+- ``credit_note(original_id, data, *, actor)`` (ADMINS): the TD04 of an issued invoice (delivered or
+  issued without delivery: 409 ``original_not_issued``), its lines copied, the original named
+  (DatiFattureCollegate), ``reason`` required; 400 ``credit_note_requires_original``,
+  ``credit_note_customer_mismatch``; 409 ``already_credited``. Its certification voids the
+  original's FiscalDocument (``fiscal_cancellation`` with the TD04's number and date).
+
+Common fields: ``issued_on`` (never in the future), ``series`` (a code among the active series
+that number the document type; default ``A``, ``AF`` for the self-invoices), ``notes`` (printed as
+Causale), ``payment_method`` (MPxx) and ``payment_due_date`` (DatiPagamento).
+
+``update(einvoice_id, data, *, actor)``: a draft's header fields, its customer and lines when it is
+``free``, a line's ``description``; ``refresh`` rebuilds the lines from the source; ``delete``
+removes a draft (it consumed no number). From ``generated`` on: 409 ``document_immutable``.
+
+Every change recomputes the amounts (services.einvoicing.amounts) and the stamp duty (§3.3: the
+lines whose nature counts for it above ``BOLLO_THRESHOLD`` give ``BOLLO_AMOUNT`` virtual; with the
+policy ``bollo_charged_to_customer`` a line "Rimborso imposta di bollo" N1 bills it; never on a
+self-invoice). Audit ``einvoice.draft_created`` / ``draft_updated`` / ``draft_deleted`` with ids,
+codes and amounts.
+"""
+
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.db import transaction
+from django.utils import timezone
+
+from ...models import (
+    AdminPolicy,
+    ByProductSale,
+    Customer,
+    DeliveryNote,
+    EInvoice,
+    EInvoiceLine,
+    EInvoiceSeries,
+    MillingBatch,
+    OilSettlement,
+    PriceList,
+    PriceListItem,
+    QueueTicket,
+)
+from .. import credits, pricing, staff_alerts, thresholds
+from ..audit import record as audit
+from . import amounts, tables
+from .common import (
+    GRAM,
+    MAX_QUANTITY,
+    MAX_UNIT_PRICE,
+    PRICE_STEP,
+    ZERO,
+    EInvoiceError,
+    money,
+    optional_text,
+    parse_day,
+    parse_decimal,
+    parse_id,
+    reason_text,
+    text,
+    user_or_none,
+)
+from .parties import latin
+
+MAX_LINES = 200
+DRAFT_SOURCES = (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_BYPRODUCT_SALE, EInvoice.SOURCE_FREE, EInvoice.SOURCE_SELF_INVOICE)
+INVOICE_TYPES = (EInvoice.TD01, EInvoice.TD24)
+BILLING_TYPES = (EInvoice.TD01, EInvoice.TD02, EInvoice.TD24)
+UNITS = {
+    PriceListItem.UNIT_KG: "kg", PriceListItem.UNIT_QUINTAL: "q.le", PriceListItem.UNIT_HOUR: "ore",
+    PriceListItem.UNIT_PIECE: "pz", PriceListItem.UNIT_KG_MONTH: "kg/mese",
+}
+PAYMENT_METHODS = tuple(f"MP{n:02d}" for n in range(1, 24))
+STAMP_DUTY_DESCRIPTION = "Rimborso imposta di bollo"
+STAMP_DUTY_NATURE = "N1"
+OIL_DESCRIPTION = "Olio di oliva ceduto in permuta (molenda)"
+
+
+def _publish(einvoice, actor=None):
+    staff_alerts.publish("einvoice.updated", actor=actor, id=einvoice.id, status=einvoice.status)
+
+
+def _immutable(einvoice):
+    return EInvoiceError(409, "document_immutable",
+                         "La fattura è già generata: si annulla con una nota di credito, o si corregge e si reinvia "
+                         "dopo uno scarto.", einvoice_id=einvoice.id, status=einvoice.status)
+
+
+def locked(einvoice_id):
+    einvoice = EInvoice.objects.select_for_update(of=("self",)).select_related("customer", "series").filter(
+        pk=einvoice_id).first()
+    if einvoice is None:
+        raise EInvoiceError(404, "not_found", "Fattura elettronica non trovata.")
+    return einvoice
+
+
+def number_text(einvoice):
+    """The Numero of the file: ``A/12`` (series and number; the year is the date's)."""
+    if einvoice.number is None:
+        return None
+    return f"{einvoice.series.code}/{einvoice.number}"
+
+
+# --- series and header fields ------------------------------------------------------------------
+
+
+def series_for(code, document_type, *, self_invoice):
+    queryset = EInvoiceSeries.objects.filter(is_active=True, self_invoice=self_invoice,
+                                             document_types__contains=[document_type])
+    if code not in (None, ""):
+        series = queryset.filter(code=code).first() if isinstance(code, str) else None
+        if series is None:
+            raise EInvoiceError(400, "invalid_series", "Serie non attiva o che non numera questo tipo di documento.",
+                                field="series", document_type=document_type)
+        return series
+    series = queryset.filter(code="AF" if self_invoice else "A").first() or queryset.order_by("code").first()
+    if series is None:
+        raise EInvoiceError(409, "series_missing", "Nessuna serie attiva numera questo tipo di documento.",
+                            document_type=document_type)
+    return series
+
+
+def _header(data, einvoice, *, allow_type=True):
+    """The header fields of ``data`` on ``einvoice`` (not saved)."""
+    if "document_type" in data:
+        kind = data.get("document_type")
+        allowed = INVOICE_TYPES if allow_type else (einvoice.document_type,)
+        if kind not in allowed:
+            raise EInvoiceError(400, "invalid_document_type", "Tipo di documento non ammesso qui.", field="document_type",
+                                allowed=list(allowed))
+        einvoice.document_type = kind
+    if "issued_on" in data:
+        einvoice.issued_on = parse_day(data.get("issued_on"), "issued_on") if data.get("issued_on") not in (None, "") else None
+    if "notes" in data:
+        einvoice.notes = optional_text(data.get("notes"), "notes", 1000)
+    if "payment_method" in data:
+        method = data.get("payment_method") or ""
+        if method and method not in PAYMENT_METHODS:
+            raise EInvoiceError(400, "invalid_payment_method", "Modalità di pagamento: MP01-MP23.", field="payment_method")
+        einvoice.payment_method = method
+    if "payment_due_date" in data:
+        value = data.get("payment_due_date")
+        einvoice.payment_due_date = parse_day(value, "payment_due_date", allow_future=True) if value not in (None, "") else None
+    if "series" in data or einvoice.series_id is None:
+        einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice)
+    elif einvoice.document_type not in (einvoice.series.document_types or []):
+        einvoice.series = series_for(None, einvoice.document_type, self_invoice=einvoice.self_invoice)
+    if einvoice.payment_due_date is not None and not einvoice.payment_method:
+        raise EInvoiceError(400, "invalid_payment_method", "La scadenza richiede la modalità di pagamento.",
+                            field="payment_method")
+
+
+# --- lines of a partita --------------------------------------------------------------------------
+
+
+def operation_date(ticket):
+    """The day of a partita's operation: its delivery, else the end of its milling, else its day."""
+    settlement = OilSettlement.objects.filter(ticket_id=ticket.id).only("delivered_at").first()
+    if settlement is not None and settlement.delivered_at is not None:
+        return timezone.localtime(settlement.delivered_at).date()
+    completed = MillingBatch.objects.filter(ticket_id=ticket.id).values_list("completed_at", flat=True).first()
+    if completed is not None:
+        return timezone.localtime(completed).date()
+    return pricing.partita_day(ticket)
+
+
+def _active_lines(ticket_ids, *, kinds, exclude=None):
+    queryset = EInvoiceLine.objects.filter(ticket_id__in=list(ticket_ids), kind__in=kinds).exclude(
+        einvoice__status=EInvoice.STATUS_DISCARDED).select_related("einvoice")
+    if exclude is not None:
+        queryset = queryset.exclude(einvoice_id=exclude)
+    return queryset
+
+
+def check_partite_free(ticket_ids, *, exclude=None, override_reason=""):
+    """409 ``already_invoiced`` / ``already_certified`` (see the module) for ``ticket_ids``."""
+    busy = _active_lines(ticket_ids, kinds=[EInvoiceLine.KIND_CHARGE], exclude=exclude).filter(
+        einvoice__document_type__in=BILLING_TYPES).order_by("ticket_id", "einvoice_id").first()
+    if busy is not None:
+        raise EInvoiceError(409, "already_invoiced", "La partita è già in una fattura elettronica.",
+                            ticket_id=busy.ticket_id, einvoice_id=busy.einvoice_id, status=busy.einvoice.status)
+    if override_reason:
+        return
+    states = credits.certification(ticket_ids)
+    for ticket_id in sorted(ticket_ids):
+        state = states.get(ticket_id)
+        if state is not None and state["certified"] > 0:
+            raise EInvoiceError(409, "already_certified",
+                                "La partita è già certificata da un altro documento fiscale: solo un amministratore, "
+                                "con un motivo, può emettere comunque la fattura.",
+                                ticket_id=ticket_id, certified=text(state["certified"]))
+
+
+def _lock_tickets(ticket_ids):
+    return {ticket.id: ticket for ticket in QueueTicket.objects.select_for_update(of=("self",)).filter(
+        pk__in=list(ticket_ids)).select_related("customer", "campaign", "charges_closed_by").order_by("id")}
+
+
+def _partita_lines(tickets):
+    lines = []
+    for ticket in tickets:
+        if ticket.charges_closed_at is None:
+            raise EInvoiceError(409, "charges_open", "Chiudi gli addebiti della partita prima di fatturarla.",
+                                ticket_id=ticket.id)
+        summary = pricing.summary(ticket)
+        charges = {charge.id: charge for charge in ticket.charges.select_related("item")}
+        for line in summary["lines"]:
+            charge = charges.get(line["id"])
+            item = charge.item if charge is not None else None
+            if line["vat_rate"] is None or (item is not None and item.kind != PriceListItem.KIND_MILLING
+                                            and item.vat_rate is None):
+                raise EInvoiceError(400, "vat_rate_required",
+                                    "La voce non ha un'aliquota IVA propria: quella di default vale solo per la molitura.",
+                                    ticket_id=ticket.id, charge_id=line["id"])
+            rate = Decimal(line["vat_rate"])
+            if rate == 0:
+                raise EInvoiceError(400, "vat_nature_required", "Una voce ad aliquota zero richiede la natura IVA.",
+                                    ticket_id=ticket.id, charge_id=line["id"])
+            if line["amount_gross"] is None:
+                raise EInvoiceError(409, "threshold_missing", "Aliquota IVA di default non definita.",
+                                    threshold=thresholds.DEFAULT_VAT_RATE)
+            gross = money(line["amount_gross"])
+            if gross <= 0:
+                continue
+            quantity = Decimal(line["quantity"])
+            description = latin(f"{line['description']} - partita n. {ticket.queue_number} ({ticket.campaign.label})", 1000)
+            lines.append(EInvoiceLine(
+                kind=EInvoiceLine.KIND_CHARGE, description=description,
+                quantity=quantity if quantity > 0 and line["unit"] != PriceListItem.UNIT_FLAT else None,
+                unit_of_measure=UNITS.get(line["unit"], "") if quantity > 0 else "", unit_price=None, total_price=ZERO,
+                vat_rate=rate, vat_nature="", ticket=ticket, charge=charge, amount_gross=gross,
+                other_data=[{"type": "MOLENDA", "text": "Regolato in olio (permuta)"}] if line.get("settled_in_oil") else [],
+            ))
+    return lines
+
+
+# --- lines of a sale, free lines, the self-invoice -------------------------------------------------
+
+
+def _sale_lines(sale):
+    lines = []
+    for line in sale.lines.select_related("product").order_by("id"):
+        if Decimal(line.vat_rate) == 0:
+            raise EInvoiceError(400, "vat_nature_required", "Una riga ad aliquota zero richiede la natura IVA.",
+                                sale_line_id=line.id)
+        lines.append(EInvoiceLine(
+            kind=EInvoiceLine.KIND_BYPRODUCT, description=latin(line.product.name, 1000), quantity=Decimal(line.units),
+            unit_of_measure="pz", unit_price=None, total_price=ZERO, vat_rate=Decimal(line.vat_rate), vat_nature="",
+            amount_gross=money(line.amount_gross),
+        ))
+    return lines
+
+
+def _nature_value(value, rate, field, day):
+    nature = value.strip().upper() if isinstance(value, str) else ""
+    if rate == 0:
+        if not nature:
+            raise EInvoiceError(400, "vat_nature_required", "Aliquota zero: indica la natura IVA (N1…N7).", field=field)
+        schema, _spec = tables.schema_for(day)
+        if tables.nature(nature, day, schema) is None:
+            raise EInvoiceError(400, "vat_nature_invalid", "Natura IVA non valida a questa data.", field=field,
+                                nature=nature)
+        return nature
+    if nature:
+        raise EInvoiceError(400, "vat_nature_not_allowed", "La natura IVA si indica solo con aliquota zero.", field=field)
+    return ""
+
+
+def _free_lines(raw, customer, *, prices_include_vat, day):
+    if not isinstance(raw, list) or not raw:
+        raise EInvoiceError(400, "lines_required", "Indica almeno una riga.", field="lines")
+    if len(raw) > MAX_LINES:
+        raise EInvoiceError(400, "too_many_lines", f"Al massimo {MAX_LINES} righe.", field="lines")
+    notes = {}
+    lines = []
+    for index, entry in enumerate(raw):
+        if not isinstance(entry, dict):
+            raise EInvoiceError(400, "invalid_line", "Riga non valida.", index=index)
+        description = latin(entry.get("description"), 1000) if isinstance(entry.get("description"), str) else ""
+        if not description:
+            raise EInvoiceError(400, "invalid_line", "Descrizione mancante.", index=index, field="description")
+        quantity = parse_decimal(entry.get("quantity"), f"lines[{index}].quantity", places=3, minimum=GRAM,
+                                 maximum=MAX_QUANTITY, required=False)
+        price = parse_decimal(entry.get("unit_price"), f"lines[{index}].unit_price", places=8, minimum=ZERO,
+                              maximum=MAX_UNIT_PRICE)
+        if entry.get("vat_rate") in (None, ""):
+            raise EInvoiceError(400, "vat_rate_required", "Indica l'aliquota IVA della riga.", index=index)
+        rate = parse_decimal(entry.get("vat_rate"), f"lines[{index}].vat_rate", places=2, minimum=ZERO,
+                             maximum=Decimal("100"))
+        nature = _nature_value(entry.get("vat_nature"), rate, f"lines[{index}].vat_nature", day)
+        unit = optional_text(entry.get("unit"), f"lines[{index}].unit", 10)
+        amount = money(price * quantity) if quantity is not None else money(price)
+        note = None
+        if entry.get("delivery_note_id") not in (None, ""):
+            note_id = parse_id(entry.get("delivery_note_id"), f"lines[{index}].delivery_note_id")
+            note = notes.get(note_id) or DeliveryNote.objects.filter(pk=note_id).first()
+            if note is None or note.customer_id != customer.id or note.status != DeliveryNote.STATUS_ISSUED:
+                raise EInvoiceError(400, "invalid_delivery_note", "DDT non trovato, annullato o di un altro cliente.",
+                                    index=index, delivery_note_id=note_id)
+            notes[note_id] = note
+        line = EInvoiceLine(kind=EInvoiceLine.KIND_FREE, description=description, quantity=quantity,
+                            unit_of_measure=unit if quantity is not None else "", vat_rate=rate, vat_nature=nature,
+                            delivery_note=note, total_price=ZERO, unit_price=None)
+        if prices_include_vat:
+            line.amount_gross = amount
+        else:
+            line.total_price = amount
+            line.unit_price = price
+        lines.append(line)
+    return lines
+
+
+def oil_value_per_kg(settlement):
+    """The value per kg of the molenda's oil at the delivery: the rate of a delivery in ``value`` mode,
+    else the price list's ``oil_value_per_kg`` of the partita, else None."""
+    if settlement.molenda_mode == PriceList.MOLENDA_VALUE and settlement.molenda_rate:
+        return Decimal(settlement.molenda_rate)
+    summary_list = pricing.summary(settlement.ticket)["price_list"]
+    price_list = PriceList.objects.filter(pk=summary_list["id"]).first() if summary_list else None
+    if price_list is not None and price_list.oil_value_per_kg:
+        return Decimal(price_list.oil_value_per_kg)
+    return None
+
+
+def compensation_rate(day):
+    try:
+        value = thresholds.value(thresholds.AGRI_COMPENSATION_OLIVE_OIL, on=day)
+    except thresholds.ThresholdMissing:
+        value = None
+    if value is None or value <= 0:
+        raise EInvoiceError(409, "compensation_rate_missing",
+                            "Percentuale di compensazione dell'olio non definita: si chiede al commercialista.",
+                            threshold=thresholds.AGRI_COMPENSATION_OLIVE_OIL)
+    return Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _self_invoice_line(ticket, data, day):
+    customer = ticket.customer
+    if customer.vat_regime != Customer.VAT_REGIME_AGRI_EXEMPT:
+        raise EInvoiceError(409, "self_invoice_not_exempt",
+                            "L'autofattura vale solo per un produttore agricolo esonerato (art. 34 c. 6).",
+                            vat_regime=customer.vat_regime)
+    settlement = OilSettlement.objects.select_related("ticket").filter(ticket_id=ticket.id).first()
+    if settlement is None or not settlement.molenda_kg or settlement.molenda_kg <= 0:
+        raise EInvoiceError(409, "no_molenda", "La partita non ha una molenda consegnata.", ticket_id=ticket.id)
+    rate = compensation_rate(day)
+    price = parse_decimal(data.get("unit_price"), "unit_price", places=8, minimum=Decimal("0.00000001"),
+                          maximum=MAX_UNIT_PRICE, required=False)
+    if price is None:
+        price = oil_value_per_kg(settlement)
+    if price is None:
+        raise EInvoiceError(400, "oil_value_required", "Indica il valore al kg dell'olio della molenda.", field="unit_price")
+    quantity = Decimal(settlement.molenda_kg).quantize(GRAM)
+    return EInvoiceLine(
+        kind=EInvoiceLine.KIND_MOLENDA_OIL,
+        description=latin(f"{OIL_DESCRIPTION} - partita n. {ticket.queue_number} ({ticket.campaign.label})", 1000),
+        quantity=quantity, unit_of_measure="kg", unit_price=Decimal(price).quantize(PRICE_STEP),
+        total_price=money(quantity * price), vat_rate=rate, vat_nature="", ticket=ticket,
+    )
+
+
+# --- amounts and stamp duty ----------------------------------------------------------------------
+
+
+def _day(einvoice):
+    return einvoice.issued_on or timezone.localdate()
+
+
+def apply_amounts(einvoice, lines, policy=None):
+    """Recompute ``lines`` and the stamp duty of ``einvoice`` (not saved): returns ``(lines,
+    warnings)`` with the stamp duty's line added or removed."""
+    policy = policy or AdminPolicy.get_current()
+    day = _day(einvoice)
+    lines = [line for line in lines if line.kind != EInvoiceLine.KIND_STAMP_DUTY]
+    warnings = []
+    einvoice.stamp_duty_virtual, einvoice.stamp_duty_amount = False, None
+    if not einvoice.self_invoice:
+        schema, _spec = tables.schema_for(timezone.localdate())
+        duty_natures = {code for code, row in tables.natures(day, schema).items() if row.stamp_duty}
+        amounts.reprice(lines, prices_include_vat=einvoice.prices_include_vat)
+        base = amounts.stamp_duty_base(lines, duty_natures)
+        if base > 0:
+            try:
+                limit = thresholds.value(thresholds.BOLLO_THRESHOLD, on=day)
+                duty = money(thresholds.value(thresholds.BOLLO_AMOUNT, on=day))
+            except thresholds.ThresholdMissing as exc:
+                raise EInvoiceError(409, "threshold_missing", str(exc), threshold=exc.code) from None
+            if base > limit:
+                einvoice.stamp_duty_virtual, einvoice.stamp_duty_amount = True, duty
+                warnings.append({"code": "bollo_applied", "severity": "info", "amount": text(duty)})
+                if policy.bollo_charged_to_customer:
+                    lines.append(EInvoiceLine(
+                        kind=EInvoiceLine.KIND_STAMP_DUTY, description=STAMP_DUTY_DESCRIPTION, quantity=None,
+                        unit_of_measure="", unit_price=duty, total_price=duty, amount_gross=duty, vat_rate=ZERO,
+                        vat_nature=STAMP_DUTY_NATURE,
+                    ))
+    rows = amounts.reprice(lines, prices_include_vat=einvoice.prices_include_vat)
+    total = amounts.totals(rows)
+    einvoice.taxable_amount, einvoice.vat_amount, einvoice.total_amount = total["taxable"], total["vat"], total["total"]
+    return lines, warnings
+
+
+def save_lines(einvoice, lines):
+    einvoice.lines.all().delete()
+    for number, line in enumerate(lines, start=1):
+        line.pk = None
+        line.einvoice = einvoice
+        line.line_number = number
+    EInvoiceLine.objects.bulk_create(lines)
+
+
+def _snapshot(einvoice):
+    return {"einvoice_id": einvoice.id, "document_type": einvoice.document_type, "source": einvoice.source,
+            "series": einvoice.series.code, "customer_number": einvoice.customer.customer_number,
+            "issued_on": einvoice.issued_on.isoformat() if einvoice.issued_on else None,
+            "self_invoice": einvoice.self_invoice, "taxable_amount": text(einvoice.taxable_amount),
+            "vat_amount": text(einvoice.vat_amount), "total_amount": text(einvoice.total_amount),
+            "stamp_duty_amount": text(einvoice.stamp_duty_amount),
+            "ticket_ids": sorted({line.ticket_id for line in einvoice.lines.all() if line.ticket_id}),
+            "byproduct_sale_id": einvoice.byproduct_sale_id, "corrects_id": einvoice.corrects_id}
+
+
+# --- the writes -----------------------------------------------------------------------------------
+
+
+def _ticket_ids(data):
+    raw = data.get("ticket_ids")
+    if raw in (None, "") and data.get("ticket_id") not in (None, ""):
+        raw = [data.get("ticket_id")]
+    if not isinstance(raw, list) or not raw:
+        raise EInvoiceError(400, "ticket_ids_required", "Indica le partite da fatturare.", field="ticket_ids")
+    ids = [parse_id(value, "ticket_ids") for value in raw]
+    if len(set(ids)) != len(ids):
+        raise EInvoiceError(400, "invalid_id", "Una partita compare due volte.", field="ticket_ids")
+    if len(ids) > MAX_LINES:
+        raise EInvoiceError(400, "too_many_lines", "Troppe partite in una fattura.", field="ticket_ids")
+    return ids
+
+
+def _build_source(einvoice, data, *, policy, actor):
+    """The lines of ``einvoice`` from its source (``data``: the creation's body)."""
+    source = einvoice.source
+    if source == EInvoice.SOURCE_PARTITA:
+        ids = _ticket_ids(data)
+        tickets = _lock_tickets(ids)
+        missing = [pk for pk in ids if pk not in tickets]
+        if missing:
+            raise EInvoiceError(400, "invalid_ticket", "Partita non trovata.", ticket_id=missing[0])
+        customers = {ticket.customer_id for ticket in tickets.values()}
+        if len(customers) != 1:
+            raise EInvoiceError(400, "customer_mismatch", "Le partite di una fattura sono di un solo cliente.")
+        einvoice.customer = next(iter(tickets.values())).customer
+        check_partite_free(ids, exclude=einvoice.pk, override_reason=einvoice.certification_override_reason)
+        einvoice.prices_include_vat = True
+        return _partita_lines([tickets[pk] for pk in sorted(ids)])
+    if source == EInvoice.SOURCE_BYPRODUCT_SALE:
+        sale = einvoice.byproduct_sale
+        if sale is None:
+            sale_id = parse_id(data.get("sale_id"), "sale_id")
+            sale = ByProductSale.objects.select_for_update(of=("self",)).select_related("customer", "fiscal_document").filter(
+                pk=sale_id).first()
+            if sale is None:
+                raise EInvoiceError(400, "invalid_sale", "Vendita non trovata.", sale_id=sale_id)
+        if sale.voided_at is not None:
+            raise EInvoiceError(409, "sale_voided", "La vendita è stornata.", sale_id=sale.id)
+        if sale.customer_id is None:
+            raise EInvoiceError(400, "customer_required", "Una fattura richiede il cliente della vendita.", sale_id=sale.id)
+        busy = EInvoice.objects.filter(byproduct_sale=sale).exclude(status=EInvoice.STATUS_DISCARDED)
+        if einvoice.pk:
+            busy = busy.exclude(pk=einvoice.pk)
+        busy = busy.first()
+        if busy is not None:
+            raise EInvoiceError(409, "already_invoiced", "La vendita è già in una fattura elettronica.", sale_id=sale.id,
+                                einvoice_id=busy.id, status=busy.status)
+        if sale.fiscal_document is not None and sale.fiscal_document.certifies and not einvoice.certification_override_reason:
+            raise EInvoiceError(409, "already_certified", "La vendita è già certificata da un altro documento fiscale.",
+                                sale_id=sale.id, document_id=sale.fiscal_document_id)
+        einvoice.byproduct_sale, einvoice.customer = sale, sale.customer
+        einvoice.prices_include_vat = True
+        return _sale_lines(sale)
+    if source == EInvoice.SOURCE_SELF_INVOICE:
+        ids = _ticket_ids(data) if einvoice.pk is None else sorted({line.ticket_id for line in einvoice.lines.all()})
+        if len(ids) != 1:
+            raise EInvoiceError(400, "invalid_ticket", "L'autofattura riguarda la molenda di una partita.")
+        tickets = _lock_tickets(ids)
+        ticket = tickets.get(ids[0])
+        if ticket is None:
+            raise EInvoiceError(400, "invalid_ticket", "Partita non trovata.", ticket_id=ids[0])
+        busy = _active_lines([ticket.id], kinds=[EInvoiceLine.KIND_MOLENDA_OIL], exclude=einvoice.pk).first()
+        if busy is not None:
+            raise EInvoiceError(409, "already_invoiced", "La molenda della partita ha già un'autofattura.",
+                                ticket_id=ticket.id, einvoice_id=busy.einvoice_id, status=busy.einvoice.status)
+        einvoice.customer = ticket.customer
+        einvoice.prices_include_vat = False
+        return [_self_invoice_line(ticket, data, _day(einvoice))]
+    raise EInvoiceError(400, "invalid_source", "Origine della bozza non valida.", field="source")
+
+
+def create(data, *, actor):
+    data = data if isinstance(data, dict) else {}
+    source = data.get("source")
+    if source not in DRAFT_SOURCES:
+        raise EInvoiceError(400, "invalid_source", "Origine: partita, byproduct_sale, free o self_invoice (la nota di "
+                            "credito ha il suo endpoint).", field="source", allowed=list(DRAFT_SOURCES))
+    policy = AdminPolicy.get_current()
+    override = data.get("override_reason")
+    with transaction.atomic():
+        einvoice = EInvoice(source=source, status=EInvoice.STATUS_DRAFT, created_by=user_or_none(actor),
+                            self_invoice=source == EInvoice.SOURCE_SELF_INVOICE,
+                            document_type=EInvoice.TD01)
+        if override not in (None, ""):
+            einvoice.certification_override_reason = reason_text(override, field="override_reason")
+        if source == EInvoice.SOURCE_SELF_INVOICE and data.get("document_type") not in (None, "", EInvoice.TD01):
+            raise EInvoiceError(400, "invalid_document_type", "L'autofattura è un TD01.", field="document_type")
+        _header({key: value for key, value in data.items() if key != "series"}, einvoice,
+                allow_type=source != EInvoice.SOURCE_SELF_INVOICE)
+        if source == EInvoice.SOURCE_FREE:
+            customer_id = parse_id(data.get("customer_id"), "customer_id")
+            customer = Customer.objects.filter(pk=customer_id).first()
+            if customer is None:
+                raise EInvoiceError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
+            einvoice.customer = customer
+            mode = data.get("prices_include_vat")
+            if mode is None:
+                mode = policy.price_list_vat_mode != AdminPolicy.VAT_EXCLUDED
+            if not isinstance(mode, bool):
+                raise EInvoiceError(400, "invalid_boolean", "prices_include_vat: vero o falso.", field="prices_include_vat")
+            einvoice.prices_include_vat = mode
+            lines = _free_lines(data.get("lines"), customer, prices_include_vat=mode, day=_day(einvoice))
+        else:
+            lines = _build_source(einvoice, data, policy=policy, actor=actor)
+        if not lines:
+            raise EInvoiceError(400, "lines_required", "Niente da fatturare: nessuna riga con un importo.")
+        einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice)
+        if einvoice.issued_on is None and einvoice.document_type == EInvoice.TD24:
+            einvoice.issued_on = default_deferred_date(lines)
+        lines, warnings = apply_amounts(einvoice, lines, policy)
+        einvoice.save()
+        save_lines(einvoice, lines)
+        payload = _snapshot(einvoice)
+        if einvoice.certification_override_reason:
+            payload["certification_override"] = True
+        audit("einvoice.draft_created", payload, actor=actor, target=einvoice)
+        _publish(einvoice, actor)
+    return einvoice, warnings
+
+
+def default_deferred_date(lines):
+    """A TD24's date: the last operation of its lines (§3.4), never after today."""
+    days = []
+    for line in lines:
+        if line.ticket_id:
+            days.append(operation_date(line.ticket))
+        if line.delivery_note_id:
+            days.append(line.delivery_note.issued_on)
+    day = max(days) if days else timezone.localdate()
+    return min(day, timezone.localdate())
+
+
+def update(einvoice_id, data, *, actor):
+    data = data if isinstance(data, dict) else {}
+    policy = AdminPolicy.get_current()
+    with transaction.atomic():
+        einvoice = locked(einvoice_id)
+        if einvoice.status != EInvoice.STATUS_DRAFT:
+            raise _immutable(einvoice)
+        before = _snapshot(einvoice)
+        allowed_type = einvoice.source in (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_FREE, EInvoice.SOURCE_BYPRODUCT_SALE)
+        _header(data, einvoice, allow_type=allowed_type)
+        lines = list(einvoice.lines.select_related("ticket", "delivery_note").order_by("line_number"))
+        if einvoice.source == EInvoice.SOURCE_FREE:
+            if "customer_id" in data:
+                customer = Customer.objects.filter(pk=parse_id(data.get("customer_id"), "customer_id")).first()
+                if customer is None:
+                    raise EInvoiceError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
+                einvoice.customer = customer
+            if "prices_include_vat" in data:
+                if not isinstance(data.get("prices_include_vat"), bool):
+                    raise EInvoiceError(400, "invalid_boolean", "prices_include_vat: vero o falso.",
+                                        field="prices_include_vat")
+                if data["prices_include_vat"] != einvoice.prices_include_vat and "lines" not in data:
+                    raise EInvoiceError(400, "lines_required", "Cambiando la modalità IVA invia di nuovo le righe.",
+                                        field="lines")
+                einvoice.prices_include_vat = data["prices_include_vat"]
+            if "lines" in data:
+                lines = _free_lines(data.get("lines"), einvoice.customer, prices_include_vat=einvoice.prices_include_vat,
+                                    day=_day(einvoice))
+            elif "customer_id" in data and any(line.delivery_note_id for line in lines):
+                if any(line.delivery_note.customer_id != einvoice.customer_id for line in lines if line.delivery_note_id):
+                    raise EInvoiceError(400, "invalid_delivery_note", "Un DDT della bozza è di un altro cliente.")
+        elif "lines" in data or "customer_id" in data:
+            raise EInvoiceError(400, "lines_not_editable",
+                                "Le righe e il cliente vengono dall'origine della bozza: aggiornala con «refresh».")
+        if "descriptions" in data:
+            raw = data.get("descriptions")
+            if not isinstance(raw, dict):
+                raise EInvoiceError(400, "invalid_line", "descriptions: {numero di riga: testo}.", field="descriptions")
+            by_number = {line.line_number: line for line in lines}
+            for key, value in raw.items():
+                line = by_number.get(int(key)) if str(key).isdigit() else None
+                description = latin(value, 1000) if isinstance(value, str) else ""
+                if line is None or not description or line.kind == EInvoiceLine.KIND_STAMP_DUTY:
+                    raise EInvoiceError(400, "invalid_line", "Riga o descrizione non valida.", line_number=key)
+                line.description = description
+        if einvoice.self_invoice:
+            # the compensation rate of the self-invoice's date (a new date may fall under a new version)
+            rate = compensation_rate(_day(einvoice))
+            for line in lines:
+                if line.kind == EInvoiceLine.KIND_MOLENDA_OIL:
+                    line.vat_rate = rate
+        lines, warnings = apply_amounts(einvoice, lines, policy)
+        einvoice.save()
+        save_lines(einvoice, lines)
+        after = _snapshot(einvoice)
+        audit("einvoice.draft_updated", {"einvoice_id": einvoice.id, "fields": sorted(key for key in data)},
+              actor=actor, target=einvoice, before=before, after=after)
+        _publish(einvoice, actor)
+    return einvoice, warnings
+
+
+def refresh(einvoice_id, *, actor):
+    """Rebuild a draft's lines from its source (the partite's charges changed, a sale, the value of
+    the oil): the header stays."""
+    policy = AdminPolicy.get_current()
+    with transaction.atomic():
+        einvoice = locked(einvoice_id)
+        if einvoice.status != EInvoice.STATUS_DRAFT:
+            raise _immutable(einvoice)
+        if einvoice.source not in (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_BYPRODUCT_SALE, EInvoice.SOURCE_SELF_INVOICE):
+            raise EInvoiceError(409, "nothing_to_refresh", "Le righe di questa bozza non vengono da un'origine.")
+        before = _snapshot(einvoice)
+        if einvoice.source == EInvoice.SOURCE_PARTITA:
+            data = {"ticket_ids": sorted({line.ticket_id for line in einvoice.lines.all() if line.ticket_id})}
+        elif einvoice.source == EInvoice.SOURCE_SELF_INVOICE:
+            line = einvoice.lines.filter(kind=EInvoiceLine.KIND_MOLENDA_OIL).first()
+            data = {"ticket_ids": [line.ticket_id], "unit_price": str(line.unit_price)} if line else {}
+        else:
+            data = {}
+        lines = _build_source(einvoice, data, policy=policy, actor=actor)
+        lines, warnings = apply_amounts(einvoice, lines, policy)
+        einvoice.save()
+        save_lines(einvoice, lines)
+        audit("einvoice.draft_updated", {"einvoice_id": einvoice.id, "fields": ["lines"], "cause": "refresh"},
+              actor=actor, target=einvoice, before=before, after=_snapshot(einvoice))
+        _publish(einvoice, actor)
+    return einvoice, warnings
+
+
+def delete(einvoice_id, *, actor):
+    with transaction.atomic():
+        einvoice = locked(einvoice_id)
+        if einvoice.status != EInvoice.STATUS_DRAFT:
+            raise _immutable(einvoice)
+        payload = _snapshot(einvoice)
+        einvoice.lines.all().delete()
+        einvoice.delete()
+        audit("einvoice.draft_deleted", payload, actor=actor)
+        staff_alerts.publish("einvoice.updated", actor=actor, id=einvoice_id, status="deleted")
+
+
+def credit_note(original_id, data, *, actor):
+    """The TD04 draft of ``original_id`` (see the module)."""
+    data = data if isinstance(data, dict) else {}
+    if original_id in (None, ""):
+        raise EInvoiceError(400, "credit_note_requires_original", "La nota di credito richiede la fattura di origine.")
+    reason = reason_text(data.get("reason"))
+    policy = AdminPolicy.get_current()
+    with transaction.atomic():
+        original = EInvoice.objects.select_for_update(of=("self",)).select_related("customer", "series").filter(
+            pk=original_id).first()
+        if original is None or original.document_type == EInvoice.TD04:
+            raise EInvoiceError(400, "credit_note_requires_original", "Fattura di origine non trovata.",
+                                corrects_id=original_id)
+        if data.get("customer_id") not in (None, "") and parse_id(data.get("customer_id"), "customer_id") != original.customer_id:
+            raise EInvoiceError(400, "credit_note_customer_mismatch", "La fattura di origine è di un altro cliente.",
+                                corrects_id=original.id)
+        if original.self_invoice:
+            raise EInvoiceError(409, "credit_note_self_invoice_not_supported",
+                                "La rettifica di un'autofattura non è ancora gestita.", corrects_id=original.id)
+        if original.status not in EInvoice.CERTIFYING_STATUSES:
+            raise EInvoiceError(409, "original_not_issued", "La fattura di origine non è emessa (consegnata o messa a "
+                                "disposizione).", corrects_id=original.id, status=original.status)
+        busy = EInvoice.objects.filter(corrects=original, document_type=EInvoice.TD04).exclude(
+            status=EInvoice.STATUS_DISCARDED).first()
+        if busy is not None:
+            raise EInvoiceError(409, "already_credited", "La fattura ha già una nota di credito.", einvoice_id=busy.id,
+                                status=busy.status)
+        einvoice = EInvoice(source=EInvoice.SOURCE_CREDIT_NOTE, document_type=EInvoice.TD04, customer=original.customer,
+                            corrects=original, prices_include_vat=original.prices_include_vat,
+                            created_by=user_or_none(actor), notes=latin(reason, 1000))
+        _header({key: value for key, value in data.items() if key in ("issued_on", "payment_method", "payment_due_date")},
+                einvoice, allow_type=False)
+        series_code = original.series.code if EInvoice.TD04 in (original.series.document_types or []) else None
+        einvoice.series = series_for(data.get("series") or series_code, EInvoice.TD04, self_invoice=False)
+        lines = []
+        for line in original.lines.order_by("line_number"):
+            if line.kind == EInvoiceLine.KIND_STAMP_DUTY:
+                continue
+            lines.append(EInvoiceLine(
+                kind=EInvoiceLine.KIND_CREDIT, description=latin(f"Storno: {line.description}", 1000),
+                quantity=line.quantity, unit_of_measure=line.unit_of_measure, unit_price=line.unit_price,
+                total_price=line.total_price, vat_rate=line.vat_rate, vat_nature=line.vat_nature,
+                ticket_id=line.ticket_id, amount_gross=line.amount_gross,
+            ))
+        lines, warnings = apply_amounts(einvoice, lines, policy)
+        einvoice.save()
+        save_lines(einvoice, lines)
+        audit("einvoice.draft_created", _snapshot(einvoice), actor=actor, target=einvoice)
+        _publish(einvoice, actor)
+    return einvoice, warnings

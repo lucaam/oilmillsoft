@@ -1298,7 +1298,9 @@ def test_the_wave_g_placeholders_are_neutral():
     assert set(pomace.ESTIMATES) == {"press", "centrifuge_2ph", "centrifuge_3ph", "centrifuge_2_5ph"}
     assert pomace.ESTIMATES["centrifuge_3ph"] == (D("1.000"), D("0.550"))  # S-07: r = 1.00
     assert spreading.detect_items() == [] and haccp.document_alerts() == []
-    assert einvoicing.ADAPTERS == {} and einvoicing.adapter() is None and einvoicing.adapter("manual_xml_v1") is None
+    # WG-F registered its manual adapter (the default of the policy); an unknown name has none
+    assert set(einvoicing.ADAPTERS) == {"manual_xml_v1"} and einvoicing.adapter().name == "manual_xml_v1"
+    assert einvoicing.adapter("nope") is None
     adapter = einvoicing.EInvoiceAdapter()
     for method, argument in (("build", None), ("validate", b""), ("submit", None), ("import_receipt", None)):
         with pytest.raises(NotImplementedError):

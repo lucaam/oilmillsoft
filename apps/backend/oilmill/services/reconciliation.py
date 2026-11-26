@@ -57,6 +57,7 @@ from ..models import (
     AppConfiguration,
     ByProductSale,
     Campaign,
+    EInvoice,
     FiscalDocument,
     FiscalDocumentCredit,
     OilCorrection,
@@ -82,9 +83,12 @@ SALE_WITHOUT_DOCUMENT = "SALE_WITHOUT_DOCUMENT"
 MILLING_NOT_CERTIFIED = "MILLING_NOT_CERTIFIED"
 # wave G (WG-S): the vegetation water of a container stored beyond the limit (L. 574/1996 art. 6)
 AV_STORAGE_OVER_30_DAYS = "AV_STORAGE_OVER_30_DAYS"
+# wave G (WG-F, §3.6, F-17): a commercial document of the cash register whose electronic part
+# differs from the POS payments recorded with it (the RT transmits the POS data since 2026)
+RT_POS_MISMATCH = "RT_POS_MISMATCH"
 
 PAYMENT_CODES = (PAYMENT_WITHOUT_DOCUMENT,)
-DOCUMENT_CODES = (DOCUMENT_AMOUNT_MISMATCH, DOCUMENT_UNMATCHED)
+DOCUMENT_CODES = (DOCUMENT_AMOUNT_MISMATCH, DOCUMENT_UNMATCHED, RT_POS_MISMATCH)
 TICKET_CODES = (MILLING_WITHOUT_SIAN, SIAN_OIL_MISMATCH)
 CERTIFICATION_CODES = (MILLING_NOT_CERTIFIED,)  # also on the partita, never from the SIAN
 SALE_CODES = (SALE_WITHOUT_DOCUMENT,)
@@ -99,6 +103,7 @@ ACTIONS = {
     MILLING_WITHOUT_SIAN: ("create_sian_draft", "open_sian_line", "record_manual_sian", "close"),
     SIAN_OIL_MISMATCH: ("create_sian_draft", "open_sian_line", "record_manual_sian", "close"),
     SALE_WITHOUT_DOCUMENT: ("link_document", "close"),
+    RT_POS_MISMATCH: ("open_document", "close"),
     # link an existing document to the partita, or record a new one for it
     MILLING_NOT_CERTIFIED: ("link_partita_document", "close"),
     # spread, send away or move the water (the by-products page), or close with a reason
@@ -144,7 +149,7 @@ def severity_for(code, policy=None, details=None) -> str:
         return ReconciliationItem.SEVERITY_BLOCK
     if code == PAYMENT_WITHOUT_DOCUMENT and (details or {}).get("method") == Payment.METHOD_POS:
         return ReconciliationItem.SEVERITY_HIGH
-    if code == AV_STORAGE_OVER_30_DAYS:  # wave G (WG-S, §2.3): a legal limit, severity high
+    if code in (AV_STORAGE_OVER_30_DAYS, RT_POS_MISMATCH):  # wave G: WG-S legal limit (§2.3), WG-F POS mismatch (§3.6)
         return ReconciliationItem.SEVERITY_HIGH
     return ReconciliationItem.SEVERITY_WARNING
 
@@ -187,7 +192,11 @@ def detect_documents(documents, *, today=None, policy=None):
     ``document_unmatched_grace_days`` after its date, or linked only to cancelled credits.
     Wave F (ADM-6): a by-product sale not voided is paid with its document as a payment is
     (it counts in what the document covers and matches it); a document left only with voided
-    sales is unmatched at once (``cause: voided_sales``)."""
+    sales is unmatched at once (``cause: voided_sales``).
+    Wave G (WG-F): a document that is a correction or a purchase (an RT void or return, an
+    e-invoice credit note or self-invoice: ``credits.linkable`` False) is never unmatched;
+    ``RT_POS_MISMATCH``: an RT sale with payments whose POS total differs from its electronic
+    part (``amount_electronic``)."""
     today = today or timezone.localdate()
     policy = policy or AdminPolicy.get_current()
     money = DecimalField(**MONEY)
@@ -195,6 +204,12 @@ def detect_documents(documents, *, today=None, policy=None):
         Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
         .order_by().values("fiscal_document").annotate(total=Sum("amount")).values("total")
     )
+    pos = (
+        Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True, method=Payment.METHOD_POS)
+        .order_by().values("fiscal_document").annotate(total=Sum("amount")).values("total")
+    )
+    correction = Exists(EInvoice.objects.filter(fiscal_document=OuterRef("pk")).filter(
+        Q(document_type=EInvoice.TD04) | Q(self_invoice=True)))
     sold = (
         ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
         .order_by().values("fiscal_document").annotate(total=Sum("amount")).values("total")
@@ -209,19 +224,28 @@ def detect_documents(documents, *, today=None, policy=None):
         has_live_link=Exists(FiscalDocumentCredit.objects.filter(document=OuterRef("pk")).exclude(
             credit__status=PartitaCredit.STATUS_CANCELLED
         )),
+        pos=Coalesce(Subquery(pos, output_field=money), ZERO, output_field=money),
+        is_correction=correction,
     ).values_list("id", "customer_id", "issued_on", "amount", "paid", "sold", "has_payment", "has_voided_sale", "has_link",
-                  "has_live_link")
+                  "has_live_link", "rt_document_kind", "amount_electronic", "pos", "is_correction")
     rows = list(rows)
     campaigns = _campaigns_by_day(row[2] for row in rows)
     grace = policy.document_unmatched_grace_days
     findings = []
-    for pk, customer_id, issued_on, amount, paid_total, sold, has_payment, has_voided_sale, has_link, has_live_link in rows:
+    for (pk, customer_id, issued_on, amount, paid_total, sold, has_payment, has_voided_sale, has_link, has_live_link,
+         rt_kind, electronic, pos_total, is_correction) in rows:
         campaign_id = campaigns[issued_on]
         paid_total += sold
         if paid_total > amount:
             findings.append(_finding(DOCUMENT_AMOUNT_MISMATCH, "document", pk, customer_id=customer_id,
                                      campaign_id=campaign_id, document_id=pk, amount=_text(amount),
                                      paid=_text(paid_total), difference=_text(paid_total - amount)))
+        if rt_kind == FiscalDocument.RT_SALE and electronic is not None and has_payment and pos_total != electronic:
+            findings.append(_finding(RT_POS_MISMATCH, "document", pk, customer_id=customer_id, campaign_id=campaign_id,
+                                     document_id=pk, amount_electronic=_text(electronic), pos_payments=_text(pos_total),
+                                     difference=_text(electronic - pos_total)))
+        if is_correction or rt_kind in (FiscalDocument.RT_VOID, FiscalDocument.RT_RETURN):
+            continue
         if not has_payment:
             if has_link and not has_live_link:
                 findings.append(_finding(DOCUMENT_UNMATCHED, "document", pk, customer_id=customer_id,
