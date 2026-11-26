@@ -28,7 +28,8 @@ export default function usePickupGuard({ user } = {}) {
   const resolveRef = useRef(null)
 
   const beforePickup = useCallback(async (ticket) => {
-    if (!staff || !ticket?.id) return { proceed: true }
+    // WH-P: an own partita has no customer and no credit (the check answers own_partita_not_supported)
+    if (!staff || !ticket?.id || ticket.account === 'own') return { proceed: true }
     let check
     try {
       check = await apiFetch(`/credits/pickup-check/${ticket.id}/`)

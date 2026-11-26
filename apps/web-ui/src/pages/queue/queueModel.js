@@ -130,8 +130,9 @@ const normalize = (text) => String(text ?? '')
   .toLowerCase()
   .trim()
 
-// The board's search: number (#12 or 12), customer code or name, every word.
-export function matchesSearch(ticket, query) {
+// The board's search: number (#12 or 12), customer code or name, every word; an own partita (WH-P,
+// no customer) by `ownLabel` ("Conto proprio").
+export function matchesSearch(ticket, query, ownLabel = '') {
   const words = normalize(query).replace(/#/g, ' ').split(/\s+/).filter(Boolean)
   if (words.length === 0) return true
   const haystack = normalize([
@@ -139,6 +140,7 @@ export function matchesSearch(ticket, query) {
     ticket.customer?.customer_number,
     ticket.customer?.full_name,
     ticket.customer?.masked,
+    ticket.account === 'own' ? ownLabel : '',
   ].join(' '))
   return words.every((word) => haystack.includes(word))
 }

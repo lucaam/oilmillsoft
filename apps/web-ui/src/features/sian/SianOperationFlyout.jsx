@@ -303,6 +303,11 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     { title: t('sian.fields.due_date'), description: <DueBadge line={line} /> },
     { title: t('sian.fields.campaign'), description: line.campaign?.label ?? '—' },
     { title: t('sian.fields.subject'), description: <span data-test-subj="sian-op-subject">{subjectLabel(line, t)}{line.is_third_party ? ` · ${t('sian.third_party')}` : ''}</span> },
+    // WH-P: the "committente" of a triangulation of the own account (guida v6 p. 83), by its id
+    ...(line.principal_customer_id ? [{
+      title: t('sian.fields.principal_customer'),
+      description: <span data-test-subj="sian-op-principal-customer">{t('sian.principal_customer_id', { id: line.principal_customer_id })}</span>,
+    }] : []),
     { title: t('sian.fields.tank'), description: [tankText(line.tank), tankText(line.tank_to)].filter(Boolean).join(' → ') || '—' },
     { title: t('sian.fields.lot'), description: line.lot?.lot_code ?? '—' },
     { title: t('sian.fields.delivery_note'), description: line.delivery_note ? `${line.delivery_note.number}/${line.delivery_note.year} · ${line.delivery_note.issued_on ?? ''}` : '—' },

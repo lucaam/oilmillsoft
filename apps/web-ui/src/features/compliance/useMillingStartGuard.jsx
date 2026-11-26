@@ -15,6 +15,7 @@ import {
 } from '@elastic/eui'
 import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { formatKg, formatPercent } from '../../lib/format'
+import { partitaOwnerText } from '../purchases/purchasesModel'
 import { EMPTY_STRUCTURED_REASON, structuredReasonBody, structuredReasonState } from './complianceModel'
 import StructuredReasonFields from './StructuredReasonFields'
 
@@ -103,7 +104,7 @@ export default function useMillingStartGuard() {
         </EuiModalHeader>
         <EuiModalBody>
           <EuiText size="s">
-            <p>{t('compliance.guard.partita', { number: ticket?.queue_number ?? '—', customer: ticket?.customer?.customer_number ?? '' })}</p>
+            <p>{t('compliance.guard.partita', { number: ticket?.queue_number ?? '—', customer: partitaOwnerText(t, ticket, '') })}</p>
             <p>{response.code === 'threshold_missing'
               ? t('compliance.guard.because_threshold_missing')
               : response.reason_code === 'destination' ? t('compliance.guard.because_destination') : t('compliance.guard.because_threshold')}</p>

@@ -24,6 +24,7 @@ import { readOilUnit } from '../../features/oil/oilSettings'
 // isInvalid, error } chooses T0A or T0B and the tank; the dialog hands the value to onSubmit and
 // the page sends it in the same set-status body as the oil (null fields are left out).
 import MillingDestinationField from '../../features/stock/MillingDestinationField'
+import { partitaOwnerText } from '../../features/purchases/purchasesModel'
 import { decimalText, isDecimalText } from './queueModel'
 
 const NO_DESTINATION = Object.freeze({ destination: null, tank_id: null })
@@ -83,7 +84,7 @@ export default function CompleteDialog({ mode = 'complete', ticket, user = null,
       </EuiModalHeader>
       <EuiModalBody>
         <EuiText size="s" color="subdued">
-          <p>{t('queue.board.complete_subtitle', { customer: ticket.customer?.customer_number || '—', kg: formatKg(ticket.olives_kg) })}</p>
+          <p>{t('queue.board.complete_subtitle', { customer: partitaOwnerText(t, ticket), kg: formatKg(ticket.olives_kg) })}</p>
         </EuiText>
         <EuiSpacer size="s" />
         <OilQuantityField

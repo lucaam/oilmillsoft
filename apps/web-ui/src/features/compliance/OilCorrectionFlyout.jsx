@@ -26,6 +26,7 @@ import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime, formatKg, formatLiters, formatNumber, formatPercent, toNumber } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { partitaOwnerText } from '../purchases/purchasesModel'
 import { CORRECTION_REASON, batchKg, complianceErrorText, correctionPreview, reasonState } from './complianceModel'
 import { reloadPendingCorrections } from './pendingCorrections'
 
@@ -182,7 +183,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
       <EuiFlyoutHeader hasBorder>
         <EuiTitle size="m"><h2 id="oilcorr-flyout-title">{t('compliance.correction.title')}</h2></EuiTitle>
         <EuiText size="s" color="subdued">
-          {t('compliance.correction.subtitle', { number: ticket.queue_number, customer: ticket.customer?.customer_number ?? '' })}
+          {t('compliance.correction.subtitle', { number: ticket.queue_number, customer: partitaOwnerText(t, ticket, '') })}
         </EuiText>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>

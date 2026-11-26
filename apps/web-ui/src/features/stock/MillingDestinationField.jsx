@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { EuiSpacer, EuiText } from '@elastic/eui'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
+import OwnDestinationField from '../purchases/OwnDestinationField'
 import DestinationControls from './DestinationControls'
 import useStockTanks from './useStockTanks'
 
@@ -32,7 +33,14 @@ export function previousDestination(batch) {
   return null
 }
 
-export default function MillingDestinationField({ ticket, value, onChange, user, isInvalid = false, error = null }) {
+// WH-P: an own partita (account `own`, no customer) has no T0A or T0B: its oil goes to a tank of
+// the mill (features/purchases OwnDestinationField, destination `own`).
+export default function MillingDestinationField(props) {
+  if (props.ticket?.account === 'own') return <OwnDestinationField {...props} />
+  return <ThirdPartyDestinationField {...props} />
+}
+
+function ThirdPartyDestinationField({ ticket, value, onChange, user, isInvalid = false, error = null }) {
   const { t } = useTranslation()
   const allowed = can(user, 'milling.destination')
   const { active, loading, error: tanksError } = useStockTanks({ enabled: allowed })

@@ -35,6 +35,9 @@ import ComplianceBadges from '../../features/compliance/ComplianceBadges'
 // wave E (amministrazione-sian-pacchetti.md §2 E0): mounted on completed and collected cards only
 import OilCorrectionAction from '../../features/compliance/OilCorrectionAction'
 import DestinationBadge from '../../features/stock/DestinationBadge'
+// WH-P (H0-1): the own partita (account `own`, no customer) has its badge and none of the customer's
+// actions (delivery, charges, credits, notices, destination: 409 own_partita_not_supported)
+import { isOwnPartita } from '../../features/purchases/purchasesModel'
 import { dueState, isRemovable, menuMoves, millingMinutes, needsConfirmation, primaryMove } from './queueModel'
 
 const PRIMARY_LABEL = { queued: 'queue.board.put_in_queue', milling: 'queue.board.start', completed: 'queue.board.complete', collected: 'queue.board.collect' }
@@ -95,8 +98,14 @@ export default function TicketCard({
   // a milling that produced its oil: the partite whose oil can be corrected and has a destination
   const milled = ['completed', 'collected'].includes(ticket.status)
   const canManage = can(user, 'queue.manage')
+  const own = isOwnPartita(ticket)
   const customer = ticket.customer || {}
   const name = customer.full_name || customer.masked || ''
+  // the mill's own partita: "Conto proprio" where a customer's number goes
+  const ownBadge = own && <EuiBadge color="accent" data-test-subj="queue-card-own">{t('purchases.account.own')}</EuiBadge>
+  const ownTank = own && milled && ticket.batch?.storage_tank
+    ? <EuiFlexItem grow={false}><EuiBadge color="hollow" iconType="database" data-test-subj="queue-card-own-tank">{t('purchases.partite.tank_badge', { tank: ticket.batch.storage_tank.code })}</EuiBadge></EuiFlexItem>
+    : null
   const number = ticket.queue_number != null ? `#${ticket.queue_number}` : '#—'
 
   const primary = provisional || !canManage ? null : primaryMove(ticket)
@@ -181,14 +190,19 @@ export default function TicketCard({
   // --- the Phase 2 slots of a partita known to the server ---
   const slots = !provisional && (
     <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
-      {/* F3 ChargesButton { ticket, user, onChanged }: an EuiFlexItem cell or null (STAFF, milling or later) */}
-      <ChargesButton ticket={ticket} user={user} onChanged={onChanged} />
-      {/* F6 DeliveryButton { ticket, user, onChanged }: an EuiFlexItem cell or null (STAFF, completed or collected) */}
-      <DeliveryButton ticket={ticket} user={user} onChanged={onChanged} />
-      {/* §2.8 RecordPaymentButton { ticket, user, onChanged }: an EuiFlexItem cell or null (payments.write, collected with a residual) */}
-      <RecordPaymentButton ticket={ticket} user={user} onChanged={onChanged} />
-      {/* F8 NotifyActions { ticket, user }: e-mail and SMS to the customer (STAFF, completed or collected), or null */}
-      <EuiFlexItem grow={false}><NotifyActions ticket={ticket} user={user} /></EuiFlexItem>
+      {/* the customer's actions: never on an own partita (WH-P, 409 own_partita_not_supported) */}
+      {!own && (
+        <>
+          {/* F3 ChargesButton { ticket, user, onChanged }: an EuiFlexItem cell or null (STAFF, milling or later) */}
+          <ChargesButton ticket={ticket} user={user} onChanged={onChanged} />
+          {/* F6 DeliveryButton { ticket, user, onChanged }: an EuiFlexItem cell or null (STAFF, completed or collected) */}
+          <DeliveryButton ticket={ticket} user={user} onChanged={onChanged} />
+          {/* §2.8 RecordPaymentButton { ticket, user, onChanged }: an EuiFlexItem cell or null (payments.write, collected with a residual) */}
+          <RecordPaymentButton ticket={ticket} user={user} onChanged={onChanged} />
+          {/* F8 NotifyActions { ticket, user }: e-mail and SMS to the customer (STAFF, completed or collected), or null */}
+          <EuiFlexItem grow={false}><NotifyActions ticket={ticket} user={user} /></EuiFlexItem>
+        </>
+      )}
       {/* ADM-1 OilCorrectionAction { ticket, user, onChanged }: an EuiFlexItem cell or null (oil.correct; completed or collected only) */}
       {milled && <OilCorrectionAction ticket={ticket} user={user} onChanged={onChanged} />}
     </EuiFlexGroup>
@@ -199,7 +213,9 @@ export default function TicketCard({
       {/* F2 QueueProvenanceBadges { provenance }: organic and DOP/IGP badges, or null */}
       {!provisional && <QueueProvenanceBadges provenance={ticket.provenance} />}
       {/* ADM-2 DestinationBadge { ticket, user, onChanged }: "T0A" or "T0B · S1", an EuiFlexItem or null (completed or collected only) */}
-      {!provisional && milled && <DestinationBadge ticket={ticket} user={user} onChanged={onChanged} />}
+      {!provisional && milled && !own && <DestinationBadge ticket={ticket} user={user} onChanged={onChanged} />}
+      {/* WH-P: the tank of the mill the own milling went to (its destination is never changed here) */}
+      {!provisional && ownTank}
       {needsConfirmation(ticket.status) && <EuiFlexItem grow={false}><EuiBadge color="primary" data-test-subj="queue-card-to-confirm">{t('queue.board.to_confirm')}</EuiBadge></EuiFlexItem>}
       {due && (
         <EuiFlexItem grow={false}>
@@ -214,7 +230,9 @@ export default function TicketCard({
     </EuiFlexGroup>
   )
 
-  const customerLine = (
+  const customerLine = own ? (
+    <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>{ownBadge}</EuiText>
+  ) : (
     <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
       <strong>{customer.customer_number || '—'}</strong>
       {name ? ` · ${name}` : ''}
@@ -349,7 +367,7 @@ export default function TicketCard({
         <EuiFlexGroup gutterSize="s" alignItems="center" justifyContent="spaceBetween" responsive={false} wrap>
           <EuiFlexItem css={{ minWidth: 0 }}>
             <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
-              <strong>{number}</strong>{` · ${customer.customer_number || '—'}`}{name ? ` · ${name}` : ''}
+              <strong>{number}</strong>{own ? ' · ' : ` · ${customer.customer_number || '—'}`}{own && ownBadge}{name && !own ? ` · ${name}` : ''}
             </EuiText>
             {details}
           </EuiFlexItem>

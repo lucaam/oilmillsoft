@@ -26,6 +26,11 @@ export function checkDetail(t, result) {
   switch (result?.code) {
     case 'stock_non_negative':
       return result.available_kg != null ? t('sian.check_details.stock', { available: kgText(result.available_kg), required: kgText(result.required_kg) }) : ''
+    // WH-P: the mill's olives in the register (B3, B0, A9-A13, A15 after their A1/A2/A3/AP)
+    case 'olive_stock_non_negative':
+      return result.available_kg != null
+        ? t('sian.check_details.olive_stock', { available: kgText(result.available_kg), required: kgText(result.required_kg), day: result.day ?? '—' })
+        : ''
     case 'deadline':
       return result.days_late ? t('sian.check_details.deadline', { count: result.days_late, date: result.due_date }) : ''
     case 'code_valid':

@@ -65,7 +65,7 @@ export const RETTIFICA_ACTIONS = Object.freeze(['update', 'cancel'])
 // the checks of the backend (services/sian/checks.py), in its order: the fixed ones first
 export const CHECK_CODES = Object.freeze([
   'code_valid', 'campaign_from_date', 'unit_consistency', 'quantity_positive', 'lot_ddt_linked', 'source_unchanged', 'original_registered',
-  'needs_review', 'stock_non_negative', 'category_consistent', 'origin_required', 'tl_t9_balance', 'subject_code', 'tank_code',
+  'needs_review', 'stock_non_negative', 'olive_stock_non_negative', 'category_consistent', 'origin_required', 'tl_t9_balance', 'subject_code', 'tank_code',
   'pending_correction', 'document_required', 'dop_fields_required', 'older_drafts_pending', 'chronological_order', 'deadline',
   'density_range', 'code_unverified', 'fascicolo', 'establishment_code',
 ])

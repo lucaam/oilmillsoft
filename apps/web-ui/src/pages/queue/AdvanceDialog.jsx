@@ -20,10 +20,12 @@ import { readOilUnit } from '../../features/oil/oilSettings'
 // ADM-2 slot (amministrazione-sian-pacchetti.md §4.5): the destination of the partita this
 // advance completes, sent in the same advance-queue body as its oil (null fields left out)
 import MillingDestinationField from '../../features/stock/MillingDestinationField'
+import { partitaOwnerText } from '../../features/purchases/purchasesModel'
 import { decimalText, isDecimalText } from './queueModel'
 
 const NO_DESTINATION = Object.freeze({ destination: null, tank_id: null })
-const who = (ticket) => `#${ticket.queue_number} (${ticket.customer?.customer_number || '—'})`
+// "#11 (C0004)", "#12 (Conto proprio)" for an own partita (WH-P: no customer)
+const whoOf = (t) => (ticket) => `#${ticket.queue_number} (${partitaOwnerText(t, ticket)})`
 
 // "Avanza…" (`queue-advance-dialog`), online only: what it will do, read when it opened
 // ("Completa #11 (C0004) e avvia #12 (C0003)"), with the oil and the destination of the partita
@@ -50,6 +52,7 @@ export default function AdvanceDialog({
 }) {
   const { t, i18n } = useTranslation()
   const { touch } = useLayoutMode()
+  const who = whoOf(t)
   const [oil, setOil] = useState({ value: '', unit: readOilUnit() })
   const [invalid, setInvalid] = useState(null)
   const [destination, setDestination] = useState(NO_DESTINATION)

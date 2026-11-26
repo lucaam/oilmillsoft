@@ -58,11 +58,25 @@ describe('PublicQueueViewPage', () => {
     const [name, copy] = readCache.saveSnapshot.mock.calls[0]
     expect(name).toBe('public:queue')
     expect(copy.queue[0]).toEqual({
-      id: 1, queue_number: 1, position: 1, status: 'milling', olives_kg: 410.5, oil_liters: 0,
+      id: 1, queue_number: 1, position: 1, status: 'milling', account: null, olives_kg: 410.5, oil_liters: 0,
       started_at: payload.queue[0].started_at, completed_at: null, public_qr_url: '/api/v1/public/links/token-1/qr/',
       customer: { masked: 'Z*** Ü*** 1', customer_number: 'C0001' },
     })
     expect(JSON.stringify(copy)).not.toContain('full_name')
+  })
+
+  // WH-P: an own partita (the mill's, no customer) is shown as such, never as a customer's masked name
+  it('shows an own partita as "Conto proprio" without a customer code', async () => {
+    readCache.saveSnapshot.mockResolvedValue(null)
+    const own = ticket(4, 'milling', { account: 'own', customer: { full_name: null, masked: 'Cliente', customer_number: null } })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok({ ...payload, queue: [own] })))
+    renderPage()
+    const [card] = await screen.findAllByTestId('public-ticket-card')
+    // the customer's row says the mill's own account, and there is no customer code
+    expect(card).toHaveTextContent('ClienteConto proprio')
+    expect(card).not.toHaveTextContent('Codice cliente')
+    await waitFor(() => expect(readCache.saveSnapshot).toHaveBeenCalled())
+    expect(readCache.saveSnapshot.mock.calls[0][1].queue[0]).toMatchObject({ account: 'own', customer: { customer_number: null } })
   })
 
   it('says the queue is unavailable when the first load fails and no copy exists, never "no tickets"', async () => {

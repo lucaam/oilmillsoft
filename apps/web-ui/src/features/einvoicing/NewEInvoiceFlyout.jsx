@@ -34,9 +34,11 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { newIdempotencyKey } from '../credits/creditsApi'
 import FreeLinesEditor, { emptyLine, validateLines } from './FreeLinesEditor'
 import {
-  CANDIDATE_SOURCES, EINVOICES_PATH, INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SOURCES, errorDetails, errorText,
-  formatDay, isPositiveDecimal, loadCandidates, loadCodeTables, loadSeries, parsePrice, paymentMethodText, statusText,
+  CANDIDATE_SOURCES, EINVOICES_PATH, INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SELF_BILLED_SOURCES, SOURCES, errorDetails,
+  errorText, formatDay, isPositiveDecimal, loadCandidates, loadCodeTables, loadSeries, parsePrice, paymentMethodText, statusText,
 } from './einvoicingApi'
+// WH-P: what a buyer of bulk oil and an exempt supplier of the own account can be billed for
+import { loadBulkSales, loadIntakes, loadOilPurchases } from '../purchases/purchasesApi'
 
 // A new draft (docs/specs/parere-ondata-g.md §3.2), `einvoice-new`, from what it bills
 // (`einvoice-new-source-<source>`):
@@ -52,7 +54,13 @@ import {
 // - "Libera" (`free`): the lines typed by the office (FreeLinesEditor), gross or net;
 // - "Autofattura molenda" (`self_invoice`): the oil of the molenda an exempt producer gave (the
 //   candidates with a molenda delivered, `einvoice-new-ticket-<id>`, the value per kg
-//   `einvoice-new-unit-price`, else the price list's), always TD01 in its own series.
+//   `einvoice-new-unit-price`, else the price list's), always TD01 in its own series;
+// - "Vendita di sfuso" (`bulk_sale`, WH-P): the buyer's bulk oil sales not voided
+//   (`einvoice-new-bulk-sale-<id>`), TD01 or TD24 (a TD24 needs each sale's DDT; with the policy
+//   bulk_sale_invoice_mode `ask` the type is always sent from the select);
+// - "Acquisto conto proprio" (`purchase`, WH-P): the self-invoice of an exempt producer
+//   (`einvoice-new-intake-<id>` its approved intakes, `einvoice-new-oil-<id>` its priced oil
+//   purchases), always TD01 in the self-invoice series (AF), at the compensation rates.
 // Common fields: type `einvoice-new-type`, date `einvoice-new-date` (empty: the server's default,
 // a TD01 of partite the day of their effettuazione, a TD24 the last operation's, else the
 // generation's), series `einvoice-new-series` (empty: the default the server names, the series whose
@@ -76,6 +84,10 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
   const [dueDate, setDueDate] = useState('')
   const [ticketIds, setTicketIds] = useState([])
   const [saleId, setSaleId] = useState('')
+  // WH-P: the bulk sales, the intakes and the oil purchases chosen
+  const [bulkSaleIds, setBulkSaleIds] = useState([])
+  const [intakeIds, setIntakeIds] = useState([])
+  const [oilPurchaseIds, setOilPurchaseIds] = useState([])
   const [unitPrice, setUnitPrice] = useState('')
   const [pricesIncludeVat, setPricesIncludeVat] = useState(true)
   const [lines, setLines] = useState(() => [emptyLine()])
@@ -93,7 +105,9 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
   const keyRef = useRef(null)
   const busyRef = useRef(false)
   const selfInvoice = source === 'self_invoice'
-  const type = selfInvoice ? 'TD01' : documentType
+  // billed by the mill for its supplier (molenda, own account purchases): TD01, self-invoice series
+  const selfBilled = SELF_BILLED_SOURCES.includes(source)
+  const type = selfBilled ? 'TD01' : documentType
   const canOverride = can(user, 'einvoice.override')
 
   useEffect(() => {
@@ -123,9 +137,23 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
     setCandidatesError('')
     setTicketIds([])
     setSaleId('')
+    setBulkSaleIds([])
+    setIntakeIds([])
+    setOilPurchaseIds([])
     if (!customerId || source === 'free') return undefined
     const request = new AbortController()
     const read = async () => {
+      if (source === 'bulk_sale') {
+        const sales = await loadBulkSales({ buyer_id: customerId }, { signal: request.signal })
+        return sales.filter((sale) => sale.destination === 'sale' && !sale.voided_at)
+      }
+      if (source === 'purchase') {
+        const [intakes, purchases] = await Promise.all([
+          loadIntakes({ supplier_id: customerId, price_status: 'approved' }, { signal: request.signal }),
+          loadOilPurchases({ supplier_id: customerId }, { signal: request.signal }),
+        ])
+        return [...intakes.map((row) => ({ ...row, target: 'intake' })), ...purchases.filter((row) => row.amount != null).map((row) => ({ ...row, target: 'oil' }))]
+      }
       if (source === 'byproduct_sale') {
         const data = await apiFetch(`/byproducts/sales/?customer_id=${customerId}&without_document=1&page_size=100`, { signal: request.signal })
         return (data?.results ?? []).filter((sale) => !sale.voided_at)
@@ -155,22 +183,22 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
   const overrideShown = askOverride || (canOverride && ticketIds.some((id) => certifiedIds.has(id)))
 
   // the series a draft of this type takes when none is chosen: the server's rule (`default_for`)
-  const defaultSeries = useMemo(() => series.find((row) => row.self_invoice === selfInvoice && (row.default_for ?? []).includes(type)) ?? null,
-    [series, selfInvoice, type])
+  const defaultSeries = useMemo(() => series.find((row) => row.self_invoice === selfBilled && (row.default_for ?? []).includes(type)) ?? null,
+    [series, selfBilled, type])
   const seriesHelp = defaultSeries
     ? t('einvoicing.new.series_default', { series: defaultSeries.description ? `${defaultSeries.code} · ${defaultSeries.description}` : defaultSeries.code })
     : t('einvoicing.new.series_default_unknown')
 
   const seriesOptions = useMemo(() => [
     { value: '', text: t('einvoicing.new.default_series') },
-    ...series.filter((row) => row.is_active && row.self_invoice === selfInvoice && (row.document_types ?? []).includes(type))
+    ...series.filter((row) => row.is_active && row.self_invoice === selfBilled && (row.document_types ?? []).includes(type))
       .map((row) => ({ value: row.code, text: row.description ? `${row.code} · ${row.description}` : row.code })),
-  ], [series, selfInvoice, t, type])
+  ], [series, selfBilled, t, type])
 
   const bodyOf = () => {
     const body = {
       source,
-      ...(selfInvoice ? {} : { document_type: documentType }),
+      ...(selfBilled ? {} : { document_type: documentType }),
       ...(issuedOn ? { issued_on: issuedOn } : {}),
       ...(seriesCode ? { series: seriesCode } : {}),
       ...(notes.trim() ? { notes: notes.trim() } : {}),
@@ -180,6 +208,8 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
     if (source === 'partita') return { ...body, ticket_ids: ticketIds, ...(overrideShown && override.trim() ? { override_reason: override.trim() } : {}) }
     if (source === 'self_invoice') return { ...body, ticket_id: ticketIds[0], ...(unitPrice.trim() ? { unit_price: parsePrice(unitPrice) } : {}) }
     if (source === 'byproduct_sale') return { ...body, sale_id: Number(saleId), ...(askOverride && override.trim() ? { override_reason: override.trim() } : {}) }
+    if (source === 'bulk_sale') return { ...body, sale_ids: bulkSaleIds }
+    if (source === 'purchase') return { ...body, ...(intakeIds.length ? { intake_ids: intakeIds } : {}), ...(oilPurchaseIds.length ? { oil_purchase_ids: oilPurchaseIds } : {}) }
     const { errors, body: linesBody } = validateLines(lines, t)
     setLineErrors(errors)
     return linesBody ? { ...body, customer_id: Number(customerId), prices_include_vat: pricesIncludeVat, lines: linesBody } : null
@@ -189,6 +219,8 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
     if (!customerId) return t('einvoicing.new.customer_required')
     if ((source === 'partita' || source === 'self_invoice') && !ticketIds.length) return t('einvoicing.new.ticket_required')
     if (source === 'byproduct_sale' && !saleId) return t('einvoicing.new.sale_required')
+    if (source === 'bulk_sale' && !bulkSaleIds.length) return t('einvoicing.new.bulk_sale_required')
+    if (source === 'purchase' && !intakeIds.length && !oilPurchaseIds.length) return t('einvoicing.new.purchase_required')
     if (source === 'self_invoice' && unitPrice.trim() && !parsePrice(unitPrice)) return t('einvoicing.lines.invalid_price')
     if (dueDate && !paymentMethod) return t('einvoicing.detail.due_needs_method')
     if (overrideShown && (override.trim().length < REASON_MIN)) return t('credits.reason_short', { min: REASON_MIN })
@@ -249,6 +281,37 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
     if (!candidates) return <EuiSkeletonText lines={2} />
     if (!candidates.length) {
       return <EuiCallOut size="s" iconType="iInCircle" title={t(`einvoicing.new.none_${source}`)} data-test-subj="einvoice-new-candidates-empty" />
+    }
+    const toggle = (setter) => (id) => setter((previous) => (previous.includes(id) ? previous.filter((value) => value !== id) : [...previous, id].sort((a, b) => a - b)))
+    if (source === 'bulk_sale') {
+      return (
+        <div data-test-subj="einvoice-new-bulk-sales">
+          {candidates.map((sale) => {
+            const kg = (sale.lines || []).map((line) => `${line.tank_code} ${formatKg(line.kg)}`).join(', ')
+            const note = sale.delivery_note?.status === 'issued' ? t('einvoicing.new.bulk_sale_ddt', { number: sale.delivery_note.number, year: sale.delivery_note.year }) : t('einvoicing.new.bulk_sale_no_ddt')
+            return (
+              <EuiCheckbox key={sale.id} id={`einvoice-new-bulk-sale-${sale.id}`} checked={bulkSaleIds.includes(sale.id)} onChange={() => toggle(setBulkSaleIds)(sale.id)}
+                label={t('einvoicing.new.bulk_sale_label', { id: sale.id, date: formatDay(String(sale.delivered_at ?? '').slice(0, 10)), kg, amount: formatEuro(sale.taxable_amount), note })}
+                css={target} data-test-subj={`einvoice-new-bulk-sale-${sale.id}`} />
+            )
+          })}
+        </div>
+      )
+    }
+    if (source === 'purchase') {
+      return (
+        <div data-test-subj="einvoice-new-purchases">
+          {candidates.map((row) => (row.target === 'intake' ? (
+            <EuiCheckbox key={`i${row.id}`} id={`einvoice-new-intake-${row.id}`} checked={intakeIds.includes(row.id)} onChange={() => toggle(setIntakeIds)(row.id)}
+              label={t('einvoicing.new.intake_label', { id: row.id, date: formatDay(String(row.received_at ?? '').slice(0, 10)), kg: formatKg(row.kg, 3), amount: formatEuro(row.amount) })}
+              css={target} data-test-subj={`einvoice-new-intake-${row.id}`} />
+          ) : (
+            <EuiCheckbox key={`o${row.id}`} id={`einvoice-new-oil-${row.id}`} checked={oilPurchaseIds.includes(row.id)} onChange={() => toggle(setOilPurchaseIds)(row.id)}
+              label={t('einvoicing.new.oil_purchase_label', { id: row.id, date: formatDay(String(row.purchased_at ?? '').slice(0, 10)), kg: formatKg(row.kg), amount: formatEuro(row.amount) })}
+              css={target} data-test-subj={`einvoice-new-oil-${row.id}`} />
+          )))}
+        </div>
+      )
     }
     if (source === 'byproduct_sale') {
       return (
@@ -363,7 +426,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
         )}
         <EuiSpacer size="m" />
         <EuiFlexGroup gutterSize="m" wrap>
-          {!selfInvoice && (
+          {!selfBilled && (
             <EuiFlexItem style={{ minWidth: 200 }}>
               <EuiFormRow label={t('einvoicing.fields.document_type')} helpText={t(`einvoicing.document_type_help.${documentType}`)}>
                 <EuiSelect options={INVOICE_TYPES.map((value) => ({ value, text: `${value} · ${t(`einvoicing.document_types.${value}`)}` }))}
