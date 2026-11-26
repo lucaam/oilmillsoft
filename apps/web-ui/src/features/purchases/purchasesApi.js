@@ -9,7 +9,7 @@ import { apiFetch } from '../../lib/api'
 export const POLICY_SECTION = 'own_account'
 // the section's path, with a hyphen as every path of the API (`fiscal-documents`,
 // `regulatory-thresholds`): to be matched with the backend of H0 at the integration
-export const POLICY_PATH = '/admin-policy/own-account/'
+export const POLICY_PATH = '/admin-policy/own_account/'
 
 export const loadPolicy = (options) => apiFetch(POLICY_PATH, options)
 // only the changed fields; a policy is never queued offline (lib/api refuses the write)

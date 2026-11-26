@@ -9,7 +9,7 @@
 // who voids a supplier payment (`supplier_payment_void_roles`, admins: a policy role, so onSaved
 // reloads the user) (`policy-own-account-<field>`, `policy-own-account-save`). Owner: WH-P.
 // Contract: { user, onSaved }
-//   it reads GET /admin-policy/own-account/ (STAFF, purchasesApi.loadPolicy) and saves with PATCH
+//   it reads GET /admin-policy/own_account/ (STAFF, purchasesApi.loadPolicy) and saves with PATCH
 //   (can(user, 'own_account.policy'), ADMINS, purchasesApi.savePolicy), with its own loading,
 //   error and saved states (400 `invalid_policy` with the errors per field);
 //   onSaved()  after a PATCH the server accepted.

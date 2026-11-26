@@ -9,7 +9,7 @@ import { describePolicySectionSlot } from '../../../test/policySectionSlot'
 describePolicySectionSlot({
   label: 'own-account',
   section: 'own_account',
-  path: '/admin-policy/own-account/',
+  path: '/admin-policy/own_account/',
   index,
   Panel: OwnAccountPolicyPanel,
   panelName: 'OwnAccountPolicyPanel',
