@@ -10,10 +10,10 @@ test_sian_tl2_bio."""
 import pytest
 from django.db import connection
 
-from oilmill.models import BottlingOrder
-from oilmill.services import bottling, stock
+from oilmill.models import BottlingOrder, DeliveryNote, TankMovement
+from oilmill.services import bottling, delivery_notes, numbering, stock
 from oilmill.services.sian import SianError, register, review
-from oilmill.tests.adm3_helpers import bottle_run, can, criteria_lot, deposit, request
+from oilmill.tests.adm3_helpers import D, bottle_run, can, criteria_lot, ddt, deposit, mill_data, request
 from oilmill.tests.factories import UserFactory
 from oilmill.tests.lock_helpers import interleave
 from oilmill.tests.sian_helpers import TODAY, line, mark_sent, producer, setup_time
@@ -100,4 +100,77 @@ def test_a_manual_entry_after_a_rejection_racing_the_lot_reversal_never_deadlock
         assert result["outcomes"] == {"manual": "ok", "reverse": "ok"}
         assert (head.revision, head.action, head.status) == (2, "cancel", "draft")
         assert line(f"run:{run.id}", revision=1).manual_entry
+    connection.close()
+
+
+# --- the DDT: its lots' and its bulk's tanks before the requests -----------------------------------
+
+# the first lock of a DDT: the tanks now; before the fix the bulk movements' rows, held when the
+# issue takes its number, or the requests of the void
+ISSUE_LOCKS = ((stock, "lock_tanks"), (numbering, "allocate"))
+VOID_LOCKS = ((stock, "lock_tanks"), (bottling, "lock_orders"))
+
+
+def _withdrawal(customer, storage, admin):
+    """A bulk withdrawal of ``customer`` from ``storage`` (10.00 kg), its T6 drafted by the hook."""
+    movement, _w = stock.withdraw(customer=customer, tank=storage, kg=D("10.00"), reason="Ritiro dello sfuso", actor=admin)
+    return movement
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["reverse", "ddt"])
+def test_a_ddt_of_a_withdrawal_whose_t6_is_sent_racing_its_reversal_never_deadlocks(monkeypatch, first):
+    """The DDT of a withdrawal whose T6 is already sent writes the T6 revision with the document,
+    which references the tank. Before the fix the DDT locked the movement's row (never its tank)
+    and met the reversal holding the tank and waiting for the movement; now it locks the tank
+    first, and the second of the two is refused (409) once the first committed."""
+    setup_time(monkeypatch)
+    admin = UserFactory(role="admin")
+    mill_data()
+    customer = producer()
+    storage = deposit(customer)
+    movement = _withdrawal(customer, storage, admin)
+    mark_sent(line(f"movement:{movement.id}"))
+    issue = ("ddt", lambda: ddt(customer, [movement], actor=admin), ISSUE_LOCKS)
+    reverse = ("reverse", lambda: stock.reverse(movement, reason="Ritiro registrato per errore", actor=admin), LOCKS)
+    leader, follower = (reverse, issue) if first == "reverse" else (issue, reverse)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result  # the same first lock: the tank
+    t6 = line(f"movement:{movement.id}")
+    if first == "reverse":
+        assert result["outcomes"] == {"reverse": "ok", "ddt": "movement_reversed"}
+        assert not DeliveryNote.objects.exists() and (t6.revision, t6.action) == (1, "cancel")
+    else:
+        assert result["outcomes"] == {"ddt": "ok", "reverse": "movement_in_ddt"}
+        assert not TankMovement.objects.filter(reverses=movement).exists()
+        assert (t6.revision, t6.action, t6.document_type) == (1, "update", "ddt")
+    connection.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["tl", "void"])
+def test_a_ddt_voided_racing_a_tl_of_its_request_from_its_bulk_tank_never_deadlocks(monkeypatch, first):
+    """Voiding a DDT of a lot and of a withdrawal whose T6 was sent with it writes the T6 revision
+    without the document (it references the tank). Before the fix the void held the request of
+    the lot without the tank and met a TL of that request from that tank (the tank, then the
+    request)."""
+    setup_time(monkeypatch)
+    admin = UserFactory(role="admin")
+    mill_data()
+    customer, storage, order, run, five, _one = criteria_lot(producer(), actor=admin)
+    movement = _withdrawal(customer, storage, admin)
+    note, _w, _closed = ddt(customer, [(run, five, 2), movement], actor=admin)
+    mark_sent(line(f"movement:{movement.id}"))
+    void = ("void", lambda: delivery_notes.void(note.id, reason="DDT emesso per errore", actor=admin), VOID_LOCKS)
+    tl = ("tl", lambda: bottle_run(order, storage, "4.58", [(five, 1)], actor=admin), LOCKS)
+    leader, follower = (tl, void) if first == "tl" else (void, tl)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result
+    assert result["outcomes"] == {"void": "ok", "tl": "ok"}
+    assert DeliveryNote.objects.get(pk=note.pk).status == DeliveryNote.STATUS_VOIDED
+    assert BottlingOrder.objects.get(pk=order.pk).runs.filter(reversed_at__isnull=True).count() == 2
+    t6 = line(f"movement:{movement.id}")
+    assert (t6.revision, t6.action, t6.document_type) == (1, "update", "")  # the document removed
     connection.close()

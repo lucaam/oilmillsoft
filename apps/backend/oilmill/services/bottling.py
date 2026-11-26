@@ -818,6 +818,18 @@ def lock_orders(order_ids) -> dict:
     return {order.id: order for order in BottlingOrder.objects.select_for_update().filter(pk__in=ids).order_by("id")}
 
 
+def lock_for_ddt(run_ids, *, tank_ids=()) -> list:
+    """The locks a DDT takes before its lots (§1.4, as the TL and its reversal): the tanks of the
+    lots ``run_ids`` and ``tank_ids`` (those of its bulk withdrawals) by id (7), then the requests
+    of the lots (11). The SIAN lines the DDT writes (a revision of a TL2 or of a T6 already sent)
+    reference those tanks, and their keys are checked at the commit: holding the requests without
+    the tanks it would deadlock with a TL or a reversal, which hold a tank and wait for a request.
+    The ids of the requests, sorted (a lot never changes request nor tank)."""
+    ids = sorted({run_id for run_id in run_ids if run_id is not None})
+    rows = list(BottlingRun.objects.filter(pk__in=ids).values_list("order_id", "tank_id"))
+    stock.lock_tanks(*(tank_id for _order, tank_id in rows), *tank_ids)
+    return sorted(lock_orders(order_id for order_id, _tank in rows))
+
 
 # --- the TL ---------------------------------------------------------------------------------------
 
