@@ -32,6 +32,8 @@ from django.utils import timezone
 from oilmill.models import (
     AppConfiguration,
     AuditEvent,
+    Booking,
+    BookingSlot,
     BottlingOrder,
     BottlingRun,
     ByProduct,
@@ -217,6 +219,10 @@ def wipe_operational_data():
     StorageTank.objects.all().delete()
     QueueTicket.objects.all().delete()
     Weighing.objects.all().delete()
+    # wave H (WH-B): the bookings (PROTECT on customers, slots and privacy notices; their codes with them)
+    # and their slots; the calendars, the closures and the privacy notices are configuration and stay
+    Booking.objects.all().delete()
+    BookingSlot.objects.all().delete()
     Customer.objects.all().delete()
     PriceListItem.objects.all().delete()  # before the by-products and the articles they price (PROTECT)
     PriceList.objects.all().delete()

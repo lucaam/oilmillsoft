@@ -1,17 +1,398 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { EuiProvider } from '@elastic/eui'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const toasts = []
+vi.mock('../../../notifications/NotificationProvider', () => ({
+  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
+}))
+
+import BookingsPage from '../../../pages/BookingsPage'
+import { writeTouchMode } from '../../../hooks/useLayoutMode'
+import { millToday } from '../../../lib/format'
+import { ApiError } from '../../../lib/api'
+import { staffLink, staffToast } from '../../notifications/staffEvents'
+import i18n from '../../../i18n'
 import * as index from '..'
 import * as api from '../bookingApi'
+import BookingFlyout from '../BookingFlyout'
 import BookingPolicyPanel from '../BookingPolicyPanel'
-import { describePolicySectionSlot } from '../../../test/policySectionSlot'
+import PublicBookingManagePage from '../PublicBookingManagePage'
+import PublicBookingPage from '../PublicBookingPage'
 
-// H0 placeholder (parere-ondata-h.md §0 H0-7, §3.2): the booking section of the administrative
-// rules stays empty until WH-B, for every role that reaches it; its API module reads and saves the
-// section through lib/api.js.
-describePolicySectionSlot({
-  label: 'booking',
-  section: 'booking',
-  path: '/admin-policy/booking/',
-  index,
-  Panel: BookingPolicyPanel,
-  panelName: 'BookingPolicyPanel',
-  api,
+// WH-B (parere-ondata-h.md §3): the bookings page (the day with its slots and the check-in, the
+// list, the calendars and the privacy notice for the office), the tablet's check-in with its 48 px
+// targets, the booking's flyout (confirm beyond the capacity with a reason, cancel), the policy panel
+// of the `booking` section, the public request page and a booking's own page with the contact's code.
+const office = { id: 3, role: 'office' }
+const admin = { id: 1, role: 'admin' }
+const tablet = { id: 5, role: 'tablet' }
+const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+const page = (results) => ({ count: results.length, next: null, previous: null, results })
+const wrap = (node, path = '/bookings') => render(
+  <EuiProvider colorMode="light"><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></EuiProvider>,
+)
+const TODAY = millToday()
+
+const LINES = [{ id: 4, code: 'L1', name: 'Linea 1', capacity_t_per_8h: '8.00', calendar_id: 9, calendar_active: true }]
+const overview = (fields = {}) => ({
+  enabled: false, confirmation: 'verify_contact', effective_confirmation: 'manual', queue_priority: 'none',
+  channels: { sms: false, email: false }, privacy_notice: null, lines: LINES, pending_count: 0, ...fields,
+})
+const slot = (hour, fields = {}) => ({
+  line_id: 4, calendar_id: 9, slot_id: null, starts_at: `${TODAY}T${String(hour).padStart(2, '0')}:00:00+01:00`,
+  ends_at: `${TODAY}T${String(hour + 1).padStart(2, '0')}:00:00+01:00`, capacity_kg: '800.000', limit_kg: '800.000',
+  confirmed_kg: '500.000', pending_kg: '0.000', remaining_kg: '300.000', bookings_count: 1, closed: false, past: false,
+  availability: 'available', ...fields,
+})
+const booking = (fields = {}) => ({
+  id: 7, code: 'PR-7K3Q', status: 'confirmed', source: 'public', confirmation_mode: 'manual',
+  slot: { id: 2, line_id: 4, line_code: 'L1', line_name: 'Linea 1', starts_at: `${TODAY}T09:00:00+01:00`, ends_at: `${TODAY}T10:00:00+01:00` },
+  estimated_kg: '300.000', is_organic: false, certification: '', oil_destination: 'sale', language: 'it', contact_name: 'Mario Rossi',
+  customer: null, queue_ticket: null, privacy_notice_version: 1, confirmed_at: null, overbooked_reason: '', cancelled_at: null,
+  cancel_reason: '', checked_in_at: null, converted_at: null, no_show_at: null, anonymized_at: null, created_at: `${TODAY}T08:00:00+01:00`,
+  warnings: [{ code: 'fascicolo_may_be_required' }], allowed_actions: ['check_in', 'cancel'], ...fields,
+})
+
+// a fetch answering by "METHOD path" (regex) or path prefix; `writes` collects the writes
+function server(routes) {
+  const writes = []
+  const fetchMock = vi.fn(async (url, init = {}) => {
+    const full = String(url).replace(/^.*\/api\/v1/, '')
+    const path = full.split('?')[0]
+    const method = init.method || 'GET'
+    if (method !== 'GET') writes.push({ method, path, body: init.body ? JSON.parse(init.body) : null })
+    for (const [pattern, answer] of routes) {
+      if (typeof pattern === 'string' ? path.startsWith(pattern) : pattern.test(`${method} ${full}`)) {
+        const value = typeof answer === 'function' ? answer({ method, path, full, init }) : answer
+        return Array.isArray(value) && typeof value[1] === 'number' ? response(value[0], value[1]) : response(value)
+      }
+    }
+    return response({ detail: 'not mocked' }, 404)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  const reads = () => fetchMock.mock.calls.filter(([, init = {}]) => !init.method || init.method === 'GET').map(([url]) => String(url).replace(/^.*\/api\/v1/, ''))
+  return { fetchMock, writes, reads }
+}
+
+afterEach(() => {
+  toasts.length = 0
+  act(() => writeTouchMode('auto'))
+  vi.unstubAllGlobals()
+  window.history.replaceState({}, '', '/')
+})
+
+describe('booking API and helpers', () => {
+  it('the slot index lists the policy panel, the public pages and the API of the section', () => {
+    expect(index.BookingPolicyPanel).toBe(BookingPolicyPanel)
+    expect(index.PublicBookingPage).toBe(PublicBookingPage)
+    expect(index.PublicBookingManagePage).toBe(PublicBookingManagePage)
+    expect(index.POLICY_SECTION).toBe('booking')
+    expect(index.POLICY_PATH).toBe('/admin-policy/booking/')
+    expect(index.loadPolicy).toBe(api.loadPolicy)
+  })
+
+  it('calls the paths of the office and of the public pages through lib/api.js', async () => {
+    const { writes, reads } = server([[/.*/, {}]])
+    await api.savePolicy({ booking_window_days: 21 })
+    await api.checkInBooking(7, { customer_id: 2 })
+    await api.confirmBooking(7, 'Cliente storico')
+    await api.requestBooking({ line_id: 4 })
+    await api.verifyBooking('a b', '123456')
+    await api.loadAvailability({ line: 4, from: '2026-11-29', to: '' })
+    expect(writes).toEqual([
+      { method: 'PATCH', path: '/admin-policy/booking/', body: { booking_window_days: 21 } },
+      { method: 'POST', path: '/booking/bookings/7/check-in/', body: { customer_id: 2 } },
+      { method: 'POST', path: '/booking/bookings/7/confirm/', body: { overbook_reason: 'Cliente storico' } },
+      { method: 'POST', path: '/public/booking/', body: { line_id: 4 } },
+      { method: 'POST', path: '/public/booking/a%20b/verify/', body: { code: '123456' } },
+    ])
+    expect(reads()).toEqual(['/public/booking/availability/?line=4&from=2026-11-29'])
+  })
+
+  it('translates a refusal by its code, with its numbers', () => {
+    const error = new ApiError('x', 400, { code: 'booking_cutoff', cutoff_hours: 12, detail: 'x' })
+    expect(api.errorText(error, 'booking.new.failed')).toBe('Lo slot è troppo vicino: serve un preavviso di almeno 12 ore.')
+    expect(api.textToRanges('08:00-12:00, 14:00 - 18:00')).toEqual([['08:00', '12:00'], ['14:00', '18:00']])
+    expect(api.rangesToText([['08:00', '12:00']])).toBe('08:00-12:00')
+    expect(api.addDays('2026-12-31', 1)).toBe('2027-01-01')
+    expect(api.slotLabel({ starts_at: '2026-11-29T09:00:00+01:00', ends_at: '2026-11-29T10:00:00+01:00' })).toBe('09:00-10:00')
+  })
+
+  it('the office is told of a booking to confirm, with a link to the pending list and no personal data', () => {
+    const toast = staffToast({ event: 'booking.requested', booking_id: 7, status: 'pending_verification' }, i18n.t.bind(i18n))
+    expect(toast.title).toBe('Prenotazione da confermare')
+    expect(staffLink({ event: 'booking.requested' })).toEqual({ path: '/bookings?tab=list&status=pending_verification' })
+  })
+})
+
+describe('BookingPolicyPanel', () => {
+  const POLICY = {
+    booking_enabled: false, booking_confirmation: 'verify_contact', booking_capacity_ratio: '0.80', booking_window_days: 14,
+    booking_cutoff_hours: 12, booking_cancel_cutoff_hours: 6, booking_no_show_limit: 2, booking_queue_priority: 'none',
+    booking_overbooking_ratio: '1.00', booking_retention_days: 90, updated_at: null, updated_by_username: null,
+  }
+
+  it('the administrator saves only the changed fields, and sees the field errors of a refusal', async () => {
+    const { writes } = server([
+      [/^GET \/admin-policy\/booking\//, POLICY],
+      [/^PATCH \/admin-policy\/booking\//, ({ init }) => (JSON.parse(init.body).booking_enabled
+        ? [{ code: 'invalid_policy', detail: 'Regole della prenotazione non valide.', errors: { booking_enabled: "Pubblica prima l'informativa sulla privacy della prenotazione." } }, 400]
+        : { ...POLICY, booking_window_days: 21, updated_by_username: 'admin', updated_at: '2026-11-26T10:00:00+01:00' })],
+    ])
+    const onSaved = vi.fn()
+    wrap(<BookingPolicyPanel user={admin} onSaved={onSaved} />)
+    for (const field of api.POLICY_FIELDS) expect(await screen.findByTestId(`policy-booking-${field}`)).toBeInTheDocument()
+    expect(screen.getByTestId('policy-booking-save')).toBeDisabled()
+    fireEvent.change(screen.getByTestId('policy-booking-booking_window_days'), { target: { value: '21' } })
+    fireEvent.click(screen.getByTestId('policy-booking-save'))
+    await screen.findByTestId('policy-booking-saved')
+    expect(writes.at(-1)).toEqual({ method: 'PATCH', path: '/admin-policy/booking/', body: { booking_window_days: 21 } })
+    expect(onSaved).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('policy-booking-booking_enabled'))
+    fireEvent.click(screen.getByTestId('policy-booking-save'))
+    expect(await screen.findByText("Pubblica prima l'informativa sulla privacy della prenotazione.")).toBeInTheDocument()
+    expect(writes.at(-1).body).toEqual({ booking_enabled: true })
+    fireEvent.change(screen.getByTestId('policy-booking-booking_capacity_ratio'), { target: { value: '1.5' } })
+    expect(screen.getByTestId('policy-booking-save')).toBeDisabled()
+  })
+
+  it('the office reads the rules without saving them; the tablet does not see them', async () => {
+    server([[/^GET \/admin-policy\/booking\//, POLICY]])
+    const { unmount } = wrap(<BookingPolicyPanel user={office} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-booking-read-only')).toBeInTheDocument()
+    expect(screen.queryByTestId('policy-booking-save')).toBeNull()
+    expect(screen.getByTestId('policy-booking-booking_window_days')).toBeDisabled()
+    unmount()
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const { container } = wrap(<BookingPolicyPanel user={tablet} onSaved={vi.fn()} />)
+    expect(container.querySelector('[data-test-subj^="policy-booking"]')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('BookingsPage', { timeout: 30_000 }, () => {
+  const routes = (extra = []) => [
+    ...extra,
+    ['/booking/overview/', overview()],
+    ['/booking/slots/', { from: TODAY, to: TODAY, results: [slot(9), slot(10, { availability: 'full', confirmed_kg: '800.000', remaining_kg: '0.000' })] }],
+    [/^GET \/booking\/bookings\/\?/, page([booking()])],
+    [/^GET \/booking\/bookings\/7\//, { ...booking(), notifications: [], no_show_count: 0 }],
+    ['/booking/calendars/', [{ id: 9, line_id: 4, line_code: 'L1', line_name: 'Linea 1', is_active: true, slot_minutes: 60, slot_capacity_kg: '800.000',
+      weekly_hours: { mon: [['08:00', '12:00']] }, min_kg: null, max_kg: null, valid_from: null, valid_to: null }]],
+    ['/booking/closures/', []],
+    ['/booking/privacy-notices/', []],
+  ]
+
+  it('the office sees the off state, its four tabs and the day with the slots and the bookings', async () => {
+    server(routes())
+    wrap(<BookingsPage user={office} />)
+    expect(await screen.findByTestId('bookings-off')).toHaveTextContent('La prenotazione online è spenta.')
+    expect(['day', 'list', 'calendars', 'privacy'].map((id) => screen.getByTestId(`bookings-tab-${id}`).textContent))
+      .toEqual(['Giorno', 'Elenco', 'Calendari', 'Informativa'])
+    const row = await screen.findByTestId('bookings-day-row-PR-7K3Q')
+    expect(row).toHaveTextContent('Mario Rossi')
+    expect(row).toHaveTextContent('Confermata')
+    expect(screen.getByTestId('bookings-day-warning-PR-7K3Q-fascicolo_may_be_required')).toBeInTheDocument()
+    expect(screen.getByTestId('bookings-slot-09:00')).toHaveTextContent('Disponibile')
+    expect(screen.getByTestId('bookings-slot-10:00')).toHaveTextContent('Completo')
+    expect(screen.getByTestId('bookings-new')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('bookings-tab-calendars'))
+    expect(await screen.findByTestId('bookings-calendar-row-L1')).toHaveTextContent('60 min')
+    fireEvent.click(screen.getByTestId('bookings-tab-privacy'))
+    expect(await screen.findByTestId('bookings-privacy-none')).toBeInTheDocument()
+  })
+
+  it('the office publishes a privacy notice version', async () => {
+    const { writes } = server(routes([[/^POST \/booking\/privacy-notices\//, [{ id: 1, version: 1, title: 'Informativa', body_it: 'Testo', body_en: '', published_at: '2026-11-26T10:00:00+01:00' }, 201]]]))
+    wrap(<BookingsPage user={office} />, '/bookings?tab=privacy')
+    fireEvent.change(await screen.findByTestId('bookings-privacy-title'), { target: { value: 'Informativa' } })
+    fireEvent.change(screen.getByTestId('bookings-privacy-body-it'), { target: { value: 'Testo' } })
+    fireEvent.click(screen.getByTestId('bookings-privacy-publish'))
+    expect(await screen.findByTestId('bookings-privacy-published')).toHaveTextContent('Versione 1 pubblicata.')
+    expect(writes.at(-1)).toEqual({ method: 'POST', path: '/booking/privacy-notices/', body: { title: 'Informativa', body_it: 'Testo', body_en: '' } })
+  })
+
+  it('the office saves a calendar with its weekly hours', async () => {
+    const { writes } = server(routes([[/^PATCH \/booking\/calendars\/9\//, { id: 9 }]]))
+    wrap(<BookingsPage user={office} />, '/bookings?tab=calendars')
+    fireEvent.click(await screen.findByTestId('bookings-calendar-edit-L1'))
+    expect(screen.getByTestId('bookings-calendar-hours-mon')).toHaveValue('08:00-12:00')
+    fireEvent.change(screen.getByTestId('bookings-calendar-hours-tue'), { target: { value: '14:00-18:00' } })
+    fireEvent.click(screen.getByTestId('bookings-calendar-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toMatchObject({ is_active: true, slot_minutes: 60, weekly_hours: { mon: [['08:00', '12:00']], tue: [['14:00', '18:00']] } })
+  })
+
+  it('the tablet has the day and the list only, and checks a booking in with 48 px targets', async () => {
+    act(() => writeTouchMode('on'))
+    const { writes } = server(routes([
+      [/^POST \/booking\/bookings\/7\/check-in\//, booking({ status: 'converted', queue_ticket: { id: 31, queue_number: 12, status: 'queued' }, allowed_actions: [] })],
+    ]))
+    wrap(<BookingsPage user={tablet} />)
+    const checkIn = await screen.findByTestId('bookings-checkin-PR-7K3Q')
+    expect(screen.queryByTestId('bookings-tab-calendars')).toBeNull()
+    expect(screen.queryByTestId('bookings-tab-privacy')).toBeNull()
+    expect(screen.queryByTestId('bookings-new')).toBeNull()
+    expect(window.getComputedStyle(checkIn).minHeight).toBe('48px')
+    expect(window.getComputedStyle(screen.getByTestId('bookings-tab-day')).minHeight).toBe('48px')
+    fireEvent.click(checkIn)
+    const modal = await screen.findByTestId('booking-checkin-modal')
+    expect(within(modal).getByTestId('booking-checkin-unmatched')).toBeInTheDocument()
+    expect(within(modal).queryByTestId('booking-checkin-consent-sms')).toBeNull() // the consent is the office's
+    expect(window.getComputedStyle(within(modal).getByTestId('booking-checkin-confirm')).minHeight).toBe('48px')
+    expect(document.activeElement?.tagName).not.toBe('INPUT') // no keyboard opened by itself
+    fireEvent.click(within(modal).getByTestId('booking-checkin-confirm'))
+    await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/booking/bookings/7/check-in/', body: {} }]))
+    await waitFor(() => expect(toasts.at(-1)?.title).toBe('PR-7K3Q: arrivata, in coda come partita n. 12.'))
+  })
+
+  it('the list filters by state from the link of the staff notification', async () => {
+    const { reads } = server(routes())
+    wrap(<BookingsPage user={office} />, '/bookings?tab=list&status=pending_verification')
+    expect(await screen.findByTestId('booking-row-PR-7K3Q')).toBeInTheDocument()
+    expect(reads().some((url) => url.startsWith('/booking/bookings/?status=pending_verification'))).toBe(true)
+    expect(screen.getByTestId('bookings-list-status')).toHaveValue('pending_verification')
+  })
+})
+
+describe('BookingFlyout', { timeout: 30_000 }, () => {
+  it('a confirmation beyond the capacity asks for the reason and sends it', async () => {
+    let confirmations = 0
+    const { writes } = server([
+      [/^GET \/booking\/bookings\/7\//, { ...booking({ status: 'pending_verification', allowed_actions: ['confirm', 'cancel'], contact_phone: '+393331234512', contact_email: '' }), notifications: [] }],
+      [/^POST \/booking\/bookings\/7\/confirm\//, () => {
+        confirmations += 1
+        return confirmations === 1
+          ? [{ code: 'slot_full', detail: 'Lo slot non ha più posto per questa quantità.', overbookable: true, capacity_kg: '800.000', confirmed_kg: '600.000' }, 409]
+          : booking({ status: 'confirmed', overbooked_reason: 'Cliente storico' })
+      }],
+    ])
+    const onChanged = vi.fn()
+    wrap(<BookingFlyout bookingId={7} user={office} onClose={vi.fn()} onChanged={onChanged} />)
+    expect(await screen.findByTestId('booking-flyout-details')).toHaveTextContent('+393331234512')
+    fireEvent.click(screen.getByTestId('booking-flyout-confirm'))
+    const callout = await screen.findByTestId('booking-flyout-overbook')
+    expect(callout).toHaveTextContent('Slot pieno: 600 kg confermati su 800 kg.')
+    expect(screen.getByTestId('booking-flyout-overbook-confirm')).toBeDisabled()
+    fireEvent.change(screen.getByTestId('booking-flyout-overbook-reason'), { target: { value: 'Cliente storico' } })
+    fireEvent.click(screen.getByTestId('booking-flyout-overbook-confirm'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes.map((item) => item.body)).toEqual([{}, { overbook_reason: 'Cliente storico' }])
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+  })
+
+  it('the office cancels with a reason; the tablet sees neither the contact nor the office actions', async () => {
+    const { writes } = server([
+      [/^GET \/booking\/bookings\/7\//, { ...booking(), notifications: [{ id: 1, event: 'booking_confirmed', channel: 'sms', status: 'sent', error_code: '', created_at: `${TODAY}T08:00:00+01:00`, sent_at: null }] }],
+      [/^POST \/booking\/bookings\/7\/cancel\//, booking({ status: 'cancelled_by_mill' })],
+    ])
+    const { unmount } = wrap(<BookingFlyout bookingId={7} user={office} onClose={vi.fn()} />)
+    expect(await screen.findByTestId('booking-notification-booking_confirmed')).toHaveTextContent('Prenotazione confermata')
+    fireEvent.click(screen.getByTestId('booking-flyout-cancel'))
+    expect(screen.getByTestId('booking-cancel-confirm')).toBeDisabled()
+    fireEvent.change(screen.getByTestId('booking-cancel-reason'), { target: { value: 'Linea ferma' } })
+    fireEvent.click(screen.getByTestId('booking-cancel-confirm'))
+    await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/booking/bookings/7/cancel/', body: { reason: 'Linea ferma' } }]))
+    unmount()
+    server([[/^GET \/booking\/bookings\/7\//, { ...booking({ allowed_actions: ['check_in'] }), notifications: [] }]])
+    wrap(<BookingFlyout bookingId={7} user={tablet} onClose={vi.fn()} />)
+    expect(await screen.findByTestId('booking-flyout-checkin')).toBeInTheDocument()
+    expect(screen.queryByTestId('booking-flyout-cancel')).toBeNull()
+    expect(screen.queryByTestId('booking-flyout-reissue')).toBeNull()
+    expect(screen.getByTestId('booking-flyout-details')).not.toHaveTextContent('Telefono')
+  })
+})
+
+describe('public booking pages', { timeout: 30_000 }, () => {
+  const INFO = {
+    branding: { mill_name: 'Frantoio Prova', mill_logo_url: '' }, lines: [{ id: 4, code: 'L1', name: 'Linea 1', slot_minutes: 60, min_kg: null, max_kg: null }],
+    window_days: 14, cutoff_hours: 12, cancel_cutoff_hours: 6, privacy_notice: { version: 3, title: 'Informativa', body: 'Il testo.' },
+    channels: { sms: true, email: false },
+  }
+
+  function Location() {
+    const location = useLocation()
+    return <div data-test-subj="location">{`${location.pathname}${location.search}`}</div>
+  }
+
+  it('says the booking is off while the server answers booking_disabled', async () => {
+    server([['/public/booking/', [{ code: 'booking_disabled', detail: 'La prenotazione online non è attiva.' }, 404]]])
+    wrap(<PublicBookingPage />, '/public/booking')
+    expect(await screen.findByTestId('public-booking-disabled')).toHaveTextContent('La prenotazione online non è attiva')
+  })
+
+  it('sends a request with the slot, the contact and the version of the information read, then opens the booking', async () => {
+    const day = api.addDays(TODAY, 3)
+    const { writes } = server([
+      [/^GET \/public\/booking\/availability\//, { line_id: 4, slots: [
+        { starts_at: `${day}T09:00:00+01:00`, ends_at: `${day}T10:00:00+01:00`, availability: 'limited' },
+        { starts_at: `${day}T10:00:00+01:00`, ends_at: `${day}T11:00:00+01:00`, availability: 'full' },
+      ] }],
+      [/^GET \/public\/booking\/\?/, INFO],
+      [/^POST \/public\/booking\//, [{ code: 'PR-7K3Q', token: 'tok-1', manage_url: 'http://x/public/booking/manage?t=tok-1', status: 'pending_verification',
+        contact_masked: '+39 *** *** 12', awaiting: 'code', verification: { channel: 'sms' }, notices: [] }, 201]],
+    ])
+    render(
+      <EuiProvider colorMode="light">
+        <MemoryRouter initialEntries={['/public/booking']}>
+          <Routes>
+            <Route path="/public/booking" element={<PublicBookingPage />} />
+            <Route path="/public/booking/manage" element={<Location />} />
+          </Routes>
+        </MemoryRouter>
+      </EuiProvider>,
+    )
+    expect(await screen.findByTestId('public-booking-notice')).toHaveTextContent('Il testo.')
+    fireEvent.change(screen.getByTestId('public-booking-day'), { target: { value: day } })
+    expect(await screen.findByTestId('public-booking-slot-10:00')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('public-booking-slot-09:00'))
+    fireEvent.change(screen.getByTestId('public-booking-kg'), { target: { value: '300' } })
+    fireEvent.change(screen.getByTestId('public-booking-name'), { target: { value: 'Mario Rossi' } })
+    fireEvent.change(screen.getByTestId('public-booking-phone'), { target: { value: '333 1234512' } })
+    expect(screen.getByTestId('public-booking-submit')).toBeDisabled() // the information is not read yet
+    fireEvent.click(screen.getByTestId('public-booking-privacy'))
+    fireEvent.click(screen.getByTestId('public-booking-submit'))
+    expect(await screen.findByTestId('location')).toHaveTextContent('/public/booking/manage?t=tok-1')
+    expect(writes).toEqual([{ method: 'POST', path: '/public/booking/', body: {
+      line_id: 4, starts_at: `${day}T09:00:00+01:00`, estimated_kg: '300', is_organic: false, certification: '', oil_destination: '',
+      contact_name: 'Mario Rossi', contact_phone: '333 1234512', contact_email: '', language: 'it', privacy_notice_version: 3, privacy_acknowledged: true,
+    } }])
+  })
+
+  it("a booking's own page takes the contact's code, says a wrong one and cancels in time", async () => {
+    window.history.replaceState({}, '', '/public/booking/manage?t=tok-1')
+    const own = (fields = {}) => ({
+      code: 'PR-7K3Q', status: 'pending_verification', slot: { starts_at: `${TODAY}T09:00:00+01:00`, ends_at: `${TODAY}T10:00:00+01:00`, line_name: 'Linea 1' },
+      estimated_kg: '300.000', is_organic: false, certification: null, oil_destination: null, name_masked: 'M*** R***', contact_masked: '+39 *** *** 12',
+      awaiting: 'code', cancellable: true, cancel_until: `${TODAY}T03:00:00+01:00`, notices: [], partita: null, ...fields,
+    })
+    let attempts = 0
+    const { writes } = server([
+      [/^GET \/public\/booking\/tok-1\//, own()],
+      [/^POST \/public\/booking\/tok-1\/verify\//, () => {
+        attempts += 1
+        return attempts === 1 ? [{ code: 'verification_failed', detail: 'Codice non corretto.', attempts_left: 4 }, 400]
+          : own({ status: 'confirmed', awaiting: null })
+      }],
+      [/^POST \/public\/booking\/tok-1\/cancel\//, own({ status: 'cancelled_by_customer', awaiting: null, cancellable: false })],
+    ])
+    wrap(<PublicBookingManagePage />, '/public/booking/manage?t=tok-1')
+    expect(await screen.findByTestId('public-manage-code')).toHaveTextContent('PR-7K3Q')
+    expect(screen.getByTestId('public-manage-details')).toHaveTextContent('M*** R***')
+    fireEvent.change(screen.getByTestId('public-booking-code'), { target: { value: '12a3456' } })
+    expect(screen.getByTestId('public-booking-code')).toHaveValue('123456')
+    fireEvent.click(screen.getByTestId('public-booking-verify'))
+    expect(await screen.findByTestId('public-manage-action-error')).toHaveTextContent('Codice non corretto o scaduto.')
+    fireEvent.click(screen.getByTestId('public-booking-verify'))
+    await waitFor(() => expect(screen.getByTestId('public-manage-status')).toHaveAttribute('data-status', 'confirmed'))
+    expect(screen.queryByTestId('public-manage-verify')).toBeNull()
+    fireEvent.click(screen.getByTestId('public-booking-cancel'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(screen.getByTestId('public-manage-status')).toHaveAttribute('data-status', 'cancelled_by_customer'))
+    expect(writes.map((item) => item.path)).toEqual(['/public/booking/tok-1/verify/', '/public/booking/tok-1/verify/', '/public/booking/tok-1/cancel/'])
+    expect(screen.queryByTestId('public-booking-cancel')).toBeNull()
+  })
 })

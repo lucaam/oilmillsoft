@@ -348,6 +348,13 @@ class QueueTicket(models.Model):
     # partita (its kg: the ``customer_return`` PomaceMovement); null: the policy
     # ``pomace_ownership_default`` (the mill's, to be confirmed by the owner)
     customer_keeps_pomace = models.BooleanField(null=True, blank=True)
+    # wave H (WH-B, docs/specs/parere-ondata-h.md §3.2 point 5): the booking the partita comes from,
+    # linked by services.booking when the partita of a checked-in booking is created (the booking
+    # becomes ``converted``); a removal of the partita gives the booking back to ``checked_in``.
+    # Read only in the API
+    booking = models.OneToOneField(
+        "Booking", on_delete=models.SET_NULL, null=True, blank=True, related_name="queue_ticket"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -2353,7 +2360,12 @@ class NotificationTemplate(models.Model):
 class CustomerNotification(models.Model):
     """One notice to the customer of a partita (F8) and its outcome. Neither the text nor the
     recipient is stored (personal data): template, channel, language, status and a stable
-    ``error_code`` (``no_consent``, ``smtp_error``...), never the provider's error text."""
+    ``error_code`` (``no_consent``, ``smtp_error``...), never the provider's error text.
+
+    Wave H (WH-B, §3.2 point 8): a notice is of a partita (``ticket``) or of a booking (``booking``:
+    the verification code, the confirmation, the reminder, the cancellation, sent to the booking's
+    contact by services.booking_notices), exactly one of the two
+    (``customer_notification_ticket_or_booking``)."""
 
     STATUS_QUEUED = "queued"
     STATUS_SENT = "sent"
@@ -2366,7 +2378,8 @@ class CustomerNotification(models.Model):
         (STATUS_SKIPPED, "Skipped"),
     ]
 
-    ticket = models.ForeignKey(QueueTicket, on_delete=models.CASCADE, related_name="notifications")
+    ticket = models.ForeignKey(QueueTicket, on_delete=models.CASCADE, null=True, blank=True, related_name="notifications")
+    booking = models.ForeignKey("Booking", on_delete=models.CASCADE, null=True, blank=True, related_name="notifications")
     template = models.ForeignKey(
         NotificationTemplate, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
@@ -2381,9 +2394,18 @@ class CustomerNotification(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-id"]
+        constraints = [
+            # wave H (WH-B): a partita's notice or a booking's, never both, never neither
+            models.CheckConstraint(
+                condition=models.Q(ticket__isnull=False, booking__isnull=True)
+                | models.Q(ticket__isnull=True, booking__isnull=False),
+                name="customer_notification_ticket_or_booking",
+            ),
+        ]
 
     def __str__(self) -> str:
-        return f"{self.event}/{self.channel} partita {self.ticket_id}: {self.status}"
+        owner = f"partita {self.ticket_id}" if self.ticket_id is not None else f"prenotazione {self.booking_id}"
+        return f"{self.event}/{self.channel} {owner}: {self.status}"
 
 
 class IdempotencyKey(models.Model):
@@ -5900,3 +5922,251 @@ class ComplianceDocument(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()} {self.id}"
+
+
+# --- wave H, WH-B: the online booking of the milling (docs/specs/parere-ondata-h.md §3) ----------
+# Written only by services.booking (and services.booking_notices for the notices); the public
+# endpoints never show anything of these rows but the booking's own state, through its token.
+
+
+class PrivacyNotice(models.Model):
+    """The privacy information shown before a booking (§3.2 point 2; Reg. UE 2016/679 artt. 12-13, not
+    reread in the opinion), versioned: a publication is a new version, never edited or withdrawn, and
+    a booking keeps the version its contact read (``Booking.privacy_notice``). The text is the
+    owner's, written with the privacy consultant: none is seeded. ``purpose``: what it informs about
+    (only the booking now)."""
+
+    PURPOSE_BOOKING = "booking"
+    PURPOSE_CHOICES = [(PURPOSE_BOOKING, "Online booking")]
+
+    purpose = models.CharField(max_length=16, choices=PURPOSE_CHOICES, default=PURPOSE_BOOKING, db_default=PURPOSE_BOOKING)
+    version = models.PositiveIntegerField()
+    title = models.CharField(max_length=150)
+    body_it = models.TextField()
+    body_en = models.TextField(blank=True, default="", db_default="")
+    published_at = models.DateTimeField(default=timezone.now, db_default=Now())
+    published_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["purpose", "-version"]
+        constraints = [
+            models.UniqueConstraint(fields=["purpose", "version"], name="uq_privacy_notice_version"),
+            models.CheckConstraint(condition=models.Q(version__gte=1), name="privacy_notice_version_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.purpose} v{self.version}"
+
+
+class BookingCalendar(models.Model):
+    """The bookable hours of a processing line (§3.2 point 1): the weekly hours (``weekly_hours``:
+    ``{"mon": [["08:00", "12:00"], ...], ...}``, local time), the slot length, the kilos a booking
+    may ask for and the dates it is open. A slot's capacity in kg is the line's
+    ``capacity_t_per_8h × 1000 / 8 × hours of the slot × AdminPolicy.booking_capacity_ratio``
+    (services.booking.slot_capacity): a line without capacity cannot take bookings. One calendar per
+    line; deactivated, never deleted (PROTECT from its slots)."""
+
+    WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+    line = models.OneToOneField(ProcessingLine, on_delete=models.PROTECT, related_name="booking_calendar")
+    is_active = models.BooleanField(default=True, db_default=True)
+    slot_minutes = models.PositiveSmallIntegerField(
+        default=60, db_default=60, validators=[MinValueValidator(15), MaxValueValidator(480)]
+    )
+    weekly_hours = models.JSONField(default=dict, blank=True)
+    min_kg = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    max_kg = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    valid_from = models.DateField(null=True, blank=True)
+    valid_to = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["line__code", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(slot_minutes__gte=15, slot_minutes__lte=480),
+                                   name="booking_calendar_slot_minutes"),
+            models.CheckConstraint(condition=models.Q(min_kg__isnull=True) | models.Q(min_kg__gt=0),
+                                   name="booking_calendar_min_kg_positive"),
+            models.CheckConstraint(
+                condition=models.Q(max_kg__isnull=True) | models.Q(min_kg__isnull=True) | models.Q(max_kg__gte=models.F("min_kg")),
+                name="booking_calendar_kg_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(valid_to__isnull=True) | models.Q(valid_from__isnull=True)
+                | models.Q(valid_to__gte=models.F("valid_from")),
+                name="booking_calendar_validity",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Calendario {self.line_id}"
+
+
+class BookingClosure(models.Model):
+    """A period in which nothing is bookable (§3.2 point 1): of one calendar, or of every line
+    (``calendar`` null). ``reason``: for the office (never shown to the public, no personal data)."""
+
+    calendar = models.ForeignKey(BookingCalendar, on_delete=models.CASCADE, null=True, blank=True, related_name="closures")
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["starts_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(ends_at__gt=models.F("starts_at")), name="booking_closure_period"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Chiusura {self.starts_at:%Y-%m-%d}"
+
+
+class BookingSlot(models.Model):
+    """A slot of a calendar, materialised the first time a booking asks for it (§3.2 point 1): the
+    row the bookings lock (``select_for_update``) to decide its capacity. ``capacity_kg`` is
+    recomputed from the line and the policy at every lock; ``confirmed_kg`` is the sum of the
+    bookings that hold it (confirmed, checked in, converted), recomputed under the same lock."""
+
+    calendar = models.ForeignKey(BookingCalendar, on_delete=models.PROTECT, related_name="slots")
+    line = models.ForeignKey(ProcessingLine, on_delete=models.PROTECT, related_name="booking_slots")
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    capacity_kg = models.DecimalField(max_digits=10, decimal_places=3, default=Decimal("0"), db_default=Decimal("0"))
+    confirmed_kg = models.DecimalField(max_digits=10, decimal_places=3, default=Decimal("0"), db_default=Decimal("0"))
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["starts_at", "line_id"]
+        constraints = [
+            models.UniqueConstraint(fields=["line", "starts_at"], name="uq_booking_slot_line_start"),
+            models.CheckConstraint(condition=models.Q(ends_at__gt=models.F("starts_at")), name="booking_slot_period"),
+            models.CheckConstraint(condition=models.Q(capacity_kg__gte=0, confirmed_kg__gte=0), name="booking_slot_kg_not_negative"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Slot {self.line_id} {self.starts_at:%Y-%m-%d %H:%M}"
+
+
+class Booking(models.Model):
+    """A booking of the milling (§3.2 point 2). ``code`` (``PR-7K3Q``) is the office's handle,
+    searchable by the STAFF only; the management link carries a random token of 22 characters of
+    which only the SHA-256 is kept (``token_hash``, null once anonymised). The contact (name as the
+    person writes it, phone and/or e-mail) is personal data: never in the audit, the events or the
+    public payloads (masked there); ``phone_hmac``/``email_hmac`` (HMAC with the server's secret)
+    match the same contact for the active bookings and the no-shows, never the contact in clear.
+    No tax code, VAT number or CUAA: the office collects them at the check-in, on the ``customer``.
+    ``confirmation_mode``: how this booking is confirmed (the policy, made ``manual`` without a
+    channel or after too many no-shows). Anonymised ``AdminPolicy.booking_retention_days`` after its
+    slot when never converted (contact, name and HMACs emptied, state and kg kept); a converted one
+    drops its contact as soon as it is linked to a customer."""
+
+    STATUS_PENDING = "pending_verification"
+    STATUS_CONFIRMED = "confirmed"
+    STATUS_CANCELLED_BY_CUSTOMER = "cancelled_by_customer"
+    STATUS_CANCELLED_BY_MILL = "cancelled_by_mill"
+    STATUS_NO_SHOW = "no_show"
+    STATUS_CHECKED_IN = "checked_in"
+    STATUS_CONVERTED = "converted"
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending verification"),
+        (STATUS_CONFIRMED, "Confirmed"),
+        (STATUS_CANCELLED_BY_CUSTOMER, "Cancelled by the customer"),
+        (STATUS_CANCELLED_BY_MILL, "Cancelled by the mill"),
+        (STATUS_NO_SHOW, "No-show"),
+        (STATUS_CHECKED_IN, "Checked in"),
+        (STATUS_CONVERTED, "Converted into a partita"),
+    ]
+    # the states whose kilos hold the slot's capacity
+    HOLDING_STATUSES = (STATUS_CONFIRMED, STATUS_CHECKED_IN, STATUS_CONVERTED)
+    SOURCE_PUBLIC = "public"
+    SOURCE_OFFICE = "office"
+    SOURCE_CHOICES = [(SOURCE_PUBLIC, "Public page"), (SOURCE_OFFICE, "Office")]
+    MODE_CHOICES = [
+        ("verify_contact", "Code sent to the contact"), ("manual", "Confirmed by the office"), ("auto", "Automatic"),
+    ]
+    DESTINATION_UNKNOWN = ""
+    DESTINATION_SELF_USE = "self_use"
+    DESTINATION_SALE = "sale"
+    DESTINATION_CHOICES = [(DESTINATION_UNKNOWN, "Not said"), (DESTINATION_SELF_USE, "Self use"), (DESTINATION_SALE, "Sale")]
+
+    code = models.CharField(max_length=8, unique=True)
+    token_hash = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    status = models.CharField(max_length=24, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    source = models.CharField(max_length=8, choices=SOURCE_CHOICES)
+    confirmation_mode = models.CharField(max_length=16, choices=MODE_CHOICES)
+    slot = models.ForeignKey(BookingSlot, on_delete=models.PROTECT, related_name="bookings")
+    estimated_kg = models.DecimalField(max_digits=10, decimal_places=3)
+    is_organic = models.BooleanField(default=False, db_default=False)
+    certification = models.CharField(max_length=3, choices=Weighing.CERTIFICATION_CHOICES, blank=True, default="", db_default="")
+    oil_destination = models.CharField(max_length=10, choices=DESTINATION_CHOICES, blank=True, default="", db_default="")
+    contact_name = models.CharField(max_length=120, blank=True, default="", db_default="")
+    contact_phone = models.CharField(max_length=20, blank=True, default="", db_default="")
+    contact_email = models.EmailField(blank=True, default="", db_default="")
+    phone_hmac = models.CharField(max_length=64, blank=True, default="", db_default="", db_index=True)
+    email_hmac = models.CharField(max_length=64, blank=True, default="", db_default="", db_index=True)
+    language = models.CharField(max_length=2, choices=Customer.LANGUAGE_CHOICES, default="it", db_default="it")
+    privacy_notice = models.ForeignKey(PrivacyNotice, on_delete=models.PROTECT, null=True, blank=True, related_name="bookings")
+    privacy_acknowledged_at = models.DateTimeField(null=True, blank=True)
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="bookings")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    confirmed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    overbooked_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    cancel_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    checked_in_at = models.DateTimeField(null=True, blank=True)
+    checked_in_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    converted_at = models.DateTimeField(null=True, blank=True)
+    no_show_at = models.DateTimeField(null=True, blank=True)
+    anonymized_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["slot__starts_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(estimated_kg__gt=0), name="booking_estimated_kg_positive"),
+            # a public request names the information its contact read (presa visione, §3.4)
+            models.CheckConstraint(
+                condition=models.Q(source="office")
+                | models.Q(privacy_notice__isnull=False, privacy_acknowledged_at__isnull=False),
+                name="booking_public_privacy_notice",
+            ),
+            # the mill cancels with a reason (§3.2 point 4)
+            models.CheckConstraint(
+                condition=~models.Q(status="cancelled_by_mill") | ~models.Q(cancel_reason=""),
+                name="booking_mill_cancel_reason",
+            ),
+        ]
+        indexes = [models.Index(fields=["status", "slot"], name="booking_status_slot")]
+
+    def __str__(self) -> str:
+        return self.code
+
+
+class BookingVerification(models.Model):
+    """A verification code of a booking's contact (§3.2 point 3): 6 digits valid 10 minutes, 5
+    attempts. Only its hash is kept (``code_hash``, as the receipt's PIN), written when the code is
+    issued by the sending task: the code never leaves the worker but towards the provider. A new code
+    (a resend) supersedes the previous ones (``superseded_at``)."""
+
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="verifications")
+    channel = models.CharField(max_length=8, choices=NotificationTemplate.CHANNEL_CHOICES)
+    code_hash = models.CharField(max_length=128, blank=True, default="", db_default="")
+    issued_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0, db_default=0)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    locked_at = models.DateTimeField(null=True, blank=True)
+    superseded_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Verifica {self.booking_id} ({self.channel})"

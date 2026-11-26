@@ -238,8 +238,18 @@ def _labels_checks(merged, errors):
         errors["tmc_warning_months"] = "L'avviso non precede la TMC proposta."
 
 
+def _booking_checks(merged, errors):
+    """Wave H (WH-B, §3.2 point 2): the online booking opens only once its privacy information is
+    published (a request names the version its contact read)."""
+    from .booking import current_notice
+
+    if merged["booking_enabled"] and "booking_enabled" not in errors and current_notice() is None:
+        errors["booking_enabled"] = "Pubblica prima l'informativa sulla privacy della prenotazione."
+
+
 SECTION_CHECKS = {"quality": _quality_checks, "spreading": _spreading_checks, "haccp": _haccp_checks,
-                  "einvoicing": _einvoicing_checks, "cooperative": _cooperative_checks, "labels": _labels_checks}
+                  "einvoicing": _einvoicing_checks, "cooperative": _cooperative_checks, "labels": _labels_checks,
+                  "booking": _booking_checks}
 
 
 def validate(section, body, policy):

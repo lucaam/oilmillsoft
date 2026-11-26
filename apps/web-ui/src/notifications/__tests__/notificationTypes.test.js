@@ -17,6 +17,7 @@ const OFFICE = [
   'oil_correction.reminder', 'compliance.override', 'reconciliation.digest', 'sian.due', 'portal.locked',
   'oil_correction.threshold_crossed', // the domain review of wave E (A3)
   'haccp.document_expired', 'haccp.document_expiring', // WG-H: the compliance documents of the HACCP
+  'booking.requested', // WH-B: a booking waiting for the office's confirmation
 ]
 const ALL = [...OPERATIONS, ...OFFICE]
 const lookup = (tree, key) => key.split('.').reduce((node, part) => node?.[part], tree)

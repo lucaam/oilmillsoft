@@ -206,3 +206,116 @@ def portal_delivery(settlement, batch, amounts=None):
     if deposit:
         delivery["oil_kept_in_stock_kg"] = decimal_text(settlement.oil_kept_in_stock_kg, HUNDREDTHS)
     return delivery
+
+
+# --- Online booking (wave H, WH-B: docs/specs/parere-ondata-h.md §3.2 point 7) ---------------------
+# What the public booking pages show to anybody. The availability is a state per slot, never a count,
+# kilos or anybody's data (B-03). A booking's own page (behind its management token) shows its state,
+# slot, line and kilos with the name and the contact masked, and once it became a partita the
+# partita's number and state as on the public screen; never the tax code, the VAT number, the full
+# name, the phone, the e-mail or the customer. Kilos to the gram as strings, times local ISO.
+
+BOOKING_LINE_FIELDS = ("id", "code", "name", "slot_minutes", "min_kg", "max_kg")
+BOOKING_SLOT_FIELDS = ("starts_at", "ends_at", "availability")
+BOOKING_PUBLIC_FIELDS = (
+    "code", "status", "slot", "estimated_kg", "is_organic", "certification", "oil_destination", "name_masked",
+    "contact_masked", "awaiting", "cancellable", "cancel_until", "notices", "partita",
+)
+BOOKING_CREATED_FIELDS = ("code", "token", "manage_url", "status", "contact_masked", "awaiting", "verification", "notices")
+
+
+def booking_line(calendar) -> dict:
+    line = calendar.line
+    return {
+        "id": line.id,
+        "code": line.code,
+        "name": line.name,
+        "slot_minutes": calendar.slot_minutes,
+        "min_kg": _optional_text(calendar.min_kg, WEIGHING_KG),
+        "max_kg": _optional_text(calendar.max_kg, WEIGHING_KG),
+    }
+
+
+def booking_info(request, config, policy, calendars, notice, language, channels) -> dict:
+    """The public page's frame: branding, the bookable lines, the policy's terms, the information to
+    read (in ``language``, Italian when it has no English text) and the channels a code can go by."""
+    body = (notice.body_en if language == "en" and notice.body_en else notice.body_it) if notice else ""
+    return {
+        "branding": portal_branding(request, config),
+        "lines": [booking_line(calendar) for calendar in calendars],
+        "window_days": policy.booking_window_days,
+        "cutoff_hours": policy.booking_cutoff_hours,
+        "cancel_cutoff_hours": policy.booking_cancel_cutoff_hours,
+        "privacy_notice": {"version": notice.version, "title": notice.title, "body": body} if notice else None,
+        "channels": {"sms": "sms" in channels, "email": "email" in channels},
+    }
+
+
+def booking_availability(line_id, slots) -> dict:
+    return {
+        "line_id": line_id,
+        "slots": [
+            {"starts_at": _local_iso(row["starts_at"]), "ends_at": _local_iso(row["ends_at"]), "availability": row["availability"]}
+            for row in slots
+        ],
+    }
+
+
+def _booking_notices(booking) -> list:
+    # the fascicolo aziendale may be asked before a milling whose oil is sold (L. 9/2013 art. 16 c. 3)
+    return ["fascicolo_may_be_required"] if booking.oil_destination == "sale" else []
+
+
+def booking_awaiting(booking):
+    """What a pending booking waits for: the contact's ``code`` or the ``office``; None otherwise."""
+    if booking.status != "pending_verification":
+        return None
+    return "code" if booking.confirmation_mode == "verify_contact" else "office"
+
+
+def booking_public(booking, *, cancel_until, cancellable, ticket=None) -> dict:
+    """A booking's own page (its token): state, slot, line, kg, masked name and contact, whether it can
+    still be cancelled from the link, and its partita (number and state) once converted."""
+    from .services.booking import mask_name, masked_contact
+
+    slot = booking.slot
+    customer = booking.customer if booking.customer_id else None
+    name = mask_name(booking.contact_name) or (mask_customer_name(customer) if customer is not None else "")
+    return {
+        "code": booking.code,
+        "status": booking.status,
+        "slot": {"starts_at": _local_iso(slot.starts_at), "ends_at": _local_iso(slot.ends_at), "line_name": slot.line.name},
+        "estimated_kg": decimal_text(booking.estimated_kg, WEIGHING_KG),
+        "is_organic": booking.is_organic,
+        "certification": booking.certification or None,
+        "oil_destination": booking.oil_destination or None,
+        "name_masked": name,
+        "contact_masked": masked_contact(booking),
+        "awaiting": booking_awaiting(booking),
+        "cancellable": cancellable,
+        "cancel_until": _local_iso(cancel_until) if cancel_until else None,
+        "notices": _booking_notices(booking),
+        "partita": {"queue_number": ticket.queue_number, "status": ticket.status} if ticket is not None else None,
+    }
+
+
+def booking_created(booking, token, manage_url) -> dict:
+    """The answer to a public request: the same shape and values whether the contact is known or not,
+    the code and the token aside (B-04)."""
+    from .services.booking import masked_contact
+
+    awaiting = booking_awaiting(booking)
+    verification = None
+    if awaiting == "code":
+        latest = booking.verifications.filter(superseded_at__isnull=True).order_by("-created_at", "-id").first()
+        verification = {"channel": latest.channel if latest else None}
+    return {
+        "code": booking.code,
+        "token": token,
+        "manage_url": manage_url,
+        "status": booking.status,
+        "contact_masked": masked_contact(booking),
+        "awaiting": awaiting,
+        "verification": verification,
+        "notices": _booking_notices(booking),
+    }

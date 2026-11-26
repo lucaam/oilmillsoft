@@ -95,7 +95,11 @@ logger = logging.getLogger(__name__)
 
 EVENT_OIL_READY = NotificationTemplate.EVENT_OIL_READY
 EVENT_PAYMENT_REMINDER = "payment_reminder"
-EVENTS = frozenset({EVENT_OIL_READY, EVENT_PAYMENT_REMINDER})
+# wave H (WH-B): the service messages of a booking, sent by services.booking_notices to the booking's
+# contact (CustomerNotification.booking); their templates are edited here like the others
+BOOKING_EVENTS = ("booking_verification", "booking_confirmed", "booking_reminder", "booking_cancelled")
+BOOKING_PLACEHOLDERS = ("mill_name", "booking_code", "slot_date", "slot_time", "line_name", "estimated_kg")
+EVENTS = frozenset({EVENT_OIL_READY, EVENT_PAYMENT_REMINDER, *BOOKING_EVENTS})
 EMAIL = NotificationTemplate.CHANNEL_EMAIL
 SMS = NotificationTemplate.CHANNEL_SMS
 CHANNELS = (EMAIL, SMS)
@@ -106,6 +110,10 @@ COMMON_PLACEHOLDERS = ("mill_name", "customer_number", "first_name", "queue_numb
 PLACEHOLDERS_BY_EVENT = {
     EVENT_OIL_READY: COMMON_PLACEHOLDERS + ("oil_kg", "oil_liters", "yield_percent", "completed_at", "portal_url"),
     EVENT_PAYMENT_REMINDER: COMMON_PLACEHOLDERS + ("amount_due", "due_date", "open_total", "partita_count", "payment_methods"),
+    "booking_verification": BOOKING_PLACEHOLDERS + ("verification_code", "verification_minutes"),
+    "booking_confirmed": BOOKING_PLACEHOLDERS,
+    "booking_reminder": BOOKING_PLACEHOLDERS,
+    "booking_cancelled": BOOKING_PLACEHOLDERS,
 }
 # What a template text may contain, whatever its event (the templates API validates a text
 # without its event): a placeholder another event fills is rendered empty.
@@ -165,6 +173,13 @@ SAMPLE_VALUES = {
     "open_total": Decimal("283.52"),
     "partita_count": 2,
     "cash_allowed": True,
+    # wave H (WH-B): a booking's
+    "booking_code": "PR-7K3Q",
+    "slot_time": "09:00",
+    "line_name": "Linea 1",
+    "estimated_kg": Decimal("300"),
+    "verification_code": "123456",
+    "verification_minutes": 10,
 }
 
 
@@ -329,6 +344,14 @@ def format_values(raw: dict, language: str, *, mill_name: str, portal: str) -> d
         "open_total": format_decimal(raw.get("open_total"), language),
         "partita_count": raw.get("partita_count") if raw.get("partita_count") is not None else "",
         "payment_methods": payment_methods_text(raw["cash_allowed"], language) if "cash_allowed" in raw else "",
+        # wave H (WH-B): the sample of a booking's message (services.booking_notices.values renders the real ones)
+        "booking_code": raw.get("booking_code") or "",
+        "slot_date": format_date(raw.get("slot_date"), language),
+        "slot_time": raw.get("slot_time") or "",
+        "line_name": raw.get("line_name") or "",
+        "estimated_kg": format_decimal(raw.get("estimated_kg"), language, places=Decimal("1")),
+        "verification_code": raw.get("verification_code") or "",
+        "verification_minutes": raw.get("verification_minutes") if raw.get("verification_minutes") is not None else "",
     }
 
 
@@ -367,7 +390,8 @@ def values_for(ticket, language: str, *, config=None, base_url=None, create_link
 
 def sample_values(language: str, *, config=None, base_url=None) -> dict:
     config = config or AppConfiguration.get_current()
-    raw = {**SAMPLE_VALUES, "completed_at": timezone.now(), "due_date": timezone.localdate()}
+    raw = {**SAMPLE_VALUES, "completed_at": timezone.now(), "due_date": timezone.localdate(),
+           "slot_date": timezone.localdate() + timedelta(days=1)}
     base = public_base_url() if base_url is None else base_url.rstrip("/")
     return format_values(raw, language, mill_name=config.mill_name, portal=f"{base}/public/weighing?t=esempio")
 
@@ -441,6 +465,11 @@ def availability(ticket, *, event=EVENT_OIL_READY) -> dict:
 
 
 def _publish(notification) -> None:
+    if notification.booking_id is not None:  # wave H (WH-B): a booking's notice, on the staff group only
+        from . import booking_notices
+
+        booking_notices.publish(notification)
+        return
     if notification.event == EVENT_PAYMENT_REMINDER:
         _publish_reminder(notification)
         return
@@ -1044,6 +1073,11 @@ def send_notification_task(notification_id: int) -> str | None:
 
 
 def _send(notification_id):
+    if CustomerNotification.objects.filter(pk=notification_id, booking__isnull=False).exists():
+        # wave H (WH-B): a booking's notice has its own sender (its contact, its values)
+        from . import booking_notices
+
+        return booking_notices.send(notification_id)
     with transaction.atomic():
         notification = (
             CustomerNotification.objects.select_for_update(of=("self",))

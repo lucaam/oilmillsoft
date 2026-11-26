@@ -51,6 +51,21 @@ class PublicUnlockRateThrottle(ClientIPRateThrottle):
     scope = "public_unlock"
 
 
+class PublicBookingRateThrottle(ClientIPRateThrottle):
+    """Wave H (WH-B, §3.2 point 7): the public booking requests and code resends per client IP
+    (``OILMILL_THROTTLE_PUBLIC_BOOKING``, 10 an hour); the contact has its own limit (3 active
+    bookings, services.booking)."""
+
+    scope = "public_booking"
+
+
+class PublicBookingReadRateThrottle(ClientIPRateThrottle):
+    """Wave H (WH-B): the public reads of the booking (information, availability, a booking's state)
+    per client IP (``OILMILL_THROTTLE_PUBLIC_BOOKING_READ``, 120 a minute)."""
+
+    scope = "public_booking_read"
+
+
 class SSORateThrottle(ClientIPRateThrottle):
     """The SSO redirects (start and callback): a callback asks the provider for tokens and
     writes the audit, so it must not be callable in a loop."""

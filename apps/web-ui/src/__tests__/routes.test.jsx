@@ -186,8 +186,6 @@ describe('wave H placeholder pages', () => {
   it.each([
     ['purchases', 'Acquisti', 'purchases-placeholder', 'office'],
     ['cooperative', 'Soci', 'cooperative-placeholder', 'office'],
-    ['bookings', 'Prenotazioni', 'bookings-placeholder', 'office'],
-    ['bookings', 'Prenotazioni', 'bookings-placeholder', 'tablet'],
     ['retail', 'Banco', 'retail-placeholder', 'admin'],
   ])('%s shows its title and calls no API (%s, %s, %s)', (id, title, testSubj, role) => {
     const fetchMock = vi.fn()
@@ -202,7 +200,7 @@ describe('wave H placeholder pages', () => {
     const { default: i18n } = await import('../i18n')
     await i18n.changeLanguage('en')
     try {
-      for (const [id, title] of [['purchases', 'Purchases'], ['cooperative', 'Members'], ['bookings', 'Bookings'], ['retail', 'Counter']]) {
+      for (const [id, title] of [['purchases', 'Purchases'], ['cooperative', 'Members'], ['retail', 'Counter']]) {
         const { Component } = route(id)
         const { unmount } = render(<EuiProvider colorMode="light"><MemoryRouter><Component user={as('office')} /></MemoryRouter></EuiProvider>)
         expect(within(screen.getByTestId(`${id}-placeholder`)).getByRole('heading', { name: title })).toBeInTheDocument()
@@ -211,6 +209,36 @@ describe('wave H placeholder pages', () => {
     } finally {
       await i18n.changeLanguage('it')
     }
+  })
+})
+
+// WH-B filled the bookings in (parere-ondata-h.md §3): the route opens its page on the day, for the
+// office with its four tabs and for the tablet with the day and the list; it reads the overview,
+// the slots and the bookings of the day, and writes nothing.
+describe('the bookings route', () => {
+  it.each([
+    ['office', ['day', 'list', 'calendars', 'privacy']],
+    ['tablet', ['day', 'list']],
+  ])('opens the bookings on the day for the %s and reads only', async (role, tabs) => {
+    const json = (body) => ({ ok: true, status: 200, headers: new Headers(), json: async () => body })
+    const fetchMock = vi.fn(async (url) => {
+      const path = new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')
+      if (path === '/booking/overview/') {
+        return json({ enabled: false, confirmation: 'verify_contact', effective_confirmation: 'manual', queue_priority: 'none',
+          channels: { sms: false, email: false }, privacy_notice: null, lines: [], pending_count: 0 })
+      }
+      if (path === '/booking/slots/') return json({ results: [] })
+      return json({ count: 0, next: null, previous: null, results: [] })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { Component } = route('bookings')
+    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/bookings']}><Component user={as(role)} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
+    expect(within(screen.getByTestId('bookings-page')).getByRole('heading', { name: 'Prenotazioni', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByTestId('bookings-off')).toBeInTheDocument()
+    expect(await screen.findByTestId('bookings-day-empty')).toBeInTheDocument()
+    expect(screen.getAllByTestId(/^bookings-tab-/).map((tab) => tab.getAttribute('data-test-subj'))).toEqual(tabs.map((id) => `bookings-tab-${id}`))
+    const paths = fetchMock.mock.calls.map(([url, init = {}]) => `${init.method ?? 'GET'} ${new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')}`)
+    expect(new Set(paths)).toEqual(new Set(['GET /booking/overview/', 'GET /booking/slots/', 'GET /booking/bookings/']))
   })
 })
 
@@ -346,6 +374,12 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     '/spreading/rule-sets/': [],
     // WH-E: the labels section
     '/admin-policy/labels/': { tmc_default_months: 18, tmc_warning_months: 24, third_party_label_mode: 'lot_only', updated_at: null, updated_by_username: null },
+    // WH-B: the booking section
+    '/admin-policy/booking/': {
+      booking_enabled: false, booking_confirmation: 'verify_contact', booking_capacity_ratio: '0.80', booking_window_days: 14,
+      booking_cutoff_hours: 12, booking_cancel_cutoff_hours: 6, booking_no_show_limit: 2, booking_queue_priority: 'none',
+      booking_overbooking_ratio: '1.00', booking_retention_days: 90, updated_at: null, updated_by_username: null,
+    },
   }
   // the API path of a request, without the base and the query
   const pathOf = (url) => new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')
@@ -467,8 +501,15 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     expect(within(labels).getByTestId('policy-labels-third_party_label_mode')).not.toBeDisabled()
     expect(within(labels).getByTestId('policy-labels-save')).toBeInTheDocument()
 
-    // wave H (H0): each tab opens its panel, still empty
-    for (const id of ['own_account', 'cooperative', 'booking', 'retail']) expect(open(id)).toBeEmptyDOMElement()
+    // booking (WH-B): the section, editable by the ADMINS
+    const booking = open('booking')
+    expect(await within(booking).findByTestId('policy-booking-booking_window_days')).toHaveValue(14)
+    expect(within(booking).getByTestId('policy-booking-booking_confirmation')).toHaveValue('verify_contact')
+    expect(within(booking).getByTestId('policy-booking-booking_window_days')).not.toBeDisabled()
+    expect(within(booking).getByTestId('policy-booking-save')).toBeInTheDocument()
+
+    // wave H (H0): each tab not filled in yet opens its panel, still empty
+    for (const id of ['own_account', 'cooperative', 'retail']) expect(open(id)).toBeEmptyDOMElement()
 
     // every panel read its own section, and nothing was written
     expect(new Set(requests())).toEqual(new Set([
@@ -476,7 +517,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
       'GET /admin-policy/notifications/', 'GET /admin-policy/byproducts/', 'GET /admin-policy/bottling/',
       'GET /admin-policy/sian/', 'GET /admin-policy/haccp/', 'GET /haccp/registers/', 'GET /haccp/retention/',
       'GET /admin-policy/spreading/', 'GET /spreading/rule-sets/', 'GET /admin-policy/quality/',
-      'GET /admin-policy/einvoicing/', 'GET /admin-policy/labels/',
+      'GET /admin-policy/einvoicing/', 'GET /admin-policy/labels/', 'GET /admin-policy/booking/',
     ]))
   })
 })

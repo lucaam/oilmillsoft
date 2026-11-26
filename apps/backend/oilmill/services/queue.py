@@ -50,6 +50,13 @@ Wave H (H0-1): an own partita (conto proprio) moves through the same states; the
 third-party partite do nothing for it (no fascicolo guard, no credit at the pickup, no T0A/T0B), its
 oil is the own account's (``stock.on_milling_completed`` → ``purchases``, WH-P), the audit carries
 ``customer_number`` null and a removal keeps its ``account`` for the undo.
+
+Wave H (WH-B, the booking): a new partita (``enqueue_weighings``, ``enqueue_manual``) takes the
+customer's booking checked in that day (``booking.on_partita_created``: ``QueueTicket.booking``, the
+booking ``converted``; with ``booking_queue_priority = slot_order`` the partita's position follows its
+slot); a removal gives the booking back to ``checked_in`` (``booking.on_partita_removed``, its id in
+the payload) and the undo of the removal links it again (``booking.on_partita_restored``). The
+booking's row comes after the ticket's in the lock order (``skip_locked`` on the enqueue).
 """
 
 from datetime import timedelta
@@ -71,6 +78,7 @@ from ..models import (
     Weighing,
 )
 from ..preconditions import check_version
+from . import booking as booking_service
 from . import compliance, credits, milling_hooks, sian_hooks, stock
 from . import oil as oil_service
 from .audit import record as audit
@@ -617,10 +625,12 @@ def enqueue_weighings(customer, weighings, *, actor, auto=False):
     """One partita with ``weighings`` (all of ``customer``, validated or manual, free)."""
     with transaction.atomic():
         ticket = create_partita(customer, weighings, require_eligible=True, status=Q.STATUS_QUEUED, milling_due_date=milling_due_date(weighings))
+        booking_service.on_partita_created(ticket, actor=actor)  # wave H (WH-B): the customer's checked-in booking
         event = audit(
             "queue.enqueued",
             {"ticket_id": ticket.id, "customer_number": customer.customer_number, "queue_number": ticket.queue_number,
-             "weighing_ids": [w.id for w in weighings], "auto_enqueue": auto},
+             "weighing_ids": [w.id for w in weighings], "auto_enqueue": auto,
+             **({"booking_id": ticket.booking_id} if ticket.booking_id else {})},
             actor=actor,
             target=ticket,
             after=_snapshot(ticket),
@@ -730,10 +740,11 @@ def enqueue_manual(customer, olives_kg, *, actor):
             customer=customer, status=Q.STATUS_QUEUED, olives_kg=olives_kg,
             milling_due_date=milling_due_date(free_weighings(customer)),
         )
+        booking_service.on_partita_created(ticket, actor=actor)  # wave H (WH-B): the customer's checked-in booking
         event = audit(
             "queue.enqueued",
             {"ticket_id": ticket.id, "customer_number": customer.customer_number, "queue_number": ticket.queue_number,
-             "weighing_ids": [], "auto_enqueue": False},
+             "weighing_ids": [], "auto_enqueue": False, **({"booking_id": ticket.booking_id} if ticket.booking_id else {})},
             actor=actor,
             target=ticket,
             after=_snapshot(ticket),
@@ -785,6 +796,10 @@ def remove(ticket_id, *, actor, event_type="queue.removed", expect_status=None):
             # wave H (H0-1): an own partita says so, so that its undo restores it without a customer
             **({"account": ticket.account} if not is_third_party(ticket) else {}),
         }
+        # wave H (WH-B): the partita's booking goes back to checked in; the undo links it again
+        booking_id = booking_service.on_partita_removed(ticket, actor=actor)
+        if booking_id is not None:
+            payload["booking_id"] = booking_id
         event = audit(event_type, payload, actor=actor, target=ticket, before=_snapshot(ticket), undoable=event_type == "queue.removed")
         if batch is not None:
             batch.delete()
@@ -842,6 +857,8 @@ def _restore_removed(payload, event, *, actor):
     if free:  # the kilos of what actually came back
         ticket.olives_kg = total_kg(ticket)
         ticket.save(update_fields=["olives_kg", "updated_at"])
+    # wave H (WH-B): the booking of the removed partita, while it is still checked in without one
+    booking_service.on_partita_restored(ticket, payload.get("booking_id"), actor=actor)
     return ticket, [w.id for w in free]
 
 

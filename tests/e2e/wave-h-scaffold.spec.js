@@ -7,7 +7,7 @@ const { loginAs } = require('./authHelper')
 // each holding the panel of its package (empty until the package fills it in). The plant section
 // (WH-I, optional) stays hidden until WH-I. The pages are for the staff; the bookings for the
 // tablet too; the forklift and the viewer are denied them all.
-// each test loads five to seven pages afresh (the products page reads its articles since WH-E): the
+// each test loads five to seven pages afresh (the products and bookings pages read their data): the
 // default 30 s was at its edge on a loaded machine
 test.describe.configure({ timeout: 90_000 })
 
@@ -23,9 +23,9 @@ const RETAIL = /^(Banco|Counter)$/
 const PAGES = [
   [PURCHASES, '/purchases', 'purchases-placeholder', /^(Clienti|Customers)$/],
   [COOPERATIVE, '/cooperative', 'cooperative-placeholder', PURCHASES],
-  // WH-E filled the products page in (products.spec.js): its root, with the page title
+  // WH-E and WH-B filled their pages in (products.spec.js, bookings.spec.js): their roots
   [PRODUCTS, '/products', 'products-page', /^(Confezionamento|Bottling)$/],
-  [BOOKINGS, '/bookings', 'bookings-placeholder', /^(Coda Attiva|Active Queue)$/],
+  [BOOKINGS, '/bookings', 'bookings-page', /^(Coda Attiva|Active Queue)$/],
   [RETAIL, '/retail', 'retail-placeholder', /^(Fatture elettroniche|E-invoices)$/],
 ]
 const BOOKINGS_PAGE = PAGES.find(([label]) => label === BOOKINGS)

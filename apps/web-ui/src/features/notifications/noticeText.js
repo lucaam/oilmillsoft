@@ -9,12 +9,19 @@ export const PLACEHOLDERS = Object.freeze([
 // The placeholders each event fills in (services.notices.PLACEHOLDERS_BY_EVENT): the payment
 // reminders (WP-NOT) have the partita's residual and due date and the customer's open total,
 // and the ways to pay (review D1: without cash when the open total reaches the cash limit).
+// The booking's service messages (WH-B, services.booking_notices) have the booking's code, slot,
+// line and kilos, and the verification code for its own message: never a name or a link.
+const BOOKING_PLACEHOLDERS = Object.freeze(['mill_name', 'booking_code', 'slot_date', 'slot_time', 'line_name', 'estimated_kg'])
 export const PLACEHOLDERS_BY_EVENT = Object.freeze({
   oil_ready: PLACEHOLDERS,
   payment_reminder: Object.freeze([
     'mill_name', 'customer_number', 'first_name', 'queue_number', 'campaign',
     'amount_due', 'due_date', 'open_total', 'partita_count', 'payment_methods',
   ]),
+  booking_verification: Object.freeze([...BOOKING_PLACEHOLDERS, 'verification_code', 'verification_minutes']),
+  booking_confirmed: BOOKING_PLACEHOLDERS,
+  booking_reminder: BOOKING_PLACEHOLDERS,
+  booking_cancelled: BOOKING_PLACEHOLDERS,
 })
 
 // The badges of a template of `event` (the "oil ready" ones for an event this list lacks).

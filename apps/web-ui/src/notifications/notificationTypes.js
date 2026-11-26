@@ -31,6 +31,8 @@ const TYPES = Object.freeze([
   // the HACCP compliance documents expired or expiring, from the morning digest (WG-H)
   { type: 'haccp.document_expired', roles: STAFF },
   { type: 'haccp.document_expiring', roles: STAFF },
+  // a booking waiting for the office's confirmation (WH-B)
+  { type: 'booking.requested', roles: STAFF },
 ].map(Object.freeze))
 
 export const NOTIFICATION_TYPES = Object.freeze(TYPES.map((entry) => entry.type))

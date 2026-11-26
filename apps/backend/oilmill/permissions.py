@@ -296,3 +296,43 @@ class PortalKeyRequired(BasePermission):
             raise PortalKeyMissing()
         request.portal_link = link
         return True
+
+
+# Wave H (WH-B, docs/specs/parere-ondata-h.md §3.2 point 7): the public pages of the booking. No user
+# is needed (anonymous visitors); the credential of a booking's own pages is its management token.
+
+
+class BookingDisabled(NotFound):
+    """404 ``booking_disabled``: the online booking is off (``AdminPolicy.booking_enabled``)."""
+
+    default_code = "booking_disabled"
+    default_detail = "La prenotazione online non è attiva."
+
+
+class BookingEnabled(BasePermission):
+    """The public booking pages (information, availability, request, the contact's code): only while
+    ``AdminPolicy.booking_enabled`` is on, else 404 ``booking_disabled`` whatever the request."""
+
+    def has_permission(self, request, view):
+        from .models import AdminPolicy
+
+        if not AdminPolicy.get_current().booking_enabled:
+            raise BookingDisabled()
+        return True
+
+
+class BookingTokenRequired(BasePermission):
+    """A booking's own public pages: the URL's ``token`` is the management token of an existing booking
+    (only its SHA-256 is stored); unknown, or anonymised: 404 ``not_found``. The booking is left on
+    ``request.booking`` for the view."""
+
+    def has_permission(self, request, view):
+        from .models import Booking
+        from .services.booking import token_hash
+
+        token = (getattr(view, "kwargs", None) or {}).get("token")
+        booking = Booking.objects.filter(token_hash=token_hash(token)).select_related("slot__line").first() if token else None
+        if booking is None:
+            raise NotFound("Prenotazione non trovata.")
+        request.booking = booking
+        return True

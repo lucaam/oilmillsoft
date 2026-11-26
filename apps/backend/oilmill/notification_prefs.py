@@ -45,6 +45,8 @@ STAFF_TYPES = [
     # the compliance documents of the HACCP expired or expiring, from the morning digest (WG-H, migration 0103)
     "haccp.document_expired",
     "haccp.document_expiring",
+    # a booking waiting for the office's confirmation (WH-B, migration 0120)
+    "booking.requested",
 ]
 
 NOTIFICATION_TYPES = OPERATIONS_TYPES + STAFF_TYPES

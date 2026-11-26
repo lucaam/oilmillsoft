@@ -175,6 +175,9 @@ class NotificationTemplatePreviewView(APIView):
         # the base the worker uses (it has no request): the preview shows the link that leaves
         base_url = notices.public_base_url()
         ticket_id = request.data.get("ticket_id")
+        if template.event in notices.BOOKING_EVENTS:
+            # wave H (WH-B): a booking's message has no partita to preview it on: the sample values
+            ticket_id = None
         if ticket_id not in (None, ""):
             ticket = (
                 QueueTicket.objects.select_related("customer", "batch", "campaign")
