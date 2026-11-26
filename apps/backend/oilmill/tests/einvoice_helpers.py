@@ -17,7 +17,7 @@ from django.apps import apps as django_apps
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
-from oilmill.models import AppConfiguration, Customer, EInvoice
+from oilmill.models import AppConfiguration, Customer, EInvoice, EInvoiceTransmission
 from oilmill.services import pricing
 from oilmill.services.einvoicing import drafts, issue
 from oilmill.tests.credit_helpers import completed_partita
@@ -26,6 +26,8 @@ from oilmill.tests.factories import CustomerFactory, RegulatoryThresholdFactory
 D = Decimal
 SEED_0093 = import_module("oilmill.migrations.0093_g0_seed_einvoicing")
 SEED_0101 = import_module("oilmill.migrations.0101_wgf_seed_einvoicing_codes")
+SEED_0108 = import_module("oilmill.migrations.0108_wgf_fix_seed_deferred_series")
+SEED_0109 = import_module("oilmill.migrations.0109_wgf_fix_nature_references")
 MILL_VAT = "01234567897"
 COMPANY_VAT = "12345678903"
 PRODUCER_VAT = "09876543217"
@@ -37,9 +39,11 @@ ROOTS = {"RC": "RicevutaConsegna", "MC": "NotificaMancataConsegna", "NS": "Notif
 
 def reseed():
     """The seeds a transactional test needs after a flush: the series and thresholds of 0093, the
-    code tables of 0101."""
+    code tables of 0101, the series D of 0108, the natures of 0109."""
     SEED_0093.seed(django_apps, None)
     SEED_0101.seed(django_apps, None)
+    SEED_0108.seed(django_apps, None)
+    SEED_0109.seed(django_apps, None)
 
 
 def configure_mill(**extra):
@@ -122,8 +126,12 @@ def findall(root, path):
 
 
 def receipt_xml(kind, file_name, *, sdi_id="4410325", errors=(), hash_value=None, received=None) -> bytes:
+    """A receipt as the SdI writes it; ``hash_value`` None: the hash of the file named (when it
+    was generated), False: no Hash at all."""
     root = ROOTS[kind]
     received = received or timezone.now()
+    if hash_value is None:
+        hash_value = EInvoiceTransmission.objects.filter(file_name=file_name).values_list("sha256", flat=True).first()
     parts = ['<?xml version="1.0" encoding="UTF-8"?>',
              f'<types:{root} xmlns:types="{MESSAGES_NS}" versione="1.0">',
              f"<IdentificativoSdI>{sdi_id}</IdentificativoSdI>", f"<NomeFile>{file_name}</NomeFile>"]

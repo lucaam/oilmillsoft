@@ -670,7 +670,9 @@ def _documents_queryset():
         FiscalDocumentCredit.objects.filter(document=OuterRef("pk"))
         .order_by().values("document").annotate(total=Sum("amount")).values("total")
     )
-    return FiscalDocument.objects.select_related("customer", "confirmed_by").annotate(
+    # wave G (WG-F): the e-invoice the document is (reverse one-to-one), for ``linkable`` and
+    # ``einvoice_id`` without a query per row
+    return FiscalDocument.objects.select_related("customer", "confirmed_by", "einvoice").annotate(
         payments_amount=Coalesce(Subquery(paid, output_field=money_field), money(0), output_field=money_field),
         sales_amount=Coalesce(Subquery(sold, output_field=money_field), money(0), output_field=money_field),
         linked_amount=Coalesce(Subquery(linked, output_field=money_field), money(0), output_field=money_field),
@@ -693,6 +695,7 @@ def _documents_queryset():
 
 def document_payload(document, *, detail=False):
     customer = document.customer
+    einvoice = credits.einvoice_of(document)
     data = {
         **document_brief(document),
         "customer_id": document.customer_id,
@@ -712,6 +715,15 @@ def document_payload(document, *, detail=False):
         "payments_count": getattr(document, "payments_count", 0),
         "sales_count": getattr(document, "sales_count", 0),
         "links_count": getattr(document, "links_count", 0),
+        # wave G (WG-F): the cash register's document (kind, original, split by payment), whether
+        # payments and partite may be linked to it, the e-invoice it is
+        "rt_document_kind": document.rt_document_kind,
+        "rt_original_id": document.rt_original_id,
+        "amount_cash": text(document.amount_cash) if document.amount_cash is not None else None,
+        "amount_electronic": text(document.amount_electronic) if document.amount_electronic is not None else None,
+        "amount_not_collected": text(document.amount_not_collected) if document.amount_not_collected is not None else None,
+        "linkable": credits.linkable(document),
+        "einvoice_id": einvoice.id if einvoice is not None else None,
     }
     if detail:
         data["payments"] = [

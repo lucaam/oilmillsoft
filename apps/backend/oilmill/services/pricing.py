@@ -46,6 +46,7 @@ from django.utils import timezone
 from ..models import (
     AdminPolicy,
     AppConfiguration,
+    EInvoiceLine,
     OilSettlement,
     PartitaCharge,
     PriceList,
@@ -723,16 +724,32 @@ def close(ticket, actor):
 
 def reopen(ticket, actor):
     """Reopen closed charges (ADMINS): the automatic lines are deleted (computed again from the
-    list), the manual ones stay. Refused once the oil was delivered (F6)."""
+    list), the manual ones stay. Refused once the oil was delivered (F6), and while an e-invoice
+    bills them (wave G, review #2: 409 ``charges_invoiced {einvoice_id, einvoice_status}``, a draft too:
+    delete it, or reverse the invoice with a credit note). The lines of an invoice discarded or
+    reversed by a certifying credit note keep their text and amounts but no longer name the
+    charges deleted here (``charge`` cleared, ids in the audit)."""
+    from .einvoicing import drafts as einvoice_drafts  # at call time: the e-invoicing reads the charges from here
+
     with transaction.atomic():
         ticket = _lock_ticket(ticket)
         list(PartitaCharge.objects.select_for_update().filter(ticket=ticket))
         if ticket.charges_closed_at is None:
             raise ChargesError("Gli addebiti della partita sono già aperti.", code="charges_open")
+        # under the ticket's lock: the drafts and generations of its invoices take it too
+        invoiced = einvoice_drafts.invoiced_line(ticket.id)
+        if invoiced is not None:
+            raise ChargesError("Gli addebiti sono in una fattura elettronica: elimina la bozza, o storna la fattura con una "
+                               "nota di credito, prima di riaprirli.", code="charges_invoiced",
+                               einvoice_id=invoiced.einvoice_id, einvoice_status=invoiced.einvoice.status)
         if OilSettlement.objects.filter(ticket=ticket).exists():
             raise ChargesError("La partita ha una consegna registrata: annulla la consegna prima.", code="has_delivery")
         before = summary(ticket)
-        ticket.charges.filter(is_automatic=True).delete()
+        automatic = ticket.charges.filter(is_automatic=True)
+        detached = sorted(EInvoiceLine.objects.filter(charge__in=automatic).values_list("id", flat=True))
+        if detached:
+            EInvoiceLine.objects.filter(pk__in=detached).update(charge=None)
+        automatic.delete()
         # the manual lines follow the policy and the items again until the next closing
         ticket.charges.filter(is_automatic=False).update(vat_rate=None, vat_included=None)
         ticket.charges_closed_at = None
@@ -740,9 +757,12 @@ def reopen(ticket, actor):
         ticket.save(update_fields=["charges_closed_at", "charges_closed_by", "updated_at"])
         _amount_changed(ticket, actor)
         after = summary(ticket)
+        payload = {"ticket_id": ticket.id, "queue_number": ticket.queue_number}
+        if detached:
+            payload["detached_einvoice_line_ids"] = detached
         audit(
             "charges.reopened",
-            {"ticket_id": ticket.id, "queue_number": ticket.queue_number},
+            payload,
             actor=actor, target=ticket,
             before={"closed": True, "total": before["total"], "lines": _audit_lines(before["lines"])},
             after={"closed": False, "total": after["total"], "lines": _audit_lines(after["lines"])},

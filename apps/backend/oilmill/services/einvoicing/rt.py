@@ -21,7 +21,11 @@ warnings)`` registers the ``FiscalDocument(kind=commercial)`` of a document issu
 A void has the original's amount (400 ``void_amount_mismatch``) and voids it as a fiscal
 cancellation with its own number and date; a return up to what is left of the original (400
 ``return_exceeds_original``) voids it when it reaches its amount, else it is the warning
-``partial_return`` (the original keeps certifying: the office reconciles it). The reconciliation
+``partial_return`` (the original keeps certifying: the office reconciles it). Both are dated not
+before the original (400 ``date_before_original {original_date}``) and are the original's
+customer's (400 ``rt_customer_mismatch`` for another ``customer_id``; without one, the
+original's). Review #9: the original is locked after its payments and credits (§1.4, as
+credits.void_document takes them). The reconciliation
 compares the electronic part with the POS payments of the document (``RT_POS_MISMATCH``). Audit
 ``rt_document.recorded`` with ids, codes, the serial, the number and the amounts.
 """
@@ -33,7 +37,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from ...models import AdminPolicy, Customer, FiscalDocument
+from ...models import AdminPolicy, Customer, FiscalDocument, FiscalDocumentCredit, Payment
 from .. import credits, reconciliation
 from ..audit import record as audit
 from .common import ZERO, EInvoiceError, money, optional_text, parse_day, parse_decimal, parse_id, text
@@ -57,6 +61,15 @@ class RtAdapter:
 
 def _credit_error(exc):
     return EInvoiceError(exc.status, exc.code, str(exc), **exc.extra)
+
+
+def _locked_original(document_id):
+    """The original of a void or a return, locked in the order of §1.4 (review #9): its payments,
+    then the credits it links, by id, then the document, as credits.void_document takes them."""
+    list(Payment.objects.select_for_update(of=("self",)).filter(fiscal_document_id=document_id).order_by("id"))
+    credits._locked_credits(FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False)
+                            .values_list("credit_id", flat=True))
+    return FiscalDocument.objects.select_for_update(of=("self",)).select_related("customer").filter(pk=document_id).first()
 
 
 def _split(data):
@@ -133,8 +146,7 @@ class ManualRtAdapter(RtAdapter):
                 if data.get("rt_original_id") in (None, ""):
                     raise EInvoiceError(400, "rt_original_required", "Annullo e reso indicano il documento originale.",
                                         field="rt_original_id")
-                original = FiscalDocument.objects.select_for_update().filter(
-                    pk=parse_id(data.get("rt_original_id"), "rt_original_id")).first()
+                original = _locked_original(parse_id(data.get("rt_original_id"), "rt_original_id"))
                 if original is None or original.kind != FiscalDocument.KIND_COMMERCIAL or original.rt_document_kind not in (
                         "", FiscalDocument.RT_SALE):
                     raise EInvoiceError(400, "rt_original_invalid", "Il documento originale è un documento commerciale di "
@@ -142,6 +154,12 @@ class ManualRtAdapter(RtAdapter):
                 if original.voided_at is not None:
                     raise EInvoiceError(409, "document_voided", "Il documento originale è già annullato.",
                                         document_id=original.id)
+                if issued_on < original.issued_on:
+                    raise EInvoiceError(400, "date_before_original", "Annullo e reso non possono precedere il documento "
+                                        "originale.", field="issued_on", original_date=original.issued_on.isoformat())
+                if customer is not None and customer.id != original.customer_id:
+                    raise EInvoiceError(400, "rt_customer_mismatch", "Il documento originale è di un altro cliente.",
+                                        field="customer_id", rt_original_id=original.id)
                 if customer is None:
                     customer = original.customer
                 if links or payment_ids:
