@@ -180,6 +180,7 @@ class PartiteExportView(APIView):
 
 def _item_payload(item, *, can_close, admin, sian_confirm=False):
     payment, document, ticket, customer, sale = item.payment, item.document, item.ticket, item.customer, item.sale
+    container = item.vegetation_water_container
     return {
         "id": item.id,
         "code": item.code,
@@ -199,6 +200,9 @@ def _item_payload(item, *, can_close, admin, sian_confirm=False):
         # wave F (ADM-6): the by-product sale of SALE_WITHOUT_DOCUMENT
         "sale": {"id": sale.id, "sold_on": sale.sold_on.isoformat(), "amount": text(sale.amount), "method": sale.method,
                  "voided": sale.voided_at is not None, "fiscal_document_id": sale.fiscal_document_id} if sale else None,
+        # wave G (WG-S): the vegetation water container of AV_STORAGE_OVER_30_DAYS
+        "vegetation_water_container": {"id": container.id, "code": container.code, "name": container.name}
+        if container else None,
         "details": item.details,
         "detected_at": _iso(item.detected_at),
         "age_days": max(0, (timezone.localdate() - timezone.localtime(item.detected_at).date()).days),
@@ -230,7 +234,7 @@ class ItemsView(APIView):
         except CreditError as exc:
             return _error(exc)
         queryset = ReconciliationItem.objects.select_related("campaign", "customer", "ticket", "payment", "document", "sale",
-                                                             "closed_by")
+                                                             "vegetation_water_container", "closed_by")
         if item_status != "all":
             queryset = queryset.filter(status=item_status)
         if code:

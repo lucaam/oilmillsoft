@@ -25,6 +25,7 @@ from . import (
     REJECTED,
     SENT_STATUSES,
     checks,
+    is_pomace,
     ledger,
     register,
     sources,
@@ -162,6 +163,8 @@ def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
         "olives_kg": text(line.olives_kg),
         "oil_kg": text(line.oil_kg),
         "oil_liters": text(line.oil_liters),
+        "pomace_kg": text(line.pomace_kg),  # wave G: the G*/TG* lines (WG-S)
+        "is_pomace": is_pomace(line),
         "category": line.category,
         "category_end": line.category_end,
         "certification": line.certification,
@@ -222,7 +225,7 @@ def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
         body["source"] = source_body(line)
         body["revisions"] = [
             {"id": row.id, "revision": row.revision, "action": row.action, "status": row.status, "oil_kg": text(row.oil_kg),
-             "oil_liters": text(row.oil_liters), "olives_kg": text(row.olives_kg),
+             "oil_liters": text(row.oil_liters), "olives_kg": text(row.olives_kg), "pomace_kg": text(row.pomace_kg),
              "sian_operation_number": row.sian_operation_number, "correction_reason": row.correction_reason,
              "submission_id": row.submission_id, "created_at": _iso(row.created_at)}
             for row in SianOperation.objects.filter(source_key=line.source_key).order_by("revision")
@@ -265,6 +268,10 @@ def source_body(line) -> dict:
         return {"kind": "classification", "classification_id": int(groups["classification"]), "tank_id": line.tank_id}
     if groups.get("manual"):
         return {"kind": "manual"}
+    if groups.get("pomace"):  # wave G (WG-S): a pomace exit or return
+        return {"kind": "pomace", "movement_id": int(groups["pomace"])}
+    if groups.get("pomace_inventory"):
+        return {"kind": "pomace_inventory", "inventory_id": int(groups["pomace_inventory"])}
     return {"kind": "unknown"}
 
 

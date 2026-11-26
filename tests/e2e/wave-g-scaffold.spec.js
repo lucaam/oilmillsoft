@@ -20,12 +20,13 @@ const PAGES = [
   [EINVOICES, '/einvoices', 'einvoice-placeholder'],
   [HACCP, '/haccp', 'haccp-page'],
 ]
-// [tab id, its name, placeholder] of the by-products page, after the pit's tabs
+// [tab id, its name, its content] of the by-products page, after the pit's tabs (WG-S fills them:
+// the pomace register, the vegetation water, the spreading, off while no region is set)
 const PIT_TABS = ['stock', 'sales', 'products', 'report']
 const BYPRODUCT_TABS = [
-  ['pomace', /^(Sansa|Pomace)$/, 'pomace-placeholder'],
-  ['vegetation_water', /^(Acque di vegetazione|Vegetation water)$/, 'vegwater-placeholder'],
-  ['spreading', /^(Spandimento|Spreading)$/, 'spreading-placeholder'],
+  ['pomace', /^(Sansa|Pomace)$/, 'pomace-tab'],
+  ['vegetation_water', /^(Acque di vegetazione|Vegetation water)$/, 'vegwater-tab'],
+  ['spreading', /^(Spandimento|Spreading)$/, 'spreading-off'],
 ]
 const EARLIER_SECTIONS = ['compliance', 'stock', 'credits', 'notifications', 'bottling', 'sian', 'byproducts']
 const WAVE_G_SECTIONS = ['quality', 'spreading', 'einvoicing', 'haccp']
@@ -43,7 +44,7 @@ async function openByProductTabs(page) {
     await tab.click()
     await expect(tab).toHaveAttribute('aria-selected', 'true')
     await expect(page).toHaveURL(new RegExp(`/byproducts\\?tab=${id}$`))
-    await expect(page.locator(`[data-test-subj="${placeholder}"]`).getByRole('heading', { name })).toBeVisible()
+    await expect(page.locator(`[data-test-subj="${placeholder}"]`)).toBeVisible()
     // the pit's stock is not this tab's, nor its loading or error
     await expect(page.locator('[data-test-subj="byprod-load-error"]')).toHaveCount(0)
   }

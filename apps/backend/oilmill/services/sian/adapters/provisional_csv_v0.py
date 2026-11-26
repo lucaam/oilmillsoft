@@ -35,7 +35,16 @@ from django.utils import timezone
 from .... import oil_categories
 from ....spreadsheet import text_cell
 from ... import compliance
-from .. import CHANGE_CODES, END_CODES, LOAD_CODES, TRANSFER_CODES, UNLOAD_CODES, text
+from .. import (
+    CHANGE_CODES,
+    END_CODES,
+    LOAD_CODES,
+    POMACE_CODES,
+    POMACE_LOAD_CODES,
+    TRANSFER_CODES,
+    UNLOAD_CODES,
+    text,
+)
 from .base import Adapter, OutcomeFileInvalid, OutcomeLine
 
 README = (
@@ -59,6 +68,8 @@ OPERATION_COLUMNS = (
     "data_raccolta", "ora_raccolta", "data_molitura", "ora_molitura", "annata", "serie_collarini_dal", "serie_collarini_al",
     "capacita_confezione", "data_certificato", "numero_certificato",
     "tipo_documento", "numero_documento", "data_documento", "note", "motivo_rettifica",
+    # wave G (WG-S): the pomace of the G*/TG* lines, in kg (guida v6 §9.5.3)
+    "kg_sansa_carico", "kg_sansa_scarico",
 )
 SUBJECT_COLUMNS = ("cuaa", "codice_soggetto_sian", "denominazione", "comune_istat", "tipo_soggetto", "provincia")
 TANK_COLUMNS = ("codice_recipiente", "descrizione", "capacita_kg", "tipo")
@@ -98,8 +109,11 @@ def quantities(operation) -> dict:
     layout's own column)."""
     code = operation.code.code if operation.code_id else ""
     kg, liters = text(operation.oil_kg) or "", text(operation.oil_liters) or ""
-    columns = {"kg_olio_carico": "", "kg_olio_scarico": "", "litri_carico": "", "litri_scarico": "", "kg_perdite_cali": ""}
-    if code in LOSS_CODES:
+    columns = {"kg_olio_carico": "", "kg_olio_scarico": "", "litri_carico": "", "litri_scarico": "", "kg_perdite_cali": "",
+               "kg_sansa_carico": "", "kg_sansa_scarico": ""}
+    if code in POMACE_CODES:
+        columns["kg_sansa_carico" if code in POMACE_LOAD_CODES else "kg_sansa_scarico"] = text(operation.pomace_kg) or ""
+    elif code in LOSS_CODES:
         columns["kg_olio_scarico"] = kg
     elif code in PRODUCTION_CODES or code in LOAD_CODES:
         columns["kg_olio_carico"] = kg

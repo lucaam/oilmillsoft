@@ -31,6 +31,10 @@ parere-ondata-f.md §1, decisions 6-8 and 10; DPR 472/1996 art. 1 c. 3, DPR 441/
   ``print_count``; the PDF is never stored. A catering format adds the note "solo uso cucina",
   and at the table a tamper-evident closure that prevents the reuse (L. 9/2013 art. 7 c. 2).
 
+Wave G (WG-S): ``issue_pomace``, the DDT of a pomace exit (kind ``pomace``, one ``pomace`` line with
+its kg and weighing, the recipient the counterparty), in the same series per year; voided and
+printed as the others (the PDF names the "Destinatario").
+
 Lock order (§1.4): the requests of the lots, the lots, the bulk movements' rows (never their
 tanks), the DDT, then the counter. The SIAN hooks (``on_delivery_note``: the T9 of each lot and
 the document of the T6 of the bulk lines; ``on_delivery_note_voided``) run after the writes;
@@ -398,11 +402,122 @@ def void(note_id, *, reason, actor):
         note.save(update_fields=["status", "voided_at", "voided_by", "void_reason"])
         sian_hooks.on_delivery_note_voided(note, actor=actor)
         reopened = bottling.reopen(order_ids, actor=actor, note_id=note.id)
+        if note.kind == DeliveryNote.KIND_POMACE:  # wave G (WG-S): the pomace tab reloads
+            staff_alerts.publish("pomace.updated", actor=actor, note_id=note.id)
         audit("ddt.voided", {"note_id": note.id, "year": note.year, "number": note.number,
                              "customer_number": note.customer.customer_number, "reason": reason, "order_ids": order_ids,
                              "reopened_order_ids": reopened}, actor=actor, target=note)
         staff_alerts.publish(EVENT, note_id=note.id, order_ids=order_ids)
     return note, reopened
+
+
+# --- wave G (WG-S): the DDT of the pomace ------------------------------------------------------------
+
+POMACE_REASONS = {
+    "pomace_plant": DeliveryNote.POMACE_SALE_REASON,
+    "foreign_company": DeliveryNote.POMACE_SALE_REASON,
+    "biogas_third_party": "Cessione sansa vergine di oliva",
+    "spreading_third_party": "Cessione sansa vergine di oliva",
+    "own_establishment": "Trasferimento sansa vergine di oliva tra sedi",
+    "own_reuse": "Trasferimento sansa vergine di oliva per il reimpiego nell'impresa",
+}
+POMACE_RETURN_REASON = "Restituzione sansa vergine di oliva della molitura conto terzi"
+POMACE_DESCRIPTION = "Sansa vergine di oliva"
+RECIPIENT_TITLE = "Destinatario"
+
+
+def issue_pomace(movement_id, *, issued_on=None, backdate_reason="", reason=None, transport_by=None, carrier_name="",
+                 packages_count=None, notes="", actor):
+    """The DDT of a pomace exit or return (WG-S, docs/specs/parere-ondata-g.md §2.2, §2.4): a
+    ``DeliveryNote`` of kind ``pomace`` with one ``pomace`` line (the kg and the exit weighing) to
+    the counterparty (the customer for a return), numbered in the same series per year as the oil's
+    (``ddt:<year>``, to be verified with the commercialista), the causale by destination ("Vendita
+    sansa vergine di oliva", "Cessione…", "Trasferimento… tra sedi"). The rules of ``issue`` for
+    the date, the transport, the mill's data and the number; 409 ``ddt_not_applicable`` (a
+    production, an inventory difference, a reversed movement, a waste: its FIR is the document),
+    ``movement_in_ddt``, ``counterparty_required``; 400 ``ddt_before_exit``. The SIAN line of the
+    exit (``pomace:<id>``) takes the DDT as its document. ``(note, warnings)``."""
+    from ..models import PomaceMovement
+
+    PM = PomaceMovement
+    day, backdate_reason, warnings = issue_day(issued_on, backdate_reason)
+    transport_by, carrier_name = _transport(transport_by, carrier_name)
+    packages_count = _packages(packages_count)
+    causale = reason.strip() if isinstance(reason, str) else ""
+    if len(causale) > REASON_MAX:
+        raise BottlingError(400, "invalid_reason", f"Causale: al massimo {REASON_MAX} caratteri.", field="reason")
+    notes = notes.strip()[:NOTES_MAX] if isinstance(notes, str) else ""
+    config = AppConfiguration.get_current()
+    missing = missing_mill_fields(config)
+    if missing:
+        raise BottlingError(409, "mill_data_missing", "Mancano i dati del frantoio (mittente) nelle impostazioni.", fields=missing)
+    with transaction.atomic():
+        movement = PM.objects.select_for_update(of=("self",)).select_related("counterparty", "owner", "delivery_note").filter(
+            pk=movement_id).first()
+        if movement is None:
+            raise BottlingError(404, "not_found", "Movimento di sansa non trovato.")
+        if (movement.kind not in (PM.KIND_EXIT, PM.KIND_CUSTOMER_RETURN) or movement.destination == PM.DESTINATION_WASTE
+                or PM.objects.filter(reverses_id=movement.pk).exists()):
+            raise BottlingError(409, "ddt_not_applicable", "Questo movimento di sansa non ha un DDT.", movement_id=movement.pk)
+        if movement.delivery_note is not None and movement.delivery_note.status == DeliveryNote.STATUS_ISSUED:
+            raise BottlingError(409, "movement_in_ddt", "L'uscita è già in un DDT emesso.", movement_id=movement.pk,
+                                note_id=movement.delivery_note_id)
+        exit_day = timezone.localtime(movement.occurred_at).date()
+        if day < exit_day:
+            raise BottlingError(400, "ddt_before_exit", f"Il DDT non può precedere l'uscita del {exit_day:%d/%m/%Y}.",
+                                field="issued_on", not_before=exit_day.isoformat())
+        customer = movement.counterparty if movement.kind == PM.KIND_EXIT else movement.owner
+        if customer is None:
+            raise BottlingError(409, "counterparty_required", "Il DDT richiede la controparte dell'uscita.", movement_id=movement.pk)
+        if not (customer.full_name or customer.last_name or customer.first_name):
+            raise BottlingError(409, "recipient_data_missing", "Il destinatario non ha un nominativo.", customer_id=customer.id)
+        causale = causale or (POMACE_RETURN_REASON if movement.kind == PM.KIND_CUSTOMER_RETURN
+                              else POMACE_REASONS.get(movement.destination, DeliveryNote.POMACE_SALE_REASON))
+        year = day.year
+        floor = DeliveryNote.objects.filter(year=year).aggregate(top=Max("number"))["top"] or 0
+        number = numbering.allocate(key(year), floor=floor)
+        previous = DeliveryNote.objects.filter(year=year, number__lt=number).order_by("-number").first()
+        if previous is not None and previous.issued_on > day:
+            raise BottlingError(409, "ddt_date_before_previous",
+                                f"Il DDT {previous.number}/{year} è del {previous.issued_on:%d/%m/%Y}: la data non può precederlo.",
+                                previous_number=previous.number, previous_issued_on=previous.issued_on.isoformat())
+        note = DeliveryNote(
+            kind=DeliveryNote.KIND_POMACE, year=year, number=number, issued_on=day, customer=customer, reason=causale,
+            transport_by=transport_by, carrier_name=carrier_name, packages_count=packages_count, notes=notes,
+            issued_by=actor if getattr(actor, "pk", None) else None,
+        )
+        backdate = {"days": warnings[0]["days"], "reason": backdate_reason} if warnings else None
+        kg_text = text(movement.kg)
+        note.snapshot = {
+            "version": 1, "kind": DeliveryNote.KIND_POMACE, "number": number, "year": year, "issued_on": day.isoformat(),
+            "sender": sender(config), "recipient": recipient(customer), "recipient_title": RECIPIENT_TITLE,
+            "carrier": {"transport_by": transport_by, "name": carrier_name}, "reason": causale,
+            "packages_count": packages_count, "notes": notes,
+            "lines": [{"kind": DeliveryNoteLine.KIND_POMACE, "movement_id": movement.pk, "weighing_id": movement.weighing_id,
+                       "kg": kg_text, "description": POMACE_DESCRIPTION}],
+            "totals": {"units": 0, "liters": text(ZERO), "kg": kg_text},
+            "copies": list(COPIES) + (["carrier"] if transport_by == DeliveryNote.TRANSPORT_CARRIER else []),
+            "catering_note": False, "backdate": backdate,
+        }
+        note.save()
+        DeliveryNoteLine.objects.create(note=note, kind=DeliveryNoteLine.KIND_POMACE, kg=movement.kg, weighing_id=movement.weighing_id)
+        movement.delivery_note = note
+        movement.save(update_fields=["delivery_note"])
+        sian_hooks.on_delivery_note(note, actor=actor)
+        audit("ddt.issued", {
+            "note_id": note.id, "kind": note.kind, "year": year, "number": number, "issued_on": day.isoformat(),
+            "customer_number": customer.customer_number, "movement_id": movement.pk,
+            "lines": [{"kind": DeliveryNoteLine.KIND_POMACE, "movement_id": movement.pk, "kg": kg_text}],
+            "total_liters": text(ZERO), "total_kg": kg_text, "transport_by": transport_by, "has_carrier": bool(carrier_name),
+            "order_ids": [], "closed_order_ids": [], "backdated_days": backdate["days"] if backdate else 0,
+            "backdate_reason": backdate_reason,
+        }, actor=actor, target=note)
+        staff_alerts.publish("pomace.updated", actor=actor, note_id=note.id, movement_id=movement.pk)
+    if not recipient(customer)["address"]:
+        warnings.append({"code": "recipient_address_missing", "severity": "info", "customer_id": customer.id})
+    if not (config.plant_address or "").strip():
+        warnings.append({"code": "plant_address_missing", "severity": "info"})
+    return note, warnings
 
 
 def bulk_candidates(customer):
@@ -454,7 +569,9 @@ def _party_rows(snapshot):
     right = [to.get("name"), to.get("address"), to.get("city"), to.get("country"), f"Cliente n. {to.get('customer_number')}"]
     left = [item for item in left if item]
     right = [item for item in right if item]
-    return [("Mittente (frantoio)", "Destinatario (proprietario dell'olio)")] + [
+    # wave G (WG-S): the DDT of the pomace names a recipient, not the owner of the oil
+    title = snapshot.get("recipient_title") or "Destinatario (proprietario dell'olio)"
+    return [("Mittente (frantoio)", title)] + [
         (a or "", b or "") for a, b in zip_longest(left, right)
     ]
 

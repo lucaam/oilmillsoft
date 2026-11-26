@@ -21,7 +21,7 @@ Contract of every hook:
 | ``on_bottling_run`` | ``run:<id>`` |
 | ``on_bottling_labelled`` | ``run:<id>:TL2`` (the TL2 of a TL1 lot) |
 | ``on_bottling_run_reversed`` | ``run:<id>`` and ``run:<id>:TL2`` |
-| ``on_delivery_note`` / ``on_delivery_note_voided`` | ``ddt:<id>:run:<run id>`` per lot, the ``run:<run id>:TL2`` of its lots labelled (the litres given back before the labelling), and the document of the T6 of its bulk lines |
+| ``on_delivery_note`` / ``on_delivery_note_voided`` | ``ddt:<id>:run:<run id>`` per lot, the ``run:<run id>:TL2`` of its lots labelled (the litres given back before the labelling), and the document of the T6 of its bulk lines; the ``pomace:<id>`` of the exit of a DDT of the pomace (wave G) |
 
 ``due_counts(day)``: ``{"due_soon", "overdue"}`` (services.sian.review.due_counts); the task
 ``deadline_refresh`` recomputes the ``deadline`` check of the open lines every morning.
@@ -178,12 +178,21 @@ def _note_keys(note):
     return t9, tl2, t6
 
 
+def _pomace_note_keys(note):
+    """Wave G (WG-S): the ``pomace:<id>`` of the exits a DDT of the pomace justifies."""
+    from ..models import PomaceMovement
+    from .sian import sources
+
+    return [sources.pomace_key(pk) for pk in
+            PomaceMovement.objects.filter(delivery_note_id=note.pk).order_by("id").values_list("id", flat=True)]
+
+
 def on_delivery_note(note, *, actor):
     """A ``DeliveryNote`` issued: the T9 of each lot of its packaged lines, the TL2 of its lots
     labelled (a DDT dated before the labelling lowers its litres) and the justifying document of
-    the T6 of its bulk lines."""
+    the T6 of its bulk lines; for a DDT of the pomace (wave G), the document of its exit's line."""
     t9, tl2, t6 = _note_keys(note)
-    _sync(t9 + tl2 + t6, actor=actor, reason=f"DDT {note.number}/{note.year} emesso")
+    _sync(t9 + tl2 + t6 + _pomace_note_keys(note), actor=actor, reason=f"DDT {note.number}/{note.year} emesso")
     return None
 
 
@@ -197,7 +206,8 @@ def on_delivery_note_voided(note, *, actor):
     t9, tl2, t6 = _note_keys(note)
     number = f"{note.number}/{note.year}"
     reason = f"DDT {number} annullato: {note.void_reason}"[:300] if note.void_reason else f"DDT {number} annullato"
-    register.sync_keys(t9 + tl2 + t6, actor=actor, reason=reason)  # every row of the note's keys locked by id first
+    # every row of the note's keys locked by id first
+    register.sync_keys(t9 + tl2 + t6 + _pomace_note_keys(note), actor=actor, reason=reason)
     return None
 
 

@@ -37,6 +37,7 @@ from . import (
     MANUAL_CODES,
     OPEN_STATUSES,
     ORIGIN_CODES,
+    POMACE_CODES,
     SENT_STATUSES,
     UPDATE,
     SianError,
@@ -73,7 +74,7 @@ DERIVED_HINTS = {
     "code": "Il codice deriva dalla sorgente; si sceglie solo per le righe senza codice.",
 }
 DERIVED_FIELDS = {
-    "olives_kg": "quantity", "oil_kg": "quantity", "oil_liters": "quantity",
+    "olives_kg": "quantity", "oil_kg": "quantity", "oil_liters": "quantity", "pomace_kg": "quantity",
     "customer": "movement", "customer_id": "movement", "tank": "movement", "tank_id": "movement", "tank_to": "movement",
     "tank_to_id": "movement", "is_third_party": "movement", "tank_movement": "movement", "tank_movement_id": "movement",
     "settlement": "movement", "settlement_id": "movement", "ticket": "movement", "ticket_id": "movement",
@@ -765,6 +766,10 @@ def _edits(line, data):
             row = register.code_row(value.strip(), line.operation_date) if isinstance(value, str) and value.strip() else None
             if row is None:
                 raise SianError(400, "invalid_code", "Codice dell'operazione sconosciuto.", field=field)
+            # wave G (WG-S): a line of the pomace takes a G/TG code, a line of the oil never one
+            if (row.code in POMACE_CODES) != sources.is_pomace_key(line.source_key):
+                raise SianError(400, "invalid_code", "La sansa si registra con i codici G e TG, l'olio con gli altri.",
+                                field=field)
             changes["code"] = row
         elif field == "operation_date":
             if code not in DATE_EDITABLE_CODES:

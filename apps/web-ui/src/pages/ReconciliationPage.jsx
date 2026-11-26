@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   EuiBadge,
   EuiBasicTable,
@@ -320,6 +320,7 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
 function ItemsTab({ user }) {
   const { t, i18n } = useTranslation()
   const { addToast } = useNotificationContext()
+  const navigate = useNavigate()
   const [filters, setFilters] = useState({ status: 'open', code: '', older: '' })
   const [page, setPage] = useState(0)
   const [data, setData] = useState(null)
@@ -427,6 +428,10 @@ function ItemsTab({ user }) {
       return `${t('reconciliation.subject.ticket', { number: item.ticket.queue_number })} · ${t('reconciliation.sian_missing', { oil: formatKg(item.details?.oil_kg) })}`
     }
     // the cause of a document's item: voided_sales (ADM-6), cancelled_credits, no_match
+    // wave G (WG-S): the vegetation water stored beyond the limit (L. 574/1996 art. 6)
+    if (item.vegetation_water_container) {
+      return t('pomace.water.recon_subject', { code: item.vegetation_water_container.code, days: item.details?.age_days })
+    }
     if (item.document) return `${t('reconciliation.subject.document', { document: documentLabel(t, item.document), amount: formatEuro(item.document.amount) })}${cause}`
     if (item.ticket) return t('reconciliation.subject.ticket', { number: item.ticket.queue_number })
     return item.subject_key
@@ -443,6 +448,8 @@ function ItemsTab({ user }) {
               onClick={() => {
                 if (SIAN_RECON_ACTIONS.includes(name)) sian.run(name, item)
                 else if (name === 'confirm_document') confirmDocument(item)
+                // wave G (WG-S): the water of the container is spread, sent away or moved from its tab
+                else if (name === 'open_vegetation_water') navigate('/byproducts?tab=vegetation_water')
                 else setAction({ name, item })
               }}
               data-test-subj={`recon-action-${name}`}
