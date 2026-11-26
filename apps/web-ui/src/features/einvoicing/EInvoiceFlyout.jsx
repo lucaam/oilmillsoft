@@ -46,8 +46,9 @@ import {
 const HEADER_FIELDS = Object.freeze(['document_type', 'issued_on', 'series', 'notes', 'payment_method', 'payment_due_date'])
 
 // `series` '' and `auto_date`: after a change of the type the office left them alone, so the
-// server takes the new type's default series (D for a TD24, A for a TD01) and date (wave G):
-// neither is sent, and the form is filled again from the answer
+// server decides (wave G, final review): the new type's default series (D for a TD24, A for a
+// TD01) and date only while they are the previous type's defaults, else they stay; neither is
+// sent, and the form is filled again from the answer
 const formFrom = (einvoice) => ({
   document_type: einvoice.document_type,
   issued_on: einvoice.issued_on ?? '',
@@ -60,18 +61,31 @@ const formFrom = (einvoice) => ({
   prices_include_vat: Boolean(einvoice.prices_include_vat),
 })
 
-// The form after the office picks `type`: a series and a date it did not touch follow the type
-// (the server's defaults), back to the draft's own when the type is the draft's again
-function withType(form, initial, type) {
+// Whether the draft's own series follows a new type, as the server decides it: the previous type's
+// default (`default_for`), or a series that does not number the new type; true without the series
+// list (the server decides anyway)
+function seriesFollows(rows, initial, type) {
+  const own = rows.find((row) => row.code === initial.series)
+  if (!own) return true
+  return (own.default_for ?? []).includes(initial.document_type) || !(own.document_types ?? []).includes(type)
+}
+
+// The form after the office picks `type`: a series it did not touch follows the type (the server's
+// default, '') while it is the previous type's default, else it stays the draft's own (then sent);
+// a date it did not touch is left to the server (`auto_date`: the new type's default only while it
+// is the previous type's, never cleared) and shown as it is; both are the draft's own again when
+// the type is the draft's
+function withType(form, initial, type, rows = []) {
   const changed = type !== initial.document_type
   const seriesUntouched = form.series === initial.series || form.series === ''
   const dateUntouched = form.auto_date || form.issued_on === initial.issued_on
+  const ownSeries = changed && seriesFollows(rows, initial, type) ? '' : initial.series
   return {
     ...form,
     document_type: type,
-    series: seriesUntouched ? (changed ? '' : initial.series) : form.series,
+    series: seriesUntouched ? ownSeries : form.series,
     auto_date: changed && dateUntouched,
-    issued_on: dateUntouched ? (changed ? '' : initial.issued_on) : form.issued_on,
+    issued_on: dateUntouched ? initial.issued_on : form.issued_on,
   }
 }
 
@@ -99,7 +113,8 @@ const linesWith = (checks, code) => new Set((checks?.errors ?? []).filter((item)
 //   no longer offers it, and one that certifies reverses the invoice (`credited`, badge
 //   `einvoice-credited`): its partite and sale can be billed again.
 // A change of the type leaves the series and the date the office did not touch to the server
-// (the new type's defaults: D for a TD24), and the form is filled again from the answer.
+// (the new type's defaults, D for a TD24, while they are the previous type's: what the office
+// chose stays), and the form is filled again from the answer.
 // Every write: Idempotency-Key, online only, busy against the double click; the refusals with
 // their code's text (`einvoice-action-error`), the outcome (`einvoice-action-done`: in the flyout,
 // a toast would cover its footer), the warnings of the answer (`einvoice-warnings`).
@@ -397,7 +412,7 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
   const setType = (event) => {
     const value = event.target.value
     editedRef.current = true
-    setForm((previous) => withType(previous, formFrom(einvoice), value))
+    setForm((previous) => withType(previous, formFrom(einvoice), value, series))
   }
   const seriesOptions = useMemo(() => {
     if (!einvoice || !form) return []

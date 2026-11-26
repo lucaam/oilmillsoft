@@ -7,6 +7,8 @@ import json
 from datetime import date, datetime, timedelta
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from oilmill.models import AuditEvent, StorageTank
@@ -170,6 +172,50 @@ def test_the_list_pages_the_tanks_and_hides_a_retired_empty_one(client):
     assert (first["count"], len(first["results"])) == (len(codes), 1)
     assert office.get(f"{TANKS}?due_state=never").json()["code"] == "invalid_filters"
     assert office.get(f"{TANKS}?tank_id=x").json()["code"] == "invalid_filters"
+
+
+def test_the_view_reads_the_register_of_its_partite_in_constant_queries(client):
+    """The categories of the partite whose oil is in the tank (pending while their T0B says "in
+    attesa") are read together: the view costs the same queries with 2 partite and with 5 (the
+    final review of wave G: one query per partita before)."""
+    customer, storage = sh.producer(), sh.tank()
+    office = sh.login(client, "office")
+
+    def view():
+        with CaptureQueriesContext(connection) as queries:
+            response = office.get(f"{TANKS}?tank_id={storage.id}")
+        assert response.status_code == 200, response.content
+        return len(queries), response.json()["results"][0]["owners"][0]
+
+    for _ in range(2):
+        qh.stocked_tank(customer=customer, storage=storage, kg="100.00")
+    two, owner = view()
+    assert owner["pending_kg"] == "200.00"
+    for _ in range(3):
+        qh.stocked_tank(customer=customer, storage=storage, kg="100.00")
+    five, owner = view()
+    assert (owner["pending_kg"], owner["oldest_pending_on"]) == ("500.00", sh.TODAY.isoformat())
+    assert five == two
+
+
+def test_the_categories_of_many_partite_are_those_of_each_one():
+    """``load_categories_of_tickets`` gives what ``load_category_of_ticket`` gives for each partita:
+    the head of its T0A/T0B line, the default without a milling or a line."""
+    from oilmill.models import SianOperation
+    from oilmill.services.sian import sources
+    from oilmill.tests.factories import QueueTicketFactory
+
+    _customer, _storage, pending, _batch = qh.stocked_tank()
+    classified, classified_batch = sh.complete(customer=sh.producer(), kg="48.00", destination="t0a")
+    SianOperation.objects.filter(pk=sh.batch_line(classified_batch).pk).update(category="evo")
+    # a cancelled line does not count: the default
+    cancelled, cancelled_batch = sh.complete(customer=sh.producer(), kg="48.00", destination="t0a")
+    SianOperation.objects.filter(pk=sh.batch_line(cancelled_batch).pk).update(category="lampante", status="cancelled")
+    unmilled = QueueTicketFactory(customer=sh.producer())
+    expected = {pending.id: "pending", classified.id: "evo", cancelled.id: "pending", unmilled.id: "pending"}
+    assert {ticket_id: sources.load_category_of_ticket(ticket_id) for ticket_id in expected} == expected
+    assert sources.load_categories_of_tickets([*expected, None]) == expected
+    assert sources.load_categories_of_tickets([]) == {}
 
 
 def test_the_cold_mention_on_the_sign_only_for_extra_vergine_and_vergine(monkeypatch):

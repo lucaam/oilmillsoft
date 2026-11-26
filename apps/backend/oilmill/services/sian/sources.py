@@ -376,6 +376,29 @@ def load_category_of_ticket(ticket_id) -> str:
     return batch_line_of_ticket(ticket_id)[0]
 
 
+def load_categories_of_tickets(ticket_ids) -> dict:
+    """``{ticket_id: category}`` of ``load_category_of_ticket`` for many partite in two queries (the
+    quality view of the tanks, services.quality_tanks.lots_by_owner)."""
+    ticket_ids = {ticket_id for ticket_id in ticket_ids if ticket_id is not None}
+    categories = dict.fromkeys(ticket_ids, oil_categories.DEFAULT)
+    if not ticket_ids:
+        return categories
+    batches = dict(MillingBatch.objects.filter(ticket_id__in=ticket_ids).values_list("id", "ticket_id"))
+    if not batches:
+        return categories
+    keys = {batch_key(batch_id, mode): batch_id for batch_id in batches for mode in ("T0A", "T0B")}
+    heads = {}
+    rows = SianOperation.objects.filter(source_key__in=list(keys)).exclude(status="cancelled").values_list(
+        "source_key", "revision", "id", "category")
+    for source_key, revision, pk, category in rows:
+        batch_id = keys[source_key]
+        if batch_id not in heads or (revision, pk) > heads[batch_id][0]:
+            heads[batch_id] = ((revision, pk), category)
+    for batch_id, (_order, category) in heads.items():
+        categories[batches[batch_id]] = category or oil_categories.DEFAULT
+    return categories
+
+
 def _load_category(ticket_id) -> dict:
     """The category of a load of a partita's oil (C4) and whether it follows the T0A/T0B (still a draft)."""
     category, status = batch_line_of_ticket(ticket_id)

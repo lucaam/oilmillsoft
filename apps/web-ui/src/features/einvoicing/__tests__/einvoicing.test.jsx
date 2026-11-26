@@ -415,8 +415,9 @@ describe('the draft flyout', { timeout: 30_000 }, () => {
     expect(within(flyout).getByTestId('einvoice-form-series')).toHaveValue('')
     // the new type's default as the server names it (`default_for`)
     expect(within(flyout).getByTestId('einvoice-form-series')).toHaveTextContent('Predefinita del tipo (D), scelta al salvataggio')
-    expect(within(flyout).getByTestId('einvoice-form-date')).toHaveValue('')
-    expect(flyout).toHaveTextContent('Al salvataggio: la data predefinita del nuovo tipo')
+    // the date is shown as it is: the server moves it only while it is the previous type's default
+    expect(within(flyout).getByTestId('einvoice-form-date')).toHaveValue('2026-11-20')
+    expect(flyout).toHaveTextContent('Al salvataggio: se è la data predefinita del tipo precedente diventa quella del nuovo tipo, altrimenti resta questa')
     // back to TD01: the draft's own series and date again
     fireEvent.change(within(flyout).getByTestId('einvoice-form-type'), { target: { value: 'TD01' } })
     expect(within(flyout).getByTestId('einvoice-form-series')).toHaveValue('A')
@@ -450,6 +451,60 @@ describe('the draft flyout', { timeout: 30_000 }, () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     // chosen by the office: sent, even A, the draft's own series (else the server would take D)
     expect(writes[0].body).toEqual({ document_type: 'TD24', series: 'A', issued_on: '2026-10-30' })
+  })
+
+  // the series B and C the office chose (no type's default), B numbering the TD24 too
+  const OWN_SERIES = [
+    ...SERIES,
+    { code: 'B', description: 'Seconda serie', self_invoice: false, document_types: ['TD01', 'TD24'], is_active: true, default_for: [] },
+    { code: 'C', description: 'Solo immediate', self_invoice: false, document_types: ['TD01'], is_active: true, default_for: [] },
+  ]
+
+  it('keeps a series the office chose across a new type, and sends it', async () => {
+    const { writes } = server([
+      [/^GET \/einvoices\/series\//, OWN_SERIES],
+      [/^GET \/einvoices\/5\//, detail({ series: 'B', issued_on: '2026-11-20' })],
+      [/^GET \/einvoices\/\?/, page([BRIEF])],
+      [/^PATCH \/einvoices\/5\//, () => ({ ...detail({ document_type: 'TD24', series: 'B', issued_on: '2026-11-20' }), warnings: [] })],
+    ])
+    wrap(<EInvoicesPage user={office} />, '/einvoices?einvoice=5')
+    const flyout = await screen.findByTestId('einvoice-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('einvoice-form-series')).toHaveTextContent('B · Seconda serie'))
+    fireEvent.change(within(flyout).getByTestId('einvoice-form-type'), { target: { value: 'TD24' } })
+    // B numbers the TD24 too and is not the TD01's default: it stays (the server would keep it too)
+    expect(within(flyout).getByTestId('einvoice-form-series')).toHaveValue('B')
+    expect(within(flyout).getByTestId('einvoice-form-date')).toHaveValue('2026-11-20')
+    fireEvent.click(within(flyout).getByTestId('einvoice-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ document_type: 'TD24', series: 'B' })
+  })
+
+  it('leaves to the server a series the new type is not in', async () => {
+    server([
+      [/^GET \/einvoices\/series\//, OWN_SERIES],
+      [/^GET \/einvoices\/5\//, detail({ series: 'C', issued_on: '2026-11-20' })],
+      [/^GET \/einvoices\/\?/, page([BRIEF])],
+    ])
+    wrap(<EInvoicesPage user={office} />, '/einvoices?einvoice=5')
+    const flyout = await screen.findByTestId('einvoice-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('einvoice-form-series')).toHaveTextContent('C · Solo immediate'))
+    fireEvent.change(within(flyout).getByTestId('einvoice-form-type'), { target: { value: 'TD24' } })
+    // C numbers only the TD01: with a TD24 the server takes the type's default (D)
+    expect(within(flyout).getByTestId('einvoice-form-series')).toHaveValue('')
+    expect(within(flyout).getByTestId('einvoice-form-series')).toHaveTextContent('Predefinita del tipo (D), scelta al salvataggio')
+  })
+
+  it('says why a draft is dated after its effettuazione', async () => {
+    const after = { code: 'date_after_effettuazione', severity: 'info', effettuazione: '2026-12-03', previous_number: 'A/1', previous_date: '2026-12-10' }
+    server([
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/5\//, detail({ issued_on: '2026-12-10', checks: { errors: [], warnings: [after], schema_version: '1.2.3' } })],
+      [/^GET \/einvoices\/\?/, page([BRIEF])],
+    ])
+    wrap(<EInvoicesPage user={office} />, '/einvoices?einvoice=5')
+    const flyout = await screen.findByTestId('einvoice-flyout')
+    expect(await within(flyout).findByTestId('einvoice-check-date_after_effettuazione')).toHaveTextContent(
+      'Datata come l\'ultima fattura della serie (A/1 del 10/12/26), dopo l\'effettuazione del 03/12/26: il file indica la data di effettuazione nella causale')
   })
 
   it('marks the lines of goods a deferred invoice bills without their DDT, and names the late partita', async () => {

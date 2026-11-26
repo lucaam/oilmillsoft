@@ -15,8 +15,12 @@ they bill, edited while they are drafts, never numbered (the number comes at the
   default rate is the oil's, for the milling only); a rate of zero: 400 ``vat_nature_required``.
   The default date (``issued_on``): a TD01 the day of the effettuazione (review F-1: a service is
   effected at its payment, DPR 633/72 art. 6 c. 3, from 2027 TU IVA art. 72: the latest payment of
-  the partite, the delivery of the molenda's oil a payment in kind, else ``operation_date``); a TD24
-  the last operation of the month;
+  the partite, the delivery of the molenda's oil a payment in kind, else ``operation_date``), or
+  the date of the last numbered invoice of its series in that year when that is later (the final
+  review of wave G: the default never fails ``date_before_previous``; the info warning
+  ``date_after_effettuazione {effettuazione, previous_number, previous_date}``, and the file states
+  the effettuazione in its Causale, art. 21 c. 2 lett. g-bis); a TD24 the last operation of the
+  month. A date the office gives is never changed;
 - ``byproduct_sale`` ``{sale_id, document_type?}``: the lines of a sale (their frozen VAT and
   gross), a sale with a customer (400 ``customer_required``), not voided, not certified already;
 - ``free`` ``{customer_id, prices_include_vat?, lines: [{description, quantity?, unit?,
@@ -40,8 +44,10 @@ they bill, edited while they are drafts, never numbered (the number comes at the
 Common fields: ``issued_on`` (never in the future), ``series`` (a code among the active series
 that number the document type; default ``A``, ``D`` for a TD24 (review F-2: the deferred invoices
 dated in the previous month never follow a TD01 of this month in the same series; migration 0108),
-``AF`` for the self-invoices; a change of ``document_type`` without ``series`` takes the new type's
-default), ``notes`` (printed as Causale), ``payment_method`` (MPxx) and ``payment_due_date``
+``AF`` for the self-invoices; a change of ``document_type`` alone moves the series and the date to
+the new type's defaults only while they are the previous type's defaults, or when the series does
+not number the new type: what the office chose stays, and a type without a default date never
+clears one), ``notes`` (printed as Causale), ``payment_method`` (MPxx) and ``payment_due_date``
 (DatiPagamento).
 
 ``update(einvoice_id, data, *, actor)``: a draft's header fields, its customer and lines when it is
@@ -199,9 +205,20 @@ def series_for(code, document_type, *, self_invoice):
     return series
 
 
+def _default_series_id(document_type, *, self_invoice):
+    """The id of the series ``series_for(None, ...)`` would give ``document_type``, or None."""
+    rows = EInvoiceSeries.objects.filter(is_active=True, self_invoice=self_invoice, document_types__contains=[document_type])
+    series = default_series(list(rows.order_by("code")), document_type, self_invoice=self_invoice)
+    return series.pk if series is not None else None
+
+
 def _header(data, einvoice, *, allow_type=True):
-    """The header fields of ``data`` on ``einvoice`` (not saved)."""
+    """The header fields of ``data`` on ``einvoice`` (not saved). A new ``document_type`` without
+    ``series``: the series follows the new type (its default) only while it is the previous type's
+    default, or when it does not number the new type; one the office chose stays (the final review
+    of wave G)."""
     type_changed = False
+    previous_default = None
     if "document_type" in data:
         kind = data.get("document_type")
         allowed = INVOICE_TYPES if allow_type else (einvoice.document_type,)
@@ -209,6 +226,8 @@ def _header(data, einvoice, *, allow_type=True):
             raise EInvoiceError(400, "invalid_document_type", "Tipo di documento non ammesso qui.", field="document_type",
                                 allowed=list(allowed))
         type_changed = einvoice.series_id is not None and kind != einvoice.document_type
+        if type_changed and "series" not in data:
+            previous_default = _default_series_id(einvoice.document_type, self_invoice=einvoice.self_invoice)
         einvoice.document_type = kind
     if "issued_on" in data:
         einvoice.issued_on = parse_day(data.get("issued_on"), "issued_on") if data.get("issued_on") not in (None, "") else None
@@ -224,7 +243,8 @@ def _header(data, einvoice, *, allow_type=True):
         einvoice.payment_due_date = parse_day(value, "payment_due_date", allow_future=True) if value not in (None, "") else None
     if "series" in data or einvoice.series_id is None:
         einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice)
-    elif type_changed or einvoice.document_type not in (einvoice.series.document_types or []):
+    elif (type_changed and einvoice.series_id == previous_default) or (
+            einvoice.document_type not in (einvoice.series.document_types or [])):
         # the new type's default series (a TD24 goes to D, back to A as a TD01)
         einvoice.series = series_for(None, einvoice.document_type, self_invoice=einvoice.self_invoice)
     if einvoice.payment_due_date is not None and not einvoice.payment_method:
@@ -725,6 +745,7 @@ def create(data, *, actor):
         if einvoice.issued_on is None:
             einvoice.issued_on = default_date(einvoice, lines)
         lines, warnings = apply_amounts(einvoice, lines, policy)
+        warnings = _with_date_warning(einvoice, lines, warnings)
         einvoice.save()
         save_lines(einvoice, lines)
         payload = _snapshot(einvoice)
@@ -755,23 +776,79 @@ def _line_tickets(lines):
     return [tickets[pk] for pk in sorted(tickets)]
 
 
-def default_immediate_date(lines):
-    """A TD01's date for partite (review F-1): the latest effettuazione of its partite (their last
-    payment, else their operation), never after today; None without partite (the generation day)."""
+def last_numbered(series_id, year, *, exclude=None):
+    """The last numbered e-invoice of the series ``series_id`` in ``year`` (by date, then number),
+    never ``exclude``, or None: the dates of a series follow its numbers."""
+    if series_id is None:
+        return None
+    queryset = EInvoice.objects.filter(series_id=series_id, year=year, number__isnull=False)
+    if exclude is not None:
+        queryset = queryset.exclude(pk=exclude)
+    return queryset.select_related("series").order_by("-issued_on", "-number").first()
+
+
+def immediate_effettuazione(lines):
+    """The effettuazione of a TD01 of partite (review F-1): the latest of its partite (their last
+    payment, else their operation), never after today; None without partite."""
     tickets = _line_tickets(lines)
     if not tickets:
         return None
     return min(max(effettuazione(ticket)[1] for ticket in tickets), timezone.localdate())
 
 
+def is_immediate_of_partite(einvoice) -> bool:
+    """A TD01 of partite (not a self-invoice): the invoice dated at its effettuazione."""
+    return (einvoice.document_type == EInvoice.TD01 and not einvoice.self_invoice
+            and einvoice.source == EInvoice.SOURCE_PARTITA)
+
+
+def default_immediate_date(einvoice, lines):
+    """A TD01's date for partite (review F-1; the final review of wave G): its effettuazione
+    (``immediate_effettuazione``), or the date of the last numbered invoice of its series in that
+    year when that is later, so that the checks never refuse the default with
+    ``date_before_previous`` (``date_after_effettuazione`` says so, and the file states the
+    effettuazione in its Causale); never after today; None without partite (the generation day)."""
+    day = immediate_effettuazione(lines)
+    if day is None:
+        return None
+    previous = last_numbered(einvoice.series_id, day.year, exclude=einvoice.pk)
+    if previous is not None and previous.issued_on > day:
+        return min(previous.issued_on, timezone.localdate())
+    return day
+
+
+def date_after_effettuazione(einvoice, lines=None):
+    """The info warning ``date_after_effettuazione {effettuazione, previous_number, previous_date}``
+    of a TD01 of partite dated after its effettuazione because the last numbered invoice of its
+    series in that year is later (``default_immediate_date``), else None. ``invoice_late`` still
+    runs from the effettuazione."""
+    if not is_immediate_of_partite(einvoice) or einvoice.issued_on is None:
+        return None
+    if lines is None:
+        lines = list(einvoice.lines.select_related("ticket").filter(kind=EInvoiceLine.KIND_CHARGE))
+    day = immediate_effettuazione(lines)
+    if day is None or einvoice.issued_on <= day:
+        return None
+    previous = last_numbered(einvoice.series_id, einvoice.issued_on.year, exclude=einvoice.pk)
+    if previous is None or not day < previous.issued_on <= einvoice.issued_on:
+        return None
+    return {"code": "date_after_effettuazione", "severity": "info", "effettuazione": day.isoformat(),
+            "previous_number": number_text(previous), "previous_date": previous.issued_on.isoformat()}
+
+
 def default_date(einvoice, lines):
     """The date a draft takes when the office gives none: a TD24 its last operation, a TD01 of
-    partite its effettuazione, else None (the day of the generation)."""
+    partite its effettuazione (``default_immediate_date``), else None (the day of the generation)."""
     if einvoice.document_type == EInvoice.TD24:
         return default_deferred_date(lines)
-    if einvoice.document_type == EInvoice.TD01 and not einvoice.self_invoice and einvoice.source == EInvoice.SOURCE_PARTITA:
-        return default_immediate_date(lines)
+    if is_immediate_of_partite(einvoice):
+        return default_immediate_date(einvoice, lines)
     return None
+
+
+def _with_date_warning(einvoice, lines, warnings):
+    warning = date_after_effettuazione(einvoice, lines)
+    return [*warnings, warning] if warning is not None else warnings
 
 
 def update(einvoice_id, data, *, actor):
@@ -784,8 +861,11 @@ def update(einvoice_id, data, *, actor):
         before = _snapshot(einvoice)
         allowed_type = einvoice.source in (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_FREE, EInvoice.SOURCE_BYPRODUCT_SALE)
         previous_type = einvoice.document_type
-        _header(data, einvoice, allow_type=allowed_type)
         lines = list(einvoice.lines.select_related("ticket", "delivery_note").order_by("line_number"))
+        # the previous type's default date, before the header changes the type and the series
+        retype = allowed_type and "document_type" in data and data.get("document_type") != previous_type
+        previous_default = default_date(einvoice, lines) if retype and "issued_on" not in data else None
+        _header(data, einvoice, allow_type=allowed_type)
         if einvoice.source == EInvoice.SOURCE_FREE:
             if "customer_id" in data:
                 customer = Customer.objects.filter(pk=parse_id(data.get("customer_id"), "customer_id")).first()
@@ -820,9 +900,13 @@ def update(einvoice_id, data, *, actor):
                 if line is None or not description or line.kind == EInvoiceLine.KIND_STAMP_DUTY:
                     raise EInvoiceError(400, "invalid_line", "Riga o descrizione non valida.", line_number=key)
                 line.description = description
-        if einvoice.document_type != previous_type and "issued_on" not in data:
-            # another type, another default date: a TD24 its last operation, a TD01 its effettuazione
-            einvoice.issued_on = default_date(einvoice, lines)
+        if einvoice.document_type != previous_type and "issued_on" not in data and einvoice.issued_on == previous_default:
+            # another type, another default date (a TD24 its last operation, a TD01 its
+            # effettuazione), only for a date the office left at the previous type's default: one it
+            # chose stays, and a type without a default (a free draft's TD01) never clears it
+            new_default = default_date(einvoice, lines)
+            if new_default is not None:
+                einvoice.issued_on = new_default
         if einvoice.self_invoice:
             # the compensation rate of the self-invoice's date (a new date may fall under a new version)
             rate = compensation_rate(_day(einvoice))
@@ -830,6 +914,7 @@ def update(einvoice_id, data, *, actor):
                 if line.kind == EInvoiceLine.KIND_MOLENDA_OIL:
                     line.vat_rate = rate
         lines, warnings = apply_amounts(einvoice, lines, policy)
+        warnings = _with_date_warning(einvoice, lines, warnings)
         einvoice.save()
         save_lines(einvoice, lines)
         after = _snapshot(einvoice)
@@ -859,6 +944,7 @@ def refresh(einvoice_id, *, actor):
             data = {}
         lines = _build_source(einvoice, data, policy=policy, actor=actor)
         lines, warnings = apply_amounts(einvoice, lines, policy)
+        warnings = _with_date_warning(einvoice, lines, warnings)
         einvoice.save()
         save_lines(einvoice, lines)
         audit("einvoice.draft_updated", {"einvoice_id": einvoice.id, "fields": ["lines"], "cause": "refresh"},

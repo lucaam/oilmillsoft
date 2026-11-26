@@ -24,8 +24,10 @@ cancellation with its own number and date; a return up to what is left of the or
 ``partial_return`` (the original keeps certifying: the office reconciles it). Both are dated not
 before the original (400 ``date_before_original {original_date}``) and are the original's
 customer's (400 ``rt_customer_mismatch`` for another ``customer_id``; without one, the
-original's). Review #9: the original is locked after its payments and credits (§1.4, as
-credits.void_document takes them). The reconciliation
+original's). Lock order (§1.4): the customer first (the one given, else the original's, else the
+customers of the partite a sale links; ``credits.lock_customer``, FOR NO KEY UPDATE: the final
+review of wave G, a payment of the customer locks it before its credits), then, review #9, the
+original after its payments and credits (as credits.void_document takes them). The reconciliation
 compares the electronic part with the POS payments of the document (``RT_POS_MISMATCH``). Audit
 ``rt_document.recorded`` with ids, codes, the serial, the number and the amounts.
 """
@@ -37,7 +39,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from ...models import AdminPolicy, Customer, FiscalDocument, FiscalDocumentCredit, Payment
+from ...models import AdminPolicy, FiscalDocument, FiscalDocumentCredit, PartitaCredit, Payment, QueueTicket
 from .. import credits, reconciliation
 from ..audit import record as audit
 from .common import ZERO, EInvoiceError, money, optional_text, parse_day, parse_decimal, parse_id, text
@@ -70,6 +72,42 @@ def _locked_original(document_id):
     credits._locked_credits(FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False)
                             .values_list("credit_id", flat=True))
     return FiscalDocument.objects.select_for_update(of=("self",)).select_related("customer").filter(pk=document_id).first()
+
+
+def _customer_ids(customer_id, original_id, links):
+    """The customers a document will cite, read without a lock to lock them first: the one given,
+    else the original's (a void or a return), else those of the partite and credits a sale links
+    (``link_credit`` gives the document its partita's customer). Ids only; a link the caller
+    refuses later (400) is just not found here."""
+    if customer_id is not None:
+        return {customer_id}
+    if original_id is not None:
+        return set(FiscalDocument.objects.filter(pk=original_id, customer__isnull=False).values_list("customer_id", flat=True))
+    ticket_ids, credit_ids = set(), set()
+    for entry in links if isinstance(links, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        for field, ids in (("ticket_id", ticket_ids), ("credit_id", credit_ids)):
+            value = entry.get(field)
+            if isinstance(value, str) and value.strip().isdigit():
+                value = int(value)
+            if isinstance(value, int) and not isinstance(value, bool):
+                ids.add(value)
+    found = set(QueueTicket.objects.filter(pk__in=ticket_ids).values_list("customer_id", flat=True)) if ticket_ids else set()
+    if credit_ids:
+        found |= set(PartitaCredit.objects.filter(pk__in=credit_ids).values_list("customer_id", flat=True))
+    return found
+
+
+def _lock_customers(customer_ids):
+    """``{id: customer}`` of ``customer_ids`` locked by increasing id (credits.lock_customer: FOR NO
+    KEY UPDATE)."""
+    locked = {}
+    for pk in sorted(customer_ids):
+        customer = credits.lock_customer(pk)
+        if customer is not None:
+            locked[pk] = customer
+    return locked
 
 
 def _split(data):
@@ -134,19 +172,26 @@ class ManualRtAdapter(RtAdapter):
         if not isinstance(links, list) or not isinstance(payment_ids, list):
             raise EInvoiceError(400, "invalid_links", "credits e payment_ids sono elenchi.")
         payment_ids = [parse_id(value, "payment_ids") for value in payment_ids]
+        customer_id = parse_id(data.get("customer_id"), "customer_id") if data.get("customer_id") not in (None, "") else None
+        original_id = None
+        if kind != FiscalDocument.RT_SALE:
+            if data.get("rt_original_id") in (None, ""):
+                raise EInvoiceError(400, "rt_original_required", "Annullo e reso indicano il documento originale.",
+                                    field="rt_original_id")
+            original_id = parse_id(data.get("rt_original_id"), "rt_original_id")
         warnings = []
         with transaction.atomic():
+            # the customers first (§1.4, the final review of wave G): the document cites its customer,
+            # and a payment of the customer locks it before the credits locked below
+            locked = _lock_customers(_customer_ids(customer_id, original_id, links))
             customer = None
-            if data.get("customer_id") not in (None, ""):
-                customer = Customer.objects.filter(pk=parse_id(data.get("customer_id"), "customer_id")).first()
+            if customer_id is not None:
+                customer = locked.get(customer_id)
                 if customer is None:
                     raise EInvoiceError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
             original = None
-            if kind != FiscalDocument.RT_SALE:
-                if data.get("rt_original_id") in (None, ""):
-                    raise EInvoiceError(400, "rt_original_required", "Annullo e reso indicano il documento originale.",
-                                        field="rt_original_id")
-                original = _locked_original(parse_id(data.get("rt_original_id"), "rt_original_id"))
+            if original_id is not None:
+                original = _locked_original(original_id)
                 if original is None or original.kind != FiscalDocument.KIND_COMMERCIAL or original.rt_document_kind not in (
                         "", FiscalDocument.RT_SALE):
                     raise EInvoiceError(400, "rt_original_invalid", "Il documento originale è un documento commerciale di "

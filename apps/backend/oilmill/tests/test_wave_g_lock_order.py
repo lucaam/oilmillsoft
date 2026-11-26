@@ -1,0 +1,230 @@
+"""The lock orders of the final review of the wave G fix round (docs/specs/amministrazione-sian-
+pacchetti.md §1.4). The foreign keys are deferred: a transaction that writes a row citing another
+row takes that row FOR KEY SHARE at its COMMIT, so a path that holds other rows and writes such a
+row locks the cited row first, or locks it in a mode the KEY SHARE never waits for. Every race is a
+forced interleaving (oilmill.tests.lock_helpers.interleave): before the fix the two paths held
+opposite rows and Postgres aborted one of them (DeadlockDetected).
+
+1. The pomace (MEDIO 1): ``set_ownership`` held the partita FOR UPDATE and then waited for the
+   ledger, while a customer return held the ledger and took the partita FOR KEY SHARE at its
+   commit (its movement cites it). Now ``set_ownership`` takes the ledger first, and the return
+   reads the owner again under the ledger.
+2. The customer (MEDIO 2): ``credits.record_payment`` held the customer FOR UPDATE and then waited
+   for its credits, while the e-invoice's generation and the RT void held those credits (and
+   payments) and took the customer FOR KEY SHARE at their commit (their FiscalDocument cites it).
+   Now the customer is locked first by all of them, FOR NO KEY UPDATE: it serialises them, and the
+   KEY SHARE of the paths that hold a partita or a credit and write a row citing the customer (the
+   pickup's credit, a new document of a payment) never waits for it. The last test is why: with
+   the customer FOR UPDATE the generation deadlocks against the pickup of its own partita, and so
+   it does when the queue's lock of the partita joins its customer (``queue._ticket_for_update``
+   locked both FOR UPDATE until this round, at the partita's place in the order).
+"""
+
+import importlib
+from decimal import Decimal
+
+import pytest
+from django.apps import apps as django_apps
+from django.db import connection
+
+from oilmill.models import EInvoice, FiscalDocument, PartitaCredit, Payment, PomaceMovement, QueueTicket, UserProfile
+from oilmill.services import credits, pomace, pricing
+from oilmill.services import queue as queue_service
+from oilmill.services.einvoicing import issue, rt
+from oilmill.services.einvoicing.common import EInvoiceError
+from oilmill.tests import einvoice_helpers as eh
+from oilmill.tests import wgs_helpers as wh
+from oilmill.tests.credit_helpers import collected_partita
+from oilmill.tests.lock_helpers import interleave
+
+D = Decimal
+PM = PomaceMovement
+R = UserProfile
+THRESHOLDS = importlib.import_module("oilmill.migrations.0061_e0_seed_thresholds")
+NO_BROADBAND = importlib.import_module("oilmill.migrations.0072_seed_sian_reg_days_no_broadband")
+VAT_SEED = importlib.import_module("oilmill.migrations.0077_fiscal_review_seed_vat_rate")
+CODES = importlib.import_module("oilmill.migrations.0082_adm4_seed_operation_codes")
+CODE_O0 = importlib.import_module("oilmill.migrations.0085_sian_fix_seed_code_o0")
+
+
+# --- 1. the pomace: the owner of a partita against a customer return ------------------------------
+
+# the first lock of each path: the ledger now; before the fix set_ownership took the partita first
+POMACE_LOCKS = ((pomace, "lock_ledger"), (pomace, "_lock_partita"))
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["ownership", "return"])
+def test_the_owner_of_the_pomace_changed_while_the_customer_takes_it_never_deadlocks(monkeypatch, first):
+    """The customer keeps the pomace of its partita (400.00 kg); the office gives it back to the
+    mill while the customer takes 100.00 kg of it. Whichever comes first wins; the other one is
+    refused with its 409 once the first committed, never a deadlock."""
+    wh.setup(monkeypatch)
+    customer = wh.sian_helpers.producer()
+    ticket, _batch = wh.complete(customer=customer)
+    office = wh.user(R.ROLE_OFFICE)
+    pomace.set_ownership(ticket.id, True, actor=office)  # the ledger's row exists from here on
+    assert pomace.book_stock(customer.id) == D("400.00")
+    ownership = ("ownership", lambda: pomace.set_ownership(ticket.id, False, actor=office), POMACE_LOCKS)
+    taken = ("return", lambda: pomace.record_customer_return({"ticket_id": ticket.id, "kg": "100.00"}, actor=office),
+             POMACE_LOCKS)
+    leader, follower = (ownership, taken) if first == "ownership" else (taken, ownership)
+    result = interleave(monkeypatch, leader, follower, refusals=(pomace.PomaceError,))
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result  # the same first lock: the ledger
+    returns = PM.objects.filter(ticket=ticket, kind=PM.KIND_CUSTOMER_RETURN)
+    if first == "ownership":
+        # the return read the owner again under the ledger: the pomace is the mill's now
+        assert result["outcomes"] == {"ownership": "ok", "return": "pomace_not_customer"}
+        assert not returns.exists()
+        assert (pomace.book_stock(), pomace.book_stock(customer.id)) == (D("400.00"), D("0.00"))
+        assert QueueTicket.objects.get(pk=ticket.id).customer_keeps_pomace is False
+    else:
+        assert result["outcomes"] == {"return": "ok", "ownership": "pomace_already_moved"}
+        assert returns.count() == 1
+        assert (pomace.book_stock(), pomace.book_stock(customer.id)) == (D("0.00"), D("300.00"))
+        assert QueueTicket.objects.get(pk=ticket.id).customer_keeps_pomace is True
+    connection.close()
+
+
+# --- 2. the customer: the e-invoice and the RT against a payment -----------------------------------
+
+
+def _reseed():
+    """The data of the migrations a transactional test needs after a flush."""
+    THRESHOLDS.seed_thresholds(django_apps, None)
+    NO_BROADBAND.seed(django_apps, None)
+    VAT_SEED.seed(django_apps, None)
+    CODES.seed_codes(django_apps, None)
+    CODE_O0.seed(django_apps, None)
+    eh.reseed()
+    eh.configure_mill()
+
+
+def _payment_body(customer, credit, amount):
+    return {"customer_id": customer.id, "amount": str(amount), "method": "pos", "auto_allocate": False,
+            "allocations": [{"credit_id": credit.id, "amount": str(amount)}],
+            "document_pending_reason": "Fattura elettronica da emettere"}
+
+
+# the first lock of a payment: the customer; of the generation and the RT void: the customer now,
+# before the fix the credits (after the partite, and the original's payments: free here)
+PAYMENT_LOCKS = ((credits, "lock_customer"),)
+CUSTOMER_LOCKS = ((credits, "lock_customer"), (credits, "_locked_credits"))
+REFUSALS = (credits.CreditError, EInvoiceError)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["generate", "payment"])
+def test_the_generation_of_an_einvoice_racing_a_payment_of_its_customer_never_deadlocks(monkeypatch, first):
+    """The generation locks the partita's credit (to link its document) and writes the
+    FiscalDocument citing the customer; a payment of the same customer locks the customer, then
+    the same credit. Before the fix the generation held the credit and waited at its commit for
+    the customer the payment held, the payment for the credit."""
+    _reseed()
+    customer = eh.company_customer()
+    ticket, credit = collected_partita(customer)
+    pricing.close(ticket, None)
+    credit.refresh_from_db()
+    half = (credit.amount_due / 2).quantize(D("0.01"))
+    credits.record_payment(_payment_body(customer, credit, half), actor=None)  # documented by the invoice
+    draft = eh.partita_draft([ticket])
+    generation = ("generate", lambda: issue.generate(draft.id, actor=None), CUSTOMER_LOCKS)
+    payment = ("payment", lambda: credits.record_payment(_payment_body(customer, credit, D("1.00")), actor=None),
+               PAYMENT_LOCKS)
+    leader, follower = (generation, payment) if first == "generate" else (payment, generation)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result  # the same first lock: the customer
+    assert result["outcomes"] == {"generate": "ok", "payment": "ok"}
+    einvoice = EInvoice.objects.get(pk=draft.id)
+    assert (einvoice.status, einvoice.fiscal_document.customer_id) == ("generated", customer.id)
+    assert Payment.objects.filter(customer=customer, voided_at__isnull=True).count() == 2
+    assert PartitaCredit.objects.get(pk=credit.id).amount_due == credit.amount_due
+    connection.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["void", "payment"])
+def test_the_rt_void_of_a_document_racing_a_payment_of_its_customer_never_deadlocks(monkeypatch, first):
+    """The RT void locks the original's payments and credits, then writes the void's
+    FiscalDocument citing the customer; a payment of the same customer locks the customer, then
+    the credit the original certifies. Before the fix the void held the credit and waited at its
+    commit for the customer, the payment for the credit."""
+    _reseed()
+    customer = eh.company_customer()
+    _ticket, credit = collected_partita(customer)
+    sale = rt.record({"rt_serial": "99MEY123456", "number": "0042-0007", "amount_electronic": "20.00",
+                      "customer_id": customer.id, "credits": [{"credit_id": credit.id, "amount": "20.00"}]}, actor=None)[0]
+    body = {"rt_serial": "99MEY123456", "number": "0042-0008", "amount_electronic": "20.00", "rt_document_kind": "void",
+            "rt_original_id": sale.id}
+    void = ("void", lambda: rt.record(body, actor=None), CUSTOMER_LOCKS)
+    payment = ("payment", lambda: credits.record_payment(_payment_body(customer, credit, D("5.00")), actor=None),
+               PAYMENT_LOCKS)
+    leader, follower = (void, payment) if first == "void" else (payment, void)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result
+    assert result["outcomes"] == {"void": "ok", "payment": "ok"}
+    assert FiscalDocument.objects.get(pk=sale.id).voided_at is not None
+    voided = FiscalDocument.objects.get(rt_original_id=sale.id)
+    assert (voided.rt_document_kind, voided.customer_id) == ("void", customer.id)
+    assert Payment.objects.filter(customer=customer, voided_at__isnull=True).count() == 1
+    connection.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["link", "payment"])
+def test_a_new_document_of_a_payment_racing_another_payment_of_its_customer_never_deadlocks(monkeypatch, first):
+    """``link_payment_document`` with a new document holds the payment and its credit and writes
+    the FiscalDocument citing the customer, without a lock of its own on the customer: the payment
+    of the same customer holds the customer FOR NO KEY UPDATE, which that KEY SHARE never waits for
+    (before the fix, FOR UPDATE: a deadlock)."""
+    _reseed()
+    customer = eh.company_customer()
+    _ticket, credit = collected_partita(customer)
+    paid, _warnings = credits.record_payment(_payment_body(customer, credit, D("10.00")), actor=None)
+    document = {"kind": "commercial", "rt_serial": "99MEY123456", "number": "0042-0011",
+                "issued_on": paid.received_on.isoformat(), "amount": "10.00"}
+    link = ("link", lambda: credits.link_payment_document(paid.id, {"fiscal_document": document}, actor=None),
+            ((credits, "_locked_credits"),))
+    payment = ("payment", lambda: credits.record_payment(_payment_body(customer, credit, D("1.00")), actor=None),
+               PAYMENT_LOCKS)
+    leader, follower = (link, payment) if first == "link" else (payment, link)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
+    assert not result["errors"], result
+    assert result["outcomes"] == {"link": "ok", "payment": "ok"}
+    paid.refresh_from_db()
+    assert paid.fiscal_document.customer_id == customer.id
+    assert Payment.objects.filter(customer=customer, voided_at__isnull=True).count() == 2
+    connection.close()
+
+
+# the first lock of a pickup: the partita (after the queue's capacity, which the generation never takes)
+PICKUP_LOCKS = ((queue_service, "_ticket_for_update"),)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["generate", "pickup"])
+def test_the_generation_of_an_einvoice_racing_the_pickup_of_its_partita_never_deadlocks(monkeypatch, first):
+    """The pickup of a partita without a delivery holds the partita and opens its provisional
+    credit, a row citing the customer (FOR KEY SHARE at its commit); the generation of its invoice
+    locks the customer, then the partita. With the customer FOR UPDATE the two deadlock in either
+    order, and with the queue's lock of the partita joining its customer FOR UPDATE (before this
+    round) when the generation comes first: the customer is locked FOR NO KEY UPDATE, which the KEY
+    SHARE never waits for, and the queue locks the partita's row only."""
+    _reseed()
+    customer = eh.company_customer()
+    ticket = eh.closed_partita(customer)
+    draft = eh.partita_draft([ticket])
+    generation = ("generate", lambda: issue.generate(draft.id, actor=None), PAYMENT_LOCKS)
+    pickup = ("pickup", lambda: queue_service.transition(ticket.id, QueueTicket.STATUS_COLLECTED, actor=None),
+              PICKUP_LOCKS)
+    leader, follower = (generation, pickup) if first == "generate" else (pickup, generation)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
+    assert not result["errors"], result
+    assert result["outcomes"] == {"generate": "ok", "pickup": "ok"}
+    assert EInvoice.objects.get(pk=draft.id).status == "generated"
+    assert QueueTicket.objects.get(pk=ticket.id).status == QueueTicket.STATUS_COLLECTED
+    assert PartitaCredit.objects.get(ticket=ticket).customer_id == customer.id
+    connection.close()

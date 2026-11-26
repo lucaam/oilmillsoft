@@ -148,14 +148,14 @@ def lots_by_owner(tank_ids) -> dict:
         # end of the day it names when recorded later
         moment = min(created, start_of(day + timedelta(days=1)) - timedelta(microseconds=1))
         events.append((moment, 1, classification_id, ("classify", (tank_id, owner_id, kg))))
-    categories = {}
+    # the register's category of every partita whose oil is loaded here, in two queries (never one
+    # per partita: the final review of wave G)
+    categories = sources.load_categories_of_tickets({row[7] for row in movements})
 
     def pending_of(ticket_id):
         if ticket_id is None:
             return True
-        if ticket_id not in categories:
-            categories[ticket_id] = sources.load_category_of_ticket(ticket_id)
-        return categories[ticket_id] in ("", PENDING)
+        return categories.get(ticket_id, "") in ("", PENDING)
 
     queues, moved, molenda = defaultdict(list), {}, defaultdict(list)
     for _moment, _order, _id, (event, row) in sorted(events, key=lambda item: (item[0], item[1], item[2])):

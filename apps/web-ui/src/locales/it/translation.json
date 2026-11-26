@@ -5077,8 +5077,8 @@
       "credited_help": "Una nota di credito emessa storna questa fattura: le sue partite e la sua vendita si possono fatturare di nuovo.",
       "series_auto": "Predefinita del tipo, scelta al salvataggio",
       "series_auto_code": "Predefinita del tipo ({{code}}), scelta al salvataggio",
-      "date_auto": "Al salvataggio: la data predefinita del nuovo tipo (scrivine una per sceglierla tu).",
-      "date_help_partita": "Predefinita: il giorno dell'effettuazione, l'ultimo incasso delle partite, altrimenti la molitura."
+      "date_auto": "Al salvataggio: se è la data predefinita del tipo precedente diventa quella del nuovo tipo, altrimenti resta questa (scrivine una per sceglierla tu).",
+      "date_help_partita": "Predefinita: il giorno dell'effettuazione (l'ultimo incasso delle partite, altrimenti la molitura), o quello dell'ultima fattura della serie se è successivo."
     },
     "transmissions": {
       "title": "File generati",
@@ -5155,7 +5155,7 @@
       "fix_lines": "Correggi le righe evidenziate.",
       "save": "Crea la bozza",
       "failed": "Impossibile creare la bozza.",
-      "date_help_partita": "Vuota: il giorno dell'effettuazione, l'ultimo incasso delle partite (o la consegna dell'olio della molenda), altrimenti la molitura.",
+      "date_help_partita": "Vuota: il giorno dell'effettuazione, l'ultimo incasso delle partite (o la consegna dell'olio della molenda), altrimenti la molitura; o quello dell'ultima fattura della serie, se è successivo.",
       "series_default": "Predefinita: {{series}}.",
       "series_default_unknown": "Vuota: la serie predefinita del tipo di documento.",
       "billed": "Già nella fattura {{type}} {{number}} ({{status}})",
@@ -5308,6 +5308,7 @@
       "deferred_outside_month": "Una fattura differita riguarda le operazioni del mese della sua data: c'è un'operazione del {{operation_date}}.",
       "date_in_future": "La data non può essere futura.",
       "date_before_previous": "La data precede quella dell'ultima fattura della serie ({{previous_number}} del {{previous_date}}): scegli una data da quel giorno in poi, o un'altra serie.",
+      "date_after_effettuazione": "Datata come l'ultima fattura della serie ({{previous_number}} del {{previous_date}}), dopo l'effettuazione del {{effettuazione}}: il file indica la data di effettuazione nella causale, e il termine di emissione decorre da quella.",
       "self_invoice_not_exempt": "L'autofattura vale solo per un produttore agricolo esonerato (art. 34 c. 6).",
       "compensation_rate_missing": "Percentuale di compensazione dell'olio non definita: si chiede al commercialista.",
       "already_certified": "La partita è già certificata da un altro documento fiscale.",

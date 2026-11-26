@@ -19,11 +19,15 @@ same number and date (``regenerate``, a new file; after 5 days the warning
   ``self_invoice_not_exempt``, ``compensation_rate_missing``, ``amount_not_positive``; the warnings
   ``invoice_late {days, term_days, effettuazione, ticket_id?}`` (review F-1: the term runs from
   the first effettuazione of the partite, ``drafts.effettuazione``, or from the invoice's date
-  when earlier), ``deferred_late {deadline}``, ``courtesy_copy_required``, ``vat_number_checksum``,
+  when earlier), ``date_after_effettuazione {effettuazione, previous_number, previous_date}`` (info,
+  the final review of wave G: a TD01 of partite dated after its effettuazione to follow the last
+  invoice of its series; the file's Causale states the effettuazione, ``effettuazione_text``, art. 21
+  c. 2 lett. g-bis), ``deferred_late {deadline}``, ``courtesy_copy_required``, ``vat_number_checksum``,
   ``tax_code_checksum``, ``bollo_applied``, ``resend_after_5_days {days, notified_on}``: from the
   date of the NS, ``rejected_at``).
 - ``generate(einvoice_id, *, actor, link_payments=True) -> (einvoice, warnings)``: in one
-  transaction and in the lock order of §1.4 (review #4): the draft's row, the partite by id
+  transaction and in the lock order of §1.4 (review #4): the draft's row, its customer
+  (``credits.lock_customer``, FOR NO KEY UPDATE: the final review of wave G), the partite by id
   (still free: ``already_invoiced``, ``already_certified``), the payments ``_link`` may document
   by id, then their credits by id, the by-product sale, and last the counters: the series'
   (``numbering.allocate("einvoice:<series>:<year>")``: concurrent generations get consecutive
@@ -211,8 +215,7 @@ def date_before_previous(einvoice, issued_on):
     the year of ``issued_on`` (by date, then number; never itself) when ``issued_on`` precedes it,
     else None: the dates of a series follow its numbers. ``checks`` reads it without a lock, the
     generation again under the series' counter."""
-    previous = (EInvoice.objects.filter(series_id=einvoice.series_id, year=issued_on.year, number__isnull=False)
-                .exclude(pk=einvoice.pk).select_related("series").order_by("-issued_on", "-number").first())
+    previous = drafts.last_numbered(einvoice.series_id, issued_on.year, exclude=einvoice.pk)
     if previous is None or issued_on >= previous.issued_on:
         return None
     return {"previous_number": drafts.number_text(previous), "previous_date": previous.issued_on.isoformat()}
@@ -232,6 +235,10 @@ def checks(einvoice, *, today=None, regenerate=False):
         previous = date_before_previous(einvoice, issued_on)
         if previous is not None:
             errors.append(_error(409, "date_before_previous", DATE_BEFORE_PREVIOUS, field="issued_on", **previous))
+        # the final review of wave G: a TD01 dated after its effettuazione to follow the series
+        after = drafts.date_after_effettuazione(einvoice)
+        if after is not None:
+            warnings.append(after)
     if einvoice.self_invoice:
         if einvoice.customer.vat_regime != Customer.VAT_REGIME_AGRI_EXEMPT:
             errors.append(_error(409, "self_invoice_not_exempt", "L'autofattura vale solo per un produttore esonerato.",
@@ -325,6 +332,9 @@ def _causale(einvoice, day):
         unique = list(dict.fromkeys(operations))
         base = f"Fattura differita{' ' + reference if reference else ''}"
         texts.append(f"{base}: partite {', '.join(unique)}" if unique else base)
+    effected = effettuazione_text(einvoice, day=einvoice.issued_on)
+    if effected:
+        texts.append(effected)
     if any(line.other_data and any(item.get("type") == "MOLENDA" for item in line.other_data)
            for line in einvoice.lines.all()):
         reference = tables.legal_reference(tables.EXCHANGE, day)
@@ -345,6 +355,34 @@ def _causale(einvoice, day):
             chunks.append(value[:CAUSALE_LENGTH].strip())
             value = value[CAUSALE_LENGTH:].strip()
     return [chunk for chunk in chunks if chunk]
+
+
+def effettuazione_days(einvoice, *, day):
+    """The days the partite of a TD01 (not a self-invoice) were effected up to its date ``day``
+    (drafts.effettuazione: their payments, the molenda's oil at the delivery, else the operation),
+    sorted; a day after the invoice's is not one (an invoice issued before the payment effects the
+    operation itself, art. 6 c. 4)."""
+    if einvoice.document_type != EInvoice.TD01 or einvoice.self_invoice or day is None:
+        return []
+    lines = einvoice.lines.select_related("ticket").filter(kind=EInvoiceLine.KIND_CHARGE, ticket__isnull=False)
+    days = set()
+    for ticket in drafts._line_tickets(list(lines)):
+        days.update(drafts.payment_days(ticket) or [drafts.operation_date(ticket)])
+    return sorted(value for value in days if value <= day)
+
+
+def effettuazione_text(einvoice, *, day):
+    """Art. 21 c. 2 lett. g-bis DPR 633/72 (the final review of wave G): the date of the
+    effettuazione when it differs from the invoice's, in the Causale ("Data di effettuazione
+    dell'operazione: dd/mm/yyyy", the days of ``effettuazione_days``); None when every one is the
+    invoice's date, or the invoice has no partite."""
+    days = effettuazione_days(einvoice, day=day)
+    if not days or days == [day]:
+        return None
+    texts = ", ".join(value.strftime("%d/%m/%Y") for value in days)
+    if len(days) == 1:
+        return f"Data di effettuazione dell'operazione: {texts}"
+    return f"Date di effettuazione delle operazioni: {texts}"
 
 
 def _payment(einvoice, config):
@@ -580,6 +618,12 @@ def generate(einvoice_id, *, actor, link_payments=True):
         einvoice = drafts.locked(einvoice_id)
         if einvoice.status != EInvoice.STATUS_DRAFT:
             raise drafts._immutable(einvoice)
+        # the customer first (§1.4, the final review of wave G): its FiscalDocument cites it, and a
+        # payment of the customer locks it before the credits this generation locks below;
+        # credits.lock_customer is FOR NO KEY UPDATE (a pickup holding a partita of the invoice and
+        # writing its credit takes the customer FOR KEY SHARE at its commit). Read again under the
+        # lock: the file names the customer as it is now
+        einvoice.customer = credits.lock_customer(einvoice.customer_id)
         if einvoice.issued_on is None:
             einvoice.issued_on = today
         result = checks(einvoice, today=today)
@@ -924,7 +968,7 @@ def mark_customer_checked(customer_id, *, actor):
     """The office checked the customer's FatturaPA data with the customer: ``einvoice_checked_at``
     (audit ``customer.einvoice_checked`` with the missing fields' names)."""
     with transaction.atomic():
-        customer = Customer.objects.select_for_update().filter(pk=customer_id).first()
+        customer = credits.lock_customer(customer_id)
         if customer is None:
             raise EInvoiceError(404, "not_found", "Cliente non trovato.")
         customer.einvoice_checked_at = timezone.now()
