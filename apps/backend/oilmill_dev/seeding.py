@@ -47,6 +47,7 @@ from oilmill.models import (
     DeliveryReceipt,
     EInvoice,
     EInvoiceReceipt,
+    EInvoiceTransmission,
     FiscalDocument,
     FiscalDocumentCredit,
     HaccpEntry,
@@ -143,10 +144,12 @@ def wipe_operational_data():
     laboratories, panels, quality limits, spreading rule sets, HACCP register types, e-invoice series
     and code tables."""
     ReconciliationItem.objects.all().delete()  # PROTECT on payments, documents, partite, SIAN lines, sales, containers
-    EInvoiceReceipt.objects.all().delete()  # PROTECT on the e-invoice and its file
-    # a credit note PROTECTs the invoice it corrects and cannot lose it (a TD04 names its original):
-    # the e-invoices nobody corrects first, until none is left (a chain of credit notes is short)
-    while EInvoice.objects.filter(credit_notes__isnull=True).delete()[0]:
+    EInvoiceReceipt.objects.all().delete()  # PROTECT on the e-invoice, its file and its transmission
+    EInvoiceTransmission.objects.all().delete()  # WG-F: PROTECT on the e-invoice and its file
+    # a credit note PROTECTs the invoice it corrects and cannot lose it (a TD04 names its original),
+    # a replacement the discarded invoice it replaces: the e-invoices nobody corrects nor replaces
+    # first, until none is left (the chains are short)
+    while EInvoice.objects.filter(credit_notes__isnull=True, replaced_by__isnull=True).delete()[0]:
         pass
     EInvoice.objects.all().delete()  # its lines with it; PROTECT on documents, customers, series, files
     SpreadingEvent.objects.all().delete()  # PROTECT on plots, notices, containers and movements

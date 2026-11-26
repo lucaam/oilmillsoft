@@ -945,10 +945,12 @@ class VatNatureCodeFactory(factory.django.DjangoModelFactory):
 
 
 class TaxLegalReferenceFactory(factory.django.DjangoModelFactory):
+    """A concept of its own (``test_concept``), never one seeded by migration 0101."""
+
     class Meta:
         model = TaxLegalReference
 
-    concept = "agri_exemption"
+    concept = "test_concept"
     text = "art. 34, c. 6, DPR 633/72"
     valid_from = factory.Sequence(lambda n: date(1973, 1, 1) + timedelta(days=n))
 

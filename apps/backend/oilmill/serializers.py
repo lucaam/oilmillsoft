@@ -35,6 +35,8 @@ EINVOICE_FIELDS = ("sdi_recipient_code", "pec", "fiscal_regime_code", "einvoice_
 MILL_EINVOICE_FIELDS = (
     "fiscal_regime_code", "rea_office", "rea_number", "share_capital", "sole_shareholder", "liquidation_status", "iban",
     "sdi_recipient_code", "pec",
+    # WG-F: the seat (Sede) of the mill in the FatturaPA's fields
+    "seat_address", "seat_street_number", "seat_postal_code", "seat_city", "seat_province", "seat_country_code",
 )
 
 
@@ -676,7 +678,8 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
         # model's validators (RFxx, the REA office's province, the IBAN's mod-97, 7 characters)
         if hasattr(data, "get"):
             cleaned = {key: data.get(key).replace(" ", "").upper()
-                       for key in ("fiscal_regime_code", "rea_office", "iban", "sdi_recipient_code")
+                       for key in ("fiscal_regime_code", "rea_office", "iban", "sdi_recipient_code", "seat_province",
+                                   "seat_country_code", "seat_postal_code")
                        if isinstance(data.get(key), str)}
             if isinstance(data.get("pec"), str):
                 cleaned["pec"] = data.get("pec").strip()

@@ -1,0 +1,223 @@
+"""The commercial documents of the cash register (RT, WG-F; docs/specs/parere-ondata-g.md §3.6): only the
+abstraction in this wave. The RT stores, issues the commercial document, closes the day and sends the
+fees and the POS data to the AdE: the software never sends anything. Model and protocol of the RT in
+use are a question for the owner, so its drivers are a later package.
+
+``RtAdapter`` is the interface, ``RT_ADAPTERS`` its registry, ``AdminPolicy.rt_adapter`` the choice
+(``manual``: the operator copies what the till printed). ``record(data, *, actor) -> (document,
+warnings)`` registers the ``FiscalDocument(kind=commercial)`` of a document issued by the till:
+
+- ``rt_document_kind``: ``sale`` (default), ``void`` (annullo) or ``return`` (reso), the last two
+  naming their original ``rt_original_id`` (a commercial document not voided);
+- ``rt_serial`` (the RT's serial, 1-20 letters and digits), ``number`` (``zzzz-nnnn``: the day's
+  closing and the document's number), ``issued_on`` (never in the future);
+- the gross amounts by payment: ``amount_cash``, ``amount_electronic`` (the POS), ``amount_not_collected``
+  (each ≥ 0, at the cent; their sum is the document's amount, > 0);
+- ``vat_breakdown`` (optional): ``[{vat_rate, nature?, taxable, vat}]`` adding up to the amount;
+- ``customer_id`` (optional), ``credits`` (a sale only: ``[{ticket_id | credit_id, amount}]``, the
+  partite it certifies, as ``POST /fiscal-documents/{id}/credits/``) and ``payment_ids`` (a sale
+  only: the payments it documents).
+
+A void has the original's amount (400 ``void_amount_mismatch``) and voids it as a fiscal
+cancellation with its own number and date; a return up to what is left of the original (400
+``return_exceeds_original``) voids it when it reaches its amount, else it is the warning
+``partial_return`` (the original keeps certifying: the office reconciles it). The reconciliation
+compares the electronic part with the POS payments of the document (``RT_POS_MISMATCH``). Audit
+``rt_document.recorded`` with ids, codes, the serial, the number and the amounts.
+"""
+
+import re
+from decimal import Decimal
+
+from django.db import transaction
+from django.db.models import Sum
+from django.utils import timezone
+
+from ...models import AdminPolicy, Customer, FiscalDocument
+from .. import credits, reconciliation
+from ..audit import record as audit
+from .common import ZERO, EInvoiceError, money, optional_text, parse_day, parse_decimal, parse_id, text
+
+NUMBER_RE = re.compile(r"^[0-9]{4}-[0-9]{4}$")
+SERIAL_RE = re.compile(r"^[A-Z0-9]{1,20}$")
+KINDS = (FiscalDocument.RT_SALE, FiscalDocument.RT_VOID, FiscalDocument.RT_RETURN)
+MAX = Decimal("99999999.99")
+
+
+class RtAdapter:
+    """The interface of a cash register adapter: ``record`` registers a document the till issued;
+    a driver may also ``issue`` it (a later package)."""
+
+    name = ""
+    issues = False
+
+    def record(self, data, *, actor):
+        raise NotImplementedError
+
+
+def _credit_error(exc):
+    return EInvoiceError(exc.status, exc.code, str(exc), **exc.extra)
+
+
+def _split(data):
+    values = {}
+    for field in ("amount_cash", "amount_electronic", "amount_not_collected"):
+        values[field] = parse_decimal(data.get(field), field, places=2, minimum=ZERO, maximum=MAX, required=False,
+                                      code="invalid_amount")
+    total = sum((value for value in values.values() if value is not None), ZERO)
+    if total <= 0:
+        raise EInvoiceError(400, "amount_required", "Indica gli importi del documento (contanti, elettronico, non riscosso).")
+    return {key: value if value is not None else ZERO for key, value in values.items()}, money(total)
+
+
+def _breakdown(raw, amount):
+    if raw in (None, ""):
+        return None
+    if not isinstance(raw, list) or not raw:
+        raise EInvoiceError(400, "invalid_vat_breakdown", "Ripartizione IVA: un elenco di aliquote.", field="vat_breakdown")
+    rows, total = [], ZERO
+    for index, row in enumerate(raw):
+        if not isinstance(row, dict):
+            raise EInvoiceError(400, "invalid_vat_breakdown", "Riga della ripartizione non valida.", index=index)
+        rate = parse_decimal(row.get("vat_rate"), f"vat_breakdown[{index}].vat_rate", places=2, minimum=ZERO,
+                             maximum=Decimal("100"))
+        taxable = parse_decimal(row.get("taxable"), f"vat_breakdown[{index}].taxable", places=2, minimum=ZERO, maximum=MAX)
+        vat = parse_decimal(row.get("vat"), f"vat_breakdown[{index}].vat", places=2, minimum=ZERO, maximum=MAX)
+        nature = row.get("nature").strip().upper() if isinstance(row.get("nature"), str) else ""
+        if (rate == 0) != bool(nature) or (rate == 0 and vat != 0):
+            raise EInvoiceError(400, "invalid_vat_breakdown", "Aliquota zero con la natura e senza imposta; altrimenti "
+                                "senza natura.", index=index)
+        rows.append({"vat_rate": str(rate), "nature": nature, "taxable": str(taxable), "vat": str(vat)})
+        total += taxable + vat
+    if money(total) != amount:
+        raise EInvoiceError(400, "vat_breakdown_mismatch", "La ripartizione IVA non somma all'importo del documento.",
+                            amount=text(amount), breakdown_total=text(total))
+    return rows
+
+
+class ManualRtAdapter(RtAdapter):
+    """``manual``: the operator copies serial, number, date and amounts from the till's document."""
+
+    name = "manual"
+
+    def record(self, data, *, actor):
+        data = data if isinstance(data, dict) else {}
+        kind = data.get("rt_document_kind") or FiscalDocument.RT_SALE
+        if kind not in KINDS:
+            raise EInvoiceError(400, "invalid_rt_document_kind", "Tipo: sale, void o return.", field="rt_document_kind")
+        serial = data.get("rt_serial").strip().upper() if isinstance(data.get("rt_serial"), str) else ""
+        if not SERIAL_RE.fullmatch(serial):
+            raise EInvoiceError(400, "rt_serial_required", "Matricola del registratore: 1-20 lettere e cifre.",
+                                field="rt_serial")
+        number = data.get("number").strip() if isinstance(data.get("number"), str) else ""
+        if not NUMBER_RE.fullmatch(number):
+            raise EInvoiceError(400, "invalid_rt_number", "Numero del documento commerciale: zzzz-nnnn.", field="number")
+        issued_on = parse_day(data.get("issued_on"), "issued_on", default=timezone.localdate())
+        split, amount = _split(data)
+        breakdown = _breakdown(data.get("vat_breakdown"), amount)
+        notes = optional_text(data.get("notes"), "notes", 500)
+        links = data.get("credits") or []
+        payment_ids = data.get("payment_ids") or []
+        if not isinstance(links, list) or not isinstance(payment_ids, list):
+            raise EInvoiceError(400, "invalid_links", "credits e payment_ids sono elenchi.")
+        payment_ids = [parse_id(value, "payment_ids") for value in payment_ids]
+        warnings = []
+        with transaction.atomic():
+            customer = None
+            if data.get("customer_id") not in (None, ""):
+                customer = Customer.objects.filter(pk=parse_id(data.get("customer_id"), "customer_id")).first()
+                if customer is None:
+                    raise EInvoiceError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
+            original = None
+            if kind != FiscalDocument.RT_SALE:
+                if data.get("rt_original_id") in (None, ""):
+                    raise EInvoiceError(400, "rt_original_required", "Annullo e reso indicano il documento originale.",
+                                        field="rt_original_id")
+                original = FiscalDocument.objects.select_for_update().filter(
+                    pk=parse_id(data.get("rt_original_id"), "rt_original_id")).first()
+                if original is None or original.kind != FiscalDocument.KIND_COMMERCIAL or original.rt_document_kind not in (
+                        "", FiscalDocument.RT_SALE):
+                    raise EInvoiceError(400, "rt_original_invalid", "Il documento originale è un documento commerciale di "
+                                        "vendita.", field="rt_original_id")
+                if original.voided_at is not None:
+                    raise EInvoiceError(409, "document_voided", "Il documento originale è già annullato.",
+                                        document_id=original.id)
+                if customer is None:
+                    customer = original.customer
+                if links or payment_ids:
+                    raise EInvoiceError(400, "links_not_allowed", "Annullo e reso non certificano partite né incassi.")
+                returned = FiscalDocument.objects.filter(rt_original=original, rt_document_kind=FiscalDocument.RT_RETURN,
+                                                         voided_at__isnull=True).aggregate(total=Sum("amount"))["total"]
+                available = money(original.amount - (returned or ZERO))
+                if kind == FiscalDocument.RT_VOID and amount != money(original.amount):
+                    raise EInvoiceError(400, "void_amount_mismatch", "L'annullo ha l'importo del documento originale.",
+                                        original_amount=text(original.amount))
+                if kind == FiscalDocument.RT_RETURN and amount > available:
+                    raise EInvoiceError(400, "return_exceeds_original", "Il reso supera quanto resta del documento.",
+                                        available=text(available))
+            try:
+                document = credits._create_document(
+                    {"kind": FiscalDocument.KIND_COMMERCIAL, "number": number, "rt_serial": serial, "issued_on": issued_on,
+                     "amount": amount, "notes": notes, "other_kind": ""}, customer=customer, actor=actor, cause="rt")
+            except credits.CreditError as exc:
+                raise _credit_error(exc) from None
+            document.rt_document_kind = kind
+            document.rt_original = original
+            document.amount_cash, document.amount_electronic = split["amount_cash"], split["amount_electronic"]
+            document.amount_not_collected = split["amount_not_collected"]
+            document.vat_breakdown = breakdown
+            document.save(update_fields=["rt_document_kind", "rt_original", "amount_cash", "amount_electronic",
+                                         "amount_not_collected", "vat_breakdown"])
+            voided = None
+            if original is not None:
+                if kind == FiscalDocument.RT_VOID or amount == available:
+                    try:
+                        credits.void_document(original.id, {
+                            "void_kind": "fiscal_cancellation",
+                            "reason": f"{'Annullo' if kind == FiscalDocument.RT_VOID else 'Reso'} RT {number} del "
+                                      f"{issued_on.strftime('%d/%m/%Y')}",
+                            "corrective_number": number, "corrective_date": issued_on,
+                        }, actor=actor)
+                    except credits.CreditError as exc:
+                        raise _credit_error(exc) from None
+                    voided = original.id
+                else:
+                    warnings.append({"code": "partial_return", "severity": "warning", "original_id": original.id,
+                                     "available": text(available - amount)})
+            linked = []
+            try:
+                for entry in links:
+                    linked.append(credits.link_credit(document.id, entry, actor=actor).id)
+                for payment_id in payment_ids:
+                    credits.link_payment_document(payment_id, {"fiscal_document_id": document.id}, actor=actor)
+            except credits.CreditError as exc:
+                raise _credit_error(exc) from None
+            audit("rt_document.recorded", {
+                "document_id": document.id, "rt_document_kind": kind, "rt_serial": serial, "number": number,
+                "issued_on": issued_on.isoformat(), "amount": text(amount), "amount_cash": text(split["amount_cash"]),
+                "amount_electronic": text(split["amount_electronic"]),
+                "amount_not_collected": text(split["amount_not_collected"]), "rt_original_id": original.id if original else None,
+                "voided_document_id": voided, "link_ids": linked,
+                "payment_ids": payment_ids,
+                "customer_number": customer.customer_number if customer else None, "adapter": self.name,
+            }, actor=actor, target=document)
+            reconciliation.refresh(document=document, actor=actor)
+        return document, warnings
+
+
+RT_ADAPTERS = {ManualRtAdapter.name: ManualRtAdapter}
+
+
+def rt_adapter(name=None):
+    if name is None:
+        name = AdminPolicy.get_current().rt_adapter
+    adapter_class = RT_ADAPTERS.get(name)
+    return adapter_class() if adapter_class is not None else None
+
+
+def record(data, *, actor):
+    adapter = rt_adapter()
+    if adapter is None:
+        raise EInvoiceError(409, "adapter_missing", "Adattatore del registratore telematico non disponibile.",
+                            adapter=AdminPolicy.get_current().rt_adapter)
+    return adapter.record(data, actor=actor)

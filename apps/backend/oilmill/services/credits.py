@@ -75,6 +75,7 @@ from ..models import (
     ByProductSale,
     Campaign,
     Customer,
+    EInvoice,
     FiscalDocument,
     FiscalDocumentCredit,
     OilSettlement,
@@ -872,6 +873,27 @@ def _link_document_to_credits(document, plan, *, actor):
     return linked
 
 
+def linkable(document) -> bool:
+    """Whether payments, partite and sales may be linked to ``document`` (wave G, WG-F): never a
+    void or a return of the cash register (RT), nor an e-invoice that is a credit note (TD04) or a
+    self-invoice (the mill buys the oil of the molenda): they certify nothing."""
+    if document.rt_document_kind in (FiscalDocument.RT_VOID, FiscalDocument.RT_RETURN):
+        return False
+    if document.source == FiscalDocument.SOURCE_SDI:
+        einvoice = EInvoice.objects.filter(fiscal_document_id=document.pk).only("document_type", "self_invoice").first()
+        if einvoice is not None and (einvoice.document_type == EInvoice.TD04 or einvoice.self_invoice):
+            return False
+    return True
+
+
+def check_linkable(document):
+    """409 ``document_not_linkable`` for a document of ``linkable`` False."""
+    if not linkable(document):
+        raise CreditError(409, "document_not_linkable",
+                          "Il documento è una rettifica o un'autofattura: non certifica incassi né partite.",
+                          document_id=document.id)
+
+
 def _existing_document(document_id, customer):
     document = FiscalDocument.objects.select_for_update().filter(pk=document_id).first() if document_id else None
     if document is None:
@@ -880,6 +902,7 @@ def _existing_document(document_id, customer):
         raise CreditError(400, "document_customer_mismatch", "Il documento è di un altro cliente.", document_id=document.id)
     if document.voided_at is not None:
         raise CreditError(409, "document_voided", "Il documento è stornato.", document_id=document.id)
+    check_linkable(document)
     return document
 
 
@@ -1335,12 +1358,17 @@ def _locked_document(document_id):
     return document
 
 
-def void_document(document_id, data, *, actor):
+def void_document(document_id, data, *, actor, allow_sdi=False):
     """Void a document (ADMINS, ``void_fields``): its payments are without a document again (the
     reconciliation item reopens), its links stop certifying. ``data``: the request's body (a bare
-    reason counts as a data entry error)."""
+    reason counts as a data entry error). An e-invoice of the SdI (wave G) is voided only by
+    services.einvoicing (``allow_sdi``: its credit note certified, or its rejection discarded):
+    by hand, 409 ``einvoice_credit_note_required``."""
     if isinstance(data, str) or data is None:
         data = {"void_kind": "entry_error", "reason": data}
+    if not allow_sdi and FiscalDocument.objects.filter(pk=document_id, source=FiscalDocument.SOURCE_SDI).exists():
+        raise CreditError(409, "einvoice_credit_note_required",
+                          "Una fattura elettronica si annulla con una nota di credito (TD04).", document_id=document_id)
     with transaction.atomic():
         # lock order §1.4: payments, then credits by id, then the document
         payments = list(Payment.objects.select_for_update().filter(fiscal_document_id=document_id).order_by("id"))
@@ -1422,6 +1450,7 @@ def link_credit(document_id, data, *, actor):
         document = _locked_document(document_id)
         if document.voided_at is not None:
             raise CreditError(409, "document_voided", "Il documento è stornato.", document_id=document.id)
+        check_linkable(document)
         if document.customer_id is not None and document.customer_id != ticket.customer_id:
             raise CreditError(400, "document_customer_mismatch", "Il credito è di un altro cliente.", **{f"{key[0]}_id": key[1]})
         if document.credit_links.filter(ticket=ticket).exists() or (

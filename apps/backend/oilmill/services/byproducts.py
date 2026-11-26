@@ -615,6 +615,9 @@ def _existing_document(document_id, customer):
         raise ByProductError(400, "document_customer_mismatch", "Il documento è di un altro cliente.", document_id=document.id)
     if document.kind == FiscalDocument.KIND_INVOICE and customer is None:
         raise _customer_required()
+    if not credits.linkable(document):
+        raise ByProductError(409, "document_not_linkable",
+                             "Il documento è una rettifica o un'autofattura: non certifica vendite.", document_id=document.id)
     return document
 
 
