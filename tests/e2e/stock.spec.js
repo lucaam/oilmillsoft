@@ -12,9 +12,11 @@ const { pickCustomer } = require('./helpers/weighings')
 
 test.describe.configure({ timeout: 120_000 })
 
-// the tank's flyout from the tanks page
+// the tank's flyout from the tanks page, searched by its code: the tanks of the earlier specs may
+// push it past the first page
 async function openTank(page, code) {
   await page.goto('/tanks')
+  await page.locator('[data-test-subj="tanks-table"] [data-test-subj="data-table-search"]').fill(code)
   const row = page.locator(`[data-test-subj="tanks-row-${code}"]`)
   await expect(row).toBeVisible()
   await row.locator('[data-test-subj="tanks-detail-open"]').click()

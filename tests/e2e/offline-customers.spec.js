@@ -9,6 +9,10 @@ const { dismissToasts } = require('./helpers/lists')
 // plain HTTP (http://web-ui:5176), as production is: no secure context, no crypto.subtle, and
 // the fingerprints come from the JavaScript SHA-256 of offline/fingerprint.js. The API calls of
 // the test ("the other office") go to the stack directly.
+// the offline steps wait for the outbox and the server (polls of 15-20 s each): more than the
+// default 30 s per test when the whole suite loads the machine
+test.describe.configure({ timeout: 90_000 })
+
 const STACK = process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:5176'
 const stackUrl = new URL(STACK)
 const LOCAL = ['localhost', '127.0.0.1'].includes(stackUrl.hostname)
