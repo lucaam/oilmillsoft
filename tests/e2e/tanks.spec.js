@@ -7,6 +7,17 @@ const { kgPattern, stockApi } = require('./helpers/stock')
 // the page of ADM-2 (amministrazione-sian-pacchetti.md §4.5): the movements are immutable, a
 // mistake is reversed with a reason and never deleted.
 
+// the tanks list is paginated and the E2E database keeps the tanks of the earlier runs and specs:
+// look a tank up through the list's search, never on the first page
+async function searchTanks(page, text) {
+  await page.locator('[data-test-subj="tanks-table"] [data-test-subj="data-table-search"]').fill(text)
+}
+
+async function expectTankListed(page, name) {
+  await searchTanks(page, name)
+  await expect(page.locator('[data-test-subj="tanks-table"]')).toContainText(name)
+}
+
 test.describe('Botti e serbatoi', () => {
   test('J4: mostra le botti del seed e crea una nuova botte che resta salvata', async ({ page }) => {
     const code = `E2E${Date.now().toString().slice(-5)}`
@@ -14,8 +25,10 @@ test.describe('Botti e serbatoi', () => {
     try {
       await page.goto('/tanks')
       await expect(page.getByRole('heading', { level: 1 })).toContainText(/Botti|Tanks/i)
-      await expect(page.locator('[data-test-subj="tanks-table"]')).toContainText('Botte Nord')
-      await expect(page.locator('[data-test-subj="tanks-table"]')).toContainText('Botte Sud')
+      // the seed's tanks, searched: the tanks of the earlier specs push them past the first page
+      await expectTankListed(page, 'Botte Nord')
+      await expectTankListed(page, 'Botte Sud')
+      await searchTanks(page, '')
 
       await page.locator('[data-test-subj="tanks-new"]').click()
       await page.locator('[data-test-subj="tanks-form-code"]').fill(code)
@@ -27,6 +40,7 @@ test.describe('Botti e serbatoi', () => {
       await expect(page.locator(`[data-test-subj="tanks-row-${code}"]`)).toBeVisible()
 
       await page.reload()
+      await searchTanks(page, code)
       await expect(page.locator(`[data-test-subj="tanks-row-${code}"]`)).toBeVisible()
       expect((await (await page.request.get(`/api/v1/storage-tanks/${tankId}/`)).json()).capacity_liters).toBe('500.00')
     } finally {
@@ -105,7 +119,8 @@ test.describe('Botti e serbatoi', () => {
     let tankId = null
     try {
       await page.goto('/tanks')
-      await expect(page.locator('[data-test-subj="tanks-table"]')).toContainText('Botte Nord')
+      await expectTankListed(page, 'Botte Nord')
+      await searchTanks(page, '')
       await page.locator('[data-test-subj="tanks-new"]').click()
       await page.locator('[data-test-subj="tanks-form-code"]').fill(code)
       await page.locator('[data-test-subj="tanks-form-name"]').fill('Botte da annullare')
