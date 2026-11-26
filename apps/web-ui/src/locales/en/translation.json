@@ -3945,7 +3945,9 @@
       "not_found": "Not found.",
       "invalid_filters": "Invalid filters.",
       "lot_reversed": "The lot is reversed.",
-      "too_many": "Too many readings in one request."
+      "too_many": "Too many readings in one request.",
+      "file_type_not_allowed": "File type not allowed: PDF, PNG, JPEG, ZIP, P7M, XML, CSV or TXT.",
+      "file_content_mismatch": "The content of the file does not match its extension."
     },
     "policy": {
       "title": "Quality",
@@ -4513,7 +4515,9 @@
       "invalid_quantity": "Invalid quantity.",
       "reason_required": "Give a reason of at least 10 characters.",
       "invalid_pomace_movement": "The pomace exit is not a spreading.",
-      "movement_in_event": "The pomace exit is already in a spreading."
+      "movement_in_event": "The pomace exit is already in a spreading.",
+      "file_type_not_allowed": "File type not allowed: PDF, PNG, JPEG, ZIP, P7M, XML, CSV or TXT.",
+      "file_content_mismatch": "The content of the file does not match its extension."
     },
     "water": {
       "load_failed": "Could not load the vegetation water.",
@@ -5295,7 +5299,9 @@
       "invalid_links": "Invalid links.",
       "document_voided": "The document is already voided.",
       "not_found": "Not found.",
-      "idempotency_key_reused": "The request changed after a failed attempt: retry."
+      "idempotency_key_reused": "The request changed after a failed attempt: retry.",
+      "file_type_not_allowed": "File type not allowed: PDF, PNG, JPEG, ZIP, P7M, XML, CSV or TXT.",
+      "file_content_mismatch": "The content of the file does not match its extension."
     },
     "_owner": "WG-F"
   },
@@ -5705,7 +5711,9 @@
       "file_too_large": "File too large.",
       "invalid_file": "Unreadable file.",
       "not_found": "Not found.",
-      "invalid_parameter": "Invalid parameter."
+      "invalid_parameter": "Invalid parameter.",
+      "file_type_not_allowed": "File type not allowed: PDF, PNG, JPEG, ZIP, P7M, XML, CSV or TXT.",
+      "file_content_mismatch": "The content of the file does not match its extension."
     },
     "_owner": "WG-H"
   },

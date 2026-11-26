@@ -3945,7 +3945,9 @@
       "not_found": "Non trovato.",
       "invalid_filters": "Filtri non validi.",
       "lot_reversed": "Il lotto è stornato.",
-      "too_many": "Troppe letture in una richiesta."
+      "too_many": "Troppe letture in una richiesta.",
+      "file_type_not_allowed": "Tipo di file non ammesso: PDF, PNG, JPEG, ZIP, P7M, XML, CSV o TXT.",
+      "file_content_mismatch": "Il contenuto del file non corrisponde alla sua estensione."
     },
     "policy": {
       "title": "Qualità",
@@ -4513,7 +4515,9 @@
       "invalid_quantity": "Quantità non valida.",
       "reason_required": "Indica un motivo di almeno 10 caratteri.",
       "invalid_pomace_movement": "L'uscita di sansa non è uno spandimento.",
-      "movement_in_event": "L'uscita di sansa è già in uno spandimento."
+      "movement_in_event": "L'uscita di sansa è già in uno spandimento.",
+      "file_type_not_allowed": "Tipo di file non ammesso: PDF, PNG, JPEG, ZIP, P7M, XML, CSV o TXT.",
+      "file_content_mismatch": "Il contenuto del file non corrisponde alla sua estensione."
     },
     "water": {
       "load_failed": "Impossibile caricare le acque di vegetazione.",
@@ -5295,7 +5299,9 @@
       "invalid_links": "Collegamenti non validi.",
       "document_voided": "Il documento è già annullato.",
       "not_found": "Non trovato.",
-      "idempotency_key_reused": "La richiesta è cambiata dopo un tentativo non riuscito: riprova."
+      "idempotency_key_reused": "La richiesta è cambiata dopo un tentativo non riuscito: riprova.",
+      "file_type_not_allowed": "Tipo di file non ammesso: PDF, PNG, JPEG, ZIP, P7M, XML, CSV o TXT.",
+      "file_content_mismatch": "Il contenuto del file non corrisponde alla sua estensione."
     },
     "_owner": "WG-F"
   },
@@ -5705,7 +5711,9 @@
       "file_too_large": "File troppo grande.",
       "invalid_file": "File non leggibile.",
       "not_found": "Non trovato.",
-      "invalid_parameter": "Parametro non valido."
+      "invalid_parameter": "Parametro non valido.",
+      "file_type_not_allowed": "Tipo di file non ammesso: PDF, PNG, JPEG, ZIP, P7M, XML, CSV o TXT.",
+      "file_content_mismatch": "Il contenuto del file non corrisponde alla sua estensione."
     },
     "_owner": "WG-H"
   },
