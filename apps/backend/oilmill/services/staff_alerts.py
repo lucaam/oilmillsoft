@@ -18,12 +18,16 @@ docs/specs/amministrazione-sian-pacchetti.md §1.4 and §7.3).
      (``reconciliation.count_open``): ``reconciliation.digest {count}`` and their
      ``last_reminded_at``;
   4. the SIAN deadlines (``sian_hooks.due_counts``): ``sian.due {count}``, due soon plus
-     overdue.
+     overdue;
+  5. the HACCP compliance documents (wave G, WG-H; ``haccp.document_alerts``):
+     ``haccp.document_expired {count, document_ids}`` and ``haccp.document_expiring {count,
+     document_ids}``, every morning while they stay so (ids only: a training certificate names a
+     person).
   Only the counts above zero are published. Once a day: the audit ``staff.digest_sent`` of the
   day (system actor, counts only) makes another run do nothing; runs at once wait on the policy
   row.
 - ``summary()``: the counts of the notification panel (``GET /staff-alerts/summary/``),
-  computed on request.
+  computed on request (``haccp_documents``: the HACCP documents expired or expiring).
 
 The events never carry names, amounts or contacts: the clients read the details through the
 API.
@@ -106,9 +110,16 @@ def _sian_due(day) -> int:
     return int(counts.get("due_soon") or 0) + int(counts.get("overdue") or 0)
 
 
+def _haccp_alerts(day) -> dict:
+    from . import haccp  # here: it publishes through this module
+
+    return haccp.alert_ids(day)
+
+
 def summary(*, now=None) -> dict:
     """What the office has to look at now: overdue credits, pending corrections, open
-    reconciliation items, SIAN deadlines, receipt links locked by wrong attempts (counts only)."""
+    reconciliation items, SIAN deadlines, receipt links locked by wrong attempts, HACCP documents
+    expired or expiring (counts only)."""
     from .portal import locked_links_count  # here: the portal publishes through this module
 
     now = now or timezone.now()
@@ -119,6 +130,7 @@ def summary(*, now=None) -> dict:
         "open_items": ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN).count(),
         "sian_due": _sian_due(day),
         "locked_links": locked_links_count(now),
+        "haccp_documents": sum(len(ids) for ids in _haccp_alerts(day).values()),
     }
 
 
@@ -175,15 +187,22 @@ def run_digest(*, now=None):
         # 4. SIAN deadlines (wave F; zero with the placeholder)
         sian = _sian_due(day)
 
+        # 5. HACCP documents expired or expiring (wave G, WG-H): their ids, never their names
+        haccp_ids = _haccp_alerts(day)
+        ids = {"haccp.document_expired": {"document_ids": haccp_ids["document_expired"]},
+               "haccp.document_expiring": {"document_ids": haccp_ids["document_expiring"]}}
+
         counts = {
             "credit.overdue": len(overdue_ids),
             "oil_correction.reminder": corrections,
             "reconciliation.digest": items,
             "sian.due": sian,
+            "haccp.document_expired": len(haccp_ids["document_expired"]),
+            "haccp.document_expiring": len(haccp_ids["document_expiring"]),
         }
         for event, count in counts.items():
             if count > 0:
-                publish(event, count=count)
+                publish(event, count=count, **ids.get(event, {}))
         audit(
             "staff.digest_sent",  # DIGEST_AUDIT, a literal for the audit types check of the web UI
             {"day": day.isoformat(), **{event.replace(".", "_"): count for event, count in counts.items()}},

@@ -148,7 +148,8 @@ WAVE_G_POLICY_DEFAULTS = {
         "einvoice_adapter": "manual_xml_v1", "rt_adapter": "manual", "einvoice_retention_years": 10,
         "bollo_charged_to_customer": False,
     },
-    "haccp": {"haccp_retention_years": 5, "haccp_expiry_warning_days": 30},
+    "haccp": {"haccp_retention_years": 5, "haccp_expiry_warning_days": 30, "haccp_storage_min_celsius": None,
+              "haccp_storage_max_celsius": None},
 }
 
 
@@ -310,7 +311,7 @@ def test_a_section_patch_validates_every_field(client, section, body, field):
 def test_the_wave_g_capabilities():
     assert CAPABILITIES == {
         "quality.read": STAFF, "quality.write": STAFF, "byproducts.pomace": STAFF, "spreading.write": STAFF,
-        "einvoice.issue": STAFF, "einvoice.void": ADMINS, "haccp.write": STAFF,
+        "einvoice.issue": STAFF, "einvoice.void": ADMINS, "haccp.write": STAFF, "haccp.training": ADMINS,
         "quality.policy": ADMINS, "spreading.policy": ADMINS, "einvoicing.policy": ADMINS, "haccp.policy": ADMINS,
     }
     users = {role: UserFactory(role=role) for role in ("superuser", "admin", "office", "tablet", "forklift", "viewer")}

@@ -125,7 +125,8 @@ export const CAPABILITIES = Object.freeze({
   'einvoicing.policy': ADMINS, // PATCH /admin-policy/einvoicing/
   // WG-H §4: the entries of the registers, the non-conformities, the compliance documents
   'haccp.write': STAFF,
-  'haccp.policy': ADMINS, // PATCH /admin-policy/haccp/
+  'haccp.policy': ADMINS, // PATCH /admin-policy/haccp/, the registers' activation, the retention report
+  'haccp.training': ADMINS, // the training certificates: they name a person (haccp/training/)
 })
 
 // own keys only: a name such as "constructor" is no capability and no group

@@ -47,6 +47,9 @@ STAFF_PUSH_TEXTS = {
     "reconciliation.digest": ("Punti da riconciliare: {count}", "Apri OilMill per i dettagli."),
     "sian.due": ("Registrazioni SIAN in scadenza: {count}", "Apri OilMill per i dettagli."),
     "portal.locked": ("Link di una ricevuta bloccato", "Troppi tentativi errati: rigenera il link dalle Pesate."),
+    # WG-H: the HACCP compliance documents (a training certificate names a person: never here)
+    "haccp.document_expired": ("Documenti HACCP scaduti: {count}", "Apri OilMill per i dettagli."),
+    "haccp.document_expiring": ("Documenti HACCP in scadenza: {count}", "Apri OilMill per i dettagli."),
 }
 # what the notification carries for the app (ids and counts, as the socket)
 STAFF_PUSH_DATA_KEYS = ("event", "id", "ticket_id", "batch_id", "weighing_id", "status", "count")

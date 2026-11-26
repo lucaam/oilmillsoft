@@ -122,13 +122,12 @@ describe('routes and capabilities', () => {
 // Wave F (amministrazione-sian-pacchetti.md §2 F0): ADM-3, ADM-4 and ADM-6 filled their pages in;
 // each has its own tests (features/bottling, features/sian, features/byproducts). No placeholder left.
 
-// Wave G placeholders (parere-ondata-g.md §0): WG-Q, WG-F and WG-H fill them in; until then a page
-// shows its title and calls no API.
+// Wave G placeholders (parere-ondata-g.md §0): WG-Q and WG-F fill them in; until then a page
+// shows its title and calls no API. WG-H filled the HACCP page in (features/haccp has its tests).
 describe('wave G placeholder pages', () => {
   it.each([
     ['quality', 'Qualità', 'quality-placeholder'],
     ['einvoices', 'Fatture elettroniche', 'einvoice-placeholder'],
-    ['haccp', 'HACCP', 'haccp-placeholder'],
   ])('%s shows its title and calls no API', (id, title, testSubj) => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
@@ -174,8 +173,9 @@ describe('the SIAN registry route', () => {
 // threshold is for the superuser only (thresholds.write), every policy is editable by both
 // (compliance.policy, stock.admin, credits.policy, ADMINS for the notifications). The wave F
 // sections: bottling (ADM-3) and sian (ADM-4) read their own policy. The wave G sections (quality,
-// spreading, einvoicing, haccp) and the pomace panel of the by-products hold the G0 placeholders:
-// no request until WG-Q, WG-S, WG-F and WG-H.
+// spreading, einvoicing) and the pomace panel of the by-products hold the G0 placeholders: no
+// request until WG-Q, WG-S and WG-F; haccp (WG-H) reads its section, the registers and the
+// retention report.
 describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeout: 20_000 }, () => {
   const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
   const ANSWERS = {
@@ -206,6 +206,18 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
       updated_at: null, updated_by_username: null,
     },
     '/admin-policy/byproducts/': { byproduct_unverified_sale: 'confirm', updated_at: null, updated_by_username: null },
+    // WG-H: the haccp section, its registers and the retention report
+    '/admin-policy/haccp/': {
+      haccp_retention_years: 5, haccp_expiry_warning_days: 30, haccp_storage_min_celsius: null, haccp_storage_max_celsius: null,
+      updated_at: null, updated_by_username: null,
+    },
+    '/haccp/registers/': [{
+      id: 1, code: 'cleaning', name: 'Pulizia e sanificazione', obligation: 'good_practice', is_active: false, expected_frequency_days: null,
+      mode: 'entries', fields: [], warnings: [],
+    }],
+    '/haccp/retention/': {
+      retention_years: 5, cutoff: '2021-11-25', entries: 0, held_by_open_non_conformities: 0, non_conformities: 0, documents: 0, automatic_purge: false,
+    },
     '/admin-policy/bottling/': {
       lot_format: 'L{yy}-{nnnn}', packaged_max_liters: '5.00', packaged_max_liters_catering: '25.00', bottling_density_min: '0.9000',
       bottling_density_max: '0.9300', bottling_autoclose: true, bottling_default_labelled: true, updated_at: null, updated_by: null,
@@ -304,13 +316,20 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     expect(within(byproducts).getByTestId('policy-byprod-save')).toBeInTheDocument()
 
     // wave G (G0): each tab opens its panel, still empty
-    for (const id of ['quality', 'spreading', 'einvoicing', 'haccp']) expect(open(id)).toBeEmptyDOMElement()
+    for (const id of ['quality', 'spreading', 'einvoicing']) expect(open(id)).toBeEmptyDOMElement()
+
+    // haccp (WG-H): the section, the registers and the retention report, editable by the ADMINS
+    const haccp = open('haccp')
+    expect(await within(haccp).findByTestId('policy-haccp-retention-years')).toHaveValue(5)
+    expect(within(haccp).getByTestId('policy-haccp-save')).toBeInTheDocument()
+    expect(await within(haccp).findByTestId('policy-haccp-register-active-cleaning')).not.toBeDisabled()
+    expect(await within(haccp).findByTestId('policy-haccp-retention-counts')).toBeInTheDocument()
 
     // every panel read its own section, and nothing was written
     expect(new Set(requests())).toEqual(new Set([
       'GET /admin-policy/compliance/', 'GET /regulatory-thresholds/', 'GET /admin-policy/stock/', 'GET /admin-policy/credits/',
       'GET /admin-policy/notifications/', 'GET /admin-policy/byproducts/', 'GET /admin-policy/bottling/',
-      'GET /admin-policy/sian/',
+      'GET /admin-policy/sian/', 'GET /admin-policy/haccp/', 'GET /haccp/registers/', 'GET /haccp/retention/',
     ]))
   })
 })

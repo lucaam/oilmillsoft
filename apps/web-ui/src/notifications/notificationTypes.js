@@ -28,6 +28,9 @@ const TYPES = Object.freeze([
   { type: 'portal.locked', roles: STAFF },
   // an oil correction across the fascicolo threshold of a producer without one (domain review A3)
   { type: 'oil_correction.threshold_crossed', roles: STAFF },
+  // the HACCP compliance documents expired or expiring, from the morning digest (WG-H)
+  { type: 'haccp.document_expired', roles: STAFF },
+  { type: 'haccp.document_expiring', roles: STAFF },
 ].map(Object.freeze))
 
 export const NOTIFICATION_TYPES = Object.freeze(TYPES.map((entry) => entry.type))
