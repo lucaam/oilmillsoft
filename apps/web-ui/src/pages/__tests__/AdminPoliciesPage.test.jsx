@@ -2,9 +2,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { EuiProvider } from '@elastic/eui'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// The policy panels of the wave E, F and G packages (amministrazione-sian-pacchetti.md §1.3, §2 E0
-// and F0; parere-ondata-g.md §0 G0-3), replaced by markers that record their props and can say
-// "saved".
+// The policy panels of the wave E, F, G and H packages (amministrazione-sian-pacchetti.md §1.3, §2
+// E0 and F0; parere-ondata-g.md §0 G0-3; parere-ondata-h.md §0 H0-7), replaced by markers that
+// record their props and can say "saved". The wave H page takes them from the slot index of each
+// package, which re-exports these same modules.
 const { received, marker } = vi.hoisted(() => {
   const panels = []
   return {
@@ -30,6 +31,11 @@ vi.mock('../../features/quality/QualityPolicyPanel', () => marker('quality'))
 vi.mock('../../features/pomace/SpreadingPolicyPanel', () => marker('spreading'))
 vi.mock('../../features/einvoicing/EInvoicingPolicyPanel', () => marker('einvoicing'))
 vi.mock('../../features/haccp/HaccpPolicyPanel', () => marker('haccp'))
+vi.mock('../../features/purchases/OwnAccountPolicyPanel', () => marker('own_account'))
+vi.mock('../../features/cooperative/CooperativePolicyPanel', () => marker('cooperative'))
+vi.mock('../../features/booking/BookingPolicyPanel', () => marker('booking'))
+vi.mock('../../features/labels/LabelsPolicyPanel', () => marker('labels'))
+vi.mock('../../features/retail/RetailPolicyPanel', () => marker('retail'))
 
 import AdminPoliciesPage from '../AdminPoliciesPage'
 
@@ -63,6 +69,11 @@ describe('AdminPoliciesPage', () => {
     ['spreading', 'spreading'],
     ['einvoicing', 'einvoicing'],
     ['haccp', 'haccp'],
+    ['own_account', 'own_account'],
+    ['cooperative', 'cooperative'],
+    ['booking', 'booking'],
+    ['labels', 'labels'],
+    ['retail', 'retail'],
   ])('shows the %s panel in its tab, alone', (tab, name) => {
     renderPage()
     fireEvent.click(screen.getByTestId(`admin-policies-tab-${tab}`))
@@ -81,14 +92,23 @@ describe('AdminPoliciesPage', () => {
     expect(received.filter((item) => ['byproducts', 'pomace'].includes(item.name)).every((item) => item.user === ADMIN)).toBe(true)
   })
 
-  it('has the sections in their order, the wave F ones, then the wave G ones', () => {
+  it('has the sections in their order, the wave F ones, then the wave G ones, then the wave H ones', () => {
     renderPage()
     const tabs = [...document.querySelectorAll('[data-test-subj^="admin-policies-tab-"]')]
     expect(tabs.map((tab) => tab.getAttribute('data-test-subj').replace('admin-policies-tab-', '')))
-      .toEqual(['compliance', 'stock', 'credits', 'notifications', 'bottling', 'sian', 'byproducts', 'quality', 'spreading', 'einvoicing', 'haccp'])
+      .toEqual([
+        'compliance', 'stock', 'credits', 'notifications', 'bottling', 'sian', 'byproducts', 'quality', 'spreading', 'einvoicing', 'haccp',
+        'own_account', 'cooperative', 'booking', 'labels', 'retail',
+      ])
+    // the wave H sections by name; the plant one (WH-I, optional) stays hidden until its panel
+    expect(['own_account', 'cooperative', 'booking', 'labels', 'retail'].map((id) => screen.getByTestId(`admin-policies-tab-${id}`).textContent))
+      .toEqual(['Conto proprio', 'Cooperativa', 'Prenotazioni', 'Etichette', 'Banco'])
+    expect(screen.queryByTestId('admin-policies-tab-plant')).toBeNull()
   })
 
-  it.each(['quality', 'spreading', 'einvoicing', 'haccp'])('reloads the user after the %s policy is saved', async (tab) => {
+  it.each([
+    'quality', 'spreading', 'einvoicing', 'haccp', 'own_account', 'cooperative', 'booking', 'labels', 'retail',
+  ])('reloads the user after the %s policy is saved', async (tab) => {
     const refreshUser = renderPage()
     fireEvent.click(screen.getByTestId(`admin-policies-tab-${tab}`))
     fireEvent.click(screen.getByTestId(`panel-${tab}`))

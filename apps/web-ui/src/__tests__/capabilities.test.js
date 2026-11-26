@@ -95,6 +95,26 @@ const EXPECTED = {
   'haccp.write': STAFF, // WG-H §4
   'haccp.policy': ADMINS,
   'haccp.training': ADMINS, // the training certificates name a person
+  // wave H (parere-ondata-h.md §0 H0-8), with the PATCH of its policy sections (H0-7)
+  'purchases.write': STAFF, // WH-P §1
+  'purchases.prices': ADMINS,
+  'supplier_payments.write': STAFF,
+  'own_account.policy': ADMINS,
+  'cooperative.members': ADMINS, // WH-C §2: the members' register, also to read
+  'cooperative.settlement': ADMINS,
+  'cooperative.policy': ADMINS,
+  'booking.read': QUEUE_OPERATORS, // WH-B §3: the tablet's read of booking.manage
+  'booking.manage': STAFF,
+  'booking.checkin': QUEUE_OPERATORS,
+  'booking.policy': ADMINS,
+  'labels.write': STAFF, // WH-E §4
+  'labels.print': STAFF,
+  'labels.policy': ADMINS,
+  'retail.sell': STAFF, // WH-R §5
+  'retail.policy': ADMINS,
+  'plant.read': STAFF, // WH-I §6 (optional)
+  'plant.devices': ADMINS,
+  'plant.policy': ADMINS,
 }
 // The capabilities that follow a `*_roles` field of AdminPolicy (§1.3), with its default.
 const POLICY = {
@@ -102,10 +122,14 @@ const POLICY = {
   'stock.adjust': 'stock_adjustment_roles',
   'reconciliation.close': 'reconciliation_close_roles',
   'sian.confirm': 'sian_confirm_roles', // ADM-4 §9.2
+  // H0-7 ROLE_FIELDS: voiding a supplier payment (WH-P §1.2 point 10) and a counter sale (WH-R §5.2
+  // point 6)
+  'supplier_payments.void': 'supplier_payment_void_roles',
+  'retail.void': 'retail_void_roles',
 }
 
 describe('capabilities', () => {
-  it('declares exactly the capabilities of UX WP0, WP0-FE, the payments spec and waves E, F and G', () => {
+  it('declares exactly the capabilities of UX WP0, WP0-FE, the payments spec and waves E, F, G and H', () => {
     expect(Object.keys(CAPABILITIES).sort()).toEqual([...Object.keys(EXPECTED), ...Object.keys(POLICY)].sort())
   })
 
@@ -128,6 +152,22 @@ describe('capabilities', () => {
     expect(can(as('superuser'), 'constructor')).toBe(false)
     expect(can(as('superuser'), 'toString')).toBe(false)
     warn.mockRestore()
+  })
+
+  // parere-ondata-h.md H0-8: of the wave H capabilities the tablet has only the bookings' read and
+  // check-in; the forklift and the viewer none
+  it('gives the tablet the bookings only among the wave H capabilities, the forklift and the viewer none', () => {
+    const waveH = Object.keys(CAPABILITIES).filter((name) => /^(purchases|supplier_payments|own_account|cooperative|booking|labels|retail|plant)\./.test(name))
+    expect(waveH).toHaveLength(21)
+    const granted = (role, extra = {}) => waveH.filter((name) => can(as(role, extra), name))
+    expect(granted('tablet')).toEqual(['booking.read', 'booking.checkin'])
+    expect(granted('forklift')).toEqual([])
+    expect(granted('viewer')).toEqual([])
+    // not even with the two new policy roles opened to the staff
+    const open = { policy_roles: { supplier_payment_void_roles: 'staff', retail_void_roles: 'staff' } }
+    expect(granted('tablet', open)).toEqual(['booking.read', 'booking.checkin'])
+    expect(granted('office', open)).toEqual(expect.arrayContaining(['supplier_payments.void', 'retail.void']))
+    expect(granted('office')).not.toContain('retail.void')
   })
 
   it('cannot be widened at runtime', () => {

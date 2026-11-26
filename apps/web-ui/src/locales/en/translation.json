@@ -13,6 +13,11 @@
   "brand": "OilMill",
   "access_denied": "You do not have permission to access this page",
   "nav": {
+    "purchases": "Purchases",
+    "cooperative": "Members",
+    "bookings": "Bookings",
+    "products": "Finished products",
+    "retail": "Counter",
     "quality": "Quality",
     "haccp": "HACCP",
     "einvoices": "E-invoices",
@@ -2429,7 +2434,12 @@
       "quality": "Quality",
       "spreading": "Spreading",
       "einvoicing": "E-invoicing",
-      "haccp": "HACCP"
+      "haccp": "HACCP",
+      "own_account": "Own account",
+      "cooperative": "Cooperative",
+      "booking": "Bookings",
+      "labels": "Labels",
+      "retail": "Counter"
     },
     "_owner": "E0"
   },
@@ -5836,6 +5846,21 @@
       "file_content_mismatch": "The content of the file does not match its extension."
     },
     "_owner": "WG-H"
+  },
+  "purchases": {
+    "_owner": "WH-P"
+  },
+  "cooperative": {
+    "_owner": "WH-C"
+  },
+  "booking": {
+    "_owner": "WH-B"
+  },
+  "labels": {
+    "_owner": "WH-E"
+  },
+  "retail": {
+    "_owner": "WH-R"
   },
   "notification_events": {
     "staff": {

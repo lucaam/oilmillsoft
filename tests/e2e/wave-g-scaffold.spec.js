@@ -82,9 +82,10 @@ test.describe('Ondata G: fondamenta', () => {
       await expect(page).toHaveURL(/\/admin_policies$/)
       await expect(page.getByRole('heading', { name: ADMIN_POLICIES, level: 1 })).toBeVisible()
       const tabs = page.locator('[data-test-subj^="admin-policies-tab-"]')
-      await expect(tabs).toHaveCount(EARLIER_SECTIONS.length + WAVE_G_SECTIONS.length)
+      await expect(tabs.first()).toBeVisible()
       const ids = await tabs.evaluateAll((items) => items.map((item) => item.getAttribute('data-test-subj').replace('admin-policies-tab-', '')))
-      expect(ids).toEqual([...EARLIER_SECTIONS, ...WAVE_G_SECTIONS])
+      // the later waves add theirs after these (wave H: wave-h-scaffold.spec.js)
+      expect(ids.slice(0, EARLIER_SECTIONS.length + WAVE_G_SECTIONS.length)).toEqual([...EARLIER_SECTIONS, ...WAVE_G_SECTIONS])
       await expect(page.locator('[data-test-subj="admin-policies-tab-quality"]')).toHaveText(/^(Qualità|Quality)$/)
       await expect(page.locator('[data-test-subj="admin-policies-tab-einvoicing"]')).toHaveText(/^(Fatturazione elettronica|E-invoicing)$/)
       for (const section of WAVE_G_SECTIONS) {
