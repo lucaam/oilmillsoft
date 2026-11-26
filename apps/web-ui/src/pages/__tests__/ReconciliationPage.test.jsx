@@ -65,6 +65,34 @@ describe('ReconciliationPage', () => {
     expect(screen.queryByTestId('recon-scan')).toBeNull()
   })
 
+  it('opens the e-invoice a document is, and shows only the actions the server allows on it', async () => {
+    // wave G: an SdI document keeps the partite it bills and is voided by its credit note, so the
+    // server lists neither link_credit nor void_document; the e-invoice opens from the row
+    const sdi = { ...item(['link_payment', 'close']), code: 'DOCUMENT_UNMATCHED', subject_key: 'document:40', payment: null,
+      document: { id: 40, kind: 'invoice', number: 'A/1', issued_on: '2026-11-18', amount: '104.00', voided: false, source: 'sdi', linkable: true, einvoice_id: 9 },
+      details: { cause: 'no_match' } }
+    const manual = { ...sdi, id: 22, subject_key: 'document:41', actions: ['link_credit', 'link_payment', 'void_document', 'close'],
+      document: { ...sdi.document, id: 41, number: 'FT-7', source: 'manual', einvoice_id: null } }
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const path = String(url).replace(/^.*\/api\/v1/, '')
+      if (path.startsWith('/reconciliation/items/')) return response({ count: 2, page: 1, page_size: 25, results: [sdi, manual], sian_available: false })
+      return response({}, 404)
+    }))
+    page({ role: 'admin' }, '/reconciliation?tab=items')
+    const sdiRow = await screen.findByTestId('recon-item-row-21')
+    const link = within(sdiRow).getByTestId('recon-item-einvoice-21')
+    expect(link).toHaveTextContent('Apri la fattura elettronica')
+    expect(link).toHaveAttribute('href', '/einvoices?tab=all&einvoice=9')
+    expect(within(sdiRow).getByTestId('recon-action-link_payment')).toBeInTheDocument()
+    expect(within(sdiRow).queryByTestId('recon-action-link_credit')).toBeNull()
+    expect(within(sdiRow).queryByTestId('recon-action-void_document')).toBeNull()
+    // a manual document: no e-invoice, every action the server lists
+    const manualRow = screen.getByTestId('recon-item-row-22')
+    expect(within(manualRow).queryByTestId('recon-item-einvoice-22')).toBeNull()
+    expect(['link_credit', 'link_payment', 'void_document'].map((name) => Boolean(within(manualRow).queryByTestId(`recon-action-${name}`))))
+      .toEqual([true, true, true])
+  })
+
   it('lets an administrator close an item with a reason of at least 10 characters', async () => {
     const writes = server(['link_document', 'create_document', 'void_payment', 'close'])
     page({ role: 'admin' }, '/reconciliation?tab=items')

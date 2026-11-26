@@ -41,7 +41,8 @@ import {
 // A new draft (docs/specs/parere-ondata-g.md §3.2), `einvoice-new`, from what it bills
 // (`einvoice-new-source-<source>`):
 // - "Partite" (`partita`): the customer's partite from the milling on, as the server lists them
-//   (GET /einvoices/candidates/, wave G: `einvoice-new-ticket-<id>`), TD01 or TD24; one with open
+//   (GET /einvoices/candidates/, wave G: `einvoice-new-ticket-<id>`, with their olives' kg and the
+//   gross total of their charges, computed so far while open), TD01 or TD24; one with open
 //   charges cannot be billed, nor one already on a live e-invoice (a draft too: its number and
 //   state `einvoice-new-ticket-<id>-billed`, opened with `einvoice-new-ticket-<id>-open`); one
 //   certified by another document (`einvoice-new-ticket-<id>-certified`) only by an administrator,
@@ -54,8 +55,8 @@ import {
 //   `einvoice-new-unit-price`, else the price list's), always TD01 in its own series.
 // Common fields: type `einvoice-new-type`, date `einvoice-new-date` (empty: the server's default,
 // a TD01 of partite the day of their effettuazione, a TD24 the last operation's, else the
-// generation's), series `einvoice-new-series` (default A, D for a TD24, AF for the self-invoices),
-// payment `einvoice-new-payment` and its
+// generation's), series `einvoice-new-series` (empty: the default the server names, the series whose
+// `default_for` lists the type: GET /einvoices/series/), payment `einvoice-new-payment` and its
 // due date `einvoice-new-due`, notes `einvoice-new-notes`. A partita already certified by another
 // document (409 already_certified) is billed only by an administrator with a reason
 // (`einvoice-new-override`, can(user, 'einvoice.override')). Saved with `einvoice-new-save`
@@ -152,6 +153,13 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
   const certifiedIds = useMemo(() => new Set(source === 'partita' ? (candidates ?? [])
     .filter((row) => isPositiveDecimal(row.certified)).map((row) => row.ticket_id) : []), [candidates, source])
   const overrideShown = askOverride || (canOverride && ticketIds.some((id) => certifiedIds.has(id)))
+
+  // the series a draft of this type takes when none is chosen: the server's rule (`default_for`)
+  const defaultSeries = useMemo(() => series.find((row) => row.self_invoice === selfInvoice && (row.default_for ?? []).includes(type)) ?? null,
+    [series, selfInvoice, type])
+  const seriesHelp = defaultSeries
+    ? t('einvoicing.new.series_default', { series: defaultSeries.description ? `${defaultSeries.code} · ${defaultSeries.description}` : defaultSeries.code })
+    : t('einvoicing.new.series_default_unknown')
 
   const seriesOptions = useMemo(() => [
     { value: '', text: t('einvoicing.new.default_series') },
@@ -260,10 +268,13 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
           const closed = Boolean(row.charges_closed)
           const billed = Boolean(row.einvoice_id)
           const certified = certifiedIds.has(id)
-          const label = t('einvoicing.new.ticket_label', {
-            number: row.queue_number, campaign: row.campaign,
-            state: closed ? t('einvoicing.new.charges_closed') : t('einvoicing.new.charges_open'),
-          })
+          // the gross of its charges: final once closed, computed so far while open
+          const total = row.charges_total == null ? null : formatEuro(row.charges_total)
+          const state = closed
+            ? (total ? t('einvoicing.new.charges_closed_total', { amount: total }) : t('einvoicing.new.charges_closed'))
+            : (total ? t('einvoicing.new.charges_open_total', { amount: total }) : t('einvoicing.new.charges_open'))
+          const kg = row.olives_kg == null ? '—' : formatKg(row.olives_kg)
+          const label = t('einvoicing.new.ticket_label', { number: row.queue_number, campaign: row.campaign, kg, state })
           const molenda = selfInvoice ? ` · ${t('einvoicing.new.molenda_kg', { kg: formatKg(row.molenda_kg, 3) })}` : ''
           const Control = selfInvoice ? EuiRadio : EuiCheckbox
           // on a live e-invoice (a draft too) it is billed there: delete the draft, or reverse the
@@ -366,7 +377,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
             </EuiFormRow>
           </EuiFlexItem>
           <EuiFlexItem style={{ minWidth: 140 }}>
-            <EuiFormRow label={t('einvoicing.fields.series')} helpText={seriesCode ? undefined : t(`einvoicing.new.series_help.${selfInvoice ? 'self_invoice' : type}`)}>
+            <EuiFormRow label={t('einvoicing.fields.series')} helpText={seriesCode ? undefined : seriesHelp}>
               <EuiSelect options={seriesOptions} value={seriesCode} onChange={(event) => setSeriesCode(event.target.value)} data-test-subj="einvoice-new-series" />
             </EuiFormRow>
           </EuiFlexItem>

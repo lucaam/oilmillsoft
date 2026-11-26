@@ -111,6 +111,12 @@ ACTIONS = {
 }
 ADMIN_ACTIONS = frozenset({"void_payment", "void_document", "confirm_document"})
 SIAN_ACTIONS = frozenset({"create_sian_draft", "open_sian_line", "record_manual_sian"})
+# wave G (WG-F): the actions a document's kind refuses, never offered: no link to a document that
+# certifies nothing (credits.linkable False: an RT void or return, a TD04, a self-invoice; 409
+# document_not_linkable); the partite of an e-invoice of the SdI are those it bills and only its
+# credit note voids it (409 einvoice_links_immutable, einvoice_credit_note_required)
+NOT_LINKABLE_ACTIONS = frozenset({"link_credit", "link_payment"})
+SDI_DOCUMENT_ACTIONS = frozenset({"link_credit", "void_document"})
 
 CLOSE_REASON_MIN_LENGTH = 10
 CLOSE_REASON_MAX_LENGTH = 200
@@ -624,21 +630,42 @@ def close_item(item_id, reason, *, actor):
     return item
 
 
+def _refused_by_document(item):
+    """The actions the document of a document's item refuses (``NOT_LINKABLE_ACTIONS``,
+    ``SDI_DOCUMENT_ACTIONS``); no query when the caller selected ``document__einvoice``."""
+    if item.code not in DOCUMENT_CODES or item.document_id is None:
+        return frozenset()
+    from . import credits  # at call time, as detect_milling
+
+    document = item.document
+    refused = set()
+    if not credits.linkable(document):
+        refused |= NOT_LINKABLE_ACTIONS
+    if document.source == FiscalDocument.SOURCE_SDI:
+        refused |= SDI_DOCUMENT_ACTIONS
+    return refused
+
+
 def actions_for(item, *, can_close, admin, sian_confirm=False):
     """The actions of an open item allowed to a user who may (``can_close``) or may not close
     items, is or is not an administrator, and may or may not confirm SIAN lines
     (``sian_confirm``: the policy ``sian_confirm_roles``); none for a resolved or closed item.
     The SIAN actions follow the register's permissions: ``create_sian_draft`` is a ``rebuild``
     (ADMINS), ``record_manual_sian`` a manual entry (``sian_confirm_roles``), ``open_sian_line``
-    a read (STAFF)."""
+    a read (STAFF). Wave G: never an action the item's document refuses (an e-invoice of the SdI:
+    neither ``link_credit`` nor ``void_document``; a document that certifies nothing: neither
+    ``link_credit`` nor ``link_payment``)."""
     if item.status != ReconciliationItem.STATUS_OPEN:
         return []
     actions = ACTIONS.get(item.code, ("close",))
     if item.code == PAYMENT_WITHOUT_DOCUMENT and (item.details or {}).get("cause") == "document_unconfirmed":
         # the payment has its "other" document: an administrator confirms it (C3), nothing to link
         actions = ("confirm_document", "void_payment", "close")
+    refused = _refused_by_document(item)
     allowed = []
     for action in actions:
+        if action in refused:
+            continue
         if action == "close" and not can_close:
             continue
         if action in ADMIN_ACTIONS and not admin:
@@ -761,11 +788,7 @@ def partite_rows(queryset, *, offset=0, limit=None):
             amount_due = ZERO
             estimate = False
         else:
-            day = pricing.partita_day(ticket)
-            lines = pricing._lines(ticket, catalog.on(day), config=config, catalog=catalog)
-            pricing.apply_vat(lines, included=vat.included, default_rate=lambda day=day: vat.default_rate(day))
-            gross = pricing.vat_totals(lines, included=vat.included)["total_gross"]
-            amount_due = Decimal(gross) if gross is not None else None
+            amount_due = pricing.gross_total(ticket, vat=vat, catalog=catalog, config=config)
             estimate = True
         completed = timezone.localtime(batch.completed_at)
         rows.append({

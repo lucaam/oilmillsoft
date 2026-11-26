@@ -58,11 +58,12 @@ codes and amounts.
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, Min, OuterRef, Prefetch
 from django.utils import timezone
 
 from ...models import (
     AdminPolicy,
+    AppConfiguration,
     ByProductSale,
     Customer,
     DeliveryNote,
@@ -71,6 +72,7 @@ from ...models import (
     EInvoiceSeries,
     MillingBatch,
     OilSettlement,
+    PartitaCharge,
     PaymentAllocation,
     PriceList,
     PriceListItem,
@@ -91,6 +93,7 @@ from .common import (
     parse_day,
     parse_decimal,
     parse_id,
+    quantity_text,
     reason_text,
     text,
     user_or_none,
@@ -109,9 +112,14 @@ PAYMENT_METHODS = tuple(f"MP{n:02d}" for n in range(1, 24))
 STAMP_DUTY_DESCRIPTION = "Rimborso imposta di bollo"
 STAMP_DUTY_NATURE = "N1"
 OIL_DESCRIPTION = "Olio di oliva ceduto in permuta (molenda)"
+DEFAULT_SERIES = "A"
+SELF_INVOICE_SERIES = "AF"
 # review F-2: the series of the deferred invoices (seeded by migration 0108): a TD24 dated in the
 # previous month never follows, in its series, a TD01 of this month
 DEFERRED_SERIES = "D"
+# the document types a new draft takes a default series for, by the series' ``self_invoice`` (the
+# self-invoice is a TD01); a credit note takes its original's series when that numbers a TD04
+DRAFT_TYPES = {False: INVOICE_TYPES, True: (EInvoice.TD01,)}
 
 
 def _publish(einvoice, actor=None):
@@ -142,6 +150,39 @@ def number_text(einvoice):
 # --- series and header fields ------------------------------------------------------------------
 
 
+def default_code(document_type, *, self_invoice):
+    """The code of the series a document takes when the office names none: ``AF`` for a
+    self-invoice, ``D`` for a TD24 (review F-2), else ``A``."""
+    if self_invoice:
+        return SELF_INVOICE_SERIES
+    return DEFERRED_SERIES if document_type == EInvoice.TD24 else DEFAULT_SERIES
+
+
+def default_series(rows, document_type, *, self_invoice):
+    """The default series of ``document_type`` among ``rows`` (series ordered by code): of the
+    active ones that number it for ``self_invoice``, the one of ``default_code``, else the base one
+    (``A``, ``AF`` for the self-invoices), else the first by code; None without any."""
+    usable = [row for row in rows if row.is_active and row.self_invoice == self_invoice
+              and document_type in (row.document_types or [])]
+    by_code = {row.code: row for row in usable}
+    base = SELF_INVOICE_SERIES if self_invoice else DEFAULT_SERIES
+    return by_code.get(default_code(document_type, self_invoice=self_invoice)) or by_code.get(base) or (
+        usable[0] if usable else None)
+
+
+def default_types(rows):
+    """``{code: [document types]}``: the types each series of ``rows`` (ordered by code) is the
+    default of for a new draft (``DRAFT_TYPES``, ``default_series``): ``GET /einvoices/series/``
+    names them as ``default_for``."""
+    found = {}
+    for self_invoice, kinds in DRAFT_TYPES.items():
+        for kind in kinds:
+            series = default_series(rows, kind, self_invoice=self_invoice)
+            if series is not None:
+                found.setdefault(series.code, []).append(kind)
+    return found
+
+
 def series_for(code, document_type, *, self_invoice):
     queryset = EInvoiceSeries.objects.filter(is_active=True, self_invoice=self_invoice,
                                              document_types__contains=[document_type])
@@ -151,9 +192,7 @@ def series_for(code, document_type, *, self_invoice):
             raise EInvoiceError(400, "invalid_series", "Serie non attiva o che non numera questo tipo di documento.",
                                 field="series", document_type=document_type)
         return series
-    default = "AF" if self_invoice else DEFERRED_SERIES if document_type == EInvoice.TD24 else "A"
-    series = (queryset.filter(code=default).first() or queryset.filter(code="AF" if self_invoice else "A").first()
-              or queryset.order_by("code").first())
+    series = default_series(list(queryset.order_by("code")), document_type, self_invoice=self_invoice)
     if series is None:
         raise EInvoiceError(409, "series_missing", "Nessuna serie attiva numera questo tipo di documento.",
                             document_type=document_type)
@@ -288,10 +327,12 @@ def candidates(customer, source, *, limit=CANDIDATES_LIMIT):
     queries: its partite from the milling on (``pricing.CHARGEABLE_STATUSES``), the newest first,
     at most ``limit``; for ``self_invoice`` only those with a molenda delivered (``molenda_kg``).
     Each: ``ticket_id``, ``queue_number``, ``campaign``, ``ticket_status``, ``charges_closed``, the
-    live e-invoice that already bills it (``live_invoices``, a draft too: ``einvoice_id``,
-    ``einvoice_status``, ``einvoice_document_type``, ``einvoice_number_text``; None when free) and,
-    for ``partita``, what other documents certify of it (``certified``: an override is needed
-    above zero). Ids, numbers, states and amounts only. 400 ``invalid_source``."""
+    olives' ``olives_kg`` (3 decimals), the gross total of its charges ``charges_total``
+    (``pricing.gross_total``: the stored lines once closed, else computed now; None while a gross
+    is unknown), the live e-invoice that already bills it (``live_invoices``, a draft too:
+    ``einvoice_id``, ``einvoice_status``, ``einvoice_document_type``, ``einvoice_number_text``; None
+    when free) and, for ``partita``, what other documents certify of it (``certified``: an override
+    is needed above zero). Ids, numbers, states, kg and amounts only. 400 ``invalid_source``."""
     if source not in CANDIDATE_SOURCES:
         raise EInvoiceError(400, "invalid_source", "Origine: partita o self_invoice.", field="source",
                             allowed=list(CANDIDATE_SOURCES))
@@ -299,8 +340,16 @@ def candidates(customer, source, *, limit=CANDIDATES_LIMIT):
     tickets = QueueTicket.objects.filter(customer=customer, status__in=pricing.CHARGEABLE_STATUSES)
     if self_invoice:
         tickets = tickets.filter(settlement__molenda_kg__gt=0)
-    tickets = list(tickets.select_related("campaign").order_by("-id")[:limit])
+    # what pricing.gross_total reads, prefetched: no query per partita
+    tickets = list(
+        tickets.select_related("campaign", "customer").annotate(first_weighing_at=Min("weighings__occurred_at"))
+        .prefetch_related("weighings", Prefetch("charges", queryset=PartitaCharge.objects.select_related("item")))
+        .order_by("-id")[:limit]
+    )
     ids = [ticket.id for ticket in tickets]
+    vat = pricing.VatContext(eager=True)
+    catalog = pricing.PriceCatalog()
+    config = AppConfiguration.get_current()
     kind = EInvoiceLine.KIND_MOLENDA_OIL if self_invoice else EInvoiceLine.KIND_CHARGE
     busy = {}
     for row in _active_lines(ids, kinds=[kind]).order_by("ticket_id", "einvoice_id").values(
@@ -309,7 +358,7 @@ def candidates(customer, source, *, limit=CANDIDATES_LIMIT):
         busy.setdefault(row["ticket_id"], row)
     molenda = dict(OilSettlement.objects.filter(ticket_id__in=ids).values_list("ticket_id", "molenda_kg")) \
         if self_invoice else {}
-    states = {} if self_invoice else credits.certification(ids)
+    states = {} if self_invoice else credits.certification(ids, vat=vat)
     results = []
     for ticket in tickets:
         row = busy.get(ticket.id)
@@ -317,6 +366,8 @@ def candidates(customer, source, *, limit=CANDIDATES_LIMIT):
         entry = {
             "ticket_id": ticket.id, "queue_number": ticket.queue_number, "campaign": ticket.campaign.label,
             "ticket_status": ticket.status, "charges_closed": ticket.charges_closed_at is not None,
+            "olives_kg": quantity_text(ticket.olives_kg),
+            "charges_total": text(pricing.gross_total(ticket, vat=vat, catalog=catalog, config=config)),
             "einvoice_id": row["einvoice_id"] if row else None, "einvoice_status": row["einvoice__status"] if row else None,
             "einvoice_document_type": row["einvoice__document_type"] if row else None,
             "einvoice_number_text": f"{row['einvoice__series__code']}/{number}" if number is not None else None,

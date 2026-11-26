@@ -12,7 +12,9 @@ same number and date (``regenerate``, a new file; after 5 days the warning
   warn now (the refusals of §3.9: ``pa_not_supported``, ``foreign_customer_not_supported``,
   ``customer_data_incomplete {fields}``, ``invalid_recipient_code``, ``mill_fiscal_data_missing
   {fields}``, ``fiscal_regime_invalid``, ``vat_nature_invalid``, ``date_in_future``,
-  ``deferred_outside_month``, ``deferred_requires_ddt {line_number}`` (review F-3: a TD24 of goods,
+  ``date_before_previous {previous_number, previous_date}`` (the date before the last invoice of
+  the series and year, read without a lock: the generation reads it again under the series'
+  counter; never for a new sending, which keeps the number and date), ``deferred_outside_month``, ``deferred_requires_ddt {line_number}`` (review F-3: a TD24 of goods,
   a line that is not a partita's, names its DDT: art. 21 c. 4 lett. a), ``credit_note_before_original``,
   ``self_invoice_not_exempt``, ``compensation_rate_missing``, ``amount_not_positive``; the warnings
   ``invoice_late {days, term_days, effettuazione, ticket_id?}`` (review F-1: the term runs from
@@ -201,6 +203,21 @@ def _term_start(einvoice, issued_on):
     return day, ticket_id
 
 
+DATE_BEFORE_PREVIOUS = "La data precede quella dell'ultima fattura della serie: le date seguono la numerazione."
+
+
+def date_before_previous(einvoice, issued_on):
+    """``{previous_number, previous_date}`` of the last numbered e-invoice of ``einvoice``'s series in
+    the year of ``issued_on`` (by date, then number; never itself) when ``issued_on`` precedes it,
+    else None: the dates of a series follow its numbers. ``checks`` reads it without a lock, the
+    generation again under the series' counter."""
+    previous = (EInvoice.objects.filter(series_id=einvoice.series_id, year=issued_on.year, number__isnull=False)
+                .exclude(pk=einvoice.pk).select_related("series").order_by("-issued_on", "-number").first())
+    if previous is None or issued_on >= previous.issued_on:
+        return None
+    return {"previous_number": drafts.number_text(previous), "previous_date": previous.issued_on.isoformat()}
+
+
 def checks(einvoice, *, today=None, regenerate=False):
     """See the module: ``{"errors": [...], "warnings": [...]}`` (each error with its ``status``)."""
     today = today or timezone.localdate()
@@ -211,6 +228,10 @@ def checks(einvoice, *, today=None, regenerate=False):
     errors.extend(_regime_errors(seller, today, schema))
     if not regenerate and issued_on > today:
         errors.append(_error(400, "date_in_future", "La data della fattura non può essere futura.", field="issued_on"))
+    if not regenerate:
+        previous = date_before_previous(einvoice, issued_on)
+        if previous is not None:
+            errors.append(_error(409, "date_before_previous", DATE_BEFORE_PREVIOUS, field="issued_on", **previous))
     if einvoice.self_invoice:
         if einvoice.customer.vat_regime != Customer.VAT_REGIME_AGRI_EXEMPT:
             errors.append(_error(409, "self_invoice_not_exempt", "L'autofattura vale solo per un produttore esonerato.",
@@ -576,14 +597,11 @@ def generate(einvoice_id, *, actor, link_payments=True):
         year = einvoice.issued_on.year
         floor = EInvoice.objects.filter(series=einvoice.series, year=year).aggregate(top=Max("number"))["top"] or 0
         number = numbering.allocate(series_key(einvoice.series, year), floor=floor)
-        # read under the counter's lock: the generations of the series follow one another
-        previous = (EInvoice.objects.filter(series=einvoice.series, year=year, number__isnull=False)
-                    .exclude(pk=einvoice.pk).order_by("-issued_on", "-number").first())
-        if previous is not None and einvoice.issued_on < previous.issued_on:
-            raise EInvoiceError(409, "date_before_previous",
-                                "La data precede quella dell'ultima fattura della serie: le date seguono la numerazione.",
-                                previous_number=drafts.number_text(previous),
-                                previous_date=previous.issued_on.isoformat())
+        # read again under the counter's lock (``checks`` read it without): the generations of the
+        # series follow one another
+        previous = date_before_previous(einvoice, einvoice.issued_on)
+        if previous is not None:
+            raise EInvoiceError(409, "date_before_previous", DATE_BEFORE_PREVIOUS, field="issued_on", **previous)
         einvoice.year, einvoice.number = year, number
         transmission = _make_file(einvoice, result["context"], actor=actor, day=today)
         document_row = _create_fiscal_document(einvoice, actor=actor)

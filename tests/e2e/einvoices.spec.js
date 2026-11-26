@@ -11,9 +11,11 @@ const { pickCustomer } = require('./helpers/weighings')
 // page (draft, checks, header, generation with the series' number), downloads the FatturaPA XML,
 // marks it sent by hand, imports the SdI's delivery receipt and hands the courtesy copy over
 // (F-01, F-02, F-11); a free invoice for a customer without CAP is blocked by the checks until
-// the customer is completed (F-04), and the customer's FatturaPA tab saves the recipient code; the
-// administrator issues the credit note TD04 of a delivered invoice (F-05) and, after a rejection
-// with its errors, generates the file again and then voids it (F-10); the mill's FatturaPA data,
+// the customer is completed (F-04), and the customer's FatturaPA tab saves the recipient code; a
+// draft dated before the series' last invoice is held by the checks (date_before_previous) until
+// it is dated after it; the administrator issues the credit note TD04 of a delivered invoice
+// (F-05) and, after a rejection with its errors, generates the file again and then voids it
+// (F-10); the mill's FatturaPA data,
 // the e-invoicing policy and the RT's commercial document with its POS mismatch (F-17). The
 // adapter is the manual one: nothing is sent to any provider. Each test makes its own customers
 // (WGFE<nn>) and sets the mill's FatturaPA data for its duration only.
@@ -23,6 +25,12 @@ test.describe.configure({ timeout: 180_000 })
 // "104.00" -> /104[.,]00/: an amount in either language; the field's name in either
 const POSTAL_CODE = /CAP|Postal code/
 const amountPattern = (value) => new RegExp(String(value).replace('.', '[.,]'))
+// "2026-11-26" -> "2026-11-25": the day before an ISO day, on the calendar alone
+const dayBefore = (day) => {
+  const moment = new Date(`${day}T12:00:00Z`)
+  moment.setUTCDate(moment.getUTCDate() - 1)
+  return moment.toISOString().slice(0, 10)
+}
 const post = (path) => (response) => response.request().method() === 'POST' && response.url().endsWith(`/api/v1${path}`)
 
 async function withAdmin(fn) {
@@ -433,6 +441,45 @@ test.describe('Fatturazione elettronica', () => {
         await expect(page.locator(`[data-test-subj="einvoice-row-${draft.id}"]`)).toBeVisible()
         await page.locator('[data-test-subj="einvoice-filter-search"]').fill('NESSUNA-FATTURA-ZZZ')
         await expect(page.locator('[data-test-subj="einvoice-table"]')).toContainText(/Nessuna fattura trovata|No invoice found/)
+      })
+    })
+  })
+
+  test("una bozza datata prima dell'ultima fattura della serie non si genera: i controlli lo dicono, datata oggi sì", async ({ page }) => {
+    await withAdmin(async (e) => {
+      const today = e.today()
+      const yesterday = dayBefore(today)
+      test.skip(yesterday.slice(0, 4) !== today.slice(0, 4), 'on 1 January the series start again: nothing precedes')
+      const customer = await e.customer()
+      const line = { description: 'Servizio di stoccaggio', unit_price: '10.40', vat_rate: '4.00' }
+      // an invoice of today in the series A, then a draft of yesterday after it
+      await e.issue(await e.draft({ source: 'free', customer_id: customer.id, lines: [line], issued_on: today }))
+      const draft = await e.draft({ source: 'free', customer_id: customer.id, lines: [line], issued_on: yesterday })
+      expect(draft).toMatchObject({ series: 'A', issued_on: yesterday })
+      // the checks say it (other specs may number invoices of today meanwhile: the last one is dated today)
+      const checks = await e.client.getJson(`/einvoices/${draft.id}/checks/`)
+      expect(checks.errors).toEqual([expect.objectContaining({ code: 'date_before_previous', field: 'issued_on', previous_date: today })])
+      expect(checks.errors[0].previous_number).toMatch(/^A\/\d+$/)
+      await loginAs(page, 'office')
+
+      await test.step('The flyout shows the check and keeps the generation disabled', async () => {
+        await page.goto(`/einvoices?tab=drafts&einvoice=${draft.id}`)
+        const flyout = flyoutOf(page)
+        await expect(flyout.locator('[data-test-subj="einvoice-check-date_before_previous"]')).toContainText(/A\/\d+/)
+        await expect(flyout.locator('[data-test-subj="einvoice-generate"]')).toBeDisabled()
+      })
+
+      await test.step('Dated today it follows the series: the checks pass and it is generated', async () => {
+        const flyout = flyoutOf(page)
+        await flyout.locator('[data-test-subj="einvoice-form-date"]').fill(today)
+        const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1/einvoices/${draft.id}/`))
+        await press(page, flyout.locator('[data-test-subj="einvoice-save"]'))
+        const response = await saved
+        expect(response.status()).toBe(200)
+        expect(response.request().postDataJSON()).toEqual({ issued_on: today })
+        await expect(flyout.locator('[data-test-subj="einvoice-check-date_before_previous"]')).toHaveCount(0)
+        const invoice = await generate(page)
+        expect(invoice).toMatchObject({ series: 'A', issued_on: today })
       })
     })
   })
