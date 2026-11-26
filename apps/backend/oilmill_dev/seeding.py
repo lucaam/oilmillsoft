@@ -36,6 +36,7 @@ from oilmill.models import (
     BookingSlot,
     BottlingOrder,
     BottlingRun,
+    BulkOilSale,
     ByProduct,
     ByProductMovement,
     ByProductSale,
@@ -61,6 +62,7 @@ from oilmill.models import (
     OilAnalysis,
     OilClassification,
     OilCorrection,
+    OilPurchase,
     OilSample,
     OilSettlement,
     OliveIntake,
@@ -74,6 +76,10 @@ from oilmill.models import (
     PriceListItem,
     ProductArticle,
     ProtectedFile,
+    PurchaseContract,
+    PurchaseContractPrice,
+    PurchaseDocument,
+    PurchaseDocumentLink,
     QueueTicket,
     ReconciliationItem,
     SianOperation,
@@ -176,6 +182,15 @@ def wipe_operational_data():
     SianOperation.objects.update(corrects=None)  # a revision PROTECTs the line it corrects
     SianOperation.objects.all().delete()  # PROTECT on runs, notes, batches, movements, tanks, submissions
     SianSubmission.objects.all().delete()
+    # wave H (WH-P): what cites the analyses, the files, the DDT, the movements and the contracts first
+    PurchaseDocumentLink.objects.all().delete()
+    PurchaseDocument.objects.all().delete()  # PROTECT on the supplier and the file
+    SupplierPaymentAllocation.objects.all().delete()  # PROTECT on the intakes and the oil purchases
+    BulkOilSale.objects.all().delete()  # its lines with it (PROTECT on movements, tanks, analyses, DDT)
+    OilPurchase.objects.all().delete()  # PROTECT on movements, tanks, files, partite, contracts
+    OliveIntake.objects.update(contract=None, analysis=None)  # deleted below with the other wave H rows
+    PurchaseContractPrice.objects.all().delete()
+    PurchaseContract.objects.all().delete()  # PROTECT on the counterparty and the signed file
     OilClassification.objects.all().delete()  # PROTECT on tanks, owners and analyses
     OilAnalysis.objects.all().delete()  # PROTECT on samples, laboratories, panels, certificates
     OilSample.objects.all().delete()  # PROTECT on tanks, owners, partite and lots

@@ -40,7 +40,7 @@ def refuse_booking_data(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('oilmill', '0112_h0_seed_thresholds_references'),
+        ('oilmill', '0114_whp_schema'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

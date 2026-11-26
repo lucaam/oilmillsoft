@@ -16,8 +16,9 @@ receipt with its PIN, the notices and the customer's fascicolo. Their endpoints 
 ``own_partita_not_supported`` on an own partita (``require_third_party``, ``OwnPartitaNotSupported``);
 the hooks those packages run from the queue (the pickup's credit, the fascicolo at the milling start,
 the T0A/T0B draft) do nothing for it. A weighing joins only a partita of its own ``account``
-(``own_partita_account_mismatch``); attaching weighings to an own partita is WH-P's
-(``own_partita_not_supported`` until then).
+(``own_partita_account_mismatch``); the own partite are built and extended by WH-P
+(``services.purchases.create_own_partita``, ``attach_to_own_partita``: one supplier with the policy
+``own_milling_pooling=per_supplier``), never here (``own_partita_not_supported``).
 """
 
 from decimal import ROUND_HALF_UP, Decimal

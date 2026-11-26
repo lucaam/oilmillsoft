@@ -244,7 +244,8 @@ def checks(einvoice, *, today=None, regenerate=False):
             errors.append(_error(409, "self_invoice_not_exempt", "L'autofattura vale solo per un produttore esonerato.",
                                  vat_regime=einvoice.customer.vat_regime))
         try:
-            drafts.compensation_rate(issued_on)
+            # WH-P: the rates of its lines (the olives bought have their own, AGRI_COMPENSATION_OLIVES)
+            drafts.self_invoice_rates(list(einvoice.lines.all()), issued_on)
         except EInvoiceError as exc:
             errors.append(_error(exc.status, exc.code, str(exc), **exc.extra))
     lines = list(einvoice.lines.order_by("line_number"))

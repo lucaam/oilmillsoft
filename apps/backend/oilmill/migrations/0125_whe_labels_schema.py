@@ -224,7 +224,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='deliverynote',
             name='kind',
-            field=models.CharField(choices=[('oil_return', 'Oil given back'), ('pomace', 'Pomace'), ('product_sale', 'Sale of packaged oil')], db_default='oil_return', default='oil_return', max_length=12),
+            field=models.CharField(choices=[('oil_return', 'Oil given back'), ('pomace', 'Pomace'), ('product_sale', 'Sale of packaged oil'), ('oil_sale', 'Bulk oil sold')], db_default='oil_return', default='oil_return', max_length=12),
         ),
         migrations.AlterField(
             model_name='tankmovement',

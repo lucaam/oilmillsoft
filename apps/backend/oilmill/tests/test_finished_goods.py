@@ -408,10 +408,10 @@ def test_the_wh_e_migrations_go_back_and_forward_and_fill_the_cold_flags_of_the_
         layout = Template.objects.create(code="MIG", name="Migrazione", width_mm=Decimal("70.0"), height_mm=Decimal("50.0"))
         Print.objects.create(run_id=run.pk, format_id=fmt.pk, template_id=layout.pk, mode="lot_only", units=1)
         with pytest.raises(RuntimeError, match="1 stampe di etichette"):
-            _migrate("0112_h0_seed_thresholds_references")
+            _migrate("0120_whb_booking_requested_preferences")
         Print.objects.all().delete()
         Template.objects.all().delete()
-        _migrate("0112_h0_seed_thresholds_references")
+        _migrate("0120_whb_booking_requested_preferences")
         tables = set(connection.introspection.table_names())
         assert not tables & {"oilmill_labelprint", "oilmill_labeltemplate", "oilmill_categorylabeltext", "oilmill_originlabeltext"}
         _migrate(leaf)

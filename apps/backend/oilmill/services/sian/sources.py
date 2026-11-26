@@ -27,9 +27,12 @@ code ``verified=False`` until checked).
 | ``pomace:<id>`` | a pomace exit or the pomace a customer takes away (WG-S, services.pomace; ``PomaceMovement``) | G3 (a pomace plant or another Italian company, a biogas of another company, a spreading on third-party land), G4, G5, G9 (the mill's own reuse); a waste and the customer's pomace ``needs_code`` (G9 / TG<n> suggested: Q-ICQRF-6, Q-ICQRF-8); kg in ``pomace_kg``, the DDT of the pomace or the FIR as document |
 | ``pomace_inventory:<id>`` | the difference of a pomace inventory (``PomaceInventory``) | G6 (physical below the book) or G7 (above), kg in ``pomace_kg`` |
 | ``run:<id>``, ``run:<id>:TL2`` of a lot of the mill (H0-11, no owner) | the mill's own packaging | L or L1, and L2 (guida v6 §8.11.6): the same spec as a customer's lot, the mill's |
-| ``batch:<id>:B3``, ``batch:<id>:B0``, ``batch:<id>:B1``, ``batch:<id>:B2`` (wave H, H0-5) | a completed milling of an own partita | B3, or B0 + B1/B2 (``own_milling_codes``). Placeholder: none yet (WH-P); T0A/T0B never for an own partita |
-| ``intake:<id>``, ``intake_day:<supplier>:<aaaammgg>`` (H0-5) | an ``OliveIntake``, or a supplier's day | A1/A2/A3, AP. Placeholder (WH-P) |
-| ``sale:<id>`` (H0-5) | a bulk oil sale | S1/S2/S3, S4, S5. Placeholder (WH-P) |
+| ``batch:<id>:B3``, ``batch:<id>:B0``, ``batch:<id>:B2`` (wave H, WH-P) | a completed milling of an own partita (``sian_mode`` own) | B3 (olives and oil, tank, category "in attesa" by default), or B0 (olives) + B2 (oil "in attesa", tank) as the batch's ``own_codes`` chose at the completion (``own_milling_codes``; a DOP/IGP provenance is always B3, guida v6 p. 64). ``batch:<id>:B1`` never registers (the oil of a milling waits for its classification, O0). T0A/T0B never for an own partita |
+| ``intake:<id>`` (WH-P) | an ``OliveIntake`` not voided whose ``sian_key`` is its own (``a1_aggregation=per_weighing``, and every own harvest) | A1/A2/A3 by the supplier's area (``countries.counterparty_area``), AP for the own harvest; olives kg; the supplier's DDT (``customer_ddt``) or the mill's weighing receipt (``receipt``, to be verified Q-H-ICQRF-2); the DOP/IGP "ora di presa in carico" in the notes (p. 106) |
+| ``intake_day:<supplier>:<aaaammgg>`` (WH-P) | the intakes of a supplier on a day (``a1_aggregation=daily_per_supplier``, guida v6 p. 63) | one A1/A2/A3 of their kg, the receipts in the document ("da 12 a 14", or "12/13/15") |
+| ``movement:<id>`` of a ``purchase_load`` (WH-P) | bulk oil bought by the mill (``OilPurchase``) | C0/C1/C2 by the seller's area, the mill's tank, the supplier's DDT; "vedasi note" for a customer's oil bought |
+| ``movement:<id>`` of a ``sold_to_mill_unload`` (WH-P) | a customer's oil in deposit bought by the mill | T6 of the customer, "vedasi note" dated the day, the note of guida v6 p. 82 with the placeholder of the purchase invoice (``document_required`` until the office names it) |
+| ``sale:<line id>`` (WH-P) | a tank of a bulk oil sale (``BulkOilSaleLine``) not voided | S1/S2/S3 by the buyer's area, S5 to a third party's deposit, S4 to another site; ``principal_customer`` the buyer of a triangulation (guida v6 p. 83), the recipient the line's subject; the category derived from the register's stock of the mill in the tank; the DDT ``oil_sale`` as document |
 | ``retail:<run id>:<aaaa-Wss>`` (or ``<aaaammgg>``, H0-5) | a lot sold at the counter in a week (or a day) | S0. Placeholder (WH-R) |
 | ``fg_movement:<id>`` (H0-5, WH-E) | a movement of the finished product of a lot of the mill (``FinishedGoodsMovement``) | S6 a gift, S9 a transfer to a shop, C8 a return, X an emptying (litres out of the lot, kg into the tank, category at the end), a breakage ``needs_code`` (F-ICQRF-3); nothing for the production, the wholesale and the counter sale |
 | ``ddt:<id>:run:<run id>`` of a lot of the mill (WH-E) | a sale of packaged oil of the mill (DDT ``product_sale``) | S1/S2/S3 in litres by the buyer's area, never a T9 |
@@ -60,16 +63,22 @@ from ... import oil_categories
 from ...models import (
     AdminPolicy,
     BottlingRun,
+    BulkOilSale,
+    BulkOilSaleLine,
     DeliveryNote,
     DeliveryNoteLine,
+    DeliveryReceipt,
     MillingBatch,
     OilClassification,
+    OilPurchase,
     OilSettlement,
+    OliveIntake,
     QueueTicket,
     SianOperation,
     TankMovement,
     Weighing,
 )
+from .. import countries
 from ..partita import partita_group_key
 from . import CENT, ORIGIN_DOP_IGP, ZERO, ledger, normalize_category, quantize
 
@@ -90,8 +99,23 @@ KEY_PATTERN = re.compile(
 )
 # the codes of a milling of the own account (H0-5): B3, or B0 with B1 or B2 (``own_milling_codes``)
 OWN_BATCH_CODES = ("B3", "B0", "B1", "B2")
-MOVEMENT_KINDS = (TM.KIND_MOLENDA_UNLOAD, TM.KIND_RETURN_BULK, TM.KIND_MOLENDA_LOAD, TM.KIND_LOSS, TM.KIND_TRANSFER_OUT)
-MIX_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD)  # a transfer's mix is its own declassification
+MOVEMENT_KINDS = (TM.KIND_MOLENDA_UNLOAD, TM.KIND_RETURN_BULK, TM.KIND_MOLENDA_LOAD, TM.KIND_LOSS, TM.KIND_TRANSFER_OUT,
+                  # WH-P: the bulk oil bought (C0/C1/C2) and a customer's oil bought by the mill (T6)
+                  TM.KIND_PURCHASE_LOAD, TM.KIND_SOLD_TO_MILL_UNLOAD)
+# a transfer's mix is its own declassification; WH-P: the oil of an own milling mixed in a tank
+MIX_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD, TM.KIND_OWN_MILLING_LOAD)
+# WH-P: the codes of the olives bought by area of the supplier, of the bulk oil bought, of the oil sold
+INTAKE_CODES = {countries.AREA_IT: "A1", countries.AREA_EU: "A2", countries.AREA_EXTRA_EU: "A3"}
+PURCHASE_CODES = {countries.AREA_IT: "C0", countries.AREA_EU: "C1", countries.AREA_EXTRA_EU: "C2"}
+SALE_CODES = {countries.AREA_IT: "S1", countries.AREA_EU: "S2", countries.AREA_EXTRA_EU: "S3"}
+# guida v6 p. 82: the T6 of a customer's oil bought by the mill
+PURCHASE_T6_NOTE = "Scarico di olio dal conto terzi per acquisto diretto del frantoio"
+# the origin macro-areas of an olive or an oil from outside Italy (guida v6 §7.6 p. 55): a Member State,
+# a third country, and the blends (the EU's, the non-EU's, both); to be verified with the ICQRF
+ORIGIN_EU_STATE, ORIGIN_EXTRA_EU_STATE = "2", "4"
+ORIGIN_EU_BLEND, ORIGIN_EXTRA_EU_BLEND, ORIGIN_MIXED_BLEND = "3", "7", "9"
+EU_ORIGINS = frozenset({"1", "2", "3", "5", "6", "12", "13"})
+EXTRA_EU_ORIGINS = frozenset({"4", "7", "8", "14"})
 MOLENDA_T6_NOTE = "Scarico di olio dal conto terzi per acquisto diretto del frantoio (molenda)"
 # the placeholder of the purchase invoice on the molenda's T6 (guida v6 p. 82): the check
 # document_required fails until the office replaces it with the invoice's reference (M7)
@@ -189,9 +213,10 @@ def intake_day_key(supplier_id, day) -> str:
     return f"intake_day:{supplier_id}:{day:%Y%m%d}"
 
 
-def sale_key(sale_id) -> str:
-    """The S1/S2/S3 (S4, S5) of a bulk oil sale (WH-P)."""
-    return f"sale:{sale_id}"
+def sale_key(line_id) -> str:
+    """The S1/S2/S3 (S4, S5) of one tank of a bulk oil sale (WH-P): the id of its
+    ``BulkOilSaleLine`` (a sale from two tanks registers two lines)."""
+    return f"sale:{line_id}"
 
 
 def retail_key(run_id, period) -> str:
@@ -376,7 +401,8 @@ def _spec(source_key, **fields) -> dict:
     spec = {
         "source_key": source_key, "code": None, "needs_code": False, "suggested_code": "",
         "operation_date": None, "date_bounds": None, "moment": None,
-        "customer_id": None, "is_third_party": False, "tank_id": None, "tank_to_id": None, "bottling_run_id": None,
+        "customer_id": None, "principal_customer_id": None, "is_third_party": False, "tank_id": None, "tank_to_id": None,
+        "bottling_run_id": None,
         "delivery_note_id": None, "ticket_id": None, "milling_batch_id": None, "tank_movement_id": None,
         "settlement_id": None, "olives_kg": None, "oil_kg": None, "oil_liters": None, "pomace_kg": None,
         "category": "", "category_mode": "load", "category_follows": False, "category_end": "", "category_end_follows": False,
@@ -643,7 +669,272 @@ def movement_spec(movement_id, policy):
                      notes=f"Carico olio da molenda, {label}." if label else "Carico olio da molenda.",
                      dop=_tank_dop(group, movement.ticket), **_load_category(movement.ticket_id),
                      **{**common, "customer_id": None, "is_third_party": False}, **_provenance(group, policy))
+    if kind == TM.KIND_PURCHASE_LOAD:
+        return purchase_load_spec(movement, common, policy)
+    if kind == TM.KIND_SOLD_TO_MILL_UNLOAD:
+        return sold_to_mill_spec(movement, common, policy)
     return transfer_spec(movement, policy)
+
+
+# --- WH-P: the own account (olives bought, own millings, bulk oil bought and sold) ----------------
+
+
+def area_origin(area, country_code, group, policy) -> tuple:
+    """``(origin_code, origin_specific)`` of olives or oil from a counterparty of ``area`` (guida v6
+    §7.6 p. 55): a DOP/IGP provenance "13" with its denomination; Italy the policy's macro-area
+    ("1"); another Member State "2", a third country "4", with the country's ISO code as the origin
+    specific (to be verified: the guide asks for the State)."""
+    if group[1]:
+        return "13", (group[2] or "")[:60]
+    if area == countries.AREA_EU:
+        return ORIGIN_EU_STATE, countries.normalize(country_code)
+    if area == countries.AREA_EXTRA_EU:
+        return ORIGIN_EXTRA_EU_STATE, countries.normalize(country_code)
+    return policy.sian_default_origin_code or "1", ""
+
+
+def merge_origins(origins) -> tuple:
+    """The origin of a blend of ``origins`` (``{(code, specific)}``): one origin stays itself; else
+    a blend of the EU ("3"), of third countries ("7"), or of both ("9"), with no origin specific (to
+    be verified with the ICQRF: the guide's example of p. 56 is "3")."""
+    origins = {tuple(origin) for origin in origins if origin and origin[0]}
+    if not origins:
+        return "", ""
+    if len(origins) == 1:
+        return next(iter(origins))
+    codes = {code for code, _specific in origins}
+    if codes <= EU_ORIGINS:
+        return ORIGIN_EU_BLEND, ""
+    if codes <= EXTRA_EU_ORIGINS:
+        return ORIGIN_EXTRA_EU_BLEND, ""
+    return ORIGIN_MIXED_BLEND, ""
+
+
+def intake_origin(intake, policy) -> tuple:
+    """The origin of the olives of an intake: the supplier's area (the own harvest is Italian)."""
+    supplier = intake.supplier
+    group = partita_group_key(intake.weighing)
+    if supplier is None:
+        return area_origin(countries.AREA_IT, "", group, policy)
+    return area_origin(countries.counterparty_area(supplier), supplier.country_code, group, policy)
+
+
+def _with_origin(provenance, origin) -> dict:
+    """``provenance`` (``_provenance``) with the origin ``(code, specific)`` of the own account, unless
+    it is a DOP/IGP one (its "13" and denomination stay)."""
+    if provenance["certification"] or not origin[0]:
+        return provenance
+    return {**provenance, "origin_code": origin[0], "origin_specific": (origin[1] or "")[:60]}
+
+
+def receipt_numbers(numbers) -> str:
+    """The receipts of a daily A1 (guida v6 p. 63): "da 12 a 14" for consecutive numbers, else
+    "12/13/15"; one number alone as it is."""
+    numbers = sorted({int(number) for number in numbers})
+    if not numbers:
+        return ""
+    if len(numbers) == 1:
+        return str(numbers[0])
+    if numbers == list(range(numbers[0], numbers[-1] + 1)):
+        return f"da {numbers[0]} a {numbers[-1]}"
+    return "/".join(str(number) for number in numbers)[:40]
+
+
+def _intake_line(source_key, intakes, day, policy, *, daily):
+    """The A1/A2/A3 (AP) of ``intakes`` (one, or a supplier's day)."""
+    first = intakes[0]
+    supplier = first.supplier
+    if first.kind == OliveIntake.KIND_OWN_HARVEST or supplier is None:
+        code = "AP"
+    else:
+        code = INTAKE_CODES[countries.counterparty_area(supplier)]
+    group = merged(partita_group_key(intake.weighing) for intake in intakes)
+    provenance = _with_origin(_provenance(group, policy), merge_origins(intake_origin(intake, policy) for intake in intakes))
+    receipts = dict(DeliveryReceipt.objects.filter(weighing_id__in=[intake.weighing_id for intake in intakes])
+                    .values_list("weighing_id", "number"))
+    if not daily and first.weighing.customer_document_number:
+        document = ("customer_ddt", first.weighing.customer_document_number[:40], first.weighing.customer_document_date)
+    elif receipts:
+        document = ("receipt", receipt_numbers(receipts.values()), day)
+    else:
+        document = ("receipt", "", day)
+    notes = ""
+    if group[1]:
+        # guida v6 p. 106: with AP and A1 the "ora di presa in carico" goes in the notes
+        times = ", ".join(f"{timezone.localtime(intake.received_at):%H:%M}" for intake in intakes)
+        notes = f"Ora di presa in carico: {times}."
+    harvests = [intake.weighing.harvest_date for intake in intakes if intake.weighing.harvest_date]
+    dop = {}
+    if group[1]:
+        dop = {"vintage": campaign_year(first.campaign.label) if first.campaign_id else None}
+        if harvests:
+            dop["harvest_date"] = min(harvests)
+    return _spec(source_key, code=code, operation_date=day, moment=min(intake.received_at for intake in intakes),
+                 customer_id=supplier.id if supplier is not None else None, is_third_party=False,
+                 olives_kg=quantize(sum((intake.kg for intake in intakes), ZERO)), category="", category_mode="fixed",
+                 document_type=document[0], document_number=document[1], document_date=document[2], notes=notes[:1000],
+                 dop=dop, **provenance)
+
+
+def intake_spec(intake_id, policy):
+    """``intake:<id>``: A1/A2/A3 by the supplier's area (``countries.counterparty_area``), AP for the
+    own harvest; the document of the supplier (``customer_ddt``) or the mill's ``receipt``."""
+    intake = (OliveIntake.objects.select_related("weighing", "supplier", "campaign")
+              .filter(pk=intake_id, voided_at__isnull=True).first())
+    if intake is None or intake.sian_key != intake_key(intake.id):
+        return None
+    day = local_day(intake.received_at)
+    if _before_start(day, policy):
+        return None
+    return _intake_line(intake_key(intake.id), [intake], day, policy, daily=False)
+
+
+def intake_day_spec(supplier_id, day, policy):
+    """``intake_day:<supplier>:<aaaammgg>``: the daily A1 of a supplier, the receipts' numbers in the
+    document ("da 12 a 14")."""
+    if _before_start(day, policy):
+        return None
+    key = intake_day_key(supplier_id, day)
+    intakes = list(OliveIntake.objects.select_related("weighing", "supplier", "campaign")
+                   .filter(sian_key=key, voided_at__isnull=True).order_by("received_at", "id"))
+    if not intakes:
+        return None
+    return _intake_line(key, intakes, day, policy, daily=True)
+
+
+def own_ticket_origin(ticket_id, policy) -> tuple:
+    """The origin of the olives of an own partita: the blend of its live intakes' origins."""
+    intakes = (OliveIntake.objects.select_related("weighing", "supplier")
+               .filter(weighing__queue_ticket_id=ticket_id, voided_at__isnull=True))
+    return merge_origins(intake_origin(intake, policy) for intake in intakes)
+
+
+def own_batch_spec(batch_id, code, policy):
+    """``batch:<id>:B3`` (olives and oil, tank, category "in attesa" by default, origin, organic,
+    the "a freddo" of the batch and the DOP fields), or ``batch:<id>:B0`` (the olives) with
+    ``batch:<id>:B2`` (the oil "in attesa", tank), as the batch's ``own_codes`` (chosen at the
+    completion from ``own_milling_codes``, B3 for a DOP/IGP provenance: ``dop_requires_b3``); B1
+    never (module doc)."""
+    batch = MillingBatch.objects.select_related("ticket__campaign").filter(pk=batch_id).first()
+    if batch is None or batch.completed_at is None or batch.ticket.account != QueueTicket.ACCOUNT_OWN:
+        return None
+    if batch.sian_mode != MillingBatch.SIAN_MODE_OWN or batch.storage_tank_id is None:
+        return None
+    codes = ("B0", "B2") if batch.own_codes == MillingBatch.OWN_CODES_B0_B2 else ("B3",)
+    if code not in codes:
+        return None
+    kg = batch_oil_kg(batch)
+    olives = quantize(batch.ticket.olives_kg)
+    if (code != "B0" and (kg is None or kg <= 0)) or (code != "B2" and (olives is None or olives <= 0)):
+        return None
+    day = local_day(batch.completed_at)
+    if _before_start(day, policy):
+        return None
+    ticket = batch.ticket
+    group = ticket_origin(ticket.id)
+    provenance = _with_origin(_provenance(group, policy), own_ticket_origin(ticket.id, policy))
+    from .. import quality_cold
+
+    fields = {"operation_date": day, "moment": batch.completed_at, "customer_id": None, "is_third_party": False,
+              "ticket_id": ticket.id, "milling_batch_id": batch.id}
+    label = _partita_label(ticket)
+    if code == "B0":
+        return _spec(batch_key(batch.id, code), code=code, olives_kg=olives, category="", category_mode="fixed",
+                     notes=f"Olive avviate alla molitura, {label}."[:1000], **fields, **provenance)
+    oil = {"tank_id": batch.storage_tank_id, "oil_kg": kg, "cold": quality_cold.cold_spec(batch, policy),
+           "dop": _batch_dop(batch) if group[1] else {}}
+    if code == "B2":
+        return _spec(batch_key(batch.id, code), code=code, category=oil_categories.PENDING, category_mode="fixed",
+                     notes=f"Olio in attesa di classificazione, {label}."[:1000], **fields, **oil, **provenance)
+    return _spec(batch_key(batch.id, code), code=code, olives_kg=olives, category=oil_categories.DEFAULT,
+                 category_mode="load", date_bounds=_batch_bounds(batch, day), notes=f"Molitura conto proprio, {label}."[:1000],
+                 **fields, **oil, **provenance)
+
+
+def _purchase_of(movement, field):
+    return (OilPurchase.objects.select_related("supplier", "ticket__campaign")
+            .filter(**{field: movement.id}, voided_at__isnull=True).first())
+
+
+def purchase_load_spec(movement, common, policy):
+    """``movement:<id>`` of a ``purchase_load``: C0/C1/C2 by the seller's area into the mill's tank,
+    with the category the seller declared (the office may change it), the provenance and the origin
+    of the purchase (the register's, after ``origin_tank_mismatch``), the supplier's DDT; a customer's
+    oil bought by the mill "vedasi note" (guida v6 p. 82: C0 after its T6 or T0A)."""
+    purchase = _purchase_of(movement, "load_movement_id")
+    if purchase is None:
+        return None
+    code = PURCHASE_CODES[countries.counterparty_area(purchase.supplier)]
+    group = (bool(purchase.is_organic), (purchase.certification or "").strip().lower(),
+             (purchase.certification_name or "").strip() if purchase.certification else "")
+    provenance = _with_origin(_provenance(group, policy), (purchase.origin_code, purchase.origin_specific))
+    day = common["operation_date"]
+    if purchase.source == OilPurchase.SOURCE_SUPPLIER:
+        document = ("customer_ddt", purchase.ddt_number[:40], purchase.ddt_date) if purchase.ddt_number else ("", "", None)
+        notes = ""
+    else:
+        document = ("see_notes", "", day)
+        label = _partita_label(purchase.ticket) if purchase.ticket_id else ""
+        notes = (f"Carico di olio acquistato dal conto terzi (acquisto diretto del frantoio){', ' + label if label else ''}; "
+                 f"{INVOICE_PLACEHOLDER}.")
+    return _spec(movement_key(movement.id), code=code, document_type=document[0], document_number=document[1],
+                 document_date=document[2], notes=notes[:1000], category=normalize_category(purchase.category),
+                 category_mode="load", dop=_tank_dop(group, purchase.ticket),
+                 **{**common, "customer_id": purchase.supplier_id, "is_third_party": False, "ticket_id": purchase.ticket_id},
+                 **provenance)
+
+
+def sold_to_mill_spec(movement, common, policy):
+    """``movement:<id>`` of a ``sold_to_mill_unload``: the T6 of a customer's oil in deposit bought by
+    the mill, "vedasi note" dated the day, the note of guida v6 p. 82 with the purchase invoice's
+    placeholder (``document_required`` until the office names the invoice or the self-invoice)."""
+    if _purchase_of(movement, "unload_movement_id") is None:
+        return None
+    group = merged(groups_before(movement.storage_tank_id, movement, owner_id=movement.owner_id))
+    spec = _spec(movement_key(movement.id), code="T6", document_type="see_notes", document_date=common["operation_date"],
+                 notes=f"{PURCHASE_T6_NOTE}; {INVOICE_PLACEHOLDER}.", dop=_tank_dop(group, movement.ticket), **common,
+                 **_provenance(group, policy))
+    return _derived(spec, movement.storage_tank_id, movement.owner_id, policy)
+
+
+def sale_spec(line_id, policy):
+    """``sale:<line id>``: S1/S2/S3 by the buyer's area, S5 to a third party's deposit, S4 to another
+    site of the company; ``principal_customer`` the buyer of a triangulation (guida v6 p. 83), whose
+    recipient is the line's subject; the category of the mill's stock in the tank (derived), the
+    provenance recorded on the line, the DDT ``oil_sale`` as document."""
+    line = (BulkOilSaleLine.objects.select_related("sale__buyer", "sale__recipient", "sale__delivery_note")
+            .filter(pk=line_id).first())
+    if line is None or line.tank_movement_id is None or line.sale.voided_at is not None or _is_reversed(line.tank_movement_id):
+        return None
+    sale = line.sale
+    day = local_day(sale.delivered_at)
+    if _before_start(day, policy):
+        return None
+    principal = None
+    if sale.destination == BulkOilSale.DEST_OWN_SITE:
+        code, customer_id = "S4", None
+    elif sale.destination == BulkOilSale.DEST_THIRD_PARTY_DEPOSIT:
+        code, customer_id = "S5", sale.buyer_id
+    else:
+        code = SALE_CODES[countries.counterparty_area(sale.buyer)]
+        customer_id = sale.recipient_id or sale.buyer_id
+        principal = sale.buyer_id if sale.recipient_id and sale.recipient_id != sale.buyer_id else None
+    note = sale.delivery_note
+    document, removed = ("", "", None), frozenset()
+    if note is not None and note.status == DeliveryNote.STATUS_ISSUED:
+        document = ("ddt", f"{note.number}/{note.year}", note.issued_on)
+    elif note is not None:
+        removed = frozenset({("ddt", f"{note.number}/{note.year}")})
+    group = (bool(line.is_organic), (line.certification or "").strip().lower(),
+             (line.certification_name or "").strip() if line.certification else "")
+    provenance = _with_origin(_provenance(group, policy), (line.origin_code, line.origin_specific))
+    notes = "Triangolazione: committente l'acquirente, destinatario il soggetto della riga." if principal else ""
+    spec = _spec(sale_key(line.id), code=code, operation_date=day, moment=sale.delivered_at, customer_id=customer_id,
+                 principal_customer_id=principal, is_third_party=False, tank_id=line.tank_id,
+                 tank_movement_id=line.tank_movement_id, oil_kg=quantize(line.kg), document_type=document[0],
+                 document_number=document[1], document_date=document[2], documents_removed=removed, notes=notes,
+                 delivery_note_id=note.pk if document[0] == "ddt" else None, **provenance)
+    return _derived(spec, line.tank_id, None, policy)
 
 
 def _transfer(movement):
@@ -1055,36 +1346,9 @@ def pomace_inventory_spec(inventory_id, policy):
                  moment=movement.occurred_at, pomace_kg=quantize(movement.kg), category_mode="fixed", notes=notes[:1000])
 
 
-# --- wave H (H0-5): the seams of the own account, the counter and the finished product -----------
+# --- wave H (H0-5): the seams of the counter and the finished product -----------------------------
 # Placeholders with their final signatures: each returns the spec of its key (module doc) or None;
-# None today, so no draft is born until its package fills it.
-
-
-def own_batch_spec(batch_id, code, policy):
-    """``batch:<id>:B3`` (olives and oil, tank, category "in attesa" by default, origin, organic,
-    the "a freddo" of the batch and the DOP fields; always for a DOP/IGP provenance:
-    ``dop_requires_b3``), or ``batch:<id>:B0`` with ``batch:<id>:B1``/``B2`` (``own_milling_codes``)
-    of a completed milling of an own partita. Placeholder (owner: WH-P): None."""
-    return None
-
-
-def intake_spec(intake_id, policy):
-    """``intake:<id>``: A1/A2/A3 by the supplier's area (``countries.counterparty_area``), AP for the
-    own harvest; the document of the supplier (``customer_ddt``) or the mill's ``receipt``.
-    Placeholder (owner: WH-P): None."""
-    return None
-
-
-def intake_day_spec(supplier_id, day, policy):
-    """``intake_day:<supplier>:<aaaammgg>``: the daily A1 of a supplier, the receipts' numbers in the
-    document ("da 12 a 14"). Placeholder (owner: WH-P): None."""
-    return None
-
-
-def sale_spec(sale_id, policy):
-    """``sale:<id>``: S1/S2/S3 by the buyer's area, S4, S5; ``principal_customer`` for a
-    triangulation (guida v6 p. 83). Placeholder (owner: WH-P): None."""
-    return None
+# None today, so no draft is born until its package fills it (the own account's are above, WH-P).
 
 
 def retail_spec(run_id, period, policy):
