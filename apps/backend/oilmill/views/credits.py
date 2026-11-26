@@ -693,15 +693,23 @@ def _documents_queryset():
     )
 
 
+def document_link_fields(document):
+    """What a document is for its links (wave G, WG-F): its ``source``, whether payments, partite and
+    sales may be linked to it (``linkable``: services.credits.linkable) and the e-invoice it is
+    (``einvoice_id``, an SdI document only). The fiscal documents and the reconciliation items
+    name it so; no query when the caller selected ``einvoice``."""
+    einvoice = credits.einvoice_of(document)
+    return {"source": document.source, "linkable": credits.linkable(document),
+            "einvoice_id": einvoice.id if einvoice is not None else None}
+
+
 def document_payload(document, *, detail=False):
     customer = document.customer
-    einvoice = credits.einvoice_of(document)
     data = {
         **document_brief(document),
         "customer_id": document.customer_id,
         "customer": {"id": customer.id, "customer_number": customer.customer_number, "full_name": customer.full_name}
         if customer else None,
-        "source": document.source,
         "external_id": document.external_id,
         "notes": document.notes,
         "created_at": _iso(document.created_at),
@@ -722,8 +730,7 @@ def document_payload(document, *, detail=False):
         "amount_cash": text(document.amount_cash) if document.amount_cash is not None else None,
         "amount_electronic": text(document.amount_electronic) if document.amount_electronic is not None else None,
         "amount_not_collected": text(document.amount_not_collected) if document.amount_not_collected is not None else None,
-        "linkable": credits.linkable(document),
-        "einvoice_id": einvoice.id if einvoice is not None else None,
+        **document_link_fields(document),
     }
     if detail:
         data["payments"] = [

@@ -502,7 +502,16 @@ function ItemsTab({ user }) {
       </EuiBadge>
     ) },
     { field: 'customer', name: t('reconciliation.columns.customer'), render: (customer) => (customer ? `${customer.customer_number} · ${customer.full_name}` : '—') },
-    { name: t('reconciliation.columns.subject'), render: (item) => subject(item) },
+    // wave G: the e-invoice a document is (`document.einvoice_id`): its partite change, and it is
+    // voided, only with its credit note, so the server offers neither here; it opens from the row
+    { name: t('reconciliation.columns.subject'), render: (item) => (
+      <>
+        {subject(item)}
+        {item.document?.einvoice_id && (
+          <> · <EInvoiceLink id={item.document.einvoice_id} data-test-subj={`recon-item-einvoice-${item.id}`}>{t('credits.fiscal.open_einvoice')}</EInvoiceLink></>
+        )}
+      </>
+    ) },
     { field: 'age_days', name: t('reconciliation.columns.age'), render: (days) => t('reconciliation.age', { count: days }) },
     { field: 'status', name: t('reconciliation.columns.status'), render: (value, item) => (
       <span title={item.close_reason || undefined}>{t(`reconciliation.statuses.${value}`)}</span>

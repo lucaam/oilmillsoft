@@ -28,6 +28,7 @@ from ..services.audit import record as audit
 from ..services.credits import CreditError, parse_day, text
 from ..services.reconciliation import ReconciliationError
 from ..spreadsheet import number_cell, text_cell
+from .credits import document_link_fields
 
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 200
@@ -194,9 +195,11 @@ def _item_payload(item, *, can_close, admin, sian_confirm=False):
         "payment": {"id": payment.id, "received_on": payment.received_on.isoformat(), "amount": text(payment.amount),
                     "method": payment.method, "voided": payment.voided_at is not None,
                     "fiscal_document_id": payment.fiscal_document_id} if payment else None,
+        # wave G (WG-F): what the document allows (an SdI e-invoice keeps its links, a correction
+        # certifies nothing), as the fiscal documents say it
         "document": {"id": document.id, "kind": document.kind, "number": document.number,
                      "issued_on": document.issued_on.isoformat(), "amount": text(document.amount),
-                     "voided": document.voided_at is not None} if document else None,
+                     "voided": document.voided_at is not None, **document_link_fields(document)} if document else None,
         # wave F (ADM-6): the by-product sale of SALE_WITHOUT_DOCUMENT
         "sale": {"id": sale.id, "sold_on": sale.sold_on.isoformat(), "amount": text(sale.amount), "method": sale.method,
                  "voided": sale.voided_at is not None, "fiscal_document_id": sale.fiscal_document_id} if sale else None,
@@ -233,8 +236,9 @@ class ItemsView(APIView):
             page, size = _paging(request)
         except CreditError as exc:
             return _error(exc)
-        queryset = ReconciliationItem.objects.select_related("campaign", "customer", "ticket", "payment", "document", "sale",
-                                                             "vegetation_water_container", "closed_by")
+        queryset = ReconciliationItem.objects.select_related("campaign", "customer", "ticket", "payment", "document",
+                                                             "document__einvoice", "sale", "vegetation_water_container",
+                                                             "closed_by")
         if item_status != "all":
             queryset = queryset.filter(status=item_status)
         if code:
@@ -269,7 +273,8 @@ class ItemCloseView(APIView):
         except ReconciliationError as exc:
             return _error(exc)
         item = ReconciliationItem.objects.select_related(
-            "campaign", "customer", "ticket", "payment", "document", "sale", "closed_by"
+            "campaign", "customer", "ticket", "payment", "document", "document__einvoice", "sale",
+            "vegetation_water_container", "closed_by",
         ).get(pk=item.pk)
         role = user_role(request.user)
         return Response(_item_payload(item, can_close=True, admin=role in ADMINS,

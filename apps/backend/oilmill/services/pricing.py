@@ -526,6 +526,20 @@ def summary(ticket, *, vat=None):
     }
 
 
+def gross_total(ticket, *, vat, catalog, config):
+    """The gross total of a partita's lines (``summary``'s ``total_gross``: Decimal at the cent, None
+    while a line's gross is unknown) for the pages of many partite (the reconciliation, the
+    e-invoices' candidates): without a query when the caller selected its customer, prefetched its
+    weighings and its charges with their items, annotated ``first_weighing_at`` and gives an eager
+    ``VatContext``, a ``PriceCatalog`` and the ``AppConfiguration``. A closed partita sums its stored
+    lines, an open one its lines computed now (the list in force on its day)."""
+    day = partita_day(ticket)
+    lines = _lines(ticket, catalog.on(day), config=config, catalog=catalog)
+    apply_vat(lines, included=vat.included, default_rate=lambda: vat.default_rate(day))
+    total = vat_totals(lines, included=vat.included)["total_gross"]
+    return None if total is None else money(total)
+
+
 def available_items(ticket):
     """Active items a line can be added with (the partita's list, milling excluded), with the
     customer's price."""

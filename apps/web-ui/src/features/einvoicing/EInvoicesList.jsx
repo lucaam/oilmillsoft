@@ -40,7 +40,9 @@ const SEARCH_MAX = 100
 // `einvoice-filter-from`/`-to`, the courtesy copies still to give `einvoice-filter-courtesy`),
 // paginated by the server (the page stays while the list reloads on `einvoice.` events). The rows
 // with a file can be selected and downloaded in one ZIP named for the SdI (`einvoice-export-zip`,
-// einvoice.issue). "Apri" (`einvoice-open`) calls onOpen(id).
+// einvoice.issue). A row reversed by a certified credit note says so (`einvoice-credited`, the
+// list's `credited`: its partite and sale can be billed again). "Apri" (`einvoice-open`) calls
+// onOpen(id).
 // Props: { user, tab, onOpen, reloadKey (a change reloads the page shown: a write of the flyouts) }
 export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
   const { t } = useTranslation()
@@ -183,6 +185,13 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
           <EuiFlexItem grow={false}>
             <EuiBadge color={STATUS_COLORS[status] ?? 'default'} data-test-subj="einvoice-row-status">{statusText(status)}</EuiBadge>
           </EuiFlexItem>
+          {row.credited && (
+            <EuiFlexItem grow={false}>
+              <EuiBadge color="warning" iconType="editorUndo" title={t('einvoicing.detail.credited_help')} data-test-subj="einvoice-credited">
+                {t('einvoicing.detail.credited')}
+              </EuiBadge>
+            </EuiFlexItem>
+          )}
           {row.courtesy_copy_required && !row.courtesy_copy_done_at && (
             <EuiFlexItem grow={false}><EuiBadge color="warning" data-test-subj="einvoice-row-courtesy">{t('einvoicing.list.courtesy_pending')}</EuiBadge></EuiFlexItem>
           )}

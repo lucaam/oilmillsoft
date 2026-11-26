@@ -406,7 +406,10 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
     const codes = usable.map((row) => row.code)
     if (form.series && !codes.includes(form.series)) usable.unshift({ code: form.series, description: '' })
     const options = usable.map((row) => ({ value: row.code, text: row.description ? `${row.code} · ${row.description}` : row.code }))
-    return form.series === '' ? [{ value: '', text: t('einvoicing.detail.series_auto') }, ...options] : options
+    if (form.series !== '') return options
+    // the new type's default as the server names it (`default_for`), taken at the saving
+    const fallback = usable.find((row) => (row.default_for ?? []).includes(form.document_type))
+    return [{ value: '', text: fallback ? t('einvoicing.detail.series_auto_code', { code: fallback.code }) : t('einvoicing.detail.series_auto') }, ...options]
   }, [einvoice, form, series, t])
   // the date's help: left to the server after a change of the type, the generation's when emptied
   // (a draft's empty date stays empty), the default of a TD01 of partite (wave G: the server

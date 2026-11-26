@@ -7,14 +7,17 @@ Paths (under /api/v1/, before the router; FEATURE_URL_MODULES):
 - ``einvoices/`` GET (STAFF, paginated; filters ``status`` (one or more, comma separated),
   ``document_type``, ``source``, ``series``, ``customer_id``, ``ticket_id``, ``fiscal_document_id``,
   ``date_from``, ``date_to`` (the invoice's date), ``courtesy_copy=pending``, ``q`` (the number as
-  printed, ``A/12``, the customer's number or name)), POST (``einvoice.issue``): a draft from
+  printed, ``A/12``, the customer's number or name); each row says whether a certifying credit
+  note reversed it, ``credited``), POST (``einvoice.issue``): a draft from
   ``source`` ``partita``, ``byproduct_sale``, ``free``, ``self_invoice``; ``override_reason`` (an
   invoice of partite already certified) only for the ADMINS;
 - ``einvoices/candidates/?customer_id=&source=partita|self_invoice`` GET (STAFF): the partite the
-  customer can be billed for, with the e-invoice that already bills each;
+  customer can be billed for, with their olives' kg and the gross total of their charges
+  (``olives_kg``, ``charges_total``) and the e-invoice that already bills each;
 - ``einvoices/{id}/`` GET (STAFF), PATCH (``einvoice.issue``: a draft's header, a free draft's
   customer and lines, the lines' descriptions), DELETE (``einvoice.issue``: a draft, 204);
-- ``einvoices/{id}/checks/`` GET (STAFF): what the generation would refuse and warn now;
+- ``einvoices/{id}/checks/`` GET (STAFF): what the generation would refuse and warn now (among
+  them a date before the last invoice of the series, ``date_before_previous``);
 - ``einvoices/{id}/refresh/``, ``generate/``, ``regenerate/``, ``mark-sent/``, ``courtesy-copy/``
   POST (``einvoice.issue``); ``credit-note/`` and ``discard/`` POST (``einvoice.void``, ADMINS);
 - ``einvoices/{id}/xml/`` GET (STAFF): the current file, an attachment with ``no-store``;
@@ -24,7 +27,8 @@ Paths (under /api/v1/, before the router; FEATURE_URL_MODULES):
 - ``einvoices/receipts/`` POST (``einvoice.issue``, multipart: one or more ``file``, optional
   ``einvoice_id``): the SdI receipts; ``einvoices/export-zip/`` POST (``einvoice.issue``,
   ``{ids}``): the files in a ZIP named for the SdI;
-- ``einvoices/series/``, ``einvoices/code-tables/?date=`` GET (STAFF);
+- ``einvoices/series/`` GET (STAFF; each series with ``default_for``, the document types it is the
+  default of), ``einvoices/code-tables/?date=`` GET (STAFF);
 - ``einvoices/customers/{id}/check/`` GET (STAFF): the FatturaPA data a customer misses, POST
   (``einvoice.issue``): checked with the customer (``einvoice_checked_at``);
 - ``rt-documents/`` POST (``einvoice.issue``; ``rt_original_id``, i.e. a void or a return, only
@@ -195,6 +199,15 @@ def _actions(einvoice, credit_notes=()):
     return actions
 
 
+def _credited(einvoice):
+    """Reversed by a certifying credit note (TD04): ``is_credited``, the ``drafts.credited()``
+    annotation of ``_queryset`` (no query per row), else read."""
+    value = getattr(einvoice, "is_credited", None)
+    if value is None:
+        value = EInvoice.objects.filter(pk=einvoice.pk).filter(drafts.credited()).exists()
+    return bool(value)
+
+
 def einvoice_brief(einvoice):
     customer = einvoice.customer
     return {
@@ -219,6 +232,8 @@ def einvoice_brief(einvoice):
         "sdi_id": einvoice.sdi_id,
         "fiscal_document_id": einvoice.fiscal_document_id,
         "corrects_id": einvoice.corrects_id,
+        # reversed by a certifying credit note (TD04): its partite and sale can be invoiced again
+        "credited": _credited(einvoice),
         "created_at": iso(einvoice.created_at),
         "generated_at": iso(einvoice.generated_at),
         "sent_at": iso(einvoice.sent_at),
@@ -250,9 +265,6 @@ def einvoice_payload(einvoice, *, warnings=None, policy=None, with_checks=True):
         "fiscal_document": document_brief(einvoice.fiscal_document),
         "corrects": _brief_ref(einvoice.corrects),
         "credit_notes": [_brief_ref(note) for note in credit_notes],
-        # reversed by a certifying credit note (TD04): its partite and sale can be invoiced again
-        "credited": any(note.document_type == EInvoice.TD04 and note.status in EInvoice.CERTIFYING_STATUSES
-                        for note in credit_notes),
         "replaces": _brief_ref(einvoice.replaces),
         "replaced_by": [_brief_ref(row) for row in einvoice.replaced_by.order_by("id")],
         "recipient_snapshot": einvoice.recipient_snapshot or None,
@@ -285,7 +297,7 @@ def _queryset():
     return EInvoice.objects.select_related(
         "customer", "series", "fiscal_document", "corrects__series", "replaces__series", "created_by", "generated_by",
         "sent_by", "discarded_by", "courtesy_copy_done_by",
-    )
+    ).annotate(is_credited=drafts.credited())
 
 
 def _get(einvoice_id):
@@ -584,14 +596,19 @@ class ExportZipView(APIView):
 
 
 class SeriesView(APIView):
-    """GET (STAFF): the numbering series."""
+    """GET (STAFF): the numbering series, each with ``default_for``: the document types a new draft
+    takes it for when the office names no series (``drafts.default_types``, the rule of
+    ``drafts.series_for``; for a series of the self-invoices, their TD01)."""
 
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
+        rows = list(EInvoiceSeries.objects.order_by("code"))
+        defaults = drafts.default_types(rows)
         return Response([{"code": row.code, "description": row.description, "self_invoice": row.self_invoice,
-                          "document_types": row.document_types, "is_active": row.is_active}
-                         for row in EInvoiceSeries.objects.order_by("code")])
+                          "document_types": row.document_types, "is_active": row.is_active,
+                          "default_for": defaults.get(row.code, [])}
+                         for row in rows])
 
 
 class CodeTablesView(APIView):
