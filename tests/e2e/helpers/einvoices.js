@@ -12,7 +12,8 @@
 //   const ticket = await e.closedPartita(customer)
 //   const draft = await e.draft({ source: 'partita', ticket_ids: [ticket.id] })
 //   const invoice = await e.issue(draft)                  // generated and marked sent
-//   await e.importReceipt(invoice, 'RC')
+//   await e.importReceipt(invoice, 'RC')                  // with the Hash of its current file
+//   e.signedEnvelope(e.receiptXml('RC', invoice.file_name, { hash: e.currentHash(invoice) }))  // a .p7m
 const { expect } = require('@playwright/test')
 const { csrfHeaders } = require('../authHelper')
 const { api } = require('./fase2')
@@ -47,8 +48,10 @@ async function ok(response, what) {
 }
 
 // An SdI receipt of `fileName` (RC delivered, MC not delivered, NS rejected with `errors`
-// [[code, description]]): a new message id each time, so the same kind twice is never a duplicate
-function receiptXml(kind, fileName, { sdiId = '4410325', errors = [] } = {}) {
+// [[code, description]]): a new message id each time, so the same kind twice is never a duplicate.
+// `hash`: the SHA-256 of the file it answers (`currentHash(einvoice)`); since wave G the import
+// refuses a receipt without it (400 receipt_hash_missing), so leave it out only to test that.
+function receiptXml(kind, fileName, { sdiId = '4410325', errors = [], hash = null } = {}) {
   message += 1
   const now = new Date().toISOString()
   const parts = [
@@ -56,6 +59,7 @@ function receiptXml(kind, fileName, { sdiId = '4410325', errors = [] } = {}) {
     `<types:${ROOTS[kind]} xmlns:types="${MESSAGES_NS}" versione="1.0">`,
     `<IdentificativoSdI>${sdiId}</IdentificativoSdI>`,
     `<NomeFile>${fileName}</NomeFile>`,
+    ...(hash ? [`<Hash>${hash}</Hash>`] : []),
     `<DataOraRicezione>${now}</DataOraRicezione>`,
   ]
   if (kind === 'RC') parts.push(`<DataOraConsegna>${now}</DataOraConsegna>`, '<Destinatario><Codice>0000000</Codice><Descrizione>Cliente</Descrizione></Destinatario>')
@@ -66,6 +70,38 @@ function receiptXml(kind, fileName, { sdiId = '4410325', errors = [] } = {}) {
   }
   parts.push(`<MessageId>${message}</MessageId>`, `</types:${ROOTS[kind]}>`)
   return Buffer.from(parts.join(''), 'utf8')
+}
+
+// Today in Europe/Rome (YYYY-MM-DD). Since wave G a TD01 of partite is dated at their
+// effettuazione (the partita's day, yesterday's weighing here) when no date is given, and the
+// generation refuses a date before the series' last invoice (409 date_before_previous): a spec
+// that generates one after an invoice of today dates it today.
+const todayInRome = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(new Date())
+
+// the SHA-256 of the current file of `einvoice` (an answer of the API: its `transmissions`)
+function currentHash(einvoice) {
+  const current = (einvoice?.transmissions ?? []).find((row) => row.current)
+  expect(current?.sha256, `the current file of e-invoice ${einvoice?.id}`).toBeTruthy()
+  return current.sha256
+}
+
+// A DER element: tag, length (short or long form), content
+function der(tag, content) {
+  const size = content.length
+  if (size < 0x80) return Buffer.concat([Buffer.from([tag, size]), content])
+  const octets = []
+  for (let rest = size; rest > 0; rest = Math.floor(rest / 256)) octets.unshift(rest % 256)
+  return Buffer.concat([Buffer.from([tag, 0x80 | octets.length, ...octets]), content])
+}
+const SIGNED_DATA_OID = Buffer.from('2a864886f70d010702', 'hex') // CMS id-signedData
+const DATA_OID = Buffer.from('2a864886f70d010701', 'hex') // CMS id-data
+
+// A receipt in a signed envelope (.p7m, wave G): a CMS SignedData around `content`, without a
+// signer (the server reads the content only; the signature is the SdI's, never checked)
+function signedEnvelope(content) {
+  const encapsulated = der(0x30, Buffer.concat([der(0x06, DATA_OID), der(0xA0, der(0x04, content))]))
+  const signed = der(0x30, Buffer.concat([der(0x02, Buffer.from([1])), der(0x31, Buffer.alloc(0)), encapsulated, der(0x31, Buffer.alloc(0))]))
+  return der(0x30, Buffer.concat([der(0x06, SIGNED_DATA_OID), der(0xA0, signed)]))
 }
 
 function einvoicesApi(pageOrRequest) {
@@ -110,13 +146,18 @@ function einvoicesApi(pageOrRequest) {
       return ok(await client.post(`/einvoices/${draft.id}/mark-sent/`, {}), `mark ${draft.id} sent`)
     },
     receiptXml,
-    // the receipt of the current file of `einvoice` imported through the API (multipart `file`)
+    currentHash,
+    signedEnvelope,
+    today: todayInRome,
+    // the receipt of the current file of `einvoice` imported through the API (multipart `file`),
+    // with the Hash of that file
     async importReceipt(einvoice, kind, options = {}) {
       const current = await self.einvoice(einvoice.id)
       const request = client.request
+      const xml = receiptXml(kind, current.file_name, { hash: currentHash(current), ...options })
       const response = await request.post('/api/v1/einvoices/receipts/', {
         headers: await csrfHeaders(request),
-        multipart: { file: { name: `${current.file_name.replace(/\.xml$/, '')}_${kind}_001.xml`, mimeType: 'application/xml', buffer: receiptXml(kind, current.file_name, options) } },
+        multipart: { file: { name: `${current.file_name.replace(/\.xml$/, '')}_${kind}_001.xml`, mimeType: 'application/xml', buffer: xml } },
       })
       return ok(response, `import the ${kind} of ${einvoice.id}`)
     },
@@ -124,4 +165,4 @@ function einvoicesApi(pageOrRequest) {
   return self
 }
 
-module.exports = { MILL_FISCAL_DATA, MILL_VAT, einvoicesApi, receiptXml }
+module.exports = { MILL_FISCAL_DATA, MILL_VAT, currentHash, einvoicesApi, receiptXml, signedEnvelope }

@@ -144,7 +144,8 @@ test.describe('Fatturazione elettronica', () => {
         await press(page, flyout.locator('[data-test-subj="einvoice-import-receipt"]'))
         const modal = page.locator('[data-test-subj="einvoice-receipts-modal"]')
         await modal.locator('[data-test-subj="einvoice-receipts-file"]').setInputFiles({
-          name: `${invoice.file_name.replace('.xml', '')}_RC_001.xml`, mimeType: 'application/xml', buffer: e.receiptXml('RC', invoice.file_name),
+          name: `${invoice.file_name.replace('.xml', '')}_RC_001.xml`, mimeType: 'application/xml',
+          buffer: e.receiptXml('RC', invoice.file_name, { hash: e.currentHash(invoice) }),
         })
         const imported = page.waitForResponse(post('/einvoices/receipts/'))
         await press(page, modal.locator('[data-test-subj="einvoice-receipts-send"]'))
@@ -257,7 +258,9 @@ test.describe('Fatturazione elettronica', () => {
     await withAdmin(async (e) => {
       const customer = await e.customer()
       const ticket = await e.closedPartita(customer)
-      const invoice = await e.issue(await e.draft({ source: 'partita', ticket_ids: [ticket.id] }))
+      // dated today: the partita's effettuazione (yesterday) would precede the invoices of today
+      // in the series (409 date_before_previous)
+      const invoice = await e.issue(await e.draft({ source: 'partita', ticket_ids: [ticket.id], issued_on: e.today() }))
       await e.importReceipt(invoice, 'RC')
       const free = await e.issue(await e.draft({
         source: 'free', customer_id: customer.id, lines: [{ description: 'Lavaggio olive', unit_price: '20.80', vat_rate: '4.00' }],
@@ -338,12 +341,152 @@ test.describe('Fatturazione elettronica', () => {
       const row = page.locator(`[data-test-subj="fiscal-row-${invoice.fiscal_document_id}"]`)
       await expect(row.locator('[data-test-subj="fiscal-badge-sdi"]')).toBeVisible()
       await expect(row.locator('[data-test-subj="fiscal-void"]')).toHaveCount(0)
+      // the row knows the e-invoice it is (wave G: `einvoice_id`): the credit note opens on it
       await row.locator('[data-test-subj="fiscal-einvoice-credit-note"]').click()
-      await expect(page).toHaveURL(/\/einvoices\?tab=issued$/)
+      await expect(page).toHaveURL(new RegExp(`/einvoices\\?tab=issued&einvoice=${invoice.id}$`))
+      await expect(statusOf(page)).toHaveText(/^(Consegnata|Delivered)$/)
       // and by hand the API refuses it (einvoice_credit_note_required), even to an administrator
       const voided = await e.client.post(`/fiscal-documents/${invoice.fiscal_document_id}/void/`, { void_kind: 'entry_error', reason: 'Prova di annullo' })
       expect(voided.status()).toBe(409)
       expect((await voided.json()).code).toBe('einvoice_credit_note_required')
+    })
+  })
+
+  test("l'ufficio sceglie le partite tra le candidate: quella già in bozza la apre, l'altra la fattura con la data dell'effettuazione, e le ritrova cercando il cliente", async ({ page }) => {
+    await withAdmin(async (e) => {
+      const customer = await e.customer()
+      const billed = await e.closedPartita(customer)
+      const free = await e.closedPartita(customer)
+      const other = await e.draft({ source: 'partita', ticket_ids: [billed.id] })
+      await loginAs(page, 'office')
+      await page.goto('/einvoices')
+      const create = page.locator('[data-test-subj="einvoice-new"]')
+
+      await test.step('The candidates of the server: the partita already in a draft cannot be chosen, it opens', async () => {
+        await page.locator('[data-test-subj="einvoice-new-open"]').click()
+        const listed = page.waitForResponse((response) => response.url().includes('/api/v1/einvoices/candidates/'))
+        await pickCustomer(page, create, customer.customer_number, { picker: 'einvoice-new-customer' })
+        const answer = await listed
+        expect(answer.status()).toBe(200)
+        expect(new URL(answer.url()).searchParams.get('customer_id')).toBe(String(customer.id))
+        expect(new URL(answer.url()).searchParams.get('source')).toBe('partita')
+        const rows = Object.fromEntries((await answer.json()).results.map((row) => [row.ticket_id, row]))
+        expect(Object.keys(rows).map(Number).sort((a, b) => a - b)).toEqual([billed.id, free.id].sort((a, b) => a - b))
+        expect(rows[billed.id]).toMatchObject({ einvoice_id: other.id, einvoice_status: 'draft', charges_closed: true })
+        expect(rows[free.id]).toMatchObject({ einvoice_id: null, charges_closed: true })
+        await expect(create.locator(`[data-test-subj="einvoice-new-ticket-${billed.id}"]`)).toBeDisabled()
+        await expect(create.locator(`[data-test-subj="einvoice-new-ticket-${billed.id}-billed"]`)).toContainText(/Bozza|Draft/)
+        await expect(create.locator(`[data-test-subj="einvoice-new-ticket-${free.id}"]`)).toBeEnabled()
+        await create.locator(`[data-test-subj="einvoice-new-ticket-${billed.id}-open"]`).click()
+        await expect(page).toHaveURL(new RegExp(`tab=all&einvoice=${other.id}$`))
+        await expect(create).toHaveCount(0)
+        await expect(statusOf(page)).toHaveText(/^(Bozza|Draft)$/)
+        await page.locator('[data-test-subj="einvoice-flyout"] [data-test-subj="euiFlyoutCloseButton"]').click()
+      })
+
+      let draft
+      await test.step('The free one is billed: a TD01 of partite dated by the server, the date kept', async () => {
+        await page.locator('[data-test-subj="einvoice-new-open"]').click()
+        await pickCustomer(page, create, customer.customer_number, { picker: 'einvoice-new-customer' })
+        await create.locator(`[data-test-subj="einvoice-new-ticket-${free.id}"]`).check()
+        const created = page.waitForResponse(post('/einvoices/'))
+        await press(page, create.locator('[data-test-subj="einvoice-new-save"]'))
+        const response = await created
+        expect(response.status()).toBe(201)
+        expect(response.request().postDataJSON()).toEqual({ source: 'partita', document_type: 'TD01', ticket_ids: [free.id] })
+        draft = await response.json()
+        // the day of the effettuazione: no payment yet, the partita's own day
+        expect(draft.issued_on).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+        expect(draft.series).toBe('A')
+        await expect(flyoutOf(page).locator('[data-test-subj="einvoice-form-date"]')).toHaveValue(draft.issued_on)
+        await expect(flyoutOf(page).locator('[data-test-subj="einvoice-save"]')).toBeDisabled()
+      })
+
+      await test.step('As a TD24 the server takes the series D and its date: the form follows the answer', async () => {
+        const flyout = flyoutOf(page)
+        await flyout.locator('[data-test-subj="einvoice-form-type"]').selectOption('TD24')
+        await expect(flyout.locator('[data-test-subj="einvoice-form-series"]')).toHaveValue('')
+        const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1/einvoices/${draft.id}/`))
+        await press(page, flyout.locator('[data-test-subj="einvoice-save"]'))
+        const response = await saved
+        expect(response.status()).toBe(200)
+        expect(response.request().postDataJSON()).toEqual({ document_type: 'TD24' })
+        const body = await response.json()
+        expect(body).toMatchObject({ document_type: 'TD24', series: 'D' })
+        expect(body.issued_on).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+        await expect(flyout.locator('[data-test-subj="einvoice-form-series"]')).toHaveValue('D')
+        await expect(flyout.locator('[data-test-subj="einvoice-form-date"]')).toHaveValue(body.issued_on)
+        await page.locator('[data-test-subj="einvoice-flyout"] [data-test-subj="euiFlyoutCloseButton"]').click()
+      })
+
+      await test.step('The search finds the customer\'s drafts by its number', async () => {
+        await page.locator('[data-test-subj="einvoice-tab-all"]').click()
+        const searched = page.waitForResponse((response) => response.url().includes('/api/v1/einvoices/?') && new URL(response.url()).searchParams.get('q') === customer.customer_number)
+        await page.locator('[data-test-subj="einvoice-filter-search"]').fill(customer.customer_number)
+        const answer = await searched
+        expect(answer.status()).toBe(200)
+        expect(new URL(answer.url()).searchParams.get('page')).toBe('1')
+        const found = (await answer.json()).results
+        expect(found.map((row) => row.id)).toEqual(expect.arrayContaining([other.id, draft.id]))
+        expect(found.every((row) => row.customer_number.includes(customer.customer_number))).toBe(true)
+        await expect(page.locator(`[data-test-subj="einvoice-row-${other.id}"]`)).toBeVisible()
+        await expect(page.locator(`[data-test-subj="einvoice-row-${draft.id}"]`)).toBeVisible()
+        await page.locator('[data-test-subj="einvoice-filter-search"]').fill('NESSUNA-FATTURA-ZZZ')
+        await expect(page.locator('[data-test-subj="einvoice-table"]')).toContainText(/Nessuna fattura trovata|No invoice found/)
+      })
+    })
+  })
+
+  test("le ricevute firmate .p7m si importano, quelle senza impronta (Hash) si rifiutano; la fattura si trova per numero", async ({ page }) => {
+    await withAdmin(async (e) => {
+      const customer = await e.customer()
+      const line = { description: 'Servizio di stoccaggio', unit_price: '10.40', vat_rate: '4.00' }
+      const signed = await e.issue(await e.draft({ source: 'free', customer_id: customer.id, lines: [line] }))
+      const unsigned = await e.issue(await e.draft({ source: 'free', customer_id: customer.id, lines: [line] }))
+      await loginAs(page, 'office')
+      await page.goto('/einvoices?tab=issued')
+
+      await test.step('The search finds the invoice by its number as printed', async () => {
+        const searched = page.waitForResponse((response) => response.url().includes('/api/v1/einvoices/?') && new URL(response.url()).searchParams.get('q') === signed.number_text)
+        await page.locator('[data-test-subj="einvoice-filter-search"]').fill(signed.number_text)
+        const found = (await (await searched).json()).results
+        expect(found.map((row) => row.id)).toContain(signed.id)
+        expect(found.every((row) => row.number_text.includes(signed.number_text) || row.customer_number.includes(signed.number_text))).toBe(true)
+        await expect(page.locator(`[data-test-subj="einvoice-row-${signed.id}"]`)).toContainText(signed.number_text)
+      })
+
+      await test.step('A receipt in a signed envelope is read from its content; one without the Hash is refused', async () => {
+        await page.locator('[data-test-subj="einvoice-receipts-open"]').click()
+        const modal = page.locator('[data-test-subj="einvoice-receipts-modal"]')
+        await expect(modal.locator('[data-test-subj="einvoice-receipts-file"]')).toHaveAttribute('accept', /\.p7m/)
+        const base = (invoice) => invoice.file_name.replace(/\.xml$/, '')
+        await modal.locator('[data-test-subj="einvoice-receipts-file"]').setInputFiles([
+          {
+            name: `${base(signed)}_RC_001.xml.p7m`, mimeType: 'application/pkcs7-mime',
+            buffer: e.signedEnvelope(e.receiptXml('RC', signed.file_name, { hash: e.currentHash(signed) })),
+          },
+          // no <Hash>: it could move an invoice it does not belong to (400 receipt_hash_missing)
+          { name: `${base(unsigned)}_MC_001.xml`, mimeType: 'application/xml', buffer: e.receiptXml('MC', unsigned.file_name) },
+        ])
+        const imported = page.waitForResponse(post('/einvoices/receipts/'))
+        await press(page, modal.locator('[data-test-subj="einvoice-receipts-send"]'))
+        const response = await imported
+        expect(response.status()).toBe(201)
+        const results = (await response.json()).results
+        expect(results.map((result) => result.ok)).toEqual([true, false])
+        expect(results[1].error).toMatchObject({ code: 'receipt_hash_missing', einvoice_id: unsigned.id, kind: 'MC' })
+        const ok = modal.locator('[data-test-subj="einvoice-receipt-result-0"]')
+        await expect(ok).toHaveAttribute('data-ok', 'true')
+        await expect(ok).toContainText(`${base(signed)}_RC_001.xml.p7m`)
+        await expect(ok).toContainText(/Consegnata|Delivered/)
+        const refused = modal.locator('[data-test-subj="einvoice-receipt-result-1"]')
+        await expect(refused).toHaveAttribute('data-ok', 'false')
+        await expect(refused).toContainText(/Hash/)
+        await expect(refused).toContainText(/Mancata consegna|Failed delivery/)
+        await modal.locator('[data-test-subj="einvoice-receipts-close"]').click()
+        expect((await e.einvoice(signed.id)).status).toBe('delivered')
+        expect((await e.einvoice(unsigned.id)).status).toBe('sent')
+      })
     })
   })
 
@@ -376,10 +519,15 @@ test.describe('Fatturazione elettronica', () => {
         const adapter = panel.locator('[data-test-subj="policy-einvoicing-adapter"]')
         await expect(adapter).toHaveValue('manual_xml_v1')
         await expect(panel.locator('[data-test-subj="policy-einvoicing-retention"]')).toHaveValue('10')
+        // the adapters that exist, read-only (wave G), never sent back
+        await expect(panel.locator('[data-test-subj="policy-einvoicing-adapters"]')).toContainText('manual_xml_v1')
+        await expect(panel.locator('[data-test-subj="policy-einvoicing-rt-adapters"]')).toContainText('manual')
         await adapter.fill('intermediario_x')
         const refused = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith('/api/v1/admin-policy/einvoicing/'))
         await press(page, panel.locator('[data-test-subj="policy-einvoicing-save"]'))
-        expect((await refused).status()).toBe(400)
+        const refusal = await refused
+        expect(refusal.status()).toBe(400)
+        expect(refusal.request().postDataJSON()).toEqual({ einvoice_adapter: 'intermediario_x' })
         await expect(panel.locator('[data-test-subj="policy-einvoicing-save-error"]')).toBeVisible()
         await expect(panel).toContainText('manual_xml_v1')
         await adapter.fill('manual_xml_v1')

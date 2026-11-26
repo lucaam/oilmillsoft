@@ -37,6 +37,7 @@ import LinkDocumentFlyout from '../features/credits/LinkDocumentFlyout'
 import PartitaDocumentFlyout from '../features/credits/PartitaDocumentFlyout'
 import ReasonModal from '../features/credits/ReasonModal'
 import VoidModal from '../features/credits/VoidModal'
+import EInvoiceLink from '../features/einvoicing/EInvoiceLink'
 import useDialog from '../hooks/useDialog'
 import {
   RECON_CODES, REASON_MIN, documentLabel, downloadCsv, errorText, fetchCounted, loadAccount, parseAmount, useSubmissionKeys,
@@ -222,6 +223,10 @@ function DocumentFlyout({ documentId, onClose }) {
         {document && (
           <EuiText size="s">
             <p>{t('reconciliation.document.amount', { amount: formatEuro(document.amount), paid: formatEuro(document.paid_amount), linked: formatEuro(document.linked_amount) })}</p>
+            {/* wave G: the e-invoice the document is (its partite are those it bills) */}
+            {document.einvoice_id && (
+              <p><EInvoiceLink id={document.einvoice_id} onNavigate={onClose} data-test-subj="recon-document-einvoice">{t('credits.fiscal.open_einvoice')}</EInvoiceLink></p>
+            )}
             <h4>{t('reconciliation.document.payments')}</h4>
             <ul>{document.payments.map((payment) => <li key={payment.id}>{payment.received_on} · {t(`credits.methods.${payment.method}`)} · {formatEuro(payment.amount)}{payment.voided ? ` (${t('credits.voided')})` : ''}</li>)}</ul>
             {/* wave F (ADM-6): the by-product sales it pays count in its paid amount */}

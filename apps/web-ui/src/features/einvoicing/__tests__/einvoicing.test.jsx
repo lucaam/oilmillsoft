@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,7 +20,9 @@ import EInvoicingPolicyPanel from '../EInvoicingPolicyPanel'
 import MillEInvoiceDataPanel from '../MillEInvoiceDataPanel'
 import RtDocumentFlyout from '../RtDocumentFlyout'
 import { linesFromDraft, validateLines } from '../FreeLinesEditor'
-import { codeText, decimalText, divideDecimal, errorDetails, itemText, parsePrice, parseQuantity, parseRate } from '../einvoicingApi'
+import {
+  codeText, decimalText, divideDecimal, errorDetails, invoicedCharges, isPositiveDecimal, itemText, parsePrice, parseQuantity, parseRate,
+} from '../einvoicingApi'
 import { ApiError } from '../../../lib/api'
 
 // WG-F (docs/specs/parere-ondata-g.md §3): the e-invoices page with its tabs and lists, the draft
@@ -106,6 +108,8 @@ const GENERATED = detail({
 const SERIES = [
   { code: 'A', description: 'Fatture', self_invoice: false, document_types: ['TD01', 'TD02', 'TD04', 'TD24'], is_active: true },
   { code: 'AF', description: 'Autofatture', self_invoice: true, document_types: ['TD01'], is_active: true },
+  // wave G (migration 0108): the deferred invoices' own series
+  { code: 'D', description: 'Fatture differite (TD24)', self_invoice: false, document_types: ['TD24'], is_active: true },
 ]
 const TABLES = {
   date: '2026-11-25', schema_version: '1.2.3', spec_version: '1.9.1',
@@ -139,7 +143,7 @@ describe('e-invoicing helpers', () => {
 
   it('translate the refusals and the warnings of §3.9 with their data, never the server detail', () => {
     expect(codeText('customer_data_incomplete', { fields: ['postal_code', 'province'] })).toBe('Dati del cliente incompleti: mancano CAP, Provincia.')
-    expect(codeText('invoice_late', { days: 13, term_days: 12 })).toBe('Fattura in ritardo: 13 giorni dall\'operazione, il termine è 12.')
+    expect(codeText('invoice_late', { days: 13, term_days: 12, effettuazione: '2026-11-10' })).toBe('Fattura in ritardo: 13 giorni dall\'effettuazione del 10/11/26, il termine è 12.')
     expect(codeText('deferred_late', { deadline: '2026-12-15' })).toBe('Fattura differita in ritardo: il termine era il 15/12/26.')
     expect(codeText('einvoice_rejected', { error_codes: ['00305', '00311'] })).toContain('00305, 00311')
     expect(codeText('document_not_linkable')).toContain('non certifica')
@@ -148,6 +152,35 @@ describe('e-invoicing helpers', () => {
     expect(errorDetails(schema)).toEqual(['FatturaElettronicaBody/DatiGenerali: Manca Numero.'])
     i18n.changeLanguage('en')
     expect(codeText('mill_fiscal_data_missing', { fields: ['fiscal_regime_code', 'seat_postal_code'] })).toBe('The mill\'s fiscal data miss in the settings: Tax regime, Seat postal code.')
+  })
+
+  it('translate the codes of the fix round with their new data (wave G)', () => {
+    // invoice_late names its effettuazione, and the partita by its queue number among the lines
+    const late = { code: 'invoice_late', severity: 'warning', days: 14, term_days: 12, effettuazione: '2026-11-10', ticket_id: 31 }
+    expect(itemText(late, { lines: [LINE] })).toBe('Fattura in ritardo: 14 giorni dall\'effettuazione della partita 12 del 10/11/26, il termine è 12.')
+    expect(itemText(late)).toBe('Fattura in ritardo: 14 giorni dall\'effettuazione del 10/11/26, il termine è 12.')
+    expect(codeText('resend_after_5_days', { days: 7, notified_on: '2026-11-18' })).toBe('Reinvio dopo 7 giorni dallo scarto notificato il 18/11/26: oltre 5 giorni verifica con il commercialista.')
+    expect(codeText('deferred_requires_ddt', { line_number: 2 })).toContain('la riga 2 non ce l\'ha')
+    // receipt_invalid: a text per reason, the generic one without
+    expect(codeText('receipt_invalid', { reason: 'doctype' })).toContain('DOCTYPE')
+    expect(codeText('receipt_invalid', { reason: 'encoding' })).toContain('UTF-8')
+    expect(codeText('receipt_invalid', { reason: 'syntax' })).toBe('Il file non è un XML leggibile: non è una ricevuta dello SdI.')
+    expect(codeText('receipt_invalid', {})).toBe('Il file non è una ricevuta dello SdI leggibile.')
+    expect(codeText('receipt_invalid', { reason: 'unknown' })).toBe('Il file non è una ricevuta dello SdI leggibile.')
+    expect(codeText('receipt_hash_missing', { einvoice_id: 5, kind: 'RC' })).toBe('Ricevuta di consegna senza l\'impronta (Hash) del file inviato: non si abbina a una fattura. Scarica di nuovo la ricevuta dal portale.')
+    expect(codeText('receipt_hash_signed_file', { file_name: 'IT01234567897_00001.xml.p7m' })).toContain('IT01234567897_00001.xml.p7m')
+    expect(codeText('charges_invoiced', { einvoice_id: 9, einvoice_status: 'draft' })).toContain('in una fattura elettronica (Bozza)')
+    expect(codeText('date_before_original', { field: 'issued_on', original_date: '2026-11-20' })).toBe('Annullo e reso non possono precedere il documento originale del 20/11/26.')
+    expect(codeText('rt_customer_mismatch', { field: 'customer_id', rt_original_id: 4 })).toContain('di un altro cliente')
+    // the fiscal document's own codes come from credits.errors
+    expect(codeText('einvoice_links_immutable', { document_id: 40 })).toContain('nota di credito e una nuova fattura')
+    expect(codeText('file_content_mismatch')).toBe('Il contenuto del file non corrisponde alla sua estensione.')
+    // the refusal that names the invoice billing the charges
+    expect(invoicedCharges(new ApiError('x', 409, { code: 'charges_invoiced', einvoice_id: 9, einvoice_status: 'sent' }))).toEqual({ einvoiceId: 9, status: 'sent' })
+    expect(invoicedCharges(new ApiError('x', 409, { code: 'has_delivery' }))).toBeNull()
+    expect([isPositiveDecimal('0.00'), isPositiveDecimal(null), isPositiveDecimal('0.01'), isPositiveDecimal('104.00')]).toEqual([false, false, true, true])
+    i18n.changeLanguage('en')
+    expect(codeText('charges_invoiced', { einvoice_status: 'delivered' })).toContain('on an e-invoice (Delivered)')
   })
 
   it('read and validate the free lines: gross ones keep their total, a zero rate needs its nature', () => {
@@ -198,6 +231,27 @@ describe('EInvoicesPage', { timeout: 30_000 }, () => {
     expect(screen.getByTestId('einvoice-new-open')).toBeInTheDocument()
     expect(screen.getByTestId('einvoice-receipts-open')).toBeInTheDocument()
     expect(screen.getByTestId('einvoice-rt-open')).toBeInTheDocument()
+  })
+
+  it('searches by the number as printed or the customer, from the first page, once the typing pauses', async () => {
+    const { reads } = server([
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/\?.*q=/, page([])],
+      [/^GET \/einvoices\/\?/, { count: 30, page: 1, page_size: 25, results: [BRIEF] }],
+    ])
+    wrap(<EInvoicesPage user={office} />, '/einvoices?tab=all')
+    await screen.findByTestId('einvoice-row-5')
+    fireEvent.click(within(screen.getByTestId('einvoice-table')).getByTestId('pagination-button-next'))
+    await waitFor(() => expect(reads()).toContain('/einvoices/?page=2&page_size=25'))
+    fireEvent.change(screen.getByTestId('einvoice-filter-search'), { target: { value: 'A/' } })
+    fireEvent.change(screen.getByTestId('einvoice-filter-search'), { target: { value: ' A/12 ' } })
+    await waitFor(() => expect(reads()).toContain('/einvoices/?page=1&page_size=25&q=A%2F12'))
+    // one request for the whole word, never one per keystroke
+    expect(reads().filter((path) => path.includes('q='))).toEqual(['/einvoices/?page=1&page_size=25&q=A%2F12'])
+    expect(await screen.findByText('Nessuna fattura trovata per «A/12».')).toBeInTheDocument()
+    // a new tab clears the search
+    fireEvent.click(screen.getByTestId('einvoice-tab-drafts'))
+    await waitFor(() => expect(screen.getByTestId('einvoice-filter-search')).toHaveValue(''))
   })
 
   it('says when the list cannot be read, and never shows it as empty', async () => {
@@ -318,6 +372,89 @@ describe('the draft flyout', { timeout: 30_000 }, () => {
     fireEvent.click(within(flyout).getByTestId('einvoice-open-other'))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('einvoice=9'))
   })
+
+  it('keeps the date of the effettuazione the server gave, and leaves the new type\'s series and date to it', async () => {
+    let current = detail({ issued_on: '2026-11-20' })
+    const { writes } = server([
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/5\//, () => current],
+      [/^GET \/einvoices\/\?/, page([BRIEF])],
+      [/^PATCH \/einvoices\/5\//, () => {
+        // the server picks the TD24's series D and its last operation's date
+        current = detail({ document_type: 'TD24', series: 'D', issued_on: '2026-10-31' })
+        return { ...current, warnings: [] }
+      }],
+    ])
+    wrap(<EInvoicesPage user={office} />, '/einvoices?einvoice=5')
+    const flyout = await screen.findByTestId('einvoice-flyout')
+    // a TD01 of partite comes with its date: shown as the default, never cleared
+    expect(await within(flyout).findByTestId('einvoice-form-date')).toHaveValue('2026-11-20')
+    expect(flyout).toHaveTextContent('Predefinita: il giorno dell\'effettuazione')
+    expect(within(flyout).getByTestId('einvoice-facts')).toHaveTextContent('20/11/26')
+    expect(within(flyout).getByTestId('einvoice-save')).toBeDisabled()
+
+    fireEvent.change(within(flyout).getByTestId('einvoice-form-type'), { target: { value: 'TD24' } })
+    expect(within(flyout).getByTestId('einvoice-form-series')).toHaveValue('')
+    expect(within(flyout).getByTestId('einvoice-form-series')).toHaveTextContent('Predefinita del tipo, scelta al salvataggio')
+    expect(within(flyout).getByTestId('einvoice-form-date')).toHaveValue('')
+    expect(flyout).toHaveTextContent('Al salvataggio: la data predefinita del nuovo tipo')
+    // back to TD01: the draft's own series and date again
+    fireEvent.change(within(flyout).getByTestId('einvoice-form-type'), { target: { value: 'TD01' } })
+    expect(within(flyout).getByTestId('einvoice-form-series')).toHaveValue('A')
+    expect(within(flyout).getByTestId('einvoice-form-date')).toHaveValue('2026-11-20')
+    expect(within(flyout).getByTestId('einvoice-save')).toBeDisabled()
+
+    fireEvent.change(within(flyout).getByTestId('einvoice-form-type'), { target: { value: 'TD24' } })
+    fireEvent.click(within(flyout).getByTestId('einvoice-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ document_type: 'TD24' }) // never series nor issued_on: the server's defaults
+    // the form is filled again from the answer
+    await waitFor(() => expect(within(flyout).getByTestId('einvoice-form-series')).toHaveValue('D'))
+    expect(within(flyout).getByTestId('einvoice-form-date')).toHaveValue('2026-10-31')
+    expect(within(flyout).getByTestId('einvoice-save')).toBeDisabled()
+  })
+
+  it('sends the series and the date the office chose with a new type', async () => {
+    const { writes } = server([
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/5\//, detail({ issued_on: '2026-11-20' })],
+      [/^GET \/einvoices\/\?/, page([BRIEF])],
+      [/^PATCH \/einvoices\/5\//, () => ({ ...detail({ document_type: 'TD24', series: 'A', issued_on: '2026-10-30' }), warnings: [] })],
+    ])
+    wrap(<EInvoicesPage user={office} />, '/einvoices?einvoice=5')
+    const flyout = await screen.findByTestId('einvoice-flyout')
+    fireEvent.change(await within(flyout).findByTestId('einvoice-form-type'), { target: { value: 'TD24' } })
+    await waitFor(() => expect(within(flyout).getByTestId('einvoice-form-series')).toHaveTextContent('D · Fatture differite (TD24)'))
+    fireEvent.change(within(flyout).getByTestId('einvoice-form-series'), { target: { value: 'A' } })
+    fireEvent.change(within(flyout).getByTestId('einvoice-form-date'), { target: { value: '2026-10-30' } })
+    fireEvent.click(within(flyout).getByTestId('einvoice-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    // chosen by the office: sent, even A, the draft's own series (else the server would take D)
+    expect(writes[0].body).toEqual({ document_type: 'TD24', series: 'A', issued_on: '2026-10-30' })
+  })
+
+  it('marks the lines of goods a deferred invoice bills without their DDT, and names the late partita', async () => {
+    const goods = { ...LINE, id: 12, line_number: 2, kind: 'free', description: 'Latte da 5 L', ticket_id: null, queue_number: null, charge_id: null }
+    server([
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/5\//, detail({
+        document_type: 'TD24', series: 'D', issued_on: '2026-10-31', lines: [LINE, goods],
+        checks: {
+          errors: [{ status: 400, code: 'deferred_requires_ddt', detail: 'DDT.', line_number: 2 }],
+          warnings: [{ code: 'invoice_late', severity: 'warning', days: 16, term_days: 12, effettuazione: '2026-11-08', ticket_id: 31 }],
+          schema_version: '1.2.3',
+        },
+      })],
+      [/^GET \/einvoices\/\?/, page([BRIEF])],
+    ])
+    wrap(<EInvoicesPage user={office} />, '/einvoices?einvoice=5')
+    const flyout = await screen.findByTestId('einvoice-flyout')
+    expect(await within(flyout).findByTestId('einvoice-check-deferred_requires_ddt')).toHaveTextContent('la riga 2 non ce l\'ha')
+    expect(within(flyout).getByTestId('einvoice-line-ddt-missing-2')).toHaveTextContent('DDT mancante')
+    expect(within(flyout).queryByTestId('einvoice-line-ddt-missing-1')).toBeNull()
+    expect(within(flyout).getByTestId('einvoice-check-invoice_late')).toHaveTextContent('16 giorni dall\'effettuazione della partita 12 del 08/11/26')
+    expect(within(flyout).getByTestId('einvoice-generate')).toBeDisabled()
+  })
 })
 
 describe('a generated e-invoice', { timeout: 30_000 }, () => {
@@ -404,23 +541,159 @@ describe('a generated e-invoice', { timeout: 30_000 }, () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('einvoice=6'))
     expect(await screen.findByTestId('einvoice-link-corrects')).toHaveTextContent('TD01 A/1 del 25/11/26')
   })
+
+  it('says an invoice reversed by its credit note is credited, and offers no other credit note', async () => {
+    const credited = {
+      ...GENERATED, status: 'delivered', credited: true, actions: ['download', 'pdf'],
+      credit_notes: [{ id: 6, document_type: 'TD04', status: 'delivered', number_text: 'A/2', issued_on: '2026-11-26' }],
+    }
+    server([
+      [/^GET \/einvoices\/5\//, credited],
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/\?/, page([])],
+    ])
+    wrap(<EInvoicesPage user={admin} />, '/einvoices?tab=issued&einvoice=5')
+    const flyout = await screen.findByTestId('einvoice-flyout')
+    expect(await within(flyout).findByTestId('einvoice-credited')).toHaveTextContent('Stornata da nota di credito')
+    expect(within(flyout).getByTestId('einvoice-credited-help')).toHaveTextContent('si possono fatturare di nuovo')
+    expect(within(flyout).getByTestId('einvoice-link-credit-note-6')).toHaveTextContent('TD04 A/2 del 26/11/26')
+    // `actions` no longer lists credit_note: the administrator does not see it either
+    expect(within(flyout).queryByTestId('einvoice-credit-note')).toBeNull()
+    cleanup()
+
+    // a credit note still a draft: no other credit note, the invoice is not credited yet
+    server([
+      [/^GET \/einvoices\/5\//, { ...credited, credited: false, credit_notes: [{ id: 6, document_type: 'TD04', status: 'draft', number_text: null, issued_on: null }] }],
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/\?/, page([])],
+    ])
+    wrap(<EInvoicesPage user={admin} />, '/einvoices?tab=issued&einvoice=5')
+    const again = await screen.findByTestId('einvoice-flyout')
+    expect(await within(again).findByTestId('einvoice-link-credit-note-6')).toHaveTextContent('Bozza n. 6')
+    expect(within(again).queryByTestId('einvoice-credited')).toBeNull()
+    expect(within(again).queryByTestId('einvoice-credit-note')).toBeNull()
+  })
 })
 
 describe('a new draft', { timeout: 30_000 }, () => {
-  const TICKETS = [
-    { id: 31, queue_number: 12, campaign: '2026/27', status: 'collected', olives_kg: '520.000', charges_closed_at: '2026-11-24T10:00:00+01:00', settlement: null },
-    { id: 32, queue_number: 13, campaign: '2026/27', status: 'completed', olives_kg: '300.000', charges_closed_at: null, settlement: null },
-    { id: 33, queue_number: 14, campaign: '2026/27', status: 'queued', olives_kg: '200.000', charges_closed_at: null, settlement: null },
-  ]
-  const routes = (extra = []) => [
+  // GET /einvoices/candidates/ (wave G): what the server says the customer can be billed for
+  const candidate = (fields) => ({
+    ticket_id: 31, queue_number: 12, campaign: '2026/27', ticket_status: 'collected', charges_closed: true, einvoice_id: null, einvoice_status: null,
+    einvoice_document_type: null, einvoice_number_text: null, certified: null, ...fields,
+  })
+  const CANDIDATES = {
+    customer_id: 7, customer_number: 'C0007', source: 'partita', limit: 200, results: [
+      candidate({}),
+      candidate({ ticket_id: 32, queue_number: 13, ticket_status: 'completed', charges_closed: false }),
+      candidate({ ticket_id: 34, queue_number: 15, einvoice_id: 9, einvoice_status: 'sent', einvoice_document_type: 'TD01', einvoice_number_text: 'A/3', certified: '0.00' }),
+      candidate({ ticket_id: 35, queue_number: 16, einvoice_id: 10, einvoice_status: 'draft', einvoice_document_type: 'TD24' }),
+    ],
+  }
+  const routes = (extra = [], candidates = CANDIDATES) => [
     ...extra,
+    [/^GET \/einvoices\/candidates\/\?customer_id=7&source=partita$/, candidates],
     [/^GET \/einvoices\/series\//, SERIES],
     [/^GET \/einvoices\/code-tables\//, TABLES],
     [/^GET \/einvoices\/\?/, page([])],
     [/^GET \/einvoices\/5\//, detail()],
-    [/^GET \/customers\/7\//, { id: 7, customer_number: 'C0007' }],
-    [/^GET \/queue-tickets\/\?/, { count: TICKETS.length, next: null, results: TICKETS }],
+    [/^GET \/einvoices\/9\//, { ...GENERATED, id: 9, status: 'sent', number_text: 'A/3' }],
   ]
+
+  it('lists the candidates of the server: the open charges and the partite already on a live e-invoice cannot be chosen', async () => {
+    const { reads } = server(routes())
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    expect(await within(flyout).findByLabelText('Partita 12 (2026/27) · addebiti chiusi')).toBe(within(flyout).getByTestId('einvoice-new-ticket-31'))
+    expect(within(flyout).getByTestId('einvoice-new-ticket-31')).not.toBeDisabled()
+    expect(within(flyout).getByTestId('einvoice-new-ticket-32')).toBeDisabled() // charges open
+    expect(within(flyout).getByTestId('einvoice-new-ticket-34')).toBeDisabled()
+    expect(within(flyout).getByTestId('einvoice-new-ticket-34-billed')).toHaveTextContent('Già nella fattura TD01 A/3 (Inviata)')
+    expect(within(flyout).queryByTestId('einvoice-new-ticket-34-certified')).toBeNull() // "0.00": nothing certified
+    expect(within(flyout).getByTestId('einvoice-new-ticket-35')).toBeDisabled()
+    expect(within(flyout).getByTestId('einvoice-new-ticket-35-billed')).toHaveTextContent('Già nella bozza TD24 n. 10 (Bozza)')
+    expect(within(flyout).queryByTestId('einvoice-new-candidates-limit')).toBeNull()
+    // one read of the server's candidates: never the queue nor the customer to guess them
+    expect(reads().filter((path) => path.startsWith('/einvoices/candidates/'))).toEqual(['/einvoices/candidates/?customer_id=7&source=partita'])
+    expect(reads().some((path) => path.startsWith('/queue-tickets/') || path.startsWith('/customers/'))).toBe(false)
+    // the e-invoice that bills it opens in its flyout, the new draft closes
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-ticket-34-open'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/einvoices?tab=all&einvoice=9'))
+    expect(screen.queryByTestId('einvoice-new')).toBeNull()
+    expect(await screen.findByTestId('einvoice-flyout')).toBeInTheDocument()
+  })
+
+  it('says when the candidates cannot be read, and how many it lists at most', async () => {
+    server(routes([[/^GET \/einvoices\/candidates\//, [{ detail: 'Errore interno.' }, 500]]]))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    expect(await within(flyout).findByTestId('einvoice-new-candidates-error')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('einvoice-new-candidates-empty')).toBeNull()
+    cleanup()
+
+    server(routes([], { ...CANDIDATES, limit: 2, results: CANDIDATES.results.slice(0, 2) }))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const again = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(again).getByTestId('einvoice-new-customer'))
+    expect(await within(again).findByTestId('einvoice-new-candidates-limit')).toHaveTextContent('le 2 partite più recenti')
+  })
+
+  it('asks the administrator the reason as soon as a certified partita is chosen; the office cannot choose it', async () => {
+    const certified = { ...CANDIDATES, results: [candidate({ certified: '104.00' })] }
+    const { writes } = server(routes([[/^POST \/einvoices\/$/, [{ ...detail(), warnings: [] }, 201]]], certified))
+    wrap(<EInvoicesPage user={admin} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    expect(await within(flyout).findByTestId('einvoice-new-ticket-31-certified')).toHaveTextContent('Già certificata per 104,00')
+    expect(within(flyout).queryByTestId('einvoice-new-override')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-ticket-31'))
+    expect(within(flyout).getByTestId('einvoice-new-override')).toBeInTheDocument()
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    expect(await within(flyout).findByTestId('einvoice-new-error')).toHaveTextContent('10')
+    expect(writes).toEqual([])
+    fireEvent.change(within(flyout).getByTestId('einvoice-new-override'), { target: { value: 'Documento FIC importato per errore' } })
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ source: 'partita', document_type: 'TD01', ticket_ids: [31], override_reason: 'Documento FIC importato per errore' })
+    cleanup()
+
+    server(routes([], certified))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const office_ = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(office_).getByTestId('einvoice-new-customer'))
+    expect(await within(office_).findByTestId('einvoice-new-ticket-31')).toBeDisabled()
+    expect(within(office_).getByTestId('einvoice-new-ticket-31-certified')).toHaveAttribute('title', 'Solo un amministratore può emettere la fattura di una partita già certificata.')
+  })
+
+  it('takes the self-invoice\'s partita among the candidates with a molenda delivered', async () => {
+    const { writes, reads } = server(routes([
+      [/^GET \/einvoices\/candidates\/\?customer_id=7&source=self_invoice$/, {
+        customer_id: 7, customer_number: 'C0007', source: 'self_invoice', limit: 200, results: [{
+          ticket_id: 41, queue_number: 20, campaign: '2026/27', ticket_status: 'collected', charges_closed: true, einvoice_id: null, einvoice_status: null,
+          einvoice_document_type: null, einvoice_number_text: null, molenda_kg: '4.800',
+        }],
+      }],
+      [/^POST \/einvoices\/$/, [{ ...detail({ source: 'self_invoice', self_invoice: true, series: 'AF' }), warnings: [] }, 201]],
+    ]))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-source-self_invoice'))
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    await within(flyout).findByTestId('einvoice-new-ticket-41')
+    const radio = within(flyout).getByLabelText('Partita 20 (2026/27) · addebiti chiusi · molenda 4,8 kg')
+    expect(reads()).toContain('/einvoices/candidates/?customer_id=7&source=self_invoice')
+    fireEvent.click(radio)
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ source: 'self_invoice', ticket_id: 41 })
+  })
 
   it('bills the closed partite of a customer, and asks an administrator a reason for one already certified', async () => {
     let attempts = 0
@@ -437,15 +710,19 @@ describe('a new draft', { timeout: 30_000 }, () => {
     const flyout = await screen.findByTestId('einvoice-new')
     fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
     const ticket = await within(flyout).findByTestId('einvoice-new-ticket-31')
-    expect(within(flyout).getByLabelText('Partita 12 (2026/27) · 520 kg · addebiti chiusi')).toBe(ticket)
+    expect(within(flyout).getByLabelText('Partita 12 (2026/27) · addebiti chiusi')).toBe(ticket)
     expect(within(flyout).getByTestId('einvoice-new-ticket-32')).toBeDisabled() // charges open
-    expect(within(flyout).queryByTestId('einvoice-new-ticket-33')).toBeNull() // not milled
+    // a TD01 of partite: the server dates it at the effettuazione when the field is empty
+    expect(flyout).toHaveTextContent('Vuota: il giorno dell\'effettuazione')
     fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
     expect(await within(flyout).findByTestId('einvoice-new-error')).toHaveTextContent('Scegli la partita da fatturare.')
     expect(writes).toEqual([])
 
     fireEvent.click(ticket)
     fireEvent.change(within(flyout).getByTestId('einvoice-new-type'), { target: { value: 'TD24' } })
+    // a TD24 goes to the series D by default, which the series list offers
+    expect(flyout).toHaveTextContent('Predefinita: D, la serie delle fatture differite.')
+    expect(within(within(flyout).getByTestId('einvoice-new-series')).getByRole('option', { name: 'D · Fatture differite (TD24)' })).toBeInTheDocument()
     fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toEqual({ source: 'partita', document_type: 'TD24', ticket_ids: [31] })
@@ -553,6 +830,43 @@ describe('the SdI receipts from the page', { timeout: 30_000 }, () => {
     expect(result).toHaveTextContent('Ricevuta NE non gestita')
     expect(writes[0].body.get('einvoice_id')).toBeNull()
   })
+
+  it('takes signed receipts (.p7m) and says why each file is refused: the reason, the missing Hash, the archive', async () => {
+    const { writes } = server([
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/\?/, page([])],
+      [/^POST \/einvoices\/receipts\//, [{
+        imported: 1,
+        results: [
+          { ok: true, receipt: { id: 8, kind: 'RC' }, einvoice: { ...BRIEF, status: 'delivered', number_text: 'A/1', issued_on: '2026-11-25' },
+            warnings: [{ code: 'receipt_hash_signed_file', severity: 'info', file_name: 'IT01234567897_00001.xml.p7m' }] },
+          { ok: false, status: 400, error: { detail: 'Il file contiene una dichiarazione DOCTYPE.', code: 'receipt_invalid', reason: 'doctype' } },
+          { ok: false, status: 400, error: { detail: 'La ricevuta non riporta l\'impronta.', code: 'receipt_hash_missing', einvoice_id: 5, kind: 'NS' } },
+          { ok: false, status: 400, error: { detail: 'Contenuto diverso.', code: 'file_content_mismatch' } },
+        ],
+      }, 201]],
+    ])
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-receipts-open'))
+    const modal = await screen.findByTestId('einvoice-receipts-modal')
+    const input = within(modal).getByTestId('einvoice-receipts-file')
+    expect(input.getAttribute('accept').split(',')).toEqual(expect.arrayContaining(['.xml', '.p7m']))
+    expect(modal).toHaveTextContent('file XML o firmati .p7m')
+    const files = ['IT01234567897_00001_RC_001.xml.p7m', 'doctype.xml', 'senza-hash.xml', 'busta.xml']
+      .map((name) => new File(['x'], name))
+    fireEvent.change(input, { target: { files } })
+    fireEvent.click(within(modal).getByTestId('einvoice-receipts-send'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body.getAll('file').map((file) => file.name)).toEqual(files.map((file) => file.name))
+    const signed = await within(modal).findByTestId('einvoice-receipt-result-0')
+    expect(signed).toHaveAttribute('data-ok', 'true')
+    expect(signed).toHaveTextContent('IT01234567897_00001_RC_001.xml.p7m')
+    expect(signed).toHaveTextContent('la sua impronta è quella della busta firmata')
+    expect(within(modal).getByTestId('einvoice-receipt-result-1')).toHaveTextContent('dichiarazione DOCTYPE o un\'entità')
+    expect(within(modal).getByTestId('einvoice-receipt-result-2')).toHaveTextContent('Notifica di scarto senza l\'impronta (Hash) del file inviato')
+    expect(within(modal).getByTestId('einvoice-receipt-result-3')).toHaveTextContent('Il contenuto del file non corrisponde alla sua estensione.')
+    expect(within(modal).getByTestId('einvoice-receipts-imported')).toHaveTextContent('1 ricevuta importata.')
+  })
 })
 
 describe('the commercial document of the RT', { timeout: 30_000 }, () => {
@@ -592,6 +906,67 @@ describe('the commercial document of the RT', { timeout: 30_000 }, () => {
     fireEvent.change(within(second).getByTestId('einvoice-rt-cash'), { target: { value: '50' } })
     fireEvent.click(within(second).getByTestId('einvoice-rt-save'))
     expect(await within(second).findByTestId('einvoice-rt-error')).toHaveTextContent('Annullo e reso indicano il documento originale.')
+  })
+
+  const SALE_DOCUMENT = {
+    id: 70, kind: 'commercial', number: '0012-0034', rt_serial: 'RT1', issued_on: '2026-11-20', amount: '50.00', customer_id: 7, voided: false,
+    rt_document_kind: 'sale', rt_original_id: null, amount_cash: '30.00', amount_electronic: '20.00', amount_not_collected: '0.00', linkable: true, einvoice_id: null,
+  }
+  const VOID_DOCUMENT = { ...SALE_DOCUMENT, id: 71, number: '0012-0035', rt_document_kind: 'void', rt_original_id: 69, linkable: false }
+
+  // the original among the sales of the search (a void is never an original), picked in the combo box
+  async function pickOriginal(rt) {
+    fireEvent.click(within(rt).getByTestId('einvoice-rt-kind-void'))
+    fireEvent.focus(within(rt).getByTestId('comboBoxSearchInput'))
+    const option = await screen.findByRole('option', { name: /0012-0034/ })
+    expect(screen.queryByRole('option', { name: /0012-0035/ })).toBeNull()
+    fireEvent.click(option)
+  }
+
+  it('starts a void from the original\'s amounts and never dates it before the original', async () => {
+    const { writes } = server([[/^GET \/fiscal-documents\/\?/, { count: 2, results: [SALE_DOCUMENT, VOID_DOCUMENT] }]])
+    wrap(<RtDocumentFlyout user={admin} onClose={vi.fn()} />)
+    const rt = await screen.findByTestId('einvoice-rt')
+    await pickOriginal(rt)
+    // the split by payment of the original (decimal strings of the list)
+    await waitFor(() => expect(within(rt).getByTestId('einvoice-rt-cash')).toHaveValue('30.00'))
+    expect(within(rt).getByTestId('einvoice-rt-electronic')).toHaveValue('20.00')
+    expect(within(rt).getByTestId('einvoice-rt-total')).toHaveTextContent('50,00')
+    expect(within(rt).getByTestId('einvoice-rt-date')).toHaveAttribute('min', '2026-11-20')
+    expect(rt).toHaveTextContent('Non prima del 20/11/26')
+    fireEvent.change(within(rt).getByTestId('einvoice-rt-serial'), { target: { value: 'RT1' } })
+    fireEvent.change(within(rt).getByTestId('einvoice-rt-number'), { target: { value: '0012-0040' } })
+    fireEvent.change(within(rt).getByTestId('einvoice-rt-date'), { target: { value: '2026-11-19' } })
+    fireEvent.click(within(rt).getByTestId('einvoice-rt-save'))
+    expect(await within(rt).findByText('Annullo e reso non possono precedere il documento originale del 20/11/26.')).toBeInTheDocument()
+    expect(within(rt).getByTestId('einvoice-rt-error')).toHaveTextContent('Correggi i campi evidenziati.')
+    expect(writes).toEqual([])
+  })
+
+  it('shows the refusals of the server on the fields they name', async () => {
+    let answer = [{ detail: 'Annullo e reso non possono precedere il documento originale.', code: 'date_before_original', field: 'issued_on', original_date: '2026-11-21' }, 400]
+    const { writes } = server([
+      [/^GET \/fiscal-documents\/\?/, { count: 1, results: [SALE_DOCUMENT] }],
+      [/^POST \/rt-documents\//, () => answer],
+    ])
+    wrap(<RtDocumentFlyout user={admin} onClose={vi.fn()} />)
+    const rt = await screen.findByTestId('einvoice-rt')
+    await pickOriginal(rt)
+    fireEvent.change(within(rt).getByTestId('einvoice-rt-serial'), { target: { value: 'RT1' } })
+    fireEvent.change(within(rt).getByTestId('einvoice-rt-number'), { target: { value: '0012-0040' } })
+    fireEvent.click(within(rt).getByTestId('einvoice-rt-customer'))
+    fireEvent.click(within(rt).getByTestId('einvoice-rt-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toMatchObject({ rt_document_kind: 'void', rt_original_id: 70, customer_id: 7, amount_cash: '30.00', amount_electronic: '20.00' })
+    expect(await within(rt).findByText('Annullo e reso non possono precedere il documento originale del 21/11/26.')).toBeInTheDocument()
+    expect(within(rt).getByTestId('einvoice-rt-error')).toHaveTextContent('Correggi i campi evidenziati.')
+    // a new date clears its error; the customer's refusal goes under the customer
+    fireEvent.change(within(rt).getByTestId('einvoice-rt-date'), { target: { value: '2026-11-22' } })
+    expect(within(rt).queryByText(/del 21\/11\/26/)).toBeNull()
+    answer = [{ detail: 'Il documento originale è di un altro cliente.', code: 'rt_customer_mismatch', field: 'customer_id', rt_original_id: 70 }, 400]
+    fireEvent.click(within(rt).getByTestId('einvoice-rt-save'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(await within(rt).findByText('Il documento originale è di un altro cliente: scegli il suo cliente o lascia vuoto il campo.')).toBeInTheDocument()
   })
 })
 
@@ -720,5 +1095,30 @@ describe('the mill\'s FatturaPA data and the e-invoicing policy', { timeout: 30_
     server([[/^GET \/admin-policy\/einvoicing\//, POLICY]])
     wrap(<EInvoicingPolicyPanel user={office} onSaved={vi.fn()} />)
     expect(await screen.findByTestId('policy-einvoicing-read-only')).toBeInTheDocument()
+  })
+
+  it('shows the adapters that exist, read-only, and never sends them back', async () => {
+    const POLICY = {
+      einvoice_adapter: 'manual_xml_v1', rt_adapter: 'manual', einvoice_retention_years: 10, bollo_charged_to_customer: false, updated_at: null,
+      updated_by_username: null, adapters: ['manual_xml_v1'], rt_adapters: ['manual'],
+    }
+    const { writes } = server([
+      [/^GET \/admin-policy\/einvoicing\//, POLICY],
+      [/^PATCH \/admin-policy\/einvoicing\//, ({ init }) => ({ ...POLICY, ...JSON.parse(init.body) })],
+    ])
+    wrap(<EInvoicingPolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-einvoicing-adapters')).toHaveTextContent('Disponibili: manual_xml_v1.')
+    expect(screen.getByTestId('policy-einvoicing-rt-adapters')).toHaveTextContent('Disponibili: manual.')
+    fireEvent.change(screen.getByTestId('policy-einvoicing-retention'), { target: { value: '12' } })
+    fireEvent.click(screen.getByTestId('policy-einvoicing-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ einvoice_retention_years: 12 })
+    expect(await screen.findByTestId('policy-einvoicing-saved')).toBeInTheDocument()
+    // after the answer (which names them again) a new save still sends only what changed
+    fireEvent.click(screen.getByTestId('policy-einvoicing-bollo'))
+    fireEvent.click(screen.getByTestId('policy-einvoicing-save'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1].body).toEqual({ bollo_charged_to_customer: true })
+    expect(writes.some((write) => 'adapters' in write.body || 'rt_adapters' in write.body)).toBe(false)
   })
 })

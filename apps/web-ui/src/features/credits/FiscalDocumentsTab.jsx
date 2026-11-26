@@ -31,6 +31,7 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import useDialog from '../../hooks/useDialog'
 import OtherDocumentFields, { otherDocumentError } from './OtherDocumentFields'
 import VoidModal from './VoidModal'
+import EInvoiceLink from '../einvoicing/EInvoiceLink'
 import { DOCUMENT_KINDS, errorText, loadAccount, newIdempotencyKey, parseAmount, useSubmissionKeys } from './creditsApi'
 
 // The fiscal documents (docs/specs/amministrazione-sian-pacchetti.md §5.5, tab
@@ -47,7 +48,13 @@ import { DOCUMENT_KINDS, errorText, loadAccount, newIdempotencyKey, parseAmount,
 // (`fiscal-einvoice-credit-note`), where an administrator issues the credit note (TD04). A credit
 // note, a self-invoice, an RT void or return certify nothing: linking them is refused with
 // document_not_linkable (its text in credits.errors).
+// The list says it itself (wave G, fix round): `linkable` (false: badge `fiscal-badge-not-linkable`),
+// `einvoice_id` (the e-invoice the document is: `fiscal-einvoice-open`, and the credit note opens
+// on it; its partite are those it bills, never linked or unlinked here: 409
+// einvoice_links_immutable), the cash register's kind (`fiscal-badge-rt-void`, `-return`) and the
+// amounts by payment (`fiscal-amount-split`: cash, electronic, not collected).
 const PAGE_SIZE = 25
+const SPLIT_FIELDS = Object.freeze([['amount_cash', 'cash'], ['amount_electronic', 'electronic'], ['amount_not_collected', 'not_collected']])
 
 function NewDocumentFlyout({ onClose, onSaved }) {
   const { t } = useTranslation()
@@ -288,11 +295,35 @@ export default function FiscalDocumentsTab({ user }) {
       <>
         {t(`credits.document_kinds.${value}`)}{row.other_kind ? ` · ${t(`credits.other_kinds.${row.other_kind}`)}` : ''}
         {row.source === 'sdi' && <> <EuiBadge color="primary" data-test-subj="fiscal-badge-sdi">{t('credits.fiscal.sdi_badge')}</EuiBadge></>}
+        {['void', 'return'].includes(row.rt_document_kind) && (
+          <> <EuiBadge color="hollow" data-test-subj={`fiscal-badge-rt-${row.rt_document_kind}`}>{t(`einvoicing.rt.kinds.${row.rt_document_kind}`)}</EuiBadge></>
+        )}
+        {row.linkable === false && (
+          <> <EuiBadge color="default" title={t('credits.errors.document_not_linkable')} data-test-subj="fiscal-badge-not-linkable">{t('credits.fiscal.not_linkable')}</EuiBadge></>
+        )}
+        {row.einvoice_id && (
+          <EuiText size="xs">
+            <EInvoiceLink id={row.einvoice_id} data-test-subj="fiscal-einvoice-open">{t('credits.fiscal.open_einvoice')}</EInvoiceLink>
+          </EuiText>
+        )}
       </>
     ) },
     { field: 'number', name: t('credits.payment.document_number'), render: (value, row) => `${value}${row.rt_serial ? ` (${row.rt_serial})` : ''}` },
     { field: 'issued_on', name: t('credits.payment.document_date') },
-    { field: 'amount', name: t('credits.columns.amount'), render: (value) => formatEuro(value) },
+    { field: 'amount', name: t('credits.columns.amount'), render: (value, row) => {
+      // the cash register's split by payment (decimal strings, or null when not recorded)
+      const split = SPLIT_FIELDS.filter(([field]) => row[field] !== null && row[field] !== undefined)
+      return (
+        <>
+          {formatEuro(value)}
+          {split.length > 0 && (
+            <EuiText size="xs" color="subdued" data-test-subj="fiscal-amount-split">
+              {split.map(([field, key]) => t(`credits.fiscal.split.${key}`, { amount: formatEuro(row[field]) })).join(' · ')}
+            </EuiText>
+          )}
+        </>
+      )
+    } },
     { field: 'customer', name: t('credits.columns.customer'), render: (value) => (value ? `${value.customer_number} · ${value.full_name}` : '—') },
     { field: 'paid_amount', name: t('credits.fiscal.paid'), render: (value) => formatEuro(value) },
     { field: 'linked_amount', name: t('credits.fiscal.linked'), render: (value) => formatEuro(value) },
@@ -326,7 +357,8 @@ export default function FiscalDocumentsTab({ user }) {
         // an e-invoice is voided by its credit note (TD04), issued from the e-invoices
         if (row.source === 'sdi') {
           return (
-            <EuiButtonEmpty size="xs" iconType="popout" onClick={() => navigate('/einvoices?tab=issued')} title={t('credits.fiscal.sdi_void_help')}
+            <EuiButtonEmpty size="xs" iconType="popout" title={t('credits.fiscal.sdi_void_help')}
+              onClick={() => navigate(row.einvoice_id ? `/einvoices?tab=issued&einvoice=${row.einvoice_id}` : '/einvoices?tab=issued')}
               data-test-subj="fiscal-einvoice-credit-note">
               {t('credits.fiscal.sdi_credit_note')}
             </EuiButtonEmpty>

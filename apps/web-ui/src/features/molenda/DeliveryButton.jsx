@@ -8,6 +8,8 @@ import { apiFetch } from '../../lib/api'
 import { formatEuro } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import EInvoiceLink from '../einvoicing/EInvoiceLink'
+import { codeText, invoicedCharges } from '../einvoicing/einvoicingApi'
 import { kgText } from '../stock/stockFormat'
 import DeliveryModal, { deliveryErrorText } from './DeliveryModal'
 
@@ -20,6 +22,8 @@ import DeliveryModal, { deliveryErrorText } from './DeliveryModal'
 // confirmation first, focus on "Annulla"). No undo is registered for a delivery, nor for its
 // cancellation: they reverse the tank movements, never delete them (§4.5). It is a cell of the
 // card's actions EuiFlexGrid: an EuiFlexItem, or null. Tablet, forklift and viewer: nothing.
+// The undo reopens the charges: refused while an e-invoice bills them (409 charges_invoiced, wave
+// G), the toast names the invoice's state and links to it (`delivery-undo-einvoice`).
 export default function DeliveryButton({ ticket, user, onChanged }) {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
@@ -52,7 +56,14 @@ export default function DeliveryButton({ ticket, user, onChanged }) {
       addToast({ title: t(key, { number }), color: 'success' })
       onChanged?.()
     } catch (failure) {
-      addToast({ title: deliveryErrorText(t, failure, 'molenda.undo_failed'), color: 'danger' })
+      // an e-invoice bills the partita's charges (409 charges_invoiced, wave G): its state, and
+      // the link to it (delete the draft or reverse the invoice with a credit note first)
+      const billed = invoicedCharges(failure)
+      addToast(billed ? {
+        title: codeText('charges_invoiced', { einvoice_status: billed.status }),
+        text: billed.einvoiceId ? <EInvoiceLink id={billed.einvoiceId} data-test-subj="delivery-undo-einvoice">{t('einvoicing.link.open')}</EInvoiceLink> : undefined,
+        color: 'danger',
+      } : { title: deliveryErrorText(t, failure, 'molenda.undo_failed'), color: 'danger' })
     } finally {
       undoingRef.current = false
       setUndoing(false)

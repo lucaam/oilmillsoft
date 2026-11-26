@@ -1525,7 +1525,14 @@
       "partita": "Batch no. {{number}}",
       "sdi_badge": "SdI",
       "sdi_credit_note": "Credit note",
-      "sdi_void_help": "An e-invoice is voided by a credit note: open it from the e-invoices."
+      "sdi_void_help": "An e-invoice is voided by a credit note: open it from the e-invoices.",
+      "not_linkable": "Certifies nothing",
+      "open_einvoice": "Open the e-invoice",
+      "split": {
+        "cash": "cash {{amount}}",
+        "electronic": "electronic {{amount}}",
+        "not_collected": "not collected {{amount}}"
+      }
     },
     "page": {
       "description": "Credits of the partite, payments and fiscal documents.",
@@ -1611,7 +1618,8 @@
       "document_not_confirmable": "The document needs no confirmation.",
       "document_confirmed": "The document is already confirmed.",
       "einvoice_credit_note_required": "An e-invoice is voided by a credit note (TD04), from the e-invoices.",
-      "document_not_linkable": "The document is a correction, a self-invoice, a void or a return: it certifies no payments, partite or sales."
+      "document_not_linkable": "The document is a correction, a self-invoice, a void or a return: it certifies no payments, partite or sales.",
+      "einvoice_links_immutable": "The partite of an e-invoice are those it bills: they change only with a credit note and a new invoice."
     },
     "void": {
       "kind": "Kind of void",
@@ -4948,7 +4956,10 @@
       "empty_drafts": "No drafts.",
       "empty_issued": "No issued invoices.",
       "empty_rejected": "No rejected invoices.",
-      "empty_all": "No e-invoices."
+      "empty_all": "No e-invoices.",
+      "search": "Search",
+      "search_placeholder": "Number (A/12), customer",
+      "empty_search": "No invoice found for “{{q}}”."
     },
     "checks": {
       "errors_title_one": "{{count}} problem blocks the generation",
@@ -4983,7 +4994,8 @@
       "gross_help": "Prices VAT included: the taxable amount is worked out per rate, the total is what was collected.",
       "net_help": "Net prices: the VAT is added per rate.",
       "ddt_failed": "Could not load the customer's delivery notes.",
-      "natures_failed": "Could not load the VAT natures."
+      "natures_failed": "Could not load the VAT natures.",
+      "ddt_missing": "Delivery note missing"
     },
     "detail": {
       "title_loading": "E-invoice",
@@ -5060,7 +5072,12 @@
       "credit_note_help": "A TD04 draft with the invoice's lines and the reference to the original: the invoice is voided once the credit note is delivered.",
       "credit_note_failed": "Could not create the credit note.",
       "open_other": "Open the invoice",
-      "retention": "Files kept for {{years}} years, until {{until}}. The legal preservation is the intermediary's or the Revenue Agency's."
+      "retention": "Files kept for {{years}} years, until {{until}}. The legal preservation is the intermediary's or the Revenue Agency's.",
+      "credited": "Reversed by a credit note",
+      "credited_help": "An issued credit note reverses this invoice: its partite and its sale can be invoiced again.",
+      "series_auto": "The type's default, chosen when saved",
+      "date_auto": "When saved: the new type's default date (type one to choose it yourself).",
+      "date_help_partita": "Default: the day of the effettuazione, the partite's last payment, else the milling."
     },
     "transmissions": {
       "title": "Files generated",
@@ -5092,9 +5109,9 @@
     "receipts_upload": {
       "title": "Import SdI receipts",
       "title_for": "Receipt of the invoice {{number}}",
-      "help": "Upload the XML files of the receipts downloaded from the portal (delivery, failed delivery, rejection), at most 50 at a time.",
+      "help": "Upload the receipts downloaded from the portal (delivery, failed delivery, rejection), XML files or signed .p7m ones, at most 50 at a time.",
       "files": "Receipts",
-      "prompt": "Choose or drop the XML files",
+      "prompt": "Choose or drop the XML or P7M files",
       "send_one": "Import {{count}} receipt",
       "send_other": "Import {{count}} receipts",
       "imported_one": "{{count}} receipt imported.",
@@ -5116,10 +5133,10 @@
       "ticket_required": "Choose the partita to bill.",
       "sale_required": "Choose the sale to bill.",
       "candidates_failed": "Could not load the customer's partite or sales.",
-      "none_partita": "The customer has no milled partite.",
+      "none_partita": "The customer has no partite to invoice.",
       "none_self_invoice": "The customer has no partite with a delivered molenda.",
       "none_byproduct_sale": "The customer has no sales without a fiscal document.",
-      "ticket_label": "Partita {{number}} ({{campaign}}) · {{kg}} · {{state}}",
+      "ticket_label": "Partita {{number}} ({{campaign}}) · {{state}}",
       "charges_closed": "charges closed",
       "charges_open": "charges open",
       "molenda_kg": "molenda {{kg}}",
@@ -5134,7 +5151,18 @@
       "override_admins": "Only an administrator can issue the invoice of a partita already certified.",
       "fix_lines": "Fix the highlighted lines.",
       "save": "Create the draft",
-      "failed": "Could not create the draft."
+      "failed": "Could not create the draft.",
+      "date_help_partita": "Empty: the day of the effettuazione, the partite's last payment (or the delivery of the molenda's oil), else the milling.",
+      "series_help": {
+        "TD01": "Default: A.",
+        "TD24": "Default: D, the series of the deferred invoices.",
+        "self_invoice": "Default: AF, the series of the self-invoices."
+      },
+      "billed": "Already on invoice {{type}} {{number}} ({{status}})",
+      "billed_draft": "Already on draft {{type}} no. {{id}} ({{status}})",
+      "open_billed": "Open the invoice",
+      "certified": "Already certified for {{amount}}",
+      "candidates_limit": "The customer's {{count}} most recent partite are listed."
     },
     "rt": {
       "title": "Commercial document of the cash register",
@@ -5167,7 +5195,10 @@
       "save": "Record the document",
       "saved": "Commercial document {{number}} recorded.",
       "failed": "Could not record the commercial document.",
-      "originals_failed": "Could not search the commercial documents."
+      "originals_failed": "Could not search the commercial documents.",
+      "fix_fields": "Fix the highlighted fields.",
+      "date_from_original": "Not before {{date}}, the original document's date.",
+      "customer_help_original": "The original document's customer: empty, it is taken from there."
     },
     "customer": {
       "tab": "E-invoice",
@@ -5256,7 +5287,8 @@
       "saved": "E-invoicing rules saved.",
       "load_failed": "Could not load the e-invoicing rules.",
       "save_failed": "Could not save the e-invoicing rules.",
-      "updated": "Last changed {{when}} by {{who}}"
+      "updated": "Last changed {{when}} by {{who}}",
+      "available": "Available: {{names}}."
     },
     "codes": {
       "customer_data_incomplete": "The customer's data are incomplete: {{fields}} missing.",
@@ -5336,13 +5368,13 @@
       "receipt_state_conflict": "The receipt {{kind}} does not fit the invoice's state ({{status}}).",
       "receipt_for_previous_file": "The receipt concerns an earlier file ({{file_name}}): the state does not change.",
       "einvoice_rejected": "Invoice rejected by the SdI (errors {{error_codes}}): fix the data and generate the file again.",
-      "invoice_late": "Late invoice: {{days}} days after the operation, the term is {{term_days}}.",
+      "invoice_late": "Late invoice: {{days}} days after the effettuazione of {{effettuazione}}, the term is {{term_days}}.",
       "deferred_late": "Late deferred invoice: the term was {{deadline}}.",
       "courtesy_copy_required": "Hand the courtesy copy over to the customer.",
       "vat_number_checksum": "The VAT number does not match its check digit: verify it.",
       "tax_code_checksum": "The tax code does not match its check character: verify it.",
       "bollo_applied": "Virtual stamp duty of {{amount}}.",
-      "resend_after_5_days": "Resent {{days}} days after the rejection: beyond 5 days check with the accountant.",
+      "resend_after_5_days": "Resent {{days}} days after the rejection notified on {{notified_on}}: beyond 5 days check with the accountant.",
       "partial_return": "Partial return: the original document stays valid for {{available}}.",
       "amount_required": "Enter the document's amounts (cash, electronic, not collected).",
       "invalid_amount": "Invalid amount.",
@@ -5361,7 +5393,20 @@
       "not_found": "Not found.",
       "idempotency_key_reused": "The request changed after a failed attempt: retry.",
       "file_type_not_allowed": "File type not allowed: PDF, PNG, JPEG, ZIP, P7M, XML, CSV or TXT.",
-      "file_content_mismatch": "The content of the file does not match its extension."
+      "file_content_mismatch": "The content of the file does not match its extension.",
+      "charges_invoiced": "The partita's charges are on an e-invoice ({{einvoice_status}}): delete the draft, or reverse the invoice with a credit note, then try again.",
+      "receipt_invalid_doctype": "The file holds a DOCTYPE declaration or an entity: it is not an SdI receipt.",
+      "receipt_invalid_encoding": "The receipt is not in UTF-8: the SdI writes its receipts in UTF-8.",
+      "receipt_invalid_syntax": "The file is not readable XML: it is not an SdI receipt.",
+      "receipt_hash_missing": "{{receipt_kind}} without the fingerprint (Hash) of the file sent: it matches no invoice. Download the receipt again from the portal.",
+      "receipt_hash_signed_file": "The receipt is about the signed file {{file_name}}: its fingerprint is the signed envelope's, accepted without comparison.",
+      "date_before_original": "A void or a return cannot precede the original document of {{original_date}}.",
+      "rt_customer_mismatch": "The original document is another customer's: choose its customer or leave the field empty.",
+      "invoice_late_partita": "Late invoice: {{days}} days after the effettuazione of partita {{queue_number}} on {{effettuazione}}, the term is {{term_days}}.",
+      "deferred_requires_ddt": "A deferred invoice of goods names the delivery note of each line: line {{line}} has none. Link the delivery note or issue an immediate invoice."
+    },
+    "link": {
+      "open": "Open the e-invoice"
     },
     "_owner": "WG-F"
   },

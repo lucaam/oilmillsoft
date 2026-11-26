@@ -25,7 +25,7 @@ const rateText = (line) => (line.vat_nature ? `${trimDecimal(line.vat_rate)}% ·
 // The refusals and the warnings the generation (or the new sending) gives now: `checks` of the
 // detail ({errors, warnings, schema_version}); `einvoice-checks-errors`, `einvoice-checks-warnings`,
 // `einvoice-checks-ok`.
-export function ChecksCallout({ checks }) {
+export function ChecksCallout({ checks, einvoice = null }) {
   const { t } = useTranslation()
   if (!checks) return null
   const errors = checks.errors ?? []
@@ -34,13 +34,13 @@ export function ChecksCallout({ checks }) {
     <>
       {errors.length > 0 && (
         <EuiCallOut color="danger" iconType="error" size="s" title={t('einvoicing.checks.errors_title', { count: errors.length })} data-test-subj="einvoice-checks-errors">
-          <ul>{errors.map((item, index) => <li key={`${item.code}-${index}`} data-test-subj={`einvoice-check-${item.code}`}>{itemText(item)}</li>)}</ul>
+          <ul>{errors.map((item, index) => <li key={`${item.code}-${index}`} data-test-subj={`einvoice-check-${item.code}`}>{itemText(item, einvoice)}</li>)}</ul>
         </EuiCallOut>
       )}
       {errors.length > 0 && warnings.length > 0 && <EuiSpacer size="s" />}
       {warnings.length > 0 && (
         <EuiCallOut color="warning" iconType="warning" size="s" title={t('einvoicing.checks.warnings_title', { count: warnings.length })} data-test-subj="einvoice-checks-warnings">
-          <ul>{warnings.map((item, index) => <li key={`${item.code}-${index}`} data-test-subj={`einvoice-check-${item.code}`}>{itemText(item)}</li>)}</ul>
+          <ul>{warnings.map((item, index) => <li key={`${item.code}-${index}`} data-test-subj={`einvoice-check-${item.code}`}>{itemText(item, einvoice)}</li>)}</ul>
         </EuiCallOut>
       )}
       {errors.length === 0 && warnings.length === 0 && (
@@ -50,22 +50,25 @@ export function ChecksCallout({ checks }) {
   )
 }
 
-// The warnings of the last write (creation, change, generation, a receipt): `einvoice-warnings`
-export function WarningsCallout({ warnings, onDismiss }) {
+// The warnings of the last write (creation, change, generation, a receipt): `einvoice-warnings`;
+// `einvoice` names the partita of a warning by its queue number (invoice_late's ticket_id)
+export function WarningsCallout({ warnings, onDismiss, einvoice = null }) {
   const { t } = useTranslation()
   if (!warnings?.length) return null
   return (
     <EuiCallOut color="warning" iconType="warning" size="s" title={t('einvoicing.detail.warnings_title')} data-test-subj="einvoice-warnings"
       onDismiss={onDismiss}>
-      <ul>{warnings.map((item, index) => <li key={`${item.code}-${index}`} data-test-subj={`einvoice-warning-${item.code}`}>{itemText(item)}</li>)}</ul>
+      <ul>{warnings.map((item, index) => <li key={`${item.code}-${index}`} data-test-subj={`einvoice-warning-${item.code}`}>{itemText(item, einvoice)}</li>)}</ul>
     </EuiCallOut>
   )
 }
 
 // The lines (`einvoice-lines`, rows `einvoice-line-row-<n>`): a draft's descriptions are
 // editable here (`einvoice-line-description-<n>`) except the stamp duty's, through
-// `descriptions` / `onDescription(lineNumber, text)`.
-export function LinesTable({ einvoice, descriptions, onDescription, editable }) {
+// `descriptions` / `onDescription(lineNumber, text)`; `withoutDdt`, the numbers of the lines of
+// goods a deferred invoice (TD24) bills without their DDT (deferred_requires_ddt, wave G), each
+// marked `einvoice-line-ddt-missing-<n>`.
+export function LinesTable({ einvoice, descriptions, onDescription, editable, withoutDdt = null }) {
   const { t } = useTranslation()
   const items = useMemo(() => einvoice.lines ?? [], [einvoice.lines])
   const columns = [
@@ -73,16 +76,28 @@ export function LinesTable({ einvoice, descriptions, onDescription, editable }) 
     {
       field: 'description',
       name: t('einvoicing.lines.description'),
-      render: (description, line) => (editable && line.kind !== 'stamp_duty' ? (
-        <EuiFieldText compressed fullWidth maxLength={1000} value={descriptions[line.line_number] ?? description}
-          aria-label={t('einvoicing.lines.description')}
-          onChange={(event) => onDescription(line.line_number, event.target.value)} data-test-subj={`einvoice-line-description-${line.line_number}`} />
-      ) : (
-        <span>
-          {description}
-          {line.settled_in_oil && <> <EuiBadge color="accent">{t('einvoicing.lines.settled_in_oil')}</EuiBadge></>}
-        </span>
-      )),
+      render: (description, line) => {
+        const ddtMissing = withoutDdt?.has(line.line_number) ? (
+          <EuiBadge color="danger" data-test-subj={`einvoice-line-ddt-missing-${line.line_number}`}>{t('einvoicing.lines.ddt_missing')}</EuiBadge>
+        ) : null
+        if (editable && line.kind !== 'stamp_duty') {
+          return (
+            <div>
+              <EuiFieldText compressed fullWidth maxLength={1000} value={descriptions[line.line_number] ?? description}
+                aria-label={t('einvoicing.lines.description')}
+                onChange={(event) => onDescription(line.line_number, event.target.value)} data-test-subj={`einvoice-line-description-${line.line_number}`} />
+              {ddtMissing}
+            </div>
+          )
+        }
+        return (
+          <span>
+            {description}
+            {line.settled_in_oil && <> <EuiBadge color="accent">{t('einvoicing.lines.settled_in_oil')}</EuiBadge></>}
+            {ddtMissing && <> {ddtMissing}</>}
+          </span>
+        )
+      },
     },
     {
       field: 'quantity',

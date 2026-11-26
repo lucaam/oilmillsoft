@@ -1525,7 +1525,14 @@
       "partita": "Partita n. {{number}}",
       "sdi_badge": "SdI",
       "sdi_credit_note": "Nota di credito",
-      "sdi_void_help": "Una fattura elettronica si annulla con una nota di credito: aprila dalle fatture elettroniche."
+      "sdi_void_help": "Una fattura elettronica si annulla con una nota di credito: aprila dalle fatture elettroniche.",
+      "not_linkable": "Non certifica",
+      "open_einvoice": "Apri la fattura elettronica",
+      "split": {
+        "cash": "contanti {{amount}}",
+        "electronic": "elettronico {{amount}}",
+        "not_collected": "non riscosso {{amount}}"
+      }
     },
     "page": {
       "description": "Crediti delle partite, incassi e documenti fiscali.",
@@ -1611,7 +1618,8 @@
       "document_not_confirmable": "Il documento non richiede una conferma.",
       "document_confirmed": "Il documento è già confermato.",
       "einvoice_credit_note_required": "Una fattura elettronica si annulla con una nota di credito (TD04), dalle fatture elettroniche.",
-      "document_not_linkable": "Il documento è una rettifica, un'autofattura, un annullo o un reso: non certifica incassi, partite né vendite."
+      "document_not_linkable": "Il documento è una rettifica, un'autofattura, un annullo o un reso: non certifica incassi, partite né vendite.",
+      "einvoice_links_immutable": "Le partite di una fattura elettronica sono quelle che fattura: si cambiano con una nota di credito e una nuova fattura."
     },
     "void": {
       "kind": "Tipo di storno",
@@ -4948,7 +4956,10 @@
       "empty_drafts": "Nessuna bozza.",
       "empty_issued": "Nessuna fattura emessa.",
       "empty_rejected": "Nessuna fattura scartata.",
-      "empty_all": "Nessuna fattura elettronica."
+      "empty_all": "Nessuna fattura elettronica.",
+      "search": "Cerca",
+      "search_placeholder": "Numero (A/12), cliente",
+      "empty_search": "Nessuna fattura trovata per «{{q}}»."
     },
     "checks": {
       "errors_title_one": "{{count}} problema blocca la generazione",
@@ -4983,7 +4994,8 @@
       "gross_help": "Prezzi IVA inclusa: l'imponibile si ricava per aliquota, il totale è quello incassato.",
       "net_help": "Prezzi netti: l'IVA si aggiunge per aliquota.",
       "ddt_failed": "Impossibile caricare i DDT del cliente.",
-      "natures_failed": "Impossibile caricare le nature IVA."
+      "natures_failed": "Impossibile caricare le nature IVA.",
+      "ddt_missing": "DDT mancante"
     },
     "detail": {
       "title_loading": "Fattura elettronica",
@@ -5060,7 +5072,12 @@
       "credit_note_help": "Una bozza TD04 con le righe della fattura e il riferimento all'originale: la fattura si annulla quando la nota di credito è consegnata.",
       "credit_note_failed": "Impossibile creare la nota di credito.",
       "open_other": "Apri la fattura",
-      "retention": "File conservati per {{years}} anni, fino al {{until}}. La conservazione a norma è dell'intermediario o dell'Agenzia delle Entrate."
+      "retention": "File conservati per {{years}} anni, fino al {{until}}. La conservazione a norma è dell'intermediario o dell'Agenzia delle Entrate.",
+      "credited": "Stornata da nota di credito",
+      "credited_help": "Una nota di credito emessa storna questa fattura: le sue partite e la sua vendita si possono fatturare di nuovo.",
+      "series_auto": "Predefinita del tipo, scelta al salvataggio",
+      "date_auto": "Al salvataggio: la data predefinita del nuovo tipo (scrivine una per sceglierla tu).",
+      "date_help_partita": "Predefinita: il giorno dell'effettuazione, l'ultimo incasso delle partite, altrimenti la molitura."
     },
     "transmissions": {
       "title": "File generati",
@@ -5092,9 +5109,9 @@
     "receipts_upload": {
       "title": "Importa ricevute dello SdI",
       "title_for": "Ricevuta della fattura {{number}}",
-      "help": "Carica i file XML delle ricevute scaricati dal portale (consegna, mancata consegna, scarto), al massimo 50 per volta.",
+      "help": "Carica le ricevute scaricate dal portale (consegna, mancata consegna, scarto), file XML o firmati .p7m, al massimo 50 per volta.",
       "files": "Ricevute",
-      "prompt": "Scegli o trascina i file XML",
+      "prompt": "Scegli o trascina i file XML o P7M",
       "send_one": "Importa {{count}} ricevuta",
       "send_other": "Importa {{count}} ricevute",
       "imported_one": "{{count}} ricevuta importata.",
@@ -5116,10 +5133,10 @@
       "ticket_required": "Scegli la partita da fatturare.",
       "sale_required": "Scegli la vendita da fatturare.",
       "candidates_failed": "Impossibile caricare le partite o le vendite del cliente.",
-      "none_partita": "Il cliente non ha partite molite.",
+      "none_partita": "Il cliente non ha partite da fatturare.",
       "none_self_invoice": "Il cliente non ha partite con una molenda consegnata.",
       "none_byproduct_sale": "Il cliente non ha vendite senza documento fiscale.",
-      "ticket_label": "Partita {{number}} ({{campaign}}) · {{kg}} · {{state}}",
+      "ticket_label": "Partita {{number}} ({{campaign}}) · {{state}}",
       "charges_closed": "addebiti chiusi",
       "charges_open": "addebiti aperti",
       "molenda_kg": "molenda {{kg}}",
@@ -5134,7 +5151,18 @@
       "override_admins": "Solo un amministratore può emettere la fattura di una partita già certificata.",
       "fix_lines": "Correggi le righe evidenziate.",
       "save": "Crea la bozza",
-      "failed": "Impossibile creare la bozza."
+      "failed": "Impossibile creare la bozza.",
+      "date_help_partita": "Vuota: il giorno dell'effettuazione, l'ultimo incasso delle partite (o la consegna dell'olio della molenda), altrimenti la molitura.",
+      "series_help": {
+        "TD01": "Predefinita: A.",
+        "TD24": "Predefinita: D, la serie delle fatture differite.",
+        "self_invoice": "Predefinita: AF, la serie delle autofatture."
+      },
+      "billed": "Già nella fattura {{type}} {{number}} ({{status}})",
+      "billed_draft": "Già nella bozza {{type}} n. {{id}} ({{status}})",
+      "open_billed": "Apri la fattura",
+      "certified": "Già certificata per {{amount}}",
+      "candidates_limit": "Sono elencate le {{count}} partite più recenti del cliente."
     },
     "rt": {
       "title": "Documento commerciale del registratore telematico",
@@ -5167,7 +5195,10 @@
       "save": "Registra il documento",
       "saved": "Documento commerciale {{number}} registrato.",
       "failed": "Impossibile registrare il documento commerciale.",
-      "originals_failed": "Impossibile cercare i documenti commerciali."
+      "originals_failed": "Impossibile cercare i documenti commerciali.",
+      "fix_fields": "Correggi i campi evidenziati.",
+      "date_from_original": "Non prima del {{date}}, la data del documento originale.",
+      "customer_help_original": "Il cliente del documento originale: vuoto, lo prende da lì."
     },
     "customer": {
       "tab": "Fattura elettronica",
@@ -5256,7 +5287,8 @@
       "saved": "Regole della fatturazione elettronica salvate.",
       "load_failed": "Impossibile caricare le regole della fatturazione elettronica.",
       "save_failed": "Impossibile salvare le regole della fatturazione elettronica.",
-      "updated": "Ultima modifica {{when}} di {{who}}"
+      "updated": "Ultima modifica {{when}} di {{who}}",
+      "available": "Disponibili: {{names}}."
     },
     "codes": {
       "customer_data_incomplete": "Dati del cliente incompleti: mancano {{fields}}.",
@@ -5336,13 +5368,13 @@
       "receipt_state_conflict": "La ricevuta {{kind}} non è compatibile con lo stato della fattura ({{status}}).",
       "receipt_for_previous_file": "La ricevuta riguarda un file precedente ({{file_name}}): lo stato non cambia.",
       "einvoice_rejected": "Fattura scartata dallo SdI (errori {{error_codes}}): correggi i dati e rigenera il file.",
-      "invoice_late": "Fattura in ritardo: {{days}} giorni dall'operazione, il termine è {{term_days}}.",
+      "invoice_late": "Fattura in ritardo: {{days}} giorni dall'effettuazione del {{effettuazione}}, il termine è {{term_days}}.",
       "deferred_late": "Fattura differita in ritardo: il termine era il {{deadline}}.",
       "courtesy_copy_required": "Consegna al cliente la copia di cortesia.",
       "vat_number_checksum": "La partita IVA non torna con la cifra di controllo: verificala.",
       "tax_code_checksum": "Il codice fiscale non torna con il carattere di controllo: verificalo.",
       "bollo_applied": "Imposta di bollo virtuale di {{amount}}.",
-      "resend_after_5_days": "Reinvio dopo {{days}} giorni dallo scarto: oltre 5 giorni verifica con il commercialista.",
+      "resend_after_5_days": "Reinvio dopo {{days}} giorni dallo scarto notificato il {{notified_on}}: oltre 5 giorni verifica con il commercialista.",
       "partial_return": "Reso parziale: il documento originale resta valido per {{available}}.",
       "amount_required": "Indica gli importi del documento (contanti, elettronico, non riscosso).",
       "invalid_amount": "Importo non valido.",
@@ -5361,7 +5393,20 @@
       "not_found": "Non trovato.",
       "idempotency_key_reused": "La richiesta è cambiata dopo un tentativo non riuscito: riprova.",
       "file_type_not_allowed": "Tipo di file non ammesso: PDF, PNG, JPEG, ZIP, P7M, XML, CSV o TXT.",
-      "file_content_mismatch": "Il contenuto del file non corrisponde alla sua estensione."
+      "file_content_mismatch": "Il contenuto del file non corrisponde alla sua estensione.",
+      "charges_invoiced": "Gli addebiti della partita sono in una fattura elettronica ({{einvoice_status}}): elimina la bozza, o storna la fattura con una nota di credito, poi riprova.",
+      "receipt_invalid_doctype": "Il file contiene una dichiarazione DOCTYPE o un'entità: non è una ricevuta dello SdI.",
+      "receipt_invalid_encoding": "La ricevuta non è in UTF-8: lo SdI scrive le ricevute in UTF-8.",
+      "receipt_invalid_syntax": "Il file non è un XML leggibile: non è una ricevuta dello SdI.",
+      "receipt_hash_missing": "{{receipt_kind}} senza l'impronta (Hash) del file inviato: non si abbina a una fattura. Scarica di nuovo la ricevuta dal portale.",
+      "receipt_hash_signed_file": "La ricevuta riguarda il file firmato {{file_name}}: la sua impronta è quella della busta firmata, accettata senza confronto.",
+      "date_before_original": "Annullo e reso non possono precedere il documento originale del {{original_date}}.",
+      "rt_customer_mismatch": "Il documento originale è di un altro cliente: scegli il suo cliente o lascia vuoto il campo.",
+      "invoice_late_partita": "Fattura in ritardo: {{days}} giorni dall'effettuazione della partita {{queue_number}} del {{effettuazione}}, il termine è {{term_days}}.",
+      "deferred_requires_ddt": "Una fattura differita di beni indica il DDT di ogni riga: la riga {{line}} non ce l'ha. Collega il DDT o emetti una fattura immediata."
+    },
+    "link": {
+      "open": "Apri la fattura elettronica"
     },
     "_owner": "WG-F"
   },

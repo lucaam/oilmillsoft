@@ -30,12 +30,16 @@ import { formatDateTime } from '../../lib/format'
 import undoStore from '../../lib/undoStore'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import EInvoiceLink from '../einvoicing/EInvoiceLink'
+import { codeText, invoicedCharges } from '../einvoicing/einvoicingApi'
 import { amountText, lineDescription, parseQuantity, quantityText, unitPriceText } from './pricingFormat'
 
 // The charges of one partita (F3): its lines (automatic ones computed while open, all stored
 // once closed), a manual line from the partita's price list, the total, closing (STAFF, with a
 // confirmation) and reopening (ADMINS). Prices exclude VAT (C-5). Online only: prices and
-// charges are never queued offline.
+// charges are never queued offline. A reopening refused because an e-invoice bills the charges
+// (409 charges_invoiced, a draft too, wave G) names its state in the flyout (`charges-invoiced`)
+// and opens it (`charges-invoiced-open`).
 export default function ChargesFlyout({ ticket, user, onClose, onChanged }) {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
@@ -47,6 +51,9 @@ export default function ChargesFlyout({ ticket, user, onClose, onChanged }) {
   const [selected, setSelected] = useState([])
   const [quantity, setQuantity] = useState('')
   const [note, setNote] = useState('')
+  // a reopening refused because an e-invoice bills the charges (409 charges_invoiced, wave G):
+  // { einvoiceId, status }, said here with the link to the invoice
+  const [invoiced, setInvoiced] = useState(null)
   const base = `/queue-tickets/${ticket.id}/charges/`
   const number = ticket.queue_number ?? ticket.id
 
@@ -64,6 +71,7 @@ export default function ChargesFlyout({ ticket, user, onClose, onChanged }) {
   // a mutation: the new charges come back in the response
   const run = async (request, success) => {
     setBusy(true)
+    setInvoiced(null)
     try {
       const data = await request()
       setCharges(data)
@@ -71,7 +79,9 @@ export default function ChargesFlyout({ ticket, user, onClose, onChanged }) {
       onChanged?.()
       return data
     } catch (err) {
-      addToast({ title: describeError(err, t('price_list.charges.action_failed')), color: 'danger' })
+      const billed = invoicedCharges(err)
+      if (billed) setInvoiced(billed)
+      else addToast({ title: describeError(err, t('price_list.charges.action_failed')), color: 'danger' })
       load()
       return null
     } finally {
@@ -187,6 +197,17 @@ export default function ChargesFlyout({ ticket, user, onClose, onChanged }) {
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
         {loadError && <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="charges-load-error" />}
+        {invoiced && (
+          <>
+            <EuiCallOut color="warning" iconType="document" size="s" onDismiss={() => setInvoiced(null)} data-test-subj="charges-invoiced"
+              title={codeText('charges_invoiced', { einvoice_status: invoiced.status })}>
+              {invoiced.einvoiceId && (
+                <EInvoiceLink id={invoiced.einvoiceId} onNavigate={onClose} data-test-subj="charges-invoiced-open">{t('einvoicing.link.open')}</EInvoiceLink>
+              )}
+            </EuiCallOut>
+            <EuiSpacer size="s" />
+          </>
+        )}
         {!charges && !loadError && <EuiSkeletonText lines={4} />}
         {charges && (
           <>

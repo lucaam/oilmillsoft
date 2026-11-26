@@ -6,6 +6,7 @@ import {
   EuiButton,
   EuiButtonEmpty,
   EuiCallOut,
+  EuiFieldSearch,
   EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
@@ -27,10 +28,14 @@ import {
   statusText,
 } from './einvoicingApi'
 
-const NO_FILTERS = Object.freeze({ document_type: '', series: '', customer_id: '', date_from: '', date_to: '', courtesy: false })
+const NO_FILTERS = Object.freeze({ q: '', document_type: '', series: '', customer_id: '', date_from: '', date_to: '', courtesy: false })
+// the search is sent once the typing pauses (the API's `q`: at most 100 characters)
+const SEARCH_DELAY_MS = 300
+const SEARCH_MAX = 100
 
 // The e-invoices of a tab of EInvoicesPage (`einvoice-table`, rows `einvoice-row-<id>`): the
-// states of the tab (einvoicingApi.TABS), the filters of the API (type `einvoice-filter-type`,
+// states of the tab (einvoicingApi.TABS), the filters of the API (the search `einvoice-filter-search`,
+// `q`: the number as printed "A/12", the customer's number or name; type `einvoice-filter-type`,
 // series `einvoice-filter-series`, customer `einvoice-filter-customer`, dates
 // `einvoice-filter-from`/`-to`, the courtesy copies still to give `einvoice-filter-courtesy`),
 // paginated by the server (the page stays while the list reloads on `einvoice.` events). The rows
@@ -43,6 +48,7 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
   const { touch } = useLayoutMode()
   const target = touch ? TOUCH_TARGET : undefined
   const [filters, setFilters] = useState(NO_FILTERS)
+  const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -66,14 +72,27 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
   useEffect(() => {
     setPage(0)
     setFilters(NO_FILTERS)
+    setSearch('')
     setSelected([])
   }, [tab])
+
+  // the typed search becomes the filter once the typing pauses: the first page, nothing selected
+  useEffect(() => {
+    const term = search.trim().slice(0, SEARCH_MAX)
+    if (term === filters.q) return undefined
+    const timer = setTimeout(() => {
+      setFilters((previous) => ({ ...previous, q: term }))
+      setPage(0)
+      setSelected([])
+    }, SEARCH_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [search, filters.q])
 
   const query = useMemo(() => {
     const params = new URLSearchParams({ page: String(page + 1), page_size: String(PAGE_SIZE) })
     const statuses = TABS[tab] ?? []
     if (statuses.length) params.set('status', statuses.join(','))
-    for (const key of ['document_type', 'series', 'customer_id', 'date_from', 'date_to']) {
+    for (const key of ['q', 'document_type', 'series', 'customer_id', 'date_from', 'date_to']) {
       if (filters[key]) params.set(key, String(filters[key]))
     }
     if (filters.courtesy) params.set('courtesy_copy', 'pending')
@@ -189,6 +208,13 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
   return (
     <div data-test-subj={`einvoice-list-${tab}`}>
       <EuiFlexGroup gutterSize="s" wrap alignItems="flexEnd">
+        <EuiFlexItem style={{ minWidth: 220 }}>
+          <EuiFormRow label={t('einvoicing.list.search')} display="rowCompressed">
+            <EuiFieldSearch compressed fullWidth maxLength={SEARCH_MAX} placeholder={t('einvoicing.list.search_placeholder')} value={search}
+              onChange={(event) => setSearch(event.target.value)} isClearable aria-label={t('einvoicing.list.search')}
+              data-test-subj="einvoice-filter-search" />
+          </EuiFormRow>
+        </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiFormRow label={t('einvoicing.columns.type')} display="rowCompressed">
             <EuiSelect
@@ -270,7 +296,8 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
               setSelected([])
             }
           }}
-          noItemsMessage={loading && !data ? t('einvoicing.list.loading') : t(`einvoicing.list.empty_${tab}`)}
+          noItemsMessage={loading && !data ? t('einvoicing.list.loading')
+            : filters.q ? t('einvoicing.list.empty_search', { q: filters.q }) : t(`einvoicing.list.empty_${tab}`)}
           data-test-subj="einvoice-table"
         />
       )}

@@ -23,7 +23,10 @@ import { formatDateTime } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { POLICY_PATH } from './einvoicingApi'
 
+// the fields a PATCH may carry: never `adapters` nor `rt_adapters` (read-only: 400 invalid_policy)
 const FIELDS = Object.freeze(['einvoice_adapter', 'rt_adapter', 'einvoice_retention_years', 'bollo_charged_to_customer'])
+// the names of the adapters that exist, as the server lists them (wave G), or null
+const namesOf = (value) => (Array.isArray(value) && value.length ? value.filter((name) => typeof name === 'string') : null)
 const toForm = (data) => ({
   einvoice_adapter: data.einvoice_adapter ?? '',
   rt_adapter: data.rt_adapter ?? '',
@@ -38,7 +41,9 @@ const toForm = (data) => ({
 // retention years of the files (`policy-einvoicing-retention`, 10: art. 39 DPR 633/72, art. 2220
 // c.c.; the legal preservation is the intermediary's or the AdE's) and the stamp duty charged to
 // the customer with a line N1 (`policy-einvoicing-bollo`, off: a question for the commercialista).
-// The server validates the adapter names (400 `invalid_policy` with the errors per field). The
+// The server validates the adapter names (400 `invalid_policy` with the errors per field) and
+// names those that exist (`adapters`, `rt_adapters`: shown read-only, `policy-einvoicing-adapters`
+// and `policy-einvoicing-rt-adapters`, never sent back). The
 // mill's own fiscal data stay in the settings (MillEInvoiceDataPanel). Owner: WG-F.
 // Contract: { user, onSaved }: GET /admin-policy/einvoicing/ (STAFF), PATCH with can(user,
 // 'einvoicing.policy') (ADMINS), `policy-einvoicing-save`; onSaved() after a PATCH accepted.
@@ -134,6 +139,14 @@ export default function EInvoicingPolicyPanel({ user, onSaved }) {
     }
   }
 
+  // the adapter's help, with the names of those that exist (read-only, from the server)
+  const adapterHelp = (help, names, testSubj) => (names ? (
+    <>
+      {help}{' '}
+      <span data-test-subj={testSubj}>{t('einvoicing.policy.available', { names: names.join(', ') })}</span>
+    </>
+  ) : help)
+
   const row = (field, input, help) => {
     const message = errors[field] || localErrors[field]
     return (
@@ -160,13 +173,13 @@ export default function EInvoicingPolicyPanel({ user, onSaved }) {
             {row('einvoice_adapter', (
               <EuiFieldText maxLength={32} value={form.einvoice_adapter} disabled={!canWrite} isInvalid={Boolean(errors.einvoice_adapter || localErrors.einvoice_adapter)}
                 onChange={(event) => set('einvoice_adapter', event.target.value)} data-test-subj="policy-einvoicing-adapter" />
-            ), t('einvoicing.policy.adapter_help'))}
+            ), adapterHelp(t('einvoicing.policy.adapter_help'), namesOf(saved.adapters), 'policy-einvoicing-adapters'))}
           </EuiFlexItem>
           <EuiFlexItem style={{ minWidth: 220 }}>
             {row('rt_adapter', (
               <EuiFieldText maxLength={32} value={form.rt_adapter} disabled={!canWrite} isInvalid={Boolean(errors.rt_adapter || localErrors.rt_adapter)}
                 onChange={(event) => set('rt_adapter', event.target.value)} data-test-subj="policy-einvoicing-rt-adapter" />
-            ), t('einvoicing.policy.rt_adapter_help'))}
+            ), adapterHelp(t('einvoicing.policy.rt_adapter_help'), namesOf(saved.rt_adapters), 'policy-einvoicing-rt-adapters'))}
           </EuiFlexItem>
           <EuiFlexItem style={{ minWidth: 220 }}>
             {row('einvoice_retention_years', (

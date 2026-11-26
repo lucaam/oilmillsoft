@@ -63,11 +63,13 @@ export function documentBody(value, { policy = 'require', t, allowPending = true
 }
 
 // the documents a sale may use: the customer's own and nobody's; for a passer-by, nobody's
-// documents not used yet
+// documents not used yet; never one that certifies nothing (wave G: `linkable` false, refused
+// with document_not_linkable)
 async function usableDocuments(customerId) {
-  if (customerId) return fetchCounted(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
-  const rows = await fetchCounted('/fiscal-documents/?include_voided=false&unlinked=true')
-  return rows.filter((document) => document.customer_id === null)
+  const rows = customerId
+    ? await fetchCounted(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
+    : (await fetchCounted('/fiscal-documents/?include_voided=false&unlinked=true')).filter((document) => document.customer_id === null)
+  return rows.filter((document) => document.linkable !== false)
 }
 
 export default function SaleDocumentSection({ value, onChange, customerId = null, allowPending = true, error = '' }) {
