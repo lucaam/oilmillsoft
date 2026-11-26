@@ -9,10 +9,14 @@ under MEDIA_ROOT, which config/urls.py serves to anyone. The packages never writ
 - ``store(content, *, kind, filename, actor, content_type=None) -> ProtectedFile``: in the caller's
   transaction; the bytes (``bytes``, ``bytearray``, ``memoryview``, an uploaded or an open file)
   up to ``max_bytes()``, the ``sha256`` and the size computed here, the file name reduced to a
-  plain name, the content type from an allow list (anything else is served as
-  ``application/octet-stream``). Audit ``archive.stored`` with id, kind, size and hash: never the
-  file name, which may hold a person's name. 400 ``file_empty``, ``file_too_large``,
-  ``invalid_kind``, ``invalid_file`` (``ArchiveError``).
+  plain name. Only the extensions of ``CONTENT_TYPES``, and only when the bytes are what the
+  extension says (``sniff``: the PDF, PNG, JPEG, ZIP, PKCS#7 signatures, an XML that opens with
+  ``<``, a text without NUL bytes); a name without an extension takes the one of its bytes. The
+  content type stored is the extension's, never the one the client declared (security review of
+  wave G, MEDIO 2). Audit ``archive.stored`` with id, kind, size and hash: never the file name,
+  which may hold a person's name. 400 ``file_empty``, ``file_too_large``, ``invalid_kind``,
+  ``invalid_file``, ``file_type_not_allowed`` (with ``allowed``), ``file_content_mismatch``
+  (``ArchiveError``).
 - ``download(protected_file, *, actor) -> (filename, bytes, content_type)``: what a download
   serves, audited ``archive.downloaded`` (id, kind, hash).
 
@@ -49,6 +53,8 @@ CONTENT_TYPES = {
 }
 ALLOWED_TYPES = frozenset(CONTENT_TYPES.values()) | {"text/xml", OCTET_STREAM}
 MAX_NAME = 200
+SNIFF_BYTES = 8 * 1024
+_BOMS = (b"\xef\xbb\xbf", b"\xff\xfe", b"\xfe\xff")
 _UNSAFE = re.compile(r"[\x00-\x1f\x7f\"\\;]+")
 
 
@@ -100,6 +106,71 @@ def content_type_for(filename, given=None) -> str:
     return guessed if guessed in ALLOWED_TYPES else OCTET_STREAM
 
 
+def extension_of(filename) -> str:
+    """The lowercase extension of ``filename`` with its dot (``".pdf"``), ``""`` without one."""
+    stem, dot, extension = str(filename or "").rpartition(".")
+    return f".{extension.lower()}" if dot and stem and extension else ""
+
+
+def _text_start(data):
+    """The first bytes of a text with its byte order mark and the leading blanks removed, as
+    ASCII-compatible bytes (UTF-16 decoded), or ``None`` when they are not a text."""
+    head = data[:SNIFF_BYTES]
+    if head.startswith((b"\xff\xfe", b"\xfe\xff")):
+        head = head[2:].decode("utf-16-le" if head.startswith(b"\xff\xfe") else "utf-16-be", errors="ignore").encode("utf-8")
+    elif head.startswith(_BOMS[0]):
+        head = head[3:]
+    if b"\x00" in head:
+        return None
+    return head.lstrip()
+
+
+def _is_pkcs7(data):
+    """A CAdES/PKCS#7 envelope: DER (a SEQUENCE, ``0x30``), or its base64/PEM form."""
+    if data[:1] == b"\x30":
+        return True
+    start = _text_start(data)
+    return start is not None and start.startswith((b"MI", b"-----BEGIN"))
+
+
+# what the bytes of each extension must look like
+_SIGNATURES = {
+    ".pdf": lambda data: b"%PDF" in data[:1024],
+    ".png": lambda data: data.startswith(b"\x89PNG\r\n\x1a\n"),
+    ".jpg": lambda data: data.startswith(b"\xff\xd8\xff"),
+    ".jpeg": lambda data: data.startswith(b"\xff\xd8\xff"),
+    ".zip": lambda data: data.startswith((b"PK\x03\x04", b"PK\x05\x06")),
+    ".p7m": _is_pkcs7,
+    ".xml": lambda data: (_text_start(data) or b"").startswith(b"<"),
+    ".csv": lambda data: _text_start(data) is not None,
+    ".txt": lambda data: _text_start(data) is not None,
+}
+# the order a name without an extension is recognised in: the binary signatures first
+_SNIFF_ORDER = (".pdf", ".png", ".jpg", ".zip", ".xml")
+
+
+def sniff(data) -> str:
+    """The extension the bytes look like (``_SNIFF_ORDER``), ``""`` when none."""
+    return next((extension for extension in _SNIFF_ORDER if _SIGNATURES[extension](data)), "")
+
+
+def _checked_name(name, data):
+    """``name`` with an allowed extension that its bytes match; a name without one takes the
+    extension of its bytes."""
+    extension = extension_of(name)
+    if not extension:
+        extension = sniff(data)
+        if not extension:
+            raise ArchiveError(400, "file_type_not_allowed", "Tipo di file non ammesso.", allowed=sorted(CONTENT_TYPES))
+        name = clean_filename(f"{name}{extension}")
+    if extension not in CONTENT_TYPES:
+        raise ArchiveError(400, "file_type_not_allowed", "Tipo di file non ammesso.", allowed=sorted(CONTENT_TYPES))
+    if not _SIGNATURES[extension](data):
+        raise ArchiveError(400, "file_content_mismatch", "Il contenuto del file non corrisponde alla sua estensione.",
+                           extension=extension)
+    return name, CONTENT_TYPES[extension]
+
+
 def _read(content, limit):
     """The bytes of ``content``, at most ``limit`` + 1 of them (to tell an oversized file)."""
     if isinstance(content, (bytes, bytearray, memoryview)):
@@ -119,7 +190,8 @@ def _read(content, limit):
 
 
 def store(content, *, kind, filename, actor, content_type=None) -> ProtectedFile:
-    """Keep ``content`` in the protected archive (see the module): the new ``ProtectedFile``."""
+    """Keep ``content`` in the protected archive (see the module): the new ``ProtectedFile``.
+    ``content_type`` is accepted for the callers' sake and ignored: the type is the extension's."""
     if kind not in dict(ProtectedFile.KIND_CHOICES):
         raise ArchiveError(400, "invalid_kind", "Tipo di file non previsto.")
     limit = max_bytes()
@@ -128,11 +200,10 @@ def store(content, *, kind, filename, actor, content_type=None) -> ProtectedFile
         raise ArchiveError(400, "file_empty", "Il file è vuoto.")
     if len(data) > limit:
         raise ArchiveError(400, "file_too_large", "File troppo grande.", max_bytes=limit)
-    name = clean_filename(filename or getattr(content, "name", ""))
-    if content_type is None:
-        content_type = getattr(content, "content_type", None)
+    name, stored_type = _checked_name(clean_filename(filename or getattr(content, "name", "")), data)
+    # the type the client declared (``content_type``, the upload's) is never trusted: the extension's
     row = ProtectedFile.objects.create(
-        kind=kind, content=data, filename=name, content_type=content_type_for(name, content_type),
+        kind=kind, content=data, filename=name, content_type=stored_type,
         size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest(),
         created_by=actor if getattr(actor, "pk", None) else None,
     )

@@ -87,6 +87,7 @@ The template is [.env.example](.env.example). Besides the variables above:
 - `OILMILL_FORKLIFT_LOG_DIR` (default `./data/forklift`): host folder with the Extrim K54 log (`extrim.log`), mounted read-only by the forklift daemon (`--profile forklift`).
 - `OILMILL_VAPID_PUBLIC_KEY`, `OILMILL_VAPID_PRIVATE_KEY`, `OILMILL_VAPID_SUBJECT`: web push keys (optional).
 - `OILMILL_LOG_LEVEL` (default `INFO`): level of the backend logs.
+- `OILMILL_PROTECTED_FILE_MAX_BYTES` (default `10485760`, 10 MiB): the largest file of the protected archive (quality certificates, FatturaPA XML and SdI receipts, FIR and technical reports, HACCP attachments and documents). The archive accepts only PDF, PNG, JPEG, ZIP, P7M, XML, CSV and TXT, and only when the bytes match the extension. nginx refuses larger requests first (`client_max_body_size 11m` in `apps/web-ui/nginx/default.conf`): raising this limit means raising that one too.
 
 ### SSO (OIDC)
 

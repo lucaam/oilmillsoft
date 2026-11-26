@@ -59,18 +59,76 @@ def test_store_takes_an_uploaded_file_and_allows_only_safe_types():
     actor = UserFactory(role="office")
     upload = SimpleUploadedFile("ricevuta.xml", b"<RicevutaConsegna/>", content_type="text/xml; charset=utf-8")
     receipt = archive.store(upload, kind=ProtectedFile.KIND_SDI_RECEIPT, filename=None, actor=actor)
-    assert (receipt.filename, receipt.content_type, bytes(receipt.content)) == ("ricevuta.xml", "text/xml", b"<RicevutaConsegna/>")
-    # a type that a browser would run is never stored as such
-    page = archive.store(b"<script>alert(1)</script>", kind=ProtectedFile.KIND_OTHER, filename="pagina.html",
-                         content_type="text/html", actor=actor)
-    assert page.content_type == "application/octet-stream"
-    svg = archive.store(b"<svg/>", kind=ProtectedFile.KIND_OTHER, filename="logo.svg", content_type="image/svg+xml", actor=actor)
-    assert svg.content_type == "application/octet-stream"
-    assert archive.store(b"x", kind=ProtectedFile.KIND_FIR, filename="FIR.PDF", actor=actor).content_type == "application/pdf"
-    assert archive.store(b"x", kind=ProtectedFile.KIND_FIR, filename="", actor=actor).filename == "file"
+    # the type stored is the extension's, never the one the client declared
+    assert (receipt.filename, receipt.content_type, bytes(receipt.content)) == (
+        "ricevuta.xml", "application/xml", b"<RicevutaConsegna/>")
+    assert archive.store(PDF, kind=ProtectedFile.KIND_FIR, filename="FIR.PDF", actor=actor).content_type == "application/pdf"
     long_name = "a" * 300 + ".pdf"
     assert archive.clean_filename(long_name) == "a" * 196 + ".pdf"
     assert archive.clean_filename('nome"; filename="altro.exe') == "nome filename= altro.exe"
+
+
+# the signatures of the allowed types (security review of wave G, MEDIO 2)
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 16
+ZIP = b"PK\x03\x04" + b"\x00" * 26
+P7M_DER = b"\x30\x82\x01\x00" + b"\x00" * 16
+XML_UTF16 = "\ufeff<?xml version=\"1.0\" encoding=\"UTF-16\"?><Ricevuta/>".encode("utf-16-le")
+
+
+@pytest.mark.parametrize(("filename", "content", "content_type"), [
+    ("rdp.pdf", PDF, "application/pdf"),
+    ("foto.png", PNG, "image/png"),
+    ("foto.JPG", JPEG, "image/jpeg"),
+    ("foto.jpeg", JPEG, "image/jpeg"),
+    ("documenti.zip", ZIP, "application/zip"),
+    ("IT01234567890_00001.xml.p7m", P7M_DER, "application/pkcs7-mime"),
+    ("firmato.p7m", b"MIIBAAYJKoZIhvcNAQcCoIIB", "application/pkcs7-mime"),
+    ("ricevuta.xml", b"\xef\xbb\xbf\n  <?xml version=\"1.0\"?><R/>", "application/xml"),
+    ("ricevuta.xml", XML_UTF16, "application/xml"),
+    ("letture.csv", b"data;temperatura\n2026-11-26;18,5\n", "text/csv"),
+    ("note.txt", "nota è".encode(), "text/plain"),
+])
+def test_store_takes_the_allowed_types_when_their_bytes_match(filename, content, content_type):
+    stored = archive.store(content, kind=ProtectedFile.KIND_OTHER, filename=filename, actor=UserFactory(role="office"),
+                           content_type="text/html")
+    assert (stored.filename, stored.content_type, bytes(stored.content)) == (filename, content_type, content)
+
+
+@pytest.mark.parametrize(("filename", "content", "code"), [
+    ("pagina.html", b"<script>alert(1)</script>", "file_type_not_allowed"),
+    ("logo.svg", b"<svg/>", "file_type_not_allowed"),
+    ("setup.exe", b"MZ\x90\x00", "file_type_not_allowed"),
+    ("relazione.pdf.html", PDF, "file_type_not_allowed"),
+    # a page renamed as a PDF, a script as a picture, a binary as a text
+    ("report.pdf", b"<html><script>alert(1)</script></html>", "file_content_mismatch"),
+    ("foto.png", b"<svg onload=alert(1)/>", "file_content_mismatch"),
+    ("foto.jpg", PNG, "file_content_mismatch"),
+    ("ricevuta.xml", b"MZ\x90\x00", "file_content_mismatch"),
+    ("letture.csv", b"MZ\x90\x00\x03\x00", "file_content_mismatch"),
+    ("firmato.p7m", b"<html/>", "file_content_mismatch"),
+    ("FIR.PDF", b"x", "file_content_mismatch"),
+    # without an extension: only bytes the archive recognises
+    ("", b"x", "file_type_not_allowed"),
+])
+def test_store_refuses_other_types_and_bytes_that_are_not_what_the_name_says(filename, content, code):
+    actor = UserFactory(role="office")
+    with pytest.raises(archive.ArchiveError) as refused:
+        archive.store(content, kind=ProtectedFile.KIND_OTHER, filename=filename, actor=actor, content_type="application/pdf")
+    assert (refused.value.status, refused.value.code) == (400, code)
+    if code == "file_type_not_allowed":
+        assert refused.value.extra == {"allowed": sorted(archive.CONTENT_TYPES)}
+    assert not ProtectedFile.objects.exists()
+    assert not AuditEvent.objects.filter(event_type="archive.stored").exists()
+
+
+def test_a_name_without_an_extension_takes_the_one_of_its_bytes():
+    actor = UserFactory(role="office")
+    upload = SimpleUploadedFile("ricevuta", b"<RicevutaConsegna/>", content_type="application/octet-stream")
+    assert (archive.store(upload, kind=ProtectedFile.KIND_SDI_RECEIPT, filename=None, actor=actor).filename) == "ricevuta.xml"
+    stored = archive.store(PDF, kind=ProtectedFile.KIND_FIR, filename="", actor=actor)
+    assert (stored.filename, stored.content_type) == ("file.pdf", "application/pdf")
+    assert archive.sniff(PNG) == ".png" and archive.sniff(b"plain") == ""
 
 
 def test_store_refuses_empty_oversized_unknown_and_unreadable_files(settings):
@@ -85,7 +143,7 @@ def test_store_refuses_empty_oversized_unknown_and_unreadable_files(settings):
         with pytest.raises(archive.ArchiveError) as refused:
             archive.store(content, kind=kind, filename="f.pdf", actor=actor)
         assert (refused.value.status, refused.value.code) == (400, code)
-    assert archive.store(b"1234567890", kind=ProtectedFile.KIND_FIR, filename="f.pdf", actor=actor).size_bytes == 10
+    assert archive.store(b"%PDF-1.4\n\n", kind=ProtectedFile.KIND_FIR, filename="f.pdf", actor=actor).size_bytes == 10
     big = SimpleUploadedFile("grande.pdf", b"x" * 25)
     with pytest.raises(archive.ArchiveError) as refused:
         archive.store(big, kind=ProtectedFile.KIND_FIR, filename=None, actor=actor)
