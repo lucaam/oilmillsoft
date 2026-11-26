@@ -20,13 +20,16 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { MAX_RECEIPTS, RECEIPTS_PATH, RECEIPT_COLORS, codeText, einvoiceLabel, errorText, itemText, statusText } from './einvoicingApi'
 
 // The SdI receipts imported by hand (docs/specs/parere-ondata-g.md §3.4, the manual adapter): one
-// or more XML files (at most 50, `einvoice-receipts-file`) sent as multipart `file`, with
-// `einvoice_id` when opened from an e-invoice (a receipt of another one is refused). Each file has
-// its own outcome (`einvoice-receipt-result-<index>`): the kind (RC delivered, MC issued but not
-// delivered, NS rejected with its errors), the e-invoice and its new state, the warnings; or the
-// refusal (not an SdI receipt, a kind of the public administration, a duplicate, the file's
-// fingerprint). The answer is 201 when one at least was imported, 400 with the same list when
-// none: both are shown. Nothing is sent to a provider.
+// or more files (at most 50, `einvoice-receipts-file`), XML or signed (.p7m, wave G: read from
+// their content), sent as multipart `file`, with `einvoice_id` when opened from an e-invoice (a
+// receipt of another one is refused). Each file has its own outcome
+// (`einvoice-receipt-result-<index>`): the kind (RC delivered, MC issued but not delivered, NS
+// rejected with its errors), the e-invoice and its new state, the warnings (a receipt of a file
+// signed before sending: receipt_hash_signed_file); or the refusal (not an SdI receipt, with its
+// reason: a DOCTYPE, not UTF-8, not XML; a kind of the public administration, a duplicate, the
+// file's fingerprint missing or not the one sent, a file type the archive refuses). The answer is
+// 201 when one at least was imported, 400 with the same list when none: both are shown. Nothing
+// is sent to a provider.
 // Props: { einvoice? ({id, number_text, ...}), onClose, onImported(results) }
 export default function ReceiptsUploadModal({ einvoice, onClose, onImported }) {
   const { t } = useTranslation()
@@ -92,7 +95,7 @@ export default function ReceiptsUploadModal({ einvoice, onClose, onImported }) {
           <EuiFilePicker
             fullWidth
             multiple
-            accept=".xml,application/xml,text/xml"
+            accept=".xml,.p7m,application/xml,text/xml,application/pkcs7-mime"
             initialPromptText={t('einvoicing.receipts_upload.prompt')}
             onChange={(list) => {
               setFiles(list ? Array.from(list) : [])

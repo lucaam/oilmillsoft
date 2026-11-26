@@ -14,6 +14,9 @@ export const RECEIPTS_PATH = '/einvoices/receipts/'
 export const EXPORT_ZIP_PATH = '/einvoices/export-zip/'
 export const RT_DOCUMENTS_PATH = '/rt-documents/'
 export const POLICY_PATH = '/admin-policy/einvoicing/'
+export const CANDIDATES_PATH = '/einvoices/candidates/'
+// the sources a new draft picks its partite for (GET /einvoices/candidates/)
+export const CANDIDATE_SOURCES = Object.freeze(['partita', 'self_invoice'])
 
 export const einvoicePath = (id) => `${EINVOICES_PATH}${id}/`
 export const actionPath = (id, action) => `${einvoicePath(id)}${action}/`
@@ -22,6 +25,9 @@ export const pdfPath = (id) => `${einvoicePath(id)}pdf/`
 export const transmissionXmlPath = (id, transmissionId) => `${einvoicePath(id)}transmissions/${transmissionId}/xml/`
 export const receiptFilePath = (id, receiptId) => `${einvoicePath(id)}receipts/${receiptId}/file/`
 export const customerCheckPath = (customerId) => `${EINVOICES_PATH}customers/${customerId}/check/`
+export const candidatesPath = (customerId, source) => `${CANDIDATES_PATH}?${new URLSearchParams({ customer_id: String(customerId), source })}`
+// the page of an e-invoice, its flyout open (EInvoicesPage reads `?einvoice=`): an id, never a name
+export const einvoicePagePath = (id) => `/einvoices?tab=all&einvoice=${id}`
 
 export const STATUSES = Object.freeze(['draft', 'generated', 'sent', 'delivered', 'issued_not_delivered', 'rejected', 'discarded'])
 export const STATUS_COLORS = Object.freeze({
@@ -62,6 +68,20 @@ export const isEmail = (value) => EMAIL_RE.test(String(value ?? '').trim())
 export const loadSeries = (options) => apiFetch(SERIES_PATH, options)
 export const loadCodeTables = (day, options) => apiFetch(`${CODE_TABLES_PATH}${day ? `?date=${day}` : ''}`, options)
 export const loadPolicy = (options) => apiFetch(POLICY_PATH, options)
+// what a customer can be billed for (wave G): its partite, newest first, each with the live
+// e-invoice that already bills it ({customer_id, customer_number, source, limit, results})
+export const loadCandidates = (customerId, source, options) => apiFetch(candidatesPath(customerId, source), options)
+
+// "0.00" and "" are not positive, "0.01" is: a decimal string compared without floats
+export const isPositiveDecimal = (value) => /^\d+(\.\d+)?$/.test(String(value ?? '')) && /[1-9]/.test(String(value))
+
+// A refusal 409 charges_invoiced (POST charges/reopen/ and delivery/undo/, wave G): the e-invoice
+// that bills the charges, {einvoiceId, status}, or null for any other error
+export function invoicedCharges(error) {
+  if (!(error instanceof ApiError) || error.code !== 'charges_invoiced') return null
+  const id = Number(error.data?.einvoice_id)
+  return { einvoiceId: Number.isInteger(id) && id > 0 ? id : null, status: error.data?.einvoice_status ?? '' }
+}
 
 // --- texts ------------------------------------------------------------------------------------
 
@@ -93,6 +113,10 @@ function codeValues(data = {}) {
     error_codes: join(data.error_codes),
     allowed: join(data.allowed),
     status: data.status ? statusText(data.status) : '',
+    einvoice_status: data.einvoice_status ? statusText(data.einvoice_status) : '',
+    receipt_kind: data.kind ? i18n.t(`einvoicing.receipt_kinds.${data.kind}`, { defaultValue: data.kind }) : '',
+    effettuazione: dayText(data.effettuazione),
+    notified_on: dayText(data.notified_on),
     deadline: dayText(data.deadline),
     previous_date: dayText(data.previous_date),
     original_date: dayText(data.original_date),
@@ -107,19 +131,40 @@ function codeValues(data = {}) {
   }
 }
 
+// The codes with a text of their own per case: `einvoicing.codes.<code>_<variant>` first
+// (receipt_invalid by its `reason`: doctype, encoding, syntax; invoice_late naming the partita)
+const VARIANTS = Object.freeze({
+  receipt_invalid: (data) => (typeof data.reason === 'string' && /^[a-z_]+$/.test(data.reason) ? data.reason : null),
+  invoice_late: (data) => (data.queue_number ? 'partita' : null),
+})
+
 // The text of a stable code (a refusal of the API, an error or a warning of the checks):
-// einvoicing.codes.<code>, else credits.errors.<code> (the fiscal document and its links), else null
+// einvoicing.codes.<code> (or its variant), else credits.errors.<code> (the fiscal document and
+// its links), else null
 export function codeText(code, data = {}) {
   if (!code) return null
   const values = codeValues(data)
-  for (const key of [`einvoicing.codes.${code}`, `credits.errors.${code}`]) {
+  const variant = VARIANTS[code]?.(data)
+  const keys = [...(variant ? [`einvoicing.codes.${code}_${variant}`] : []), `einvoicing.codes.${code}`, `credits.errors.${code}`]
+  for (const key of keys) {
     if (has(key)) return i18n.t(key, values)
   }
   return null
 }
 
-// A check's error or warning ({code, ...}) as a text: its code's, else the server's detail
-export const itemText = (item) => codeText(item?.code, item) ?? item?.detail ?? String(item?.code ?? '')
+// The queue number of the partita `ticketId` among the lines of `einvoice` (a warning names the
+// partita by its id: invoice_late), or null
+function queueNumberOf(einvoice, ticketId) {
+  if (!ticketId || !Array.isArray(einvoice?.lines)) return null
+  return einvoice.lines.find((line) => line.ticket_id === ticketId && line.queue_number != null)?.queue_number ?? null
+}
+
+// A check's error or warning ({code, ...}) as a text: its code's, else the server's detail;
+// `einvoice` (optional) names the partita of a warning by its queue number
+export const itemText = (item, einvoice = null) => {
+  const number = queueNumberOf(einvoice, item?.ticket_id)
+  return codeText(item?.code, number ? { ...item, queue_number: number } : item) ?? item?.detail ?? String(item?.code ?? '')
+}
 
 // The text of a failed request: the code's, else describeError with the fallback key
 export function errorText(error, fallbackKey) {

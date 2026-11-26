@@ -18,7 +18,8 @@ import { TAB_IDS } from '../features/einvoicing/einvoicingApi'
 // SdI, discarded), "Tutte". An e-invoice opens in its flyout (`?einvoice=<id>`: an id, never a
 // name). With can(user, 'einvoice.issue'), online only: a new draft (`einvoice-new-open`), the SdI
 // receipts imported by hand (`einvoice-receipts-open`), a commercial document of the cash register
-// (`einvoice-rt-open`). The adapter is the manual one (`einvoice-manual-notice`): the office
+// (`einvoice-rt-open`). The other screens open an e-invoice with /einvoices?tab=all&einvoice=<id>
+// (EInvoiceLink). The adapter is the manual one (`einvoice-manual-notice`): the office
 // downloads the XML and uploads it to the SdI itself; nothing is ever sent to a provider from
 // here. The e-invoicing policy is in "Regole amministrative" (EInvoicingPolicyPanel); the mill's
 // FatturaPA data in the settings (MillEInvoiceDataPanel); the customer's in its flyout
@@ -97,6 +98,11 @@ export default function EInvoicesPage({ user }) {
         <NewEInvoiceFlyout
           user={user}
           onClose={() => setCreating(false)}
+          onOpen={(id) => {
+            // the e-invoice that already bills a partita: in the tab "Tutte", whatever its state
+            setCreating(false)
+            update({ tab: 'all', einvoice: id })
+          }}
           onCreated={(draft) => {
             setCreating(false)
             reload()

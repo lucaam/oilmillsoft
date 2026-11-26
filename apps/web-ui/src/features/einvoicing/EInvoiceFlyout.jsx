@@ -45,9 +45,13 @@ import {
 
 const HEADER_FIELDS = Object.freeze(['document_type', 'issued_on', 'series', 'notes', 'payment_method', 'payment_due_date'])
 
+// `series` '' and `auto_date`: after a change of the type the office left them alone, so the
+// server takes the new type's default series (D for a TD24, A for a TD01) and date (wave G):
+// neither is sent, and the form is filled again from the answer
 const formFrom = (einvoice) => ({
   document_type: einvoice.document_type,
   issued_on: einvoice.issued_on ?? '',
+  auto_date: false,
   series: einvoice.series,
   notes: einvoice.notes ?? '',
   payment_method: einvoice.payment_method ?? '',
@@ -55,6 +59,25 @@ const formFrom = (einvoice) => ({
   customer_id: einvoice.customer_id,
   prices_include_vat: Boolean(einvoice.prices_include_vat),
 })
+
+// The form after the office picks `type`: a series and a date it did not touch follow the type
+// (the server's defaults), back to the draft's own when the type is the draft's again
+function withType(form, initial, type) {
+  const changed = type !== initial.document_type
+  const seriesUntouched = form.series === initial.series || form.series === ''
+  const dateUntouched = form.auto_date || form.issued_on === initial.issued_on
+  return {
+    ...form,
+    document_type: type,
+    series: seriesUntouched ? (changed ? '' : initial.series) : form.series,
+    auto_date: changed && dateUntouched,
+    issued_on: dateUntouched ? (changed ? '' : initial.issued_on) : form.issued_on,
+  }
+}
+
+// the line numbers the checks' errors of `code` name (deferred_requires_ddt: the lines to fix)
+const linesWith = (checks, code) => new Set((checks?.errors ?? []).filter((item) => item.code === code && item.line_number != null)
+  .map((item) => item.line_number))
 
 // The flyout of an e-invoice (`einvoice-flyout`), opened from the list or after a creation, its
 // actions those the API names in `actions` and the user's capabilities allow:
@@ -72,7 +95,11 @@ const formFrom = (einvoice) => ({
 // - a rejected one (NS): corrected elsewhere and generated again with its number and date
 //   (`einvoice-regenerate`), or discarded by an administrator (`einvoice-discard`, a reason);
 // - an issued one: the credit note TD04 of the administrators (`einvoice-credit-note`, a reason
-//   and its date), opened as a new draft.
+//   and its date), opened as a new draft; once a credit note that is not discarded exists the API
+//   no longer offers it, and one that certifies reverses the invoice (`credited`, badge
+//   `einvoice-credited`): its partite and sale can be billed again.
+// A change of the type leaves the series and the date the office did not touch to the server
+// (the new type's defaults: D for a TD24), and the form is filled again from the answer.
 // Every write: Idempotency-Key, online only, busy against the double click; the refusals with
 // their code's text (`einvoice-action-error`), the outcome (`einvoice-action-done`: in the flyout,
 // a toast would cover its footer), the warnings of the answer (`einvoice-warnings`).
@@ -197,8 +224,15 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
     if (!einvoice || !form || !draft) return {}
     const initial = formFrom(einvoice)
     const body = {}
+    const typeChanged = form.document_type !== initial.document_type
     for (const field of HEADER_FIELDS) {
-      if (form[field] !== initial[field]) body[field] = form[field] === '' && field !== 'notes' ? null : form[field]
+      // the new type's default series and date: the server picks them (never a null sent here)
+      if (field === 'series' && form.series === '') continue
+      if (field === 'issued_on' && form.auto_date) continue
+      // with a new type the server would take its defaults: what the office chose is sent, even
+      // when it is the draft's own
+      const chosen = typeChanged && (field === 'series' || field === 'issued_on')
+      if (chosen || form[field] !== initial[field]) body[field] = form[field] === '' && field !== 'notes' ? null : form[field]
     }
     if (body.payment_method === null) body.payment_method = ''
     const edited = Object.fromEntries(Object.entries(descriptions).filter(([number, text]) => {
@@ -357,16 +391,31 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
   const set = (field) => (event) => {
     const value = event?.target ? (event.target.type === 'checkbox' ? event.target.checked : event.target.value) : event
     editedRef.current = true
-    setForm((previous) => ({ ...previous, [field]: value }))
+    // a date typed by the office is its own, whatever the type
+    setForm((previous) => ({ ...previous, [field]: value, ...(field === 'issued_on' ? { auto_date: false } : {}) }))
+  }
+  const setType = (event) => {
+    const value = event.target.value
+    editedRef.current = true
+    setForm((previous) => withType(previous, formFrom(einvoice), value))
   }
   const seriesOptions = useMemo(() => {
     if (!einvoice || !form) return []
     const usable = series.filter((row) => row.is_active && row.self_invoice === Boolean(einvoice.self_invoice)
       && (row.document_types ?? []).includes(form.document_type))
     const codes = usable.map((row) => row.code)
-    if (!codes.includes(form.series)) usable.unshift({ code: form.series, description: '' })
-    return usable.map((row) => ({ value: row.code, text: row.description ? `${row.code} · ${row.description}` : row.code }))
-  }, [einvoice, form, series])
+    if (form.series && !codes.includes(form.series)) usable.unshift({ code: form.series, description: '' })
+    const options = usable.map((row) => ({ value: row.code, text: row.description ? `${row.code} · ${row.description}` : row.code }))
+    return form.series === '' ? [{ value: '', text: t('einvoicing.detail.series_auto') }, ...options] : options
+  }, [einvoice, form, series, t])
+  // the date's help: left to the server after a change of the type, the generation's when emptied
+  // (a draft's empty date stays empty), the default of a TD01 of partite (wave G: the server
+  // dates it at their effettuazione)
+  const dateHelp = () => {
+    if (form.auto_date) return t('einvoicing.detail.date_auto')
+    if (!form.issued_on) return t('einvoicing.detail.date_at_generation')
+    return einvoice.source === 'partita' && form.document_type === 'TD01' ? t('einvoicing.detail.date_help_partita') : undefined
+  }
 
   const header = () => {
     if (!einvoice) return <EuiTitle size="m"><h2 id="einvoice-flyout-title">{t('einvoicing.detail.title_loading')}</h2></EuiTitle>
@@ -378,6 +427,14 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
           <EuiFlexItem grow={false}><StatusBadge status={einvoice.status} /></EuiFlexItem>
           <EuiFlexItem grow={false}><EuiBadge color="hollow">{t(`einvoicing.sources.${einvoice.source}`, { defaultValue: einvoice.source })}</EuiBadge></EuiFlexItem>
           {einvoice.self_invoice && <EuiFlexItem grow={false}><EuiBadge color="accent">{t('einvoicing.self_invoice_badge')}</EuiBadge></EuiFlexItem>}
+          {/* reversed by a certifying credit note (TD04): its partite and sale can be billed again */}
+          {einvoice.credited && (
+            <EuiFlexItem grow={false}>
+              <EuiBadge color="warning" iconType="editorUndo" data-test-subj="einvoice-credited">
+                {t('einvoicing.detail.credited')}
+              </EuiBadge>
+            </EuiFlexItem>
+          )}
           <EuiFlexItem grow={false}>
             <EuiText size="s"><span data-test-subj="einvoice-customer">{`${einvoice.customer_number} · ${einvoice.customer_name}`}</span></EuiText>
           </EuiFlexItem>
@@ -393,12 +450,12 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
           <EuiFlexItem style={{ minWidth: 200 }}>
             <EuiFormRow label={t('einvoicing.fields.document_type')} helpText={t(`einvoicing.document_type_help.${form.document_type}`)}>
               <EuiSelect options={INVOICE_TYPES.map((value) => ({ value, text: `${value} · ${t(`einvoicing.document_types.${value}`)}` }))}
-                value={form.document_type} onChange={set('document_type')} data-test-subj="einvoice-form-type" />
+                value={form.document_type} onChange={setType} data-test-subj="einvoice-form-type" />
             </EuiFormRow>
           </EuiFlexItem>
         )}
         <EuiFlexItem style={{ minWidth: 160 }}>
-          <EuiFormRow label={t('einvoicing.fields.issued_on')} helpText={form.issued_on ? undefined : t('einvoicing.detail.date_at_generation')}>
+          <EuiFormRow label={t('einvoicing.fields.issued_on')} helpText={dateHelp()}>
             <EuiFieldText type="date" max={millToday()} value={form.issued_on} onChange={set('issued_on')} data-test-subj="einvoice-form-date" />
           </EuiFormRow>
         </EuiFlexItem>
@@ -473,11 +530,17 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
             <EuiSpacer size="s" />
           </>
         )}
-        <WarningsCallout warnings={warnings} onDismiss={() => setWarnings([])} />
+        <WarningsCallout warnings={warnings} einvoice={einvoice} onDismiss={() => setWarnings([])} />
         {warnings.length > 0 && <EuiSpacer size="s" />}
+        {einvoice.credited && (
+          <>
+            <EuiText size="s" color="subdued"><p data-test-subj="einvoice-credited-help">{t('einvoicing.detail.credited_help')}</p></EuiText>
+            <EuiSpacer size="s" />
+          </>
+        )}
         {einvoice.checks && (
           <>
-            <ChecksCallout checks={einvoice.checks} />
+            <ChecksCallout checks={einvoice.checks} einvoice={einvoice} />
             <EuiSpacer size="m" />
           </>
         )}
@@ -519,6 +582,7 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
         )}
         <EuiTitle size="xxs"><h3>{t('einvoicing.lines.title')}</h3></EuiTitle>
         <LinesTable einvoice={einvoice} editable={draft && canIssue && !lines && !einvoice.self_invoice} descriptions={descriptions}
+          withoutDdt={linesWith(einvoice.checks, 'deferred_requires_ddt')}
           onDescription={(number, text) => {
             editedRef.current = true
             setDescriptions((previous) => ({ ...previous, [number]: text }))

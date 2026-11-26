@@ -24,7 +24,7 @@ import { formatEuro, millToday } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
 import OtherDocumentFields, { otherDocumentError } from './OtherDocumentFields'
-import { DOCUMENT_KINDS, documentLabel, errorText, loadUsableDocuments, newIdempotencyKey, parseAmount } from './creditsApi'
+import { DOCUMENT_KINDS, creditLinkable, documentLabel, errorText, loadUsableDocuments, newIdempotencyKey, parseAmount } from './creditsApi'
 
 // The fiscal document of a delivered partita (review C1, docs/specs/
 // amministrazione-revisione-ondata-e.md): the amount to certify is the delivery's total, cash
@@ -57,7 +57,8 @@ export default function PartitaDocumentFlyout({ ticket, customer, details = {}, 
 
   useEffect(() => {
     let cancelled = false
-    if (customer?.id) loadUsableDocuments(customer.id).then((list) => !cancelled && setDocuments(list)).catch(() => {})
+    // never an e-invoice of the SdI: its partite are those it bills (einvoice_links_immutable)
+    if (customer?.id) loadUsableDocuments(customer.id).then((list) => !cancelled && setDocuments(list.filter(creditLinkable))).catch(() => {})
     return () => { cancelled = true }
   }, [customer?.id])
 

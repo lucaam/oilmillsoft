@@ -135,10 +135,17 @@ export async function fetchCounted(path, { signal } = {}) {
   return rows
 }
 
-// the documents a payment of this customer may use: its own and those of nobody, not voided
-export function loadUsableDocuments(customerId) {
-  return fetchCounted(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
+// the documents a payment of this customer may use: its own and those of nobody, not voided,
+// that certify (wave G: `linkable` false for a credit note, a self-invoice, an RT void or return,
+// refused with document_not_linkable)
+export async function loadUsableDocuments(customerId) {
+  const rows = await fetchCounted(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
+  return rows.filter((document) => document.linkable !== false)
 }
+
+// the documents a partita may be linked to: the usable ones that are not an e-invoice of the SdI
+// (its partite are those it bills: 409 einvoice_links_immutable)
+export const creditLinkable = (document) => document.linkable !== false && !document.einvoice_id
 
 export function documentLabel(t, document) {
   if (!document) return '—'
