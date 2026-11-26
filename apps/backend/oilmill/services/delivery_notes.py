@@ -33,7 +33,8 @@ parere-ondata-f.md §1, decisions 6-8 and 10; DPR 472/1996 art. 1 c. 3, DPR 441/
 
 Wave G (WG-S): ``issue_pomace``, the DDT of a pomace exit (kind ``pomace``, one ``pomace`` line with
 its kg and weighing, the recipient the counterparty), in the same series per year; voided and
-printed as the others (the PDF names the "Destinatario").
+printed as the others (the PDF names the "Destinatario"). A G5 or G9 exit without a counterparty
+goes to the mill's own site (``customer`` null, the recipient ``own_site_recipient``: S-8).
 
 Lock order (§1.4): the tanks of the lots and of the bulk withdrawals (``bottling.lock_for_ddt``,
 as a TL and its reversal: the SIAN lines the hooks write reference them, and the deferred foreign
@@ -396,7 +397,8 @@ def void(note_id, *, reason, actor):
         bulk_tanks = found.lines.filter(tank_movement__isnull=False).values_list("tank_movement__storage_tank_id", flat=True)
         order_ids = bottling.lock_for_ddt(run_ids, tank_ids=list(bulk_tanks))
         list(BottlingRun.objects.select_for_update().filter(pk__in=run_ids).order_by("id").values_list("id", flat=True))
-        note = DeliveryNote.objects.select_for_update().select_related("customer").get(pk=note_id)
+        # of=self: the customer is null for a DDT of the pomace to the mill's own site (an outer join)
+        note = DeliveryNote.objects.select_for_update(of=("self",)).select_related("customer").get(pk=note_id)
         if note.status != DeliveryNote.STATUS_ISSUED:
             raise BottlingError(409, "already_voided", "Il DDT è già annullato.", note_id=note.id)
         note.status = DeliveryNote.STATUS_VOIDED
@@ -409,7 +411,8 @@ def void(note_id, *, reason, actor):
         if note.kind == DeliveryNote.KIND_POMACE:  # wave G (WG-S): the pomace tab reloads
             staff_alerts.publish("pomace.updated", actor=actor, note_id=note.id)
         audit("ddt.voided", {"note_id": note.id, "year": note.year, "number": note.number,
-                             "customer_number": note.customer.customer_number, "reason": reason, "order_ids": order_ids,
+                             "customer_number": note.customer.customer_number if note.customer_id else None, "reason": reason,
+                             "order_ids": order_ids,
                              "reopened_order_ids": reopened}, actor=actor, target=note)
         staff_alerts.publish(EVENT, note_id=note.id, order_ids=order_ids)
     return note, reopened
@@ -428,6 +431,19 @@ POMACE_REASONS = {
 POMACE_RETURN_REASON = "Restituzione sansa vergine di oliva della molitura conto terzi"
 POMACE_DESCRIPTION = "Sansa vergine di oliva"
 RECIPIENT_TITLE = "Destinatario"
+# G5 (another establishment of the mill) and G9 (a reuse in the mill's company): without a
+# counterparty the DDT goes to the mill's own site (the domain review, S-8)
+OWN_SITE_DESTINATIONS = frozenset({"own_establishment", "own_reuse"})
+OWN_SITE_LABEL = "Sede propria del mittente"
+
+
+def own_site_recipient(config) -> dict:
+    """The mill itself as the recipient of a DDT of the pomace to its own site (S-8): its legal
+    name and the plant's address (else the registered office); no customer number. The place of
+    destination, when it is another establishment, goes in the notes of the DDT."""
+    return {"customer_number": None, "name": config.legal_name.strip(),
+            "address": (config.plant_address or "").strip() or (config.registered_office or "").strip(), "city": "",
+            "country": "", "own_site": True}
 
 
 def issue_pomace(movement_id, *, issued_on=None, backdate_reason="", reason=None, transport_by=None, carrier_name="",
@@ -471,10 +487,14 @@ def issue_pomace(movement_id, *, issued_on=None, backdate_reason="", reason=None
             raise BottlingError(400, "ddt_before_exit", f"Il DDT non può precedere l'uscita del {exit_day:%d/%m/%Y}.",
                                 field="issued_on", not_before=exit_day.isoformat())
         customer = movement.counterparty if movement.kind == PM.KIND_EXIT else movement.owner
-        if customer is None:
+        # S-8: a G5 transfer to another site of the mill, or a G9 reuse in its company, without a
+        # counterparty goes to the mill itself: the recipient is the mill's own site
+        own_site = customer is None and movement.kind == PM.KIND_EXIT and movement.destination in OWN_SITE_DESTINATIONS
+        if customer is None and not own_site:
             raise BottlingError(409, "counterparty_required", "Il DDT richiede la controparte dell'uscita.", movement_id=movement.pk)
-        if not (customer.full_name or customer.last_name or customer.first_name):
+        if customer is not None and not (customer.full_name or customer.last_name or customer.first_name):
             raise BottlingError(409, "recipient_data_missing", "Il destinatario non ha un nominativo.", customer_id=customer.id)
+        addressee = own_site_recipient(config) if own_site else recipient(customer)
         causale = causale or (POMACE_RETURN_REASON if movement.kind == PM.KIND_CUSTOMER_RETURN
                               else POMACE_REASONS.get(movement.destination, DeliveryNote.POMACE_SALE_REASON))
         year = day.year
@@ -494,7 +514,7 @@ def issue_pomace(movement_id, *, issued_on=None, backdate_reason="", reason=None
         kg_text = text(movement.kg)
         note.snapshot = {
             "version": 1, "kind": DeliveryNote.KIND_POMACE, "number": number, "year": year, "issued_on": day.isoformat(),
-            "sender": sender(config), "recipient": recipient(customer), "recipient_title": RECIPIENT_TITLE,
+            "sender": sender(config), "recipient": addressee, "recipient_title": RECIPIENT_TITLE,
             "carrier": {"transport_by": transport_by, "name": carrier_name}, "reason": causale,
             "packages_count": packages_count, "notes": notes,
             "lines": [{"kind": DeliveryNoteLine.KIND_POMACE, "movement_id": movement.pk, "weighing_id": movement.weighing_id,
@@ -510,14 +530,15 @@ def issue_pomace(movement_id, *, issued_on=None, backdate_reason="", reason=None
         sian_hooks.on_delivery_note(note, actor=actor)
         audit("ddt.issued", {
             "note_id": note.id, "kind": note.kind, "year": year, "number": number, "issued_on": day.isoformat(),
-            "customer_number": customer.customer_number, "movement_id": movement.pk,
+            "customer_number": customer.customer_number if customer is not None else None, "own_site": own_site,
+            "movement_id": movement.pk,
             "lines": [{"kind": DeliveryNoteLine.KIND_POMACE, "movement_id": movement.pk, "kg": kg_text}],
             "total_liters": text(ZERO), "total_kg": kg_text, "transport_by": transport_by, "has_carrier": bool(carrier_name),
             "order_ids": [], "closed_order_ids": [], "backdated_days": backdate["days"] if backdate else 0,
             "backdate_reason": backdate_reason,
         }, actor=actor, target=note)
         staff_alerts.publish("pomace.updated", actor=actor, note_id=note.id, movement_id=movement.pk)
-    if not recipient(customer)["address"]:
+    if customer is not None and not addressee["address"]:
         warnings.append({"code": "recipient_address_missing", "severity": "info", "customer_id": customer.id})
     if not (config.plant_address or "").strip():
         warnings.append({"code": "plant_address_missing", "severity": "info"})
@@ -570,7 +591,8 @@ def _party_rows(snapshot):
             f"Stabilimento: {who['plant_address']}" if who.get("plant_address") else "",
             f"P. IVA {who['vat_number']}" if who.get("vat_number") else "",
             f"C.F. {who['tax_code']}" if who.get("tax_code") and who.get("tax_code") != who.get("vat_number") else ""]
-    right = [to.get("name"), to.get("address"), to.get("city"), to.get("country"), f"Cliente n. {to.get('customer_number')}"]
+    right = [to.get("name"), to.get("address"), to.get("city"), to.get("country"),
+             OWN_SITE_LABEL if to.get("own_site") else f"Cliente n. {to.get('customer_number')}"]
     left = [item for item in left if item]
     right = [item for item in right if item]
     # wave G (WG-S): the DDT of the pomace names a recipient, not the owner of the oil

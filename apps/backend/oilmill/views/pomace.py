@@ -21,10 +21,14 @@ anonymous users get 403.
   ``pomace_not_customer``, ``partita_not_milled``;
 - ``pomace/opening-balance/`` POST ``{kg, occurred_at?, reason}`` (stock_adjustment_roles);
 - ``pomace/movements/{id}/reverse/`` POST ``{reason}`` (stock_adjustment_roles); 409
-  ``not_reversible``, ``use_source_action``, ``already_reversed``, ``delivery_note_issued``;
+  ``not_reversible``, ``use_source_action``, ``already_reversed``, ``delivery_note_issued``,
+  ``movement_in_event`` (a wet pomace exit in a spreading event not voided: ``event_id``; the
+  movement's ``reversible`` is false and ``spreading_event_id`` names it);
 - ``pomace/movements/{id}/ddt/`` POST ``{issued_on?, backdate_reason?, reason?, transport_by?,
   carrier_name?, packages_count?, notes?}`` → 201 ``{note, warnings}`` (the PDF, the list and the
-  void are the delivery notes' own paths, ``delivery-notes/{id}/pdf/``, ``.../void/``);
+  void are the delivery notes' own paths, ``delivery-notes/{id}/pdf/``, ``.../void/``); a G5 or
+  G9 exit without a counterparty goes to the mill's own site (``note.customer`` null,
+  ``note.recipient.own_site`` true);
 - ``pomace/movements/{id}/fir/`` GET: the FIR (protected archive, ``no-store``);
 - ``pomace/inventories/`` GET (paginated), POST (multipart with ``report_file``, or JSON):
   ``{counted_on?, physical_kg, notes?}`` → 201 ``{inventory, movement}``;
@@ -34,12 +38,14 @@ anonymous users get 403.
 - ``pomace/partite/`` GET (``customer_keeps=true``: the partite whose customer keeps the pomace,
   of the current campaign); ``pomace/partite/{ticket_id}/`` GET, PATCH ``{customer_keeps_pomace:
   true | false | null}``;
-- ``vegetation-water/containers/`` GET (with stock, age and its state), POST;
+- ``vegetation-water/containers/`` GET (with stock, age and its state, ``storage_notice_missing``), POST;
   ``vegetation-water/containers/{id}/`` GET, PATCH;
 - ``vegetation-water/movements/`` GET (paginated; ``container_id``), POST (JSON, or multipart for a
   ``waste_exit`` with ``fir_file``): ``{container_id, kind, m3, occurred_at?, milling_batch_id?,
   counterparty_id?, carrier_text?, transport_document?, eer_code?, fir_number?, reason?}``; 409
-  ``stock_negative``; ``vegetation-water/transfers/`` POST ``{from_container_id, to_container_id,
+  ``stock_negative`` (at the moment of the movement or a later one: ``at``, ``day``); the warnings
+  ``container_over_volume`` and ``storage_notice_missing`` of an inflow;
+  ``vegetation-water/transfers/`` POST ``{from_container_id, to_container_id,
   m3, occurred_at?, reason?}``; ``vegetation-water/movements/{id}/reverse/`` POST ``{reason}``
   (stock_adjustment_roles); ``vegetation-water/movements/{id}/fir/`` GET;
 - ``admin-policy/spreading/`` (G0) and the spreading's paths: views/spreading.py.
@@ -153,7 +159,7 @@ def sian_heads(keys) -> dict:
 
 def _movements_queryset():
     return PM.objects.select_related("owner", "counterparty", "ticket__campaign", "delivery_note", "campaign", "created_by",
-                                     "reversed_by")
+                                     "reversed_by", "spreading_event")
 
 
 def movement_payloads(rows):
@@ -172,6 +178,8 @@ def movement_payload(movement, *, heads=None):
         heads = sian_heads([key])
     live = reversal is None and movement.kind != PM.KIND_REVERSAL
     note_issued = note is not None and note.status == "issued"
+    event = getattr(movement, "spreading_event", None)  # None without one (the reverse one-to-one)
+    in_event = event is not None and event.voided_at is None
     ticket = movement.ticket
     return {
         "id": movement.id,
@@ -201,7 +209,8 @@ def movement_payload(movement, *, heads=None):
         "reason": movement.reason,
         "reverses_id": movement.reverses_id,
         "reversed_by_id": reversal.id if reversal is not None else None,
-        "reversible": live and movement.kind in pomace.REVERSIBLE_KINDS and not note_issued,
+        "reversible": live and movement.kind in pomace.REVERSIBLE_KINDS and not note_issued and not in_event,
+        "spreading_event_id": event.id if in_event else None,
         "source_action": pomace.SOURCE_ACTIONS.get(movement.kind),
         "ddt_allowed": live and movement.kind in (PM.KIND_EXIT, PM.KIND_CUSTOMER_RETURN) and not note_issued
         and movement.destination != PM.DESTINATION_WASTE,
@@ -520,6 +529,8 @@ def container_payload(container, *, stocks=None, ages=None, limits=None):
         "location": container.location,
         "storage_notice_ref": container.storage_notice_ref,
         "storage_notice_date": container.storage_notice_date.isoformat() if container.storage_notice_date else None,
+        # L. 574/1996 art. 6: the storage is notified to the mayor beforehand (S-6)
+        "storage_notice_missing": not (container.storage_notice_ref or "").strip(),
         "is_default": container.is_default,
         "is_active": container.is_active,
         "notes": container.notes,

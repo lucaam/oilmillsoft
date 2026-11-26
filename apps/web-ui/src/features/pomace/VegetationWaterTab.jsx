@@ -40,13 +40,16 @@ const AGE_COLORS = { ok: 'success', warning: 'warning', over: 'danger' }
 // - the containers (`vegwater-containers`, rows `vegwater-container-<code>`) with stock, volume and
 //   the FIFO age of the oldest water (`vegwater-age-<code>`: warning from av_storage_warning_days,
 //   over the storage limit of L. 574/1996 art. 6 the reconciliation item AV_STORAGE_OVER_30_DAYS;
-//   the callout `vegwater-over-callout`); a container is created and edited in a modal
-//   (`vegwater-container-new`, `vegwater-container-edit-<code>`), one is the default of the millings;
-// - the movements (`vegwater-movements`): the estimate of each milling (its measure prevails:
-//   `vegwater-measure-<id>`), the exits as waste with EER, FIR and its file (`fir_required`), the
-//   losses and the opening balance with a reason, the transfers (`vegwater-transfer-new`), the
-//   reversal (`vegwater-reverse-<id>`, stock.adjust); the physical stock never goes below zero
-//   (409 `stock_negative`).
+//   the callout `vegwater-over-callout`); a container without the storage notice to the mayor
+//   (art. 6) is marked (`vegwater-storage-notice-missing-<code>`) and warns when it receives water;
+//   a container is created and edited in a modal (`vegwater-container-new`,
+//   `vegwater-container-edit-<code>`), one is the default of the millings;
+// - the movements (`vegwater-movements`): the estimate of each milling (its measure prevails and is
+//   dated the milling: `vegwater-measure-<id>`), the exits as waste with EER, FIR and its file
+//   (`fir_required`), the losses and the opening balance with a reason, the transfers
+//   (`vegwater-transfer-new`), the reversal (`vegwater-reverse-<id>`, stock.adjust); the physical
+//   stock never goes below zero, on the day of the movement nor on a later one (409
+//   `stock_negative` with the day).
 // Contract: { user }; its own data through lib/api.js, writes with can(user, 'byproducts.pomace'),
 // reloads on onDataChanged(['pomace.', 'spreading.']).
 export default function VegetationWaterTab({ user }) {
@@ -107,7 +110,16 @@ export default function VegetationWaterTab({ user }) {
 
   const over = containers.filter((row) => row.age_state === 'over')
   const containerColumns = [
-    { field: 'code', name: t('pomace.water.code'), render: (code, row) => <span>{code}{row.is_default ? <> <EuiBadge color="hollow">{t('pomace.water.default')}</EuiBadge></> : null}</span> },
+    {
+      field: 'code', name: t('pomace.water.code'),
+      render: (code, row) => (
+        <span>
+          {code}{row.is_default ? <> <EuiBadge color="hollow">{t('pomace.water.default')}</EuiBadge></> : null}
+          {/* L. 574/1996 art. 6: the storage is notified to the mayor beforehand */}
+          {row.storage_notice_missing ? <> <EuiBadge color="warning" data-test-subj={`vegwater-storage-notice-missing-${code}`}>{t('pomace.water.storage_notice_missing')}</EuiBadge></> : null}
+        </span>
+      ),
+    },
     { field: 'name', name: t('pomace.water.name') },
     { field: 'stock_m3', name: t('pomace.water.stock'), align: 'right', render: (value, row) => <span data-test-subj={`vegwater-stock-${row.code}`}>{m3Text(value)}</span> },
     { field: 'volume_m3', name: t('pomace.water.volume'), align: 'right', render: (value) => m3Text(value) },
@@ -332,7 +344,8 @@ function WaterMovementModal({ containers, measure, onClose, onSaved }) {
   const changed = (setter) => (value) => { reset(); setter(value) }
   const submit = () => {
     const fields = {
-      container_id: Number(containerId), kind, m3: amount, ...(day !== millToday() ? { occurred_at: day } : {}),
+      // a measure is of its milling: the server dates it the completion
+      container_id: Number(containerId), kind, m3: amount, ...(!measure && day !== millToday() ? { occurred_at: day } : {}),
       ...(reason.trim() ? { reason: reason.trim() } : {}), ...(measure ? { milling_batch_id: measure.milling_batch_id } : {}),
       ...(waste ? { eer_code: eer.trim(), fir_number: firNumber.trim(), ...(counterparty ? { counterparty_id: Number(counterparty) } : {}),
         ...(carrier.trim() ? { carrier_text: carrier.trim() } : {}), ...(transport.trim() ? { transport_document: transport.trim() } : {}) } : {}),
@@ -355,9 +368,13 @@ function WaterMovementModal({ containers, measure, onClose, onSaved }) {
       <EuiFormRow label={t('pomace.water.m3')} isInvalid={m3 !== '' && !amount}>
         <EuiFieldText inputMode="decimal" append="m³" value={m3} onChange={(event) => changed(setM3)(event.target.value)} data-test-subj="vegwater-movement-m3" />
       </EuiFormRow>
-      <EuiFormRow label={t('pomace.exit.date')}>
-        <EuiFieldText type="date" value={day} max={millToday()} onChange={(event) => changed(setDay)(event.target.value)} data-test-subj="vegwater-movement-date" />
-      </EuiFormRow>
+      {measure ? (
+        <EuiText size="xs" color="subdued"><p data-test-subj="vegwater-movement-measure-date">{t('pomace.water.measure_date', { when: formatDateTime(measure.occurred_at) })}</p></EuiText>
+      ) : (
+        <EuiFormRow label={t('pomace.exit.date')} helpText={t('pomace.water.date_help')}>
+          <EuiFieldText type="date" value={day} max={millToday()} onChange={(event) => changed(setDay)(event.target.value)} data-test-subj="vegwater-movement-date" />
+        </EuiFormRow>
+      )}
       {waste && (
         <>
           <EuiCallOut size="s" color="warning" iconType="warning" title={t('pomace.exit.waste_title')}><p>{t('pomace.water.waste_help')}</p></EuiCallOut>

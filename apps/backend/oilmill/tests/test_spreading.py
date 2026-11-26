@@ -18,6 +18,7 @@ from oilmill.models import (
     AdminPolicy,
     AuditEvent,
     Campaign,
+    ProtectedFile,
     SpreadingEvent,
     SpreadingNotice,
     SpreadingRuleSet,
@@ -30,6 +31,7 @@ from oilmill.tests.adm3_helpers import mill_data
 from oilmill.tests.factories import (
     CustomerFactory,
     ProcessingLineFactory,
+    ProtectedFileFactory,
     SpreadingNoticeFactory,
     SpreadingNoticePlotFactory,
     SpreadingParcelFactory,
@@ -68,18 +70,30 @@ def region(name="national"):
     AdminPolicy.objects.filter(pk=1).update(spreading_region=name)
 
 
+def report():
+    return ProtectedFileFactory(kind=ProtectedFile.KIND_TECHNICAL_REPORT, filename="relazione.pdf")
+
+
 def sent_notice(parcel, *, sent_on=date(2026, 9, 1), material=WATER, planned="500.000", rule_set=None, **fields):
+    """A sent notice of ``parcel`` with its technical report (``report_file=None``: without), its
+    spreading year from the rule set (as services.spreading computes it)."""
     rule_set = rule_set or SpreadingRuleSet.objects.get(region=AdminPolicy.get_current().spreading_region)
-    fields.setdefault("form", SpreadingNotice.FORM_AVS)  # AVS: no technical report expected
+    fields.setdefault("form", SpreadingNotice.FORM_AVS)
+    if "report_file" not in fields:
+        fields["report_file"] = report()
+    period_from = fields.pop("period_from", date(2026, 7, 1))
     notice = SpreadingNoticeFactory(comune_code=parcel.comune_code, rule_set=rule_set, status=SpreadingNotice.STATUS_SENT,
-                                    sent_on=sent_on, period_from=fields.pop("period_from", date(2026, 7, 1)),
-                                    period_to=fields.pop("period_to", date(2027, 6, 30)), year_start=date(2026, 7, 1), **fields)
+                                    sent_on=sent_on, period_from=period_from, period_to=fields.pop("period_to", date(2027, 6, 30)),
+                                    year_start=spreading.year_start(rule_set, period_from), **fields)
     SpreadingNoticePlotFactory(notice=notice, parcel=parcel, material=material, planned_m3=D(planned))
     return notice
 
 
+DECLARED = {"declared_no_vegetable_crops": True, "declared_soil_suitable": True}
+
+
 def event(client, parcel, m3, *, day=None, material=WATER, **fields):
-    body = {"parcel_id": parcel.id, "material": material, "m3": m3, **fields}
+    body = {"parcel_id": parcel.id, "material": material, "m3": m3, **DECLARED, **fields}
     if day is not None:
         body["spread_on"] = day
     return h.post(client, EVENTS, body)
@@ -198,7 +212,9 @@ def test_an_event_needs_a_sent_notice_of_the_plot_and_the_mill_needs_a_plant_cyc
 def test_the_warnings_of_an_event(office):
     region()
     parcel = SpreadingParcelFactory(exclusions_checked_on=date(2025, 1, 1))
-    sent_notice(parcel, planned="10.000", period_from=date(2026, 12, 1), period_to=date(2027, 3, 31), form=SpreadingNotice.FORM_AV1)
+    # its period is over, its year (365 days from 1/7) is not: a warning
+    sent_notice(parcel, planned="10.000", period_from=date(2026, 7, 1), period_to=date(2026, 10, 31), form=SpreadingNotice.FORM_AV1,
+                report_file=None)
     SpreadingEvent.objects.create(spread_on=date(2026, 11, 1), parcel=parcel, material=POMACE, m3=D("1.000"),
                                   notice=sent_notice(parcel, material=POMACE))
     codes = [item["code"] for item in event(office, parcel, "12.000").json()["warnings"]]
@@ -338,7 +354,7 @@ def test_two_events_at_once_never_exceed_the_limit(monkeypatch):
         close_old_connections()
         try:
             barrier.wait()
-            spreading.record_event({"parcel_id": parcel.id, "material": WATER, "m3": "100.000"}, actor=actor)
+            spreading.record_event({"parcel_id": parcel.id, "material": WATER, "m3": "100.000", **DECLARED}, actor=actor)
             outcomes.append("ok")
         except spreading.PomaceError as exc:
             outcomes.append(exc.code)
@@ -352,3 +368,199 @@ def test_two_events_at_once_never_exceed_the_limit(monkeypatch):
         thread.join()
     assert sorted(outcomes) == ["ok", "spreading_limit_exceeded"]
     assert SpreadingEvent.objects.filter(parcel=parcel).count() == 1
+
+
+# --- the fix round of wave G (domain review S-1...S-8, backend review #5, #12) -----------------
+
+ORDINANCES = "/api/v1/spreading/ordinances/"
+
+
+def test_s1_an_event_outside_the_spreading_year_of_the_notice_is_refused(office):
+    region()  # any 365 days: the year of a notice runs 365 days from the start of its period
+    parcel = SpreadingParcelFactory(exclusions_checked_on=date(2026, 10, 1))
+    old = sent_notice(parcel, sent_on=date(2024, 12, 1), period_from=date(2025, 1, 10), period_to=date(2025, 3, 31))
+    response = event(office, parcel, "1.000")
+    body = response.json()
+    assert (response.status_code, body["code"], body["reason"], body["notice_id"], body["year_from"], body["year_to"]) == (
+        409, "notice_missing", "outside_notice_year", old.id, "2025-01-10", "2026-01-09")
+    assert event(office, parcel, "1.000", notice_id=old.id).json()["reason"] == "outside_notice_year"
+    assert not SpreadingEvent.objects.exists()
+    # within its year but outside its period: recorded with a warning
+    response = event(office, parcel, "1.000", day="2025-11-20")
+    assert response.status_code == 201, response.content
+    assert [item["code"] for item in response.json()["warnings"]] == ["event_outside_notice_period"]
+
+
+def test_s1_the_fixed_year_of_the_region_bounds_the_notice(office):
+    region("campania")  # the year from 1 September
+    parcel = SpreadingParcelFactory(exclusions_checked_on=date(2026, 6, 1))
+    notice = sent_notice(parcel, sent_on=date(2025, 10, 1), period_from=date(2025, 12, 1), period_to=date(2026, 3, 31))
+    payload = office.get(f"{NOTICES}{notice.id}/").json()
+    assert (payload["year_start"], payload["year_from"], payload["year_to"]) == ("2025-09-01", "2025-09-01", "2026-08-31")
+    response = event(office, parcel, "1.000", day="2026-08-20")
+    assert response.status_code == 201 and "event_outside_notice_period" in [item["code"] for item in response.json()["warnings"]]
+    response = event(office, parcel, "1.000", day="2026-09-05")
+    assert (response.status_code, response.json()["code"], response.json()["year_to"]) == (409, "notice_missing", "2026-08-31")
+
+
+def test_s3_every_notice_needs_its_technical_report_or_a_confirmation_to_be_sent(office):
+    region()
+    parcel = SpreadingParcelFactory(exclusions_checked_on=date(2026, 10, 1))
+    created = h.post(office, NOTICES, {"comune_code": parcel.comune_code, "recipient": "Sindaco", "form": "AVS",
+                                       "period_from": "2026-11-01", "period_to": "2027-03-31",
+                                       "plots": [{"parcel_id": parcel.id, "material": WATER, "planned_m3": "50"}]}).json()
+    assert created["form"] == "AVS" and [item["code"] for item in created["warnings"]] == ["technical_report_missing"]
+    url = f"{NOTICES}{created['id']}/send/"
+    refused = h.post(office, url, {"sent_on": "2026-10-01"})
+    assert (refused.status_code, refused.json()["code"], refused.json()["warnings"][0]["code"]) == (
+        409, "confirmation_required", "technical_report_missing")
+    assert h.post(office, url, {"acknowledge": {"code": "technical_report_missing"}}).json()["code"] == "invalid_value"
+    assert SpreadingNotice.objects.get(pk=created["id"]).status == SpreadingNotice.STATUS_DRAFT
+    sent = h.post(office, url, {"sent_on": "2026-10-01", "acknowledge": ["technical_report_missing"]})
+    assert sent.status_code == 200, sent.content
+    assert AuditEvent.objects.get(event_type="spreading.notice_sent").payload["acknowledged"] == ["technical_report_missing"]
+    response = event(office, parcel, "1.000")
+    assert response.status_code == 201 and "technical_report_missing" in [item["code"] for item in response.json()["warnings"]]
+
+
+def test_s4_the_conditions_of_the_day_are_declared_at_every_spreading(office):
+    region()
+    parcel = SpreadingParcelFactory(sheet="12", parcel="777", exclusions_checked_on=date(2026, 10, 1))
+    notice = sent_notice(parcel)
+    response = h.post(office, EVENTS, {"parcel_id": parcel.id, "material": WATER, "m3": "1.000"})
+    assert (response.status_code, response.json()["code"], response.json()["missing"]) == (
+        400, "declaration_required", ["declared_no_vegetable_crops", "declared_soil_suitable"])
+    assert event(office, parcel, "1.000", declared_soil_suitable=False).json()["missing"] == ["declared_soil_suitable"]
+    assert event(office, parcel, "1.000", declared_no_vegetable_crops="true").json()["missing"] == ["declared_no_vegetable_crops"]
+    assert not SpreadingEvent.objects.exists()
+    response = event(office, parcel, "1.000")
+    assert response.status_code == 201, response.content
+    assert (response.json()["declared_no_vegetable_crops"], response.json()["declared_soil_suitable"]) == (True, True)
+    stored = SpreadingEvent.objects.get()
+    assert (stored.declared_no_vegetable_crops, stored.declared_soil_suitable) == (True, True)
+    assert AuditEvent.objects.get(event_type="spreading.event_recorded").payload["declarations"] == list(spreading.DECLARATIONS)
+    lines = office.get(f"{EVENTS}export/?notice_id={notice.id}").content.decode("utf-8-sig").splitlines()
+    assert lines[0].endswith("annullato;dichiarato_senza_colture_orticole;dichiarato_terreno_idoneo")
+    assert lines[1].endswith(";N;S;S")
+
+
+def test_s5_the_mayors_ordinance_suspends_the_spreading_of_its_comune(office, admin):
+    region()
+    parcel = SpreadingParcelFactory(exclusions_checked_on=date(2026, 10, 1))
+    elsewhere = SpreadingParcelFactory(comune_code="072011", exclusions_checked_on=date(2026, 10, 1))
+    sent_notice(parcel)
+    sent_notice(elsewhere)
+    response = h.post(office, ORDINANCES, {"comune_code": parcel.comune_code, "reference": "Ord. 12/2026", "issued_on": "2026-11-20",
+                                           "valid_from": "2026-11-21", "suspended": True})
+    assert response.status_code == 201, response.content
+    ordinance = response.json()
+    assert [row["id"] for row in office.get("/api/v1/spreading/status/").json()["ordinances"]] == [ordinance["id"]]
+    refused = event(office, parcel, "1.000")
+    assert (refused.status_code, refused.json()["code"], refused.json()["ordinance_id"]) == (409, "spreading_suspended", ordinance["id"])
+    assert office.get(f"{PARCELS}{parcel.id}/").json()["usage"][WATER]["suspended_by"] == ordinance["id"]
+    assert event(office, parcel, "1.000", day="2026-11-20").status_code == 201  # the day before
+    assert event(office, elsewhere, "1.000").status_code == 201  # another comune
+    revoke = f"{ORDINANCES}{ordinance['id']}/revoke/"
+    assert h.post(office, revoke, {"reason": h.REASON}).status_code == 403
+    revoked = h.post(admin, revoke, {"reason": h.REASON})
+    assert revoked.status_code == 200 and revoked.json()["revoked_at"]
+    assert h.post(admin, revoke, {"reason": h.REASON}).json()["code"] == "already_revoked"
+    assert event(office, parcel, "1.000").status_code == 201
+    assert office.get(f"{ORDINANCES}?include_revoked=false").json() == []
+    assert [audit.event_type for audit in AuditEvent.objects.filter(event_type__startswith="spreading.ordinance").order_by("id")] == [
+        "spreading.ordinance_recorded", "spreading.ordinance_revoked"]
+
+
+def test_s5_a_reduced_limit_lowers_the_rule_set_and_holds_the_later_windows(office):
+    region()
+    parcel = SpreadingParcelFactory(exclusions_checked_on=date(2026, 10, 1))  # 2 ha at 80 m³/ha: 160
+    sent_notice(parcel)
+    response = h.post(office, ORDINANCES, {"comune_code": parcel.comune_code, "reference": "Ord. 13/2026", "issued_on": "2026-11-01",
+                                           "valid_from": "2026-11-01", "av_limit_m3_ha": "20.000"})
+    ordinance = response.json()
+    assert (ordinance["limits"], ordinance["suspended"]) == ({WATER: "20.000", POMACE: None}, False)
+    usage = office.get(f"{PARCELS}{parcel.id}/").json()["usage"][WATER]
+    assert (usage["limit_m3_ha"], usage["allowed_m3"], usage["ordinance_id"]) == ("20.000", "40.000", ordinance["id"])
+    assert event(office, parcel, "30.000", day="2026-11-20").status_code == 201
+    refused = event(office, parcel, "10.001").json()
+    assert (refused["code"], refused["limit_m3_ha"], refused["allowed_m3"], refused["ordinance_id"]) == (
+        "spreading_limit_exceeded", "20.000", "40.000", ordinance["id"])
+    # on 15/10 the rule set's 80 m³/ha holds, but the year ending on 20/11 is under the ordinance
+    refused = event(office, parcel, "20.000", day="2026-10-15").json()
+    assert (refused["code"], refused["window_to"], refused["limit_m3_ha"]) == ("spreading_limit_exceeded", "2026-11-20", "20.000")
+    assert event(office, parcel, "10.000", day="2026-10-15").status_code == 201  # 30 + 10 = 40
+
+
+def test_ordinances_validation_and_permissions(office):
+    region()
+    base = {"comune_code": "072006", "reference": "Ord. 1/2026", "issued_on": "2026-11-01", "valid_from": "2026-11-01"}
+    assert h.post(office, ORDINANCES, base).json()["code"] == "ordinance_empty"
+    for extra, code in (({"comune_code": "BARI"}, "invalid_comune_code"), ({"reference": ""}, "invalid_reference"),
+                        ({"valid_to": "2026-10-01"}, "invalid_period"), ({"issued_on": "2026-12-01"}, "invalid_date"),
+                        ({"suspended": "yes"}, "invalid_value")):
+        assert h.post(office, ORDINANCES, {**base, "suspended": True, **extra}).json()["code"] == code, extra
+    assert h.post(office, ORDINANCES, {**base, "av_limit_m3_ha": "0"}).json()["code"] == "invalid_quantity"
+    assert h.post(office, ORDINANCES, {**base, "wet_pomace_limit_m3_ha": "1.0001"}).json()["code"] == "invalid_decimal"
+    for role in h.ROLES:
+        client = Client()
+        h.login(client, role)
+        allowed = role in STAFF
+        assert client.get(ORDINANCES).status_code == (200 if allowed else 403)
+        assert h.post(client, ORDINANCES, {**base, "suspended": True}).status_code == (201 if allowed else 403), role
+    assert Client().get(ORDINANCES).status_code in (401, 403)
+
+
+def test_s7_the_note_of_the_national_wet_pomace_limit():
+    import importlib
+
+    from django.apps import apps as django_apps
+
+    migration = importlib.import_module("oilmill.migrations.0107_wgs_fix_national_wet_pomace_note")
+    assert migration.SEEDED == h.SEED_0091.RULE_SETS[0]["notes"]
+    national = SpreadingRuleSet.objects.get(region="national")
+    assert national.notes == migration.REWRITTEN and "art. 1 c. 2" in national.notes
+    assert (national.wet_pomace_traditional_m3_ha, national.wet_pomace_continuous_m3_ha) == (None, None)  # the default stays
+    migration.backward(django_apps, None)
+    national.refresh_from_db()
+    assert national.notes == migration.SEEDED
+    SpreadingRuleSet.objects.filter(pk=national.pk).update(notes="Nota del consulente ambientale")
+    migration.forward(django_apps, None)  # an edited note is left alone
+    national.refresh_from_db()
+    assert national.notes == "Nota del consulente ambientale"
+
+
+def test_5_a_backdated_spreading_cannot_take_the_water_that_arrived_later(office):
+    region()
+    container = VegetationWaterContainerFactory(storage_notice_ref="Prot. 1")
+    VWM.objects.create(container=container, kind=VWM.KIND_OPENING_BALANCE, direction=VWM.DIRECTION_IN, m3=D("20.000"),
+                       occurred_at=h.NOW, campaign=Campaign.for_date(h.TODAY), reason="Giacenza")
+    parcel = SpreadingParcelFactory(exclusions_checked_on=date(2026, 10, 1))
+    sent_notice(parcel)
+    response = event(office, parcel, "5.000", day="2026-11-20", container_id=container.id)
+    assert (response.status_code, response.json()["code"], response.json()["available_m3"], response.json()["day"]) == (
+        409, "stock_negative", "0.000", "2026-11-20")
+    assert not SpreadingEvent.objects.exists()
+    assert vegetation_water.ages()[container.id]["stock_m3"] == "20.000"
+    assert event(office, parcel, "5.000", container_id=container.id).status_code == 201  # today, after it arrived
+
+
+def test_12_a_wet_pomace_exit_spread_on_a_plot_is_reversed_only_after_voiding_its_event(office, admin):
+    from oilmill.models import PomaceMovement
+
+    region("campania")
+    parcel = SpreadingParcelFactory(exclusions_checked_on=date(2026, 10, 1))
+    sent_notice(parcel, material=POMACE)
+    PomaceMovement.objects.create(kind=PomaceMovement.KIND_OPENING_BALANCE, direction=PomaceMovement.DIRECTION_IN,
+                                  kg=D("5000.00"), occurred_at=h.at(2026, 11, 1), campaign=Campaign.for_date(h.TODAY),
+                                  reason="Giacenza iniziale verificata")
+    exit_ = h.post(office, "/api/v1/pomace/exits/", {"destination": "own_reuse", "kg": "1000.00"}).json()
+    recorded = event(office, parcel, "5.000", material=POMACE, pomace_movement_id=exit_["id"])
+    assert recorded.status_code == 201, recorded.content
+    movement = f"/api/v1/pomace/movements/{exit_['id']}/"
+    assert (office.get(movement).json()["reversible"], office.get(movement).json()["spreading_event_id"]) == (False, recorded.json()["id"])
+    refused = h.post(admin, f"{movement}reverse/", {"reason": h.REASON})
+    assert (refused.status_code, refused.json()["code"], refused.json()["event_id"]) == (409, "movement_in_event", recorded.json()["id"])
+    assert not PomaceMovement.objects.filter(reverses_id=exit_["id"]).exists()
+    assert h.post(admin, f"{EVENTS}{recorded.json()['id']}/void/", {"reason": h.REASON}).status_code == 200
+    assert (office.get(movement).json()["reversible"], office.get(movement).json()["spreading_event_id"]) == (True, None)
+    assert h.post(admin, f"{movement}reverse/", {"reason": h.REASON}).status_code == 201

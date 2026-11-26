@@ -4,6 +4,7 @@ FIFO age and the reconciliation item AV_STORAGE_OVER_30_DAYS (docs/specs/parere-
 §2.5, §2.6 S-07, S-11, S-14)."""
 
 import threading
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -188,6 +189,100 @@ def test_the_fifo_age_follows_the_oldest_water_left():
     VWM.objects.create(container=container, kind=VWM.KIND_LOSS, direction=VWM.DIRECTION_OUT, m3=D("3.500"), occurred_at=h.NOW,
                        campaign=Campaign.for_date(h.TODAY), reason="Evaporazione stimata")
     assert vegetation_water.ages()[container.id] == {"stock_m3": "4.500", "oldest_on": "2026-11-20", "age_days": 5}
+
+
+def out(container, m3, when, kind=VWM.KIND_LOSS):
+    return VWM.objects.create(container=container, kind=kind, direction=VWM.DIRECTION_OUT, m3=D(m3), occurred_at=when,
+                              campaign=Campaign.for_date(when.date()), reason="Calo verificato")
+
+
+def test_5_a_backdated_exit_never_takes_water_that_arrived_after_it_nor_that_left_later(office):
+    container = h.default_container(storage_notice_ref="Prot. 9")
+    load(container, "10.000", h.at(2026, 11, 20))
+    out(container, "8.000", h.at(2026, 11, 24))
+    body = {"container_id": container.id, "kind": "loss", "reason": h.REASON}
+    # 10 m³ on the 22nd, but the 8 of the 24th would find only 5: 2 can still leave on the 22nd
+    response = h.post(office, MOVEMENTS, {**body, "m3": "5.000", "occurred_at": "2026-11-22"})
+    assert (response.status_code, response.json()["code"], response.json()["available_m3"], response.json()["day"]) == (
+        409, "stock_negative", "2.000", "2026-11-24")
+    # before the water arrived: nothing
+    response = h.post(office, MOVEMENTS, {**body, "m3": "1.000", "occurred_at": "2026-11-19"})
+    assert (response.status_code, response.json()["available_m3"], response.json()["day"]) == (409, "0.000", "2026-11-19")
+    assert h.post(office, MOVEMENTS, {**body, "m3": "2.000", "occurred_at": "2026-11-22"}).status_code == 201
+    assert stock(container) == "0.000" and container.id not in vegetation_water.ages()
+
+
+def test_5_a_backdated_transfer_and_the_reversal_of_an_inflow_used_later_are_refused(office, admin):
+    first = h.default_container(storage_notice_ref="Prot. 9")
+    second = VegetationWaterContainerFactory(storage_notice_ref="Prot. 10")
+    earlier = load(first, "10.000", h.at(2026, 11, 20))
+    out(first, "6.000", h.at(2026, 11, 22))
+    load(first, "10.000", h.at(2026, 11, 24))
+    response = h.post(office, TRANSFERS, {"from_container_id": first.id, "to_container_id": second.id, "m3": "5.000",
+                                          "occurred_at": "2026-11-21"})
+    assert (response.status_code, response.json()["available_m3"], response.json()["day"]) == (409, "4.000", "2026-11-22")
+    # 14 m³ today, but without the 10 of the 20th the 6 of the 22nd had no water
+    response = h.post(admin, f"{MOVEMENTS}{earlier.id}/reverse/", {"reason": h.REASON})
+    assert (response.status_code, response.json()["code"], response.json()["day"]) == (409, "stock_negative", "2026-11-22")
+    assert not VWM.objects.filter(reverses=earlier).exists()
+    assert vegetation_water.ages()[first.id]["stock_m3"] == stock(first) == "14.000"
+
+
+def test_5_the_measure_dates_the_milling_and_never_leaves_less_than_what_already_left(office):
+    h.three_phase_line()
+    container = h.default_container(storage_notice_ref="Prot. 9")
+    _ticket, batch = h.complete(olives="2000.00")  # 2.000 estimated at the completion
+    out(container, "1.500", h.at(2026, 11, 25, 11))
+    body = {"container_id": container.id, "kind": "production", "milling_batch_id": batch.id}
+    response = h.post(office, MOVEMENTS, {**body, "m3": "1.000"})
+    assert (response.status_code, response.json()["code"], response.json()["available_m3"]) == (409, "stock_negative", "0.500")
+    assert VWM.objects.filter(milling_batch=batch, kind=VWM.KIND_REVERSAL).count() == 0  # the estimate stays
+    response = h.post(office, MOVEMENTS, {**body, "m3": "1.600"})
+    assert response.status_code == 201, response.content
+    assert response.json()["occurred_at"] == timezone.localtime(batch.completed_at).isoformat()
+    assert vegetation_water.ages()[container.id]["stock_m3"] == stock(container) == "0.100"
+
+
+def test_5_a_reopened_milling_keeps_the_water_already_used_after_it():
+    from oilmill.models import MillingBatch, QueueTicket
+    from oilmill.services import queue as queue_service
+    from oilmill.tests.factories import QueueTicketFactory, WeighingFactory
+
+    h.three_phase_line()
+    container = h.default_container(storage_notice_ref="Prot. 9")
+    customer = h.sian_helpers.producer()
+    weighing = WeighingFactory(customer=customer, net_kg=D("1000.000"), occurred_at=h.NOW)
+    ticket = QueueTicketFactory(customer=customer, status=QueueTicket.STATUS_MILLING, olives_kg=D("1000.00"), weighings=[weighing])
+    MillingBatch.objects.create(ticket=ticket, started_at=h.NOW)
+    queue_service.transition(ticket.id, QueueTicket.STATUS_COMPLETED, actor=None)
+    estimate = VWM.objects.get(ticket=ticket, kind=VWM.KIND_PRODUCTION)  # 1.000 m³ at 10:00
+    out(container, "1.000", h.at(2026, 11, 25, 11))
+    load(container, "1.000", h.at(2026, 11, 25, 12))  # 1 m³ today: but the exit of 11:00 took the milling's
+    queue_service.transition(ticket.id, QueueTicket.STATUS_MILLING, actor=None)
+    assert VWM.objects.filter(pk=estimate.pk).exists()
+    assert vegetation_water.ages()[container.id]["stock_m3"] == stock(container) == "1.000"
+
+
+def test_s6_a_container_without_the_storage_notice_warns_when_it_receives_water(office):
+    bare = VegetationWaterContainerFactory()
+    noticed = VegetationWaterContainerFactory(storage_notice_ref="Prot. 77", storage_notice_date=date(2026, 9, 1))
+    missing = {"code": "storage_notice_missing", "severity": "warning", "container_id": bare.id}
+    response = h.post(office, MOVEMENTS, {"container_id": bare.id, "kind": "opening_balance", "m3": "5.000", "reason": h.REASON})
+    assert response.status_code == 201 and response.json()["warnings"] == [missing]
+    response = h.post(office, MOVEMENTS, {"container_id": noticed.id, "kind": "opening_balance", "m3": "5.000", "reason": h.REASON})
+    assert response.json()["warnings"] == []
+    assert h.post(office, TRANSFERS, {"from_container_id": bare.id, "to_container_id": noticed.id, "m3": "1"}).json()["warnings"] == []
+    assert h.post(office, TRANSFERS, {"from_container_id": noticed.id, "to_container_id": bare.id, "m3": "1"}).json()["warnings"] == [
+        missing]
+    flags = {row["id"]: row["storage_notice_missing"] for row in office.get(CONTAINERS).json()}
+    assert (flags[bare.id], flags[noticed.id]) == (True, False)
+    h.three_phase_line()
+    bare.is_default = True
+    bare.save()
+    _ticket, batch = h.complete(olives="1000.00")
+    VWM.objects.filter(milling_batch=batch).delete()  # the hook ran: run it again to read its warnings
+    warnings = vegetation_water.on_milling_completed(batch, ticket=batch.ticket, actor=None)
+    assert missing in warnings
 
 
 def test_containers_crud_and_the_single_default(office):

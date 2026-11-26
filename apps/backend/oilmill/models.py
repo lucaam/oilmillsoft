@@ -2749,7 +2749,9 @@ class DeliveryNote(models.Model):
     year = models.PositiveSmallIntegerField()
     number = models.PositiveIntegerField()
     issued_on = models.DateField()
-    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="delivery_notes")
+    # null only for a DDT of the pomace to the mill's own site (WG-S fix round, S-8: a G5 transfer
+    # between the mill's sites or a G9 reuse in its company: the recipient is the mill itself)
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="delivery_notes")
     reason = models.CharField(max_length=120, default=DEFAULT_REASON, db_default=DEFAULT_REASON)
     transport_by = models.CharField(
         max_length=10, choices=TRANSPORT_CHOICES, default=TRANSPORT_RECIPIENT, db_default=TRANSPORT_RECIPIENT
@@ -2772,6 +2774,8 @@ class DeliveryNote(models.Model):
         ordering = ["-year", "-number"]
         constraints = [
             models.UniqueConstraint(fields=["year", "number"], name="uq_delivery_note_number_per_year"),
+            models.CheckConstraint(condition=models.Q(customer__isnull=False) | models.Q(kind="pomace"),
+                                   name="delivery_note_customer_unless_pomace"),
         ]
 
     def __str__(self) -> str:
@@ -4250,6 +4254,56 @@ class SpreadingNotice(models.Model):
         return f"Comunicazione di spandimento {self.id} ({self.comune_code})"
 
 
+class SpreadingOrdinance(models.Model):
+    """An ordinance of the mayor of a comune on the spreading (WG-S fix round, S-5; L. 574/1996 art. 2
+    c. 2: where there is an actual risk of harm to the waters, the soil, the subsoil or the other
+    environmental resources, ascertained by the checks of art. 3 c. 2, the mayor may suspend the
+    spreading or reduce the limit). In force from ``valid_from`` to ``valid_to`` (open: until
+    revoked) on every plot of ``comune_code``: ``suspended`` refuses every spreading there
+    (``spreading_suspended``), a reduced limit per material (m³/ha/year) lowers the rule set's
+    (services.spreading.limit_for). Recorded by the office, revoked with a reason (a mistake, or
+    the mayor revoking it), never deleted."""
+
+    comune_code = models.CharField(max_length=6)
+    reference = models.CharField(max_length=60)
+    issued_on = models.DateField()
+    valid_from = models.DateField()
+    valid_to = models.DateField(null=True, blank=True)
+    suspended = models.BooleanField(default=False, db_default=False)
+    av_limit_m3_ha = models.DecimalField(max_digits=8, decimal_places=3, null=True, blank=True)
+    wet_pomace_limit_m3_ha = models.DecimalField(max_digits=8, decimal_places=3, null=True, blank=True)
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    revoke_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-valid_from", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=models.F("valid_from")),
+                                   name="spreading_ordinance_valid_to_after_from"),
+            models.CheckConstraint(
+                condition=models.Q(suspended=True) | models.Q(av_limit_m3_ha__isnull=False)
+                | models.Q(wet_pomace_limit_m3_ha__isnull=False),
+                name="spreading_ordinance_effect",
+            ),
+            models.CheckConstraint(condition=models.Q(av_limit_m3_ha__isnull=True) | models.Q(av_limit_m3_ha__gt=0),
+                                   name="spreading_ordinance_av_limit_positive"),
+            models.CheckConstraint(
+                condition=models.Q(wet_pomace_limit_m3_ha__isnull=True) | models.Q(wet_pomace_limit_m3_ha__gt=0),
+                name="spreading_ordinance_wet_pomace_limit_positive",
+            ),
+            models.CheckConstraint(condition=models.Q(revoked_at__isnull=True) | ~models.Q(revoke_reason=""),
+                                   name="spreading_ordinance_revoke_reason"),
+        ]
+        indexes = [models.Index(fields=["comune_code", "valid_from"], name="spreading_ordinance_comune")]
+
+    def __str__(self) -> str:
+        return f"Ordinanza {self.reference} ({self.comune_code})"
+
+
 class SpreadingNoticePlot(models.Model):
     """A plot of a notice with the m³ planned for one material (3 decimals)."""
 
@@ -4294,6 +4348,11 @@ class SpreadingEvent(models.Model):
     vehicle_plate = models.CharField(max_length=16, blank=True, default="", db_default="")
     performed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     performed_by_text = models.CharField(max_length=120, blank=True, default="", db_default="")
+    # L. 574/1996 art. 5 c) and e) are conditions of the day (WG-S fix round, S-4): whoever records
+    # the spreading declares that no vegetable crop is in place and that the land is not frozen,
+    # snow-covered, saturated or flooded; null on the events recorded before the declaration
+    declared_no_vegetable_crops = models.BooleanField(null=True, blank=True)
+    declared_soil_suitable = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True, default="", db_default="")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)

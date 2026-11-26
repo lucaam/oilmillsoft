@@ -556,7 +556,8 @@ def note_payload(note, *, detail=False):
         "number": note.number,
         "label": f"{note.number}/{note.year}",
         "issued_on": note.issued_on.isoformat(),
-        "customer": {"id": note.customer_id, "customer_number": note.customer.customer_number},
+        # null for a DDT of the pomace to the mill's own site (WG-S, S-8)
+        "customer": {"id": note.customer_id, "customer_number": note.customer.customer_number} if note.customer_id else None,
         "recipient_name": (snapshot.get("recipient") or {}).get("name", ""),
         "reason": note.reason,
         "transport_by": note.transport_by,

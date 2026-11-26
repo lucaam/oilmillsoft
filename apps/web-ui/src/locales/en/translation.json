@@ -4289,6 +4289,7 @@
     "_owner": "WG-Q"
   },
   "pomace": {
+    "in_spreading_event": "In a spreading (no. {{id}}): reversed after voiding it.",
     "load_failed": "Could not load the pomace register.",
     "retry": "Retry",
     "cancel": "Cancel",
@@ -4386,7 +4387,8 @@
       "notes": "Notes",
       "series_note": "The pomace delivery note uses the yearly numbering of the oil delivery notes (to be confirmed with the accountant).",
       "save": "Issue",
-      "save_failed": "Could not issue the delivery note."
+      "save_failed": "Could not issue the delivery note.",
+      "to_own_site": "Recipient: the mill's own site (the sender's data). The destination establishment goes in the notes."
     },
     "exit": {
       "new": "New exit",
@@ -4462,13 +4464,14 @@
       "notice_quantity_exceeded": "Beyond the m³ planned by the notice.",
       "parcel_check_stale": "The plot's exclusions were checked more than a year ago.",
       "same_parcel_av_and_pomace": "Vegetation water and wet pomace on the same plot in the year: whether the limits add up is to be verified.",
-      "technical_report_missing": "The notice's technical report is missing.",
+      "technical_report_missing": "The notice has no technical report: L. 574/1996 art. 3 wants it with every notice.",
       "ddt_backdated": "Delivery note with a past date.",
       "recipient_address_missing": "The recipient has no address.",
       "plant_address_missing": "The plant's address is missing: the registered office is printed as the place of departure.",
       "water_estimate_missing": "No water estimate: the line has no extraction system.",
       "water_container_missing": "No default vegetation water container.",
-      "pomace_percent_missing": "The pomace percentage declared to SIAN is missing."
+      "pomace_percent_missing": "The pomace percentage declared to SIAN is missing.",
+      "storage_notice_missing": "The container has no storage notice to the mayor (L. 574/1996 art. 6)."
     },
     "errors": {
       "pomace_percent_missing": "The pomace percentage declared to SIAN is missing in the by-products rules.",
@@ -4492,7 +4495,7 @@
       "ddt_before_exit": "The delivery note cannot precede the exit.",
       "mill_data_missing": "The mill's data (sender) are missing in the settings.",
       "recipient_data_missing": "The recipient has no name.",
-      "stock_negative": "The container does not have enough water ({{available_m3}} m³).",
+      "stock_negative": "The container would run out of water on {{day}}: {{available_m3}} m³ available.",
       "container_inactive": "The container is not active.",
       "container_in_use": "The code of a container with movements does not change.",
       "duplicate_code": "Code already in use.",
@@ -4526,9 +4529,16 @@
       "invalid_quantity": "Invalid quantity.",
       "reason_required": "Give a reason of at least 10 characters.",
       "invalid_pomace_movement": "The pomace exit is not a spreading.",
-      "movement_in_event": "The pomace exit is already in a spreading.",
+      "movement_in_event": "The pomace exit is in a recorded spreading: void the spreading before reversing it.",
       "file_type_not_allowed": "File type not allowed: PDF, PNG, JPEG, ZIP, P7M, XML, CSV or TXT.",
-      "file_content_mismatch": "The content of the file does not match its extension."
+      "file_content_mismatch": "The content of the file does not match its extension.",
+      "declaration_required": "Declare the conditions of the day: no vegetable crop in place and the land not frozen, snow-covered, saturated or flooded (art. 5 c and e).",
+      "spreading_suspended": "The spreading is suspended in the comune by an ordinance of the mayor (from {{valid_from}}).",
+      "notice_missing_outside_notice_year": "The plot's notice covers the spreading year from {{year_from}} to {{year_to}}: this date needs a new notice to the mayor.",
+      "confirmation_required": "The technical report is missing: confirm to mark the notice as sent.",
+      "ordinance_empty": "The ordinance suspends the spreading or reduces at least one limit.",
+      "already_revoked": "The ordinance is already revoked.",
+      "invalid_reference": "Enter the number of the ordinance."
     },
     "water": {
       "load_failed": "Could not load the vegetation water.",
@@ -4583,7 +4593,10 @@
       "from": "From",
       "to": "To",
       "transfer_failed": "Could not record the transfer.",
-      "recon_subject": "Container {{code}} · {{days}} days"
+      "recon_subject": "Container {{code}} · {{days}} days",
+      "storage_notice_missing": "No storage notice",
+      "measure_date": "The measure is of the milling of {{when}}.",
+      "date_help": "The stock never goes below zero, on that day nor on the following ones."
     },
     "spreading": {
       "load_failed": "Could not load the spreading plan.",
@@ -4645,7 +4658,8 @@
       "subtabs": {
         "parcels": "Plots",
         "notices": "Notices",
-        "events": "Register"
+        "events": "Register",
+        "ordinances": "Ordinances"
       },
       "new_parcel": "New plot",
       "edit_parcel": "Edit the plot",
@@ -4725,7 +4739,41 @@
       "no_container": "No container",
       "plate": "Plate",
       "performer": "Performed by",
-      "event_failed": "Could not record the spreading."
+      "event_failed": "Could not record the spreading.",
+      "declarations_title": "Conditions of the day (art. 5 c and e)",
+      "declarations_help": "Declared at every spreading: they are conditions of the day, not of the plot.",
+      "declarations": {
+        "declared_no_vegetable_crops": "I declare that no vegetable crop is in place on the plot (c)",
+        "declared_soil_suitable": "I declare that the land is not frozen, snow-covered, saturated or flooded (e)"
+      },
+      "report_missing_title": "The technical report is missing",
+      "report_missing_help": "L. 574/1996 art. 3 wants with every notice the report of a registered agronomist, agricultural expert, agrotechnician or geologist. Attach it first, or confirm that the notice went without it.",
+      "report_missing_confirm": "I confirm the notice was sent without the technical report",
+      "report_missing_short": "Missing",
+      "notice_year": "Spreading year: {{from}} → {{to}}",
+      "wet_pomace_note": "Wet pomace: art. 1 c. 2 extends to it the rules on the vegetation water, art. 2 included; whether the same limits hold is a question for the environmental consultant. Until it is answered the limit stays empty and the spreading of wet pomace is refused.",
+      "new_ordinance": "New ordinance",
+      "ordinance_help": "The mayor's ordinance (L. 574/1996 art. 2 c. 2) suspends the spreading in the comune or reduces the limit, from the given day to its end or its revocation.",
+      "ordinances_help": "The mayor's ordinances hold for every plot of the comune: a suspension refuses every spreading, a reduced limit prevails over the rules'.",
+      "ordinance_comune_help": "The comune of one of the recorded plots.",
+      "ordinance_reference": "Ordinance (number)",
+      "ordinance_issued_on": "Issued on",
+      "ordinance_suspended": "Suspends the spreading",
+      "ordinance_limit": "Reduced limit: {{material}}",
+      "ordinance_failed": "Could not record the ordinance.",
+      "ordinance_saved": "Ordinance recorded",
+      "ordinance_effect": "Effect",
+      "ordinance_suspends": "suspends the spreading",
+      "ordinance_reduces": "{{material}} at {{limit}}/ha",
+      "ordinance_active": "Active",
+      "ordinance_revoked": "Revoked",
+      "until_revoked": "until revoked",
+      "ordinances_in_force": "Mayor's ordinances in force",
+      "no_ordinances": "No ordinances",
+      "revoke": "Revoke",
+      "revoke_title": "Revoke the ordinance",
+      "revoke_failed": "Could not revoke the ordinance.",
+      "revoked_toast": "Ordinance revoked"
     },
     "policy": {
       "load_failed": "Could not load the rules.",
@@ -4736,7 +4784,7 @@
       "percent": "Pomace percentage declared to SIAN",
       "percent_help": "From the SIAN registry of the establishment (SIAN guide v6 §6.2.6): no default.",
       "owner": "Who keeps the pomace of third-party milling",
-      "owner_help": "The practice: the mill (to be confirmed). A batch may say otherwise.",
+      "owner_help": "The practice: the mill keeps it (to be confirmed). A partita may say otherwise. Whether the pomace of the third-party milling (T0A/T0B) takes the G or the TG codes is an open question for the ICQRF.",
       "value": "Pomace value",
       "value_help": "Optional: with a value, an informative warning when the pomace left to the mill exceeds 5 % of the price (DPR 633/72 art. 11).",
       "saved": "Rules saved",
@@ -4757,7 +4805,8 @@
       "rule_sets": "Rules by region",
       "rule_sets_help": "Limits in m³/ha/year: water (traditional / continuous / mixed), wet pomace (traditional / continuous). The superuser updates the versions.",
       "valid_from": "In force from",
-      "verified": "Verified"
+      "verified": "Verified",
+      "rule_set_notes": "Notes"
     },
     "_owner": "WG-S"
   },
@@ -6664,7 +6713,9 @@
       "einvoice_receipt_imported": "SdI receipt imported",
       "einvoice_regenerated": "E-invoice generated again",
       "einvoice_sent": "E-invoice sent",
-      "rt_document_recorded": "RT commercial document recorded"
+      "rt_document_recorded": "RT commercial document recorded",
+      "spreading_ordinance_recorded": "Mayor's ordinance recorded",
+      "spreading_ordinance_revoked": "Mayor's ordinance revoked"
     },
     "title": "Audit",
     "subtitle": "Global history of actions recorded by the application.",

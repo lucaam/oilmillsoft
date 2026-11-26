@@ -32,6 +32,7 @@ export const SPREADING = Object.freeze({
   notices: '/spreading/notices/',
   events: '/spreading/events/',
   export: '/spreading/events/export/',
+  ordinances: '/spreading/ordinances/',
   policy: '/admin-policy/spreading/',
 })
 
@@ -52,17 +53,27 @@ export const EXCLUSIONS = Object.freeze([
   'excluded_near_water_source', 'excluded_near_inhabited_area', 'excluded_vegetable_crops', 'excluded_shallow_groundwater',
   'excluded_frozen_or_saturated',
 ])
+// L. 574/1996 art. 5 c) and e): conditions of the day, declared at every spreading (both true:
+// else 400 `declaration_required`)
+export const DECLARATIONS = Object.freeze(['declared_no_vegetable_crops', 'declared_soil_suitable'])
+// the G5 and G9 exits whose DDT, without a counterparty, goes to the mill's own site
+export const OWN_SITE_DESTINATIONS = Object.freeze(['own_establishment', 'own_reuse'])
+// the warning a notice without its technical report is sent with, once confirmed (`acknowledge`)
+export const REPORT_MISSING = 'technical_report_missing'
 export const TENURES = Object.freeze(['', 'owned', 'rented', 'loan', 'other'])
 export const PROFESSIONALS = Object.freeze(['', 'agronomist', 'agricultural_expert', 'agrotechnician', 'geologist'])
 export const TRANSPORTS = Object.freeze(['recipient', 'sender', 'carrier'])
 export const REASON_MIN = 10
 export const PAGE_SIZE = 25
 
-// The text of a refusal: pomace.errors.<code>, then byproducts.errors.<code> and
+// The text of a refusal: pomace.errors.<code>_<reason> when the server says why (e.g.
+// notice_missing_outside_notice_year), pomace.errors.<code>, then byproducts.errors.<code> and
 // credits.errors.<code>, else describeError with the fallback key.
 export function errorText(error, fallbackKey) {
   if (error instanceof ApiError && error.code) {
     const values = { ...(error.data || {}), missing: (error.data?.missing || []).join(', '), exclusions: (error.data?.exclusions || []).join(', ') }
+    const reason = typeof error.data?.reason === 'string' ? error.data.reason : ''
+    if (reason && i18n.exists(`pomace.errors.${error.code}_${reason}`)) return i18n.t(`pomace.errors.${error.code}_${reason}`, values)
     for (const namespace of ['pomace', 'byproducts', 'credits']) {
       const key = `${namespace}.errors.${error.code}`
       if (i18n.exists(key)) return i18n.t(key, values)

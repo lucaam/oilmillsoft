@@ -182,6 +182,8 @@
     "spreading.notice_sent",
     "spreading.notice_updated",
     "spreading.notice_withdrawn",
+    "spreading.ordinance_recorded",
+    "spreading.ordinance_revoked",
     "spreading.parcel_created",
     "spreading.parcel_updated",
     "sso.configured",
