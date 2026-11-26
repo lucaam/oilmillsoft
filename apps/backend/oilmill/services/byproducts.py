@@ -42,12 +42,13 @@ Sale (``record_sale``), paid on the spot (never on credit), in one transaction:
 Voiding (ADMINS, with a reason): ``reversal`` movements for its ``sale`` movements and
 ``voided_at``; its document stays, and without anything else opens ``DOCUMENT_UNMATCHED``.
 
-Lock order (§1.4): the customer, the articles by id, the sale, the fiscal document, the
-reconciliation items. Every write records its audit with the actor (ids, the customer number,
-kg, units, amounts, codes and the reasons: never a name) and publishes ``byproducts.updated``
-with ids only to the ``staff`` group after the commit. The by-products never enter the SIAN
-register (an open question for the ICQRF: the pit may be a movement of sansa). ``sales_report``
-gives the kg of pit sold per period, for a manual G* registration should the ICQRF ask for one.
+Lock order (§1.4): the customer (``credits.lock_customer``, FOR NO KEY UPDATE), the articles by
+id, the sale, the fiscal document, the reconciliation items. Every write records its audit with
+the actor (ids, the customer number, kg, units, amounts, codes and the reasons: never a name)
+and publishes ``byproducts.updated`` with ids only to the ``staff`` group after the commit. The
+by-products never enter the SIAN register (an open question for the ICQRF: the pit may be a
+movement of sansa). ``sales_report`` gives the kg of pit sold per period, for a manual G*
+registration should the ICQRF ask for one.
 """
 
 import re
@@ -67,7 +68,6 @@ from ..models import (
     ByProductSale,
     ByProductSaleLine,
     Campaign,
-    Customer,
     FiscalDocument,
     Payment,
     PriceListItem,
@@ -680,11 +680,13 @@ def record_sale(data, *, actor):
         raise _customer_required()
 
     with transaction.atomic():
-        # lock order: the customer (its cash in the window, as the payments), the articles by id
-        # (their stock), then the document and the reconciliation items
+        # lock order §1.4: the customer FOR NO KEY UPDATE (its cash in the window, as the payments;
+        # never FOR UPDATE: credits.void_document holds the document this sale waits for and takes
+        # the customer FOR KEY SHARE at its commit, for the reconciliation item it opens), the
+        # articles by id (their stock), then the document and the reconciliation items
         customer = None
         if customer_id is not None:
-            customer = Customer.objects.select_for_update().filter(pk=customer_id).first()
+            customer = credits.lock_customer(customer_id)
             if customer is None:
                 raise ByProductError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
         products = lock_products([product_id for product_id, _ in lines])
