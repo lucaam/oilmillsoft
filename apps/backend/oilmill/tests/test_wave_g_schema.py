@@ -1283,16 +1283,18 @@ def test_the_milling_hooks_run_before_the_sian_draft(monkeypatch):
     queue.advance(actor=actor, oil_kg=D("50.00"))
     assert [(name, hook) for name, hook, *_ in calls] == [
         ("quality", "on_milling_completed"), ("pomace", "on_milling_completed"), ("sian", "on_milling_completed")]
-    # the placeholders change nothing
+    # WG-Q: no reading, so not eligible to the "a freddo" (test_quality_cold.py); the line stays unsaid
     batch.refresh_from_db()
-    assert (batch.cold_status, batch.cold_max_c, batch.cold_reasons, batch.line_id) == ("unknown", None, [], None)
+    assert (batch.cold_status, batch.cold_max_c, batch.line_id) == ("not_eligible", None, None)
+    assert "no_readings" in batch.cold_reasons
     assert not PomaceMovement.objects.exists()
 
 
 @pytest.mark.django_db
 def test_the_wave_g_placeholders_are_neutral():
+    _reseed()
     analysis = OilAnalysisFactory()
-    assert quality.category_for(analysis) == {"category": None, "reasons": []}
+    assert quality.category_for(analysis)["category"] == "evo"  # WG-Q: the factory's values are within table A
     assert quality.on_milling_completed(MillingBatchFactory(), actor=None) is None
     assert pomace.on_milling_completed(MillingBatchFactory(), actor=None) is None
     assert set(pomace.ESTIMATES) == {"press", "centrifuge_2ph", "centrifuge_3ph", "centrifuge_2_5ph"}

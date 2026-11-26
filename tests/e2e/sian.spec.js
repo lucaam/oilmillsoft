@@ -2,6 +2,7 @@ const { test, expect } = require('@playwright/test')
 const { readFileSync } = require('node:fs')
 const { apiAs, login, loginAs } = require('./authHelper')
 const { REASON, kgPattern, millDay, sianApi } = require('./helpers/sian')
+const { qualityApi } = require('./helpers/quality')
 const { stockApi } = require('./helpers/stock')
 
 // ADM-4 (docs/specs/amministrazione-sian-pacchetti.md §9.6, ADM4-1…ADM4-5; domain opinion of
@@ -361,6 +362,8 @@ test.describe.serial('Registro SIAN', () => {
     const admin = await apiAs('admin')
     try {
       const { customer, tank, line: t0b } = await sianApi(admin.request).pendingT0B()
+      // wave G (WG-Q): the extra vergine rests on an analysis of that oil (quality.spec.js)
+      const { analysis } = await qualityApi(admin.request).analysisOf({ tank, customer })
       await loginAs(page, 'office')
       const adm4 = sianApi(page)
 
@@ -378,7 +381,7 @@ test.describe.serial('Registro SIAN', () => {
       await expect(flyout.locator('[data-test-subj="sian-classify-tank"]')).toHaveValue(String(tank.id))
       await flyout.locator('[data-test-subj="sian-classify-owner"]').selectOption(String(customer.id))
       await flyout.locator('[data-test-subj="sian-classify-category-to"]').selectOption('evo')
-      await flyout.locator('[data-test-subj="sian-classify-analysis"]').fill('RdP E2E/118')
+      await flyout.locator('[data-test-subj="sian-classify-analysis-id"]').selectOption(String(analysis.id))
       await flyout.locator('[data-test-subj="sian-classify-reason"]').fill('Analisi chimico-fisica e panel test del collaudo')
       const created = page.waitForResponse((response) => response.url().endsWith('/api/v1/sian/classifications/') && response.request().method() === 'POST')
       await flyout.locator('[data-test-subj="sian-classify-save"]').click()
@@ -387,6 +390,7 @@ test.describe.serial('Registro SIAN', () => {
       expect(response.request().headers()['idempotency-key']).toBeTruthy()
       const classification = await response.json()
       expect(classification).toMatchObject({ kind: 'classification', category_from: 'pending', category_to: 'evo', kg: t0b.oil_kg, is_mill: false,
+        analysis: { id: analysis.id },
         operation: { code: 'T10', status: 'draft' } })
       await expect(flyout).toHaveCount(0)
 

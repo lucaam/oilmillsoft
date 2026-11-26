@@ -735,6 +735,13 @@ def _edits(line, data):
                 raise SianError(400, "field_derived", f"{field}: si indica solo sulla produzione (T0A, T0B).", field=field,
                                 hint="state")
             changes[field] = _bool(value, field)
+            if changes[field]:
+                # wave G (WG-Q): only on a milling eligible to the mention, with the line's system
+                from ..quality_cold import cold_flag_refusal
+
+                refusal = cold_flag_refusal(line.milling_batch_id, field, category=changes.get("category", line.category))
+                if refusal is not None:
+                    raise SianError(409, refusal[0], refusal[1], field=field, batch_id=line.milling_batch_id)
         elif field == "category":
             category = normalize_category(value if isinstance(value, str) else "")
             if not oil_categories.is_known(category):

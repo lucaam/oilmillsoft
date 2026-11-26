@@ -18,6 +18,14 @@ that follow (T6, TL...) take the new category and a TL of extra vergine passes
 - ``reverse(pk, reason, actor)`` (ADMINS): the fact reversed, never edited nor deleted; its draft
   is cancelled, a line already sent gets a cancellation.
 
+Wave G (WG-Q, docs/specs/parere-ondata-g.md §1.2-§1.4): ``record`` also takes ``analysis_id`` (the
+analysis it rests on: its reference fills ``analysis_ref``, its test report is the document of the
+T10/O0 line), ``acknowledge`` and ``override_reason`` (the confirmations), and runs
+services.quality.classification_check under the tank's lock: 409 ``analysis_required``,
+``analysis_voided``, ``analysis_subject_mismatch``, ``analysis_predates_load``,
+``organoleptic_missing``, ``analysis_does_not_support``, ``confirmation_required {warnings}``; the
+informations (``classification_below_analysis``, ``analysis_stale``...) in the body's ``warnings``.
+
 Under the tank's lock (the stock read), then the SIAN rows by increasing id; audit
 ``sian.classification_recorded`` / ``sian.classification_reversed`` with ids, codes, the customer
 number and kg, never a name; ``sian.updated`` after the commit.
@@ -30,10 +38,11 @@ from django.utils import timezone
 
 from ... import oil_categories
 from ...models import Customer, OilClassification, SianOperation
+from .. import quality
 from ..audit import record as audit
 from . import SianError, clean_reason, ledger, normalize_category, quantize, register, sources, text
 
-RELATED = ("tank", "owner", "created_by", "reversed_by")
+RELATED = ("tank", "owner", "created_by", "reversed_by", "analysis")
 TARGETS = tuple(code for code in oil_categories.CODES if code != oil_categories.PENDING)
 ANALYSIS_MAX = 60
 
@@ -70,6 +79,7 @@ def audit_data(item) -> dict:
         "category_to": item.category_to,
         "kg": text(item.kg),
         "has_analysis_ref": bool(item.analysis_ref),
+        "analysis_id": item.analysis_id,
     }
 
 
@@ -128,13 +138,20 @@ def record(data, *, actor):
         if kg <= 0:
             raise SianError(409, "no_stock", "Il proprietario non ha olio in questa botte in quella data.", tank_id=tank.id,
                             customer_id=customer_id)
+        try:
+            check = quality.classification_check(data, tank=tank, owner=owner, day=day, category_to=category_to,
+                                                 category_from=category_from, policy=policy)
+        except quality.QualityError as exc:
+            raise SianError(exc.status, exc.code, str(exc), **exc.extra) from None
         item = OilClassification.objects.create(
             tank=tank, owner=owner, classified_on=day, category_from=category_from, category_to=category_to, kg=kg,
-            analysis_ref=analysis.strip(), reason=reason, created_by=_user(actor),
+            analysis_ref=check.analysis_ref or analysis.strip(), analysis=check.analysis, reason=reason, created_by=_user(actor),
         )
         audit("sian.classification_recorded", {**audit_data(item), "reason": reason}, actor=actor, target=item,
               after=audit_data(item))
         _sync(item, actor=actor, reason=f"Classificazione n. {item.id}: {reason}"[:300])
+        quality.on_classified(item, check, actor=actor)
+        item.quality_warnings = check.warnings
     return item
 
 
@@ -207,6 +224,8 @@ def body(item, *, lines=None) -> dict:
         "kind": "classification" if item.category_from == oil_categories.PENDING else "declassification",
         "kg": text(item.kg),
         "analysis_ref": item.analysis_ref,
+        "analysis": quality.classification_analysis(item),
+        "warnings": list(getattr(item, "quality_warnings", [])),
         "reason": item.reason,
         "created_by": item.created_by.get_username() if item.created_by_id else None,
         "created_at": _iso(item.created_at),

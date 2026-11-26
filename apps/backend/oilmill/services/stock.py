@@ -32,6 +32,10 @@ a load (warn or block, ``multi_owner_tank_policy``), mixed origin after a load o
 ``mixed_origin_tank_policy``). Litres are kg / the
 density given, else the batch's, else the configured one: they only measure the tank's volume.
 
+Wave G (WG-Q): every load also records the "a freddo" of the tank after it (``cold_after``,
+services.quality_cold.cold_after_load; ``cold_lost_mixing`` an information), and
+``refresh_cold_after`` recomputes it after a load reversed or a movement dated before others.
+
 Lock order (§1.4): capacity, weighings, tickets, batches, corrections, charges and delivery,
 then the tanks by increasing id (``lock_tanks``). Audit ``stock.movement_recorded`` with the
 actor (ids, customer number, kg, litres, codes and the reason only), the SIAN hooks, and
@@ -573,6 +577,12 @@ def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=Non
                 warnings.append(warning)
         else:
             qualification = None
+        moment = occurred_at or timezone.now()
+        # 7. wave G (WG-Q): the "a freddo" of the tank after a load (services.quality_cold)
+        cold_after = None
+        if is_load:
+            cold_after, cold_warnings = _cold_after(kind, tank.id, batch, pair, moment)
+            warnings.extend(cold_warnings)
         user = actor if getattr(actor, "pk", None) else None
         try:
             with transaction.atomic():
@@ -581,7 +591,7 @@ def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=Non
                     milling_batch=batch,
                     movement_type=TM.TYPE_LOAD if direction == TM.DIRECTION_IN else TM.TYPE_UNLOAD,
                     liters=liters,
-                    moved_at=occurred_at or timezone.now(),
+                    moved_at=moment,
                     notes=notes or "",
                     kind=kind,
                     direction=direction,
@@ -599,6 +609,7 @@ def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=Non
                     origin_keys=stored_keys(origin_keys) if kind == TM.KIND_TRANSFER_IN and ticket_id is None else None,
                     # B5: the mix confirmed (or only warned) leaves the tank its new qualification
                     qualification_after=stored_keys([qualification]) if qualification is not None else None,
+                    cold_after=cold_after,
                     created_by=user,
                 )
         except IntegrityError:
@@ -609,12 +620,40 @@ def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=Non
         audit("stock.movement_recorded", {**snapshot, "tank_code": tank.code, "reason": movement.reason,
                                           "has_document_ref": bool(movement.document_ref)},
               actor=actor, target=movement, after=snapshot)
+        # a load reversed, or a movement dated before others of the tank: the later "a freddo" follow
+        if (reverses is not None and reverses.direction == TM.DIRECTION_IN) or (
+                occurred_at is not None and TM.objects.filter(storage_tank_id=tank.id, moved_at__gt=movement.moved_at).exists()):
+            refresh_cold_after(tank.id)
         if reverses is not None:
             sian_hooks.on_movement_reversed(reverses, movement, actor=actor)
         else:
             sian_hooks.on_tank_movement(movement, actor=actor)
         staff_alerts.publish("stock.updated", tank_id=tank.id, movement_id=movement.id)
         return movement, warnings
+
+
+def _cold_after(kind, tank_id, batch, pair, moment):
+    from . import quality_cold  # services.quality_cold reads the stock
+
+    return quality_cold.cold_after_load(kind=kind, tank_id=tank_id, batch=batch, pair=pair, moment=moment)
+
+
+def refresh_cold_after(tank_id) -> list:
+    """The ``cold_after`` of the tank's loads recomputed in order (wave G, WG-Q: a load reversed, a
+    movement dated before others, a milling whose "a freddo" changed after its load), under the
+    tank's lock taken by the caller. Only the derived ``cold_after`` is written, never the oil of a
+    movement; the rows written before wave G (null) stay as they are. Returns the ids changed."""
+    from . import quality_cold
+
+    values = quality_cold.cold_after_values(tank_id)
+    current = dict(TM.objects.filter(pk__in=list(values)).values_list("id", "cold_after"))
+    changed = []
+    for movement_id, value in values.items():
+        stored = current.get(movement_id)
+        if stored is not None and stored != value:
+            TM.objects.filter(pk=movement_id).update(cold_after=value)
+            changed.append(movement_id)
+    return changed
 
 
 # --- reversals ----------------------------------------------------------------------------------

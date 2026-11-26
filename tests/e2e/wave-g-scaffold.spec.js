@@ -2,8 +2,8 @@ const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 
 // Wave G foundations (parere-ondata-g.md §0, with the orchestrator's decisions at the top): the
-// three new menu entries with their placeholder pages, by role (WG-Q, WG-F and WG-H fill them
-// in); the pomace, the vegetation water and the spreading as tabs of the by-products page, next
+// three new menu entries with their pages, by role (the quality filled in by WG-Q, quality.spec.js;
+// WG-F and WG-H fill the other placeholders in); the pomace, the vegetation water and the spreading as tabs of the by-products page, next
 // to the pit (WG-S); the four new sections of "Regole amministrative", each holding the panel of
 // its package (empty until the package fills it in). The pages are for the staff; the tablet,
 // the forklift and the viewer are denied them.
@@ -16,7 +16,7 @@ const DENIED = /Non hai permesso|You do not have permission/i
 // [menu label, path, placeholder] (WG-H filled the HACCP page in: its root, haccp-page, with its
 // title; haccp.spec.js covers it)
 const PAGES = [
-  [QUALITY, '/quality', 'quality-placeholder'],
+  [QUALITY, '/quality', 'quality-page'],
   [EINVOICES, '/einvoices', 'einvoice-placeholder'],
   [HACCP, '/haccp', 'haccp-page'],
 ]
