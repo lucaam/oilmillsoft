@@ -68,6 +68,12 @@ export const AUDIT_EVENT_TYPES = [
   'device.activated', 'device.deactivated',
   // the mill's settings (security review of wave F, BASSO 8): the names of the fields changed only
   'settings.changed',
+  // wave G: the protected archive of the files with personal data (G0-8: ids, kind, size, hash)
+  'archive.stored', 'archive.downloaded',
+  // WG-H: the light HACCP (registers, entries, non-conformities, compliance documents)
+  'haccp.register_changed', 'haccp.entry_recorded', 'haccp.entry_voided',
+  'haccp.nc_opened', 'haccp.nc_updated', 'haccp.nc_closed', 'haccp.nc_verified',
+  'haccp.document_recorded', 'haccp.document_voided',
   // no longer written, older events keep them: F8 replaced customer.notification_sent with
   // customer.notification_requested, F6+ADM-2 the tank movements with stock.movement_recorded
   'customer.notification_sent',

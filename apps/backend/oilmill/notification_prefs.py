@@ -42,6 +42,9 @@ STAFF_TYPES = [
     "sian.due",
     "portal.locked",  # a receipt link locked by wrong PINs or birth dates (wave E integration, migration 0070)
     "oil_correction.threshold_crossed",  # a correction across the fascicolo threshold (domain review A3, migration 0074)
+    # the compliance documents of the HACCP expired or expiring, from the morning digest (WG-H, migration 0103)
+    "haccp.document_expired",
+    "haccp.document_expiring",
 ]
 
 NOTIFICATION_TYPES = OPERATIONS_TYPES + STAFF_TYPES

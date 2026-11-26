@@ -1465,6 +1465,17 @@ class AdminPolicy(models.Model):
     haccp_expiry_warning_days = models.PositiveSmallIntegerField(
         default=30, db_default=30, validators=[MinValueValidator(1), MaxValueValidator(365)]
     )
+    # the storage room's thresholds of the ``temperature`` register (WG-H, §4.2: "letture con soglie
+    # configurabili, senza valori di legge"): the mill's own values, °C with one decimal; null: no
+    # check. A reading outside them is an outcome KO (services.haccp)
+    haccp_storage_min_celsius = models.DecimalField(
+        max_digits=4, decimal_places=1, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("-30.0")), MaxValueValidator(Decimal("60.0"))],
+    )
+    haccp_storage_max_celsius = models.DecimalField(
+        max_digits=4, decimal_places=1, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("-30.0")), MaxValueValidator(Decimal("60.0"))],
+    )
 
     # The fields of each section (the PATCH of a section accepts only its own) and the
     # configurable role fields (``admins`` | ``staff``). Wave F adds the sections bottling and sian;
@@ -1509,7 +1520,8 @@ class AdminPolicy(models.Model):
             "cold_declaration_submitted_on", "cold_declaration_ref", "cold_declaration_withdrawn_on",
         ),
         "einvoicing": ("einvoice_adapter", "rt_adapter", "einvoice_retention_years", "bollo_charged_to_customer"),
-        "haccp": ("haccp_retention_years", "haccp_expiry_warning_days"),
+        "haccp": ("haccp_retention_years", "haccp_expiry_warning_days", "haccp_storage_min_celsius",
+                  "haccp_storage_max_celsius"),
     }
     ROLE_FIELDS = ("oil_correction_roles", "stock_adjustment_roles", "reconciliation_close_roles", "sian_confirm_roles")
 
@@ -1575,6 +1587,11 @@ class AdminPolicy(models.Model):
             models.CheckConstraint(
                 condition=models.Q(haccp_retention_years__gte=1, haccp_expiry_warning_days__gte=1),
                 name="admin_policy_haccp_days",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(haccp_storage_min_celsius__isnull=True) | models.Q(haccp_storage_max_celsius__isnull=True)
+                | models.Q(haccp_storage_min_celsius__lt=models.F("haccp_storage_max_celsius")),
+                name="admin_policy_haccp_storage_range",
             ),
         ]
 

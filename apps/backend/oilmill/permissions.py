@@ -84,6 +84,8 @@ CAPABILITIES = {
     "einvoice.issue": STAFF,  # drafts, generation, sending, receipts
     "einvoice.void": ADMINS,  # a credit note (TD04) or the discard of a rejected e-invoice
     "haccp.write": STAFF,  # entries, non-conformities, compliance documents
+    # WG-H: the training certificates, which name a person (reading, recording, voiding, the file)
+    "haccp.training": ADMINS,
     # the PATCH of the new policy sections (G0-3), as views.policy_sections serves them (GET STAFF)
     "quality.policy": ADMINS,
     "spreading.policy": ADMINS,

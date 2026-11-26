@@ -93,6 +93,7 @@ const EXPECTED = {
   'einvoicing.policy': ADMINS,
   'haccp.write': STAFF, // WG-H §4
   'haccp.policy': ADMINS,
+  'haccp.training': ADMINS, // the training certificates name a person
 }
 // The capabilities that follow a `*_roles` field of AdminPolicy (§1.3), with its default.
 const POLICY = {

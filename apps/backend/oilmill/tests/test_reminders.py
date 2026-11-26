@@ -673,7 +673,9 @@ def test_the_seed_0067_adds_the_types_of_notification_prefs():
     seed = importlib.import_module("oilmill.migrations.0067_not_seed_reminders")
     later = importlib.import_module("oilmill.migrations.0070_portal_locked_preference")  # portal.locked
     review = importlib.import_module("oilmill.migrations.0074_threshold_crossed_preference")  # the domain review A3
-    assert list(seed.STAFF_TYPES) + list(later.TYPES) + list(review.TYPES) == notification_prefs.STAFF_TYPES
+    haccp = importlib.import_module("oilmill.migrations.0103_wgh_haccp_document_preferences")  # WG-H, wave G
+    copies = list(seed.STAFF_TYPES) + list(later.TYPES) + list(review.TYPES) + list(haccp.TYPES)
+    assert copies == notification_prefs.STAFF_TYPES
     assert NotificationTemplate.objects.filter(event="payment_reminder").count() == 4
     for template in NotificationTemplate.objects.filter(event="payment_reminder"):
         assert notices.text_errors(template.subject, event="payment_reminder") == []

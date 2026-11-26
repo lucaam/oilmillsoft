@@ -12,7 +12,7 @@ import { SUMMARY_COUNTS } from './staffEvents'
 // when it has one (the SIAN registry arrives with wave F).
 // Owner: WP-NOT. Contract: { user, onOpenLink(link) }; STAFF only (staff_alerts.read), counts
 // only, read while the panel is open and again on the office's events. Nothing is stored.
-const REFRESH_ON = Object.freeze(['credit.', 'payment.', 'reconciliation.', 'oil_correction.', 'compliance.', 'sian.'])
+const REFRESH_ON = Object.freeze(['credit.', 'payment.', 'reconciliation.', 'oil_correction.', 'compliance.', 'sian.', 'haccp.'])
 
 export default function StaffAlertSummary({ user, onOpenLink }) {
   if (!can(user, 'staff_alerts.read')) return null

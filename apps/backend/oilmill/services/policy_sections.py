@@ -11,7 +11,7 @@ oilmill/views/policy_sections.py with this service, as the earlier sections are 
   (string or number, never more decimals than the column) within the field's validators; dates
   ISO; texts stripped, within ``max_length`` and the choices; ``null`` only where the column takes
   it. Then the section's own rules (``SECTION_CHECKS``): the cold declaration's dates, a region
-  that has a SpreadingRuleSet;
+  that has a SpreadingRuleSet, the storage room's minimum below its maximum (haccp);
 - ``update(section, body, *, actor)``: under the policy row's lock; 400 ``invalid_policy``
   (``PolicyError``, with ``errors``) or the new row; audit ``policy.changed`` (section, fields,
   before, after) when something changed.
@@ -173,7 +173,14 @@ def _spreading_checks(merged, errors):
         errors["spreading_region"] = "Nessun insieme di regole per questa regione."
 
 
-SECTION_CHECKS = {"quality": _quality_checks, "spreading": _spreading_checks}
+def _haccp_checks(merged, errors):
+    low, high = merged["haccp_storage_min_celsius"], merged["haccp_storage_max_celsius"]
+    fields = {"haccp_storage_min_celsius", "haccp_storage_max_celsius"}
+    if low is not None and high is not None and low >= high and not fields & set(errors):
+        errors["haccp_storage_min_celsius"] = "La minima deve essere sotto la massima."
+
+
+SECTION_CHECKS = {"quality": _quality_checks, "spreading": _spreading_checks, "haccp": _haccp_checks}
 
 
 def validate(section, body, policy):

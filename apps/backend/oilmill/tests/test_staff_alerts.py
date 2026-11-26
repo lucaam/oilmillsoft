@@ -93,7 +93,8 @@ def test_the_digest_publishes_one_count_per_kind_to_the_staff_group(sent, django
     with django_capture_on_commit_callbacks(execute=True):
         counts = staff_alerts.run_digest()
 
-    assert counts == {"credit.overdue": 3, "oil_correction.reminder": 1, "reconciliation.digest": 2, "sian.due": 0}
+    assert counts == {"credit.overdue": 3, "oil_correction.reminder": 1, "reconciliation.digest": 2, "sian.due": 0,
+                      "haccp.document_expired": 0, "haccp.document_expiring": 0}
     assert _staff_events(sent) == [
         {"event": "credit.overdue", "count": 3},
         {"event": "oil_correction.reminder", "count": 1},
@@ -111,6 +112,7 @@ def test_the_digest_publishes_one_count_per_kind_to_the_staff_group(sent, django
     assert event.payload == {
         "day": timezone.localdate().isoformat(),
         "credit_overdue": 3, "oil_correction_reminder": 1, "reconciliation_digest": 2, "sian_due": 0,
+        "haccp_document_expired": 0, "haccp_document_expiring": 0,
     }
 
 
@@ -186,13 +188,15 @@ def test_the_sian_deadlines_are_counted_together(sent, monkeypatch, django_captu
     monkeypatch.setattr("oilmill.services.sian_hooks.due_counts", lambda day: {"due_soon": 1, "overdue": 2})
     with django_capture_on_commit_callbacks(execute=True):
         counts = staff_alerts.run_digest()
-    assert counts == {"credit.overdue": 0, "oil_correction.reminder": 0, "reconciliation.digest": 0, "sian.due": 3}
+    assert counts == {"credit.overdue": 0, "oil_correction.reminder": 0, "reconciliation.digest": 0, "sian.due": 3,
+                      "haccp.document_expired": 0, "haccp.document_expiring": 0}
     assert _staff_events(sent) == [{"event": "sian.due", "count": 3}]
 
 
 def test_with_nothing_to_report_nothing_is_published_but_the_day_is_done(sent, django_capture_on_commit_callbacks):
     with django_capture_on_commit_callbacks(execute=True):
-        assert staff_alerts.run_digest() == {"credit.overdue": 0, "oil_correction.reminder": 0, "reconciliation.digest": 0, "sian.due": 0}
+        assert staff_alerts.run_digest() == {"credit.overdue": 0, "oil_correction.reminder": 0, "reconciliation.digest": 0,
+                                             "sian.due": 0, "haccp.document_expired": 0, "haccp.document_expiring": 0}
     assert sent == []
     assert staff_alerts.already_sent(timezone.localdate())
 
@@ -280,7 +284,8 @@ def test_the_summary_counts_what_needs_the_office(client, role):
     assert response.status_code == 200
     # every overdue credit with a residual (reported or not), every pending correction, every
     # open item; the SIAN deadlines come with wave F
-    assert response.json() == {"overdue_credits": 4, "pending_corrections": 2, "open_items": 3, "sian_due": 0, "locked_links": 0}
+    assert response.json() == {"overdue_credits": 4, "pending_corrections": 2, "open_items": 3, "sian_due": 0, "locked_links": 0,
+                               "haccp_documents": 0}
 
 
 # --- the staff socket (NOT-P07) -----------------------------------------------------------------
