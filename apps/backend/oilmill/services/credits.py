@@ -830,8 +830,11 @@ def _link_document_to_credits(document, plan, *, actor):
     """The links of ``document`` copying a payment's allocations (only the credits not linked
     yet, within what is left of the document's amount); then, with the amount still left, the
     molenda's value of those partite that is not certified yet (review C1: the document of a
-    partita paid partly in oil certifies its total). Returns the credits linked."""
+    partita paid partly in oil certifies its total). Returns the credits linked. An e-invoice of the
+    SdI keeps the links of its generation (review #3): none is added, the payment is documented."""
     linked = []
+    if document.source == FiscalDocument.SOURCE_SDI:
+        return linked
     available = money(document.amount - _linked_total(document))
     already = set(document.credit_links.values_list("credit_id", flat=True))
     for credit, share in plan:
@@ -873,16 +876,26 @@ def _link_document_to_credits(document, plan, *, actor):
     return linked
 
 
+def einvoice_of(document):
+    """The e-invoice ``document`` is (wave G), or None: the reverse one-to-one, without a query when
+    the caller selected it (``select_related("einvoice")``), never for a document not of the SdI."""
+    if document.source != FiscalDocument.SOURCE_SDI:
+        return None
+    try:
+        return document.einvoice
+    except EInvoice.DoesNotExist:
+        return None
+
+
 def linkable(document) -> bool:
     """Whether payments, partite and sales may be linked to ``document`` (wave G, WG-F): never a
     void or a return of the cash register (RT), nor an e-invoice that is a credit note (TD04) or a
     self-invoice (the mill buys the oil of the molenda): they certify nothing."""
     if document.rt_document_kind in (FiscalDocument.RT_VOID, FiscalDocument.RT_RETURN):
         return False
-    if document.source == FiscalDocument.SOURCE_SDI:
-        einvoice = EInvoice.objects.filter(fiscal_document_id=document.pk).only("document_type", "self_invoice").first()
-        if einvoice is not None and (einvoice.document_type == EInvoice.TD04 or einvoice.self_invoice):
-            return False
+    einvoice = einvoice_of(document)
+    if einvoice is not None and (einvoice.document_type == EInvoice.TD04 or einvoice.self_invoice):
+        return False
     return True
 
 
@@ -1440,10 +1453,21 @@ def confirm_document(document_id, *, actor):
     return document
 
 
+def _check_links_mutable(document):
+    """409 ``einvoice_links_immutable`` for an e-invoice of the SdI (wave G, review #3): its links
+    are the partite it bills, written by services.einvoicing.issue at the generation; they change
+    only with a credit note (TD04) and a new invoice."""
+    if document.source == FiscalDocument.SOURCE_SDI:
+        raise CreditError(409, "einvoice_links_immutable",
+                          "Le partite di una fattura elettronica sono quelle che fattura: si cambiano con una nota di "
+                          "credito e una nuova fattura.", document_id=document.id)
+
+
 def link_credit(document_id, data, *, actor):
     """Link a document to a partita (an invoice → its partita): ``{credit_id, amount}``, or
     ``{ticket_id, amount}`` (review C1: also a partita paid only with the molenda, without a
-    credit); the sum of the links within the document's amount."""
+    credit); the sum of the links within the document's amount. An e-invoice of the SdI: 409
+    ``einvoice_links_immutable`` (``unlink_credit`` too)."""
     (key, amount), = _parse_links([data if isinstance(data, dict) else {}])
     with transaction.atomic():
         ticket, credit = _link_targets([key])[key]
@@ -1451,6 +1475,7 @@ def link_credit(document_id, data, *, actor):
         if document.voided_at is not None:
             raise CreditError(409, "document_voided", "Il documento è stornato.", document_id=document.id)
         check_linkable(document)
+        _check_links_mutable(document)
         if document.customer_id is not None and document.customer_id != ticket.customer_id:
             raise CreditError(400, "document_customer_mismatch", "Il credito è di un altro cliente.", **{f"{key[0]}_id": key[1]})
         if document.credit_links.filter(ticket=ticket).exists() or (
@@ -1479,6 +1504,7 @@ def unlink_credit(document_id, link_id, *, actor):
             raise CreditError(404, "not_found", "Collegamento non trovato.")
         credit = _locked_credits([link.credit_id])[link.credit_id] if link.credit_id else None
         document = _locked_document(document_id)
+        _check_links_mutable(document)
         amount = link.amount
         FiscalDocumentCredit.objects.filter(pk=link.pk).delete()
         if credit is not None and is_b2b(credit.customer):

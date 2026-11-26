@@ -14,7 +14,9 @@ in force with that schema, the legal references printed in the documents.
   VAT consolidated text, D.Lgs. 10/2026, renumbers the articles from 1/1/2027), or None.
 
 The rows are seeded by migration 0101 with their sources, ``verified=False`` where the opinion
-says so; only the superuser changes them.
+says so; migration 0109 adds the natures' versions from 1/1/2027 (the descriptions of the schema
+1.2.4, with the articles of D.Lgs. 10/2026) and the stamp duty of N3.5 (review F-4, F-6). Only the
+superuser changes them.
 """
 
 from datetime import date

@@ -12,30 +12,43 @@ same number and date (``regenerate``, a new file; after 5 days the warning
   warn now (the refusals of §3.9: ``pa_not_supported``, ``foreign_customer_not_supported``,
   ``customer_data_incomplete {fields}``, ``invalid_recipient_code``, ``mill_fiscal_data_missing
   {fields}``, ``fiscal_regime_invalid``, ``vat_nature_invalid``, ``date_in_future``,
-  ``deferred_outside_month``, ``credit_note_before_original``, ``self_invoice_not_exempt``,
-  ``compensation_rate_missing``, ``amount_not_positive``; the warnings ``invoice_late {days,
-  term_days}``, ``deferred_late {deadline}``, ``courtesy_copy_required``, ``vat_number_checksum``,
-  ``tax_code_checksum``, ``bollo_applied``, ``resend_after_5_days``).
+  ``deferred_outside_month``, ``deferred_requires_ddt {line_number}`` (review F-3: a TD24 of goods,
+  a line that is not a partita's, names its DDT: art. 21 c. 4 lett. a), ``credit_note_before_original``,
+  ``self_invoice_not_exempt``, ``compensation_rate_missing``, ``amount_not_positive``; the warnings
+  ``invoice_late {days, term_days, effettuazione, ticket_id?}`` (review F-1: the term runs from
+  the first effettuazione of the partite, ``drafts.effettuazione``, or from the invoice's date
+  when earlier), ``deferred_late {deadline}``, ``courtesy_copy_required``, ``vat_number_checksum``,
+  ``tax_code_checksum``, ``bollo_applied``, ``resend_after_5_days {days, notified_on}``: from the
+  date of the NS, ``rejected_at``).
 - ``generate(einvoice_id, *, actor, link_payments=True) -> (einvoice, warnings)``: in one
-  transaction, the draft's row, then the series' counter (``numbering.allocate
-  ("einvoice:<series>:<year>")``: concurrent generations get consecutive numbers), then the
-  partite by id: the date not before the last invoice of the series and year (409
-  ``date_before_previous``), the partite still free (``already_invoiced``,
-  ``already_certified``), the file built by the adapter and validated (400 ``schema_invalid
-  {errors}``), stored in the protected archive, the transmission, the FiscalDocument (``source
-  sdi``; an invoice, or an ``other`` of subtype ``self_invoice``) linked to its partite
-  (``FiscalDocumentCredit``: each partita's gross in the invoice), the payments allocated only to
-  those partite and without a document linked to it (``link_payments``), the by-product sale's
-  document. A refusal rolls everything back: the number is not consumed.
+  transaction and in the lock order of §1.4 (review #4): the draft's row, the partite by id
+  (still free: ``already_invoiced``, ``already_certified``), the payments ``_link`` may document
+  by id, then their credits by id, the by-product sale, and last the counters: the series'
+  (``numbering.allocate("einvoice:<series>:<year>")``: concurrent generations get consecutive
+  numbers) with the date not before the last invoice of the series and year (409
+  ``date_before_previous``), then the file's progressive. The file built by the adapter and
+  validated (400 ``schema_invalid {errors}``), stored in the protected archive, the transmission,
+  the FiscalDocument (``source sdi``; an invoice, or an ``other`` of subtype ``self_invoice``)
+  linked to its partite (``FiscalDocumentCredit``: each partita's gross in the invoice; only
+  this function writes the links of an SdI document: credits.link_credit refuses them), the
+  payments allocated only to those partite and without a document linked to it
+  (``link_payments``), the by-product sale's document. A refusal rolls everything back: the
+  number is not consumed.
 - ``regenerate``, ``mark_sent``, ``discard``, ``courtesy_copy_done``;
 - ``import_receipt(data, *, filename, actor, einvoice_id=None)``: an SdI receipt (services.
-  einvoicing.receipts) matched to its file by ``NomeFile`` (404 ``receipt_einvoice_not_found``),
-  never twice (409 ``receipt_duplicate``), its ``Hash`` checked against the file (400
-  ``receipt_hash_mismatch``); RC → delivered, MC → issued_not_delivered (the copy to give the
-  customer), NS → rejected with its errors. A receipt of an earlier file of the invoice is kept
-  without changing the state (``receipt_for_previous_file``). The certification of a credit note
-  voids the FiscalDocument of the invoice it corrects (``fiscal_cancellation``, with the TD04's
-  number and date). The reconciliation of the document, its payments, partite and sale follows.
+  einvoicing.receipts) matched to its file by ``NomeFile`` (404 ``receipt_einvoice_not_found``;
+  ``<name>.p7m``, the file the office signed before sending it, is the file ``<name>``), never
+  twice (409 ``receipt_duplicate``), its ``Hash`` required (400 ``receipt_hash_missing``, security
+  review) and checked against the file (400
+  ``receipt_hash_mismatch``; for a signed file the hash is the envelope's, which the software
+  never had: the warning ``receipt_hash_signed_file``, review F-7); RC → delivered, MC →
+  issued_not_delivered (the copy to give the customer), NS → rejected with its errors and
+  ``rejected_at`` the NS's date (its ``DataOraRicezione``, else the import). A receipt of an
+  earlier file of the invoice is kept without changing the state (``receipt_for_previous_file``).
+  The certification of a credit note voids the FiscalDocument of the invoice it corrects
+  (``fiscal_cancellation``, with the TD04's number and date): the invoice is credited, its partite
+  and sale can be invoiced again (drafts.live_invoices). The reconciliation of the document, its
+  payments, partite and sale follows.
 - ``export_zip(ids, *, actor) -> (filename, bytes)``: the current files in a ZIP named as the SdI
   wants (``IT<IdCodice>_<progressive>.zip``) to upload them together.
 
@@ -57,6 +70,7 @@ from django.utils import timezone
 from ...models import (
     AdminPolicy,
     AppConfiguration,
+    ByProductSale,
     Customer,
     EInvoice,
     EInvoiceLine,
@@ -71,13 +85,15 @@ from ...models import (
 )
 from .. import archive, credits, numbering, reconciliation, staff_alerts, thresholds
 from ..audit import record as audit
-from . import amounts, drafts, parties, tables
+from . import amounts, drafts, parties, receipts, tables
 from .common import ZERO, EInvoiceError, money, reason_text, text, user_or_none
 from .fatturapa import file_name as make_file_name
 from .fatturapa import progressive_text
 
 PROGRESSIVE_KEY = "einvoice:progressive"
 RESEND_DAYS = 5
+# the lines of goods: a TD24 names their DDT (review F-3)
+GOODS_KINDS = (EInvoiceLine.KIND_FREE, EInvoiceLine.KIND_BYPRODUCT)
 CAUSALE_LENGTH = 200
 
 
@@ -167,6 +183,24 @@ def _operations(einvoice):
     return found
 
 
+def _term_start(einvoice, issued_on):
+    """``(day, ticket_id)`` the 12 days of an immediate invoice run from (review F-1): the first
+    effettuazione of its partite (``drafts.effettuazione``: a payment, the molenda's oil at the
+    delivery, else the operation), or the invoice's date when that is earlier (an invoice issued
+    before the payment effects the operation itself, art. 6 c. 4); ``ticket_id`` None for an
+    invoice without partite (its date)."""
+    if einvoice.self_invoice:
+        return issued_on, None
+    lines = list(einvoice.lines.select_related("ticket").filter(kind=EInvoiceLine.KIND_CHARGE, ticket__isnull=False))
+    tickets = drafts._line_tickets(lines)
+    if not tickets:
+        return issued_on, None
+    day, ticket_id = min((drafts.effettuazione(ticket)[0], ticket.id) for ticket in tickets)
+    if issued_on < day:
+        return issued_on, None
+    return day, ticket_id
+
+
 def checks(einvoice, *, today=None, regenerate=False):
     """See the module: ``{"errors": [...], "warnings": [...]}`` (each error with its ``status``)."""
     today = today or timezone.localdate()
@@ -201,22 +235,33 @@ def checks(einvoice, *, today=None, regenerate=False):
                 errors.append(_error(400, "deferred_outside_month",
                                      "Una fattura differita riguarda le operazioni del mese della sua data.",
                                      operation_date=day.isoformat(), **{key: pk}))
+        for line in lines:
+            # goods (a line that is not a partita's service) travel with a DDT (art. 21 c. 4 lett. a;
+            # from 2027 TU art. 72 c. 4 lett. a): the services of the partite are documented by them
+            if line.kind in GOODS_KINDS and not line.delivery_note_id:
+                errors.append(_error(400, "deferred_requires_ddt",
+                                     "Una fattura differita di beni indica il DDT di ogni riga: emetti una fattura "
+                                     "immediata o collega il DDT.", line_number=line.line_number))
         deadline = deferred_deadline(issued_on)
         if today > deadline:
             warnings.append(_warning("deferred_late", deadline=deadline.isoformat()))
     elif einvoice.document_type in (EInvoice.TD01, EInvoice.TD02) and not regenerate:
         term = int(thresholds.value(thresholds.INVOICE_ISSUE_DAYS, on=issued_on))
-        days = (today - issued_on).days
+        start, ticket_id = _term_start(einvoice, issued_on)
+        days = (today - start).days
         if days > term:
-            warnings.append(_warning("invoice_late", days=days, term_days=term))
+            extra = {"ticket_id": ticket_id} if ticket_id else {}
+            warnings.append(_warning("invoice_late", days=days, term_days=term, effettuazione=start.isoformat(), **extra))
     if channel["courtesy_copy"] or einvoice.status == EInvoice.STATUS_ISSUED_NOT_DELIVERED:
         warnings.append(_warning("courtesy_copy_required"))
     if einvoice.stamp_duty_virtual:
         warnings.append({"code": "bollo_applied", "severity": "info", "amount": text(einvoice.stamp_duty_amount)})
     if regenerate and einvoice.rejected_at is not None:
-        days = (today - timezone.localtime(einvoice.rejected_at).date()).days
+        # the 5 days run from the notification of the rejection (the NS's date, review F-7)
+        notified = timezone.localtime(einvoice.rejected_at).date()
+        days = (today - notified).days
         if days > RESEND_DAYS:
-            warnings.append(_warning("resend_after_5_days", days=days))
+            warnings.append(_warning("resend_after_5_days", days=days, notified_on=notified.isoformat()))
     return {"errors": errors, "warnings": warnings, "schema_version": schema,
             "context": {"seller": seller, "buyer": buyer, "channel": channel, "config": config}}
 
@@ -419,14 +464,34 @@ def _create_fiscal_document(einvoice, *, actor):
     return document_row
 
 
-def _link(einvoice, document_row, *, actor, link_payments):
+def _lock_links(einvoice, *, link_payments):
+    """Lock what ``_link`` writes, in the order of §1.4 (review #4): the payments it may document,
+    by id, then the credits of the partite, by id (as credits.void_payment and link_payment_document
+    do: never the credits before a payment). ``{"shares", "live", "credits", "payments"}``; the
+    partite are locked by the caller (their credits are cancelled only under their lock)."""
     shares = _gross_by_ticket(einvoice)
+    plan = {"shares": shares, "live": {}, "credits": {}, "payments": []}
+    if not shares:
+        return plan
+    plan["live"] = live = dict(PartitaCredit.objects.filter(ticket_id__in=list(shares)).exclude(
+        status=PartitaCredit.STATUS_CANCELLED).values_list("ticket_id", "id"))
+    credit_ids = set(live.values())
+    if link_payments and credit_ids:
+        candidate_ids = set(Payment.objects.filter(
+            voided_at__isnull=True, customer_id=einvoice.customer_id, allocations__credit_id__in=credit_ids,
+        ).filter(Q(fiscal_document__isnull=True) | Q(fiscal_document__voided_at__isnull=False))
+            .values_list("id", flat=True))
+        plan["payments"] = list(Payment.objects.select_for_update(of=("self",)).select_related("fiscal_document").filter(
+            pk__in=candidate_ids).order_by("id"))
+    plan["credits"] = credits._locked_credits(credit_ids)
+    return plan
+
+
+def _link(einvoice, document_row, plan, *, actor):
+    shares, live, locked_credits = plan["shares"], plan["live"], plan["credits"]
     linked_payments = []
     if not shares:
         return linked_payments
-    live = dict(PartitaCredit.objects.filter(ticket_id__in=list(shares)).exclude(
-        status=PartitaCredit.STATUS_CANCELLED).values_list("ticket_id", "id"))
-    locked_credits = credits._locked_credits(set(live.values()))
     for ticket_id in sorted(shares):
         credit = locked_credits.get(live.get(ticket_id))
         if shares[ticket_id] <= 0:
@@ -437,13 +502,11 @@ def _link(einvoice, document_row, *, actor, link_payments):
                                          "credit_id": credit.id if credit else None, "ticket_id": ticket_id,
                                          "amount": text(shares[ticket_id]), "cause": "einvoice"},
               actor=actor, target=document_row)
-    if not link_payments:
-        return linked_payments
     credit_ids = set(locked_credits)
-    candidates = Payment.objects.filter(
-        voided_at__isnull=True, customer_id=einvoice.customer_id, allocations__credit_id__in=credit_ids,
-    ).filter(Q(fiscal_document__isnull=True) | Q(fiscal_document__voided_at__isnull=False)).distinct().order_by("id")
-    for payment in candidates:
+    for payment in plan["payments"]:  # locked by ``_lock_links``: read again under the lock
+        if payment.voided_at is not None or (payment.fiscal_document_id is not None
+                                             and payment.fiscal_document.voided_at is None):
+            continue
         allocated = set(PaymentAllocation.objects.filter(payment=payment).values_list("credit_id", flat=True))
         if not allocated or not allocated <= credit_ids:
             continue
@@ -500,9 +563,20 @@ def generate(einvoice_id, *, actor, link_payments=True):
             einvoice.issued_on = today
         result = checks(einvoice, today=today)
         _raise_first(result)
+        # the lock order of §1.4 (review #4): the partite, the payments, the credits, the sale, and
+        # the counters last
+        ticket_ids = _ticket_ids(einvoice)
+        if ticket_ids:
+            drafts._lock_tickets(ticket_ids)
+            drafts.check_partite_free(ticket_ids, exclude=einvoice.pk,
+                                      override_reason=einvoice.certification_override_reason)
+        plan = _lock_links(einvoice, link_payments=link_payments)
+        if einvoice.byproduct_sale_id:
+            list(ByProductSale.objects.select_for_update(of=("self",)).filter(pk=einvoice.byproduct_sale_id))
         year = einvoice.issued_on.year
         floor = EInvoice.objects.filter(series=einvoice.series, year=year).aggregate(top=Max("number"))["top"] or 0
         number = numbering.allocate(series_key(einvoice.series, year), floor=floor)
+        # read under the counter's lock: the generations of the series follow one another
         previous = (EInvoice.objects.filter(series=einvoice.series, year=year, number__isnull=False)
                     .exclude(pk=einvoice.pk).order_by("-issued_on", "-number").first())
         if previous is not None and einvoice.issued_on < previous.issued_on:
@@ -510,11 +584,6 @@ def generate(einvoice_id, *, actor, link_payments=True):
                                 "La data precede quella dell'ultima fattura della serie: le date seguono la numerazione.",
                                 previous_number=drafts.number_text(previous),
                                 previous_date=previous.issued_on.isoformat())
-        ticket_ids = _ticket_ids(einvoice)
-        if ticket_ids:
-            drafts._lock_tickets(ticket_ids)
-            drafts.check_partite_free(ticket_ids, exclude=einvoice.pk,
-                                      override_reason=einvoice.certification_override_reason)
         einvoice.year, einvoice.number = year, number
         transmission = _make_file(einvoice, result["context"], actor=actor, day=today)
         document_row = _create_fiscal_document(einvoice, actor=actor)
@@ -523,7 +592,7 @@ def generate(einvoice_id, *, actor, link_payments=True):
         einvoice.recipient_snapshot = _snapshot(result["context"])
         einvoice.generated_at, einvoice.generated_by = transmission.generated_at, user_or_none(actor)
         einvoice.save()
-        linked_payments = _link(einvoice, document_row, actor=actor, link_payments=link_payments)
+        linked_payments = _link(einvoice, document_row, plan, actor=actor)
         sale_id = _link_sale(einvoice, document_row, actor=actor)
         _audit("einvoice.generated", einvoice, actor=actor, file_id=transmission.file_id, sha256=transmission.sha256,
                progressive=transmission.progressive, schema_version=transmission.schema_version,
@@ -671,8 +740,10 @@ def import_receipt(data, *, filename, actor, einvoice_id=None):
     parsed = _adapter().import_receipt(data)
     digest = hashlib.sha256(data).hexdigest()
     warnings = []
+    # a file the office signed before sending it (``<name>.p7m``) is the file ``<name>`` (review F-7)
+    file_name, signed_file = receipts.signed_file_name(parsed["file_name"])
     with transaction.atomic():
-        transmission = EInvoiceTransmission.objects.filter(file_name=parsed["file_name"]).first()
+        transmission = EInvoiceTransmission.objects.filter(file_name=file_name).first()
         if transmission is None:
             raise EInvoiceError(404, "receipt_einvoice_not_found", "Nessuna fattura generata con questo nome di file.",
                                 file_name=parsed["file_name"])
@@ -683,9 +754,17 @@ def import_receipt(data, *, filename, actor, einvoice_id=None):
         if existing is not None:
             raise EInvoiceError(409, "receipt_duplicate", "Ricevuta già importata.", receipt_id=existing.id,
                                 einvoice_id=existing.einvoice_id)
-        if parsed["hash"] and parsed["hash"] != transmission.sha256:
-            raise EInvoiceError(400, "receipt_hash_mismatch", "L'impronta della ricevuta non è quella del file inviato.",
-                                einvoice_id=einvoice.id)
+        if not parsed["hash"]:
+            # security review: every RC, MC and NS names the hash of the file it answers; without it a
+            # receipt could move an invoice it does not belong to
+            raise EInvoiceError(400, "receipt_hash_missing", "La ricevuta non riporta l'impronta (Hash) del file inviato.",
+                                einvoice_id=einvoice.id, kind=parsed["kind"])
+        if parsed["hash"] != transmission.sha256:
+            if not signed_file:
+                raise EInvoiceError(400, "receipt_hash_mismatch", "L'impronta della ricevuta non è quella del file inviato.",
+                                    einvoice_id=einvoice.id)
+            # the SdI hashed the signed envelope, which the software never had: accepted, said
+            warnings.append({"code": "receipt_hash_signed_file", "severity": "info", "file_name": parsed["file_name"]})
         before = einvoice.status
         target = RECEIPT_STATUS[parsed["kind"]]
         current = transmission.file_name == einvoice.file_name
@@ -697,9 +776,11 @@ def import_receipt(data, *, filename, actor, einvoice_id=None):
         elif einvoice.status != target:
             raise EInvoiceError(409, "receipt_state_conflict", "La ricevuta non è compatibile con lo stato della fattura.",
                                 status=einvoice.status, kind=parsed["kind"])
+        envelope = parsed.get("signed_envelope")
         stored = archive.store(data, kind=ProtectedFile.KIND_SDI_RECEIPT,
-                               filename=filename or f"{parsed['file_name'].rsplit('.', 1)[0]}_{parsed['kind']}.xml",
-                               actor=actor, content_type="application/xml")
+                               filename=filename or f"{file_name.rsplit('.', 1)[0]}_{parsed['kind']}.xml"
+                               + (".p7m" if envelope else ""),
+                               actor=actor, content_type="application/pkcs7-mime" if envelope else "application/xml")
         receipt = EInvoiceReceipt.objects.create(
             einvoice=einvoice, transmission=transmission, kind=parsed["kind"], file=stored, sha256=digest,
             sdi_id=parsed["sdi_id"], received_at=parsed["delivered_at"] or parsed["received_at"], errors=parsed["errors"],
@@ -717,7 +798,10 @@ def import_receipt(data, *, filename, actor, einvoice_id=None):
             if einvoice.sent_at is None:
                 einvoice.sent_at = parsed["received_at"] or now
             if target == EInvoice.STATUS_REJECTED and einvoice.rejected_at is None:
-                einvoice.rejected_at = now
+                # the date of the notification (review F-7: the 5 days of the resend run from it), not
+                # of the import: the NS's DataOraRicezione, never after now
+                notified = parsed["received_at"]
+                einvoice.rejected_at = min(notified, now) if notified is not None else now
             einvoice.save(update_fields=["status", "sdi_id", "sent_at", "rejected_at"])
             if einvoice.document_type == EInvoice.TD04 and target in EInvoice.CERTIFYING_STATUSES:
                 voided = _void_corrected(einvoice, actor=actor)

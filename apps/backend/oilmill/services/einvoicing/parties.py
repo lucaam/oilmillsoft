@@ -36,11 +36,17 @@ _PUNCTUATION = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "�
                               "…": "...", " ": " "})
 
 
+# the control characters (C0, DEL, C1: review #10 and the security review) become a space: an XML
+# file cannot hold most of them ("XML non leggibile", without a field), the schema's Latin types none
+_CONTROLS = str.maketrans({code: " " for code in (*range(0x00, 0x20), *range(0x7F, 0xA0))})
+
+
 def latin(value, maximum) -> str:
     """``value`` within the FatturaPA's Latin types (Basic Latin and Latin-1 Supplement), the
-    whitespace collapsed, at most ``maximum`` characters: typographic quotes become plain ones,
-    other letters lose their accents, what is left outside becomes ``?``."""
-    text = " ".join(str(value or "").translate(_PUNCTUATION).split())
+    control characters as spaces, the whitespace collapsed, at most ``maximum`` characters:
+    typographic quotes become plain ones, other letters lose their accents, what is left outside
+    becomes ``?``."""
+    text = " ".join(str(value or "").translate(_CONTROLS).translate(_PUNCTUATION).split())
     out = []
     for char in text:
         if ord(char) <= 0xFF:

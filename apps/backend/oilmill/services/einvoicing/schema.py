@@ -28,10 +28,10 @@ Errors are ``{"code", "path", "message"}``: the path of the element and the rule
 """
 
 import re
-import xml.etree.ElementTree as ET
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
+from . import xmlsafe
 from .common import CENT, HUNDRED
 from .fatturapa import FORMAT, NAMESPACE
 
@@ -354,12 +354,11 @@ def _rules(root, errors):
 
 
 def _parse(xml):
+    """The root of ``xml`` read by services.einvoicing.xmlsafe (security review: the first 4096
+    bytes are not enough to find a DOCTYPE): UTF-8 only, never a DTD or an entity."""
     if isinstance(xml, str):
         xml = xml.encode("utf-8")
-    head = bytes(xml[:4096]).upper()
-    if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
-        raise ValueError("doctype")
-    return ET.fromstring(xml)
+    return xmlsafe.parse(xml)
 
 
 def validate(xml, schema_version) -> list:
@@ -370,8 +369,8 @@ def validate(xml, schema_version) -> list:
         return [{"code": "schema_version", "path": "", "message": "Versione dello schema non supportata."}]
     try:
         root = _parse(xml)
-    except (ET.ParseError, ValueError):
-        return [{"code": "xml", "path": "", "message": "XML non leggibile."}]
+    except xmlsafe.XmlRefused as exc:
+        return [{"code": "xml", "path": "", "message": "XML non leggibile.", "reason": exc.reason}]
     if root.tag != f"{{{NAMESPACE}}}FatturaElettronica":
         return [{"code": "xsd", "path": "", "message": "La radice è FatturaElettronica nel namespace della FatturaPA."}]
     if root.get("versione") != FORMAT:

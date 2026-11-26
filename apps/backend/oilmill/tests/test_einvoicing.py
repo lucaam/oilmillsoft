@@ -298,7 +298,7 @@ def test_f07_an_immediate_invoice_after_12_days_is_late(monkeypatch, office, mil
     response = post(office, f"{URL}{draft.id}/generate/", {})
     assert response.status_code == 200
     late = [warning for warning in response.json()["warnings"] if warning["code"] == "invoice_late"]
-    assert late == [{"code": "invoice_late", "severity": "warning", "days": 13, "term_days": 12}]
+    assert late == [{"code": "invoice_late", "severity": "warning", "days": 13, "term_days": 12, "effettuazione": "2026-12-01"}]
 
 
 def test_the_dates_follow_the_numbering_and_are_never_future(monkeypatch, office, mill):
