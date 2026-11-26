@@ -6,13 +6,17 @@ const { millDay, pomaceApi, pomaceKg, restoreRules, saveRules } = require('./hel
 // spreading are tabs of the by-products page). WGS-1: the administrator sets the pomace percentage
 // declared to SIAN; a completed milling produces its theoretical pomace with no SIAN line (S-01).
 // WGS-2: the office records an exit to a pomace plant with its counterparty: its G3 draft waits for
-// the administrator, its DDT of the "cessione sansa" is issued and printed (S-02). WGS-3: a waste
-// exit needs its FIR file and has no code; the inventory below the book makes a G6 (S-05, S-14).
-// WGS-4: a vegetation water container, its opening balance and the waste exit that asks for the
-// FIR. WGS-5: without a region the spreading is off; with the national rules a plot, a notice to
-// the mayor (draft, PDF, sent) and a spreading refused by the rules (no plant cycle yet in the E2E
-// stack: `limit_missing`). The rules and the mill's data are restored in afterAll. UI in either
-// language, patterns for both.
+// the administrator, its DDT of the "cessione sansa" is issued and printed (S-02); a G9 reuse
+// without a counterparty has its DDT to the mill's own site (fix round, S-8). WGS-3: a waste exit
+// needs its FIR file and has no code; the inventory below the book makes a G6 (S-05, S-14). WGS-4:
+// a vegetation water container, its opening balance and the waste exit that asks for the FIR.
+// WGS-5: without a region the spreading is off; with the national rules a plot, a notice to the
+// mayor (draft, PDF, sent without the technical report only once confirmed: S-3), a mayor's
+// ordinance that suspends the comune for the day (a spreading refused `spreading_suspended`, the
+// administrator revokes it: S-5) and a spreading with the declarations of the day (S-4) refused
+// by the rules (no plant cycle yet in the E2E stack: `limit_missing`; else the notice of a later
+// year: `notice_missing`, S-1). The rules and the mill's data are restored in afterAll. UI in
+// either language, patterns for both.
 
 const PDF = { name: 'documento.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 E2E\n%%EOF\n') }
 
@@ -109,6 +113,31 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       const line = await helper.client.getJson(`/sian/operations/${current.sian.id}/`)
       expect(line).toMatchObject({ pomace_kg: '100.00', oil_kg: null, document_type: 'ddt', document_number: note.label })
     })
+
+    await test.step('A G9 reuse without a counterparty: its DDT goes to the mill\'s own site (S-8)', async () => {
+      await page.locator('[data-test-subj="pomace-exit-new"]').click()
+      const flyout = page.locator('[data-test-subj="pomace-exit-flyout"]')
+      await flyout.locator('[data-test-subj="pomace-exit-destination"]').selectOption('own_reuse')
+      await flyout.locator('[data-test-subj="pomace-exit-kg"]').fill('50')
+      const saved = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/pomace/exits/'))
+      await flyout.locator('[data-test-subj="pomace-exit-save"]').click()
+      const reuse = await (await saved).json()
+      expect(reuse).toMatchObject({ kg: '50.00', code: 'G9', counterparty: null, ddt_allowed: true })
+      await expect(flyout).toHaveCount(0)
+      const row = page.locator(`[data-test-subj="pomace-movement-row-${reuse.id}"]`)
+      await row.locator(`[data-test-subj="pomace-ddt-${reuse.id}"]`).click()
+      const modal = page.locator('[data-test-subj="pomace-ddt-form-modal"]')
+      await expect(modal.locator('[data-test-subj="pomace-ddt-form-to"]')).toContainText(/sede propria|own site/i)
+      await modal.locator('[data-test-subj="pomace-ddt-form-notes"]').fill('Destinazione: stabilimento di Andria')
+      const issued = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith(`/pomace/movements/${reuse.id}/ddt/`))
+      await modal.locator('[data-test-subj="pomace-ddt-form-save"]').click()
+      const answer = await issued
+      expect(answer.status()).toBe(201)
+      const { note } = await answer.json()
+      expect(note).toMatchObject({ kind: 'pomace', customer: null, recipient: { own_site: true, customer_number: null } })
+      await expect(modal).toHaveCount(0)
+      await expect(row.locator(`[data-test-subj="pomace-ddt-label-${reuse.id}"]`)).toContainText(note.label)
+    })
   })
 
   test('WGS-3: a waste exit needs its FIR file; the inventory below the book makes a G6', async ({ page }) => {
@@ -203,6 +232,7 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
   })
 
   test('WGS-5: the spreading, off without a region, then a plot, a notice and a spreading refused by the rules', async ({ page }) => {
+    test.setTimeout(240_000) // the ordinance and the administrator's revocation as well
     const stamp = Date.now() % 100000
     await loginAs(page, 'office')
     await page.goto('/byproducts?tab=spreading')
@@ -261,27 +291,89 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       await row.locator(`[data-test-subj="spreading-notice-pdf-${notice.id}"]`).click()
       const pdf = await printed
       expect([pdf.status(), pdf.headers()['content-type']]).toEqual([200, 'application/pdf'])
+      // no technical report attached: art. 3 wants it with every notice, the sending asks to confirm (S-3)
+      await expect(row.locator(`[data-test-subj="spreading-notice-report-missing-${notice.id}"]`)).toBeVisible()
       await row.locator(`[data-test-subj="spreading-notice-send-${notice.id}"]`).click()
       const modal = page.locator('[data-test-subj="spreading-send-modal"]')
       await modal.locator('[data-test-subj="spreading-send-protocol"]').fill(`PG E2E ${stamp}`)
+      await expect(modal.locator('[data-test-subj="spreading-send-report-missing"]')).toBeVisible()
+      await expect(modal.locator('[data-test-subj="spreading-send-save"]')).toBeDisabled()
+      await modal.locator('[data-test-subj="spreading-send-confirm-report"]').check()
+      const sent = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith(`/spreading/notices/${notice.id}/send/`))
       await modal.locator('[data-test-subj="spreading-send-save"]').click()
+      expect(JSON.parse((await sent).request().postData())).toMatchObject({ acknowledge: ['technical_report_missing'] })
       await expect(modal).toHaveCount(0)
       await expect(row.locator(`[data-test-subj="spreading-notice-status-${notice.id}"]`)).toContainText(/Inviata|Sent/)
     })
 
-    await test.step('A spreading today is refused by the rules: the notice is too recent or the plant has no cycle yet', async () => {
-      await page.locator('[data-test-subj="spreading-subtab-events"]').click()
-      await page.locator('[data-test-subj="spreading-event-new"]').click()
-      const modal = page.locator('[data-test-subj="spreading-event-modal"]')
+    // the event form: the plot, 10 m³, no container and the two declarations of the day (S-4)
+    const fillEvent = async (modal) => {
       await modal.locator('[data-test-subj="spreading-event-parcel"]').selectOption(String(parcelId))
       await modal.locator('[data-test-subj="spreading-event-m3"]').fill('10')
       await modal.locator('[data-test-subj="spreading-event-container"]').selectOption('')
+      await expect(modal.locator('[data-test-subj="spreading-event-save"]')).toBeDisabled()
+      await modal.locator('[data-test-subj="spreading-event-declared_no_vegetable_crops"]').check()
+      await modal.locator('[data-test-subj="spreading-event-declared_soil_suitable"]').check()
+    }
+
+    let ordinanceId = null
+    await test.step('The mayor suspends the spreading in the comune: a spreading is refused by the ordinance (S-5)', async () => {
+      await page.locator('[data-test-subj="spreading-subtab-ordinances"]').click()
+      await page.locator('[data-test-subj="spreading-ordinance-new"]').click()
+      const modal = page.locator('[data-test-subj="spreading-ordinance-modal"]')
+      await modal.locator('[data-test-subj="spreading-ordinance-comune_code"]').selectOption('072006')
+      await modal.locator('[data-test-subj="spreading-ordinance-reference"]').fill(`Ord. E2E ${stamp}`)
+      await modal.locator('[data-test-subj="spreading-ordinance-valid_to"]').fill(millDay(0)) // today only, whatever happens next
+      await expect(modal.locator('[data-test-subj="spreading-ordinance-save"]')).toBeDisabled() // neither a suspension nor a limit
+      await modal.locator('[data-test-subj="spreading-ordinance-suspended"]').check()
+      const saved = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/spreading/ordinances/'))
+      await modal.locator('[data-test-subj="spreading-ordinance-save"]').click()
+      const ordinance = await (await saved).json()
+      ordinanceId = ordinance.id
+      expect(ordinance).toMatchObject({ comune_code: '072006', suspended: true, valid_to: millDay(0) })
+      await expect(modal).toHaveCount(0)
+      await expect(page.locator('[data-test-subj="spreading-ordinances-in-force"]')).toContainText(`Ord. E2E ${stamp}`)
+      await expect(page.locator(`[data-test-subj="spreading-ordinance-revoke-${ordinanceId}"]`)).toHaveCount(0) // the office does not revoke
+
+      await page.locator('[data-test-subj="spreading-subtab-events"]').click()
+      await page.locator('[data-test-subj="spreading-event-new"]').click()
+      const event = page.locator('[data-test-subj="spreading-event-modal"]')
+      await fillEvent(event)
+      const refused = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/spreading/events/'))
+      await event.locator('[data-test-subj="spreading-event-save"]').click()
+      const answer = await refused
+      expect([answer.status(), (await answer.json()).code]).toEqual([409, 'spreading_suspended'])
+      await expect(event.locator('[data-test-subj="spreading-event-error"]')).toContainText(/sospeso|suspended/i)
+      await event.locator('[data-test-subj="spreading-event-cancel"]').click()
+    })
+
+    await test.step('The administrator revokes the ordinance', async () => {
+      await loginAs(page, 'admin')
+      await page.goto('/byproducts?tab=spreading')
+      await page.locator('[data-test-subj="spreading-subtab-ordinances"]').click()
+      await page.locator(`[data-test-subj="spreading-ordinance-revoke-${ordinanceId}"]`).click()
+      const modal = page.locator('[data-test-subj="spreading-revoke-modal"]')
+      await modal.locator('[data-test-subj="spreading-revoke-reason"]').fill('Ordinanza registrata per la prova E2E')
+      const revoked = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith(`/spreading/ordinances/${ordinanceId}/revoke/`))
+      await modal.locator('[data-test-subj="spreading-revoke-confirm"]').click()
+      expect((await revoked).status()).toBe(200)
+      await expect(page.locator('[data-test-subj="spreading-ordinances-in-force"]')).toHaveCount(0)
+      await loginAs(page, 'office')
+      await page.goto('/byproducts?tab=spreading')
+    })
+
+    await test.step('A spreading today is refused by the rules: the plant has no cycle yet, or the notice is of a later year', async () => {
+      await page.locator('[data-test-subj="spreading-subtab-events"]').click()
+      await page.locator('[data-test-subj="spreading-event-new"]').click()
+      const modal = page.locator('[data-test-subj="spreading-event-modal"]')
+      await fillEvent(modal)
       const refused = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/spreading/events/'))
       await modal.locator('[data-test-subj="spreading-event-save"]').click()
       const answer = await refused
       expect(answer.status()).toBe(409)
-      expect(['limit_missing', 'notice_too_recent']).toContain((await answer.json()).code)
-      await expect(modal.locator('[data-test-subj="spreading-event-error"]')).toContainText(/limite|limit|giorni prima|days before/i)
+      // the notice's year starts with its period, in 40 days (S-1): never the fallback to it
+      expect(['limit_missing', 'notice_missing']).toContain((await answer.json()).code)
+      await expect(modal.locator('[data-test-subj="spreading-event-error"]')).toContainText(/limite|limit|anno di spandimento|spreading year/i)
       await modal.locator('[data-test-subj="spreading-event-cancel"]').click()
       await expect(modal).toHaveCount(0)
     })

@@ -5,12 +5,14 @@ pomace stock (docs/specs/parere-ondata-g.md §2.2, §2.5, §2.6 S-01...S-06, S-1
 
 import re
 import threading
+from datetime import date
 from decimal import Decimal
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection
 from django.test import Client
+from django.utils import timezone
 
 from oilmill.models import (
     AdminPolicy,
@@ -393,17 +395,66 @@ def test_an_exit_with_its_ddt_is_reversed_after_voiding_the_ddt_which_removes_th
     assert any(row["kind"] == "pomace" and row["lines"][0]["kind"] == "pomace" for row in listing["results"])
 
 
-def test_no_ddt_for_a_waste_nor_without_a_counterparty(office):
+def test_no_ddt_for_a_waste_nor_for_a_sale_without_a_counterparty(office):
     mill_data()
     opening()
-    reuse = exit_(office, "own_reuse", "10.00").json()
-    assert reuse["ddt_allowed"] is True
-    assert h.post(office, f"/api/v1/pomace/movements/{reuse['id']}/ddt/", {}).json()["code"] == "counterparty_required"
+    sale = PomaceMovementFactory(exit=True, counterparty=None, kg=D("10.00"))  # a G3 recorded without its company
+    assert h.post(office, f"/api/v1/pomace/movements/{sale.id}/ddt/", {}).json()["code"] == "counterparty_required"
     upload = SimpleUploadedFile("fir.pdf", b"%PDF fir", content_type="application/pdf")
     waste = office.post(EXITS, {"destination": "waste", "kg": "1.00", "eer_code": "020301", "fir_number": "9",
                                 "fir_file": upload}).json()
     assert waste["ddt_allowed"] is False
     assert h.post(office, f"/api/v1/pomace/movements/{waste['id']}/ddt/", {}).json()["code"] == "ddt_not_applicable"
+
+
+@pytest.mark.parametrize("destination", ["own_establishment", "own_reuse"])
+def test_s8_the_ddt_of_a_g5_or_g9_without_a_counterparty_goes_to_the_mills_own_site(office, admin, monkeypatch, destination):
+    config = mill_data()
+    opening()
+    movement = exit_(office, destination, "10.00").json()
+    assert movement["ddt_allowed"] is True
+    response = h.post(office, f"/api/v1/pomace/movements/{movement['id']}/ddt/", {"notes": "Destinazione: stabilimento di Andria"})
+    assert response.status_code == 201, response.content
+    note = response.json()["note"]
+    assert (note["customer"], note["recipient_name"]) == (None, config.legal_name)
+    assert note["recipient"] == {"customer_number": None, "name": config.legal_name, "address": config.plant_address, "city": "",
+                                 "country": "", "own_site": True}
+    assert DeliveryNote.objects.get(pk=note["id"]).customer_id is None
+    issued = AuditEvent.objects.get(event_type="ddt.issued", payload__note_id=note["id"]).payload
+    assert (issued["customer_number"], issued["own_site"]) == (None, True)
+    monkeypatch.setattr(pdf, "PAGE_COMPRESSION", 0)
+    printed = office.post(f"/api/v1/delivery-notes/{note['id']}/pdf/")
+    assert printed.status_code == 200 and b"Sede propria del mittente" in printed.content and b"Cliente n. None" not in printed.content
+    listing = office.get("/api/v1/delivery-notes/").json()
+    assert next(row for row in listing["results"] if row["id"] == note["id"])["customer"] is None
+    assert h.post(admin, f"/api/v1/delivery-notes/{note['id']}/void/", {"reason": h.REASON}).status_code == 200
+    assert AuditEvent.objects.get(event_type="ddt.voided", payload__note_id=note["id"]).payload["customer_number"] is None
+    # the way back of 0106 (customer NOT NULL again) refuses while such a DDT exists
+    import importlib
+
+    from django.apps import apps as django_apps
+
+    migration = importlib.import_module("oilmill.migrations.0106_wgs_fix_ordinances_declarations")
+    with pytest.raises(RuntimeError, match="sede propria"):
+        migration.refuse_own_site_notes(django_apps, None)
+    DeliveryNote.objects.filter(customer__isnull=True).update(customer=CustomerFactory())
+    migration.refuse_own_site_notes(django_apps, None)  # none left: the way back goes on
+
+
+def test_6_the_owner_corrected_later_moves_the_past_stock_and_never_doubles_it(office, monkeypatch):
+    customer = h.sian_helpers.producer()
+    ticket, _batch = h.complete(customer=customer)  # 400.00 kg of the mill at the completion, 25/11 10:00
+    monkeypatch.setattr(timezone, "now", lambda: h.at(2026, 11, 28))
+    response = h.patch(office, f"/api/v1/pomace/partite/{ticket.id}/", {"customer_keeps_pomace": True})
+    assert response.status_code == 200, response.content
+    day = pomace.end_of(date(2026, 11, 26))
+    assert (str(pomace.book_stock(None, until=day)), str(pomace.book_stock(customer.id, until=day))) == ("0.00", "400.00")
+    reversal = PM.objects.get(ticket=ticket, kind=PM.KIND_REVERSAL)
+    assert (reversal.occurred_at, reversal.campaign_id) == (reversal.reverses.occurred_at, reversal.reverses.campaign_id)
+    # the count of a past day sees the pomace with its new owner only
+    inventory = h.post(office, INVENTORIES, {"counted_on": "2026-11-26", "physical_kg": "0.00"})
+    assert inventory.status_code == 201, inventory.content
+    assert (inventory.json()["theoretical_kg"], inventory.json()["movement_id"]) == ("0.00", None)
 
 
 def test_summary_and_movements_list(office):

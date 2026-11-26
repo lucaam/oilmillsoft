@@ -114,6 +114,10 @@ function Policy({ canWrite, onSaved }) {
     { field: 'notice_lead_days', name: t('pomace.spreading.lead') },
     { name: t('pomace.spreading.year'), render: (row) => (row.year_mode === 'fixed' ? t('pomace.spreading.year_fixed', { day: row.year_start_day, month: row.year_start_month }) : t('pomace.spreading.year_rolling')) },
     { field: 'verified', name: t('pomace.policy.verified'), render: (value) => (value ? t('pomace.yes') : t('pomace.no')) },
+    // the choices and the open questions of each set (the national one: the wet pomace, S-7)
+    { field: 'notes', name: t('pomace.policy.rule_set_notes'), render: (value, row) => (
+      <EuiText size="xs" color="subdued" data-test-subj={`policy-spreading-rule-set-notes-${row.region}`}>{value || '—'}</EuiText>
+    ) },
   ]
 
   return (

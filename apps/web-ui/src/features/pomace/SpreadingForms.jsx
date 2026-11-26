@@ -31,17 +31,22 @@ import { millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { newIdempotencyKey } from '../credits/creditsApi'
 import {
-  EXCLUSIONS, MATERIALS, PROFESSIONALS, SPREADING, TENURES, cadastre, errorText, m3Text, parseHa, parseM3, writeBody,
+  DECLARATIONS, EXCLUSIONS, MATERIALS, PROFESSIONALS, REPORT_MISSING, SPREADING, TENURES, cadastre, errorText, m3Text, parseHa, parseM3,
+  writeBody,
 } from './pomaceApi'
 
 // The forms of the spreading tab (docs/specs/parere-ondata-g.md §2.3): a plot (`spreading-parcel-*`:
 // cadastre, hectares and SAU, holder, title, the five exclusions of L. 574/1996 art. 5 with the
 // day of their check), a notice to the mayor (`spreading-notice-*`: one comune, the period, the
 // form, the plots with the planned m³ per material), its sending (`spreading-send-*`: the day and
-// the protocol), its technical report (`spreading-report-*`, the protected archive) and a spreading
-// (`spreading-event-*`: the plot, the material, the m³, the container of the water, the notice;
-// the server refuses or warns by code). Each submits once (an Idempotency-Key kept for a retry of
-// the same body) and closes only after an answer `ok`.
+// the protocol; without the technical report, which art. 3 wants with every notice, a confirmation
+// `spreading-send-confirm-report` sent as `acknowledge`), its technical report
+// (`spreading-report-*`, the protected archive), a spreading (`spreading-event-*`: the plot, the
+// material, the m³, the container of the water, the notice, and the two declarations of the day of
+// art. 5 c and e, `spreading-event-declared_*`, both required; the server refuses or warns by code)
+// and a mayor's ordinance of art. 2 c. 2 (`spreading-ordinance-*`: the comune, the act, the
+// period, the suspension or the reduced limits). Each submits once (an Idempotency-Key kept for a
+// retry of the same body) and closes only after an answer `ok`.
 
 function useSave(onSaved) {
   const keyRef = useRef(null)
@@ -244,13 +249,28 @@ export function SendModal({ notice, onClose, onSaved }) {
   const [sentOn, setSentOn] = useState(millToday())
   const [protocol, setProtocol] = useState('')
   const [protocolDate, setProtocolDate] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
   const { busy, error, save, reset } = useSave(onSaved)
+  const reportMissing = !notice.has_report
   return (
-    <Modal title={t('pomace.spreading.send_title')} testSubj="spreading-send" busy={busy} error={error} disabled={!sentOn} onClose={onClose}
-      saveText={t('pomace.spreading.send')}
-      onSave={() => save(`${SPREADING.notices}${notice.id}/send/`, 'POST', { sent_on: sentOn, protocol_number: protocol.trim(), protocol_date: protocolDate || null },
-        'pomace.spreading.send_failed')}>
+    <Modal title={t('pomace.spreading.send_title')} testSubj="spreading-send" busy={busy} error={error} disabled={!sentOn || (reportMissing && !confirmed)}
+      onClose={onClose} saveText={t('pomace.spreading.send')}
+      onSave={() => save(`${SPREADING.notices}${notice.id}/send/`, 'POST', {
+        sent_on: sentOn, protocol_number: protocol.trim(), protocol_date: protocolDate || null,
+        ...(reportMissing && confirmed ? { acknowledge: [REPORT_MISSING] } : {}),
+      }, 'pomace.spreading.send_failed')}>
       <EuiText size="s"><p>{t('pomace.spreading.send_help')}</p></EuiText>
+      {reportMissing && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiCallOut size="s" color="warning" iconType="warning" title={t('pomace.spreading.report_missing_title')} data-test-subj="spreading-send-report-missing">
+            <p>{t('pomace.spreading.report_missing_help')}</p>
+            <EuiCheckbox id="spreading-send-confirm-report" label={t('pomace.spreading.report_missing_confirm')} checked={confirmed}
+              onChange={(event) => { reset(); setConfirmed(event.target.checked) }} data-test-subj="spreading-send-confirm-report" />
+          </EuiCallOut>
+          <EuiSpacer size="s" />
+        </>
+      )}
       <EuiFormRow label={t('pomace.spreading.sent_on')}>
         <EuiFieldText type="date" value={sentOn} max={millToday()} onChange={(event) => { reset(); setSentOn(event.target.value) }} data-test-subj="spreading-send-date" />
       </EuiFormRow>
@@ -305,18 +325,25 @@ export function EventModal({ parcels, notices, containers, onClose, onSaved }) {
   const [transport, setTransport] = useState('')
   const [plate, setPlate] = useState('')
   const [performer, setPerformer] = useState('')
+  // the conditions of the day (art. 5 c, e): never ticked in advance, asked again for each spreading
+  const [declared, setDeclared] = useState(() => Object.fromEntries(DECLARATIONS.map((field) => [field, false])))
   const { busy, error, save, reset } = useSave(onSaved)
   const amount = parseM3(m3)
   const water = material === 'vegetation_water'
-  const covering = notices.filter((notice) => notice.plots.some((plot) => String(plot.parcel_id) === parcelId && plot.material === material))
+  // the sent notices of the plot and material whose spreading year holds the day (S-1)
+  const covering = notices.filter((notice) => notice.plots.some((plot) => String(plot.parcel_id) === parcelId && plot.material === material)
+    && (!notice.year_from || (notice.year_from <= day && day <= notice.year_to)))
+  const chosenNotice = covering.some((notice) => String(notice.id) === noticeId) ? noticeId : ''
   const changed = (setter) => (value) => { reset(); setter(value) }
+  const allDeclared = DECLARATIONS.every((field) => declared[field])
   const submit = () => save(SPREADING.events, 'POST', {
-    parcel_id: Number(parcelId), material, m3: amount, spread_on: day, ...(noticeId ? { notice_id: Number(noticeId) } : {}),
+    parcel_id: Number(parcelId), material, m3: amount, spread_on: day, ...(chosenNotice ? { notice_id: Number(chosenNotice) } : {}),
     ...(water && containerId ? { container_id: Number(containerId) } : {}), transport_document: transport.trim(), vehicle_plate: plate.trim(),
-    performed_by_text: performer.trim(),
+    performed_by_text: performer.trim(), ...declared,
   }, 'pomace.spreading.event_failed')
   return (
-    <Modal title={t('pomace.spreading.new_event')} testSubj="spreading-event" busy={busy} error={error} disabled={!amount || !parcelId} onSave={submit} onClose={onClose}>
+    <Modal title={t('pomace.spreading.new_event')} testSubj="spreading-event" busy={busy} error={error} disabled={!amount || !parcelId || !allDeclared}
+      onSave={submit} onClose={onClose}>
       <EuiFormRow label={t('pomace.spreading.parcel_label')}>
         <EuiSelect options={parcels.map((row) => ({ value: String(row.id), text: `${row.comune_code} · ${cadastre(row)}${row.is_excluded ? ` (${t('pomace.spreading.excluded_short')})` : ''}` }))}
           value={parcelId} onChange={(event) => changed(setParcelId)(event.target.value)} data-test-subj="spreading-event-parcel" />
@@ -336,7 +363,7 @@ export function EventModal({ parcels, notices, containers, onClose, onSaved }) {
       <EuiFormRow label={t('pomace.spreading.notice')} helpText={t('pomace.spreading.notice_auto')}>
         <EuiSelect options={[{ value: '', text: t('pomace.spreading.notice_any') },
           ...covering.map((notice) => ({ value: String(notice.id), text: `#${notice.id} · ${notice.sent_on}${notice.protocol_number ? ` · ${notice.protocol_number}` : ''}` }))]}
-        value={noticeId} onChange={(event) => changed(setNoticeId)(event.target.value)} data-test-subj="spreading-event-notice" />
+        value={chosenNotice} onChange={(event) => changed(setNoticeId)(event.target.value)} data-test-subj="spreading-event-notice" />
       </EuiFormRow>
       {water && (
         <EuiFormRow label={t('pomace.water.container')} helpText={t('pomace.spreading.container_help')}>
@@ -356,6 +383,71 @@ export function EventModal({ parcels, notices, containers, onClose, onSaved }) {
       <EuiFormRow label={t('pomace.spreading.performer')} helpText={t('pomace.optional')}>
         <EuiFieldText value={performer} maxLength={120} onChange={(event) => changed(setPerformer)(event.target.value)} data-test-subj="spreading-event-performer" />
       </EuiFormRow>
+      <EuiSpacer size="s" />
+      <EuiTitle size="xxs"><h4>{t('pomace.spreading.declarations_title')}</h4></EuiTitle>
+      <EuiText size="xs" color="subdued"><p>{t('pomace.spreading.declarations_help')}</p></EuiText>
+      {DECLARATIONS.map((field) => (
+        <EuiCheckbox key={field} id={`spreading-event-${field}`} label={t(`pomace.spreading.declarations.${field}`)} checked={declared[field]}
+          onChange={(event) => { reset(); setDeclared((previous) => ({ ...previous, [field]: event.target.checked })) }}
+          data-test-subj={`spreading-event-${field}`} />
+      ))}
+    </Modal>
+  )
+}
+
+const LIMIT_FIELDS = Object.freeze({ vegetation_water: 'av_limit_m3_ha', wet_pomace: 'wet_pomace_limit_m3_ha' })
+
+// A mayor's ordinance (L. 574/1996 art. 2 c. 2): it suspends the spreading in a comune or reduces
+// the limit of a material, from a day (to a day, or until revoked). Props: { comuni, onClose, onSaved }
+export function OrdinanceModal({ comuni, onClose, onSaved }) {
+  const { t } = useTranslation()
+  const [form, setForm] = useState({
+    comune_code: comuni[0] ?? '', reference: '', issued_on: millToday(), valid_from: millToday(), valid_to: '', suspended: false,
+    av_limit_m3_ha: '', wet_pomace_limit_m3_ha: '', notes: '',
+  })
+  const { busy, error, save, reset } = useSave(onSaved)
+  const set = (field) => (value) => { reset(); setForm((previous) => ({ ...previous, [field]: value })) }
+  const limits = Object.fromEntries(Object.values(LIMIT_FIELDS).map((field) => [field, form[field] === '' ? null : parseM3(form[field])]))
+  const badLimit = Object.values(LIMIT_FIELDS).some((field) => form[field] !== '' && !limits[field])
+  const effect = form.suspended || Object.values(limits).some(Boolean)
+  const invalid = !/^\d{6}$/.test(form.comune_code) || !form.reference.trim() || !form.issued_on || !form.valid_from
+    || (form.valid_to && form.valid_to < form.valid_from) || badLimit || !effect
+  const submit = () => save(SPREADING.ordinances, 'POST', {
+    comune_code: form.comune_code, reference: form.reference.trim(), issued_on: form.issued_on, valid_from: form.valid_from,
+    valid_to: form.valid_to || null, suspended: form.suspended, ...limits, notes: form.notes.trim(),
+  }, 'pomace.spreading.ordinance_failed')
+  const field = (name, label, extra = {}) => (
+    <EuiFormRow label={label} fullWidth helpText={extra.helpText}>
+      <EuiFieldText fullWidth value={form[name]} onChange={(event) => set(name)(event.target.value)} data-test-subj={`spreading-ordinance-${name}`}
+        {...extra.input} />
+    </EuiFormRow>
+  )
+  return (
+    <Modal title={t('pomace.spreading.new_ordinance')} testSubj="spreading-ordinance" busy={busy} error={error} disabled={invalid} onSave={submit} onClose={onClose}>
+      <EuiText size="s"><p>{t('pomace.spreading.ordinance_help')}</p></EuiText>
+      <EuiFormRow label={t('pomace.spreading.comune')} helpText={t('pomace.spreading.ordinance_comune_help')} fullWidth>
+        <EuiSelect fullWidth options={comuni.map((value) => ({ value, text: value }))} value={form.comune_code}
+          onChange={(event) => set('comune_code')(event.target.value)} data-test-subj="spreading-ordinance-comune_code" />
+      </EuiFormRow>
+      {field('reference', t('pomace.spreading.ordinance_reference'), { input: { maxLength: 60 } })}
+      <EuiFlexGroup gutterSize="s">
+        <EuiFlexItem>{field('issued_on', t('pomace.spreading.ordinance_issued_on'), { input: { type: 'date', max: millToday() } })}</EuiFlexItem>
+        <EuiFlexItem>{field('valid_from', t('pomace.spreading.period_from'), { input: { type: 'date' } })}</EuiFlexItem>
+        <EuiFlexItem>{field('valid_to', t('pomace.spreading.period_to'), { input: { type: 'date' }, helpText: t('pomace.optional') })}</EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiCheckbox id="spreading-ordinance-suspended" label={t('pomace.spreading.ordinance_suspended')} checked={form.suspended}
+        onChange={(event) => set('suspended')(event.target.checked)} data-test-subj="spreading-ordinance-suspended" />
+      <EuiSpacer size="s" />
+      <EuiFlexGroup gutterSize="s">
+        {MATERIALS.map((material) => (
+          <EuiFlexItem key={material}>
+            {field(LIMIT_FIELDS[material], t('pomace.spreading.ordinance_limit', { material: t(`pomace.spreading.materials.${material}`) }),
+              { input: { inputMode: 'decimal', append: 'm³/ha', isInvalid: form[LIMIT_FIELDS[material]] !== '' && !limits[LIMIT_FIELDS[material]] },
+                helpText: t('pomace.optional') })}
+          </EuiFlexItem>
+        ))}
+      </EuiFlexGroup>
+      {field('notes', t('pomace.inventory.notes'), { input: { maxLength: 1000 }, helpText: `${t('pomace.optional')} ${t('credits.no_personal_data')}` })}
     </Modal>
   )
 }

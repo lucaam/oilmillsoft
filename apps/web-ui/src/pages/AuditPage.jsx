@@ -65,7 +65,7 @@ export const AUDIT_EVENT_TYPES = [
   'vegetation_water.container_created', 'vegetation_water.container_updated',
   'spreading.parcel_created', 'spreading.parcel_updated', 'spreading.notice_created', 'spreading.notice_updated',
   'spreading.notice_sent', 'spreading.notice_withdrawn', 'spreading.notice_printed', 'spreading.event_recorded',
-  'spreading.event_voided', 'spreading.exported',
+  'spreading.event_voided', 'spreading.exported', 'spreading.ordinance_recorded', 'spreading.ordinance_revoked',
   'charges.line_added', 'charges.line_removed', 'charges.closed', 'charges.reopened',
   'price_list.created', 'price_list.updated', 'price_list.deleted',
   'price_list.item_added', 'price_list.item_updated', 'price_list.item_removed',

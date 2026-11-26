@@ -1,25 +1,37 @@
 """WG-S, the spreading of the vegetation water and of the wet pomace (docs/specs/parere-ondata-g.md
 §2.3, §2.5-§2.6; L. 574/1996): included by views/pomace.py (the module of FEATURE_URL_MODULES),
 paths under /api/v1/. Permissions are declarative: ``capability("spreading.write")`` (STAFF) for
-reads and writes, the void of an event also ``policy_roles("stock_adjustment_roles")``; the
-policy section ``admin-policy/spreading/`` GET (STAFF), PATCH (ADMINS, ``spreading.policy``). The
-cadastre and the holders of the plots are personal data: STAFF only, never in the audit or events.
+reads and writes, the void of an event and the revocation of an ordinance also
+``policy_roles("stock_adjustment_roles")``; the policy section ``admin-policy/spreading/`` GET
+(STAFF), PATCH (ADMINS, ``spreading.policy``). The cadastre and the holders of the plots are
+personal data: STAFF only, never in the audit or events.
 
 - ``spreading/status/`` GET: ``enabled`` (a region with a rule set), the rule set, the plant
-  cycle, the limits per material, the days of notice and of storage;
+  cycle, the limits per material, the days of notice and of storage, the mayors' ordinances in
+  force today (``ordinances``);
 - ``spreading/rule-sets/`` GET: every versioned rule set (for the policy panel);
 - ``spreading/parcels/`` GET (``include_inactive``), POST; ``spreading/parcels/{id}/`` GET (with
-  the usage of the year per material), PATCH;
+  the usage of the year per material, ``ordinance_id`` and ``suspended_by``), PATCH;
+- ``spreading/ordinances/`` GET (``comune_code``, ``include_revoked``), POST ``{comune_code,
+  reference, issued_on, valid_from, valid_to?, suspended?, av_limit_m3_ha?,
+  wet_pomace_limit_m3_ha?, notes?}`` → 201 (400 ``ordinance_empty``); ``.../{id}/revoke/`` POST
+  ``{reason}`` (also ``stock_adjustment_roles``; 409 ``already_revoked``): the mayor's ordinance of
+  L. 574/1996 art. 2 c. 2 that suspends the spreading or reduces the limit in a comune;
 - ``spreading/notices/`` GET (paginated; ``status``, ``comune_code``), POST;
-  ``spreading/notices/{id}/`` GET, PATCH (a draft); ``.../send/`` POST ``{sent_on?,
-  protocol_number?, protocol_date?}``; ``.../withdraw/`` POST ``{reason}``; ``.../report/`` POST
-  (multipart ``report_file`` and the professional's fields), GET (download); ``.../pdf/`` POST
-  (one print, ``no-store``);
+  ``spreading/notices/{id}/`` GET (with ``year_from``, ``year_to``: the spreading year it covers),
+  PATCH (a draft); ``.../send/`` POST ``{sent_on?, protocol_number?, protocol_date?,
+  acknowledge?}`` (without the technical report 409 ``confirmation_required {warnings}`` until
+  ``acknowledge: ["technical_report_missing"]``); ``.../withdraw/`` POST ``{reason}``;
+  ``.../report/`` POST (multipart ``report_file`` and the professional's fields), GET (download);
+  ``.../pdf/`` POST (one print, ``no-store``);
 - ``spreading/events/`` GET (paginated; ``parcel_id``, ``notice_id``, ``comune_code``,
   ``include_voided``), POST ``{spread_on?, parcel_id, material, m3, notice_id?, container_id?,
-  pomace_movement_id?, transport_document?, vehicle_plate?, performed_by_text?, notes?}`` → 201
-  ``{event, warnings}``; 409 ``region_not_configured``, ``notice_missing``, ``notice_too_recent``,
-  ``spreading_limit_exceeded``, ``limit_missing``, ``parcel_excluded``, ``stock_negative``;
+  pomace_movement_id?, transport_document?, vehicle_plate?, performed_by_text?, notes?,
+  declared_no_vegetable_crops: true, declared_soil_suitable: true}`` → 201 ``{event, warnings}``;
+  400 ``declaration_required {missing}``; 409 ``region_not_configured``, ``notice_missing`` (with
+  ``reason: "outside_notice_year"``, ``year_from``, ``year_to`` when the plot's notice is of
+  another spreading year), ``notice_too_recent``, ``spreading_limit_exceeded``, ``limit_missing``,
+  ``parcel_excluded``, ``spreading_suspended``, ``stock_negative``;
   ``spreading/events/{id}/void/`` POST ``{reason}``; ``spreading/events/export/`` GET (CSV,
   ``comune_code`` or ``notice_id``).
 
@@ -35,7 +47,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..idempotency import idempotent
-from ..models import SpreadingEvent, SpreadingNotice, SpreadingParcel
+from ..models import SpreadingEvent, SpreadingNotice, SpreadingOrdinance, SpreadingParcel
 from ..permissions import capability, policy_roles
 from ..services import spreading
 from ..services.pomace import PomaceError, m3_text
@@ -128,12 +140,16 @@ def plot_payload(plot):
 
 def notice_payload(notice):
     plots = list(notice.plots.all())
+    year_from, year_to = spreading.notice_year(notice)
     return {
         "id": notice.id,
         "comune_code": notice.comune_code,
         "recipient": notice.recipient,
         "rule_set": {"id": notice.rule_set_id, "name": notice.rule_set.name, "region": notice.rule_set.region},
         "year_start": _day(notice.year_start),
+        # the days its events may fall on (S-1): beyond them a new notice is needed
+        "year_from": _day(year_from),
+        "year_to": _day(year_to),
         "period_from": _day(notice.period_from),
         "period_to": _day(notice.period_to),
         "form": notice.form,
@@ -178,6 +194,9 @@ def event_payload(event, *, warnings=None):
         "vehicle_plate": event.vehicle_plate,
         "performed_by_text": event.performed_by_text,
         "performed_by": event.performed_by.get_username() if event.performed_by_id else None,
+        # S-4: art. 5 c) and e) declared on the day (null on the events recorded before)
+        "declared_no_vegetable_crops": event.declared_no_vegetable_crops,
+        "declared_soil_suitable": event.declared_soil_suitable,
         "notes": event.notes,
         "voided_at": _iso(event.voided_at),
         "void_reason": event.void_reason,
@@ -259,6 +278,47 @@ class ParcelDetailView(APIView):
         except PomaceError as exc:
             return _error(exc)
         return Response(parcel_payload(parcel, usage=True))
+
+
+ORDINANCE_PROJECTION = ("id", "comune_code", "valid_from", "valid_to", "suspended", "revoked_at")
+
+
+class OrdinancesView(APIView):
+    """GET the mayors' ordinances (``comune_code``; ``include_revoked``, default true), newest first;
+    POST one (services.spreading.create_ordinance)."""
+
+    permission_classes = [WRITE]
+
+    def get(self, request):
+        queryset = SpreadingOrdinance.objects.order_by("-valid_from", "-id")
+        comune = request.query_params.get("comune_code")
+        if comune:
+            queryset = queryset.filter(comune_code=comune)
+        if (request.query_params.get("include_revoked") or "true").lower() in ("0", "false"):
+            queryset = queryset.filter(revoked_at__isnull=True)
+        return Response([spreading.ordinance_body(row) for row in queryset])
+
+    @idempotent(projection=ORDINANCE_PROJECTION)
+    def post(self, request):
+        try:
+            ordinance = spreading.create_ordinance(_body(request), actor=request.user)
+        except PomaceError as exc:
+            return _error(exc)
+        return Response(spreading.ordinance_body(ordinance), status=status.HTTP_201_CREATED)
+
+
+class OrdinanceRevokeView(APIView):
+    """POST ``{reason}``: revoke an ordinance (STAFF with the policy's stock_adjustment_roles)."""
+
+    permission_classes = [WRITE, ADJUST]
+
+    @idempotent(projection=ORDINANCE_PROJECTION)
+    def post(self, request, pk):
+        try:
+            ordinance = spreading.revoke_ordinance(pk, _body(request), actor=request.user)
+        except PomaceError as exc:
+            return _error(exc)
+        return Response(spreading.ordinance_body(ordinance))
 
 
 NOTICE_PROJECTION = ("id", "status", "form", "sent_on", "warnings")
@@ -418,6 +478,8 @@ urlpatterns = [
     path("spreading/rule-sets/", RuleSetsView.as_view(), name="spreading-rule-sets"),
     path("spreading/parcels/", ParcelsView.as_view(), name="spreading-parcels"),
     path("spreading/parcels/<int:pk>/", ParcelDetailView.as_view(), name="spreading-parcel"),
+    path("spreading/ordinances/", OrdinancesView.as_view(), name="spreading-ordinances"),
+    path("spreading/ordinances/<int:pk>/revoke/", OrdinanceRevokeView.as_view(), name="spreading-ordinance-revoke"),
     path("spreading/notices/", NoticesView.as_view(), name="spreading-notices"),
     path("spreading/notices/<int:pk>/", NoticeDetailView.as_view(), name="spreading-notice"),
     path("spreading/notices/<int:pk>/send/", NoticeSendView.as_view(), name="spreading-notice-send"),

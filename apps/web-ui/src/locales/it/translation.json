@@ -4268,6 +4268,7 @@
     "_owner": "WG-Q"
   },
   "pomace": {
+    "in_spreading_event": "In uno spandimento (n. {{id}}): si storna dopo averlo annullato.",
     "load_failed": "Impossibile caricare il registro della sansa.",
     "retry": "Riprova",
     "cancel": "Annulla",
@@ -4365,7 +4366,8 @@
       "notes": "Note",
       "series_note": "Il DDT della sansa usa la numerazione annuale dei DDT dell'olio (da confermare con il commercialista).",
       "save": "Emetti",
-      "save_failed": "Impossibile emettere il DDT."
+      "save_failed": "Impossibile emettere il DDT.",
+      "to_own_site": "Destinatario: la sede propria del frantoio (i dati del mittente). Lo stabilimento di destinazione va nelle note."
     },
     "exit": {
       "new": "Nuova uscita",
@@ -4441,13 +4443,14 @@
       "notice_quantity_exceeded": "Oltre i m³ previsti dalla comunicazione.",
       "parcel_check_stale": "Le esclusioni del terreno sono state verificate più di un anno fa.",
       "same_parcel_av_and_pomace": "Acque e sanse umide sullo stesso terreno nell'anno: se i limiti si sommano è da verificare.",
-      "technical_report_missing": "Manca la relazione tecnica della comunicazione.",
+      "technical_report_missing": "Manca la relazione tecnica della comunicazione: la L. 574/1996 art. 3 la vuole con ogni comunicazione.",
       "ddt_backdated": "DDT con data passata.",
       "recipient_address_missing": "Il destinatario non ha un indirizzo.",
       "plant_address_missing": "Manca l'indirizzo dello stabilimento: come luogo di partenza si stampa la sede legale.",
       "water_estimate_missing": "Nessuna stima delle acque: la linea non ha il sistema di estrazione.",
       "water_container_missing": "Nessun contenitore predefinito delle acque.",
-      "pomace_percent_missing": "Manca la percentuale di sansa dichiarata al SIAN."
+      "pomace_percent_missing": "Manca la percentuale di sansa dichiarata al SIAN.",
+      "storage_notice_missing": "Il contenitore non ha la comunicazione di stoccaggio al sindaco (L. 574/1996 art. 6)."
     },
     "errors": {
       "pomace_percent_missing": "Manca la percentuale di sansa dichiarata al SIAN nelle regole dei sottoprodotti.",
@@ -4471,7 +4474,7 @@
       "ddt_before_exit": "Il DDT non può precedere l'uscita.",
       "mill_data_missing": "Mancano i dati del frantoio (mittente) nelle impostazioni.",
       "recipient_data_missing": "Il destinatario non ha un nominativo.",
-      "stock_negative": "Il contenitore non ha abbastanza acqua ({{available_m3}} m³).",
+      "stock_negative": "Il contenitore resterebbe senz'acqua il {{day}}: disponibili {{available_m3}} m³.",
       "container_inactive": "Il contenitore non è attivo.",
       "container_in_use": "Il codice di un contenitore con movimenti non cambia.",
       "duplicate_code": "Codice già usato.",
@@ -4505,7 +4508,14 @@
       "invalid_quantity": "Quantità non valida.",
       "reason_required": "Indica un motivo di almeno 10 caratteri.",
       "invalid_pomace_movement": "L'uscita di sansa non è uno spandimento.",
-      "movement_in_event": "L'uscita di sansa è già in uno spandimento."
+      "movement_in_event": "L'uscita di sansa è in uno spandimento registrato: per stornarla annulla prima lo spandimento.",
+      "declaration_required": "Dichiara le condizioni del giorno: nessuna coltura orticola in atto e terreno non gelato, innevato, saturo d'acqua né inondato (art. 5 lett. c ed e).",
+      "spreading_suspended": "Lo spandimento è sospeso nel comune da un'ordinanza del sindaco (dal {{valid_from}}).",
+      "notice_missing_outside_notice_year": "La comunicazione del terreno vale per l'anno di spandimento dal {{year_from}} al {{year_to}}: per questa data serve una nuova comunicazione al sindaco.",
+      "confirmation_required": "Manca la relazione tecnica: conferma per segnare la comunicazione come inviata.",
+      "ordinance_empty": "L'ordinanza sospende lo spandimento o riduce almeno un limite.",
+      "already_revoked": "L'ordinanza è già revocata.",
+      "invalid_reference": "Indica il numero dell'ordinanza."
     },
     "water": {
       "load_failed": "Impossibile caricare le acque di vegetazione.",
@@ -4560,7 +4570,10 @@
       "from": "Da",
       "to": "A",
       "transfer_failed": "Impossibile registrare il travaso.",
-      "recon_subject": "Contenitore {{code}} · {{days}} giorni"
+      "recon_subject": "Contenitore {{code}} · {{days}} giorni",
+      "storage_notice_missing": "Senza comunicazione di stoccaggio",
+      "measure_date": "La misura vale per la molitura del {{when}}.",
+      "date_help": "La giacenza non scende mai sotto zero, né quel giorno né nei successivi."
     },
     "spreading": {
       "load_failed": "Impossibile caricare il piano di spandimento.",
@@ -4622,7 +4635,8 @@
       "subtabs": {
         "parcels": "Terreni",
         "notices": "Comunicazioni",
-        "events": "Registro"
+        "events": "Registro",
+        "ordinances": "Ordinanze"
       },
       "new_parcel": "Nuovo terreno",
       "edit_parcel": "Modifica il terreno",
@@ -4702,7 +4716,41 @@
       "no_container": "Nessun contenitore",
       "plate": "Targa",
       "performer": "Eseguito da",
-      "event_failed": "Impossibile registrare lo spandimento."
+      "event_failed": "Impossibile registrare lo spandimento.",
+      "declarations_title": "Condizioni del giorno (art. 5 lett. c ed e)",
+      "declarations_help": "Si dichiarano a ogni spandimento: sono condizioni del giorno, non del terreno.",
+      "declarations": {
+        "declared_no_vegetable_crops": "Dichiaro che sul terreno non ci sono colture orticole in atto (lett. c)",
+        "declared_soil_suitable": "Dichiaro che il terreno non è gelato, innevato, saturo d'acqua né inondato (lett. e)"
+      },
+      "report_missing_title": "Manca la relazione tecnica",
+      "report_missing_help": "La L. 574/1996 art. 3 vuole con ogni comunicazione la relazione di un agronomo, perito agrario, agrotecnico o geologo iscritto all'albo. Allegala prima, oppure conferma che la comunicazione è partita senza.",
+      "report_missing_confirm": "Confermo l'invio senza la relazione tecnica allegata",
+      "report_missing_short": "Manca",
+      "notice_year": "Anno di spandimento: {{from}} → {{to}}",
+      "wet_pomace_note": "Sanse umide: l'art. 1 c. 2 estende loro le norme sulle acque di vegetazione, art. 2 compreso; se valgono gli stessi limiti è una domanda per il consulente ambientale. Finché non risponde il limite resta vuoto e lo spandimento delle sanse è rifiutato.",
+      "new_ordinance": "Nuova ordinanza",
+      "ordinance_help": "L'ordinanza del sindaco (L. 574/1996 art. 2 c. 2) sospende lo spandimento nel comune o riduce il limite, dal giorno indicato fino alla fine o alla revoca.",
+      "ordinances_help": "Le ordinanze del sindaco valgono per tutti i terreni del comune: una sospensione rifiuta ogni spandimento, un limite ridotto prevale su quello delle regole.",
+      "ordinance_comune_help": "Il comune di uno dei terreni registrati.",
+      "ordinance_reference": "Ordinanza (numero)",
+      "ordinance_issued_on": "Emessa il",
+      "ordinance_suspended": "Sospende lo spandimento",
+      "ordinance_limit": "Limite ridotto: {{material}}",
+      "ordinance_failed": "Impossibile registrare l'ordinanza.",
+      "ordinance_saved": "Ordinanza registrata",
+      "ordinance_effect": "Effetto",
+      "ordinance_suspends": "sospende lo spandimento",
+      "ordinance_reduces": "{{material}} a {{limit}}/ha",
+      "ordinance_active": "Attiva",
+      "ordinance_revoked": "Revocata",
+      "until_revoked": "fino alla revoca",
+      "ordinances_in_force": "Ordinanze del sindaco in vigore",
+      "no_ordinances": "Nessuna ordinanza",
+      "revoke": "Revoca",
+      "revoke_title": "Revoca l'ordinanza",
+      "revoke_failed": "Impossibile revocare l'ordinanza.",
+      "revoked_toast": "Ordinanza revocata"
     },
     "policy": {
       "load_failed": "Impossibile caricare le regole.",
@@ -4713,7 +4761,7 @@
       "percent": "Percentuale di sansa dichiarata al SIAN",
       "percent_help": "Dall'anagrafica SIAN dello stabilimento (guida SIAN v6 §6.2.6): nessun valore predefinito.",
       "owner": "A chi resta la sansa del conto terzi",
-      "owner_help": "La prassi: al frantoio (da confermare). Una partita può dire altrimenti.",
+      "owner_help": "La prassi: al frantoio (da confermare). Una partita può dire altrimenti. Se la sansa del conto terzi (T0A/T0B) si registra con i codici G o TG è una domanda aperta all'ICQRF.",
       "value": "Valore della sansa",
       "value_help": "Facoltativo: con il valore, un avviso informativo quando la sansa lasciata al frantoio supera il 5 % del corrispettivo (DPR 633/72 art. 11).",
       "saved": "Regole salvate",
@@ -4734,7 +4782,8 @@
       "rule_sets": "Regole per regione",
       "rule_sets_help": "Limiti in m³/ha/anno: acque (tradizionale / continuo / misto), sanse umide (tradizionale / continuo). Le versioni le aggiorna il superuser.",
       "valid_from": "In vigore dal",
-      "verified": "Verificate"
+      "verified": "Verificate",
+      "rule_set_notes": "Note"
     },
     "_owner": "WG-S"
   },
@@ -6060,7 +6109,9 @@
       "quality_line_updated": "Linea di lavorazione modificata",
       "quality_reading_recorded": "Lettura di temperatura registrata",
       "quality_reading_voided": "Lettura di temperatura stornata",
-      "quality_sign_printed": "Cartello della botte stampato"
+      "quality_sign_printed": "Cartello della botte stampato",
+      "spreading_ordinance_recorded": "Ordinanza del sindaco registrata",
+      "spreading_ordinance_revoked": "Ordinanza del sindaco revocata"
     },
     "title": "Movimenti",
     "subtitle": "Cronologia globale delle azioni registrate dall'applicazione.",

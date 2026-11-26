@@ -15,7 +15,9 @@ water of the milling goes with it (services.vegetation_water.on_milling_complete
 reversals) are deleted, as services.sian deletes the drafts never sent, so that the partita
 (``ticket`` PROTECT) may go back to the queue and be removed; audited ``pomace.production_withdrawn``.
 ``set_ownership``: who keeps the pomace of a partita; after the completion its production is
-reversed and recorded again with the new owner (never edited).
+reversed and recorded again with the new owner (never edited), the reversal dated as the original
+(its moment and campaign: a correction, so the stock of the past days never counts twice; the
+backend review, #6).
 
 **Book stock** (``book_stock``): Σ kg × direction of the movements of an owner (None the mill),
 the theoretical SIAN stock. The physical stock is known only at an inventory.
@@ -34,7 +36,8 @@ confirmed). ``record_customer_return``: the pomace a customer takes away (``cust
 ``needs_code`` TG3 suggested). ``record_opening_balance``: the stock at the start (the base).
 ``reverse_movement``: an exit, a return or an opening balance (policy ``stock_adjustment_roles``,
 the view's), once; the production is undone by reopening the milling, an inventory difference by
-voiding the inventory, an exit with an issued DDT after voiding it.
+voiding the inventory, an exit with an issued DDT after voiding it, a wet pomace exit spread on a
+plot after voiding its spreading event (409 ``movement_in_event``; the backend review, #12).
 
 **Inventory** (``record_inventory``): the count of the mill's pomace on a day against the book stock
 at that moment (``theoretical_kg``): the difference is a ``loss`` (G6) or a ``surplus`` (G7) whose
@@ -377,6 +380,14 @@ def _is_reversed(movement) -> bool:
     return PM.objects.filter(reverses_id=movement.pk).exists()
 
 
+def live_event_id(movement_id):
+    """The id of the spreading event not voided that spread the wet pomace of ``movement_id``, or None."""
+    from ..models import SpreadingEvent
+
+    return (SpreadingEvent.objects.filter(pomace_movement_id=movement_id, voided_at__isnull=True)
+            .values_list("id", flat=True).first())
+
+
 def _movement_audit(movement, **extra):
     return {
         "movement_id": movement.id, "kind": movement.kind, "direction": movement.direction, "kg": text(movement.kg),
@@ -508,6 +519,7 @@ def set_ownership(ticket_id, value, *, actor):
         ticket = QueueTicket.objects.select_for_update(of=("self",)).select_related("customer").filter(pk=ticket_id).first()
         if ticket is None:
             raise PomaceError(404, "not_found", "Partita non trovata.")
+        lock_ledger()  # the partita, then the ledger (module doc): the stock of the owners changes
         before = {"customer_keeps_pomace": ticket.customer_keeps_pomace, "customer_keeps": customer_keeps(ticket, policy)}
         ticket.customer_keeps_pomace = value
         ticket.save(update_fields=["customer_keeps_pomace", "updated_at"])
@@ -520,7 +532,11 @@ def set_ownership(ticket_id, value, *, actor):
             if PM.objects.filter(ticket_id=ticket.pk, kind=PM.KIND_CUSTOMER_RETURN, reversed_by__isnull=True).exists():
                 raise PomaceError(409, "pomace_already_moved", "Il cliente ha già ritirato la sansa di questa partita.",
                                   ticket_id=ticket.pk)
-            reversal = _reversal_of(movement, reason="Proprietà della sansa cambiata", actor=actor)
+            # a correction of the owner, not a fact of today: the reversal is dated as the original
+            # (its moment and campaign), so the stock of every past day moves from one owner to the
+            # other and never counts twice (book_stock(until), the inventories, the register's check)
+            reversal = _reversal_of(movement, reason="Proprietà della sansa cambiata", actor=actor,
+                                    occurred_at=movement.occurred_at, campaign_id=movement.campaign_id)
             audit("pomace.movement_reversed", _movement_audit(reversal), actor=actor, target=reversal)
             # the same kg, dated as the original: only the owner changes
             created = PM.objects.create(
@@ -677,10 +693,12 @@ def record_opening_balance(data, *, actor):
     return movement
 
 
-def _reversal_of(movement, *, reason, actor):
+def _reversal_of(movement, *, reason, actor, occurred_at=None, campaign_id=None):
+    """The reversal of ``movement``: now and in today's campaign, unless a correction dates it
+    (``occurred_at`` and ``campaign_id``, as set_ownership does)."""
     return PM.objects.create(
-        kind=PM.KIND_REVERSAL, direction=-movement.direction, kg=movement.kg, occurred_at=timezone.now(),
-        campaign=Campaign.for_date(timezone.localdate()), milling_batch_id=movement.milling_batch_id,
+        kind=PM.KIND_REVERSAL, direction=-movement.direction, kg=movement.kg, occurred_at=occurred_at or timezone.now(),
+        campaign_id=campaign_id or Campaign.for_date(timezone.localdate()).pk, milling_batch_id=movement.milling_batch_id,
         ticket_id=movement.ticket_id, owner_id=movement.owner_id, reverses=movement, reason=reason[:200],
         created_by=user_of(actor),
     )
@@ -689,7 +707,8 @@ def _reversal_of(movement, *, reason, actor):
 def reverse_movement(movement_id, data, *, actor):
     """Reverse an exit, a return or an opening balance (module doc), with a reason: 409
     ``not_reversible`` (a reversal), ``use_source_action`` (the production, an inventory's
-    difference), ``already_reversed``, ``delivery_note_issued`` (void its DDT first)."""
+    difference), ``already_reversed``, ``delivery_note_issued`` (void its DDT first),
+    ``movement_in_event`` (void its spreading event first)."""
     data = data if isinstance(data, dict) else {}
     reason = clean_reason(data.get("reason"))
     with transaction.atomic():
@@ -708,6 +727,12 @@ def reverse_movement(movement_id, data, *, actor):
         if note is not None and note.status == DeliveryNote.STATUS_ISSUED:
             raise PomaceError(409, "delivery_note_issued", "Annulla prima il DDT dell'uscita.", movement_id=movement.pk,
                               note_id=note.pk)
+        # the wet pomace of a spreading still in the register (the movement's lock serialises with
+        # services.spreading.record_event, which takes it too)
+        event_id = live_event_id(movement.pk)
+        if event_id is not None:
+            raise PomaceError(409, "movement_in_event", "L'uscita di sansa è in uno spandimento registrato: annullalo prima.",
+                              movement_id=movement.pk, event_id=event_id)
         try:
             with transaction.atomic():
                 reversal = _reversal_of(movement, reason=reason, actor=actor)

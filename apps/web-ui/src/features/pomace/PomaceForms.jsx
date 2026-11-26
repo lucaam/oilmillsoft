@@ -21,15 +21,16 @@ import { ApiError, apiFetch } from '../../lib/api'
 import { formatKg, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { newIdempotencyKey } from '../credits/creditsApi'
-import { POMACE, REASON_MIN, TRANSPORTS, errorText, movementPath, parseKg, subtractKg, writeBody } from './pomaceApi'
+import { OWN_SITE_DESTINATIONS, POMACE, REASON_MIN, TRANSPORTS, errorText, movementPath, parseKg, subtractKg, writeBody } from './pomaceApi'
 
 // The small forms of the pomace tab (docs/specs/parere-ondata-g.md §2.2): the inventory
 // (`pomace-inventory-*`: the book stock of the day from the server, the physical kg, the
 // difference that becomes a G6 or a G7, the report in the protected archive), the pomace a
 // customer takes away (`pomace-return-*`: a partita whose customer keeps the pomace), the opening
 // balance (`pomace-opening-*`, stock.adjust) and the DDT of an exit (`pomace-ddt-form-*`: the same
-// numbering of the year as the oil's). Each submits once (an Idempotency-Key kept for a retry of
-// the same body) and closes only after the server answered `ok`.
+// numbering of the year as the oil's; a G5 or G9 exit without a counterparty goes to the mill's own
+// site, `pomace-ddt-form-to`). Each submits once (an Idempotency-Key kept for a retry of the same
+// body) and closes only after the server answered `ok`.
 
 function useSubmit(path, onSaved) {
   const keyRef = useRef(null)
@@ -205,7 +206,10 @@ export function DdtModal({ movement, onClose, onSaved }) {
   return (
     <FormModal title={t('pomace.ddt.title', { kg: formatKg(movement.kg) })} testSubj="pomace-ddt-form" busy={busy} error={error} disabled={invalid}
       saveText={t('pomace.ddt.save')} onSave={save} onClose={onClose}>
-      <EuiText size="s"><p>{t('pomace.ddt.to', { name: movement.counterparty?.full_name || movement.owner?.full_name || '—' })}</p></EuiText>
+      {/* a G5 or G9 exit without a counterparty goes to the mill's own site (its data are the recipient) */}
+      <EuiText size="s"><p data-test-subj="pomace-ddt-form-to">{!movement.counterparty && movement.kind === 'exit' && OWN_SITE_DESTINATIONS.includes(movement.destination)
+        ? t('pomace.ddt.to_own_site')
+        : t('pomace.ddt.to', { name: movement.counterparty?.full_name || movement.owner?.full_name || '—' })}</p></EuiText>
       <EuiFormRow label={t('pomace.ddt.date')}>
         <EuiFieldText type="date" value={day} max={millToday()} onChange={(event) => { reset(); setDay(event.target.value) }} data-test-subj="pomace-ddt-form-date" />
       </EuiFormRow>

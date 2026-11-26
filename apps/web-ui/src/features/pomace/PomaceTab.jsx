@@ -195,6 +195,12 @@ export default function PomaceTab({ user }) {
             </EuiFlexItem>
           )}
           {movement.reversed_by_id && <EuiFlexItem grow={false}><EuiText size="xs" color="subdued">{t('pomace.reversed_label')}</EuiText></EuiFlexItem>}
+          {/* a wet pomace spread on a plot: reversed only after voiding its spreading */}
+          {movement.spreading_event_id && (
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs" color="subdued" data-test-subj={`pomace-in-event-${movement.id}`}>{t('pomace.in_spreading_event', { id: movement.spreading_event_id })}</EuiText>
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
       ),
     },

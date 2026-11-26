@@ -17,6 +17,15 @@ year (``rolling_365``: every window of 365 days that holds the day; ``fixed``: t
 set's day and month, S-10) over its utilised area (else its area) never above the limit: 409
 ``spreading_limit_exceeded`` (S-09); from 90 % of it the warning ``spreading_limit_near``. The
 rules by land type, slope or nitrate zone are regional: they belong to the rule set, never here.
+The wet pomace under the national rules: art. 1 c. 2 extends to it the rules on the vegetation
+water, art. 2 included (art. 6 excluded); whether its limits are the same 50 and 80 m³/ha is a
+question for the environmental consultant, so the national set leaves it empty (``limit_missing``).
+
+**The mayor's ordinance** (art. 2 c. 2; the domain review, S-5: ``create_ordinance``,
+``revoke_ordinance``): for a comune, from a day to a day (open: until revoked), it suspends the
+spreading (409 ``spreading_suspended``) or reduces the limit of a material: ``limit_for`` with the
+plot's comune takes the lowest of the rule set's and the ordinances' in force on the day (a later
+window of a rolling year takes the limit of its own last day).
 
 **Plots** (``create_parcel``, ``update_parcel``): the cadastre, the areas (ha, 4 decimals), the
 holder (a Customer or a text) and the title, the exclusions of art. 5 with the date of the check.
@@ -27,17 +36,25 @@ in events (S-16).
 **Notices** (``create_notice``, ``update_notice``, ``attach_report``, ``send_notice``,
 ``withdraw_notice``, ``render_pdf``): to the mayor of the comune of the plots (art. 3), one comune
 each, with the planned m³ per plot and material, the form (AV1 the first time with the technical
-report, then AVS: the Campania guide), the technical report in the protected archive (its absence
-warns ``technical_report_missing``), the period and the spreading year; a draft is edited, a sent
-one only withdrawn (with a reason, never with events). The PDF holds the contents of the Campania
-guide (parts A, B, C) as a draft to sign: the mill sends it itself.
+report, then AVS: the Campania guide), the technical report in the protected archive, the period
+and the spreading year; a draft is edited, a sent one only withdrawn (with a reason, never with
+events). The national rule (art. 3) wants the report of an agronomist, agricultural expert,
+agrotechnician or geologist with every notice, whatever its form: without it every notice warns
+``technical_report_missing`` and is sent only with a confirmation (409 ``confirmation_required``
+until ``acknowledge`` names it; S-3). The PDF holds the contents of the Campania guide (parts A,
+B, C) as a draft to sign: the mill sends it itself.
 
 **Register** (``record_event``, ``void_event``, ``export_csv``): the day, the plot, the notice, the
 material, the m³, the container (its ``spreading`` movement, under the container's lock: 409
-``stock_negative``) or the wet pomace's exit, the transport document and plate, who did it (a
-text: never in the audit). Refused without a sent notice of the plot for that material (409
-``notice_missing``) or with one sent fewer than ``notice_lead_days`` days before (409
-``notice_too_recent``, S-08); warnings ``event_outside_notice_period``,
+``stock_negative`` at the moment of the spreading or a later one) or the wet pomace's exit, the
+transport document and plate, who did it (a text: never in the audit), and the declaration of the
+conditions of the day (art. 5 c and e are not lasting properties of a plot: no vegetable crop in
+place, the land not frozen, snow-covered, saturated or flooded; both true, else 400
+``declaration_required``; S-4). Refused without a sent notice of the plot for that material whose
+spreading year holds the day (409 ``notice_missing``, with ``reason`` ``outside_notice_year`` and
+the year of the latest notice when there is one: S-1) or with one sent fewer than
+``notice_lead_days`` days before (409 ``notice_too_recent``, S-08); within the notice's year but
+outside its period only the warning ``event_outside_notice_period``; warnings also
 ``notice_quantity_exceeded``, ``same_parcel_av_and_pomace`` (whether the limits add up is to be
 verified). Voided with a reason, its water given back.
 
@@ -45,8 +62,9 @@ verified). Voided with a reason, its water given back.
 (services.vegetation_water.ages: the water of a container stored beyond the storage limit; severity
 ``high``), subject ``("vegetation_water_container", id)``, details with ids, m³ and days only.
 
-Lock order: the plot, the notice, the container, then the reconciliation items. Audits
-``spreading.*`` with ids, m³ and codes; ``spreading.updated`` to the staff after the commit.
+Lock order: the plot (an ordinance locks every plot of its comune by id), the notice, the
+container, the wet pomace's exit, then the reconciliation items. Audits ``spreading.*`` with ids,
+m³ and codes; ``spreading.updated`` to the staff after the commit.
 """
 
 import csv
@@ -72,6 +90,7 @@ from ..models import (
     SpreadingEvent,
     SpreadingNotice,
     SpreadingNoticePlot,
+    SpreadingOrdinance,
     SpreadingParcel,
     SpreadingRuleSet,
     VegetationWaterContainer,
@@ -129,6 +148,11 @@ TENURES = tuple(code for code, _label in SpreadingParcel.TENURE_CHOICES)
 AV_STORAGE_OVER_30_DAYS = "AV_STORAGE_OVER_30_DAYS"
 MATERIAL_LABELS = {SPREADING_MATERIAL_VEGETATION_WATER: "Acque di vegetazione", SPREADING_MATERIAL_WET_POMACE: "Sanse umide"}
 CYCLE_LABELS = {TRADITIONAL: "ciclo tradizionale", CONTINUOUS: "ciclo continuo", MIXED: "impianto misto"}
+# the reduced limit of a material in a mayor's ordinance (art. 2 c. 2)
+ORDINANCE_LIMIT_FIELDS = {SPREADING_MATERIAL_VEGETATION_WATER: "av_limit_m3_ha", SPREADING_MATERIAL_WET_POMACE: "wet_pomace_limit_m3_ha"}
+# the conditions of the day of art. 5 c) and e), declared at every spreading (S-4)
+DECLARATIONS = ("declared_no_vegetable_crops", "declared_soil_suitable")
+REPORT_MISSING = "technical_report_missing"
 
 
 def publish(actor, **ids):
@@ -175,13 +199,26 @@ def plant_cycle():
     return MIXED if len(cycles) > 1 else cycles.pop()
 
 
-def limit_for(rule_set, material, cycle, *, on=None):
-    """The limit in m³/ha/year of ``material`` from a plant of ``cycle`` (module doc), or None."""
+def ordinances_in_force(comune_code, day):
+    """The mayor's ordinances of ``comune_code`` in force on ``day``, not revoked (art. 2 c. 2)."""
+    return (SpreadingOrdinance.objects.filter(comune_code=comune_code, revoked_at__isnull=True, valid_from__lte=day)
+            .filter(Q(valid_to__isnull=True) | Q(valid_to__gte=day)).order_by("valid_from", "id"))
+
+
+def suspension_of(comune_code, day):
+    """The ordinance that suspends the spreading in ``comune_code`` on ``day``, or None."""
+    return ordinances_in_force(comune_code, day).filter(suspended=True).first()
+
+
+def limit_detail(rule_set, material, cycle, *, on=None, comune_code=None):
+    """``(limit, ordinance_id)``: the limit in m³/ha/year of ``material`` from a plant of ``cycle``
+    (module doc), lowered by an ordinance of ``comune_code`` in force on ``on`` (its id, else
+    None); ``(None, None)`` without a limit."""
     if rule_set is None or cycle is None:
-        return None
+        return None, None
     values = [getattr(rule_set, field) for field in LIMIT_FIELDS[(material, cycle)]]
     if any(value is None for value in values):
-        return None
+        return None, None
     limit = min(Decimal(value) for value in values)
     cap = NATIONAL_CAP.get((material, cycle))
     if cap is not None:
@@ -189,7 +226,19 @@ def limit_for(rule_set, material, cycle, *, on=None):
             limit = min(limit, thresholds.value(cap, on=on))
         except thresholds.ThresholdMissing:
             pass
-    return m3(limit)
+    ordinance_id = None
+    if comune_code:
+        field = ORDINANCE_LIMIT_FIELDS[material]
+        for ordinance in ordinances_in_force(comune_code, on or timezone.localdate()).exclude(**{f"{field}__isnull": True}):
+            reduced = Decimal(getattr(ordinance, field))
+            if reduced < limit:
+                limit, ordinance_id = reduced, ordinance.pk
+    return m3(limit), ordinance_id
+
+
+def limit_for(rule_set, material, cycle, *, on=None, comune_code=None):
+    """The limit in m³/ha/year of ``material`` from a plant of ``cycle`` (module doc), or None."""
+    return limit_detail(rule_set, material, cycle, on=on, comune_code=comune_code)[0]
 
 
 def lead_days(rule_set, *, on=None) -> int:
@@ -244,24 +293,32 @@ def used_in(parcel_id, material, start, end, *, exclude_id=None) -> Decimal:
     return m3(queryset.order_by().aggregate(total=Sum("m3"))["total"] or 0)
 
 
-def check_limit(parcel, material, amount, day, rule_set, limit):
+def check_limit(parcel, material, amount, day, rule_set, limit, *, cycle=None, ordinance_id=None):
     """Raise 409 ``spreading_limit_exceeded`` when ``amount`` more on ``day`` breaks a window; the
-    usage of the tightest window otherwise ``(used_after, allowed, window)``."""
-    allowed = m3(limit * area_of(parcel))
+    usage of the tightest window otherwise ``(used_after, allowed, window)``. ``limit`` is the
+    limit of ``day``; a later window of a rolling year (it ends on a later spreading of the plot)
+    takes the limit in force on its last day, an ordinance of the plot's comune included
+    (``cycle`` given)."""
     later = list(_events(parcel.pk, material).filter(spread_on__gt=day).values_list("spread_on", flat=True))
     worst = None
     for start, end in windows(rule_set, day, later):
+        window_limit, window_ordinance = limit, ordinance_id
+        if end != day and cycle is not None and rule_set.year_mode != SpreadingRuleSet.YEAR_FIXED:
+            later_limit, later_ordinance = limit_detail(rule_set, material, cycle, on=end, comune_code=parcel.comune_code)
+            if later_limit is not None:
+                window_limit, window_ordinance = later_limit, later_ordinance
+        allowed = m3(window_limit * area_of(parcel))
         used = used_in(parcel.pk, material, start, end)
         after = used + amount
         if after > allowed:
             raise PomaceError(409, "spreading_limit_exceeded",
-                              f"Oltre il limite di {m3_text(limit)} m³/ha nell'anno: {m3_text(used)} m³ già sparsi su "
+                              f"Oltre il limite di {m3_text(window_limit)} m³/ha nell'anno: {m3_text(used)} m³ già sparsi su "
                               f"{m3_text(allowed)} ammessi.",
-                              parcel_id=parcel.pk, material=material, limit_m3_ha=m3_text(limit),
+                              parcel_id=parcel.pk, material=material, limit_m3_ha=m3_text(window_limit),
                               area_ha=str(area_of(parcel).quantize(HA_STEP)), allowed_m3=m3_text(allowed),
                               used_m3=m3_text(used), requested_m3=m3_text(amount), window_from=start.isoformat(),
-                              window_to=end.isoformat())
-        if worst is None or after > worst[0]:
+                              window_to=end.isoformat(), ordinance_id=window_ordinance)
+        if worst is None or after - allowed > worst[0] - worst[1]:
             worst = (after, allowed, (start, end))
     return worst
 
@@ -302,6 +359,9 @@ def status(policy=None, *, on=None) -> dict:
         "av_storage_warning_days": warning_days,
         "storage_max_days": max_days,
         "year_start": year_start(rule_set, day).isoformat() if rule_set is not None else None,
+        # the mayors' ordinances in force today, every comune (art. 2 c. 2)
+        "ordinances": [ordinance_body(row) for row in SpreadingOrdinance.objects.filter(revoked_at__isnull=True, valid_from__lte=day)
+                       .filter(Q(valid_to__isnull=True) | Q(valid_to__gte=day)).order_by("comune_code", "valid_from", "id")],
     }
 
 
@@ -310,15 +370,18 @@ def rule_sets() -> list:
 
 
 def parcel_usage(parcel, *, on=None, policy=None) -> dict:
-    """``{material: {limit_m3_ha, allowed_m3, used_m3, remaining_m3, window_from, window_to}}`` of a
-    plot on a day (the window ending on it), None per material without a limit."""
+    """``{material: {limit_m3_ha, allowed_m3, used_m3, remaining_m3, window_from, window_to,
+    ordinance_id, suspended_by}}`` of a plot on a day (the window ending on it; the limit lowered by
+    an ordinance of its comune, ``suspended_by`` the ordinance that suspends the spreading), None
+    per material without a limit."""
     policy = policy or AdminPolicy.get_current()
     day = on or timezone.localdate()
     rule_set = rule_set_in_force(policy.spreading_region, on=day)
     cycle = plant_cycle()
+    suspension = suspension_of(parcel.comune_code, day)
     usage = {}
     for material in MATERIALS:
-        limit = limit_for(rule_set, material, cycle, on=day)
+        limit, ordinance_id = limit_detail(rule_set, material, cycle, on=day, comune_code=parcel.comune_code)
         if limit is None:
             usage[material] = None
             continue
@@ -327,7 +390,8 @@ def parcel_usage(parcel, *, on=None, policy=None) -> dict:
         allowed = m3(limit * area_of(parcel))
         usage[material] = {"limit_m3_ha": m3_text(limit), "allowed_m3": m3_text(allowed), "used_m3": m3_text(used),
                            "remaining_m3": m3_text(max(allowed - used, Decimal(0))), "window_from": start.isoformat(),
-                           "window_to": end.isoformat()}
+                           "window_to": end.isoformat(), "ordinance_id": ordinance_id,
+                           "suspended_by": suspension.pk if suspension is not None else None}
     return usage
 
 
@@ -457,6 +521,88 @@ def exclusions_of(parcel) -> list:
 def check_stale(parcel, today=None) -> bool:
     today = today or timezone.localdate()
     return parcel.exclusions_checked_on is None or (today - parcel.exclusions_checked_on).days > STALE_CHECK_DAYS
+
+
+# --- the mayor's ordinances (art. 2 c. 2) ------------------------------------------------------
+
+
+def ordinance_body(ordinance) -> dict:
+    """An ordinance as the API gives it (an act of the comune: no personal data)."""
+    return {
+        "id": ordinance.pk, "comune_code": ordinance.comune_code, "reference": ordinance.reference,
+        "issued_on": ordinance.issued_on.isoformat(), "valid_from": ordinance.valid_from.isoformat(),
+        "valid_to": ordinance.valid_to.isoformat() if ordinance.valid_to else None, "suspended": ordinance.suspended,
+        "limits": {material: m3_text(getattr(ordinance, field)) for material, field in ORDINANCE_LIMIT_FIELDS.items()},
+        "notes": ordinance.notes,
+        "revoked_at": timezone.localtime(ordinance.revoked_at).isoformat() if ordinance.revoked_at else None,
+        "revoke_reason": ordinance.revoke_reason,
+        "created_at": timezone.localtime(ordinance.created_at).isoformat() if ordinance.created_at else None,
+    }
+
+
+def _ordinance_audit(ordinance):
+    return {"ordinance_id": ordinance.pk, "comune_code": ordinance.comune_code, "issued_on": ordinance.issued_on.isoformat(),
+            "valid_from": ordinance.valid_from.isoformat(),
+            "valid_to": ordinance.valid_to.isoformat() if ordinance.valid_to else None, "suspended": ordinance.suspended,
+            **{field: m3_text(getattr(ordinance, field)) for field in ORDINANCE_LIMIT_FIELDS.values()}}
+
+
+def _ordinance_values(data):
+    values = {"comune_code": _comune(data), "reference": text_field(data, "reference", 60, required=True,
+                                                                     code="invalid_reference")}
+    values["issued_on"] = parse_day(data.get("issued_on"), "issued_on")
+    values["valid_from"] = parse_day(data.get("valid_from"), "valid_from", allow_future=True)
+    raw = data.get("valid_to")
+    values["valid_to"] = parse_day(raw, "valid_to", allow_future=True) if raw not in (None, "") else None
+    if values["valid_to"] is not None and values["valid_to"] < values["valid_from"]:
+        raise PomaceError(400, "invalid_period", "Il periodo finisce dopo l'inizio.", field="valid_to")
+    suspended = data.get("suspended", False)
+    if not isinstance(suspended, bool):
+        raise PomaceError(400, "invalid_value", "suspended: true o false.", field="suspended")
+    values["suspended"] = suspended
+    for field in ORDINANCE_LIMIT_FIELDS.values():
+        values[field] = parse_decimal(data.get(field), field, places=3, maximum=Decimal("99999.999"), required=False)
+    if not suspended and all(values[field] is None for field in ORDINANCE_LIMIT_FIELDS.values()):
+        raise PomaceError(400, "ordinance_empty", "L'ordinanza sospende lo spandimento o riduce un limite.", field="suspended")
+    values["notes"] = text_field(data, "notes", 1000)
+    return values
+
+
+def create_ordinance(data, *, actor):
+    """A mayor's ordinance (module doc): ``{comune_code, reference, issued_on, valid_from, valid_to?,
+    suspended?, av_limit_m3_ha?, wet_pomace_limit_m3_ha?, notes?}``; 400 ``ordinance_empty``
+    (neither a suspension nor a limit). The plots of the comune are locked first, as a spreading
+    locks its plot: a spreading recorded at the same time sees the ordinance or comes before it."""
+    data = data if isinstance(data, dict) else {}
+    values = _ordinance_values(data)
+    with transaction.atomic():
+        list(SpreadingParcel.objects.select_for_update().filter(comune_code=values["comune_code"]).order_by("id")
+             .values_list("id", flat=True))
+        ordinance = SpreadingOrdinance.objects.create(created_by=user_of(actor), **values)
+        audit("spreading.ordinance_recorded", _ordinance_audit(ordinance), actor=actor, target=ordinance)
+        publish(actor, ordinance_id=ordinance.pk)
+    return ordinance
+
+
+def revoke_ordinance(ordinance_id, data, *, actor):
+    """Revoke an ordinance with a reason (a mistake, or the mayor revoking it): 409 ``already_revoked``."""
+    data = data if isinstance(data, dict) else {}
+    reason = clean_reason(data.get("reason"))
+    with transaction.atomic():
+        pk = as_id(ordinance_id)
+        ordinance = SpreadingOrdinance.objects.select_for_update().filter(pk=pk).first() if pk else None
+        if ordinance is None:
+            raise PomaceError(404, "not_found", "Ordinanza non trovata.")
+        if ordinance.revoked_at is not None:
+            raise PomaceError(409, "already_revoked", "L'ordinanza è già revocata.", ordinance_id=ordinance.pk)
+        ordinance.revoked_at = timezone.now()
+        ordinance.revoked_by = user_of(actor)
+        ordinance.revoke_reason = reason
+        ordinance.save(update_fields=["revoked_at", "revoked_by", "revoke_reason"])
+        audit("spreading.ordinance_revoked", {"ordinance_id": ordinance.pk, "comune_code": ordinance.comune_code,
+                                              "reason": reason}, actor=actor, target=ordinance)
+        publish(actor, ordinance_id=ordinance.pk)
+    return ordinance
 
 
 # --- notices ------------------------------------------------------------------------------------
@@ -633,39 +779,76 @@ def attach_report(notice_id, data, files, *, actor):
     return notice
 
 
+def _acknowledged(data) -> set:
+    """The warning codes the request confirms (``acknowledge``: a list of codes, or one code)."""
+    raw = data.get("acknowledge")
+    if raw in (None, ""):
+        return set()
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
+        raise PomaceError(400, "invalid_value", "acknowledge: una lista di codici.", field="acknowledge")
+    return set(raw)
+
+
 def send_notice(notice_id, data, *, actor):
-    """A draft sent: ``{sent_on?, protocol_number?, protocol_date?}`` (``sent_on`` today by default,
-    never in the future). Returns ``(notice, warnings)``: ``technical_report_missing`` for an AV1
-    without the report."""
+    """A draft sent: ``{sent_on?, protocol_number?, protocol_date?, acknowledge?}`` (``sent_on``
+    today by default, never in the future). Without the technical report (art. 3: every notice)
+    409 ``confirmation_required {warnings}`` until ``acknowledge`` names ``technical_report_missing``.
+    Returns ``(notice, warnings)``."""
     data = data if isinstance(data, dict) else {}
     today = timezone.localdate()
     sent_on = parse_day(data.get("sent_on"), "sent_on", default=today)
     protocol = text_field(data, "protocol_number", 40)
     raw = data.get("protocol_date")
     protocol_date = parse_day(raw, "protocol_date") if raw not in (None, "") else None
+    acknowledged = _acknowledged(data)
     with transaction.atomic():
         notice = _locked_notice(notice_id)
         if notice.status != SpreadingNotice.STATUS_DRAFT:
             raise PomaceError(409, "notice_not_draft", "Si invia solo una bozza.", notice_id=notice.pk, current_status=notice.status)
         if not notice.plots.exists():
             raise PomaceError(400, "plots_required", "La comunicazione non ha terreni.", notice_id=notice.pk)
+        warnings = notice_warnings(notice)
+        pending = [item for item in warnings if item["code"] == REPORT_MISSING and REPORT_MISSING not in acknowledged]
+        if pending:
+            raise PomaceError(409, "confirmation_required",
+                              "Manca la relazione tecnica (L. 574/1996 art. 3): conferma per segnare la comunicazione come inviata.",
+                              warnings=pending)
         notice.status = SpreadingNotice.STATUS_SENT
         notice.sent_on = sent_on
         notice.protocol_number = protocol
         notice.protocol_date = protocol_date
         notice.save(update_fields=["status", "sent_on", "protocol_number", "protocol_date"])
-        warnings = notice_warnings(notice)
-        audit("spreading.notice_sent", {**_notice_audit(notice), "warnings": [item["code"] for item in warnings]}, actor=actor,
-              target=notice)
+        audit("spreading.notice_sent", {**_notice_audit(notice), "warnings": [item["code"] for item in warnings],
+                                        "acknowledged": sorted(acknowledged & {item["code"] for item in warnings})},
+              actor=actor, target=notice)
         publish(actor, notice_id=notice.pk, status=notice.status)
     return notice, warnings
 
 
 def notice_warnings(notice) -> list:
+    """``technical_report_missing`` for every notice without its report (art. 3: the national rule
+    wants the report of an agronomist, agricultural expert, agrotechnician or geologist with the
+    notice, AV1 or AVS alike; S-3)."""
     warnings = []
-    if notice.form == SpreadingNotice.FORM_AV1 and not notice.report_file_id:
-        warnings.append({"code": "technical_report_missing", "severity": "warning", "notice_id": notice.pk})
+    if not notice.report_file_id:
+        warnings.append({"code": REPORT_MISSING, "severity": "warning", "notice_id": notice.pk})
     return warnings
+
+
+def notice_year(notice) -> tuple:
+    """``(first, last)`` day the notice covers: its spreading year, from ``year_start`` (never after
+    its period) to the end of the year that holds the last day of its period (a ``fixed`` year:
+    the day before the next start; ``rolling_365``: 365 days, or the end of the period if later)."""
+    rule_set = notice.rule_set
+    first = min(notice.year_start, notice.period_from)
+    if rule_set.year_mode == SpreadingRuleSet.YEAR_FIXED:
+        last_start = year_start(rule_set, notice.period_to)
+        last = _fixed_day(last_start.year + 1, rule_set.year_start_month, rule_set.year_start_day) - timedelta(days=1)
+    else:
+        last = max(first + timedelta(days=364), notice.period_to)
+    return first, last
 
 
 def withdraw_notice(notice_id, data, *, actor):
@@ -692,11 +875,27 @@ def withdraw_notice(notice_id, data, *, actor):
 # --- the register -------------------------------------------------------------------------------
 
 
+def _outside_year(notice, parcel, material, day):
+    first, last = notice_year(notice)
+    return PomaceError(409, "notice_missing",
+                       f"La comunicazione del terreno vale per l'anno di spandimento dal {first:%d/%m/%Y} al {last:%d/%m/%Y}: "
+                       f"per il {day:%d/%m/%Y} serve una nuova comunicazione al sindaco.",
+                       reason="outside_notice_year", notice_id=notice.pk, parcel_id=parcel.pk, material=material,
+                       year_from=first.isoformat(), year_to=last.isoformat())
+
+
+def _within_year(notice, day) -> bool:
+    first, last = notice_year(notice)
+    return first <= day <= last
+
+
 def _find_notice(notice_id, parcel, material, day):
-    """The sent notice of the plot for the material: the one named, else the one whose period holds
-    the day, else the latest sent; 409 ``notice_missing``."""
+    """The sent notice of the plot for the material whose spreading year holds the day (S-1): the
+    one named, else the one whose period holds the day, else the latest sent whose year holds it;
+    409 ``notice_missing`` (``reason`` ``outside_notice_year`` when the plot's notice is of
+    another year). Within the year but outside the period: a warning of the event."""
     covering = SpreadingNotice.objects.filter(status=SpreadingNotice.STATUS_SENT, plots__parcel=parcel,
-                                              plots__material=material).distinct()
+                                              plots__material=material).select_related("rule_set").distinct()
     if notice_id not in (None, ""):
         pk = as_id(notice_id)
         notice = SpreadingNotice.objects.select_for_update().filter(pk=pk).first() if pk else None
@@ -705,10 +904,15 @@ def _find_notice(notice_id, parcel, material, day):
         if notice.status != SpreadingNotice.STATUS_SENT or not covering.filter(pk=notice.pk).exists():
             raise PomaceError(409, "notice_missing", "La comunicazione indicata non è inviata o non comprende il terreno e il "
                               "materiale.", notice_id=notice.pk, parcel_id=parcel.pk, material=material)
+        if not _within_year(notice, day):
+            raise _outside_year(notice, parcel, material, day)
         return notice
-    candidate = (covering.filter(period_from__lte=day, period_to__gte=day).order_by("-sent_on", "-id").first()
-                 or covering.order_by("-sent_on", "-id").first())
+    sent = list(covering.order_by("-sent_on", "-id"))
+    candidate = (next((notice for notice in sent if notice.period_from <= day <= notice.period_to), None)
+                 or next((notice for notice in sent if _within_year(notice, day)), None))
     if candidate is None:
+        if sent:
+            raise _outside_year(sent[0], parcel, material, day)
         raise PomaceError(409, "notice_missing", "Manca una comunicazione inviata al sindaco per questo terreno e materiale.",
                           parcel_id=parcel.pk, material=material)
     return SpreadingNotice.objects.select_for_update().get(pk=candidate.pk)
@@ -729,10 +933,20 @@ def _wet_pomace_exit(value):
     return movement
 
 
+def _declarations(data):
+    """S-4: the conditions of the day of art. 5 c) and e), both declared true, else 400
+    ``declaration_required`` with the ``missing`` ones."""
+    missing = [field for field in DECLARATIONS if data.get(field) is not True]
+    if missing:
+        raise PomaceError(400, "declaration_required",
+                          "Dichiara le condizioni del giorno (L. 574/1996 art. 5 lett. c ed e): nessuna coltura orticola in "
+                          "atto e terreno non gelato, innevato, saturo d'acqua o inondato.", missing=missing)
+
+
 def record_event(data, *, actor):
     """A spreading done (module doc): ``{spread_on?, parcel_id, material, m3, notice_id?,
     container_id?, pomace_movement_id?, transport_document?, vehicle_plate?, performed_by_text?,
-    notes?}``. Returns ``(event, warnings)``."""
+    notes?, declared_no_vegetable_crops, declared_soil_suitable}``. Returns ``(event, warnings)``."""
     from . import vegetation_water
 
     data = data if isinstance(data, dict) else {}
@@ -751,8 +965,10 @@ def record_event(data, *, actor):
     if material == SPREADING_MATERIAL_WET_POMACE and data.get("container_id") not in (None, ""):
         raise PomaceError(400, "container_not_for_pomace", "Le sanse umide non vengono da un contenitore delle acque.",
                           field="container_id")
+    _declarations(data)
     cycle = plant_cycle()
-    limit = limit_for(rule_set, material, cycle, on=day)
+    # the moment of the water's exit: now when today, else noon of that day (as a backdated movement)
+    moment = timezone.now() if day == today else timezone.make_aware(datetime.combine(day, time(12, 0)))
     with transaction.atomic():
         pk = as_id(data.get("parcel_id"))
         parcel = SpreadingParcel.objects.select_for_update().filter(pk=pk, is_active=True).first() if pk else None
@@ -761,6 +977,14 @@ def record_event(data, *, actor):
         if parcel.is_excluded:
             raise PomaceError(409, "parcel_excluded", "Il terreno ha un'esclusione dell'art. 5 della L. 574/1996.",
                               parcel_id=parcel.pk, exclusions=exclusions_of(parcel))
+        suspension = suspension_of(parcel.comune_code, day)
+        if suspension is not None:
+            raise PomaceError(409, "spreading_suspended",
+                              f"Lo spandimento è sospeso nel comune dall'ordinanza del sindaco {suspension.reference}.",
+                              ordinance_id=suspension.pk, comune_code=parcel.comune_code,
+                              valid_from=suspension.valid_from.isoformat(),
+                              valid_to=suspension.valid_to.isoformat() if suspension.valid_to else None)
+        limit, ordinance_id = limit_detail(rule_set, material, cycle, on=day, comune_code=parcel.comune_code)
         if limit is None:
             raise PomaceError(409, "limit_missing", "Le regole della regione non definiscono un limite per questo materiale e "
                               "questo impianto.", material=material, plant_cycle=cycle, rule_set_id=rule_set.pk)
@@ -770,16 +994,17 @@ def record_event(data, *, actor):
             raise PomaceError(409, "notice_too_recent", f"La comunicazione va inviata almeno {lead} giorni prima.",
                               notice_id=notice.pk, sent_on=notice.sent_on.isoformat(), lead_days=lead,
                               earliest_on=(notice.sent_on + timedelta(days=lead)).isoformat())
-        used_after, allowed, window = check_limit(parcel, material, amount, day, rule_set, limit)
+        used_after, allowed, window = check_limit(parcel, material, amount, day, rule_set, limit, cycle=cycle,
+                                                  ordinance_id=ordinance_id)
         container = None
         water = None
         if material == SPREADING_MATERIAL_VEGETATION_WATER and data.get("container_id") not in (None, ""):
             container = vegetation_water._locked(data.get("container_id"))
-            vegetation_water.check_stock(container, amount)
+            # the water must be there at the moment of the spreading and stay so later (#5)
+            vegetation_water.check_stock(container, amount, at=moment, kind=VWM.KIND_SPREADING)
         pomace_exit = _wet_pomace_exit(data.get("pomace_movement_id")) if material == SPREADING_MATERIAL_WET_POMACE else None
         warnings = _event_warnings(parcel, notice, material, amount, day, used_after, allowed, window, rule_set)
         if container is not None:
-            moment = timezone.now() if day == today else timezone.make_aware(datetime.combine(day, time(12, 0)))
             water = VWM.objects.create(
                 container=container, kind=VWM.KIND_SPREADING, direction=VWM.DIRECTION_OUT, m3=amount, occurred_at=moment,
                 campaign=Campaign.for_date(day), transport_document=transport, reason="Spandimento",
@@ -789,12 +1014,14 @@ def record_event(data, *, actor):
             spread_on=day, parcel=parcel, notice=notice, material=material, m3=amount, container=container,
             water_movement=water, pomace_movement=pomace_exit, transport_document=transport, vehicle_plate=plate,
             performed_by=user_of(actor), performed_by_text=performer, notes=notes, created_by=user_of(actor),
+            declared_no_vegetable_crops=True, declared_soil_suitable=True,
         )
         audit("spreading.event_recorded", {
             "event_id": event.pk, "spread_on": day.isoformat(), "parcel_id": parcel.pk, "notice_id": notice.pk,
             "material": material, "m3": m3_text(amount), "container_id": event.container_id,
             "water_movement_id": event.water_movement_id, "pomace_movement_id": event.pomace_movement_id,
-            "used_m3": m3_text(used_after), "allowed_m3": m3_text(allowed), "warnings": [item["code"] for item in warnings],
+            "used_m3": m3_text(used_after), "allowed_m3": m3_text(allowed), "ordinance_id": ordinance_id,
+            "declarations": list(DECLARATIONS), "warnings": [item["code"] for item in warnings],
         }, actor=actor, target=event)
         if container is not None:
             vegetation_water._refresh([container.pk], actor=actor)
@@ -824,8 +1051,7 @@ def _event_warnings(parcel, notice, material, amount, day, used_after, allowed, 
     start, end = window
     if _events(parcel.pk, other).filter(spread_on__gte=start, spread_on__lte=end).exists():
         warnings.append({"code": "same_parcel_av_and_pomace", "severity": "warning", "parcel_id": parcel.pk})
-    if notice.form == SpreadingNotice.FORM_AV1 and not notice.report_file_id:
-        warnings.append({"code": "technical_report_missing", "severity": "warning", "notice_id": notice.pk})
+    warnings.extend(notice_warnings(notice))  # the report of art. 3, every notice (S-3)
     return warnings
 
 
@@ -863,7 +1089,14 @@ def void_event(event_id, data, *, actor):
 EXPORT_COLUMNS = (
     "data", "comune_istat", "sezione", "foglio", "particella", "superficie_ha", "materiale", "m3", "comunicazione",
     "protocollo", "contenitore", "documento_trasporto", "targa", "eseguito_da", "annullato",
+    # S-4: art. 5 c) no vegetable crop in place, e) the land not frozen, snowy, saturated or flooded
+    # ("S" declared, empty on the events recorded before the declaration)
+    "dichiarato_senza_colture_orticole", "dichiarato_terreno_idoneo",
 )
+
+
+def _declared(value):
+    return "" if value is None else ("S" if value else "N")
 
 
 def _cell(value):
@@ -886,6 +1119,7 @@ def export_csv(queryset, *, actor) -> str:
             str(parcel.area_ha), event.material, m3_text(event.m3), notice.pk, _cell(notice.protocol_number),
             _cell(event.container.code if event.container_id else ""), _cell(event.transport_document),
             _cell(event.vehicle_plate), _cell(event.performed_by_text), "S" if event.voided_at else "N",
+            _declared(event.declared_no_vegetable_crops), _declared(event.declared_soil_suitable),
         ])
     audit("spreading.exported", {"rows": len(rows)}, actor=actor)
     return "\ufeff" + buffer.getvalue()

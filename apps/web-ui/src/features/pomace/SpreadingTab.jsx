@@ -25,9 +25,9 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import ReasonModal from '../credits/ReasonModal'
 import { downloadCsv, useSubmissionKeys } from '../credits/creditsApi'
 import { PAGE_SIZE, REASON_MIN, SPREADING, cadastre, errorText, haText, m3Text } from './pomaceApi'
-import { EventModal, NoticeFlyout, ParcelFlyout, ReportModal, SendModal } from './SpreadingForms'
+import { EventModal, NoticeFlyout, OrdinanceModal, ParcelFlyout, ReportModal, SendModal } from './SpreadingForms'
 
-const SUBTABS = Object.freeze(['parcels', 'notices', 'events'])
+const SUBTABS = Object.freeze(['parcels', 'notices', 'events', 'ordinances'])
 
 // The "Spandimento" tab of the by-products page (docs/specs/parere-ondata-g.md §2.3 points 4-7,
 // §2.6 S-08...S-13; on /byproducts?tab=spreading): the spreading plan of L. 574/1996.
@@ -39,14 +39,21 @@ const SUBTABS = Object.freeze(['parcels', 'notices', 'events'])
 //   - the plots (`spreading-parcels`, rows `spreading-parcel-<id>`): the cadastre, the hectares,
 //     the holder (personal data: the STAFF only), the art. 5 exclusions and their check;
 //   - the notices to the mayor (`spreading-notices`): draft, sent (`spreading-notice-send-<id>`),
-//     withdrawn (`spreading-notice-withdraw-<id>`); the technical report
-//     (`spreading-notice-report-<id>`) and the PDF to sign (`spreading-notice-pdf-<id>`);
-//   - the register (`spreading-events`): a spreading (`spreading-event-new`) refused by code
-//     (`notice_missing`, `notice_too_recent`, `spreading_limit_exceeded`, `limit_missing`,
-//     `parcel_excluded`, `region_not_configured`, `stock_negative`) or recorded with its warnings;
-//     the void (`spreading-event-void-<id>`, stock.adjust); the CSV (`spreading-export`).
-// Contract: { user }; its own data through lib/api.js, writes with can(user, 'spreading.write'),
-// reloads on onDataChanged(['spreading.']).
+//     withdrawn (`spreading-notice-withdraw-<id>`); the spreading year each covers; the technical
+//     report every notice needs (art. 3: `spreading-notice-report-<id>`, its absence a warning
+//     confirmed at the sending) and the PDF to sign (`spreading-notice-pdf-<id>`);
+//   - the register (`spreading-events`): a spreading (`spreading-event-new`, with the declaration
+//     of the conditions of the day of art. 5 c and e) refused by code (`notice_missing`, also
+//     outside the notice's year, `notice_too_recent`, `spreading_limit_exceeded`, `limit_missing`,
+//     `parcel_excluded`, `spreading_suspended`, `region_not_configured`, `stock_negative`,
+//     `declaration_required`) or recorded with its warnings; the void (`spreading-event-void-<id>`,
+//     stock.adjust); the CSV (`spreading-export`);
+//   - the mayors' ordinances of art. 2 c. 2 (`spreading-ordinances`, rows
+//     `spreading-ordinance-<id>`): a new one (`spreading-ordinance-new`) suspends the spreading in a
+//     comune or reduces a limit; the revocation (`spreading-ordinance-revoke-<id>`, stock.adjust).
+//     The ordinances in force are named in the head (`spreading-ordinances-in-force`).
+// Contract: { user }; its own data through lib/api.js, writes with can(user, 'spreading.write')
+// (the revocation of an ordinance also 'stock.adjust'), reloads on onDataChanged(['spreading.']).
 export default function SpreadingTab({ user }) {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
@@ -56,6 +63,7 @@ export default function SpreadingTab({ user }) {
   const [notices, setNotices] = useState([])
   const [events, setEvents] = useState([])
   const [containers, setContainers] = useState([])
+  const [ordinances, setOrdinances] = useState([])
   const [subtab, setSubtab] = useState('parcels')
   const [error, setError] = useState('')
   const [dialog, setDialog] = useState(null)
@@ -68,14 +76,16 @@ export default function SpreadingTab({ user }) {
       const head = await apiFetch(SPREADING.status)
       setStatus(head)
       if (!head.enabled) return
-      const [plots, sent, register, tanks] = await Promise.all([
+      const [plots, sent, register, tanks, acts] = await Promise.all([
         apiFetch(`${SPREADING.parcels}?include_inactive=true`), apiFetch(`${SPREADING.notices}?page_size=100`),
         apiFetch(`${SPREADING.events}?page_size=${PAGE_SIZE}`), apiFetch('/vegetation-water/containers/?include_inactive=false'),
+        apiFetch(SPREADING.ordinances),
       ])
       setParcels(plots)
       setNotices(sent.results)
       setEvents(register.results)
       setContainers(tanks)
+      setOrdinances(Array.isArray(acts) ? acts : [])
     } catch (err) {
       setError(errorText(err, 'pomace.spreading.load_failed'))
     }
@@ -151,7 +161,15 @@ export default function SpreadingTab({ user }) {
   ]
   const noticeColumns = [
     { field: 'comune_code', name: t('pomace.spreading.comune') },
-    { name: t('pomace.spreading.period'), render: (row) => `${row.period_from} → ${row.period_to}` },
+    {
+      name: t('pomace.spreading.period'),
+      render: (row) => (
+        <span data-test-subj={`spreading-notice-period-${row.id}`}>
+          {`${row.period_from} → ${row.period_to}`}
+          {row.year_from && <EuiText size="xs" color="subdued" component="span"><br />{t('pomace.spreading.notice_year', { from: row.year_from, to: row.year_to })}</EuiText>}
+        </span>
+      ),
+    },
     { field: 'form', name: t('pomace.spreading.form') },
     { field: 'status', name: t('pomace.spreading.status'), render: (value, row) => (
       <EuiBadge color={value === 'sent' ? 'success' : value === 'draft' ? 'hollow' : 'default'} data-test-subj={`spreading-notice-status-${row.id}`}>
@@ -159,7 +177,10 @@ export default function SpreadingTab({ user }) {
       </EuiBadge>
     ) },
     { name: t('pomace.spreading.planned'), render: (row) => `${m3Text(row.planned_m3.vegetation_water)} · ${m3Text(row.planned_m3.wet_pomace)}` },
-    { name: t('pomace.spreading.report'), render: (row) => (row.has_report ? t('pomace.yes') : <EuiText size="xs" color={row.form === 'AV1' ? 'warning' : 'subdued'}>{t('pomace.no')}</EuiText>) },
+    // art. 3: the technical report goes with every notice, AV1 or AVS
+    { name: t('pomace.spreading.report'), render: (row) => (row.has_report ? t('pomace.yes') : (
+      <EuiText size="xs" color="warning" data-test-subj={`spreading-notice-report-missing-${row.id}`}>{t('pomace.spreading.report_missing_short')}</EuiText>
+    )) },
     {
       name: t('pomace.columns.actions'),
       render: (row) => (
@@ -213,8 +234,40 @@ export default function SpreadingTab({ user }) {
     ) : null)) },
   ]
 
+  const effectOf = (row) => [
+    row.suspended ? t('pomace.spreading.ordinance_suspends') : null,
+    ...Object.entries(row.limits || {}).filter(([, value]) => value)
+      .map(([material, value]) => t('pomace.spreading.ordinance_reduces', { material: t(`pomace.spreading.materials.${material}`), limit: m3Text(value) })),
+  ].filter(Boolean).join(' · ')
+  const ordinanceColumns = [
+    { field: 'comune_code', name: t('pomace.spreading.comune') },
+    { field: 'reference', name: t('pomace.spreading.ordinance_reference'), render: (value, row) => `${value} (${row.issued_on})` },
+    { name: t('pomace.spreading.period'), render: (row) => `${row.valid_from} → ${row.valid_to || t('pomace.spreading.until_revoked')}` },
+    { name: t('pomace.spreading.ordinance_effect'), render: (row) => <span data-test-subj={`spreading-ordinance-effect-${row.id}`}>{effectOf(row)}</span> },
+    { name: t('pomace.spreading.status'), render: (row) => (row.revoked_at
+      ? <EuiBadge color="default">{t('pomace.spreading.ordinance_revoked')}</EuiBadge>
+      : <EuiBadge color="warning">{t('pomace.spreading.ordinance_active')}</EuiBadge>) },
+    { name: t('pomace.columns.actions'), render: (row) => (!row.revoked_at && canAdjust ? (
+      <OnlineOnly showReason={false}>
+        <EuiButtonEmpty size="xs" color="danger" onClick={() => setDialog({ name: 'revoke', ordinance: row })} data-test-subj={`spreading-ordinance-revoke-${row.id}`}>
+          {t('pomace.spreading.revoke')}
+        </EuiButtonEmpty>
+      </OnlineOnly>
+    ) : null) },
+  ]
+  const inForce = status.ordinances || []
+  const comuni = [...new Set(parcels.map((row) => row.comune_code))].sort()
+
   return (
     <div data-test-subj="spreading-tab">
+      {inForce.length > 0 && (
+        <>
+          <EuiCallOut color="warning" iconType="warning" size="s" title={t('pomace.spreading.ordinances_in_force')} data-test-subj="spreading-ordinances-in-force">
+            <p>{inForce.map((row) => `${row.comune_code}: ${row.reference} (${effectOf(row)})`).join('; ')}</p>
+          </EuiCallOut>
+          <EuiSpacer size="m" />
+        </>
+      )}
       <EuiPanel hasBorder paddingSize="m" data-test-subj="spreading-status">
         <EuiDescriptionList type="column" compressed listItems={[
           { title: t('pomace.spreading.rule_set'), description: <span data-test-subj="spreading-rule-set">{rules.name}</span> },
@@ -225,6 +278,9 @@ export default function SpreadingTab({ user }) {
           { title: t('pomace.spreading.year'), description: rules.year_mode === 'fixed' ? t('pomace.spreading.year_fixed', { day: rules.year_start_day, month: rules.year_start_month }) : t('pomace.spreading.year_rolling') },
         ]} />
         {!rules.verified && <EuiText size="xs" color="subdued"><p data-test-subj="spreading-unverified">{t('pomace.spreading.unverified')}</p></EuiText>}
+        {!status.limits.wet_pomace && (
+          <EuiText size="xs" color="subdued"><p data-test-subj="spreading-wet-pomace-note">{t('pomace.spreading.wet_pomace_note')}</p></EuiText>
+        )}
       </EuiPanel>
       <EuiSpacer size="m" />
       <EuiTabs size="s">
@@ -256,6 +312,11 @@ export default function SpreadingTab({ user }) {
                 </EuiFlexItem>
               </>
             )}
+            {subtab === 'ordinances' && (
+              <EuiFlexItem grow={false}><OnlineOnly showReason={false}>
+                <EuiButton size="s" onClick={() => setDialog({ name: 'ordinance' })} isDisabled={!comuni.length} data-test-subj="spreading-ordinance-new">{t('pomace.spreading.new_ordinance')}</EuiButton>
+              </OnlineOnly></EuiFlexItem>
+            )}
           </EuiFlexGroup>
           <EuiSpacer size="s" />
         </>
@@ -272,6 +333,14 @@ export default function SpreadingTab({ user }) {
         <EuiBasicTable items={events} columns={eventColumns} noItemsMessage={t('pomace.spreading.no_events')}
           rowProps={(row) => ({ 'data-test-subj': `spreading-event-${row.id}` })} data-test-subj="spreading-events" />
       )}
+      {subtab === 'ordinances' && (
+        <>
+          <EuiText size="xs" color="subdued"><p>{t('pomace.spreading.ordinances_help')}</p></EuiText>
+          <EuiSpacer size="s" />
+          <EuiBasicTable items={ordinances} columns={ordinanceColumns} noItemsMessage={t('pomace.spreading.no_ordinances')}
+            rowProps={(row) => ({ 'data-test-subj': `spreading-ordinance-${row.id}` })} data-test-subj="spreading-ordinances" />
+        </>
+      )}
       {dialog?.name === 'parcel' && <ParcelFlyout parcel={dialog.parcel} onClose={() => setDialog(null)} onSaved={() => done(t('pomace.spreading.parcel_saved'))} />}
       {dialog?.name === 'notice' && (
         <NoticeFlyout notice={dialog.notice} parcels={parcels.filter((row) => row.is_active && !row.is_excluded)} onClose={() => setDialog(null)}
@@ -287,6 +356,14 @@ export default function SpreadingTab({ user }) {
         <ReasonModal title={t('pomace.spreading.withdraw_title')} label={t('pomace.reason')} minLength={REASON_MIN} confirmText={t('pomace.spreading.withdraw')} danger
           testSubj="spreading-withdraw" onCancel={() => setDialog(null)}
           onConfirm={async ({ reason }) => { await post(`withdraw:${dialog.notice.id}`, `${SPREADING.notices}${dialog.notice.id}/withdraw/`, { reason }, 'pomace.spreading.withdraw_failed'); done(t('pomace.spreading.withdrawn')) }} />
+      )}
+      {dialog?.name === 'ordinance' && (
+        <OrdinanceModal comuni={comuni} onClose={() => setDialog(null)} onSaved={() => done(t('pomace.spreading.ordinance_saved'))} />
+      )}
+      {dialog?.name === 'revoke' && (
+        <ReasonModal title={t('pomace.spreading.revoke_title')} label={t('pomace.reason')} minLength={REASON_MIN} confirmText={t('pomace.spreading.revoke')} danger
+          testSubj="spreading-revoke" onCancel={() => setDialog(null)}
+          onConfirm={async ({ reason }) => { await post(`revoke:${dialog.ordinance.id}`, `${SPREADING.ordinances}${dialog.ordinance.id}/revoke/`, { reason }, 'pomace.spreading.revoke_failed'); done(t('pomace.spreading.revoked_toast')) }} />
       )}
       {dialog?.name === 'void' && (
         <ReasonModal title={t('pomace.spreading.void_title')} label={t('pomace.reason')} minLength={REASON_MIN} confirmText={t('pomace.spreading.void')} danger

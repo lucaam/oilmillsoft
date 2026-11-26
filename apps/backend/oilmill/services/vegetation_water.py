@@ -19,17 +19,24 @@ water is already gone from the container (then they stay, logged).
 (EER, FIR number and the FIR in the protected archive: 400 ``fir_required``; the counterparty, the
 carrier and the transport document), a ``loss`` and an ``opening_balance`` with a reason;
 ``transfer`` between two containers; the ``spreading`` movements are services.spreading's. The
-physical stock of a container never goes below zero, checked under its row lock (409
-``stock_negative``); above its volume a warning (``container_over_volume``). ``reverse_movement``
-(policy ``stock_adjustment_roles``, the view's): once, never a reversal, never the estimate of a
-milling (reopen it) nor a spreading (void the event); a transfer is reversed whole.
+physical stock of a container never goes below zero, at the moment of a movement nor at any later
+one (``check_timeline``, under the container's row lock: 409 ``stock_negative`` with the moment
+``at``; a backdated exit cannot take water that arrived after it, nor a reversal or a reopened
+milling take away water already used later; the backend review, #5); above its volume a warning
+(``container_over_volume``), and a container without the storage notice to the mayor that
+receives water warns ``storage_notice_missing`` (art. 6: the storage is notified beforehand; the
+domain review, S-6). A measured production of a milling is dated, by default, the completion of
+the milling (its estimate's moment). ``reverse_movement`` (policy ``stock_adjustment_roles``, the
+view's): once, never a reversal, never the estimate of a milling (reopen it) nor a spreading (void
+the event); a transfer is reversed whole.
 
-**Age** (``ages``): FIFO over every container in time order (a transfer carries the dates of the
-water it moves; a movement and its reversal are left out): the oldest water still in a container
-and its age in days. ``av_storage_warning_days`` (25) warns (``av_storage_warning``), beyond the
-storage limit (the rule set's ``storage_max_days``, never above ``AV_STORAGE_MAX_DAYS``, 30) the
-reconciliation item ``AV_STORAGE_OVER_30_DAYS`` opens (services.spreading.detect_items; S-11).
-Nothing is blocked: the time passes anyway.
+**Age** (``ages``): FIFO over every container in time order (``order_key``: within a moment the
+water that arrives first, then what leaves, the arrival of a transfer after its departure; a
+transfer carries the dates of the water it moves; a movement and its reversal are left out): the
+oldest water still in a container and its age in days. ``av_storage_warning_days`` (25) warns
+(``av_storage_warning``), beyond the storage limit (the rule set's ``storage_max_days``, never
+above ``AV_STORAGE_MAX_DAYS``, 30) the reconciliation item ``AV_STORAGE_OVER_30_DAYS`` opens
+(services.spreading.detect_items; S-11). Nothing is blocked: the time passes anyway.
 
 Lock order: the containers by id, then the reconciliation items, the SIAN lines (none: the water
 has no SIAN line). Audits ``vegetation_water.*`` with ids, m³ and codes only (never the
@@ -125,11 +132,75 @@ def _locked(container_id, field="container_id"):
     return container
 
 
-def check_stock(container, amount):
-    available = stock(container.pk)
-    if amount > available:
-        raise PomaceError(409, "stock_negative", f"Il contenitore {container.code} ha {m3_text(available)} m³.",
-                          container_id=container.pk, available_m3=m3_text(available), required_m3=m3_text(amount))
+def order_key(kind, direction, occurred_at, movement_id):
+    """The order of the movements in time, shared by ``ages`` and ``check_timeline``: by moment;
+    within a moment the water that arrives first, then what leaves, the arrival of a transfer last
+    (after its own departure, whose dates it carries)."""
+    rank = 2 if kind == VWM.KIND_TRANSFER_IN else (0 if direction == VWM.DIRECTION_IN else 1)
+    return (occurred_at, rank, movement_id)
+
+
+def live_rows(container_id=None) -> list:
+    """The movements that count in time (of ``container_id``, else all): never a reversal nor a
+    movement reversed. ``(id, container_id, kind, direction, m3, occurred_at, pair_id)``."""
+    queryset = VWM.objects.all() if container_id is None else VWM.objects.filter(container_id=container_id)
+    rows = list(queryset.order_by().values_list("id", "container_id", "kind", "direction", "m3", "occurred_at", "pair_id",
+                                                "reverses_id"))
+    reversed_ids = {row[7] for row in rows if row[7] is not None}
+    return [row[:7] for row in rows if row[2] != VWM.KIND_REVERSAL and row[0] not in reversed_ids]
+
+
+NEW_ID = 2 ** 62  # the movements about to be recorded come after every recorded one of their moment
+
+
+def check_timeline(container, *, add=(), without=()):
+    """409 ``stock_negative`` when the water of ``container`` would go below zero at the first
+    changed moment or at any later one: ``add`` the movements about to be recorded ``(kind,
+    direction, m3, occurred_at)``, ``without`` the ids of the movements about to be reversed or
+    deleted. Over the live movements (``live_rows``) in time order (``order_key``), as ``ages``
+    reads them: what it allows, the FIFO always finds. The error names the moment of the lowest
+    stock (``at``, ``day``), the water the change takes away (``required_m3``: the outs added and
+    the ins removed, less the ins added), what it could take (``available_m3``) and the
+    ``shortfall_m3``. The caller holds the container's lock."""
+    without = set(without)
+    rows, changed, required = [], [], ZERO
+    for pk, _container, kind, direction, amount, occurred_at, _pair in live_rows(container.pk):
+        key = order_key(kind, direction, occurred_at, pk)
+        if pk in without:
+            changed.append(key)
+            required += amount if direction == VWM.DIRECTION_IN else ZERO
+            continue
+        rows.append((key, amount * direction))
+    for index, (kind, direction, amount, occurred_at) in enumerate(add):
+        key = order_key(kind, direction, occurred_at, NEW_ID + index)
+        changed.append(key)
+        required -= amount * direction
+        rows.append((key, amount * direction))
+    if not changed:
+        return
+    first = min(changed)
+    running, lowest = ZERO, None
+    for key, signed in sorted(rows):
+        running += signed
+        if key >= first and running < 0 and (lowest is None or running < lowest[1]):
+            lowest = (key, running)
+    if lowest is None:
+        return
+    required = m3(max(required, ZERO))
+    shortfall = m3(-lowest[1])
+    available = m3(max(required - shortfall, ZERO))
+    moment = timezone.localtime(lowest[0][0])
+    raise PomaceError(409, "stock_negative",
+                      f"Il contenitore {container.code} resterebbe senz'acqua il {moment:%d/%m/%Y %H:%M}: mancano "
+                      f"{m3_text(shortfall)} m³.",
+                      container_id=container.pk, available_m3=m3_text(available), required_m3=m3_text(required),
+                      shortfall_m3=m3_text(shortfall), at=moment.isoformat(), day=moment.date().isoformat())
+
+
+def check_stock(container, amount, *, at=None, kind=VWM.KIND_LOSS):
+    """409 ``stock_negative`` unless ``container`` has ``amount`` m³ at the moment ``at`` (default
+    now) and keeps it at every later moment (``check_timeline``)."""
+    check_timeline(container, add=[(kind, VWM.DIRECTION_OUT, amount, at or timezone.now())])
 
 
 def volume_warning(container):
@@ -138,6 +209,18 @@ def volume_warning(container):
         return [{"code": "container_over_volume", "severity": "warning", "container_id": container.pk,
                  "stock_m3": m3_text(current), "volume_m3": m3_text(container.volume_m3)}]
     return []
+
+
+def storage_notice_warning(container):
+    """``storage_notice_missing``: a container receives water without the storage notified to the
+    mayor (L. 574/1996 art. 6, "previa comunicazione al sindaco"; the domain review, S-6)."""
+    if (container.storage_notice_ref or "").strip():
+        return []
+    return [{"code": "storage_notice_missing", "severity": "warning", "container_id": container.pk}]
+
+
+def inflow_warnings(container):
+    return volume_warning(container) + storage_notice_warning(container)
 
 
 def _audit(movement, **extra):
@@ -207,7 +290,7 @@ def on_milling_completed(batch, *, ticket, actor) -> list:
     )
     audit("vegetation_water.movement_recorded", _audit(movement, ratio=str(ratio)), actor=actor, target=movement)
     publish(actor, container_id=container.pk, movement_id=movement.pk)
-    return volume_warning(container)
+    return inflow_warnings(container)
 
 
 def on_milling_reopened(batch, *, actor):
@@ -220,10 +303,12 @@ def on_milling_reopened(batch, *, actor):
     for row in rows + reversals:
         by_container[row.container_id].append(row)
     withdrawn = []
+    containers = {row.pk: row for row in VegetationWaterContainer.objects.filter(pk__in=list(by_container))}
     for container_id, group in sorted(by_container.items()):
-        signed = sum((row.m3 * row.direction for row in group), ZERO)
-        if stock(container_id) - signed < 0:
-            # the water is gone already (spread, sent away): the rows stay, the office decides
+        try:
+            check_timeline(containers[container_id], without={row.id for row in group})
+        except PomaceError:
+            # the water is gone already (spread, sent away, then or later): the rows stay, the office decides
             logger.warning("Vegetation water of the reopened milling %s kept in container %s", batch.pk, container_id)
             continue
         for row in sorted(group, key=lambda item: item.kind != VWM.KIND_REVERSAL, reverse=False):
@@ -356,9 +441,11 @@ def record_movement(data, files=None, *, actor):
     if not isinstance(kind, str) or kind not in MANUAL_KINDS:
         raise PomaceError(400, "invalid_kind", f"Movimenti: {', '.join(MANUAL_KINDS)}.", field="kind")
     amount = parse_m3(data.get("m3"))
-    occurred_at = parse_moment(data.get("occurred_at"))
     reason = clean_reason(data.get("reason")) if kind in REASON_KINDS else text_field(data, "reason")
     batch = _batch(data.get("milling_batch_id")) if kind == VWM.KIND_PRODUCTION else None
+    # the measure of a milling is of the milling: dated its completion unless the request says otherwise
+    occurred_at = (batch.completed_at if batch is not None and data.get("occurred_at") in (None, "")
+                   else parse_moment(data.get("occurred_at")))
     waste = kind == VWM.KIND_WASTE_EXIT
     eer, fir_number, upload = waste_form(data, files) if waste else ("", "", None)
     counterparty = _customer(data.get("counterparty_id"), "counterparty_id") if waste else None
@@ -366,19 +453,29 @@ def record_movement(data, files=None, *, actor):
     transport = text_field(data, "transport_document", 60) if waste else ""
     direction = VWM.DIRECTION_IN if kind in IN_KINDS else VWM.DIRECTION_OUT
     with transaction.atomic():
-        container = _locked(data.get("container_id"))
+        wanted = as_id(data.get("container_id"))
+        # the containers by id: this one and those of the estimates the measure replaces
+        estimated = set(_live_productions(batch.pk).values_list("container_id", flat=True)) if batch is not None else set()
+        locked = lock_containers({wanted} | estimated) if wanted else {}
+        container = locked.get(wanted)
+        if container is None:
+            raise PomaceError(400, "invalid_container", "Contenitore non trovato.", field="container_id")
         if direction == VWM.DIRECTION_IN and not container.is_active:
             raise PomaceError(409, "container_inactive", "Il contenitore non è attivo.", container_id=container.pk)
         replaced = []
         if batch is not None:
             # the measure prevails over the estimate of the milling (§2.3)
             estimates = list(_live_productions(batch.pk).select_for_update(of=("self",)).order_by("id"))
-            lock_containers({row.container_id for row in estimates})
+            for container_id in sorted({row.container_id for row in estimates}):
+                # never less water than what already left after the milling
+                check_timeline(locked.get(container_id) or VegetationWaterContainer.objects.get(pk=container_id),
+                               without={row.id for row in estimates if row.container_id == container_id},
+                               add=[(kind, direction, amount, occurred_at)] if container_id == container.pk else ())
             for estimate in estimates:
                 reversal = _reversal_of(estimate, reason="Sostituita dalla misura", actor=actor)
                 replaced.append(reversal.pk)
         if direction == VWM.DIRECTION_OUT:
-            check_stock(container, amount)
+            check_stock(container, amount, at=occurred_at, kind=kind)
         fir_file = store_file(upload, kind=ProtectedFile.KIND_FIR, actor=actor) if upload is not None else None
         movement = VWM.objects.create(
             container=container, kind=kind, direction=direction, m3=amount, measured=batch is not None,
@@ -388,7 +485,7 @@ def record_movement(data, files=None, *, actor):
             created_by=user_of(actor),
         )
         audit("vegetation_water.movement_recorded", _audit(movement, replaced_ids=replaced), actor=actor, target=movement)
-        warnings = volume_warning(container) if direction == VWM.DIRECTION_IN else []
+        warnings = inflow_warnings(container) if direction == VWM.DIRECTION_IN else []
         _refresh([container.pk], actor=actor)
         publish(actor, container_id=container.pk, movement_id=movement.pk)
     return movement, warnings
@@ -411,7 +508,7 @@ def transfer(data, *, actor):
             raise PomaceError(400, "invalid_container", "Contenitore non trovato.", field="to_container_id")
         if not target.is_active:
             raise PomaceError(409, "container_inactive", "Il contenitore di destinazione non è attivo.", container_id=target.pk)
-        check_stock(source, amount)
+        check_stock(source, amount, at=occurred_at, kind=VWM.KIND_TRANSFER_OUT)
         campaign = Campaign.for_date(local_day(occurred_at))
         out = VWM.objects.create(container=source, kind=VWM.KIND_TRANSFER_OUT, direction=VWM.DIRECTION_OUT, m3=amount,
                                  occurred_at=occurred_at, campaign=campaign, reason=reason, created_by=user_of(actor))
@@ -421,7 +518,7 @@ def transfer(data, *, actor):
         out.save(update_fields=["pair"])
         audit("vegetation_water.movement_recorded", _audit(out), actor=actor, target=out)
         audit("vegetation_water.movement_recorded", _audit(into), actor=actor, target=into)
-        warnings = volume_warning(target)
+        warnings = inflow_warnings(target)
         _refresh([source.pk, target.pk], actor=actor)
         publish(actor, container_ids=[source.pk, target.pk], movement_ids=[out.pk, into.pk])
     return out, into, warnings
@@ -458,16 +555,11 @@ def reverse_movement(movement_id, data, *, actor):
                               movement_id=movement.pk, action="reopen_milling")
         if any(VWM.objects.filter(reverses_id=row.pk).exists() for row in rows):
             raise PomaceError(409, "already_reversed", "Il movimento è già stato stornato.", movement_id=movement.pk)
-        for row in rows:
-            if row.direction == VWM.DIRECTION_IN:
-                container = VegetationWaterContainer.objects.get(pk=row.container_id)
-                # the reversal takes the water out: it must still be there (the out of a transfer
-                # gives its water back first)
-                available = stock(container.pk) + sum((other.m3 for other in rows if other.direction == VWM.DIRECTION_OUT
-                                                       and other.container_id == container.pk), ZERO)
-                if row.m3 > available:
-                    raise PomaceError(409, "stock_negative", f"Il contenitore {container.code} non ha più quest'acqua.",
-                                      container_id=container.pk, available_m3=m3_text(available), required_m3=m3_text(row.m3))
+        for container_id in sorted({row.container_id for row in rows if row.direction == VWM.DIRECTION_IN}):
+            # the reversal takes the water away from its moment on: it must never have been used
+            # later (the out of a transfer gives its water back first)
+            container = VegetationWaterContainer.objects.get(pk=container_id)
+            check_timeline(container, without={row.pk for row in rows if row.container_id == container_id})
         reversals = []
         try:
             with transaction.atomic():
@@ -506,14 +598,11 @@ def ages(*, today=None) -> dict:
     """``{container_id: {"stock_m3", "oldest_on", "age_days"}}`` of every container with water
     (module doc: FIFO, the transfers carry the dates)."""
     today = today or timezone.localdate()
-    rows = list(VWM.objects.order_by("occurred_at", "id").values_list(
-        "id", "container_id", "kind", "direction", "m3", "occurred_at", "pair_id", "reverses_id"))
-    reversed_ids = {row[7] for row in rows if row[7] is not None}
-    live = [row for row in rows if row[2] != VWM.KIND_REVERSAL and row[0] not in reversed_ids]
-    live.sort(key=lambda row: (row[5], 0 if row[3] == VWM.DIRECTION_OUT else 1, row[0]))
+    live = live_rows()
+    live.sort(key=lambda row: order_key(row[2], row[3], row[5], row[0]))
     queues = defaultdict(deque)
     moved = {}
-    for movement_id, container_id, kind, direction, amount, occurred_at, pair_id, _reverses in live:
+    for movement_id, container_id, kind, direction, amount, occurred_at, pair_id in live:
         queue = queues[container_id]
         if direction == VWM.DIRECTION_IN:
             if kind == VWM.KIND_TRANSFER_IN and pair_id in moved:

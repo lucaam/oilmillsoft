@@ -266,9 +266,111 @@ describe('SpreadingTab', { timeout: 20_000 }, () => {
     fireEvent.click(screen.getByTestId('spreading-event-new'))
     const modal = await screen.findByTestId('spreading-event-modal')
     fireEvent.change(within(modal).getByTestId('spreading-event-m3'), { target: { value: '10' } })
+    // the conditions of the day (art. 5 c, e): both declared, never ticked in advance
+    expect(within(modal).getByTestId('spreading-event-save')).toBeDisabled()
+    fireEvent.click(within(modal).getByTestId('spreading-event-declared_no_vegetable_crops'))
+    expect(within(modal).getByTestId('spreading-event-save')).toBeDisabled()
+    fireEvent.click(within(modal).getByTestId('spreading-event-declared_soil_suitable'))
     fireEvent.click(within(modal).getByTestId('spreading-event-save'))
     expect(await within(modal).findByTestId('spreading-event-error')).toHaveTextContent('almeno 30 giorni prima: si può spandere dal 2026-12-01')
-    expect(calls.find((call) => call.method === 'POST').body).toMatchObject({ parcel_id: 5, material: 'vegetation_water', m3: '10', container_id: 2 })
+    expect(calls.find((call) => call.method === 'POST').body).toMatchObject({ parcel_id: 5, material: 'vegetation_water', m3: '10', container_id: 2,
+      declared_no_vegetable_crops: true, declared_soil_suitable: true })
+    expect(screen.getByTestId('spreading-wet-pomace-note')).toHaveTextContent('art. 1 c. 2')
+  })
+
+  const draft = { id: 9, comune_code: '072006', status: 'draft', sent_on: null, protocol_number: '', form: 'AVS', period_from: '2026-12-01',
+    period_to: '2027-03-31', year_from: '2026-12-01', year_to: '2027-11-30', planned_m3: { vegetation_water: '10.000', wet_pomace: '0.000' },
+    has_report: false, plots: [{ id: 1, parcel_id: 5, material: 'vegetation_water', planned_m3: '10.000' }] }
+
+  it('sends a notice without its technical report only once confirmed, and names a refusal outside the notice\'s year', async () => {
+    const calls = server({
+      'GET /spreading/status/': status(), 'GET /spreading/parcels/': [parcel], 'GET /spreading/notices/': { results: [draft], count: 1 },
+      'GET /spreading/events/': { results: [], count: 0 }, 'GET /vegetation-water/containers/': [container()],
+      'POST /spreading/notices/9/send/': { ...draft, status: 'sent', sent_on: '2026-11-25', warnings: [{ code: 'technical_report_missing', severity: 'warning' }] },
+      'POST /spreading/events/': [{ detail: 'x', code: 'notice_missing', reason: 'outside_notice_year', year_from: '2025-01-10', year_to: '2026-01-09' }, 409],
+    })
+    wrap(<SpreadingTab user={office} />)
+    fireEvent.click(await screen.findByTestId('spreading-subtab-notices'))
+    expect(screen.getByTestId('spreading-notice-report-missing-9')).toHaveTextContent('Manca') // an AVS too (art. 3)
+    expect(screen.getByTestId('spreading-notice-period-9')).toHaveTextContent('2026-12-01 → 2027-11-30')
+    fireEvent.click(screen.getByTestId('spreading-notice-send-9'))
+    const modal = await screen.findByTestId('spreading-send-modal')
+    expect(within(modal).getByTestId('spreading-send-report-missing')).toHaveTextContent('art. 3')
+    expect(within(modal).getByTestId('spreading-send-save')).toBeDisabled()
+    fireEvent.click(within(modal).getByTestId('spreading-send-confirm-report'))
+    fireEvent.click(within(modal).getByTestId('spreading-send-save'))
+    await waitFor(() => expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ acknowledge: ['technical_report_missing'] }))
+    await waitFor(() => expect(toasts.at(-1).color).toBe('warning'))
+    fireEvent.click(screen.getByTestId('spreading-subtab-events'))
+    fireEvent.click(screen.getByTestId('spreading-event-new'))
+    const event = await screen.findByTestId('spreading-event-modal')
+    fireEvent.change(within(event).getByTestId('spreading-event-m3'), { target: { value: '1' } })
+    fireEvent.click(within(event).getByTestId('spreading-event-declared_no_vegetable_crops'))
+    fireEvent.click(within(event).getByTestId('spreading-event-declared_soil_suitable'))
+    fireEvent.click(within(event).getByTestId('spreading-event-save'))
+    expect(await within(event).findByTestId('spreading-event-error')).toHaveTextContent("vale per l'anno di spandimento dal 2025-01-10 al 2026-01-09")
+  })
+
+  it('records a mayor\'s ordinance, names those in force and lets the administrator revoke one', async () => {
+    const ordinance = { id: 3, comune_code: '072006', reference: 'Ord. 12/2026', issued_on: '2026-11-20', valid_from: '2026-11-21', valid_to: null,
+      suspended: true, limits: { vegetation_water: null, wet_pomace: null }, notes: '', revoked_at: null, revoke_reason: '', created_at: null }
+    const calls = server({
+      'GET /spreading/status/': status({ ordinances: [ordinance] }), 'GET /spreading/parcels/': [parcel], 'GET /spreading/notices/': { results: [], count: 0 },
+      'GET /spreading/events/': { results: [], count: 0 }, 'GET /vegetation-water/containers/': [container()], 'GET /spreading/ordinances/': [ordinance],
+      'POST /spreading/ordinances/': [{ ...ordinance, id: 4 }, 201],
+      'POST /spreading/ordinances/3/revoke/': { ...ordinance, revoked_at: '2026-11-25T10:00:00+01:00' },
+    })
+    wrap(<SpreadingTab user={admin} />)
+    expect(await screen.findByTestId('spreading-ordinances-in-force')).toHaveTextContent('072006: Ord. 12/2026 (sospende lo spandimento)')
+    fireEvent.click(screen.getByTestId('spreading-subtab-ordinances'))
+    expect(screen.getByTestId('spreading-ordinance-3')).toHaveTextContent('2026-11-21 → fino alla revoca')
+    fireEvent.click(screen.getByTestId('spreading-ordinance-new'))
+    const modal = await screen.findByTestId('spreading-ordinance-modal')
+    fireEvent.change(within(modal).getByTestId('spreading-ordinance-reference'), { target: { value: 'Ord. 13/2026' } })
+    expect(within(modal).getByTestId('spreading-ordinance-save')).toBeDisabled() // neither a suspension nor a limit
+    fireEvent.change(within(modal).getByTestId('spreading-ordinance-av_limit_m3_ha'), { target: { value: '20' } })
+    fireEvent.click(within(modal).getByTestId('spreading-ordinance-save'))
+    await waitFor(() => expect(calls.find((call) => call.method === 'POST' && call.path === '/spreading/ordinances/')?.body).toMatchObject({
+      comune_code: '072006', reference: 'Ord. 13/2026', suspended: false, av_limit_m3_ha: '20', wet_pomace_limit_m3_ha: null, valid_to: null }))
+    await waitFor(() => expect(screen.queryByTestId('spreading-ordinance-modal')).toBeNull())
+    fireEvent.click(screen.getByTestId('spreading-ordinance-revoke-3'))
+    expect(await screen.findByTestId('spreading-revoke-modal')).toBeInTheDocument()
+  })
+
+  it('the office records an ordinance but does not revoke it', async () => {
+    const ordinance = { id: 3, comune_code: '072006', reference: 'Ord. 12/2026', issued_on: '2026-11-20', valid_from: '2026-11-21', valid_to: '2026-12-31',
+      suspended: false, limits: { vegetation_water: '20.000', wet_pomace: null }, notes: '', revoked_at: null, revoke_reason: '', created_at: null }
+    server({ 'GET /spreading/status/': status(), 'GET /spreading/parcels/': [parcel], 'GET /spreading/notices/': { results: [], count: 0 },
+      'GET /spreading/events/': { results: [], count: 0 }, 'GET /spreading/ordinances/': [ordinance] })
+    wrap(<SpreadingTab user={office} />)
+    fireEvent.click(await screen.findByTestId('spreading-subtab-ordinances'))
+    expect(screen.getByTestId('spreading-ordinance-effect-3')).toHaveTextContent('Acque di vegetazione a 20,000 m³/ha')
+    expect(screen.getByTestId('spreading-ordinance-new')).toBeEnabled()
+    expect(screen.queryByTestId('spreading-ordinance-revoke-3')).toBeNull()
+  })
+})
+
+describe('the fix round of the pomace and the water', { timeout: 20_000 }, () => {
+  it('marks a container without the storage notice to the mayor (art. 6)', async () => {
+    server({ 'GET /vegetation-water/containers/': [container(), container({ id: 3, code: 'V2', storage_notice_ref: 'Prot. 1', storage_notice_missing: false })]
+      .map((row) => ({ storage_notice_missing: !row.storage_notice_ref, ...row })), 'GET /vegetation-water/movements/': { results: [], count: 0 } })
+    wrap(<VegetationWaterTab user={office} />)
+    expect(await screen.findByTestId('vegwater-storage-notice-missing-V1')).toHaveTextContent('Senza comunicazione di stoccaggio')
+    expect(screen.queryByTestId('vegwater-storage-notice-missing-V2')).toBeNull()
+  })
+
+  it('the DDT of a G9 exit without a counterparty goes to the mill\'s own site; an exit in a spreading is not reversed', async () => {
+    server({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [
+      movement({ destination: 'own_reuse', code: 'G9', counterparty: null }),
+      movement({ id: 8, destination: 'own_reuse', code: 'G9', counterparty: null, reversible: false, spreading_event_id: 41, ddt_allowed: false }),
+    ], count: 2 } })
+    wrap(<PomaceTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('pomace-ddt-7'))
+    const modal = await screen.findByTestId('pomace-ddt-form-modal')
+    expect(within(modal).getByTestId('pomace-ddt-form-to')).toHaveTextContent('sede propria del frantoio')
+    const row = screen.getByTestId('pomace-movement-row-8')
+    expect(within(row).queryByTestId('pomace-reverse-8')).toBeNull()
+    expect(within(row).getByTestId('pomace-in-event-8')).toHaveTextContent('n. 41')
   })
 })
 
@@ -282,6 +384,7 @@ describe('the policy panels', { timeout: 20_000 }, () => {
     const onSaved = vi.fn()
     wrap(<PomacePolicyPanel user={admin} onSaved={onSaved} />)
     fireEvent.change(await screen.findByTestId('policy-pomace-sian_pomace_percent'), { target: { value: '40' } })
+    expect(screen.getByTestId('policy-pomace-panel')).toHaveTextContent('G o TG è una domanda aperta all\'ICQRF') // S-2
     fireEvent.click(screen.getByLabelText('cliente'))
     fireEvent.click(screen.getByTestId('policy-pomace-save'))
     expect(await screen.findByTestId('policy-pomace-saved')).toBeInTheDocument()
@@ -302,11 +405,12 @@ describe('the policy panels', { timeout: 20_000 }, () => {
       'GET /admin-policy/spreading/': { spreading_region: '', av_storage_warning_days: 25, updated_at: null, updated_by_username: null },
       'GET /spreading/rule-sets/': [{ id: 1, region: 'national', name: 'Nazionale L. 574/1996', valid_from: '1996-11-27', av_traditional_m3_ha: '50.000',
         av_continuous_m3_ha: '80.000', av_mixed_m3_ha: '50.000', wet_pomace_traditional_m3_ha: null, wet_pomace_continuous_m3_ha: null,
-        notice_lead_days: 30, year_mode: 'rolling_365', verified: false }],
+        notice_lead_days: 30, year_mode: 'rolling_365', verified: false, notes: "Sanse umide: l'art. 1 c. 2 estende loro le norme sulle acque" }],
       'PATCH /admin-policy/spreading/': ({ body }) => ({ ...body, updated_at: null, updated_by_username: 'admin' }),
     })
     wrap(<SpreadingPolicyPanel user={admin} />)
     expect(await screen.findByTestId('policy-spreading-rule-set-national')).toHaveTextContent('50,000 m³ / 80,000 m³ / 50,000 m³')
+    expect(screen.getByTestId('policy-spreading-rule-set-notes-national')).toHaveTextContent('art. 1 c. 2')
     fireEvent.change(screen.getByTestId('policy-spreading-spreading_region'), { target: { value: 'national' } })
     fireEvent.click(screen.getByTestId('policy-spreading-save'))
     expect(await screen.findByTestId('policy-spreading-saved')).toBeInTheDocument()
