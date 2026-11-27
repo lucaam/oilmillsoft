@@ -355,6 +355,11 @@ def _causale(einvoice, day):
         texts.append(f"Fattura emessa dalla cooperativa per conto del socio conferente ({reference}): operazione "
                      "effettuata al versamento del prezzo" if reference else
                      "Fattura emessa dalla cooperativa per conto del socio conferente")
+        if einvoice.customer.vat_regime == Customer.VAT_REGIME_AGRI_EXEMPT:
+            # WH-C fix round (domain review B-4): the exempt member's invoice cites c. 6 too (from 2027 art. 133 c. 5)
+            exemption = tables.legal_reference(tables.AGRI_EXEMPTION, day)
+            texts.append(f"Socio produttore agricolo esonerato ({exemption})" if exemption
+                         else "Socio produttore agricolo esonerato")
     elif einvoice.self_invoice:
         reference = tables.legal_reference(tables.AGRI_EXEMPTION, day)
         texts.append(f"Autofattura {reference}: acquisto da produttore agricolo esonerato" if reference

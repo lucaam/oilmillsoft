@@ -51,8 +51,20 @@ export function codeValues(data) {
     'allocated', 'total_amount', 'residual', 'threshold', 'vat_regime', 'basis', 'ratio_percent', 'threshold_percent',
     'shortfall_kg', 'expected_kg', 'delivered_kg', 'due_on', 'limit_date', 'terms_days', 'since', 'paid_on', 'subscribed',
     'share_value_min', 'share_value_max', 'free_acidity', 'category', 'intake_id', 'expected', 'share_nominal_value',
-    'exit_date', 'day', 'einvoice_id', 'rate', 'resolution_date']) {
+    'exit_date', 'day', 'einvoice_id', 'rate', 'resolution_date', 'series', 'vat_rate', 'capital', 'kg_ratio_percent',
+    'value_ratio_percent', 'supplier_payment_id', 'vat_mode', 'proposal', 'reason']) {
     if (data[key] !== undefined && data[key] !== null) values[key] = data[key]
+  }
+  for (const key of ['member_numbers', 'plan_ids', 'settlement_ids', 'customer_ids']) {
+    if (Array.isArray(data[key])) values[key] = data[key].join(', ')
+  }
+  // the code of a refusal a warning names (member_invoice_not_created {reason}): its text
+  if (typeof data.reason === 'string' && i18n.exists(`cooperative.errors.${data.reason}`)) {
+    // without its final stop: the warning's text goes on after it
+    values.reason_text = i18n.t(`cooperative.errors.${data.reason}`, { threshold: data.threshold ?? '', vat_regime: data.vat_regime ?? '' })
+      .replace(/\.\s*$/, '')
+  } else if (typeof data.reason === 'string') {
+    values.reason_text = data.reason
   }
   if (Array.isArray(data.errors) && data.errors.length) {
     values.count = data.errors.length

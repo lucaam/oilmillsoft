@@ -41,7 +41,7 @@ def refuse_whe_data(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('oilmill', '0122_whc_seed_member_series_withholding'),
+        ('oilmill', '0124_whc_fix_seed_withholding'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

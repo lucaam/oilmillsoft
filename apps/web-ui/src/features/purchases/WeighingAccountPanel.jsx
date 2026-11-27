@@ -34,7 +34,10 @@ const TRADER_CODES = new Set(['trader_time_missing', 'olive_trader_delivery_late
 // is an olive trader (`customer.is_olive_trader`), and when the checks name a trader or a time is
 // there (a backend that does not send the flag yet). `weighing-account-save` (purchases.write); the checks
 // (`weighing-checks`: olive_trader_delivery_late, trader_time_missing) are read on opening, for
-// either account. Contract: { weighing, user, onChanged }; null for who cannot write the account
+// either account. For a member's weighing of the cooperative the checks also say, read only, what the
+// validation will make of it (`weighing-member-delivery`: a contribution with its A1 or a service, T0A/T0B; WH-C, the
+// domain review's condition on the choice made only through the API). Contract: { weighing, user, onChanged }; null
+// for who cannot write the account
 // or a weighing still on this device.
 export default function WeighingAccountPanel({ weighing, user, onChanged }) {
   const { t } = useTranslation()
@@ -46,6 +49,8 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
   const [account, setAccount] = useState(weighing?.account || 'third_party')
   const [traderTime, setTraderTime] = useState(momentInput(weighing?.trader_acquired_at))
   const [checks, setChecks] = useState(null)
+  // WH-C: what the validation will make of a member's weighing (contribution A1 or service T0A/T0B), read only
+  const [delivery, setDelivery] = useState(null)
   const [error, setError] = useState(null)
   const controller = useRef(null)
   const editable = allowed && !weighing.is_validated && !weighing.queue_ticket_id
@@ -58,7 +63,10 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
     controller.current = request
     try {
       const data = await loadWeighingChecks(weighing.id, { signal: request.signal })
-      if (!request.signal.aborted) setChecks(data?.warnings ?? [])
+      if (!request.signal.aborted) {
+        setChecks(data?.warnings ?? [])
+        setDelivery(data?.member_delivery ?? null)
+      }
     } catch (failure) {
       if (failure?.name === 'AbortError' || request.signal.aborted) return
       setChecks({ error: errorText(failure, 'purchases.weighing.checks_failed') })
@@ -138,6 +146,16 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
               : oliveTrader ? ` · ${t('purchases.weighing.trader_at_missing')}` : ''}
           </p>
         </EuiText>
+      )}
+      {delivery && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiCallOut size="s" color={delivery.mode === 'service' ? 'primary' : 'accent'} iconType="iInCircle"
+            title={t(`purchases.weighing.member_delivery_${delivery.mode}`, { number: delivery.member_number, sian: delivery.sian })}
+            data-test-subj="weighing-member-delivery" data-mode={delivery.mode}>
+            <p>{t(`purchases.weighing.member_delivery_source_${delivery.source}`)}{delivery.member_active === false ? ` ${t('purchases.weighing.member_delivery_inactive')}` : ''}</p>
+          </EuiCallOut>
+        </>
       )}
       {checks?.error && <><EuiSpacer size="s" /><EuiCallOut size="s" color="warning" iconType="warning" title={checks.error} data-test-subj="weighing-checks-error" /></>}
       {warnings.length > 0 && <><EuiSpacer size="s" /><WarningsCallout warnings={warnings} title={t('purchases.weighing.checks')} testSubj="weighing-checks" /></>}

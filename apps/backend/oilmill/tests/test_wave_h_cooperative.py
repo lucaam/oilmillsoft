@@ -419,46 +419,112 @@ def test_the_pools_are_validated():
 # --- C-03, C-07, advances, balance, payments --------------------------------------------------------------------
 
 
-def _pay(settlement, amount, **body):
-    return cooperative_settlement.pay_settlement(settlement.id, {"method": "bank_transfer", "amount": amount, **body},
-                                                 actor=admin())
+def _pay(settlement, amount=None, **body):
+    data = {"method": "bank_transfer", **body}
+    if amount is not None:
+        data["amount"] = amount
+    return cooperative_settlement.pay_settlement(settlement.id, data, actor=admin())
 
 
 def test_c03_each_payment_gets_a_draft_td01_cc_on_the_members_behalf_at_the_compensation_rate():
+    """Domain review B-1 (net, the default): the deliberated value is the taxable, the member is owed it with the
+    VAT; each payment's invoice totals the payment, the taxables the settled value."""
     compensation(OLIVES_RATE, "6.40")
     joined = member()
     contribution(joined, "2000.000")
     created = plan()  # 1.4000 €/kg: 2,800.00
     first = advance(joined, "1500.00")
     second = advance(joined, "500.00")
-    payment, warnings = _pay(first, "1500.00")
+    assert cooperative_settlement.member_payable(first)["amount"] == "1596.00"
+    payment, warnings = _pay(first)  # the residual, the VAT included
     codes = [warning["code"] for warning in warnings]
-    assert codes[0] == "member_invoice_draft"
+    assert codes[0] == "member_invoice_draft" and "member_series_unverified" in codes
     draft = EInvoice.objects.get(pk=warnings[0]["einvoice_id"])
     line = draft.lines.get()
     assert (draft.source, draft.document_type, draft.self_invoice, draft.series.code, draft.status) == (
         "member_settlement", "TD01", True, "AS", "draft")
+    assert payment.amount == D("1596.00")
     assert (draft.customer_id, draft.issued_on, draft.taxable_amount, draft.vat_amount, draft.total_amount) == (
         joined.customer_id, TODAY, D("1500.00"), D("96.00"), D("1596.00"))
     assert (line.kind, line.vat_rate, line.member_allocation.payment_id) == ("member_settlement", D("6.40"), payment.id)
-    _pay(second, "500.00")
+    first.refresh_from_db()
+    assert (first.vat_rate, first.taxable_amount, first.payable_amount) == (D("6.40"), D("1500.00"), D("1596.00"))
+    assert cooperative_settlement.member_payable(first)["state"] == "settled"
+    _pay(second)
     approved, _w = cooperative_settlement.approve_plan(created.id, {}, actor=admin())
     balance = MemberSettlement.objects.get(plan=approved, kind="balance")
     assert balance.amount == D("800.00")
-    _payment, warnings = _pay(balance, "800.00")
-    assert EInvoice.objects.filter(source="member_settlement").count() == 3
+    _payment, warnings = _pay(balance)
+    invoices = EInvoice.objects.filter(source="member_settlement")
+    assert invoices.count() == 3
     assert EInvoice.objects.get(pk=warnings[0]["einvoice_id"]).taxable_amount == D("800.00")
     assert cooperative_settlement.member_payable(balance)["state"] == "settled"
+    # the equality: the invoices total the payments, their taxables the settled value
+    paid = sum(SupplierPayment.objects.filter(supplier_id=joined.customer_id).values_list("amount", flat=True))
+    assert sum(invoices.values_list("total_amount", flat=True)) == paid == D("2979.20")
+    assert sum(invoices.values_list("taxable_amount", flat=True)) == D("2800.00") == cooperative_settlement.approved_values(
+        approved.campaign)[joined.id]
 
 
-def test_c03_without_the_compensation_rate_the_payment_is_refused():
+def test_c03_gross_the_payment_includes_the_vat_and_the_invoice_takes_it_out():
+    """``member_price_vat_mode=gross``: what is owed is the value, each invoice totals its payment and takes the
+    VAT out; the taxables add up to the settlements' taxable."""
+    compensation(OLIVES_RATE, "6.40")
+    policy(member_price_vat_mode="gross")
+    joined = member()
+    contribution(joined, "2000.000")
+    created = plan()
+    first = advance(joined, "1500.00")
+    assert cooperative_settlement.member_payable(first)["amount"] == "1500.00"
+    _pay(first)
+    approved, _w = cooperative_settlement.approve_plan(created.id, {}, actor=admin())
+    balance = MemberSettlement.objects.get(plan=approved, kind="balance")
+    assert (balance.amount, balance.vat_mode) == (D("1300.00"), "gross")
+    _pay(balance)
+    invoices = EInvoice.objects.filter(source="member_settlement")
+    paid = sum(SupplierPayment.objects.filter(supplier_id=joined.customer_id).values_list("amount", flat=True))
+    assert sum(invoices.values_list("total_amount", flat=True)) == paid == D("2800.00")
+    settled = MemberSettlement.objects.filter(member=joined).values_list("taxable_amount", flat=True)
+    assert sum(invoices.values_list("taxable_amount", flat=True)) == sum(settled) == D("1409.77") + D("1221.80")
+    # a mode changed with live settlements of the other refuses the next one
+    policy(member_price_vat_mode="net")
+    ristorno = cooperative_settlement.create_ristorno({"resolution_date": TODAY.isoformat(), "resolution_ref": "Assemblea",
+                                                       "total_amount": "100.00", "basis": "kg"}, actor=admin())
+    cooperative_settlement.allocate_ristorno(ristorno.id, {}, actor=admin())
+    assert _refused(cooperative_settlement.approve_ristorno, ristorno.id, {}, actor=admin()).code == "vat_mode_mixed"
+
+
+def test_c03_without_the_compensation_rate_the_payment_is_recorded_and_its_invoice_made_later():
+    """Domain review M-2: an unverified datum never refuses a payment already made; the invoice is created
+    afterwards, its refusal stays a 409."""
     joined = member()
     contribution(joined, "2000.000")
     plan()
     settlement = advance(joined, "1500.00")
-    refused = _refused(_pay, settlement, "1500.00")
-    assert (refused.code, refused.extra["threshold"]) == ("compensation_rate_missing", OLIVES_RATE)
-    assert not SupplierPayment.objects.exists() and not EInvoice.objects.exists()
+    payable = cooperative_settlement.member_payable(settlement)
+    assert (payable["amount"], payable["vat_pending"]) == ("1500.00", True)
+    assert "member_vat_rate_pending" in [warning["code"] for warning in payable["warnings"]]
+    payment, warnings = _pay(settlement, "1500.00")
+    missing = next(warning for warning in warnings if warning["code"] == "member_invoice_not_created")
+    assert (missing["reason"], missing["threshold"], missing["supplier_payment_id"]) == (
+        "compensation_rate_missing", OLIVES_RATE, payment.id)
+    assert SupplierPayment.objects.filter(pk=payment.id).exists() and not EInvoice.objects.exists()
+    refused = _refused(cooperative_settlement.create_payment_invoice, payment.id, {}, actor=admin())
+    assert (refused.status, refused.code) == (409, "compensation_rate_missing")
+    later = TODAY + timedelta(days=13)
+    assert "MEMBER_INVOICE_MISSING" in [w["code"] for w in cooperative_settlement.member_payable(settlement, today=later)["warnings"]]
+    compensation(OLIVES_RATE, "6.40")
+    einvoice, created = cooperative_settlement.create_payment_invoice(payment.id, {}, actor=admin())
+    assert (einvoice.total_amount, einvoice.taxable_amount, einvoice.vat_amount) == (D("1500.00"), D("1409.77"), D("90.23"))
+    assert "member_invoice_draft" in [warning["code"] for warning in created]
+    settlement.refresh_from_db()
+    # the rate frozen by the invoice: the member is owed the VAT still (net)
+    assert (settlement.vat_rate, settlement.payable_amount) == (D("6.40"), D("1596.00"))
+    payable = cooperative_settlement.member_payable(settlement, today=later)
+    assert payable["residual"] == "96.00" and "MEMBER_INVOICE_MISSING" not in [w["code"] for w in payable["warnings"]]
+    assert _refused(cooperative_settlement.create_payment_invoice, payment.id, {}, actor=admin()).code == "already_invoiced"
+    event = AuditEvent.objects.get(event_type="cooperative.member_invoice_created")
+    assert event.payload["supplier_payment_id"] == payment.id and event.payload["member_number"] == joined.number
 
 
 def test_the_vat_regime_of_the_member_decides_the_invoice():
@@ -467,13 +533,27 @@ def test_the_vat_regime_of_the_member_decides_the_invoice():
     contribution(ordinary, "1000.000")
     plan()
     settlement = advance(ordinary, "500.00")
-    assert _refused(_pay, settlement, "500.00").code == "vat_rate_required"
-    _payment, warnings = _pay(settlement, "500.00", member_vat_rate="4.00")
-    assert "vat_rate_unverified" in [warning["code"] for warning in warnings]
-    assert EInvoice.objects.get(pk=warnings[0]["einvoice_id"]).lines.get().vat_rate == D("4.00")
+    assert cooperative_settlement.member_payable(settlement)["vat_pending"] is True
+    assert _refused(_pay, settlement, "500.00", member_vat_rate="abc").code == "invalid_decimal"
+    # without the product's rate the payment is recorded, the invoice waits for it (M-2)
+    payment, warnings = _pay(settlement, "100.00")
+    assert [w["reason"] for w in warnings if w["code"] == "member_invoice_not_created"] == ["vat_rate_required"]
+    assert _refused(cooperative_settlement.create_payment_invoice, payment.id, {}, actor=admin()).code == "vat_rate_required"
+    # with the rate the residual includes the VAT (net): 520.00 − 100.00
+    _payment, warnings = _pay(settlement, member_vat_rate="4.00")
+    codes = [warning["code"] for warning in warnings]
+    assert {"vat_rate_unverified", "member_ordinary_effettuazione_unverified", "member_invoice_draft"} <= set(codes)
+    assert _payment.amount == D("420.00")
+    assert EInvoice.objects.get(pk=next(w for w in warnings if w["code"] == "member_invoice_draft")["einvoice_id"]).lines.get(
+        ).vat_rate == D("4.00")
     unknown = member(regime="unknown")
     contribution(unknown, "1000.000")
-    assert _refused(_pay, advance(unknown, "100.00"), "100.00").code == "member_vat_regime_unknown"
+    _payment, warnings = _pay(advance(unknown, "100.00"), "100.00")
+    assert [w["reason"] for w in warnings if w["code"] == "member_invoice_not_created"] == ["member_vat_regime_unknown"]
+    flat = member(regime="flat_rate")
+    contribution(flat, "1000.000")
+    _payment, warnings = _pay(advance(flat, "100.00"), "100.00")
+    assert [w["reason"] for w in warnings if w["code"] == "member_invoice_not_created"] == ["member_flat_rate_unsupported"]
     private = member(regime="private")
     contribution(private, "1000.000")
     _payment, warnings = _pay(advance(private, "100.00"), "100.00")
@@ -497,7 +577,7 @@ def test_an_advance_above_the_ratio_asks_a_confirmation():
 
 def test_an_advance_per_kg_and_its_refusals():
     joined = member()
-    assert _refused(advance, joined, "10.00").code == "estimate_missing"
+    assert _refused(advance, joined, "10.00").code == "no_contributions"
     plan()
     assert _refused(advance, joined, "10.00").code == "no_contributions"
     contribution(joined, "2000.000")
@@ -532,12 +612,16 @@ def test_a_paid_advance_is_not_voided_and_a_payment_void_deletes_its_draft():
     contribution(joined, "2000.000")
     plan()
     settlement = advance(joined, "1000.00")
-    payment, warnings = _pay(settlement, "1000.00")
+    payment, warnings = _pay(settlement)
     assert _refused(cooperative_settlement.void_settlement, settlement.id, {"reason": "Errore"},
                     actor=admin()).code == "settlement_paid"
+    # code review M2: the office never voids the payment of a member's settlement
+    assert _refused(purchases.void_supplier_payment, payment.id, {"void_kind": "entry_error", "reason": "Errore"},
+                    actor=office()).status == 403
     purchases.void_supplier_payment(payment.id, {"void_kind": "entry_error", "reason": "Errore"}, actor=admin())
     assert not EInvoice.objects.filter(pk=warnings[0]["einvoice_id"]).exists()
-    assert cooperative_settlement.member_payable(settlement)["residual"] == "1000.00"
+    # the rate stays frozen at the first payment: the residual is what the member is owed, the VAT included
+    assert cooperative_settlement.member_payable(settlement)["residual"] == "1064.00"
 
 
 def test_the_cash_limit_applies_to_the_payments_to_the_members():
@@ -581,24 +665,45 @@ def test_member_payment_terms_198_is_an_info_on_a_settlement_due_beyond_the_lega
 
 
 def test_the_supplier_payments_api_takes_a_members_settlement_with_exactly_one_target(client):
+    """Code review M2: the members' settlements are cooperative.settlement's (the ADMINS'), in WH-P's payables,
+    payments and automatic allocation too."""
     policy(member_invoice_mode="member_issues")
     joined = member()
     contribution(joined, "1000.000")
     plan()
     settlement = advance(joined, "500.00")
+    body = {"supplier_id": joined.customer_id, "amount": "100.00", "method": "bank_transfer",
+            "allocations": [{"member_settlement_id": settlement.id, "amount": "100.00"}]}
     _login(client, "office")
+    denied = _json(client, "post", "/api/v1/supplier-payments/", body)
+    assert denied.status_code == 403 and denied.json()["code"] == "permission_denied"
+    rows = client.get(f"/api/v1/supplier-payments/payables/?supplier_id={joined.customer_id}").json()
+    assert [row for row in rows["results"] if row["kind"] == "member_settlement"] == []
+    # the office's automatic allocation leaves the member's settlement out
+    auto = _json(client, "post", "/api/v1/supplier-payments/", {**body, "allocations": None, "auto_allocate": True})
+    assert auto.status_code == 201 and auto.json()["allocations"] == []
+    _login(client, "admin")
     both = _json(client, "post", "/api/v1/supplier-payments/", {
-        "supplier_id": joined.customer_id, "amount": "100.00", "method": "bank_transfer",
-        "allocations": [{"member_settlement_id": settlement.id, "intake_id": 1, "amount": "100.00"}]})
+        **body, "allocations": [{"member_settlement_id": settlement.id, "intake_id": 1, "amount": "100.00"}]})
     assert both.status_code == 400 and both.json()["code"] == "invalid_allocation"
-    response = _json(client, "post", "/api/v1/supplier-payments/", {
-        "supplier_id": joined.customer_id, "amount": "100.00", "method": "bank_transfer",
-        "allocations": [{"member_settlement_id": settlement.id, "amount": "100.00"}]})
+    response = _json(client, "post", "/api/v1/supplier-payments/", body)
     assert response.status_code == 201, response.content
+    paid_id = response.json()["id"]
     assert response.json()["allocations"][0]["member_settlement_id"] == settlement.id
     rows = client.get(f"/api/v1/supplier-payments/payables/?supplier_id={joined.customer_id}").json()
-    assert [(row["kind"], row["residual"]) for row in rows["results"] if row["kind"] == "member_settlement"] == [
-        ("member_settlement", "400.00")]
+    assert [(row["kind"], row["residual"], row["settlement_kind"]) for row in rows["results"]
+            if row["kind"] == "member_settlement"] == [("member_settlement", "400.00", "advance")]
+    listed = client.get("/api/v1/supplier-payments/").json()["results"]
+    assert paid_id in [row["id"] for row in listed]
+    _login(client, "office")
+    listed = client.get("/api/v1/supplier-payments/").json()["results"]
+    assert paid_id not in [row["id"] for row in listed]
+    assert client.get(f"/api/v1/supplier-payments/{paid_id}/").status_code == 404
+    # with the cooperative off, the administrator's automatic allocation refuses the member's settlement
+    _login(client, "admin")
+    policy(cooperative_mode="off")
+    off = _json(client, "post", "/api/v1/supplier-payments/", {**body, "allocations": None, "auto_allocate": True})
+    assert off.status_code == 409 and off.json()["code"] == "cooperative_mode_off"
 
 
 # --- C-04: the approval and the adjustment -----------------------------------------------------------------------
@@ -705,29 +810,40 @@ def test_a_ristorno_names_only_the_members_active_in_the_campaign():
     assert [(row.member_id, row.amount) for row in allocated.allocations.all()] == [(joined.id, D("100.00"))]
 
 
-def test_the_withholding_on_the_capital_part_of_a_private_member():
+def test_the_withholding_on_the_capital_part_of_a_member_confirmed_eligible():
+    """Domain review A-3: the 12.50 % exists before 2027 (DL 63/2002 art. 6 c. 2, seeded from 2021 by 0124); it
+    applies to the members whose eligibility the user confirmed, never by the VAT regime; no rate, no
+    withholding."""
     policy(ristorno_withholding="on", member_invoice_mode="member_issues")
     private = member(regime="private")
     contribution(private, "1000.000")
-    ristorno = cooperative_settlement.create_ristorno({"resolution_date": TODAY.isoformat(), "resolution_ref": "Assemblea",
-                                                       "total_amount": "100.00", "basis": "kg", "capital_percent": "100"},
-                                                      actor=admin())
-    cooperative_settlement.allocate_ristorno(ristorno.id, {}, actor=admin())
-    _r, warnings = cooperative_settlement.approve_ristorno(ristorno.id, {}, actor=admin())
-    # 2026: the rule before the TU (DL 63/2002) was not read, no rate
-    assert "ristorno_withholding_rate_missing" in [warning["code"] for warning in warnings]
-    assert ristorno.allocations.get().withholding_amount is None
-    RegulatoryThreshold.objects.create(code="COOP_RISTORNO_WITHHOLDING_PERCENT", value=D("12.50"), unit="PERCENT",
-                                       period="operation", valid_from=date(2026, 1, 1), source_title="Prova")
-    second = cooperative_settlement.create_ristorno({"resolution_date": TODAY.isoformat(), "resolution_ref": "Assemblea 2",
-                                                     "total_amount": "100.00", "basis": "kg", "capital_percent": "100"},
-                                                    actor=admin())
-    cooperative_settlement.allocate_ristorno(second.id, {}, actor=admin())
-    _r, warnings = cooperative_settlement.approve_ristorno(second.id, {}, actor=admin())
-    assert second.allocations.get().withholding_amount == D("12.50")
+    assert cooperative.withholding_proposal(private) == {"proposed": True, "reason": "natural_person"}
+
+    def approved():
+        ristorno = cooperative_settlement.create_ristorno({"resolution_date": TODAY.isoformat(), "resolution_ref": "Assemblea",
+                                                           "total_amount": "100.00", "basis": "kg", "capital_percent": "100"},
+                                                          actor=admin())
+        cooperative_settlement.allocate_ristorno(ristorno.id, {}, actor=admin())
+        approved_row, warnings = cooperative_settlement.approve_ristorno(ristorno.id, {}, actor=admin())
+        return approved_row, [warning["code"] for warning in warnings], warnings
+
+    first, codes, _w = approved()
+    assert first.allocations.get().withholding_amount is None and "withholding_eligibility_unconfirmed" in codes
+    assert "ristorno_capital_vat_unverified" in codes and "ristorno_withholding_rate_missing" not in codes
+    cooperative.update_member(private.id, {"withholding_eligible": True}, actor=admin())
+    second, codes, warnings = approved()
+    assert second.allocations.get().withholding_amount == D("12.50") and second.withholding is True
     due = next(warning for warning in warnings if warning["code"] == "ristorno_withholding_due")
     assert due["due_on"] == "2027-01-16"
     assert cooperative_settlement.withholding_due(date(2026, 3, 31)) == date(2026, 4, 16)
+    # a company never, an exempt producer proposed with its agrarian income to verify
+    assert cooperative.withholding_proposal(member(tax_code="01234567890"))["proposed"] is False
+    assert cooperative.withholding_proposal(member())["reason"] == "agrarian_income_to_verify"
+    assert _refused(cooperative.update_member, private.id, {"withholding_eligible": "si"}, actor=admin()).code == "invalid_value"
+    RegulatoryThreshold.objects.filter(code="COOP_RISTORNO_WITHHOLDING_PERCENT").delete()
+    third, codes, _w = approved()
+    assert "ristorno_withholding_rate_missing" in codes and third.withholding is False
+    assert third.allocations.get().withholding_amount is None
 
 
 def test_the_largest_remainder_split_always_sums_to_the_total():
@@ -746,7 +862,8 @@ def test_c06_the_prevalence_of_the_members_contributions(members_kg, others_kg, 
     OliveIntakeFactory(weighing__customer=supplier(), weighing__net_kg=D(others_kg), kind="purchase")
     result = cooperative.prevalence(OliveIntake.objects.first().campaign)
     assert result["kg_ratio_percent"] == percent and result["threshold_percent"] == "50.0"
-    assert bool([warning for warning in result["warnings"] if warning["basis"] == "kg"]) is warned
+    # no value yet (no approved plan): the kg alone decide (domain review M-4)
+    assert bool([warning for warning in result["warnings"] if warning["basis"] == "goods"]) is warned
 
 
 # --- C-08: permissions and privacy ------------------------------------------------------------------------------------
@@ -854,7 +971,9 @@ def test_the_member_invoice_passes_the_checks_of_the_generation_for_a_non_exempt
     contribution(special, "1000.000")
     plan()
     _payment, warnings = _pay(advance(special, "500.00"), "500.00")
-    draft = EInvoice.objects.get(pk=warnings[0]["einvoice_id"])
+    # the cooperative's regime not stated: the compensation rate, with its warning (domain review A-1)
+    assert warnings[0]["code"] == "cooperative_vat_regime_unknown"
+    draft = EInvoice.objects.get(pk=next(w["einvoice_id"] for w in warnings if w["code"] == "member_invoice_draft"))
     codes = {error["code"] for error in issue.checks(draft)["errors"]}
     assert "self_invoice_not_exempt" not in codes and "compensation_rate_missing" not in codes
 

@@ -24,18 +24,19 @@ import { formatEuro } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
 import {
-  DOCUMENT_TYPES, EINVOICES_PATH, EXPORT_ZIP_PATH, PAGE_SIZE, STATUS_COLORS, TABS, downloadFile, errorText, formatDay, loadSeries,
+  DOCUMENT_TYPES, EINVOICES_PATH, EXPORT_ZIP_PATH, LIST_SOURCES, PAGE_SIZE, STATUS_COLORS, TABS, downloadFile, errorText, formatDay, loadSeries,
   statusText,
 } from './einvoicingApi'
 
-const NO_FILTERS = Object.freeze({ q: '', document_type: '', series: '', customer_id: '', date_from: '', date_to: '', courtesy: false })
+const NO_FILTERS = Object.freeze({ q: '', document_type: '', source: '', series: '', customer_id: '', date_from: '', date_to: '', courtesy: false })
 // the search is sent once the typing pauses (the API's `q`: at most 100 characters)
 const SEARCH_DELAY_MS = 300
 const SEARCH_MAX = 100
 
 // The e-invoices of a tab of EInvoicesPage (`einvoice-table`, rows `einvoice-row-<id>`): the
 // states of the tab (einvoicingApi.TABS), the filters of the API (the search `einvoice-filter-search`,
-// `q`: the number as printed "A/12", the customer's number or name; type `einvoice-filter-type`,
+// `q`: the number as printed "A/12", the customer's number or name; type `einvoice-filter-type`, source
+// `einvoice-filter-source` (einvoicingApi.LIST_SOURCES: WH-C's `member_settlement` too),
 // series `einvoice-filter-series`, customer `einvoice-filter-customer`, dates
 // `einvoice-filter-from`/`-to`, the courtesy copies still to give `einvoice-filter-courtesy`),
 // paginated by the server (the page stays while the list reloads on `einvoice.` events). The rows
@@ -94,7 +95,7 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
     const params = new URLSearchParams({ page: String(page + 1), page_size: String(PAGE_SIZE) })
     const statuses = TABS[tab] ?? []
     if (statuses.length) params.set('status', statuses.join(','))
-    for (const key of ['q', 'document_type', 'series', 'customer_id', 'date_from', 'date_to']) {
+    for (const key of ['q', 'document_type', 'source', 'series', 'customer_id', 'date_from', 'date_to']) {
       if (filters[key]) params.set(key, String(filters[key]))
     }
     if (filters.courtesy) params.set('courtesy_copy', 'pending')
@@ -232,6 +233,17 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
               value={filters.document_type}
               onChange={(event) => set('document_type', event.target.value)}
               data-test-subj="einvoice-filter-type"
+            />
+          </EuiFormRow>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiFormRow label={t('einvoicing.list.source')} display="rowCompressed">
+            <EuiSelect
+              compressed
+              options={[{ value: '', text: t('einvoicing.list.all_sources') }, ...LIST_SOURCES.map((value) => ({ value, text: t(`einvoicing.sources.${value}`) }))]}
+              value={filters.source}
+              onChange={(event) => set('source', event.target.value)}
+              data-test-subj="einvoice-filter-source"
             />
           </EuiFormRow>
         </EuiFlexItem>

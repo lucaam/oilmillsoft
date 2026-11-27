@@ -1,5 +1,5 @@
 """Shared helpers of the WH-C tests (the cooperative, docs/specs/parere-ondata-h.md §2): WH-P's time and seeds,
-the series and the threshold of 0122, the cooperative mode on, the members admitted through the service,
+the series and the thresholds of 0122 and 0124, the cooperative mode on, the members admitted through the service,
 the contributions validated through services.weighings (so the hooks run as in production), the plans."""
 
 import importlib
@@ -16,6 +16,7 @@ from oilmill.tests.whp_helpers import NOW, TODAY, own_weighing, policy, supplier
 
 D = Decimal
 SEED = importlib.import_module("oilmill.migrations.0122_whc_seed_member_series_withholding")
+FIX_SEED = importlib.import_module("oilmill.migrations.0124_whc_fix_seed_withholding")
 RESOLUTION = "Delibera del CdA n. 7"
 REASON = "Deliberato dal consiglio di amministrazione"
 ADMITTED = TODAY - timedelta(days=200)
@@ -24,6 +25,7 @@ ADMITTED = TODAY - timedelta(days=200)
 def setup(monkeypatch, *, mode="on"):
     whp_helpers.setup(monkeypatch)
     SEED.seed(django_apps, None)
+    FIX_SEED.seed(django_apps, None)
     policy(cooperative_mode=mode)
 
 

@@ -9,8 +9,9 @@
 // Capabilities (src/capabilities.js, H0-8): cooperative.members and cooperative.settlement
 // (ADMINS: the members' register holds personal and economic data, also to read);
 // cooperative.policy (ADMINS). A contribution is an OliveIntake of WH-P (purchases.write).
-// Not mounted yet in the shared pages: the choice contribution/service on a member's weighing (the API
-// is cooperativeApi.setWeighingDelivery; without it the member's default applies at the validation).
+// The choice contribution/service on a member's weighing stays API only (cooperativeApi.setWeighingDelivery;
+// without it the member's default applies at the validation): WH-P's WeighingAccountPanel shows, read only, what
+// the validation will make of it (the checks' `member_delivery`, the domain review's condition).
 export { default as CooperativePolicyPanel } from './CooperativePolicyPanel'
 export { default as ContributionsTab } from './ContributionsTab'
 export { default as MembersTab } from './MembersTab'

@@ -29,7 +29,7 @@ import { formatDateTime, formatPercent } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { loadCommitments, loadContributions, loadMembers, loadPrevalence, recordContribution, saveCommitment } from './cooperativeApi'
-import { cooperativeErrorText, cooperativeWarningText, decimalValue, euro, kg } from './cooperativeModel'
+import { cooperativeErrorText, cooperativeWarningText, dayText, decimalValue, euro, kg } from './cooperativeModel'
 
 // The contributions of the campaign (WH-C §2.2 points 1, 3, 7): the members' deliveries that became the
 // cooperative's (OliveIntake `contribution`, with their A1 and later the B3 of WH-P: purchases.write,
@@ -105,7 +105,8 @@ export default function ContributionsTab({ user, campaign }) {
         </EuiFlexGroup>
       ) : '—'),
     },
-    { field: 'settled_value', name: t('cooperative.contributions.settled'), render: euro },
+    // what a contribution was settled at is the settlement's (cooperative.settlement): the others never get it
+    ...(can(user, 'cooperative.settlement') ? [{ field: 'settled_value', name: t('cooperative.contributions.settled'), render: euro }] : []),
   ]
 
   return (
@@ -177,7 +178,11 @@ function Prevalence({ campaignId }) {
             <EuiFlexItem grow={false}><EuiStat titleSize="s" title={data.value_ratio_percent ? formatPercent(data.value_ratio_percent) : '—'} description={t('cooperative.prevalence.by_value')} data-test-subj="cooperative-prevalence-value" /></EuiFlexItem>
             <EuiFlexItem grow={false}><EuiStat titleSize="s" title={kg(data.members_kg)} description={t('cooperative.prevalence.members_kg')} /></EuiFlexItem>
             <EuiFlexItem grow={false}><EuiStat titleSize="s" title={kg(data.purchases_kg)} description={t('cooperative.prevalence.purchases_kg')} /></EuiFlexItem>
+            <EuiFlexItem grow={false}><EuiStat titleSize="s" title={kg(data.own_kg)} description={t('cooperative.prevalence.own_kg')} data-test-subj="cooperative-prevalence-own" /></EuiFlexItem>
+            <EuiFlexItem grow={false}><EuiStat titleSize="s" title={data.services_ratio_percent ? formatPercent(data.services_ratio_percent) : '—'} description={t('cooperative.prevalence.by_services')} data-test-subj="cooperative-prevalence-services" /></EuiFlexItem>
+            <EuiFlexItem grow={false}><EuiStat titleSize="s" title={data.weighted_ratio_percent ? formatPercent(data.weighted_ratio_percent) : '—'} description={t('cooperative.prevalence.weighted')} data-test-subj="cooperative-prevalence-weighted" /></EuiFlexItem>
           </EuiFlexGroup>
+          <EuiText size="xs" color="subdued"><p data-test-subj="cooperative-prevalence-period">{t('cooperative.prevalence.period', { from: dayText(data.period_start), to: dayText(data.period_end) })}</p></EuiText>
           {data.warnings.map((warning) => (
             <EuiCallOut key={warning.basis} size="s" color="warning" iconType="warning" title={cooperativeWarningText(t, warning)}
               data-test-subj={`cooperative-prevalence-warning-${warning.basis}`} />

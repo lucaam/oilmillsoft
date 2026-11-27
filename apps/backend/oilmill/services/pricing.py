@@ -582,6 +582,19 @@ def gross_total(ticket, *, vat, catalog, config):
     return None if total is None else money(total)
 
 
+def taxable_total(ticket, *, vat, catalog, config):
+    """``gross_total``'s taxable: the gross of the lines less their VAT (Decimal at the cent, None while a
+    line's gross or VAT is unknown), with the same preconditions. WH-C fix round (domain review B-5): a
+    ristorno of the services is split on the taxable of the members' partite."""
+    day = partita_day(ticket)
+    lines = _lines(ticket, catalog.on(day), config=config, catalog=catalog)
+    apply_vat(lines, included=vat.included, default_rate=lambda: vat.default_rate(day))
+    totals = vat_totals(lines, included=vat.included)
+    if totals["total_gross"] is None or totals["vat_total"] is None:
+        return None
+    return money(Decimal(totals["total_gross"]) - Decimal(totals["vat_total"]))
+
+
 def available_items(ticket):
     """Active items a line can be added with (the partita's list, milling excluded), with the
     customer's price."""

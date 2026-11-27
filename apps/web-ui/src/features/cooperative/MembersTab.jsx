@@ -19,6 +19,7 @@ import {
   EuiFlyoutHeader,
   EuiForm,
   EuiFormRow,
+  EuiRadioGroup,
   EuiSelect,
   EuiSpacer,
   EuiText,
@@ -30,7 +31,10 @@ import { onDataChanged } from '../../lib/api'
 import { millToday } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { admitMember, exitMember, loadMember, loadMembers, searchCustomers, uploadMemberDocument } from './cooperativeApi'
+import { downloadApiFile } from '../../lib/download'
+import {
+  admitMember, exitMember, loadMember, loadMembers, memberDocumentPath, searchCustomers, updateMember, uploadMemberDocument,
+} from './cooperativeApi'
 import { CATEGORIES, EXIT_STATUSES, cooperativeErrorText, dayText, euro } from './cooperativeModel'
 
 const DOCUMENT_SLOTS = Object.freeze(['application', 'admission', 'exit'])
@@ -276,6 +280,26 @@ function MemberFlyout({ memberId, editable, onClose, onChanged }) {
     }
   }
 
+  // a file of the book is downloaded, never opened in a tab of the app (lib/download.js)
+  const download = async (slot) => {
+    try {
+      await downloadApiFile(memberDocumentPath(memberId, slot), member.files[slot]?.filename || `socio-${member.number}-${slot}`)
+    } catch (failure) {
+      setError(cooperativeErrorText(t, failure, 'cooperative.members.document_download_failed'))
+    }
+  }
+
+  // the 12.50 % on the ristorni to capital: the user confirms what the data propose (null: not confirmed)
+  const saveWithholding = async (value) => {
+    try {
+      setMember(await updateMember(memberId, { withholding_eligible: value }))
+      addToast({ title: t('cooperative.members.withholding_saved'), color: 'success' })
+      onChanged()
+    } catch (failure) {
+      setError(cooperativeErrorText(t, failure, 'cooperative.members.withholding_failed'))
+    }
+  }
+
   const leave = async (event) => {
     event?.preventDefault?.()
     setSaving(true)
@@ -314,13 +338,39 @@ function MemberFlyout({ memberId, editable, onClose, onChanged }) {
               { title: t('cooperative.members.paid'), description: euro(member.shares.paid) },
             ]} />
             <EuiSpacer size="l" />
+            <EuiTitle size="xs"><h3>{t('cooperative.members.withholding')}</h3></EuiTitle>
+            <EuiText size="xs" color="subdued">
+              <p data-test-subj="cooperative-member-withholding-proposal" data-proposed={String(member.withholding_proposal?.proposed ?? null)}>
+                {t(`cooperative.members.withholding_proposal_${member.withholding_proposal?.reason ?? 'vat_regime_unknown'}`)}
+              </p>
+            </EuiText>
+            <EuiRadioGroup disabled={!editable} name="cooperative-member-withholding" data-test-subj="cooperative-member-withholding"
+              idSelected={`withholding-${member.withholding_eligible === null || member.withholding_eligible === undefined ? 'unset' : String(member.withholding_eligible)}`}
+              onChange={(id) => saveWithholding({ 'withholding-true': true, 'withholding-false': false }[id] ?? null)}
+              options={[
+                { id: 'withholding-unset', label: t('cooperative.members.withholding_unset'), 'data-test-subj': 'cooperative-member-withholding-unset' },
+                { id: 'withholding-true', label: t('cooperative.members.withholding_true'), 'data-test-subj': 'cooperative-member-withholding-true' },
+                { id: 'withholding-false', label: t('cooperative.members.withholding_false'), 'data-test-subj': 'cooperative-member-withholding-false' },
+              ]} />
+            <EuiSpacer size="l" />
             <EuiTitle size="xs"><h3>{t('cooperative.members.documents')}</h3></EuiTitle>
             <EuiSpacer size="s" />
             {DOCUMENT_SLOTS.filter((slot) => slot !== 'exit' || member.status !== 'active').map((slot) => (
               <EuiFormRow key={slot} label={t(`cooperative.members.document_${slot}`)}
                 helpText={member.files[slot] ? t('cooperative.members.document_present', { name: member.files[slot].filename }) : t('cooperative.members.document_none')}>
-                <EuiFilePicker compressed display="default" disabled={!editable} onChange={(files) => upload(slot, files)}
-                  data-test-subj={`cooperative-member-document-${slot}`} />
+                <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                  <EuiFlexItem>
+                    <EuiFilePicker compressed display="default" disabled={!editable} onChange={(files) => upload(slot, files)}
+                      data-test-subj={`cooperative-member-document-${slot}`} />
+                  </EuiFlexItem>
+                  {member.files[slot] && (
+                    <EuiFlexItem grow={false}>
+                      <EuiButtonEmpty size="s" iconType="download" onClick={() => download(slot)} data-test-subj={`cooperative-member-document-${slot}-download`}>
+                        {t('cooperative.members.document_download')}
+                      </EuiButtonEmpty>
+                    </EuiFlexItem>
+                  )}
+                </EuiFlexGroup>
               </EuiFormRow>
             ))}
             {editable && member.status === 'active' && (

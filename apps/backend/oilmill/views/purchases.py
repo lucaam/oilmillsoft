@@ -57,10 +57,11 @@ from ..models import (
     PurchaseContract,
     PurchaseDocument,
     SupplierPayment,
+    Weighing,
 )
 from ..pagination import StandardPagination
-from ..permissions import STAFF, capability, policy_roles
-from ..services import bulk_oil, credits, purchases
+from ..permissions import STAFF, capability, has_capability, policy_roles
+from ..services import bulk_oil, cooperative, credits, purchases
 from ..services.purchases import PurchaseError, kg_text, price_text, text
 from .archive import ProtectedFileView
 from .policy_sections import section_view
@@ -339,8 +340,13 @@ def payment_payload(payment, *, warnings=None):
     return data
 
 
-def _payments():
-    return SupplierPayment.objects.select_related("supplier", "campaign")
+def _payments(user=None):
+    """The supplier payments; those of a member's settlement only for the holders of ``cooperative.settlement``
+    (WH-C code review M2: the members' settlements are the ADMINS')."""
+    queryset = SupplierPayment.objects.select_related("supplier", "campaign")
+    if user is not None and not has_capability(user, "cooperative.settlement"):
+        queryset = queryset.exclude(allocations__member_settlement__isnull=False)
+    return queryset
 
 
 def _one(queryset, pk, what):
@@ -477,7 +483,11 @@ class WeighingChecksView(APIView):
 
     def get(self, request, pk):
         try:
-            return Response({"weighing_id": pk, "warnings": purchases.weighing_checks(pk)})
+            warnings = purchases.weighing_checks(pk)
+            # WH-C: what the validation will make of a member's weighing, read only (contribution or service)
+            weighing = Weighing.objects.filter(pk=pk).first()
+            return Response({"weighing_id": pk, "warnings": warnings,
+                             "member_delivery": cooperative.delivery_preview(weighing) if weighing is not None else None})
         except PurchaseError as exc:
             return _error(exc)
 
@@ -820,7 +830,7 @@ class SupplierPaymentsView(APIView):
 
     def get(self, request):
         try:
-            queryset = _payments()
+            queryset = _payments(request.user)
             supplier = _int_param(request, "supplier_id")
             if supplier:
                 queryset = queryset.filter(supplier_id=supplier)
@@ -844,7 +854,7 @@ class SupplierPaymentDetailView(APIView):
 
     def get(self, request, pk):
         try:
-            return Response(payment_payload(_one(_payments(), pk, "Pagamento")))
+            return Response(payment_payload(_one(_payments(request.user), pk, "Pagamento")))
         except PurchaseError as exc:
             return _error(exc)
 
@@ -872,7 +882,8 @@ class PayablesView(APIView):
     def get(self, request):
         try:
             rows = purchases.payables(supplier_id=_int_param(request, "supplier_id"),
-                                      include_settled=_flag(request, "include_settled"))
+                                      include_settled=_flag(request, "include_settled"),
+                                      include_members=has_capability(request.user, "cooperative.settlement"))
         except PurchaseError as exc:
             return _error(exc)
         return Response({"count": len(rows), "results": _with_suppliers(rows)})

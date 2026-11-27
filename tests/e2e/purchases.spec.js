@@ -249,9 +249,15 @@ test('WHP-2: an intake is confirmed, valued and approved; a supplier payment set
     expect(payment.allocated).toBe(amount)
     await expect(flyout).toHaveCount(0)
     await expect(page.locator(`[data-test-subj="payment-row-${payment.id}"]`)).toBeVisible()
+    // WH-C fix round (code review A2): the allocation is named by its own kind
+    await expect(page.locator(`[data-test-subj="payment-row-${payment.id}"]`)).toContainText(new RegExp(`(assunzione|intake) #${intake.id}`))
     await expect(page.locator(`[data-test-subj="payable-row-intake-${intake.id}"]`)).toHaveCount(0)
     await page.locator('[data-test-subj="payables-include-settled"]').check()
     await expect(page.locator(`[data-test-subj="payable-row-intake-${intake.id}"]`)).toHaveAttribute('data-state', 'settled')
+    // code review M2: the office's payables never list a member's settlement (they are the administrators')
+    const payables = await (await page.request.get('/api/v1/supplier-payments/payables/?include_settled=true')).json()
+    expect(payables.results.filter((row) => row.kind === 'member_settlement')).toEqual([])
+    await expect(page.locator('[data-test-subj^="payable-row-member_settlement-"]')).toHaveCount(0)
   })
 })
 

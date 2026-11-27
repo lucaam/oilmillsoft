@@ -7,11 +7,12 @@
 // - the members' book, the shares, the commitments (cooperative.members, ADMINS also to read);
 // - the contributions of a campaign (purchases.write, STAFF);
 // - the settlement plans, the advances and balances with their payments, the ristorni, the
-//   prevalence, the member's statement (cooperative.settlement, ADMINS).
+//   prevalence, the member's statement (cooperative.settlement, ADMINS); the invoice on the member's behalf
+//   of a payment recorded without it (`payments/<id>/member-invoice/`).
 // Every write needs cooperative_mode=on (409 `cooperative_mode_off`); a confirmation is 409
 // `confirmation_required` with `warnings`, sent again with `acknowledge` (their codes) and a
 // `reason`. No write is queued offline (lib/api refuses it).
-import { apiFetch, apiFetchBlob, fetchAll } from '../../lib/api'
+import { apiFetch, fetchAll } from '../../lib/api'
 
 export const POLICY_SECTION = 'cooperative'
 export const POLICY_PATH = '/admin-policy/cooperative/'
@@ -46,8 +47,8 @@ export const uploadMemberDocument = (id, slot, file, options = {}) => {
 }
 export const memberDocumentPath = (id, slot) => `${BASE}/members/${id}/documents/${slot}/`
 export const loadStatement = (id, campaignId, options) => apiFetch(`${BASE}/members/${id}/statement/${query({ campaign_id: campaignId })}`, options)
-export const downloadStatement = (id, campaignId, options) => apiFetchBlob(
-  `${BASE}/members/${id}/statement/${query({ campaign_id: campaignId, output: 'pdf' })}`, options)
+// the statement's PDF: saved with lib/download.js downloadApiFile (personal data, `no-store`)
+export const statementPdfPath = (id, campaignId) => `${BASE}/members/${id}/statement/${query({ campaign_id: campaignId, output: 'pdf' })}`
 
 // commitments, contributions, prevalence
 export const loadCommitments = (campaignId, options) => apiFetch(`${BASE}/commitments/${query({ campaign_id: campaignId })}`, options)
@@ -56,7 +57,8 @@ export const updateCommitment = (id, changes, options = {}) => apiFetch(`${BASE}
 export const loadContributions = (campaignId, options = {}) => fetchAll(`${BASE}/contributions/${query({ campaign_id: campaignId })}`, options)
 export const recordContribution = (weighingId, options) => post(`${BASE}/contributions/`, { weighing_id: weighingId }, options)
 export const setWeighingDelivery = (weighingId, mode, options) => post(`${BASE}/weighings/${weighingId}/delivery/`, { mode }, options)
-export const loadPrevalence = (campaignId, options) => apiFetch(`${BASE}/prevalence/${query({ campaign_id: campaignId })}`, options)
+// the financial year of the campaign (social_year_start_month), or `year` (the year it starts in)
+export const loadPrevalence = (campaignId, options, year) => apiFetch(`${BASE}/prevalence/${query({ campaign_id: campaignId, year })}`, options)
 
 // settlement plans
 export const loadPlans = (campaignId, options) => apiFetch(`${BASE}/plans/${query({ campaign_id: campaignId })}`, options)
@@ -74,6 +76,10 @@ export const loadSettlements = (campaignId, params = {}, options = {}) => fetchA
 export const voidSettlement = (id, body, options) => post(`${BASE}/settlements/${id}/void/`, body, options)
 export const paySettlement = (id, body, options) => post(`${BASE}/settlements/${id}/pay/`, body, options)
 export const linkMemberInvoice = (id, documentId, options) => post(`${BASE}/settlements/${id}/member-invoice/`, { document_id: documentId }, options)
+// the payment's invoice on the member's behalf made later (a payment recorded with member_invoice_not_created)
+export const paymentInvoicePath = (paymentId) => `${BASE}/payments/${paymentId}/member-invoice/`
+export const createPaymentInvoice = (paymentId, body, options) => post(paymentInvoicePath(paymentId), body, options)
+export const settlementPayPath = (id) => `${BASE}/settlements/${id}/pay/`
 
 // ristorni
 export const loadRistorni = (campaignId, options) => apiFetch(`${BASE}/ristorni/${query({ campaign_id: campaignId })}`, options)

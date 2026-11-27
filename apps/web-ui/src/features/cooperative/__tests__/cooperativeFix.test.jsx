@@ -1,0 +1,203 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { EuiProvider } from '@elastic/eui'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const toasts = []
+vi.mock('../../../notifications/NotificationProvider', () => ({
+  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
+}))
+const downloads = []
+vi.mock('../../../lib/download', () => ({
+  downloadApiFile: vi.fn(async (path, name) => {
+    downloads.push({ path, name })
+    return { name, size: 1, type: 'application/pdf' }
+  }),
+}))
+
+import i18n from '../../../i18n'
+import CooperativePolicyPanel from '../CooperativePolicyPanel'
+import ContributionsTab from '../ContributionsTab'
+import MembersTab from '../MembersTab'
+import SettlementsTab from '../SettlementsTab'
+import { cooperativeWarningText } from '../cooperativeModel'
+import { LIST_SOURCES, SOURCES } from '../../einvoicing/einvoicingApi'
+
+// WH-C fix round on the cooperative's pages: the payment with its Idempotency-Key (B6) and the VAT owed on the
+// member's behalf (domain review B-1), the invoice of a payment recorded without it (M-2), the statement and
+// the member's documents downloaded with lib/download.js (B3, B4), the member's withholding confirmed (A-3),
+// the policy's VAT fields (B-1, A-1) and financial year (M-4), the settled value only for the settlement (M4).
+const office = { id: 3, role: 'office' }
+const admin = { id: 1, role: 'admin' }
+const t = i18n.getFixedT('it')
+const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+const page = (results) => ({ count: results.length, next: null, previous: null, results })
+const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/cooperative']}>{node}</MemoryRouter></EuiProvider>)
+
+function server(routes) {
+  const writes = []
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+    const path = String(url).replace(/^.*\/api\/v1/, '')
+    const method = init.method || 'GET'
+    if (method !== 'GET') writes.push({ method, path, body: typeof init.body === 'string' ? JSON.parse(init.body) : null, headers: init.headers })
+    for (const [pattern, answer] of routes) {
+      if (typeof pattern === 'string' ? path.startsWith(pattern) && method === 'GET' : pattern.test(`${method} ${path}`)) {
+        const value = typeof answer === 'function' ? answer() : answer
+        return Array.isArray(value) && typeof value[1] === 'number' ? response(value[0], value[1]) : response(value)
+      }
+    }
+    return response({ detail: 'not mocked' }, 404)
+  }))
+  return { writes }
+}
+
+const CAMPAIGN = { id: 4, label: '2026/27', start_date: '2026-07-01', end_date: '2027-06-30' }
+const OVERVIEW = { cooperative_mode: 'on', enabled: true, member_invoice_mode: 'cooperative_issues', advance_max_ratio: '0.80', campaign: CAMPAIGN }
+const REF = { id: 9, number: 1, full_name: 'Socio Uno', customer_id: 30, status: 'active' }
+const PLAN = { id: 2, kind: 'regular', status: 'approved', campaign: CAMPAIGN, adjusts_id: null, warnings: [], pools: [], members: [], lines: [],
+  total_kg: '0.000', total_value: '0.00' }
+const PAYABLE = { kind: 'member_settlement', id: 15, amount: '1064.00', paid: '0.00', residual: '1064.00', settled_value: '1000.00',
+  taxable_amount: '1000.00', vat_rate: '6.40', vat_mode: 'net', vat_pending: false, vat_regime: 'agri_exempt', state: 'open', warnings: [] }
+const BALANCE = { id: 15, kind: 'balance', member: REF, campaign: '2026/27', amount: '1000.00', due_on: '2026-11-25', warnings: [], nature: 'contribution',
+  payments: [], payable: PAYABLE }
+const PAID = { ...BALANCE, id: 16, payments: [{ supplier_payment_id: 31, paid_on: '2026-11-20', amount: '500.00', method: 'bank_transfer', voided: false,
+  einvoice_id: null, einvoice_status: null, einvoice_number: null }], payable: { ...PAYABLE, id: 16, paid: '500.00', residual: '564.00' } }
+
+afterEach(() => {
+  toasts.length = 0
+  downloads.length = 0
+  vi.unstubAllGlobals()
+})
+
+describe('the payment of a settlement', { timeout: 20_000 }, () => {
+  const routes = (extra = []) => [...extra, ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
+    ['/cooperative/settlements/', page([BALANCE, PAID])], ['/cooperative/members/', page([])]]
+
+  it('shows what is owed with the VAT and sends the payment with an Idempotency-Key', async () => {
+    const { writes } = server(routes([[/^POST \/cooperative\/settlements\/15\/pay\/$/, [{ ...BALANCE, result_warnings: [
+      { code: 'member_invoice_draft', einvoice_id: 77 }, { code: 'member_series_unverified', series: 'AS' }] }, 201]]]))
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    expect(await screen.findByTestId('cooperative-settlement-payable-15')).toHaveTextContent('IVA 6,40%')
+    fireEvent.click(screen.getByTestId('cooperative-settlement-pay-15'))
+    const modal = await screen.findByTestId('cooperative-pay-modal')
+    expect(within(modal).getByTestId('cooperative-pay-amount')).toHaveValue('1064.00')
+    expect(within(modal).getByTestId('cooperative-pay-vat')).toHaveTextContent('Prezzo deliberato imponibile')
+    expect(within(modal).queryByTestId('cooperative-pay-vat-rate')).toBeNull() // an exempt member: the compensation rate
+    fireEvent.click(within(modal).getByTestId('cooperative-pay-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toMatchObject({ method: 'bank_transfer', amount: '1064.00' })
+    expect(writes[0].headers['Idempotency-Key']).toMatch(/\S{8,}/)
+  })
+
+  it('lets the server compute the residual once an ordinary member product rate is given', async () => {
+    const pending = { ...BALANCE, payable: { ...PAYABLE, amount: '1000.00', residual: '1000.00', vat_rate: null, vat_pending: true, vat_regime: 'ordinary',
+      warnings: [{ code: 'member_vat_rate_pending', reason: 'vat_rate_required' }] } }
+    const { writes } = server([[/^POST \/cooperative\/settlements\/15\/pay\/$/, [{ ...pending, result_warnings: [
+      { code: 'member_invoice_not_created', reason: 'compensation_rate_missing', threshold: 'AGRI_COMPENSATION_OLIVES' }] }, 201]],
+    ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }], ['/cooperative/settlements/', page([pending])], ['/cooperative/members/', page([])]])
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    expect(await screen.findByTestId('cooperative-settlement-payable-15')).toHaveTextContent('IVA da determinare')
+    fireEvent.click(screen.getByTestId('cooperative-settlement-pay-15'))
+    const modal = await screen.findByTestId('cooperative-pay-modal')
+    fireEvent.change(within(modal).getByTestId('cooperative-pay-vat-rate'), { target: { value: '4' } })
+    expect(within(modal).getByTestId('cooperative-pay-amount')).toBeDisabled()
+    fireEvent.click(within(modal).getByTestId('cooperative-pay-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual(expect.objectContaining({ member_vat_rate: '4' }))
+    expect(writes[0].body).not.toHaveProperty('amount')
+    await waitFor(() => expect(toasts.map((toast) => toast.title)).toContain(
+      'Pagamento registrato senza la fattura per conto del socio: Manca la percentuale di compensazione delle olive: la indica il commercialista. Creala dopo dalla liquidazione.'))
+  })
+
+  it('creates later the invoice of a payment recorded without it', async () => {
+    const { writes } = server(routes([[/^POST \/cooperative\/payments\/31\/member-invoice\/$/, [{ einvoice_id: 88, supplier_payment_id: 31,
+      result_warnings: [] }, 201]]]))
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    fireEvent.click(await screen.findByTestId('cooperative-payment-invoice-31'))
+    const modal = await screen.findByTestId('cooperative-payment-invoice-modal')
+    expect(modal).toHaveTextContent('La fattura totalizza il pagamento')
+    fireEvent.click(within(modal).getByTestId('cooperative-payment-invoice-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/cooperative/payments/31/member-invoice/', body: {} })
+    expect(writes[0].headers['Idempotency-Key']).toBeTruthy()
+    await waitFor(() => expect(toasts.at(-1)?.title).toBe('Pagamento registrato: bozza di fattura n. 88 per conto del socio.'))
+  })
+
+  it('downloads the statement through lib/download.js, never opening it', async () => {
+    server(routes())
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    fireEvent.click(await screen.findByTestId('cooperative-settlement-statement-15'))
+    await waitFor(() => expect(downloads).toEqual([{ path: '/cooperative/members/9/statement/?campaign_id=4&output=pdf',
+      name: 'prospetto-socio-1.pdf' }]))
+  })
+})
+
+describe('the member flyout', { timeout: 20_000 }, () => {
+  const MEMBER = { id: 9, number: 1, category: 'cooperator', status: 'active', customer: { id: 30, customer_number: 'C0030', full_name: 'Socio Uno' },
+    admission_date: '2026-05-01', exit_date: null, admission_resolution: 'Delibera n. 1', shares: { subscribed: '0.00', paid: '0.00' },
+    files: { application: { id: 4, filename: 'domanda.pdf' }, admission: null, exit: null }, share_movements: [], commitments: [],
+    withholding_eligible: null, withholding_proposal: { proposed: true, reason: 'natural_person' } }
+
+  it('downloads a document of the book and confirms the withholding the data propose', async () => {
+    const { writes } = server([[/^PATCH \/cooperative\/members\/9\/$/, { ...MEMBER, withholding_eligible: true }], ['/cooperative/members/9/', MEMBER],
+      ['/cooperative/members/', page([MEMBER])]])
+    wrap(<MembersTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('cooperative-member-open-1'))
+    const flyout = await screen.findByTestId('cooperative-member-flyout')
+    expect(await within(flyout).findByTestId('cooperative-member-withholding-proposal')).toHaveAttribute('data-proposed', 'true')
+    fireEvent.click(within(flyout).getByTestId('cooperative-member-document-application-download'))
+    await waitFor(() => expect(downloads).toEqual([{ path: '/cooperative/members/9/documents/application/', name: 'domanda.pdf' }]))
+    expect(within(flyout).queryByTestId('cooperative-member-document-admission-download')).toBeNull()
+    fireEvent.click(within(flyout).getByLabelText('Si applica (persona fisica non imprenditore)'))
+    await waitFor(() => expect(writes).toEqual([expect.objectContaining({ method: 'PATCH', path: '/cooperative/members/9/',
+      body: { withholding_eligible: true } })]))
+  })
+})
+
+describe('the policy and the contributions', { timeout: 20_000 }, () => {
+  const POLICY = { cooperative_mode: 'on', member_delivery_default: 'contribution', share_nominal_value: null, share_value_min: null, share_value_max: null,
+    advance_max_ratio: '0.80', member_invoice_mode: 'cooperative_issues', ristorno_withholding: 'off', prevalence_warning_ratio: '0.50',
+    member_price_vat_mode: 'net', cooperative_vat_regime: 'unknown', social_year_start_month: 7, updated_at: null, updated_by_username: null }
+
+  it('saves the VAT mode of the price and the financial year, warning while the cooperative regime is unknown', async () => {
+    const { writes } = server([['/admin-policy/cooperative/', POLICY], [/^PATCH \/admin-policy\/cooperative\/$/, { ...POLICY,
+      member_price_vat_mode: 'gross', social_year_start_month: 1 }]])
+    wrap(<CooperativePolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-cooperative-vat-regime-unknown')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('policy-cooperative-member_price_vat_mode'), { target: { value: 'gross' } })
+    fireEvent.change(screen.getByTestId('policy-cooperative-social_year_start_month'), { target: { value: '13' } })
+    expect(screen.getByTestId('policy-cooperative-save')).toBeDisabled()
+    fireEvent.change(screen.getByTestId('policy-cooperative-social_year_start_month'), { target: { value: '1' } })
+    fireEvent.click(screen.getByTestId('policy-cooperative-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ member_price_vat_mode: 'gross', social_year_start_month: 1 })
+    fireEvent.change(screen.getByTestId('policy-cooperative-cooperative_vat_regime'), { target: { value: 'special' } })
+    expect(screen.queryByTestId('policy-cooperative-vat-regime-unknown')).toBeNull()
+  })
+
+  it('shows the settled value of a contribution to the settlement only', async () => {
+    const row = { id: 5, weighing_id: 3, member: REF, campaign: '2026/27', kg: '1000.000', received_at: '2026-11-20T10:00:00+01:00',
+      receipt_number: 1, queue_ticket_id: null, warnings: [], pending_confirmations: [], settled_value: '1400.00' }
+    server([['/cooperative/contributions/', page([row])], ['/cooperative/prevalence/', { warnings: [] }], ['/cooperative/commitments/', { results: [] }],
+      ['/cooperative/members/', page([])]])
+    const { unmount } = wrap(<ContributionsTab user={admin} campaign={CAMPAIGN} />)
+    expect(await screen.findByTestId('cooperative-contributions-table')).toHaveTextContent('1400,00')
+    unmount()
+    const { settled_value: _hidden, ...withoutValue } = row
+    server([['/cooperative/contributions/', page([withoutValue])]])
+    wrap(<ContributionsTab user={office} campaign={CAMPAIGN} />)
+    const table = await screen.findByTestId('cooperative-contributions-table')
+    await waitFor(() => expect(table).toHaveTextContent('1000'))
+    expect(table).not.toHaveTextContent(t('cooperative.contributions.settled'))
+  })
+
+  it('names the warnings of the round with their data, and the e-invoices of the members among the sources', () => {
+    expect(cooperativeWarningText(t, { code: 'withholding_eligibility_unconfirmed', member_numbers: [3, 5] })).toBe(
+      'Ritenuta non applicata ai soci n. 3, 5: conferma prima se sono persone fisiche non imprenditori.')
+    expect(cooperativeWarningText(t, { code: 'member_series_unverified', series: 'AS' })).toBe(
+      'Serie AS unica per tutti i soci: da verificare con il commercialista.')
+    expect(LIST_SOURCES).toContain('member_settlement')
+    expect(SOURCES).not.toContain('member_settlement') // never a draft of the new e-invoice flyout
+    for (const lang of ['it', 'en']) expect(i18n.exists('einvoicing.sources.member_settlement', { lng: lang })).toBe(true)
+  })
+})
