@@ -110,11 +110,14 @@ test.describe('Prenotazioni', () => {
     const flyout = page.locator('[data-test-subj="booking-new-flyout"]')
     await expect(flyout).toBeVisible()
     await flyout.locator('[data-test-subj="booking-new-line"]').selectOption(String(line.id))
-    await flyout.locator('[data-test-subj="booking-new-day"]').fill(millDay(2))
+    const day = millDay(2)
+    await flyout.locator('[data-test-subj="booking-new-day"]').fill(day)
     const slotSelect = flyout.locator('[data-test-subj="booking-new-slot"]')
-    await expect.poll(() => slotSelect.locator('option').count(), { message: 'the slots of the day' }).toBeGreaterThan(10)
-    const nine = await slotSelect.locator('option', { hasText: /^09:00-10:00/ }).getAttribute('value')
-    await slotSelect.selectOption(nine)
+    // the flyout first lists today's slots: wait for the 09:00 of the day chosen (its value is the
+    // slot's start), else an early run reads today's 09:00 and the list changes under it
+    const nineOfDay = slotSelect.locator(`option[value^="${day}T09:00"]`)
+    await expect(nineOfDay, 'the 09:00 slot of the day chosen').toHaveCount(1)
+    await slotSelect.selectOption(await nineOfDay.getAttribute('value'))
     await flyout.locator('[data-test-subj="booking-new-kg"]').fill('300')
     await pickCustomer(page, flyout, customer.customer_number, { picker: 'booking-new-customer' })
     await flyout.locator('[data-test-subj="booking-new-confirm-now"]').click() // waits for the office's confirmation

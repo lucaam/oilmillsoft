@@ -7,7 +7,15 @@ const { WEIGHINGS_PAGE, patch, row, weighingByRef } = require('./helpers/weighin
 
 const pricePatch = (page) => page.waitForResponse((resp) => /\/api\/v1\/weighings\/\d+\/$/.test(resp.url()) && resp.request().method() === 'PATCH')
 
+// The weighings of the week are many in a full run (purchases, cooperative, bookings): the seed's
+// e2e-W5 is looked up through the list's search (its source_ref), never on the first page.
+async function showW5(page) {
+  await page.locator('[data-test-subj="data-table-search"]').fill('e2e-W5')
+  await expect(row(page, 'e2e-W5')).toHaveCount(1)
+}
+
 async function openPrice(page) {
+  await showW5(page)
   const line = row(page, 'e2e-W5')
   await expect(line).toHaveCount(1)
   await expect(line.locator('[data-test-subj="weighing-price"]')).toHaveCount(0) // not in the cell
@@ -46,6 +54,7 @@ test.describe('Prezzo delle pesate', () => {
     expect((await response.json()).applied_price_per_kg).toBe('0.2500')
 
     await page.reload()
+    await showW5(page)
     const again = await openPrice(page)
     await expect(again.locator('[data-test-subj="weighing-price"]')).toHaveValue('0.25')
     await expect(row(page, 'e2e-W5').locator('[data-test-subj="weighing-price-open"]')).toContainText('102.50')
@@ -67,6 +76,7 @@ test.describe('Prezzo delle pesate', () => {
     expect((await response.json()).applied_price_per_kg).toBe('0.1350')
 
     await page.reload()
+    await showW5(page)
     const again = await openPrice(page)
     await expect(again.locator('[data-test-subj="weighing-price"]')).toHaveValue('0.135')
     await expect(again.locator('[data-test-subj="weighing-total"]')).toHaveValue('55.35')
@@ -113,6 +123,7 @@ test.describe('Prezzo delle pesate', () => {
     const before = await tokenOf()
 
     await page.goto(WEIGHINGS_PAGE)
+    await showW5(page)
     const line = row(page, 'e2e-W5')
     await line.locator('[data-test-subj="euiCollapsedItemActionsButton"]').click()
     await page.getByRole('menuitem', { name: /Rigenera link pubblico|Reissue public link/ }).click()
@@ -126,7 +137,6 @@ test.describe('Prezzo delle pesate', () => {
 
 test('la ricerca delle pesate interroga anche il server (non solo le ultime caricate)', async ({ page }) => {
   await page.goto(WEIGHINGS_PAGE)
-  await expect(row(page, 'e2e-W5')).toHaveCount(1)
   const searched = page.waitForRequest((request) => /\/api\/v1\/weighings\/\?.*search=Angelo/.test(request.url()))
   await page.locator('[data-test-subj="data-table-search"]').fill('Angelo')
   await searched

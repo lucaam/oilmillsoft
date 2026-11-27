@@ -294,10 +294,11 @@ class PriceListItemsView(APIView):
         try:
             with transaction.atomic():
                 price_list = _locked_list(pk)
-                if pricing.price_list_in_use(price_list):
-                    raise _in_use()
                 serializer = PriceListItemSerializer(data=request.data)
                 serializer.is_valid(raise_exception=True)
+                kind = serializer.validated_data.get("kind", PriceListItem._meta.get_field("kind").default)
+                if pricing.frozen_for(price_list, kind):  # a by-product or a finished product: never a charge
+                    raise _in_use()
                 pricing.check_by_product_item(serializer.validated_data, price_list=price_list)  # wave F, ADM-6
                 pricing.check_product_article_item(serializer.validated_data, price_list=price_list)  # wave H, H0-10
                 item, error = _save_item(serializer, price_list=price_list)
@@ -324,11 +325,11 @@ class PriceListItemDetailView(APIView):
             with transaction.atomic():
                 price_list = _locked_list(pk)
                 item = self._item(price_list, item_id)
-                if pricing.price_list_in_use(price_list):
-                    raise _in_use()
                 before = _item_snapshot(item)
                 serializer = PriceListItemSerializer(item, data=request.data, partial=True)
                 serializer.is_valid(raise_exception=True)
+                if pricing.frozen_for(price_list, item.kind, serializer.validated_data.get("kind", item.kind)):
+                    raise _in_use()
                 pricing.check_by_product_item(serializer.validated_data, price_list=price_list, instance=item)  # wave F, ADM-6
                 pricing.check_product_article_item(serializer.validated_data, price_list=price_list, instance=item)  # H0-10
                 item, error = _save_item(serializer)
@@ -345,7 +346,7 @@ class PriceListItemDetailView(APIView):
             with transaction.atomic():
                 price_list = _locked_list(pk)
                 item = self._item(price_list, item_id)
-                if pricing.price_list_in_use(price_list):
+                if pricing.frozen_for(price_list, item.kind):
                     raise _in_use()
                 if item.charges.exists():
                     raise _item_in_use()

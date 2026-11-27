@@ -11,10 +11,12 @@ from django.utils import timezone
 from oilmill.models import AppConfiguration, AuditEvent, PriceList, PriceListItem, QueueTicket, UserProfile
 from oilmill.services import pricing
 from oilmill.tests.factories import (
+    ByProductFactory,
     CustomerFactory,
     PartitaChargeFactory,
     PriceListFactory,
     PriceListItemFactory,
+    ProductArticleFactory,
     QueueTicketFactory,
     UserFactory,
     WeighingFactory,
@@ -279,6 +281,35 @@ def test_a_list_used_by_closed_charges_is_frozen(client):
     moved = _json(client, "patch", f"/api/v1/price-lists/{price_list.id}/", {"valid_from": "2020-01-01"})
     assert (moved.status_code, moved.json()["code"]) == (409, "price_list_in_use")
     assert _json(client, "patch", f"/api/v1/price-lists/{price_list.id}/", {"name": "Rinominato"}).status_code == 200
+
+
+def test_a_list_in_use_still_takes_the_prices_of_by_products_and_finished_products(client):
+    """A by-product and a finished product are never a charge of a partita (each sale keeps its own
+    price): a list frozen by closed charges still takes, changes and removes their items, so the
+    counter and the by-products can be priced mid-campaign without a new list."""
+    _as(client, UserProfile.ROLE_ADMIN)
+    price_list = PriceListFactory()
+    tin = PriceListItemFactory(price_list=price_list, kind="container", code="LAT5", unit="piece")
+    PartitaChargeFactory(ticket=QueueTicketFactory(status=QueueTicket.STATUS_COMPLETED, charges_closed_at=timezone.now()),
+                         item=tin)
+    url = f"/api/v1/price-lists/{price_list.id}/items/"
+    prices = {"price_member": "5.0000", "price_non_member": "6.0000", "vat_rate": "22.00", "unit": "piece"}
+    pit = _json(client, "post", url, {"kind": "by_product", "code": "NOC20", "name": "Nocciolino 20 kg",
+                                      "by_product": ByProductFactory().id, **prices})
+    assert pit.status_code == 201, pit.json()
+    bottle = _json(client, "post", url, {"kind": "finished_product", "code": "EVO5", "name": "Olio EVO 5 L",
+                                         "product_article": ProductArticleFactory().id, **prices})
+    assert bottle.status_code == 201, bottle.json()
+    changed = _json(client, "patch", f"{url}{bottle.json()['id']}/", {"price_non_member": "7.5000"})
+    assert (changed.status_code, changed.json()["price_non_member"]) == (200, "7.5000")
+    assert client.delete(f"{url}{pit.json()['id']}/").status_code == 204
+    # the kinds a closed charge prices with stay frozen, and an item may not turn into one of them
+    other = _json(client, "post", url, {"kind": "other", "code": "N", "name": "N", "unit": "flat", "price_member": "1",
+                                        "price_non_member": "1"})
+    assert (other.status_code, other.json()["code"]) == (409, "price_list_in_use")
+    turned = _json(client, "patch", f"{url}{bottle.json()['id']}/", {"kind": "other", "product_article": None})
+    assert (turned.status_code, turned.json()["code"]) == (409, "price_list_in_use")
+    assert pricing.frozen_for(price_list, "container") and not pricing.frozen_for(price_list, "by_product")
 
 
 def test_a_list_with_open_lines_cannot_be_deleted(client):

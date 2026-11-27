@@ -37,6 +37,7 @@ test.describe('Botti e serbatoi', () => {
       const created = page.waitForResponse((response) => response.url().includes('/api/v1/storage-tanks/') && response.request().method() === 'POST')
       await page.locator('[data-test-subj="tanks-form-save"]').click()
       tankId = (await (await created).json()).id
+      await searchTanks(page, code)
       await expect(page.locator(`[data-test-subj="tanks-row-${code}"]`)).toBeVisible()
 
       await page.reload()
@@ -64,6 +65,7 @@ test.describe('Botti e serbatoi', () => {
       const body = await (await created).json()
       tankId = body.id
       expect(body.capacity_kg).toBe('458.00')
+      await searchTanks(page, code)
       const row = page.locator(`[data-test-subj="tanks-row-${code}"]`)
       await expect(row.locator(`[data-test-subj="tanks-capacity-kg-${code}"]`)).toContainText(kgPattern('458'))
 
@@ -100,6 +102,7 @@ test.describe('Botti e serbatoi', () => {
     await page.reload()
     await expect(recent.locator('[data-test-subj="data-table-chip-adjustments"]')).toHaveAttribute('aria-pressed', 'true')
 
+    await searchTanks(page, tank.code)
     await page.locator(`[data-test-subj="tanks-row-${tank.code}"] [data-test-subj="tanks-detail-open"]`).click()
     const detail = page.locator(`[data-test-subj="tanks-detail-${tank.code}"]`)
     const inDetail = detail.locator(`[data-test-subj="tanks-movement-row-${movement.id}"]`)

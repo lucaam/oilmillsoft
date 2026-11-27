@@ -351,6 +351,18 @@ def price_list_in_use(price_list) -> bool:
     return PartitaCharge.objects.filter(item__price_list=price_list, ticket__charges_closed_at__isnull=False).exists()
 
 
+# the kinds that are never a charge of a partita (a by-product is sold with its own sale, a finished
+# product at the counter or wholesale: each sale keeps its own price), so a closed charge never prices
+# with them and they may be added or changed on a list in use (wave H integration)
+OUTSIDE_CHARGES_KINDS = frozenset({PriceListItem.KIND_BY_PRODUCT, PriceListItem.KIND_FINISHED_PRODUCT})
+
+
+def frozen_for(price_list, *kinds) -> bool:
+    """Whether a change of items of ``kinds`` is refused on ``price_list``: in use, and a kind a closed
+    charge may price with."""
+    return any(kind not in OUTSIDE_CHARGES_KINDS for kind in kinds) and price_list_in_use(price_list)
+
+
 def price_list_referenced(price_list) -> bool:
     """Any charge line (open or closed) priced with the list's items: it cannot be deleted."""
     return PartitaCharge.objects.filter(item__price_list=price_list).exists()
