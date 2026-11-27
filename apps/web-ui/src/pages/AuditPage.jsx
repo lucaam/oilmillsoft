@@ -99,12 +99,31 @@ export const AUDIT_EVENT_TYPES = [
   'product_article.created', 'product_article.updated', 'label_text.created', 'label_text.updated', 'label_text.verified',
   'label_template.created', 'label_template.updated', 'labels.printed', 'labels.pdf_generated',
   'finished_goods.movement_recorded', 'finished_goods.movement_reversed',
+  // WH-P: the own account (contracts, the weighings' account, the olive intakes and their valuation, the own
+  // partite and millings, the bulk oil bought and sold, the suppliers' documents and payments)
+  'purchase.contract_created', 'purchase.contract_updated', 'purchase.contract_price_added',
+  'purchase.contract_voided', 'purchase.contract_file_attached', 'purchase.weighing_account_set',
+  'purchase.intake_recorded', 'purchase.intake_updated', 'purchase.intake_voided', 'purchase.intake_confirmed',
+  'purchase.intake_priced', 'purchase.intake_approved', 'purchase.intake_approval_revoked',
+  'purchase.partita_extended', 'purchase.own_milling_completed', 'purchase.oil_recorded', 'purchase.oil_voided',
+  'purchase.document_recorded', 'purchase.document_voided', 'sale.recorded', 'sale.voided',
+  'supplier_payment.recorded', 'supplier_payment.voided',
   // WH-B: the online booking (requests, the contact's code, confirmations, cancellations, check-in
   // and partita, no-shows, the retention; calendars, closures, the privacy information)
   'booking.created', 'booking.verified', 'booking.verification_failed', 'booking.code_resent', 'booking.confirmed',
   'booking.cancelled', 'booking.link_reissued', 'booking.checked_in', 'booking.converted', 'booking.reverted',
   'booking.no_show', 'booking.anonymized', 'booking_calendar.created', 'booking_calendar.updated',
   'booking_closure.created', 'booking_closure.deleted', 'privacy_notice.published',
+  // WH-C: the cooperative (the members' book and its documents, the shares, the commitments, the
+  // members' deliveries and contributions, the settlement plans, the advances, the members' invoices,
+  // the ristorni): ids, the member's number and amounts, never a name
+  'cooperative.member_admitted', 'cooperative.member_updated', 'cooperative.member_exited',
+  'cooperative.member_document_attached', 'cooperative.share_movement_recorded', 'cooperative.share_movement_voided',
+  'cooperative.commitment_saved', 'cooperative.weighing_delivery_set', 'cooperative.delivery_defaulted',
+  'cooperative.contribution_recorded', 'cooperative.plan_created', 'cooperative.plan_updated',
+  'cooperative.plan_computed', 'cooperative.plan_approved', 'cooperative.plan_deleted', 'cooperative.advance_recorded',
+  'cooperative.settlement_voided', 'cooperative.member_invoice_linked', 'cooperative.ristorno_created',
+  'cooperative.ristorno_allocated', 'cooperative.ristorno_approved', 'cooperative.ristorno_deleted',
   // no longer written, older events keep them: F8 replaced customer.notification_sent with
   // customer.notification_requested, F6+ADM-2 the tank movements with stock.movement_recorded
   'customer.notification_sent',

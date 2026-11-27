@@ -362,7 +362,8 @@ def test_the_series_name_the_types_they_are_the_default_of(client):
         assert response.status_code == 200
         return {row["code"]: (row["self_invoice"], row["default_for"]) for row in response.json()}
 
-    assert defaults() == {"A": (False, ["TD01"]), "AF": (True, ["TD01"]), "D": (False, ["TD24"])}
+    # WH-C (0122): AS numbers the invoices on the members' behalf, chosen by its service, the default of nothing
+    assert defaults() == {"A": (False, ["TD01"]), "AF": (True, ["TD01"]), "D": (False, ["TD24"]), "AS": (True, [])}
     # the same rule as the drafts
     listed = defaults()
     for self_invoice, kinds in drafts.DRAFT_TYPES.items():

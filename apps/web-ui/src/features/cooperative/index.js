@@ -1,14 +1,20 @@
 // The slots of the cooperative package (WH-C, docs/specs/parere-ondata-h.md §2), with their mount
-// points. Owner: WH-C, after WH-P (it uses the olive intakes, the `own` partite, B3 and the
-// supplier payments); the page is pages/CooperativePage.jsx (route /cooperative, STAFF,
-// `cooperative-placeholder` until WH-C, then `cooperative-off` while cooperative_mode is off), the
-// translations the `cooperative` block (_owner WH-C).
+// points. Owner: WH-C (it uses WH-P's olive intakes, `own` partite, B3 and supplier payments); the page is
+// pages/CooperativePage.jsx (route /cooperative, STAFF, `cooperative-page`, `cooperative-off` while
+// cooperative_mode is off), the translations the `cooperative` block (_owner WH-C).
 // - CooperativePolicyPanel  { user, onSaved }: the tab `admin-policies-tab-cooperative` of
 //   AdminPoliciesPage (the `cooperative` section, H0-7).
+// - the page's tabs: MembersTab, SharesTab (cooperative.members), ContributionsTab (purchases.write),
+//   SettlementsTab, RistorniTab (cooperative.settlement).
 // Capabilities (src/capabilities.js, H0-8): cooperative.members and cooperative.settlement
 // (ADMINS: the members' register holds personal and economic data, also to read);
 // cooperative.policy (ADMINS). A contribution is an OliveIntake of WH-P (purchases.write).
-// WH-C adds here the slots it mounts in the shared pages, each with its contract (for instance the
-// `service` or `contribution` mode of a member's weighing).
+// Not mounted yet in the shared pages: the choice contribution/service on a member's weighing (the API
+// is cooperativeApi.setWeighingDelivery; without it the member's default applies at the validation).
 export { default as CooperativePolicyPanel } from './CooperativePolicyPanel'
+export { default as ContributionsTab } from './ContributionsTab'
+export { default as MembersTab } from './MembersTab'
+export { default as RistorniTab } from './RistorniTab'
+export { default as SettlementsTab } from './SettlementsTab'
+export { default as SharesTab } from './SharesTab'
 export { POLICY_PATH, POLICY_SECTION, loadPolicy, savePolicy } from './cooperativeApi'

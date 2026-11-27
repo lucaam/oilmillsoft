@@ -110,9 +110,12 @@ from .parties import latin
 MAX_LINES = 200
 DRAFT_SOURCES = (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_BYPRODUCT_SALE, EInvoice.SOURCE_FREE, EInvoice.SOURCE_SELF_INVOICE,
                  # WH-P: the bulk oil sold, the self-invoice of the olives or the oil bought from an exempt producer
-                 EInvoice.SOURCE_BULK_SALE, EInvoice.SOURCE_PURCHASE)
-# the sources of a self-invoice (art. 34 c. 6: series AF, SoggettoEmittente CC, TD01)
-SELF_INVOICE_SOURCES = (EInvoice.SOURCE_SELF_INVOICE, EInvoice.SOURCE_PURCHASE)
+                 EInvoice.SOURCE_BULK_SALE, EInvoice.SOURCE_PURCHASE,
+                 # WH-C: the invoice on a contributing member's behalf at a payment (art. 34 c. 7)
+                 EInvoice.SOURCE_MEMBER_SETTLEMENT)
+# the sources of a self-invoice (art. 34 c. 6: series AF, SoggettoEmittente CC, TD01); WH-C: the invoice on
+# a member's behalf has the same shape (the member the seller, CC, TD01), in its own series (AS)
+SELF_INVOICE_SOURCES = (EInvoice.SOURCE_SELF_INVOICE, EInvoice.SOURCE_PURCHASE, EInvoice.SOURCE_MEMBER_SETTLEMENT)
 INVOICE_TYPES = (EInvoice.TD01, EInvoice.TD24)
 BILLING_TYPES = (EInvoice.TD01, EInvoice.TD02, EInvoice.TD24)
 UNITS = {
@@ -741,6 +744,14 @@ def _build_source(einvoice, data, *, policy, actor):
         return _bulk_sale_lines(einvoice, data, policy=policy)
     if source == EInvoice.SOURCE_PURCHASE:
         return _purchase_lines(einvoice, data)
+    if source == EInvoice.SOURCE_MEMBER_SETTLEMENT:
+        from ..cooperative_settlement import member_invoice_lines
+        from ..purchases import PurchaseError
+
+        try:
+            return member_invoice_lines(einvoice, data)
+        except PurchaseError as exc:  # the cooperative's refusals and its parsers
+            raise EInvoiceError(exc.status, exc.code, str(exc), **exc.extra) from None
     raise EInvoiceError(400, "invalid_source", "Origine della bozza non valida.", field="source")
 
 
@@ -1113,8 +1124,9 @@ def update(einvoice_id, data, *, actor):
             new_default = default_date(einvoice, lines)
             if new_default is not None:
                 einvoice.issued_on = new_default
-        if einvoice.self_invoice:
-            # the compensation rates of the self-invoice's date (a new date may fall under a new version)
+        if einvoice.self_invoice and einvoice.source != EInvoice.SOURCE_MEMBER_SETTLEMENT:
+            # the compensation rates of the self-invoice's date (a new date may fall under a new version);
+            # WH-C: the rate of an invoice on a member's behalf is the payment's (the operation's day)
             rates = self_invoice_rates(lines, _day(einvoice))
             for line in lines:
                 if line.kind in rates:
@@ -1139,13 +1151,13 @@ def refresh(einvoice_id, *, actor):
         if einvoice.status != EInvoice.STATUS_DRAFT:
             raise _immutable(einvoice)
         if einvoice.source not in (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_BYPRODUCT_SALE, EInvoice.SOURCE_SELF_INVOICE,
-                                   EInvoice.SOURCE_BULK_SALE, EInvoice.SOURCE_PURCHASE):
+                                   EInvoice.SOURCE_BULK_SALE, EInvoice.SOURCE_PURCHASE, EInvoice.SOURCE_MEMBER_SETTLEMENT):
             raise EInvoiceError(409, "nothing_to_refresh", "Le righe di questa bozza non vengono da un'origine.")
         before = _snapshot(einvoice)
         if einvoice.source == EInvoice.SOURCE_PARTITA:
             data = {"ticket_ids": sorted({line.ticket_id for line in einvoice.lines.all() if line.ticket_id})}
-        elif einvoice.source in (EInvoice.SOURCE_BULK_SALE, EInvoice.SOURCE_PURCHASE):
-            data = {}  # the sale's or the purchase's lines name what they bill
+        elif einvoice.source in (EInvoice.SOURCE_BULK_SALE, EInvoice.SOURCE_PURCHASE, EInvoice.SOURCE_MEMBER_SETTLEMENT):
+            data = {}  # the sale's, the purchase's or the member payment's lines name what they bill
         elif einvoice.source == EInvoice.SOURCE_SELF_INVOICE:
             line = einvoice.lines.filter(kind=EInvoiceLine.KIND_MOLENDA_OIL).first()
             data = {"ticket_ids": [line.ticket_id], "unit_price": str(line.unit_price)} if line else {}

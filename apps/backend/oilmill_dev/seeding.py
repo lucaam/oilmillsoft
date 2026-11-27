@@ -56,6 +56,10 @@ from oilmill.models import (
     FiscalDocumentCredit,
     HaccpEntry,
     LabelPrint,
+    Member,
+    MemberCommitment,
+    MemberSettlement,
+    MemberShareMovement,
     MillingBatch,
     MillingTemperatureReading,
     NonConformity,
@@ -82,6 +86,10 @@ from oilmill.models import (
     PurchaseDocumentLink,
     QueueTicket,
     ReconciliationItem,
+    Ristorno,
+    SettlementLine,
+    SettlementPlan,
+    SettlementPool,
     SianOperation,
     SianSubmission,
     SpreadingEvent,
@@ -182,6 +190,21 @@ def wipe_operational_data():
     SianOperation.objects.update(corrects=None)  # a revision PROTECTs the line it corrects
     SianOperation.objects.all().delete()  # PROTECT on runs, notes, batches, movements, tanks, submissions
     SianSubmission.objects.all().delete()
+    # wave H (WH-C), before WH-P's rows: the payments to the members (their e-invoice lines went with the
+    # e-invoices), what the cooperative owes them (PROTECT on members, plans, ristorni, the members'
+    # documents), the ristorni (their allocations PROTECT the shares' movements), the plans' lines (PROTECT
+    # on intakes, analyses, pools, members), the pools, the plans (adjustments first), the commitments, the
+    # shares' movements and the members (PROTECT on the customers and the files)
+    SupplierPaymentAllocation.objects.filter(member_settlement__isnull=False).delete()
+    MemberSettlement.objects.all().delete()
+    Ristorno.objects.all().delete()  # its allocations with it
+    SettlementLine.objects.all().delete()
+    SettlementPool.objects.all().delete()
+    SettlementPlan.objects.filter(adjusts__isnull=False).delete()
+    SettlementPlan.objects.all().delete()
+    MemberCommitment.objects.all().delete()
+    MemberShareMovement.objects.all().delete()
+    Member.objects.all().delete()
     # wave H (WH-P): what cites the analyses, the files, the DDT, the movements and the contracts first
     PurchaseDocumentLink.objects.all().delete()
     PurchaseDocument.objects.all().delete()  # PROTECT on the supplier and the file

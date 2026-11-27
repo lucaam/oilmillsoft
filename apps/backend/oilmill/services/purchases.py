@@ -57,7 +57,9 @@ intakes and oil purchases they bill; ``missing_documents`` lists ``PURCHASE_DOCU
 whose self-invoice is the mill's AF e-invoice, nor for a private person or the own harvest).
 
 **Supplier payments** (``SupplierPayment``): allocations to approved intakes and priced oil purchases
-(within their residual), 409 ``cash_limit`` at or above ``CASH_LIMIT`` (D.Lgs. 231/2007 art. 49, also
+and, for WH-C, to the members' settlements (advances, balances, ristorni: ``member_settlement_id``,
+services.cooperative_settlement, whose ``on_member_payment`` drafts the invoice on the member's behalf
+in the payment's transaction and ``on_payment_voided`` deletes it) (within their residual), 409 ``cash_limit`` at or above ``CASH_LIMIT`` (D.Lgs. 231/2007 art. 49, also
 for the cash already paid on the same target); ``payables`` gives each due date: the later of the
 delivery and ``amount_fixed_on`` + 30 days (olives, ``perishable_olives``) or 60 (oil), the contract's
 days when shorter (D.Lgs. 198/2021 art. 4), with ``supplier_payment_due_soon`` /
@@ -92,6 +94,7 @@ from ..models import (
     DeliveryReceipt,
     EInvoice,
     EInvoiceLine,
+    MemberSettlement,
     MillingBatch,
     OilAnalysis,
     OilPurchase,
@@ -806,7 +809,10 @@ def on_weighing_validated(weighing, *, actor):
     of account ``own``; nothing for the others."""
     if weighing.account != Weighing.ACCOUNT_OWN:
         return None
-    return record_intake(weighing, actor=actor)
+    from . import cooperative
+
+    # WH-C: an active member's contribution (chosen, or by the member's default of the campaign)
+    return record_intake(weighing, actor=actor, kind=cooperative.intake_kind(weighing))
 
 
 def record_intake(weighing, *, actor, kind=None, supplier=None):
@@ -832,6 +838,12 @@ def record_intake(weighing, *, actor, kind=None, supplier=None):
                                 "Olive proprie senza fornitore; acquisto e conferimento con il fornitore.", field="kind")
         if supplier is not None:
             credits.lock_customer(supplier.id)  # the supplier's intakes of the day and its payments, serialized
+        if kind == OI.KIND_CONTRIBUTION:
+            from . import cooperative
+
+            # WH-C (§2.2 point 1): the mode on, an active member on the delivery day (409 not_a_member,
+            # member_not_active, cooperative_mode_off)
+            cooperative.check_contributor(supplier, local_day(weighing.occurred_at))
         existing = OliveIntake.objects.select_for_update(of=("self",)).filter(weighing=weighing).first()
         if existing is not None and existing.voided_at is None:
             return existing
@@ -1549,6 +1561,10 @@ def payable_of(target, *, policy, today):
     """The payable of an approved intake or of an oil purchase with its amount: ``{kind, id,
     supplier_id, amount, paid, residual, delivered_on, amount_fixed_on, base_date, terms_days,
     due_date, state, warnings}``; None when nothing is due (not approved, voided, no amount)."""
+    if isinstance(target, MemberSettlement):  # WH-C: an advance, a balance, a ristorno of a member
+        from .cooperative_settlement import member_payable
+
+        return member_payable(target, current=policy, today=today)
     olives = isinstance(target, OliveIntake)
     if target.voided_at is not None or target.amount is None:
         return None
@@ -1588,9 +1604,13 @@ def payables(*, supplier_id=None, today=None, include_settled=False) -> list:
     policy = AdminPolicy.get_current()
     intakes = OliveIntake.objects.filter(price_status=OI.PRICE_APPROVED, voided_at__isnull=True).select_related("contract")
     purchases = OilPurchase.objects.filter(amount__isnull=False, voided_at__isnull=True).select_related("contract")
+    # WH-C: what the cooperative owes its members (a negative balance is the member's debt, never payable)
+    settlements = MemberSettlement.objects.filter(voided_at__isnull=True, amount__gt=0).select_related("member")
     if supplier_id is not None:
         intakes, purchases = intakes.filter(supplier_id=supplier_id), purchases.filter(supplier_id=supplier_id)
-    rows = [row for row in (payable_of(target, policy=policy, today=today) for target in [*intakes, *purchases]) if row]
+        settlements = settlements.filter(member__customer_id=supplier_id)
+    rows = [row for row in (payable_of(target, policy=policy, today=today) for target in [*intakes, *purchases, *settlements])
+            if row]
     if not include_settled:
         rows = [row for row in rows if row["state"] != "settled"]
     return sorted(rows, key=lambda row: (row["due_date"], row["kind"], row["id"]))
@@ -1607,14 +1627,27 @@ def _allocation_entries(raw):
             raise PurchaseError(400, "invalid_allocation", "Imputazione non valida.")
         intake_id = parse_id(entry.get("intake_id"), "allocations.intake_id", required=False)
         purchase_id = parse_id(entry.get("oil_purchase_id"), "allocations.oil_purchase_id", required=False)
-        if (intake_id is None) == (purchase_id is None):
-            raise PurchaseError(400, "invalid_allocation", "Ogni imputazione indica un'assunzione oppure un acquisto di olio.")
-        entries.append(("intake" if intake_id else "oil_purchase", intake_id or purchase_id,
-                        parse_decimal(entry.get("amount"), "allocations.amount", places=2, minimum=ZERO, maximum=MAX_AMOUNT,
-                                      exclusive_minimum=True)))
+        # WH-C: a member's settlement (an advance, a balance, a ristorno)
+        settlement_id = parse_id(entry.get("member_settlement_id"), "allocations.member_settlement_id", required=False)
+        given = [(kind, pk) for kind, pk in (("intake", intake_id), ("oil_purchase", purchase_id),
+                                             ("member_settlement", settlement_id)) if pk is not None]
+        if len(given) != 1:
+            raise PurchaseError(400, "invalid_allocation", "Ogni imputazione indica un'assunzione, un acquisto di olio oppure "
+                                "una liquidazione di un socio.")
+        entries.append((*given[0], parse_decimal(entry.get("amount"), "allocations.amount", places=2, minimum=ZERO,
+                                                 maximum=MAX_AMOUNT, exclusive_minimum=True)))
     if len({(kind, pk) for kind, pk, _amount in entries}) != len(entries):
         raise PurchaseError(400, "invalid_allocation", "Un'imputazione compare due volte.")
     return entries
+
+
+def _target_field(target) -> str:
+    """The allocation's field of ``target``: ``intake``, ``oil_purchase`` or ``member_settlement`` (WH-C)."""
+    if isinstance(target, OliveIntake):
+        return "intake"
+    if isinstance(target, MemberSettlement):
+        return "member_settlement"
+    return "oil_purchase"
 
 
 def _cash_on(target, *, exclude_payment=None) -> Decimal:
@@ -1630,19 +1663,26 @@ def _plan(supplier, amount, entries, *, auto, policy, today):
     are locked by id (the intakes, then the oil purchases)."""
     intake_ids = [pk for kind, pk, _amount in entries or [] if kind == "intake"]
     purchase_ids = [pk for kind, pk, _amount in entries or [] if kind == "oil_purchase"]
+    settlement_ids = [pk for kind, pk, _amount in entries or [] if kind == "member_settlement"]
     if entries is None and auto:
         intake_ids = list(OliveIntake.objects.filter(supplier=supplier, price_status=OI.PRICE_APPROVED, voided_at__isnull=True)
                           .values_list("id", flat=True))
         purchase_ids = list(OilPurchase.objects.filter(supplier=supplier, amount__isnull=False, voided_at__isnull=True)
                             .values_list("id", flat=True))
+        settlement_ids = list(MemberSettlement.objects.filter(member__customer=supplier, amount__gt=0, voided_at__isnull=True)
+                              .values_list("id", flat=True))
     intakes = {row.id: row for row in OliveIntake.objects.select_for_update(of=("self",)).select_related("contract")
                .filter(pk__in=intake_ids).order_by("id")}
     purchases = {row.id: row for row in OilPurchase.objects.select_for_update(of=("self",)).select_related("contract")
                  .filter(pk__in=purchase_ids).order_by("id")}
+    # WH-C: the members' settlements, by id after the intakes and the oil purchases
+    settlements = {row.id: row for row in MemberSettlement.objects.select_for_update(of=("self",)).select_related("member")
+                   .filter(pk__in=settlement_ids).order_by("id")}
     if entries is None:
         if not auto:
             return []
-        candidates = [(payable_of(target, policy=policy, today=today), target) for target in [*intakes.values(), *purchases.values()]]
+        candidates = [(payable_of(target, policy=policy, today=today), target)
+                      for target in [*intakes.values(), *purchases.values(), *settlements.values()]]
         candidates = sorted(((row, target) for row, target in candidates if row and Decimal(row["residual"]) > 0),
                             key=lambda item: (item[0]["due_date"], item[0]["kind"], item[0]["id"]))
         plan, remaining = [], amount
@@ -1655,6 +1695,19 @@ def _plan(supplier, amount, entries, *, auto, policy, today):
         return plan
     plan = []
     for kind, pk, share in entries:
+        if kind == "member_settlement":
+            from .cooperative_settlement import check_payable
+
+            target = settlements.get(pk)
+            if target is None:
+                raise PurchaseError(400, "invalid_allocation", "Liquidazione del socio non trovata.", member_settlement_id=pk)
+            check_payable(target, supplier)
+            row = payable_of(target, policy=policy, today=today)
+            if share > Decimal(row["residual"]):
+                raise PurchaseError(400, "allocation_exceeds_residual", "L'imputazione supera il residuo.",
+                                    residual=row["residual"], member_settlement_id=pk)
+            plan.append((target, share))
+            continue
         target = (intakes if kind == "intake" else purchases).get(pk)
         if target is None or target.supplier_id != supplier.id:
             raise PurchaseError(400, "invalid_allocation", "Imputazione non di questo fornitore.", **{f"{kind}_id": pk})
@@ -1715,25 +1768,30 @@ def record_supplier_payment(data, *, actor):
                                     amount=text(amount))
             for target, share in plan:
                 if _cash_on(target) + share >= limit:
-                    kind = "intake_id" if isinstance(target, OliveIntake) else "oil_purchase_id"
+                    kind = _target_field(target) + "_id"
                     raise PurchaseError(409, "cash_limit", f"I contanti pagati sullo stesso acquisto raggiungerebbero {limit} €.",
                                         limit=text(limit), amount=text(amount), **{kind: target.id})
         payment = SupplierPayment.objects.create(
             supplier=supplier, campaign=Campaign.for_date(paid_on), paid_on=paid_on, amount=amount, method=method,
             reference=reference, notes=notes, recorded_by=user_or_none(actor),
         )
-        allocations = []
+        allocations, rows = [], []
         for target, share in plan:
-            fields = {"intake": target} if isinstance(target, OliveIntake) else {"oil_purchase": target}
             allocation = SupplierPaymentAllocation.objects.create(payment=payment, amount=share, created_by=user_or_none(actor),
-                                                                  **fields)
+                                                                  **{_target_field(target): target})
+            rows.append(allocation)
             allocations.append({"allocation_id": allocation.id, "intake_id": allocation.intake_id,
-                                "oil_purchase_id": allocation.oil_purchase_id, "amount": text(share)})
+                                "oil_purchase_id": allocation.oil_purchase_id,
+                                "member_settlement_id": allocation.member_settlement_id, "amount": text(share)})
         audit("supplier_payment.recorded", {**_payment_snapshot(payment), "allocations": allocations,
                                             "allocated": text(sum((share for _target, share in plan), ZERO))},
               actor=actor, target=payment)
+        # WH-C: a payment to a member is an operation effected (art. 34 c. 7): its invoice on the member's behalf
+        from .cooperative_settlement import on_member_payment
+
+        member_warnings = on_member_payment(payment, rows, data, actor=actor)
         publish(actor, supplier_payment_id=payment.id, supplier_id=supplier.id)
-    warnings = []
+    warnings = list(member_warnings)
     residual = money(amount - sum((share for _target, share in plan), ZERO))
     if residual > 0:
         warnings.append({"code": "payment_unallocated", "severity": "info", "residual": text(residual)})
@@ -1757,6 +1815,10 @@ def void_supplier_payment(payment_id, data, *, actor):
         payment = SupplierPayment.objects.select_for_update(of=("self",)).get(pk=payment_id)
         if payment.voided_at is not None:
             raise PurchaseError(409, "payment_voided", "Il pagamento è già stornato.", supplier_payment_id=payment.id)
+        # WH-C: the draft on the member's behalf goes with it (409 payment_invoiced once generated)
+        from .cooperative_settlement import on_payment_voided
+
+        on_payment_voided(payment, actor=actor)
         before = _payment_snapshot(payment)
         payment.voided_at, payment.voided_by = timezone.now(), user_or_none(actor)
         payment.void_reason, payment.void_kind = reason, void_kind

@@ -66,6 +66,10 @@ AGRI_LATE_PAYMENT_EXTRA_POINTS = "AGRI_LATE_PAYMENT_EXTRA_POINTS"
 AGRI_CONTRACT_MIN_MONTHS = "AGRI_CONTRACT_MIN_MONTHS"
 LABEL_ORIGIN_MIN_X_HEIGHT_MM = "LABEL_ORIGIN_MIN_X_HEIGHT_MM"
 AGRI_COMPENSATION_OLIVES = "AGRI_COMPENSATION_OLIVES"
+# WH-C (migration 0122): the optional withholding on the ristorni to capital of the members who are natural
+# persons, 12.50 % from 1/1/2027 (TU imposte sui redditi, D.Lgs. 117/2026, art. 266 c. 2). Seeded only from
+# 2027 (the earlier rule was not read), so not in force today and not in CODES
+COOP_RISTORNO_WITHHOLDING_PERCENT = "COOP_RISTORNO_WITHHOLDING_PERCENT"
 WAVE_H_CODES = (
     OLIVE_TRADER_DELIVERY_HOURS,
     AGRI_PAYMENT_DAYS_PERISHABLE,

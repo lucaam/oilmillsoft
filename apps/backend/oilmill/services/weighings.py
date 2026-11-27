@@ -273,6 +273,14 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
         if weighing.is_validated:
             return ValidationResult(weighing, None, already_applied=True)
         check_version(weighing, expected_version)
+        # wave H, WH-C: a cooperative member's delivery (a contribution chosen is checked; without a choice
+        # the member's default of the campaign may make it own)
+        from . import cooperative
+
+        try:
+            cooperative.on_weighing_validating(weighing, actor=actor)
+        except cooperative.CooperativeError as exc:
+            raise LifecycleError(str(exc), exc.status, code=exc.code, **exc.extra) from None
         own = weighing.account == Weighing.ACCOUNT_OWN
         if weighing.customer is None and not own:  # WH-P: an own delivery without a supplier is the own harvest (AP)
             raise LifecycleError("Impossibile validare: la pesata non ha un cliente associato.", code="customer_required")

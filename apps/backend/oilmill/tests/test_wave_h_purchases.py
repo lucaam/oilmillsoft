@@ -753,8 +753,9 @@ def test_p11_the_cash_limit_also_when_the_mill_pays(client):
     assert refused.status_code == 409 and (refused.json()["code"], refused.json()["limit"]) == ("cash_limit", "5000.00")
     response = _json(client, "post", "/api/v1/supplier-payments/", {**body, "amount": "4999.99"})
     assert response.status_code == 201, response.content
+    # WH-C: an allocation names a member's settlement too (none here)
     assert response.json()["allocations"] == [{"id": response.json()["allocations"][0]["id"], "intake_id": intake.id,
-                                               "oil_purchase_id": None, "amount": "4999.99"}]
+                                               "oil_purchase_id": None, "member_settlement_id": None, "amount": "4999.99"}]
     # the cash already paid on the same intake counts
     refused = _json(client, "post", "/api/v1/supplier-payments/", {**body, "amount": "10.00"})
     assert (refused.status_code, refused.json()["code"], refused.json()["intake_id"]) == (409, "cash_limit", intake.id)
