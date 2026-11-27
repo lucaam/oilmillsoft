@@ -30,7 +30,6 @@ import CustomerComboBox from '../../components/CustomerComboBox'
 import DataTable from '../../components/DataTable'
 import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { millToday } from '../../lib/format'
-import { openPdf } from '../../lib/print'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ReasonModal, WarningsCallout } from './PurchaseModals'
@@ -94,6 +93,7 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
   const [priceError, setPriceError] = useState(null)
   const [file, setFile] = useState(null)
   const [fileError, setFileError] = useState(null)
+  const [downloading, setDownloading] = useState(false)
   const [voiding, setVoiding] = useState(false)
   const write = useWrite()
   const set = (key) => (value) => {
@@ -182,12 +182,17 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
     onSaved(result.data)
   }
 
+  // the signed file is always saved to disk, never opened in a tab of the app (lib/download.js)
   const download = async () => {
+    if (downloading) return
+    setDownloading(true)
     try {
-      const { blob } = await downloadContractFile(contract.id)
-      openPdf(blob, { filename: contract.signed_file?.filename || `contratto-${contract.number_text}.pdf` })
+      await downloadContractFile(contract.id, contract.signed_file?.filename || `contratto-${contract.number_text}`)
+      setFileError(null)
     } catch (failure) {
       setFileError(errorText(failure, 'purchases.contracts.download_failed'))
+    } finally {
+      setDownloading(false)
     }
   }
 
@@ -345,7 +350,7 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
             <EuiTitle size="xs"><h3>{t('purchases.contracts.signed_file')}</h3></EuiTitle>
             <EuiSpacer size="s" />
             {contract.signed_file ? (
-              <EuiButtonEmpty iconType="download" onClick={download} css={target} data-test-subj="contract-file-download">
+              <EuiButtonEmpty iconType="download" onClick={download} isLoading={downloading} css={target} data-test-subj="contract-file-download">
                 {contract.signed_file.filename || t('purchases.contracts.signed_file')}
               </EuiButtonEmpty>
             ) : <EuiText size="s" color="subdued"><p data-test-subj="contract-file-none">{t('purchases.contracts.no_file')}</p></EuiText>}

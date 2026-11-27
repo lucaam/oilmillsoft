@@ -123,11 +123,15 @@ function TicketCard({ ticket, position, pred, qrSize }) {
           <EuiFlexItem>
             <EuiDescriptionList type="column" compressed listItems={details} />
           </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            {ticket.public_qr_url
-              ? <EuiImage src={ticket.public_qr_url} alt={t('public_queue.qr_alt', { number: ticket.queue_number })} size={qrSize} />
-              : <EuiSkeletonRectangle width={qrSize} height={qrSize} borderRadius="m" />}
-          </EuiFlexItem>
+          {/* an own partita has no customer to follow it on a phone: no QR at all (not a placeholder
+              waiting for one), even if an older payload still carried the link of a delivery */}
+          {ticket.account !== 'own' && (
+            <EuiFlexItem grow={false}>
+              {ticket.public_qr_url
+                ? <EuiImage src={ticket.public_qr_url} alt={t('public_queue.qr_alt', { number: ticket.queue_number })} size={qrSize} data-test-subj="public-ticket-qr" />
+                : <EuiSkeletonRectangle width={qrSize} height={qrSize} borderRadius="m" data-test-subj="public-ticket-qr-pending" />}
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
       )}
     />

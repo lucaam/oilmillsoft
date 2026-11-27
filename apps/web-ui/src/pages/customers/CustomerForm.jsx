@@ -111,6 +111,9 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
   const italian = isItalian(form.country_code)
   const errors = useMemo(() => validateCustomer(form, t), [form, t])
   const offlineAllowed = can(user, 'offline.customer_ops')
+  // WH-P: the olive trader flag (STAFF); an existing customer shows it only once the server sends
+  // the field, so a backend without it never gets a switch that would not be saved
+  const traderShown = can(user, 'customers.manage') && (!editing || Object.prototype.hasOwnProperty.call(original ?? {}, 'is_olive_trader'))
   const saveBlocked = !online && !offlineAllowed
 
   // Tabs that features add to the flyout of an existing customer (fase-2-pagamenti-e-limiti.md
@@ -531,6 +534,12 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
             <EuiFormRow fullWidth>
               <EuiSwitch label={t('customers.form.is_member')} checked={form.is_member} onChange={(e) => set('is_member', e.target.checked)} data-test-subj={subj('is_member')} />
             </EuiFormRow>
+            {traderShown && (
+              <EuiFormRow fullWidth helpText={t('customers.form.is_olive_trader_help')}>
+                <EuiSwitch label={t('customers.form.is_olive_trader')} checked={form.is_olive_trader} onChange={(e) => set('is_olive_trader', e.target.checked)}
+                  data-test-subj={subj('is_olive_trader')} />
+              </EuiFormRow>
+            )}
           </EuiDescribedFormGroup>
         </EuiForm>
         {/* Slot (WP-AVV, fase-2-funzioni-competitor.md F8 and §5.5): consent to the notices and

@@ -445,6 +445,23 @@ describe('the new fields of a line', () => {
     expect(screen.getByTestId('sian-op-origin-end')).toHaveTextContent('Macro-area 1')
   })
 
+  // WH-P: the "committente" of a triangulation of the own account, by its customer number (never a name)
+  it('names the principal customer of a line by its number, or by its id from a backend that sends only that', { timeout: 20_000 }, async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail({ principal_customer_id: 9, principal_customer: { id: 9, customer_number: 'C0009' } })],
+      [/^GET \/sian\/operations\/12\//, detail({ id: 12, principal_customer_id: 9 })],
+      [/^GET \/sian\/operations\/\?/, page([line(), line({ id: 12 })])],
+      ...COMMON,
+    ])
+    const { unmount } = renderPage(admin, '/sian_registry?operation=11')
+    const named = await screen.findByTestId('sian-op-principal-customer')
+    expect(named).toHaveTextContent('Cliente C0009 (triangolazione)')
+    expect(named).not.toHaveTextContent('n. 9')
+    unmount()
+    renderPage(admin, '/sian_registry?operation=12')
+    expect(await screen.findByTestId('sian-op-principal-customer')).toHaveTextContent('Cliente n. 9 (triangolazione)')
+  })
+
   it('edits the category at the end where the line lists it', () => {
     const before = line({ code: { code: 'T12' }, category: 'evo', category_end: 'evo', editable_fields: ['notes', 'category_end'] })
     const form = { document_type: '', document_number: '', document_date: '', notes: '', category: 'evo', category_end: 'virgin', code: 'T12',

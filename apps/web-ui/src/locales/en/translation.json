@@ -287,7 +287,9 @@
       "conferitore": "Contributor",
       "is_member": "Member",
       "postal_code": "Postcode",
-      "postal_code_hint": "5 digits"
+      "postal_code_hint": "5 digits",
+      "is_olive_trader": "Olive trader",
+      "is_olive_trader_help": "Buys olives from growers and delivers them: each delivery needs the time of the first acquisition (within six hours, DM MASAF 18/9/2024)."
     },
     "quality": {
       "legend": "Registry quality",
@@ -3586,6 +3588,7 @@
       "from_tank": "SIAN classifications"
     },
     "principal_customer_id": "Customer no. {{id}} (triangulation)",
+    "principal_customer_number": "Customer {{number}} (triangulation)",
     "_owner": "ADM-4"
   },
   "byproducts": {
@@ -6184,7 +6187,8 @@
       "choose_target": "Choose a partita",
       "destination": "Tank of the mill",
       "destination_help": "The oil of an own milling goes to a tank of the mill (B3 line).",
-      "tank_required": "Choose the mill's tank."
+      "tank_required": "Choose the mill's tank.",
+      "active_only": "Only the active partite of the queue are listed, not the closed ones."
     },
     "oil": {
       "description": "The bulk oil the mill buys: from a supplier (C0, C1, C2), or a customer's oil (T6 with C0, or the T0A with the C0 of the part bought).",
@@ -6232,7 +6236,8 @@
       "void_title": "Void purchase #{{id}}",
       "void_help": "The tank movements are reversed. A paid or invoiced purchase cannot be voided.",
       "void_failed": "Purchase not voided",
-      "voided": "Purchase #{{id}} voided"
+      "voided": "Purchase #{{id}} voided",
+      "tanks_failed": "Could not load the tanks."
     },
     "sales": {
       "description": "The mill's bulk oil sold (S1, S2, S3), in deposit at a third party (S5) or to another site (S4), with its DDT and the suggested invoice. Oil awaiting classification is not sold.",
@@ -6397,7 +6402,8 @@
       "locked_partita": "The weighing is in a partita: take it out of the queue to change its account.",
       "trader_at": "trader's acquisition: {{time}}",
       "checks": "Checks of the delivery",
-      "checks_failed": "Could not read the delivery's checks"
+      "checks_failed": "Could not read the delivery's checks",
+      "trader_at_missing": "trader's acquisition time missing"
     },
     "policy": {
       "title": "Own account",
@@ -6586,6 +6592,12 @@
       "dop_requires_b3": "PDO/PGI oil: the milling uses B3 anyway.",
       "recipient_address_missing": "The recipient has no address: complete it before printing the DDT.",
       "ddt_backdated": "DDT dated {{days}} days ago."
+    },
+    "tanks": {
+      "reserved_third_party": "reserved for customers' oil",
+      "reserved_warning": "Tank {{tank}} is reserved for customers' oil",
+      "reserved_own_help": "The mill's own oil can still go there: the milling records it with the warning. Choose another tank if this is not intended.",
+      "reserved_purchase_help": "A purchase into this tank asks for a confirmation with a reason. Choose another tank if this is not intended."
     },
     "_owner": "WH-P"
   },

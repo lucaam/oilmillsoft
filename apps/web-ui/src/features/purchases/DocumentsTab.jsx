@@ -29,7 +29,6 @@ import CustomerComboBox from '../../components/CustomerComboBox'
 import DataTable from '../../components/DataTable'
 import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { millToday } from '../../lib/format'
-import { openPdf } from '../../lib/print'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ReasonModal, WarningsCallout } from './PurchaseModals'
@@ -37,7 +36,7 @@ import {
   DOCUMENT_TYPES, SHORT_REASON_MIN, downloadDocumentFile, errorText, loadDocuments, loadIntakes, loadMissingDocuments, loadOilPurchases, paths,
   recordDocument, voidDocument,
 } from './purchasesApi'
-import { amountOfCents, centsOf, dayText, euroText, intakeKgText, kgText, partyText } from './purchasesModel'
+import { amountOfCents, centsOf, dayText, euroText, intakeKgText, kgText, partyText, supplierSortValue, supplierText } from './purchasesModel'
 import useList from './useList'
 import useWrite from './useWrite'
 
@@ -215,12 +214,17 @@ export default function DocumentsTab({ user }) {
   const missingItems = useMemo(() => missing.items.map((item) => ({ ...item, key: `${item.intake_id ? 'intake' : 'oil'}-${item.intake_id ?? item.oil_purchase_id}` })),
     [missing.items])
 
+  // the supplier's file is always saved to disk, never opened in a tab of the app (lib/download.js)
+  const [downloadingId, setDownloadingId] = useState(null)
   const download = async (document) => {
+    if (downloadingId !== null) return
+    setDownloadingId(document.id)
     try {
-      const { blob } = await downloadDocumentFile(document.id)
-      openPdf(blob, { filename: document.file?.filename || `documento-${document.id}` })
+      await downloadDocumentFile(document.id, document.file?.filename || `documento-${document.id}`)
     } catch (failure) {
       addToast({ title: errorText(failure, 'purchases.documents.download_failed'), color: 'danger' })
+    } finally {
+      setDownloadingId(null)
     }
   }
 
@@ -241,7 +245,8 @@ export default function DocumentsTab({ user }) {
         <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
           {item.file && (
             <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="s" iconType="download" onClick={() => download(item)} css={target} data-test-subj={`document-download-${item.id}`}>{t('purchases.common.download')}</EuiButtonEmpty>
+              <EuiButtonEmpty size="s" iconType="download" onClick={() => download(item)} isLoading={downloadingId === item.id}
+                isDisabled={downloadingId !== null && downloadingId !== item.id} css={target} data-test-subj={`document-download-${item.id}`}>{t('purchases.common.download')}</EuiButtonEmpty>
             </EuiFlexItem>
           )}
           {item.voided_at ? <EuiFlexItem grow={false}><EuiBadge color="danger">{t('purchases.common.voided')}</EuiBadge></EuiFlexItem> : canWrite && (
@@ -262,7 +267,7 @@ export default function DocumentsTab({ user }) {
       field: 'intake_id', name: t('purchases.documents.missing_target'),
       render: (id, item) => (id ? t('purchases.documents.intake_ref', { id }) : t('purchases.documents.oil_ref', { id: item.oil_purchase_id })),
     },
-    { field: 'supplier_id', name: t('purchases.common.supplier'), render: (id) => `#${id}` },
+    { field: 'supplier_id', name: t('purchases.common.supplier'), render: (_id, row) => supplierText(row), sortable: supplierSortValue },
   ]
 
   return (

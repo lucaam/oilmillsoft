@@ -4,7 +4,8 @@
 // decimal strings of the forms (never floats: unit prices 8 decimals, quantities 3, rates 2,
 // amounts 2) and the downloads of the protected files (through the blob helper of lib/api.js).
 import i18n from '../../i18n'
-import { ApiError, apiFetch, apiFetchBlob, describeError } from '../../lib/api'
+import { ApiError, apiFetch, describeError } from '../../lib/api'
+import { downloadApiFile } from '../../lib/download'
 import { formatDateTime, formatEuro } from '../../lib/format'
 
 export const EINVOICES_PATH = '/einvoices/'
@@ -17,6 +18,10 @@ export const POLICY_PATH = '/admin-policy/einvoicing/'
 export const CANDIDATES_PATH = '/einvoices/candidates/'
 // the sources a new draft picks its partite for (GET /einvoices/candidates/)
 export const CANDIDATE_SOURCES = Object.freeze(['partita', 'self_invoice'])
+// WH-P: the sources whose rows (the buyer's bulk sales, the supplier's intakes and oil purchases)
+// come from the purchases' lists, each marked with the live e-invoice the candidates name for it
+// (GET /einvoices/candidates/?source=bulk_sale|purchase)
+export const MARKED_SOURCES = Object.freeze(['bulk_sale', 'purchase'])
 
 export const einvoicePath = (id) => `${EINVOICES_PATH}${id}/`
 export const actionPath = (id, action) => `${einvoicePath(id)}${action}/`
@@ -75,6 +80,51 @@ export const loadPolicy = (options) => apiFetch(POLICY_PATH, options)
 // what a customer can be billed for (wave G): its partite, newest first, each with the live
 // e-invoice that already bills it ({customer_id, customer_number, source, limit, results})
 export const loadCandidates = (customerId, source, options) => apiFetch(candidatesPath(customerId, source), options)
+
+// The live e-invoice of each row of the candidates of a source (WH-P: `bulk_sale`, `purchase`), by
+// the key of the row it bills ('sale:<id>', 'intake:<id>', 'oil:<id>'): { einvoice_id,
+// einvoice_status, einvoice_document_type, einvoice_number_text }. A row names what it bills as
+// `sale_id` (or `bulk_sale_id`), `intake_id` or `oil_purchase_id`, else `id` with its `target` or
+// `kind`; a row without `einvoice_id` is free and is left out.
+export function candidateKey(row, source) {
+  if (!row || typeof row !== 'object') return null
+  if (source === 'bulk_sale') {
+    const id = row.sale_id ?? row.bulk_sale_id ?? row.id
+    return id == null ? null : `sale:${id}`
+  }
+  if (row.intake_id != null) return `intake:${row.intake_id}`
+  if (row.oil_purchase_id != null) return `oil:${row.oil_purchase_id}`
+  const kind = row.target ?? row.kind
+  if (row.id == null) return null
+  if (kind === 'intake') return `intake:${row.id}`
+  if (kind === 'oil' || kind === 'oil_purchase') return `oil:${row.id}`
+  return null
+}
+
+export function billedByKey(rows, source) {
+  const marks = new Map()
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const key = candidateKey(row, source)
+    if (!key || row.einvoice_id == null || marks.has(key)) continue
+    marks.set(key, {
+      einvoice_id: row.einvoice_id, einvoice_status: row.einvoice_status ?? null,
+      einvoice_document_type: row.einvoice_document_type ?? null, einvoice_number_text: row.einvoice_number_text ?? null,
+    })
+  }
+  return marks
+}
+
+// The candidates' marks of a source, or null from a backend that does not list it yet (400
+// invalid_source): the rows are then shown unmarked, and the server still refuses a billed one.
+export async function loadBilledMarks(customerId, source, options) {
+  try {
+    const answer = await loadCandidates(customerId, source, options)
+    return billedByKey(answer?.results, source)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 400 && error.code === 'invalid_source') return null
+    throw error
+  }
+}
 
 // "0.00" and "" are not positive, "0.01" is: a decimal string compared without floats
 export const isPositiveDecimal = (value) => /^\d+(\.\d+)?$/.test(String(value ?? '')) && /[1-9]/.test(String(value))
@@ -241,26 +291,9 @@ export function divideDecimal(amount, quantity, places = 8) {
 
 // --- downloads ------------------------------------------------------------------------------
 
-function fileNameOf(headers, fallback) {
-  const disposition = headers?.get?.('Content-Disposition') || ''
-  const encoded = /filename\*=utf-8''([^;]+)/i.exec(disposition)
-  const quoted = /filename="([^"]+)"/.exec(disposition)
-  return encoded ? decodeURIComponent(encoded[1]) : quoted ? quoted[1] : fallback
-}
-
-// A file of the protected archive (the XML, a receipt, the courtesy copy, the ZIP): through the
-// blob path of lib/api.js (credentials, CSRF, the DRF error), saved with the name it comes with.
-// `options` for a POST (the ZIP: { method, body }).
+// A file of the protected archive (the XML, a receipt, the courtesy copy, the ZIP): through
+// lib/download.js (apiFetchBlob: credentials, CSRF, the DRF error), saved to disk with the name it
+// comes with, never opened in a tab of the app. `options` for a POST (the ZIP: { method, body }).
 export async function downloadFile(path, fallbackName, options = {}) {
-  const { blob, headers } = await apiFetchBlob(path, options)
-  const name = fileNameOf(headers, fallbackName)
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-  return name
+  return (await downloadApiFile(path, fallbackName, options)).name
 }

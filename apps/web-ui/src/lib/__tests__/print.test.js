@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PDF_URL_LIFETIME_MS, openPdf } from '../print'
+import { OCTET_STREAM } from '../download'
+import { PDF_URL_LIFETIME_MS, isPdfBlob, openPdf } from '../print'
 
 // jsdom has no object URLs: they are simulated, and their release is checked.
 const { createObjectURL, revokeObjectURL } = URL
@@ -12,6 +13,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   URL.createObjectURL = createObjectURL
   URL.revokeObjectURL = revokeObjectURL
 })
@@ -48,5 +50,39 @@ describe('openPdf', () => {
     expect(document.querySelectorAll('a[download]')).toHaveLength(0) // the link does not stay in the page
     vi.advanceTimersByTime(PDF_URL_LIFETIME_MS)
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens a PDF whose type has parameters too', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue({ opener: window })
+    expect(isPdfBlob(new Blob(['%PDF'], { type: 'Application/PDF; charset=binary' }))).toBe(true)
+    openPdf(new Blob(['%PDF'], { type: 'application/pdf; charset=binary' }))
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
+  // a blob: URL has the app's origin: an XHTML "XML" opened in a tab would run its script there
+  it.each([
+    ['an XML (XHTML with a script)', new Blob(['<html xmlns="http://www.w3.org/1999/xhtml"><script>alert(1)</script></html>'], { type: 'application/xml' }), 'fattura.xml'],
+    ['an HTML', new Blob(['<script>alert(1)</script>'], { type: 'text/html' }), 'pagina.html'],
+    ['an SVG', new Blob(['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'], { type: 'image/svg+xml' }), 'logo.svg'],
+    ['an untyped blob', new Blob(['%PDF']), 'documento.pdf'],
+  ])('never opens %s in a tab: it is downloaded', (_label, blob, filename) => {
+    const open = vi.spyOn(window, 'open').mockReturnValue({ opener: window })
+    const made = []
+    URL.createObjectURL = vi.fn((value) => {
+      made.push(value)
+      return 'blob:http://web-ui/file-1'
+    })
+    const clicks = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() {
+      clicks.push({ href: this.href, download: this.download })
+    })
+
+    expect(isPdfBlob(blob)).toBe(false)
+    expect(openPdf(blob, { filename })).toBeNull()
+
+    expect(open).not.toHaveBeenCalled()
+    expect(clicks).toEqual([{ href: 'blob:http://web-ui/file-1', download: filename }])
+    expect(made).toHaveLength(1)
+    expect(made[0].type).toBe(OCTET_STREAM) // even a navigation to it could only save it
   })
 })

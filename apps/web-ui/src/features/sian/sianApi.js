@@ -5,7 +5,8 @@
 // lib/api.js; quantities stay the API's decimal strings and are formatted by lib/format.js.
 import { useMemo, useRef } from 'react'
 import i18n from '../../i18n'
-import { ApiError, apiFetch, apiFetchBlob, describeError } from '../../lib/api'
+import { ApiError, apiFetch, describeError } from '../../lib/api'
+import { downloadApiFile } from '../../lib/download'
 import { formatKg, formatLiters, millToday } from '../../lib/format'
 import { uuidv4 } from '../../offline/ids'
 
@@ -282,23 +283,9 @@ export function failedChecks(results) {
 
 // --- downloads --------------------------------------------------------------------------------
 
-// A file of the API (the ZIP of a submission): through the blob path of lib/api.js, saved with
-// the name of the answer's Content-Disposition (never personal data in it, §1.4).
-export async function downloadFile(path, fallbackName) {
-  const { blob, headers } = await apiFetchBlob(path)
-  const disposition = headers?.get?.('Content-Disposition') || ''
-  const match = /filename="([^"]+)"/.exec(disposition)
-  const name = match ? match[1] : fallbackName
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-  return { name, size: blob.size, type: blob.type }
-}
+// A file of the API (the ZIP of a submission): through lib/download.js, saved to disk with the
+// name of the answer's Content-Disposition (never personal data in it, §1.4), never opened in a tab.
+export const downloadFile = (path, fallbackName) => downloadApiFile(path, fallbackName)
 
 // --- reads shared by the tabs and the flyout ---------------------------------------------------
 

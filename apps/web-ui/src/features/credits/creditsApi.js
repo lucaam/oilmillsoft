@@ -4,7 +4,8 @@
 // arithmetic on decimal strings (never floats: amounts are cents).
 import { useMemo, useRef } from 'react'
 import i18n from '../../i18n'
-import { ApiError, apiFetch, apiFetchBlob, describeError } from '../../lib/api'
+import { ApiError, apiFetch, describeError } from '../../lib/api'
+import { downloadApiFile } from '../../lib/download'
 import { formatEuro, lineAmount } from '../../lib/format'
 import { uuidv4 } from '../../offline/ids'
 
@@ -97,18 +98,9 @@ export const oilAmount = (kg, valuePerKg) => lineAmount(valuePerKg, kg)
 
 // --- downloads ------------------------------------------------------------------------------
 
+// a CSV export, saved to disk with the server's name (lib/download.js)
 export async function downloadCsv(path, filename) {
-  const { blob, headers } = await apiFetchBlob(path)
-  const disposition = headers?.get?.('Content-Disposition') || ''
-  const match = /filename="([^"]+)"/.exec(disposition)
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = match ? match[1] : filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  await downloadApiFile(path, filename)
 }
 
 // --- reads shared by the flyouts --------------------------------------------------------------

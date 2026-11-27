@@ -27,7 +27,8 @@ import ComplianceBadges from '../features/compliance/ComplianceBadges'
 import CustomerCompliancePanel from '../features/compliance/CustomerCompliancePanel'
 import { DESTINATIONS, FASCICOLO_STATUSES, STATUSES, STATUS_COLOR, complianceErrorText, progressOf } from '../features/compliance/complianceModel'
 import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
-import { apiFetch, apiFetchBlob, nextPagePath, onDataChanged } from '../lib/api'
+import { apiFetch, nextPagePath, onDataChanged } from '../lib/api'
+import { downloadApiFile } from '../lib/download'
 import { formatKg } from '../lib/format'
 
 // the server's cap for this view: a campaign's customers in one request, evaluated together
@@ -59,11 +60,6 @@ async function fetchView(filters) {
     next = nextPagePath(page?.next)
   }
   return { meta, rows: [...rows.values()] }
-}
-
-function filenameOf(headers, fallback) {
-  const match = /filename="?([^";]+)"?/.exec(headers?.get?.('Content-Disposition') || '')
-  return match ? match[1] : fallback
 }
 
 // "Autoconsumo" (docs/specs/amministrazione-sian-pacchetti.md §3.5), route /self_use for the
@@ -131,15 +127,7 @@ export default function SelfUsePage({ user }) {
     setExportError('')
     try {
       const query = queryOf(filters)
-      const { blob, headers } = await apiFetchBlob(`/compliance/self-use/export.csv${query ? `?${query}` : ''}`)
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = filenameOf(headers, 'autoconsumo.csv')
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      await downloadApiFile(`/compliance/self-use/export.csv${query ? `?${query}` : ''}`, 'autoconsumo.csv')
     } catch (exportFailure) {
       setExportError(complianceErrorText(t, exportFailure, 'compliance.selfuse.export_failed'))
     } finally {

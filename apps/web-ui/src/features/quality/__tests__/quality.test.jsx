@@ -263,7 +263,7 @@ describe('the quality page', { timeout: 20_000 }, () => {
     const { writes } = server([
       [/^GET \/quality\/laboratories\//, []], [/^GET \/quality\/panels\//, []],
       [/^GET \/quality\/tanks\/\?/, page([TANK_VIEW])],
-      [/^POST \/quality\/tanks\/4\/sign\/$/, () => ({ raw: { ok: true, status: 200, headers: new Headers({ 'Content-Type': 'application/pdf' }), blob: async () => new Blob(['%PDF']) } })],
+      [/^POST \/quality\/tanks\/4\/sign\/$/, () => ({ raw: { ok: true, status: 200, headers: new Headers({ 'Content-Type': 'application/pdf' }), blob: async () => new Blob(['%PDF'], { type: 'application/pdf' }) } })],
     ])
     renderPage(office)
     const row = await screen.findByTestId('quality-tank-row-S1')
@@ -316,6 +316,43 @@ describe('the quality page', { timeout: 20_000 }, () => {
     expect(writes[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     expect(await screen.findByTestId('quality-sample-row-C26-0001')).toBeInTheDocument()
     expect(toasts.at(-1)).toMatchObject({ title: 'Campione C26-0001 registrato.' })
+  })
+
+  // the certificate is a file of the protected archive: a blob: URL has the app's origin, so it is
+  // saved to disk with the server's name, never opened in a tab (lib/download.js)
+  it('downloads the certificate of an analysis with the server\'s name, never opening it in a tab', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue({})
+    const saved = []
+    const made = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() { saved.push(this.download) })
+    const { createObjectURL, revokeObjectURL } = URL
+    URL.createObjectURL = vi.fn((blob) => {
+      made.push(blob)
+      return 'blob:certificate'
+    })
+    URL.revokeObjectURL = vi.fn()
+    try {
+      const xhtml = '<html xmlns="http://www.w3.org/1999/xhtml"><script>alert(1)</script></html>'
+      const { reads } = server([
+        [/^GET \/quality\/analyses\/9\/certificate\/$/, () => ({ raw: { ok: true, status: 200, json: async () => null, blob: async () => new Blob([xhtml], { type: 'application/xml' }),
+          headers: new Headers({ 'Content-Type': 'application/xml', 'Content-Disposition': "attachment; filename*=utf-8''rapporto%20118-26.xml" }) } })],
+        [/^GET \/quality\/analyses\/\?/, page([{ ...ANALYSIS, certificate: { filename: 'rapporto 118-26.xml' }, classification_ids: [], voided: false, laboratory: null, panel: null, proposal: { out_of_range: [] },
+          parameters: [], readings: [] }])],
+        [/^GET \/quality\/laboratories\//, []], [/^GET \/quality\/panels\//, []],
+      ])
+      renderPage(office, '/quality?tab=analyses')
+      fireEvent.click(await screen.findByTestId('quality-analysis-certificate-9'))
+      await waitFor(() => expect(saved).toEqual(['rapporto 118-26.xml']))
+      expect(reads).toContain('/quality/analyses/9/certificate/')
+      expect(open).not.toHaveBeenCalled()
+      expect(made[0].type).toBe('application/octet-stream')
+      expect(toasts).toEqual([])
+    } finally {
+      open.mockRestore()
+      click.mockRestore()
+      URL.createObjectURL = createObjectURL
+      URL.revokeObjectURL = revokeObjectURL
+    }
   })
 
   it('shows the lines read-only to the office and editable by an administrator', async () => {

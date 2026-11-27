@@ -303,10 +303,17 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     { title: t('sian.fields.due_date'), description: <DueBadge line={line} /> },
     { title: t('sian.fields.campaign'), description: line.campaign?.label ?? '—' },
     { title: t('sian.fields.subject'), description: <span data-test-subj="sian-op-subject">{subjectLabel(line, t)}{line.is_third_party ? ` · ${t('sian.third_party')}` : ''}</span> },
-    // WH-P: the "committente" of a triangulation of the own account (guida v6 p. 83), by its id
-    ...(line.principal_customer_id ? [{
+    // WH-P: the "committente" of a triangulation of the own account (guida v6 p. 83): its customer
+    // number ({id, customer_number}, never a name), else its id (a backend that sends only that)
+    ...(line.principal_customer?.customer_number || line.principal_customer_id || line.principal_customer?.id ? [{
       title: t('sian.fields.principal_customer'),
-      description: <span data-test-subj="sian-op-principal-customer">{t('sian.principal_customer_id', { id: line.principal_customer_id })}</span>,
+      description: (
+        <span data-test-subj="sian-op-principal-customer">
+          {line.principal_customer?.customer_number
+            ? t('sian.principal_customer_number', { number: line.principal_customer.customer_number })
+            : t('sian.principal_customer_id', { id: line.principal_customer_id ?? line.principal_customer?.id })}
+        </span>
+      ),
     }] : []),
     { title: t('sian.fields.tank'), description: [tankText(line.tank), tankText(line.tank_to)].filter(Boolean).join(' → ') || '—' },
     { title: t('sian.fields.lot'), description: line.lot?.lot_code ?? '—' },

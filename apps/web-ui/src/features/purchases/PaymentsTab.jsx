@@ -36,7 +36,7 @@ import { ReasonModal, WarningsCallout } from './PurchaseModals'
 import {
   PAYMENT_METHODS, SHORT_REASON_MIN, VOID_KINDS, errorText, loadPayables, loadPayments, paths, recordPayment, voidPayment, warningText,
 } from './purchasesApi'
-import { amountOfCents, centsOf, dayText, euroText, partyText } from './purchasesModel'
+import { amountOfCents, centsOf, dayText, euroText, partyText, supplierSortValue, supplierText } from './purchasesModel'
 import { PayableBadge } from './IntakesTab'
 import useList from './useList'
 import useWrite from './useWrite'
@@ -222,7 +222,8 @@ export default function PaymentsTab({ user }) {
   const payableColumns = [
     { field: 'due_date', name: t('purchases.payables.due_date'), render: dayText },
     { field: 'kind', name: t('purchases.payables.target'), render: (_kind, row) => targetText(t, row) },
-    { field: 'supplier_id', name: t('purchases.common.supplier'), render: (id) => `#${id}` },
+    // the supplier the row names (number and name), else its id (a backend that sends the id only)
+    { field: 'supplier_id', name: t('purchases.common.supplier'), render: (_id, row) => supplierText(row), sortable: supplierSortValue },
     { field: 'delivered_on', name: t('purchases.payables.delivered_on'), render: dayText },
     { field: 'amount', name: t('purchases.payables.amount'), render: euroText },
     { field: 'paid', name: t('purchases.payables.paid'), render: euroText },
