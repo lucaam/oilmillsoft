@@ -173,7 +173,10 @@ def contract_payload(contract, *, warnings=None):
         "payment_terms_days": contract.payment_terms_days, "payment_terms": contract.payment_terms,
         "delivery_terms": contract.delivery_terms, "signed_on": _day(contract.signed_on), "signed_file": _file(contract.signed_file),
         "derogation_reason": contract.derogation_reason, "notes": contract.notes,
-        "duration_warning": purchases.duration_warning(contract.start_date, contract.end_date) if contract.start_date else None,
+        "duration_warning": (purchases.duration_warning(contract.start_date, contract.end_date, contract.derogation_reason)
+                             if contract.start_date else None),
+        # domain fix B-6 (D.Lgs. 198/2021 art. 3 c. 4): the end the law gives a short contract without a derogation
+        "conventional_end_date": _day(purchases.conventional_end(contract)),
         "prices": [{"id": row.id, "valid_from": _day(row.valid_from), "kind": row.kind, "category": row.category,
                     "premium": row.premium, "cultivar_id": row.cultivar_id, "unit_price": price_text(row.unit_price)}
                    for row in contract.prices.order_by("-valid_from", "kind", "category", "premium", "id")],

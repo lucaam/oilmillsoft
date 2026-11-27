@@ -24,7 +24,9 @@ same number and date (``regenerate``, a new file; after 5 days the warning
   invoice of its series; the file's Causale states the payments' effettuazione, ``effettuazione_text``,
   art. 21 c. 2 lett. g-bis), ``deferred_late {deadline}``, ``courtesy_copy_required``, ``vat_number_checksum``,
   ``tax_code_checksum``, ``bollo_applied``, ``resend_after_5_days {days, notified_on}``: from the
-  date of the NS, ``rejected_at``).
+  date of the NS, ``rejected_at``); ``self_invoice_late {days, term_days, effettuazione}`` (domain fix of
+  wave H, M-6: the self-invoice of a purchase from an exempt producer, 12 days from the earliest of the
+  deliveries and the payments allocated to them, ``purchase_term_start``; a warning, never a block).
 - ``generate(einvoice_id, *, actor, link_payments=True) -> (einvoice, warnings)``: in one
   transaction and in the lock order of §1.4 (review #4): the draft's row, its customer
   (``credits.lock_customer``, FOR NO KEY UPDATE: the final review of wave G), the partite by id
@@ -207,6 +209,28 @@ def _term_start(einvoice, issued_on):
     return day, ticket_id
 
 
+def purchase_term_start(einvoice):
+    """The day the 12 days of the self-invoice of a purchase run from (domain fix of wave H, M-6): the
+    earliest among the deliveries of its olives (``OliveIntake.received_at``), its bulk oil bought
+    (``OilPurchase.purchased_at``) and the supplier payments allocated to them (``paid_on``, not voided: a
+    payment before the delivery effects the operation, art. 6 c. 4). None for any other invoice."""
+    if not einvoice.self_invoice or einvoice.source != EInvoice.SOURCE_PURCHASE:
+        return None
+    from ...models import SupplierPaymentAllocation
+
+    lines = list(einvoice.lines.filter(Q(olive_intake__isnull=False) | Q(oil_purchase__isnull=False))
+                 .select_related("olive_intake", "oil_purchase"))
+    days = [timezone.localtime(line.olive_intake.received_at).date() for line in lines if line.olive_intake_id]
+    days += [timezone.localtime(line.oil_purchase.purchased_at).date() for line in lines if line.oil_purchase_id]
+    intake_ids = {line.olive_intake_id for line in lines if line.olive_intake_id}
+    purchase_ids = {line.oil_purchase_id for line in lines if line.oil_purchase_id}
+    if intake_ids or purchase_ids:
+        paid = (SupplierPaymentAllocation.objects.filter(payment__voided_at__isnull=True)
+                .filter(Q(intake_id__in=intake_ids) | Q(oil_purchase_id__in=purchase_ids)).values_list("payment__paid_on", flat=True))
+        days += list(paid)
+    return min(days) if days else None
+
+
 DATE_BEFORE_PREVIOUS = "La data precede quella dell'ultima fattura della serie: le date seguono la numerazione."
 
 
@@ -281,6 +305,13 @@ def checks(einvoice, *, today=None, regenerate=False):
         if days > term:
             extra = {"ticket_id": ticket_id} if ticket_id else {}
             warnings.append(_warning("invoice_late", days=days, term_days=term, effettuazione=start.isoformat(), **extra))
+        purchase_start = purchase_term_start(einvoice)
+        if purchase_start is not None and (today - purchase_start).days > term:
+            # domain fix of wave H (M-6): the self-invoice of a purchase from an exempt producer (art. 34 c. 6,
+            # TU art. 133 c. 5) follows art. 21: 12 days from the effettuazione (art. 6 cc. 1 and 4: the
+            # delivery, or a payment before it); a warning, never a block
+            warnings.append(_warning("self_invoice_late", days=(today - purchase_start).days, term_days=term,
+                                     effettuazione=purchase_start.isoformat()))
     if channel["courtesy_copy"] or einvoice.status == EInvoice.STATUS_ISSUED_NOT_DELIVERED:
         warnings.append(_warning("courtesy_copy_required"))
     if einvoice.stamp_duty_virtual:

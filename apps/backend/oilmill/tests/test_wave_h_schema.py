@@ -81,6 +81,8 @@ from oilmill.tests.factories import (
 D = Decimal
 SEED_CODES = importlib.import_module("oilmill.migrations.0111_h0_seed_own_account_codes")
 SEED_THRESHOLDS = importlib.import_module("oilmill.migrations.0112_h0_seed_thresholds_references")
+# the domain fix of wave H (B-1, B-2): the units "kg or litres" and the guide's descriptions over 0111
+HFD_CODES = importlib.import_module("oilmill.migrations.0133_hfd_reseed_codes_references")
 SCHEMA = importlib.import_module("oilmill.migrations.0110_h0_schema")
 ROLES = ("superuser", "admin", "office", "tablet", "forklift", "viewer")
 
@@ -93,6 +95,7 @@ def _refused(create):
 def _reseed():
     """The rows of the wave H seeds (a transactional test elsewhere may have flushed them)."""
     SEED_CODES.seed_codes(django_apps, None)
+    HFD_CODES.reseed(django_apps, None)
     SEED_THRESHOLDS.seed(django_apps, None)
 
 
@@ -341,7 +344,8 @@ WAVE_H_POLICY_DEFAULTS = {
         "booking_window_days": 14, "booking_cutoff_hours": 12, "booking_cancel_cutoff_hours": 6, "booking_no_show_limit": 2,
         "booking_queue_priority": "none", "booking_overbooking_ratio": D("1.00"), "booking_retention_days": 90,
     },
-    "labels": {"tmc_default_months": 18, "tmc_warning_months": 24, "third_party_label_mode": "lot_only"},
+    "labels": {"tmc_default_months": 18, "tmc_warning_months": 24, "third_party_label_mode": "lot_only",
+               "label_quantity_min_digit_mm": None},  # the domain fix of wave H (M-7): no threshold by default
     "retail": {
         "retail_require_rt_document": "require", "retail_s0_period": "weekly", "retail_return_restock": False,
         "retail_bulk_sale": "confirm", "retail_void_roles": "admins",
@@ -582,8 +586,10 @@ def test_the_seeded_codes_of_the_own_account():
     assert {code for code in OLIVE_CODES if rows[code].unit == "kg"} == OLIVE_CODES
     # the oil of B1, B2 and B3 goes into a tank (H0-4), the olives alone do not
     assert {code for code in OLIVE_CODES if rows[code].requires_tank} == {"B1", "B2", "B3"}
-    assert {code: rows[code].unit for code in ("C8", "X", "S0", "S6", "S9", "C0", "S1", "S10", "Q", "F")} == {
-        "C8": "l", "X": "kg_l", "S0": "l", "S6": "l", "S9": "l", "C0": "kg", "S1": "kg", "S10": "kg", "Q": "kg", "F": "kg"}
+    # the domain fix of wave H (B-1, 0133): the oil in kg with its tank or in litres with its lot (guida v6 p. 61)
+    assert {code: rows[code].unit for code in ("C8", "X", "S0", "S6", "S9", "C0", "S1", "S10", "C7", "Q", "F")} == {
+        "C8": "l", "X": "kg_l", "S0": "l", "S6": "l", "S9": "l", "C0": "kg_or_l", "S1": "kg_or_l", "S10": "kg_or_l", "C7": "kg",
+        "Q": "kg", "F": "kg"}
     assert {code for code in rows if rows[code].requires_lot} == {"C8", "X", "S0", "S6", "S9"}
     assert {code for code in rows if rows[code].requires_category_end} == {"X", "F", "M3", "M4"}
     assert rows["A1"].requires_document and rows["S1"].requires_document and not rows["AP"].requires_document
@@ -597,7 +603,7 @@ def test_the_seeded_codes_of_the_own_account():
     # idempotent, and the codes of 0082 are left alone
     SEED_CODES.seed_codes(django_apps, None)
     assert SianOperationCode.objects.filter(code__in=WAVE_H_CODES).count() == len(WAVE_H_CODES)
-    assert SianOperationCode.objects.filter(code="C4").count() == 1
+    assert SianOperationCode.objects.filter(code="C4").count() <= 1  # 0082's, never seeded again here
 
 
 @pytest.mark.django_db

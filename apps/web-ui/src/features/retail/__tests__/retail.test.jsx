@@ -53,7 +53,7 @@ const ARTICLE = { id: 4, code: 'EVO075', name: 'Olio del Frantoio', category: 'e
 const RUN = { id: 11, lot_code: 'L26-0004', category: 'evo', best_before: '2028-05-20', harvest_campaign: '', is_organic: false, certification: '' }
 const CATALOGUE = {
   date: '2026-11-26', price_list: { id: 1, name: 'Listino 2026', valid_from: '2026-07-01' }, byproducts: [],
-  products: [{ article: ARTICLE, run: RUN, category_pending: false, available_units: 20, reserved_units: 0, price_list_item_id: 9,
+  products: [{ article: ARTICLE, run: RUN, available_units: 20, reserved_units: 0, price_list_item_id: 9,
     unit_price: '12.0000', vat_rate: '4.00', vat_included: true, unit_gross: '12.00' }],
 }
 const LINE = { id: 31, kind: 'finished_product', article: ARTICLE, run: RUN, format: FORMAT, byproduct: null, units: 2, returned_units: 0, liters: '1.50',
@@ -208,21 +208,21 @@ describe('the counter page', () => {
   it('asks the confirmation of a warning and books again with it acknowledged', async () => {
     let calls = 0
     const { writes } = server([
-      ['/retail/catalogue/', { ...CATALOGUE, products: [{ ...CATALOGUE.products[0], category_pending: true }] }], ['/retail/rt-status/', RT_STATUS],
+      ['/retail/catalogue/', CATALOGUE], ['/retail/rt-status/', RT_STATUS],
       [/^POST \/retail\/sales\/$/, () => {
         calls += 1
         return calls === 1
-          ? [{ code: 'confirmation_required', detail: 'Conferma', warnings: [{ code: 'sale_category_pending', lot_code: 'L26-0004' }] }, 409]
+          ? [{ code: 'confirmation_required', detail: 'Conferma', warnings: [{ code: 'byproduct_unverified', byproduct_id: 3 }] }, 409]
           : [{ sale: DRAFT, warnings: [] }, 201]
       }],
     ])
     wrap(<SaleTab user={office} />)
     fireEvent.click(await screen.findByTestId('retail-add-4-11'))
     fireEvent.click(screen.getByTestId('retail-draft'))
-    expect(await screen.findByTestId('retail-to-confirm-sale_category_pending')).toHaveTextContent('L26-0004')
+    expect(await screen.findByTestId('retail-to-confirm-byproduct_unverified')).toHaveTextContent('184-bis')
     fireEvent.click(screen.getByTestId('retail-acknowledge'))
     await screen.findByTestId('retail-draft-panel')
-    expect(writes[1].body.acknowledge).toEqual(['sale_category_pending'])
+    expect(writes[1].body.acknowledge).toEqual(['byproduct_unverified'])
   })
 
   it('says what the till printed differs from the sale', async () => {

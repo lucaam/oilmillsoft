@@ -82,8 +82,9 @@ test('WH-E-2: the label of a classified lot shows its statements, and the unveri
     const format = await b.format('BOT075')
     const template = await ok(await b.client.post('/labels/templates/', { code: `T${unique()}`, name: 'Etichetta del collaudo', width_mm: '70', height_mm: '50' }),
       'template')
+    // the storage conditions are mandatory on the label (the domain fix of wave H, A-3)
     const article = await ok(await b.client.post('/labels/articles/', { code: `L${unique()}`, name: 'Olio del collaudo', category: 'evo', format_id: format.id,
-      template_id: template.id }), 'article')
+      template_id: template.id, storage_text: 'Conservare al riparo dalla luce e dal calore' }), 'article')
     const proposal = await b.client.getJson(`/labels/tmc-proposal/?performed_on=${new Date().toISOString().slice(0, 10)}`)
     const { lot_code: lot, run } = await ok(await b.client.post('/finished-goods/lots/', {
       tank_id: tank.id, bulk_kg: '13.74', category: 'evo', best_before: proposal.best_before, harvest_campaign: '2026/2027',
@@ -175,4 +176,61 @@ test('WH-E-3: a lot of the mill produces its stock, and a movement out lowers it
     await expect(history).toContainText(/Omaggio|Gift/)
     await expect(history).toContainText(/Produzione|Production/)
   })
+})
+
+// a 1×1 PNG: the EU organic logo of the test (the archive checks the bytes are a PNG)
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+
+test('WH-E-4: the office uploads the EU organic logo of an article from its form', async ({ page }) => {
+  // the domain fix of wave H (A-4, Reg. UE 2018/848 art. 32): a label with the organic statement prints the logo
+  const article = await withAdmin(async (b) => {
+    const format = await b.format('BOT075')
+    return ok(await b.client.post('/labels/articles/', { code: `B${unique()}`, name: 'Olio biologico del collaudo', category: 'evo',
+      format_id: format.id, storage_text: 'Conservare al riparo dalla luce', claim_organic: true, organic_control_code: 'IT-BIO-009' }), 'article')
+  })
+  expect(article.warnings.map((warning) => warning.code)).toContain('organic_logo_missing')
+  await loginAs(page, 'office')
+  await page.goto('/products')
+  const row = page.locator(`[data-test-subj="article-row-${article.code}"]`)
+  await expect(row).toBeVisible()
+  await row.locator('[data-test-subj="article-edit"]').click()
+  const flyout = page.locator('[data-test-subj="article-flyout"]')
+  await expect(flyout.locator('[data-test-subj="article-organic_logo-current"]')).toContainText(/Nessun logo caricato|No logo uploaded/)
+  await flyout.locator('[data-test-subj="article-organic_logo"]').setInputFiles({ name: 'logo-bio.png', mimeType: 'image/png', buffer: PNG })
+  const sent = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith(`/api/v1/labels/articles/${article.id}/organic-logo/`))
+  await flyout.locator('[data-test-subj="article-organic_logo-upload"]').click()
+  const answer = await sent
+  expect(answer.status(), await answer.text()).toBe(201)
+  expect((await answer.json()).organic_logo).toMatchObject({ content_type: 'image/png' })
+  await expect(flyout.locator('[data-test-subj="article-organic_logo-current"]')).toContainText(/Logo caricato|Logo uploaded/)
+})
+
+test('WH-E-5: the print of an article that declares the acidity edits the maximum values at the TMC of the lot', async ({ page }) => {
+  // the domain fix of wave H (A-5, Reg. UE 2022/2104 art. 10 lett. d): the lot's data, never below its analysis
+  const { run, article } = await withAdmin(async (b) => {
+    const tank = await millOil(b, '200.00')
+    const format = await b.format('BOT075')
+    const created = await ok(await b.client.post('/labels/articles/', { code: `A${unique()}`, name: 'Olio con acidità', category: 'evo',
+      format_id: format.id, storage_text: 'Conservare al riparo dalla luce', claim_acidity: true }), 'article')
+    const lot = await ok(await b.client.post('/finished-goods/lots/', { tank_id: tank.id, bulk_kg: '13.74', category: 'evo',
+      lines: [{ format_id: format.id, units: 20 }] }), 'lot of the mill')
+    return { run: lot.run, article: created }
+  })
+  await loginAs(page, 'office')
+  await page.goto('/products?tab=prints')
+  await page.locator('[data-test-subj="label-print-new"]').click()
+  const flyout = page.locator('[data-test-subj="label-print-flyout"]')
+  await expect(flyout.locator(`[data-test-subj="label-print-lot"] option[value="${run.id}"]`)).toBeAttached()
+  await flyout.locator('[data-test-subj="label-print-lot"]').selectOption(String(run.id))
+  await flyout.locator('[data-test-subj="label-print-article"]').selectOption(String(article.id))
+  const panel = flyout.locator('[data-test-subj="label-lot-tmc"]')
+  await expect(panel).toBeVisible()
+  await panel.locator('[data-test-subj="label-lot-tmc-tmc_max_acidity"]').fill('0.40')
+  await panel.locator('[data-test-subj="label-lot-tmc-tmc_max_peroxides"]').fill('12')
+  const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1/labels/lots/${run.id}/label-data/`))
+  await panel.locator('[data-test-subj="label-lot-tmc-save"]').click()
+  const answer = await saved
+  expect(answer.status(), await answer.text()).toBe(200)
+  expect(await answer.json()).toMatchObject({ tmc_max_acidity: '0.40', tmc_max_peroxides: '12.0', tmc_max_waxes: null })
+  await expect(panel.locator('[data-test-subj="label-lot-tmc-save"]')).toBeDisabled()
 })

@@ -15,6 +15,7 @@ from oilmill.models import (
     AuditEvent,
     BottlingRun,
     CategoryLabelText,
+    DopCertification,
     LabelPrint,
     LabelTemplate,
     OriginLabelText,
@@ -47,6 +48,7 @@ from oilmill.tests.whe_helpers import (
     mill_data,
     mill_lot,
     mill_oil,
+    organic_logo,
     print_body,
     ready,
     template,
@@ -313,10 +315,21 @@ def test_e04_the_acidity_needs_peroxides_waxes_and_the_uv_of_an_analysis():
     assert refused.extra["missing"] == ["peroxide_value", "waxes", "k232", "k_ext"]
     OilAnalysisFactory(sample=sample, free_acidity=D("0.25"), peroxide_value=D("7.5"), waxes=D("90"), k232=D("1.85"),
                        k_ext=D("0.12"), k_ext_wavelength="270", report_number="RP-77", report_date=timezone.localdate())
+    # the domain fix of wave H (A-5, Reg. UE 2022/2104 art. 10 lett. d): the maximum values foreseen at the TMC, the
+    # lot's, entered by the user; the analysis stays the evidence and none of them goes below it
+    refused = _refused(lambda: _compose(run, fmt, acid, layout), 409, "label_data_missing")
+    assert refused.extra["fields"] == ["tmc_max_acidity", "tmc_max_peroxides", "tmc_max_waxes", "tmc_max_k232", "tmc_max_k270"]
+    maxima = {"tmc_max_acidity": "0.40", "tmc_max_peroxides": "12.0", "tmc_max_waxes": "150", "tmc_max_k232": "2.20",
+              "tmc_max_k270": "0.18"}
+    refused = _refused(lambda: labels.update_lot_data(run.id, {**maxima, "tmc_max_acidity": "0.20"}, actor=None), 409,
+                       "tmc_max_below_analysis")
+    assert (refused.extra["field"], refused.extra["analysis_value"]) == ("tmc_max_acidity", "0.25")
+    labels.update_lot_data(run.id, maxima, actor=None)
     content, _warnings = _compose(run, fmt, acid, layout)
-    (line, report) = [block for block in content["panels"]["back"] if block["field"] == "acidity"][0]["lines"]
-    assert line == "Acidità 0,25 %; perossidi 7,5 meq O2/kg; cere 90 mg/kg; K232 1,85; K270 0,12"
-    assert report.startswith("Rapporto di prova n. RP-77")
+    (line,) = [block for block in content["panels"]["back"] if block["field"] == "acidity"][0]["lines"]
+    assert line == ("Valori massimi previsti alla data del termine minimo di conservazione: acidità 0,40 %; numero di perossidi "
+                    "12,0 meq O2/kg; cere 150 mg/kg; K232 2,20; K270 0,18")
+    assert "Rapporto di prova" not in " ".join(_lines(content))
 
 
 def test_organoleptic_terms_need_a_panel_and_always_warn():
@@ -333,20 +346,38 @@ def test_organoleptic_terms_need_a_panel_and_always_warn():
 def test_e05_organic_and_dop_only_on_a_lot_that_carries_them():
     run, fmt, _item, layout = ready()
     organic = article(fmt, claim_organic=True, organic_control_code="IT-BIO-009")
+    organic_logo(organic)
+    organic.refresh_from_db()
     _refused(lambda: _compose(run, fmt, organic, layout), 409, "organic_claim_not_supported")
     no_code = article(fmt, claim_organic=True)
-    assert _refused(lambda: _compose(run, fmt, no_code, layout), 409, "label_data_missing").extra["fields"] == ["organic_control_code"]
+    # the domain fix of wave H (A-4, Reg. UE 2018/848 art. 32): the EU logo is required with the code
+    assert _refused(lambda: _compose(run, fmt, no_code, layout), 409, "label_data_missing").extra["fields"] == [
+        "organic_control_code", "organic_logo"]
     BottlingRun.objects.filter(pk=run.pk).update(is_organic=True)
     content, _warnings = _compose(run, fmt, organic, layout)
-    assert "Biologico - IT-BIO-009" in _lines(content, "front")
+    assert "Biologico" in _lines(content, "front")
+    (block,) = [block for block in content["panels"]["front"] if block["field"] == "organic"]
+    # the code and the place of farming (from the lot's origin "1") in the same visual field as the logo
+    assert block["lines"] == ["IT-BIO-009", "Agricoltura Italia"] and block["image"]["file_id"] == organic.organic_logo_id
+    OriginLabelText.objects.create(origin_code="3", text="Miscela di oli di oliva comunitari", verified=True, verified_at=timezone.now())
+    BottlingRun.objects.filter(pk=run.pk).update(origin_code="3")
+    content, _warnings = _compose(run, fmt, organic, layout)
+    assert [block for block in content["panels"]["front"] if block["field"] == "organic"][0]["lines"][1] == "Agricoltura UE"
+    BottlingRun.objects.filter(pk=run.pk).update(origin_code="1")
     # DOP: "atto a divenire" until the C9 of its oil is registered (guida v6 p. 104)
     dop = article(fmt, claim_dop=True)
     BottlingRun.objects.filter(pk=run.pk).update(certification="dop", certification_name="Terra di Bari", origin_code="13")
     OriginLabelText.objects.create(origin_code="13", text="DOP Terra di Bari", verified=True, verified_at=timezone.now())
     _refused(lambda: _compose(run, fmt, dop, layout), 409, "dop_claim_not_certified")
+    # the domain fix of wave H (A-2): a C9 line alone does not certify; the certification of the tank's oil after
+    # its last load and before the bottling does (test_hfd_sian.py records it through the service)
     c9 = SianOperationCode.objects.filter(code="C9").first()  # seeded by 0111 (H0-5)
     SianOperationFactory(code=c9, source_key="manual:" + "c" * 32, status="confirmed", tank=run.tank, operation_date=run.performed_on,
                          customer=None, is_third_party=False, olives_kg=None, oil_kg=D("100.00"))
+    _refused(lambda: _compose(run, fmt, dop, layout), 409, "dop_claim_not_certified")
+    DopCertification.objects.create(tank=run.tank, certified_at=run.performed_at - timedelta(days=1), kg=D("100.00"),
+                                    certification="dop", certification_name="Terra di Bari", certificate_number="C-1",
+                                    certificate_date=run.performed_on - timedelta(days=1), certifying_body="OdC")
     content, _warnings = _compose(run, fmt, dop, layout)
     assert "DOP Terra di Bari" in _lines(content, "front")
 

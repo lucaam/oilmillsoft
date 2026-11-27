@@ -298,11 +298,24 @@ def record_production(run, *, actor):
     return movements
 
 
+def lot_origin_keys(run) -> set:
+    """The provenance group of the oil of a lot, ``{(is_organic, certification, certification_name)}``
+    (services.partita.partita_group_key's shape): what its emptying (X) carries into the tank (A-1)."""
+    certification = (run.certification or "").strip().lower()
+    return {(bool(run.is_organic), certification, (run.certification_name or "").strip() if certification else "")}
+
+
 def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_note=None, quarantine=False, reason="",
-                    tank=None, kg=None, category_end="", retail_sale=None):
+                    tank=None, kg=None, category_end="", retail_sale=None, acknowledge=None, counterparty=None,
+                    document_number="", document_date=None):
     """A movement of (lot, format) of the mill: ``(movement, warnings)``. See the module. The caller
     holds the transaction; here the locks: the tank of an emptying (7), then the lot (11).
-    ``retail_sale``: the counter sale of a ``retail_sale`` or of its ``return`` (WH-R)."""
+    ``retail_sale``: the counter sale of a ``retail_sale`` or of its ``return`` (WH-R). ``acknowledge``:
+    the warnings confirmed of an emptying (``tank_mixed_origin`` with the policy ``confirm``). ``counterparty``,
+    ``document_number``, ``document_date``: the wholesale customer of a ``return`` and its transport document
+    (the C8's, domain fix M-2)."""
+    if (counterparty is not None or document_number) and kind != FGM.KIND_RETURN:
+        raise FinishedGoodsError(400, "invalid_counterparty", "Cliente e documento solo per un reso.", field="customer_id")
     if kind not in FGM.DIRECTIONS or kind == FGM.KIND_PRODUCTION:
         raise FinishedGoodsError(400, "invalid_kind", "Tipo di movimento non valido.", field="kind")
     units = _units(units)
@@ -354,10 +367,15 @@ def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_no
             if category_end not in oc.LABELS:
                 raise FinishedGoodsError(400, "invalid_category", "Categoria finale non valida.", field="category_end")
             bulk_kg = stock.parse_quantity(kg, "kg") if kg not in (None, "") else (liters * run.density_implied).quantize(CENT)
-            tank_movement, move_warnings = stock.move(
+            # the domain fix of wave H (A-1): the oil emptied carries the lot's provenance (organic, DOP/IGP
+            # and its denomination) into the tank, so that a mix with oil of another provenance is seen
+            # (``tank_mixed_origin``, the tank's qualification after it, its ``mix:<id>`` line); the "a
+            # freddo" is lost as before (services.quality_cold)
+            tank_movement, move_warnings = stock._move(
                 kind=TankMovement.KIND_EMPTYING_LOAD, tank=storage, owner=None, kg=bulk_kg, liters=liters,
                 density=(bulk_kg / liters).quantize(Decimal("0.0001")) if liters > 0 else None, actor=actor,
                 reason=reason or f"Svuotamento del lotto {run.lot_code}", document_ref=run.lot_code, occurred_at=moment,
+                origin_keys=lot_origin_keys(run), acknowledge=sorted(acknowledge) if acknowledge is not None else None,
             )
             warnings.extend(move_warnings)
         else:
@@ -365,7 +383,8 @@ def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_no
         movement = FGM.objects.create(
             run=run, format=fmt, units=units, liters=liters, kind=kind, direction=FGM.DIRECTIONS[kind], occurred_at=moment,
             quarantine=quarantine, delivery_note=delivery_note, reason=(reason or "")[:200], created_by=_user(actor),
-            tank_movement=tank_movement, category_end=category_end, retail_sale=retail_sale,
+            tank_movement=tank_movement, category_end=category_end, retail_sale=retail_sale, counterparty=counterparty,
+            document_number=(document_number or "")[:40], document_date=document_date,
         )
         _after_write(movement, run, fmt, actor=actor, event="finished_goods.movement_recorded")
     return movement, warnings
@@ -384,9 +403,46 @@ def record(data, *, actor):
     if run_id is None or not BottlingRun.objects.filter(pk=run_id).exists():
         raise FinishedGoodsError(400, "invalid_run", "Lotto non trovato.", field="run_id")
     reason = _reason(data.get("reason"), required=kind in REASON_KINDS)
+    acknowledge = data.get("acknowledge")
+    if acknowledge is not None and (not isinstance(acknowledge, list) or not all(isinstance(code, str) for code in acknowledge)):
+        raise FinishedGoodsError(400, "invalid_acknowledge", "acknowledge: un elenco di codici.", field="acknowledge")
+    counterparty, number, day = _return_party(data)
     return record_movement(run_id, data.get("format_id"), kind=kind, units=data.get("units"), occurred_at=data.get("occurred_at"),
                            actor=actor, reason=reason, tank=data.get("tank_id"), kg=data.get("kg"),
-                           category_end=data.get("category_end") or "")
+                           category_end=data.get("category_end") or "", acknowledge=acknowledge, counterparty=counterparty,
+                           document_number=number, document_date=day)
+
+
+def _return_party(data):
+    """``(customer, document_number, document_date)`` of a wholesale return (``customer_id``,
+    ``document_number``, ``document_date``; M-2): the customer who gives the packages back and its transport
+    document; all optional (a return without them is "vedi note" in its C8)."""
+    from ..models import Customer
+
+    customer_id = _as_id(data.get("customer_id"))
+    if data.get("customer_id") not in (None, "") and customer_id is None:
+        raise FinishedGoodsError(400, "invalid_customer", "customer_id: un id.", field="customer_id")
+    customer = None
+    if customer_id is not None:
+        customer = Customer.objects.filter(pk=customer_id).first()
+        if customer is None:
+            raise FinishedGoodsError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
+    number = data.get("document_number") or ""
+    if not isinstance(number, str) or len(number.strip()) > 40:
+        raise FinishedGoodsError(400, "invalid_document", "document_number: al massimo 40 caratteri.", field="document_number")
+    number = number.strip()
+    day = None
+    if data.get("document_date") not in (None, ""):
+        try:
+            day = date.fromisoformat(str(data["document_date"]).strip())
+        except ValueError:
+            raise FinishedGoodsError(400, "invalid_date", "document_date: una data AAAA-MM-GG.", field="document_date") from None
+        if day > timezone.localdate():
+            raise FinishedGoodsError(400, "invalid_date", "document_date: la data non può essere futura.", field="document_date")
+    if number and customer is None:
+        raise FinishedGoodsError(400, "invalid_customer", "Il documento di un reso nomina il cliente che lo emette.",
+                                 field="customer_id")
+    return customer, number, day
 
 
 def _reverse_one(original, *, reason, actor, event="finished_goods.movement_reversed"):

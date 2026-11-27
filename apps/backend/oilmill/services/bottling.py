@@ -111,6 +111,7 @@ UNCLASSIFIED_WARNING = "tl_unclassified"  # the confirmation a TL of oil "in att
 # certification (§11.2 p. 104); "12" and "14" are an oil already certified (a later C9/T24).
 ORIGIN_CODES = tuple(str(code) for code in range(1, 15))
 ORIGIN_DOP_IGP = "13"
+CERTIFIED_DOP_ORIGIN = "12"  # domain fix of wave H (A-2): a lot bottled from oil certified by its C9
 CERTIFIED_ORIGINS = frozenset({"12", "13", "14"})
 ORIGIN_LABELS = {
     "1": "Italia",
@@ -131,6 +132,7 @@ ORIGIN_LABELS = {
 }
 # the designation of a DOP/IGP lot's oil (guida v6 §11.2 p. 104), its denomination after it
 CERTIFICATION_DESIGNATION = "atto a divenire DOP/IGP"
+CERTIFIED_DESIGNATION = "DOP/IGP"  # domain fix A-2: a lot bottled from oil certified (origin "12")
 
 # --- the lot format -------------------------------------------------------------------------------
 
@@ -1119,6 +1121,14 @@ def _record_lot(order_id, *, tank_id, bulk_kg, lines, performed_at=None, categor
                                 "Un olio DOP/IGP non si confeziona senza etichetta (TL1): registra il TL con l'etichettatura.",
                                 tank_id=tank.id, certification=certification)
         origin_code = lot_origin(origin_given, policy, certified=bool(certification))
+        if certification:
+            # the domain fix of wave H (A-2): the oil certified by its C9 after the tank's last load is
+            # "12", DOP/IGP (guida v6 §11.2 p. 104, §8.11.5 p. 70); the SIAN lines read it again
+            # (services.sian.sources.run_provenance)
+            from .sian.certifications import certification_at
+
+            if certification_at(tank.id, moment, certification=certification, name=certification_name) is not None:
+                origin_code = CERTIFIED_DOP_ORIGIN
         # 13. the counter: the lot code goes on the movement (its reference in the deposit
         # statement); the movement only writes rows under the tank lock already held, and a
         # refusal (stock_negative) rolls the number back with everything else
@@ -1317,7 +1327,8 @@ def certification_text(run) -> str:
     §11.2 p. 104), "" for a lot without a certification."""
     if not run.certification:
         return ""
-    return " ".join(part for part in (CERTIFICATION_DESIGNATION, (run.certification_name or "").strip()) if part)
+    designation = CERTIFIED_DESIGNATION if run.origin_code == CERTIFIED_DOP_ORIGIN else CERTIFICATION_DESIGNATION
+    return " ".join(part for part in (designation, (run.certification_name or "").strip()) if part)
 
 
 def designation(run) -> str:

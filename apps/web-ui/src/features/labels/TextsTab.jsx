@@ -118,7 +118,7 @@ function TemplateFlyout({ template, legibility, onClose, onSaved }) {
   const [form, setForm] = useState(() => ({
     code: template?.code ?? '', name: template?.name ?? '', page: template?.page ?? 'a4', width_mm: template?.width_mm ?? '70.0',
     height_mm: template?.height_mm ?? '50.0', margin_mm: template?.margin_mm ?? '3.0',
-    fields: Object.fromEntries(FIELDS.map((field) => [field, { panel: template?.fields?.[field]?.panel ?? (['claims', 'name', 'denomination', 'origin', 'quantity'].includes(field) ? 'front' : 'back'),
+    fields: Object.fromEntries(FIELDS.map((field) => [field, { panel: template?.fields?.[field]?.panel ?? (['claims', 'organic', 'name', 'denomination', 'origin', 'quantity'].includes(field) ? 'front' : 'back'),
       size_pt: template?.fields?.[field]?.size_pt ?? '' }])),
   }))
   const [busy, setBusy] = useState(false)

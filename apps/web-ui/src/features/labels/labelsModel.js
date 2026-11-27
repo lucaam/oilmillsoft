@@ -17,7 +17,7 @@ export const CLAIMS = Object.freeze(['claim_cold', 'claim_vintage', 'claim_acidi
 export const ORIGIN_CODES = Object.freeze(Array.from({ length: 14 }, (_value, index) => String(index + 1)))
 // the fields of a template, in their order on the label (services.labels.FIELDS)
 export const FIELDS = Object.freeze([
-  'name', 'denomination', 'origin', 'quantity', 'claims', 'best_before', 'lot', 'fbo', 'storage', 'acidity', 'organoleptic',
+  'name', 'denomination', 'origin', 'quantity', 'claims', 'organic', 'best_before', 'lot', 'fbo', 'storage', 'acidity', 'organoleptic',
   'nutrition', 'environmental', 'ean',
 ])
 export const FRONT_FIXED = Object.freeze(['name', 'denomination', 'quantity'])
@@ -92,6 +92,12 @@ export function labelValues(data, t) {
   if (data.warning_months != null) values.warning_months = data.warning_months
   if (data.returnable_units != null) values.units = data.returnable_units
   if (data.panel) values.panel = t(`labels.templates.panel_${data.panel}`, { defaultValue: data.panel })
+  // the domain fix of wave H: the figures of the quantity (M-7) and a maximum at the TMC below the analysis (A-5)
+  if (data.digit_height_mm) values.digit_height = data.digit_height_mm
+  if (data.min_digit_mm) values.min_digit = data.min_digit_mm
+  if (typeof data.field === 'string') values.field = t(`labels.fields_names.${data.field}`, { defaultValue: data.field })
+  if (data.value != null) values.value = data.value
+  if (data.analysis_value != null) values.analysis_value = data.analysis_value
   return values
 }
 

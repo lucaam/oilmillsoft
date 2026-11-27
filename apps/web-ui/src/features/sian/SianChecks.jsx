@@ -11,7 +11,7 @@ import {
   EuiText,
   EuiToolTip,
 } from '@elastic/eui'
-import { formatNumber } from '../../lib/format'
+import { formatDateTime, formatNumber } from '../../lib/format'
 import { HEALTH_COLORS, failedChecks, kgText, litersText } from './sianApi'
 
 // The checks of a SIAN line (docs/specs/amministrazione-sian-pacchetti.md §9.3 "Controlli";
@@ -75,6 +75,8 @@ export function checkDetail(t, result) {
         : t('sian.check_details.original_missing')
     case 'campaign_from_date':
       return result.expected ? t('sian.check_details.campaign', { campaign: result.campaign, expected: result.expected }) : ''
+    case 'operation_in_future':
+      return result.operation_date ? t('sian.check_details.operation_in_future', { date: formatDateTime(result.operation_date, { dateStyle: 'short' }) }) : ''
     case 'document_required':
       // M7: the molenda's T6 with the placeholder of the purchase invoice in its notes
       if (result.invoice_reference_missing) return t('sian.check_details.invoice_reference_missing')

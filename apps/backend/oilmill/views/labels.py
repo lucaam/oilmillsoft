@@ -15,6 +15,9 @@ Labels (``labels.write`` STAFF; the prints ``labels.print`` STAFF):
   ADMINS);
 - ``labels/templates/`` GET (``?active=1``), POST; ``labels/templates/{id}/`` GET, PATCH (a template
   printed changes into a new version: the answer is the new one);
+- ``labels/articles/{id}/organic-logo/`` GET (STAFF, ``no-store``), POST (multipart ``file``, PNG or JPEG):
+  the EU organic logo of the article (domain fix of wave H, A-4);
+- ``labels/lots/{run_id}/label-data/`` GET, PATCH: the maximum values at the TMC of a lot (A-5);
 - ``labels/legibility/`` GET: the font's x-height, the threshold and the least body of the origin;
 - ``labels/tmc-proposal/`` GET (``?performed_on=``): the TMC proposed by the policy;
 - ``labels/preview/`` POST ``{run_id, article_id?, template_id?, format_id?, units?, spare?,
@@ -72,6 +75,7 @@ from ..services.bottling import BottlingError, text
 from ..services.finished_goods import FinishedGoodsError
 from ..services.labels import LabelError
 from . import bottling as bottling_views
+from .archive import ProtectedFileView
 from .policy_sections import section_view
 
 ERRORS = (LabelError, FinishedGoodsError, BottlingError, stock.StockError)
@@ -172,6 +176,9 @@ def article_payload(article, prices):
         "organoleptic_terms": article.organoleptic_terms,
         "claim_organic": article.claim_organic,
         "organic_control_code": article.organic_control_code,
+        # domain fix A-4: the EU organic logo's file (downloaded from ``labels/articles/{id}/organic-logo/``)
+        "organic_logo": ({"id": article.organic_logo.id, "content_type": article.organic_logo.content_type,
+                          "size_bytes": article.organic_logo.size_bytes} if article.organic_logo_id else None),
         "claim_dop": article.claim_dop,
         "nutrition_basis": article.nutrition_basis,
         "nutrition": article.nutrition or {},
@@ -192,7 +199,8 @@ def articles_payload(articles):
 
 
 def _articles():
-    return ProductArticle.objects.select_related("format", "template").order_by("code")
+    return (ProductArticle.objects.select_related("format", "template", "organic_logo").defer("organic_logo__content")
+            .order_by("code"))
 
 
 class ArticlesView(APIView):
@@ -229,6 +237,54 @@ class ArticleDetailView(APIView):
         except ERRORS as exc:
             return _error(exc)
         return Response(articles_payload([_articles().get(pk=article.pk)])[0])
+
+
+class ArticleLogoView(ProtectedFileView):
+    """GET (STAFF, ``no-store``): the EU organic logo of an article; POST (``labels.write``, multipart
+    ``file``, PNG or JPEG): 201 the article (domain fix A-4)."""
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [capability("labels.write")()]
+        return super().get_permissions()
+
+    def get_file(self, request, pk=None, **kwargs):
+        article = ProductArticle.objects.select_related("organic_logo").filter(pk=pk).first()
+        return article.organic_logo if article is not None else None
+
+    def post(self, request, pk):
+        files = getattr(request, "FILES", None)
+        try:
+            labels.attach_organic_logo(pk, files.get("file") if files else None, actor=request.user)
+        except ERRORS as exc:
+            return _error(exc)
+        return Response(articles_payload([_articles().get(pk=pk)])[0], status=status.HTTP_201_CREATED)
+
+
+class LotLabelDataView(APIView):
+    """GET, PATCH (``labels.write``) ``{tmc_max_acidity, tmc_max_peroxides, tmc_max_waxes, tmc_max_k232,
+    tmc_max_k270}``: the maximum values at the TMC of a lot that a label with the acidity prints (domain fix
+    A-5), with the lot's analysis for comparison."""
+
+    permission_classes = [capability("labels.write")]
+
+    def _payload(self, run):
+        analysis = labels.lot_analysis(run)
+        return {"run_id": run.id, "lot_code": run.lot_code, **labels.lot_data(run),
+                "analysis": ({"id": analysis.id, "report_number": analysis.report_number,
+                              "report_date": analysis.report_date.isoformat() if analysis.report_date else None,
+                              **{field: (None if getattr(analysis, field) is None else str(getattr(analysis, field)))
+                                 for _lot, field, *_rest in labels.TMC_MAXIMA}} if analysis is not None else None)}
+
+    def get(self, request, pk):
+        return Response(self._payload(get_object_or_404(BottlingRun, pk=pk)))
+
+    def patch(self, request, pk):
+        try:
+            run = labels.update_lot_data(pk, _body(request), actor=request.user)
+        except ERRORS as exc:
+            return _error(exc)
+        return Response(self._payload(run))
 
 
 # --- texts ----------------------------------------------------------------------------------------
@@ -607,6 +663,11 @@ def movement_payload(movement):
         "created_by": _username(movement.created_by),
         # wave H (WH-R): a return at the counter is reversed by its sale, never from here
         "retail_sale_id": movement.retail_sale_id,
+        # domain fix M-2: the wholesale customer of a return (number only) and its transport document
+        "counterparty": ({"id": movement.counterparty_id, "customer_number": movement.counterparty.customer_number}
+                         if movement.counterparty_id else None),
+        "document_number": movement.document_number,
+        "document_date": movement.document_date.isoformat() if movement.document_date else None,
         "reversible": movement.kind in finished_goods.OFFICE_KINDS and movement.retail_sale_id is None and not _reversed(movement),
     }
 
@@ -619,7 +680,8 @@ def _reversed(movement):
 
 
 def _movements():
-    return FGM.objects.select_related("run", "format", "delivery_note", "tank_movement__storage_tank", "created_by", "reversed_by")
+    return FGM.objects.select_related("run", "format", "delivery_note", "tank_movement__storage_tank", "created_by", "reversed_by",
+                                      "counterparty")
 
 
 class MovementsView(APIView):
@@ -690,6 +752,8 @@ urlpatterns = [
     path("admin-policy/labels/", section_view("labels").as_view(), name="admin-policy-labels"),
     path("labels/articles/", ArticlesView.as_view(), name="labels-articles"),
     path("labels/articles/<int:pk>/", ArticleDetailView.as_view(), name="labels-article-detail"),
+    path("labels/articles/<int:pk>/organic-logo/", ArticleLogoView.as_view(), name="labels-article-organic-logo"),
+    path("labels/lots/<int:pk>/label-data/", LotLabelDataView.as_view(), name="labels-lot-label-data"),
     path("labels/category-texts/", CategoryTextsView.as_view(), name="labels-category-texts"),
     path("labels/category-texts/<int:pk>/", CategoryTextDetailView.as_view(), name="labels-category-text-detail"),
     path("labels/origin-texts/", OriginTextsView.as_view(), name="labels-origin-texts"),

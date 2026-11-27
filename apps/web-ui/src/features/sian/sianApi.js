@@ -26,7 +26,7 @@ export const STATUS_COLORS = Object.freeze({
 })
 export const DUE_COLORS = Object.freeze({ overdue: 'danger', soon: 'warning', ok: 'hollow', late: 'danger' })
 export const HEALTH_COLORS = Object.freeze({ block: 'danger', warn: 'warning', ok: 'success', unchecked: 'subdued' })
-export const DOCUMENT_TYPES = Object.freeze(['', 'ddt', 'customer_ddt', 'invoice', 'commercial', 'none', 'see_notes'])
+export const DOCUMENT_TYPES = Object.freeze(['', 'ddt', 'customer_ddt', 'invoice', 'commercial', 'none', 'see_notes', 'certificate'])
 // the oil categories of the shared vocabulary (backend oil_categories.py): the policy GET gives
 // them with the guide's labels and whether they carry an origin (`categories[]`)
 export const CATEGORIES = Object.freeze(['evo', 'virgin', 'lampante', 'pending'])
@@ -64,7 +64,8 @@ export const FILE_OUTCOMES = Object.freeze(['acquired', 'acquired_with_errors', 
 export const RETTIFICA_ACTIONS = Object.freeze(['update', 'cancel'])
 // the checks of the backend (services/sian/checks.py), in its order: the fixed ones first
 export const CHECK_CODES = Object.freeze([
-  'code_valid', 'campaign_from_date', 'unit_consistency', 'quantity_positive', 'lot_ddt_linked', 'source_unchanged', 'original_registered',
+  'code_valid', 'campaign_from_date', 'operation_in_future', 'unit_consistency', 'quantity_positive', 'lot_ddt_linked', 'source_unchanged',
+  'original_registered',
   'needs_review', 'stock_non_negative', 'olive_stock_non_negative', 'category_consistent', 'origin_required', 'tl_t9_balance', 'subject_code', 'tank_code',
   'pending_correction', 'document_required', 'dop_fields_required', 'older_drafts_pending', 'chronological_order', 'deadline',
   'density_range', 'code_unverified', 'fascicolo', 'establishment_code',
@@ -103,6 +104,9 @@ export const paths = Object.freeze({
   classifications: '/sian/classifications/',
   classification: (id) => `/sian/classifications/${id}/`,
   classificationReverse: (id) => `/sian/classifications/${id}/reverse/`,
+  // the domain fix of wave H (A-2): the certifications of the mill's DOP/IGP oil (C9)
+  certifications: '/sian/certifications/',
+  certificationVoid: (id) => `/sian/certifications/${id}/void/`,
   tanks: '/storage-tanks/',
   policy: '/admin-policy/sian/',
   subjectCode: (customerId) => `/customers/${customerId}/sian-subject/`,

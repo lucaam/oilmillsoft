@@ -22,6 +22,7 @@ import { apiFetch } from '../lib/api'
 import { millToday } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import OnlineOnly from '../offline/OnlineOnly'
+import SianCertificationsTab from '../features/sian/SianCertificationsTab'
 import SianClassificationsTab, { CLASSIFICATION_KEYS } from '../features/sian/SianClassificationsTab'
 import SianCodesTab from '../features/sian/SianCodesTab'
 import SianManualModal from '../features/sian/SianManualModal'
@@ -30,7 +31,7 @@ import SianOperationsTab from '../features/sian/SianOperationsTab'
 import SianSubmissionsTab from '../features/sian/SianSubmissionsTab'
 import { loadCodes, loadPolicy, paths, sianErrorText } from '../features/sian/sianApi'
 
-export const TABS = Object.freeze(['drafts', 'confirmed', 'sent', 'submissions', 'all', 'classifications', 'codes'])
+export const TABS = Object.freeze(['drafts', 'confirmed', 'sent', 'submissions', 'all', 'classifications', 'certifications', 'codes'])
 // the filters of "Tutte"; the partita and the customer (?ticket_id=, ?customer_id=) scope every tab
 const FILTER_KEYS = ['status', 'code', 'campaign', 'submission_id', 'due', 'heads']
 
@@ -88,7 +89,8 @@ function RebuildModal({ onClose, onDone }) {
 // sent is corrected with a revision. The tabs reload on onDataChanged(['sian.', 'stock.',
 // 'queue.', 'bottling.']) (the staff websocket's `sian.updated`) and after a resync.
 // "Classificazioni" (`sian-tab-classifications`, ?tank_id= from the tank view): the classifications
-// of the oil (T10/O0, T11/O1) with "Classifica olio". "Registra a mano" (`sian-manual-open`,
+// of the oil (T10/O0, T11/O1) with "Classifica olio". "Certificazioni DOP/IGP" (`sian-tab-certifications`,
+// domain fix of wave H A-2): the certifications of the mill's DOP/IGP oil (C9). "Registra a mano" (`sian-manual-open`,
 // can(user, 'sian.confirm')): a registration entered on the portal, on a fact or without one
 // (T10, O0, T11, O1, Z); the line it records opens in its flyout.
 export default function SianRegistryPage({ user }) {
@@ -163,6 +165,8 @@ export default function SianRegistryPage({ user }) {
     content = <SianSubmissionsTab user={user} focusId={focusSubmission} refreshKey={refreshKey} onShowLines={showSubmissionLines} />
   } else if (tab === 'classifications') {
     content = <SianClassificationsTab user={user} policy={policy} params={params} setParams={update} refreshKey={refreshKey} onOpenOperation={openOperation} />
+  } else if (tab === 'certifications') {
+    content = <SianCertificationsTab user={user} refreshKey={refreshKey} onOpenOperation={openOperation} />
   } else if (tab === 'codes') {
     content = <SianCodesTab user={user} codes={codes} loading={codes === null && !codesError} error={codesError} onRetry={() => reloadCodes()} onChanged={() => reloadCodes()} />
   } else {

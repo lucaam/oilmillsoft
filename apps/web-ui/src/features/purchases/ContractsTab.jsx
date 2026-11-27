@@ -78,7 +78,10 @@ function apiValue(key, value) {
 // A contract (`contract-flyout`, fields `contract-<field>`, `contract-save`): new with its first
 // price (purchases.prices), or the editable fields of an existing one, its prices by date
 // (`contract-price-*`), the signed copy (`contract-file-upload`, `contract-file-download`) and the
-// void with a reason (`contract-void`).
+// void with a reason (`contract-void`). A duration below the legal minimum without the reason of a
+// derogation asks a confirmation (409 confirmation_required, `contract-confirm-duration`): by law the
+// contract lasts the minimum anyway, until its conventional end (D.Lgs. 198/2021 art. 3 c. 4; domain fix
+// B-6), sent again with `acknowledge`.
 function ContractFlyout({ contract, user, onClose, onSaved }) {
   const { t } = useTranslation()
   const { touch } = useLayoutMode()
@@ -90,6 +93,7 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
   const [error, setError] = useState(null)
   const [fieldErrors, setFieldErrors] = useState({})
   const [warnings, setWarnings] = useState(contract?.duration_warning ? [contract.duration_warning] : [])
+  const [confirming, setConfirming] = useState([])
   const [price, setPrice] = useState({ valid_from: millToday(), kind: 'base', category: 'evo', premium: 'organic', unit_price: '' })
   const [priceError, setPriceError] = useState(null)
   const [file, setFile] = useState(null)
@@ -104,6 +108,7 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
       return next
     })
     setError(null)
+    setConfirming([])
     setFieldErrors((previous) => ({ ...previous, [key]: undefined }))
   }
 
@@ -116,7 +121,7 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
   const valid = invalid.length === 0 && required && (form.first_price.trim() === '' || firstPrice !== null)
     && (form.price_mode !== 'to_be_fixed' || form.price_criterion.trim() !== '')
 
-  const submit = async (event) => {
+  const submit = async (event, acknowledge = []) => {
     event?.preventDefault?.()
     if (!valid || !canWrite || (editing && changed.length === 0)) return
     const body = Object.fromEntries(changed.map((key) => {
@@ -129,15 +134,21 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
       body.is_organic = Boolean(form.is_organic)
       if (firstPrice !== null) body.prices = [{ unit_price: firstPrice, ...(form.price_mode === 'per_quality' ? { category: form.first_category } : {}) }]
     }
+    if (acknowledge.length) body.acknowledge = acknowledge
     const path = editing ? paths.contract(contract.id) : paths.contracts
     const result = await write.run(path, body, (idempotencyKey) => (editing ? updateContract(contract.id, body, { idempotencyKey }) : createContract(body, { idempotencyKey })))
     if (result.skipped) return
     if (!result.ok) {
+      if (result.error?.code === 'confirmation_required' && result.error?.data?.warnings?.length) {
+        setConfirming(result.error.data.warnings)
+        return
+      }
       setError(errorText(result.error, 'purchases.contracts.failed'))
       const field = result.error?.data?.field
       if (field) setFieldErrors({ [field]: errorText(result.error, 'purchases.contracts.failed') })
       return
     }
+    setConfirming([])
     setWarnings(result.data?.warnings ?? [])
     addToast({ title: t('purchases.contracts.saved', { number: result.data?.number_text ?? '' }), color: 'success',
       ...(result.data?.warnings?.length ? { text: result.data.warnings.map(warningText).join(' · ') } : {}) })
@@ -287,6 +298,28 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
             </>
           )}
           {error && <><EuiSpacer size="s" /><EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="contract-error" /></>}
+          {confirming.length > 0 && (
+            <>
+              <EuiSpacer size="s" />
+              <EuiCallOut size="s" color="warning" iconType="warning" title={t('purchases.contracts.confirm_duration_title')} data-test-subj="contract-duration-confirm">
+                <ul>
+                  {confirming.map((warning) => <li key={warning.code} data-test-subj={`contract-duration-confirm-${warning.code}`}>{warningText(warning)}</li>)}
+                </ul>
+                <EuiText size="xs">
+                  <p data-test-subj="contract-duration-conventional-end">
+                    {t('purchases.contracts.confirm_duration_help', { months: confirming[0].minimum_months, date: dayText(confirming[0].conventional_end_date) })}
+                  </p>
+                </EuiText>
+                <EuiSpacer size="s" />
+                <OnlineOnly>
+                  <EuiButton size="s" color="warning" isLoading={write.busy} css={target}
+                    onClick={() => submit(null, confirming.map((warning) => warning.code))} data-test-subj="contract-confirm-duration">
+                    {t('purchases.contracts.confirm_duration')}
+                  </EuiButton>
+                </OnlineOnly>
+              </EuiCallOut>
+            </>
+          )}
         </EuiForm>
         {editing && (
           <>

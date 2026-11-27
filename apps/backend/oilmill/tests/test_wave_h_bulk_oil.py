@@ -61,7 +61,8 @@ def test_a_purchase_from_a_supplier_loads_the_mills_tank_with_its_c_code():
     assert stock.balance(p1, owner=None) == D("1000.00")
     french = _buy(supplier("FR"), tank(), "100.00")[0]
     tunisian = _buy(supplier("TN"), tank(), "100.00")[0]
-    assert (_line(french).code.code, _line(french).origin_code, _line(french).origin_specific) == ("C1", "2", "FR")
+    # the domain fix of wave H (B-3, guida v6 pp. 55-56): the country's Italian name as the origin specific
+    assert (_line(french).code.code, _line(french).origin_code, _line(french).origin_specific) == ("C1", "2", "Francia")
     assert (_line(tunisian).code.code, _line(tunisian).origin_code) == ("C2", "4")
 
 
@@ -255,12 +256,11 @@ def test_p09_a_french_buyer_is_s2_and_oil_in_attesa_is_not_sold():
     with pytest.raises(PurchaseError) as refused:
         _sale(buyer, p2, "100.00")
     assert (refused.value.status, refused.value.code, refused.value.extra["tank_id"]) == (409, "category_unclassified_sale", p2.id)
+    # the domain fix of wave H (M-5, guida v6 §7.7 p. 56): never with a confirmation, whatever the policy row holds
     policy(bulk_sale_unclassified="confirm")
     with pytest.raises(PurchaseError) as refused:
-        _sale(buyer, p2, "100.00")
-    assert refused.value.code == "confirmation_required"
-    sale, _warnings = _sale(buyer, p2, "100.00", acknowledge=["category_unclassified_sale"], reason=REASON)
-    assert sale.lines.get().category == "pending"
+        _sale(buyer, p2, "100.00", acknowledge=["category_unclassified_sale"], reason=REASON)
+    assert refused.value.code == "category_unclassified_sale"
     with pytest.raises(PurchaseError) as refused:
         _sale(buyer, p1, "5000.00")
     assert refused.value.code == "stock_negative"

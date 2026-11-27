@@ -2860,7 +2860,8 @@
       "submissions": "Invii ed esiti",
       "all": "Tutte",
       "codes": "Codici",
-      "classifications": "Classificazioni"
+      "classifications": "Classificazioni",
+      "certifications": "Certificazioni DOP/IGP"
     },
     "provisional": {
       "title": "Tracciato di esportazione provvisorio",
@@ -2920,12 +2921,13 @@
       "establishment_code": "Codice dello stabilimento",
       "original_registered": "Riga originale acquisita",
       "dop_fields_required": "Campi DOP/IGP",
-      "olive_stock_non_negative": "Giacenza di olive non negativa"
+      "olive_stock_non_negative": "Giacenza di olive non negativa",
+      "operation_in_future": "Data non futura"
     },
     "check_help": {
       "code_valid": "Il codice esiste ed è valido alla data dell'operazione; una riga senza codice ha bisogno che lo scegli. Per l'olio DOP/IGP alcuni codici non si usano (T16, M2, TL1, TL2, SS...: guida SIAN v6 §11.2).",
       "campaign_from_date": "La campagna SIAN (1/7-30/6) è quella della data dell'operazione.",
-      "unit_consistency": "Lo sfuso va in kg senza litri, il T9 in litri, il TL in entrambi; il T0A non ha botte.",
+      "unit_consistency": "Lo sfuso va in kg senza litri, il T9 in litri, il TL in entrambi; il T0A non ha botte. S1-S5, S7, S8, S10, C0-C3 e C5 in kg con la botte, oppure in litri con il lotto (guida SIAN v6 p. 61).",
       "quantity_positive": "Kg o litri maggiori di zero (un annullamento porta le quantità dell'originale).",
       "lot_ddt_linked": "Il TL ha il suo lotto; il T9 ha il lotto e un DDT emesso.",
       "source_unchanged": "All'esportazione il contenuto confermato coincide con la sorgente: se è cambiata, la riga va confermata di nuovo.",
@@ -2947,7 +2949,8 @@
       "establishment_code": "Il codice dello stabilimento nelle regole SIAN (obbligatorio con un tracciato ufficiale).",
       "original_registered": "Una rettifica o un annullamento si esporta solo quando la riga che corregge è acquisita dal SIAN con il suo numero: importa prima l'esito della riga originale.",
       "dop_fields_required": "Una partita DOP/IGP ha i suoi campi: data e ora della raccolta e della molitura, annata; per il confezionato capacità e serie dei contrassegni; il certificato una volta certificata (guida SIAN v6 §11.2). Quali siano obbligatori dipende dal disciplinare: per questo è un avviso.",
-      "olive_stock_non_negative": "Le olive del frantoio nel registro non scendono sotto zero: un B3, B0, A9-A13 o A15 si conferma dopo, o insieme, ai carichi di olive (A1, A2, A3, AP)."
+      "olive_stock_non_negative": "Le olive del frantoio nel registro non scendono sotto zero: un B3, B0, A9-A13 o A15 si conferma dopo, o insieme, ai carichi di olive (A1, A2, A3, AP).",
+      "operation_in_future": "La data dell'operazione non è successiva a oggi: un'operazione si registra dal giorno in cui avviene (la S0 settimanale ha la data della domenica della sua settimana)."
     },
     "check_details": {
       "stock": "Disponibili {{available}}, richiesti {{required}}.",
@@ -2990,7 +2993,8 @@
       "original": "Riga originale #{{id}}: {{status}}. Serve il suo esito acquisito con il numero SIAN.",
       "original_missing": "Manca la riga originale acquisita: importa prima il suo esito.",
       "invoice_reference_missing": "Nelle note manca il riferimento alla fattura d'acquisto dell'olio ceduto (molenda).",
-      "olive_stock": "Olive disponibili {{available}}, richieste {{required}} (il {{day}})."
+      "olive_stock": "Olive disponibili {{available}}, richieste {{required}} (il {{day}}).",
+      "operation_in_future": "Operazione del {{date}}, dopo oggi."
     },
     "derived_hints": {
       "quantity": "Correggi l'olio misurato (correzione dell'olio).",
@@ -3014,7 +3018,8 @@
       "invoice": "Fattura",
       "commercial": "Documento commerciale",
       "none": "Nessun documento",
-      "see_notes": "Vedasi note"
+      "see_notes": "Vedasi note",
+      "certificate": "Certificato dell'organismo di controllo"
     },
     "deadline_reasons": {
       "sian_malfunction": "Malfunzionamento del SIAN attestato da AGEA",
@@ -3053,7 +3058,8 @@
     "units": {
       "kg": "kg",
       "l": "litri",
-      "kg_l": "kg e litri"
+      "kg_l": "kg e litri",
+      "kg_or_l": "kg con la botte o litri con il lotto"
     },
     "columns": {
       "due": "Scadenza",
@@ -3533,7 +3539,12 @@
       "sian_line_sent": "La partita ha righe già inviate al registro SIAN.",
       "cold_not_supported": "La molitura non è idonea alla menzione «a freddo».",
       "cold_declaration_missing": "Manca la «Dichiarazione a freddo» del frantoio.",
-      "cold_flag_system_mismatch": "La menzione non è coerente con il sistema di estrazione della linea."
+      "cold_flag_system_mismatch": "La menzione non è coerente con il sistema di estrazione della linea.",
+      "certification_not_dop": "La botte non contiene olio DOP/IGP del frantoio (atto a divenire).",
+      "tank_mixed_origin": "L'olio del frantoio nella botte è di provenienze diverse: non si certifica.",
+      "certification_exceeds_stock": "I kg superano l'olio del frantoio nella botte ({{available_kg}} kg).",
+      "certification_in_use": "Un lotto è stato confezionato come certificato: storna prima il lotto.",
+      "already_voided": "La certificazione è già annullata."
     },
     "conventional": "Convenzionale",
     "tanks_load_failed": "Caricamento delle botti non riuscito.",
@@ -3586,6 +3597,41 @@
       "from_tank": "Classificazioni SIAN"
     },
     "principal_customer_id": "Cliente n. {{id}} (triangolazione)",
+    "certifications": {
+      "description": "La certificazione dell'olio DOP/IGP del frantoio da parte dell'organismo di controllo: il C9 cambia l'origine da 13 (atto a divenire) a 12 (DOP/IGP) per l'olio della botte fino al suo prossimo carico. Solo un lotto confezionato dopo la certificazione porta in etichetta la DOP/IGP (guida SIAN v6 pp. 70, 104-108).",
+      "open": "Registra certificazione",
+      "new_title": "Certificazione DOP/IGP",
+      "flyout_help": "Il riferimento del certificato è il documento del C9. Si registra dal giorno del certificato, dopo l'ultimo carico della botte.",
+      "kg": "Kg di olio certificato",
+      "certificate_number": "Numero del certificato",
+      "certificate_date": "Data del certificato",
+      "certifying_body": "Organismo di controllo",
+      "certified_on": "Data della registrazione (C9)",
+      "certified_on_help": "Non prima del certificato, mai futura.",
+      "before_certificate": "La registrazione non precede il certificato.",
+      "save": "Registra",
+      "failed": "Certificazione non registrata.",
+      "done": "Certificazione registrata: {{code}} di {{kg}}.",
+      "caption": "Certificazioni dell'olio DOP/IGP",
+      "empty": "Nessuna certificazione registrata.",
+      "load_failed": "Certificazioni non caricate.",
+      "columns": {
+        "date": "Data",
+        "denomination": "Denominazione",
+        "certificate": "Certificato",
+        "line": "Riga SIAN",
+        "state": "Stato",
+        "actions": "Azioni"
+      },
+      "state_in_force": "In vigore",
+      "state_superseded": "Botte ricaricata",
+      "state_voided": "Annullata",
+      "void": "Annulla",
+      "void_title": "Annulla la certificazione n. {{id}}",
+      "void_help": "La bozza C9 si annulla, una riga già inviata riceve l'annullamento. Non si annulla se un lotto è stato confezionato come certificato.",
+      "void_done": "Certificazione n. {{id}} annullata.",
+      "void_failed": "Certificazione non annullata."
+    },
     "_owner": "ADM-4"
   },
   "byproducts": {
@@ -5457,7 +5503,8 @@
       "intake_not_approved": "Si autofattura un'assunzione con il prezzo approvato.",
       "own_partita_not_supported": "Una partita conto proprio non si fattura al cliente.",
       "price_missing": "La vendita ha una riga senza prezzo o aliquota.",
-      "amount_missing": "L'acquisto di olio non ha un importo."
+      "amount_missing": "L'acquisto di olio non ha un importo.",
+      "self_invoice_late": "Autofattura in ritardo: {{days}} giorni dall'effettuazione del {{effettuazione}} (consegna o pagamento), il termine è {{term_days}}."
     },
     "link": {
       "open": "Apri la fattura elettronica"
@@ -6033,7 +6080,7 @@
       "conventional_help": "Una resa pattuita, salvata a parte: non cambia mai la resa del registro.",
       "terms_help": "Giorni di pagamento del contratto, se più brevi di quelli di legge.",
       "signed_help": "Il contratto va firmato prima della consegna.",
-      "derogation_help": "Obbligatorio per una durata sotto il minimo di legge (per esempio la stagionalità).",
+      "derogation_help": "Il motivo di una deroga alla durata minima (per esempio la stagionalità); senza, la legge considera il contratto di 12 mesi.",
       "first_price": "Primo prezzo",
       "first_price_help": "Facoltativo: il prezzo base dalla data di inizio.",
       "prices": "Prezzi per data",
@@ -6081,7 +6128,10 @@
         "derogation_reason": "Motivo della deroga alla durata",
         "notes": "Note",
         "first_category": "Categoria del primo prezzo"
-      }
+      },
+      "confirm_duration_title": "Contratto sotto la durata minima",
+      "confirm_duration_help": "Senza il motivo di una deroga la legge lo considera di {{months}} mesi, fino al {{date}} (D.Lgs. 198/2021 art. 3 c. 4). Per una deroga motivata indica il motivo.",
+      "confirm_duration": "Conferma la durata di legge"
     },
     "intakes": {
       "description": "Le olive delle pesate conto proprio: nascono alla convalida della pesata, con il loro A1 (AP per le olive proprie). Si confermano gli avvisi, si valorizzano e gli amministratori approvano il prezzo.",
@@ -6456,8 +6506,7 @@
           "block": "Blocco"
         },
         "bulk_sale_unclassified": {
-          "block": "Blocco",
-          "confirm": "Conferma con motivo"
+          "block": "Blocco"
         },
         "bulk_sale_invoice_mode": {
           "ask": "Chiedi",
@@ -6564,7 +6613,7 @@
     },
     "warnings": {
       "generic": "Avviso ({{code}})",
-      "contract_duration_below_minimum": "Durata di {{days}} giorni, sotto i {{minimum_months}} mesi di legge: per la legge vale comunque {{minimum_months}} mesi.",
+      "contract_duration_below_minimum": "Durata di {{days}} giorni, sotto i {{minimum_months}} mesi di legge.",
       "contract_missing": "Nessun contratto scritto con il fornitore per questa consegna (D.Lgs. 198/2021 art. 3).",
       "contract_signed_after_delivery": "Il contratto non era firmato alla consegna (firma: {{signed_on}}).",
       "contract_quantity_exceeded": "Quantità del contratto superata: {{total_kg}} su un massimo di {{max_kg}}.",
@@ -7005,7 +7054,7 @@
       "best_before": "Campagna e TMC",
       "lot": "Lotto",
       "fbo": "Responsabile",
-      "storage": "Conservazione",
+      "storage": "Condizioni di conservazione",
       "acidity": "Acidità e parametri",
       "organoleptic": "Termini organolettici",
       "nutrition": "Dichiarazione nutrizionale",
@@ -7014,7 +7063,15 @@
       "category": "Categoria del lotto",
       "category_text": "Testo della categoria",
       "origin_text": "Testo dell'origine",
-      "organic_control_code": "Codice dell'organismo di controllo"
+      "organic_control_code": "Codice dell'organismo di controllo",
+      "organic": "Logo biologico, codice e luogo di coltivazione",
+      "organic_logo": "Logo biologico UE",
+      "organic_place": "Luogo di coltivazione (dall'origine del lotto)",
+      "tmc_max_acidity": "Acidità massima alla TMC",
+      "tmc_max_peroxides": "Perossidi massimi alla TMC",
+      "tmc_max_waxes": "Cere massime alla TMC",
+      "tmc_max_k232": "K232 massimo alla TMC",
+      "tmc_max_k270": "K270 massimo alla TMC"
     },
     "analysis_fields": {
       "free_acidity": "acidità",
@@ -7094,7 +7151,16 @@
       "empty": "Nessun articolo.",
       "saved": "Articolo {{code}} salvato.",
       "failed": "Salvataggio dell'articolo non riuscito.",
-      "load_failed": "Impossibile caricare gli articoli."
+      "load_failed": "Impossibile caricare gli articoli.",
+      "storage_help": "Obbligatorie in etichetta (Reg. UE 2022/2104).",
+      "organic_logo": "Logo biologico UE",
+      "organic_logo_help": "PNG o JPEG del logo dell'Unione: si stampa con il codice dell'organismo e il luogo di coltivazione (Reg. UE 2018/848 art. 32).",
+      "organic_logo_save_first": "Salva l'articolo, poi carica il logo.",
+      "organic_logo_present": "Logo caricato ({{kb}} KB).",
+      "organic_logo_missing": "Nessun logo caricato.",
+      "organic_logo_pick": "Scegli l'immagine",
+      "organic_logo_upload": "Carica il logo",
+      "logo_failed": "Logo non caricato."
     },
     "texts": {
       "description": "Nessun testo di legge è precaricato. Le diciture di categoria e di origine le inserisce il titolare con il consulente: restano «da verificare» finché un amministratore non le conferma, e le etichette lo segnalano.",
@@ -7213,7 +7279,15 @@
       "caption": "Lotti del frantoio",
       "search": "Cerca un lotto",
       "empty": "Nessun lotto del frantoio.",
-      "load_failed": "Impossibile caricare il magazzino."
+      "load_failed": "Impossibile caricare il magazzino.",
+      "return_customer": "Cliente che restituisce (facoltativo)",
+      "return_customer_help": "Per un reso di un cliente all'ingrosso: il C8 lo indica con il suo DDT; senza documento il C8 è «vedi note».",
+      "document_number": "DDT del cliente",
+      "document_date": "Data del DDT",
+      "document_needs_customer": "Indica il cliente che ha emesso il DDT.",
+      "mix_title": "Olio di provenienza diversa nella botte",
+      "mix_help": "L'olio svuotato si mescola con olio di altra provenienza (biologico, DOP/IGP): dopo lo svuotamento la botte non lo è più e nasce la riga del cambio (N o O1) da registrare.",
+      "mix_confirm": "Conferma lo svuotamento"
     },
     "prints": {
       "description": "Stampe di etichette da un lotto: l'anteprima mostra i testi e gli avvisi; la stampa resta congelata e la ristampa è identica.",
@@ -7249,7 +7323,19 @@
       "printed": "Etichette del lotto {{lot}} stampate.",
       "failed": "Stampa non riuscita.",
       "preview_failed": "Anteprima non riuscita.",
-      "load_failed": "Impossibile caricare le stampe."
+      "load_failed": "Impossibile caricare le stampe.",
+      "organic_logo": "Logo biologico UE",
+      "tmc_title": "Valori massimi alla TMC del lotto",
+      "tmc_help": "L'acidità in etichetta si dichiara con i valori massimi previsti alla data del termine minimo di conservazione di perossidi, cere e UV, nello stesso campo visivo (Reg. UE 2022/2104 art. 10). Mai sotto l'analisi del lotto, che ne resta la prova.",
+      "tmc_max_acidity": "Acidità (%)",
+      "tmc_max_peroxides": "Perossidi (meq O2/kg)",
+      "tmc_max_waxes": "Cere (mg/kg)",
+      "tmc_max_k232": "K232",
+      "tmc_max_k270": "K270",
+      "tmc_analysis": "Analisi: {{value}}",
+      "tmc_save": "Salva i valori",
+      "tmc_failed": "Valori non salvati.",
+      "tmc_load_failed": "Valori del lotto non caricati."
     },
     "policy": {
       "title": "Etichette e prodotto finito",
@@ -7270,7 +7356,10 @@
       "save_failed": "Salvataggio non riuscito.",
       "load_failed": "Impossibile caricare le regole delle etichette.",
       "updated": "Aggiornate il {{when}} da {{who}}",
-      "never_updated": "Valori predefiniti, mai modificati."
+      "never_updated": "Valori predefiniti, mai modificati.",
+      "label_quantity_min_digit_mm": "Altezza minima delle cifre della quantità",
+      "quantity_digits_help": "Solo un avviso. I minimi della L. 690/1978 dipendono dalla quantità nominale e non sono verificati: inseriscili con il consulente. Vuoto: nessun controllo.",
+      "quantity_digits_invalid": "Da 0,50 a 20,00 mm, due decimali."
     },
     "errors": {
       "label_data_missing": "Mancano dati obbligatori dell'etichetta: {{fields}}.",
@@ -7301,7 +7390,11 @@
       "invalid_template": "Modello non valido.",
       "invalid_article": "Articolo non valido.",
       "invalid_print": "Stampa non valida.",
-      "code_taken": "Codice già usato."
+      "code_taken": "Codice già usato.",
+      "tmc_max_below_analysis": "Un valore massimo alla TMC è sotto quello dell'analisi del lotto ({{field}}: {{value}}, analisi {{analysis_value}}).",
+      "invalid_logo": "Il logo è un'immagine PNG o JPEG leggibile.",
+      "file_required": "Scegli l'immagine del logo.",
+      "invalid_lot_data": "Valori non validi."
     },
     "warnings": {
       "label_text_unverified": "Testi da verificare: {{texts}}.",
@@ -7313,7 +7406,11 @@
       "tmc_long": "TMC a {{months}} mesi, oltre i {{warning_months}} delle regole.",
       "catering_closure_missing": "Formato per la ristorazione senza chiusura antirabbocco.",
       "fbo_is_customer": "Il responsabile dell'etichetta è il cliente: da verificare con l'ICQRF.",
-      "label_overflow": "Il pannello {{panel}} non entra nell'etichetta."
+      "label_overflow": "Il pannello {{panel}} non entra nell'etichetta.",
+      "quantity_digits_below_minimum": "Le cifre della quantità a {{size}} pt sono alte {{digit_height}} mm, sotto i {{min_digit}} mm delle regole.",
+      "fbo_plant_address_missing": "Manca l'indirizzo dello stabilimento: l'etichetta indica la sede legale. Completa i dati del frantoio.",
+      "storage_missing": "Mancano le condizioni di conservazione: la stampa è rifiutata.",
+      "organic_logo_missing": "Manca il logo biologico UE: la stampa è rifiutata."
     },
     "_owner": "WH-E"
   },
@@ -8596,7 +8693,11 @@
       "retail_sale_returned": "Reso di una vendita al banco",
       "retail_restocked": "Reso rimesso in vendita",
       "retail_daily_close_recorded": "Chiusura giornaliera del registratore registrata",
-      "retail_daily_close_voided": "Chiusura giornaliera del registratore annullata"
+      "retail_daily_close_voided": "Chiusura giornaliera del registratore annullata",
+      "sian_certification_recorded": "Certificazione DOP/IGP registrata",
+      "sian_certification_voided": "Certificazione DOP/IGP annullata",
+      "product_article_logo_attached": "Logo biologico dell'articolo caricato",
+      "labels_lot_data_updated": "Valori massimi alla TMC del lotto modificati"
     },
     "title": "Movimenti",
     "subtitle": "Cronologia globale delle azioni registrate dall'applicazione.",

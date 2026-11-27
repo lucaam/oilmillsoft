@@ -4,6 +4,7 @@ const { apiAs, login, loginAs } = require('./authHelper')
 const { REASON, kgPattern, millDay, sianApi } = require('./helpers/sian')
 const { qualityApi } = require('./helpers/quality')
 const { stockApi } = require('./helpers/stock')
+const { api } = require('./helpers/fase2')
 
 // ADM-4 (docs/specs/amministrazione-sian-pacchetti.md §9.6, ADM4-1…ADM4-5; domain opinion of
 // wave F §2): every fact that goes in the SIAN register is a draft that an administrator
@@ -414,4 +415,60 @@ test.describe.serial('Registro SIAN', () => {
       await admin.dispose()
     }
   })
+})
+
+test('HFD-1: the office records the certification of the mill\'s DOP oil, a C9 of origin 12 in the registry', async ({ page }) => {
+  // the domain fix of wave H (A-2; guida SIAN v6 p. 70, §11.2): the C9 is a fact with its certificate, its line a draft
+  test.setTimeout(120_000)
+  const admin = await apiAs('admin')
+  let tank
+  try {
+    const request = admin.request
+    const post = async (path, body, what) => {
+      const response = await api(request).post(path, body)
+      expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBeTruthy()
+      return response.json()
+    }
+    const stamp = `${Date.now()}`.slice(-6)
+    tank = await post('/storage-tanks/', { code: `DOP${stamp}`, name: 'Botte DOP del collaudo', capacity_liters: '5000', sian_code: `IT-DOP${stamp}`,
+      status: 'available' }, 'tank')
+    const seller = await api(request).createCustomer('F2HFD')
+    await post('/purchases/oil-purchases/', { source: 'supplier', supplier_id: seller.id, tank_id: tank.id, kg: '300.00', category: 'evo',
+      certification: 'dop', certification_name: 'Terra di Bari', ddt_number: `DDT ${stamp}`, ddt_date: millDay() }, 'DOP oil bought')
+  } finally {
+    await admin.dispose()
+  }
+  await loginAs(page, 'office')
+  await page.goto(registry({ tab: 'certifications' }))
+  await expect(page.locator('[data-test-subj="sian-tab-certifications"]')).toHaveAttribute('aria-selected', 'true')
+  await page.locator('[data-test-subj="sian-certify-open"]').click()
+  const flyout = page.locator('[data-test-subj="sian-certify-flyout"]')
+  await expect(flyout.locator(`[data-test-subj="sian-certify-tank"] option[value="${tank.id}"]`)).toBeAttached()
+  await flyout.locator('[data-test-subj="sian-certify-tank"]').selectOption(String(tank.id))
+  await flyout.locator('[data-test-subj="sian-certify-kg"]').fill('300,00')
+  await flyout.locator('[data-test-subj="sian-certify-certificate_number"]').fill('CERT-E2E-1')
+  await flyout.locator('[data-test-subj="sian-certify-certificate_date"]').fill(millDay())
+  await flyout.locator('[data-test-subj="sian-certify-certifying_body"]').fill('Organismo di controllo del collaudo')
+  const recorded = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/api/v1/sian/certifications/'))
+  await flyout.locator('[data-test-subj="sian-certify-save"]').click()
+  const answer = await recorded
+  expect(answer.status(), await answer.text()).toBe(201)
+  const item = await answer.json()
+  expect(item).toMatchObject({ kg: '300.00', certification: 'dop', certification_name: 'Terra di Bari', in_force: true,
+    operation: { code: 'C9', status: 'draft' } })
+  await expect(flyout).toHaveCount(0)
+  const row = page.locator(`[data-test-subj="sian-certification-row-${item.id}"]`)
+  await expect(row.locator(`[data-test-subj="sian-certification-in-force-${item.id}"]`)).toHaveText(/In vigore|In force/)
+  // its C9 line: origin 12 (DOP/IGP) with the denomination, the certificate as its document
+  await row.locator(`[data-test-subj="sian-certification-line-${item.id}"]`).click()
+  const line = page.locator('[data-test-subj="sian-op-flyout"]')
+  await expect(line).toBeVisible()
+  const office = await apiAs('office')
+  try {
+    const detail = await (await office.get(`/api/v1/sian/operations/${item.operation.id}/`)).json()
+    expect(detail).toMatchObject({ code: expect.objectContaining({ code: 'C9' }), origin_code: '12', origin_specific: 'Terra di Bari', document_type: 'certificate',
+      document_number: 'CERT-E2E-1' })
+  } finally {
+    await office.dispose()
+  }
 })

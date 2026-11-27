@@ -202,13 +202,16 @@ describe('PurchasesPage', { timeout: 20_000 }, () => {
 })
 
 describe('ContractsTab', { timeout: 20_000 }, () => {
-  it('creates a contract with its first price; a short one without derogation is refused, then saved with its warning', async () => {
+  it('creates a contract with its first price; a short one without derogation asks the legal length, then saves it', async () => {
+    // the domain fix of wave H (B-6, D.Lgs. 198/2021 art. 3 c. 4): a confirmation, not a refusal
     let attempt = 0
+    const asked = { code: 'contract_duration_below_minimum', severity: 'warning', days: 123, minimum_months: 12,
+      conventional_end_date: '2027-09-30', derogation: false, confirm: true }
     const { writes } = server([
       [/^POST \/purchases\/contracts\/$/, () => {
         attempt += 1
-        if (attempt === 1) return [{ code: 'derogation_reason_required', detail: 'x', field: 'derogation_reason', minimum_months: 12 }, 400]
-        return [{ ...CONTRACT, id: 5, number_text: '2/2026', warnings: [{ code: 'contract_duration_below_minimum', days: 123, minimum_months: 12 }] }, 201]
+        if (attempt === 1) return [{ code: 'confirmation_required', detail: 'x', warnings: [asked] }, 409]
+        return [{ ...CONTRACT, id: 5, number_text: '2/2026', conventional_end_date: '2027-09-30', warnings: [{ ...asked, confirm: undefined }] }, 201]
       }],
       ['/purchases/contracts/', page([])],
     ])
@@ -221,17 +224,36 @@ describe('ContractsTab', { timeout: 20_000 }, () => {
     fireEvent.change(within(flyout).getByTestId('contract-end_date'), { target: { value: '2027-01-31' } })
     fireEvent.change(within(flyout).getByTestId('contract-first_price'), { target: { value: '0,8' } })
     fireEvent.click(within(flyout).getByTestId('contract-save'))
-    expect(await within(flyout).findByTestId('contract-error')).toHaveTextContent('Un contratto sotto i 12 mesi richiede il motivo della deroga.')
+    const confirm = await within(flyout).findByTestId('contract-duration-confirm')
+    expect(within(confirm).getByTestId('contract-duration-conventional-end')).toHaveTextContent(/12 mesi, fino al 30\/09\/(20)?27/)
+    expect(within(confirm).getByTestId('contract-duration-confirm-contract_duration_below_minimum')).toHaveTextContent('sotto i 12 mesi di legge')
     expect(writes[0].body).toMatchObject({ counterparty_id: 7, subject: 'olives', price_mode: 'per_kg_olives', start_date: '2026-10-01',
       end_date: '2027-01-31', prices: [{ unit_price: '0.8' }] })
     expect(writes[0].body).not.toHaveProperty('derogation_reason')
-    fireEvent.change(within(flyout).getByTestId('contract-derogation_reason'), { target: { value: 'Stagionalità della raccolta' } })
-    fireEvent.click(within(flyout).getByTestId('contract-save'))
+    expect(writes[0].body).not.toHaveProperty('acknowledge')
+    fireEvent.click(within(flyout).getByTestId('contract-confirm-duration'))
     await waitFor(() => expect(screen.queryByTestId('contract-flyout')).toBeNull())
-    expect(writes[1].body.derogation_reason).toBe('Stagionalità della raccolta')
+    expect(writes[1].body.acknowledge).toEqual(['contract_duration_below_minimum'])
     expect(writes[1].headers['Idempotency-Key']).not.toBe(writes[0].headers['Idempotency-Key'])
     expect(toasts.at(-1)).toMatchObject({ title: 'Contratto 2/2026 salvato', color: 'success' })
     expect(toasts.at(-1).text).toContain('sotto i 12 mesi di legge')
+  })
+
+  it('a motivated derogation needs no confirmation', async () => {
+    const { writes } = server([
+      [/^POST \/purchases\/contracts\/$/, [{ ...CONTRACT, id: 6, number_text: '3/2026', warnings: [] }, 201]],
+      ['/purchases/contracts/', page([])],
+    ])
+    wrap(<ContractsTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('contract-new'))
+    const flyout = await screen.findByTestId('contract-flyout')
+    fireEvent.click(within(flyout).getByTestId('contract-counterparty'))
+    fireEvent.change(within(flyout).getByTestId('contract-start_date'), { target: { value: '2026-10-01' } })
+    fireEvent.change(within(flyout).getByTestId('contract-end_date'), { target: { value: '2027-01-31' } })
+    fireEvent.change(within(flyout).getByTestId('contract-derogation_reason'), { target: { value: 'Stagionalità della raccolta' } })
+    fireEvent.click(within(flyout).getByTestId('contract-save'))
+    await waitFor(() => expect(screen.queryByTestId('contract-flyout')).toBeNull())
+    expect(writes[0].body.derogation_reason).toBe('Stagionalità della raccolta')
   })
 
   it('adds a price and voids a contract with a reason, the focus on "Annulla"', async () => {

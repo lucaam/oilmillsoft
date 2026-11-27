@@ -12,7 +12,8 @@ that apply to the line are listed.
 |---|---|---|
 | ``code_valid`` | block, fixed | the code exists and is valid on the date; a ``needs_code`` draft has its code; not a code forbidden for the DOP/IGP oil (T16, M2, TL1, TL2, SS...: guida v6 §11.2 pp. 104-105) |
 | ``campaign_from_date`` | block, fixed | the campaign is the one of ``operation_date`` |
-| ``unit_consistency`` | block, fixed | bulk codes in kg without litres; T9 in litres; TL in both; T0A without a tank; the pomace in ``pomace_kg`` with a G/TG code |
+| ``operation_in_future`` | block, fixed | ``operation_date`` not after today (domain fix M-4: the weekly S0 dated the Sunday of a week not ended) |
+| ``unit_consistency`` | block, fixed | bulk codes in kg without litres; T9 in litres; TL in both; T0A without a tank; the pomace in ``pomace_kg`` with a G/TG code; a code ``kg_or_l`` (S1-S5, S7, S8, S10, C0-C3, C5: domain fix B-1) in kg with its tank or in litres with its lot |
 | ``quantity_positive`` | block, fixed | kg or litres > 0, but for a ``cancel`` |
 | ``lot_ddt_linked`` | block, fixed | TL/T9 with their lot; T9 with an issued DDT |
 | ``source_unchanged`` | block, fixed, at the export | the snapshot of the confirmation is what the source gives now |
@@ -25,7 +26,7 @@ that apply to the line are listed.
 | ``subject_code`` | block | a third-party line with the customer's effective CUAA; a G3/G4 with the company's SIAN subject code (and CUAA, but for a foreign G4) |
 | ``tank_code`` | block | the tank (and the destination) with its SIAN code where the code needs one |
 | ``pending_correction`` | block | no oil correction waiting on the partita |
-| ``document_required`` | block for T9; warn for T6, C4, T0A, T0B | a document with its number, or "see the notes" with the notes; the molenda's T6 with the reference of the purchase invoice instead of its placeholder (guida v6 p. 82) |
+| ``document_required`` | block for T9 and C9 (its certificate: domain fix A-2); warn for T6, C4, T0A, T0B | a document with its number, or "see the notes" with the notes; the molenda's T6 with the reference of the purchase invoice instead of its placeholder (guida v6 p. 82) |
 | ``dop_fields_required`` | warn | a DOP/IGP line with its specific fields (harvest and milling day and time, vintage; for the packaged oil capacity and collar series; the certificate once certified: §11.2 pp. 105-106) |
 | ``older_drafts_pending`` | warn | older drafts not sent for the same tank and owner (chronological order) |
 | ``chronological_order`` | warn | no line sent more recent for the same tank and owner |
@@ -90,10 +91,13 @@ from . import (
 )
 
 BLOCK, WARN = "block", "warn"
+UNIT_KG_OR_LITERS = "kg_or_l"  # SianOperationCode.UNIT_KG_OR_LITERS
 BY_CODE = "by_code"
 CHECKS = {
     "code_valid": (BLOCK, True),
     "campaign_from_date": (BLOCK, True),
+    # domain fix of wave H (M-4): an operation dated after today (an S0 of a week not ended yet)
+    "operation_in_future": (BLOCK, True),
     "unit_consistency": (BLOCK, True),
     "quantity_positive": (BLOCK, True),
     "lot_ddt_linked": (BLOCK, True),
@@ -121,7 +125,8 @@ CHECKS = {
 }
 CONFIGURABLE = tuple(code for code, (_default, fixed) in CHECKS.items() if not fixed)
 FIXED = tuple(code for code, (_default, fixed) in CHECKS.items() if fixed)
-DOCUMENT_BLOCK_CODES = frozenset({"T9"})
+# the domain fix of wave H (A-2): the C9 names the certificate of the control body (guida v6 p. 70, p. 108)
+DOCUMENT_BLOCK_CODES = frozenset({"T9", "C9"})
 # wave G (WG-S): the pomace exits with a transport document (G3, G4, G5 and their TG) warn too
 DOCUMENT_WARN_CODES = frozenset({"T6", "C4", "T0A", "T0B"}) | POMACE_DOCUMENT_CODES | frozenset({
     # WH-P: the olives bought, the bulk oil bought and sold
@@ -129,7 +134,7 @@ DOCUMENT_WARN_CODES = frozenset({"T6", "C4", "T0A", "T0B"}) | POMACE_DOCUMENT_CO
 })
 DENSITY_MIN, DENSITY_MAX = Decimal("0.9000"), Decimal("0.9300")
 # WH-P: the mill's weighing receipt is the document of an A1 until the invoice comes (Q-H-ICQRF-2)
-REAL_DOCUMENTS = frozenset({"ddt", "customer_ddt", "invoice", "commercial", "receipt"})
+REAL_DOCUMENTS = frozenset({"ddt", "customer_ddt", "invoice", "commercial", "receipt", "certificate"})
 # the codes that read the density of their milling (T0A/T0B; WH-P the own milling's B3 and B2)
 MILLING_DENSITY_CODES = frozenset({"T0A", "T0B", "B3", "B1", "B2"})
 DEADLINE_REASON_CODES = ("sian_malfunction", "other")
@@ -263,6 +268,9 @@ def _unit_checks(results, line):
         ok = has_kg and not has_liters
     elif unit == "l":
         ok = has_liters and not has_kg
+    elif unit == UNIT_KG_OR_LITERS:
+        # domain fix of wave H (B-1; guida v6 p. 61, §8.17): the bulk oil in kg or the packaged oil in litres
+        ok = has_kg != has_liters
     else:
         ok = has_kg and has_liters
     if code.code == "T0A" and line.tank_id is not None:
@@ -274,17 +282,24 @@ def _unit_checks(results, line):
         return
     kg_ok = (line.oil_kg or ZERO) > 0
     liters_ok = (line.oil_liters or ZERO) > 0
-    positive = {"kg": kg_ok, "l": liters_ok}.get(unit, kg_ok and liters_ok)
+    positive = {"kg": kg_ok, "l": liters_ok, UNIT_KG_OR_LITERS: kg_ok if has_kg else liters_ok}.get(unit, kg_ok and liters_ok)
     if code.code in ("T0A", "T0B"):
         positive = positive and (line.olives_kg or ZERO) > 0
     results.add(line, "quantity_positive", positive, "Le quantità devono essere maggiori di zero.")
+
+
+def packaged_form(line) -> bool:
+    """Whether ``line`` of a code in kg or litres (``kg_or_l``, B-1) registers packaged oil: in litres
+    with its lot, no tank (the bulk form is in kg with its tank)."""
+    code = line.code if line.code_id else None
+    return code is not None and code.unit == UNIT_KG_OR_LITERS and line.oil_liters is not None and line.oil_kg is None
 
 
 def _lot_checks(results, line):
     code = line.code if line.code_id else None
     if code is None:
         return
-    if code.requires_lot or code.code == "T9":
+    if code.requires_lot or code.code == "T9" or packaged_form(line):
         run = line.bottling_run if line.bottling_run_id else None
         ok = run is not None and (line.action == CANCEL or run.reversed_at is None)
         details = {"bottling_run_id": line.bottling_run_id}
@@ -425,8 +440,8 @@ def _subject_check(results, line):
 
 def _tank_check(results, line):
     code = line.code if line.code_id else None
-    if code is None or not code.requires_tank:
-        return
+    if code is None or not code.requires_tank or packaged_form(line):
+        return  # B-1: the packaged form of a code in kg or litres has its lot, not a tank
     missing = []
     if line.tank_id is None:
         missing.append("tank")
@@ -732,6 +747,12 @@ def run(lines, *, policy, request_ids=None, today=None, official=False, suggesti
         label, _start, _end = Campaign.bounds_for(line.operation_date)
         results.add(line, "campaign_from_date", line.campaign.label == label, "La campagna non corrisponde alla data dell'operazione.",
                     campaign=line.campaign.label, expected=label if line.campaign.label != label else None)
+        if line.action != CANCEL:
+            # M-4: a registration describes what happened: never a day after today (the weekly S0 is
+            # dated the Sunday of its week and is registered from that day on, guida v6 p. 72)
+            results.add(line, "operation_in_future", line.operation_date <= today,
+                        "La data dell'operazione è successiva a oggi: registra l'operazione da quel giorno.",
+                        operation_date=line.operation_date.isoformat(), today=today.isoformat())
         _unit_checks(results, line)
         _lot_checks(results, line)
         # WH-P: the olives have no category (B3's oil has)

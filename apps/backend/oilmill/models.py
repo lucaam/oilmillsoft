@@ -1641,8 +1641,9 @@ class AdminPolicy(models.Model):
     CONTRACT_BLOCK = "block"
     CONTRACT_REQUIRED_CHOICES = [(CONTRACT_WARN, "Warn"), (CONTRACT_CONFIRM, "Confirm with a reason"), (CONTRACT_BLOCK, "Block")]
     UNCLASSIFIED_BLOCK = "block"
-    UNCLASSIFIED_CONFIRM = "confirm"
-    UNCLASSIFIED_SALE_CHOICES = [(UNCLASSIFIED_BLOCK, "Block"), (UNCLASSIFIED_CONFIRM, "Confirm with a reason")]
+    # domain fix of wave H (M-5): the oil "in attesa di classificazione" is not put on sale (guida v6 §7.7
+    # p. 56): no confirmation any more (migration 0132 maps a "confirm" to "block")
+    UNCLASSIFIED_SALE_CHOICES = [(UNCLASSIFIED_BLOCK, "Block")]
     INVOICE_ASK = "ask"
     INVOICE_TD01 = "td01"
     INVOICE_TD24 = "td24"
@@ -1800,6 +1801,13 @@ class AdminPolicy(models.Model):
     third_party_label_mode = models.CharField(
         max_length=8, choices=THIRD_PARTY_LABEL_CHOICES, default=LABEL_LOT_ONLY, db_default=LABEL_LOT_ONLY
     )
+    # domain fix of wave H (M-7): the least height (mm) of the figures of the nominal quantity, a warning
+    # only (``quantity_digits_below_minimum``): L. 690/1978 art. 6 c. 2 and Dir. 76/211/CEE annex I 3.1 set
+    # it by the nominal quantity, not verified here, so the owner enters it; empty: no check
+    label_quantity_min_digit_mm = models.DecimalField(
+        max_digits=4, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.50")), MaxValueValidator(Decimal("20.00"))],
+    )
 
     # --- section "retail" (WH-R, §5.2) ---
     S0_WEEKLY = "weekly"
@@ -1905,7 +1913,7 @@ class AdminPolicy(models.Model):
             "booking_cancel_cutoff_hours", "booking_no_show_limit", "booking_queue_priority", "booking_overbooking_ratio",
             "booking_retention_days",
         ),
-        "labels": ("tmc_default_months", "tmc_warning_months", "third_party_label_mode"),
+        "labels": ("tmc_default_months", "tmc_warning_months", "third_party_label_mode", "label_quantity_min_digit_mm"),
         "retail": (
             "retail_require_rt_document", "retail_s0_period", "retail_return_restock", "retail_bulk_sale", "retail_void_roles",
         ),
@@ -3645,6 +3653,9 @@ class ProductArticle(models.Model):
     organoleptic_terms = models.CharField(max_length=300, blank=True, default="", db_default="")
     claim_organic = models.BooleanField(default=False, db_default=False)  # the EU organic logo
     organic_control_code = models.CharField(max_length=40, blank=True, default="", db_default="")  # e.g. IT-BIO-009
+    # domain fix of wave H (A-4): the file of the EU organic logo the label prints (Reg. UE 2018/848 art. 32
+    # par. 1 lett. b, art. 33), in the protected archive (``label_asset``): required with ``claim_organic``
+    organic_logo = models.ForeignKey("ProtectedFile", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     claim_dop = models.BooleanField(default=False, db_default=False)  # the DOP/IGP denomination of a certified lot
     nutrition_basis = models.CharField(max_length=20, choices=NUTRITION_CHOICES, blank=True, default="", db_default="")
     # per 100 ml, decimals as text: energy_kj, energy_kcal, fat, saturates, carbohydrate, sugars, protein, salt
@@ -3761,6 +3772,13 @@ class BottlingRun(models.Model):
     # "estratto a freddo" and "prima spremitura a freddo" (Reg. UE 2022/2104 art. 10 lett. a, b)
     cold_extraction = models.BooleanField(default=False, db_default=False)
     first_cold_pressing = models.BooleanField(default=False, db_default=False)
+    # domain fix of wave H (A-5): the maximum values foreseen at the TMC that a label declaring the acidity
+    # prints, entered by the user (Reg. UE 2022/2104 art. 10 lett. d): never below the analysis of the lot
+    tmc_max_acidity = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)  # % oleic acid
+    tmc_max_peroxides = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)  # meq O2/kg
+    tmc_max_waxes = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # mg/kg
+    tmc_max_k232 = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    tmc_max_k270 = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)  # K268 or K270
     tank_movement = models.OneToOneField(TankMovement, on_delete=models.PROTECT, related_name="bottling_run")
     performed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     reversed_at = models.DateTimeField(null=True, blank=True)
@@ -3887,6 +3905,13 @@ class FinishedGoodsMovement(models.Model):
     retail_sale = models.ForeignKey(
         "RetailSale", on_delete=models.PROTECT, null=True, blank=True, related_name="finished_goods_movements"
     )
+    # domain fix of wave H (M-2): the return of a wholesale customer names it and its transport document
+    # (the C8's subject and document, guida v6 p. 68: "vedi note" only without a document)
+    counterparty = models.ForeignKey(
+        "Customer", on_delete=models.PROTECT, null=True, blank=True, related_name="finished_goods_returns"
+    )
+    document_number = models.CharField(max_length=40, blank=True, default="", db_default="")
+    document_date = models.DateField(null=True, blank=True)
 
     class Meta:
         ordering = ["-occurred_at", "-id"]
@@ -4195,11 +4220,16 @@ class SianOperationCode(models.Model):
     UNIT_KG = "kg"
     UNIT_LITERS = "l"
     UNIT_KG_LITERS = "kg_l"
-    UNIT_CHOICES = [(UNIT_KG, "kg"), (UNIT_LITERS, "L"), (UNIT_KG_LITERS, "kg and L")]
+    # domain fix of wave H (B-1): the oil that leaves or enters as bulk in kg with its tank, or packaged in
+    # litres with its lot (guida v6 p. 61 and §8.17 p. 88: the kg for the bulk oil, the litres for the
+    # packaged): S1-S5, S7, S8, S10, C0-C3, C5 (migration 0133)
+    UNIT_KG_OR_LITERS = "kg_or_l"
+    UNIT_CHOICES = [(UNIT_KG, "kg"), (UNIT_LITERS, "L"), (UNIT_KG_LITERS, "kg and L"),
+                    (UNIT_KG_OR_LITERS, "kg with the tank, or L with the lot")]
 
     code = models.CharField(max_length=8)
     description = models.CharField(max_length=200)
-    unit = models.CharField(max_length=4, choices=UNIT_CHOICES)
+    unit = models.CharField(max_length=8, choices=UNIT_CHOICES)
     requires_tank = models.BooleanField(default=False, db_default=False)
     requires_lot = models.BooleanField(default=False, db_default=False)
     requires_document = models.BooleanField(default=False, db_default=False)
@@ -4337,6 +4367,9 @@ class SianOperation(models.Model):
         # wave H (H0-5): the mill's weighing or purchase receipt, the document of an A1 when the
         # supplier's DDT is missing and the invoice comes later (to be verified, Q-H-ICQRF-2)
         ("receipt", "Weighing or purchase receipt of the mill"),
+        # domain fix of wave H (A-2): the certificate of the control body of a C9 (guida v6 p. 70 and
+        # §11.2 p. 108: "il riferimento alla certificazione emessa dall'Organismo di Controllo")
+        ("certificate", "Certificate of the control body"),
     ]
 
     code = models.ForeignKey(SianOperationCode, on_delete=models.PROTECT, null=True, blank=True, related_name="operations")
@@ -4504,6 +4537,47 @@ class OilClassification(models.Model):
 
     def __str__(self) -> str:
         return f"Classificazione {self.id}: {self.category_from} -> {self.category_to}"
+
+
+class DopCertification(models.Model):
+    """The certification of the mill's DOP/IGP oil in a tank by the control body (domain fix of wave H,
+    A-2; guida v6 §8.11.5 p. 70 and §11.2 pp. 104-108): the C9 that changes the origin from "13" (atto a
+    divenire DOP/IGP) to "12" (DOP/IGP) for the oil in the tank. ``kg`` the oil certified, the
+    certificate's number and date (the C9's ``certificate_*`` fields and its document), the certifying
+    body (a company: no personal data). ``certified_at`` the moment of the change in the register: the
+    oil of the tank is certified from then until its next load (``services.dop``). A fact like the
+    classifications: never edited nor deleted, only voided with a reason (before any lot bottled as
+    certified from it); its SIAN line is ``dop_cert:<id>``."""
+
+    tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, related_name="dop_certifications")
+    certified_at = models.DateTimeField()
+    kg = models.DecimalField(max_digits=10, decimal_places=2)
+    # the provenance certified, the tank's at the moment: "dop" or "igp" and the denomination
+    certification = models.CharField(max_length=3)
+    certification_name = models.CharField(max_length=120)
+    certificate_number = models.CharField(max_length=40)
+    certificate_date = models.DateField()
+    certifying_body = models.CharField(max_length=120)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-certified_at", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(kg__gt=0), name="dop_certification_kg_positive"),
+            models.CheckConstraint(condition=models.Q(certification__in=["dop", "igp"]), name="dop_certification_kind"),
+            models.CheckConstraint(condition=~models.Q(certificate_number="") & ~models.Q(certifying_body=""),
+                                   name="dop_certification_certificate"),
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="dop_certification_void_reason"),
+        ]
+        indexes = [models.Index(fields=["tank", "certified_at"], name="dop_certification_tank_at")]
+
+    def __str__(self) -> str:
+        return f"Certificazione {self.id}: {self.certification.upper()} {self.certification_name}"
 
 
 # --- wave F, ADM-6: by-products, the pit (nocciolino) in bags (§10.2, migration 0083) -----------
@@ -5005,6 +5079,8 @@ class ProtectedFile(models.Model):
     KIND_CONTRACT = "contract"
     KIND_MEMBER_DOCUMENT = "member_document"
     KIND_PURCHASE_DOCUMENT = "purchase_document"
+    # domain fix of wave H (A-4): an image printed on a label (the EU organic logo, Reg. UE 2018/848 art. 33)
+    KIND_LABEL_ASSET = "label_asset"
     KIND_OTHER = "other"
     KIND_CHOICES = [
         (KIND_QUALITY_CERTIFICATE, "Quality certificate"),
@@ -5018,6 +5094,7 @@ class ProtectedFile(models.Model):
         (KIND_CONTRACT, "Signed contract"),
         (KIND_MEMBER_DOCUMENT, "Member document"),
         (KIND_PURCHASE_DOCUMENT, "Purchase document"),
+        (KIND_LABEL_ASSET, "Label image"),
         (KIND_OTHER, "Other"),
     ]
 
