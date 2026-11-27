@@ -150,3 +150,94 @@ Le correzioni sono nel giro `fase-3/h-fix-dom` (migrazioni `0131`-`0133`); B-5 e
   - La regola delle assenze va citata nell'informativa (artt. 13 c. 2 lett. f e 22 GDPR)?
   - L'HMAC del contatto conservato per la campagna.
   - Come riemettere il link di gestione a chi lo ha perso, identificando la persona.
+
+---
+
+# Cooperativa (WH-C), revisione dopo l'implementazione
+
+`esperto-frantoio`, 27/11/2026, su `fase-3/wave-h-int` @ `4960a03`, rispetto a [parere-ondata-h.md](parere-ondata-h.md) §2.
+
+## Fonti consultate il 27/11/2026
+
+- DPR 633/72 art. 34, testo vigente fino al 31/12/2026: https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art34!vig=2026-11-27
+- DL 63/2002 art. 6 c. 2: https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2002-04-15;63~art6!vig=2026-11-27
+- Guida SIAN v6, pp. 62-64.
+- Guida AdE alla fattura elettronica v1.10, pp. 7 e 40-42.
+- **Non lette**: art. 266 D.Lgs. 117/2026 e artt. 2512-2513 c.c. (Normattiva ne mostra solo l'indice); C.M. 1/E/2013 (404).
+
+## BLOCCANTE
+
+**B-1. L'IVA della fattura per conto del socio non viene mai pagata.**
+- **Dove**: `cooperative_settlement.py`. L'imponibile è uguale al versato, l'IVA si aggiunge e il dovuto al socio non la comprende. Il test esistente lo conferma: versati 1.500,00, fattura da 1.596,00, liquidazione "settled".
+- **Correzione**:
+  - il totale delle fatture è uguale ai versamenti e la somma degli imponibili è uguale al valore liquidato;
+  - il prezzo deliberato è un imponibile (dovuto = valore × (1 + aliquota)) oppure un lordo con scorporo **(da verificare)**;
+  - un test sull'uguaglianza.
+
+## ALTO
+
+- **A-1. Compensazione e regime della cooperativa.** La compensazione al socio in regime speciale vale solo se la cooperativa applica il regime speciale (art. 34 c. 1); altrimenti si usa l'aliquota del prodotto.
+  - Nuova politica `cooperative_vat_regime`: `special`, `ordinary`, `unknown`.
+  - Il socio esonerato resta sempre alla compensazione (c. 1 e 6).
+- **A-2. Ristorno ai soci del servizio.** Oggi genera una TD01 "Conferimento di olive" per una cessione mai avvenuta.
+  - Per la base `services` nessuna bozza: l'avviso `ristorno_service_credit_note` e la TD04 proposta a mano **(da verificare)**.
+  - I ristorni misti si dividono per natura.
+- **A-3. Ritenuta del 12,50 %.** Esiste già oggi: DL 63/2002 art. 6 c. 2, facoltativa, su delibera, per i soci persone fisiche, esclusi gli imprenditori dell'art. 65 c. 1 TUIR. L'olivicoltore con reddito agrario sembra incluso **(da verificare)**.
+  - Seminare 12,50 dal 2021-01-01, verificata.
+  - Flag per socio `withholding_eligible`.
+  - Senza aliquota, `withholding=False`.
+
+## MEDIO
+
+- **M-1. ALI-COMP.** Va valorizzato sulle righe dei soci `agri_special`, indipendentemente da `einvoice_ali_comp` (guida AdE p. 41).
+- **M-2. Il pagamento non si blocca.** Un dato non verificato non blocca un pagamento già avvenuto. Il pagamento si registra con l'avviso `member_invoice_not_created {code}`, e la fattura si crea dopo con un'azione dedicata. Il 409 resta sulla bozza.
+- **M-3. Socio in regime ordinario.** L'effettuazione al pagamento è dubbia (art. 34 c. 11): avviso `member_ordinary_effettuazione_unverified`.
+- **M-4. Prevalenza (artt. 2512-2513 c.c., non riletti).** Solo informazione:
+  - includere la produzione propria nel totale;
+  - avvisare solo se quantità **e** valore sono sotto la soglia;
+  - aggiungere lo scambio dei servizi, con la media ponderata;
+  - usare il periodo dell'esercizio sociale.
+- **M-5. Acconto senza stima completa.** La stima si calcola sui conferimenti valutabili; senza stima basta la conferma `advance_without_estimate`.
+- **M-6. Serie AS unica.** Valutare una serie per socio, oppure la conferma del commercialista (art. 34 c. 7; C.M. 1/E/2013 non verificata).
+- **M-7. Ristorno imputato a capitale.** Nessuna fattura e nessun avviso: aggiungere `ristorno_capital_vat_unverified` e decidere come trattare la ritenuta sul capitale.
+
+## BASSO
+
+- **B-1. Nota di deduzione del ristorno.** Si sceglie per esercizio, non per data della delibera. Le norme transitorie del D.Lgs. 117/2026 non sono lette.
+- **B-2. Fattura mancante.** `MEMBER_INVOICE_MISSING` va controllato su ogni versamento.
+- **B-3. Socio forfettario.** Rifiutare, oppure usare N2.2 **(da verificare)**.
+- **B-4. Socio esonerato.** La Causale cita anche il c. 6 (dal 2027 l'art. 133 c. 5).
+- **B-5. Base `services`.** Il riparto usa l'imponibile, non il lordo.
+- **B-6. Sovventore che conferisce.** Avviso `investor_contribution` (L. 59/1992 non riletta).
+
+## Corretto e accettato
+
+- **SIAN**: corretto.
+  - Il conferimento è un A1, A2 o A3 con il socio come controparte (guida p. 63).
+  - B3 per la partita propria.
+  - Il servizio resta T0A/T0B.
+- **Effettuazione e termine**:
+  - l'effettuazione al versamento è corretta per esonerati e regime speciale;
+  - i 12 giorni partono dal versamento.
+- **Acconti**: la TD01 è accettata. La TD02 resta da verificare.
+- **Deviazioni accettate**:
+  - nessuna TD04 automatica, a condizione di A-2;
+  - nessuna riammissione del socio uscito;
+  - il sovventore non bloccato, con l'avviso di B-6;
+  - gli avvisi FASCICOLO non bloccano il piano;
+  - la scelta tra conferimento e servizio solo via API, purché la UI mostri prima della validazione, in sola lettura, la modalità che risulterà.
+
+## Domande
+
+- **Commercialista**:
+  - regime IVA della cooperativa (A-1);
+  - prezzo netto o lordo (B-1);
+  - serie AS unica o per socio (M-6);
+  - effettuazione per il socio ordinario (M-3);
+  - ristorni: IVA, TD04 per il servizio, ritenuta per gli olivicoltori persone fisiche, richiamo per esercizio;
+  - soci forfettari e senza partita IVA;
+  - prevalenza (M-4).
+- **ICQRF**:
+  - A1 del conferimento con prezzo da determinare;
+  - documento giustificativo dell'A1, cioè la bolla di conferimento (Q-H-ICQRF-2);
+  - correzione da A1 a T0A per un conferimento validato al posto di un servizio.
