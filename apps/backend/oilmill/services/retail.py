@@ -23,8 +23,9 @@ The sale in two phases (§5.2 point 2):
    confirmation with a note (``cash_split_suspect``, as the payments). Refusals: ``lot_stock_negative
    {run_id, format_id, available_units}``, ``stock_negative`` (a by-product), ``lot_reversed``,
    ``lot_not_of_mill``, ``lot_unlabelled``, ``article_format_mismatch`` (the article's format is not a
-   format of the lot), ``article_category_mismatch``, ``sale_category_not_retail`` (a lampante lot);
-   a lot still "in attesa di classificazione" asks the confirmation ``sale_category_pending``, an
+   format of the lot), ``article_category_mismatch``, ``sale_category_not_retail`` (a lampante lot,
+   or one still "in attesa di classificazione": domain fix of wave H, M-5, guida v6 §7.7 p. 56, the
+   pending oil is not put on sale, never with a confirmation); an
    unverified by-product ``byproduct_unverified`` (its policy); 409 ``confirmation_required
    {warnings}`` until acknowledged. An invoice needs the customer (400
    ``customer_required_for_invoice``).
@@ -426,8 +427,11 @@ def _check_lot(run, article, fmt, to_confirm):
                           run_id=run.id, lot_code=run.lot_code)
     category = _lot_category(run)
     if category == oc.PENDING:
-        to_confirm.append({"code": CATEGORY_PENDING, "severity": "warning", "run_id": run.id, "lot_code": run.lot_code})
-    elif category not in oc.PACKAGEABLE:
+        # M-5 (guida v6 §7.7 p. 56): the oil "in attesa di classificazione" is the oil not yet put on sale
+        raise RetailError(409, "sale_category_not_retail",
+                          f"Il lotto {run.lot_code} è in attesa di classificazione: non si vende (guida SIAN v6 p. 56).",
+                          run_id=run.id, category=category, problem=CATEGORY_PENDING)
+    if category not in oc.PACKAGEABLE:
         raise RetailError(409, "sale_category_not_retail", f"Il lotto {run.lot_code} ({oc.label(category)}) non si vende al consumatore.",
                           run_id=run.id, category=category)
     elif category != article.category:
@@ -1102,6 +1106,8 @@ def return_sale(sale_id, data, *, actor):
                 raise _from(exc) from None
             RetailReturnLine.objects.create(retail_return=retail_return, sale_line=line, units=units, amount_gross=refund,
                                             movement=movement)
+            # domain fix of wave H (M-2): the C8 names the return's commercial document, linked now
+            sian_hooks.on_finished_goods_movement(movement, actor=actor)
             movement_ids.append(movement.id)
             if restock:
                 restock_ids.extend(movement.id for movement in _restock_pair(line.run, line.format, units, reason=reason,

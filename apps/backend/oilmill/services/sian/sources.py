@@ -36,6 +36,7 @@ code ``verified=False`` until checked).
 | ``retail:<run id>:<aaaa-Wss>`` (or ``<aaaammgg>``, or ``sale-<sale id>``; H0-5, WH-R) | a lot of the mill sold at the counter in a week (``retail_s0_period=weekly``, the default), a day (``daily``) or one sale (``per_sale``) | S0 in litres with the lot: the litres of the counter's lines of that lot and period not voided, dated the Sunday of the week (the day; the sale's day), the lot's category and provenance |
 | ``fg_movement:<id>`` (H0-5, WH-E) | a movement of the finished product of a lot of the mill (``FinishedGoodsMovement``) | S6 a gift, S9 a transfer to a shop, C8 a return, X an emptying (litres out of the lot, kg into the tank, category at the end), a breakage ``needs_code`` (F-ICQRF-3); nothing for the production, the wholesale and the counter sale |
 | ``ddt:<id>:run:<run id>`` of a lot of the mill (WH-E) | a sale of packaged oil of the mill (DDT ``product_sale``) | S1/S2/S3 in litres by the buyer's area, never a T9 |
+| ``dop_cert:<id>`` (domain fix of wave H, A-2) | a ``DopCertification`` not voided (services.sian.certifications) | C9 of the mill's oil in the tank, origin "12" (DOP/IGP) with the denomination, the certificate as its document (guida v6 p. 70, §11.2 p. 108) |
 
 No line for ``milling_load``, ``correction`` (the T0B's ``batch:*`` follows the oil),
 ``opening_balance``, ``legacy`` (the base of the register) and ``bottling_unload`` (the TL).
@@ -68,6 +69,7 @@ from ...models import (
     DeliveryNote,
     DeliveryNoteLine,
     DeliveryReceipt,
+    DopCertification,
     MillingBatch,
     OilClassification,
     OilPurchase,
@@ -95,15 +97,18 @@ KEY_PATTERN = re.compile(
     # wave H (H0-5): the own account (WH-P), the counter (WH-R), the finished product (WH-E)
     r"|intake:(?P<intake>\d+)|intake_day:(?P<intake_day_supplier>\d+):(?P<intake_day>\d{8})"
     r"|sale:(?P<sale>\d+)|retail:(?P<retail_run>\d+):(?P<retail_period>\d{4}-W\d{2}|\d{8}|sale-\d+)"
-    r"|fg_movement:(?P<fg_movement>\d+))$"
+    r"|fg_movement:(?P<fg_movement>\d+)"
+    # the domain fix of wave H (A-2): the C9 of a certification of the mill's DOP/IGP oil
+    r"|dop_cert:(?P<dop_cert>\d+))$"
 )
 # the codes of a milling of the own account (H0-5): B3, or B0 with B1 or B2 (``own_milling_codes``)
 OWN_BATCH_CODES = ("B3", "B0", "B1", "B2")
 MOVEMENT_KINDS = (TM.KIND_MOLENDA_UNLOAD, TM.KIND_RETURN_BULK, TM.KIND_MOLENDA_LOAD, TM.KIND_LOSS, TM.KIND_TRANSFER_OUT,
                   # WH-P: the bulk oil bought (C0/C1/C2) and a customer's oil bought by the mill (T6)
                   TM.KIND_PURCHASE_LOAD, TM.KIND_SOLD_TO_MILL_UNLOAD)
-# a transfer's mix is its own declassification; WH-P: the oil of an own milling mixed in a tank
-MIX_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD, TM.KIND_OWN_MILLING_LOAD)
+# a transfer's mix is its own declassification; WH-P: the oil of an own milling mixed in a tank; the
+# domain fix of wave H (A-1): the packaged oil of a lot emptied (X) into oil of another provenance
+MIX_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD, TM.KIND_OWN_MILLING_LOAD, TM.KIND_EMPTYING_LOAD)
 # WH-P: the codes of the olives bought by area of the supplier, of the bulk oil bought, of the oil sold
 INTAKE_CODES = {countries.AREA_IT: "A1", countries.AREA_EU: "A2", countries.AREA_EXTRA_EU: "A3"}
 PURCHASE_CODES = {countries.AREA_IT: "C0", countries.AREA_EU: "C1", countries.AREA_EXTRA_EU: "C2"}
@@ -115,6 +120,10 @@ PURCHASE_T6_NOTE = "Scarico di olio dal conto terzi per acquisto diretto del fra
 ORIGIN_EU_STATE, ORIGIN_EXTRA_EU_STATE = "2", "4"
 ORIGIN_EU_BLEND, ORIGIN_EXTRA_EU_BLEND, ORIGIN_MIXED_BLEND = "3", "7", "9"
 EU_ORIGINS = frozenset({"1", "2", "3", "5", "6", "12", "13"})
+# the origins of Italian oil (Italy, DOP/IGP Italy, atto a divenire DOP/IGP Italy): a blend of them is Italy
+ORIGIN_ITALY = "1"
+ITALIAN_ORIGINS = frozenset({"1", "12", "13"})
+ORIGIN_DOP_CERTIFIED = "12"
 EXTRA_EU_ORIGINS = frozenset({"4", "7", "8", "14"})
 MOLENDA_T6_NOTE = "Scarico di olio dal conto terzi per acquisto diretto del frantoio (molenda)"
 # the placeholder of the purchase invoice on the molenda's T6 (guida v6 p. 82): the check
@@ -233,6 +242,11 @@ def fg_movement_key(movement_id) -> str:
     """The line of a movement of the finished product (WH-E, WH-R): C8 of a return, X of an
     emptying, S6/S9, a breakage (``needs_code``)."""
     return f"fg_movement:{movement_id}"
+
+
+def dop_cert_key(certification_id) -> str:
+    """The C9 of a ``DopCertification`` (domain fix of wave H, A-2)."""
+    return f"dop_cert:{certification_id}"
 
 
 def parse_key(source_key):
@@ -584,8 +598,23 @@ def batch_spec(batch_id, mode, policy):
         ticket_id=ticket.id, milling_batch_id=batch.id, olives_kg=quantize(ticket.olives_kg), oil_kg=kg,
         category=oil_categories.DEFAULT, category_mode="load", document_type=document_type, document_number=document_number,
         document_date=document_date, dop=_batch_dop(batch) if group[1] else {}, cold=quality_cold.cold_spec(batch, policy),
+        notes=taking_over_note(_first_weighing_at(ticket.id)) if group[1] else "",
         **_provenance(group, policy),
     )
+
+
+def taking_over_note(moment) -> str:
+    """The date and time the mill took over the olives (guida v6 §11.2 p. 106: for B3, T0A and T0B of
+    the DOP/IGP oil, when the disciplinare limits the time from the taking over to the milling): the
+    first delivery's moment, "" without one (domain fix of wave H, M-3)."""
+    if moment is None:
+        return ""
+    return f"Data e ora di presa in carico delle olive: {timezone.localtime(moment):%d/%m/%Y %H:%M}."
+
+
+def _first_weighing_at(ticket_id):
+    return (Weighing.objects.filter(queue_ticket_id=ticket_id).order_by("occurred_at", "id")
+            .values_list("occurred_at", flat=True).first())
 
 
 def _bulk_document(movement):
@@ -682,27 +711,31 @@ def movement_spec(movement_id, policy):
 def area_origin(area, country_code, group, policy) -> tuple:
     """``(origin_code, origin_specific)`` of olives or oil from a counterparty of ``area`` (guida v6
     §7.6 p. 55): a DOP/IGP provenance "13" with its denomination; Italy the policy's macro-area
-    ("1"); another Member State "2", a third country "4", with the country's ISO code as the origin
-    specific (to be verified: the guide asks for the State)."""
+    ("1"); another Member State "2", a third country "4", with the country's Italian name as the origin
+    specific (domain fix B-3: the guide's examples are "Spagna", "Tunisia, Marocco", pp. 55-56; the
+    layout of the official record is to be verified)."""
     if group[1]:
         return "13", (group[2] or "")[:60]
     if area == countries.AREA_EU:
-        return ORIGIN_EU_STATE, countries.normalize(country_code)
+        return ORIGIN_EU_STATE, countries.italian_name(country_code)[:60]
     if area == countries.AREA_EXTRA_EU:
-        return ORIGIN_EXTRA_EU_STATE, countries.normalize(country_code)
+        return ORIGIN_EXTRA_EU_STATE, countries.italian_name(country_code)[:60]
     return policy.sian_default_origin_code or "1", ""
 
 
 def merge_origins(origins) -> tuple:
-    """The origin of a blend of ``origins`` (``{(code, specific)}``): one origin stays itself; else
-    a blend of the EU ("3"), of third countries ("7"), or of both ("9"), with no origin specific (to
-    be verified with the ICQRF: the guide's example of p. 56 is "3")."""
+    """The origin of a blend of ``origins`` (``{(code, specific)}``): one origin stays itself; a blend of
+    Italian oil only (Italy, DOP/IGP Italy or atto a divenire: domain fix M-1) is "1", Italy; else a
+    blend of the EU ("3"), of third countries ("7"), or of both ("9"), with no origin specific (to be
+    verified with the ICQRF: the guide's example of p. 56 is "3")."""
     origins = {tuple(origin) for origin in origins if origin and origin[0]}
     if not origins:
         return "", ""
     if len(origins) == 1:
         return next(iter(origins))
     codes = {code for code, _specific in origins}
+    if codes <= ITALIAN_ORIGINS:
+        return ORIGIN_ITALY, ""
     if codes <= EU_ORIGINS:
         return ORIGIN_EU_BLEND, ""
     if codes <= EXTRA_EU_ORIGINS:
@@ -846,8 +879,15 @@ def own_batch_spec(batch_id, code, policy):
     if code == "B2":
         return _spec(batch_key(batch.id, code), code=code, category=oil_categories.PENDING, category_mode="fixed",
                      notes=f"Olio in attesa di classificazione, {label}."[:1000], **fields, **oil, **provenance)
+    notes = f"Molitura conto proprio, {label}."
+    if group[1]:
+        # M-3 (guida v6 p. 106): a DOP/IGP B3 names the date and time of taking over of its olives, the
+        # first of its intakes (else of its weighings)
+        received = (OliveIntake.objects.filter(weighing__queue_ticket_id=ticket.id, voided_at__isnull=True)
+                    .order_by("received_at", "id").values_list("received_at", flat=True).first())
+        notes = f"{notes} {taking_over_note(received or _first_weighing_at(ticket.id))}".strip()
     return _spec(batch_key(batch.id, code), code=code, olives_kg=olives, category=oil_categories.DEFAULT,
-                 category_mode="load", date_bounds=_batch_bounds(batch, day), notes=f"Molitura conto proprio, {label}."[:1000],
+                 category_mode="load", date_bounds=_batch_bounds(batch, day), notes=notes[:1000],
                  **fields, **oil, **provenance)
 
 
@@ -927,7 +967,8 @@ def sale_spec(line_id, policy):
         removed = frozenset({("ddt", f"{note.number}/{note.year}")})
     group = (bool(line.is_organic), (line.certification or "").strip().lower(),
              (line.certification_name or "").strip() if line.certification else "")
-    provenance = _with_origin(_provenance(group, policy), (line.origin_code, line.origin_specific))
+    provenance = certified_origin(_with_origin(_provenance(group, policy), (line.origin_code, line.origin_specific)),
+                                  line.tank_id, sale.delivered_at)
     notes = "Triangolazione: committente l'acquirente, destinatario il soggetto della riga." if principal else ""
     spec = _spec(sale_key(line.id), code=code, operation_date=day, moment=sale.delivered_at, customer_id=customer_id,
                  principal_customer_id=principal, is_third_party=False, tank_id=line.tank_id,
@@ -1068,10 +1109,11 @@ def bio_spec(out_id, owner_id, policy):
 
 
 def _mix_start(movement, after):
-    """The provenance a mix changes: the owner's oil before the load, or the oil loaded, whichever
-    is not already ``after``."""
+    """The provenance a mix changes: the owner's oil before the load, or the oil loaded (its partita's,
+    or the provenance it carries: an X's, A-1), whichever is not already ``after``."""
     before = groups_before(movement.storage_tank_id, movement, owner_id=movement.owner_id)
-    candidates = ([merged(before)] if before else []) + [ticket_origin(movement.ticket_id)]
+    loaded = merged(movement.origin_keys) if movement.origin_keys else ticket_origin(movement.ticket_id)
+    candidates = ([merged(before)] if before else []) + [loaded]
     return next((group for group in candidates if tuple(group) != tuple(after)), after)
 
 
@@ -1147,16 +1189,34 @@ def lab_report_note(analysis) -> str:
     return note + "."
 
 
+def certified_origin(provenance, tank_id, moment) -> dict:
+    """``provenance`` with the origin "12" (DOP/IGP) when its DOP/IGP oil is certified in ``tank_id`` at
+    ``moment`` (a C9 after the tank's last load: services.sian.certifications; domain fix A-2)."""
+    if not provenance.get("certification") or provenance.get("origin_code") != ORIGIN_DOP_IGP:
+        return provenance
+    from .certifications import certification_at
+
+    if certification_at(tank_id, moment, certification=provenance["certification"], name=provenance["origin_specific"]) is None:
+        return provenance
+    return {**provenance, "origin_code": ORIGIN_DOP_CERTIFIED}
+
+
 def run_provenance(run, policy) -> dict:
     """The provenance of the oil of a lot (TL, TL1, TL2, T9) as its run recorded it from the tank:
     organic, the certification and, for a DOP/IGP lot, the origin "13" (atto a divenire DOP/IGP)
     with its denomination ``certification_name`` as the origin specific (guida v6 §7.6 p. 55,
-    §11.2 p. 104), whatever origin the run holds; another lot the run's origin, else the policy's
-    default macro-area."""
+    §11.2 p. 104), or "12" (DOP/IGP) for a lot bottled under a certification (its C9 after the tank's
+    last load and before the bottling: domain fix A-2), whatever origin the run holds; another lot
+    the run's origin, else the policy's default macro-area."""
     certification = run.certification or ""
     name = (run.certification_name or "").strip() if certification else ""
     provenance = _provenance((bool(run.is_organic), certification, name), policy)
-    if not certification and run.origin_code:
+    if certification:
+        from .certifications import run_certification
+
+        if run_certification(run) is not None:
+            provenance["origin_code"] = ORIGIN_DOP_CERTIFIED
+    elif run.origin_code:
         provenance["origin_code"] = run.origin_code
     return provenance
 
@@ -1439,11 +1499,59 @@ def fg_movement_spec(movement_id, policy):
             # wave H (WH-R, §5.2 point 6; guida v6 §8.11.1 p. 68): the consumer's return at the counter
             fields["notes"] = (f"Reso di olio confezionato da consumatore finale, lotto {run.lot_code}, vendita al banco "
                                f"n. {movement.retail_sale_id} (rimessa in vendita da verificare, Q-H-ICQRF-7)")[:1000]
+            # domain fix M-2 (p. 68: "vedi note" only when the commercial document of the return is
+            # missing): the RT's return document, the movement's return line's
+            document = _retail_return_document(movement)
+            if document is not None:
+                fields.update(document_type="commercial", document_number=document[0], document_date=document[1])
+        elif movement.counterparty_id is not None:
+            # M-2: a return of a wholesale customer names it and its transport document (else "vedi note")
+            fields.update(customer_id=movement.counterparty_id,
+                          notes=f"Reso di olio confezionato da cliente, lotto {run.lot_code}"[:1000])
+            if movement.document_number:
+                fields.update(document_type="customer_ddt", document_number=movement.document_number[:40],
+                              document_date=movement.document_date or day)
     if movement.kind == FGM.KIND_EMPTYING and movement.tank_movement is not None:
         load = movement.tank_movement
         fields.update(tank_id=load.storage_tank_id, tank_movement_id=load.id, oil_kg=quantize(load.kg),
                       category_end=normalize_category(movement.category_end) or category)
     return _spec(fg_movement_key(movement.pk), **fields)
+
+
+def _retail_return_document(movement):
+    """``(number, date)`` of the RT's return document of a counter return movement (its
+    ``RetailReturnLine``'s return), None without one."""
+    from ...models import RetailReturnLine
+
+    row = (RetailReturnLine.objects.filter(movement_id=movement.pk)
+           .values_list("retail_return__fiscal_document__number", "retail_return__fiscal_document__issued_on").first())
+    if row is None or not row[0]:
+        return None
+    return row[0][:40], row[1]
+
+
+def dop_cert_spec(certification_id, policy):
+    """``dop_cert:<id>``: the C9 of a ``DopCertification`` not voided (domain fix of wave H, A-2; guida v6
+    §8.11.5 p. 70, §11.2 pp. 104-108): the mill's oil in the tank, its kg certified, the origin "12"
+    (DOP/IGP) with the denomination, the certificate of the control body as the document and in the
+    DOP fields (``certificate_*``), the category of the register's stock, dated the local day of
+    ``certified_at``. None when voided or before the register's start."""
+    item = DopCertification.objects.select_related("tank").filter(pk=certification_id).first()
+    if item is None or item.voided_at is not None:
+        return None
+    day = local_day(item.certified_at)
+    if _before_start(day, policy):
+        return None
+    name = f"{item.certification.upper()} {item.certification_name}".strip()
+    notes = (f"Certificazione olio {name}: certificato n. {item.certificate_number} del {item.certificate_date:%d/%m/%Y}, "
+             f"organismo di controllo {item.certifying_body}; cambio di origine da atto a divenire DOP/IGP (13) a DOP/IGP (12).")
+    spec = _spec(dop_cert_key(item.id), code="C9", operation_date=day, moment=item.certified_at, customer_id=None,
+                 is_third_party=False, tank_id=item.tank_id, oil_kg=quantize(item.kg), certification=item.certification,
+                 is_organic=bool(merged(groups_until(item.tank_id, Q(moved_at__lte=item.certified_at), owner_id=None))[0]),
+                 origin_code=ORIGIN_DOP_CERTIFIED, origin_specific=item.certification_name[:60],
+                 document_type="certificate", document_number=item.certificate_number[:40], document_date=item.certificate_date,
+                 notes=notes[:1000], dop={"certificate_number": item.certificate_number[:40], "certificate_date": item.certificate_date})
+    return _derived(spec, item.tank_id, None, policy)
 
 
 def mill_lot_ddt_spec(note, run, lines, policy):
@@ -1514,6 +1622,8 @@ def spec_for(source_key, *, policy=None):
         return retail_spec(int(groups["retail_run"]), groups["retail_period"], policy)
     if groups["fg_movement"]:
         return fg_movement_spec(int(groups["fg_movement"]), policy)
+    if groups["dop_cert"]:
+        return dop_cert_spec(int(groups["dop_cert"]), policy)
     return None  # a manual line: no fact behind it
 
 

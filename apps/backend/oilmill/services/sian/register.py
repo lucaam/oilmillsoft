@@ -683,6 +683,14 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
             classifications = classifications.filter(classified_on__gte=floor)
         for classification_id, day in classifications.values_list("id", "classified_on"):
             keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.classification_key(classification_id)))
+        # the domain fix of wave H (A-2): the C9 of the certifications of the mill's DOP/IGP oil
+        from ...models import DopCertification
+
+        certifications = DopCertification.objects.filter(voided_at__isnull=True)
+        if moment_floor is not None:
+            certifications = certifications.filter(certified_at__gte=moment_floor)
+        for certification_id, certified in certifications.values_list("id", "certified_at"):
+            keys.append((certified, sources.dop_cert_key(certification_id)))
         # wave G (WG-S): the pomace exits and returns not reversed, the inventories with a difference
         from ...models import PomaceInventory, PomaceMovement
 

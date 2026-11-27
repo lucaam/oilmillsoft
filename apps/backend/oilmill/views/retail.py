@@ -263,7 +263,9 @@ class CatalogueView(APIView):
                 if not any(line.format_id == article.format_id for line in run.lines.all()):
                     continue
                 category = retail._lot_category(run)
-                if category not in (article.category, "pending"):
+                # domain fix of wave H (M-5, guida v6 §7.7 p. 56): a lot "in attesa di classificazione" is not
+                # put on sale, so the counter never offers it
+                if category != article.category:
                     continue
                 if not run.labelled and run.labelled_at is None:
                     continue
@@ -273,7 +275,7 @@ class CatalogueView(APIView):
                 if units <= 0:
                     continue
                 products.append({
-                    "article": article_ref(article), "run": run_ref(run), "category_pending": category == "pending",
+                    "article": article_ref(article), "run": run_ref(run),
                     "available_units": units, "reserved_units": reserved, "price_list_item_id": item.id,
                     "unit_price": str(price["unit_price"]), "vat_rate": str(price["vat_rate"]), "vat_included": included,
                     "unit_gross": text(retail.unit_gross(price)),

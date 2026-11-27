@@ -35,6 +35,15 @@ const save = (base, id, body, options = {}) => apiFetch(id ? `${base}${id}/` : b
 
 export const loadArticles = (options) => fetchAll(PATHS.articles, options)
 export const saveArticle = (id, body, options) => save(PATHS.articles, id, body, options)
+// the EU organic logo of an article (PNG or JPEG, multipart `file`): 201 the article (domain fix A-4)
+export function uploadOrganicLogo(id, file) {
+  const body = new FormData()
+  body.append('file', file)
+  return apiFetch(`${PATHS.articles}${id}/organic-logo/`, { method: 'POST', body })
+}
+// the maximum values at the TMC of a lot (Reg. UE 2022/2104 art. 10 lett. d; domain fix A-5)
+export const loadLotLabelData = (runId, options) => apiFetch(`/labels/lots/${runId}/label-data/`, options)
+export const saveLotLabelData = (runId, body, options = {}) => apiFetch(`/labels/lots/${runId}/label-data/`, { ...options, method: 'PATCH', body })
 export const loadTexts = (kind, options) => apiFetch(kind === 'category' ? PATHS.categoryTexts : PATHS.originTexts, options)
 export const saveText = (kind, id, body, options) => save(kind === 'category' ? PATHS.categoryTexts : PATHS.originTexts, id, body, options)
 export const loadTemplates = (options) => apiFetch(PATHS.templates, options)

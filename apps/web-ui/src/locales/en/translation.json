@@ -2862,7 +2862,8 @@
       "submissions": "Submissions and outcomes",
       "all": "All",
       "codes": "Codes",
-      "classifications": "Classifications"
+      "classifications": "Classifications",
+      "certifications": "DOP/IGP certifications"
     },
     "provisional": {
       "title": "Provisional export layout",
@@ -2922,12 +2923,13 @@
       "establishment_code": "Establishment code",
       "original_registered": "Original line accepted",
       "dop_fields_required": "PDO/PGI fields",
-      "olive_stock_non_negative": "Olive stock not negative"
+      "olive_stock_non_negative": "Olive stock not negative",
+      "operation_in_future": "Date not in the future"
     },
     "check_help": {
       "code_valid": "The code exists and is valid on the operation date; a line without a code needs you to choose it. Some codes are not used for PDO/PGI oil (T16, M2, TL1, TL2, SS...: SIAN guide v6 §11.2).",
       "campaign_from_date": "The SIAN campaign (1 July-30 June) is the one of the operation date.",
-      "unit_consistency": "Bulk oil in kg without litres, T9 in litres, TL in both; a T0A has no tank.",
+      "unit_consistency": "Bulk oil in kg without litres, T9 in litres, TL in both; a T0A has no tank. S1-S5, S7, S8, S10, C0-C3 and C5 in kg with the tank, or in litres with the lot (SIAN guide v6 p. 61).",
       "quantity_positive": "Kg or litres above zero (a cancellation carries the original's quantities).",
       "lot_ddt_linked": "A TL has its lot; a T9 has the lot and an issued DDT.",
       "source_unchanged": "At the export the confirmed content matches the source: if it changed, the line is confirmed again.",
@@ -2949,7 +2951,8 @@
       "establishment_code": "The establishment code in the SIAN rules (required with an official layout).",
       "original_registered": "An update or a cancellation is exported only once the line it corrects is accepted by the SIAN with its number: import the outcome of the original line first.",
       "dop_fields_required": "A PDO/PGI lot has its own fields: harvest and milling date and time, vintage; for packaged oil the capacity and the collar series; the certificate once certified (SIAN guide v6 §11.2). Which are mandatory depends on the specification: hence a warning.",
-      "olive_stock_non_negative": "The mill's olives in the register never go below zero: a B3, B0, A9-A13 or A15 is confirmed after, or together with, the olive loads (A1, A2, A3, AP)."
+      "olive_stock_non_negative": "The mill's olives in the register never go below zero: a B3, B0, A9-A13 or A15 is confirmed after, or together with, the olive loads (A1, A2, A3, AP).",
+      "operation_in_future": "The operation date is not after today: an operation is registered from the day it happens (the weekly S0 is dated the Sunday of its week)."
     },
     "check_details": {
       "stock": "Available {{available}}, required {{required}}.",
@@ -2992,7 +2995,8 @@
       "original": "Original line #{{id}}: {{status}}. Its outcome accepted with the SIAN number is needed.",
       "original_missing": "The accepted original line is missing: import its outcome first.",
       "invoice_reference_missing": "The notes lack the reference of the purchase invoice of the oil sold (molenda).",
-      "olive_stock": "Olives available {{available}}, required {{required}} (on {{day}})."
+      "olive_stock": "Olives available {{available}}, required {{required}} (on {{day}}).",
+      "operation_in_future": "Operation of {{date}}, after today."
     },
     "derived_hints": {
       "quantity": "Correct the measured oil (oil correction).",
@@ -3016,7 +3020,8 @@
       "invoice": "Invoice",
       "commercial": "Commercial document",
       "none": "No document",
-      "see_notes": "See notes"
+      "see_notes": "See notes",
+      "certificate": "Certificate of the control body"
     },
     "deadline_reasons": {
       "sian_malfunction": "SIAN malfunction certified by AGEA",
@@ -3055,7 +3060,8 @@
     "units": {
       "kg": "kg",
       "l": "litres",
-      "kg_l": "kg and litres"
+      "kg_l": "kg and litres",
+      "kg_or_l": "kg with the tank or litres with the lot"
     },
     "columns": {
       "due": "Due",
@@ -3535,7 +3541,12 @@
       "sian_line_sent": "The partita has lines already sent to the SIAN register.",
       "cold_not_supported": "The milling is not eligible to the cold mention.",
       "cold_declaration_missing": "The mill's cold declaration is missing.",
-      "cold_flag_system_mismatch": "The mention does not fit the line's extraction system."
+      "cold_flag_system_mismatch": "The mention does not fit the line's extraction system.",
+      "certification_not_dop": "The tank holds no DOP/IGP oil of the mill (atto a divenire).",
+      "tank_mixed_origin": "The mill's oil in the tank is of different provenances: it is not certified.",
+      "certification_exceeds_stock": "The kg exceed the mill's oil in the tank ({{available_kg}} kg).",
+      "certification_in_use": "A lot was bottled as certified: reverse the lot first.",
+      "already_voided": "The certification is already voided."
     },
     "conventional": "Conventional",
     "tanks_load_failed": "Loading the tanks failed.",
@@ -3589,6 +3600,41 @@
     },
     "principal_customer_id": "Customer no. {{id}} (triangulation)",
     "principal_customer_number": "Customer {{number}} (triangulation)",
+    "certifications": {
+      "description": "The certification of the mill's DOP/IGP oil by the control body: the C9 changes the origin from 13 (atto a divenire) to 12 (DOP/IGP) for the oil of the tank until its next load. Only a lot bottled after the certification carries the DOP/IGP on its label (SIAN guide v6 pp. 70, 104-108).",
+      "open": "Record a certification",
+      "new_title": "DOP/IGP certification",
+      "flyout_help": "The certificate's reference is the C9's document. It is recorded from the certificate's day, after the tank's last load.",
+      "kg": "Kg of oil certified",
+      "certificate_number": "Certificate number",
+      "certificate_date": "Certificate date",
+      "certifying_body": "Control body",
+      "certified_on": "Date of the registration (C9)",
+      "certified_on_help": "Not before the certificate, never in the future.",
+      "before_certificate": "The registration does not precede the certificate.",
+      "save": "Record",
+      "failed": "Certification not recorded.",
+      "done": "Certification recorded: {{code}} of {{kg}}.",
+      "caption": "Certifications of the DOP/IGP oil",
+      "empty": "No certification recorded.",
+      "load_failed": "Certifications not loaded.",
+      "columns": {
+        "date": "Date",
+        "denomination": "Denomination",
+        "certificate": "Certificate",
+        "line": "SIAN line",
+        "state": "State",
+        "actions": "Actions"
+      },
+      "state_in_force": "In force",
+      "state_superseded": "Tank loaded again",
+      "state_voided": "Voided",
+      "void": "Void",
+      "void_title": "Void certification no. {{id}}",
+      "void_help": "The C9 draft is cancelled, a line already sent gets a cancellation. It is not voided once a lot was bottled as certified.",
+      "void_done": "Certification no. {{id}} voided.",
+      "void_failed": "Certification not voided."
+    },
     "_owner": "ADM-4"
   },
   "byproducts": {
@@ -5460,7 +5506,8 @@
       "intake_not_approved": "Only an intake with an approved price is self-invoiced.",
       "own_partita_not_supported": "An own partita is not invoiced to a customer.",
       "price_missing": "The sale has a line without a price or a rate.",
-      "amount_missing": "The oil purchase has no amount."
+      "amount_missing": "The oil purchase has no amount.",
+      "self_invoice_late": "Late self-invoice: {{days}} days from the effettuazione of {{effettuazione}} (delivery or payment), the term is {{term_days}}."
     },
     "link": {
       "open": "Open the e-invoice"
@@ -6036,7 +6083,7 @@
       "conventional_help": "An agreed yield, kept apart: it never changes the register's yield.",
       "terms_help": "The contract's payment days, when shorter than the legal ones.",
       "signed_help": "The contract is signed before the delivery.",
-      "derogation_help": "Required for a duration below the legal minimum (for instance seasonality).",
+      "derogation_help": "The reason of a derogation from the minimum length (for instance seasonality); without it the law counts the contract 12 months.",
       "first_price": "First price",
       "first_price_help": "Optional: the base price from the start date.",
       "prices": "Prices by date",
@@ -6084,7 +6131,10 @@
         "derogation_reason": "Reason of the duration's derogation",
         "notes": "Notes",
         "first_category": "Category of the first price"
-      }
+      },
+      "confirm_duration_title": "Contract below the minimum length",
+      "confirm_duration_help": "Without the reason of a derogation the law counts it {{months}} months, until {{date}} (D.Lgs. 198/2021 art. 3 c. 4). For a motivated derogation give the reason.",
+      "confirm_duration": "Confirm the legal length"
     },
     "intakes": {
       "description": "The olives of the own-account weighings: they arise at the weighing's validation, with their A1 (AP for the own olives). Their warnings are confirmed, they are valued and the administrators approve the price.",
@@ -6462,8 +6512,7 @@
           "block": "Block"
         },
         "bulk_sale_unclassified": {
-          "block": "Block",
-          "confirm": "Confirmation with a reason"
+          "block": "Block"
         },
         "bulk_sale_invoice_mode": {
           "ask": "Ask",
@@ -6570,7 +6619,7 @@
     },
     "warnings": {
       "generic": "Warning ({{code}})",
-      "contract_duration_below_minimum": "Duration of {{days}} days, below the legal {{minimum_months}} months: by law it lasts {{minimum_months}} months anyway.",
+      "contract_duration_below_minimum": "Duration of {{days}} days, below the legal {{minimum_months}} months.",
       "contract_missing": "No written contract with the supplier for this delivery (Legislative Decree 198/2021 art. 3).",
       "contract_signed_after_delivery": "The contract was not signed at the delivery (signature: {{signed_on}}).",
       "contract_quantity_exceeded": "Contract quantity exceeded: {{total_kg}} of at most {{max_kg}}.",
@@ -7443,7 +7492,7 @@
       "best_before": "Campaign and best before",
       "lot": "Lot",
       "fbo": "Food business operator",
-      "storage": "Storage",
+      "storage": "Storage conditions",
       "acidity": "Acidity and parameters",
       "organoleptic": "Organoleptic terms",
       "nutrition": "Nutrition declaration",
@@ -7452,7 +7501,15 @@
       "category": "Category of the lot",
       "category_text": "Category text",
       "origin_text": "Origin text",
-      "organic_control_code": "Control body code"
+      "organic_control_code": "Control body code",
+      "organic": "Organic logo, code and place of farming",
+      "organic_logo": "EU organic logo",
+      "organic_place": "Place of farming (from the lot's origin)",
+      "tmc_max_acidity": "Maximum acidity at the TMC",
+      "tmc_max_peroxides": "Maximum peroxides at the TMC",
+      "tmc_max_waxes": "Maximum waxes at the TMC",
+      "tmc_max_k232": "Maximum K232 at the TMC",
+      "tmc_max_k270": "Maximum K270 at the TMC"
     },
     "analysis_fields": {
       "free_acidity": "acidity",
@@ -7532,7 +7589,16 @@
       "empty": "No article.",
       "saved": "Article {{code}} saved.",
       "failed": "Could not save the article.",
-      "load_failed": "Could not load the articles."
+      "load_failed": "Could not load the articles.",
+      "storage_help": "Mandatory on the label (Reg. EU 2022/2104).",
+      "organic_logo": "EU organic logo",
+      "organic_logo_help": "PNG or JPEG of the Union's logo: printed with the control body's code and the place of farming (Reg. EU 2018/848 art. 32).",
+      "organic_logo_save_first": "Save the article, then upload the logo.",
+      "organic_logo_present": "Logo uploaded ({{kb}} KB).",
+      "organic_logo_missing": "No logo uploaded.",
+      "organic_logo_pick": "Choose the image",
+      "organic_logo_upload": "Upload the logo",
+      "logo_failed": "Logo not uploaded."
     },
     "texts": {
       "description": "No legal text is preloaded. The owner enters the category and origin wordings with the consultant: they stay \"to be verified\" until an administrator confirms them, and the labels say so.",
@@ -7651,7 +7717,15 @@
       "caption": "Lots of the mill",
       "search": "Search a lot",
       "empty": "No lot of the mill.",
-      "load_failed": "Could not load the stock."
+      "load_failed": "Could not load the stock.",
+      "return_customer": "Customer returning (optional)",
+      "return_customer_help": "For a return of a wholesale customer: the C8 names it with its DDT; without a document the C8 is \"see the notes\".",
+      "document_number": "Customer's DDT",
+      "document_date": "DDT date",
+      "document_needs_customer": "Name the customer who issued the DDT.",
+      "mix_title": "Oil of another provenance in the tank",
+      "mix_help": "The oil emptied mixes with oil of another provenance (organic, DOP/IGP): after the emptying the tank is not any more, and the line of the change (N or O1) is drafted.",
+      "mix_confirm": "Confirm the emptying"
     },
     "prints": {
       "description": "Label prints from a lot: the preview shows the texts and the warnings; a print stays frozen and its reprint is identical.",
@@ -7687,7 +7761,19 @@
       "printed": "Labels of the lot {{lot}} printed.",
       "failed": "The print failed.",
       "preview_failed": "The preview failed.",
-      "load_failed": "Could not load the prints."
+      "load_failed": "Could not load the prints.",
+      "organic_logo": "EU organic logo",
+      "tmc_title": "Maximum values at the lot's TMC",
+      "tmc_help": "The acidity on the label is declared with the maximum values foreseen at the minimum durability date of peroxides, waxes and UV, in the same visual field (Reg. EU 2022/2104 art. 10). Never below the lot's analysis, which stays the evidence.",
+      "tmc_max_acidity": "Acidity (%)",
+      "tmc_max_peroxides": "Peroxides (meq O2/kg)",
+      "tmc_max_waxes": "Waxes (mg/kg)",
+      "tmc_max_k232": "K232",
+      "tmc_max_k270": "K270",
+      "tmc_analysis": "Analysis: {{value}}",
+      "tmc_save": "Save the values",
+      "tmc_failed": "Values not saved.",
+      "tmc_load_failed": "The lot's values not loaded."
     },
     "policy": {
       "title": "Labels and finished product",
@@ -7708,7 +7794,10 @@
       "save_failed": "Could not save.",
       "load_failed": "Could not load the label rules.",
       "updated": "Updated on {{when}} by {{who}}",
-      "never_updated": "Default values, never changed."
+      "never_updated": "Default values, never changed.",
+      "label_quantity_min_digit_mm": "Least height of the quantity's figures",
+      "quantity_digits_help": "A warning only. The minima of L. 690/1978 depend on the nominal quantity and are not verified: enter them with the consultant. Empty: no check.",
+      "quantity_digits_invalid": "From 0.50 to 20.00 mm, two decimals."
     },
     "errors": {
       "label_data_missing": "Mandatory label data missing: {{fields}}.",
@@ -7739,7 +7828,11 @@
       "invalid_template": "Invalid template.",
       "invalid_article": "Invalid article.",
       "invalid_print": "Invalid print.",
-      "code_taken": "Code already used."
+      "code_taken": "Code already used.",
+      "tmc_max_below_analysis": "A maximum value at the TMC is below the lot's analysis ({{field}}: {{value}}, analysis {{analysis_value}}).",
+      "invalid_logo": "The logo is a readable PNG or JPEG image.",
+      "file_required": "Choose the logo's image.",
+      "invalid_lot_data": "Invalid values."
     },
     "warnings": {
       "label_text_unverified": "Texts to be verified: {{texts}}.",
@@ -7751,7 +7844,11 @@
       "tmc_long": "Best before at {{months}} months, beyond the {{warning_months}} of the rules.",
       "catering_closure_missing": "Catering format without an anti-refill closure.",
       "fbo_is_customer": "The customer answers for the label: to be verified with the ICQRF.",
-      "label_overflow": "The {{panel}} panel does not fit the label."
+      "label_overflow": "The {{panel}} panel does not fit the label.",
+      "quantity_digits_below_minimum": "The figures of the quantity at {{size}} pt are {{digit_height}} mm high, below the {{min_digit}} mm of the rules.",
+      "fbo_plant_address_missing": "The plant's address is missing: the label names the registered office. Complete the mill's data.",
+      "storage_missing": "The storage conditions are missing: the print is refused.",
+      "organic_logo_missing": "The EU organic logo is missing: the print is refused."
     },
     "_owner": "WH-E"
   },
@@ -9056,7 +9153,11 @@
       "cooperative_ristorno_created": "Ristorno recorded",
       "cooperative_ristorno_allocated": "Ristorno allocated",
       "cooperative_ristorno_approved": "Ristorno approved",
-      "cooperative_ristorno_deleted": "Ristorno deleted"
+      "cooperative_ristorno_deleted": "Ristorno deleted",
+      "sian_certification_recorded": "DOP/IGP certification recorded",
+      "sian_certification_voided": "DOP/IGP certification voided",
+      "product_article_logo_attached": "Article's organic logo uploaded",
+      "labels_lot_data_updated": "Lot's maximum values at the TMC changed"
     },
     "title": "Audit",
     "subtitle": "Global history of actions recorded by the application.",

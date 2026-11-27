@@ -265,7 +265,9 @@ def test_sian_codes_are_versioned():
     SianOperationCodeFactory(code="XT0A", valid_from=date(2027, 1, 1))  # a new version of the same code
     _refused(lambda: SianOperationCodeFactory(valid_from=date(2026, 1, 1), valid_to=date(2025, 12, 31)))
     SianOperationCodeFactory(unit=SianOperationCode.UNIT_KG_LITERS)  # the packaging codes: kg and litres
-    assert [unit for unit, _ in SianOperationCode.UNIT_CHOICES] == ["kg", "l", "kg_l"]
+    # the domain fix of wave H (B-1): the bulk oil in kg with its tank, or the packaged in litres with its lot
+    SianOperationCodeFactory(unit=SianOperationCode.UNIT_KG_OR_LITERS)
+    assert [unit for unit, _ in SianOperationCode.UNIT_CHOICES] == ["kg", "l", "kg_l", "kg_or_l"]
 
 
 @pytest.mark.django_db

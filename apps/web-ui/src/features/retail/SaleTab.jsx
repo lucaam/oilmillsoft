@@ -189,7 +189,7 @@ export default function SaleTab({ user }) {
     const entry = row.byproduct
       ? { byproduct_id: row.byproduct.id, label: row.byproduct.name, ...price, available: row.available_units }
       : { article_id: row.article.id, run_id: row.run.id, label: `${row.article.name} · ${row.run.lot_code}`, ...price,
-          available: row.available_units, pending: row.category_pending }
+          available: row.available_units }
     const key = lineKey(entry)
     setCart((previous) => {
       const found = previous.find((line) => line.key === key)
@@ -287,7 +287,6 @@ export default function SaleTab({ user }) {
     { field: 'article', name: t('retail.sale.article'), render: (article, row) => (
       <span data-test-subj={`retail-product-${row.key}`}>
         <strong>{article.name}</strong> <EuiBadge color="hollow">{article.format?.code}</EuiBadge>
-        {row.category_pending && <EuiBadge color="warning">{t('retail.sale.category_pending')}</EuiBadge>}
       </span>
     ) },
     { field: 'run', name: t('retail.sale.lot'), render: (run) => `${run.lot_code}${run.best_before ? ` · ${t('retail.sale.tmc', { date: formatDateTime(run.best_before, { dateStyle: 'short' }) })}` : ''}` },

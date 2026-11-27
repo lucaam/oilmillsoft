@@ -23,18 +23,27 @@ A change of a template already printed makes a new version.
   ``article_category_mismatch`` (the lot's category is another);
 - the data: 409 ``label_data_missing {fields}`` (``best_before`` the TMC, ``category`` of a lot
   "in attesa", ``category_text``, ``origin_text``, ``fbo``: the mill's legal data or the customer,
-  ``organic_control_code`` with the organic logo); 400 ``tmc_before_bottling``;
+  ``storage`` the storage conditions (domain fix of wave H, A-3: Reg. UE 2022/2104 art. 5 par. 1, art. 7),
+  ``organic_control_code`` and ``organic_logo`` with the organic statement (A-4: Reg. UE 2018/848 art. 32
+  par. 1, the EU logo's image uploaded with ``attach_organic_logo``), ``organic_place`` (an origin
+  without the regulation's place of farming), the maxima at the TMC of a lot declaring the acidity
+  (A-5)); 400 ``tmc_before_bottling``;
 - the statements the lot does not support (false statements: they block, §4.2 point 4):
   ``cold_claim_not_supported``, ``vintage_claim_not_supported``, ``acidity_claim_incomplete`` (acidity
-  without peroxides, waxes, K232 and K270 of an analysis of the lot or of its tank),
+  without peroxides, waxes, K232 and K270 of an analysis of the lot or of its tank, which stays the
+  evidence of the maxima at the TMC the label prints as one block: the lot's ``tmc_max_*``, entered with
+  ``update_lot_data``, 409 ``tmc_max_below_analysis``; Reg. UE 2022/2104 art. 10 lett. d),
   ``organoleptic_claim_not_supported`` (no analysis with a panel), ``organic_claim_not_supported``,
-  ``dop_claim_not_certified`` (a DOP/IGP lot without its C9);
+  ``dop_claim_not_certified`` (a DOP/IGP lot without the certification of its tank's oil after the last
+  load and before the bottling: services.sian.certifications, A-2);
 - the legibility (§4.2 point 5): the least body of the origin is computed from the font's x-height
   (OS/2 ``sxHeight``, else the height of the glyph "x": never a constant) and the threshold
   ``LABEL_ORIGIN_MIN_X_HEIGHT_MM``: body_pt ≥ min_mm / (x-height_em × 0.3528). 409
   ``origin_not_front``, ``origin_text_too_small`` (unless as big as the denomination on the front).
 Warnings, never a refusal: ``label_text_unverified``, ``text_below_1169_minimum`` (the other mandatory
-fields under the same minimum: art. 13 of Reg. 1169/2011 not reread), ``organoleptic_terms_unverified``,
+fields under the same minimum: art. 13 of Reg. 1169/2011 not reread), ``quantity_digits_below_minimum``
+(the figures of the nominal quantity under the policy's ``label_quantity_min_digit_mm``: M-7, the minima of
+L. 690/1978 not verified), ``fbo_plant_address_missing`` (B-9), ``organoleptic_terms_unverified``,
 ``nutrition_missing``, ``nutrition_exempt_declared``, ``environmental_label_missing``, ``tmc_long``,
 ``catering_closure_missing``, ``fbo_is_customer``, ``label_overflow`` (a panel taller than the label).
 
@@ -97,19 +106,46 @@ FIELDS = {
     "origin": (FRONT, "8.0"),
     "quantity": (FRONT, "9.0"),
     "claims": (FRONT, "7.0"),  # "a freddo", the campaign as a claim, organic, DOP/IGP
+    # domain fix of wave H (A-4): the EU organic logo with, in its visual field, the control body's code
+    # and the place of farming (Reg. UE 2018/848 art. 32 par. 1 lett. a-b, par. 2)
+    "organic": (FRONT, "7.0"),
     "best_before": (BACK, "7.0"),  # the harvest campaign (when 100 %) and the TMC
     "lot": (BACK, "7.0"),
     "fbo": (BACK, "6.5"),
     "storage": (BACK, "6.5"),
-    "acidity": (BACK, "6.5"),  # acidity, peroxides, waxes, K232 and K270 together
+    "acidity": (BACK, "6.5"),  # the maximum acidity, peroxides, waxes, K232 and K270 at the TMC, together
     "organoleptic": (BACK, "6.5"),
     "nutrition": (BACK, "6.5"),
     "environmental": (BACK, "6.0"),
     "ean": (BACK, "7.0"),
 }
 FRONT_FIXED = ("name", "denomination", "quantity")  # the front's, by the template's rules
-# the mandatory statements whose body below the minimum warns (Reg. UE 1169/2011 art. 13, not reread)
-MANDATORY = ("denomination", "quantity", "best_before", "lot", "fbo", "nutrition")
+# the mandatory statements whose body below the minimum warns (Reg. UE 1169/2011 art. 13, not reread);
+# the storage conditions too (domain fix A-3: Reg. UE 2022/2104 art. 5 par. 1, art. 7)
+MANDATORY = ("denomination", "quantity", "best_before", "lot", "fbo", "storage", "nutrition")
+# the place of farming of the organic raw materials by the lot's SIAN origin (Reg. UE 2018/848 art. 32 par. 2;
+# domain fix A-4): Italy (the regulation lets the country replace "UE"), the EU, outside it, both
+ORGANIC_PLACES = {
+    "1": "Agricoltura Italia", "12": "Agricoltura Italia", "13": "Agricoltura Italia",
+    "2": "Agricoltura UE", "3": "Agricoltura UE", "5": "Agricoltura UE", "6": "Agricoltura UE",
+    "4": "Agricoltura non UE", "7": "Agricoltura non UE", "8": "Agricoltura non UE",
+    "9": "Agricoltura UE/non UE", "10": "Agricoltura UE/non UE",
+}
+# the EU organic logo on the label: 9 mm tall, its width from the image (Reg. UE 2018/848 annex V: the
+# least height, not reread here; a small package may need less, to be verified)
+ORGANIC_LOGO_HEIGHT_MM = Decimal("9.0")
+LOGO_EXTENSIONS = (".png", ".jpg", ".jpeg")
+# the maximum values at the TMC a label with the acidity declares (Reg. UE 2022/2104 art. 10 lett. d;
+# domain fix A-5): the lot's field, the analysis's field, the label's wording, the decimals
+TMC_MAXIMA = (
+    ("tmc_max_acidity", "free_acidity", "acidità", "%", 2),
+    ("tmc_max_peroxides", "peroxide_value", "numero di perossidi", "meq O2/kg", 1),
+    ("tmc_max_waxes", "waxes", "cere", "mg/kg", 0),
+    ("tmc_max_k232", "k232", "K232", "", 2),
+    ("tmc_max_k270", "k_ext", "K270", "", 2),
+)
+TMC_MAXIMA_BOUNDS = {"tmc_max_acidity": Decimal("100"), "tmc_max_peroxides": Decimal("1000"),
+                     "tmc_max_waxes": Decimal("100000"), "tmc_max_k232": Decimal("100"), "tmc_max_k270": Decimal("100")}
 LOT_ONLY_FIELDS = ("lot", "best_before")
 BOLD_FIELDS = ("name",)
 NUTRITION_FIELDS = (
@@ -259,6 +295,51 @@ def _glyph_of(data, tables, char) -> int:
     raise ValueError("The font has no glyph for x")
 
 
+@lru_cache(maxsize=8)
+def font_digit_height_em(path) -> Decimal:
+    """The height of the figures of the TrueType font at ``path`` in em: the top of the glyph "0" (its
+    ``glyf`` yMax), read from the font (domain fix M-7: the figures of the nominal quantity)."""
+    with open(path, "rb") as handle:
+        data = handle.read()
+    tables = {}
+    for index in range(struct.unpack(">H", data[4:6])[0]):
+        tag, _checksum, offset, length = struct.unpack(">4sIII", data[12 + 16 * index:28 + 16 * index])
+        tables[tag.decode("latin-1")] = (offset, length)
+    head = tables["head"][0]
+    units_per_em = struct.unpack(">H", data[head + 18:head + 20])[0]
+    glyph = _glyph_of(data, tables, ord("0"))
+    long_loca = struct.unpack(">h", data[head + 50:head + 52])[0] == 1
+    loca = tables["loca"][0]
+    if long_loca:
+        start = struct.unpack(">I", data[loca + 4 * glyph:loca + 4 * glyph + 4])[0]
+    else:
+        start = struct.unpack(">H", data[loca + 2 * glyph:loca + 2 * glyph + 2])[0] * 2
+    top = tables["glyf"][0] + start
+    y_max = struct.unpack(">h", data[top + 8:top + 10])[0]
+    return (Decimal(y_max) / Decimal(units_per_em)).quantize(Decimal("0.0001"))
+
+
+def digit_height_mm(size_pt) -> Decimal:
+    """The height (mm, 2 decimals) of the figures at ``size_pt`` points in the print font."""
+    em = font_digit_height_em(str(pdf.FONT_DIR / "DejaVuSans.ttf"))
+    return (Decimal(size_pt) * PT_MM * em).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def quantity_warnings(size_pt, policy) -> list:
+    """``quantity_digits_below_minimum`` when the figures of the nominal quantity at ``size_pt`` are lower
+    than the policy's ``label_quantity_min_digit_mm`` (L. 690/1978 art. 6 c. 2 and Dir. 76/211/CEE annex
+    I 3.1 set the minima by the nominal quantity: not verified, so the owner configures it; a warning
+    only, none without the threshold)."""
+    threshold = policy.label_quantity_min_digit_mm
+    if threshold is None:
+        return []
+    height = digit_height_mm(size_pt)
+    if height >= threshold:
+        return []
+    return [{"code": "quantity_digits_below_minimum", "severity": "warning", "size_pt": str(size_pt),
+             "digit_height_mm": str(height), "min_digit_mm": str(threshold)}]
+
+
 def min_body_pt(x_height_em, threshold_mm) -> Decimal:
     """The least body (points, rounded up to the hundredth) whose x-height reaches ``threshold_mm``:
     with x-height 0.52 em and 1.20 mm, 6.55 pt."""
@@ -367,6 +448,7 @@ def article_snapshot(article) -> dict:
         "claims": sorted(field for field in ("claim_cold", "claim_vintage", "claim_acidity", "claim_organic", "claim_dop")
                          if getattr(article, field)) + (["organoleptic"] if article.organoleptic_terms else []),
         "nutrition_basis": article.nutrition_basis, "template_id": article.template_id,
+        "organic_logo_id": article.organic_logo_id,
     }
 
 
@@ -425,7 +507,93 @@ def article_warnings(article) -> list:
         warnings.append({"code": "catering_closure_missing", "severity": "warning", "format_id": article.format_id})
     if article.fbo_mode != ProductArticle.FBO_MILL:
         warnings.append({"code": "fbo_is_customer", "severity": "warning", "fbo_mode": article.fbo_mode})
+    # the domain fix of wave H: what a print would refuse, told before (A-3, A-4)
+    if not (article.storage_text or "").strip():
+        warnings.append({"code": "storage_missing", "severity": "warning"})
+    if article.claim_organic and article.organic_logo_id is None:
+        warnings.append({"code": "organic_logo_missing", "severity": "warning"})
     return warnings
+
+
+def attach_organic_logo(article_id, upload, *, actor):
+    """The EU organic logo of an article (``labels.write``; domain fix A-4, Reg. UE 2018/848 art. 32 par. 1
+    lett. b): a PNG or JPEG image stored in the protected archive (``label_asset``), printed by the labels
+    of the article with ``claim_organic``. 400 ``file_required``, ``invalid_logo`` and the archive's
+    refusals; 404. Audit ``product_article.logo_attached`` (ids and hash, never the file name)."""
+    from reportlab.lib.utils import ImageReader
+
+    from . import archive
+
+    if upload is None:
+        raise LabelError(400, "file_required", "Allega l'immagine del logo biologico (PNG o JPEG).", field="file")
+    name = (getattr(upload, "name", "") or "").lower()
+    if not name.endswith(LOGO_EXTENSIONS):
+        raise LabelError(400, "invalid_logo", "Il logo è un'immagine PNG o JPEG.", field="file", allowed=list(LOGO_EXTENSIONS))
+    with transaction.atomic():
+        article = ProductArticle.objects.select_for_update().filter(pk=article_id).first()
+        if article is None:
+            raise LabelError(404, "not_found", "Articolo non trovato.")
+        try:
+            stored = archive.store(upload, kind="label_asset", filename=getattr(upload, "name", "") or "logo.png", actor=actor)
+        except archive.ArchiveError as exc:
+            raise LabelError(exc.status, exc.code, str(exc), **exc.extra) from None
+        try:
+            ImageReader(BytesIO(bytes(stored.content))).getSize()
+        except Exception:  # not an image reportlab can draw: refused, the archive row rolls back
+            raise LabelError(400, "invalid_logo", "L'immagine del logo non si legge.", field="file") from None
+        before = article_snapshot(article)
+        article.organic_logo = stored
+        article.updated_at = timezone.now()
+        article.save(update_fields=["organic_logo", "updated_at"])
+        audit("product_article.logo_attached", {"article_id": article.id, "file_id": stored.id, "sha256": stored.sha256},
+              actor=actor, target=article, before=before, after=article_snapshot(article))
+        staff_alerts.publish(EVENT, actor=actor, article_id=article.id)
+    return article
+
+
+def lot_data(run) -> dict:
+    """The label data of a lot the user enters (domain fix A-5): the maximum values at the TMC, as text."""
+    return {field: (None if getattr(run, field) is None else text(getattr(run, field), Decimal(1).scaleb(-places)))
+            for field, _analysis_field, _label, _unit, places in TMC_MAXIMA}
+
+
+def update_lot_data(run_id, data, *, actor):
+    """The maximum values at the TMC of a lot (``labels.write``; Reg. UE 2022/2104 art. 10 lett. d): ``{tmc_max_*:
+    value | null}``, each with the decimals of its parameter, never below the analysis of the lot or of its
+    tank (409 ``tmc_max_below_analysis``), which stays the evidence. 400 ``invalid_lot_data``; 404; 409
+    ``lot_reversed``. Under the lot's lock; audit ``labels.lot_data_updated`` (ids and values)."""
+    if not isinstance(data, dict) or not data:
+        raise LabelError(400, "invalid_lot_data", "Corpo non valido.")
+    allowed = {field for field, *_rest in TMC_MAXIMA}
+    unknown = sorted(set(data) - allowed)
+    if unknown:
+        raise LabelError(400, "invalid_lot_data", f"Campi non ammessi: {', '.join(unknown)}.", fields=unknown)
+    values = {}
+    for field, _analysis_field, _label, _unit, places in TMC_MAXIMA:
+        if field not in data:
+            continue
+        if data[field] in (None, ""):
+            values[field] = None
+            continue
+        values[field] = _decimal(data[field], field, places=Decimal(1).scaleb(-places), code="invalid_lot_data",
+                                 low=Decimal("0"), high=TMC_MAXIMA_BOUNDS[field])
+    with transaction.atomic():
+        run = BottlingRun.objects.select_for_update(of=("self",)).filter(pk=run_id).first()
+        if run is None:
+            raise LabelError(404, "not_found", "Lotto non trovato.")
+        if run.reversed_at is not None:
+            raise LabelError(409, "lot_reversed", f"Il lotto {run.lot_code} è stato stornato.", run_id=run.id, lot_code=run.lot_code)
+        check_maxima_against(run, lot_analysis(run), values)
+        before = lot_data(run)
+        for field, value in values.items():
+            setattr(run, field, value)
+        run.save(update_fields=sorted(values))
+        after = lot_data(run)
+        if before != after:
+            audit("labels.lot_data_updated", {"run_id": run.id, "lot_code": run.lot_code, "fields": sorted(values), **after},
+                  actor=actor, target=run, before=before, after=after)
+            staff_alerts.publish(EVENT, actor=actor, run_id=run.id)
+    return run
 
 
 # --- the texts ------------------------------------------------------------------------------------
@@ -708,12 +876,15 @@ def lot_analysis(run, *, with_panel=False):
 
 
 def dop_certified(run) -> bool:
-    """A DOP/IGP lot whose oil was certified (its C9 confirmed or sent for the tank by the bottling day),
-    not only "atto a divenire" (guida v6 §11.2 p. 104)."""
+    """A DOP/IGP lot whose oil was certified, not only "atto a divenire" (guida v6 §11.2 p. 104): the
+    certification of its tank's oil (the C9, services.sian.certifications) recorded after the tank's last
+    load and before the bottling, of the lot's denomination (domain fix of wave H, A-2: not any C9 of the
+    tank)."""
     if not run.certification:
         return False
-    return SianOperation.objects.filter(code__code="C9", tank_id=run.tank_id, status__in=CERTIFIED_STATUSES,
-                                        operation_date__lte=run.performed_on).exclude(action=SianOperation.ACTION_CANCEL).exists()
+    from .sian.certifications import run_certification
+
+    return run_certification(run) is not None
 
 
 def _format_number(value, places=2) -> str:
@@ -723,13 +894,17 @@ def _format_number(value, places=2) -> str:
 def _fbo_lines(article, run, config):
     """``(lines, warnings, missing)`` of the food business operator."""
     mill_name = (config.legal_name or "").strip()
-    mill_place = (config.plant_address or "").strip() or (config.registered_office or "").strip()
+    plant = (config.plant_address or "").strip()
+    mill_place = plant or (config.registered_office or "").strip()
     customer = run.owner
     mode = article.fbo_mode if article is not None else ProductArticle.FBO_MILL
     if mode == ProductArticle.FBO_MILL:
         if not mill_name or not mill_place:
             return [], [], ["fbo"]
-        return [f"Confezionato da {mill_name}, {mill_place}"], [], []
+        # domain fix B-9: without the plant's address the label names the registered office; the seat of
+        # the plant of packaging is asked by the national rules (D.Lgs. 145/2017, to be verified): a warning
+        warnings = [] if plant else [{"code": "fbo_plant_address_missing", "severity": "warning"}]
+        return [f"Confezionato da {mill_name}, {mill_place}"], warnings, []
     if customer is None:
         return [], [], ["fbo"]  # a lot of the mill has no customer to name
     from .delivery_notes import recipient
@@ -765,24 +940,14 @@ def _claims(article, run):
         claims.append(f"Raccolta {run.harvest_campaign}")
     if article.claim_organic:
         _require(run.is_organic, "organic_claim_not_supported", f"Il lotto {run.lot_code} non è biologico.", run_id=run.id)
-        claims.append(f"Biologico - {article.organic_control_code}")
+        claims.append("Biologico")
     if article.claim_dop:
         _require(dop_certified(run), "dop_claim_not_certified",
                  f"Il lotto {run.lot_code} non ha la certificazione DOP/IGP registrata (C9): è solo atto a divenire.",
                  run_id=run.id, certification=run.certification)
         claims.append(f"{run.certification.upper()} {run.certification_name}".strip())
     if article.claim_acidity:
-        analysis = lot_analysis(run)
-        values = analysis and (analysis.free_acidity, analysis.peroxide_value, analysis.waxes, analysis.k232, analysis.k_ext)
-        missing = [name for name, value in zip(("free_acidity", "peroxide_value", "waxes", "k232", "k_ext"), values or (None,) * 5,
-                                               strict=True) if value is None]
-        _require(not missing, "acidity_claim_incomplete",
-                 "L'acidità va dichiarata con perossidi, cere, K232 e K270 di un'analisi del lotto o della sua botte.",
-                 run_id=run.id, missing=missing, analysis_id=analysis.id if analysis else None)
-        acidity.append(f"Acidità {_format_number(analysis.free_acidity)} %; perossidi {_format_number(analysis.peroxide_value, 1)} meq O2/kg; "
-                       f"cere {_format_number(analysis.waxes, 0)} mg/kg; K232 {_format_number(analysis.k232)}; "
-                       f"K{analysis.k_ext_wavelength or '270'} {_format_number(analysis.k_ext)}")
-        acidity.append(f"Rapporto di prova n. {analysis.report_number} del {_date_it(analysis.report_date)}")
+        acidity = acidity_lines(run)
     if article.organoleptic_terms:
         analysis = lot_analysis(run, with_panel=True)
         _require(analysis is not None, "organoleptic_claim_not_supported",
@@ -790,6 +955,65 @@ def _claims(article, run):
         organoleptic.append(article.organoleptic_terms)
         warnings.append({"code": "organoleptic_terms_unverified", "severity": "warning", "analysis_id": analysis.id})
     return claims, acidity, organoleptic, warnings
+
+
+def acidity_lines(run) -> list:
+    """The block of the acidity (Reg. UE 2022/2104 art. 10 lett. d; domain fix A-5): the maximum values
+    foreseen at the TMC of acidity, peroxides, waxes and UV (K232, K270), the lot's (``tmc_max_*``,
+    entered by the user), never below the analysis of the lot or of its tank, which stays the evidence
+    and must have every parameter. 409 ``acidity_claim_incomplete``, ``label_data_missing {fields}``
+    (the maxima), ``tmc_max_below_analysis {field, value, analysis_value}``."""
+    analysis = lot_analysis(run)
+    values = analysis and (analysis.free_acidity, analysis.peroxide_value, analysis.waxes, analysis.k232, analysis.k_ext)
+    missing = [name for name, value in zip(("free_acidity", "peroxide_value", "waxes", "k232", "k_ext"), values or (None,) * 5,
+                                           strict=True) if value is None]
+    _require(not missing, "acidity_claim_incomplete",
+             "L'acidità va dichiarata con perossidi, cere, K232 e K270 di un'analisi del lotto o della sua botte.",
+             run_id=run.id, missing=missing, analysis_id=analysis.id if analysis else None)
+    absent = [field for field, *_rest in TMC_MAXIMA if getattr(run, field) is None]
+    _require(not absent, "label_data_missing",
+             "Indica i valori massimi previsti alla data del termine minimo di conservazione del lotto.", fields=absent,
+             run_id=run.id)
+    check_maxima_against(run, analysis)
+    wavelength = analysis.k_ext_wavelength or "270"
+    parts = []
+    for field, _analysis_field, label, unit, places in TMC_MAXIMA:
+        name = f"K{wavelength}" if field == "tmc_max_k270" else label
+        parts.append(f"{name} {_format_number(getattr(run, field), places)}{(' ' + unit) if unit else ''}")
+    return ["Valori massimi previsti alla data del termine minimo di conservazione: " + "; ".join(parts)]
+
+
+def check_maxima_against(run, analysis, values=None):
+    """409 ``tmc_max_below_analysis`` when a maximum at the TMC of ``run`` (or of ``values``, a PATCH) is
+    below the value of ``analysis`` (none: nothing to compare)."""
+    if analysis is None:
+        return
+    for field, analysis_field, label, _unit, _places in TMC_MAXIMA:
+        value = (values or {}).get(field, getattr(run, field)) if values is not None else getattr(run, field)
+        measured = getattr(analysis, analysis_field)
+        if value is not None and measured is not None and Decimal(value) < Decimal(measured):
+            raise LabelError(409, "tmc_max_below_analysis",
+                             f"Il valore massimo alla TMC di {label} ({value}) è sotto quello dell'analisi ({measured}).",
+                             field=field, value=str(value), analysis_value=str(measured), analysis_id=analysis.id, run_id=run.id)
+
+
+def _organic_block(article, run):
+    """``(lines, image)`` of the organic block: the control body's code and the place of farming (from the
+    lot's origin), with the EU logo's file (A-4). 409 ``label_data_missing {fields}`` for what lacks."""
+    missing = []
+    if not article.organic_control_code:
+        missing.append("organic_control_code")
+    if article.organic_logo_id is None:
+        missing.append("organic_logo")
+    place = ORGANIC_PLACES.get(run.origin_code or "")
+    if place is None:
+        missing.append("organic_place")
+    if missing:
+        raise LabelError(409, "label_data_missing", "Mancano i dati del logo biologico dell'etichetta.", fields=missing,
+                         run_id=run.id, article_id=article.id, origin_code=run.origin_code or None)
+    logo = article.organic_logo
+    return [article.organic_control_code, place], {"file_id": logo.id, "sha256": logo.sha256,
+                                                   "height_mm": str(ORGANIC_LOGO_HEIGHT_MM)}
 
 
 def _nutrition_lines(article):
@@ -842,11 +1066,42 @@ def _panel_heights(panels, template):
         for block in blocks:
             size = float(block["size_pt"])
             font = pdf.FONT_BOLD if block["bold"] else pdf.FONT
+            if block.get("image"):
+                total += float(block["image"]["height_mm"]) * mm + size * BLOCK_GAP
             for line in block["lines"]:
                 total += len(simpleSplit(line, font, size, width) or [""]) * size * LEADING
             total += size * BLOCK_GAP
         heights[panel] = total
     return heights
+
+
+def _image_bytes(file_id, sha256):
+    """The bytes of a label's image (an archived ``label_asset``), checked against the hash the snapshot
+    froze; None when it is gone or changed (the label prints without it)."""
+    from ..models import ProtectedFile
+
+    row = ProtectedFile.objects.filter(pk=file_id, sha256=sha256).values_list("content", flat=True).first()
+    return bytes(row) if row is not None else None
+
+
+def _draw_image(canvas, image, x, y, max_width, cache):
+    """Draws ``image`` (``{file_id, sha256, height_mm}``) with its top at ``y``: returns its height in points.
+    ``cache``: the bytes already read for this PDF."""
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
+
+    height = float(image["height_mm"]) * mm
+    key = (image["file_id"], image["sha256"])
+    if key not in cache:
+        cache[key] = _image_bytes(*key)
+    data = cache[key]
+    if data is None:
+        return height
+    reader = ImageReader(BytesIO(data))
+    image_w, image_h = reader.getSize()
+    width = min(max_width, height * image_w / image_h) if image_h else max_width
+    canvas.drawImage(reader, x, y - height, width=width, height=height, preserveAspectRatio=True, anchor="nw", mask="auto")
+    return height
 
 
 PADDING_MM = 1.5
@@ -914,12 +1169,17 @@ def compose(run, fmt, article, template, *, policy=None, best_before_style="day"
             missing.append("origin_text")
         fbo_lines, fbo_warnings, fbo_missing = _fbo_lines(article, run, AppConfiguration.get_current())
         missing += fbo_missing
+        if not (article.storage_text or "").strip():
+            missing.append("storage")  # A-3: Reg. UE 2022/2104 art. 5 par. 1, art. 7
         if article.claim_organic and not article.organic_control_code:
             missing.append("organic_control_code")
+        if article.claim_organic and article.organic_logo_id is None:
+            missing.append("organic_logo")  # A-4: Reg. UE 2018/848 art. 32 par. 1 lett. b
         if missing:
             raise LabelError(409, "label_data_missing", "Mancano dati obbligatori dell'etichetta.", fields=missing, run_id=run.id,
                              article_id=article.id)
         claims, acidity, organoleptic, claim_warnings = _claims(article, run)
+        organic, organic_image = _organic_block(article, run) if article.claim_organic else ([], None)
         nutrition, nutrition_warnings = _nutrition_lines(article)
         environmental, environmental_warnings = _environmental_lines(fmt)
         unverified = [name for name, row in (("category_text", category_text), ("origin_text", origin_text)) if not row.verified]
@@ -933,6 +1193,7 @@ def compose(run, fmt, article, template, *, policy=None, best_before_style="day"
             "origin": [origin_text.text],
             "quantity": [f"{bottling.capacity_text(fmt.capacity_liters)} L"],
             "claims": claims,
+            "organic": organic,
             "best_before": best_before_lines(run, style=best_before_style),
             "lot": [run.lot_code],
             "fbo": fbo_lines,
@@ -956,7 +1217,9 @@ def compose(run, fmt, article, template, *, policy=None, best_before_style="day"
         below = [field for field in MANDATORY if blocks[field] and Decimal(fields[field]["size_pt"]) < minimum]
         if below:
             warnings.append({"code": "text_below_1169_minimum", "severity": "warning", "fields": below, "min_body_pt": str(minimum)})
-        panels = {panel: [_block(field, blocks[field], fields[field]) for field in FIELDS
+        warnings += quantity_warnings(Decimal(fields["quantity"]["size_pt"]), policy)  # M-7
+        images = {"organic": organic_image} if organic_image else {}
+        panels = {panel: [_block(field, blocks[field], fields[field], image=images.get(field)) for field in FIELDS
                           if blocks[field] and fields[field]["panel"] == panel] for panel in PANELS}
         article_ref = {"id": article.id, "code": article.code, "name": article.name}
 
@@ -980,8 +1243,11 @@ def compose(run, fmt, article, template, *, policy=None, best_before_style="day"
     return content, warnings
 
 
-def _block(field, lines, config) -> dict:
-    return {"field": field, "lines": [str(line) for line in lines], "size_pt": config["size_pt"], "bold": field in BOLD_FIELDS}
+def _block(field, lines, config, *, image=None) -> dict:
+    block = {"field": field, "lines": [str(line) for line in lines], "size_pt": config["size_pt"], "bold": field in BOLD_FIELDS}
+    if image is not None:
+        block["image"] = image  # the logo drawn above the lines (the organic block, A-4)
+    return block
 
 
 # --- prints ---------------------------------------------------------------------------------------
@@ -1114,6 +1380,7 @@ def render_pdf(snapshot) -> bytes:
     per_page = columns * rows
     cells = [blocks for _label in range(labels) for blocks in panels]
     pad = PADDING_MM * mm
+    images = {}
     for index, blocks in enumerate(cells):
         slot = index % per_page
         if index and slot == 0:
@@ -1129,6 +1396,9 @@ def render_pdf(snapshot) -> bytes:
             size = float(block["size_pt"])
             font = pdf.FONT_BOLD if block["bold"] else pdf.FONT
             canvas.setFont(font, size)
+            if block.get("image"):
+                # the EU organic logo, in the same visual field as the code and the place of farming (A-4)
+                y -= _draw_image(canvas, block["image"], x + pad, y, width - 2 * pad, images) + size * BLOCK_GAP
             for line in block["lines"]:
                 for piece in simpleSplit(line, font, size, width - 2 * pad) or [""]:
                     y -= size * LEADING  # the baseline of the next line

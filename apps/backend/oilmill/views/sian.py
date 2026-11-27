@@ -14,6 +14,8 @@ Paths (under /api/v1/, before the router):
 - ``sian/codes/`` GET (STAFF); ``sian/codes/{id}/`` PATCH (superuser);
 - ``sian/classifications/`` GET, POST (STAFF); ``sian/classifications/{id}/`` GET (STAFF);
   ``.../reverse/`` POST (ADMINS): the classification of the oil (T10/O0, T11/O1);
+- ``sian/certifications/`` GET, POST (STAFF); ``sian/certifications/{id}/`` GET (STAFF);
+  ``.../void/`` POST (ADMINS): the certification of the mill's DOP/IGP oil (C9, domain fix of wave H A-2);
 - ``sian/deadlines/`` GET (STAFF);
 - ``customers/{id}/sian-subject/`` PUT (STAFF);
 - ``admin-policy/sian/`` GET (STAFF), PATCH (ADMINS).
@@ -36,7 +38,7 @@ from ..idempotency import idempotent
 from ..models import AdminPolicy, SianOperation, SianOperationCode, SianSubmission
 from ..pagination import StandardPagination
 from ..permissions import ADMINS, STAFF, SUPERUSER, policy_roles, roles_required
-from ..services.sian import SianError, bodies, classifications, register, review, submissions
+from ..services.sian import SianError, bodies, certifications, classifications, register, review, submissions
 from ..services.sian.review import LINE_RELATED, parse_day
 
 CONFIRM_ROLES = "sian_confirm_roles"
@@ -523,7 +525,68 @@ class SianClassificationReverseView(APIView):
         return Response(classifications.body(item))
 
 
+def _certification_projection(data):
+    return {key: data.get(key) for key in ("id", "kg", "certification", "voided") if key in data}
+
+
+class SianCertificationListView(APIView):
+    """GET ``?tank_id=&active=true|false&page=`` (STAFF): the certifications of the mill's DOP/IGP oil,
+    newest first; POST ``{tank_id, kg, certificate_number, certificate_date, certifying_body,
+    certified_at?}`` (STAFF): 201, the certification with its C9 line. 400 ``invalid_value``,
+    ``invalid_quantity``, ``invalid_date``, ``before_registry_start``; 404; 409 ``certification_not_dop``,
+    ``tank_mixed_origin``, ``certification_exceeds_stock``."""
+
+    permission_classes = [roles_required(*STAFF)]
+
+    def get(self, request):
+        try:
+            queryset = certifications.queryset(request.query_params)
+        except SianError as exc:
+            return _error(exc)
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        return paginator.get_paginated_response(certifications.bodies(page))
+
+    @idempotent(projection=_certification_projection)
+    def post(self, request):
+        try:
+            item = certifications.record(_body(request), actor=request.user)
+        except SianError as exc:
+            return _error(exc)
+        return Response(certifications.body(item), status=status.HTTP_201_CREATED)
+
+
+class SianCertificationDetailView(APIView):
+    """GET (STAFF): one certification with its C9 line."""
+
+    permission_classes = [roles_required(*STAFF)]
+
+    def get(self, request, pk):
+        item = certifications.queryset({}).filter(pk=pk).first()
+        if item is None:
+            return Response({"detail": "Certificazione non trovata.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+        return Response(certifications.body(item))
+
+
+class SianCertificationVoidView(APIView):
+    """POST ``{reason}`` (ADMINS): the certification voided; its draft is cancelled, a line already
+    sent gets a cancellation. 409 ``already_voided``, ``certification_in_use``."""
+
+    permission_classes = [roles_required(*ADMINS)]
+
+    @idempotent(projection=_certification_projection)
+    def post(self, request, pk):
+        try:
+            item = certifications.void(pk, reason=_body(request).get("reason"), actor=request.user)
+        except SianError as exc:
+            return _error(exc)
+        return Response(certifications.body(item))
+
+
 urlpatterns = [
+    path("sian/certifications/", SianCertificationListView.as_view(), name="sian-certifications"),
+    path("sian/certifications/<int:pk>/", SianCertificationDetailView.as_view(), name="sian-certification-detail"),
+    path("sian/certifications/<int:pk>/void/", SianCertificationVoidView.as_view(), name="sian-certification-void"),
     path("sian/classifications/", SianClassificationListView.as_view(), name="sian-classifications"),
     path("sian/classifications/<int:pk>/", SianClassificationDetailView.as_view(), name="sian-classification-detail"),
     path("sian/classifications/<int:pk>/reverse/", SianClassificationReverseView.as_view(), name="sian-classification-reverse"),

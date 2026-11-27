@@ -21,6 +21,8 @@ TODAY = sian_helpers.TODAY
 ROME = sian_helpers.ROME
 OWN_CODES = importlib.import_module("oilmill.migrations.0111_h0_seed_own_account_codes")
 H0_THRESHOLDS = importlib.import_module("oilmill.migrations.0112_h0_seed_thresholds_references")
+# the domain fix of wave H (B-1, B-2): the units "kg or litres" and the guide's descriptions
+HFD_CODES = importlib.import_module("oilmill.migrations.0133_hfd_reseed_codes_references")
 REASON = "Confermato con il fornitore al telefono"
 _counter = {"n": 0}
 
@@ -28,6 +30,7 @@ _counter = {"n": 0}
 def setup(monkeypatch):
     sian_helpers.setup_time(monkeypatch)
     OWN_CODES.seed_codes(django_apps, None)
+    HFD_CODES.reseed(django_apps, None)
     H0_THRESHOLDS.seed(django_apps, None)
     config = AppConfiguration.get_current()
     AppConfiguration.objects.filter(pk=config.pk).update(legal_name="Frantoio Prova srl", registered_office="Via Roma 1, Bari",

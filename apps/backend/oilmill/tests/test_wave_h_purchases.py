@@ -113,8 +113,9 @@ def test_p01_the_validation_of_an_own_weighing_records_the_intake_and_its_a1():
     assert (line.document_type, line.document_number) == ("customer_ddt", "DDT-7")
 
 
-@pytest.mark.parametrize(("country", "code", "origin"), [("ES", "A2", ("2", "ES")), ("TN", "A3", ("4", "TN")),
-                                                          ("SM", "A3", ("4", "SM")), ("EL", "A2", ("2", "GR"))])
+# the domain fix of wave H (B-3, guida v6 pp. 55-56): the origin specific names the State in Italian
+@pytest.mark.parametrize(("country", "code", "origin"), [("ES", "A2", ("2", "Spagna")), ("TN", "A3", ("4", "Tunisia")),
+                                                          ("SM", "A3", ("4", "San Marino")), ("EL", "A2", ("2", "Grecia"))])
 def test_p01_the_supplier_area_gives_a2_and_a3(country, code, origin):
     weighing = own_weighing(supplier(country), "400.000")
     line = sian_helpers.line(intake_of(weighing).sian_key)
@@ -248,8 +249,12 @@ def test_p13_a_contract_shorter_than_twelve_months_needs_its_derogation(client):
     seller = supplier()
     body = {"counterparty_id": seller.id, "subject": "olives", "price_mode": "per_kg_olives", "start_date": "2026-10-01",
             "end_date": "2027-01-31", "prices": [{"unit_price": "0.8000"}]}
+    # the domain fix of wave H (B-6, art. 3 c. 4): without a derogation a confirmation, the law counting 12 months
     refused = _json(client, "post", "/api/v1/purchases/contracts/", body)
-    assert (refused.status_code, refused.json()["code"], refused.json()["minimum_months"]) == (400, "derogation_reason_required", 12)
+    assert (refused.status_code, refused.json()["code"]) == (409, "confirmation_required")
+    (asked,) = refused.json()["warnings"]
+    assert (asked["code"], asked["minimum_months"], asked["conventional_end_date"], asked["confirm"]) == (
+        "contract_duration_below_minimum", 12, "2027-09-30", True)
     created = _json(client, "post", "/api/v1/purchases/contracts/", {**body, "derogation_reason": "Stagionalità della campagna"})
     assert created.status_code == 201, created.content
     data = created.json()
@@ -259,6 +264,18 @@ def test_p13_a_contract_shorter_than_twelve_months_needs_its_derogation(client):
     # twelve months exactly: no derogation
     year = _json(client, "post", "/api/v1/purchases/contracts/", {**body, "end_date": "2027-09-30"})
     assert year.status_code == 201 and year.json()["warnings"] == [] and year.json()["number"] == 2
+    # confirmed without a derogation: it keeps its end and the conventional one of the law
+    confirmed = _json(client, "post", "/api/v1/purchases/contracts/", {**body, "acknowledge": ["contract_duration_below_minimum"]})
+    assert confirmed.status_code == 201, confirmed.content
+    assert (confirmed.json()["end_date"], confirmed.json()["conventional_end_date"], confirmed.json()["number"]) == (
+        "2027-01-31", "2027-09-30", 3)
+    assert created.json()["conventional_end_date"] is None  # a motivated derogation keeps its end
+    # a later change that leaves the length alone asks nothing again; a new end asks again
+    contract_id = confirmed.json()["id"]
+    assert _json(client, "patch", f"/api/v1/purchases/contracts/{contract_id}/", {"notes": "Consegne settimanali"}).status_code == 200
+    assert _json(client, "patch", f"/api/v1/purchases/contracts/{contract_id}/", {"end_date": "2027-02-28"}).status_code == 409
+    assert _json(client, "patch", f"/api/v1/purchases/contracts/{contract_id}/",
+                 {"end_date": "2027-02-28", "acknowledge": ["contract_duration_below_minimum"]}).status_code == 200
 
 
 def test_p13_a_delivery_before_the_signature_warns():

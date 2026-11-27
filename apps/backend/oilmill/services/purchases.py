@@ -7,8 +7,11 @@ services.bulk_oil.
 ``bulk_oil``, ``bulk_oil_sale``), dates, quantities, characteristics, the price mode and its prices
 versioned by day (``PurchaseContractPrice``: base per category for ``per_quality``, premiums for
 organic, DOP/IGP, a cultivar), payment and delivery terms, the signed copy (``contract`` in the
-protected archive). A duration below ``AGRI_CONTRACT_MIN_MONTHS`` (D.Lgs. 198/2021 art. 3 c. 4) needs
-a ``derogation_reason`` (400 ``derogation_reason_required``) and warns ``contract_duration_below_minimum``.
+protected archive). A duration below ``AGRI_CONTRACT_MIN_MONTHS`` (D.Lgs. 198/2021 art. 3 c. 4) warns
+``contract_duration_below_minimum``: with a ``derogation_reason`` (the motivated derogation) the contract
+keeps its end; without one it asks a confirmation (409 ``confirmation_required {warnings}``, domain fix of
+wave H B-6) and lasts by law the minimum, ``conventional_end_date`` (art. 3 c. 4: "si considera comunque
+pari a dodici mesi").
 Voided with a reason while nothing uses it (409 ``contract_in_use``).
 
 **Intakes** (``OliveIntake``), born at the validation of a weighing of account ``own``
@@ -362,14 +365,29 @@ CONTRACT_EDITABLE = ("end_date", "expected_kg", "max_kg", "payment_terms_days", 
                      "conventional_yield_percent")
 
 
-def duration_warning(start, end) -> dict | None:
-    """``contract_duration_below_minimum {days, minimum_months}`` when the contract lasts less than
-    ``AGRI_CONTRACT_MIN_MONTHS`` (art. 3 c. 4), else None."""
+DURATION_WARNING = "contract_duration_below_minimum"
+
+
+def duration_warning(start, end, derogation_reason="") -> dict | None:
+    """``contract_duration_below_minimum {days, minimum_months, conventional_end_date, derogation}`` when the
+    contract lasts less than ``AGRI_CONTRACT_MIN_MONTHS`` (art. 3 c. 4), else None. Without a derogation the
+    law counts the minimum: ``conventional_end_date`` is the day before the start plus the months."""
     months = int(threshold(thresholds.AGRI_CONTRACT_MIN_MONTHS, on=start))
-    if end >= add_months(start, months) - timedelta(days=1):
+    conventional = add_months(start, months) - timedelta(days=1)
+    if end >= conventional:
         return None
-    return {"code": "contract_duration_below_minimum", "severity": "warning", "days": (end - start).days + 1,
-            "minimum_months": months}
+    derogation = bool((derogation_reason or "").strip())
+    return {"code": DURATION_WARNING, "severity": "warning", "days": (end - start).days + 1, "minimum_months": months,
+            "conventional_end_date": None if derogation else conventional.isoformat(), "derogation": derogation,
+            **({} if derogation else {"confirm": True})}
+
+
+def conventional_end(contract):
+    """The end the law gives a short contract without a derogation (art. 3 c. 4), else None."""
+    if contract.start_date is None or contract.end_date is None:
+        return None
+    warning = duration_warning(contract.start_date, contract.end_date, contract.derogation_reason)
+    return date.fromisoformat(warning["conventional_end_date"]) if warning and warning["conventional_end_date"] else None
 
 
 def _contract_fields(data, contract, *, creating):
@@ -427,27 +445,29 @@ def _contract_fields(data, contract, *, creating):
         reason = data.get("derogation_reason")
         values["derogation_reason"] = "" if reason in (None, "") else reason_text(reason, field="derogation_reason",
                                                                                  code="derogation_reason_required")
-    unknown = sorted(set(data) - set(CONTRACT_EDITABLE)) if not creating else []
+    unknown = sorted(set(data) - set(CONTRACT_EDITABLE) - {"acknowledge"}) if not creating else []
     if unknown:
         raise PurchaseError(400, "invalid_value", "Campi non modificabili: " + ", ".join(unknown) + ".", fields=unknown)
     return values
 
 
-def _check_contract(contract):
+def _check_contract(contract, codes=frozenset()):
     """The rules across the fields: the dates in order, the criterion of a price to be fixed, the
-    derogation of a short contract. Returns the warnings."""
+    duration of a short contract (``codes``: the warnings acknowledged). Returns the warnings."""
     if contract.end_date < contract.start_date:
         raise PurchaseError(400, "invalid_dates", "La fine del contratto non precede l'inizio.", field="end_date")
     if contract.price_mode == C.PRICE_TO_BE_FIXED and not contract.price_criterion:
         raise PurchaseError(400, "price_criterion_required", "Un prezzo da determinare indica il criterio (art. 3 c. 2).",
                             field="price_criterion")
     warnings = []
-    warning = duration_warning(contract.start_date, contract.end_date)
+    warning = duration_warning(contract.start_date, contract.end_date, contract.derogation_reason)
     if warning is not None:
-        if not contract.derogation_reason:
-            raise PurchaseError(400, "derogation_reason_required",
-                                "Un contratto di durata inferiore al minimo di legge richiede il motivo della deroga.",
-                                field="derogation_reason", minimum_months=warning["minimum_months"])
+        if warning.get("confirm") and DURATION_WARNING not in codes:
+            # B-6 (art. 3 c. 4): not a refusal, the law counts the minimum length; the office confirms it
+            raise PurchaseError(409, "confirmation_required",
+                                "Il contratto dura meno del minimo di legge: senza il motivo della deroga si considera di "
+                                f"{warning['minimum_months']} mesi, fino al {warning['conventional_end_date']}.",
+                                warnings=[warning])
         warnings.append(warning)
     return warnings
 
@@ -469,7 +489,7 @@ def create_contract(data, *, actor):
     data = data if isinstance(data, dict) else {}
     values = _contract_fields(data, None, creating=True)
     contract = PurchaseContract(**values, created_by=user_or_none(actor))
-    warnings = _check_contract(contract)
+    warnings = _check_contract(contract, acknowledged(data))
     prices = data.get("prices") or []
     if not isinstance(prices, list):
         raise PurchaseError(400, "invalid_value", "I prezzi sono un elenco.", field="prices")
@@ -507,7 +527,10 @@ def update_contract(contract_id, data, *, actor):
         before = contract_snapshot(contract)
         for field, value in _contract_fields(data, contract, creating=False).items():
             setattr(contract, field, value)
-        warnings = _check_contract(contract)
+        codes = acknowledged(data)
+        if not {"end_date", "derogation_reason"} & set(data):
+            codes.add(DURATION_WARNING)  # its length unchanged: confirmed when it was set
+        warnings = _check_contract(contract, codes)
         contract.save()
         audit("purchase.contract_updated", {"contract_id": contract.id, "fields": sorted(data)}, actor=actor, target=contract,
               before=before, after=contract_snapshot(contract))

@@ -56,6 +56,8 @@ export const AUDIT_EVENT_TYPES = [
   'sian.discarded', 'sian.manual_recorded', 'sian.rebuilt', 'sian.exported', 'sian.file_downloaded', 'sian.uploaded',
   'sian.outcome_recorded', 'sian.outcome_imported', 'sian.code_changed', 'customer.sian_subject_changed',
   'sian.classification_recorded', 'sian.classification_reversed',
+  // the domain fix of wave H (A-2, A-4, A-5)
+  'sian.certification_recorded', 'sian.certification_voided', 'product_article.logo_attached', 'labels.lot_data_updated',
   // wave G (G0-8): the protected archive (the FIR and the reports of WG-S among its files)
   'archive.stored', 'archive.downloaded',
   // WG-S (wave G): the pomace, the vegetation water and the spreading

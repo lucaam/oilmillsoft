@@ -196,24 +196,35 @@ function MillLotFlyout({ onClose, onSaved }) {
 // A movement of a lot of the mill (`fg-movement-flyout`, `fg-movement-<field>`,
 // `fg-movement-save`): a gift, a transfer to a shop, an emptying back to a tank (X), a breakage,
 // a return (into quarantine); or a sale with a DDT (`fg-movement-kind` = sale: the buyer and the
-// units, `finished-goods/sales/`).
+// units, `finished-goods/sales/`). A return of a wholesale customer names it and its DDT
+// (`fg-movement-return-customer`, `fg-movement-document_number`, `fg-movement-document_date`: the C8's
+// document, domain fix M-2); an emptying into oil of another provenance (organic, DOP/IGP) asks the
+// confirmation of the mix (409 tank_mixed_origin, `fg-movement-confirm-mix`: domain fix A-1).
 function MovementFlyout({ lot, onClose, onSaved }) {
   const { t } = useTranslation()
   const { touch } = useLayoutMode()
   const target = touch ? TOUCH_TARGET : undefined
   const { active: tanks } = useStockTanks()
   const formats = lot.stock.map((item) => item.format)
-  const [form, setForm] = useState({ kind: 'gift', format_id: String(formats[0]?.id ?? ''), units: '', reason: '', tank_id: '', customer_id: '' })
+  const [form, setForm] = useState({ kind: 'gift', format_id: String(formats[0]?.id ?? ''), units: '', reason: '', tank_id: '', customer_id: '',
+    document_number: '', document_date: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [mixing, setMixing] = useState(false)
   const keys = useRef(attemptKeys())
   const units = parseUnits(form.units)
   const item = lot.stock.find((row) => String(row.format.id) === form.format_id)
   const sale = form.kind === 'sale'
   const valid = form.format_id !== '' && units !== null && (!REASON_KINDS.includes(form.kind) || reasonValid(form.reason))
     && (form.kind !== 'emptying' || form.tank_id !== '') && (!sale || form.customer_id !== '')
+    && (form.kind !== 'return' || !form.document_number.trim() || form.customer_id !== '')
+  const change = (changes) => {
+    setForm({ ...form, ...changes })
+    setMixing(false)
+    setError(null)
+  }
 
-  const submit = async (event) => {
+  const submit = async (event, acknowledge = null) => {
     event?.preventDefault?.()
     if (busy || !valid) return
     setBusy(true)
@@ -225,7 +236,11 @@ function MovementFlyout({ lot, onClose, onSaved }) {
         onSaved({ sale: answer.note })
       } else {
         const body = { run_id: lot.id, format_id: Number(form.format_id), kind: form.kind, units, reason: form.reason.trim(),
-          ...(form.kind === 'emptying' ? { tank_id: Number(form.tank_id) } : {}) }
+          ...(form.kind === 'emptying' ? { tank_id: Number(form.tank_id) } : {}),
+          ...(form.kind === 'emptying' && acknowledge ? { acknowledge } : {}),
+          ...(form.kind === 'return' && form.customer_id ? { customer_id: Number(form.customer_id) } : {}),
+          ...(form.kind === 'return' && form.document_number.trim() ? { document_number: form.document_number.trim() } : {}),
+          ...(form.kind === 'return' && form.document_date ? { document_date: form.document_date } : {}) }
         const answer = await recordMovement(body, { idempotencyKey: keys.current.keyFor(body) })
         onSaved({ movement: answer.movement, warnings: answer.warnings })
       }
@@ -233,6 +248,10 @@ function MovementFlyout({ lot, onClose, onSaved }) {
       onClose()
     } catch (failure) {
       keys.current.settle(failure)
+      if (form.kind === 'emptying' && failure instanceof ApiError && ['tank_mixed_origin', 'confirmation_required'].includes(failure.code)) {
+        setMixing(true)  // the oil emptied mixes with oil of another provenance: confirmed below
+        return
+      }
       setError(labelsErrorText(t, failure, 'labels.stock.movement_failed'))
     } finally {
       setBusy(false)
@@ -247,7 +266,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
       <EuiFlyoutBody>
         <EuiForm component="form" id="fg-movement-form" onSubmit={submit} noValidate>
           <EuiFormRow label={t('labels.stock.kind')} fullWidth helpText={t(`labels.stock.kind_help_${form.kind}`)}>
-            <EuiSelect fullWidth value={form.kind} disabled={busy} onChange={(event) => setForm({ ...form, kind: event.target.value })}
+            <EuiSelect fullWidth value={form.kind} disabled={busy} onChange={(event) => change({ kind: event.target.value })}
               options={[...OFFICE_KINDS, 'sale'].map((kind) => ({ value: kind, text: t(`labels.kinds.${kind}`) }))} data-test-subj="fg-movement-kind" />
           </EuiFormRow>
           <EuiFormRow label={t('labels.stock.format')} fullWidth helpText={item ? t('labels.stock.available', { units: item.available_units }) : undefined}>
@@ -260,9 +279,32 @@ function MovementFlyout({ lot, onClose, onSaved }) {
           </EuiFormRow>
           {form.kind === 'emptying' && (
             <EuiFormRow label={t('labels.stock.into_tank')} fullWidth>
-              <EuiSelect fullWidth value={form.tank_id} hasNoInitialSelection disabled={busy} onChange={(event) => setForm({ ...form, tank_id: event.target.value })}
+              <EuiSelect fullWidth value={form.tank_id} hasNoInitialSelection disabled={busy} onChange={(event) => change({ tank_id: event.target.value })}
                 options={tanks.map((tank) => ({ value: String(tank.id), text: `${tankLabel(tank)} - ${tank.name}` }))} data-test-subj="fg-movement-tank" />
             </EuiFormRow>
+          )}
+          {form.kind === 'return' && (
+            <>
+              <EuiFormRow label={t('labels.stock.return_customer')} fullWidth helpText={t('labels.stock.return_customer_help')}>
+                <CustomerComboBox value={form.customer_id} onChange={(value) => change({ customer_id: String(value || '') })} isDisabled={busy}
+                  data-test-subj="fg-movement-return-customer" />
+              </EuiFormRow>
+              <EuiFlexGroup gutterSize="s" wrap>
+                <EuiFlexItem>
+                  <EuiFormRow label={t('labels.stock.document_number')} isInvalid={Boolean(form.document_number.trim()) && !form.customer_id}
+                    error={form.document_number.trim() && !form.customer_id ? t('labels.stock.document_needs_customer') : undefined}>
+                    <EuiFieldText maxLength={40} value={form.document_number} disabled={busy} onChange={(event) => change({ document_number: event.target.value })}
+                      data-test-subj="fg-movement-document_number" />
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiFormRow label={t('labels.stock.document_date')}>
+                    <EuiFieldText type="date" value={form.document_date} disabled={busy} onChange={(event) => change({ document_date: event.target.value })}
+                      data-test-subj="fg-movement-document_date" />
+                  </EuiFormRow>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </>
           )}
           {sale && (
             <EuiFormRow label={t('labels.stock.buyer')} fullWidth>
@@ -279,6 +321,18 @@ function MovementFlyout({ lot, onClose, onSaved }) {
           )}
           <EuiText size="xs" color="subdued"><p>{t('labels.no_personal_data')}</p></EuiText>
           {error && <><EuiSpacer size="s" /><EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="fg-movement-error" /></>}
+          {mixing && (
+            <>
+              <EuiSpacer size="s" />
+              <EuiCallOut size="s" color="warning" iconType="warning" title={t('labels.stock.mix_title')} data-test-subj="fg-movement-mix">
+                <p>{t('labels.stock.mix_help')}</p>
+                <OnlineOnly>
+                  <EuiButton size="s" color="warning" isLoading={busy} css={target} onClick={() => submit(null, ['tank_mixed_origin'])}
+                    data-test-subj="fg-movement-confirm-mix">{t('labels.stock.mix_confirm')}</EuiButton>
+                </OnlineOnly>
+              </EuiCallOut>
+            </>
+          )}
         </EuiForm>
       </EuiFlyoutBody>
       <EuiFlyoutFooter>

@@ -6,6 +6,7 @@ import {
   EuiButtonEmpty,
   EuiCallOut,
   EuiFieldText,
+  EuiFilePicker,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyout,
@@ -28,7 +29,7 @@ import { formatEuro } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { capacityText } from '../bottling/bottlingModel'
-import { loadArticles, loadFormats, loadTemplates, saveArticle } from './labelsApi'
+import { loadArticles, loadFormats, loadTemplates, saveArticle, uploadOrganicLogo } from './labelsApi'
 import { CATEGORIES, CLAIMS, FBO_MODES, NUTRITION_BASES, NUTRITION_KEYS, eanValid, labelsErrorText, labelsWarningText } from './labelsModel'
 
 const EMPTY = Object.freeze({
@@ -41,7 +42,9 @@ const DECIMAL = /^\d{1,5}([.,]\d{1,2})?$/
 // One article (`article-flyout`, fields `article-<field>`, `article-save`): the product data, the
 // food business operator, the optional statements (each one is refused at the print when the lot
 // does not support it), the nutrition declaration per 100 ml with its basis or an exemption with
-// its reason, the default template.
+// its reason, the default template. The storage conditions are mandatory on the label (Reg. UE
+// 2022/2104 art. 5, 7: domain fix A-3); with the organic statement the EU logo's image is uploaded on a
+// saved article (`article-organic_logo`, `article-organic_logo-upload`, A-4: Reg. UE 2018/848 art. 32).
 function ArticleFlyout({ article, formats, templates, onClose, onSaved }) {
   const { t } = useTranslation()
   const { touch } = useLayoutMode()
@@ -53,6 +56,24 @@ function ArticleFlyout({ article, formats, templates, onClose, onSaved }) {
   } : { ...EMPTY, format_id: String(formats[0]?.id ?? '') }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [logoFile, setLogoFile] = useState(null)
+  const [logo, setLogo] = useState(article?.organic_logo ?? null)
+  const [logoError, setLogoError] = useState(null)
+  const uploadLogo = async () => {
+    if (busy || !logoFile || !editing) return
+    setBusy(true)
+    setLogoError(null)
+    try {
+      const saved = await uploadOrganicLogo(article.id, logoFile)
+      setLogo(saved.organic_logo)
+      setLogoFile(null)
+      onSaved(saved)
+    } catch (failure) {
+      setLogoError(labelsErrorText(t, failure, 'labels.articles.logo_failed'))
+    } finally {
+      setBusy(false)
+    }
+  }
   const set = (key) => (value) => {
     setForm((previous) => ({ ...previous, [key]: value }))
     setError(null)
@@ -132,7 +153,8 @@ function ArticleFlyout({ article, formats, templates, onClose, onSaved }) {
               </EuiFormRow>
             </EuiFlexItem>
           </EuiFlexGroup>
-          <EuiFormRow label={t('labels.articles.storage_text')} fullWidth>
+          <EuiFormRow label={t('labels.articles.storage_text')} fullWidth helpText={t('labels.articles.storage_help')}
+            isInvalid={form.storage_text.trim() === ''}>
             <EuiFieldText fullWidth maxLength={300} value={form.storage_text} onChange={(event) => set('storage_text')(event.target.value)} disabled={busy}
               data-test-subj="article-storage_text" />
           </EuiFormRow>
@@ -160,6 +182,31 @@ function ArticleFlyout({ article, formats, templates, onClose, onSaved }) {
             <EuiFormRow label={t('labels.articles.organic_control_code')} fullWidth>
               <EuiFieldText fullWidth maxLength={40} value={form.organic_control_code} onChange={(event) => set('organic_control_code')(event.target.value)}
                 disabled={busy} data-test-subj="article-organic_control_code" />
+            </EuiFormRow>
+          )}
+          {form.claim_organic && (
+            <EuiFormRow label={t('labels.articles.organic_logo')} fullWidth
+              helpText={editing ? t('labels.articles.organic_logo_help') : t('labels.articles.organic_logo_save_first')}>
+              <>
+                <EuiText size="xs" data-test-subj="article-organic_logo-current">
+                  <p>{logo ? t('labels.articles.organic_logo_present', { kb: Math.max(1, Math.round((logo.size_bytes || 0) / 1024)) }) : t('labels.articles.organic_logo_missing')}</p>
+                </EuiText>
+                {editing && (
+                  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+                    <EuiFlexItem>
+                      <EuiFilePicker accept="image/png,image/jpeg" display="default" compressed initialPromptText={t('labels.articles.organic_logo_pick')}
+                        onChange={(files) => setLogoFile(files?.[0] ?? null)} disabled={busy} data-test-subj="article-organic_logo" />
+                    </EuiFlexItem>
+                    <EuiFlexItem grow={false}>
+                      <OnlineOnly>
+                        <EuiButton size="s" onClick={uploadLogo} isDisabled={!logoFile || busy} isLoading={busy} css={target}
+                          data-test-subj="article-organic_logo-upload">{t('labels.articles.organic_logo_upload')}</EuiButton>
+                      </OnlineOnly>
+                    </EuiFlexItem>
+                  </EuiFlexGroup>
+                )}
+                {logoError && <EuiCallOut size="s" color="danger" iconType="error" title={logoError} data-test-subj="article-organic_logo-error" />}
+              </>
             </EuiFormRow>
           )}
           <EuiFormRow label={t('labels.articles.organoleptic_terms')} helpText={t('labels.articles.organoleptic_help')} fullWidth>

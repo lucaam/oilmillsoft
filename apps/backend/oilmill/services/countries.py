@@ -56,6 +56,16 @@ EU_MEMBER_STATES = frozenset({
 ALIASES = {"EL": "GR"}
 
 
+def italian_name(country_code) -> str:
+    """The Italian name of a country (ISO 3166-1 alpha-2, ``EL`` read as Greece): what the SIAN's "origine
+    specifica" names (guida v6 §7.6 pp. 55-56: "Spagna", "Tunisia, Marocco"); the code itself when unknown
+    (domain fix of wave H, B-3; the layout of the official record is to be verified)."""
+    from ..istat_data import COUNTRY_CODES
+
+    code = normalize(country_code)
+    return COUNTRY_CODES.get(code, code)
+
+
 def normalize(country_code) -> str:
     """The upper-case ISO code of ``country_code`` ("" reads as Italy, the customers' default)."""
     code = str(country_code or "").strip().upper()

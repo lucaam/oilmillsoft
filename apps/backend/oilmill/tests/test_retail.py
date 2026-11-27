@@ -216,7 +216,9 @@ def test_r05_a_return_of_one_bottle_goes_to_quarantine_with_its_c8(admin):
     assert (returned.quarantine, returned.units, returned.liters, returned.retail_sale_id) == (True, 1, D("0.75"), sale.id)
     assert finished_goods.available(run.id, fmt.id) == 18 and finished_goods.quarantine_by_format(run.id) == {fmt.id: 1}
     c8 = SianOperation.objects.get(source_key=sources.fg_movement_key(returned.id))
-    assert (c8.code.code, c8.oil_liters, c8.bottling_run_id, c8.document_type) == ("C8", D("0.75"), run.id, "see_notes")
+    # domain fix of wave H (M-2, guida v6 p. 68): the return's commercial document, not "vedi note"
+    assert (c8.code.code, c8.oil_liters, c8.bottling_run_id, c8.document_type, c8.document_number, c8.document_date) == (
+        "C8", D("0.75"), run.id, "commercial", document.number, document.issued_on)
     assert "consumatore finale" in c8.notes
     # a return beyond what is left of the sale
     over = h.post(admin, f"{h.SALES}{sale.id}/return/", {**h.document(), "lines": [{"line_id": sale_line.id, "units": 2}],
@@ -447,10 +449,13 @@ def test_the_lot_must_be_the_mills_labelled_of_the_articles_format_and_category(
     BottlingRun.objects.filter(pk=run.pk).update(category="lampante")
     _refused(lambda: h.draft([line(run, article, 1)]), 409, "sale_category_not_retail")
     BottlingRun.objects.filter(pk=run.pk).update(category="pending")
-    refused = _refused(lambda: h.draft([line(run, article, 1)]), 409, "confirmation_required")
-    assert refused.extra["warnings"][0]["code"] == "sale_category_pending"
-    sale, warnings = h.draft([line(run, article, 1)], acknowledge=["sale_category_pending"])
-    assert sale.acknowledged == ["sale_category_pending"]
+    # domain fix of wave H (M-5, guida v6 §7.7 p. 56): the oil "in attesa di classificazione" is not put on
+    # sale, never with a confirmation, and the counter does not offer it
+    refused = _refused(lambda: h.draft([line(run, article, 1)]), 409, "sale_category_not_retail")
+    assert (refused.extra["problem"], refused.extra["category"]) == ("sale_category_pending", "pending")
+    _refused(lambda: h.draft([line(run, article, 1)], acknowledge=["sale_category_pending"]), 409, "sale_category_not_retail")
+    office_client = login(Client(), R.ROLE_OFFICE)
+    assert not [row for row in office_client.get(h.CATALOGUE).json()["products"] if row["run"]["id"] == run.id]
     BottlingRun.objects.filter(pk=run.pk).update(category="evo", labelled=False)
     _refused(lambda: h.draft([line(run, article, 1)]), 409, "lot_unlabelled")
     BottlingRun.objects.filter(pk=run.pk).update(labelled=True, reversed_at=timezone.now())

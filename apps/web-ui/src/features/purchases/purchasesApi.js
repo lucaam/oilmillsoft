@@ -39,7 +39,8 @@ export const POLICY_CHOICES = Object.freeze({
   own_milling_codes: ['b3', 'b0_b1_b2'],
   a1_aggregation: ['per_weighing', 'daily_per_supplier'],
   purchase_contract_required: ['warn', 'confirm', 'block'],
-  bulk_sale_unclassified: ['block', 'confirm'],
+  // the oil "in attesa di classificazione" is never put on sale (guida SIAN v6 p. 56): block only (domain fix M-5)
+  bulk_sale_unclassified: ['block'],
   bulk_sale_invoice_mode: ['ask', 'td01', 'td24'],
   self_invoice_deferred: ['off', 'on'],
   einvoice_ali_comp: ['off', 'on'],
@@ -219,7 +220,8 @@ export const voidPayment = (id, body, options) => post(paths.paymentVoid(id), bo
 const KG_FIELDS = ['max_kg', 'total_kg', 'available_kg', 'kg', 'required_kg']
 const AMOUNT_FIELDS = ['limit', 'amount', 'residual']
 const PERCENT_FIELDS = ['yield_percent', 'register_yield_percent', 'expected_yield_percent', 'tolerance_points']
-const DAY_FIELDS = ['due_date', 'signed_on', 'since', 'delivered_on', 'not_before', 'td01_due', 'td24_due', 'previous_issued_on', 'valid_from']
+const DAY_FIELDS = ['due_date', 'signed_on', 'since', 'delivered_on', 'not_before', 'td01_due', 'td24_due', 'previous_issued_on', 'valid_from',
+  'conventional_end_date']
 
 // The values a code's text may name (ids, kg, amounts, dates: never a name), formatted.
 export function codeValues(data) {

@@ -91,6 +91,29 @@ def ready(**lot_options):
     return run, fmt, article(fmt), layout
 
 
+def png_bytes(width=30, height=20):
+    """A small valid PNG (a green rectangle): the EU organic logo of the tests (domain fix A-4)."""
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    rows = b"".join(b"\x00" + b"\x2e\x8b\x57" * width for _row in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def organic_logo(item, *, actor=None):
+    """``item`` (an article) with the EU organic logo uploaded (services.labels.attach_organic_logo)."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from oilmill.services import labels
+
+    return labels.attach_organic_logo(item.id, SimpleUploadedFile("logo-bio.png", png_bytes(), content_type="image/png"),
+                                      actor=actor or office_user())
+
+
 def print_body(run, item=None, layout=None, **fields):
     body = {"run_id": run.id, **fields}
     if item is not None:

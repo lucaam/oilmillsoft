@@ -28,7 +28,7 @@ import { formatDateTime } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { attemptKeys } from '../stock/stockFormat'
-import { createPrint, loadArticles, loadPrints, loadTemplates, previewPrint, printLabels } from './labelsApi'
+import { createPrint, loadArticles, loadLotLabelData, loadPrints, loadTemplates, previewPrint, printLabels, saveLotLabelData } from './labelsApi'
 import { labelsErrorText, labelsWarningText, parseCount } from './labelsModel'
 
 // The composed label: its panels as the PDF prints them (`label-preview`, panels
@@ -44,6 +44,7 @@ export function LabelPreview({ content }) {
             <EuiText size="xs" color="subdued"><h5>{t(`labels.templates.panel_${panel}`)}</h5></EuiText>
             {content.panels[panel].map((block) => (
               <div key={block.field} data-test-subj={`label-preview-${block.field}`}>
+                {block.image && <EuiBadge color="success" data-test-subj={`label-preview-${block.field}-image`}>{t('labels.prints.organic_logo')}</EuiBadge>}
                 {block.lines.map((line, index) => (
                   <EuiText key={index} size="xs" style={{ fontWeight: block.bold ? 700 : 400 }}><p>{line}</p></EuiText>
                 ))}
@@ -63,6 +64,85 @@ function WarningList({ warnings, testSubj }) {
     <EuiCallOut size="s" color="warning" iconType="warning" title={t('labels.warnings_title')} data-test-subj={testSubj}>
       <ul>{warnings.map((warning, index) => <li key={`${warning.code}-${index}`} data-test-subj={`${testSubj}-${warning.code}`}>{labelsWarningText(t, warning)}</li>)}</ul>
     </EuiCallOut>
+  )
+}
+
+// the maximum values at the TMC of a lot (Reg. UE 2022/2104 art. 10 lett. d), their decimals
+const TMC_MAXIMA = Object.freeze([
+  { field: 'tmc_max_acidity', analysis: 'free_acidity', places: 2 },
+  { field: 'tmc_max_peroxides', analysis: 'peroxide_value', places: 1 },
+  { field: 'tmc_max_waxes', analysis: 'waxes', places: 0 },
+  { field: 'tmc_max_k232', analysis: 'k232', places: 2 },
+  { field: 'tmc_max_k270', analysis: 'k_ext', places: 2 },
+])
+const maximumOk = (text, places) => {
+  const value = String(text ?? '').trim().replace(',', '.')
+  if (value === '') return true
+  const pattern = places > 0 ? new RegExp(`^\\d{1,5}(\\.\\d{1,${places}})?$`) : /^\d{1,6}$/
+  return pattern.test(value)
+}
+
+// The maximum values foreseen at the TMC of a lot (`label-lot-tmc`, fields `label-lot-tmc-<field>`,
+// `label-lot-tmc-save`): what a label declaring the acidity prints as one block with peroxides, waxes and
+// UV (domain fix A-5); each never below the lot's analysis (shown next to it), which stays the evidence.
+// Props: { runId, onSaved() }
+export function TmcMaximaPanel({ runId, onSaved }) {
+  const { t } = useTranslation()
+  const [data, setData] = useState(null)
+  const [form, setForm] = useState({})
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  useEffect(() => {
+    const request = new AbortController()
+    loadLotLabelData(runId, { signal: request.signal })
+      .then((answer) => {
+        setData(answer)
+        setForm(Object.fromEntries(TMC_MAXIMA.map(({ field }) => [field, answer[field] ?? ''])))
+      })
+      .catch((failure) => { if (failure?.name !== 'AbortError') setError(labelsErrorText(t, failure, 'labels.prints.tmc_load_failed')) })
+    return () => request.abort()
+  }, [runId, t])
+  if (!data) return error ? <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="label-lot-tmc-error" /> : null
+  const valid = TMC_MAXIMA.every(({ field, places }) => maximumOk(form[field], places))
+  const changes = Object.fromEntries(TMC_MAXIMA.filter(({ field }) => String(form[field] ?? '') !== String(data[field] ?? ''))
+    .map(({ field }) => [field, String(form[field]).trim() === '' ? null : String(form[field]).trim().replace(',', '.')]))
+  const save = async () => {
+    if (busy || !valid || Object.keys(changes).length === 0) return
+    setBusy(true)
+    setError(null)
+    try {
+      const answer = await saveLotLabelData(runId, changes)
+      setData(answer)
+      setForm(Object.fromEntries(TMC_MAXIMA.map(({ field }) => [field, answer[field] ?? ''])))
+      onSaved?.()
+    } catch (failure) {
+      setError(labelsErrorText(t, failure, 'labels.prints.tmc_failed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <EuiPanel hasBorder paddingSize="s" data-test-subj="label-lot-tmc">
+      <EuiText size="s"><h4>{t('labels.prints.tmc_title')}</h4></EuiText>
+      <EuiText size="xs" color="subdued"><p>{t('labels.prints.tmc_help')}</p></EuiText>
+      <EuiFlexGroup gutterSize="s" wrap>
+        {TMC_MAXIMA.map(({ field, analysis, places }) => (
+          <EuiFlexItem key={field} style={{ minWidth: '9rem' }}>
+            <EuiFormRow label={t(`labels.prints.${field}`)} isInvalid={!maximumOk(form[field], places)}
+              helpText={data.analysis?.[analysis] != null ? t('labels.prints.tmc_analysis', { value: data.analysis[analysis] }) : undefined}>
+              <EuiFieldNumber value={form[field] ?? ''} step={places > 0 ? 1 / 10 ** places : 1} min={0} disabled={busy}
+                onChange={(event) => setForm({ ...form, [field]: event.target.value })} data-test-subj={`label-lot-tmc-${field}`} />
+            </EuiFormRow>
+          </EuiFlexItem>
+        ))}
+      </EuiFlexGroup>
+      {error && <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="label-lot-tmc-error" />}
+      <EuiSpacer size="s" />
+      <OnlineOnly>
+        <EuiButton size="s" onClick={save} isLoading={busy} isDisabled={!valid || Object.keys(changes).length === 0}
+          data-test-subj="label-lot-tmc-save">{t('labels.prints.tmc_save')}</EuiButton>
+      </OnlineOnly>
+    </EuiPanel>
   )
 }
 
@@ -97,6 +177,7 @@ function PrintFlyout({ onClose, onPrinted }) {
   }, [t])
 
   const lot = lots.find((item) => String(item.id) === form.run_id)
+  const chosen = articles.find((article) => String(article.id) === form.article_id)
   const formatIds = new Set((lot?.lines || []).map((line) => line.format?.id))
   const fitting = articles.filter((article) => !lot || formatIds.has(article.format?.id))
   const units = parseCount(form.units, { optional: true })
@@ -162,6 +243,12 @@ function PrintFlyout({ onClose, onPrinted }) {
             <EuiSelect fullWidth value={form.article_id} disabled={busy} onChange={change('article_id')} data-test-subj="label-print-article"
               options={[{ value: '', text: t('labels.prints.no_article') }, ...fitting.map((article) => ({ value: String(article.id), text: `${article.code} - ${article.name}` }))]} />
           </EuiFormRow>
+          {lot && chosen?.claim_acidity && (
+            <>
+              <TmcMaximaPanel key={lot.id} runId={lot.id} onSaved={() => setPreview(null)} />
+              <EuiSpacer size="s" />
+            </>
+          )}
           <EuiFormRow label={t('labels.prints.template')} fullWidth>
             <EuiSelect fullWidth value={form.template_id} hasNoInitialSelection disabled={busy} onChange={change('template_id')} data-test-subj="label-print-template"
               options={templates.map((template) => ({ value: String(template.id), text: `${template.code} v${template.version} - ${template.name}` }))} />

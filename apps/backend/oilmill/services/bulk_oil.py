@@ -30,8 +30,8 @@ payment term of 60 days runs from it, services.purchases.payables). Voided with 
 (S1/S2/S3 by the buyer's area, S5 to a third party's deposit, S4 to another site of the company); a
 ``recipient`` other than the buyer is a triangulation (guida v6 p. 83). The line keeps the register's
 category of the mill's oil in the tank and its provenance; oil "in attesa di classificazione" is not
-sold (guida v6 p. 56): 409 ``category_unclassified_sale {tank_id}`` with the policy
-``bulk_sale_unclassified=block`` (default), a confirmation with ``confirm``. A priced line has its VAT
+sold (guida v6 §7.7 p. 56): 409 ``category_unclassified_sale {tank_id}``, never a confirmation (domain
+fix of wave H, M-5: the policy ``bulk_sale_unclassified`` keeps ``block`` only). A priced line has its VAT
 rate, explicit (400 ``vat_rate_required``; a rate of zero needs its nature). The response suggests
 the invoice (``invoice_suggestion``: TD01 within ``INVOICE_ISSUE_DAYS`` of the delivery, or TD24 with
 the month's DDTs by the 15th of the next month; ``bulk_sale_invoice_mode``). ``issue_sale_note``: the
@@ -539,12 +539,11 @@ def record_bulk_sale(data, *, actor):
         for line in lines:
             line["category"] = register_category(line["tank_id"], day)
             if line["category"] == oil_categories.PENDING:
-                if policy.bulk_sale_unclassified == AdminPolicy.UNCLASSIFIED_BLOCK:
-                    raise PurchaseError(409, "category_unclassified_sale",
-                                        "L'olio della botte è in attesa di classificazione: non si vende (guida SIAN v6 p. 56).",
-                                        tank_id=line["tank_id"])
-                warnings.append({"code": "category_unclassified_sale", "severity": "warning", "confirm": True,
-                                 "tank_id": line["tank_id"]})
+                # domain fix of wave H (M-5): the oil "in attesa di classificazione" is not put on sale (guida v6
+                # §7.7 p. 56), whatever the policy (``bulk_sale_unclassified`` keeps ``block`` only)
+                raise PurchaseError(409, "category_unclassified_sale",
+                                    "L'olio della botte è in attesa di classificazione: non si vende (guida SIAN v6 p. 56).",
+                                    tank_id=line["tank_id"])
         reason = _confirmations(warnings, codes, data)
         from .sian import sources
 
