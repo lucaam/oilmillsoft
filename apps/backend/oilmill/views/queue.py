@@ -69,7 +69,8 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
     serializer_class = QueueTicketSerializer
     permission_classes = [roles_required(*QUEUE_OPERATORS)]
     # numbers restart every campaign: filter by ``campaign__label`` together with ``queue_number``
-    filterset_fields = ["status", "queue_number", "campaign__label", "customer__customer_number"]
+    # wave H (H0-1): ``account`` (third_party, own) for the own partite of the purchases page
+    filterset_fields = ["status", "queue_number", "campaign__label", "customer__customer_number", "account"]
 
     def list(self, request, *args, **kwargs):
         err = self._require_queue_manager(request)

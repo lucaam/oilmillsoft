@@ -250,12 +250,14 @@ class CustomerSerializer(serializers.ModelSerializer):
             "issues": sorted(set(issues)),
         }
 
-    STAFF_ONLY = ("sian_subject_code", *EINVOICE_FIELDS)
+    # wave H (WH-P): whether the customer is an olive trader (the six hours of DM 18/9/2024, written by
+    # the office) and its VAT regime (read-only here: written by ``PUT /customers/{id}/payment-terms/``)
+    STAFF_ONLY = ("sian_subject_code", *EINVOICE_FIELDS, "is_olive_trader", "vat_regime")
 
     def get_fields(self):
-        """The SIAN subject code and the FatturaPA fields (wave G) for the office (STAFF) only:
-        never for the tablet, the forklift or a nested payload read by them (the queue of the
-        tablet)."""
+        """The SIAN subject code, the FatturaPA fields (wave G), the olive trader and the VAT regime
+        (wave H) for the office (STAFF) only: never for the tablet, the forklift or a nested payload
+        read by them (the queue of the tablet)."""
         fields = super().get_fields()
         if not reader_is_staff(self):
             for name in self.STAFF_ONLY:
@@ -306,6 +308,8 @@ class CustomerSerializer(serializers.ModelSerializer):
             "reminders_opt_out_at",
             "sian_subject_code",
             *EINVOICE_FIELDS,
+            "is_olive_trader",
+            "vat_regime",
             "created_at",
             "version",
         ]
@@ -317,7 +321,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         # ``einvoice_checked_at`` set by WG-F's services
         read_only_fields = [
             "consent_email", "consent_sms", "consent_updated_at", "preferred_language", "reminders_opt_out",
-            "reminders_opt_out_at", "sian_subject_code", "einvoice_checked_at", "version",
+            "reminders_opt_out_at", "sian_subject_code", "einvoice_checked_at", "vat_regime", "version",
         ]
         extra_kwargs = {
             "tax_code": {"validators": []},

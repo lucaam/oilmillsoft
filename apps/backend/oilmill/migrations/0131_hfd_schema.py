@@ -28,7 +28,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('oilmill', '0129_whr_retail_schema'),
+        ('oilmill', '0130_whp_fix_payment_allocation_bulk_sale'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

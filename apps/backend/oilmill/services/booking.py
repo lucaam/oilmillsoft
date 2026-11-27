@@ -13,17 +13,27 @@ slot is closed by a ``BookingClosure`` of its calendar or of every line. Slots a
 ``booking_overbooking_ratio``: decided under the slot's row lock, ``confirmed_kg`` recomputed under it.
 A request (public or office) is refused ``slot_full`` (409) when it would not fit even before its
 confirmation; the confirmation checks again. The office goes beyond with a reason
-(``slot_overbooked``, a warning). Lock order: the slot, then the booking (then, at the check-in, the
-queue's own rows: weighings, ticket); the queue's hook takes the booking after the ticket with
-``skip_locked``, so it never waits for a check-in in progress (which links the partita itself).
+(``slot_overbooked``, a warning). Lock order: a public request's contact (``lock_contacts``, advisory
+locks on its HMACs) and the system's lock of the day's codes (``lock_verifications``), then the slot,
+then the booking (then, at the check-in, the queue's own rows: weighings, ticket); the queue's hooks
+take the booking after the ticket with ``skip_locked`` (a new partita, the undo of a removal), so they
+never wait for a check-in in progress (which links the partita itself).
 
 **Confirmation** (§3.2 point 3, ``booking_confirmation``): ``verify_contact`` (a 6-digit code valid 10
 minutes, 5 attempts, only its hash kept; it works as ``manual`` while no SMS or e-mail channel can
 reach the contact, B-10), ``manual`` (the office confirms) or ``auto``. A contact with
-``booking_no_show_limit`` no-shows in the campaign is confirmed by the office: in ``verify_contact``
-after its code (so that the answer to the request never depends on the contact's history), in
-``auto`` at once. The contact is matched through an HMAC with the server's secret (``contact_hmac``):
-the active bookings (3 at most per contact) and the no-shows, never the contact in clear.
+``booking_no_show_limit`` no-shows in the campaign is confirmed by the office, and the answer to the
+request never depends on it (the privacy review of wave H): in ``verify_contact`` after its code; in
+``auto`` the server holds the booking for the office (``is_held``: pending in the mode ``auto``, its
+kilos holding the slot, ``booking.requested`` and the warning ``booking_no_show_history``) while the
+public pages show it as any other contact's, confirmed (``public_status``); the office confirms it, or
+cancels it and the contact is told. The contact is matched through an HMAC with the server's secret
+(``contact_hmac``): the active bookings (3 at most per contact, counted under the contact's lock; the
+refusal answers as the throttle per IP, ``ContactThrottled``) and the no-shows, never the contact in
+clear. The verification codes have a daily cap, system-wide and per contact
+(``BOOKING_VERIFICATIONS_PER_DAY``, ``BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY``): above it no code
+leaves, the booking waits for the office (``manual``, ``booking.requested``, audit
+``booking.verification_capped`` with the scope).
 
 **Cancellation** (§3.2 point 4): the customer from the link until ``booking_cancel_cutoff_hours``
 before the slot (409 ``booking_cancel_cutoff``), the office always with a reason; a converted booking
@@ -34,7 +44,8 @@ of the slot (``mark_no_shows``).
 the customer is linked (an existing one, or a new one created by the office); the partita is the
 customer's open one of the day without a booking, or the one enqueued at once with the customer's
 free validated deliveries; otherwise the booking stays ``checked_in`` and the first partita of the
-customer that day takes it (``on_partita_created``, called by services.queue). The partita gets
+customer that day takes it (``on_partita_created``, called by services.queue); a check-in pressed again
+with nothing to change (``_unchanged_check_in``) takes no lock and writes nothing. The partita gets
 ``QueueTicket.booking`` and the booking becomes ``converted`` (its contact is dropped: the customer
 holds it). With ``booking_queue_priority = slot_order`` the partita goes before the first waiting one
 that arrived after its slot began, or that holds a later slot; with ``none`` the order is the
@@ -64,7 +75,7 @@ from celery import shared_task
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -366,7 +377,7 @@ def lock_slot(slot_id):
 
 
 def _held_kg(slot_id, exclude=None) -> Decimal:
-    rows = Booking.objects.filter(slot_id=slot_id, status__in=HOLDING)
+    rows = Booking.objects.filter(slot_id=slot_id).filter(Q(status__in=HOLDING) | HELD)
     if exclude is not None:
         rows = rows.exclude(pk=exclude)
     return kg(rows.aggregate(total=Sum("estimated_kg"))["total"] or 0)
@@ -386,8 +397,11 @@ def limit_kg(slot, policy=None) -> Decimal:
     return kg(Decimal(slot.capacity_kg) * Decimal(policy.booking_overbooking_ratio))
 
 
-def _fits(slot, amount, policy) -> bool:
-    return slot.confirmed_kg + amount <= limit_kg(slot, policy)
+def _fits(slot, amount, policy, *, booking=None) -> bool:
+    """Whether ``amount`` more kilos fit the slot (``confirmed_kg`` read under its lock); ``booking``: the
+    one being confirmed, whose kilos the slot already holds when it is held (``is_held``)."""
+    already = booking.estimated_kg if booking is not None and is_held(booking) else 0
+    return slot.confirmed_kg - already + amount <= limit_kg(slot, policy)
 
 
 def availability_of(capacity, confirmed, *, policy, min_kg=None) -> str:
@@ -687,6 +701,7 @@ def slot_rows(calendar, day_from, day_to, *, policy=None, now=None):
     stored = {row.starts_at: row for row in BookingSlot.objects.filter(line_id=calendar.line_id, starts_at__gte=first, starts_at__lt=last)}
     pending = dict(
         Booking.objects.filter(slot__line_id=calendar.line_id, slot__starts_at__gte=first, slot__starts_at__lt=last, status=B.STATUS_PENDING)
+        .exclude(HELD)  # a held booking's kilos are in confirmed_kg (refresh_slot)
         .values_list("slot__starts_at").annotate(total=Sum("estimated_kg"))
     )
     counts = dict(
@@ -873,16 +888,101 @@ def reachable_channels(phone, email, config=None) -> list:
     return channels
 
 
-def effective_mode(policy, *, phone, email, history, config=None) -> str:
+def effective_mode(policy, *, phone, email, config=None) -> str:
     """How a public request is confirmed: the policy's mode, ``manual`` for ``verify_contact`` without
-    a channel that reaches the contact (B-10), and ``manual`` for ``auto`` after too many no-shows (in
-    ``verify_contact`` the history is looked at after the code, see ``verify``)."""
+    a channel that reaches the contact (B-10). The contact's no-shows never change what the request is
+    answered (``request_public`` holds an ``auto`` booking for the office, ``verify`` looks at them after
+    the code)."""
     mode = policy.booking_confirmation
     if mode == MODE_VERIFY and not reachable_channels(phone, email, config):
         return MODE_MANUAL
-    if mode == MODE_AUTO and history >= policy.booking_no_show_limit:
-        return MODE_MANUAL
     return mode
+
+
+def is_held(booking) -> bool:
+    """A public request of ``auto`` that the server keeps for the office (the contact's no-shows reached
+    ``booking_no_show_limit``): pending with the mode ``auto``, the only pending booking in that mode.
+    The public pages answer it as a confirmed one (``public_status``: B-04, the history never shows), its
+    kilos hold the slot, the office confirms or cancels it (``booking.requested``, the warning
+    ``booking_no_show_history``)."""
+    return booking.status == B.STATUS_PENDING and booking.confirmation_mode == MODE_AUTO
+
+
+HELD = Q(status=B.STATUS_PENDING, confirmation_mode=MODE_AUTO)
+
+
+def public_status(booking) -> str:
+    """The state the public pages show: a held booking (``is_held``) is ``confirmed`` there, as for a
+    contact without no-shows."""
+    return B.STATUS_CONFIRMED if is_held(booking) else booking.status
+
+
+# --- the contact's locks and the cap of the verification codes (privacy review of wave H) -------------
+
+# pg_advisory_xact_lock(int, int) classes: a contact (its HMAC), the day's codes of the whole system
+CONTACT_LOCK = 72_011
+VERIFICATION_LOCK = 72_012
+VERIFICATION_CAPPED = "booking.verification_capped"
+
+
+def _advisory_key(value: str) -> int:
+    """A signed 32-bit key of an HMAC (hex): two contacts on one key only wait for each other."""
+    number = int(value[:8], 16)
+    return number - (1 << 32) if number >= (1 << 31) else number
+
+
+def lock_contacts(*hmacs):
+    """The contacts (their HMACs) locked for the transaction, by key: their active bookings and their
+    codes of the day are counted under these locks. Taken first, before the slot (and the system's lock
+    of the codes)."""
+    keys = sorted({_advisory_key(value) for value in hmacs if value})
+    with connection.cursor() as cursor:
+        for key in keys:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [CONTACT_LOCK, key])
+
+
+def lock_verifications():
+    """The system's lock of the day's verification codes (after the contacts', before the slot)."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [VERIFICATION_LOCK, 0])
+
+
+def verification_cap(phone_hmac, email_hmac) -> str | None:
+    """``"system"`` or ``"contact"`` when one more code today would pass ``BOOKING_VERIFICATIONS_PER_DAY``
+    (every contact) or ``BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY`` (this contact, by its HMACs), None
+    otherwise. Under ``lock_contacts`` and ``lock_verifications``."""
+    from django.conf import settings
+
+    today = BookingVerification.objects.filter(created_at__gte=_today_start())
+    if today.count() >= settings.BOOKING_VERIFICATIONS_PER_DAY:
+        return "system"
+    match = Q()
+    if phone_hmac:
+        match |= Q(booking__phone_hmac=phone_hmac)
+    if email_hmac:
+        match |= Q(booking__email_hmac=email_hmac)
+    if match and today.filter(match).count() >= settings.BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY:
+        return "contact"
+    return None
+
+
+def _to_office(booking, scope, *, actor):
+    """Above the cap of the codes: the booking waits for the office (``manual``), which gets the
+    ``booking.requested`` alert; the audit and the log say the scope, never the contact."""
+    booking.confirmation_mode = MODE_MANUAL
+    booking.save(update_fields=["confirmation_mode", "updated_at"])
+    audit("booking.verification_capped", {"booking_id": booking.id, "code": booking.code, "status": booking.status,
+                                          "scope": scope}, actor=actor, target=booking)
+    logger.warning("Booking %s: verification codes capped (%s), confirmation left to the office", booking.id, scope)
+    staff_alerts.publish("booking.requested", actor=actor, booking_id=booking.id, status=booking.status)
+
+
+class ContactThrottled(BookingError):
+    """429 ``throttled`` of the contact's limit (``ACTIVE_PER_CONTACT`` active bookings): the public view
+    answers it exactly as its throttle per IP (views.booking), never saying why."""
+
+    def __init__(self):
+        super().__init__(429, "throttled", "Troppe richieste.")
 
 
 def _create_row(**fields):
@@ -913,8 +1013,13 @@ def request_public(data, *, actor, now=None):
     ``booking_disabled`` (off, or no information published), 400 ``invalid_booking``,
     ``invalid_slot``, ``privacy_notice_required``, ``contact_required``, ``invalid_contact``,
     ``slot_in_past``, ``booking_cutoff``, ``outside_booking_window``, ``kg_out_of_range``, 409
-    ``slot_closed``, ``slot_full``, 429 ``throttled`` (3 active bookings with the same contact). The
-    answer does not depend on whether the contact is known (B-04)."""
+    ``slot_closed``, ``slot_full``, 429 ``throttled`` (3 active bookings with the same contact, counted
+    under the contact's lock: ``ContactThrottled``, answered as the throttle per IP). The answer does not
+    depend on whether the contact is known (B-04), nor on its no-shows: in ``auto`` a contact with
+    ``booking_no_show_limit`` no-shows gets the answer of any other (confirmed), while the server holds
+    the booking for the office (``is_held``: ``booking.requested`` and the warning
+    ``booking_no_show_history``). In ``verify_contact`` above the day's cap of the codes
+    (``verification_cap``) the booking waits for the office (``manual``, ``booking.requested``)."""
     policy = _policy()
     notice = current_notice()
     if not policy.booking_enabled or notice is None:
@@ -930,32 +1035,46 @@ def request_public(data, *, actor, now=None):
     check_time(starts, ends, policy=policy, public=True, now=now)
     check_kg(calendar, values["estimated_kg"])
     phone_hmac, email_hmac = contact_hmac("phone", phone), contact_hmac("email", email)
-    if _active_for_contact(phone_hmac, email_hmac, now) >= ACTIVE_PER_CONTACT:
-        raise BookingError(429, "throttled", "Troppe prenotazioni attive per questo recapito.")
     config = AppConfiguration.get_current()
+    mode = effective_mode(policy, phone=phone, email=email, config=config)
     with transaction.atomic():
+        # the contact first (its active bookings, its codes of the day), then the system's codes, then the slot
+        lock_contacts(phone_hmac, email_hmac)
+        if _active_for_contact(phone_hmac, email_hmac, now) >= ACTIVE_PER_CONTACT:
+            raise ContactThrottled()
+        if mode == MODE_VERIFY:
+            lock_verifications()
         slot = _materialize_and_lock(calendar, starts, ends)
         if _closed(_closures(calendar, starts, ends), starts, ends):
             raise BookingError(409, "slot_closed", "Lo slot è chiuso.")
         refresh_slot(slot, policy)
         if not _fits(slot, values["estimated_kg"], policy):
             raise BookingError(409, "slot_full", "Lo slot non ha più posto per questa quantità.")
-        mode = effective_mode(policy, phone=phone, email=email, history=_history(phone_hmac, email_hmac), config=config)
+        held = mode == MODE_AUTO and _history(phone_hmac, email_hmac) >= policy.booking_no_show_limit
         booking, token = _create_row(
             status=B.STATUS_PENDING, source=B.SOURCE_PUBLIC, confirmation_mode=mode, slot=slot,
             contact_name=name, contact_phone=phone, contact_email=email, phone_hmac=phone_hmac, email_hmac=email_hmac,
             privacy_notice=notice, privacy_acknowledged_at=now, **values,
         )
         audit("booking.created", {**_booking_ids(booking), "source": booking.source, "confirmation_mode": mode,
-                                  "privacy_notice_version": notice.version}, actor=actor, target=booking)
+                                  "privacy_notice_version": notice.version, **({"held_for_office": True} if held else {})},
+              actor=actor, target=booking)
         from . import booking_notices
 
-        if mode == MODE_AUTO:
+        if held:
+            # answered as confirmed (public_status), its kilos hold the slot, the office decides
+            refresh_slot(slot, policy)
+            staff_alerts.publish("booking.requested", actor=actor, booking_id=booking.id, status=booking.status)
+        elif mode == MODE_AUTO:
             _confirm_locked(slot, booking, actor=actor, policy=policy, now=now)
         elif mode == MODE_VERIFY:
-            channel = reachable_channels(phone, email, config)[0]
-            BookingVerification.objects.create(booking=booking, channel=channel)
-            booking_notices.request(booking, booking_notices.EVENT_VERIFICATION, actor=actor, channel=channel)
+            scope = verification_cap(phone_hmac, email_hmac)
+            if scope is not None:
+                _to_office(booking, scope, actor=actor)
+            else:
+                channel = reachable_channels(phone, email, config)[0]
+                BookingVerification.objects.create(booking=booking, channel=channel)
+                booking_notices.request(booking, booking_notices.EVENT_VERIFICATION, actor=actor, channel=channel)
         else:
             staff_alerts.publish("booking.requested", actor=actor, booking_id=booking.id, status=booking.status)
         publish(booking, actor=actor)
@@ -1025,13 +1144,14 @@ def _confirm_locked(slot, booking, *, actor, policy, now, overbook_reason=""):
     from . import booking_notices
 
     warnings = []
-    if not _fits(slot, booking.estimated_kg, policy):
+    if not _fits(slot, booking.estimated_kg, policy, booking=booking):
         if not overbook_reason:
             # the slot's kilos only to the office (a signed-in actor), never on a public answer
             raise _slot_full(slot, policy, overbookable=_actor(actor) is not None)
         booking.overbooked_reason = overbook_reason
+        already = booking.estimated_kg if is_held(booking) else 0
         warnings.append({"code": SLOT_OVERBOOKED, "capacity_kg": kg_text(limit_kg(slot, policy)),
-                         "confirmed_kg": kg_text(slot.confirmed_kg + booking.estimated_kg)})
+                         "confirmed_kg": kg_text(slot.confirmed_kg - already + booking.estimated_kg)})
     booking.status = B.STATUS_CONFIRMED
     booking.confirmed_at = now
     booking.confirmed_by = _actor(actor)
@@ -1152,17 +1272,28 @@ def verify(booking_id, code, *, actor, now=None):
 
 def resend_code(booking_id, *, actor, now=None):
     """A new code for a booking waiting for its contact's code: the previous ones stop working; at most
-    3 codes per booking (429 ``throttled``)."""
+    3 codes per booking (429 ``throttled``). Above the day's cap of the codes (``verification_cap``) no
+    code leaves: the booking waits for the office (``manual``)."""
     from . import booking_notices
 
     now = now or timezone.now()
+    contact = Booking.objects.filter(pk=booking_id).values("phone_hmac", "email_hmac").first() or {}
     with transaction.atomic():
+        # the contact's and the system's locks of the codes before the slot (as request_public)
+        lock_contacts(contact.get("phone_hmac"), contact.get("email_hmac"))
+        lock_verifications()
         _slot, booking = lock_booking(booking_id)
         if booking.status != B.STATUS_PENDING or booking.confirmation_mode != MODE_VERIFY:
             raise _invalid_status(booking, "La prenotazione non attende un codice.")
         issued = BookingVerification.objects.filter(booking=booking).count()
         if issued >= VERIFICATION_CODES_PER_BOOKING:
             raise BookingError(429, "throttled", "Hai già chiesto troppi codici: contatta il frantoio.")
+        scope = verification_cap(booking.phone_hmac, booking.email_hmac)
+        if scope is not None:  # above the day's cap: the office confirms it
+            BookingVerification.objects.filter(booking=booking, superseded_at__isnull=True).update(superseded_at=now)
+            _to_office(booking, scope, actor=actor)
+            publish(booking, actor=actor)
+            return booking
         previous = _latest_verification(booking, lock=True)
         channel = previous.channel if previous is not None else None
         BookingVerification.objects.filter(booking=booking, superseded_at__isnull=True).update(superseded_at=now)
@@ -1188,7 +1319,8 @@ def cancel_until(booking, policy=None):
 def _cancel_locked(slot, booking, *, status, actor, reason, policy, now):
     from . import booking_notices
 
-    was_confirmed = booking.confirmed_at is not None or booking.status in HOLDING
+    # a held booking was answered as confirmed (public_status): its contact is told as well
+    was_confirmed = booking.confirmed_at is not None or booking.status in HOLDING or is_held(booking)
     booking.status = status
     booking.cancelled_at = now
     booking.cancelled_by = _actor(actor)
@@ -1341,10 +1473,12 @@ def on_partita_removed(ticket, *, actor):
 
 def on_partita_restored(ticket, booking_id, *, actor):
     """Seam of services.queue (the undo of a removal): the booking is linked again while it is still
-    checked in without a partita."""
+    checked in without a partita. Taken with ``skip_locked``, as ``on_partita_created``: the undo holds
+    the capacity and the weighings, a check-in in progress holds the booking and waits for those
+    weighings (it links the restored partita itself once the undo commits: ``already_enqueued``)."""
     if not booking_id or ticket.customer_id is None:
         return None
-    booking = (Booking.objects.select_for_update(of=("self",)).select_related("slot")
+    booking = (Booking.objects.select_for_update(of=("self",), skip_locked=True).select_related("slot")
                .filter(pk=booking_id, customer_id=ticket.customer_id, status=B.STATUS_CHECKED_IN, queue_ticket__isnull=True).first())
     if booking is None:
         return None
@@ -1352,22 +1486,31 @@ def on_partita_restored(ticket, booking_id, *, actor):
     return booking
 
 
-def _attach_partita(booking, *, actor):
-    """The partita of a checked-in booking: the customer's open one of today without a booking, or one
-    enqueued now with the customer's free validated deliveries; ``(ticket, warning)``."""
-    from . import queue
-
-    customer = booking.customer
-    open_ticket = (
+def _open_partita(customer):
+    """The customer's open partita of today without a booking, locked (the latest), or None."""
+    return (
         QueueTicket.objects.select_for_update(of=("self",))
         .filter(customer=customer, account=QueueTicket.ACCOUNT_THIRD_PARTY, status__in=WAITING, booking__isnull=True,
                 created_at__gte=_today_start())
         .order_by("-created_at", "-id").first()
     )
+
+
+def _attach_partita(booking, *, actor):
+    """The partita of a checked-in booking: the customer's open one of today without a booking, or one
+    enqueued now with the customer's free validated deliveries; ``(ticket, warning)``. An enqueue that
+    commits between the two reads (its partita not seen yet, its deliveries not free any more) took the
+    deliveries into a partita that its hook could not give this booking (not checked in yet when it
+    looked): that partita is read again (wave H fix round, the race of a check-in against an enqueue)."""
+    from . import queue
+
+    customer = booking.customer
+    open_ticket = _open_partita(customer)
     if open_ticket is not None:
         return _convert(booking, open_ticket, actor=actor), None
     if not queue.free_weighings(customer):
-        return None, None
+        late = _open_partita(customer)  # a new statement: it sees the partita the deliveries are in now
+        return (_convert(booking, late, actor=actor), None) if late is not None else (None, None)
     try:
         ticket, _event = queue.enqueue_request(customer, actor=actor)
     except queue.QueueError as exc:
@@ -1379,6 +1522,34 @@ def _attach_partita(booking, *, actor):
         return None, {"code": exc.code}
     booking.refresh_from_db()
     return (ticket, None) if booking.status == B.STATUS_CONVERTED else (None, None)
+
+
+def _attachable(customer_id) -> bool:
+    """Whether a check-in of the customer's booking would link a partita now: the customer's open one of
+    today without a booking, or free validated deliveries to enqueue (read without locks)."""
+    if customer_id is None:
+        return False
+    if QueueTicket.objects.filter(customer_id=customer_id, account=QueueTicket.ACCOUNT_THIRD_PARTY, status__in=WAITING,
+                                  booking__isnull=True, created_at__gte=_today_start()).exists():
+        return True
+    # services.queue.free_weighings: validated, in no partita, of the third-party account
+    return Weighing.objects.filter(customer_id=customer_id, is_validated=True, queue_ticket__isnull=True,
+                                   account=Weighing.ACCOUNT_THIRD_PARTY).exists()
+
+
+def _unchanged_check_in(booking_id, *, customer_id, new_customer, consent):
+    """The booking, when a check-in would change nothing: already checked in, the same customer (or none
+    given), no new customer, no consent, no partita to link (``_attachable``). Read without a lock, so
+    that a check-in pressed again takes none: neither the booking's (which the queue's hooks take with
+    ``skip_locked``) nor the weighings'. None otherwise (the check-in runs under its locks)."""
+    if new_customer is not None or consent:
+        return None
+    row = Booking.objects.filter(pk=booking_id).values("status", "customer_id").first()
+    if row is None or row["status"] != B.STATUS_CHECKED_IN or customer_id not in (None, row["customer_id"]):
+        return None
+    if _attachable(row["customer_id"]):
+        return None
+    return Booking.objects.select_related("slot__line", "slot__calendar", "customer").get(pk=booking_id)
 
 
 def check_in(booking_id, *, actor, customer_id=None, new_customer=None, consent=None, now=None, context=None):
@@ -1402,11 +1573,14 @@ def check_in(booking_id, *, actor, customer_id=None, new_customer=None, consent=
     if consent is not None and (not isinstance(consent, dict) or any(
             not isinstance(consent.get(key, False), bool) for key in ("consent_sms", "consent_email"))):
         raise _invalid({"consent": "Consensi non validi."})
+    unchanged = _unchanged_check_in(booking_id, customer_id=customer_id, new_customer=new_customer, consent=consent)
+    if unchanged is not None:
+        return unchanged, None, booking_warnings(unchanged)
     with transaction.atomic():
         slot, booking = lock_booking(booking_id)
         if booking.status == B.STATUS_CONVERTED:
             return booking, getattr(booking, "queue_ticket", None), booking_warnings(booking)
-        if booking.status not in (B.STATUS_CONFIRMED, B.STATUS_NO_SHOW, B.STATUS_CHECKED_IN):
+        if booking.status not in (B.STATUS_CONFIRMED, B.STATUS_NO_SHOW, B.STATUS_CHECKED_IN) and not is_held(booking):
             raise _invalid_status(booking, "Si registra l'arrivo solo di una prenotazione confermata.")
         customer = booking.customer
         if customer_id is not None:

@@ -33,7 +33,7 @@ from ..serializers import (
 )
 from ..services import portal as portal_service
 from ..services.insights import build_operations_insights
-from ..services.partita import first_weighing
+from ..services.partita import first_weighing, is_third_party
 from ..throttling import PublicUnlockRateThrottle
 from .common import (
     _get_default_preferences_for_role,
@@ -104,8 +104,9 @@ def public_queue(request):
     )
     app_config = AppConfiguration.get_current()
     # Unguessable per-weighing links (QR codes): ids are sequential and must not be exposed.
-    # A partita shows the link of its first delivery.
-    first_deliveries = {t.id: first_weighing(t) for t in tickets}
+    # A partita shows the link of its first delivery. Wave H (H0-1): an own partita (conto proprio)
+    # has no customer to give a link to: no link, no QR, ``customer`` null (the TV says "Conto proprio")
+    first_deliveries = {t.id: first_weighing(t) for t in tickets if is_third_party(t)}
     links = {ticket_id: PublicLink.for_weighing(weighing).token for ticket_id, weighing in first_deliveries.items() if weighing}
     out = []
     for t in tickets:
@@ -117,12 +118,13 @@ def public_queue(request):
                 "queue_number": t.queue_number,
                 "position": t.position,
                 "status": t.status,
+                "account": t.account,
                 "customer": {
                     # never the full name on public screens (revealed only through the unlock flow)
                     "full_name": None,
                     "masked": mask_customer_name(t.customer),
                     "customer_number": t.customer.customer_number if t.customer else None,
-                },
+                } if is_third_party(t) else None,
                 # decimal strings like the columns ("410.50", "52.40"), never floats
                 "olives_kg": decimal_text(t.olives_kg, HUNDREDTHS),
                 "started_at": batch.started_at.isoformat() if batch and batch.started_at else None,

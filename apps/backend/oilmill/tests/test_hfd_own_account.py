@@ -97,8 +97,8 @@ def test_the_hfd_migrations_go_back_and_forward():
     leaf = executor.loader.graph.leaf_nodes("oilmill")
     try:
         # back to before the fix, a policy with "confirm" and the codes of 0111
-        executor.migrate([("oilmill", "0129_whr_retail_schema")])
-        apps = executor.loader.project_state([("oilmill", "0129_whr_retail_schema")]).apps
+        executor.migrate([("oilmill", "0130_whp_fix_payment_allocation_bulk_sale")])
+        apps = executor.loader.project_state([("oilmill", "0130_whp_fix_payment_allocation_bulk_sale")]).apps
         apps.get_model("oilmill", "AdminPolicy").objects.update_or_create(pk=1, defaults={"bulk_sale_unclassified": "confirm"})
         own = importlib.import_module("oilmill.migrations.0111_h0_seed_own_account_codes")
         own.seed_codes(apps, None)
@@ -121,8 +121,8 @@ def test_the_hfd_migrations_go_back_and_forward():
         reseed.reseed(apps, None)
         # back: the units and the words of 0111 come back, the 4 characters of the unit fit again
         executor = MigrationExecutor(connection)
-        executor.migrate([("oilmill", "0129_whr_retail_schema")])
-        apps = executor.loader.project_state([("oilmill", "0129_whr_retail_schema")]).apps
+        executor.migrate([("oilmill", "0130_whp_fix_payment_allocation_bulk_sale")])
+        apps = executor.loader.project_state([("oilmill", "0130_whp_fix_payment_allocation_bulk_sale")]).apps
         code = apps.get_model("oilmill", "SianOperationCode")
         s1 = code.objects.get(code="S1", valid_from="2014-01-01")
         assert (s1.unit, s1.description) == ("kg", "Vendita di olio sfuso a ditta italiana")

@@ -14,9 +14,13 @@ Paths (under /api/v1/, before the router; FEATURE_URL_MODULES):
   ``purchase`` (``{intake_ids?, oil_purchase_ids?}``: the self-invoice AF of an exempt producer), and from
   WH-R ``retail_sale`` (the invoice of a counter sale, ``{sale_id}``); ``override_reason`` (an invoice of
   partite already certified) only for the ADMINS;
-- ``einvoices/candidates/?customer_id=&source=partita|self_invoice`` GET (STAFF): the partite the
-  customer can be billed for, with their olives' kg and the gross total of their charges
-  (``olives_kg``, ``charges_total``) and the e-invoice that already bills each;
+- ``einvoices/candidates/?customer_id=&source=partita|self_invoice|bulk_sale|purchase`` GET (STAFF): the
+  partite the customer can be billed for, with their olives' kg and the gross total of their charges
+  (``olives_kg``, ``charges_total``) and the e-invoice that already bills each; wave H (WH-P): the
+  customer's bulk oil sales (``bulk_sale``: ``sale_id``, kg, amounts, DDT) or, for an exempt
+  producer, its approved intakes and priced oil purchases (``purchase``: ``kind`` ``intake`` or
+  ``oil_purchase``, kg, amount), each with ``einvoice_id``, ``einvoice_status``,
+  ``einvoice_document_type``, ``einvoice_number_text`` (None when free), in constant queries;
 - ``einvoices/{id}/`` GET (STAFF), PATCH (``einvoice.issue``: a draft's header, a free draft's
   customer and lines, the lines' descriptions), DELETE (``einvoice.issue``: a draft, 204);
 - ``einvoices/{id}/checks/`` GET (STAFF): what the generation would refuse and warn now (among
@@ -651,9 +655,9 @@ class CodeTablesView(APIView):
 
 
 class CandidatesView(APIView):
-    """GET (STAFF) ``?customer_id=&source=partita|self_invoice``: what the customer can be billed
-    for (services.einvoicing.drafts.candidates). 400 ``invalid_parameter`` without the customer,
-    ``invalid_source``; 404 for a customer that does not exist."""
+    """GET (STAFF) ``?customer_id=&source=partita|self_invoice|bulk_sale|purchase``: what the customer can
+    be billed for (services.einvoicing.drafts.candidates). 400 ``invalid_parameter`` without the
+    customer, ``invalid_source``; 404 for a customer that does not exist."""
 
     permission_classes = [roles_required(*STAFF)]
 

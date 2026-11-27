@@ -49,14 +49,17 @@ transaction of the move, in the lock order of §1.4; their placeholders change n
 Wave H (H0-1): an own partita (conto proprio) moves through the same states; the hooks of the
 third-party partite do nothing for it (no fascicolo guard, no credit at the pickup, no T0A/T0B), its
 oil is the own account's (``stock.on_milling_completed`` → ``purchases``, WH-P), the audit carries
-``customer_number`` null and a removal keeps its ``account`` for the undo.
+``customer_number`` null and a removal keeps its ``account`` for the undo. The undo of an own partita's
+removal brings back only the weighings with a live intake, of one supplier under ``per_supplier``
+(409 ``own_partita_mixed_supplier``: ``_own_restorable``).
 
 Wave H (WH-B, the booking): a new partita (``enqueue_weighings``, ``enqueue_manual``) takes the
 customer's booking checked in that day (``booking.on_partita_created``: ``QueueTicket.booking``, the
 booking ``converted``; with ``booking_queue_priority = slot_order`` the partita's position follows its
 slot); a removal gives the booking back to ``checked_in`` (``booking.on_partita_removed``, its id in
 the payload) and the undo of the removal links it again (``booking.on_partita_restored``). The
-booking's row comes after the ticket's in the lock order (``skip_locked`` on the enqueue).
+booking's row comes after the ticket's in the lock order (``skip_locked`` on the enqueue and on the
+undo: a check-in in progress holds the booking and links the partita itself).
 """
 
 from datetime import timedelta
@@ -811,6 +814,24 @@ def remove(ticket_id, *, actor, event_type="queue.removed", expect_status=None):
         return event
 
 
+def _own_restorable(weighings):
+    """Wave H (WH-P): the own weighings (locked by the caller) that may come back into the mill's
+    partita: those with a live intake (one voided while the partita was out of the queue never comes
+    back to be milled, its A1 is cancelled), of one supplier under ``own_milling_pooling=per_supplier``
+    (409 ``own_partita_mixed_supplier``, as services.purchases.create_own_partita). The intakes are read
+    after the weighings' locks: every void and every new intake holds the weighing first."""
+    from ..models import AdminPolicy, OliveIntake
+    from . import purchases
+
+    intakes = {row.weighing_id: row for row in OliveIntake.objects.filter(weighing__in=weighings, voided_at__isnull=True)}
+    kept = [weighing for weighing in weighings if weighing.id in intakes]
+    try:
+        purchases.pooling_check([intakes[weighing.id] for weighing in kept], AdminPolicy.get_current())
+    except purchases.PurchaseError as exc:
+        raise QueueError(str(exc), exc.status, code=exc.code, **exc.extra) from None
+    return kept
+
+
 def _restore_removed(payload, event, *, actor):
     ticket_id = payload.get("ticket_id")
     if ticket_id is None or Q.objects.filter(pk=ticket_id).exists():
@@ -839,6 +860,8 @@ def _restore_removed(payload, event, *, actor):
         .filter(models.Q(is_validated=True) | models.Q(source="manual"))
         .order_by("id")
     )
+    if account == Q.ACCOUNT_OWN and free:
+        free = _own_restorable(free)
     if removed_ids and not free:
         raise QueueError("Le pesate di questa partita sono già in un'altra partita: non c'è niente da ripristinare.", code="not_undoable")
     if len({partita_group_key(weighing) for weighing in free}) > 1:

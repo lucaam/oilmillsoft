@@ -98,7 +98,8 @@ def test_the_database_defaults_of_every_policy_section():
 
 
 def test_the_sections_cover_every_policy_field_once():
-    concrete = {field.name for field in AdminPolicy._meta.concrete_fields} - {"id", "updated_at", "updated_by"}
+    concrete = ({field.name for field in AdminPolicy._meta.concrete_fields} - {"id", "updated_at", "updated_by"}
+                - set(AdminPolicy.RETIRED_FIELDS))  # wave H fix round: retail_bulk_sale, a column kept
     listed = [field for fields in AdminPolicy.SECTIONS.values() for field in fields]
     assert sorted(listed) == sorted(concrete) and len(listed) == len(set(listed))
     # the sections of wave E (wave F's: test_wave_f_schema)

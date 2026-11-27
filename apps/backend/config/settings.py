@@ -306,6 +306,13 @@ REST_FRAMEWORK = {
     "NUM_PROXIES": int(os.getenv("OILMILL_NUM_PROXIES", "0")),
 }
 
+# Wave H (WH-B, privacy review): the verification codes the public booking may send in a local day,
+# by SMS or e-mail (a cost and an abuse of the channels): every contact together, and one contact (its
+# HMAC). Above either, the booking waits for the office and the office gets ``booking.requested``
+# (services.booking.verification_cap).
+BOOKING_VERIFICATIONS_PER_DAY = int(os.getenv("OILMILL_BOOKING_VERIFICATIONS_PER_DAY", "300"))
+BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY = int(os.getenv("OILMILL_BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY", "6"))
+
 # Wrong passwords in 15 minutes before the login refuses a username (oilmill.throttling):
 # per (username, client IP), and per username from any IP (``manage.py unlock_login``).
 LOGIN_MAX_FAILURES = int(os.getenv("OILMILL_LOGIN_MAX_FAILURES", "10"))

@@ -36,8 +36,9 @@ rate, explicit (400 ``vat_rate_required``; a rate of zero needs its nature). The
 the invoice (``invoice_suggestion``: TD01 within ``INVOICE_ISSUE_DAYS`` of the delivery, or TD24 with
 the month's DDTs by the 15th of the next month; ``bulk_sale_invoice_mode``). ``issue_sale_note``: the
 DDT ``oil_sale`` of a sale (the S lines take it as their document; voided by services.delivery_notes).
-``void_bulk_sale``: 409 ``sale_in_ddt`` while its DDT is issued, ``sale_invoiced`` while an e-invoice
-bills it; the movements reversed.
+``void_bulk_sale``: 409 ``sale_in_ddt`` while its DDT is issued, ``sale_invoiced`` while a live e-invoice
+bills it (one reversed by a certified TD04 does not: ``einvoicing.drafts.live_invoices``), ``sale_paid``
+while incoming payments are allocated to it (services.credits); the movements reversed.
 
 Lock order (§1.4): the counterparties FOR NO KEY UPDATE (``credits.lock_customer``, by id), the
 partita of a T0A purchase, the tanks by id (``stock.lock_tanks``), then the rows that cite them (the
@@ -74,12 +75,14 @@ from ..models import (
 )
 from . import countries, credits, numbering, stock, thresholds
 from .audit import record as audit
+from .einvoicing.drafts import live_invoices
 from .partita import is_third_party, partita_group_key
 from .purchases import (
     MAX_PRICE,
     ZERO,
     PurchaseError,
     acknowledged,
+    live_self_invoice_lines,
     local_day,
     money,
     parse_bool,
@@ -401,7 +404,7 @@ def void_oil_purchase(purchase_id, data, *, actor):
         if paid:
             raise PurchaseError(409, "oil_purchase_paid", "L'acquisto ha pagamenti: storna prima i pagamenti.",
                                 oil_purchase_id=purchase.id)
-        invoiced = (EInvoiceLine.objects.filter(oil_purchase=purchase).exclude(einvoice__status=EInvoice.STATUS_DISCARDED).exists()
+        invoiced = (live_self_invoice_lines(oil_purchase=purchase).exists()
                     or purchase.document_links.filter(document__voided_at__isnull=True).exists())
         if invoiced:
             raise PurchaseError(409, "oil_purchase_invoiced", "L'acquisto è in una fattura o autofattura.",
@@ -601,11 +604,16 @@ def void_bulk_sale(sale_id, data, *, actor):
         if sale.delivery_note is not None and sale.delivery_note.status == DeliveryNote.STATUS_ISSUED:
             raise PurchaseError(409, "sale_in_ddt", "La vendita è in un DDT emesso: annulla prima il DDT.", bulk_sale_id=sale.id,
                                 note_id=sale.delivery_note_id)
-        einvoice = (EInvoiceLine.objects.filter(bulk_sale_line__sale=sale).exclude(einvoice__status=EInvoice.STATUS_DISCARDED)
+        # an e-invoice reversed by a certifying TD04 bills it no more (einvoicing.drafts.live_invoices)
+        einvoice = (EInvoiceLine.objects.filter(bulk_sale_line__sale=sale, einvoice__in=live_invoices())
                     .values_list("einvoice_id", flat=True).first())
         if einvoice is not None:
             raise PurchaseError(409, "sale_invoiced", "La vendita è in una fattura elettronica.", bulk_sale_id=sale.id,
                                 einvoice_id=einvoice)
+        paid = credits.bulk_sale_allocated(sale)
+        if paid > 0:
+            raise PurchaseError(409, "sale_paid", "La vendita ha incassi imputati: togli prima le imputazioni.",
+                                bulk_sale_id=sale.id, paid=text(paid))
         lines = list(sale.lines.select_related("tank_movement"))
         stock.lock_tanks(*(line.tank_id for line in lines))
         before = sale_snapshot(sale)

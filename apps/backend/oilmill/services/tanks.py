@@ -27,6 +27,8 @@ LEGACY_DENSITY = Decimal("0.9160")  # migration 0064's default for a movement wi
 
 TANK_FIELDS = (
     "code", "name", "capacity_liters", "capacity_kg", "material", "location", "status", "notes", "sian_code", "retired_at",
+    # wave H (H0-4): the oil the tank is meant for (any, the mill's, the customers'): a warning only (tank_reserved_mismatch)
+    "reserved_for",
 )
 
 
@@ -42,6 +44,7 @@ def tank_snapshot(tank):
         "status": tank.status,
         "sian_code": tank.sian_code,
         "retired_at": tank.retired_at.isoformat() if tank.retired_at else None,
+        "reserved_for": tank.reserved_for,
         "has_name": bool(tank.name),
         "has_notes": bool(tank.notes),
     }

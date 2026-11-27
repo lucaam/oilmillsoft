@@ -100,8 +100,8 @@ from .fatturapa import progressive_text
 
 PROGRESSIVE_KEY = "einvoice:progressive"
 RESEND_DAYS = 5
-# the lines of goods: a TD24 names their DDT (review F-3)
-GOODS_KINDS = (EInvoiceLine.KIND_FREE, EInvoiceLine.KIND_BYPRODUCT)
+# the lines of goods: a TD24 names their DDT (review F-3; wave H, WH-P: the bulk oil sold)
+GOODS_KINDS = (EInvoiceLine.KIND_FREE, EInvoiceLine.KIND_BYPRODUCT, EInvoiceLine.KIND_OIL_SALE)
 CAUSALE_LENGTH = 200
 
 

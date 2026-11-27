@@ -173,7 +173,7 @@ class StorageTankSerializer(_TankSummaryMixin, serializers.ModelSerializer):
         fields = [
             "id", "code", "name", "capacity_liters", "capacity_kg", "current_liters", "current_kg", "free_liters", "fill_percent",
             "fill_percentage", "material", "location", "status", "notes", "sian_code", "retired_at", "owners", "origins",
-            "mixed_origin", "warnings", "created_at",
+            "mixed_origin", "warnings", "reserved_for", "created_at",
         ]
         # ADM-4: the capacity in kg the SIAN container registry (ANAGSILO) asks for; null: not set
         extra_kwargs = {"capacity_kg": {"min_value": Decimal("0.01"), "required": False, "allow_null": True}}

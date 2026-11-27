@@ -503,7 +503,10 @@
       "partita_has_notices": "Il cliente ha già ricevuto avvisi per questa partita: non si può togliere la sua ultima pesata.",
       "price_list_changed": "Il listino è cambiato nel frattempo: ricarica gli addebiti e riprova.",
       "sian_line_sent": "La partita ha righe già inviate al registro SIAN: non si può rimuovere dalla coda.",
-      "own_partita_not_supported": "Operazione non prevista per una partita conto proprio (del frantoio, senza cliente)."
+      "own_partita_not_supported": "Operazione non prevista per una partita conto proprio (del frantoio, senza cliente).",
+      "weighing_has_intake": "La pesata ha un'assunzione di olive approvata, pagata o fatturata: revoca prima l'approvazione, il pagamento o il documento.",
+      "own_partita_mixed_supplier": "Una partita conto proprio raccoglie le olive di un solo fornitore.",
+      "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni."
     },
     "errors": {
       "uncertain": "nessuna risposta in tempo: l'operazione potrebbe essere stata eseguita, controlla prima di riprovare",
@@ -8057,8 +8060,6 @@
       "retail_s0_period_help": "Guida SIAN v6 p. 53: totale settimanale per lotto, oppure per giorno o per singola vendita.",
       "retail_return_restock": "Il reso torna subito in vendita",
       "retail_return_restock_help": "Spento: il reso va in quarantena (rimessa in vendita da verificare con l'ICQRF).",
-      "retail_bulk_sale": "Olio sfuso al consumatore",
-      "retail_bulk_sale_help": "La regola UE non è verificata: mai un blocco. La vendita di sfuso arriva con il conto proprio.",
       "retail_void_roles": "Chi annulla e registra i resi",
       "retail_void_roles_help": "Annulli, resi e rimesse in vendita.",
       "choices": {
@@ -8070,10 +8071,6 @@
           "weekly": "Settimanale per lotto",
           "daily": "Giornaliera per lotto",
           "per_sale": "Per singola vendita"
-        },
-        "retail_bulk_sale": {
-          "confirm": "Chiedi una conferma",
-          "warn": "Solo un avviso"
         },
         "retail_void_roles": {
           "admins": "Amministratori",
@@ -8102,7 +8099,6 @@
       "rt_customer_mismatch": "Il documento è di un altro cliente.",
       "payment_split_mismatch": "Contanti, POS e non riscosso devono fare il totale.",
       "customer_required_for_invoice": "Una fattura richiede il cliente.",
-      "bulk_sale_not_available": "La vendita di olio sfuso al banco non è ancora disponibile.",
       "sale_not_draft": "La vendita non è più in bozza.",
       "sale_not_confirmed": "La vendita non è confermata.",
       "sale_voided": "La vendita è annullata.",
@@ -8125,7 +8121,8 @@
       "document_voided": "Il documento commerciale è annullato.",
       "product_is_waste": "Il sottoprodotto è classificato come rifiuto.",
       "product_unverified": "Il sottoprodotto non è verificato (art. 184-bis).",
-      "sale_invoiced": "La vendita ha una fattura elettronica: eliminala (bozza) o stornala con una nota di credito prima."
+      "sale_invoiced": "La vendita ha una fattura elettronica: eliminala (bozza) o stornala con una nota di credito prima.",
+      "bulk_to_consumer_forbidden": "Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4)."
     },
     "warnings": {
       "RETAIL_WITHOUT_RT_DOCUMENT": "Vendita senza documento commerciale: registralo appena emesso.",
@@ -8134,7 +8131,6 @@
       "partial_return": "Reso parziale: il documento originale resta valido per {{available}}.",
       "invoice_requested_after_sale": "Fattura chiesta dopo la vendita (art. 22 DPR 633/72): verifica con il commercialista.",
       "invoice_double_count_unverified": "Fattura e documento commerciale della stessa vendita: come non contare due volte i corrispettivi è da verificare.",
-      "bulk_to_consumer": "Olio sfuso al consumatore: la regola UE non è verificata.",
       "sale_category_pending": "Il lotto {{lot_code}} è in attesa di classificazione.",
       "cash_split_suspect": "Contanti dello stesso cliente vicini alla soglia ({{total}}): conferma con una nota.",
       "byproduct_unverified": "Il sottoprodotto non è verificato come tale (art. 184-bis)."
@@ -9157,7 +9153,9 @@
       "sian_certification_recorded": "Certificazione DOP/IGP registrata",
       "sian_certification_voided": "Certificazione DOP/IGP annullata",
       "product_article_logo_attached": "Logo biologico dell'articolo caricato",
-      "labels_lot_data_updated": "Valori massimi alla TMC del lotto modificati"
+      "labels_lot_data_updated": "Valori massimi alla TMC del lotto modificati",
+      "booking_verification_capped": "Codici della prenotazione oltre il limite del giorno",
+      "purchase_intake_resynced": "Assunzione allineata alla pesata modificata"
     },
     "title": "Movimenti",
     "subtitle": "Cronologia globale delle azioni registrate dall'applicazione.",

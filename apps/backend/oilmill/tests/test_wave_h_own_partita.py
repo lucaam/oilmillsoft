@@ -31,6 +31,7 @@ from oilmill.tests.factories import (
     FiscalDocumentFactory,
     MillingBatchFactory,
     NotificationTemplateFactory,
+    OliveIntakeFactory,
     OwnQueueTicketFactory,
     OwnWeighingFactory,
     PartitaChargeFactory,
@@ -288,6 +289,8 @@ def test_an_own_partita_moves_through_the_queue_without_the_third_party_hooks(of
 @pytest.mark.django_db
 def test_the_advance_and_the_removal_of_an_own_partita(office):
     ticket, weighing = _own(status=QueueTicket.STATUS_QUEUED)
+    # the olives of the mill (WH-P): the undo of the removal brings back only a weighing with its live intake
+    OliveIntakeFactory(weighing=weighing)
     response = _json(office, "post", "/api/v1/queue-tickets/advance-queue/")
     assert response.status_code == 200, response.content
     assert ticket.pk in response.json()["started_ids"] and response.json()["started_customers"] == [None]

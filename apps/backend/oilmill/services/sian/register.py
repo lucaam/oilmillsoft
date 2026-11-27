@@ -719,6 +719,16 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
             retail = retail.filter(sale__sold_on__gte=floor)
         for run_id, period, day in retail.order_by().values_list("run_id", "s0_period", "sale__sold_on").distinct():
             keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.retail_key(run_id, period)))
+        # wave H (WH-E): the movements of the finished product of the mill's lots that register (S6, S9,
+        # C8, X and the breakage's line to code), not reversed (sources.fg_movement_spec)
+        from ...models import FinishedGoodsMovement as FGM
+
+        finished = FGM.objects.filter(kind__in=[*sources.FG_CODES, FGM.KIND_BREAKAGE], reversed_by__isnull=True,
+                                      run__owner__isnull=True)
+        if moment_floor is not None:
+            finished = finished.filter(occurred_at__gte=moment_floor)
+        for movement_id, occurred in finished.values_list("id", "occurred_at"):
+            keys.append((occurred, sources.fg_movement_key(movement_id)))
     # the declassifications of a transfer come before it (same moment: "declass:" < "movement:"),
     # its loss of the organic qualification after its changes of origin (sources.order_key)
     keys.sort(key=lambda item: (item[0], sources.order_key(item[1])))

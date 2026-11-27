@@ -60,6 +60,14 @@ Review of wave E (amministrazione-revisione-ondata-e.md):
 - C4: a void says why (``entry_error`` or ``fiscal_cancellation``, the latter with the number
   and date of the corrective document).
 
+Wave H (WH-P, docs/specs/parere-ondata-h.md §1.2 point 9; migration 0130): a payment of the buyer of a
+bulk oil sale is allocated to the sale (``allocate`` with ``{bulk_sale_id, amount}``, within the
+sale's residual ``bulk_sale_residual``: its total less the payments not voided; the cash below
+``CASH_LIMIT`` on the sale too), removed with ``unallocate``; a voided payment gives the residual
+back. ``allocate``, ``unallocate`` and ``void_payment`` lock the customer first (FOR NO KEY UPDATE,
+§1.4), then the payment, the credits and the bulk sales by id; the void of a sale
+(services.bulk_oil) takes the buyer first too, and refuses a sale still paid (409 ``sale_paid``).
+
 Wave H (H0-1): an own partita (conto proprio) owes the mill nothing: the hooks of the queue
 (``on_collected``, ``on_amount_changed``, ``on_pickup_undone``) do nothing for it,
 ``pickup_warnings`` gives none, and ``pickup_check`` and a document's link to it answer 409
@@ -78,6 +86,7 @@ from ..models import (
     VOID_FISCAL_CANCELLATION,
     VOID_KIND_CHOICES,
     AdminPolicy,
+    BulkOilSale,
     ByProductSale,
     Campaign,
     Customer,
@@ -1080,7 +1089,14 @@ def record_payment(data, *, actor):
     return payment, warnings
 
 
-def _locked_payment(payment_id):
+def _locked_payment(payment_id, *, lock_owner=False):
+    """The payment locked; with ``lock_owner`` after its customer (§1.4: the customer FOR NO KEY UPDATE
+    first, as ``record_payment``: allocations and voids touch the customer's money, wave H)."""
+    if lock_owner:
+        customer_id = Payment.objects.filter(pk=payment_id).values_list("customer_id", flat=True).first()
+        if customer_id is None:
+            raise CreditError(404, "not_found", "Incasso non trovato.")
+        lock_customer(customer_id)
     payment = Payment.objects.select_for_update(of=("self",)).select_related("customer", "fiscal_document").filter(
         pk=payment_id
     ).first()
@@ -1122,17 +1138,19 @@ def _void_audit(fields):
 
 def void_payment(payment_id, data, *, actor):
     """Void a payment (ADMINS, ``void_fields``): its allocations stop counting, its credits
-    reopen. ``data``: the request's body (a bare reason, for the callers of before review C4,
-    counts as a data entry error)."""
+    reopen (and the residual of its bulk sales, wave H). ``data``: the request's body (a bare
+    reason, for the callers of before review C4, counts as a data entry error). The customer first
+    (§1.4), then the payment, its credits and its bulk sales by id."""
     if isinstance(data, str) or data is None:
         data = {"void_kind": "entry_error", "reason": data}
     with transaction.atomic():
-        payment = _locked_payment(payment_id)
+        payment = _locked_payment(payment_id, lock_owner=True)
         if payment.voided_at is not None:
             raise CreditError(409, "payment_voided", "L'incasso è già stornato.", payment_id=payment.id)
         fields = void_fields(data, earliest=payment.received_on)
         reason = fields["reason"]
-        credits = _locked_credits(payment.allocations.values_list("credit_id", flat=True))
+        credits = _locked_credits(payment.allocations.filter(credit__isnull=False).values_list("credit_id", flat=True))
+        sale_ids = sorted(lock_bulk_sales(payment.allocations.filter(bulk_sale__isnull=False).values_list("bulk_sale_id", flat=True)))
         payment.voided_at = timezone.now()
         payment.voided_by = _user(actor)
         payment.void_reason = reason
@@ -1146,28 +1164,130 @@ def void_payment(payment_id, data, *, actor):
         audit(
             "payment.voided",
             {"payment_id": payment.id, "customer_number": payment.customer.customer_number, "amount": text(payment.amount),
-             "method": payment.method, "credit_ids": sorted(credits), "reason": reason, **_void_audit(fields)},
+             "method": payment.method, "credit_ids": sorted(credits), "reason": reason, **_void_audit(fields),
+             **({"bulk_sale_ids": sale_ids} if sale_ids else {})},
             actor=actor, target=payment,
         )
         _refresh(payment=payment)
         staff_alerts.publish("payment.voided", id=payment.id, customer_id=payment.customer_id)
         for credit_id in credits:
             _publish_credit(credit_id)
+        for sale_id in sale_ids:
+            _publish_bulk_sale(sale_id, actor=actor)
     return payment
 
 
+# --- wave H (WH-P, docs/specs/parere-ondata-h.md §1.2 point 9): the payments of the bulk oil sold ----------
+
+
+def _publish_bulk_sale(sale_id, *, actor=None):
+    staff_alerts.publish("purchases.updated", actor=actor, bulk_sale_id=sale_id)
+
+
+def lock_bulk_sales(sale_ids) -> dict:
+    """``{id: BulkOilSale}`` locked by increasing id (after the customer and the payment, §1.4)."""
+    ids = sorted({sale_id for sale_id in sale_ids if sale_id is not None})
+    if not ids:
+        return {}
+    return {sale.id: sale for sale in BulkOilSale.objects.select_for_update(of=("self",)).filter(pk__in=ids).order_by("id")}
+
+
+def bulk_sale_allocated(sale, *, method=None, exclude_payment=None) -> Decimal:
+    """What the payments not voided allocate to the bulk sale ``sale`` (of ``method`` only, when given)."""
+    queryset = PaymentAllocation.objects.filter(bulk_sale=sale, payment__voided_at__isnull=True)
+    if method is not None:
+        queryset = queryset.filter(payment__method=method)
+    if exclude_payment is not None:
+        queryset = queryset.exclude(payment_id=exclude_payment)
+    return money(queryset.aggregate(total=Sum("amount"))["total"] or ZERO)
+
+
+def bulk_sale_residual(sale) -> Decimal | None:
+    """What the buyer still owes of a bulk sale (its total, VAT included, less the allocations), or None
+    for a sale without amounts (a transfer, a deposit, a sale not priced)."""
+    if sale.total_amount is None:
+        return None
+    return money(sale.total_amount - bulk_sale_allocated(sale))
+
+
+def _plan_bulk_sale(payment, sale_id, share, available):
+    """``(sale, share)`` of an allocation of ``payment`` to the bulk sale ``sale_id`` (locked): the buyer's
+    sale, not voided, a sale with its total, within its residual and the payment's available part. 400
+    ``invalid_allocation``, ``allocation_exceeds_residual``, ``allocation_exceeds_payment``, ``cash_limit``;
+    409 ``sale_voided``, ``not_a_sale``, ``amount_missing``."""
+    sale = lock_bulk_sales([sale_id]).get(sale_id)
+    if sale is None or sale.buyer_id != payment.customer_id:
+        raise CreditError(400, "invalid_allocation", "Vendita di sfuso non trovata per questo cliente.", bulk_sale_id=sale_id)
+    if sale.voided_at is not None:
+        raise CreditError(409, "sale_voided", "La vendita di sfuso è stornata.", bulk_sale_id=sale.id)
+    if sale.destination != BulkOilSale.DEST_SALE:
+        raise CreditError(409, "not_a_sale", "Un trasferimento o un deposito non si incassa.", bulk_sale_id=sale.id)
+    residual = bulk_sale_residual(sale)
+    if residual is None:
+        raise CreditError(409, "amount_missing", "La vendita di sfuso non ha un importo.", bulk_sale_id=sale.id)
+    if share > residual:
+        raise CreditError(400, "allocation_exceeds_residual", "L'imputazione supera il residuo della vendita.",
+                          bulk_sale_id=sale.id, residual=text(max(residual, ZERO)))
+    if share > available:
+        raise CreditError(400, "allocation_exceeds_payment", "L'imputazione supera la parte non imputata dell'incasso.",
+                          available=text(available))
+    if payment.method == Payment.METHOD_CASH:
+        limit = _cash_limit(payment.received_on)
+        if bulk_sale_allocated(sale, method=Payment.METHOD_CASH) + share >= limit:
+            raise CreditError(400, "cash_limit", f"I contanti imputati alla vendita raggiungerebbero {limit} €.",
+                              limit=text(limit), bulk_sale_id=sale.id)
+    return sale, share
+
+
+def _allocate_bulk_sale(payment, sale_id, share, available, *, actor):
+    sale, share = _plan_bulk_sale(payment, sale_id, share, available)
+    allocation = PaymentAllocation.objects.select_for_update().filter(payment=payment, bulk_sale=sale).first()
+    if allocation is None:
+        allocation = PaymentAllocation.objects.create(payment=payment, bulk_sale=sale, amount=share, created_by=_user(actor))
+    else:
+        allocation.amount = money(allocation.amount + share)
+        allocation.save(update_fields=["amount"])
+    audit("payment.allocated", {"payment_id": payment.id, "allocation_id": allocation.id, "bulk_sale_id": sale.id,
+                                "amount": text(share), "residual": text(bulk_sale_residual(sale))},
+          actor=actor, target=payment)
+    _refresh(payment=payment)
+    staff_alerts.publish("payment.updated", actor=actor, id=payment.id, customer_id=payment.customer_id)
+    _publish_bulk_sale(sale.id, actor=actor)
+    return [allocation]
+
+
+def _bulk_sale_entry(data):
+    """``(bulk_sale_id, amount)`` of an allocation body naming a bulk sale (wave H), or None."""
+    raw = data.get("bulk_sale_id")
+    if raw in (None, ""):
+        return None
+    if isinstance(raw, str) and raw.strip().isdigit():
+        raw = int(raw)
+    if not isinstance(raw, int) or isinstance(raw, bool):
+        raise CreditError(400, "invalid_allocation", "Vendita di sfuso non valida.", field="bulk_sale_id")
+    if data.get("credit_id") not in (None, "") or data.get("auto") is True:
+        raise CreditError(400, "invalid_allocation", "Un'imputazione indica un credito oppure una vendita di sfuso.")
+    return raw, parse_amount(data.get("amount"), "amount")
+
+
 def allocate(payment_id, data, *, actor):
-    """Allocate what is left of a payment (an advance): ``{credit_id, amount}`` or
-    ``{auto: true}`` (the customer's open credits by due date). Returns the allocations."""
+    """Allocate what is left of a payment (an advance): ``{credit_id, amount}``, ``{auto: true}`` (the
+    customer's open credits by due date) or, wave H (WH-P), ``{bulk_sale_id, amount}`` (a bulk oil sale
+    of the customer, within its residual). Returns the allocations. The customer first (§1.4), then
+    the payment, the credits or the bulk sale."""
+    data = data if isinstance(data, dict) else {}
+    sale_entry = _bulk_sale_entry(data)
     auto = data.get("auto") is True
-    manual = None if auto else _parse_allocations([data])
+    manual = None if auto or sale_entry is not None else _parse_allocations([data])
     with transaction.atomic():
-        payment = _locked_payment(payment_id)
+        payment = _locked_payment(payment_id, lock_owner=True)
         if payment.voided_at is not None:
             raise CreditError(409, "payment_voided", "L'incasso è stornato.", payment_id=payment.id)
         available = money(payment.amount - payment_allocated(payment))
         if available <= 0:
             raise CreditError(409, "payment_fully_allocated", "L'incasso è già tutto imputato.", payment_id=payment.id)
+        if sale_entry is not None:
+            return _allocate_bulk_sale(payment, *sale_entry, available, actor=actor)
         if manual is not None and manual[0][1] > available:
             raise CreditError(400, "allocation_exceeds_payment", "L'imputazione supera la parte non imputata dell'incasso.",
                               available=text(available))
@@ -1213,12 +1333,24 @@ def _existing_share(payment, credit) -> Decimal:
 
 
 def unallocate(payment_id, allocation_id, *, actor):
-    """Remove an allocation (the undo of a manual one): the amount goes back to the payment."""
+    """Remove an allocation (the undo of a manual one): the amount goes back to the payment. Returns the
+    credit, or the bulk sale (wave H) the allocation paid. The customer first (§1.4)."""
     with transaction.atomic():
-        payment = _locked_payment(payment_id)
+        payment = _locked_payment(payment_id, lock_owner=True)
         allocation = PaymentAllocation.objects.filter(payment=payment, pk=allocation_id).first()
         if allocation is None:
             raise CreditError(404, "not_found", "Imputazione non trovata.")
+        if allocation.bulk_sale_id is not None:
+            sale = lock_bulk_sales([allocation.bulk_sale_id])[allocation.bulk_sale_id]
+            allocation = PaymentAllocation.objects.select_for_update().get(pk=allocation.pk)
+            amount = allocation.amount
+            allocation.delete()
+            audit("payment.unallocated", {"payment_id": payment.id, "bulk_sale_id": sale.id, "amount": text(amount),
+                                          "cause": "manual"}, actor=actor, target=payment)
+            _refresh(payment=payment)
+            staff_alerts.publish("payment.updated", actor=actor, id=payment.id, customer_id=payment.customer_id)
+            _publish_bulk_sale(sale.id, actor=actor)
+            return sale
         credit = _locked_credits([allocation.credit_id])[allocation.credit_id]
         allocation = PaymentAllocation.objects.select_for_update().get(pk=allocation.pk)
         amount = allocation.amount
@@ -1250,7 +1382,8 @@ def link_payment_document(payment_id, data, *, actor):
         if payment.fiscal_document is not None and payment.fiscal_document.voided_at is None:
             raise CreditError(409, "payment_has_document", "L'incasso ha già un documento fiscale.",
                               document_id=payment.fiscal_document_id)
-        allocations = list(payment.allocations.all())
+        # the credits only: a bulk sale's allocation (wave H) has its own invoice
+        allocations = list(payment.allocations.filter(credit__isnull=False))
         credits = _locked_credits([allocation.credit_id for allocation in allocations])
         plan = [(credits[allocation.credit_id], allocation.amount) for allocation in allocations]
         if choice == "new":

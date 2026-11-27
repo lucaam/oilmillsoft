@@ -36,8 +36,10 @@ counterparty (id, number, name); the audit and the events never do.
 
 import json
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 
-from django.db.models import Q, Sum
+from django.db.models import DecimalField, OuterRef, Q, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
 from django.urls import path
 from django.utils import timezone
 from rest_framework import status
@@ -48,15 +50,17 @@ from ..idempotency import idempotent
 from ..models import (
     AdminPolicy,
     BulkOilSale,
+    Customer,
     OilPurchase,
     OliveIntake,
+    PaymentAllocation,
     PurchaseContract,
     PurchaseDocument,
     SupplierPayment,
 )
 from ..pagination import StandardPagination
 from ..permissions import STAFF, capability, policy_roles
-from ..services import bulk_oil, purchases
+from ..services import bulk_oil, credits, purchases
 from ..services.purchases import PurchaseError, kg_text, price_text, text
 from .archive import ProtectedFileView
 from .policy_sections import section_view
@@ -146,6 +150,18 @@ def _party(customer):
     return {"id": customer.id, "customer_number": customer.customer_number, "full_name": customer.full_name,
             "country_code": customer.country_code, "vat_regime": customer.vat_regime,
             "is_olive_trader": customer.is_olive_trader}
+
+
+def _with_suppliers(rows):
+    """``rows`` (with ``supplier_id``) with ``supplier: {id, customer_number, full_name}`` (the STAFF's
+    pages only: never in the audit nor in events), in one query."""
+    ids = {row.get("supplier_id") for row in rows if row.get("supplier_id")}
+    suppliers = {customer.id: customer for customer in Customer.objects.filter(pk__in=ids).only("id", "customer_number", "full_name")}
+    for row in rows:
+        customer = suppliers.get(row.get("supplier_id"))
+        row["supplier"] = ({"id": customer.id, "customer_number": customer.customer_number, "full_name": customer.full_name}
+                           if customer is not None else None)
+    return rows
 
 
 def _file(protected):
@@ -253,6 +269,9 @@ def _oil_purchases():
 
 def sale_payload(sale, *, warnings=None):
     note = sale.delivery_note
+    paid = getattr(sale, "paid_total", None)
+    if paid is None:
+        paid = credits.bulk_sale_allocated(sale)
     data = {
         "id": sale.id, "destination": sale.destination, "buyer": _party(sale.buyer), "recipient": _party(sale.recipient),
         "contract_id": sale.contract_id, "campaign": sale.campaign.label, "delivered_at": _iso(sale.delivered_at),
@@ -268,6 +287,8 @@ def sale_payload(sale, *, warnings=None):
                   for line in sale.lines.select_related("tank").order_by("id")],
         "warnings": sale.warnings, "acknowledged": sale.acknowledged, "confirmation_reason": sale.confirmation_reason,
         "notes": sale.notes, "voided_at": _iso(sale.voided_at), "void_reason": sale.void_reason,
+        # the incoming payments allocated to it (PaymentAllocation.bulk_sale) and what is left to collect
+        "paid": text(paid), "residual": text(max(sale.total_amount - paid, Decimal("0.00"))) if sale.total_amount is not None else None,
     }
     if warnings is not None:
         data["result_warnings"] = warnings
@@ -275,7 +296,11 @@ def sale_payload(sale, *, warnings=None):
 
 
 def _sales():
-    return BulkOilSale.objects.select_related("buyer", "recipient", "campaign", "delivery_note")
+    # the payments' allocations not voided in one subquery (sale_payload's ``paid``)
+    paid = (PaymentAllocation.objects.filter(bulk_sale=OuterRef("pk"), payment__voided_at__isnull=True).order_by()
+            .values("bulk_sale").annotate(total=Sum("amount")).values("total"))
+    return BulkOilSale.objects.select_related("buyer", "recipient", "campaign", "delivery_note").annotate(
+        paid_total=Coalesce(Subquery(paid), Value(Decimal("0.00")), output_field=DecimalField(max_digits=12, decimal_places=2)))
 
 
 def document_payload(document, *, warnings=None):
@@ -771,7 +796,8 @@ class DocumentFileView(ProtectedFileView):
 
 
 class MissingDocumentsView(APIView):
-    """GET (``purchases.write``; ``supplier_id``): the ``PURCHASE_DOCUMENT_MISSING`` open today."""
+    """GET (``purchases.write``; ``supplier_id``): the ``PURCHASE_DOCUMENT_MISSING`` open today, each with
+    its ``supplier`` (``{id, customer_number, full_name}``)."""
 
     permission_classes = [WRITE]
 
@@ -780,7 +806,7 @@ class MissingDocumentsView(APIView):
             items = purchases.missing_documents(supplier_id=_int_param(request, "supplier_id"))
         except PurchaseError as exc:
             return _error(exc)
-        return Response({"count": len(items), "results": items})
+        return Response({"count": len(items), "results": _with_suppliers(items)})
 
 
 # --- supplier payments ---------------------------------------------------------------------------------
@@ -838,7 +864,8 @@ class SupplierPaymentVoidView(APIView):
 
 
 class PayablesView(APIView):
-    """GET (``supplier_payments.write``; ``supplier_id``, ``include_settled``): the due dates."""
+    """GET (``supplier_payments.write``; ``supplier_id``, ``include_settled``): the due dates, each with its
+    ``supplier`` (``{id, customer_number, full_name}``)."""
 
     permission_classes = [PAYMENTS]
 
@@ -848,7 +875,7 @@ class PayablesView(APIView):
                                       include_settled=_flag(request, "include_settled"))
         except PurchaseError as exc:
             return _error(exc)
-        return Response({"count": len(rows), "results": rows})
+        return Response({"count": len(rows), "results": _with_suppliers(rows)})
 
 
 urlpatterns = [

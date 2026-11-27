@@ -84,7 +84,7 @@ from ..models import (
     ProductArticle,
     SianOperation,
 )
-from . import bottling, pdf, staff_alerts, thresholds
+from . import bottling, finished_goods, pdf, staff_alerts, thresholds
 from .audit import record as audit
 
 logger = logging.getLogger(__name__)
@@ -1329,6 +1329,11 @@ def create_print(data, *, actor):
     run, fmt, article, template, style = _print_inputs(data)
     units, spare = _counts(data, run, fmt)
     with transaction.atomic():
+        # the lot under its lock (services.finished_goods), its reversal read again: a reversal in
+        # progress is waited for, then refused (409 lot_reversed); the print cites the lot at its COMMIT
+        locked = finished_goods.lock_runs(run.id).get(run.id)
+        if locked is not None:
+            run.reversed_at = locked.reversed_at
         content, warnings = compose(run, fmt, article if label_mode(run) == LabelPrint.MODE_FULL else None, template,
                                     best_before_style=style)
         content["counts"] = {"units": units, "spare": spare, "labels": units + spare}

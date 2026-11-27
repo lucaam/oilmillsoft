@@ -489,7 +489,9 @@ def refresh(*, ticket=None, payment=None, document=None, sale=None, container=No
             document_id = Payment.objects.filter(pk=payment.pk).values_list("fiscal_document_id", flat=True).first()
             if document_id is not None and (document is None or document.pk != document_id):
                 certify |= _refresh_documents([document_id], actor=actor, policy=policy)
-            certify |= set(PaymentAllocation.objects.filter(payment_id=payment.pk).values_list("credit__ticket_id", flat=True))
+            # the partite of its credits (an allocation to a bulk sale, wave H, has no partita)
+            certify |= set(PaymentAllocation.objects.filter(payment_id=payment.pk, credit__isnull=False)
+                           .values_list("credit__ticket_id", flat=True))
         if document is not None:
             certify |= _refresh_documents([document.pk], actor=actor, policy=policy)
             # wave F (ADM-6): the by-product sales paid with the document (voiding it reopens theirs)
