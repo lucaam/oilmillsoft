@@ -1,0 +1,104 @@
+import i18n from '../../i18n'
+import { describeError } from '../../lib/api'
+import { formatEuro, formatKg } from '../../lib/format'
+
+// Pure helpers of the cooperative (WH-C, docs/specs/parere-ondata-h.md §2). The server checks every
+// rule again (the ratio of an advance, the statute's share values, the pools, the resolution of a
+// ristorno): here only what the forms need to say before sending.
+
+export const EXIT_STATUSES = Object.freeze(['withdrawn', 'excluded', 'deceased'])
+export const MEMBER_STATUSES = Object.freeze(['active', ...EXIT_STATUSES])
+export const CATEGORIES = Object.freeze(['cooperator', 'investor'])
+export const SHARE_KINDS = Object.freeze(['subscription', 'payment', 'refund', 'revaluation'])
+export const METHODS = Object.freeze(['per_kg_olives', 'per_yield', 'per_quality', 'points'])
+export const OIL_CATEGORIES = Object.freeze(['', 'evo', 'virgin', 'lampante'])
+export const CERTIFICATIONS = Object.freeze(['', 'dop', 'igp'])
+export const PAYMENT_METHODS = Object.freeze(['bank_transfer', 'cheque', 'cash', 'pos', 'other'])
+export const RISTORNO_BASES = Object.freeze(['value', 'kg', 'services'])
+export const REASON_MIN = 10
+export const REASON_MAX = 200
+
+export const reasonValid = (text, minimum = REASON_MIN) => {
+  const length = String(text ?? '').trim().length
+  return length >= minimum && length <= REASON_MAX
+}
+
+// A decimal typed in a field ("1.500,50" is not accepted: "1500,50" or "1500.50"), with at most
+// `places` decimals and above zero (or zero with `zero`): the text the API takes, else null.
+export function decimalValue(text, places = 2, { zero = false, max = null } = {}) {
+  const value = String(text ?? '').trim().replace(',', '.')
+  const pattern = new RegExp(`^\\d{1,9}(\\.\\d{1,${places}})?$`)
+  if (!pattern.test(value)) return null
+  const number = Number(value)
+  if (number < 0 || (!zero && number === 0) || (max !== null && number > max)) return null
+  return value
+}
+
+export const amountValue = (text) => decimalValue(text, 2)
+export const priceValue = (text) => decimalValue(text, 4)
+export const percentValue = (text) => decimalValue(text, 2, { zero: true, max: 100 })
+
+// "20/05/2028" from "2028-05-20"
+export const dayText = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—')
+export const euro = (value) => (value === null || value === undefined || value === '' ? '—' : formatEuro(value))
+export const kg = (value, digits = 3) => (value === null || value === undefined || value === '' ? '—' : formatKg(value, digits))
+
+// The values a translated code may name (numbers, dates, codes: never a name).
+export function codeValues(data) {
+  if (!data || typeof data !== 'object') return {}
+  const values = {}
+  for (const key of ['member_number', 'number', 'limit', 'estimate', 'advances', 'amount', 'ratio', 'outstanding', 'paid',
+    'allocated', 'total_amount', 'residual', 'threshold', 'vat_regime', 'basis', 'ratio_percent', 'threshold_percent',
+    'shortfall_kg', 'expected_kg', 'delivered_kg', 'due_on', 'limit_date', 'terms_days', 'since', 'paid_on', 'subscribed',
+    'share_value_min', 'share_value_max', 'free_acidity', 'category', 'intake_id', 'expected', 'share_nominal_value',
+    'exit_date', 'day', 'einvoice_id', 'rate', 'resolution_date']) {
+    if (data[key] !== undefined && data[key] !== null) values[key] = data[key]
+  }
+  if (Array.isArray(data.errors) && data.errors.length) {
+    values.count = data.errors.length
+    values.first = data.errors[0]?.code ?? ''
+  }
+  return values
+}
+
+function translated(t, code, namespace, data) {
+  if (!code) return null
+  const key = `${namespace}.${code}`
+  return i18n.exists(key) ? t(key, codeValues(data)) : null
+}
+
+// What to tell about a failed request: its code translated, else describeError.
+export function cooperativeErrorText(t, error, fallbackKey) {
+  return translated(t, error?.code, 'cooperative.errors', error?.data) ?? describeError(error, t(fallbackKey))
+}
+
+// The text of a warning ({code, severity, ...}); an unknown one keeps its code.
+export function cooperativeWarningText(t, warning) {
+  return translated(t, warning?.code, 'cooperative.warnings', warning) ?? t('cooperative.warning_generic', { code: String(warning?.code ?? '') })
+}
+
+// The warnings of a 409 confirmation_required, else null.
+export const confirmationWarnings = (error) => (error?.code === 'confirmation_required' && Array.isArray(error?.data?.warnings)
+  ? error.data.warnings
+  : null)
+
+// A plan's pools from the form rows: [{category, is_organic, certification, method, unit_price,
+// quality_grid}], or null while a row is not valid.
+export function poolsBody(rows) {
+  const pools = []
+  for (const row of rows) {
+    const price = priceValue(row.unit_price)
+    if (!price || !METHODS.includes(row.method)) return null
+    const grid = []
+    for (const band of row.quality_grid || []) {
+      const acidity = decimalValue(band.acidity_max, 2, { zero: true })
+      const coefficient = decimalValue(band.coefficient, 4)
+      if (acidity === null || coefficient === null) return null
+      grid.push({ acidity_max: acidity, coefficient })
+    }
+    if (row.method === 'per_quality' && grid.length === 0) return null
+    pools.push({ category: row.category || '', is_organic: Boolean(row.is_organic), certification: row.certification || '',
+      method: row.method, unit_price: price, quality_grid: grid })
+  }
+  return pools.length ? pools : null
+}

@@ -136,7 +136,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='einvoice',
             name='source',
-            field=models.CharField(choices=[('partita', 'Partite (charges)'), ('byproduct_sale', 'By-product sale'), ('free', 'Free lines'), ('credit_note', 'Credit note of an invoice'), ('self_invoice', 'Self-invoice of the molenda (art. 34 c. 6)'), ('bulk_sale', 'Bulk oil sale'), ('purchase', 'Self-invoice of a purchase (art. 34 c. 6)'), ('retail_sale', 'Counter sale (invoice on request)')], db_default='free', default='free', max_length=16),
+            field=models.CharField(choices=[('partita', 'Partite (charges)'), ('byproduct_sale', 'By-product sale'), ('free', 'Free lines'), ('credit_note', 'Credit note of an invoice'), ('self_invoice', 'Self-invoice of the molenda (art. 34 c. 6)'), ('bulk_sale', 'Bulk oil sale'), ('purchase', 'Self-invoice of a purchase (art. 34 c. 6)'), ('retail_sale', 'Counter sale (invoice on request)'), ('member_settlement', 'Invoice on behalf of a member (art. 34 c. 7)')], db_default='free', default='free', max_length=20),
         ),
         migrations.AlterField(
             model_name='finishedgoodsmovement',

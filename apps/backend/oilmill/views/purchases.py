@@ -300,7 +300,8 @@ def payment_payload(payment, *, warnings=None):
         "paid_on": _day(payment.paid_on), "amount": text(payment.amount), "method": payment.method,
         "reference": payment.reference, "notes": payment.notes,
         "allocations": [{"id": row.id, "intake_id": row.intake_id, "oil_purchase_id": row.oil_purchase_id,
-                         "amount": text(row.amount)} for row in payment.allocations.order_by("id")],
+                         "member_settlement_id": row.member_settlement_id, "amount": text(row.amount)}
+                        for row in payment.allocations.order_by("id")],
         "allocated": text(payment.allocations.aggregate(total=Sum("amount"))["total"] or 0),
         "recorded_at": _iso(payment.recorded_at), "voided_at": _iso(payment.voided_at), "void_reason": payment.void_reason,
         "void_kind": payment.void_kind,

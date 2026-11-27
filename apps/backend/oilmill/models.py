@@ -889,6 +889,20 @@ class Weighing(VersionedModel):
     # acquisition of a lot made of several): the six hours of DM MASAF 18/9/2024 art. 1 c. 2 run from
     # it, rounded up to the hour (allegato 1). Null: not said (``trader_time_missing``, WH-P)
     trader_acquired_at = models.DateTimeField(null=True, blank=True)
+    # wave H, WH-C (migration 0121, §2.2 point 1): a cooperative member's delivery as the office chose it
+    # before the validation: ``contribution`` (conferimento: the olives become the cooperative's, account
+    # ``own``, an ``OliveIntake`` of kind ``contribution``) or ``service`` (milled for the member, conto
+    # terzi); "" when nobody chose, so the member's default of the campaign applies at the validation
+    # (``MemberCommitment.delivery_mode``, else ``AdminPolicy.member_delivery_default``). Written by
+    # services.cooperative only, read-only in the API
+    MEMBER_DELIVERY_CONTRIBUTION = "contribution"
+    MEMBER_DELIVERY_SERVICE = "service"
+    MEMBER_DELIVERY_CHOICES = [
+        ("", "The member's default"), (MEMBER_DELIVERY_CONTRIBUTION, "Contribution"), (MEMBER_DELIVERY_SERVICE, "Service"),
+    ]
+    member_delivery = models.CharField(
+        max_length=12, choices=MEMBER_DELIVERY_CHOICES, blank=True, default="", db_default=""
+    )
 
     class Meta:
         ordering = ["-occurred_at"]
@@ -3043,16 +3057,19 @@ class SupplierPayment(models.Model):
 
 
 class SupplierPaymentAllocation(models.Model):
-    """The part of a supplier payment allocated to what it pays (wave H, H0-12): an ``OliveIntake``
-    today; WH-P adds its bulk oil purchases and WH-C the members' settlements as nullable FKs, and
-    widens ``supplier_payment_allocation_target`` to "exactly one of them". Never above what is due
-    (WH-P's service)."""
+    """The part of a supplier payment allocated to what it pays (wave H, H0-12): an ``OliveIntake``, a bulk
+    oil purchase (WH-P) or a member's settlement (WH-C), exactly one of them
+    (``supplier_payment_allocation_target``). Never above what is due (WH-P's service)."""
 
     payment = models.ForeignKey(SupplierPayment, on_delete=models.PROTECT, related_name="allocations")
     intake = models.ForeignKey(OliveIntake, on_delete=models.PROTECT, null=True, blank=True, related_name="allocations")
     # WH-P (migration 0114): a bulk oil purchase (a supplier's, or a customer's oil bought by the mill)
     oil_purchase = models.ForeignKey(
         "OilPurchase", on_delete=models.PROTECT, null=True, blank=True, related_name="allocations"
+    )
+    # WH-C (migration 0121): what the cooperative owes a member (an advance, a balance, a ristorno paid)
+    member_settlement = models.ForeignKey(
+        "MemberSettlement", on_delete=models.PROTECT, null=True, blank=True, related_name="allocations"
     )
     amount = models.DecimalField(**MONEY)
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
@@ -3062,16 +3079,19 @@ class SupplierPaymentAllocation(models.Model):
         ordering = ["id"]
         constraints = [
             models.CheckConstraint(condition=models.Q(amount__gt=0), name="supplier_payment_allocation_amount_positive"),
-            # WH-P: exactly one of the targets (WH-C adds the members' settlements to the same rule)
+            # WH-P, widened by WH-C: exactly one of the targets (an intake, an oil purchase, a member's settlement)
             models.CheckConstraint(
-                condition=models.Q(intake__isnull=False, oil_purchase__isnull=True)
-                | models.Q(intake__isnull=True, oil_purchase__isnull=False),
+                condition=models.Q(intake__isnull=False, oil_purchase__isnull=True, member_settlement__isnull=True)
+                | models.Q(intake__isnull=True, oil_purchase__isnull=False, member_settlement__isnull=True)
+                | models.Q(intake__isnull=True, oil_purchase__isnull=True, member_settlement__isnull=False),
                 name="supplier_payment_allocation_target",
             ),
             models.UniqueConstraint(fields=["payment", "intake"], condition=models.Q(intake__isnull=False),
                                     name="uq_supplier_payment_allocation_intake"),
             models.UniqueConstraint(fields=["payment", "oil_purchase"], condition=models.Q(oil_purchase__isnull=False),
                                     name="uq_supplier_payment_allocation_oil_purchase"),
+            models.UniqueConstraint(fields=["payment", "member_settlement"], condition=models.Q(member_settlement__isnull=False),
+                                    name="uq_supplier_payment_allocation_member_settlement"),
         ]
 
 
@@ -3451,6 +3471,421 @@ class PurchaseDocumentLink(models.Model):
                                     name="uq_purchase_document_link_intake"),
             models.UniqueConstraint(fields=["document", "oil_purchase"], condition=models.Q(oil_purchase__isnull=False),
                                     name="uq_purchase_document_link_oil_purchase"),
+        ]
+
+
+# --- wave H, WH-C: the cooperative (docs/specs/parere-ondata-h.md §2; migration 0121) ------------------
+
+
+class Member(models.Model):
+    """A member in the cooperative's members' book (libro soci, WH-C §2.2 point 2): one per customer,
+    numbered once and never reused (``numbering.allocate("member")``, or the number of the paper book
+    given at the admission, 409 ``member_number_taken``). The admission (the application, the board's
+    resolution, its date and files in the protected archive, kind ``member_document``) and the exit
+    (``withdrawn``, ``excluded``, ``deceased``, with the date, the cause and the resolution).
+    ``Customer.is_member`` follows the status (only services.cooperative writes it). Personal and
+    economic data: the ADMINS only (``cooperative.members``), never in the portal, the events or the
+    audit (the audit names the member's number and ids)."""
+
+    CATEGORY_COOPERATOR = "cooperator"
+    CATEGORY_INVESTOR = "investor"  # socio sovventore (L. 59/1992, not read)
+    CATEGORY_CHOICES = [(CATEGORY_COOPERATOR, "Cooperator"), (CATEGORY_INVESTOR, "Investor (sovventore)")]
+    STATUS_ACTIVE = "active"
+    STATUS_WITHDRAWN = "withdrawn"
+    STATUS_EXCLUDED = "excluded"
+    STATUS_DECEASED = "deceased"
+    STATUS_CHOICES = [
+        (STATUS_ACTIVE, "Active"), (STATUS_WITHDRAWN, "Withdrawn (recesso)"), (STATUS_EXCLUDED, "Excluded"),
+        (STATUS_DECEASED, "Deceased"),
+    ]
+    EXIT_STATUSES = (STATUS_WITHDRAWN, STATUS_EXCLUDED, STATUS_DECEASED)
+
+    customer = models.OneToOneField(Customer, on_delete=models.PROTECT, related_name="member")
+    number = models.PositiveIntegerField(unique=True)
+    category = models.CharField(max_length=12, choices=CATEGORY_CHOICES, default=CATEGORY_COOPERATOR,
+                                db_default=CATEGORY_COOPERATOR)
+    application_date = models.DateField(null=True, blank=True)
+    application_file = models.ForeignKey(
+        "ProtectedFile", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    admission_date = models.DateField()
+    admission_resolution = models.CharField(max_length=120)  # e.g. "Delibera del CdA n. 12"
+    admission_resolution_date = models.DateField(null=True, blank=True)
+    admission_file = models.ForeignKey("ProtectedFile", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_ACTIVE, db_default=STATUS_ACTIVE)
+    exit_date = models.DateField(null=True, blank=True)
+    exit_cause = models.CharField(max_length=200, blank=True, default="", db_default="")
+    exit_resolution = models.CharField(max_length=120, blank=True, default="", db_default="")
+    exit_resolution_date = models.DateField(null=True, blank=True)
+    exit_file = models.ForeignKey("ProtectedFile", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(number__gte=1), name="member_number_positive"),
+            # an active member has no exit; one who left has its date
+            models.CheckConstraint(
+                condition=models.Q(status="active", exit_date__isnull=True)
+                | (~models.Q(status="active") & models.Q(exit_date__isnull=False)),
+                name="member_exit_date",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(exit_date__isnull=True) | models.Q(exit_date__gte=models.F("admission_date")),
+                name="member_exit_after_admission",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Socio n. {self.number}"
+
+    def active_on(self, day) -> bool:
+        """Whether the member was in the cooperative on ``day``: admitted, not yet out."""
+        return self.admission_date <= day and (self.exit_date is None or day < self.exit_date)
+
+
+class MemberShareMovement(models.Model):
+    """A movement of a member's shares (quote, §2.2 point 2), never changed: voided with a reason.
+    ``subscription`` (the shares subscribed, the nominal value × shares when the statute's
+    ``share_nominal_value`` is set), ``payment`` (what the member paid of them), ``refund`` (paid
+    back at the exit), ``ristorno_capital`` (a ristorno assigned to the capital: only the ristorno's
+    approval writes it), ``revaluation`` (TU imposte sui redditi art. 264). The subscribed capital is
+    subscriptions + ristorni to capital + revaluations − refunds; the paid capital the same with the
+    payments. Outside the statute's ``share_value_min``/``share_value_max`` it asks a confirmation
+    (``share_value_out_of_statute``: no legal value is seeded, art. 2525 c.c. not read)."""
+
+    KIND_SUBSCRIPTION = "subscription"
+    KIND_PAYMENT = "payment"
+    KIND_REFUND = "refund"
+    KIND_RISTORNO_CAPITAL = "ristorno_capital"
+    KIND_REVALUATION = "revaluation"
+    KIND_CHOICES = [
+        (KIND_SUBSCRIPTION, "Subscription"), (KIND_PAYMENT, "Payment"), (KIND_REFUND, "Refund"),
+        (KIND_RISTORNO_CAPITAL, "Ristorno to capital"), (KIND_REVALUATION, "Revaluation (art. 264)"),
+    ]
+
+    member = models.ForeignKey(Member, on_delete=models.PROTECT, related_name="share_movements")
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES)
+    occurred_on = models.DateField()
+    shares = models.PositiveIntegerField(null=True, blank=True)  # the number of shares, when counted
+    amount = models.DecimalField(**MONEY)
+    reference = models.CharField(max_length=64, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+    warnings = models.JSONField(default=list, db_default=[], blank=True)
+    acknowledged = models.JSONField(default=list, db_default=[], blank=True)
+    confirmation_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+
+    class Meta:
+        ordering = ["occurred_on", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="member_share_movement_amount_positive"),
+            models.CheckConstraint(condition=models.Q(shares__isnull=True) | models.Q(shares__gte=1),
+                                   name="member_share_movement_shares_positive"),
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="member_share_movement_void_reason"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Movimento quote {self.id} ({self.kind} {self.amount})"
+
+
+class MemberCommitment(models.Model):
+    """A member's commitment for a campaign (§2.2 point 3): the hectares, the kg expected and the
+    statute's obligation (``all_production`` or a ``quota``), the way its deliveries go when the
+    weighing does not say (``delivery_mode``: "" the policy's ``member_delivery_default``). Delivering
+    less than expected warns ``commitment_shortfall`` at the end of the campaign."""
+
+    OBLIGATION_ALL = "all_production"
+    OBLIGATION_QUOTA = "quota"
+    OBLIGATION_CHOICES = [(OBLIGATION_ALL, "All the production"), (OBLIGATION_QUOTA, "A quota")]
+    DELIVERY_CHOICES = [("", "The policy's default"), ("contribution", "Contribution"), ("service", "Service")]
+
+    member = models.ForeignKey(Member, on_delete=models.PROTECT, related_name="commitments")
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="member_commitments")
+    hectares = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    expected_kg = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    obligation = models.CharField(max_length=16, choices=OBLIGATION_CHOICES, default=OBLIGATION_ALL, db_default=OBLIGATION_ALL)
+    delivery_mode = models.CharField(max_length=12, choices=DELIVERY_CHOICES, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["campaign", "member"]
+        constraints = [
+            models.UniqueConstraint(fields=["member", "campaign"], name="uq_member_commitment_campaign"),
+            models.CheckConstraint(condition=models.Q(hectares__isnull=True) | models.Q(hectares__gt=0),
+                                   name="member_commitment_hectares_positive"),
+            models.CheckConstraint(condition=models.Q(expected_kg__isnull=True) | models.Q(expected_kg__gt=0),
+                                   name="member_commitment_expected_kg_positive"),
+        ]
+
+
+class SettlementPlan(models.Model):
+    """The settlement (liquidazione) of a campaign's contributions (§2.2 point 4): its pools with their
+    prices (deliberated by the cooperative's board and entered: never computed as an accounting fact),
+    the lines per contribution, then the approval (ADMINS), after which it is immutable
+    (``settlement_approved_immutable``): a correction is an ``adjustment`` plan of the approved one,
+    whose lines are only the differences. One regular plan per campaign; the approval writes each
+    member's balance (``MemberSettlement`` ``balance``: value − advances)."""
+
+    KIND_REGULAR = "regular"
+    KIND_ADJUSTMENT = "adjustment"
+    KIND_CHOICES = [(KIND_REGULAR, "Regular"), (KIND_ADJUSTMENT, "Adjustment")]
+    STATUS_DRAFT = "draft"
+    STATUS_APPROVED = "approved"
+    STATUS_CHOICES = [(STATUS_DRAFT, "Draft"), (STATUS_APPROVED, "Approved")]
+
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="settlement_plans")
+    kind = models.CharField(max_length=12, choices=KIND_CHOICES, default=KIND_REGULAR, db_default=KIND_REGULAR)
+    adjusts = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True, related_name="adjustments")
+    name = models.CharField(max_length=120, blank=True, default="", db_default="")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_DRAFT, db_default=STATUS_DRAFT)
+    computed_at = models.DateTimeField(null=True, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    warnings = models.JSONField(default=list, db_default=[], blank=True)
+    acknowledged = models.JSONField(default=list, db_default=[], blank=True)
+    confirmation_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["campaign"], condition=models.Q(kind="regular"),
+                                    name="uq_settlement_plan_regular_campaign"),
+            models.CheckConstraint(
+                condition=models.Q(kind="regular", adjusts__isnull=True) | models.Q(kind="adjustment", adjusts__isnull=False),
+                name="settlement_plan_adjusts",
+            ),
+            models.CheckConstraint(condition=~models.Q(status="approved") | models.Q(approved_at__isnull=False),
+                                   name="settlement_plan_approved_at"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Piano di liquidazione {self.id} ({self.kind})"
+
+
+class SettlementPool(models.Model):
+    """A pool (comparto) of a settlement plan: category × organic × certification (a category "" takes
+    any), with its method and price: ``per_kg_olives`` (€/kg of olives), ``per_yield`` (€/kg of the
+    oil the member's own partita yielded: ``yield_not_individual`` for a pooled partita),
+    ``per_quality`` (€/kg of oil × the coefficient of ``quality_grid`` for the analysis' free
+    acidity), ``points`` (kg × coefficient × € per point). ``quality_grid``: ``[{"acidity_max":
+    "0.50", "coefficient": "1.0000"}, ...]``, no legal value."""
+
+    METHOD_PER_KG_OLIVES = "per_kg_olives"
+    METHOD_PER_YIELD = "per_yield"
+    METHOD_PER_QUALITY = "per_quality"
+    METHOD_POINTS = "points"
+    METHOD_CHOICES = [
+        (METHOD_PER_KG_OLIVES, "Per kg of olives"), (METHOD_PER_YIELD, "Per kg of oil (the member's yield)"),
+        (METHOD_PER_QUALITY, "Per kg of oil × quality coefficient"), (METHOD_POINTS, "Points (kg × coefficient)"),
+    ]
+
+    plan = models.ForeignKey(SettlementPlan, on_delete=models.CASCADE, related_name="pools")
+    name = models.CharField(max_length=80, blank=True, default="", db_default="")
+    category = models.CharField(max_length=16, blank=True, default="", db_default="")  # oil_categories; "" any
+    is_organic = models.BooleanField(default=False, db_default=False)
+    certification = models.CharField(max_length=3, blank=True, default="", db_default="")
+    method = models.CharField(max_length=16, choices=METHOD_CHOICES)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=4)
+    quality_grid = models.JSONField(default=list, db_default=[], blank=True)
+
+    class Meta:
+        ordering = ["plan", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["plan", "category", "is_organic", "certification"],
+                                    name="uq_settlement_pool_key"),
+            models.CheckConstraint(condition=models.Q(unit_price__gt=0), name="settlement_pool_price_positive"),
+        ]
+
+
+class SettlementLine(models.Model):
+    """A contribution in a settlement plan: its pool, kg, the oil and yield of its partita (for the
+    methods on the oil), the category and analysis, the coefficient, the price and the value. In an
+    adjustment plan ``value`` is the difference against the plans it corrects (``base_value``)."""
+
+    plan = models.ForeignKey(SettlementPlan, on_delete=models.CASCADE, related_name="lines")
+    pool = models.ForeignKey(SettlementPool, on_delete=models.PROTECT, related_name="lines")
+    member = models.ForeignKey(Member, on_delete=models.PROTECT, related_name="settlement_lines")
+    intake = models.ForeignKey(OliveIntake, on_delete=models.PROTECT, related_name="settlement_lines")
+    kg = models.DecimalField(max_digits=10, decimal_places=3)
+    oil_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    yield_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    category = models.CharField(max_length=16, blank=True, default="", db_default="")
+    analysis = models.ForeignKey("OilAnalysis", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    coefficient = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=4)
+    gross_value = models.DecimalField(**MONEY)  # the value at this plan's prices
+    base_value = models.DecimalField(**MONEY, null=True, blank=True)  # adjustment: what the earlier plans gave
+    value = models.DecimalField(**MONEY)  # regular: gross_value; adjustment: gross_value − base_value
+    warnings = models.JSONField(default=list, db_default=[], blank=True)
+
+    class Meta:
+        ordering = ["plan", "member", "intake"]
+        constraints = [models.UniqueConstraint(fields=["plan", "intake"], name="uq_settlement_line_intake")]
+
+
+class MemberSettlement(models.Model):
+    """What the cooperative owes a member and pays with ``SupplierPayment`` (§2.2 points 4-6): an
+    ``advance`` (acconto: flat, or per kg contributed, at a date; above ``advance_max_ratio`` of the
+    estimated value it asks a confirmation, ``advance_exceeds_estimate``), the ``balance`` (saldo: the
+    approved plan's value − the advances; negative it is the member's debt, ``negative_balance``, never
+    paid nor invoiced automatically) or the cash part of a ``ristorno``. Every payment of it is an
+    operation effected (DPR 633/72 art. 34 c. 7): with ``member_invoice_mode=cooperative_issues`` a
+    draft e-invoice on the member's behalf; with ``member_issues`` the member's own invoice
+    (``member_document``, else ``MEMBER_INVOICE_MISSING`` after 12 days). Voided with a reason while
+    unpaid."""
+
+    KIND_ADVANCE = "advance"
+    KIND_BALANCE = "balance"
+    KIND_RISTORNO = "ristorno"
+    KIND_CHOICES = [(KIND_ADVANCE, "Advance"), (KIND_BALANCE, "Balance"), (KIND_RISTORNO, "Ristorno (cash)")]
+    BASIS_FLAT = "flat"
+    BASIS_PER_KG = "per_kg"
+    BASIS_CHOICES = [("", "Not an advance"), (BASIS_FLAT, "Flat"), (BASIS_PER_KG, "Per kg contributed")]
+
+    member = models.ForeignKey(Member, on_delete=models.PROTECT, related_name="settlements")
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="member_settlements")
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    plan = models.ForeignKey(SettlementPlan, on_delete=models.PROTECT, null=True, blank=True, related_name="settlements")
+    ristorno_allocation = models.OneToOneField(
+        "RistornoAllocation", on_delete=models.PROTECT, null=True, blank=True, related_name="settlement"
+    )
+    basis = models.CharField(max_length=8, choices=BASIS_CHOICES, blank=True, default="", db_default="")
+    rate_per_kg = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
+    kg = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    amount = models.DecimalField(**MONEY)
+    estimate_value = models.DecimalField(**MONEY, null=True, blank=True)  # the member's estimate at the advance
+    due_on = models.DateField()
+    warnings = models.JSONField(default=list, db_default=[], blank=True)
+    acknowledged = models.JSONField(default=list, db_default=[], blank=True)
+    confirmation_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    member_document = models.ForeignKey(
+        PurchaseDocument, on_delete=models.PROTECT, null=True, blank=True, related_name="member_settlements"
+    )
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+
+    class Meta:
+        ordering = ["due_on", "id"]
+        constraints = [
+            # a balance may be the member's debt (negative), never zero; the others are owed (positive)
+            models.CheckConstraint(
+                condition=(models.Q(kind="balance") & ~models.Q(amount=0)) | (~models.Q(kind="balance") & models.Q(amount__gt=0)),
+                name="member_settlement_amount",
+            ),
+            models.CheckConstraint(
+                condition=(models.Q(kind="advance") & ~models.Q(basis="")) | (~models.Q(kind="advance") & models.Q(basis="")),
+                name="member_settlement_advance_basis",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(basis="per_kg") | models.Q(rate_per_kg__gt=0, kg__gt=0),
+                name="member_settlement_per_kg",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(kind="ristorno", ristorno_allocation__isnull=False)
+                | (~models.Q(kind="ristorno") & models.Q(ristorno_allocation__isnull=True)),
+                name="member_settlement_ristorno",
+            ),
+            models.CheckConstraint(condition=~models.Q(kind="balance") | models.Q(plan__isnull=False),
+                                   name="member_settlement_balance_plan"),
+            models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
+                                   name="member_settlement_void_reason"),
+        ]
+        indexes = [models.Index(fields=["member", "campaign"], name="member_settlement_member_camp")]
+
+    def __str__(self) -> str:
+        return f"Liquidazione al socio {self.id} ({self.kind} {self.amount})"
+
+
+class Ristorno(models.Model):
+    """A ristorno deliberated by the members' meeting (§2.2 point 6): its date and reference, the total,
+    the basis of the allocation (``value`` or ``kg`` of the contributions of the campaign, ``services``
+    the value of the services the members bought; the statute's criteria, art. 2545-sexies c.c., are
+    not read: the choice is the user's), the part to capital (``capital_percent``) and to cash. The
+    allocation never exceeds the resolution (``ristorno_exceeds_resolution``); the approval writes the
+    ristorni to capital (``MemberShareMovement``) and the cash to pay (``MemberSettlement``); with the
+    policy ``ristorno_withholding`` the optional 12.50 % withholding on the capital part of the members
+    who are private persons (TU imposte sui redditi art. 266 c. 2). Deduction: art. 12 DPR 601/1973,
+    from 1/1/2027 art. 266 D.Lgs. 117/2026 (``coop_ristorni_deduction``)."""
+
+    BASIS_VALUE = "value"
+    BASIS_KG = "kg"
+    BASIS_SERVICES = "services"
+    BASIS_CHOICES = [(BASIS_VALUE, "Value of the contributions"), (BASIS_KG, "Kg contributed"),
+                     (BASIS_SERVICES, "Value of the services bought")]
+    STATUS_DRAFT = "draft"
+    STATUS_APPROVED = "approved"
+    STATUS_CHOICES = [(STATUS_DRAFT, "Draft"), (STATUS_APPROVED, "Approved")]
+
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="ristorni")
+    resolution_date = models.DateField()
+    resolution_ref = models.CharField(max_length=120)
+    total_amount = models.DecimalField(**MONEY)
+    basis = models.CharField(max_length=10, choices=BASIS_CHOICES, default=BASIS_VALUE, db_default=BASIS_VALUE)
+    capital_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"), db_default=Decimal("0"))
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_DRAFT, db_default=STATUS_DRAFT)
+    withholding = models.BooleanField(default=False, db_default=False)  # the policy at the approval
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    notes = models.TextField(blank=True, default="", db_default="")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now, db_default=Now())
+
+    class Meta:
+        ordering = ["-resolution_date", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(total_amount__gt=0), name="ristorno_total_positive"),
+            models.CheckConstraint(condition=models.Q(capital_percent__gte=0, capital_percent__lte=100),
+                                   name="ristorno_capital_percent_range"),
+            models.CheckConstraint(condition=~models.Q(status="approved") | models.Q(approved_at__isnull=False),
+                                   name="ristorno_approved_at"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Ristorno {self.id} ({self.total_amount})"
+
+
+class RistornoAllocation(models.Model):
+    """A member's part of a ristorno: its basis (value or kg), the amount and its split to capital and
+    cash, the withholding on the capital part (when it applies) and, once approved, the movement of
+    the shares (``ristorno_capital``) and the cash to pay (``MemberSettlement`` ``ristorno``)."""
+
+    ristorno = models.ForeignKey(Ristorno, on_delete=models.CASCADE, related_name="allocations")
+    member = models.ForeignKey(Member, on_delete=models.PROTECT, related_name="ristorno_allocations")
+    basis_amount = models.DecimalField(max_digits=14, decimal_places=3, default=Decimal("0"), db_default=Decimal("0"))
+    amount = models.DecimalField(**MONEY)
+    capital_amount = models.DecimalField(**MONEY)
+    cash_amount = models.DecimalField(**MONEY)
+    withholding_amount = models.DecimalField(**MONEY, null=True, blank=True)
+    share_movement = models.OneToOneField(
+        MemberShareMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="ristorno_allocation"
+    )
+
+    class Meta:
+        ordering = ["ristorno", "member"]
+        constraints = [
+            models.UniqueConstraint(fields=["ristorno", "member"], name="uq_ristorno_allocation_member"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0, capital_amount__gte=0, cash_amount__gte=0),
+                                   name="ristorno_allocation_amounts"),
+            models.CheckConstraint(condition=models.Q(amount=models.F("capital_amount") + models.F("cash_amount")),
+                                   name="ristorno_allocation_split"),
         ]
 
 
@@ -6148,6 +6583,10 @@ class EInvoice(models.Model):
     # wave H (WH-R, §5.2 point 5): the invoice a customer asks for at the counter (a TD01 that refers to
     # the commercial document of its sale, ``retail_sale``)
     SOURCE_RETAIL_SALE = "retail_sale"
+    # WH-C (§2.2 point 5): the invoice the cooperative issues on behalf of a contributing member at each
+    # payment of the price (DPR 633/72 art. 34 c. 7, from 2027 TU IVA art. 133 c. 6): TD01, CC, the member
+    # the seller (``self_invoice``), its own series (``AS``, to be verified)
+    SOURCE_MEMBER_SETTLEMENT = "member_settlement"
     SOURCE_CHOICES = [
         (SOURCE_PARTITA, "Partite (charges)"),
         (SOURCE_BYPRODUCT_SALE, "By-product sale"),
@@ -6157,6 +6596,7 @@ class EInvoice(models.Model):
         (SOURCE_BULK_SALE, "Bulk oil sale"),
         (SOURCE_PURCHASE, "Self-invoice of a purchase (art. 34 c. 6)"),
         (SOURCE_RETAIL_SALE, "Counter sale (invoice on request)"),
+        (SOURCE_MEMBER_SETTLEMENT, "Invoice on behalf of a member (art. 34 c. 7)"),
     ]
 
     document_type = models.CharField(max_length=4, choices=DOCUMENT_TYPE_CHOICES)
@@ -6192,7 +6632,7 @@ class EInvoice(models.Model):
     sent_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     # WG-F (migration 0100): the source of the draft; whether its amounts were entered gross (the
     # price list's ``included`` mode: the VAT is taken out per rate, so the gross is what was paid)
-    source = models.CharField(max_length=16, choices=SOURCE_CHOICES, default=SOURCE_FREE, db_default=SOURCE_FREE)
+    source = models.CharField(max_length=20, choices=SOURCE_CHOICES, default=SOURCE_FREE, db_default=SOURCE_FREE)
     prices_include_vat = models.BooleanField(default=True, db_default=True)
     # DatiPagamento, only when the office says how the customer pays (ModalitaPagamento MPxx)
     payment_method = models.CharField(max_length=4, blank=True, default="", db_default="")
@@ -6281,6 +6721,8 @@ class EInvoiceLine(models.Model):
     KIND_OIL_SALE = "oil_sale"
     KIND_OLIVES_PURCHASE = "olives_purchase"
     KIND_OIL_PURCHASE = "oil_purchase"
+    # WH-C: a payment to a contributing member (an advance, the balance, a ristorno), on its behalf
+    KIND_MEMBER_SETTLEMENT = "member_settlement"
     KIND_CHOICES = [
         (KIND_CHARGE, "Charge of a partita"),
         (KIND_BYPRODUCT, "By-product sold"),
@@ -6291,8 +6733,9 @@ class EInvoiceLine(models.Model):
         (KIND_OIL_SALE, "Bulk oil sold"),
         (KIND_OLIVES_PURCHASE, "Olives bought (self-invoice)"),
         (KIND_OIL_PURCHASE, "Bulk oil bought (self-invoice)"),
+        (KIND_MEMBER_SETTLEMENT, "Payment to a contributing member (on its behalf)"),
     ]
-    kind = models.CharField(max_length=16, choices=KIND_CHOICES, default=KIND_FREE, db_default=KIND_FREE)
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_FREE, db_default=KIND_FREE)
     amount_gross = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     # WH-P (migration 0114): what a line of the own account bills
     bulk_sale_line = models.ForeignKey(
@@ -6303,6 +6746,10 @@ class EInvoiceLine(models.Model):
     )
     oil_purchase = models.ForeignKey(
         "OilPurchase", on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice_lines"
+    )
+    # WH-C (migration 0121): the payment to a member (its allocation to a member's settlement) the line bills
+    member_allocation = models.ForeignKey(
+        "SupplierPaymentAllocation", on_delete=models.PROTECT, null=True, blank=True, related_name="einvoice_lines"
     )
 
     class Meta:

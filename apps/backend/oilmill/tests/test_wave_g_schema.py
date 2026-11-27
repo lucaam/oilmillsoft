@@ -1199,9 +1199,10 @@ def test_the_wave_g_migrations_go_back_to_0087_and_forward_with_their_seeds():
         for section, defaults in WAVE_G_POLICY_DEFAULTS.items():
             assert {field: getattr(policy, field) for field in defaults} == defaults, section
         assert ProcessingLine.objects.filter(code="L1").count() == 1
-        # A and AF of 0093, D of 0108 (the deferred invoices, WG-F fix round F-2)
+        # A and AF of 0093, D of 0108 (the deferred invoices, WG-F fix round F-2), AS of 0122 (WH-C: the
+        # invoices on the members' behalf)
         assert HaccpRegisterType.objects.count() == 10
-        assert set(EInvoiceSeries.objects.values_list("code", flat=True)) == {"A", "AF", "D"}
+        assert set(EInvoiceSeries.objects.values_list("code", flat=True)) == {"A", "AF", "D", "AS"}
     finally:
         _migrate(leaf)  # the rest of the suite runs on the latest schema
 

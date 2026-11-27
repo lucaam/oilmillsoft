@@ -179,36 +179,8 @@ describe('routes and capabilities', () => {
 // Wave G (parere-ondata-g.md §0): WG-Q, WG-H and WG-F filled their pages in (features/quality,
 // features/haccp and features/einvoicing have their tests). No placeholder left.
 
-// Wave H placeholders (parere-ondata-h.md §0): WH-C fills it in (WH-E filled the products page, WH-B
-// the bookings, WH-P the purchases and WH-R the counter: their features have their tests); until then
-// the page shows its title and calls no API, for each role the route admits.
-describe('wave H placeholder pages', () => {
-  it.each([
-    ['cooperative', 'Soci', 'cooperative-placeholder', 'office'],
-  ])('%s shows its title and calls no API (%s, %s, %s)', (id, title, testSubj, role) => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const { Component } = route(id)
-    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[route(id).path]}><Component user={as(role)} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
-    expect(within(screen.getByTestId(testSubj)).getByRole('heading', { name: title })).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  it('names each page in English too', async () => {
-    const { default: i18n } = await import('../i18n')
-    await i18n.changeLanguage('en')
-    try {
-      for (const [id, title] of [['cooperative', 'Members']]) {
-        const { Component } = route(id)
-        const { unmount } = render(<EuiProvider colorMode="light"><MemoryRouter><Component user={as('office')} /></MemoryRouter></EuiProvider>)
-        expect(within(screen.getByTestId(`${id}-placeholder`)).getByRole('heading', { name: title })).toBeInTheDocument()
-        unmount()
-      }
-    } finally {
-      await i18n.changeLanguage('it')
-    }
-  })
-})
+// Wave H (parere-ondata-h.md §0): WH-P, WH-B, WH-C, WH-E and WH-R filled their pages in (features/purchases,
+// features/booking, features/cooperative, features/labels and features/retail have their tests). No placeholder left.
 
 // WH-P filled the purchases in (parere-ondata-h.md §1): the route opens the page on the intakes, with
 // a tab per part of the own account for the office, and reads only the intakes.
@@ -225,6 +197,25 @@ describe('the purchases route', () => {
     expect(await screen.findByText('Nessuna assunzione')).toBeInTheDocument()
     const paths = fetchMock.mock.calls.map(([url, init = {}]) => `${init.method ?? 'GET'} ${new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')}`)
     expect(new Set(paths)).toEqual(new Set(['GET /purchases/intakes/']))
+  })
+})
+
+// WH-C filled the cooperative in (parere-ondata-h.md §2): the route opens its page, which reads its overview
+// and, while cooperative_mode is off, shows its "off" state and writes nothing.
+describe('the cooperative route', () => {
+  it.each(['office', 'admin'])('opens the cooperative off for the %s and reads only its overview', async (role) => {
+    const json = (body) => ({ ok: true, status: 200, headers: new Headers(), json: async () => body })
+    const fetchMock = vi.fn(async () => json({ cooperative_mode: 'off', enabled: false, member_delivery_default: 'contribution',
+      member_invoice_mode: 'cooperative_issues', advance_max_ratio: '0.80', campaign: { id: 1, label: '2026/27' },
+      campaigns: [{ id: 1, label: '2026/27' }] }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { Component } = route('cooperative')
+    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/cooperative']}><Component user={as(role)} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
+    expect(within(screen.getByTestId('cooperative-page')).getByRole('heading', { name: 'Soci', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByTestId('cooperative-off')).toBeInTheDocument()
+    expect(screen.queryAllByTestId(/^cooperative-tab-/)).toHaveLength(0)
+    const paths = fetchMock.mock.calls.map(([url, init = {}]) => `${init.method ?? 'GET'} ${new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')}`)
+    expect(paths).toEqual(['GET /cooperative/overview/'])
   })
 })
 
@@ -391,6 +382,12 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     '/spreading/rule-sets/': [],
     // WH-E: the labels section
     '/admin-policy/labels/': { tmc_default_months: 18, tmc_warning_months: 24, third_party_label_mode: 'lot_only', updated_at: null, updated_by_username: null },
+    // WH-C: the cooperative section
+    '/admin-policy/cooperative/': {
+      cooperative_mode: 'off', member_delivery_default: 'contribution', share_nominal_value: null, share_value_min: null,
+      share_value_max: null, advance_max_ratio: '0.80', member_invoice_mode: 'cooperative_issues', ristorno_withholding: 'off',
+      prevalence_warning_ratio: '0.50', updated_at: null, updated_by_username: null,
+    },
     // WH-B: the booking section
     '/admin-policy/booking/': {
       booking_enabled: false, booking_confirmation: 'verify_contact', booking_capacity_ratio: '0.80', booking_window_days: 14,
@@ -550,8 +547,12 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     expect(within(retail).getByTestId('policy-retail-retail_void_roles')).not.toBeDisabled()
     expect(within(retail).getByTestId('policy-retail-save')).toBeInTheDocument()
 
-    // wave H (H0): each tab not filled in yet opens its panel, still empty
-    for (const id of ['cooperative']) expect(open(id)).toBeEmptyDOMElement()
+    // cooperative (WH-C): the mode, off, editable by the ADMINS
+    const cooperative = open('cooperative')
+    expect(await within(cooperative).findByTestId('policy-cooperative-cooperative_mode')).toHaveValue('off')
+    expect(within(cooperative).getByTestId('policy-cooperative-advance_max_ratio')).toHaveValue('0.80')
+    expect(within(cooperative).getByTestId('policy-cooperative-cooperative_mode')).not.toBeDisabled()
+    expect(within(cooperative).getByTestId('policy-cooperative-save')).toBeInTheDocument()
 
     // every panel read its own section, and nothing was written
     expect(new Set(requests())).toEqual(new Set([
@@ -560,7 +561,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
       'GET /admin-policy/sian/', 'GET /admin-policy/haccp/', 'GET /haccp/registers/', 'GET /haccp/retention/',
       'GET /admin-policy/spreading/', 'GET /spreading/rule-sets/', 'GET /admin-policy/quality/',
       'GET /admin-policy/einvoicing/', 'GET /admin-policy/labels/', 'GET /admin-policy/booking/', 'GET /admin-policy/own_account/',
-      'GET /admin-policy/retail/',
+      'GET /admin-policy/retail/', 'GET /admin-policy/cooperative/',
     ]))
   })
 })

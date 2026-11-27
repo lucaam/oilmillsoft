@@ -239,7 +239,8 @@ def checks(einvoice, *, today=None, regenerate=False):
         after = drafts.date_after_effettuazione(einvoice)
         if after is not None:
             warnings.append(after)
-    if einvoice.self_invoice:
+    if einvoice.self_invoice and einvoice.source != EInvoice.SOURCE_MEMBER_SETTLEMENT:
+        # WH-C: the invoice on a member's behalf is for a member of any VAT regime, its rate the payment's
         if einvoice.customer.vat_regime != Customer.VAT_REGIME_AGRI_EXEMPT:
             errors.append(_error(409, "self_invoice_not_exempt", "L'autofattura vale solo per un produttore esonerato.",
                                  vat_regime=einvoice.customer.vat_regime))
@@ -316,7 +317,14 @@ def public_checks(result):
 
 def _causale(einvoice, day):
     texts = []
-    if einvoice.self_invoice:
+    if einvoice.source == EInvoice.SOURCE_MEMBER_SETTLEMENT:
+        # WH-C (§2.2 point 5, C-10): the cooperative invoices on the contributing member's behalf, the
+        # operation effected at the payment of the price (art. 34 c. 7 DPR 633/72; from 2027 art. 133 c. 6)
+        reference = tables.legal_reference(tables.COOP_INVOICE_ON_BEHALF, day)
+        texts.append(f"Fattura emessa dalla cooperativa per conto del socio conferente ({reference}): operazione "
+                     "effettuata al versamento del prezzo" if reference else
+                     "Fattura emessa dalla cooperativa per conto del socio conferente")
+    elif einvoice.self_invoice:
         reference = tables.legal_reference(tables.AGRI_EXEMPTION, day)
         texts.append(f"Autofattura {reference}: acquisto da produttore agricolo esonerato" if reference
                      else "Autofattura: acquisto da produttore agricolo esonerato")
