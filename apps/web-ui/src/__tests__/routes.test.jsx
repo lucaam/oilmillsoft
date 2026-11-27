@@ -406,7 +406,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
     },
     // WH-R: the retail section
     '/admin-policy/retail/': {
-      retail_require_rt_document: 'require', retail_s0_period: 'weekly', retail_return_restock: false, retail_bulk_sale: 'confirm',
+      retail_require_rt_document: 'require', retail_s0_period: 'weekly', retail_return_restock: false,
       retail_void_roles: 'admins', updated_at: null, updated_by_username: null,
     },
   }

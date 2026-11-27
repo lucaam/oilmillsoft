@@ -57,7 +57,7 @@ from django.db.models import Q
 from django.urls import path
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, Throttled
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -471,8 +471,23 @@ class PublicBookingApiView(APIView):
 
     authentication_classes = []
 
+    def initial(self, request, *args, **kwargs):
+        """DRF's ``initial`` with the throttles before the permissions: ``BookingTokenRequired`` looks the
+        token up in the database (and answers 404), so an unknown token is throttled as a known one."""
+        self.format_kwarg = self.get_format_suffix(**kwargs)
+        neg = self.perform_content_negotiation(request)
+        request.accepted_renderer, request.accepted_media_type = neg
+        version, scheme = self.determine_version(request, *args, **kwargs)
+        request.version, request.versioning_scheme = version, scheme
+        self.perform_authentication(request)
+        self.check_throttles(request)
+        self.check_permissions(request)
+
     def handle_exception(self, exc):
-        if isinstance(exc, service.BookingError):
+        if isinstance(exc, service.ContactThrottled):
+            # the contact's limit answered exactly as the throttle per IP (detail, Retry-After, code)
+            exc = Throttled(wait=PublicBookingRateThrottle().duration)
+        elif isinstance(exc, service.BookingError):
             return Response(exc.as_dict(), status=exc.status)
         response = super().handle_exception(exc)
         if isinstance(exc, APIException) and isinstance(response.data, dict):

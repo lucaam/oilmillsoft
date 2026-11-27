@@ -487,6 +487,9 @@
       "not_editable": "The record can no longer be edited.",
       "weighing_validated": "The weighing was already validated.",
       "weighing_in_partita": "The weighing is already in a batch.",
+      "weighing_has_intake": "The weighing has an olive intake approved, paid or invoiced: revoke the approval, the payment or the document first.",
+      "own_partita_mixed_supplier": "An own partita gathers the olives of one supplier.",
+      "sale_paid": "Payments are allocated to the sale: remove the allocations first.",
       "idempotency_key_reused": "Operation inconsistent with an earlier send.",
       "invalid_precondition": "Invalid version.",
       "occurred_at_out_of_range": "The time of the operation is outside the window accepted by the server.",
@@ -7522,8 +7525,6 @@
       "retail_s0_period_help": "SIAN guide v6 p. 53: a weekly total per lot, or per day or per sale.",
       "retail_return_restock": "A return goes back on sale at once",
       "retail_return_restock_help": "Off: the return goes to quarantine (putting it back on sale is to be checked with the ICQRF).",
-      "retail_bulk_sale": "Bulk oil to consumers",
-      "retail_bulk_sale_help": "The EU rule is not verified: never a block. Bulk sales come with the own account.",
       "retail_void_roles": "Who voids and records returns",
       "retail_void_roles_help": "Voids, returns and putting returns back on sale.",
       "choices": {
@@ -7535,10 +7536,6 @@
           "weekly": "Weekly per lot",
           "daily": "Daily per lot",
           "per_sale": "Per sale"
-        },
-        "retail_bulk_sale": {
-          "confirm": "Ask for a confirmation",
-          "warn": "A warning only"
         },
         "retail_void_roles": {
           "admins": "Administrators",
@@ -7567,7 +7564,7 @@
       "rt_customer_mismatch": "The document is another customer's.",
       "payment_split_mismatch": "Cash, POS and not collected must add up to the total.",
       "customer_required_for_invoice": "An invoice needs the customer.",
-      "bulk_sale_not_available": "Selling bulk oil at the counter is not available yet.",
+      "bulk_to_consumer_forbidden": "Bulk oil is not sold to the final consumer (Reg. EU 2022/2104 art. 4).",
       "sale_not_draft": "The sale is no longer a draft.",
       "sale_not_confirmed": "The sale is not confirmed.",
       "sale_voided": "The sale is voided.",
@@ -7599,7 +7596,6 @@
       "partial_return": "Partial return: the original document stays valid for {{available}}.",
       "invoice_requested_after_sale": "Invoice asked after the sale (art. 22 DPR 633/72): check with the accountant.",
       "invoice_double_count_unverified": "Invoice and commercial document of the same sale: how not to count the fees twice is to be verified.",
-      "bulk_to_consumer": "Bulk oil to a consumer: the EU rule is not verified.",
       "sale_category_pending": "Lot {{lot_code}} is awaiting classification.",
       "cash_split_suspect": "Cash of the same customer close to the limit ({{total}}): confirm with a note.",
       "byproduct_unverified": "The by-product is not verified as such (art. 184-bis)."
@@ -8551,6 +8547,7 @@
       "booking_verified": "Booking contact verified",
       "booking_verification_failed": "Wrong booking code",
       "booking_code_resent": "New booking code",
+      "booking_verification_capped": "Booking codes over the daily limit",
       "booking_confirmed": "Booking confirmed",
       "booking_cancelled": "Booking cancelled",
       "booking_link_reissued": "New booking management link",
@@ -8573,6 +8570,7 @@
       "purchase_intake_recorded": "Olive intake recorded",
       "purchase_intake_voided": "Olive intake voided",
       "purchase_intake_updated": "Olive intake changed",
+      "purchase_intake_resynced": "Olive intake aligned with its edited weighing",
       "purchase_intake_confirmed": "Intake warnings confirmed",
       "purchase_intake_priced": "Olive intake valued",
       "purchase_intake_approved": "Intake price approved",

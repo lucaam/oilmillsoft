@@ -46,7 +46,7 @@ function server(routes) {
   return { fetchMock, writes }
 }
 
-const POLICY = { retail_require_rt_document: 'require', retail_s0_period: 'weekly', retail_return_restock: false, retail_bulk_sale: 'confirm',
+const POLICY = { retail_require_rt_document: 'require', retail_s0_period: 'weekly', retail_return_restock: false,
   retail_void_roles: 'admins', updated_at: null, updated_by_username: null }
 const FORMAT = { id: 7, code: 'BOT075', name: 'Bottiglia 0,75 L', kind: 'bottle', capacity_liters: '0.750' }
 const ARTICLE = { id: 4, code: 'EVO075', name: 'Olio del Frantoio', category: 'evo', format: FORMAT }
@@ -156,9 +156,11 @@ describe('RetailPolicyPanel', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(writes).toEqual([{ method: 'PATCH', path: '/admin-policy/retail/', body: { retail_void_roles: 'staff' } }])
     expect(screen.getByTestId('policy-retail-saved')).toBeInTheDocument()
-    for (const field of ['retail_require_rt_document', 'retail_s0_period', 'retail_bulk_sale', 'retail_return_restock']) {
+    for (const field of ['retail_require_rt_document', 'retail_s0_period', 'retail_return_restock']) {
       expect(screen.getByTestId(`policy-retail-${field}`)).toBeInTheDocument()
     }
+    // bulk oil is never sold to a consumer (Reg. UE 2022/2104 art. 4): no rule to choose
+    expect(screen.queryByTestId('policy-retail-retail_bulk_sale')).toBeNull()
   })
 
   it('shows the office the rules read only', async () => {

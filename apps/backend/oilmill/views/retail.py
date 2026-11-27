@@ -40,7 +40,7 @@ unit prices 4), litres 2. The writes accept ``Idempotency-Key``.
 - ``retail/s0/`` GET (``?date_from=&date_to=``): the SIAN lines of the counter's S0;
 - ``admin-policy/retail/`` GET (STAFF), PATCH (ADMINS, ``retail.policy``):
   ``retail_require_rt_document`` (``require``), ``retail_s0_period`` (``weekly``),
-  ``retail_return_restock`` (false), ``retail_bulk_sale`` (``confirm``), ``retail_void_roles``
+  ``retail_return_restock`` (false), ``retail_void_roles``
   (``admins``).
 """
 

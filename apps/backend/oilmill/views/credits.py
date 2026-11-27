@@ -158,10 +158,13 @@ def _void_payload(row):
 
 
 def allocation_payload(allocation):
-    credit = allocation.credit
+    """An allocation: to a partita's credit (``credit_id``, ``ticket_id``, ``queue_number``) or, wave H
+    (WH-P), to a bulk oil sale (``bulk_sale_id``; the credit's fields null)."""
+    credit = allocation.credit if allocation.credit_id else None
     return {
         "id": allocation.id, "payment_id": allocation.payment_id, "credit_id": allocation.credit_id,
-        "ticket_id": credit.ticket_id, "queue_number": credit.ticket.queue_number, "amount": text(allocation.amount),
+        "ticket_id": credit.ticket_id if credit else None, "queue_number": credit.ticket.queue_number if credit else None,
+        "bulk_sale_id": allocation.bulk_sale_id, "amount": text(allocation.amount),
     }
 
 
@@ -605,7 +608,8 @@ class PaymentVoidView(APIView):
 
 
 class PaymentAllocationsView(APIView):
-    """Allocate what is left of a payment: ``{credit_id, amount}`` or ``{auto: true}``."""
+    """Allocate what is left of a payment: ``{credit_id, amount}``, ``{auto: true}`` or, wave H (WH-P),
+    ``{bulk_sale_id, amount}`` (a bulk oil sale of the payment's customer)."""
 
     permission_classes = [roles_required(*STAFF)]
 

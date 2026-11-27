@@ -267,23 +267,27 @@ def _booking_notices(booking) -> list:
 
 
 def booking_awaiting(booking):
-    """What a pending booking waits for: the contact's ``code`` or the ``office``; None otherwise."""
-    if booking.status != "pending_verification":
+    """What a pending booking waits for: the contact's ``code`` or the ``office``; None otherwise (a
+    booking the server holds for the office after the contact's no-shows too: ``public_status``)."""
+    from .services.booking import public_status
+
+    if public_status(booking) != "pending_verification":
         return None
     return "code" if booking.confirmation_mode == "verify_contact" else "office"
 
 
 def booking_public(booking, *, cancel_until, cancellable, ticket=None) -> dict:
     """A booking's own page (its token): state, slot, line, kg, masked name and contact, whether it can
-    still be cancelled from the link, and its partita (number and state) once converted."""
-    from .services.booking import mask_name, masked_contact
+    still be cancelled from the link, and its partita (number and state) once converted. The state is
+    ``public_status``: never what the server decided from the contact's no-shows."""
+    from .services.booking import mask_name, masked_contact, public_status
 
     slot = booking.slot
     customer = booking.customer if booking.customer_id else None
     name = mask_name(booking.contact_name) or (mask_customer_name(customer) if customer is not None else "")
     return {
         "code": booking.code,
-        "status": booking.status,
+        "status": public_status(booking),
         "slot": {"starts_at": _local_iso(slot.starts_at), "ends_at": _local_iso(slot.ends_at), "line_name": slot.line.name},
         "estimated_kg": decimal_text(booking.estimated_kg, WEIGHING_KG),
         "is_organic": booking.is_organic,
@@ -301,8 +305,8 @@ def booking_public(booking, *, cancel_until, cancellable, ticket=None) -> dict:
 
 def booking_created(booking, token, manage_url) -> dict:
     """The answer to a public request: the same shape and values whether the contact is known or not,
-    the code and the token aside (B-04)."""
-    from .services.booking import masked_contact
+    and whatever its no-shows, the code and the token aside (B-04)."""
+    from .services.booking import masked_contact, public_status
 
     awaiting = booking_awaiting(booking)
     verification = None
@@ -313,7 +317,7 @@ def booking_created(booking, token, manage_url) -> dict:
         "code": booking.code,
         "token": token,
         "manage_url": manage_url,
-        "status": booking.status,
+        "status": public_status(booking),
         "contact_masked": masked_contact(booking),
         "awaiting": awaiting,
         "verification": verification,

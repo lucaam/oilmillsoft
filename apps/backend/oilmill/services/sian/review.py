@@ -53,7 +53,7 @@ from . import (
 
 LINE_RELATED = (
     "code", "customer", "tank", "tank_to", "bottling_run", "delivery_note", "milling_batch", "campaign", "ticket__campaign",
-    "submission", "confirmed_by", "second_confirmed_by", "created_by",
+    "submission", "confirmed_by", "second_confirmed_by", "created_by", "principal_customer",
 )
 MAX_IDS = 500
 # the fields of the DOP/IGP oil the office completes (guida v6 §11.2 pp. 105-106; A3)

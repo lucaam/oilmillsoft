@@ -1819,7 +1819,9 @@ class AdminPolicy(models.Model):
     retail_s0_period = models.CharField(max_length=8, choices=S0_PERIOD_CHOICES, default=S0_WEEKLY, db_default=S0_WEEKLY)
     # a consumer's return goes back on sale at once (false: in quarantine; to be verified, Q-H-ICQRF-7)
     retail_return_restock = models.BooleanField(default=False, db_default=False)
-    # bulk oil sold to a consumer (the EU rule not read): a confirmation with ``bulk_to_consumer``, never a block
+    # bulk oil sold to a consumer: unused since the domain review of wave H (Reg. UE 2022/2104 art. 4 par. 1
+    # forbids it: services.retail refuses ``bulk_to_consumer_forbidden``), not in the section any more; the
+    # column stays
     retail_bulk_sale = models.CharField(
         max_length=8, choices=RETAIL_BULK_CHOICES, default=RETAIL_BULK_CONFIRM, db_default=RETAIL_BULK_CONFIRM
     )
@@ -1907,13 +1909,16 @@ class AdminPolicy(models.Model):
         ),
         "labels": ("tmc_default_months", "tmc_warning_months", "third_party_label_mode"),
         "retail": (
-            "retail_require_rt_document", "retail_s0_period", "retail_return_restock", "retail_bulk_sale", "retail_void_roles",
+            "retail_require_rt_document", "retail_s0_period", "retail_return_restock", "retail_void_roles",
         ),
         "plant": (
             "plant_ingest_enabled", "plant_temperature_interval_seconds", "plant_sample_retention_days",
             "plant_oil_mismatch_percent",
         ),
     }
+    # columns kept but no rule of any section any more (never removed: the migrations stay as they are):
+    # the bulk oil to a consumer, forbidden by Reg. UE 2022/2104 art. 4 (the domain review of wave H)
+    RETIRED_FIELDS = ("retail_bulk_sale",)
     ROLE_FIELDS = (
         "oil_correction_roles", "stock_adjustment_roles", "reconciliation_close_roles", "sian_confirm_roles",
         # wave H (H0-7)
@@ -2867,10 +2872,13 @@ class Payment(models.Model):
 
 
 class PaymentAllocation(models.Model):
-    """The part of a payment allocated to a credit (payments §2.4): never above its residual."""
+    """The part of a payment allocated to a credit (payments §2.4) or, wave H (WH-P,
+    docs/specs/parere-ondata-h.md §1.2 point 9; migration 0130), to a bulk oil sale of the mill
+    (``bulk_sale``: the buyer pays its total): never above its residual. Exactly one of the two."""
 
     payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="allocations")
-    credit = models.ForeignKey(PartitaCredit, on_delete=models.PROTECT, related_name="allocations")
+    credit = models.ForeignKey(PartitaCredit, on_delete=models.PROTECT, null=True, blank=True, related_name="allocations")
+    bulk_sale = models.ForeignKey("BulkOilSale", on_delete=models.PROTECT, null=True, blank=True, related_name="allocations")
     amount = models.DecimalField(**MONEY)
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -2879,7 +2887,13 @@ class PaymentAllocation(models.Model):
         ordering = ["id"]
         constraints = [
             models.UniqueConstraint(fields=["payment", "credit"], name="uq_payment_allocation"),
+            models.UniqueConstraint(fields=["payment", "bulk_sale"], name="uq_payment_allocation_bulk_sale"),
             models.CheckConstraint(condition=models.Q(amount__gt=0), name="payment_allocation_amount_positive"),
+            models.CheckConstraint(
+                condition=models.Q(credit__isnull=False, bulk_sale__isnull=True)
+                | models.Q(credit__isnull=True, bulk_sale__isnull=False),
+                name="payment_allocation_one_target",
+            ),
         ]
 
 

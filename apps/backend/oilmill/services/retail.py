@@ -5,8 +5,10 @@ orchestrator's defaults: the existing ``manual`` RT adapter, a weekly S0 per lot
 What the counter sells (§5.2 point 1): the packages of the mill's own lots (``FinishedGoodsMovement``,
 WH-E) by article (``ProductArticle``, the format and the category of the package) and lot, and the
 by-products (their lines write a ``ByProductSale`` linked to the counter sale, the only model that
-unloads the pit). Bulk oil to a consumer is the package of the own account's bulk sales (WH-P, not
-there yet): a line with a tank is 409 ``bulk_sale_not_available``.
+unloads the pit). Bulk oil is never sold to a consumer: Reg. (UE) 2022/2104 art. 4 par. 1 wants the
+oil for the final consumer in packages of at most 5 litres with a closure lost at the first opening
+(the domain review of wave H): a line with a tank is 409 ``bulk_to_consumer_forbidden``, for good (the
+policy ``retail_bulk_sale`` is not in the section any more; its column stays, unused).
 
 The sale in two phases (§5.2 point 2):
 
@@ -375,8 +377,10 @@ def _parse_lines(raw):
         if not isinstance(entry, dict):
             raise RetailError(400, "invalid_lines", "Riga non valida.", field="lines", index=index)
         if entry.get("tank_id") not in (None, ""):
-            # the bulk oil to a consumer (§5.2 point 9) needs the bulk sales of the own account (WH-P)
-            raise RetailError(409, "bulk_sale_not_available", "La vendita di olio sfuso al banco non è ancora disponibile.",
+            # never bulk oil to the final consumer: packages of at most 5 L with a closure lost at the
+            # opening (Reg. UE 2022/2104 art. 4 par. 1; the domain review of wave H reversed §5.2 point 9)
+            raise RetailError(409, "bulk_to_consumer_forbidden",
+                              "Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4).",
                               field="lines.tank_id", index=index)
         units = _units(entry.get("units"), "lines.units")
         if entry.get("byproduct_id") not in (None, ""):

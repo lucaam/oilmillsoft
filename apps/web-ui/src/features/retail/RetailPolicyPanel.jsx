@@ -22,15 +22,16 @@ import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { loadPolicy, savePolicy } from './retailApi'
 import { POLICY_CHOICES } from './retailModel'
 
-const SELECTS = Object.freeze(['retail_require_rt_document', 'retail_s0_period', 'retail_bulk_sale', 'retail_void_roles'])
+const SELECTS = Object.freeze(['retail_require_rt_document', 'retail_s0_period', 'retail_void_roles'])
 const FIELDS = Object.freeze([...SELECTS, 'retail_return_restock'])
 
 // The `retail` section of the administrative rules (docs/specs/parere-ondata-h.md §0 H0-7, §5.2): a sale
 // without the document of the cash register (`retail_require_rt_document`, require: the reconciliation
 // item of high severity), the S0 period (`retail_s0_period`, weekly), a returned unit back on sale
-// (`retail_return_restock`, false: quarantine, Q-H-ICQRF-7 open), the bulk sale to a consumer
-// (`retail_bulk_sale`, confirm) and who voids or refunds a sale (`retail_void_roles`, admins: a policy
-// role, so onSaved reloads the user) (`policy-retail-<field>`, `policy-retail-save`). The RT adapter
+// (`retail_return_restock`, false: quarantine, Q-H-ICQRF-7 open) and who voids or refunds a sale
+// (`retail_void_roles`, admins: a policy role, so onSaved reloads the user) (`policy-retail-<field>`,
+// `policy-retail-save`). Bulk oil is never sold to a consumer (Reg. UE 2022/2104 art. 4: the server
+// refuses `bulk_to_consumer_forbidden`), so `retail_bulk_sale` is not a rule any more. The RT adapter
 // stays in the e-invoicing section (`rt_adapter`, manual). Owner: WH-R.
 // Contract: { user, onSaved }
 //   it reads GET /admin-policy/retail/ (STAFF, retailApi.loadPolicy) and saves with PATCH

@@ -22,7 +22,10 @@ on the intake: ``contract_missing`` (policy ``purchase_contract_required``: ``wa
 validation, 409 ``contract_missing``), ``contract_signed_after_delivery``, ``contract_quantity_exceeded``,
 ``FASCICOLO_REQUIRED`` (a confirmation: who sells has no self-use exemption), and for an olive trader
 ``olive_trader_delivery_late {hours}`` (the delivery after ``ceil_hour(trader_acquired_at)`` +
-``OLIVE_TRADER_DELIVERY_HOURS``, DM MASAF 18/9/2024) or ``trader_time_missing``, never a block.
+``OLIVE_TRADER_DELIVERY_HOURS``, DM MASAF 18/9/2024) or ``trader_time_missing``, never a block. An edit of the validated weighing (services.weighings,
+services.provenance) re-syncs the intake (``on_weighing_edited``: kg, ``received_at``, the daily A1's
+key, the warnings, the valuation back to open, the A1 drafts), refused 409 ``weighing_has_intake``
+while it is approved, paid or invoiced (``check_intake_editable``).
 ``confirm_intake`` records the confirmation (409 ``confirmation_required {warnings}`` while one is
 missing). ``void_intake`` (and the weighing's invalidation): 409 ``intake_in_partita`` (in a partita
 still queued: take it out first), ``intake_in_use`` (its partita milled: the B3 rests on it),
@@ -90,7 +93,6 @@ from ..models import (
     Cultivar,
     Customer,
     DeliveryReceipt,
-    EInvoice,
     EInvoiceLine,
     MillingBatch,
     OilAnalysis,
@@ -893,8 +895,10 @@ def live_allocations(intake) -> Decimal:
 
 def live_self_invoice_lines(**target):
     """The lines of a self-invoice not discarded nor credited that bill ``target`` (an intake or an oil
-    purchase)."""
-    return EInvoiceLine.objects.filter(**target).exclude(einvoice__status=EInvoice.STATUS_DISCARDED)
+    purchase): ``drafts.live_invoices`` (a certifying TD04 frees what the invoice billed)."""
+    from .einvoicing.drafts import live_invoices
+
+    return EInvoiceLine.objects.filter(**target, einvoice__in=live_invoices())
 
 
 def _check_voidable(intake):
@@ -944,6 +948,90 @@ def on_weighing_invalidated(weighing, *, actor):
         return None
     with transaction.atomic():
         return _void(_locked_intake(intake), "Pesata invalidata", actor=actor)
+
+
+# the fields of an own weighing its intake copies (kg, ``received_at``) or its A1 and its valuation read
+# (provenance, the supplier's document): an edit of a validated own weighing follows ``on_weighing_edited``
+INTAKE_WEIGHING_FIELDS = frozenset({
+    "net_kg", "tare_kg", "gross_kg", "occurred_at", "cultivar", "harvest_date", "harvest_method", "is_organic",
+    "certification", "certification_name", "parcels", "customer_document_number", "customer_document_date",
+})
+
+
+def lock_intake_of(weighing):
+    """The live intake of the own weighing ``weighing`` (locked by the caller), locked after its supplier
+    (§1.4: weighing, supplier, intake), or None. The intake cannot be voided meanwhile: every void holds
+    the weighing first."""
+    if weighing.account != Weighing.ACCOUNT_OWN:
+        return None
+    row = OliveIntake.objects.filter(weighing_id=weighing.pk, voided_at__isnull=True).values("id", "supplier_id").first()
+    if row is None:
+        return None
+    credits.lock_customer(row["supplier_id"])
+    return (OliveIntake.objects.select_for_update(of=("self",)).select_related("supplier", "contract", "campaign")
+            .filter(pk=row["id"], voided_at__isnull=True).first())
+
+
+def check_intake_editable(intake):
+    """409 ``weighing_has_intake`` when the weighing's intake is approved, paid or invoiced: the
+    self-invoice, the payables and the register rest on its kg and date (an administrator revokes the
+    approval, voids the payment or the document first)."""
+    reasons = []
+    if intake.price_status == OI.PRICE_APPROVED:
+        reasons.append("approved")
+    if live_allocations(intake) > 0:
+        reasons.append("paid")
+    if live_self_invoice_lines(olive_intake=intake).exists() or intake.document_links.filter(document__voided_at__isnull=True).exists():
+        reasons.append("invoiced")
+    if reasons:
+        raise PurchaseError(409, "weighing_has_intake",
+                            "La pesata ha un'assunzione di olive approvata, pagata o fatturata: revoca prima l'approvazione, "
+                            "il pagamento o il documento.", intake_id=intake.id, weighing_id=intake.weighing_id,
+                            reasons=reasons)
+
+
+def on_weighing_edited(intake, weighing, fields, *, actor):
+    """services.weighings.edit and services.provenance.update of a validated own weighing (locked, with
+    ``intake`` from ``lock_intake_of``, checked by ``check_intake_editable``), after its save: the
+    intake takes the weighing's kg and ``received_at`` again (and its campaign; a daily A1 key the new
+    day's), its warnings are recomputed, its valuation goes back to ``open`` and the A1 drafts of the
+    old and the new key follow (a line sent gets its rectification). Nothing when ``fields`` touch
+    nothing the intake reads."""
+    fields = set(fields) & INTAKE_WEIGHING_FIELDS
+    if intake is None or not fields:
+        return None
+    kg = Decimal(weighing.net_kg).quantize(GRAM)
+    if kg <= 0:
+        raise PurchaseError(409, "invalid_quantity", "La pesata non ha un netto positivo.", weighing_id=weighing.id)
+    before = intake_snapshot(intake)
+    old_key = intake.sian_key
+    day = local_day(weighing.occurred_at)
+    policy = AdminPolicy.get_current()
+    intake.kg, intake.received_at, intake.campaign = kg, weighing.occurred_at, Campaign.for_date(day)
+    if intake.kind == OI.KIND_PURCHASE and (intake.contract is None or not (
+            intake.contract.start_date <= day <= intake.contract.end_date)):
+        intake.contract = active_contract(intake.supplier_id, day)
+    if old_key.startswith("intake_day:") and intake.supplier_id is not None:
+        from .sian import sources
+
+        intake.sian_key = sources.intake_day_key(intake.supplier_id, day)
+    warnings = (contract_warnings(intake.kind, intake.supplier, intake.contract, day, kg, policy, exclude_intake=intake.pk)
+                + fascicolo_warnings(intake.kind, intake.supplier, day) + trader_warnings(weighing, intake.supplier))
+    codes = {warning["code"] for warning in warnings}
+    intake.warnings = warnings
+    intake.acknowledged = [code for code in (intake.acknowledged or []) if code in codes]
+    # the valuation of the old kg, day or provenance is gone: priced again from open
+    intake.price_status, intake.price_mode, intake.yield_percent, intake.yield_basis = OI.PRICE_OPEN, "", None, ""
+    intake.category, intake.unit_price, intake.amount, intake.oil_kg, intake.analysis = "", None, None, None, None
+    intake.priced_at = intake.amount_fixed_on = None
+    intake.price_lines = []
+    intake.save()
+    audit("purchase.intake_resynced", {"intake_id": intake.id, "weighing_id": weighing.id, "fields": sorted(fields),
+                                       "kg": kg_text(kg), "sian_key": intake.sian_key, "warnings": sorted(codes)},
+          actor=actor, target=intake, before=before, after=intake_snapshot(intake))
+    sync_sian([old_key, intake.sian_key], actor=actor, reason="Pesata dell'assunzione modificata")
+    publish(actor, intake_id=intake.id, weighing_id=weighing.id)
+    return intake
 
 
 def update_intake(intake_id, data, *, actor):
@@ -1234,7 +1322,7 @@ def revoke_approval(intake_id, data, *, actor):
 # --- own partite ------------------------------------------------------------------------------------------
 
 
-def _pooling_check(intakes, policy):
+def pooling_check(intakes, policy):
     suppliers = sorted({intake.supplier_id for intake in intakes}, key=lambda value: (value is None, value or 0))
     if policy.own_milling_pooling == AdminPolicy.POOLING_PER_SUPPLIER and len(suppliers) > 1:
         raise PurchaseError(409, "own_partita_mixed_supplier",
@@ -1290,7 +1378,7 @@ def create_own_partita(data, *, actor):
     ids = _weighing_ids(data)
     with transaction.atomic():
         weighings, intakes = _own_weighings(ids)
-        _pooling_check(intakes, AdminPolicy.get_current())
+        pooling_check(intakes, AdminPolicy.get_current())
         _check_groups(weighings)
         ticket = QueueTicket.objects.create(
             customer=None, account=QueueTicket.ACCOUNT_OWN, status=QueueTicket.STATUS_QUEUED,
@@ -1327,7 +1415,7 @@ def attach_to_own_partita(ticket_id, data, *, actor):
                                 current_status=ticket.status)
         current = list(Weighing.objects.filter(queue_ticket=ticket).exclude(pk__in=ids))
         current_intakes = list(OliveIntake.objects.filter(weighing__in=current, voided_at__isnull=True))
-        _pooling_check([*intakes, *current_intakes], AdminPolicy.get_current())
+        pooling_check([*intakes, *current_intakes], AdminPolicy.get_current())
         _check_groups([*weighings, *current])
         for weighing in weighings:
             if weighing.queue_ticket_id != ticket.id:

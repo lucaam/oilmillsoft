@@ -78,6 +78,8 @@ def test_p02_the_first_two_intakes_of_a_suppliers_day_at_once_give_one_a1(monkey
         refusals=REFUSALS,
     )
     assert result["errors"] == [] and result["outcomes"] == {"first": "ok", "second": "ok"}
+    # two weighings: both held at once, then the supplier's row serializes the day's A1
+    assert result["overlap"] == "both_locked", result
     key = sources.intake_day_key(seller.id, TODAY)
     rows = list(SianOperation.objects.filter(source_key=key))
     assert len(rows) == 1 and str(rows[0].olives_kg) == "750.00"
@@ -102,6 +104,8 @@ def test_an_intake_recorded_while_its_supplier_is_paid_never_deadlocks(monkeypat
     leader, follower = (intake, payment) if first == "intake" else (payment, intake)
     result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
     assert result["errors"] == [] and result["outcomes"] == {"intake": "ok", "payment": "ok"}
+    # the weighing's row and the supplier's: both held at once, the supplier's then waited for
+    assert result["overlap"] == "both_locked", result
     assert OliveIntake.objects.filter(weighing=weighing, voided_at__isnull=True).exists()
     assert SupplierPayment.objects.get().allocations.get().amount == D("800.00")
 
@@ -149,6 +153,8 @@ def test_a_bulk_sale_while_an_own_milling_loads_its_tank_never_deadlocks(monkeyp
     leader, follower = (milling, sale) if first == "milling" else (sale, milling)
     result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
     assert result["errors"] == [] and result["outcomes"] == {"milling": "ok", "sale": "ok"}
+    # the capacity and the buyer: both held at once, then the tank P1 serializes them
+    assert result["overlap"] == "both_locked", result
     assert sian_helpers.balance(p1, owner=None) == "900.00"
     batch = MillingBatch.objects.get(ticket=ticket)
     assert SianOperation.objects.filter(source_key=sources.batch_key(batch.id, "B3")).count() == 1

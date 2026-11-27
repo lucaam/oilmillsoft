@@ -689,9 +689,10 @@ def test_after_the_no_show_limit_the_office_confirms_and_the_list_warns(client, 
     for hour in (0, 1):
         _row(calendar, timezone.make_aware(datetime.combine(today, time(hour))), B.STATUS_NO_SHOW, phone_hmac=phone_hmac)
     data = _request(client, calendar, _start()).json()
-    assert data["status"] == B.STATUS_PENDING and data["awaiting"] == "office"
     other = _request(client, calendar, _start(), contact_phone="+393339999999").json()
-    assert other["status"] == B.STATUS_CONFIRMED
+    # the privacy review of wave H: the same answer as any other contact's (B-04), the history never shows
+    assert (data["status"], data["awaiting"]) == (other["status"], other["awaiting"]) == (B.STATUS_CONFIRMED, None)
+    assert Booking.objects.get(code=data["code"]).status == B.STATUS_PENDING  # held for the office (service.is_held)
     client.force_login(office)
     rows = {item["code"]: item for item in client.get(f"{OFFICE}bookings/", {"status": "pending_verification"}).json()["results"]}
     assert {"code": "booking_no_show_history", "count": 2} in rows[data["code"]]["warnings"]

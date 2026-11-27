@@ -71,7 +71,7 @@ codes and amounts.
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
-from django.db.models import Exists, Min, OuterRef, Prefetch
+from django.db.models import Exists, Min, OuterRef, Prefetch, Q, Sum
 from django.utils import timezone
 
 from ...models import (
@@ -357,8 +357,77 @@ def check_partite_free(ticket_ids, *, exclude=None, override_reason=""):
                                 ticket_id=ticket_id, certified=text(state["certified"]))
 
 
-CANDIDATE_SOURCES = (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_SELF_INVOICE)
+CANDIDATE_SOURCES = (EInvoice.SOURCE_PARTITA, EInvoice.SOURCE_SELF_INVOICE, EInvoice.SOURCE_BULK_SALE,
+                     EInvoice.SOURCE_PURCHASE)
 CANDIDATES_LIMIT = 200
+
+
+def _billing(row):
+    """The live e-invoice of a candidate (``live_invoices``, a draft too), or the nulls when it is free."""
+    number = row["einvoice__number"] if row else None
+    return {
+        "einvoice_id": row["einvoice_id"] if row else None, "einvoice_status": row["einvoice__status"] if row else None,
+        "einvoice_document_type": row["einvoice__document_type"] if row else None,
+        "einvoice_number_text": f"{row['einvoice__series__code']}/{number}" if number is not None else None,
+    }
+
+
+BILLING_VALUES = ("einvoice_id", "einvoice__status", "einvoice__document_type", "einvoice__series__code", "einvoice__number")
+
+
+def _bulk_sale_candidates(customer, limit):
+    """WH-P: the customer's bulk oil sales (``destination=sale``, not voided), the newest first: kg, the
+    amounts, the DDT (a TD24 needs it issued) and the live e-invoice that bills them."""
+    from ...models import BulkOilSale
+
+    sales = list(BulkOilSale.objects.filter(buyer=customer, destination=BulkOilSale.DEST_SALE, voided_at__isnull=True)
+                 .select_related("campaign", "delivery_note").annotate(total_kg=Sum("lines__kg"))
+                 .order_by("-delivered_at", "-id")[:limit])
+    busy = {}
+    for row in (EInvoiceLine.objects.filter(bulk_sale_line__sale_id__in=[sale.id for sale in sales], einvoice__in=live_invoices())
+                .order_by("bulk_sale_line__sale_id", "einvoice_id").values("bulk_sale_line__sale_id", *BILLING_VALUES)):
+        busy.setdefault(row["bulk_sale_line__sale_id"], row)
+    results = []
+    for sale in sales:
+        note = sale.delivery_note
+        results.append({
+            "kind": "bulk_sale", "sale_id": sale.id, "campaign": sale.campaign.label,
+            "delivered_at": timezone.localtime(sale.delivered_at).isoformat(),
+            "kg": text(sale.total_kg), "taxable_amount": text(sale.taxable_amount), "vat_amount": text(sale.vat_amount),
+            "total_amount": text(sale.total_amount), "priced": sale.total_amount is not None,
+            "delivery_note": {"id": note.id, "number": note.number, "year": note.year, "status": note.status,
+                              "issued_on": note.issued_on.isoformat()} if note is not None else None,
+            **_billing(busy.get(sale.id)),
+        })
+    return results
+
+
+def _purchase_candidates(customer, limit):
+    """WH-P: what the mill self-invoices to the exempt producer ``customer``: its approved intakes and its
+    priced oil purchases (not voided), the newest first, with the live self-invoice that bills each."""
+    from ...models import OilPurchase, OliveIntake
+
+    intakes = list(OliveIntake.objects.filter(supplier=customer, price_status=OliveIntake.PRICE_APPROVED, voided_at__isnull=True,
+                                              amount__isnull=False).select_related("campaign").order_by("-received_at", "-id")[:limit])
+    purchases = list(OilPurchase.objects.filter(supplier=customer, amount__isnull=False, voided_at__isnull=True)
+                     .select_related("campaign").order_by("-purchased_at", "-id")[:limit])
+    busy = {}
+    for row in (EInvoiceLine.objects.filter(Q(olive_intake__in=[intake.id for intake in intakes])
+                                            | Q(oil_purchase__in=[purchase.id for purchase in purchases]),
+                                            einvoice__in=live_invoices())
+                .order_by("einvoice_id").values("olive_intake_id", "oil_purchase_id", *BILLING_VALUES)):
+        busy.setdefault(("intake", row["olive_intake_id"]) if row["olive_intake_id"] else ("oil_purchase", row["oil_purchase_id"]), row)
+    results = [{
+        "kind": "intake", "intake_id": intake.id, "weighing_id": intake.weighing_id, "campaign": intake.campaign.label,
+        "delivered_at": timezone.localtime(intake.received_at).isoformat(), "kg": quantity_text(intake.kg),
+        "amount": text(intake.amount), **_billing(busy.get(("intake", intake.id))),
+    } for intake in intakes]
+    results += [{
+        "kind": "oil_purchase", "oil_purchase_id": purchase.id, "campaign": purchase.campaign.label,
+        "delivered_at": timezone.localtime(purchase.purchased_at).isoformat(), "kg": text(purchase.kg),
+        "amount": text(purchase.amount), **_billing(busy.get(("oil_purchase", purchase.id))),
+    } for purchase in purchases]
+    return sorted(results, key=lambda row: row["delivered_at"], reverse=True)[:limit]
 
 
 def candidates(customer, source, *, limit=CANDIDATES_LIMIT):
@@ -373,8 +442,12 @@ def candidates(customer, source, *, limit=CANDIDATES_LIMIT):
     when free) and, for ``partita``, what other documents certify of it (``certified``: an override
     is needed above zero). Ids, numbers, states, kg and amounts only. 400 ``invalid_source``."""
     if source not in CANDIDATE_SOURCES:
-        raise EInvoiceError(400, "invalid_source", "Origine: partita o self_invoice.", field="source",
+        raise EInvoiceError(400, "invalid_source", "Origine: partita, self_invoice, bulk_sale o purchase.", field="source",
                             allowed=list(CANDIDATE_SOURCES))
+    if source == EInvoice.SOURCE_BULK_SALE:
+        return _bulk_sale_candidates(customer, limit)
+    if source == EInvoice.SOURCE_PURCHASE:
+        return _purchase_candidates(customer, limit)
     self_invoice = source == EInvoice.SOURCE_SELF_INVOICE
     tickets = QueueTicket.objects.filter(customer=customer, status__in=pricing.CHARGEABLE_STATUSES)
     if self_invoice:
@@ -391,25 +464,19 @@ def candidates(customer, source, *, limit=CANDIDATES_LIMIT):
     config = AppConfiguration.get_current()
     kind = EInvoiceLine.KIND_MOLENDA_OIL if self_invoice else EInvoiceLine.KIND_CHARGE
     busy = {}
-    for row in _active_lines(ids, kinds=[kind]).order_by("ticket_id", "einvoice_id").values(
-            "ticket_id", "einvoice_id", "einvoice__status", "einvoice__document_type", "einvoice__series__code",
-            "einvoice__number"):
+    for row in _active_lines(ids, kinds=[kind]).order_by("ticket_id", "einvoice_id").values("ticket_id", *BILLING_VALUES):
         busy.setdefault(row["ticket_id"], row)
     molenda = dict(OilSettlement.objects.filter(ticket_id__in=ids).values_list("ticket_id", "molenda_kg")) \
         if self_invoice else {}
     states = {} if self_invoice else credits.certification(ids, vat=vat)
     results = []
     for ticket in tickets:
-        row = busy.get(ticket.id)
-        number = row["einvoice__number"] if row else None
         entry = {
             "ticket_id": ticket.id, "queue_number": ticket.queue_number, "campaign": ticket.campaign.label,
             "ticket_status": ticket.status, "charges_closed": ticket.charges_closed_at is not None,
             "olives_kg": quantity_text(ticket.olives_kg),
             "charges_total": text(pricing.gross_total(ticket, vat=vat, catalog=catalog, config=config)),
-            "einvoice_id": row["einvoice_id"] if row else None, "einvoice_status": row["einvoice__status"] if row else None,
-            "einvoice_document_type": row["einvoice__document_type"] if row else None,
-            "einvoice_number_text": f"{row['einvoice__series__code']}/{number}" if number is not None else None,
+            **_billing(busy.get(ticket.id)),
         }
         if self_invoice:
             entry["molenda_kg"] = str(Decimal(molenda[ticket.id]).quantize(GRAM)) if ticket.id in molenda else None
@@ -787,7 +854,9 @@ def _ids(data, field, existing):
 
 
 def _busy(exclude, **target):
-    lines = EInvoiceLine.objects.filter(**target).exclude(einvoice__status=EInvoice.STATUS_DISCARDED)
+    """The first line of a live e-invoice (``live_invoices``: not discarded, not reversed by a certifying
+    TD04) that bills ``target`` (a bulk sale's line, an intake, an oil purchase), but ``exclude``'s."""
+    lines = EInvoiceLine.objects.filter(**target, einvoice__in=live_invoices())
     if exclude is not None:
         lines = lines.exclude(einvoice_id=exclude)
     return lines.select_related("einvoice").first()
@@ -1106,6 +1175,23 @@ def _with_date_warning(einvoice, lines, warnings):
     return [*warnings, warning] if warning is not None else warnings
 
 
+def _apply_descriptions(data, lines):
+    """``descriptions`` (``{line number: text}``) of a PATCH on ``lines`` (numbered, or in their order for
+    lines not saved yet): 400 ``invalid_line``."""
+    if "descriptions" not in data:
+        return
+    raw = data.get("descriptions")
+    if not isinstance(raw, dict):
+        raise EInvoiceError(400, "invalid_line", "descriptions: {numero di riga: testo}.", field="descriptions")
+    by_number = {line.line_number or index: line for index, line in enumerate(lines, start=1)}
+    for key, value in raw.items():
+        line = by_number.get(int(key)) if str(key).isdigit() else None
+        description = latin(value, 1000) if isinstance(value, str) else ""
+        if line is None or not description or line.kind == EInvoiceLine.KIND_STAMP_DUTY:
+            raise EInvoiceError(400, "invalid_line", "Riga o descrizione non valida.", line_number=key)
+        line.description = description
+
+
 def update(einvoice_id, data, *, actor):
     data = data if isinstance(data, dict) else {}
     policy = AdminPolicy.get_current()
@@ -1122,6 +1208,11 @@ def update(einvoice_id, data, *, actor):
         retype = allowed_type and "document_type" in data and data.get("document_type") != previous_type
         previous_default = default_date(einvoice, lines) if retype and "issued_on" not in data else None
         _header(data, einvoice, allow_type=allowed_type)
+        if einvoice.source == EInvoice.SOURCE_BULK_SALE and einvoice.document_type != previous_type:
+            # TD01 ↔ TD24 (wave H, WH-P): the lines again from the sales, a TD24's with their DDT in
+            # DatiDDT (409 ddt_required without one), a TD01's without; the descriptions of this PATCH
+            # apply to the new lines, and the new type's default date reads them
+            lines = _build_source(einvoice, {}, policy=policy, actor=actor)
         if einvoice.source == EInvoice.SOURCE_FREE:
             if "customer_id" in data:
                 customer = Customer.objects.filter(pk=parse_id(data.get("customer_id"), "customer_id")).first()
@@ -1145,17 +1236,7 @@ def update(einvoice_id, data, *, actor):
         elif "lines" in data or "customer_id" in data:
             raise EInvoiceError(400, "lines_not_editable",
                                 "Le righe e il cliente vengono dall'origine della bozza: aggiornala con «refresh».")
-        if "descriptions" in data:
-            raw = data.get("descriptions")
-            if not isinstance(raw, dict):
-                raise EInvoiceError(400, "invalid_line", "descriptions: {numero di riga: testo}.", field="descriptions")
-            by_number = {line.line_number: line for line in lines}
-            for key, value in raw.items():
-                line = by_number.get(int(key)) if str(key).isdigit() else None
-                description = latin(value, 1000) if isinstance(value, str) else ""
-                if line is None or not description or line.kind == EInvoiceLine.KIND_STAMP_DUTY:
-                    raise EInvoiceError(400, "invalid_line", "Riga o descrizione non valida.", line_number=key)
-                line.description = description
+        _apply_descriptions(data, lines)
         if einvoice.document_type != previous_type and "issued_on" not in data and einvoice.issued_on == previous_default:
             # another type, another default date (a TD24 its last operation, a TD01 its
             # effettuazione), only for a date the office left at the previous type's default: one it

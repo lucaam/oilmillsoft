@@ -215,7 +215,10 @@ describe('describeError', () => {
 
   it('translates the stable codes the UI knows for a user who does not read Italian (the backend detail is Italian)', async () => {
     const refusal = (code, detail = 'Dettaglio del server.') => new ApiError(detail, 409, { ...(detail ? { detail } : {}), code })
-    const codes = ['charges_closed', 'partita_has_charges', 'partita_has_notices', 'price_list_changed']
+    // wave H fix round: the edit of a weighing whose intake is approved, paid or invoiced, the undo of an own
+    // partita of two suppliers, the void of a bulk sale with payments
+    const codes = ['charges_closed', 'partita_has_charges', 'partita_has_notices', 'price_list_changed', 'weighing_has_intake',
+      'own_partita_mixed_supplier', 'sale_paid']
     try {
       await i18n.changeLanguage('en')
       for (const code of codes) {

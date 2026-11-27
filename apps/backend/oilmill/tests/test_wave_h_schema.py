@@ -344,7 +344,7 @@ WAVE_H_POLICY_DEFAULTS = {
     "labels": {"tmc_default_months": 18, "tmc_warning_months": 24, "third_party_label_mode": "lot_only"},
     "retail": {
         "retail_require_rt_document": "require", "retail_s0_period": "weekly", "retail_return_restock": False,
-        "retail_bulk_sale": "confirm", "retail_void_roles": "admins",
+        "retail_void_roles": "admins",  # retail_bulk_sale: never a rule (Reg. UE 2022/2104 art. 4)
     },
     "plant": {
         "plant_ingest_enabled": False, "plant_temperature_interval_seconds": 60, "plant_sample_retention_days": 30,

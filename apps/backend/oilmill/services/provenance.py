@@ -28,7 +28,7 @@ from ..permissions import ADMINS, STAFF, user_role
 from ..preconditions import check_version
 from .audit import record as audit
 from .partita import partita_group_key
-from .weighings import LifecycleError, provenance_snapshot
+from .weighings import LifecycleError, check_own_intake, lock_own_intake, own_intake_edited, provenance_snapshot
 
 MAX_PARCELS = 20
 CUSTOMER_PARCELS_LIMIT = 50
@@ -156,12 +156,24 @@ def _parcel_key(parcel):
     return tuple(parcel[field] for field in PARCEL_FIELDS)
 
 
+def _own(call, *args, **kwargs):
+    """A wave H hook of the own account's intake (services.weighings), its refusals as ProvenanceError."""
+    try:
+        return call(*args, **kwargs)
+    except ProvenanceError:
+        raise
+    except LifecycleError as exc:
+        raise ProvenanceError(str(exc), exc.status, code=exc.code, **exc.extra) from None
+
+
 def update(pk, data, *, actor, expected_version=None):
     """Replace the provenance of weighing ``pk`` with ``data`` (a PUT body). Returns
     ``(weighing, changed)``."""
     values = clean(data)
     with transaction.atomic():
         weighing = _locked(pk)
+        # wave H (WH-P): the intake of a validated own weighing, after the weighing and before the partita
+        intake = lock_own_intake(weighing)
         ticket = QueueTicket.objects.select_for_update().get(pk=weighing.queue_ticket_id) if weighing.queue_ticket_id else None
         _check_role(weighing, ticket, user_role(actor))
         check_version(weighing, expected_version)
@@ -177,6 +189,8 @@ def update(pk, data, *, actor, expected_version=None):
         fields = [field for field in FIELDS if getattr(weighing, field) != values[field]]
         if not fields and current_parcels == new_parcels:
             return weighing, False
+        changed = [*fields, *(["parcels"] if current_parcels != new_parcels else [])]
+        _own(check_own_intake, intake, changed)  # 409 weighing_has_intake: approved, paid or invoiced
         old_key = partita_group_key(weighing)
         for field in fields:
             setattr(weighing, field, values[field])
@@ -198,12 +212,13 @@ def update(pk, data, *, actor, expected_version=None):
         audit(
             "weighing.provenance_changed",
             {"weighing_id": weighing.id, "validated": weighing.is_validated, "queue_ticket_id": weighing.queue_ticket_id,
-             "fields": [*fields, *(["parcels"] if current_parcels != new_parcels else [])]},
+             "fields": changed},
             actor=actor,
             target=weighing,
             before=before,
             after=after,
         )
+        _own(own_intake_edited, intake, weighing, changed, actor=actor)
         return weighing, True
 
 

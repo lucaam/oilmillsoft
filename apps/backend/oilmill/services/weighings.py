@@ -17,6 +17,13 @@
   ``charges_closed_at`` is set, the weights, the applied price and the customer of its
   weighings do not change (409 ``charges_closed``); an administrator reopens them first.
 - Lock order: weighings, then their ticket (as in services.partita), to avoid deadlocks.
+- Wave H (WH-P): a validated own weighing's intake copies its kg and date, and its A1 and valuation
+  read its provenance. An edit of those (here and in services.provenance) locks the intake after the
+  weighing and its supplier, before the partita (``lock_own_intake``); 409 ``weighing_has_intake``
+  while the intake is approved, paid or invoiced, else the intake follows (kg, ``received_at``, the
+  daily A1's key, its warnings), its valuation goes back to ``open`` and its A1 drafts are synced
+  (``purchases.on_weighing_edited``). The empty partita a weighing leaves gives its booking back to
+  checked in (``booking.on_partita_removed``, WH-B) before it is deleted.
 - ``expected_version`` (edit, assign_customer, validate): the client's If-Match, compared on
   the locked row (preconditions.check_version: 412, nothing written). The domain refusals
   come first, so the client learns why (409 ``weighing_validated``, ``weighing_in_partita``);
@@ -132,10 +139,16 @@ def _leave_partita(weighing, *, actor, reason):
         ticket.olives_kg = total_kg(ticket)
         ticket.save(update_fields=["olives_kg", "updated_at"])
         return
+    # wave H (WH-B): the booking of the partita goes back to checked in (it holds the slot's kilos and
+    # names a partita no more), as on the removal from the queue (services.queue.remove)
+    from . import booking as booking_service
+
+    booking_id = booking_service.on_partita_removed(ticket, actor=actor)
     audit(
         "queue.removed",
         {"ticket_id": ticket.id, "queue_number": ticket.queue_number, "campaign": ticket.campaign.label,
-         "position": ticket.position, "weighing_ids": [weighing.id], "reason": reason},
+         "position": ticket.position, "weighing_ids": [weighing.id], "reason": reason,
+         **({"booking_id": booking_id} if booking_id is not None else {})},
         actor=actor,
         target=ticket,
     )
@@ -192,6 +205,7 @@ def edit(pk, changes, *, actor, expected_version=None):
                 _charges_open(_partita_of(weighing))
                 raise LifecycleError("La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente.",
                                      code="weighing_in_partita", queue_ticket_id=weighing.queue_ticket_id)
+        intake = _own_intake(weighing, changes)
         if WEIGHT_FIELDS & set(changes):
             ticket = _open_ticket(weighing)
         else:
@@ -233,7 +247,54 @@ def edit(pk, changes, *, actor, expected_version=None):
             before=before,
             after=_snapshot(weighing, fields),
         )
+        own_intake_edited(intake, weighing, fields, actor=actor)
         return weighing
+
+
+def lock_own_intake(weighing):
+    """Wave H (WH-P): the live intake of a validated own weighing (locked by the caller), locked after
+    its supplier and before the partita (§1.4), or None."""
+    from . import purchases
+
+    if not weighing.is_validated or weighing.account != Weighing.ACCOUNT_OWN:
+        return None
+    return purchases.lock_intake_of(weighing)
+
+
+def check_own_intake(intake, fields):
+    """409 ``weighing_has_intake`` when ``fields`` touch what the intake copies (kg, date) or its A1 and
+    valuation read (provenance) and the intake is approved, paid or invoiced."""
+    from . import purchases
+
+    if intake is None or not purchases.INTAKE_WEIGHING_FIELDS & set(fields):
+        return
+    try:
+        purchases.check_intake_editable(intake)
+    except purchases.PurchaseError as exc:
+        raise LifecycleError(str(exc), exc.status, code=exc.code, **exc.extra) from None
+
+
+def _own_intake(weighing, changes):
+    """The intake an edit of ``changes`` follows (``lock_own_intake``, ``check_own_intake``), or None."""
+    from . import purchases
+
+    if not purchases.INTAKE_WEIGHING_FIELDS & set(changes):
+        return None
+    intake = lock_own_intake(weighing)
+    check_own_intake(intake, changes)
+    return intake
+
+
+def own_intake_edited(intake, weighing, fields, *, actor):
+    """``purchases.on_weighing_edited`` after the save of the weighing (``_own_intake``'s intake)."""
+    if intake is None:
+        return
+    from . import purchases
+
+    try:
+        purchases.on_weighing_edited(intake, weighing, fields, actor=actor)
+    except purchases.PurchaseError as exc:  # e.g. 409 contract_missing with the policy "block"
+        raise LifecycleError(str(exc), exc.status, code=exc.code, **exc.extra) from None
 
 
 def assign_customer(pk, customer, *, actor, expected_version=None):

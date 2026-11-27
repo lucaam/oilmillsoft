@@ -406,7 +406,7 @@ def test_the_draft_validates_its_body(office):
         ({"lines": [line(run, article, 1)], "amount_cash": "5.00"}, 400, "payment_split_mismatch"),
         ({"lines": [line(run, article, 1)], "amount_cash": "5.001", "amount_electronic": "7.00"}, 400, "invalid_decimal"),
         ({"lines": [line(run, article, 1)], "invoice_requested": True}, 400, "customer_required_for_invoice"),
-        ({"lines": [{"tank_id": 3, "units": 1}]}, 409, "bulk_sale_not_available"),
+        ({"lines": [{"tank_id": 3, "units": 1}]}, 409, "bulk_to_consumer_forbidden"),  # Reg. UE 2022/2104 art. 4
         ({"lines": [{"byproduct_id": 999999, "units": 1}]}, 400, "invalid_byproduct"),
     ]
     for body, status, code in cases:

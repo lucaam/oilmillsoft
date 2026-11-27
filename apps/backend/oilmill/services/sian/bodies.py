@@ -129,6 +129,7 @@ def _tank(tank):
 
 def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
     customer = line.customer if line.customer_id else None
+    principal = line.principal_customer if line.principal_customer_id else None
     run = line.bottling_run if line.bottling_run_id else None
     note = line.delivery_note if line.delivery_note_id else None
     ticket = line.ticket if line.ticket_id else None
@@ -151,8 +152,10 @@ def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
         "is_third_party": line.is_third_party,
         "customer": {"id": customer.id, "customer_number": customer.customer_number, "name": customer.full_name,
                      "has_subject_code": bool(customer.sian_subject_code)} if customer is not None else None,
-        # WH-P: the "committente" of a triangulation of the own account (guida v6 p. 83), its id only
+        # WH-P: the "committente" of a triangulation of the own account (guida v6 p. 83): id and number (the
+        # STAFF's page; its name is in the customer's page, never here)
         "principal_customer_id": line.principal_customer_id,
+        "principal_customer": {"id": principal.id, "customer_number": principal.customer_number} if principal is not None else None,
         "tank": _tank(line.tank if line.tank_id else None),
         "tank_to": _tank(line.tank_to if line.tank_to_id else None),
         "lot": {"bottling_run_id": run.id, "lot_code": run.lot_code} if run is not None else None,

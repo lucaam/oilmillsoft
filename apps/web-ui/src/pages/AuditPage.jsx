@@ -101,7 +101,8 @@ export const AUDIT_EVENT_TYPES = [
   'finished_goods.movement_recorded', 'finished_goods.movement_reversed',
   // WH-B: the online booking (requests, the contact's code, confirmations, cancellations, check-in
   // and partita, no-shows, the retention; calendars, closures, the privacy information)
-  'booking.created', 'booking.verified', 'booking.verification_failed', 'booking.code_resent', 'booking.confirmed',
+  'booking.created', 'booking.verified', 'booking.verification_failed', 'booking.code_resent', 'booking.verification_capped',
+  'booking.confirmed',
   'booking.cancelled', 'booking.link_reissued', 'booking.checked_in', 'booking.converted', 'booking.reverted',
   'booking.no_show', 'booking.anonymized', 'booking_calendar.created', 'booking_calendar.updated',
   'booking_closure.created', 'booking_closure.deleted', 'privacy_notice.published',
@@ -110,7 +111,8 @@ export const AUDIT_EVENT_TYPES = [
   // documents and payments)
   'purchase.contract_created', 'purchase.contract_updated', 'purchase.contract_price_added', 'purchase.contract_voided',
   'purchase.contract_file_attached', 'purchase.weighing_account_set', 'purchase.intake_recorded', 'purchase.intake_voided',
-  'purchase.intake_updated', 'purchase.intake_confirmed', 'purchase.intake_priced', 'purchase.intake_approved',
+  'purchase.intake_updated', 'purchase.intake_resynced', 'purchase.intake_confirmed', 'purchase.intake_priced',
+  'purchase.intake_approved',
   'purchase.intake_approval_revoked', 'purchase.partita_extended', 'purchase.own_milling_completed', 'purchase.oil_recorded',
   'purchase.oil_voided', 'sale.recorded', 'sale.voided', 'purchase.document_recorded', 'purchase.document_voided',
   'supplier_payment.recorded', 'supplier_payment.voided',

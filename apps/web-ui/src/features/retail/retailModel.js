@@ -16,7 +16,6 @@ export const SALE_STATUSES = Object.freeze(['draft', 'confirmed', 'voided', 'can
 export const POLICY_CHOICES = Object.freeze({
   retail_require_rt_document: ['require', 'warn'],
   retail_s0_period: ['weekly', 'daily', 'per_sale'],
-  retail_bulk_sale: ['confirm', 'warn'],
   retail_void_roles: ['admins', 'staff'],
 })
 

@@ -487,6 +487,9 @@
       "not_editable": "Il dato non è più modificabile.",
       "weighing_validated": "La pesata è già stata validata.",
       "weighing_in_partita": "La pesata è già in una partita.",
+      "weighing_has_intake": "La pesata ha un'assunzione di olive approvata, pagata o fatturata: revoca prima l'approvazione, il pagamento o il documento.",
+      "own_partita_mixed_supplier": "Una partita conto proprio raccoglie le olive di un solo fornitore.",
+      "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni.",
       "idempotency_key_reused": "Operazione non coerente con un invio precedente.",
       "invalid_precondition": "Versione non valida.",
       "occurred_at_out_of_range": "L'ora dell'operazione è fuori dalla finestra accettata dal server.",
@@ -7522,8 +7525,6 @@
       "retail_s0_period_help": "Guida SIAN v6 p. 53: totale settimanale per lotto, oppure per giorno o per singola vendita.",
       "retail_return_restock": "Il reso torna subito in vendita",
       "retail_return_restock_help": "Spento: il reso va in quarantena (rimessa in vendita da verificare con l'ICQRF).",
-      "retail_bulk_sale": "Olio sfuso al consumatore",
-      "retail_bulk_sale_help": "La regola UE non è verificata: mai un blocco. La vendita di sfuso arriva con il conto proprio.",
       "retail_void_roles": "Chi annulla e registra i resi",
       "retail_void_roles_help": "Annulli, resi e rimesse in vendita.",
       "choices": {
@@ -7535,10 +7536,6 @@
           "weekly": "Settimanale per lotto",
           "daily": "Giornaliera per lotto",
           "per_sale": "Per singola vendita"
-        },
-        "retail_bulk_sale": {
-          "confirm": "Chiedi una conferma",
-          "warn": "Solo un avviso"
         },
         "retail_void_roles": {
           "admins": "Amministratori",
@@ -7567,7 +7564,7 @@
       "rt_customer_mismatch": "Il documento è di un altro cliente.",
       "payment_split_mismatch": "Contanti, POS e non riscosso devono fare il totale.",
       "customer_required_for_invoice": "Una fattura richiede il cliente.",
-      "bulk_sale_not_available": "La vendita di olio sfuso al banco non è ancora disponibile.",
+      "bulk_to_consumer_forbidden": "Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4).",
       "sale_not_draft": "La vendita non è più in bozza.",
       "sale_not_confirmed": "La vendita non è confermata.",
       "sale_voided": "La vendita è annullata.",
@@ -7599,7 +7596,6 @@
       "partial_return": "Reso parziale: il documento originale resta valido per {{available}}.",
       "invoice_requested_after_sale": "Fattura chiesta dopo la vendita (art. 22 DPR 633/72): verifica con il commercialista.",
       "invoice_double_count_unverified": "Fattura e documento commerciale della stessa vendita: come non contare due volte i corrispettivi è da verificare.",
-      "bulk_to_consumer": "Olio sfuso al consumatore: la regola UE non è verificata.",
       "sale_category_pending": "Il lotto {{lot_code}} è in attesa di classificazione.",
       "cash_split_suspect": "Contanti dello stesso cliente vicini alla soglia ({{total}}): conferma con una nota.",
       "byproduct_unverified": "Il sottoprodotto non è verificato come tale (art. 184-bis)."
@@ -8551,6 +8547,7 @@
       "booking_verified": "Contatto della prenotazione verificato",
       "booking_verification_failed": "Codice della prenotazione errato",
       "booking_code_resent": "Nuovo codice della prenotazione",
+      "booking_verification_capped": "Codici della prenotazione oltre il limite del giorno",
       "booking_confirmed": "Prenotazione confermata",
       "booking_cancelled": "Prenotazione annullata",
       "booking_link_reissued": "Nuovo link di gestione della prenotazione",
@@ -8573,6 +8570,7 @@
       "purchase_intake_recorded": "Assunzione di olive registrata",
       "purchase_intake_voided": "Assunzione di olive stornata",
       "purchase_intake_updated": "Assunzione di olive modificata",
+      "purchase_intake_resynced": "Assunzione allineata alla pesata modificata",
       "purchase_intake_confirmed": "Avvisi dell'assunzione confermati",
       "purchase_intake_priced": "Assunzione di olive valorizzata",
       "purchase_intake_approved": "Prezzo dell'assunzione approvato",

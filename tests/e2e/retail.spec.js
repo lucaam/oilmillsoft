@@ -6,7 +6,8 @@ const { millDay } = require('./helpers/byproducts')
 // WH-R, the counter sale with the cash register (docs/specs/parere-ondata-h.md §5): the office sells
 // two bottles of a lot of the mill and copies the document the till printed, the stock goes down; a
 // return with the restock off goes to quarantine; a void by the office is refused while the policy
-// says administrators; the S0 draft of the week appears for the lot. The data come through the API
+// says administrators; the S0 draft of the week appears for the lot; bulk oil to a consumer is refused
+// for good and the rules of the counter have no choice about it. The data come through the API
 // as an administrator: the mill's own oil (an opening balance of the mill), a lot of 0.75 L bottles,
 // an article and its price item in the list in force (deactivated after the spec), the policy
 // restored after it. Every run uses its own register serial, so the documents never collide.
@@ -191,6 +192,27 @@ test('WH-R-4: the S0 draft of the week appears for the lot', async ({ page }) =>
   } finally {
     await office.dispose()
   }
+})
+
+test('WH-R-5: bulk oil is never sold to a consumer and the rules of the counter offer no choice on it', async ({ page }) => {
+  // Reg. UE 2022/2104 art. 4 par. 1: the final consumer gets packages of at most 5 L (domain review of wave H)
+  const office = await apiAs('office')
+  try {
+    const tank = await withAdmin((b) => b.createTank())
+    const refused = await office.post('/api/v1/retail/sales/', { lines: [{ tank_id: tank.id, units: 1 }] })
+    expect(refused.status()).toBe(409)
+    const body = await refused.json()
+    expect(body.code).toBe('bulk_to_consumer_forbidden')
+    expect(body.detail).toContain('2022/2104')
+  } finally {
+    await office.dispose()
+  }
+  await loginAs(page, 'admin')
+  await page.goto('/admin_policies')
+  await page.locator('[data-test-subj="admin-policies-tab-retail"]').click()
+  const panel = page.locator('[data-test-subj="policy-retail-panel"]')
+  await expect(panel.locator('[data-test-subj="policy-retail-retail_s0_period"]')).toBeVisible()
+  await expect(panel.locator('[data-test-subj="policy-retail-retail_bulk_sale"]')).toHaveCount(0)
 })
 
 // measured until it holds (as responsive.spec.js): a layout switch can replace the element; the cart's
