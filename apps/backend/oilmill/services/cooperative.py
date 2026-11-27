@@ -36,9 +36,15 @@ else the policy ``member_delivery_default``: ``contribution``), only for an acti
 is in no partita. ``record_contribution`` makes a validated own weighing a contribution (or turns its
 open purchase into one).
 
-**Prevalence** (§2.2 point 7): the kg (and the value) contributed by the members over the products
-acquired (contributions + purchases); below ``prevalence_warning_ratio`` the info
-``prevalence_below_threshold`` (art. 2513 c.c. not read: informative only).
+**Prevalence** (§2.2 point 7, domain review M-4): per financial year (``social_year_start_month``), the kg
+and the value contributed by the members over the products acquired and produced (the own harvest in the
+kg), the services exchange and, with both, their weighted mean; below ``prevalence_warning_ratio`` the
+info ``prevalence_below_threshold``, for the goods only when the kg and the value are below it (art. 2513
+c.c. not read: informative only).
+
+The fix round also adds: the delivery a member's weighing will get, read only before its validation
+(``delivery_preview``), ``investor_contribution`` for a socio sovventore who contributes, and the
+proposal of the member's ``withholding_eligible`` (``withholding_proposal``, confirmed by the user).
 
 Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the weighing when the path holds one,
 the customer FOR NO KEY UPDATE (``credits.lock_customer``), the member, its rows. The audit
@@ -47,6 +53,8 @@ notes; the event ``cooperative.updated`` carries ids only, after the commit.
 """
 
 import logging
+import re
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
@@ -55,6 +63,7 @@ from django.utils import timezone
 
 from ..models import (
     AdminPolicy,
+    AppConfiguration,
     Campaign,
     Customer,
     Member,
@@ -62,6 +71,9 @@ from ..models import (
     MemberShareMovement,
     OilPurchase,
     OliveIntake,
+    QueueTicket,
+    SettlementLine,
+    SettlementPlan,
     Weighing,
 )
 from . import credits, numbering, staff_alerts
@@ -142,6 +154,16 @@ def campaign_of(value, field="campaign_id"):
     return campaign
 
 
+def social_year(day, current=None):
+    """``(start, end)`` of the cooperative's financial year (esercizio sociale) holding ``day``: from the 1st
+    of ``social_year_start_month`` (July by default, as the campaign) for twelve months."""
+    month = (current or policy()).social_year_start_month or 7
+    year = day.year if day.month >= month else day.year - 1
+    start = date(year, month, 1)
+    following = date(year + 1, month, 1)
+    return start, following - timedelta(days=1)
+
+
 def parse_count(value, field, *, required=False, maximum=MAX_SHARES):
     if value in (None, ""):
         if required:
@@ -164,7 +186,8 @@ def member_snapshot(member) -> dict:
     return {"member_id": member.id, "member_number": member.number, "customer_id": member.customer_id,
             "category": member.category, "status": member.status,
             "admission_date": member.admission_date.isoformat(),
-            "exit_date": member.exit_date.isoformat() if member.exit_date else None}
+            "exit_date": member.exit_date.isoformat() if member.exit_date else None,
+            "withholding_eligible": member.withholding_eligible}
 
 
 def _locked_member(member_id):
@@ -257,7 +280,36 @@ def admit_member(data, *, actor):
 
 
 MEMBER_EDITABLE = ("category", "application_date", "admission_resolution", "admission_resolution_date", "notes",
-                   "exit_cause", "exit_resolution", "exit_resolution_date")
+                   "exit_cause", "exit_resolution", "exit_resolution_date", "withholding_eligible")
+NATURAL_PERSON_CODE = re.compile(r"^[A-Z]{6}[0-9LMNPQRSTUV]{2}[A-EHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$")
+
+
+def withholding_proposal(member) -> dict:
+    """What the data say of the member's ``withholding_eligible`` (domain review A-3; the user confirms it):
+    ``{proposed, reason}``. A natural person (a personal tax code of 16 characters) who is not an
+    entrepreneur of art. 65 c. 1 TUIR (an ordinary or flat-rate VAT regime) is proposed; an agricultural
+    producer with agrarian income seems included (to be verified with the commercialista); a company never;
+    an unknown regime proposes nothing."""
+    customer = member.customer
+    code = (customer.tax_code or "").strip().upper()
+    if code and not NATURAL_PERSON_CODE.match(code):
+        return {"proposed": False, "reason": "not_a_natural_person"}
+    regime = customer.vat_regime
+    if regime in (Customer.VAT_REGIME_ORDINARY, Customer.VAT_REGIME_FLAT_RATE):
+        return {"proposed": False, "reason": "entrepreneur_art_65"}
+    if regime == Customer.VAT_REGIME_PRIVATE:
+        return {"proposed": True, "reason": "natural_person"}
+    if regime in (Customer.VAT_REGIME_AGRI_EXEMPT, Customer.VAT_REGIME_AGRI_SPECIAL):
+        return {"proposed": True, "reason": "agrarian_income_to_verify"}
+    return {"proposed": None, "reason": "vat_regime_unknown"}
+
+
+def contribution_warnings(member) -> list:
+    """The warnings of a member's contribution: ``investor_contribution`` for a socio sovventore (domain review
+    B-6, L. 59/1992 not read: it is not blocked)."""
+    if member is not None and member.category == Member.CATEGORY_INVESTOR:
+        return [{"code": "investor_contribution", "severity": "warning", "member_number": member.number}]
+    return []
 
 
 def update_member(member_id, data, *, actor):
@@ -285,6 +337,12 @@ def update_member(member_id, data, *, actor):
                                                          required=False)
         if "notes" in data:
             member.notes = parse_text(data.get("notes"), "notes")
+        if "withholding_eligible" in data:
+            value = data.get("withholding_eligible")
+            if value is not None and not isinstance(value, bool):
+                raise CooperativeError(400, "invalid_value", "withholding_eligible: vero, falso o null.",
+                                       field="withholding_eligible")
+            member.withholding_eligible = value
         exit_fields = {"exit_cause", "exit_resolution", "exit_resolution_date"} & set(data)
         if exit_fields and member.status == Member.STATUS_ACTIVE:
             raise CooperativeError(409, "member_not_exited", "Il socio è attivo: l'uscita si registra con la sua azione.")
@@ -745,6 +803,39 @@ def intake_kind(weighing):
     return None
 
 
+def delivery_preview(weighing) -> dict | None:
+    """What the validation will make of a member's weighing (the domain review's condition on the API-only
+    choice: the office sees it, read only, before validating; the default changes the SIAN code):
+    ``{mode, source, member_number, sian}`` with ``mode`` ``contribution`` (A1), ``service`` (T0A/T0B) or
+    ``purchase`` (an own weighing of a member whose default is the service: WH-P's A1 of a purchase) and
+    ``source`` ``chosen`` (``set_weighing_delivery``), ``commitment`` or ``policy``; None for a weighing that
+    is not a member's, while the cooperative is off, or once validated (what it became is on the weighing)."""
+    current = policy()
+    if not is_on(current) or weighing.customer_id is None or weighing.is_validated:
+        return None
+    member = member_of(weighing.customer_id)
+    if member is None:
+        return None
+    day = local_day(weighing.occurred_at)
+    base = {"member_number": member.number, "member_active": member.active_on(day)}
+    explicit = weighing.member_delivery
+    if explicit:
+        mode, source = explicit, "chosen"
+    elif not member.active_on(day) or weighing.queue_ticket_id is not None:
+        mode, source = (SERVICE if weighing.account == Weighing.ACCOUNT_THIRD_PARTY else "purchase"), "policy"
+    else:
+        committed = (MemberCommitment.objects.filter(member=member, campaign=Campaign.for_date(day))
+                     .values_list("delivery_mode", flat=True).first() or "")
+        default = committed or current.member_delivery_default
+        source = "commitment" if committed else "policy"
+        if default == CONTRIBUTION:
+            mode = CONTRIBUTION
+        else:
+            mode = SERVICE if weighing.account == Weighing.ACCOUNT_THIRD_PARTY else "purchase"
+    sian = {CONTRIBUTION: "A1", SERVICE: "T0A/T0B", "purchase": "A1"}[mode]
+    return {**base, "mode": mode, "source": source, "sian": sian}
+
+
 def record_contribution(data, *, actor):
     """``POST /cooperative/contributions/`` ``{weighing_id}``: a validated own weighing of an active
     member becomes a contribution: its intake recorded, or its open purchase turned into one (409
@@ -781,7 +872,7 @@ def record_contribution(data, *, actor):
             day = local_day(intake.received_at)
             before = purchases.intake_snapshot(intake)
             warnings = purchases.fascicolo_warnings(OliveIntake.KIND_CONTRIBUTION, supplier, day) + \
-                purchases.trader_warnings(weighing, supplier)
+                purchases.trader_warnings(weighing, supplier) + contribution_warnings(member)
             codes = {warning["code"] for warning in warnings}
             intake.kind, intake.contract, intake.warnings = OliveIntake.KIND_CONTRIBUTION, None, warnings
             intake.acknowledged = [code for code in (intake.acknowledged or []) if code in codes]
@@ -826,37 +917,104 @@ def _ratio(part, total):
     return (Decimal(part) / Decimal(total)).quantize(Decimal("0.0001"))
 
 
-def prevalence(campaign, *, current=None) -> dict:
-    """The mutual prevalence of ``campaign`` (§2.2 point 7): the kg (and the value) contributed by the
-    members over the olives acquired (contributions and purchases; the own harvest stays out), the
-    value with the bulk oil bought too; ``prevalence_below_threshold`` under the policy's ratio."""
-    from .cooperative_settlement import approved_values
+def _percent(ratio):
+    return None if ratio is None else str((ratio * 100).quantize(Decimal("0.1")))
 
+
+def _services_exchange(start, end, member_customers):
+    """``(members, total)``: the taxable of the services (the conto terzi partite, their charges closed) of
+    the financial year, the members' and everybody's."""
+    from . import pricing
+
+    vat, catalog, config = pricing.VatContext(eager=True), pricing.PriceCatalog(), AppConfiguration.get_current()
+    tickets = (QueueTicket.objects.filter(account=QueueTicket.ACCOUNT_THIRD_PARTY, charges_closed_at__isnull=False,
+                                          created_at__gte=day_start(start), created_at__lt=day_start(end + timedelta(days=1)))
+               .select_related("campaign", "customer").prefetch_related("weighings", "charges__item"))
+    members, total = ZERO, ZERO
+    for ticket in tickets:
+        amount = pricing.taxable_total(ticket, vat=vat, catalog=catalog, config=config)
+        if not amount:
+            continue
+        total += amount
+        if ticket.customer_id in member_customers:
+            members += amount
+    return money(members), money(total)
+
+
+def prevalence(campaign=None, *, year=None, current=None) -> dict:
+    """The mutual prevalence of a financial year (§2.2 point 7, domain review M-4; arts. 2512-2513 c.c. not
+    read: information only): the year (``social_year_start_month``) that holds ``campaign``'s start, or
+    starts in ``year``.
+
+    - **Goods**: the kg contributed by the members over the olives acquired and produced (contributions,
+      purchases and the own harvest), and their value (the approved plans' lines of the contributions of
+      the year) over the value acquired (the purchases of olives and bulk oil; the own harvest has none);
+    - **services**: the taxable of the members' conto terzi partite over all of them;
+    - with both exchanges, their **weighted mean** on the values: (members' value + members' services) /
+      (value acquired + services).
+
+    ``prevalence_below_threshold`` under ``prevalence_warning_ratio``: on the weighted mean when there is one,
+    else on the goods only when the kg **and** the value are below it (the value missing, the kg alone),
+    else on the services."""
     current = current or policy()
-    intakes = OliveIntake.objects.filter(campaign=campaign, voided_at__isnull=True)
-    members_kg = intakes.filter(kind=OliveIntake.KIND_CONTRIBUTION).aggregate(kg=Sum("kg"))["kg"] or ZERO
-    purchases_kg = intakes.filter(kind=OliveIntake.KIND_PURCHASE).aggregate(kg=Sum("kg"))["kg"] or ZERO
-    members_value = money(sum(approved_values(campaign).values(), ZERO))
+    if year is not None:
+        start, end = social_year(date(int(year), current.social_year_start_month or 7, 1), current)
+    else:
+        campaign = campaign or Campaign.current()
+        start, end = social_year(campaign.start_date, current)
+    after = day_start(end + timedelta(days=1))
+    intakes = OliveIntake.objects.filter(voided_at__isnull=True, received_at__gte=day_start(start), received_at__lt=after)
+
+    def kg_of(kind):
+        return intakes.filter(kind=kind).aggregate(kg=Sum("kg"))["kg"] or ZERO
+
+    members_kg, purchases_kg, own_kg = (kg_of(OliveIntake.KIND_CONTRIBUTION), kg_of(OliveIntake.KIND_PURCHASE),
+                                        kg_of(OliveIntake.KIND_OWN_HARVEST))
+    members_value = money(SettlementLine.objects.filter(
+        plan__status=SettlementPlan.STATUS_APPROVED, intake__in=intakes.filter(kind=OliveIntake.KIND_CONTRIBUTION))
+        .aggregate(total=Sum("value"))["total"] or ZERO)
     purchases_value = money((intakes.filter(kind=OliveIntake.KIND_PURCHASE, amount__isnull=False)
                              .aggregate(total=Sum("amount"))["total"] or ZERO)
-                            + (OilPurchase.objects.filter(campaign=campaign, voided_at__isnull=True, amount__isnull=False)
+                            + (OilPurchase.objects.filter(voided_at__isnull=True, amount__isnull=False,
+                                                          purchased_at__gte=day_start(start), purchased_at__lt=after)
                                .aggregate(total=Sum("amount"))["total"] or ZERO))
-    kg_ratio = _ratio(members_kg, members_kg + purchases_kg)
+    member_customers = set(Member.objects.values_list("customer_id", flat=True))
+    services_members, services_total = _services_exchange(start, end, member_customers)
+    kg_ratio = _ratio(members_kg, members_kg + purchases_kg + own_kg)
     value_ratio = _ratio(members_value, members_value + purchases_value) if members_value > 0 else None
-    threshold = current.prevalence_warning_ratio
+    services_ratio = _ratio(services_members, services_total)
+    goods_total = members_value + purchases_value
+    weighted = (_ratio(members_value + services_members, goods_total + services_total)
+                if goods_total > 0 and services_total > 0 else None)
+    threshold = Decimal(current.prevalence_warning_ratio)
     warnings = []
-    for basis, ratio in (("kg", kg_ratio), ("value", value_ratio)):
-        if ratio is not None and ratio < threshold:
-            warnings.append({"code": "prevalence_below_threshold", "severity": "info", "basis": basis,
-                             "ratio_percent": str((ratio * 100).quantize(Decimal("0.1"))),
-                             "threshold_percent": str((Decimal(threshold) * 100).quantize(Decimal("0.1")))})
-    percent = (lambda ratio: None if ratio is None else str((ratio * 100).quantize(Decimal("0.1"))))
+
+    def below(basis, ratio, **extra):
+        warnings.append({"code": "prevalence_below_threshold", "severity": "info", "basis": basis,
+                         "ratio_percent": _percent(ratio), "threshold_percent": _percent(threshold), **extra})
+
+    if weighted is not None:
+        if weighted < threshold:
+            below("weighted", weighted)
+    elif kg_ratio is not None or value_ratio is not None:
+        kg_below = kg_ratio is None or kg_ratio < threshold
+        value_below = value_ratio is None or value_ratio < threshold
+        if kg_below and value_below:
+            below("goods", min(ratio for ratio in (kg_ratio, value_ratio) if ratio is not None),
+                  kg_ratio_percent=_percent(kg_ratio), value_ratio_percent=_percent(value_ratio))
+    elif services_ratio is not None and services_ratio < threshold:
+        below("services", services_ratio)
+    label = campaign.label if campaign is not None else None
     return {
-        "campaign_id": campaign.id, "campaign": campaign.label,
-        "members_kg": kg_text(members_kg), "purchases_kg": kg_text(purchases_kg), "kg_ratio_percent": percent(kg_ratio),
+        "campaign_id": campaign.id if campaign is not None else None, "campaign": label,
+        "period_start": start.isoformat(), "period_end": end.isoformat(),
+        "members_kg": kg_text(members_kg), "purchases_kg": kg_text(purchases_kg), "own_kg": kg_text(own_kg),
+        "kg_ratio_percent": _percent(kg_ratio),
         "members_value": text(members_value), "purchases_value": text(purchases_value),
-        "value_ratio_percent": percent(value_ratio),
-        "threshold_percent": str((Decimal(threshold) * 100).quantize(Decimal("0.1"))), "warnings": warnings,
+        "value_ratio_percent": _percent(value_ratio),
+        "services_members": text(services_members), "services_total": text(services_total),
+        "services_ratio_percent": _percent(services_ratio), "weighted_ratio_percent": _percent(weighted),
+        "threshold_percent": _percent(threshold), "warnings": warnings,
     }
 
 

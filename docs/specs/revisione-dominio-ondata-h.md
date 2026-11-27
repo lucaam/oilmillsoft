@@ -157,6 +157,8 @@ Le correzioni sono nel giro `fase-3/h-fix-dom` (migrazioni `0131`-`0133`); B-5 e
 
 `esperto-frantoio`, 27/11/2026, su `fase-3/wave-h-int` @ `4960a03`, rispetto a [parere-ondata-h.md](parere-ondata-h.md) §2.
 
+Le correzioni sono nel giro `fase-3/h-fix-coop` (migrazioni `0123`-`0124`), con i rilievi della code review del pacchetto. Per B-1 la politica `member_price_vat_mode` (`net`, il default, o `gross`) resta **(da verificare con il commercialista)**; per B-3 si è scelto il rifiuto (`member_flat_rate_unsupported`).
+
 ## Fonti consultate il 27/11/2026
 
 - DPR 633/72 art. 34, testo vigente fino al 31/12/2026: https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art34!vig=2026-11-27

@@ -4896,7 +4896,8 @@
       "self_invoice": "Molenda self-invoice",
       "credit_note": "Credit note",
       "bulk_sale": "Bulk sale",
-      "purchase": "Purchase self-invoice"
+      "purchase": "Purchase self-invoice",
+      "member_settlement": "On the member's behalf"
     },
     "receipt_kinds": {
       "RC": "Delivery receipt",
@@ -4996,7 +4997,9 @@
       "empty_all": "No e-invoices.",
       "search": "Search",
       "search_placeholder": "Number (A/12), customer",
-      "empty_search": "No invoice found for “{{q}}”."
+      "empty_search": "No invoice found for “{{q}}”.",
+      "source": "Source",
+      "all_sources": "All sources"
     },
     "checks": {
       "errors_title_one": "{{count}} problem blocks the generation",
@@ -6338,7 +6341,9 @@
         "taxable_amount": "Taxable",
         "vat_amount": "VAT",
         "total_amount": "Total"
-      }
+      },
+      "member_settlement_ref": "member no. {{number}}: {{kind}} #{{id}}",
+      "member_settlement_short": "member settlement #{{id}}"
     },
     "payments": {
       "description": "The payments to the suppliers, allocated to the approved intakes and the oil purchases, with the cash limit and the legal due dates (Legislative Decree 198/2021 art. 4).",
@@ -6369,7 +6374,9 @@
       "void_help": "Its allocations stop counting.",
       "void_kind": "Why it is voided",
       "void_failed": "Payment not voided",
-      "voided": "Payment voided"
+      "voided": "Payment voided",
+      "member_vat_rate": "VAT rate of the member's product",
+      "member_vat_rate_help": "For a member in the ordinary regime: the invoice on its behalf uses this rate (to be verified)."
     },
     "payables": {
       "title": "Suppliers' due dates",
@@ -6403,7 +6410,14 @@
       "trader_at": "trader's acquisition: {{time}}",
       "checks": "Checks of the delivery",
       "checks_failed": "Could not read the delivery's checks",
-      "trader_at_missing": "trader's acquisition time missing"
+      "trader_at_missing": "trader's acquisition time missing",
+      "member_delivery_contribution": "Member no. {{number}}: at the validation it will be a contribution ({{sian}}).",
+      "member_delivery_service": "Member no. {{number}}: at the validation it will be a service, conto terzi ({{sian}}).",
+      "member_delivery_purchase": "Member no. {{number}}: at the validation it will be a purchase of the mill ({{sian}}).",
+      "member_delivery_source_chosen": "Chosen for this weighing.",
+      "member_delivery_source_commitment": "From the member's commitment of the campaign.",
+      "member_delivery_source_policy": "From the cooperative's rule: it changes the SIAN code.",
+      "member_delivery_inactive": "The member is not active on the weighing's day."
     },
     "policy": {
       "title": "Own account",
@@ -6566,7 +6580,8 @@
       "not_found": "Not found.",
       "invalid_value": "Invalid value.",
       "invalid_decimal": "Invalid number.",
-      "invalid_date": "Invalid date."
+      "invalid_date": "Invalid date.",
+      "permission_denied": "The members' settlements are paid from the Cooperative (administrators)."
     },
     "warnings": {
       "generic": "Warning ({{code}})",
@@ -6591,13 +6606,33 @@
       "invoice_suggestion": "Suggested invoice: TD01 by {{td01_due}} or TD24 by {{td24_due}}.",
       "dop_requires_b3": "PDO/PGI oil: the milling uses B3 anyway.",
       "recipient_address_missing": "The recipient has no address: complete it before printing the DDT.",
-      "ddt_backdated": "DDT dated {{days}} days ago."
+      "ddt_backdated": "DDT dated {{days}} days ago.",
+      "member_vat_rate_pending": "VAT on the member's behalf to be determined: what is owed has no VAT until the datum is there.",
+      "MEMBER_INVOICE_MISSING": "The member's invoice of the payment of {{paid_on}} is missing.",
+      "member_payment_terms_198": "Payment beyond {{terms_days}} days from the first contribution (to be verified).",
+      "negative_balance": "Balance owed by the member.",
+      "member_invoice_not_created": "Payment recorded without the invoice on the member's behalf: create it from the Cooperative.",
+      "member_invoice_draft": "Draft invoice on the member's behalf no. {{einvoice_id}}.",
+      "member_series_unverified": "One series for every member: to be verified with the accountant.",
+      "member_invoice_expected": "The member issues its own invoice.",
+      "member_invoice_not_due": "Private member: no invoice.",
+      "vat_rate_unverified": "The member's rate is to be verified.",
+      "member_ordinary_effettuazione_unverified": "Member in the ordinary regime: the operation at the payment is to be verified.",
+      "cooperative_vat_regime_unknown": "The cooperative's VAT regime is not stated.",
+      "ristorno_service_credit_note": "Ristorno of the services: a TD04 credit note by hand (to be verified).",
+      "ristorno_vat_unverified": "VAT treatment of the ristorno to be verified.",
+      "investor_contribution": "Contribution of an investor member: to be verified."
     },
     "tanks": {
       "reserved_third_party": "reserved for customers' oil",
       "reserved_warning": "Tank {{tank}} is reserved for customers' oil",
       "reserved_own_help": "The mill's own oil can still go there: the milling records it with the warning. Choose another tank if this is not intended.",
       "reserved_purchase_help": "A purchase into this tank asks for a confirmation with a reason. Choose another tank if this is not intended."
+    },
+    "settlement_kinds": {
+      "advance": "advance",
+      "balance": "balance",
+      "ristorno": "ristorno"
     },
     "_owner": "WH-P"
   },
@@ -6666,7 +6701,22 @@
       "ristorno_withholding_off": "No",
       "ristorno_withholding_on": "Yes",
       "prevalence_warning_ratio": "Prevalence threshold",
-      "prevalence_warning_ratio_help": "Below this ratio of the members' contributions to the products acquired a warning appears (0.50 = 50%)."
+      "prevalence_warning_ratio_help": "Below this ratio of the members' contributions to the products acquired a warning appears (0.50 = 50%).",
+      "member_price_vat_mode": "VAT of the deliberated price",
+      "member_price_vat_mode_help": "To be verified with the accountant. Taxable: the member gets the VAT on top; VAT included: the invoice takes it out.",
+      "member_price_vat_mode_net": "Taxable, VAT on top",
+      "member_price_vat_mode_gross": "VAT included",
+      "cooperative_vat_regime": "The cooperative's VAT regime",
+      "cooperative_vat_regime_help": "The compensation rate holds for a member in the special regime only towards a cooperative in the special regime (art. 34 c. 1); for an exempt member always.",
+      "cooperative_vat_regime_unknown": "Not stated",
+      "cooperative_vat_regime_special": "Special regime (art. 34)",
+      "cooperative_vat_regime_ordinary": "Ordinary regime",
+      "cooperative_vat_regime_unknown_warning": "The cooperative's VAT regime is not stated: the compensation rate applies, to be verified with the accountant.",
+      "social_year_start_month": "Month the financial year starts",
+      "social_year_start_month_help": "1 to 12, on day 1: the period of the prevalence and of the ristorni's deduction note (7 as the campaign).",
+      "invalid_month": "A month from 1 to 12.",
+      "vat_title": "VAT of the contributions",
+      "vat_note": "Choices to be verified with the accountant: the invoices total the payments, their taxables the settled value."
     },
     "members": {
       "description": "The members' book: the admission with its resolution, the exit with its date and cause, the documents in the protected archive. Personal data: administrators only.",
@@ -6708,7 +6758,20 @@
       "exit_resolution": "Resolution",
       "exit_save": "Record the exit",
       "exited": "Exit recorded.",
-      "exit_failed": "Exit not recorded."
+      "exit_failed": "Exit not recorded.",
+      "document_download": "Download",
+      "document_download_failed": "Could not download the document",
+      "withholding": "Withholding on the ristorni to capital",
+      "withholding_saved": "Withholding choice saved",
+      "withholding_failed": "Withholding choice not saved",
+      "withholding_proposal_natural_person": "From the data: a natural person who is not an entrepreneur. Confirm the choice.",
+      "withholding_proposal_agrarian_income_to_verify": "From the data: an agricultural producer, a natural person; with agrarian income it seems included (to be verified with the accountant).",
+      "withholding_proposal_entrepreneur_art_65": "From the data: an entrepreneur (art. 65 c. 1 TUIR), excluded.",
+      "withholding_proposal_not_a_natural_person": "From the data: not a natural person, excluded.",
+      "withholding_proposal_vat_regime_unknown": "VAT regime not stated: no proposal.",
+      "withholding_unset": "Not confirmed",
+      "withholding_true": "Applies (a natural person, not an entrepreneur)",
+      "withholding_false": "Does not apply"
     },
     "categories": {
       "cooperator": "Cooperator",
@@ -6783,7 +6846,11 @@
       "by_kg": "By quantity",
       "by_value": "By value",
       "members_kg": "Contributed by members",
-      "purchases_kg": "Bought from third parties"
+      "purchases_kg": "Bought from third parties",
+      "own_kg": "Own production",
+      "by_services": "Services to members",
+      "weighted": "Weighted mean",
+      "period": "Financial year from {{from}} to {{to}}"
     },
     "commitments": {
       "title": "Contribution commitments",
@@ -6834,7 +6901,19 @@
       "vat_rate_help": "Only for a member in the ordinary or flat-rate regime: the others take the compensation rate.",
       "paid_with_draft": "Payment recorded: draft invoice no. {{id}} on the member's behalf.",
       "paid_ok": "Payment recorded.",
-      "pay_failed": "Payment not recorded."
+      "pay_failed": "Payment not recorded.",
+      "payable": "Owed",
+      "vat_at": "VAT {{rate}}",
+      "vat_pending": "VAT to be determined",
+      "create_invoice": "Create the invoice of {{date}}",
+      "vat_mode_net": "Deliberated price is a taxable (to be verified): value {{value}}, owed {{payable}} with VAT at {{rate}}.",
+      "vat_mode_gross": "Deliberated price includes VAT (to be verified): owed {{payable}}, the invoice takes out the VAT at {{rate}}.",
+      "amount_help": "Residual {{residual}}. Empty: the server pays the residual.",
+      "amount_by_rate": "With the rate given the server computes the residual, VAT included.",
+      "invoice_title": "Invoice on behalf of member no. {{number}}, payment of {{date}}",
+      "invoice_note": "The invoice totals the payment ({{amount}}) and takes its VAT out.",
+      "invoice_save": "Create the draft",
+      "invoice_failed": "Invoice not created"
     },
     "settlement_kinds": {
       "advance": "Advance",
@@ -7004,12 +7083,24 @@
       "invalid_date": "Invalid date.",
       "invalid_value": "Invalid value.",
       "allocation_exceeds_residual": "The amount exceeds the residual ({{residual}}).",
-      "not_found": "Not found."
+      "not_found": "Not found.",
+      "intake_settled": "The contribution is settled already or the member has advances in the campaign: void them first, or correct with an adjustment.",
+      "plan_members_changed": "A member of the settlement changed meanwhile: try again.",
+      "vat_mode_mixed": "The member has settlements with the other VAT mode of the price: void them or set the mode back.",
+      "payment_changed": "The payment has an invoice just created: try again.",
+      "member_flat_rate_unsupported": "Flat-rate member: no invoice on its behalf (nature N2.2 to be verified).",
+      "member_invoice_mode_member": "With the policy \"the member invoices\" the invoice is the member's.",
+      "already_invoiced": "The payment already has its invoice on the member's behalf.",
+      "payment_voided": "The payment is voided.",
+      "permission_denied": "The members' settlements are the administrators'.",
+      "invalid_plan": "The plan is not the campaign's.",
+      "lines_required": "The payment pays no settlement of contributions.",
+      "member_invoice_not_due": "Private member: no invoice on its behalf."
     },
     "warnings": {
       "share_value_out_of_statute": "The member's capital {{subscribed}} € is outside the statute's values.",
       "commitment_shortfall": "{{shortfall_kg}} kg short of the commitment.",
-      "prevalence_below_threshold": "Prevalence by {{basis}} at {{ratio_percent}}%, below the {{threshold_percent}}% threshold.",
+      "prevalence_below_threshold": "Prevalence at {{ratio_percent}} %, below the threshold of {{threshold_percent}} % (information only).",
       "advance_exceeds_estimate": "The advances ({{advances}} € given + {{amount}} €) exceed {{limit}} €, the limit on the estimated value of {{estimate}} €.",
       "negative_balance": "Balance owed by member no. {{member_number}}: {{amount}} € (the handling of the difference is to be verified).",
       "pool_mismatch": "An organic or certified contribution goes into another pool.",
@@ -7026,7 +7117,19 @@
       "ristorno_withholding_due": "Withholding to pay by {{due_on}}.",
       "ristorno_not_fully_allocated": "Allocated {{allocated}} € of {{total_amount}} €.",
       "olive_trader_delivery_late": "The trader's delivery is beyond the six hours.",
-      "trader_time_missing": "The trader's purchase time is missing."
+      "trader_time_missing": "The trader's purchase time is missing.",
+      "estimate_partial": "Partial estimate: the plan values €{{estimate}} on the contributions it can settle.",
+      "advance_without_estimate": "No estimate of the contributions' value: confirm the advance with a reason.",
+      "member_vat_rate_pending": "VAT on the member's behalf still to be determined: what is owed has no VAT until the datum is there.",
+      "member_invoice_not_created": "Payment recorded without the invoice on the member's behalf: {{reason_text}}. Create it later from the settlement.",
+      "member_series_unverified": "Series {{series}} shared by every member: to be verified with the accountant.",
+      "member_ordinary_effettuazione_unverified": "Member in the ordinary regime: whether the operation is effected at the payment is to be verified (art. 34 c. 11).",
+      "cooperative_vat_regime_unknown": "The cooperative's VAT regime is not stated: the compensation rate applies (administrative rules).",
+      "ristorno_service_credit_note": "Ristorno of the services: no invoice on the member's behalf; prepare the TD04 credit note by hand (to be verified).",
+      "ristorno_capital_vat_unverified": "Part to capital (€{{capital}}): VAT and withholding to be verified.",
+      "withholding_eligibility_unconfirmed": "No withholding for members no. {{member_numbers}}: first confirm they are natural persons who are not entrepreneurs.",
+      "investor_contribution": "Member no. {{member_number}} is an investor: the contribution is to be verified.",
+      "contribution_voided": "Contribution voided: the adjustment takes its value back."
     },
     "_owner": "WH-C"
   },
@@ -9053,6 +9156,7 @@
       "cooperative_advance_recorded": "Advance to a member recorded",
       "cooperative_settlement_voided": "Advance to a member voided",
       "cooperative_member_invoice_linked": "Member's invoice linked",
+      "cooperative_member_invoice_created": "Invoice on the member's behalf created after the payment",
       "cooperative_ristorno_created": "Ristorno recorded",
       "cooperative_ristorno_allocated": "Ristorno allocated",
       "cooperative_ristorno_approved": "Ristorno approved",

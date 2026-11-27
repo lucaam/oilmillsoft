@@ -335,6 +335,8 @@ WAVE_H_POLICY_DEFAULTS = {
         "cooperative_mode": "off", "member_delivery_default": "contribution", "share_nominal_value": None,
         "share_value_min": None, "share_value_max": None, "advance_max_ratio": D("0.80"),
         "member_invoice_mode": "cooperative_issues", "ristorno_withholding": "off", "prevalence_warning_ratio": D("0.50"),
+        # the WH-C fix round (migration 0123): the VAT of the price, the cooperative's regime, its financial year
+        "member_price_vat_mode": "net", "cooperative_vat_regime": "unknown", "social_year_start_month": 7,
     },
     "booking": {
         "booking_enabled": False, "booking_confirmation": "verify_contact", "booking_capacity_ratio": D("0.80"),

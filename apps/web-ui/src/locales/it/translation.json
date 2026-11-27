@@ -4896,7 +4896,8 @@
       "self_invoice": "Autofattura molenda",
       "credit_note": "Nota di credito",
       "bulk_sale": "Vendita di sfuso",
-      "purchase": "Autofattura acquisti"
+      "purchase": "Autofattura acquisti",
+      "member_settlement": "Per conto del socio"
     },
     "receipt_kinds": {
       "RC": "Ricevuta di consegna",
@@ -4996,7 +4997,9 @@
       "empty_all": "Nessuna fattura elettronica.",
       "search": "Cerca",
       "search_placeholder": "Numero (A/12), cliente",
-      "empty_search": "Nessuna fattura trovata per «{{q}}»."
+      "empty_search": "Nessuna fattura trovata per «{{q}}».",
+      "source": "Origine",
+      "all_sources": "Tutte le origini"
     },
     "checks": {
       "errors_title_one": "{{count}} problema blocca la generazione",
@@ -6338,7 +6341,9 @@
         "taxable_amount": "Imponibile",
         "vat_amount": "IVA",
         "total_amount": "Totale"
-      }
+      },
+      "member_settlement_ref": "socio n. {{number}}: {{kind}} #{{id}}",
+      "member_settlement_short": "liquidazione socio #{{id}}"
     },
     "payments": {
       "description": "I pagamenti ai fornitori, imputati alle assunzioni approvate e agli acquisti di olio, con il limite del contante e le scadenze di legge (D.Lgs. 198/2021 art. 4).",
@@ -6369,7 +6374,9 @@
       "void_help": "Le sue imputazioni smettono di contare.",
       "void_kind": "Perché si storna",
       "void_failed": "Pagamento non stornato",
-      "voided": "Pagamento stornato"
+      "voided": "Pagamento stornato",
+      "member_vat_rate": "Aliquota IVA del prodotto del socio",
+      "member_vat_rate_help": "Per il socio in regime ordinario: la fattura per suo conto usa questa aliquota (da verificare)."
     },
     "payables": {
       "title": "Scadenze dei fornitori",
@@ -6403,7 +6410,14 @@
       "trader_at": "acquisto del commerciante: {{time}}",
       "checks": "Controlli della consegna",
       "checks_failed": "Impossibile leggere i controlli della consegna",
-      "trader_at_missing": "ora di acquisto del commerciante mancante"
+      "trader_at_missing": "ora di acquisto del commerciante mancante",
+      "member_delivery_contribution": "Socio n. {{number}}: alla convalida sarà un conferimento ({{sian}}).",
+      "member_delivery_service": "Socio n. {{number}}: alla convalida sarà un servizio conto terzi ({{sian}}).",
+      "member_delivery_purchase": "Socio n. {{number}}: alla convalida sarà un acquisto del frantoio ({{sian}}).",
+      "member_delivery_source_chosen": "Scelta per questa pesata.",
+      "member_delivery_source_commitment": "Dall'impegno del socio per la campagna.",
+      "member_delivery_source_policy": "Dalla regola della cooperativa: cambia il codice SIAN.",
+      "member_delivery_inactive": "Il socio non è attivo alla data della pesata."
     },
     "policy": {
       "title": "Conto proprio",
@@ -6566,7 +6580,8 @@
       "not_found": "Non trovato.",
       "invalid_value": "Valore non valido.",
       "invalid_decimal": "Numero non valido.",
-      "invalid_date": "Data non valida."
+      "invalid_date": "Data non valida.",
+      "permission_denied": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori)."
     },
     "warnings": {
       "generic": "Avviso ({{code}})",
@@ -6591,13 +6606,33 @@
       "invoice_suggestion": "Fattura suggerita: TD01 entro il {{td01_due}} o TD24 entro il {{td24_due}}.",
       "dop_requires_b3": "Olio DOP/IGP: la molitura usa comunque il B3.",
       "recipient_address_missing": "Il destinatario non ha un indirizzo: completalo prima di stampare il DDT.",
-      "ddt_backdated": "DDT con una data di {{days}} giorni fa."
+      "ddt_backdated": "DDT con una data di {{days}} giorni fa.",
+      "member_vat_rate_pending": "IVA per conto del socio da determinare: il dovuto è senza IVA finché manca il dato.",
+      "MEMBER_INVOICE_MISSING": "Manca la fattura del socio per il pagamento del {{paid_on}}.",
+      "member_payment_terms_198": "Pagamento oltre {{terms_days}} giorni dal primo conferimento (da verificare).",
+      "negative_balance": "Saldo a debito del socio.",
+      "member_invoice_not_created": "Pagamento registrato senza la fattura per conto del socio: creala dalla Cooperativa.",
+      "member_invoice_draft": "Bozza di fattura per conto del socio n. {{einvoice_id}}.",
+      "member_series_unverified": "Serie unica per i soci: da verificare con il commercialista.",
+      "member_invoice_expected": "Il socio emette la propria fattura.",
+      "member_invoice_not_due": "Socio privato: nessuna fattura.",
+      "vat_rate_unverified": "Aliquota del socio da verificare.",
+      "member_ordinary_effettuazione_unverified": "Socio in regime ordinario: effettuazione al pagamento da verificare.",
+      "cooperative_vat_regime_unknown": "Regime IVA della cooperativa non indicato.",
+      "ristorno_service_credit_note": "Ristorno dei servizi: nota di variazione TD04 a mano (da verificare).",
+      "ristorno_vat_unverified": "Trattamento IVA del ristorno da verificare.",
+      "investor_contribution": "Conferimento di un socio sovventore: da verificare."
     },
     "tanks": {
       "reserved_third_party": "riservata all'olio dei clienti",
       "reserved_warning": "La botte {{tank}} è riservata all'olio dei clienti",
       "reserved_own_help": "L'olio conto proprio può andarci comunque: la molitura lo registra con l'avviso. Scegli un'altra botte se non è voluto.",
       "reserved_purchase_help": "L'acquisto in questa botte chiede la conferma con un motivo. Scegli un'altra botte se non è voluto."
+    },
+    "settlement_kinds": {
+      "advance": "acconto",
+      "balance": "saldo",
+      "ristorno": "ristorno"
     },
     "_owner": "WH-P"
   },
@@ -6666,7 +6701,22 @@
       "ristorno_withholding_off": "No",
       "ristorno_withholding_on": "Sì",
       "prevalence_warning_ratio": "Soglia di prevalenza",
-      "prevalence_warning_ratio_help": "Sotto questo rapporto tra conferimenti dei soci e prodotti acquisiti compare un avviso (0,50 = 50 %)."
+      "prevalence_warning_ratio_help": "Sotto questo rapporto tra conferimenti dei soci e prodotti acquisiti compare un avviso (0,50 = 50 %).",
+      "member_price_vat_mode": "IVA del prezzo deliberato",
+      "member_price_vat_mode_help": "Da verificare con il commercialista. Imponibile: al socio si aggiunge l'IVA; IVA compresa: la fattura la scorpora.",
+      "member_price_vat_mode_net": "Imponibile, IVA in aggiunta",
+      "member_price_vat_mode_gross": "IVA compresa",
+      "cooperative_vat_regime": "Regime IVA della cooperativa",
+      "cooperative_vat_regime_help": "La compensazione vale per il socio in regime speciale solo verso una cooperativa in regime speciale (art. 34 c. 1); l'esonerato sempre.",
+      "cooperative_vat_regime_unknown": "Non indicato",
+      "cooperative_vat_regime_special": "Regime speciale (art. 34)",
+      "cooperative_vat_regime_ordinary": "Regime ordinario",
+      "cooperative_vat_regime_unknown_warning": "Regime IVA della cooperativa non indicato: si applica la compensazione, da verificare con il commercialista.",
+      "social_year_start_month": "Mese di inizio dell'esercizio sociale",
+      "social_year_start_month_help": "Da 1 a 12, il giorno 1: il periodo della prevalenza e della nota sulla deduzione dei ristorni (7 come la campagna).",
+      "invalid_month": "Un mese da 1 a 12.",
+      "vat_title": "IVA dei conferimenti",
+      "vat_note": "Scelte da verificare con il commercialista: le fatture totalizzano i pagamenti, gli imponibili il valore liquidato."
     },
     "members": {
       "description": "Il libro soci: ammissione con la delibera, uscita con data e causa, documenti nell'archivio protetto. Dati personali: solo per gli amministratori.",
@@ -6708,7 +6758,20 @@
       "exit_resolution": "Delibera",
       "exit_save": "Registra l'uscita",
       "exited": "Uscita registrata.",
-      "exit_failed": "Uscita non registrata."
+      "exit_failed": "Uscita non registrata.",
+      "document_download": "Scarica",
+      "document_download_failed": "Impossibile scaricare il documento",
+      "withholding": "Ritenuta sui ristorni a capitale",
+      "withholding_saved": "Scelta sulla ritenuta salvata",
+      "withholding_failed": "Scelta sulla ritenuta non salvata",
+      "withholding_proposal_natural_person": "Dai dati: persona fisica non imprenditore. Conferma la scelta.",
+      "withholding_proposal_agrarian_income_to_verify": "Dai dati: produttore agricolo persona fisica, con reddito agrario sembra incluso (da verificare con il commercialista).",
+      "withholding_proposal_entrepreneur_art_65": "Dai dati: imprenditore (art. 65 c. 1 TUIR), escluso.",
+      "withholding_proposal_not_a_natural_person": "Dai dati: non è una persona fisica, escluso.",
+      "withholding_proposal_vat_regime_unknown": "Regime IVA non indicato: nessuna proposta.",
+      "withholding_unset": "Non confermata",
+      "withholding_true": "Si applica (persona fisica non imprenditore)",
+      "withholding_false": "Non si applica"
     },
     "categories": {
       "cooperator": "Cooperatore",
@@ -6783,7 +6846,11 @@
       "by_kg": "Per quantità",
       "by_value": "Per valore",
       "members_kg": "Conferiti dai soci",
-      "purchases_kg": "Acquistati da terzi"
+      "purchases_kg": "Acquistati da terzi",
+      "own_kg": "Produzione propria",
+      "by_services": "Servizi ai soci",
+      "weighted": "Media ponderata",
+      "period": "Esercizio dal {{from}} al {{to}}"
     },
     "commitments": {
       "title": "Impegni di conferimento",
@@ -6834,7 +6901,19 @@
       "vat_rate_help": "Solo per un socio in regime ordinario o forfettario: per gli altri la percentuale di compensazione.",
       "paid_with_draft": "Pagamento registrato: bozza di fattura n. {{id}} per conto del socio.",
       "paid_ok": "Pagamento registrato.",
-      "pay_failed": "Pagamento non registrato."
+      "pay_failed": "Pagamento non registrato.",
+      "payable": "Dovuto",
+      "vat_at": "IVA {{rate}}",
+      "vat_pending": "IVA da determinare",
+      "create_invoice": "Crea la fattura del {{date}}",
+      "vat_mode_net": "Prezzo deliberato imponibile (da verificare): valore {{value}}, dovuto {{payable}} con l'IVA al {{rate}}.",
+      "vat_mode_gross": "Prezzo deliberato IVA compresa (da verificare): dovuto {{payable}}, la fattura ne scorpora l'IVA al {{rate}}.",
+      "amount_help": "Residuo {{residual}}. Vuoto: il server paga il residuo.",
+      "amount_by_rate": "Con l'aliquota indicata il server calcola il residuo IVA compresa.",
+      "invoice_title": "Fattura per conto del socio n. {{number}}, pagamento del {{date}}",
+      "invoice_note": "La fattura totalizza il pagamento ({{amount}}) e ne scorpora l'IVA.",
+      "invoice_save": "Crea la bozza",
+      "invoice_failed": "Fattura non creata"
     },
     "settlement_kinds": {
       "advance": "Acconto",
@@ -7004,12 +7083,24 @@
       "invalid_date": "Data non valida.",
       "invalid_value": "Valore non valido.",
       "allocation_exceeds_residual": "L'importo supera il residuo ({{residual}}).",
-      "not_found": "Non trovato."
+      "not_found": "Non trovato.",
+      "intake_settled": "Il conferimento è già liquidato o il socio ha acconti nella campagna: stornali prima, o correggi con una rettifica.",
+      "plan_members_changed": "Nel frattempo è cambiato un socio della liquidazione: riprova.",
+      "vat_mode_mixed": "Il socio ha liquidazioni con l'altro modo dell'IVA del prezzo: stornale o ripristina il modo.",
+      "payment_changed": "Il pagamento ha una fattura appena creata: riprova.",
+      "member_flat_rate_unsupported": "Socio forfettario: la fattura per suo conto non si emette (natura N2.2 da verificare).",
+      "member_invoice_mode_member": "Con la politica «il socio fattura» la fattura è del socio.",
+      "already_invoiced": "Il pagamento ha già la sua fattura per conto del socio.",
+      "payment_voided": "Il pagamento è stornato.",
+      "permission_denied": "Le liquidazioni dei soci sono degli amministratori.",
+      "invalid_plan": "Il piano non è quello della campagna.",
+      "lines_required": "Il pagamento non paga liquidazioni di conferimenti.",
+      "member_invoice_not_due": "Socio privato: nessuna fattura per suo conto."
     },
     "warnings": {
       "share_value_out_of_statute": "Capitale del socio {{subscribed}} € fuori dai valori dello statuto.",
       "commitment_shortfall": "Mancano {{shortfall_kg}} kg rispetto all'impegno.",
-      "prevalence_below_threshold": "Prevalenza per {{basis}} al {{ratio_percent}} %, sotto la soglia del {{threshold_percent}} %.",
+      "prevalence_below_threshold": "Prevalenza al {{ratio_percent}} %, sotto la soglia del {{threshold_percent}} % (solo informativa).",
       "advance_exceeds_estimate": "Gli acconti ({{advances}} € già dati + {{amount}} €) superano {{limit}} €, il limite sul valore stimato di {{estimate}} €.",
       "negative_balance": "Saldo a debito del socio n. {{member_number}}: {{amount}} € (gestione del conguaglio da verificare).",
       "pool_mismatch": "Un conferimento biologico o certificato finisce in un comparto diverso.",
@@ -7026,7 +7117,19 @@
       "ristorno_withholding_due": "Ritenuta da versare entro il {{due_on}}.",
       "ristorno_not_fully_allocated": "Assegnati {{allocated}} € su {{total_amount}} €.",
       "olive_trader_delivery_late": "Consegna del commerciante oltre le sei ore.",
-      "trader_time_missing": "Manca l'ora di acquisto del commerciante."
+      "trader_time_missing": "Manca l'ora di acquisto del commerciante.",
+      "estimate_partial": "Stima parziale: il piano valuta {{estimate}} € sui conferimenti che sa liquidare.",
+      "advance_without_estimate": "Nessuna stima del valore dei conferimenti: conferma l'acconto con un motivo.",
+      "member_vat_rate_pending": "IVA per conto del socio ancora da determinare: il dovuto è senza IVA finché manca il dato.",
+      "member_invoice_not_created": "Pagamento registrato senza la fattura per conto del socio: {{reason_text}}. Creala dopo dalla liquidazione.",
+      "member_series_unverified": "Serie {{series}} unica per tutti i soci: da verificare con il commercialista.",
+      "member_ordinary_effettuazione_unverified": "Socio in regime ordinario: l'effettuazione al pagamento è da verificare (art. 34 c. 11).",
+      "cooperative_vat_regime_unknown": "Regime IVA della cooperativa non indicato: si applica la compensazione (regole amministrative).",
+      "ristorno_service_credit_note": "Ristorno dei servizi: nessuna fattura per conto del socio; prepara a mano la nota di variazione TD04 (da verificare).",
+      "ristorno_capital_vat_unverified": "Parte a capitale ({{capital}} €): trattamento IVA e ritenuta da verificare.",
+      "withholding_eligibility_unconfirmed": "Ritenuta non applicata ai soci n. {{member_numbers}}: conferma prima se sono persone fisiche non imprenditori.",
+      "investor_contribution": "Il socio n. {{member_number}} è sovventore: il conferimento è da verificare.",
+      "contribution_voided": "Conferimento stornato: la rettifica ne riprende il valore."
     },
     "_owner": "WH-C"
   },
@@ -9053,6 +9156,7 @@
       "cooperative_advance_recorded": "Acconto al socio registrato",
       "cooperative_settlement_voided": "Acconto al socio stornato",
       "cooperative_member_invoice_linked": "Fattura del socio collegata",
+      "cooperative_member_invoice_created": "Fattura per conto del socio creata dopo il pagamento",
       "cooperative_ristorno_created": "Ristorno registrato",
       "cooperative_ristorno_allocated": "Ristorno ripartito",
       "cooperative_ristorno_approved": "Ristorno approvato",

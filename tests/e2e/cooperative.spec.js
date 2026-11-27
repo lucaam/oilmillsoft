@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
 const { api } = require('./helpers/fase2')
+const { dismissToasts } = require('./helpers/lists')
 const { pickCustomer } = require('./helpers/weighings')
 
 // WH-C, the cooperative (docs/specs/parere-ondata-h.md §2): with the cooperative mode off the page says
@@ -217,5 +218,128 @@ test.describe('WH-C: cooperativa', () => {
     // the contribution shows what it was settled at
     await page.locator('[data-test-subj="cooperative-tab-contributions"]').click()
     await expect(page.locator('[data-test-subj="cooperative-contributions-table"]')).toContainText(euroText(state.value))
+  })
+
+  // WH-C fix round: what the office sees of a member's weighing before validating it (the delivery it will
+  // get, read only), the statement and the member's documents downloaded, never opened (code review B3,
+  // B4), the withholding confirmed by the user (domain review A-3)
+  test("prima della convalida la pesata del socio dice come diventerà; prospetto e documenti si scaricano", async ({ page }) => {
+    expect(state.memberId, 'the member of the earlier steps').toBeTruthy()
+    const office = await apiAs('office')
+    let weighing
+    try {
+      weighing = await (await office.post('/api/v1/weighings/manual/', { customer_id: state.customer.id,
+        occurred_at: new Date(Date.now() - 5 * 60_000).toISOString(), gross_kg: '320', movement_type: 1 })).json()
+    } finally {
+      await office.dispose()
+    }
+    await loginAs(page, 'office')
+    await test.step('The weighing of the member, not validated: a contribution with its A1, read only', async () => {
+      await page.goto('/weighings?period=week')
+      await page.locator('[data-test-subj="data-table-search"]').first().fill(state.customer.customer_number)
+      const row = page.locator(`[data-weighing-id="${weighing.id}"]`)
+      await expect(row).toBeVisible()
+      await row.locator('[data-test-subj="weighing-open-details"]').click()
+      const note = page.locator('[data-test-subj="weighing-detail-flyout"] [data-test-subj="weighing-member-delivery"]')
+      await expect(note).toHaveAttribute('data-mode', 'contribution')
+      await expect(note).toContainText(/A1/)
+      await expect(note.locator('button')).toHaveCount(0)
+    })
+
+    const admin = await apiAs('admin')
+    try {
+      const uploaded = await api(admin.request).post(`/cooperative/members/${state.memberId}/documents/application/`, undefined, {
+        multipart: { file: { name: 'domanda-socio-e2e.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 e2e') } } })
+      expect(uploaded.status(), await uploaded.text()).toBe(201)
+    } finally {
+      await admin.dispose()
+    }
+    const popups = []
+    page.context().on('page', (opened) => popups.push(opened.url()))
+    await loginAs(page, 'admin')
+    await test.step('The statement of the member is a file of its own', async () => {
+      await page.goto('/cooperative?tab=settlements')
+      const balance = page.locator('[data-test-subj="cooperative-settlements-table"] [data-kind="balance"]')
+      await expect(balance).toHaveCount(1)
+      const download = page.waitForEvent('download')
+      await balance.locator('[data-test-subj^="cooperative-settlement-statement-"]').click()
+      expect((await download).suggestedFilename()).toMatch(new RegExp(`^prospetto-socio-${state.number}-.+\\.pdf$`))
+    })
+    await test.step("The member's application is downloaded, and the withholding confirmed", async () => {
+      await page.goto('/cooperative')
+      await page.locator(`[data-test-subj="cooperative-member-open-${state.number}"]`).click()
+      const flyout = page.locator('[data-test-subj="cooperative-member-flyout"]')
+      const download = page.waitForEvent('download')
+      await flyout.locator('[data-test-subj="cooperative-member-document-application-download"]').click()
+      expect((await download).suggestedFilename()).toBe('domanda-socio-e2e.pdf')
+      await expect(flyout.locator('[data-test-subj="cooperative-member-withholding-proposal"]')).toBeVisible()
+      const saved = page.waitForResponse((response) => response.request().method() === 'PATCH'
+        && response.url().endsWith(`/cooperative/members/${state.memberId}/`))
+      // a controlled radio: it turns on with the server's answer
+      const applies = flyout.getByLabel(/Si applica|Applies/)
+      await applies.click()
+      const answer = await saved
+      expect(answer.status()).toBe(200)
+      expect((await answer.json()).withholding_eligible).toBe(true)
+      await expect(applies).toBeChecked()
+    })
+    expect(popups).toEqual([])
+  })
+
+  // code review A2 and M2: the members' settlements in WH-P's payments are the administrators'; domain review
+  // M-2: a payment never waits for a datum of its invoice on the member's behalf, made later
+  test("i pagamenti ai soci in WH-P sono degli amministratori, e la fattura per conto del socio si fa dopo", async ({ page }) => {
+    expect(state.memberId, 'the member of the earlier steps').toBeTruthy()
+    const office = await apiAs('office')
+    try {
+      const payables = await (await office.get(`/api/v1/supplier-payments/payables/?supplier_id=${state.customer.id}&include_settled=true`)).json()
+      expect(payables.results.filter((row) => row.kind === 'member_settlement')).toEqual([])
+    } finally {
+      await office.dispose()
+    }
+    await loginAs(page, 'admin')
+    await test.step('The administrator sees the member settlements among the payables, named as such', async () => {
+      await page.goto('/purchases?tab=payments')
+      await page.locator('[data-test-subj="payables-include-settled"]').click()
+      const row = page.locator('[data-test-subj^="payable-row-member_settlement-"]').first()
+      await expect(row).toBeVisible()
+      await expect(row).toContainText(new RegExp(`(socio|member) n(o)?\\. ${state.number}`))
+      await expect(row).not.toContainText('null')
+    })
+
+    // a ristorno in cash, paid with the invoice on the member's behalf: the member's VAT regime is not stated
+    await setPolicy({ member_invoice_mode: 'cooperative_issues' })
+    const admin = await apiAs('admin')
+    try {
+      const ristorno = await (await admin.post('/api/v1/cooperative/ristorni/', { resolution_date: new Intl.DateTimeFormat('sv-SE',
+        { timeZone: 'Europe/Rome' }).format(new Date()), resolution_ref: 'Assemblea E2E', total_amount: '10.00', basis: 'kg' })).json()
+      expect((await admin.post(`/api/v1/cooperative/ristorni/${ristorno.id}/allocate/`, {
+        allocations: [{ member_id: state.memberId, amount: '10.00' }] })).status()).toBe(200)
+      const approved = await admin.post(`/api/v1/cooperative/ristorni/${ristorno.id}/approve/`, {})
+      expect(approved.status(), await approved.text()).toBe(200)
+    } finally {
+      await admin.dispose()
+    }
+    await test.step('Paid: recorded without the invoice, which is made later (its refusal stays)', async () => {
+      await page.goto('/cooperative?tab=settlements')
+      const row = page.locator('[data-test-subj="cooperative-settlements-table"] [data-kind="ristorno"]').last()
+      await row.locator('[data-test-subj^="cooperative-settlement-pay-"]').click()
+      const modal = page.locator('[data-test-subj="cooperative-pay-modal"]')
+      const paid = page.waitForResponse((response) => response.request().method() === 'POST' && /\/cooperative\/settlements\/\d+\/pay\/$/.test(response.url()))
+      await modal.locator('[data-test-subj="cooperative-pay-save"]').click()
+      const answer = await paid
+      expect(answer.status()).toBe(201)
+      expect(answer.request().headers()['idempotency-key']).toBeTruthy()
+      const codes = (await answer.json()).result_warnings.map((warning) => warning.code)
+      expect(codes).toContain('member_invoice_not_created')
+      await expect(modal).toHaveCount(0)
+      // the toasts of the payment (the draft not made) cover the row's button
+      await expect(page.locator('.euiToast', { hasText: /senza la fattura per conto del socio|without the invoice on the member/ })).toBeVisible()
+      await dismissToasts(page)
+      await row.locator('[data-test-subj^="cooperative-payment-invoice-"]').click()
+      const invoice = page.locator('[data-test-subj="cooperative-payment-invoice-modal"]')
+      await invoice.locator('[data-test-subj="cooperative-payment-invoice-save"]').click()
+      await expect(invoice.locator('[data-test-subj="cooperative-payment-invoice-error"]')).toContainText(/regime IVA|VAT regime/i)
+    })
   })
 })

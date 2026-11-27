@@ -19,17 +19,22 @@ Every write needs ``cooperative_mode=on`` (409 ``cooperative_mode_off``).
   (``no-store``), POST (multipart ``file``); ``cooperative/share-movements/{id}/void/`` POST;
 - ``cooperative/commitments/`` GET (``campaign_id``, ``member_id``), POST; ``{id}/`` PATCH;
 - ``cooperative/weighings/{id}/delivery/`` POST ``{mode}`` and ``cooperative/contributions/`` GET
-  (``campaign_id``, ``member_id``), POST ``{weighing_id}`` (``purchases.write``);
+  (``campaign_id``, ``member_id``), POST ``{weighing_id}`` (``purchases.write``; ``settled_value`` only for the
+  holders of ``cooperative.settlement``, code review M4);
 - ``cooperative/prevalence/`` GET (``campaign_id``);
 - ``cooperative/plans/`` GET (``campaign_id``), POST; ``{id}/`` GET, PATCH, DELETE; ``{id}/compute/``,
   ``{id}/approve/``, ``{id}/adjustment/`` POST;
 - ``cooperative/advances/`` POST; ``cooperative/settlements/`` GET (``campaign_id``, ``member_id``,
   ``kind``, ``include_voided``); ``{id}/`` GET; ``{id}/void/``, ``{id}/pay/``, ``{id}/member-invoice/`` POST;
+- ``cooperative/payments/{id}/member-invoice/`` POST ``{member_vat_rate?}``: the invoice on the member's behalf of a
+  payment recorded without it (domain review M-2);
 - ``cooperative/members/{id}/statement/`` GET (``campaign_id``; ``output=pdf``), ``no-store``;
 - ``cooperative/ristorni/`` GET (``campaign_id``), POST; ``{id}/`` GET, DELETE; ``{id}/allocate/``,
   ``{id}/approve/`` POST.
 
-The payments are WH-P's ``supplier-payments/`` too, with ``allocations: [{member_settlement_id, amount}]``.
+The payments are WH-P's ``supplier-payments/`` too, with ``allocations: [{member_settlement_id, amount}]`` (only for the
+holders of ``cooperative.settlement``: the office's payables, payments and automatic allocation leave them out, code
+review M2), and ``purchases/weighings/{id}/checks/`` says what the validation makes of a member's weighing.
 """
 
 import json
@@ -56,7 +61,7 @@ from ..models import (
     SettlementPlan,
 )
 from ..pagination import StandardPagination
-from ..permissions import STAFF, capability, roles_required
+from ..permissions import STAFF, capability, has_capability, roles_required
 from ..services import cooperative, cooperative_settlement, purchases
 from ..services.purchases import PurchaseError, kg_text, price_text, text
 from .archive import ProtectedFileView, no_store
@@ -168,6 +173,9 @@ def member_payload(member, *, detail=False, warnings=None):
         "files": {slot: _file(cooperative.member_document(member, slot)) for slot in cooperative.DOCUMENT_SLOTS},
         "shares": cooperative.totals_text(cooperative.share_totals(movements)),
         "is_active_today": member.active_on(timezone.localdate()), "created_at": _iso(member.created_at),
+        # the 12.50 % on the ristorni to capital: confirmed by the user (null until then), the data's proposal
+        "withholding_eligible": member.withholding_eligible,
+        "withholding_proposal": cooperative.withholding_proposal(member),
     }
     if detail:
         data["share_movements"] = [movement_payload(row) for row in sorted(movements, key=lambda row: (row.occurred_on, row.id))]
@@ -194,7 +202,7 @@ def commitment_payload(commitment, delivered=None):
             **cooperative.commitment_status(commitment, delivered)}
 
 
-def contribution_payload(intake, *, values=None):
+def contribution_payload(intake, *, values=None, show_value=True):
     weighing = intake.weighing
     receipt = getattr(weighing, "receipt", None)
     member = getattr(intake.supplier, "member", None) if intake.supplier_id else None
@@ -203,8 +211,9 @@ def contribution_payload(intake, *, values=None):
             "receipt_number": receipt.number if receipt else None, "queue_ticket_id": weighing.queue_ticket_id,
             "is_organic": weighing.is_organic, "certification": weighing.certification, "warnings": intake.warnings,
             "acknowledged": intake.acknowledged, "pending_confirmations": purchases.pending_confirmations(intake),
-            "sian_key": intake.sian_key, "settled_value": text((values or {}).get(intake.id)),
-            "voided_at": _iso(intake.voided_at), "void_reason": intake.void_reason}
+            "sian_key": intake.sian_key, "voided_at": _iso(intake.voided_at), "void_reason": intake.void_reason,
+            # code review M4: what a contribution was settled at is the settlement's (the ADMINS')
+            **({"settled_value": text((values or {}).get(intake.id))} if show_value else {})}
 
 
 def pool_payload(pool):
@@ -269,9 +278,14 @@ def settlement_payload(settlement, *, warnings=None, today=None):
         "amount": text(settlement.amount), "estimate_value": text(settlement.estimate_value), "due_on": _day(settlement.due_on),
         "warnings": settlement.warnings, "acknowledged": settlement.acknowledged,
         "confirmation_reason": settlement.confirmation_reason, "member_document_id": settlement.member_document_id,
+        # the VAT of the price (member_price_vat_mode, to be verified): frozen at the first payment that resolves it
+        "vat_mode": settlement.vat_mode, "vat_rate": text(settlement.vat_rate),
+        "taxable_amount": text(settlement.taxable_amount), "payable_amount": text(settlement.payable_amount),
+        "nature": cooperative_settlement.nature_of(settlement),
         "payable": cooperative_settlement.member_payable(settlement, today=today),
         "payments": [{"supplier_payment_id": row.payment_id, "paid_on": _day(row.payment.paid_on), "amount": text(row.amount),
                       "method": row.payment.method, "voided": row.payment.voided_at is not None,
+                      "member_document_id": row.member_document_id,
                       "einvoice_id": invoices[row.id].id if row.id in invoices else None,
                       "einvoice_status": invoices[row.id].status if row.id in invoices else None,
                       "einvoice_number": (f"{invoices[row.id].series.code}/{invoices[row.id].number}"
@@ -285,7 +299,7 @@ def settlement_payload(settlement, *, warnings=None, today=None):
 
 
 def _settlements():
-    return MemberSettlement.objects.select_related("member__customer", "campaign", "ristorno_allocation")
+    return MemberSettlement.objects.select_related("member__customer", "campaign", "ristorno_allocation__ristorno")
 
 
 def ristorno_payload(ristorno, *, warnings=None):
@@ -295,7 +309,8 @@ def ristorno_payload(ristorno, *, warnings=None):
         "resolution_ref": ristorno.resolution_ref, "total_amount": text(ristorno.total_amount), "basis": ristorno.basis,
         "capital_percent": text(ristorno.capital_percent), "status": ristorno.status, "withholding": ristorno.withholding,
         "approved_at": _iso(ristorno.approved_at), "notes": ristorno.notes,
-        "legal_note": cooperative_settlement.legal_note(ristorno.resolution_date),
+        # domain review B-1: the financial year's, not the resolution's
+        "legal_note": cooperative_settlement.ristorno_legal_note(ristorno),
         "allocated": text(sum((row.amount for row in allocations), 0)),
         "allocations": [{"id": row.id, "member": _member_ref(row.member), "basis_amount": kg_text(row.basis_amount),
                          "amount": text(row.amount), "capital_amount": text(row.capital_amount),
@@ -329,7 +344,9 @@ class OverviewView(APIView):
             "member_delivery_default": current.member_delivery_default, "member_invoice_mode": current.member_invoice_mode,
             "advance_max_ratio": str(current.advance_max_ratio), "ristorno_withholding": current.ristorno_withholding,
             "share_nominal_value": text(current.share_nominal_value), "share_value_min": text(current.share_value_min),
-            "share_value_max": text(current.share_value_max), "campaign": _campaign_payload(campaign),
+            "share_value_max": text(current.share_value_max), "member_price_vat_mode": current.member_price_vat_mode,
+            "cooperative_vat_regime": current.cooperative_vat_regime,
+            "social_year_start_month": current.social_year_start_month, "campaign": _campaign_payload(campaign),
             "campaigns": [_campaign_payload(row) for row in Campaign.objects.order_by("-start_date")[:10]],
         })
 
@@ -527,9 +544,10 @@ class ContributionsView(APIView):
         queryset = cooperative.contributions(campaign=campaign, member_id=member_id)
         if not _flag(request, "include_voided"):
             queryset = queryset.filter(voided_at__isnull=True)
+        show = has_capability(request.user, "cooperative.settlement")
         values = dict(SettlementLine.objects.filter(plan__campaign=campaign, plan__status=SettlementPlan.STATUS_APPROVED)
-                      .values("intake_id").annotate(total=Sum("value")).values_list("intake_id", "total"))
-        return _paginate(self, request, queryset, lambda row: contribution_payload(row, values=values))
+                      .values("intake_id").annotate(total=Sum("value")).values_list("intake_id", "total")) if show else {}
+        return _paginate(self, request, queryset, lambda row: contribution_payload(row, values=values, show_value=show))
 
     @idempotent(projection=("id", "kind"))
     def post(self, request):
@@ -537,15 +555,23 @@ class ContributionsView(APIView):
             intake = cooperative.record_contribution(_body(request), actor=request.user)
         except PurchaseError as exc:
             return _error(exc)
-        return Response(contribution_payload(cooperative.contributions(campaign=intake.campaign).get(pk=intake.pk)),
-                        status=status.HTTP_201_CREATED)
+        return Response(contribution_payload(cooperative.contributions(campaign=intake.campaign).get(pk=intake.pk),
+                                             show_value=False), status=status.HTTP_201_CREATED)
 
 
 class PrevalenceView(APIView):
+    """GET (``cooperative.settlement``; ``year``: the financial year starting in it, else the one of
+    ``campaign_id``, else of the current campaign)."""
+
     permission_classes = [SETTLEMENT]
 
     def get(self, request):
         try:
+            year = _int_param(request, "year")
+            if year is not None and not 2000 <= year <= 2100:
+                raise PurchaseError(400, "invalid_parameter", "Anno non valido.", field="year")
+            if year is not None:
+                return Response(cooperative.prevalence(year=year))
             return Response(cooperative.prevalence(_campaign(request)))
         except PurchaseError as exc:
             return _error(exc)
@@ -723,8 +749,27 @@ def _link(pk, body, user):
 SettlementVoidView = _settlement_action("Void", _void, "POST ``{reason}``: an unpaid advance voided.")
 SettlementPayView = _settlement_action("Pay", _pay, "POST ``{method, amount?, paid_on?, reference?, member_vat_rate?}``: a "
                                        "SupplierPayment of the settlement (its residual by default).", created=True)
-SettlementInvoiceView = _settlement_action("Invoice", _link, "POST ``{document_id}``: the member's own invoice "
-                                           "(``member_issues``).")
+SettlementInvoiceView = _settlement_action("Invoice", _link, "POST ``{document_id, supplier_payment_id?}``: the member's "
+                                           "own invoice of its payments (``member_issues``).")
+
+
+class PaymentInvoiceView(APIView):
+    """POST (``cooperative.settlement``) ``{member_vat_rate?}``: the invoice on the member's behalf of a payment
+    recorded without it (``member_invoice_not_created``): 201 ``{einvoice_id, supplier_payment_id,
+    result_warnings}``; the draft's refusals 409 (domain review M-2)."""
+
+    permission_classes = [SETTLEMENT]
+
+    @idempotent(projection=("einvoice_id", "supplier_payment_id"))
+    def post(self, request, pk):
+        try:
+            einvoice, warnings = cooperative_settlement.create_payment_invoice(pk, _body(request), actor=request.user)
+        except PurchaseError as exc:
+            return _error(exc)
+        return Response({"einvoice_id": einvoice.id, "supplier_payment_id": pk, "status": einvoice.status,
+                         "total_amount": text(einvoice.total_amount), "taxable_amount": text(einvoice.taxable_amount),
+                         "vat_amount": text(einvoice.vat_amount), "result_warnings": warnings},
+                        status=status.HTTP_201_CREATED)
 
 
 # --- ristorni -----------------------------------------------------------------------------------------------
@@ -824,6 +869,7 @@ urlpatterns = [
     path("cooperative/settlements/<int:pk>/pay/", SettlementPayView.as_view(), name="cooperative-settlement-pay"),
     path("cooperative/settlements/<int:pk>/member-invoice/", SettlementInvoiceView.as_view(),
          name="cooperative-settlement-invoice"),
+    path("cooperative/payments/<int:pk>/member-invoice/", PaymentInvoiceView.as_view(), name="cooperative-payment-invoice"),
     path("cooperative/ristorni/", RistorniView.as_view(), name="cooperative-ristorni"),
     path("cooperative/ristorni/<int:pk>/", RistornoDetailView.as_view(), name="cooperative-ristorno"),
     path("cooperative/ristorni/<int:pk>/allocate/", RistornoAllocateView.as_view(), name="cooperative-ristorno-allocate"),

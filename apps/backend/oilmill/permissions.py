@@ -144,6 +144,16 @@ def capability(name, *, read=()):
     return permission
 
 
+def has_capability(user, name) -> bool:
+    """Whether ``user`` holds the capability ``name`` (``CAPABILITIES``) for a write: the rows a view of a
+    broader capability serves or takes only for the holders of a narrower one (WH-C fix round, M2 and M4:
+    the members' settlements in WH-P's payments are ``cooperative.settlement``'s). A device or an
+    anonymous user holds none. An unknown name is a programming error."""
+    if name not in CAPABILITIES:
+        raise ValueError(f"{name!r} is not a capability of oilmill.permissions.CAPABILITIES")
+    return has_role(user, *CAPABILITIES[name])
+
+
 def device_required(scope):
     """Only a field device (``Authorization: Device <key>``, oilmill.device_auth) whose token carries
     ``scope``: a session user is refused, whatever its role (the office records by hand through

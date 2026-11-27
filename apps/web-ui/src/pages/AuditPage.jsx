@@ -126,7 +126,7 @@ export const AUDIT_EVENT_TYPES = [
   'cooperative.commitment_saved', 'cooperative.weighing_delivery_set', 'cooperative.delivery_defaulted',
   'cooperative.contribution_recorded', 'cooperative.plan_created', 'cooperative.plan_updated',
   'cooperative.plan_computed', 'cooperative.plan_approved', 'cooperative.plan_deleted', 'cooperative.advance_recorded',
-  'cooperative.settlement_voided', 'cooperative.member_invoice_linked', 'cooperative.ristorno_created',
+  'cooperative.settlement_voided', 'cooperative.member_invoice_linked', 'cooperative.member_invoice_created', 'cooperative.ristorno_created',
   'cooperative.ristorno_allocated', 'cooperative.ristorno_approved', 'cooperative.ristorno_deleted',
   // no longer written, older events keep them: F8 replaced customer.notification_sent with
   // customer.notification_requested, F6+ADM-2 the tank movements with stock.movement_recorded

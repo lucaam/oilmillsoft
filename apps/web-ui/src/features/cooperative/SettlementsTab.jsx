@@ -27,9 +27,11 @@ import {
 } from '@elastic/eui'
 import moment from 'moment'
 import { onDataChanged } from '../../lib/api'
-import { formatPricePerKg, millToday } from '../../lib/format'
+import { downloadApiFile } from '../../lib/download'
+import { formatPercent, formatPricePerKg, millToday } from '../../lib/format'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
+import useWrite from '../purchases/useWrite'
 import ConfirmationFields from './ConfirmationFields'
 import ReasonModal from './ReasonModal'
 import {
@@ -37,15 +39,19 @@ import {
   computePlan,
   createAdvance,
   createAdjustment,
+  createPaymentInvoice,
   createPlan,
-  downloadStatement,
   loadMembers,
   loadPlans,
   loadSettlements,
   paySettlement,
+  paymentInvoicePath,
+  settlementPayPath,
+  statementPdfPath,
   updatePlan,
   voidSettlement,
 } from './cooperativeApi'
+import { centsOf } from '../purchases/purchasesModel'
 import {
   CERTIFICATIONS,
   METHODS,
@@ -65,6 +71,10 @@ import {
 } from './cooperativeModel'
 
 const NEW_POOL = Object.freeze({ category: '', is_organic: false, certification: '', method: 'per_kg_olives', unit_price: '', grid: '' })
+// the warnings a settlement's row names
+const NOTE_CODES = Object.freeze(['negative_balance', 'MEMBER_INVOICE_MISSING', 'member_payment_terms_198', 'member_vat_rate_pending'])
+// the payment's warnings worth a toast of their own (the draft not made, a ristorno of the services)
+const PAYMENT_WARNINGS = Object.freeze(['member_invoice_not_created', 'ristorno_service_credit_note', 'cooperative_vat_regime_unknown'])
 const STATE_COLORS = { open: 'primary', due_soon: 'warning', overdue: 'danger', settled: 'success', debit: 'warning' }
 
 // "0.50=1.00; 0.80=0.95" ↔ [{acidity_max, coefficient}]
@@ -96,6 +106,10 @@ export default function SettlementsTab({ campaign, overview }) {
   const [error, setError] = useState('')
   const [paying, setPaying] = useState(null)
   const [voiding, setVoiding] = useState(null)
+  const [invoicing, setInvoicing] = useState(null)
+  // a payment of the goods without its invoice on the member's behalf (member_invoice_not_created)
+  const invoiceDue = (row) => overview?.member_invoice_mode !== 'member_issues' && row.nature !== 'service'
+    && row.payable?.vat_regime !== 'private'
   const controller = useRef(null)
   const campaignId = campaign?.id
 
@@ -132,15 +146,10 @@ export default function SettlementsTab({ campaign, overview }) {
   const regular = plans.find((plan) => plan.kind === 'regular')
   const adjustments = plans.filter((plan) => plan.kind === 'adjustment')
 
+  // the statement is the member's personal data: downloaded with the server's name (lib/download.js)
   const download = async (member) => {
     try {
-      const { blob } = await downloadStatement(member.id, campaignId)
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `prospetto-socio-${member.number}.pdf`
-      link.click()
-      URL.revokeObjectURL(url)
+      await downloadApiFile(statementPdfPath(member.id, campaignId), `prospetto-socio-${member.number}.pdf`)
     } catch (failure) {
       setError(cooperativeErrorText(t, failure, 'cooperative.settlements.statement_failed'))
     }
@@ -150,6 +159,16 @@ export default function SettlementsTab({ campaign, overview }) {
     { field: 'kind', name: t('cooperative.settlements.kind'), render: (kind) => t(`cooperative.settlement_kinds.${kind}`) },
     { field: 'member', name: t('cooperative.contributions.member'), render: (member) => `${member.number} - ${member.full_name}` },
     { field: 'amount', name: t('cooperative.settlements.amount'), render: euro },
+    {
+      // what the cooperative owes: the VAT on the member's behalf included (member_price_vat_mode)
+      field: 'payable', name: t('cooperative.settlements.payable'), render: (payable, row) => (
+        <span data-test-subj={`cooperative-settlement-payable-${row.id}`}>
+          {euro(payable?.amount)}
+          {payable?.vat_rate ? ` · ${t('cooperative.settlements.vat_at', { rate: formatPercent(payable.vat_rate, 2) })}` : ''}
+          {payable?.vat_pending ? ` · ${t('cooperative.settlements.vat_pending')}` : ''}
+        </span>
+      ),
+    },
     { field: 'due_on', name: t('cooperative.settlements.due_on'), render: dayText },
     { field: 'payable', name: t('cooperative.settlements.paid'), render: (payable) => euro(payable?.paid) },
     { field: 'payable', name: t('cooperative.settlements.residual'), render: (payable) => euro(payable?.residual) },
@@ -161,12 +180,28 @@ export default function SettlementsTab({ campaign, overview }) {
       ) : '—'),
     },
     {
-      field: 'payments', name: t('cooperative.settlements.invoices'), render: (payments) => payments.filter((payment) => payment.einvoice_id)
-        .map((payment) => payment.einvoice_number || t('cooperative.settlements.einvoice_draft', { id: payment.einvoice_id })).join(', ') || '—',
+      field: 'payments', name: t('cooperative.settlements.invoices'), render: (payments, row) => (
+        <EuiFlexGroup gutterSize="xs" direction="column" responsive={false}>
+          {payments.filter((payment) => !payment.voided).map((payment) => (
+            <EuiFlexItem key={payment.supplier_payment_id} grow={false}>
+              {payment.einvoice_id ? (
+                <span>{payment.einvoice_number || t('cooperative.settlements.einvoice_draft', { id: payment.einvoice_id })}</span>
+              ) : invoiceDue(row) ? (
+                <OnlineOnly showReason={false}>
+                  <EuiButtonEmpty size="xs" iconType="document" onClick={() => setInvoicing({ settlement: row, payment })}
+                    data-test-subj={`cooperative-payment-invoice-${payment.supplier_payment_id}`}>
+                    {t('cooperative.settlements.create_invoice', { date: dayText(payment.paid_on) })}
+                  </EuiButtonEmpty>
+                </OnlineOnly>
+              ) : <span>—</span>}
+            </EuiFlexItem>
+          ))}
+        </EuiFlexGroup>
+      ),
     },
     {
       field: 'payable', name: t('cooperative.settlements.notes'), render: (payable) => (payable?.warnings ?? [])
-        .filter((warning) => ['negative_balance', 'MEMBER_INVOICE_MISSING', 'member_payment_terms_198'].includes(warning.code))
+        .filter((warning) => NOTE_CODES.includes(warning.code))
         .map((warning) => cooperativeWarningText(t, warning)).join(' ') || '—',
     },
     {
@@ -223,6 +258,7 @@ export default function SettlementsTab({ campaign, overview }) {
       />
       {paying && <PayModal settlement={paying} invoiceMode={overview?.member_invoice_mode} onClose={() => setPaying(null)}
         onSaved={() => { setPaying(null); load() }} />}
+      {invoicing && <PaymentInvoiceModal {...invoicing} onClose={() => setInvoicing(null)} onSaved={() => { setInvoicing(null); load() }} />}
       {voiding && (
         <ReasonModal title={t('cooperative.settlements.void_title')} testSubj="cooperative-settlement-void-modal"
           onConfirm={async (reason) => { await voidSettlement(voiding.id, { reason }); setVoiding(null); load() }} onClose={() => setVoiding(null)} />
@@ -546,47 +582,73 @@ function AdvanceForm({ plan, members, campaignId, onSaved }) {
   )
 }
 
+// The rate of the product an ordinary member (or one in the special regime of an ordinary cooperative)
+// needs: shown for them, and whenever the payable says the rate is missing
+const needsRate = (payable) => payable?.vat_regime === 'ordinary' || Boolean(payable?.warnings?.some((warning) => warning.code === 'member_vat_rate_pending'
+  && warning.reason === 'vat_rate_required'))
+
+// The payment of a settlement (`cooperative-pay-modal`), with its Idempotency-Key (code review B6: the same key
+// while the same body is sent again after no answer). The amount defaults to the residual the server computes
+// (the VAT on the member's behalf included, `member_vat_rate` for an ordinary member): left empty the server
+// takes it, given it stays within the residual.
 function PayModal({ settlement, invoiceMode, onClose, onSaved }) {
   const { t } = useTranslation()
   const { addToast } = useNotificationContext()
-  const [form, setForm] = useState({ method: 'bank_transfer', amount: settlement.payable?.residual ?? '', paid_on: moment(millToday()), reference: '',
+  const write = useWrite()
+  const payable = settlement.payable
+  const [form, setForm] = useState({ method: 'bank_transfer', amount: payable?.residual ?? '', paid_on: moment(millToday()), reference: '',
     member_vat_rate: '' })
   const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
   const set = (key) => (event) => setForm((previous) => ({ ...previous, [key]: event.target.value }))
-  const amount = amountValue(form.amount)
   const rate = form.member_vat_rate.trim() === '' ? '' : decimalValue(form.member_vat_rate, 2, { max: 100 })
-  const valid = amount && Number(amount) <= Number(settlement.payable?.residual ?? 0) && form.paid_on && rate !== null
+  // a rate given for a settlement still without one changes the residual: the server computes it
+  const rated = Boolean(rate) && Boolean(payable?.vat_pending)
+  const amountGiven = String(form.amount ?? '').trim() !== '' && !rated
+  const amount = amountGiven ? amountValue(form.amount) : ''
+  const cents = amountGiven && amount ? centsOf(amount) : null
+  const overResidual = cents !== null && cents > (centsOf(payable?.residual ?? '0') ?? 0)
+  const valid = (!amountGiven || (Boolean(amount) && !overResidual)) && Boolean(form.paid_on) && rate !== null
   const save = async () => {
     if (!valid) return
-    setSaving(true)
     setError('')
-    try {
-      const body = { method: form.method, amount, paid_on: form.paid_on.format('YYYY-MM-DD') }
-      if (form.reference.trim()) body.reference = form.reference.trim()
-      if (rate) body.member_vat_rate = rate
-      const saved = await paySettlement(settlement.id, body)
-      const draft = (saved.result_warnings ?? []).find((warning) => warning.code === 'member_invoice_draft')
-      addToast({ title: draft ? t('cooperative.settlements.paid_with_draft', { id: draft.einvoice_id }) : t('cooperative.settlements.paid_ok'), color: 'success' })
-      onSaved()
-    } catch (failure) {
-      setError(cooperativeErrorText(t, failure, 'cooperative.settlements.pay_failed'))
-    } finally {
-      setSaving(false)
+    const body = { method: form.method, paid_on: form.paid_on.format('YYYY-MM-DD') }
+    if (amountGiven) body.amount = amount
+    if (form.reference.trim()) body.reference = form.reference.trim()
+    if (rate) body.member_vat_rate = rate
+    const result = await write.run(settlementPayPath(settlement.id), body, (idempotencyKey) => paySettlement(settlement.id, body, { idempotencyKey }))
+    if (result.skipped) return
+    if (!result.ok) {
+      setError(cooperativeErrorText(t, result.error, 'cooperative.settlements.pay_failed'))
+      return
     }
+    const warnings = result.data?.result_warnings ?? []
+    const draft = warnings.find((warning) => warning.code === 'member_invoice_draft')
+    addToast({ title: draft ? t('cooperative.settlements.paid_with_draft', { id: draft.einvoice_id }) : t('cooperative.settlements.paid_ok'), color: 'success' })
+    for (const warning of warnings.filter((item) => PAYMENT_WARNINGS.includes(item.code))) {
+      addToast({ title: cooperativeWarningText(t, warning), color: 'warning' })
+    }
+    onSaved()
   }
   return (
     <EuiModal onClose={onClose} data-test-subj="cooperative-pay-modal">
       <EuiModalHeader><EuiModalHeaderTitle>{t('cooperative.settlements.pay_title', { number: settlement.member.number })}</EuiModalHeaderTitle></EuiModalHeader>
       <EuiModalBody>
         <EuiText size="s" color="subdued"><p>{t(`cooperative.settlements.pay_note_${invoiceMode === 'member_issues' ? 'member' : 'cooperative'}`)}</p></EuiText>
+        <EuiText size="xs" color="subdued">
+          <p data-test-subj="cooperative-pay-vat">
+            {t(`cooperative.settlements.vat_mode_${payable?.vat_mode === 'gross' ? 'gross' : 'net'}`, {
+              value: euro(payable?.settled_value), payable: euro(payable?.amount), rate: payable?.vat_rate ? formatPercent(payable.vat_rate, 2) : '—',
+            })}
+          </p>
+        </EuiText>
         <EuiSpacer size="s" />
         <EuiFormRow label={t('cooperative.settlements.method')}>
           <EuiSelect options={PAYMENT_METHODS.map((value) => ({ value, text: t(`cooperative.payment_methods.${value}`) }))} value={form.method}
             onChange={set('method')} data-test-subj="cooperative-pay-method" />
         </EuiFormRow>
-        <EuiFormRow label={t('cooperative.settlements.amount')} isInvalid={form.amount !== '' && !valid && amount !== null}>
-          <EuiFieldText value={form.amount} inputMode="decimal" append="€" onChange={set('amount')} data-test-subj="cooperative-pay-amount" />
+        <EuiFormRow label={t('cooperative.settlements.amount')} isInvalid={amountGiven && (!amount || overResidual)}
+          helpText={rated ? t('cooperative.settlements.amount_by_rate') : t('cooperative.settlements.amount_help', { residual: euro(payable?.residual) })}>
+          <EuiFieldText value={rated ? '' : form.amount} disabled={rated} inputMode="decimal" append="€" onChange={set('amount')} data-test-subj="cooperative-pay-amount" />
         </EuiFormRow>
         <EuiFormRow label={t('cooperative.settlements.paid_on')}>
           <EuiDatePicker selected={form.paid_on} onChange={(value) => setForm((previous) => ({ ...previous, paid_on: value }))} maxDate={moment(millToday())}
@@ -595,15 +657,68 @@ function PayModal({ settlement, invoiceMode, onClose, onSaved }) {
         <EuiFormRow label={t('cooperative.settlements.reference')}>
           <EuiFieldText value={form.reference} maxLength={64} onChange={set('reference')} data-test-subj="cooperative-pay-reference" />
         </EuiFormRow>
-        <EuiFormRow label={t('cooperative.settlements.vat_rate')} helpText={t('cooperative.settlements.vat_rate_help')} isInvalid={rate === null}>
-          <EuiFieldText value={form.member_vat_rate} inputMode="decimal" append="%" onChange={set('member_vat_rate')} data-test-subj="cooperative-pay-vat-rate" />
-        </EuiFormRow>
+        {(needsRate(payable) || form.member_vat_rate !== '') && (
+          <EuiFormRow label={t('cooperative.settlements.vat_rate')} helpText={t('cooperative.settlements.vat_rate_help')} isInvalid={rate === null}>
+            <EuiFieldText value={form.member_vat_rate} inputMode="decimal" append="%" onChange={set('member_vat_rate')} data-test-subj="cooperative-pay-vat-rate" />
+          </EuiFormRow>
+        )}
         {error && <><EuiSpacer size="m" /><EuiCallOut color="danger" iconType="error" title={error} data-test-subj="cooperative-pay-error" /></>}
       </EuiModalBody>
       <EuiModalFooter>
         <EuiButtonEmpty onClick={onClose} data-test-subj="cooperative-pay-cancel">{t('cooperative.cancel')}</EuiButtonEmpty>
         <OnlineOnly>
-          <EuiButton fill onClick={save} isLoading={saving} isDisabled={!valid} data-test-subj="cooperative-pay-save">{t('cooperative.settlements.pay')}</EuiButton>
+          <EuiButton fill onClick={save} isLoading={write.busy} isDisabled={!valid} data-test-subj="cooperative-pay-save">{t('cooperative.settlements.pay')}</EuiButton>
+        </OnlineOnly>
+      </EuiModalFooter>
+    </EuiModal>
+  )
+}
+
+// The invoice on the member's behalf of a payment recorded without it (domain review M-2,
+// `cooperative-payment-invoice-modal`): the rate of an ordinary member's product when it needs one; the
+// draft's refusals stay (409: the compensation rate, the member's VAT regime).
+function PaymentInvoiceModal({ settlement, payment, onClose, onSaved }) {
+  const { t } = useTranslation()
+  const { addToast } = useNotificationContext()
+  const write = useWrite()
+  const [value, setValue] = useState('')
+  const [error, setError] = useState('')
+  const rate = value.trim() === '' ? '' : decimalValue(value, 2, { max: 100 })
+  const save = async () => {
+    if (rate === null) return
+    setError('')
+    const body = rate ? { member_vat_rate: rate } : {}
+    const path = paymentInvoicePath(payment.supplier_payment_id)
+    const result = await write.run(path, body, (idempotencyKey) => createPaymentInvoice(payment.supplier_payment_id, body, { idempotencyKey }))
+    if (result.skipped) return
+    if (!result.ok) {
+      setError(cooperativeErrorText(t, result.error, 'cooperative.settlements.invoice_failed'))
+      return
+    }
+    addToast({ title: t('cooperative.settlements.paid_with_draft', { id: result.data?.einvoice_id }), color: 'success' })
+    onSaved()
+  }
+  return (
+    <EuiModal onClose={onClose} data-test-subj="cooperative-payment-invoice-modal">
+      <EuiModalHeader>
+        <EuiModalHeaderTitle>{t('cooperative.settlements.invoice_title', { number: settlement.member.number, date: dayText(payment.paid_on) })}</EuiModalHeaderTitle>
+      </EuiModalHeader>
+      <EuiModalBody>
+        <EuiText size="s" color="subdued"><p>{t('cooperative.settlements.invoice_note', { amount: euro(payment.amount) })}</p></EuiText>
+        <EuiSpacer size="s" />
+        {needsRate(settlement.payable) && (
+          <EuiFormRow label={t('cooperative.settlements.vat_rate')} helpText={t('cooperative.settlements.vat_rate_help')} isInvalid={rate === null}>
+            <EuiFieldText value={value} inputMode="decimal" append="%" onChange={(event) => setValue(event.target.value)} data-test-subj="cooperative-payment-invoice-rate" />
+          </EuiFormRow>
+        )}
+        {error && <><EuiSpacer size="m" /><EuiCallOut color="danger" iconType="error" title={error} data-test-subj="cooperative-payment-invoice-error" /></>}
+      </EuiModalBody>
+      <EuiModalFooter>
+        <EuiButtonEmpty onClick={onClose} data-test-subj="cooperative-payment-invoice-cancel">{t('cooperative.cancel')}</EuiButtonEmpty>
+        <OnlineOnly>
+          <EuiButton fill onClick={save} isLoading={write.busy} isDisabled={rate === null} data-test-subj="cooperative-payment-invoice-save">
+            {t('cooperative.settlements.invoice_save')}
+          </EuiButton>
         </OnlineOnly>
       </EuiModalFooter>
     </EuiModal>

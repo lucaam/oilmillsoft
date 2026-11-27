@@ -1746,6 +1746,36 @@ class AdminPolicy(models.Model):
         max_digits=3, decimal_places=2, default=Decimal("0.50"), db_default=Decimal("0.50"),
         validators=[MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("1.00"))],
     )
+    # WH-C fix round (migration 0123; domain review B-1 and code review M3, to be verified with the
+    # commercialista): what the price the board deliberates is. ``net``: a taxable, the member who gets an
+    # invoice gets value × (1 + rate); ``gross``: the payment includes the VAT, the invoice takes it out
+    MEMBER_PRICE_NET = "net"
+    MEMBER_PRICE_GROSS = "gross"
+    MEMBER_PRICE_VAT_CHOICES = [
+        (MEMBER_PRICE_NET, "Taxable: the VAT is added (to be verified with the commercialista)"),
+        (MEMBER_PRICE_GROSS, "VAT included: the invoice takes it out (to be verified with the commercialista)"),
+    ]
+    member_price_vat_mode = models.CharField(
+        max_length=5, choices=MEMBER_PRICE_VAT_CHOICES, default=MEMBER_PRICE_NET, db_default=MEMBER_PRICE_NET
+    )
+    # (domain review A-1) the cooperative's own VAT regime: the compensation rate of a member in the
+    # special regime holds only towards a cooperative in the special regime (DPR 633/72 art. 34 c. 1);
+    # ``unknown`` (the default) keeps it, with the warning ``cooperative_vat_regime_unknown``
+    COOP_VAT_SPECIAL = "special"
+    COOP_VAT_ORDINARY = "ordinary"
+    COOP_VAT_UNKNOWN = "unknown"
+    COOP_VAT_REGIME_CHOICES = [
+        (COOP_VAT_SPECIAL, "Special regime (art. 34)"), (COOP_VAT_ORDINARY, "Ordinary regime"),
+        (COOP_VAT_UNKNOWN, "Not stated yet"),
+    ]
+    cooperative_vat_regime = models.CharField(
+        max_length=8, choices=COOP_VAT_REGIME_CHOICES, default=COOP_VAT_UNKNOWN, db_default=COOP_VAT_UNKNOWN
+    )
+    # (domain review M-4) the month the cooperative's financial year (esercizio sociale) starts on, day 1:
+    # the period of the mutual prevalence and of a ristorno's deduction note; July, as the campaign
+    social_year_start_month = models.PositiveSmallIntegerField(
+        default=7, db_default=7, validators=[MinValueValidator(1), MaxValueValidator(12)]
+    )
 
     # --- section "booking" (WH-B, §3.2) ---
     BOOKING_VERIFY_CONTACT = "verify_contact"
@@ -1913,6 +1943,7 @@ class AdminPolicy(models.Model):
         "cooperative": (
             "cooperative_mode", "member_delivery_default", "share_nominal_value", "share_value_min", "share_value_max",
             "advance_max_ratio", "member_invoice_mode", "ristorno_withholding", "prevalence_warning_ratio",
+            "member_price_vat_mode", "cooperative_vat_regime", "social_year_start_month",
         ),
         "booking": (
             "booking_enabled", "booking_confirmation", "booking_capacity_ratio", "booking_window_days", "booking_cutoff_hours",
@@ -3071,6 +3102,11 @@ class SupplierPaymentAllocation(models.Model):
     member_settlement = models.ForeignKey(
         "MemberSettlement", on_delete=models.PROTECT, null=True, blank=True, related_name="allocations"
     )
+    # WH-C fix round (migration 0123, domain review B-2): with ``member_invoice_mode=member_issues`` the
+    # member's own invoice of this payment (every payment is an operation effected, art. 34 c. 7)
+    member_document = models.ForeignKey(
+        "PurchaseDocument", on_delete=models.PROTECT, null=True, blank=True, related_name="member_allocations"
+    )
     amount = models.DecimalField(**MONEY)
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -3518,6 +3554,11 @@ class Member(models.Model):
     exit_resolution = models.CharField(max_length=120, blank=True, default="", db_default="")
     exit_resolution_date = models.DateField(null=True, blank=True)
     exit_file = models.ForeignKey("ProtectedFile", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    # WH-C fix round (migration 0123, domain review A-3): the member may have the 12.50 % withheld on its
+    # ristorni to capital (DL 63/2002 art. 6 c. 2; from 2027 TU imposte sui redditi art. 266 c. 2): a
+    # natural person, not an entrepreneur of art. 65 c. 1 TUIR. Proposed from the data
+    # (services.cooperative.withholding_proposal), confirmed by the user: null until confirmed
+    withholding_eligible = models.BooleanField(null=True, blank=True)
     notes = models.TextField(blank=True, default="", db_default="")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
@@ -3769,6 +3810,17 @@ class MemberSettlement(models.Model):
     kg = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
     amount = models.DecimalField(**MONEY)
     estimate_value = models.DecimalField(**MONEY, null=True, blank=True)  # the member's estimate at the advance
+    # WH-C fix round (migration 0123; domain review B-1, to be verified with the commercialista): ``amount`` is
+    # the value as deliberated, a taxable (``net``) or VAT included (``gross``), the policy
+    # ``member_price_vat_mode`` at the creation. The rate of the operation on the member's behalf is frozen
+    # at the first payment that resolves it (``vat_rate``, 0 for a private person), with the taxable and
+    # what the cooperative owes (``payable_amount``: net, amount × (1 + rate); gross, amount); null until
+    # then (services.cooperative_settlement.vat_terms previews them)
+    vat_mode = models.CharField(max_length=5, choices=[("net", "Taxable"), ("gross", "VAT included")], default="net",
+                                db_default="net")
+    vat_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    taxable_amount = models.DecimalField(**MONEY, null=True, blank=True)
+    payable_amount = models.DecimalField(**MONEY, null=True, blank=True)
     due_on = models.DateField()
     warnings = models.JSONField(default=list, db_default=[], blank=True)
     acknowledged = models.JSONField(default=list, db_default=[], blank=True)
@@ -3805,6 +3857,12 @@ class MemberSettlement(models.Model):
             ),
             models.CheckConstraint(condition=~models.Q(kind="balance") | models.Q(plan__isnull=False),
                                    name="member_settlement_balance_plan"),
+            # the VAT of the operation is frozen at once: the rate with the taxable and the amount owed
+            models.CheckConstraint(
+                condition=models.Q(vat_rate__isnull=True, taxable_amount__isnull=True, payable_amount__isnull=True)
+                | models.Q(vat_rate__gte=0, taxable_amount__isnull=False, payable_amount__isnull=False),
+                name="member_settlement_vat_frozen",
+            ),
             models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
                                    name="member_settlement_void_reason"),
         ]

@@ -78,7 +78,9 @@ def test_a_plan_approved_while_its_member_is_paid_never_deadlocks(monkeypatch, c
         settlement.id, {"method": "bank_transfer", "amount": "1000.00"}, actor=user), [(credits, "lock_customer")])
     leader, follower = (approval, payment) if first == "approval" else (payment, approval)
     result = interleave(monkeypatch, leader, follower, refusals=REFUSALS)
-    assert result["errors"] == [] and result["outcomes"] == {"approval": "ok", "payment": "ok"}
+    # code review B5: the two met at the member's customer (the same first lock): the follower waited there
+    assert result["errors"] == [] and result["overlap"] == "follower_waiting"
+    assert result["outcomes"] == {"approval": "ok", "payment": "ok"}
     balances = {row.member_id: row.amount for row in MemberSettlement.objects.filter(kind="balance")}
     assert balances == {joined.id: D("1800.00"), other.id: D("1400.00")}
     assert cooperative_settlement.member_payable(MemberSettlement.objects.get(pk=settlement.id))["state"] == "settled"
@@ -155,8 +157,12 @@ def test_the_seed_of_0122_the_series_as_and_the_withholding_from_2027(monkeypatc
     setup(monkeypatch)
     series = EInvoiceSeries.objects.get(code="AS")
     assert (series.self_invoice, series.document_types, series.is_active) == (True, ["TD01"], True)
-    row = RegulatoryThreshold.objects.get(code="COOP_RISTORNO_WITHHOLDING_PERCENT")
+    row = RegulatoryThreshold.objects.get(code="COOP_RISTORNO_WITHHOLDING_PERCENT", valid_from="2027-01-01")
     assert (row.value, row.unit, str(row.valid_from)) == (D("12.5000"), "PERCENT", "2027-01-01")
+    # 0124 (domain review A-3): DL 63/2002 art. 6 c. 2 from 2021 to 2026, verified
+    earlier = RegulatoryThreshold.objects.get(code="COOP_RISTORNO_WITHHOLDING_PERCENT", valid_from="2021-01-01")
+    assert (earlier.value, str(earlier.valid_to), earlier.source_title) == (D("12.5000"), "2026-12-31",
+                                                                           "DL 63/2002 art. 6 c. 2 (verificato)")
 
 
 BEFORE_WHC = "0120_whb_booking_requested_preferences"
@@ -186,7 +192,8 @@ def test_the_whc_migrations_go_back_to_0120_and_forward():
     leaf = _leaf()
     graph = MigrationExecutor(connection).loader.graph
     # the chain stays linear: WH-E's schema follows WH-C's last migration
-    assert ("oilmill", "0122_whc_seed_member_series_withholding") in graph.node_map[("oilmill", "0125_whe_labels_schema")].parents
+    assert ("oilmill", "0124_whc_fix_seed_withholding") in graph.node_map[("oilmill", "0125_whe_labels_schema")].parents
+    assert ("oilmill", "0122_whc_seed_member_series_withholding") in graph.node_map[("oilmill", "0123_whc_fix_schema")].parents
     try:
         apps = _migrate(BEFORE_WHC)
         assert not set(connection.introspection.table_names()) & WHC_TABLES

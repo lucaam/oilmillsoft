@@ -443,6 +443,26 @@ test.describe('Fatturazione elettronica', () => {
         await expect(page.locator(`[data-test-subj="einvoice-row-${draft.id}"]`)).toBeVisible()
         await page.locator('[data-test-subj="einvoice-filter-search"]').fill('NESSUNA-FATTURA-ZZZ')
         await expect(page.locator('[data-test-subj="einvoice-table"]')).toContainText(/Nessuna fattura trovata|No invoice found/)
+        await page.locator('[data-test-subj="einvoice-filter-search"]').fill(customer.customer_number)
+      })
+
+      await test.step('The source filter narrows the list, the invoices on a member\'s behalf among its sources (WH-C)', async () => {
+        const byFree = page.waitForResponse((response) => response.url().includes('/api/v1/einvoices/?')
+          && new URL(response.url()).searchParams.get('source') === 'free')
+        await page.locator('[data-test-subj="einvoice-filter-source"]').selectOption('free')
+        expect((await byFree).status()).toBe(200)
+        // the list's content through the API: the page may drop a superseded answer's body
+        const freeRows = (await (await page.request.get(`/api/v1/einvoices/?source=free&customer_id=${customer.id}`)).json()).results
+        expect(freeRows.every((row) => row.source === 'free')).toBe(true)
+        // the invoices the cooperative issues on its members' behalf are a source of the list
+        await expect(page.locator('[data-test-subj="einvoice-filter-source"] option[value="member_settlement"]')).toHaveCount(1)
+        const byMembers = page.waitForResponse((response) => response.url().includes('/api/v1/einvoices/?')
+          && new URL(response.url()).searchParams.get('source') === 'member_settlement')
+        await page.locator('[data-test-subj="einvoice-filter-source"]').selectOption('member_settlement')
+        expect((await byMembers).status()).toBe(200)
+        const memberRows = (await (await page.request.get('/api/v1/einvoices/?source=member_settlement')).json()).results
+        expect(memberRows.filter((row) => row.source !== 'member_settlement')).toEqual([])
+        await expect(page.locator(`[data-test-subj="einvoice-row-${draft.id}"]`)).toHaveCount(0)
       })
     })
   })

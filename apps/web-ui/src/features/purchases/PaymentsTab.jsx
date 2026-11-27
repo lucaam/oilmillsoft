@@ -37,12 +37,45 @@ import {
   PAYMENT_METHODS, SHORT_REASON_MIN, VOID_KINDS, errorText, loadPayables, loadPayments, paths, recordPayment, voidPayment, warningText,
 } from './purchasesApi'
 import { amountOfCents, centsOf, dayText, euroText, partyText, supplierSortValue, supplierText } from './purchasesModel'
+
+// a percentage typed in a field (2 decimals, above 0, at most `max`): the API's text, else null
+function decimalText(text, places, max) {
+  const value = String(text ?? '').trim().replace(',', '.')
+  if (!new RegExp(`^\\d{1,3}(\\.\\d{1,${places}})?$`).test(value)) return null
+  const number = Number(value)
+  return number > 0 && number <= max ? value : null
+}
 import { PayableBadge } from './IntakesTab'
 import useList from './useList'
 import useWrite from './useWrite'
 
 const payableKey = (row) => `${row.kind}-${row.id}`
-const targetText = (t, row) => (row.kind === 'intake' ? t('purchases.documents.intake_ref', { id: row.id }) : t('purchases.documents.oil_ref', { id: row.id }))
+// WH-C (code review A2): every kind of payable has its own field and text; a member's settlement is never
+// sent as an oil purchase
+export const ALLOCATION_FIELDS = Object.freeze({ intake: 'intake_id', oil_purchase: 'oil_purchase_id', member_settlement: 'member_settlement_id' })
+export const allocationBody = (row, amount) => ({ [ALLOCATION_FIELDS[row.kind]]: row.id, amount })
+export function targetText(t, row) {
+  if (row.kind === 'intake') return t('purchases.documents.intake_ref', { id: row.id })
+  if (row.kind === 'member_settlement') {
+    return t('purchases.documents.member_settlement_ref', {
+      id: row.id, kind: t(`purchases.settlement_kinds.${row.settlement_kind}`, { defaultValue: row.settlement_kind ?? '' }),
+      number: row.member_number ?? '—',
+    })
+  }
+  return t('purchases.documents.oil_ref', { id: row.id })
+}
+// the target of an allocation of a payment (its id field names the kind)
+export function allocationText(t, row) {
+  if (row.intake_id) return t('purchases.documents.intake_ref', { id: row.intake_id })
+  if (row.member_settlement_id) return t('purchases.documents.member_settlement_short', { id: row.member_settlement_id })
+  return t('purchases.documents.oil_ref', { id: row.oil_purchase_id })
+}
+// the terms of a payable: its legal days, or none (a member's settlement is due on its date)
+export const termsText = (t, row) => (row.terms_days === null || row.terms_days === undefined
+  ? t('purchases.payables.due_on', { date: dayText(row.due_date) }) : t('purchases.payables.terms', { days: row.terms_days }))
+// an ordinary member's payable (or one whose rate is missing) takes the product's VAT rate (member_vat_rate)
+export const needsMemberRate = (row) => row.kind === 'member_settlement' && (row.vat_regime === 'ordinary'
+  || (row.warnings || []).some((warning) => warning.code === 'member_vat_rate_pending' && warning.reason === 'vat_rate_required'))
 
 // A payment to a supplier (`payment-flyout`): the supplier (`payment-supplier`), amount
 // (`payment-amount`), method (`payment-method`, never in oil), day (`payment-paid-on`), reference
@@ -55,7 +88,8 @@ function PaymentFlyout({ onClose, onSaved }) {
   const { touch } = useLayoutMode()
   const target = touch ? TOUCH_TARGET : undefined
   const write = useWrite()
-  const [form, setForm] = useState({ supplier_id: '', amount: '', method: 'bank_transfer', paid_on: millToday(), reference: '', notes: '' })
+  const [form, setForm] = useState({ supplier_id: '', amount: '', method: 'bank_transfer', paid_on: millToday(), reference: '', notes: '',
+    member_vat_rate: '' })
   const [mode, setMode] = useState('auto')
   const [payables, setPayables] = useState(null)
   const [shares, setShares] = useState({})
@@ -82,7 +116,9 @@ function PaymentFlyout({ onClose, onSaved }) {
   const allocated = entries.reduce((sum, entry) => sum + (entry.cents ?? 0), 0)
   const badShare = entries.some((entry) => entry.cents === null || entry.cents <= 0 || entry.cents > centsOf(entry.row.residual))
   const manualOk = mode === 'auto' || (!badShare && entries.length > 0 && amount !== null && allocated <= amount)
-  const valid = form.supplier_id && amount !== null && amount > 0 && form.paid_on && manualOk
+  const rateShown = rows.some(needsMemberRate)
+  const rate = form.member_vat_rate.trim() === '' ? '' : decimalText(form.member_vat_rate, 2, 100)
+  const valid = form.supplier_id && amount !== null && amount > 0 && form.paid_on && manualOk && rate !== null
 
   const submit = async (event) => {
     event?.preventDefault?.()
@@ -90,9 +126,10 @@ function PaymentFlyout({ onClose, onSaved }) {
     const body = {
       supplier_id: Number(form.supplier_id), amount: amountOfCents(amount), method: form.method, paid_on: form.paid_on,
       ...(form.reference.trim() ? { reference: form.reference.trim() } : {}), ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
+      ...(rateShown && rate ? { member_vat_rate: rate } : {}),
       ...(mode === 'auto' ? { auto_allocate: true } : {
         auto_allocate: false,
-        allocations: entries.map(({ row, cents }) => ({ [row.kind === 'intake' ? 'intake_id' : 'oil_purchase_id']: row.id, amount: amountOfCents(cents) })),
+        allocations: entries.map(({ row, cents }) => allocationBody(row, amountOfCents(cents))),
       }),
     }
     const result = await write.run(paths.payments, body, (idempotencyKey) => recordPayment(body, { idempotencyKey }))
@@ -166,6 +203,12 @@ function PaymentFlyout({ onClose, onSaved }) {
                   </EuiFlexGroup>
                 </EuiPanel>
               ))}
+              {rateShown && (
+                <EuiFormRow fullWidth label={t('purchases.payments.member_vat_rate')} helpText={t('purchases.payments.member_vat_rate_help')} isInvalid={rate === null}>
+                  <EuiFieldText inputMode="decimal" append="%" value={form.member_vat_rate} onChange={(event) => set('member_vat_rate')(event.target.value)}
+                    data-test-subj="payment-member-vat-rate" />
+                </EuiFormRow>
+              )}
               {mode === 'manual' && amount !== null && allocated > amount && (
                 <EuiText size="xs" color="danger"><p>{t('purchases.payments.allocated_too_much', { allocated: euroText(amountOfCents(allocated)) })}</p></EuiText>
               )}
@@ -231,7 +274,7 @@ export default function PaymentsTab({ user }) {
     { field: 'state', name: t('purchases.payables.state'), render: (_state, row) => <PayableBadge payable={row} /> },
     {
       field: 'warnings', name: t('purchases.payables.notes'), sortable: false,
-      render: (list, row) => (list || []).map((warning) => warningText({ ...warning, terms_days: row.terms_days })).join(' · ') || t('purchases.payables.terms', { days: row.terms_days }),
+      render: (list, row) => (list || []).map((warning) => warningText({ ...warning, terms_days: row.terms_days })).join(' · ') || termsText(t, row),
     },
   ]
   const paymentColumns = [
@@ -242,7 +285,7 @@ export default function PaymentsTab({ user }) {
     { field: 'reference', name: t('purchases.payments.reference'), render: (value) => value || '—' },
     {
       field: 'allocations', name: t('purchases.payments.allocations'), sortable: false,
-      render: (allocations, item) => `${(allocations || []).map((row) => `${row.intake_id ? t('purchases.documents.intake_ref', { id: row.intake_id }) : t('purchases.documents.oil_ref', { id: row.oil_purchase_id })} ${euroText(row.amount)}`).join(', ') || '—'} (${t('purchases.payments.allocated', { amount: euroText(item.allocated) })})`,
+      render: (allocations, item) => `${(allocations || []).map((row) => `${allocationText(t, row)} ${euroText(row.amount)}`).join(', ') || '—'} (${t('purchases.payments.allocated', { amount: euroText(item.allocated) })})`,
     },
     {
       field: 'actions', name: t('purchases.common.actions'), sortable: false,
