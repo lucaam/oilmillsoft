@@ -82,6 +82,7 @@ function server(routes) {
     for (const [pattern, answer] of routes) {
       if (typeof pattern === 'string' ? path.startsWith(pattern) : pattern.test(`${method} ${path}`)) {
         const value = typeof answer === 'function' ? answer({ method, path, init }) : answer
+        if (value?.__raw) return value.__raw // a file: its own headers and blob
         return Array.isArray(value) && typeof value[1] === 'number' ? response(value[0], value[1]) : response(value)
       }
     }
@@ -361,6 +362,41 @@ describe('documents', { timeout: 30_000 }, () => {
     const row = await screen.findByTestId('haccp-document-row-3')
     expect(within(row).getByTestId('haccp-document-status')).toHaveTextContent('Sostituito')
     expect(within(row).getByTestId('haccp-document-superseded-by')).toHaveTextContent('Sostituito dal documento n. 4')
+  })
+
+  // a file of the protected archive: a blob: URL has the app's origin, so it is saved to disk with
+  // the server's name, never opened in a tab (lib/download.js), whatever type it claims
+  it('download the file of a document with the server\'s name, never opening it in a tab', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue({})
+    const saved = []
+    const made = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() { saved.push(this.download) })
+    const { createObjectURL, revokeObjectURL } = URL
+    URL.createObjectURL = vi.fn((blob) => {
+      made.push(blob)
+      return 'blob:haccp'
+    })
+    URL.revokeObjectURL = vi.fn()
+    try {
+      const xhtml = '<html xmlns="http://www.w3.org/1999/xhtml"><script>alert(1)</script></html>'
+      const { reads } = server([
+        [/^GET \/haccp\/documents\/4\/file\/$/, { __raw: { ok: true, status: 200, json: async () => null, blob: async () => new Blob([xhtml], { type: 'text/xml' }),
+          headers: new Headers({ 'Content-Type': 'text/xml', 'Content-Disposition': 'attachment; filename="dichiarazione-moca.xml"' }) } }],
+        [/^GET \/haccp\/documents\//, { ...DOCS, results: [{ ...DOCS.results[0], file: { id: 3, filename: 'dichiarazione-moca.xml', content_type: 'text/xml', size_bytes: 80 } }] }],
+      ])
+      wrap(<DocumentsTab user={office} />)
+      const row = await screen.findByTestId('haccp-document-row-4')
+      fireEvent.click(within(row).getByTestId('haccp-document-download'))
+      await waitFor(() => expect(saved).toEqual(['dichiarazione-moca.xml']))
+      expect(reads()).toContain('/haccp/documents/4/file/')
+      expect(open).not.toHaveBeenCalled()
+      expect(made[0].type).toBe('application/octet-stream')
+    } finally {
+      open.mockRestore()
+      click.mockRestore()
+      URL.createObjectURL = createObjectURL
+      URL.revokeObjectURL = revokeObjectURL
+    }
   })
 
   it('show the administrators the certificates with the names, and record a new document', async () => {

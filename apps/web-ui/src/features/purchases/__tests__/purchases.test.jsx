@@ -52,6 +52,7 @@ function server(routes) {
     for (const [pattern, answer] of routes) {
       if (typeof pattern === 'string' ? method === 'GET' && path.startsWith(pattern) : pattern.test(`${method} ${full}`)) {
         const value = typeof answer === 'function' ? answer({ method, path, init, writes }) : answer
+        if (value && typeof value === 'object' && value.__raw) return value.__raw // a file: its own headers and blob
         return Array.isArray(value) && typeof value[1] === 'number' ? response(value[0], value[1]) : response(value)
       }
     }
@@ -98,7 +99,40 @@ afterEach(() => {
   toasts.length = 0
   undoStore.clearLastAction()
   vi.unstubAllGlobals()
+  restoreDownloads()
 })
+
+// The files of the protected archive (a supplier's document, a signed contract): a blob: URL has the
+// app's origin, so they are always saved to disk (a[download] with the server's name), never opened
+// in a tab. ARCHIVE_XML is what must never run here: an "XML" that is really XHTML with a script.
+const ARCHIVE_XML = '<html xmlns="http://www.w3.org/1999/xhtml"><script>alert(document.cookie)</script></html>'
+const fileAnswer = (body, type, filename) => ({ __raw: {
+  ok: true, status: 200, json: async () => null, blob: async () => new Blob([body], { type }),
+  headers: new Headers({ 'Content-Type': type, 'Content-Disposition': `attachment; filename="${filename}"`, 'X-Content-Type-Options': 'nosniff' }),
+} })
+const objectUrls = { create: URL.createObjectURL, revoke: URL.revokeObjectURL }
+let restoreDownloads = () => {}
+function captureDownloads() {
+  const saved = []
+  const made = []
+  const open = vi.spyOn(window, 'open').mockReturnValue({})
+  URL.createObjectURL = vi.fn((blob) => {
+    made.push(blob)
+    return `blob:http://web-ui/file-${made.length}`
+  })
+  URL.revokeObjectURL = vi.fn()
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() {
+    saved.push({ href: this.href, download: this.download })
+  })
+  restoreDownloads = () => {
+    open.mockRestore()
+    click.mockRestore()
+    URL.createObjectURL = objectUrls.create
+    URL.revokeObjectURL = objectUrls.revoke
+    restoreDownloads = () => {}
+  }
+  return { saved, made, open }
+}
 
 describe('purchases helpers', () => {
   it('parse the typed decimals as the API takes them, never as floats', () => {
@@ -255,6 +289,37 @@ describe('ContractsTab', { timeout: 20_000 }, () => {
     fireEvent.click(within(modal).getByTestId('contract-void-confirm'))
     expect(await within(modal).findByTestId('contract-void-error')).toHaveTextContent('Il contratto è usato da assunzioni, acquisti o vendite.')
   })
+
+  it('downloads the signed file with the server\'s name, never opening it in a tab, whatever its type', async () => {
+    const downloads = captureDownloads()
+    const { reads } = server([
+      ['/purchases/contracts/4/signed-file/', fileAnswer(ARCHIVE_XML, 'application/xml', 'contratto-1-2026.xml')],
+      ['/purchases/contracts/', page([{ ...CONTRACT, signed_file: { filename: 'contratto-firmato.pdf' } }])],
+    ])
+    wrap(<ContractsTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('contract-open-4'))
+    const flyout = await screen.findByTestId('contract-flyout')
+    fireEvent.click(within(flyout).getByTestId('contract-file-download'))
+    await waitFor(() => expect(downloads.saved).toHaveLength(1))
+    expect(reads).toContain('/purchases/contracts/4/signed-file/')
+    expect(downloads.saved[0].download).toBe('contratto-1-2026.xml')
+    expect(downloads.open).not.toHaveBeenCalled()
+    expect(downloads.made[0].type).toBe('application/octet-stream')
+    expect(within(flyout).queryByTestId('contract-file-error')).toBeNull()
+  })
+
+  it('downloads a signed PDF too instead of opening it', async () => {
+    const downloads = captureDownloads()
+    server([
+      ['/purchases/contracts/4/signed-file/', fileAnswer('%PDF-1.7', 'application/pdf', 'contratto-1-2026.pdf')],
+      ['/purchases/contracts/', page([{ ...CONTRACT, signed_file: { filename: 'contratto-1-2026.pdf' } }])],
+    ])
+    wrap(<ContractsTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('contract-open-4'))
+    fireEvent.click(within(await screen.findByTestId('contract-flyout')).getByTestId('contract-file-download'))
+    await waitFor(() => expect(downloads.saved.map((file) => file.download)).toEqual(['contratto-1-2026.pdf']))
+    expect(downloads.open).not.toHaveBeenCalled()
+  })
 })
 
 describe('IntakesTab', { timeout: 20_000 }, () => {
@@ -338,6 +403,38 @@ describe('OwnPartiteTab', { timeout: 20_000 }, () => {
     }))
   })
 
+  it('lists the completed own partite too through the account filter, every page, the newest first', async () => {
+    const DONE = { ...OWN_TICKET, id: 35, queue_number: 17, status: 'collected', batch: { storage_tank: { code: 'P1' } } }
+    const { reads } = server([
+      [/^GET \/queue-tickets\/\?account=own&page_size=200$/, { count: 2, next: 'http://backend:8010/api/v1/queue-tickets/?account=own&page=2&page_size=200', previous: null, results: [DONE] }],
+      [/^GET \/queue-tickets\/\?account=own&page=2&page_size=200$/, { count: 2, next: null, previous: null, results: [OWN_TICKET] }],
+      ['/purchases/intakes/', page([FREE])],
+    ])
+    wrap(<OwnPartiteTab user={office} />)
+    expect(await screen.findByTestId('own-partita-row-35')).toHaveTextContent('#17')
+    expect(screen.getByTestId('own-partita-row-40')).toBeInTheDocument()
+    expect(screen.queryByTestId('own-partita-active-only')).toBeNull()
+    expect(reads.filter((read) => read.startsWith('/queue-tickets/'))).toEqual([
+      '/queue-tickets/?account=own&page_size=200', '/queue-tickets/?account=own&page=2&page_size=200',
+    ])
+    const rows = screen.getAllByTestId(/^own-partita-row-/).map((row) => row.getAttribute('data-test-subj'))
+    expect(rows).toEqual(['own-partita-row-40', 'own-partita-row-35'])
+  })
+
+  it('falls back to the active partite of the queue from a backend without the account filter, and says so', async () => {
+    const { reads } = server([
+      ['/queue-tickets/?scope=active', [OWN_TICKET, { ...OWN_TICKET, id: 9, account: 'third_party', customer: { id: 2, customer_number: 'C0002' } }]],
+      // the filter ignored: every partita, of any account
+      ['/queue-tickets/', page([{ ...OWN_TICKET, id: 9, account: 'third_party', customer: { id: 2, customer_number: 'C0002' } }, OWN_TICKET])],
+      ['/purchases/intakes/', page([FREE])],
+    ])
+    wrap(<OwnPartiteTab user={office} />)
+    expect(await screen.findByTestId('own-partita-row-40')).toBeInTheDocument()
+    expect(screen.queryByTestId('own-partita-row-9')).toBeNull()
+    expect(screen.getByTestId('own-partita-active-only')).toHaveTextContent('solo le partite attive')
+    expect(reads).toContain('/queue-tickets/?scope=active')
+  })
+
   it('shows a refusal and registers no undo', async () => {
     server([
       [/^POST \/purchases\/partite\/$/, [{ code: 'own_partita_mixed_supplier', detail: 'x', supplier_ids: [3, 7] }, 409]],
@@ -384,6 +481,44 @@ describe('OilPurchasesTab', { timeout: 20_000 }, () => {
     await waitFor(() => expect(screen.queryByTestId('oil-purchase-flyout')).toBeNull())
     expect(writes[0].body).toEqual({ source: 'supplier', kg: '500', unit_price: '6.5', supplier_id: 7, tank_id: 5, category: 'evo', is_organic: false })
     expect(writes[1].body).toMatchObject({ acknowledge: ['origin_tank_mismatch'], reason: 'Miscela UE come da contratto' })
+  })
+
+  it('warns before saving when the oil goes into a tank reserved for the customers\' oil, the customer\'s own tank too', async () => {
+    server([
+      ['/storage-tanks/', page([{ id: 5, code: 'P1', name: 'Botte 1', reserved_for: 'own' }, { id: 6, code: 'C2', name: 'Clienti', reserved_for: 'third_party' },
+        { id: 8, code: 'X1', name: 'Libera' }])],
+      ['/purchases/contracts/', page([])],
+      ['/purchases/oil-purchases/', page([])],
+    ])
+    wrap(<OilPurchasesTab user={office} />)
+    fireEvent.click(await screen.findByTestId('oil-purchase-new'))
+    const flyout = await screen.findByTestId('oil-purchase-flyout')
+    fireEvent.click(within(flyout).getByTestId('oil-purchase-supplier'))
+    expect(await within(flyout).findByRole('option', { name: "C2 · Clienti · riservata all'olio dei clienti" })).toBeInTheDocument()
+    expect(within(flyout).getByRole('option', { name: 'P1 · Botte 1' })).toBeInTheDocument()
+    fireEvent.change(within(flyout).getByTestId('oil-purchase-tank'), { target: { value: '5' } })
+    expect(within(flyout).queryByTestId('oil-purchase-tank-reserved')).toBeNull()
+    fireEvent.change(within(flyout).getByTestId('oil-purchase-tank'), { target: { value: '6' } })
+    expect(within(flyout).getByTestId('oil-purchase-tank-reserved')).toHaveTextContent("La botte C2 è riservata all'olio dei clienti")
+    fireEvent.change(within(flyout).getByTestId('oil-purchase-kg'), { target: { value: '500' } })
+    expect(within(flyout).getByTestId('oil-purchase-save')).not.toBeDisabled() // a warning: the server asks the confirmation
+    // a customer's oil bought where it is: the customer's tank is where it goes
+    fireEvent.click(within(flyout).getByTestId('oil-purchase-source-customer_tank'))
+    fireEvent.change(within(flyout).getByTestId('oil-purchase-from-tank'), { target: { value: '6' } })
+    expect(within(flyout).getByTestId('oil-purchase-tank-reserved')).toHaveTextContent('C2')
+    fireEvent.change(within(flyout).getByTestId('oil-purchase-tank'), { target: { value: '8' } })
+    expect(within(flyout).queryByTestId('oil-purchase-tank-reserved')).toBeNull()
+  })
+
+  it('says when the tanks cannot be read, never an empty choice', async () => {
+    server([
+      ['/storage-tanks/', [{ detail: 'Errore interno.' }, 500]],
+      ['/purchases/contracts/', page([])],
+      ['/purchases/oil-purchases/', page([])],
+    ])
+    wrap(<OilPurchasesTab user={office} />)
+    fireEvent.click(await screen.findByTestId('oil-purchase-new'))
+    expect(await screen.findByTestId('oil-purchase-tanks-error')).toHaveTextContent('Errore interno.')
   })
 })
 
@@ -484,6 +619,56 @@ describe('DocumentsTab', { timeout: 20_000 }, () => {
     expect(writes[0].body).toEqual({ supplier_id: 7, document_type: 'TD01', number: 'F-12', issued_on: '2026-11-20', taxable_amount: '1000.00',
       vat_amount: '40.00', total_amount: '1040.00', intake_ids: [11] })
   })
+
+  it('downloads the file of a document with the server\'s name, an XML too, and never opens it in a tab', async () => {
+    const downloads = captureDownloads()
+    const DOCUMENT = { id: 2, supplier: SUPPLIER, document_type: 'TD01', number: 'F-12', issued_on: '2026-11-20', taxable_amount: '1000.00',
+      total_amount: '1040.00', intake_ids: [11], oil_purchase_ids: [], file: { filename: 'F-12.xml' }, voided_at: null }
+    const { reads } = server([
+      ['/purchases/documents/2/file/', fileAnswer(ARCHIVE_XML, 'application/xml', 'fattura-fornitore.xml')],
+      ['/purchases/documents/missing/', { count: 0, results: [] }],
+      ['/purchases/documents/', page([DOCUMENT])],
+    ])
+    wrap(<DocumentsTab user={office} />)
+    fireEvent.click(await screen.findByTestId('document-download-2'))
+    await waitFor(() => expect(downloads.saved).toHaveLength(1))
+    expect(reads).toContain('/purchases/documents/2/file/')
+    expect(downloads.saved[0]).toEqual({ href: 'blob:http://web-ui/file-1', download: 'fattura-fornitore.xml' })
+    expect(downloads.open).not.toHaveBeenCalled()
+    // the object URL is of a copy typed as a download: a navigation to it could only save it
+    expect(downloads.made[0].type).toBe('application/octet-stream')
+    await waitFor(() => expect(screen.getByTestId('document-download-2')).not.toBeDisabled())
+    expect(toasts).toEqual([])
+  })
+
+  it('says when the file cannot be downloaded', async () => {
+    const downloads = captureDownloads()
+    server([
+      ['/purchases/documents/2/file/', [{ detail: 'File non trovato.', code: 'not_found' }, 404]],
+      ['/purchases/documents/missing/', { count: 0, results: [] }],
+      ['/purchases/documents/', page([{ id: 2, supplier: SUPPLIER, document_type: 'TD01', number: 'F-12', issued_on: '2026-11-20', file: { filename: 'F-12.pdf' } }])],
+    ])
+    wrap(<DocumentsTab user={office} />)
+    fireEvent.click(await screen.findByTestId('document-download-2'))
+    await waitFor(() => expect(toasts.at(-1)).toMatchObject({ color: 'danger', title: 'Non trovato.' }))
+    expect(downloads.saved).toEqual([])
+    expect(downloads.open).not.toHaveBeenCalled()
+  })
+
+  it('names the supplier of a delivery without its document, or its id from a backend that sends only that', async () => {
+    server([
+      ['/purchases/documents/missing/', { count: 2, results: [
+        { code: 'PURCHASE_DOCUMENT_MISSING', intake_id: 11, supplier_id: 7, supplier: { id: 7, customer_number: 'C0007', full_name: 'Rossi Mario' }, delivered_on: '2026-10-05', since: '2026-11-23' },
+        { code: 'PURCHASE_DOCUMENT_MISSING', oil_purchase_id: 3, supplier_id: 8, delivered_on: '2026-10-06', since: '2026-11-23' },
+      ] }],
+      ['/purchases/documents/', page([])],
+    ])
+    wrap(<DocumentsTab user={office} />)
+    const named = await screen.findByTestId('document-missing-intake-11')
+    expect(named).toHaveTextContent('C0007 · Rossi Mario')
+    expect(named).not.toHaveTextContent('#7')
+    expect(screen.getByTestId('document-missing-oil-3')).toHaveTextContent('#8')
+  })
 })
 
 describe('PaymentsTab', { timeout: 20_000 }, () => {
@@ -513,6 +698,21 @@ describe('PaymentsTab', { timeout: 20_000 }, () => {
     fireEvent.click(within(flyout).getByTestId('payment-save'))
     expect(await within(flyout).findByTestId('payment-error')).toHaveTextContent(/Pagamento in contanti non ammesso da 5000,00\s€ in su/)
     expect(writes[0].body).toMatchObject({ supplier_id: 7, amount: '5000.00', method: 'cash', auto_allocate: true })
+  })
+
+  it('names the supplier of a payable, or its id from a backend that sends only that', async () => {
+    server([
+      ['/supplier-payments/payables/', { count: 2, results: [
+        { ...PAYABLE, supplier: { id: 7, customer_number: 'C0007', full_name: 'Rossi Mario' } },
+        { ...PAYABLE, kind: 'oil_purchase', id: 3, supplier_id: 8 },
+      ] }],
+      ['/supplier-payments/', page([])],
+    ])
+    wrap(<PaymentsTab user={office} />)
+    const named = await screen.findByTestId('payable-row-intake-11')
+    expect(named).toHaveTextContent('C0007 · Rossi Mario')
+    expect(named).not.toHaveTextContent('#7')
+    expect(screen.getByTestId(/^payable-row-oil/)).toHaveTextContent('#8')
   })
 
   it('allocates a payment by hand within the residual, and an administrator voids it with its kind', async () => {
@@ -567,6 +767,32 @@ describe('WeighingAccountPanel', { timeout: 20_000 }, () => {
     expect(writes[0].body).toEqual({ account: 'own' })
     expect(await screen.findByTestId('weighing-checks-trader_time_missing')).toHaveTextContent("Manca l'ora di acquisto del commerciante")
     expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ account: 'own' }))
+  })
+
+  it('always asks the trader\'s acquisition time when the supplier is an olive trader, before any check names it', async () => {
+    const { writes } = server([
+      [/^POST \/purchases\/weighings\/101\/account\/$/, { id: 101, account: 'own', version: 4, trader_acquired_at: '2026-11-26T06:30:00+01:00', warnings: [] }],
+      ['/purchases/weighings/101/checks/', { weighing_id: 101, warnings: [] }],
+    ])
+    const trader = { ...SUPPLIER, is_olive_trader: true }
+    wrap(<WeighingAccountPanel weighing={weighing({ customer: trader })} user={office} />)
+    const time = await screen.findByTestId('weighing-trader-time')
+    fireEvent.click(screen.getByTestId('weighing-account-own'))
+    fireEvent.change(time, { target: { value: '2026-11-26T06:30' } })
+    fireEvent.click(screen.getByTestId('weighing-account-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ account: 'own', trader_acquired_at: '2026-11-26T06:30' })
+  })
+
+  it('says the trader\'s time is missing on a validated weighing of an olive trader, and asks nothing of other suppliers', async () => {
+    server([['/purchases/weighings/101/checks/', { weighing_id: 101, warnings: [] }]])
+    const { unmount } = wrap(<WeighingAccountPanel weighing={weighing({ is_validated: true, customer: { ...SUPPLIER, is_olive_trader: true } })} user={office} />)
+    expect(await screen.findByTestId('weighing-account-locked')).toHaveTextContent('ora di acquisto del commerciante mancante')
+    unmount()
+    wrap(<WeighingAccountPanel weighing={weighing({ customer: SUPPLIER })} user={office} />)
+    expect(await screen.findByTestId('weighing-account-save')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByTestId('weighing-checks-error')).toBeNull())
+    expect(screen.queryByTestId('weighing-trader-time')).toBeNull()
   })
 
   it('is locked once validated, and absent for the forklift', async () => {

@@ -23,7 +23,8 @@ import {
 } from '@elastic/eui'
 import { can } from '../../capabilities'
 import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
-import { apiFetch, apiFetchBlob, fetchAll, onDataChanged } from '../../lib/api'
+import { apiFetch, fetchAll, onDataChanged } from '../../lib/api'
+import { downloadApiFile } from '../../lib/download'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
 import SianReasonModal from '../sian/SianReasonModal'
@@ -32,18 +33,6 @@ import AnalysisFlyout from './AnalysisFlyout'
 import { CATEGORIES, PAGE_SIZE, categoryLabel, codeText, listQuery, ownerLabel, paths, qualityErrorText } from './qualityApi'
 
 const CATEGORY_COLORS = Object.freeze({ evo: 'success', virgin: 'primary', lampante: 'danger' })
-
-// The browser's download of a file the API serves (the certificate: an attachment, no-store)
-function download(blob, filename) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
-}
 
 // The certificate of an analysis attached (`quality-analysis-certificate-modal`): one file
 // (`quality-analysis-file`), kept in the protected archive. `onUpload(analysis, file)` returns a
@@ -178,8 +167,8 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
   const fetchCertificate = async (analysis) => {
     setBusyId(analysis.id)
     try {
-      const { blob } = await apiFetchBlob(paths.certificate(analysis.id))
-      download(blob, `rapporto-${analysis.report_number.replace(/[^\w.-]+/g, '_')}`)
+      // the certificate of the protected archive: saved with the server's name, never opened in a tab
+      await downloadApiFile(paths.certificate(analysis.id), `rapporto-${analysis.report_number.replace(/[^\w.-]+/g, '_')}`)
     } catch (err) {
       addToast({ title: qualityErrorText(err, 'quality.analyses.download_failed'), color: 'danger' })
     } finally {

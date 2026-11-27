@@ -109,6 +109,38 @@ describe('labels API and slots', () => {
     expect(writes).toEqual([expect.objectContaining({ method: 'PATCH', path: '/admin-policy/labels/', body: { tmc_default_months: 20 } })])
     expect(fetchMock.mock.calls[0][1].credentials).toBe('include')
   })
+
+  // the label PDF is rendered from the print's snapshot and served inline: it opens in a tab only
+  // through lib/print.js openPdf, which opens a Blob typed application/pdf and downloads anything else
+  it('opens the PDF of a print in a tab, and would download anything that is not a PDF', async () => {
+    const { createObjectURL, revokeObjectURL } = URL
+    const open = vi.spyOn(window, 'open').mockReturnValue({ opener: window })
+    const saved = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() { saved.push(this.download) })
+    URL.createObjectURL = vi.fn(() => 'blob:http://web-ui/labels')
+    URL.revokeObjectURL = vi.fn()
+    try {
+      let type = 'application/pdf'
+      const writes = []
+      vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+        writes.push(`${init.method} ${String(url).replace(/^.*\/api\/v1/, '')}`)
+        return { ok: true, status: 200, headers: new Headers({ 'Content-Type': type }), json: async () => null, blob: async () => new Blob(['%PDF-1.7'], { type }) }
+      }))
+      await api.printLabels({ id: 12, lot_code: 'L/2026/7' })
+      expect(writes).toEqual(['POST /labels/prints/12/pdf/'])
+      expect(open).toHaveBeenCalledWith('blob:http://web-ui/labels', '_blank')
+      expect(saved).toEqual([])
+      type = 'text/html'
+      expect(await api.printLabels({ id: 12, lot_code: 'L/2026/7' })).toBeNull()
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(saved).toEqual(['etichette-L-2026-7-12.pdf'])
+    } finally {
+      open.mockRestore()
+      click.mockRestore()
+      URL.createObjectURL = createObjectURL
+      URL.revokeObjectURL = revokeObjectURL
+    }
+  })
 })
 
 describe('LabelsPolicyPanel', () => {

@@ -332,3 +332,69 @@ test('WHP-4: a bulk sale of oil awaiting classification is refused', async ({ pa
     await office.dispose()
   }
 })
+
+// H-fix (security): a file of the protected archive is always saved to disk with the server's name,
+// never opened in a tab of the app. A blob: URL has the app's origin, and the archive takes as `.xml`
+// anything that opens with "<": an "XML" that is really XHTML with a script would run in the office
+// user's session if it were opened there. The payload only sets a marker on the window it runs in.
+test('WHP-5: a supplier\'s document and a signed contract are downloaded, never opened in a tab, an XHTML "XML" too', async ({ page }) => {
+  const marker = `oilmillArchiveRan${unique()}`
+  const xhtml = Buffer.from(`<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body><script>window.${marker} = true</script></body></html>`)
+  const { document, contract } = await withAdmin(async (client) => {
+    const seller = await supplier(client)
+    const document = await ok(await client.post('/purchases/documents/', undefined, {
+      multipart: {
+        supplier_id: String(seller.id), document_type: 'TD01', number: `E2E-${unique()}`, issued_on: millDay(-1),
+        taxable_amount: '100.00', vat_amount: '0.00', total_amount: '100.00',
+        file: { name: 'fattura-fornitore-e2e.xml', mimeType: 'application/xml', buffer: xhtml },
+      },
+    }), 'the supplier\'s document with its file')
+    const contract = await ok(await client.post('/purchases/contracts/', {
+      counterparty_id: seller.id, subject: 'olives', price_mode: 'per_kg_olives', start_date: millDay(-30), end_date: millDay(340),
+      signed_on: millDay(-30), prices: [{ unit_price: '0.8000' }],
+    }), 'the olive contract')
+    await ok(await client.post(`/purchases/contracts/${contract.id}/signed-file/`, undefined, {
+      multipart: { file: { name: 'contratto-firmato-e2e.xml', mimeType: 'application/xml', buffer: xhtml } },
+    }), 'the signed file of the contract')
+    return { document, contract }
+  })
+
+  // a tab opened by the app, or a navigation of this one to the file, would show up here
+  const popups = []
+  page.context().on('page', (opened) => popups.push(opened.url()))
+  const ran = () => page.evaluate((name) => Boolean(window[name]), marker)
+
+  await test.step('The office downloads the supplier\'s document with its name', async () => {
+    await loginAs(page, 'office')
+    await page.goto('/purchases?tab=documents')
+    // the documents of the earlier runs push it past the first page: looked up by its number
+    await page.locator('[data-test-subj="document-table"] [data-test-subj="data-table-search"]').fill(document.number)
+    const button = page.locator(`[data-test-subj="document-download-${document.id}"]`)
+    await expect(button).toBeVisible()
+    const download = page.waitForEvent('download')
+    const served = page.waitForResponse((response) => response.url().endsWith(`/purchases/documents/${document.id}/file/`))
+    await button.click()
+    const answer = await served
+    expect(answer.status()).toBe(200)
+    expect(answer.headers()['content-disposition']).toMatch(/^attachment/)
+    expect((await download).suggestedFilename()).toBe('fattura-fornitore-e2e.xml')
+    await expect(button).toBeEnabled()
+    expect(popups).toEqual([])
+    await expect(page).toHaveURL(/\/purchases\?tab=documents/)
+    expect(await ran()).toBe(false)
+  })
+
+  await test.step('An administrator downloads the signed contract with its name', async () => {
+    await loginAs(page, 'admin')
+    await page.goto('/purchases?tab=contracts')
+    await page.locator('[data-test-subj="contract-table"] [data-test-subj="data-table-search"]').fill(contract.number_text)
+    await page.locator(`[data-test-subj="contract-open-${contract.id}"]`).click()
+    const flyout = page.locator('[data-test-subj="contract-flyout"]')
+    const download = page.waitForEvent('download')
+    await flyout.locator('[data-test-subj="contract-file-download"]').click()
+    expect((await download).suggestedFilename()).toBe('contratto-firmato-e2e.xml')
+    await expect(flyout.locator('[data-test-subj="contract-file-error"]')).toHaveCount(0)
+    expect(popups).toEqual([])
+    expect(await ran()).toBe(false)
+  })
+})

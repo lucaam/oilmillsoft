@@ -75,6 +75,37 @@ describe('the completion of an own partita', { timeout: 20_000 }, () => {
     expect(onSubmit).toHaveBeenCalledWith({ value: '300', unit: 'kg' }, { destination: 'own', tank_id: 5 })
   })
 
+  it('warns before the completion when the tank chosen is reserved for the customers\' oil, without blocking it', async () => {
+    server([['/storage-tanks/', page([
+      { id: 5, code: 'P1', name: 'Botte del frantoio', sian_code: '', free_liters: '15000.00', retired_at: null, origins: [], reserved_for: 'own' },
+      { id: 7, code: 'C3', name: 'Clienti', sian_code: '', free_liters: '9000.00', retired_at: null, origins: [], reserved_for: 'third_party' },
+    ])]])
+    const onSubmit = vi.fn()
+    wrap(<CompleteDialog ticket={OWN} user={office} onSubmit={onSubmit} onClose={vi.fn()} />)
+    const dialog = screen.getByTestId('queue-complete-dialog')
+    await waitFor(() => expect(within(dialog).getByTestId('own-destination-field')).not.toHaveAttribute('data-loading'))
+    fireEvent.click(within(dialog).getByTestId('own-destination-tank'))
+    expect(await screen.findByTestId('own-destination-tank-option-C3')).toHaveTextContent("riservata all'olio dei clienti")
+    expect(screen.getByTestId('own-destination-tank-option-P1')).not.toHaveTextContent('riservata')
+    fireEvent.click(screen.getByTestId('own-destination-tank-option-C3'))
+    expect(await within(dialog).findByTestId('own-destination-reserved')).toHaveTextContent("La botte C3 è riservata all'olio dei clienti")
+    fireEvent.click(within(dialog).getByTestId('oil-unit-kg'))
+    fireEvent.change(within(dialog).getByTestId('queue-batch-kg'), { target: { value: '300' } })
+    fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
+    expect(onSubmit).toHaveBeenCalledWith({ value: '300', unit: 'kg' }, { destination: 'own', tank_id: 7 }) // a warning, never a block
+  })
+
+  it('says nothing about a reservation the tanks do not carry yet', async () => {
+    server([['/storage-tanks/', TANKS]])
+    wrap(<CompleteDialog ticket={OWN} user={office} onSubmit={vi.fn()} onClose={vi.fn()} />)
+    const dialog = screen.getByTestId('queue-complete-dialog')
+    await waitFor(() => expect(within(dialog).getByTestId('own-destination-field')).not.toHaveAttribute('data-loading'))
+    fireEvent.click(within(dialog).getByTestId('own-destination-tank'))
+    fireEvent.click(await screen.findByTestId('own-destination-tank-option-P1'))
+    await waitFor(() => expect(within(dialog).getByTestId('own-destination-tank')).toHaveTextContent('P1'))
+    expect(within(dialog).queryByTestId('own-destination-reserved')).toBeNull()
+  })
+
   it('shows a refusal about the tank on its field', () => {
     server([['/storage-tanks/', TANKS]])
     wrap(<CompleteDialog ticket={OWN} user={office} destinationError="Scegli la botte del frantoio." onSubmit={vi.fn()} onClose={vi.fn()} />)
@@ -106,6 +137,8 @@ describe('the new e-invoice sources of the own account', { timeout: 20_000 }, ()
     const { writes } = server([
       [/^POST \/einvoices\/$/, [{ id: 70, status: 'draft' }, 201]],
       ['/einvoices/series/', SERIES],
+      // a backend whose candidates do not list this source yet: the rows come unmarked
+      ['/einvoices/candidates/', [{ code: 'invalid_source', detail: 'Origine: partita o self_invoice.', field: 'source' }, 400]],
       ['/purchases/intakes/', page([{ id: 11, kg: '1250.000', received_at: '2026-11-26T10:20:00+01:00', amount: '1000.00', price_status: 'approved' }])],
       ['/purchases/oil-purchases/', page([{ id: 3, kg: '500.00', purchased_at: '2026-11-20T09:00:00+01:00', amount: '3250.00' }, { id: 4, kg: '10.00', amount: null }])],
     ])
@@ -134,6 +167,9 @@ describe('the new e-invoice sources of the own account', { timeout: 20_000 }, ()
     const { writes } = server([
       [/^POST \/einvoices\/$/, [{ code: 'ddt_required', detail: 'x', sale_id: 8 }, 409]],
       ['/einvoices/series/', SERIES],
+      ['/einvoices/candidates/', { customer_id: 7, customer_number: 'C0007', source: 'bulk_sale', limit: 200, results: [
+        { sale_id: 8, einvoice_id: null, einvoice_status: null, einvoice_document_type: null, einvoice_number_text: null },
+      ] }],
       ['/purchases/bulk-sales/', page([SALE, { ...SALE, id: 9, destination: 'own_site' }])],
     ])
     wrap(<NewEInvoiceFlyout user={office} onClose={vi.fn()} onCreated={vi.fn()} />)
@@ -147,6 +183,88 @@ describe('the new e-invoice sources of the own account', { timeout: 20_000 }, ()
     fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
     expect(await within(flyout).findByTestId('einvoice-new-error')).toHaveTextContent('La fattura differita (TD24) richiede il DDT della vendita.')
     expect(writes[0].body).toEqual({ source: 'bulk_sale', document_type: 'TD24', sale_ids: [8] })
+  })
+
+  // the candidates of the source (GET /einvoices/candidates/?source=) mark what a live e-invoice bills
+  it('marks the bulk sales already on a live e-invoice, which cannot be chosen, and opens that e-invoice', async () => {
+    const SALE = { id: 8, destination: 'sale', delivered_at: '2026-11-26T09:00:00+01:00', taxable_amount: '32500.00', voided_at: null, delivery_note: null,
+      lines: [{ tank_code: 'P1', kg: '5000.00' }] }
+    const reads = []
+    server([
+      ['/einvoices/series/', SERIES],
+      ['/einvoices/candidates/', { customer_id: 7, customer_number: 'C0007', source: 'bulk_sale', limit: 200, results: [
+        { sale_id: 8, einvoice_id: 55, einvoice_status: 'generated', einvoice_document_type: 'TD01', einvoice_number_text: 'A/12' },
+        { sale_id: 10, einvoice_id: 56, einvoice_status: 'draft', einvoice_document_type: 'TD24', einvoice_number_text: null },
+        { sale_id: 11, einvoice_id: null, einvoice_status: null, einvoice_document_type: null, einvoice_number_text: null },
+      ] }],
+      ['/purchases/bulk-sales/', page([SALE, { ...SALE, id: 10 }, { ...SALE, id: 11 }])],
+    ])
+    const fetchMock = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn((url, init) => {
+      reads.push(String(url).replace(/^.*\/api\/v1/, ''))
+      return fetchMock(url, init)
+    }))
+    const onOpen = vi.fn()
+    wrap(<NewEInvoiceFlyout user={office} onClose={vi.fn()} onCreated={vi.fn()} onOpen={onOpen} />)
+    const flyout = screen.getByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-source-bulk_sale'))
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    expect(await within(flyout).findByTestId('einvoice-new-bulk-sale-8-billed')).toHaveTextContent('A/12')
+    expect(reads).toContain('/einvoices/candidates/?customer_id=7&source=bulk_sale')
+    expect(within(flyout).getByTestId('einvoice-new-bulk-sale-8')).toBeDisabled()
+    expect(within(flyout).getByTestId('einvoice-new-bulk-sale-10')).toBeDisabled()
+    expect(within(flyout).getByTestId('einvoice-new-bulk-sale-10-billed')).toBeInTheDocument() // a draft bills it too
+    expect(within(flyout).getByTestId('einvoice-new-bulk-sale-11')).not.toBeDisabled()
+    expect(within(flyout).queryByTestId('einvoice-new-bulk-sale-11-billed')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-bulk-sale-8-open'))
+    expect(onOpen).toHaveBeenCalledWith(55)
+  })
+
+  it('marks the intakes and oil purchases already self-invoiced, by their own ids', async () => {
+    const { writes } = server([
+      [/^POST \/einvoices\/$/, [{ id: 71, status: 'draft' }, 201]],
+      ['/einvoices/series/', SERIES],
+      ['/einvoices/candidates/', { customer_id: 7, customer_number: 'C0007', source: 'purchase', limit: 200, results: [
+        { intake_id: 11, einvoice_id: 60, einvoice_status: 'sent', einvoice_document_type: 'TD01', einvoice_number_text: 'AF/3' },
+        { oil_purchase_id: 11, einvoice_id: null, einvoice_status: null },
+        { intake_id: 12, einvoice_id: null },
+      ] }],
+      ['/purchases/intakes/', page([
+        { id: 11, kg: '1250.000', received_at: '2026-11-26T10:20:00+01:00', amount: '1000.00', price_status: 'approved' },
+        { id: 12, kg: '800.000', received_at: '2026-11-26T11:20:00+01:00', amount: '640.00', price_status: 'approved' },
+      ])],
+      ['/purchases/oil-purchases/', page([{ id: 11, kg: '500.00', purchased_at: '2026-11-20T09:00:00+01:00', amount: '3250.00' }])],
+    ])
+    const onCreated = vi.fn()
+    wrap(<NewEInvoiceFlyout user={office} onClose={vi.fn()} onCreated={onCreated} />)
+    const flyout = screen.getByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-source-purchase'))
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    expect(await within(flyout).findByTestId('einvoice-new-intake-11-billed')).toHaveTextContent('AF/3')
+    expect(within(flyout).getByTestId('einvoice-new-intake-11')).toBeDisabled()
+    // the same id of an oil purchase is another row: free
+    expect(within(flyout).getByTestId('einvoice-new-oil-11')).not.toBeDisabled()
+    expect(within(flyout).queryByTestId('einvoice-new-oil-11-billed')).toBeNull()
+    expect(within(flyout).queryByTestId('einvoice-new-intake-11-open')).toBeNull() // no onOpen: no link
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-intake-12'))
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-oil-11'))
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    await waitFor(() => expect(onCreated).toHaveBeenCalled())
+    expect(writes[0].body).toEqual({ source: 'purchase', intake_ids: [12], oil_purchase_ids: [11] })
+  })
+
+  it('says when the candidates cannot be read, never "nothing to bill"', async () => {
+    server([
+      ['/einvoices/series/', SERIES],
+      ['/einvoices/candidates/', [{ detail: 'Errore interno.' }, 500]],
+      ['/purchases/bulk-sales/', page([])],
+    ])
+    wrap(<NewEInvoiceFlyout user={office} onClose={vi.fn()} onCreated={vi.fn()} />)
+    const flyout = screen.getByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-source-bulk_sale'))
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    expect(await within(flyout).findByTestId('einvoice-new-candidates-error')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('einvoice-new-candidates-empty')).toBeNull()
   })
 })
 

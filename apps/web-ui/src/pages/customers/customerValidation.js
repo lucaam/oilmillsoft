@@ -18,6 +18,9 @@ export const emptyForm = Object.freeze({
   residence: '',
   city: '', postal_code: '', province: '', comune_code: '', country_code: 'IT',
   badge: '', conferitore: '', is_member: false,
+  // WH-P: an olive trader (commerciante di olive) whose deliveries need the time of the first
+  // acquisition from the growers (DM MASAF 18/9/2024); read and written by the STAFF
+  is_olive_trader: false,
 })
 
 // Fields of the form, plus the two groups ("at least one of"): the keys of the errors.
@@ -119,6 +122,7 @@ export function buildPayload(form) {
     badge: text(form.badge).trim(),
     conferitore: text(form.conferitore).trim().toUpperCase(),
     is_member: Boolean(form.is_member),
+    is_olive_trader: Boolean(form.is_olive_trader),
   }
   const number = text(form.customer_number).trim()
   if (number) payload.customer_number = number

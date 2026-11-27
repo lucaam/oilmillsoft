@@ -27,6 +27,16 @@ export function decimalInput(text, places = 2, { zero = false } = {}) {
 // "C0004 · Rossi Mario" of a counterparty of the staff payloads ({id, customer_number, full_name})
 export const partyText = (party) => (party ? [party.customer_number, party.full_name].filter(Boolean).join(' · ') || `#${party.id}` : '—')
 
+// "C0004 · Rossi Mario" of a row that names its supplier ({supplier: {id, customer_number,
+// full_name}}), else "#<supplier_id>" (a backend that sends the id only), else "—"
+export const supplierText = (row) => (row?.supplier ? partyText(row.supplier) : row?.supplier_id != null ? `#${row.supplier_id}` : '—')
+export const supplierSortValue = (row) => row?.supplier?.customer_number ?? (row?.supplier_id != null ? String(row.supplier_id) : '')
+
+// A tank reserved to the customers' oil (StorageTank.reserved_for `third_party`): the own account's
+// oil may still go in, with the warning tank_reserved_mismatch (never a block). False without the
+// field (a backend before it).
+export const reservedForCustomers = (tank) => tank?.reserved_for === 'third_party'
+
 // The own partita of the queue (H0-1): the mill's, without a customer.
 export const isOwnPartita = (ticket) => ticket?.account === 'own'
 

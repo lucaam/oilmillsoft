@@ -34,7 +34,7 @@ import {
   CATEGORIES, CERTIFICATIONS, OIL_SOURCES, confirmationCodes, errorText, loadContracts, loadOilPurchases, loadTanks, paths,
   recordOilPurchase, voidOilPurchase,
 } from './purchasesApi'
-import { decimalInput, euroText, kgText, momentText, partyText, priceText } from './purchasesModel'
+import { decimalInput, euroText, kgText, momentText, partyText, priceText, reservedForCustomers } from './purchasesModel'
 import useList from './useList'
 import useWrite from './useWrite'
 
@@ -49,9 +49,11 @@ const t0a = (ticket) => ['completed', 'collected'].includes(ticket.status) && ti
 // A bulk oil purchase (`oil-purchase-flyout`), by its source (`oil-purchase-source-<source>`):
 // from a supplier (C0/C1/C2 into a tank of the mill, its category and origin declared), a
 // customer's oil in a tank (T6 + C0), or part of the oil of a customer's milling given back at
-// once (T0A + C0). A 409 confirmation_required (origin_tank_mismatch, tank_reserved_mismatch) shows
-// its warnings and asks a reason (`oil-purchase-confirm`), then the purchase is sent again with
-// `acknowledge`; `oil-purchase-save`.
+// once (T0A + C0). A tank reserved to the customers' oil (`reserved_for: third_party`) is said in
+// its option and, once it is where the oil goes (the tank chosen, else the customer's own tank),
+// under the field (`oil-purchase-tank-reserved`) before saving. A 409 confirmation_required
+// (origin_tank_mismatch, tank_reserved_mismatch) shows its warnings and asks a reason
+// (`oil-purchase-confirm`), then the purchase is sent again with `acknowledge`; `oil-purchase-save`.
 function OilPurchaseFlyout({ onClose, onSaved }) {
   const { t } = useTranslation()
   const { touch } = useLayoutMode()
@@ -59,6 +61,7 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
   const write = useWrite()
   const [form, setForm] = useState(EMPTY)
   const [tanks, setTanks] = useState([])
+  const [tanksError, setTanksError] = useState(null)
   const [contracts, setContracts] = useState([])
   const [tickets, setTickets] = useState(null)
   const [error, setError] = useState(null)
@@ -72,7 +75,14 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
 
   useEffect(() => {
     const request = new AbortController()
-    loadTanks({ signal: request.signal }).then((rows) => setTanks(rows.filter((tank) => !tank.retired_at))).catch(() => setTanks([]))
+    loadTanks({ signal: request.signal }).then((rows) => {
+      setTanks(rows.filter((tank) => !tank.retired_at))
+      setTanksError(null)
+    }).catch((failure) => {
+      if (failure?.name === 'AbortError') return
+      setTanks([])
+      setTanksError(errorText(failure, 'purchases.oil.tanks_failed'))
+    })
     return () => request.abort()
   }, [])
   // the counterparty's bulk oil contracts, and its partite for a T0A purchase
@@ -139,7 +149,13 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
     onClose()
   }
 
-  const tankOptions = (empty) => [{ value: '', text: empty }, ...tanks.map((tank) => ({ value: String(tank.id), text: `${tank.code}${tank.name ? ` · ${tank.name}` : ''}` }))]
+  const tankOptions = (empty) => [{ value: '', text: empty }, ...tanks.map((tank) => ({
+    value: String(tank.id),
+    text: [tank.code, tank.name, reservedForCustomers(tank) ? t('purchases.tanks.reserved_third_party') : null].filter(Boolean).join(' · '),
+  }))]
+  // where the oil goes: the tank chosen, else (a customer's oil bought where it is) the customer's tank
+  const destinationId = form.tank_id || (form.source === 'customer_tank' ? form.from_tank_id : '')
+  const destination = destinationId ? tanks.find((tank) => String(tank.id) === String(destinationId)) ?? null : null
   const field = (key, label, props = {}) => (
     <EuiFormRow label={label} isInvalid={props.isInvalid} helpText={props.help}>
       <EuiFieldText value={form[key]} onChange={(event) => set(key)(event.target.value)} disabled={write.busy} data-test-subj={`oil-purchase-${key.replace(/_/g, '-')}`}
@@ -187,6 +203,13 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
               </EuiFormRow>
             </EuiFlexItem>
           </EuiFlexGroup>
+          {tanksError && <EuiCallOut size="s" color="danger" iconType="error" title={tanksError} data-test-subj="oil-purchase-tanks-error" />}
+          {reservedForCustomers(destination) && (
+            <EuiCallOut size="s" color="warning" iconType="warning" data-test-subj="oil-purchase-tank-reserved"
+              title={t('purchases.tanks.reserved_warning', { tank: destination.code })}>
+              <p>{t('purchases.tanks.reserved_purchase_help')}</p>
+            </EuiCallOut>
+          )}
           <EuiFlexGroup gutterSize="m" wrap>
             <EuiFlexItem style={{ minWidth: 140 }}>{field('kg', t('purchases.oil.kg'), { inputMode: 'decimal', append: 'kg', isInvalid: form.kg !== '' && kg === null })}</EuiFlexItem>
             <EuiFlexItem style={{ minWidth: 140 }}>

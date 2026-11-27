@@ -247,6 +247,30 @@ describe('saving', { timeout: 60_000 }, () => {
     })
   })
 
+  // WH-P: the olive trader flag of CustomerSerializer (STAFF), sent as a changed field like any other
+  it('switches a customer to olive trader and sends only that field', async () => {
+    routes['GET /customers/'] = () => json({ results: [{ ...CUSTOMER, is_olive_trader: false, vat_regime: 'ordinary' }, COMPANY], next: null })
+    routes['PATCH /customers/7/'] = () => json({ ...CUSTOMER, is_olive_trader: true, version: 4 }, 200, { ETag: '"4"' })
+    renderPage()
+    const panel = await openEdit()
+    const trader = field(panel, 'is_olive_trader')
+    expect(trader).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(trader)
+    expect(trader).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(saveButton(panel))
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(writes()[0]).toMatchObject({ method: 'PATCH', path: '/customers/7/', body: { is_olive_trader: true } })
+    expect(Object.keys(writes()[0].body)).toEqual(['is_olive_trader'])
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { is_olive_trader: false } } }))
+  })
+
+  it('hides the olive trader switch from a customer the server sends without the field', async () => {
+    renderPage()
+    const panel = await openEdit()
+    expect(field(panel, 'is_member')).not.toBeNull()
+    expect(field(panel, 'is_olive_trader')).toBeNull()
+  })
+
   it('a tax code of 15 characters stays in the form and nothing is sent (F2)', async () => {
     renderPage()
     const panel = await openEdit()
@@ -267,6 +291,7 @@ describe('saving', { timeout: 60_000 }, () => {
       return flyout()
     })
     expect(await within(panel).findByText(/il prossimo è C0009/)).toBeInTheDocument()
+    expect(field(panel, 'is_olive_trader')).toHaveAttribute('aria-checked', 'false') // a new customer: the staff may set it
     type(field(panel, 'last_name'), 'Bianchi')
     type(field(panel, 'first_name'), 'Luca')
     type(field(panel, 'tax_code'), 'BNCLCU80A01H501X')

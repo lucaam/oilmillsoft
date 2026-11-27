@@ -30,8 +30,9 @@ const TRADER_CODES = new Set(['trader_time_missing', 'olive_trader_delivery_late
 // `weighing-account-third_party`): the mill buys them, and the validation records their intake.
 // The account is chosen before the validation and outside a partita (409 weighing_validated,
 // weighing_in_partita); for an olive trader the time of its first acquisition from the growers
-// (`weighing-trader-time`: the six hours of DM MASAF 18/9/2024), shown when the checks name a
-// trader or a time is there. `weighing-account-save` (purchases.write); the checks
+// (`weighing-trader-time`: the six hours of DM MASAF 18/9/2024), always shown for a supplier who
+// is an olive trader (`customer.is_olive_trader`), and when the checks name a trader or a time is
+// there (a backend that does not send the flag yet). `weighing-account-save` (purchases.write); the checks
 // (`weighing-checks`: olive_trader_delivery_late, trader_time_missing) are read on opening, for
 // either account. Contract: { weighing, user, onChanged }; null for who cannot write the account
 // or a weighing still on this device.
@@ -77,7 +78,8 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
 
   if (!allowed) return null
   const warnings = Array.isArray(checks) ? checks : []
-  const trader = Boolean(weighing.trader_acquired_at) || warnings.some((warning) => TRADER_CODES.has(warning.code))
+  const oliveTrader = weighing.customer?.is_olive_trader === true
+  const trader = oliveTrader || Boolean(weighing.trader_acquired_at) || warnings.some((warning) => TRADER_CODES.has(warning.code))
   const original = momentInput(weighing.trader_acquired_at)
   const changed = account !== current || (trader && traderTime !== original)
 
@@ -132,7 +134,8 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
         <EuiText size="xs" color="subdued">
           <p data-test-subj="weighing-account-locked">
             {weighing.is_validated ? t('purchases.weighing.locked_validated') : t('purchases.weighing.locked_partita')}
-            {weighing.trader_acquired_at ? ` · ${t('purchases.weighing.trader_at', { time: momentText(weighing.trader_acquired_at) })}` : ''}
+            {weighing.trader_acquired_at ? ` · ${t('purchases.weighing.trader_at', { time: momentText(weighing.trader_acquired_at) })}`
+              : oliveTrader ? ` · ${t('purchases.weighing.trader_at_missing')}` : ''}
           </p>
         </EuiText>
       )}

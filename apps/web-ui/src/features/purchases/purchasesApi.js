@@ -15,7 +15,8 @@
 //   delivery-note/), /purchases/documents/ (+ missing/, <id>/, void/, file/), /supplier-payments/
 //   (+ payables/, <id>/, void/).
 import i18n from '../../i18n'
-import { ApiError, apiFetch, apiFetchBlob, describeError, fetchAll } from '../../lib/api'
+import { ApiError, apiFetch, describeError, fetchAll, nextPagePath } from '../../lib/api'
+import { downloadApiFile } from '../../lib/download'
 import { dayText, euroText, kgText, percentText } from './purchasesModel'
 
 export const POLICY_SECTION = 'own_account'
@@ -133,7 +134,9 @@ export function uploadContractFile(id, file) {
   body.append('file', file)
   return apiFetch(paths.contractFile(id), { method: 'POST', body })
 }
-export const downloadContractFile = (id) => apiFetchBlob(paths.contractFile(id))
+// The signed file of the protected archive: always saved to disk with the server's name, never
+// opened in a tab of the app (lib/download.js: a blob: URL has the app's origin).
+export const downloadContractFile = (id, fallbackName) => downloadApiFile(paths.contractFile(id), fallbackName || `contratto-${id}`)
 
 // --- weighings --------------------------------------------------------------------------------
 // { account: 'own' | 'third_party', trader_acquired_at? } before the validation
@@ -153,6 +156,28 @@ export const createOwnPartita = (body, options) => post(paths.partite, body, opt
 export const attachToOwnPartita = (ticketId, body, options) => post(paths.partitaWeighings(ticketId), body, options)
 // the active partite of the queue (not paginated): the own ones are filtered by the caller
 export const loadActiveTickets = (options) => apiFetch('/queue-tickets/?scope=active', options)
+export const OWN_TICKETS_PAGE = 200
+// Every own partita, the completed and collected ones too: GET /queue-tickets/?account=own (WH-P),
+// every page. A backend without the `account` filter answers with every partita (django-filter
+// ignores an unknown parameter): seen in the first row of another account, the read falls back to
+// the active partite of the queue, filtered here. The own ones only, either way:
+// { results, complete } (as a page for useList; complete: false on the fallback, the closed own
+// partite are missing).
+export async function loadOwnTickets({ signal } = {}) {
+  const items = []
+  let next = `/queue-tickets/?account=own&page_size=${OWN_TICKETS_PAGE}`
+  while (next) {
+    const data = await apiFetch(next, { signal })
+    const rows = Array.isArray(data) ? data : data?.results ?? []
+    if (rows.some((ticket) => ticket?.account !== 'own')) {
+      const active = await loadActiveTickets({ signal })
+      return { results: (Array.isArray(active) ? active : active?.results ?? []).filter((ticket) => ticket?.account === 'own'), complete: false }
+    }
+    items.push(...rows)
+    next = Array.isArray(data) ? null : nextPagePath(data?.next)
+  }
+  return { results: items, complete: true }
+}
 
 // --- bulk oil ---------------------------------------------------------------------------------
 export const loadOilPurchases = (query, options) => fetchAll(`${paths.oilPurchases}${queryString(query)}`, options)
@@ -180,7 +205,8 @@ export function recordDocument(body, file, options = {}) {
   return apiFetch(paths.documents, { method: 'POST', body: form, ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}) })
 }
 export const voidDocument = (id, reason, options) => post(paths.documentVoid(id), { reason }, options)
-export const downloadDocumentFile = (id) => apiFetchBlob(paths.documentFile(id))
+// a supplier's file (PDF, XML, image): saved to disk, never opened (see downloadContractFile)
+export const downloadDocumentFile = (id, fallbackName) => downloadApiFile(paths.documentFile(id), fallbackName || `documento-${id}`)
 
 // --- supplier payments --------------------------------------------------------------------------
 export const loadPayments = (query, options) => fetchAll(`${paths.payments}${queryString(query)}`, options)

@@ -3,7 +3,8 @@
 // closed lists of outcomes and document kinds, the decimal strings of the temperatures (never
 // floats) and the instant of an entry from a date and a time of the mill (Europe/Rome).
 import i18n from '../../i18n'
-import { ApiError, apiFetch, apiFetchBlob, describeError, fetchAll } from '../../lib/api'
+import { ApiError, apiFetch, describeError, fetchAll } from '../../lib/api'
+import { downloadApiFile } from '../../lib/download'
 import { formatDateTime, millTimeNow, millToday } from '../../lib/format'
 
 export const REGISTERS_PATH = '/haccp/registers/'
@@ -112,23 +113,10 @@ export function valueText(field, value, t) {
   return String(value)
 }
 
-// A file of the protected archive (attachment, certificate): through the blob path of lib/api.js,
-// saved with the name the answer gives.
+// A file of the protected archive (attachment, certificate): through lib/download.js, saved to
+// disk with the name the answer gives, never opened in a tab of the app.
 export async function downloadFile(path, fallbackName) {
-  const { blob, headers } = await apiFetchBlob(path)
-  const disposition = headers?.get?.('Content-Disposition') || ''
-  const quoted = /filename="([^"]+)"/.exec(disposition)
-  const encoded = /filename\*=utf-8''([^;]+)/i.exec(disposition)
-  const name = encoded ? decodeURIComponent(encoded[1]) : quoted ? quoted[1] : fallbackName
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-  return name
+  return (await downloadApiFile(path, fallbackName)).name
 }
 
 // A multipart body: the plain fields as text, the lists and objects as JSON, the file under `fileField`.

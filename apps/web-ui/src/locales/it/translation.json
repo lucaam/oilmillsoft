@@ -287,7 +287,9 @@
       "conferitore": "Conferitore",
       "is_member": "Socio",
       "postal_code": "CAP",
-      "postal_code_hint": "5 cifre"
+      "postal_code_hint": "5 cifre",
+      "is_olive_trader": "Commerciante di olive",
+      "is_olive_trader_help": "Chi compra olive dai produttori e le conferisce: per ogni consegna serve l'ora del primo acquisto (entro sei ore, DM MASAF 18/9/2024)."
     },
     "quality": {
       "legend": "Qualità anagrafica",
@@ -3586,6 +3588,7 @@
       "from_tank": "Classificazioni SIAN"
     },
     "principal_customer_id": "Cliente n. {{id}} (triangolazione)",
+    "principal_customer_number": "Cliente {{number}} (triangolazione)",
     "_owner": "ADM-4"
   },
   "byproducts": {
@@ -6184,7 +6187,8 @@
       "choose_target": "Scegli una partita",
       "destination": "Botte del frantoio",
       "destination_help": "L'olio della molitura conto proprio va in una botte del frantoio (riga B3).",
-      "tank_required": "Scegli la botte del frantoio."
+      "tank_required": "Scegli la botte del frantoio.",
+      "active_only": "Sono elencate solo le partite attive della coda, non quelle già chiuse."
     },
     "oil": {
       "description": "L'olio sfuso comprato dal frantoio: da un fornitore (C0, C1, C2), o dall'olio di un cliente (T6 con C0, o il T0A con il C0 della parte comprata).",
@@ -6232,7 +6236,8 @@
       "void_title": "Storna l'acquisto #{{id}}",
       "void_help": "I movimenti della botte si stornano. Non si storna un acquisto pagato o in una fattura.",
       "void_failed": "Acquisto non stornato",
-      "voided": "Acquisto #{{id}} stornato"
+      "voided": "Acquisto #{{id}} stornato",
+      "tanks_failed": "Impossibile caricare le botti."
     },
     "sales": {
       "description": "L'olio sfuso del frantoio venduto (S1, S2, S3), in deposito presso terzi (S5) o verso un'altra sede (S4), con il DDT e la fattura suggerita. L'olio in attesa di classificazione non si vende.",
@@ -6397,7 +6402,8 @@
       "locked_partita": "La pesata è in una partita: toglila dalla coda per cambiare il conto.",
       "trader_at": "acquisto del commerciante: {{time}}",
       "checks": "Controlli della consegna",
-      "checks_failed": "Impossibile leggere i controlli della consegna"
+      "checks_failed": "Impossibile leggere i controlli della consegna",
+      "trader_at_missing": "ora di acquisto del commerciante mancante"
     },
     "policy": {
       "title": "Conto proprio",
@@ -6586,6 +6592,12 @@
       "dop_requires_b3": "Olio DOP/IGP: la molitura usa comunque il B3.",
       "recipient_address_missing": "Il destinatario non ha un indirizzo: completalo prima di stampare il DDT.",
       "ddt_backdated": "DDT con una data di {{days}} giorni fa."
+    },
+    "tanks": {
+      "reserved_third_party": "riservata all'olio dei clienti",
+      "reserved_warning": "La botte {{tank}} è riservata all'olio dei clienti",
+      "reserved_own_help": "L'olio conto proprio può andarci comunque: la molitura lo registra con l'avviso. Scegli un'altra botte se non è voluto.",
+      "reserved_purchase_help": "L'acquisto in questa botte chiede la conferma con un motivo. Scegli un'altra botte se non è voluto."
     },
     "_owner": "WH-P"
   },

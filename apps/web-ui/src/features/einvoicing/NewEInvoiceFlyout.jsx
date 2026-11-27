@@ -35,7 +35,7 @@ import { newIdempotencyKey } from '../credits/creditsApi'
 import FreeLinesEditor, { emptyLine, validateLines } from './FreeLinesEditor'
 import {
   CANDIDATE_SOURCES, EINVOICES_PATH, INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SELF_BILLED_SOURCES, SOURCES, errorDetails,
-  errorText, formatDay, isPositiveDecimal, loadCandidates, loadCodeTables, loadSeries, parsePrice, paymentMethodText, statusText,
+  errorText, formatDay, isPositiveDecimal, loadBilledMarks, loadCandidates, loadCodeTables, loadSeries, parsePrice, paymentMethodText, statusText,
 } from './einvoicingApi'
 // WH-P: what a buyer of bulk oil and an exempt supplier of the own account can be billed for
 import { loadBulkSales, loadIntakes, loadOilPurchases } from '../purchases/purchasesApi'
@@ -60,7 +60,11 @@ import { loadBulkSales, loadIntakes, loadOilPurchases } from '../purchases/purch
 //   bulk_sale_invoice_mode `ask` the type is always sent from the select);
 // - "Acquisto conto proprio" (`purchase`, WH-P): the self-invoice of an exempt producer
 //   (`einvoice-new-intake-<id>` its approved intakes, `einvoice-new-oil-<id>` its priced oil
-//   purchases), always TD01 in the self-invoice series (AF), at the compensation rates.
+//   purchases), always TD01 in the self-invoice series (AF), at the compensation rates;
+//   for these two the candidates of the source (GET /einvoices/candidates/?source=) mark the rows
+//   already on a live e-invoice, as for the partite: not chosen, with the e-invoice's number and
+//   state (`<row>-billed`) and its link (`<row>-open`); a backend that does not list them yet (400
+//   invalid_source) leaves the rows unmarked.
 // Common fields: type `einvoice-new-type`, date `einvoice-new-date` (empty: the server's default,
 // a TD01 of partite the day of their effettuazione, a TD24 the last operation's, else the
 // generation's), series `einvoice-new-series` (empty: the default the server names, the series whose
@@ -144,15 +148,23 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
     const request = new AbortController()
     const read = async () => {
       if (source === 'bulk_sale') {
-        const sales = await loadBulkSales({ buyer_id: customerId }, { signal: request.signal })
+        const [sales, marks] = await Promise.all([
+          loadBulkSales({ buyer_id: customerId }, { signal: request.signal }),
+          loadBilledMarks(customerId, source, { signal: request.signal }),
+        ])
         return sales.filter((sale) => sale.destination === 'sale' && !sale.voided_at)
+          .map((sale) => ({ ...sale, billing: marks?.get(`sale:${sale.id}`) ?? null }))
       }
       if (source === 'purchase') {
-        const [intakes, purchases] = await Promise.all([
+        const [intakes, purchases, marks] = await Promise.all([
           loadIntakes({ supplier_id: customerId, price_status: 'approved' }, { signal: request.signal }),
           loadOilPurchases({ supplier_id: customerId }, { signal: request.signal }),
+          loadBilledMarks(customerId, source, { signal: request.signal }),
         ])
-        return [...intakes.map((row) => ({ ...row, target: 'intake' })), ...purchases.filter((row) => row.amount != null).map((row) => ({ ...row, target: 'oil' }))]
+        return [
+          ...intakes.map((row) => ({ ...row, target: 'intake', billing: marks?.get(`intake:${row.id}`) ?? null })),
+          ...purchases.filter((row) => row.amount != null).map((row) => ({ ...row, target: 'oil', billing: marks?.get(`oil:${row.id}`) ?? null })),
+        ]
       }
       if (source === 'byproduct_sale') {
         const data = await apiFetch(`/byproducts/sales/?customer_id=${customerId}&without_document=1&page_size=100`, { signal: request.signal })
@@ -273,6 +285,29 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
     return previous.includes(id) ? previous.filter((value) => value !== id) : [...previous, id].sort((a, b) => a - b)
   })
 
+  // the live e-invoice that already bills a row (a draft too): its number or "bozza" and state, and
+  // the link that opens it (`<testSubj>-billed`, `<testSubj>-open`)
+  const billedNote = (billing, testSubj) => {
+    if (!billing?.einvoice_id) return null
+    const values = { number: billing.einvoice_number_text, id: billing.einvoice_id, type: billing.einvoice_document_type ?? '', status: statusText(billing.einvoice_status) }
+    return (
+      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap css={{ marginLeft: 24, marginBottom: 4 }}>
+        <EuiFlexItem grow={false}>
+          <EuiBadge color="hollow" iconType="document" data-test-subj={`${testSubj}-billed`}>
+            {billing.einvoice_number_text ? t('einvoicing.new.billed', values) : t('einvoicing.new.billed_draft', values)}
+          </EuiBadge>
+        </EuiFlexItem>
+        {onOpen && (
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs">
+              <EuiLink onClick={() => onOpen(billing.einvoice_id)} css={target} data-test-subj={`${testSubj}-open`}>{t('einvoicing.new.open_billed')}</EuiLink>
+            </EuiText>
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
+    )
+  }
+
   const candidatesList = () => {
     if (!customerId || source === 'free') return null
     if (candidatesError) {
@@ -289,10 +324,14 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
           {candidates.map((sale) => {
             const kg = (sale.lines || []).map((line) => `${line.tank_code} ${formatKg(line.kg)}`).join(', ')
             const note = sale.delivery_note?.status === 'issued' ? t('einvoicing.new.bulk_sale_ddt', { number: sale.delivery_note.number, year: sale.delivery_note.year }) : t('einvoicing.new.bulk_sale_no_ddt')
+            const testSubj = `einvoice-new-bulk-sale-${sale.id}`
             return (
-              <EuiCheckbox key={sale.id} id={`einvoice-new-bulk-sale-${sale.id}`} checked={bulkSaleIds.includes(sale.id)} onChange={() => toggle(setBulkSaleIds)(sale.id)}
-                label={t('einvoicing.new.bulk_sale_label', { id: sale.id, date: formatDay(String(sale.delivered_at ?? '').slice(0, 10)), kg, amount: formatEuro(sale.taxable_amount), note })}
-                css={target} data-test-subj={`einvoice-new-bulk-sale-${sale.id}`} />
+              <div key={sale.id}>
+                <EuiCheckbox id={testSubj} checked={bulkSaleIds.includes(sale.id)} disabled={Boolean(sale.billing)} onChange={() => toggle(setBulkSaleIds)(sale.id)}
+                  label={t('einvoicing.new.bulk_sale_label', { id: sale.id, date: formatDay(String(sale.delivered_at ?? '').slice(0, 10)), kg, amount: formatEuro(sale.taxable_amount), note })}
+                  css={target} data-test-subj={testSubj} />
+                {billedNote(sale.billing, testSubj)}
+              </div>
             )
           })}
         </div>
@@ -301,15 +340,24 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
     if (source === 'purchase') {
       return (
         <div data-test-subj="einvoice-new-purchases">
-          {candidates.map((row) => (row.target === 'intake' ? (
-            <EuiCheckbox key={`i${row.id}`} id={`einvoice-new-intake-${row.id}`} checked={intakeIds.includes(row.id)} onChange={() => toggle(setIntakeIds)(row.id)}
-              label={t('einvoicing.new.intake_label', { id: row.id, date: formatDay(String(row.received_at ?? '').slice(0, 10)), kg: formatKg(row.kg, 3), amount: formatEuro(row.amount) })}
-              css={target} data-test-subj={`einvoice-new-intake-${row.id}`} />
-          ) : (
-            <EuiCheckbox key={`o${row.id}`} id={`einvoice-new-oil-${row.id}`} checked={oilPurchaseIds.includes(row.id)} onChange={() => toggle(setOilPurchaseIds)(row.id)}
-              label={t('einvoicing.new.oil_purchase_label', { id: row.id, date: formatDay(String(row.purchased_at ?? '').slice(0, 10)), kg: formatKg(row.kg), amount: formatEuro(row.amount) })}
-              css={target} data-test-subj={`einvoice-new-oil-${row.id}`} />
-          )))}
+          {candidates.map((row) => {
+            const intake = row.target === 'intake'
+            const testSubj = intake ? `einvoice-new-intake-${row.id}` : `einvoice-new-oil-${row.id}`
+            return (
+              <div key={intake ? `i${row.id}` : `o${row.id}`}>
+                {intake ? (
+                  <EuiCheckbox id={testSubj} checked={intakeIds.includes(row.id)} disabled={Boolean(row.billing)} onChange={() => toggle(setIntakeIds)(row.id)}
+                    label={t('einvoicing.new.intake_label', { id: row.id, date: formatDay(String(row.received_at ?? '').slice(0, 10)), kg: formatKg(row.kg, 3), amount: formatEuro(row.amount) })}
+                    css={target} data-test-subj={testSubj} />
+                ) : (
+                  <EuiCheckbox id={testSubj} checked={oilPurchaseIds.includes(row.id)} disabled={Boolean(row.billing)} onChange={() => toggle(setOilPurchaseIds)(row.id)}
+                    label={t('einvoicing.new.oil_purchase_label', { id: row.id, date: formatDay(String(row.purchased_at ?? '').slice(0, 10)), kg: formatKg(row.kg), amount: formatEuro(row.amount) })}
+                    css={target} data-test-subj={testSubj} />
+                )}
+                {billedNote(row.billing, testSubj)}
+              </div>
+            )
+          })}
         </div>
       )
     }

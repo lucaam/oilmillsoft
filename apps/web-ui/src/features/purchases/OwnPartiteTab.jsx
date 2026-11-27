@@ -18,13 +18,15 @@ import DataTable from '../../components/DataTable'
 import undoStore from '../../lib/undoStore'
 import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { attachToOwnPartita, createOwnPartita, errorText, loadActiveTickets, loadIntakes, paths } from './purchasesApi'
+import { attachToOwnPartita, createOwnPartita, errorText, loadIntakes, loadOwnTickets, paths } from './purchasesApi'
 import { intakeKgText, kgText, momentText, partyText } from './purchasesModel'
 import useList from './useList'
 import useWrite from './useWrite'
 
-// "Partite conto proprio" (`purchases-tab-partite`): the own partite of the queue (account `own`,
-// no customer: `own-partita-table`, rows `own-partita-row-<id>`) with their state, olives and tank,
+// "Partite conto proprio" (`purchases-tab-partite`): the own partite (account `own`, no customer:
+// `own-partita-table`, rows `own-partita-row-<id>`), the completed and collected ones too
+// (GET /queue-tickets/?account=own; a backend without the filter gives the active ones only, and
+// `own-partita-active-only` says so), the newest first, with their state, olives and tank,
 // and the intakes not yet in a partita (`own-free-table`, rows `own-free-row-<id>`): the selected
 // ones become a new own partita (`own-partita-create`, purchases.write; one supplier per partita
 // with the policy per_supplier: 409 own_partita_mixed_supplier) or join a queued one
@@ -41,10 +43,11 @@ export default function OwnPartiteTab({ user }) {
   const [error, setError] = useState(null)
   const canWrite = can(user, 'purchases.write')
   const loadFree = useCallback((signal) => loadIntakes({ free: true }, { signal }), [])
-  const loadTickets = useCallback((signal) => loadActiveTickets({ signal }), [])
+  const loadTickets = useCallback((signal) => loadOwnTickets({ signal }), [])
   const free = useList(loadFree)
   const tickets = useList(loadTickets)
-  const own = useMemo(() => tickets.items.filter((ticket) => ticket.account === 'own'), [tickets.items])
+  const own = useMemo(() => tickets.items.filter((ticket) => ticket.account === 'own').sort((a, b) => b.id - a.id), [tickets.items])
+  const activeOnly = tickets.raw?.complete === false
   const queued = useMemo(() => own.filter((ticket) => ticket.status === 'queued'), [own])
 
   const create = async (selected, clear) => {
@@ -125,6 +128,7 @@ export default function OwnPartiteTab({ user }) {
       <EuiText size="s" color="subdued"><p>{t('purchases.partite.description')}</p></EuiText>
       <EuiSpacer size="m" />
       <EuiTitle size="xs"><h3>{t('purchases.partite.own_title')}</h3></EuiTitle>
+      {activeOnly && <EuiText size="xs" color="subdued"><p data-test-subj="own-partita-active-only">{t('purchases.partite.active_only')}</p></EuiText>}
       <EuiSpacer size="s" />
       <div data-test-subj="own-partita-table">
         <DataTable

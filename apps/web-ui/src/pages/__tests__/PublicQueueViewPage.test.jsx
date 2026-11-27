@@ -79,6 +79,29 @@ describe('PublicQueueViewPage', () => {
     expect(readCache.saveSnapshot.mock.calls[0][1].queue[0]).toMatchObject({ account: 'own', customer: { customer_number: null } })
   })
 
+  // the contract of H-fix: an own partita has `account`, no customer, no token and no QR; an older
+  // payload may still carry the link of its first delivery, which the TV never shows for the mill
+  it('shows no QR for an own partita, nor a placeholder waiting for one', async () => {
+    readCache.saveSnapshot.mockResolvedValue(null)
+    const own = ticket(4, 'milling', { account: 'own', customer: null, public_token: null, public_weighing_url: null, public_qr_url: null })
+    const olderOwn = ticket(5, 'milling', { account: 'own', customer: { full_name: null, masked: 'Cliente', customer_number: null } })
+    const theirs = ticket(6, 'milling', { account: 'third_party' })
+    // the page shows two cards at a time in jsdom's window: one render per pair
+    for (const [mill, customer] of [[own, theirs], [olderOwn, theirs]]) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok({ ...payload, queue: [mill, customer] })))
+      const { unmount } = renderPage()
+      const cards = await screen.findAllByTestId('public-ticket-card')
+      expect(cards).toHaveLength(2)
+      const [millCard, customerCard] = [mill, customer].map((item) => cards.find((card) => card.textContent.includes(`#${item.queue_number}`)))
+      expect(millCard).toHaveTextContent('Conto proprio')
+      expect(within(millCard).queryByTestId('public-ticket-qr')).toBeNull()
+      expect(within(millCard).queryByTestId('public-ticket-qr-pending')).toBeNull()
+      expect(within(customerCard).getByTestId('public-ticket-qr')).toHaveAttribute('src', '/api/v1/public/links/token-6/qr/')
+      expect(customerCard).toHaveTextContent('C0006')
+      unmount()
+    }
+  })
+
   it('says the queue is unavailable when the first load fails and no copy exists, never "no tickets"', async () => {
     readCache.loadSnapshot.mockResolvedValue(null)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(unavailable()))
