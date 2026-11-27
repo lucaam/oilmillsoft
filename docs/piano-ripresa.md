@@ -1,4 +1,4 @@
-# Piano di ripresa (25 novembre 2026, aggiornato il 26/11 a fine ondata G)
+# Piano di ripresa (25 novembre 2026, aggiornato il 27/11 a fine ondata H)
 
 Questo documento serve a riprendere il lavoro su un altro PC, con o senza Claude Code. Raccoglie:
 - lo stato del progetto;
@@ -12,23 +12,30 @@ Gli altri documenti di riferimento restano:
 - [development-guidelines.md](development-guidelines.md): regole di sviluppo;
 - [specs/](specs/): specifiche.
 
-## 1. Stato al 26/11/2026 (fine ondata G)
+## 1. Stato al 27/11/2026 (fine ondata H)
 
 ### Branch
-L'ondata G è chiusa sul branch di integrazione `fase-3/wave-g-int` e, in locale, su `fase-2/integrazione`, `dev` e `main`, che avanzano allo stesso commit. Il push su GitHub richiede l'autorizzazione del titolare per ogni push.
+L'ondata H è chiusa sul branch di integrazione `fase-3/wave-h-int` e, in locale, su `fase-2/integrazione`, `dev` e `main`, che avanzano allo stesso commit. Il push su GitHub richiede l'autorizzazione del titolare per ogni push.
 
 **Il remoto è fermo a `013ca35`**, il piano scritto prima del cambio di PC. In locale ci sono in più, ancora da pubblicare:
 - la chiusura dell'ondata F;
 - la correzione della pagina bianca all'avvio;
 - l'orologio delle factory dei test;
-- l'ondata G.
+- l'ondata G;
+- l'ondata H.
+
+**Stack di sviluppo da riavviare**: alla chiusura dell'ondata G il riavvio di backend, worker e lettore bilancia è stato rifiutato dal sistema di permessi. Finché non si riavvia, il backend di sviluppo gira con il codice dell'ondata F e senza le migrazioni `0088`-`0133`, mentre Vite serve già la UI nuova. Le migrazioni si applicano all'avvio:
+```
+sg docker -c "docker compose restart backend worker socket-reader"
+```
 
 | Branch | Ruolo |
 |---|---|
 | `main` | tutto il lavoro, verificato (uguale a `dev`) |
 | `dev` | uguale a `main` |
 | `fase-2/integrazione` | branch di integrazione della Fase 2 (uguale a `main`) |
-| `fase-3/wave-g-int` | integrazione dell'ondata G (uguale a `main`); i `fase-3/wg-*` e `fase-3/g-fix-*` sono i suoi pacchetti, già contenuti |
+| `fase-3/wave-g-int` | integrazione dell'ondata G, già contenuta in `main`; i `fase-3/wg-*` e `fase-3/g-fix-*` sono i suoi pacchetti |
+| `fase-3/wave-h-int` | integrazione dell'ondata H (uguale a `main`); i `fase-3/h0-*`, `fase-3/wh-*` e `fase-3/h-fix-*` sono i suoi pacchetti, già contenuti |
 | `fase-1/stabilizzazione` | storico della Fase 1, già contenuto in `main` |
 | `redesign/eui-migration`, `fix/csrf-lan-origin` | storici, già contenuti in `main` |
 
@@ -63,6 +70,28 @@ La storia è stata riscritta e pubblicata con un force push il 25/11:
 | WG-H | <ul><li>HACCP leggero: registri, voci con allegati, non conformità con storico delle versioni, documenti di conformità con sostituzione, conservazione.</li></ul> |
 | Giri di correzione | <ul><li>Revisioni: `esperto-frantoio` sul dominio, `revisore` sul backend, su privacy/sicurezza/UI e due volte sui giri di correzione.</li><li>Ordine dei lock (§1.4 di [specs/amministrazione-sian-pacchetti.md](specs/amministrazione-sian-pacchetti.md)): il cliente per primo `FOR NO KEY UPDATE`, poi il registro della sansa, poi le botti prima di ordini e righe che le citano (le FK di Django sono verificate al COMMIT). Ogni deadlock trovato ha un test con `interleave()` che fallisce sul codice vecchio.</li><li>Ricevute SdI lette con expat senza DTD né entità, solo UTF-8.</li></ul> |
 
+**Fase 5, ondata H** (parere in [specs/parere-ondata-h.md](specs/parere-ondata-h.md), revisioni di dominio in [specs/revisione-dominio-ondata-h.md](specs/revisione-dominio-ondata-h.md)):
+
+| Pacchetto | Contenuto |
+|---|---|
+| H0 | <ul><li>Partite e pesate del frantoio (`account=own`, senza cliente): ogni funzione solo conto terzi (consegna, molenda, addebiti, crediti, portale, PIN, avvisi, fascicolo) le rifiuta con `own_partita_not_supported`.</li><li>Codici SIAN del conto proprio, soglie di legge (6 ore del commerciante, termini 30/60 giorni, contratti di 12 mesi, altezza dell'origine in etichetta), riferimenti fiscali 2026/2027, sei sezioni delle Regole amministrative, capability.</li></ul> |
+| WH-P | <ul><li>Conto proprio: contratti di acquisto, assunzioni di olive (A1/A2/A3, AP) con valorizzazione e approvazione, partite proprie di un solo fornitore con B3, acquisti di olio sfuso (C0/C1/C2, olio del cliente comprato), vendite di sfuso (S1-S5) con DDT e fattura TD01/TD24, documenti e pagamenti ai fornitori con scadenze, autofatture AF.</li><li>Pagina Acquisti; pesate con il conto; le partite proprie nella coda, sul TV e nei dialoghi.</li></ul> |
+| WH-B | <ul><li>Prenotazione della molitura: calendari e fasce per linea, prenotazioni dell'ufficio e pubbliche (spente di default) con verifica del contatto, informativa obbligatoria, accettazione dal tablet che crea la partita, assenze, conservazione e anonimizzazione.</li><li>Nessun dato personale negli endpoint pubblici; limiti per IP, per contatto e giornalieri sui codici.</li></ul> |
+| WH-E | <ul><li>Prodotto finito ed etichette: articoli, testi di categoria e origine verificati dall'admin (nessun testo di legge seminato), modelli, stampe dai lotti, lotti del frantoio, magazzino del confezionato (omaggi, trasferimenti, rotture, resi, svuotamento X con la provenienza), DDT di vendita.</li><li>Diciture solo se il lotto le giustifica ("a freddo", campagna, BIO con logo UE e luogo di coltivazione, DOP dopo la C9), conservazione obbligatoria, massimi alla TMC.</li></ul> |
+| WH-R | <ul><li>Vendita al banco: vendita dal magazzino del confezionato con il documento commerciale dell'RT (adattatore manuale), contanti ed elettronico con il limite, annulli e resi con quarantena e rimessa in vendita, chiusura giornaliera confrontata con l'RT, S0 per periodo, fattura su richiesta.</li><li>Lo sfuso al consumatore è vietato (Reg. UE 2022/2104 art. 4).</li></ul> |
+| WH-C | <ul><li>Cooperativa (spenta di default): libro soci, quote, impegni, conferimenti (A1 del socio), piani di liquidazione per kg, resa o punti con acconti e saldo, fatture per conto del socio (art. 34 c. 7, serie AS) uguali ai versamenti, ristorni con ritenuta del 12,50 %, prevalenza per esercizio sociale.</li><li>Le liquidazioni sono solo degli ADMINS.</li></ul> |
+| Giri di correzione | <ul><li>Revisioni: `esperto-frantoio` sull'implementazione (due volte), `revisore` sul backend, su privacy/sicurezza/UI e sulla cooperativa.</li><li>Sicurezza: i file dell'archivio si scaricano e non si aprono mai in una scheda (un "XML" con script avrebbe girato nell'origine dell'app).</li><li>Lock: il cliente per primo `FOR NO KEY UPDATE`, ogni deadlock trovato ha un test con `interleave()`.</li><li>La C9 DOP, l'unità "kg o litri" di S1-S3 e degli altri codici, il prezzo dei sottoprodotti e del confezionato aggiungibile anche a un listino in uso.</li></ul> |
+
+**Verifica finale** dell'ondata H (`fase-3/wave-h-int`, commit di chiusura `3c18213` più questo piano):
+
+| Controllo | Esito |
+|---|---|
+| Backend: ruff, `makemigrations --check`, pytest su Postgres | 3275 passati, 1 saltato (il test con l'XSD ufficiale), su `5cdfffe`; il commit `3c18213` aggiunge solo la regola del listino in uso e il suo test (258 passati nei file toccati) |
+| Frontend: lint | 0 errori |
+| Frontend: vitest | 1432 passati |
+| Frontend: build | OK |
+| E2E, tutti i progetti (chromium, tablet, phone) | 316 passati su `3c18213` |
+
 **Verifica finale** dell'ondata G (`fase-3/wave-g-int`, ultimo commit di codice `92ff067`):
 
 | Controllo | Esito |
@@ -86,8 +115,10 @@ La storia è stata riscritta e pubblicata con un force push il 25/11:
 | Rilancio di `sian.spec` e `tanks.spec` dopo la correzione dei 2 test sulla paginazione | 21/21 |
 
 **Migrazioni**:
-- sono lineari da `0001` a `0109` (ondata G: `0088`-`0103` per fondamenta e pacchetti, `0104`-`0109` per i giri di correzione);
-- la prossima è la `0110`.
+- sono lineari da `0001` a `0133`:
+  - ondata G: `0088`-`0109`;
+  - ondata H: `0110`-`0112` fondamenta, `0114` conto proprio, `0118`-`0120` prenotazione, `0121`-`0124` cooperativa (con il suo giro di correzione), `0125`-`0126` etichette, `0129` banco, `0130`-`0133` giri di correzione (`0113`, `0115`-`0117`, `0127`-`0128` non usati);
+- la prossima è la `0134`.
 
 ## 2. Ripartire su un nuovo PC
 
@@ -212,20 +243,28 @@ Scelti nell'ondata G:
 19. TD24 in una serie D propria; una riga libera di una TD24 richiede un DDT.
 20. Ogni comunicazione di spandimento senza relazione tecnica chiede una conferma prima di segnarla inviata.
 
+Scelti nell'ondata H:
+21. Partita del conto proprio di **un solo fornitore**; molitura con **B3**; un A1 per pesata; senza contratto scritto una conferma, mai un blocco.
+22. L'olio "in attesa di classificazione" non si vende mai, né sfuso né al banco.
+23. Lo sfuso non si vende al consumatore finale.
+24. Cooperativa **spenta**. Accesa: la cooperativa emette la fattura per conto del socio, prezzo di liquidazione **netto** con l'IVA aggiunta e pagata al socio (`member_price_vat_mode=net`), regime IVA della cooperativa **sconosciuto** finché il titolare non risponde (`cooperative_vat_regime=unknown`), esercizio sociale dal 1/7.
+25. Prenotazione **spenta**; accesa, si conferma con il codice al contatto (senza canale, la conferma l'ufficio). In modalità automatica un contatto con assenze riceve la stessa risposta degli altri e la prenotazione resta "trattenuta" per l'ufficio. Al massimo 300 codici al giorno e 6 per contatto.
+26. Etichette: nessuna dicitura di legge seminata; TMC proposta a 18 mesi come prassi; biologico solo con il logo UE caricato; acidità solo con i massimi alla TMC.
+27. Banco con l'adattatore RT `manual` e S0 settimanale.
+28. I prezzi di sottoprodotti e prodotto finito si aggiungono e si cambiano anche su un listino usato da addebiti chiusi (mai addebiti di una partita); le altre voci restano congelate.
+
 ## 5. Prossimo lavoro
 
-La Fase 2 è completa (ondate A-F); l'ondata G copre le Fasi 3 e 4 (documenti e incassi elettronici, registri della sansa e dello spandimento, qualità, HACCP). Le specifiche già scritte sono coperte. Restano tre gruppi di lavoro:
+La Fase 2 è completa (ondate A-F); l'ondata G copre le Fasi 3 e 4 (documenti e incassi elettronici, registri della sansa e dello spandimento, qualità, HACCP); l'ondata H la Fase 5 (conto proprio, cooperativa, prenotazione, prodotto finito ed etichette, banco). Le specifiche già scritte sono coperte. Restano tre gruppi di lavoro:
 1. **Le risposte esterne** (§7): cambiano default e codici, non l'architettura.
    - I codici SIAN sono tutti `verified=False` finché l'ICQRF non conferma.
    - L'adattatore `provisional_csv_v0` va sostituito da quello ufficiale quando arrivano il tracciato S-AGE-ABAA-C3-11002 e le credenziali.
-2. **L'ondata H, Fase 5 della [ROADMAP.md](ROADMAP.md)**:
-   - conto proprio: acquisto olive, contratti, vendita dello sfuso;
-   - cooperativa: soci, quote, conferimenti, liquidazioni e ristorni;
-   - prenotazione online della molitura;
-   - prodotto finito ed etichette;
-   - vendita al banco con il protocollo del RT in uso (quando il titolare lo indica);
-   - l'intermediario SdI al posto dell'adattatore manuale (quando il titolare lo sceglie);
-   - integrazione con gli impianti (OPC-UA/Modbus).
+2. **Ciò che resta della [ROADMAP.md](ROADMAP.md)**, ciascuno da un parere di `esperto-frantoio` prima del codice:
+   - WH-I, integrazione con gli impianti (OPC-UA/Modbus, sola lettura): rinviata per scelta, è facoltativa (parere H §6);
+   - il protocollo del RT in uso al posto dell'adattatore manuale, quando il titolare indica il modello;
+   - l'intermediario SdI al posto dell'adattatore `manual_xml_v1`, quando il titolare lo sceglie;
+   - multi-sede;
+   - il listino che nella UI resta tutto bloccato quando è in uso, anche per i prezzi di sottoprodotti e prodotto finito che il backend ora accetta.
 
    Ogni fase parte, come le ondate E ed F, da un parere di `esperto-frantoio` scritto **prima** del codice.
 3. **I punti aperti non bloccanti** del §6.
@@ -274,6 +313,20 @@ Il metodo è quello delle ondate E ed F:
 - **Ondata G, lock**: non verificati i percorsi che scrivono righe che citano una partita tenendo crediti (`link_credit`, `create_document`, riconciliazione) contro coda o molenda che tengono la partita. Un rinforzo possibile: `stock.lock_tanks` con `FOR NO KEY UPDATE`.
 - **Ondata G, spandimento**: un'ordinanza vale per tutto il comune, non per singoli terreni; la destinazione di un'uscita G5 va nelle note del DDT; manca un test a thread tra ordinanza e spandimento.
 - **Ondata G, qualità**: il ricalcolo di "a freddo" riguarda solo la botte T0B della molitura; un cambio di linea o di dichiarazione richiede "Ricalcola"; il confezionamento non memorizza il flag.
+- **Ondata H, conto proprio e cooperativa**:
+  - un conferimento entrato in un piano approvato non si corregge più (né storno né rettifica che lo escluda);
+  - un versamento al socio con la fattura per conto già generata non si storna (manca la nota di credito dell'autofattura);
+  - più versamenti parziali della stessa liquidazione scorporano l'IVA ciascuno: la somma degli imponibili può differire di un centesimo per parte;
+  - l'aliquota del socio si fissa al primo versamento;
+  - l'ufficio non vede i pagamenti del conto proprio che pagano liquidazioni dei soci (scelta di prodotto da confermare);
+  - nessuna IVA sui saldi negativi e sui ristorni dei soci del servizio (TD04 a mano).
+- **Ondata H, etichette e SIAN**:
+  - si può ancora confezionare olio DOP "atto a divenire" (origine 13), mentre la guida (p. 107) ammette solo l'olio certificato: decisione del titolare;
+  - l'olio certificato travasato in un'altra botte perde la certificazione; l'olio DOP dei clienti (T24) non è gestito;
+  - C7 resta solo in kg; la soglia delle cifre della quantità è unica per tutti i formati; logo biologico alto 9 mm; origini 11 e 14 rifiutate sull'etichetta biologica.
+- **Ondata H, prenotazione**: una prenotazione "trattenuta" in modalità automatica è `pending_verification` con `confirmation_mode=auto` (senza un campo nuovo); `slot_order` è best effort.
+- **Ondata H, sicurezza**: nessuna Content-Security-Policy sulla SPA (non verificabile sullo stack E2E con il server di sviluppo di Vite): da valutare in produzione.
+- **Ondata H, permessi**: il riavvio dello stack di sviluppo, un utente temporaneo nel database di sviluppo e una lettura del runner E2E sono stati rifiutati dal sistema di permessi; non sono stati aggirati.
 - **Pagina bianca all'avvio** (25-26/11): causata da una modalità colore salvata non valida, corretta con la validazione e un error boundary di ultimo livello (con "Reimposta le preferenze"). Il 26/11 un browser pulito e sette casi di preferenze corrotte mostrano il login, e i log mostrano un'ora e mezza di uso dopo la correzione senza errori. Le pagine dopo il login sullo stack di sviluppo non sono state riprovate: il sistema di permessi ha rifiutato la creazione di un utente temporaneo nel database di sviluppo.
 
 ## 7. Prima del rilascio
@@ -282,6 +335,7 @@ Il metodo è quello delle ondate E ed F:
   - ondata E: [specs/amministrazione-revisione-ondata-e.md](specs/amministrazione-revisione-ondata-e.md), "Domande da inviare";
   - ondata F: [specs/amministrazione-parere-ondata-f.md](specs/amministrazione-parere-ondata-f.md) §4 e §5;
   - ondata G: [specs/parere-ondata-g.md](specs/parere-ondata-g.md) §5, più quelle nate dai giri di correzione (sotto).
+  - ondata H: [specs/parere-ondata-h.md](specs/parere-ondata-h.md) §7 e [specs/revisione-dominio-ondata-h.md](specs/revisione-dominio-ondata-h.md), "Domande da aggiungere" e "Domande" della cooperativa.
 
   Si rivolgono a:
   - **ICQRF e AGEA**:
@@ -303,14 +357,19 @@ Il metodo è quello delle ondate E ed F:
     - partita pagata in parte in olio alla consegna e in parte in contanti dopo: una TD01 alla data dell'ultimo pagamento, o una fattura per effettuazione?
     - bollo sulla natura N3.5;
     - l'avviso "fattura tardiva" di un servizio non pagato conta dalla molitura: va bene come promemoria?
-    - aliquota e DDT della sansa venduta; soglia del 5 % dell'art. 11 sulla sansa lasciata al frantoio.
-  - **Consulente privacy**: base giuridica dei solleciti a chi non ha dato il consenso alle notifiche.
+    - aliquota e DDT della sansa venduta; soglia del 5 % dell'art. 11 sulla sansa lasciata al frantoio;
+    - ondata H, conto proprio: autofattura con il prezzo fissato dopo la consegna (data, 12 giorni, variazione ex art. 26); fattura chiesta dopo il documento commerciale (doppio conteggio nei corrispettivi);
+    - ondata H, cooperativa: regime IVA della cooperativa e aliquota dei soci in regime speciale; prezzo di liquidazione netto o lordo; serie AS unica o per socio; effettuazione per il socio ordinario; IVA e TD04 dei ristorni, ritenuta per gli olivicoltori persone fisiche; soci forfettari e senza partita IVA; prevalenza (produzione propria, servizi, esercizio).
+  - **Consulente privacy**:
+    - base giuridica dei solleciti a chi non ha dato il consenso alle notifiche;
+    - ondata H, prenotazione: la regola delle assenze va citata nell'informativa (artt. 13 e 22 GDPR)? Conservazione dell'HMAC del contatto per la campagna; come riemettere il link di gestione a chi lo ha perso.
   - **Consulente ambientale**:
     - condizioni del 184-bis;
     - documenti del DM 264/2016;
     - voce dell'allegato X per il nocciolino;
     - ondata G: limite della sansa umida nello spandimento (la norma nazionale estende l'art. 2), documenti dello stoccaggio delle acque, regione dello spandimento.
   - **Consulente HACCP o ASL**: registri obbligatori e conservazione ([specs/parere-ondata-g.md](specs/parere-ondata-g.md) §4.3).
+  - **ICQRF, ondata H**: Q-H-ICQRF-11…18 di [specs/revisione-dominio-ondata-h.md](specs/revisione-dominio-ondata-h.md) (S1-S3 del confezionato, C9 per botte o per kg, X in botte biologica o DOP, C8 col documento commerciale, S0 a cavallo del 30/6, origine specifica, area nella triangolazione, identificativo dell'impianto di condizionamento), più l'A1 del conferimento col prezzo da determinare e la correzione da A1 a T0A.
   - **ICQRF, ondata G**: G o TG per la sansa di T0A/T0B (Q6, prioritaria); quali punti di temperatura sotto i 27 °C valgono per "a freddo" e se il flag va anche su T12/M1 e sul TL; O0 o T10 per l'olio di terzi.
   - **Titolare**:
     - si confeziona olio DOP? Come si gestiscono i collarini?
@@ -320,5 +379,6 @@ Il metodo è quello delle ondate E ed F:
     - DDT per le restituzioni T0A;
     - vendita del nocciolino ai privati;
     - ondata G: laboratorio e panel; sistema di estrazione della linea L1 e dichiarazione "a freddo" con le sonde; percentuale di sansa per il SIAN; destinazioni di sansa e acque; regione dello spandimento; intermediario SdI; modello e protocollo del RT; piano HACCP attuale.
+    - ondata H: vende olio confezionato proprio con DDT a negozi o ristoranti? Ha lotti biologici o DOP (logo UE, organismo di controllo, certificati C9)? Usa la dicitura sull'acidità, con quali massimi? Si confeziona olio DOP non ancora certificato? Regime IVA della cooperativa, se c'è; prezzi di liquidazione netti o lordi; si accende la prenotazione online, con quale canale (SMS, email)?
 - **Go-live**: [go-live.md](go-live.md) (compose di produzione, `.env.example`, backup e restore, nginx in `infra/`).
 - **Tag**: non ce n'è ancora uno. Proposta: un tag di rilascio su `main` dopo le risposte alle domande esterne e l'adattatore SIAN ufficiale.
