@@ -41,7 +41,7 @@ export default function NotificationPanel({
       size={layout === 'phone' ? '100%' : 460}
       title={<Text component="h2" fw={650} fz="lg">{t('notifications_panel.title')}</Text>}
       closeButtonProps={{ 'aria-label': t('ui.close'), 'data-test-subj': 'drawer-close' }}
-      data-test-subj="notifications-panel"
+      attributes={{ content: { 'data-test-subj': 'notifications-panel' } }}
     >
       <Stack gap="md">
         <Text size="sm" c="dimmed">{t('notifications_panel.unread_count', { count: unreadCount })}</Text>
