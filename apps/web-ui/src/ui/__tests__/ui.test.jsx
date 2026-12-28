@@ -93,7 +93,11 @@ describe('FormDrawer', () => {
         <input aria-label="name" />
       </FormDrawer>,
     )
-    expect(screen.getByRole('dialog')).toHaveAttribute('data-test-subj', 'customer-drawer')
+    const panel = screen.getByRole('dialog')
+    expect(panel).toHaveAttribute('data-test-subj', 'customer-drawer')
+    // the column is the panel's: on its wrapper the drawer opened on the left, as wide as its content
+    expect(panel).toHaveStyle({ display: 'flex', flexDirection: 'column' })
+    expect(panel.parentElement.style.flexDirection).toBe('')
     fireEvent.click(screen.getByTestId('customer-drawer-submit'))
     expect(onSubmit).toHaveBeenCalledTimes(1)
   })
