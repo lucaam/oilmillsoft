@@ -27,12 +27,12 @@ Documenti di riferimento:
 
 ## Comandi
 - **Stack di sviluppo**: `docker compose up --build`. Su Linux con VPN aggiungi `-f dev/compose.linux.yml`. Backend su :8010, UI su :5176.
-- **Test backend** (Postgres, mai SQLite): `flock /tmp/oilmill-e2e.lock docker compose -p oilmill-<nome>-test --profile test run --rm backend-test` (ruff + makemigrations --check + pytest), con un nome di progetto tuo. Le suite complete (pytest, vitest, E2E) girano sotto quel lock, una alla volta sulla macchina; mentre iteri, solo test mirati. Mai il progetto `oilmillsoft` (cioè `docker compose` senza `-p`): è lo stack di sviluppo del titolare. Oppure la skill `/verifica`, che calcola il nome dal worktree.
+- **Test backend** (Postgres, mai SQLite): `flock /tmp/oilmill-suite.lock docker compose -p oilmill-<nome>-test --profile test run --rm backend-test` (ruff + makemigrations --check + pytest), con un nome di progetto tuo. Le suite complete (pytest, vitest) girano una alla volta sotto quel lock; gli E2E sotto `/tmp/oilmill-e2e.lock`. Mentre iteri, solo test mirati. Mai il progetto `oilmillsoft` (cioè `docker compose` senza `-p`): è lo stack di sviluppo del titolare. Oppure la skill `/verifica`, che calcola il nome dal worktree.
 - **Test ingestion**: `docker compose -p oilmill-<nome>-test --profile test run --rm ingestion-test` (ruff + pytest su una copia dei sorgenti).
 - **Nuove migrazioni** (file di proprietà dell'utente host): `docker compose -p oilmill-<nome>-test --profile test run --rm --user "$(id -u):$(id -g)" backend-test python manage.py makemigrations oilmill --name <descrizione>`.
 - **Token dei dispositivi** (bilancia, muletto): `OILMILL_SCALE_DEVICE_TOKEN` e `OILMILL_FORKLIFT_DEVICE_TOKEN`, creati all'avvio da `manage.py ensure_device_tokens`; i dispositivi li inviano con `Authorization: Device <chiave>`.
 - **Lint e migrazioni**: `ruff check apps/backend`; `python manage.py makemigrations --check --dry-run`.
-- **Frontend** (dalla root, workspace npm): `npm ci`, poi `npm run -w apps/web-ui lint`, `flock /tmp/oilmill-e2e.lock npm run -w apps/web-ui test -- --run` (il vitest completo, sotto il lock), `npm run -w apps/web-ui build`.
+- **Frontend** (dalla root, workspace npm): `npm ci`, poi `npm run -w apps/web-ui lint`, `flock /tmp/oilmill-suite.lock npm run -w apps/web-ui test -- --run` (il vitest completo, sotto il lock), `npm run -w apps/web-ui build`.
 - **E2E**: `flock /tmp/oilmill-e2e.lock env E2E_PROJECT=oilmill-<nome>-e2e dev/e2e/run.sh` (override `dev/e2e/compose.yml`). Il lock serializza gli stack E2E della macchina, e il progetto finisce sempre in `-e2e`. Lo stack è isolato, con volumi propri: non tocca i dati di sviluppo. `E2E_FRESH=1`: database vuoto.
 - **Simulatori e SSO di sviluppo**: `-f dev/simulators/compose.yml`, `-f dev/sso/compose.yml` (vedi i loro README).
 - **Verifica completa**: skill `/verifica`. **E2E**: skill `/e2e`.
