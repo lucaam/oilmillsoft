@@ -1,29 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
-import CustomerComboBox from '../../components/CustomerComboBox'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
+import { Button, Group, NativeSelect, Stack, Text, Textarea, TextInput } from '@mantine/core'
 import { apiFetch } from '../../lib/api'
 import { millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { CustomerPicker, DateField, ErrorAlert, FormDrawer } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
 import ClassificationQualitySection, { EMPTY_QUALITY, pendingConfirmations } from '../quality/ClassificationQualitySection'
 import { classificationQuality, isQualityRefusal, qualityErrorText } from '../quality/qualityApi'
@@ -53,27 +34,17 @@ export function classificationBody(form) {
   return body
 }
 
-// "Classifica olio" (`sian-classify-flyout`; fix round A1, guida v6 §8.11.4 pp. 69-70, §8.13.8):
-// after the analysis the office records the category of the oil of one owner in one tank. The
-// tank (`sian-classify-tank`), its owner among those with stock in it, the mill or another
-// customer (`sian-classify-owner`, `sian-classify-customer`), the day (`sian-classify-date`, not in
-// the future), the category at the end (`sian-classify-category-to`: extra vergine, vergine,
-// lampante), optionally the one at the start (`sian-classify-category-from`, otherwise the
-// register's), the analysis' reference (`sian-classify-analysis`, 60 characters) and the reason
-// (`sian-classify-reason`). The server takes the owner's kg in the tank that day and generates the
-// draft T10 (a customer's oil) / O0 (the mill's) from "in attesa", T11 / O1 for another change.
-// Wave G (WG-Q): the analysis it rests on and the confirmations of the quality policy come from
-// ClassificationQualitySection (features/quality): `analysis_id`, `acknowledge`, `override_reason`;
-// a 409 confirmation_required shows the warnings to confirm, the other refusals of the quality
-// (analysis_required, analysis_does_not_support, analysis_predates_load...) their text.
-// POST /sian/classifications/ (STAFF, can(user, 'sian.edit'), Idempotency-Key): 400 invalid_value,
-// invalid_category, category_unchanged, invalid_date, before_registry_start, reason_required; 404;
-// 409 no_stock. `onDone(classification)` after the 201. No undo: a classification is reversed.
-// Props: { policy, initialTankId?, initialCustomerId?, onClose, onDone }
+// "Classifica olio" (`sian-classify-flyout`): after the analysis the office records the category
+// of the oil of one owner in one tank: the tank, its owner among those with stock in it, the mill
+// or another customer, the day (not in the future), the category at the end, optionally the one at
+// the start (otherwise the register's), the analysis' reference and the reason. The server takes
+// the owner's kg in the tank that day and generates the draft T10 (a customer's oil) / O0 (the
+// mill's) from "in attesa", T11 / O1 for another change. The analysis it rests on and the
+// confirmations of the quality policy come from ClassificationQualitySection (features/quality).
+// POST /sian/classifications/ (STAFF, Idempotency-Key). No undo: a classification is reversed.
 export default function SianClassifyFlyout({ policy, initialTankId = '', initialCustomerId = '', onClose, onDone }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
+  const formId = useId()
   const today = millToday()
   const { tanks, loading: tanksLoading, error: tanksError } = useStockTanks()
   const [form, setForm] = useState({
@@ -113,13 +84,13 @@ export default function SianClassifyFlyout({ policy, initialTankId = '', initial
   // the owners with oil in the tank now (the server reads the kg of the chosen day)
   const owners = useMemo(() => (tank?.owners ?? []).filter((owner) => Number(owner.kg) > 0), [tank])
   const ownerOptions = [
-    { value: '', text: '—' },
+    { value: '', label: '—' },
     ...owners.map((owner) => ({
       value: owner.customer_id == null ? MILL : String(owner.customer_id),
-      text: `${owner.customer_id == null ? t('sian.mill_subject') : owner.customer_number} · ${kgText(owner.kg)}`,
+      label: `${owner.customer_id == null ? t('sian.mill_subject') : owner.customer_number} · ${kgText(owner.kg)}`,
     })),
-    ...(owners.some((owner) => owner.customer_id == null) ? [] : [{ value: MILL, text: t('sian.mill_subject') }]),
-    { value: OTHER, text: t('sian.classifications.other_customer') },
+    ...(owners.some((owner) => owner.customer_id == null) ? [] : [{ value: MILL, label: t('sian.mill_subject') }]),
+    { value: OTHER, label: t('sian.classifications.other_customer') },
   ]
   const base = classificationBody(form)
   const body = base ? { ...base, ...classificationQuality(quality) } : null
@@ -153,80 +124,60 @@ export default function SianClassifyFlyout({ policy, initialTankId = '', initial
   }
 
   const rowError = (name) => (errorOn === name ? error : undefined)
+  const onText = (name) => (event) => set(name)(event.currentTarget.value)
+  const tankOptions = tanks.map((item) => ({ value: String(item.id), label: `${tankText(item)}${item.name ? ` · ${item.name}` : ''}` }))
   return (
-    <EuiFlyout onClose={onClose} size="s" ownFocus aria-labelledby="sian-classify-title" data-test-subj="sian-classify-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="s"><h2 id="sian-classify-title">{t('sian.classifications.new_title')}</h2></EuiTitle>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <EuiText size="s"><p>{t('sian.classifications.new_help')}</p></EuiText>
-        <EuiSpacer size="m" />
-        <EuiForm component="form" onSubmit={submit} data-test-subj="sian-classify-form">
-          <EuiFormRow fullWidth label={t('sian.fields.tank')} isInvalid={errorOn === 'tank_id' || Boolean(tanksError)}
-            error={tanksError ? sianErrorText(tanksError, 'sian.tanks_load_failed') : rowError('tank_id')}>
-            <EuiSelect fullWidth hasNoInitialSelection={!form.tank_id} isLoading={tanksLoading} value={form.tank_id}
-              onChange={(event) => set('tank_id')(event.target.value)}
-              options={tanks.map((item) => ({ value: String(item.id), text: `${tankText(item)}${item.name ? ` · ${item.name}` : ''}` }))}
-              data-test-subj="sian-classify-tank" />
-          </EuiFormRow>
-          <EuiFormRow fullWidth label={t('sian.classifications.owner')} helpText={t('sian.classifications.owner_help')}
-            isInvalid={errorOn === 'owner'} error={rowError('owner')}>
-            <EuiSelect fullWidth value={form.owner} onChange={(event) => set('owner')(event.target.value)} options={ownerOptions}
-              isDisabled={!form.tank_id} data-test-subj="sian-classify-owner" />
-          </EuiFormRow>
+    <FormDrawer
+      size="sm"
+      title={t('sian.classifications.new_title')}
+      onClose={onClose}
+      data-test-subj="sian-classify-flyout"
+      footer={(
+        <Group justify="space-between">
+          <Button variant="default" onClick={onClose} data-test-subj="sian-classify-cancel">{t('sian.cancel')}</Button>
+          <OnlineOnly>
+            <Button type="submit" form={formId} loading={busy} disabled={busy || !body || unconfirmed} data-test-subj="sian-classify-save">
+              {t('sian.classifications.save')}
+            </Button>
+          </OnlineOnly>
+        </Group>
+      )}
+    >
+      <Text size="sm">{t('sian.classifications.new_help')}</Text>
+      <form id={formId} onSubmit={submit} noValidate data-test-subj="sian-classify-form">
+        <Stack gap="sm">
+          <NativeSelect label={t('sian.fields.tank')} value={form.tank_id} onChange={onText('tank_id')} disabled={tanksLoading && tanks.length === 0}
+            data={form.tank_id ? tankOptions : [{ value: '', label: '—', disabled: true }, ...tankOptions]}
+            error={tanksError ? sianErrorText(tanksError, 'sian.tanks_load_failed') : rowError('tank_id')}
+            data-test-subj="sian-classify-tank" />
+          <NativeSelect label={t('sian.classifications.owner')} description={t('sian.classifications.owner_help')} value={form.owner} onChange={onText('owner')}
+            data={ownerOptions} disabled={!form.tank_id} error={rowError('owner')} data-test-subj="sian-classify-owner" />
           {form.owner === OTHER && (
-            <EuiFormRow fullWidth label={t('sian.filters.customer')} isInvalid={errorOn === 'owner'}>
-              <CustomerComboBox value={form.customer_id} onChange={(value) => set('customer_id')(value ? String(value) : '')} data-test-subj="sian-classify-customer" />
-            </EuiFormRow>
+            <CustomerPicker label={t('sian.filters.customer')} value={form.customer_id} error={errorOn === 'owner' ? true : undefined}
+              onChange={(value) => set('customer_id')(value ? String(value) : '')} data-test-subj="sian-classify-customer" />
           )}
-          <EuiFormRow fullWidth label={t('sian.classifications.date')} helpText={t('sian.classifications.date_help')}
-            isInvalid={errorOn === 'classified_on'} error={rowError('classified_on')}>
-            <EuiFieldText fullWidth type="date" max={today} value={form.classified_on} onChange={(event) => set('classified_on')(event.target.value)}
-              data-test-subj="sian-classify-date" />
-          </EuiFormRow>
-          <EuiFormRow fullWidth label={t('sian.classifications.category_to')} isInvalid={errorOn === 'category_to'} error={rowError('category_to')}>
-            <EuiSelect fullWidth value={form.category_to} onChange={(event) => set('category_to')(event.target.value)}
-              options={categoryCodes(policy, CLASSIFICATION_TARGETS).map((code) => ({ value: code, text: categoryText(code, policy, t) }))}
-              data-test-subj="sian-classify-category-to" />
-          </EuiFormRow>
-          <EuiFormRow fullWidth label={t('sian.classifications.category_from')} helpText={t('sian.classifications.category_from_help')}
-            isInvalid={errorOn === 'category_from'} error={rowError('category_from')}>
-            <EuiSelect fullWidth value={form.category_from} onChange={(event) => set('category_from')(event.target.value)}
-              options={[{ value: '', text: t('sian.classifications.from_register') },
-                ...categoryCodes(policy).map((code) => ({ value: code, text: categoryText(code, policy, t) }))]}
-              data-test-subj="sian-classify-category-from" />
-          </EuiFormRow>
+          <DateField label={t('sian.classifications.date')} description={t('sian.classifications.date_help')} max={today} value={form.classified_on}
+            onChange={set('classified_on')} error={rowError('classified_on')} data-test-subj="sian-classify-date" />
+          <NativeSelect label={t('sian.classifications.category_to')} value={form.category_to} onChange={onText('category_to')} error={rowError('category_to')}
+            data={categoryCodes(policy, CLASSIFICATION_TARGETS).map((code) => ({ value: code, label: categoryText(code, policy, t) }))}
+            data-test-subj="sian-classify-category-to" />
+          <NativeSelect label={t('sian.classifications.category_from')} description={t('sian.classifications.category_from_help')} value={form.category_from}
+            onChange={onText('category_from')} error={rowError('category_from')}
+            data={[{ value: '', label: t('sian.classifications.from_register') }, ...categoryCodes(policy).map((code) => ({ value: code, label: categoryText(code, policy, t) }))]}
+            data-test-subj="sian-classify-category-from" />
           <ClassificationQualitySection tankId={form.tank_id} customerId={subjectCustomer} categoryTo={form.category_to} value={quality}
             onChange={setQualityValue} confirmation={confirmation} error={errorOn === 'analysis_id' ? error : ''} />
-          <EuiFormRow fullWidth label={t('sian.classifications.analysis_ref')} helpText={t('sian.classifications.analysis_help', { max: ANALYSIS_MAX })}
-            isInvalid={errorOn === 'analysis_ref' || form.analysis_ref.trim().length > ANALYSIS_MAX} error={rowError('analysis_ref')}>
-            <EuiFieldText fullWidth maxLength={ANALYSIS_MAX} value={form.analysis_ref} onChange={(event) => set('analysis_ref')(event.target.value)}
-              data-test-subj="sian-classify-analysis" />
-          </EuiFormRow>
-          <EuiFormRow fullWidth label={t('sian.reason')} helpText={`${t('sian.reason_help', { min: REASON_MIN, max: REASON_MAX })} ${t('sian.no_personal_data')}`}
-            isInvalid={reasonInvalid || errorOn === 'reason'}>
-            <EuiTextArea fullWidth rows={2} maxLength={REASON_MAX} value={form.reason} onChange={(event) => set('reason')(event.target.value)}
-              isInvalid={reasonInvalid} data-test-subj="sian-classify-reason" />
-          </EuiFormRow>
+          <TextInput label={t('sian.classifications.analysis_ref')} description={t('sian.classifications.analysis_help', { max: ANALYSIS_MAX })} maxLength={ANALYSIS_MAX}
+            value={form.analysis_ref} onChange={onText('analysis_ref')}
+            error={rowError('analysis_ref') ?? (form.analysis_ref.trim().length > ANALYSIS_MAX ? true : undefined)} data-test-subj="sian-classify-analysis" />
+          <Textarea label={t('sian.reason')} description={`${t('sian.reason_help', { min: REASON_MIN, max: REASON_MAX })} ${t('sian.no_personal_data')}`}
+            autosize minRows={2} maxLength={REASON_MAX} value={form.reason} onChange={onText('reason')}
+            error={reasonInvalid || errorOn === 'reason'} data-test-subj="sian-classify-reason" />
           {error && !['tank_id', 'owner', 'classified_on', 'category_to', 'category_from', 'analysis_ref', 'analysis_id'].includes(errorOn) && (
-            <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="sian-classify-error" />
+            <ErrorAlert error={error} data-test-subj="sian-classify-error" />
           )}
-        </EuiForm>
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose} css={target} data-test-subj="sian-classify-cancel">{t('sian.cancel')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton fill isLoading={busy} isDisabled={busy || !body || unconfirmed} onClick={submit} css={target} data-test-subj="sian-classify-save">
-                {t('sian.classifications.save')}
-              </EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+        </Stack>
+      </form>
+    </FormDrawer>
   )
 }

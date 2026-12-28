@@ -1,31 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiEmptyPrompt,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-  EuiToolTip,
-} from '@elastic/eui'
+import { Box, Button, Group, NativeSelect, Stack, Text, Tooltip } from '@mantine/core'
+import { IconArrowBackUp, IconTag } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import CustomerComboBox from '../../components/CustomerComboBox'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { CustomerPicker, EmptyState, ErrorAlert, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
+import ServerTable from './ServerTable'
 import SianClassifyFlyout from './SianClassifyFlyout'
 import SianReasonModal from './SianReasonModal'
-import { PAGE_SIZE, STATUS_COLORS, categoryText, classificationsQuery, kgText, paths, sianErrorText, tankText, useIdempotentSend } from './sianApi'
+import { PAGE_SIZE, STATUS_TONES, categoryText, classificationsQuery, kgText, paths, sianErrorText, tankText, useIdempotentSend } from './sianApi'
 
 const PAGE_SIZES = [25, 50, 100]
 // the filters of the tab in the address (?tank_id= is the tank view's link)
@@ -46,22 +32,15 @@ export function classificationFilters(params) {
 
 const ownerText = (t, item) => (item.is_mill || !item.owner ? t('sian.mill_subject') : [item.owner.customer_number, item.owner.name].filter(Boolean).join(' · '))
 
-// The tab "Classificazioni" of the registry (`sian-tab-classifications`; fix round A1, guida v6
-// §8.11.4, §8.13.8): the classifications of the oil, newest first (`sian-classifications`, rows
-// `sian-classification-row-<id>`), filtered by tank (`sian-classifications-tank`, the tank view's
-// ?tank_id=), owner (`sian-classifications-owner`, `sian-classifications-customer`) and state
-// (`sian-classifications-active`); each with its SIAN line (`sian-classification-line-<id>`, opens
-// its flyout). "Classifica olio" (`sian-classify-open`, can(user, 'sian.edit')) opens the
-// SianClassifyFlyout; "Storna" (`sian-classification-reverse-<id>`, can(user,
-// 'sian.classify_reverse'), ADMINS) reverses one with a reason (its draft is cancelled, a line
-// already sent gets a cancellation; 409 already_reversed). A failed read is an error, never "no
-// classification". Reloaded on the SIAN and stock events, on the same page.
-// Props: { user, policy, params, setParams(changes: {key: value | null}), onOpenOperation(id), refreshKey }
+// The tab "Classificazioni" of the registry (`sian-tab-classifications`): the classifications of
+// the oil, newest first (`sian-classifications`, rows `sian-classification-row-<id>`), filtered by
+// tank (the tank view's ?tank_id=), owner and state; each with its SIAN line (opens its flyout).
+// "Classifica olio" (`sian-classify-open`, can(user, 'sian.edit')); "Storna"
+// (`sian-classification-reverse-<id>`, can(user, 'sian.classify_reverse'), ADMINS) reverses one
+// with a reason. A failed read is an error, never "no classification". Reloaded on the SIAN and
+// stock events, on the same page.
 export default function SianClassificationsTab({ user, policy, params, setParams, onOpenOperation, refreshKey = 0 }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const { tanks } = useStockTanks()
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
@@ -123,7 +102,7 @@ export default function SianClassificationsTab({ user, policy, params, setParams
       throw new Error(sianErrorText(err, 'sian.classifications.reverse_failed'))
     }
     setReversing(null)
-    addToast({ title: t('sian.classifications.reverse_done', { id: item.id }), color: 'success' })
+    notify.success(t('sian.classifications.reverse_done', { id: item.id }))
     load()
   }
 
@@ -135,18 +114,15 @@ export default function SianClassificationsTab({ user, policy, params, setParams
       field: 'category_to',
       name: t('sian.classifications.columns.category'),
       render: (_value, item) => (
-        <EuiFlexGroup gutterSize="xs" responsive={false} wrap alignItems="center">
-          <EuiFlexItem grow={false}>
-            <span data-test-subj={`sian-classification-categories-${item.id}`}>
-              {`${categoryText(item.category_from, policy, t)} → ${categoryText(item.category_to, policy, t)}`}
-            </span>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiBadge color={item.kind === 'classification' ? 'hollow' : 'warning'} data-test-subj={`sian-classification-kind-${item.id}`}>
-              {t(`sian.classifications.kinds.${item.kind}`, { defaultValue: item.kind })}
-            </EuiBadge>
-          </EuiFlexItem>
-        </EuiFlexGroup>
+        <Group gap="xs" wrap="wrap">
+          <span data-test-subj={`sian-classification-categories-${item.id}`}>
+            {`${categoryText(item.category_from, policy, t)} → ${categoryText(item.category_to, policy, t)}`}
+          </span>
+          <StatusBadge tone={item.kind === 'classification' ? 'neutral' : 'warning'} variant={item.kind === 'classification' ? 'outline' : 'light'}
+            data-test-subj={`sian-classification-kind-${item.id}`}>
+            {t(`sian.classifications.kinds.${item.kind}`, { defaultValue: item.kind })}
+          </StatusBadge>
+        </Group>
       ),
     },
     { field: 'kg', name: t('sian.fields.oil_kg'), align: 'right', render: (kg, item) => <span data-test-subj={`sian-classification-kg-${item.id}`}>{kgText(kg)}</span> },
@@ -155,25 +131,23 @@ export default function SianClassificationsTab({ user, policy, params, setParams
       field: 'operation',
       name: t('sian.classifications.columns.line'),
       render: (operation, item) => (operation ? (
-        <EuiButtonEmpty size="xs" flush="left" css={target} onClick={() => onOpenOperation?.(operation.id)} data-test-subj={`sian-classification-line-${item.id}`}>
-          <EuiFlexGroup gutterSize="xs" responsive={false} alignItems="center" component="span">
-            <EuiFlexItem grow={false} component="span"><strong>{operation.code ?? '?'}</strong></EuiFlexItem>
-            <EuiFlexItem grow={false} component="span">
-              <EuiBadge color={STATUS_COLORS[operation.status] ?? 'default'} data-status={operation.status}>{t(`sian.statuses.${operation.status}`, { defaultValue: operation.status })}</EuiBadge>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiButtonEmpty>
+        <Button variant="subtle" size="xs" px={4} onClick={() => onOpenOperation?.(operation.id)} data-test-subj={`sian-classification-line-${item.id}`}>
+          <Group gap="xs" component="span" wrap="nowrap">
+            <strong>{operation.code ?? '?'}</strong>
+            <StatusBadge tone={STATUS_TONES[operation.status] ?? 'neutral'} data-status={operation.status}>{t(`sian.statuses.${operation.status}`, { defaultValue: operation.status })}</StatusBadge>
+          </Group>
+        </Button>
       ) : '—'),
     },
     {
       field: 'reversed',
       name: t('sian.classifications.columns.state'),
       render: (reversed, item) => (reversed ? (
-        <EuiToolTip content={[item.reversed_by, formatDateTime(item.reversed_at), item.reverse_reason].filter(Boolean).join(' · ')}>
-          <EuiBadge tabIndex={0} color="default" data-test-subj={`sian-classification-reversed-${item.id}`}>{t('sian.classifications.reversed')}</EuiBadge>
-        </EuiToolTip>
+        <Tooltip label={[item.reversed_by, formatDateTime(item.reversed_at), item.reverse_reason].filter(Boolean).join(' · ')} multiline maw={320}>
+          <StatusBadge tabIndex={0} data-test-subj={`sian-classification-reversed-${item.id}`}>{t('sian.classifications.reversed')}</StatusBadge>
+        </Tooltip>
       ) : (
-        <EuiText size="xs" color="subdued"><span>{[item.created_by, formatDateTime(item.created_at)].filter(Boolean).join(' · ')}</span></EuiText>
+        <Text size="xs" c="dimmed">{[item.created_by, formatDateTime(item.created_at)].filter(Boolean).join(' · ')}</Text>
       )),
     },
     ...(canReverse ? [{
@@ -181,92 +155,72 @@ export default function SianClassificationsTab({ user, policy, params, setParams
       width: '120px',
       render: (item) => (item.reversed ? null : (
         <OnlineOnly showReason={false}>
-          <EuiButtonEmpty size="xs" color="danger" iconType="editorUndo" css={target} onClick={() => setReversing(item)} data-test-subj={`sian-classification-reverse-${item.id}`}>
+          <Button variant="subtle" color="red" size="xs" leftSection={<IconArrowBackUp size={14} />} onClick={() => setReversing(item)} data-test-subj={`sian-classification-reverse-${item.id}`}>
             {t('sian.classifications.reverse')}
-          </EuiButtonEmpty>
+          </Button>
         </OnlineOnly>
       )),
     }] : []),
   ]
 
-  const tankOptions = [{ value: '', text: t('sian.classifications.all_tanks') }, ...tanks.map((tank) => ({ value: String(tank.id), text: tankText(tank) }))]
+  const tankOptions = [{ value: '', label: t('sian.classifications.all_tanks') }, ...tanks.map((tank) => ({ value: String(tank.id), label: tankText(tank) }))]
   const owner = params.get('owner') === 'mill' ? 'mill' : ''
   return (
-    <>
-      <EuiText size="s" color="subdued"><p>{t('sian.classifications.description')}</p></EuiText>
-      <EuiSpacer size="s" />
-      <EuiFlexGroup gutterSize="s" wrap alignItems="flexEnd" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('sian.fields.tank')} display="rowCompressed">
-            <EuiSelect compressed value={params.get('tank_id') ?? ''} onChange={(event) => setParams({ tank_id: event.target.value })} options={tankOptions}
-              data-test-subj="sian-classifications-tank" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('sian.classifications.owner')} display="rowCompressed">
-            <EuiSelect compressed value={owner}
-              // the mill's oil only, or anyone's (a customer chosen beside)
-              onChange={(event) => setParams(event.target.value === 'mill' ? { owner: 'mill', customer_id: null } : { owner: null })}
-              options={[
-                { value: '', text: t('sian.classifications.any_owner') },
-                { value: 'mill', text: t('sian.mill_subject') },
-              ]}
-              data-test-subj="sian-classifications-owner" />
-          </EuiFormRow>
-        </EuiFlexItem>
+    <Stack gap="sm">
+      <Text size="sm" c="dimmed">{t('sian.classifications.description')}</Text>
+      <Group gap="sm" wrap="wrap" align="flex-end">
+        <NativeSelect label={t('sian.fields.tank')} value={params.get('tank_id') ?? ''} onChange={(event) => setParams({ tank_id: event.currentTarget.value })} data={tankOptions}
+          data-test-subj="sian-classifications-tank" />
+        <NativeSelect label={t('sian.classifications.owner')} value={owner}
+          // the mill's oil only, or anyone's (a customer chosen beside)
+          onChange={(event) => setParams(event.currentTarget.value === 'mill' ? { owner: 'mill', customer_id: null } : { owner: null })}
+          data={[
+            { value: '', label: t('sian.classifications.any_owner') },
+            { value: 'mill', label: t('sian.mill_subject') },
+          ]}
+          data-test-subj="sian-classifications-owner" />
         {owner !== 'mill' && (
-          <EuiFlexItem css={{ minWidth: 220 }}>
-            <EuiFormRow label={t('sian.filters.customer')} display="rowCompressed" fullWidth>
-              <CustomerComboBox compressed value={params.get('customer_id') ?? ''} onChange={(value) => setParams({ customer_id: value ? String(value) : null })}
-                data-test-subj="sian-classifications-customer" />
-            </EuiFormRow>
-          </EuiFlexItem>
+          <Box miw={220} style={{ flex: 1 }}>
+            <CustomerPicker label={t('sian.filters.customer')} value={params.get('customer_id') ?? ''}
+              onChange={(value) => setParams({ customer_id: value ? String(value) : null })} data-test-subj="sian-classifications-customer" />
+          </Box>
         )}
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('sian.classifications.state')} display="rowCompressed">
-            <EuiSelect compressed value={params.get('active') ?? ''} onChange={(event) => setParams({ active: event.target.value })}
-              options={ACTIVE_FILTERS.map((value) => ({ value, text: t(`sian.classifications.active_${value || 'any'}`) }))}
-              data-test-subj="sian-classifications-active" />
-          </EuiFormRow>
-        </EuiFlexItem>
+        <NativeSelect label={t('sian.classifications.state')} value={params.get('active') ?? ''} onChange={(event) => setParams({ active: event.currentTarget.value })}
+          data={ACTIVE_FILTERS.map((value) => ({ value, label: t(`sian.classifications.active_${value || 'any'}`) }))}
+          data-test-subj="sian-classifications-active" />
         {canClassify && (
-          <EuiFlexItem grow={false}>
-            <OnlineOnly showReason={false}>
-              <EuiButton size="s" fill iconType="tag" css={target} onClick={() => setClassifying(true)} data-test-subj="sian-classify-open">
-                {t('sian.classifications.open')}
-              </EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
+          <OnlineOnly showReason={false}>
+            <Button leftSection={<IconTag size={16} />} onClick={() => setClassifying(true)} data-test-subj="sian-classify-open">
+              {t('sian.classifications.open')}
+            </Button>
+          </OnlineOnly>
         )}
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
+      </Group>
 
       {error && (
-        <>
-          <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="sian-classifications-error">
-            <EuiButton size="s" color="danger" onClick={() => load()} data-test-subj="sian-classifications-retry">{t('sian.retry')}</EuiButton>
-          </EuiCallOut>
-          <EuiSpacer size="s" />
-        </>
+        <ErrorAlert error={error} data-test-subj="sian-classifications-error">
+          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-classifications-retry">{t('sian.retry')}</Button>
+        </ErrorAlert>
       )}
 
-      <EuiBasicTable
-        tableCaption={t('sian.classifications.caption')}
+      <ServerTable
+        caption={t('sian.classifications.caption')}
         items={items}
-        itemId="id"
+        total={data?.count ?? 0}
         columns={columns}
         loading={loading}
-        rowProps={(item) => ({ 'data-test-subj': `sian-classification-row-${item.id}` })}
-        pagination={{ pageIndex: page, pageSize, totalItemCount: data?.count ?? 0, pageSizeOptions: PAGE_SIZES }}
-        onChange={({ page: next }) => {
-          if (!next) return
-          setPage(next.index)
-          setPageSize(next.size)
+        page={page}
+        pageSize={pageSize}
+        pageSizes={PAGE_SIZES}
+        onPage={(index, size) => {
+          setPage(index)
+          setPageSize(size)
         }}
+        rowProps={(item) => ({ 'data-test-subj': `sian-classification-row-${item.id}` })}
         noItemsMessage={error
           ? t('sian.classifications.load_failed')
           : loading && !data ? t('sian.loading') : (
-            <EuiEmptyPrompt iconType="tag" titleSize="xs" title={<h3>{t('sian.classifications.empty')}</h3>} data-test-subj="sian-classifications-empty" />
+            <EmptyState compact icon={<IconTag size={28} stroke={1.5} aria-hidden />} title={t('sian.classifications.empty')} data-test-subj="sian-classifications-empty" />
           )}
         data-test-subj="sian-classifications"
       />
@@ -279,10 +233,7 @@ export default function SianClassificationsTab({ user, policy, params, setParams
           onClose={() => setClassifying(false)}
           onDone={(item) => {
             setClassifying(false)
-            addToast({
-              title: t('sian.classifications.done', { code: item?.operation?.code ?? '—', kg: kgText(item?.kg) }),
-              color: 'success',
-            })
+            notify.success(t('sian.classifications.done', { code: item?.operation?.code ?? '—', kg: kgText(item?.kg) }))
             load()
           }}
         />
@@ -298,6 +249,6 @@ export default function SianClassificationsTab({ user, policy, params, setParams
           onCancel={() => setReversing(null)}
         />
       )}
-    </>
+    </Stack>
   )
 }

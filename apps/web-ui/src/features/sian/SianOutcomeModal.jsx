@@ -1,28 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldText,
-  EuiFilePicker,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiPanel,
-  EuiRadioGroup,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiText,
-} from '@elastic/eui'
+import { Button, FileInput, Group, Modal, NativeSelect, Paper, Radio, Skeleton, Stack, Text, TextInput } from '@mantine/core'
 import { apiFetch, fetchAll } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { ErrorAlert } from '../../ui'
 import { FILE_OUTCOMES, OUTCOMES, OUTCOME_FILE_MAX_BYTES, codeLabel, kgText, litersText, paths, sianErrorText, subjectLabel, useIdempotentSend } from './sianApi'
 
 const NUMBER_REQUIRED = new Set(['accepted', 'accepted_with_errors'])
@@ -51,13 +32,11 @@ export function outcomeBody(rows, fileStatus) {
   }
 }
 
-// "Importa esito" of a submission (§9.3 "Invio in due passi", `sian-outcome-import`): the
-// adapter's outcome file (`sian-outcome-file`, esiti.csv of provisional_csv_v0, at most 2 MB) or
-// the outcome line by line (`sian-outcome-row-<id>` with its outcome, the SIAN operation number,
-// required for an accepted line, and the message). POST /sian/submissions/{id}/outcome/ (policy,
-// Idempotency-Key), atomic: a line that is not in the file is a 400 and nothing changes; a
-// rejected line gets a new draft revision. `onDone(answer)` after the 200.
-// Props: { submission, onDone, onCancel }
+// "Importa esito" of a submission (`sian-outcome-import`): the adapter's outcome file
+// (`sian-outcome-file`, at most 2 MB) or the outcome line by line (`sian-outcome-row-<id>` with its
+// outcome, the SIAN operation number, required for an accepted line, and the message).
+// POST /sian/submissions/{id}/outcome/ (policy, Idempotency-Key), atomic: a line that is not in
+// the file is a 400 and nothing changes; a rejected line gets a new draft revision.
 export default function SianOutcomeModal({ submission, onDone, onCancel }) {
   const { t } = useTranslation()
   const [mode, setMode] = useState('lines')
@@ -138,76 +117,59 @@ export default function SianOutcomeModal({ submission, onDone, onCancel }) {
   }
 
   return (
-    <EuiModal onClose={onCancel} maxWidth={900} data-test-subj="sian-outcome-modal">
-      <EuiModalHeader><EuiModalHeaderTitle>{t('sian.outcome.title', { id: submission.id })}</EuiModalHeaderTitle></EuiModalHeader>
-      <EuiModalBody>
-        <EuiText size="s"><p>{t('sian.outcome.description')}</p></EuiText>
-        <EuiSpacer size="s" />
-        <EuiRadioGroup
-          name="sian-outcome-mode"
-          idSelected={`sian-outcome-mode-${mode}`}
-          onChange={(id) => { setMode(id.replace('sian-outcome-mode-', '')); setError('') }}
-          options={['lines', 'file'].map((value) => ({ id: `sian-outcome-mode-${value}`, label: t(`sian.outcome.mode_${value}`), 'data-test-subj': `sian-outcome-mode-${value}` }))}
-        />
-        <EuiSpacer size="m" />
+    <Modal opened onClose={onCancel} size={900} title={t('sian.outcome.title', { id: submission.id })} attributes={{ content: { 'data-test-subj': 'sian-outcome-modal' } }}>
+      <Stack gap="sm">
+        <Text size="sm">{t('sian.outcome.description')}</Text>
+        <Radio.Group value={mode} onChange={(value) => { setMode(value); setError('') }} name="sian-outcome-mode">
+          <Group gap="md">
+            {['lines', 'file'].map((value) => (
+              <Radio key={value} value={value} label={t(`sian.outcome.mode_${value}`)} data-test-subj={`sian-outcome-mode-${value}`} />
+            ))}
+          </Group>
+        </Radio.Group>
         {mode === 'file' ? (
-          <EuiFormRow fullWidth label={t('sian.outcome.file')} helpText={t('sian.outcome.file_help')}>
-            <EuiFilePicker fullWidth accept=".csv,text/csv" initialPromptText={t('sian.outcome.file_prompt')}
-              onChange={(files) => { setFile(files?.[0] ?? null); setError('') }} data-test-subj="sian-outcome-file" />
-          </EuiFormRow>
+          <FileInput label={t('sian.outcome.file')} description={t('sian.outcome.file_help')} placeholder={t('sian.outcome.file_prompt')} accept=".csv,text/csv"
+            clearable value={file} onChange={(value) => { setFile(value ?? null); setError('') }}
+            fileInputProps={{ 'data-test-subj': 'sian-outcome-file' }} />
         ) : (
           <>
             {loadError && (
-              <EuiCallOut size="s" color="danger" iconType="error" title={loadError} data-test-subj="sian-outcome-load-error">
-                <EuiButton size="s" color="danger" onClick={() => load()} data-test-subj="sian-outcome-retry">{t('sian.retry')}</EuiButton>
-              </EuiCallOut>
+              <ErrorAlert error={loadError} data-test-subj="sian-outcome-load-error">
+                <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-outcome-retry">{t('sian.retry')}</Button>
+              </ErrorAlert>
             )}
-            {!lines && !loadError && <EuiSkeletonText lines={4} />}
-            {lines && rows.length === 0 && (
-              <EuiText size="s" color="subdued" data-test-subj="sian-outcome-none"><p>{t('sian.outcome.none_pending')}</p></EuiText>
-            )}
+            {!lines && !loadError && <Stack gap="xs">{[0, 1, 2, 3].map((row) => <Skeleton key={row} height={12} radius="sm" />)}</Stack>}
+            {lines && rows.length === 0 && <Text size="sm" c="dimmed" data-test-subj="sian-outcome-none">{t('sian.outcome.none_pending')}</Text>}
             {rows.map((row) => {
               const line = byId.get(row.id)
               return (
-                <EuiPanel key={row.id} hasBorder paddingSize="s" data-test-subj={`sian-outcome-row-${row.id}`}>
-                  <EuiText size="s"><p><strong>{codeLabel(line)}</strong> · {subjectLabel(line, t)} · {line.operation_date} · {kgText(line.oil_kg)}{line.oil_liters ? ` · ${litersText(line.oil_liters)}` : ''} · #{row.id}</p></EuiText>
-                  <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-                    <EuiFlexItem grow={false} css={{ minWidth: 180 }}>
-                      <EuiFormRow label={t('sian.outcome.outcome')} display="rowCompressed">
-                        <EuiSelect compressed value={row.outcome} onChange={setRow(row.id, 'outcome')}
-                          options={OUTCOMES.map((value) => ({ value, text: t(`sian.outcomes.${value}`) }))} data-test-subj={`sian-outcome-row-${row.id}-outcome`} />
-                      </EuiFormRow>
-                    </EuiFlexItem>
-                    <EuiFlexItem grow={false} css={{ minWidth: 180 }}>
-                      <EuiFormRow label={t('sian.outcome.number')} display="rowCompressed" isInvalid={NUMBER_REQUIRED.has(row.outcome) && !row.number.trim() && Boolean(error)}>
-                        <EuiFieldText compressed maxLength={40} value={row.number} onChange={setRow(row.id, 'number')} data-test-subj={`sian-outcome-row-${row.id}-number`} />
-                      </EuiFormRow>
-                    </EuiFlexItem>
-                    <EuiFlexItem>
-                      <EuiFormRow label={t('sian.outcome.message')} display="rowCompressed" fullWidth>
-                        <EuiFieldText compressed fullWidth maxLength={500} value={row.message} onChange={setRow(row.id, 'message')} data-test-subj={`sian-outcome-row-${row.id}-message`} />
-                      </EuiFormRow>
-                    </EuiFlexItem>
-                  </EuiFlexGroup>
-                </EuiPanel>
+                <Paper key={row.id} withBorder p="sm" data-test-subj={`sian-outcome-row-${row.id}`}>
+                  <Text size="sm"><strong>{codeLabel(line)}</strong> · {subjectLabel(line, t)} · {line.operation_date} · {kgText(line.oil_kg)}{line.oil_liters ? ` · ${litersText(line.oil_liters)}` : ''} · #{row.id}</Text>
+                  <Group gap="sm" wrap="wrap" align="flex-start" mt="xs">
+                    <NativeSelect label={t('sian.outcome.outcome')} miw={180} value={row.outcome} onChange={setRow(row.id, 'outcome')}
+                      data={OUTCOMES.map((value) => ({ value, label: t(`sian.outcomes.${value}`) }))} data-test-subj={`sian-outcome-row-${row.id}-outcome`} />
+                    <TextInput label={t('sian.outcome.number')} miw={180} maxLength={40} value={row.number} onChange={setRow(row.id, 'number')}
+                      error={NUMBER_REQUIRED.has(row.outcome) && !row.number.trim() && Boolean(error)} data-test-subj={`sian-outcome-row-${row.id}-number`} />
+                    <TextInput label={t('sian.outcome.message')} style={{ flex: 1 }} miw={200} maxLength={500} value={row.message} onChange={setRow(row.id, 'message')}
+                      data-test-subj={`sian-outcome-row-${row.id}-message`} />
+                  </Group>
+                </Paper>
               )
-            }).reduce((list, item, index) => (index === 0 ? [item] : [...list, <EuiSpacer key={`gap-${index}`} size="xs" />, item]), [])}
+            })}
           </>
         )}
-        <EuiSpacer size="m" />
-        <EuiFormRow label={t('sian.outcome.file_status')} helpText={t('sian.outcome.file_status_help')}>
-          <EuiSelect value={fileStatus} onChange={(event) => setFileStatus(event.target.value)}
-            options={[{ value: '', text: t('sian.outcome.file_status_auto') }, ...FILE_OUTCOMES.map((value) => ({ value, text: t(`sian.file_outcomes.${value}`) }))]}
-            data-test-subj="sian-outcome-file-status" />
-        </EuiFormRow>
-        {error && <><EuiSpacer size="s" /><EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="sian-outcome-error" /></>}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButtonEmpty onClick={onCancel} data-test-subj="sian-outcome-cancel">{t('sian.cancel')}</EuiButtonEmpty>
-        <OnlineOnly>
-          <EuiButton fill isLoading={busy} isDisabled={busy} onClick={submit} data-test-subj="sian-outcome-save">{t('sian.outcome.save')}</EuiButton>
-        </OnlineOnly>
-      </EuiModalFooter>
-    </EuiModal>
+        <NativeSelect label={t('sian.outcome.file_status')} description={t('sian.outcome.file_status_help')} value={fileStatus}
+          onChange={(event) => setFileStatus(event.currentTarget.value)}
+          data={[{ value: '', label: t('sian.outcome.file_status_auto') }, ...FILE_OUTCOMES.map((value) => ({ value, label: t(`sian.file_outcomes.${value}`) }))]}
+          data-test-subj="sian-outcome-file-status" />
+        <ErrorAlert error={error} data-test-subj="sian-outcome-error" />
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={onCancel} data-test-subj="sian-outcome-cancel">{t('sian.cancel')}</Button>
+          <OnlineOnly>
+            <Button loading={busy} disabled={busy} onClick={submit} data-test-subj="sian-outcome-save">{t('sian.outcome.save')}</Button>
+          </OnlineOnly>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }

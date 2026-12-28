@@ -1,56 +1,35 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiEmptyPrompt,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Button, Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core'
+import { IconArrowBackUp, IconCheck } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DateField, DecimalInput, EmptyState, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
+import ServerTable from './ServerTable'
 import SianReasonModal from './SianReasonModal'
-import { PAGE_SIZE, STATUS_COLORS, kgText, paths, sianErrorText, tankText, useIdempotentSend } from './sianApi'
+import { PAGE_SIZE, STATUS_TONES, kgText, paths, sianErrorText, tankText, useIdempotentSend } from './sianApi'
 
 const KG = /^\d{1,7}([.,]\d{1,2})?$/
 
 // The certification of the mill's DOP/IGP oil (`sian-certify-flyout`, fields `sian-certify-<field>`,
-// `sian-certify-save`): the tank, the kg certified, the certificate's number and date, the control body,
-// the day of the change (default today). Its line is a C9 (origin 13 → 12, guida SIAN v6 p. 70; domain
-// fix of wave H, A-2). 409 certification_not_dop, tank_mixed_origin, certification_exceeds_stock.
-// Props: { onClose(), onDone(item) }
+// `sian-certify-save`): the tank, the kg certified, the certificate's number and date, the control
+// body, the day of the change (default today). Its line is a C9 (origin 13 → 12).
 function CertifyFlyout({ onClose, onDone }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
+  const formId = useId()
   const { tanks } = useStockTanks()
   const sender = useIdempotentSend()
   const [form, setForm] = useState({ tank_id: '', kg: '', certificate_number: '', certificate_date: '', certifying_body: '', certified_on: millToday() })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const set = (key) => (event) => {
-    setForm({ ...form, [key]: event.target.value })
+  const setValue = (key) => (value) => {
+    setForm((previous) => ({ ...previous, [key]: value }))
     setError('')
   }
+  const set = (key) => (event) => setValue(key)(event.currentTarget.value)
   const valid = form.tank_id !== '' && KG.test(form.kg.trim()) && form.certificate_number.trim() !== '' && form.certificate_date !== ''
     && form.certifying_body.trim() !== '' && form.certified_on !== '' && form.certificate_date <= form.certified_on
 
@@ -76,75 +55,57 @@ function CertifyFlyout({ onClose, onDone }) {
     }
   }
 
+  const tankOptions = tanks.map((tank) => ({ value: String(tank.id), label: tankText(tank) }))
   return (
-    <EuiFlyout onClose={onClose} size="s" ownFocus aria-labelledby="sian-certify-title" data-test-subj="sian-certify-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="sian-certify-title">{t('sian.certifications.new_title')}</h2></EuiTitle>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <EuiText size="s" color="subdued"><p>{t('sian.certifications.flyout_help')}</p></EuiText>
-        <EuiSpacer size="m" />
-        <EuiForm component="form" id="sian-certify-form" onSubmit={submit} noValidate>
-          <EuiFormRow label={t('sian.fields.tank')} fullWidth>
-            <EuiSelect fullWidth value={form.tank_id} hasNoInitialSelection disabled={busy} onChange={set('tank_id')}
-              options={tanks.map((tank) => ({ value: String(tank.id), text: tankText(tank) }))} data-test-subj="sian-certify-tank" />
-          </EuiFormRow>
-          <EuiFormRow label={t('sian.certifications.kg')} fullWidth isInvalid={form.kg !== '' && !KG.test(form.kg.trim())}>
-            <EuiFieldText fullWidth inputMode="decimal" append="kg" value={form.kg} disabled={busy} onChange={set('kg')} data-test-subj="sian-certify-kg" />
-          </EuiFormRow>
-          <EuiFormRow label={t('sian.certifications.certificate_number')} fullWidth>
-            <EuiFieldText fullWidth maxLength={40} value={form.certificate_number} disabled={busy} onChange={set('certificate_number')}
-              data-test-subj="sian-certify-certificate_number" />
-          </EuiFormRow>
-          <EuiFormRow label={t('sian.certifications.certificate_date')} fullWidth>
-            <EuiFieldText fullWidth type="date" max={millToday()} value={form.certificate_date} disabled={busy} onChange={set('certificate_date')}
-              data-test-subj="sian-certify-certificate_date" />
-          </EuiFormRow>
-          <EuiFormRow label={t('sian.certifications.certifying_body')} fullWidth>
-            <EuiFieldText fullWidth maxLength={120} value={form.certifying_body} disabled={busy} onChange={set('certifying_body')}
-              data-test-subj="sian-certify-certifying_body" />
-          </EuiFormRow>
-          <EuiFormRow label={t('sian.certifications.certified_on')} fullWidth helpText={t('sian.certifications.certified_on_help')}
-            isInvalid={form.certificate_date !== '' && form.certified_on !== '' && form.certificate_date > form.certified_on}
-            error={t('sian.certifications.before_certificate')}>
-            <EuiFieldText fullWidth type="date" max={millToday()} value={form.certified_on} disabled={busy} onChange={set('certified_on')}
-              data-test-subj="sian-certify-certified_on" />
-          </EuiFormRow>
-          {error && <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="sian-certify-error" />}
-        </EuiForm>
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose} isDisabled={busy} css={target} data-test-subj="sian-certify-cancel">{t('sian.cancel')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton type="submit" form="sian-certify-form" fill isLoading={busy} isDisabled={!valid} css={target} data-test-subj="sian-certify-save">
-                {t('sian.certifications.save')}
-              </EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+    <FormDrawer
+      size="sm"
+      title={t('sian.certifications.new_title')}
+      onClose={onClose}
+      busy={busy}
+      data-test-subj="sian-certify-flyout"
+      footer={(
+        <Group justify="space-between">
+          <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="sian-certify-cancel">{t('sian.cancel')}</Button>
+          <OnlineOnly>
+            <Button type="submit" form={formId} loading={busy} disabled={!valid} data-test-subj="sian-certify-save">{t('sian.certifications.save')}</Button>
+          </OnlineOnly>
+        </Group>
+      )}
+    >
+      <Text size="sm" c="dimmed">{t('sian.certifications.flyout_help')}</Text>
+      <form id={formId} onSubmit={submit} noValidate>
+        <Stack gap="sm">
+          <NativeSelect label={t('sian.fields.tank')} value={form.tank_id} disabled={busy} onChange={set('tank_id')}
+            data={form.tank_id ? tankOptions : [{ value: '', label: '—', disabled: true }, ...tankOptions]} data-test-subj="sian-certify-tank" />
+          <DecimalInput label={t('sian.certifications.kg')} unit="kg" value={form.kg} disabled={busy} onChange={setValue('kg')}
+            error={form.kg !== '' && !KG.test(form.kg.trim()) ? true : undefined} data-test-subj="sian-certify-kg" />
+          <TextInput label={t('sian.certifications.certificate_number')} maxLength={40} value={form.certificate_number} disabled={busy} onChange={set('certificate_number')}
+            data-test-subj="sian-certify-certificate_number" />
+          <DateField label={t('sian.certifications.certificate_date')} max={millToday()} value={form.certificate_date} disabled={busy} onChange={setValue('certificate_date')}
+            data-test-subj="sian-certify-certificate_date" />
+          <TextInput label={t('sian.certifications.certifying_body')} maxLength={120} value={form.certifying_body} disabled={busy} onChange={set('certifying_body')}
+            data-test-subj="sian-certify-certifying_body" />
+          <DateField label={t('sian.certifications.certified_on')} description={t('sian.certifications.certified_on_help')} max={millToday()} value={form.certified_on}
+            disabled={busy} onChange={setValue('certified_on')}
+            error={form.certificate_date !== '' && form.certified_on !== '' && form.certificate_date > form.certified_on ? t('sian.certifications.before_certificate') : undefined}
+            data-test-subj="sian-certify-certified_on" />
+          <ErrorAlert error={error} data-test-subj="sian-certify-error" />
+        </Stack>
+      </form>
+    </FormDrawer>
   )
 }
 
-// The tab "Certificazioni DOP/IGP" of the registry (`sian-tab-certifications`; domain fix of wave H, A-2):
-// the certifications of the mill's DOP/IGP oil by the control body, newest first
+// The tab "Certificazioni DOP/IGP" of the registry (`sian-tab-certifications`): the certifications
+// of the mill's DOP/IGP oil by the control body, newest first
 // (`sian-certifications`, rows `sian-certification-row-<id>`), each with its C9 line
 // (`sian-certification-line-<id>`, opens its flyout) and whether the tank's oil is still the oil
 // certified (`sian-certification-in-force-<id>`: a later load makes it "atto a divenire" again).
 // "Registra certificazione" (`sian-certify-open`, can(user, 'sian.edit')); "Annulla"
 // (`sian-certification-void-<id>`, can(user, 'sian.classify_reverse'), ADMINS) with a reason (409
 // certification_in_use when a lot was bottled from it). A failed read is an error.
-// Props: { user, onOpenOperation(id), refreshKey }
 export default function SianCertificationsTab({ user, onOpenOperation, refreshKey = 0 }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const [page, setPage] = useState(0)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -190,7 +151,7 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
       throw new Error(sianErrorText(err, 'sian.certifications.void_failed'))
     }
     setVoiding(null)
-    addToast({ title: t('sian.certifications.void_done', { id: item.id }), color: 'success' })
+    notify.success(t('sian.certifications.void_done', { id: item.id }))
     load()
   }
 
@@ -206,19 +167,21 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
       field: 'operation',
       name: t('sian.certifications.columns.line'),
       render: (operation, item) => (operation ? (
-        <EuiButtonEmpty size="xs" flush="left" css={target} onClick={() => onOpenOperation?.(operation.id)} data-test-subj={`sian-certification-line-${item.id}`}>
-          <strong>{operation.code ?? '?'}</strong>{' '}
-          <EuiBadge color={STATUS_COLORS[operation.status] ?? 'default'}>{t(`sian.statuses.${operation.status}`, { defaultValue: operation.status })}</EuiBadge>
-        </EuiButtonEmpty>
+        <Button variant="subtle" size="xs" px={4} onClick={() => onOpenOperation?.(operation.id)} data-test-subj={`sian-certification-line-${item.id}`}>
+          <Group gap="xs" component="span" wrap="nowrap">
+            <strong>{operation.code ?? '?'}</strong>
+            <StatusBadge tone={STATUS_TONES[operation.status] ?? 'neutral'}>{t(`sian.statuses.${operation.status}`, { defaultValue: operation.status })}</StatusBadge>
+          </Group>
+        </Button>
       ) : '—'),
     },
     {
       field: 'in_force',
       name: t('sian.certifications.columns.state'),
       render: (inForce, item) => (
-        <EuiBadge color={item.voided ? 'default' : inForce ? 'success' : 'warning'} data-test-subj={`sian-certification-in-force-${item.id}`}>
+        <StatusBadge tone={item.voided ? 'neutral' : inForce ? 'success' : 'warning'} data-test-subj={`sian-certification-in-force-${item.id}`}>
           {t(`sian.certifications.state_${item.voided ? 'voided' : inForce ? 'in_force' : 'superseded'}`)}
-        </EuiBadge>
+        </StatusBadge>
       ),
     },
     ...(canVoid ? [{
@@ -226,48 +189,43 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
       width: '110px',
       render: (item) => (item.voided ? null : (
         <OnlineOnly showReason={false}>
-          <EuiButtonEmpty size="xs" color="danger" iconType="editorUndo" css={target} onClick={() => setVoiding(item)} data-test-subj={`sian-certification-void-${item.id}`}>
+          <Button variant="subtle" color="red" size="xs" leftSection={<IconArrowBackUp size={14} />} onClick={() => setVoiding(item)} data-test-subj={`sian-certification-void-${item.id}`}>
             {t('sian.certifications.void')}
-          </EuiButtonEmpty>
+          </Button>
         </OnlineOnly>
       )),
     }] : []),
   ]
 
   return (
-    <>
-      <EuiFlexGroup gutterSize="s" alignItems="center" justifyContent="spaceBetween" responsive={false} wrap>
-        <EuiFlexItem><EuiText size="s" color="subdued"><p>{t('sian.certifications.description')}</p></EuiText></EuiFlexItem>
+    <Stack gap="sm">
+      <Group gap="sm" justify="space-between" wrap="wrap">
+        <Text size="sm" c="dimmed" style={{ flex: 1 }}>{t('sian.certifications.description')}</Text>
         {canRecord && (
-          <EuiFlexItem grow={false}>
-            <OnlineOnly showReason={false}>
-              <EuiButton size="s" fill iconType="check" css={target} onClick={() => setCertifying(true)} data-test-subj="sian-certify-open">
-                {t('sian.certifications.open')}
-              </EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
+          <OnlineOnly showReason={false}>
+            <Button leftSection={<IconCheck size={16} />} onClick={() => setCertifying(true)} data-test-subj="sian-certify-open">
+              {t('sian.certifications.open')}
+            </Button>
+          </OnlineOnly>
         )}
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
+      </Group>
       {error && (
-        <>
-          <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="sian-certifications-error">
-            <EuiButton size="s" color="danger" onClick={() => load()} data-test-subj="sian-certifications-retry">{t('sian.retry')}</EuiButton>
-          </EuiCallOut>
-          <EuiSpacer size="s" />
-        </>
+        <ErrorAlert error={error} data-test-subj="sian-certifications-error">
+          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-certifications-retry">{t('sian.retry')}</Button>
+        </ErrorAlert>
       )}
-      <EuiBasicTable
-        tableCaption={t('sian.certifications.caption')}
+      <ServerTable
+        caption={t('sian.certifications.caption')}
         items={items}
-        itemId="id"
+        total={data?.count ?? 0}
         columns={columns}
         loading={loading}
+        page={page}
+        pageSize={PAGE_SIZE}
+        onPage={(index) => setPage(index)}
         rowProps={(item) => ({ 'data-test-subj': `sian-certification-row-${item.id}` })}
-        pagination={{ pageIndex: page, pageSize: PAGE_SIZE, totalItemCount: data?.count ?? 0, showPerPageOptions: false }}
-        onChange={({ page: next }) => { if (next) setPage(next.index) }}
         noItemsMessage={error ? t('sian.certifications.load_failed') : loading && !data ? t('sian.loading') : (
-          <EuiEmptyPrompt iconType="check" titleSize="xs" title={<h3>{t('sian.certifications.empty')}</h3>} data-test-subj="sian-certifications-empty" />
+          <EmptyState compact icon={<IconCheck size={28} stroke={1.5} aria-hidden />} title={t('sian.certifications.empty')} data-test-subj="sian-certifications-empty" />
         )}
         data-test-subj="sian-certifications"
       />
@@ -276,7 +234,7 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
           onClose={() => setCertifying(false)}
           onDone={(item) => {
             setCertifying(false)
-            addToast({ title: t('sian.certifications.done', { code: item?.operation?.code ?? '—', kg: kgText(item?.kg) }), color: 'success' })
+            notify.success(t('sian.certifications.done', { code: item?.operation?.code ?? '—', kg: kgText(item?.kg) }))
             load()
           }}
         />
@@ -292,6 +250,6 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
           onCancel={() => setVoiding(null)}
         />
       )}
-    </>
+    </Stack>
   )
 }

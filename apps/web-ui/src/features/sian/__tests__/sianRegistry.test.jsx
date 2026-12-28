@@ -1,6 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
@@ -8,6 +7,7 @@ vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
 import SianRegistryPage from '../../../pages/SianRegistryPage'
 import SianPolicyPanel from '../SianPolicyPanel'
 import { DATA_CHANGED_EVENT } from '../../../lib/api'
+import { renderUi } from '../../../test/renderUi'
 import { clearToasts, findToast } from './toasts'
 
 // ADM-4 (amministrazione-sian-pacchetti.md §9.5, §9.6): the registry's lines by tab, the
@@ -75,15 +75,12 @@ function Where() {
   const location = useLocation()
   return <div data-test-subj="where">{`${location.pathname}${location.search}`}</div>
 }
-const renderPage = (user = admin, path = '/sian_registry') => render(
-  <EuiProvider colorMode="light">
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/sian_registry" element={<><SianRegistryPage user={user} /><Where /></>} />
-        <Route path="*" element={<Where />} />
-      </Routes>
-    </MemoryRouter>
-  </EuiProvider>,
+const renderPage = (user = admin, path = '/sian_registry') => renderUi(
+  <Routes>
+    <Route path="/sian_registry" element={<><SianRegistryPage user={user} /><Where /></>} />
+    <Route path="*" element={<Where />} />
+  </Routes>,
+  { route: path },
 )
 const selectRow = (id) => fireEvent.click(screen.getByTestId(`checkboxSelectRow-${id}`))
 
@@ -589,7 +586,7 @@ describe('SianPolicyPanel: a failed read', () => {
   it('says so with "Riprova", and shows the form once read', async () => {
     let fail = true
     server([[/^GET \/admin-policy\/sian\//, () => (fail ? [{ detail: 'Errore interno' }, 500] : POLICY)]])
-    render(<EuiProvider colorMode="light"><MemoryRouter><SianPolicyPanel user={admin} /></MemoryRouter></EuiProvider>)
+    renderUi(<SianPolicyPanel user={admin} />)
     expect(await screen.findByTestId('policy-sian-error')).toBeInTheDocument()
     expect(screen.queryByTestId('policy-sian-roles')).toBeNull()
     fail = false

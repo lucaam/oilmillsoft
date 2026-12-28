@@ -1,6 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
@@ -12,6 +11,7 @@ import SianPolicyPanel from '../SianPolicyPanel'
 import SianSubjectCodeField from '../SianSubjectCodeField'
 import SianSubmissionsTab from '../SianSubmissionsTab'
 import { TankCapacityKgCell } from '../TankCapacityKg'
+import { renderUi } from '../../../test/renderUi'
 import { clearToasts, findToast } from './toasts'
 
 // ADM-4 (amministrazione-sian-pacchetti.md §9.5): the deadlines of the dashboard, the `sian`
@@ -50,15 +50,7 @@ function Where() {
   const location = useLocation()
   return <div data-test-subj="where">{`${location.pathname}${location.search}`}</div>
 }
-const wrap = (node, path = '/') => render(
-  <EuiProvider colorMode="light">
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="*" element={<>{node}<Where /></>} />
-      </Routes>
-    </MemoryRouter>
-  </EuiProvider>,
-)
+const wrap = (node, path = '/') => renderUi(<Routes><Route path="*" element={<>{node}<Where /></>} /></Routes>, { route: path })
 
 afterEach(() => {
   clearToasts()

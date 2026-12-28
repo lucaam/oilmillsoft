@@ -1,47 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiCallOut,
-  EuiDescribedFormGroup,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiPanel,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Alert, Button, Fieldset, Group, Input, NativeSelect, Paper, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { IconCheck, IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import { DateField, ErrorAlert, StatusBadge } from '../../ui'
 import { paths, sianErrorText } from './sianApi'
 
-// The `sian` section of the administrative rules (docs/specs/amministrazione-sian-pacchetti.md
-// §1.3, §9.2, §9.5; domain opinion of wave F §2): who confirms the registrations
-// (`policy-sian-roles`), the four eyes on every line and on the revisions of lines already sent
-// (`policy-sian-four-eyes`, `policy-sian-rettifica-four-eyes`), the warning days before a deadline
-// (`policy-sian-due-days`), the severity of each configurable check (`policy-sian-check-<code>`;
-// the fixed integrity checks are shown read-only), the export adapter (`policy-sian-adapter`),
-// the establishment code, the operator's CUAA, the start date of the registry, the default
-// origin (`policy-sian-establishment`, `policy-sian-operator-cuaa`, `policy-sian-start-date`,
-// `policy-sian-default-origin`), saved with `policy-sian-save`. Owner: ADM-4.
-// Contract: { user, onSaved }
-//   it reads GET /admin-policy/sian/ (STAFF) and saves with PATCH (can(user, 'sian.policy'),
-//   ADMINS; read-only otherwise), through lib/api.js, with its own loading, error and saved
-//   states (400 `invalid_policy` with the errors per field, the checks' errors per code);
-//   onSaved()  after a PATCH the server accepted: the page reloads the user, whose
-//              `policy_roles` (sian_confirm_roles) may have changed.
-// The PATCH sends only the fields that changed (the audit says what changed).
+// The `sian` section of the administrative rules: who confirms the registrations, the four eyes
+// on every line and on the revisions of lines already sent, the warning days before a deadline,
+// the severity of each configurable check (the fixed integrity checks read-only), the export
+// adapter, the establishment code, the operator's CUAA, the start date of the registry, the
+// default origin. It reads GET /admin-policy/sian/ (STAFF) and saves with PATCH (can(user,
+// 'sian.policy'), ADMINS; read-only otherwise) only the fields that changed; onSaved() after a
+// PATCH the server accepted (the page reloads the user, whose policy_roles may have changed).
 const FIELDS = ['sian_confirm_roles', 'sian_four_eyes', 'sian_rettifica_four_eyes', 'sian_due_warning_days', 'sian_check_policies',
   'sian_export_adapter', 'sian_establishment_code', 'sian_operator_cuaa', 'sian_registry_start_date', 'sian_default_origin_code']
 
@@ -85,7 +59,6 @@ const fieldError = (errors, field) => {
 
 export default function SianPolicyPanel({ user, onSaved }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const offline = useOnlineOnly()
   const editable = can(user, 'sian.policy')
   const [policy, setPolicy] = useState(null)
@@ -96,7 +69,6 @@ export default function SianPolicyPanel({ user, onSaved }) {
   const [fieldErrors, setFieldErrors] = useState({})
   const [saved, setSaved] = useState(false)
   const busyRef = useRef(false)
-  const target = touch ? TOUCH_TARGET : undefined
 
   const load = useCallback(async (signal) => {
     setLoadError(null)
@@ -161,134 +133,117 @@ export default function SianPolicyPanel({ user, onSaved }) {
   }
 
   const disabled = !editable || busy
-  const row = (field, label, control, help) => (
-    <EuiFormRow fullWidth label={label} helpText={help} isInvalid={Boolean(fieldError(fieldErrors, field))} error={fieldError(fieldErrors, field) ?? undefined}>
-      {control}
-    </EuiFormRow>
-  )
+  const errorOf = (field) => fieldError(fieldErrors, field) ?? undefined
   const checks = policy?.checks ?? []
   const adapters = policy?.adapters ?? []
   const adapter = adapters.find((item) => item.code === form?.sian_export_adapter)
   const checkError = fieldErrors?.sian_check_policies && typeof fieldErrors.sian_check_policies === 'object' ? fieldErrors.sian_check_policies : {}
+  const group = (title, description, children) => (
+    <Fieldset legend={title}>
+      <Stack gap="sm">
+        <Text size="sm" c="dimmed">{description}</Text>
+        {children}
+      </Stack>
+    </Fieldset>
+  )
 
   return (
-    <EuiPanel hasBorder data-test-subj="policy-sian">
-      <EuiTitle size="s"><h2>{t('sian.policy.title')}</h2></EuiTitle>
-      <EuiSpacer size="xs" />
-      <EuiText size="s" color="subdued"><p>{t('sian.policy.description')}</p></EuiText>
-      <EuiSpacer size="m" />
+    <Paper withBorder p="md" data-test-subj="policy-sian">
+      <Title order={2} size="h4">{t('sian.policy.title')}</Title>
+      <Text size="sm" c="dimmed" mt={4} mb="md">{t('sian.policy.description')}</Text>
       {loadError && (
-        <EuiCallOut color="danger" iconType="error" size="s" title={loadError} data-test-subj="policy-sian-error">
-          <EuiButton size="s" color="danger" iconType="refresh" onClick={() => load()} css={target} data-test-subj="policy-sian-retry">{t('sian.retry')}</EuiButton>
-        </EuiCallOut>
+        <ErrorAlert error={loadError} data-test-subj="policy-sian-error">
+          <Button size="xs" variant="outline" color="red" mt="xs" leftSection={<IconRefresh size={14} />} onClick={() => load()} data-test-subj="policy-sian-retry">{t('sian.retry')}</Button>
+        </ErrorAlert>
       )}
-      {!form && !loadError && <EuiSkeletonText lines={5} data-test-subj="policy-sian-loading" />}
+      {!form && !loadError && (
+        <Stack gap="xs" data-test-subj="policy-sian-loading">{[0, 1, 2, 3, 4].map((row) => <Skeleton key={row} height={12} radius="sm" />)}</Stack>
+      )}
       {form && (
-        <EuiForm component="form" onSubmit={save} noValidate>
-          {!editable && (
-            <>
-              <EuiCallOut size="s" iconType="lock" title={t('sian.policy.read_only')} data-test-subj="policy-sian-readonly" />
-              <EuiSpacer size="m" />
-            </>
-          )}
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('sian.policy.confirm_title')}</h3>} description={t('sian.policy.confirm_help')}>
-            {row('sian_confirm_roles', t('sian.policy.roles'), (
-              <EuiSelect fullWidth value={form.sian_confirm_roles} disabled={disabled} onChange={(event) => set('sian_confirm_roles')(event.target.value)}
-                options={['admins', 'staff'].map((value) => ({ value, text: t(`sian.policy.roles_${value}`) }))} data-test-subj="policy-sian-roles" />
+        <form onSubmit={save} noValidate>
+          <Stack gap="md">
+            {!editable && <Alert color="gray" icon={<IconLock size={18} />} title={t('sian.policy.read_only')} data-test-subj="policy-sian-readonly" />}
+            {group(t('sian.policy.confirm_title'), t('sian.policy.confirm_help'), (
+              <>
+                <NativeSelect label={t('sian.policy.roles')} value={form.sian_confirm_roles} disabled={disabled} error={errorOf('sian_confirm_roles')}
+                  onChange={(event) => set('sian_confirm_roles')(event.currentTarget.value)}
+                  data={['admins', 'staff'].map((value) => ({ value, label: t(`sian.policy.roles_${value}`) }))} data-test-subj="policy-sian-roles" />
+                <Switch label={t('sian.policy.four_eyes')} checked={form.sian_four_eyes} disabled={disabled} error={errorOf('sian_four_eyes')}
+                  onChange={(event) => set('sian_four_eyes')(event.currentTarget.checked)} data-test-subj="policy-sian-four-eyes" />
+                <Switch label={t('sian.policy.rettifica_four_eyes')} checked={form.sian_rettifica_four_eyes} disabled={disabled} error={errorOf('sian_rettifica_four_eyes')}
+                  onChange={(event) => set('sian_rettifica_four_eyes')(event.currentTarget.checked)} data-test-subj="policy-sian-rettifica-four-eyes" />
+              </>
             ))}
-            {row('sian_four_eyes', '', (
-              <EuiSwitch label={t('sian.policy.four_eyes')} checked={form.sian_four_eyes} disabled={disabled}
-                onChange={(event) => set('sian_four_eyes')(event.target.checked)} data-test-subj="policy-sian-four-eyes" />
+            {group(t('sian.policy.deadlines_title'), t('sian.policy.deadlines_help', { days: policy?.sian_reg_days ?? 6 }), (
+              <>
+                <TextInput type="number" min={0} max={30} step={1} label={t('sian.policy.due_days')} description={t('sian.policy.due_days_help')}
+                  value={form.sian_due_warning_days} disabled={disabled} error={errorOf('sian_due_warning_days')}
+                  onChange={(event) => set('sian_due_warning_days')(event.currentTarget.value)} data-test-subj="policy-sian-due-days" />
+                <DateField label={t('sian.policy.start_date')} description={t('sian.policy.start_date_help')} value={form.sian_registry_start_date} disabled={disabled}
+                  error={errorOf('sian_registry_start_date')} onChange={set('sian_registry_start_date')} data-test-subj="policy-sian-start-date" />
+              </>
             ))}
-            {row('sian_rettifica_four_eyes', '', (
-              <EuiSwitch label={t('sian.policy.rettifica_four_eyes')} checked={form.sian_rettifica_four_eyes} disabled={disabled}
-                onChange={(event) => set('sian_rettifica_four_eyes')(event.target.checked)} data-test-subj="policy-sian-rettifica-four-eyes" />
-            ))}
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('sian.policy.deadlines_title')}</h3>}
-            description={t('sian.policy.deadlines_help', { days: policy?.sian_reg_days ?? 6 })}>
-            {row('sian_due_warning_days', t('sian.policy.due_days'), (
-              <EuiFieldNumber fullWidth min={0} max={30} step={1} value={form.sian_due_warning_days} disabled={disabled}
-                onChange={(event) => set('sian_due_warning_days')(event.target.value)} data-test-subj="policy-sian-due-days" />
-            ), t('sian.policy.due_days_help'))}
-            {row('sian_registry_start_date', t('sian.policy.start_date'), (
-              <EuiFieldText fullWidth type="date" value={form.sian_registry_start_date} disabled={disabled}
-                onChange={(event) => set('sian_registry_start_date')(event.target.value)} data-test-subj="policy-sian-start-date" />
-            ), t('sian.policy.start_date_help'))}
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('sian.policy.checks_title')}</h3>} description={t('sian.policy.checks_help')}>
-            <div data-test-subj="policy-sian-checks">
-              {checks.map((check) => (
-                <EuiFormRow key={check.code} fullWidth label={t(`sian.checks.${check.code}`, { defaultValue: check.code })}
-                  helpText={check.official_block ? t('sian.policy.official_block') : undefined}
-                  isInvalid={Boolean(checkError[check.code])} error={checkError[check.code] || undefined}>
-                  {check.fixed ? (
-                    <EuiFlexGroup gutterSize="xs" responsive={false} alignItems="center" data-test-subj={`policy-sian-check-${check.code}-fixed`}>
-                      <EuiFlexItem grow={false}><EuiBadge color={check.severity === 'block' ? 'danger' : 'warning'}>{t(`sian.severity.${check.severity}`)}</EuiBadge></EuiFlexItem>
-                      <EuiFlexItem grow={false}><EuiText size="xs" color="subdued">{t('sian.policy.fixed')}</EuiText></EuiFlexItem>
-                    </EuiFlexGroup>
-                  ) : (
-                    <EuiSelect fullWidth compressed disabled={disabled} value={form.sian_check_policies[check.code] ?? ''}
-                      onChange={(event) => setCheck(check.code)(event.target.value)}
-                      options={[
-                        { value: '', text: t('sian.policy.default_severity', { severity: t(`sian.severity.${check.default}`) }) },
-                        { value: 'block', text: t('sian.severity.block') },
-                        { value: 'warn', text: t('sian.severity.warn') },
+            {group(t('sian.policy.checks_title'), t('sian.policy.checks_help'), (
+              <Stack gap="sm" data-test-subj="policy-sian-checks">
+                {checks.map((check) => {
+                  const label = t(`sian.checks.${check.code}`, { defaultValue: check.code })
+                  const help = check.official_block ? t('sian.policy.official_block') : undefined
+                  if (check.fixed) {
+                    return (
+                      <Input.Wrapper key={check.code} label={label} description={help} error={checkError[check.code] || undefined}>
+                        <Group gap="xs" mt={4} data-test-subj={`policy-sian-check-${check.code}-fixed`}>
+                          <StatusBadge tone={check.severity === 'block' ? 'danger' : 'warning'}>{t(`sian.severity.${check.severity}`)}</StatusBadge>
+                          <Text size="xs" c="dimmed">{t('sian.policy.fixed')}</Text>
+                        </Group>
+                      </Input.Wrapper>
+                    )
+                  }
+                  return (
+                    <NativeSelect key={check.code} label={label} description={help} error={checkError[check.code] || undefined} disabled={disabled}
+                      value={form.sian_check_policies[check.code] ?? ''} onChange={(event) => setCheck(check.code)(event.currentTarget.value)}
+                      data={[
+                        { value: '', label: t('sian.policy.default_severity', { severity: t(`sian.severity.${check.default}`) }) },
+                        { value: 'block', label: t('sian.severity.block') },
+                        { value: 'warn', label: t('sian.severity.warn') },
                       ]}
                       data-test-subj={`policy-sian-check-${check.code}`} />
-                  )}
-                </EuiFormRow>
-              ))}
-            </div>
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('sian.policy.export_title')}</h3>} description={t('sian.policy.export_help')}>
-            {row('sian_export_adapter', t('sian.policy.adapter'), (
-              <EuiSelect fullWidth value={form.sian_export_adapter} disabled={disabled} onChange={(event) => set('sian_export_adapter')(event.target.value)}
-                options={[...(adapters.some((item) => item.code === form.sian_export_adapter) ? [] : [{ value: form.sian_export_adapter, text: form.sian_export_adapter || '—' }]),
-                  ...adapters.map((item) => ({ value: item.code, text: `${item.code} ${item.version}${item.official ? '' : ` · ${t('sian.provisional.badge')}`}` }))]}
-                data-test-subj="policy-sian-adapter" />
-            ), adapter && !adapter.official ? t('sian.provisional.short') : undefined)}
-            {row('sian_establishment_code', t('sian.policy.establishment'), (
-              <EuiFieldText fullWidth maxLength={20} value={form.sian_establishment_code} disabled={disabled}
-                onChange={(event) => set('sian_establishment_code')(event.target.value)} data-test-subj="policy-sian-establishment" />
-            ), t('sian.policy.establishment_help'))}
-            {row('sian_operator_cuaa', t('sian.policy.operator_cuaa'), (
-              <EuiFieldText fullWidth maxLength={16} value={form.sian_operator_cuaa} disabled={disabled}
-                onChange={(event) => set('sian_operator_cuaa')(event.target.value.toUpperCase())} data-test-subj="policy-sian-operator-cuaa" />
-            ), t('sian.policy.operator_cuaa_help'))}
-            {row('sian_default_origin_code', t('sian.policy.default_origin'), (
-              <EuiSelect fullWidth value={form.sian_default_origin_code} disabled={disabled} onChange={(event) => set('sian_default_origin_code')(event.target.value)}
-                options={(policy?.origin_codes ?? ['1']).map((code) => ({ value: code, text: t('sian.origin_code', { code }) }))} data-test-subj="policy-sian-default-origin" />
-            ), t('sian.policy.default_origin_help'))}
-          </EuiDescribedFormGroup>
-          {saveError && (
-            <>
-              <EuiCallOut color="danger" iconType="error" size="s" title={saveError} data-test-subj="policy-sian-save-error" />
-              <EuiSpacer size="s" />
-            </>
-          )}
-          {saved && (
-            <>
-              <EuiCallOut color="success" iconType="check" size="s" title={t('sian.policy.saved')} data-test-subj="policy-sian-saved" />
-              <EuiSpacer size="s" />
-            </>
-          )}
-          {policy?.updated_at && (
-            <EuiText size="xs" color="subdued" data-test-subj="policy-sian-updated">
-              <p>{t('sian.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by || '—' })}</p>
-            </EuiText>
-          )}
-          {editable && (
-            <>
-              <EuiSpacer size="m" />
-              <EuiButton type="submit" fill isLoading={busy} isDisabled={!dirty || offline.disabled} css={target} data-test-subj="policy-sian-save">
-                {t('sian.policy.save')}
-              </EuiButton>
-              {offline.reason && <EuiText size="xs" color="subdued"><p>{offline.reason}</p></EuiText>}
-            </>
-          )}
-        </EuiForm>
+                  )
+                })}
+              </Stack>
+            ))}
+            {group(t('sian.policy.export_title'), t('sian.policy.export_help'), (
+              <>
+                <NativeSelect label={t('sian.policy.adapter')} value={form.sian_export_adapter} disabled={disabled} error={errorOf('sian_export_adapter')}
+                  description={adapter && !adapter.official ? t('sian.provisional.short') : undefined}
+                  onChange={(event) => set('sian_export_adapter')(event.currentTarget.value)}
+                  data={[...(adapters.some((item) => item.code === form.sian_export_adapter) ? [] : [{ value: form.sian_export_adapter, label: form.sian_export_adapter || '—' }]),
+                    ...adapters.map((item) => ({ value: item.code, label: `${item.code} ${item.version}${item.official ? '' : ` · ${t('sian.provisional.badge')}`}` }))]}
+                  data-test-subj="policy-sian-adapter" />
+                <TextInput label={t('sian.policy.establishment')} description={t('sian.policy.establishment_help')} maxLength={20} value={form.sian_establishment_code}
+                  disabled={disabled} error={errorOf('sian_establishment_code')} onChange={(event) => set('sian_establishment_code')(event.currentTarget.value)}
+                  data-test-subj="policy-sian-establishment" />
+                <TextInput label={t('sian.policy.operator_cuaa')} description={t('sian.policy.operator_cuaa_help')} maxLength={16} value={form.sian_operator_cuaa}
+                  disabled={disabled} error={errorOf('sian_operator_cuaa')} onChange={(event) => set('sian_operator_cuaa')(event.currentTarget.value.toUpperCase())}
+                  data-test-subj="policy-sian-operator-cuaa" />
+                <NativeSelect label={t('sian.policy.default_origin')} description={t('sian.policy.default_origin_help')} value={form.sian_default_origin_code}
+                  disabled={disabled} error={errorOf('sian_default_origin_code')} onChange={(event) => set('sian_default_origin_code')(event.currentTarget.value)}
+                  data={(policy?.origin_codes ?? ['1']).map((code) => ({ value: code, label: t('sian.origin_code', { code }) }))} data-test-subj="policy-sian-default-origin" />
+              </>
+            ))}
+            <ErrorAlert error={saveError} data-test-subj="policy-sian-save-error" />
+            {saved && <Alert color="green" icon={<IconCheck size={18} />} title={t('sian.policy.saved')} data-test-subj="policy-sian-saved" />}
+            {policy?.updated_at && (
+              <Text size="xs" c="dimmed" data-test-subj="policy-sian-updated">{t('sian.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by || '—' })}</Text>
+            )}
+            {editable && (
+              <div>
+                <Button type="submit" loading={busy} disabled={!dirty || offline.disabled} data-test-subj="policy-sian-save">{t('sian.policy.save')}</Button>
+                {offline.reason && <Text size="xs" c="dimmed" mt={4}>{offline.reason}</Text>}
+              </div>
+            )}
+          </Stack>
+        </form>
       )}
-    </EuiPanel>
+    </Paper>
   )
 }

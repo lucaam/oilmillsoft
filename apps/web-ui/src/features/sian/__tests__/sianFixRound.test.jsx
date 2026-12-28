@@ -1,6 +1,5 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
@@ -8,6 +7,7 @@ vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
 import i18n from '../../../i18n'
 import { ApiError, DATA_CHANGED_EVENT, describeError } from '../../../lib/api'
 import SianRegistryPage from '../../../pages/SianRegistryPage'
+import { renderUi } from '../../../test/renderUi'
 import { checkDetail } from '../SianChecks'
 import { classificationBody } from '../SianClassifyFlyout'
 import { manualBody } from '../SianManualModal'
@@ -104,23 +104,14 @@ function Where() {
   const location = useLocation()
   return <div data-test-subj="where">{`${location.pathname}${location.search}`}</div>
 }
-const renderPage = (user = admin, path = '/sian_registry') => render(
-  <EuiProvider colorMode="light">
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/sian_registry" element={<><SianRegistryPage user={user} /><Where /></>} />
-        <Route path="*" element={<Where />} />
-      </Routes>
-    </MemoryRouter>
-  </EuiProvider>,
+const renderPage = (user = admin, path = '/sian_registry') => renderUi(
+  <Routes>
+    <Route path="/sian_registry" element={<><SianRegistryPage user={user} /><Where /></>} />
+    <Route path="*" element={<Where />} />
+  </Routes>,
+  { route: path },
 )
-const wrap = (node, path = '/') => render(
-  <EuiProvider colorMode="light">
-    <MemoryRouter initialEntries={[path]}>
-      <Routes><Route path="*" element={<>{node}<Where /></>} /></Routes>
-    </MemoryRouter>
-  </EuiProvider>,
-)
+const wrap = (node, path = '/') => renderUi(<Routes><Route path="*" element={<>{node}<Where /></>} /></Routes>, { route: path })
 const sianUpdated = (ids = [11]) => act(() => {
   window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'sian.updated', operation_ids: ids } }))
 })
@@ -601,11 +592,7 @@ describe('the subject code the customer\'s API gives', () => {
     expect(screen.getByTestId('sian-subject-code-state')).toHaveTextContent('Codice attuale: SOG123')
     expect(screen.getByTestId('sian-subject-code-input')).toHaveValue('SOG123')
     expect(screen.getByTestId('sian-subject-code-save')).toBeDisabled()
-    rerender(
-      <EuiProvider colorMode="light">
-        <MemoryRouter><SianSubjectCodeField customer={{ id: 7, sian_subject_code: 'SOG456' }} user={office} /></MemoryRouter>
-      </EuiProvider>,
-    )
+    rerender(<SianSubjectCodeField customer={{ id: 7, sian_subject_code: 'SOG456' }} user={office} />)
     expect(screen.getByTestId('sian-subject-code-state')).toHaveTextContent('Codice attuale: SOG456')
     expect(screen.getByTestId('sian-subject-code-input')).toHaveValue('SOG456')
   })

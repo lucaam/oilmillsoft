@@ -1,11 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../notifications/NotificationProvider', () => import('../../features/sian/__tests__/toasts'))
 
 import ReconciliationPage from '../ReconciliationPage'
+import { renderUi } from '../../test/renderUi'
 import { clearToasts, findToast } from '../../features/sian/__tests__/toasts'
 
 // The reconciliation (amministrazione-sian-pacchetti.md §5.5): the partite with olives, oil, the
@@ -38,9 +37,7 @@ function server(actions) {
   return writes
 }
 
-const page = (user, entry = '/reconciliation') => render(
-  <EuiProvider colorMode="light"><MemoryRouter initialEntries={[entry]}><ReconciliationPage user={user} /></MemoryRouter></EuiProvider>,
-)
+const page = (user, entry = '/reconciliation') => renderUi(<ReconciliationPage user={user} />, { route: entry })
 
 describe('ReconciliationPage', () => {
   it('shows a partita with oil, due, paid, certified, its items and the SIAN as unavailable', async () => {
