@@ -10,7 +10,7 @@ const toasts = () => notificationsStore.getState().notifications
 import PriceEditor from '../PriceEditor'
 import WeighingDetailFlyout from '../WeighingDetailFlyout'
 
-// Seed weighing e2e-W5: 410 kg. Prices per kg have 4 decimals with the price list (F3: a price
+// Seed weighing e2e-W5: 410 kg. Prices per kg have 4 decimals with the price list (a price
 // per quintal divided by 100).
 const weighing = (price, change = {}) => ({ id: 5, version: 4, net_kg: '410.000', applied_price_per_kg: price, is_validated: false, ...change })
 const renderEditor = (price, { onSaved = vi.fn(), change } = {}) => renderUi(

@@ -146,7 +146,7 @@ describe('rows', () => {
     expect(row).toMatchObject({ id: `op:${OP}`, opId: OP, provisional: true, gross_kg: '333', status_key: 'unvalidated', sync: 'pending', customer_label: 'C0041' })
     const office = permissionsFor({ role: 'office' })
     expect(canValidate(office, row)).toBe(true)
-    // the other actions wait for the number (§3.3)
+    // the other actions wait for the number
     expect(canDelete(office, row)).toBe(false)
     expect(canEditPrice(office, row)).toBe(false)
     expect(canEnqueue(office, row)).toBe(false)
