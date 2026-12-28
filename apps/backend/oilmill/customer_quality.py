@@ -110,6 +110,20 @@ def tax_code_matches_person(value, first_name, last_name, birth_date=None):
     return encoded_day in {expected_day, expected_day + 40}
 
 
+# Contacts that are simply missing make a record incomplete, not wrong: a warning. Every other issue
+# (fiscal ids, names, address, malformed contacts) is to be corrected.
+WARNINGS = frozenset({"missing_email", "missing_mobile"})
+
+
+def data_quality(customer) -> dict:
+    """``{needs_correction, issues: [{code, severity}]}``, ``severity`` ``correction`` or ``warning``."""
+    issues = customer_quality_issues(customer)
+    return {
+        "needs_correction": any(code not in WARNINGS for code in issues),
+        "issues": [{"code": code, "severity": "warning" if code in WARNINGS else "correction"} for code in issues],
+    }
+
+
 def customer_quality_issues(customer):
     issues = []
     is_italian = str(getattr(customer, "country_code", "IT") or "IT").upper() == "IT"

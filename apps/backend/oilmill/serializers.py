@@ -6,7 +6,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .customer_quality import customer_quality_issues
+from .customer_quality import data_quality
 from .models import (
     AppConfiguration,
     Customer,
@@ -241,11 +241,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         return data
 
     def get_data_quality(self, obj):
-        issues = customer_quality_issues(obj)
-        return {
-            "needs_correction": len(issues) > 0,
-            "issues": sorted(set(issues)),
-        }
+        return data_quality(obj)
 
     STAFF_ONLY = ("sian_subject_code", *EINVOICE_FIELDS, "is_olive_trader", "vat_regime")
     # What the tablet and the forklift read, nested payloads included: who the customer is and where,

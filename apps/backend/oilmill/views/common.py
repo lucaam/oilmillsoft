@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 
-from ..customer_quality import customer_quality_issues
+from ..customer_quality import WARNINGS, customer_quality_issues
 from ..errors import DomainError
 from ..models import (
     UserProfile,
@@ -162,6 +162,7 @@ def _role_forbidden(detail):
 
 
 def _filter_customers_by_quality(queryset, correction_code=None):
+    """The customers to correct (a ``correction`` issue), or those with the issue ``correction_code``."""
     candidates = list(queryset.only(
         "id",
         "first_name",
@@ -175,9 +176,9 @@ def _filter_customers_by_quality(queryset, correction_code=None):
     selected_ids = []
     for customer in candidates:
         issues = customer_quality_issues(customer)
-        if not issues:
-            continue
         if correction_code and correction_code not in issues:
+            continue
+        if not correction_code and not set(issues) - WARNINGS:
             continue
         selected_ids.append(customer.id)
     return queryset.filter(id__in=selected_ids)

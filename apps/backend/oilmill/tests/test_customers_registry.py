@@ -269,3 +269,32 @@ def test_with_the_cooperative_off_the_office_marks_a_member(office_client):
     customer = CustomerFactory(is_member=False)
     assert _patch(office_client, customer, {"is_member": True}).status_code == 200
     assert Customer.objects.get(pk=customer.id).is_member is True
+
+
+# --- data quality: what is to be corrected, what is only incomplete ----------------------------------
+
+
+def _rossi(number, **fields):
+    return CustomerFactory(customer_number=number, first_name="Mario", last_name="Rossi", full_name="Mario Rossi",
+                           **{"tax_code": "RSSMRA80A01H501U", "mobile": "+393331234567", "email": "mario@example.com",
+                              **fields})
+
+
+def test_missing_contacts_are_warnings_and_wrong_data_is_to_be_corrected(office_client):
+    complete, contacts, wrong = _rossi("Q1"), _rossi("Q2", mobile="", email=""), _rossi("Q3", tax_code="RSSMRA80A01H501X")
+
+    def quality(customer):
+        return office_client.get(f"/api/v1/customers/{customer.id}/").json()["data_quality"]
+
+    def numbers(query):
+        return [row["customer_number"] for row in office_client.get(f"/api/v1/customers/?{query}").json()["results"]]
+
+    assert quality(complete) == {"needs_correction": False, "issues": []}
+    assert quality(contacts) == {"needs_correction": False, "issues": [
+        {"code": "missing_email", "severity": "warning"}, {"code": "missing_mobile", "severity": "warning"}]}
+    assert quality(wrong) == {"needs_correction": True, "issues": [
+        {"code": "invalid_tax_code", "severity": "correction"}, {"code": "name_surname_mismatch", "severity": "correction"}]}
+    assert numbers("needs_correction=true") == ["Q3"]
+    assert numbers("correction_code=missing_email") == ["Q2"]
+    assert numbers("needs_correction=false&correction_code=invalid_tax_code") == ["Q1", "Q2"]
+
