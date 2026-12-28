@@ -990,6 +990,7 @@ def policy_body(policy=None) -> dict:
     policy = policy or AdminPolicy.get_current()
     data = {field: getattr(policy, field) for field in AdminPolicy.SECTIONS[SECTION]}
     data["sian_registry_start_date"] = policy.sian_registry_start_date.isoformat() if policy.sian_registry_start_date else None
+    data["sian_measured_tolerance_percent"] = str(policy.sian_measured_tolerance_percent)
     data["updated_at"] = policy.updated_at.isoformat() if policy.updated_at else None
     data["updated_by"] = policy.updated_by.username if policy.updated_by_id else None
     data["checks"] = checks.catalogue(policy, official=_official(policy))
@@ -1042,7 +1043,22 @@ def _policy_errors(body):
                 errors[key] = "Una data AAAA-MM-GG, o null."
         elif key == "sian_default_origin_code" and value not in ORIGIN_CODES:
             errors[key] = "Una macro-area da 1 a 14."
+        elif key == "sian_measured_tolerance_percent" and _percent(value) is None:
+            errors[key] = "Una percentuale da 0 a 100, al massimo 2 decimali."
     return errors
+
+
+def _percent(value):
+    """A percentage from 0 to 100 with at most 2 decimals, else None."""
+    if isinstance(value, (bool, float)) or not isinstance(value, (str, int)):
+        return None
+    try:
+        number = Decimal(str(value).strip())
+    except InvalidOperation:
+        return None
+    if not number.is_finite() or not Decimal("0") <= number <= Decimal("100") or -number.as_tuple().exponent > 2:
+        return None
+    return number.quantize(Decimal("0.01"))
 
 
 def _masked(values):
@@ -1052,6 +1068,8 @@ def _masked(values):
         masked["sian_operator_cuaa"] = "[impostato]" if masked["sian_operator_cuaa"] else ""
     if masked.get("sian_registry_start_date") is not None and not isinstance(masked["sian_registry_start_date"], str):
         masked["sian_registry_start_date"] = masked["sian_registry_start_date"].isoformat()
+    if isinstance(masked.get("sian_measured_tolerance_percent"), Decimal):
+        masked["sian_measured_tolerance_percent"] = str(masked["sian_measured_tolerance_percent"])
     return masked
 
 
@@ -1075,6 +1093,8 @@ def update_policy(body, *, actor):
                 value = value.strip()
             elif key == "sian_operator_cuaa":
                 value = value.strip().upper()
+            elif key == "sian_measured_tolerance_percent":
+                value = _percent(value)
             setattr(policy, key, value)
         policy.updated_by = user_or_none(actor)
         policy.save()

@@ -49,16 +49,17 @@ STATUSES = tuple(value for value, _label in SianOperation.STATUS_CHOICES)
 OUTCOME_FILE_MAX_BYTES = 2 * 1024 * 1024
 
 
-def _context():
+def _context(lines=()):
     policy = AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
-    return {"today": timezone.localdate(), "warning_days": policy.sian_due_warning_days or 0}
+    return {"today": timezone.localdate(), "warning_days": policy.sian_due_warning_days or 0,
+            "tolerance": policy.sian_measured_tolerance_percent, "measured": bodies.measured_kg(lines)}
 
 
 def _line(pk, request, *, detail=True):
     line = SianOperation.objects.select_related(*LINE_RELATED).filter(pk=pk).first()
     if line is None:
         return None
-    return bodies.line_body(line, is_head=bool(bodies.heads_of([line])), detail=detail, **_context())
+    return bodies.line_body(line, is_head=bool(bodies.heads_of([line])), detail=detail, **_context([line]))
 
 
 def _ids_status(data):
@@ -139,7 +140,7 @@ class SianOperationListView(APIView):
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         heads = bodies.heads_of(page)
-        context = _context()
+        context = _context(page)
         return paginator.get_paginated_response([bodies.line_body(line, is_head=line.id in heads, **context) for line in page])
 
 

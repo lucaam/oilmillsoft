@@ -85,6 +85,7 @@ WAVE_F_POLICY_DEFAULTS = {
         "sian_confirm_roles": "admins", "sian_four_eyes": False, "sian_due_warning_days": 2, "sian_check_policies": {},
         "sian_export_adapter": "provisional_csv_v0", "sian_establishment_code": "", "sian_operator_cuaa": "",
         "sian_registry_start_date": None, "sian_default_origin_code": "1", "sian_rettifica_four_eyes": True,
+        "sian_measured_tolerance_percent": D("0.00"),
     },
     # wave G extends the section with the pomace (test_wave_g_schema.py)
     "byproducts": {"byproduct_unverified_sale": "confirm"},
