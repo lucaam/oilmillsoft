@@ -9,6 +9,7 @@ import { helpUrlFor, manualUrl } from '../../helpLinks'
 import DecimalInput from '../DecimalInput'
 import ErrorAlert from '../ErrorAlert'
 import FormDrawer from '../FormDrawer'
+import Notice from '../Notice'
 import Page from '../Page'
 import ReasonModal from '../ReasonModal'
 
@@ -58,6 +59,14 @@ describe('ErrorAlert', () => {
   it('renders nothing without an error', () => {
     renderUi(<ErrorAlert error={null} />)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('Notice', () => {
+  it('shows a warning with its title and what to do', () => {
+    renderUi(<Notice title="Versione cambiata" data-test-subj="conflict-notice">Ricarica prima di salvare.</Notice>)
+    expect(screen.getByTestId('conflict-notice')).toHaveTextContent('Versione cambiata')
+    expect(screen.getByTestId('conflict-notice')).toHaveTextContent('Ricarica prima di salvare.')
   })
 })
 

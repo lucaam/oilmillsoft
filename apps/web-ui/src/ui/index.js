@@ -1,6 +1,7 @@
 export { default as UiProvider } from './UiProvider'
 export { default as Page, useTabParam } from './Page'
 export { default as ErrorAlert } from './ErrorAlert'
+export { default as Notice } from './Notice'
 export { default as EmptyState } from './EmptyState'
 export { default as ConfirmModal } from './ConfirmModal'
 export { default as ReasonModal } from './ReasonModal'
