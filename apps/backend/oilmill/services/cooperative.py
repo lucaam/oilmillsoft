@@ -1,56 +1,8 @@
-"""The cooperative (wave H, WH-C; docs/specs/parere-ondata-h.md §2): the members' book, the shares, the
-commitments per campaign, the members' deliveries (contribution or service) and the mutual prevalence.
-The settlement plans, the advances and balances, the payments and the ristorni are in
-services.cooperative_settlement.
-
-Every write needs ``cooperative_mode=on`` (409 ``cooperative_mode_off``); the reads answer whatever the
-mode.
-
-**Members' book** (``Member``, ADMINS: ``cooperative.members``): the admission of a customer (409
-``member_exists``; ``number`` is allocated, ``numbering.allocate("member")``, or given from the paper
-book: 409 ``member_number_taken`` for a number used once, never reused), with the application, the
-board's resolution and their files (``member_document`` in the protected archive); the exit
-(``withdrawn``, ``excluded``, ``deceased``, with the date, the cause and the resolution: 409
-``member_not_active``, ``member_has_later_contributions``). ``Customer.is_member`` follows: true at the
-admission, false at the exit (only this service writes it).
-
-**Shares** (``MemberShareMovement``, immutable, voided with a reason): ``subscription`` (the shares ×
-``share_nominal_value`` when the statute sets it: 400 ``share_amount_mismatch``), ``payment`` (within
-what is subscribed and unpaid: 409 ``share_payment_exceeds_subscribed``), ``refund`` (within the paid
-capital: 409 ``share_refund_exceeds_paid``), ``revaluation`` (art. 264 TU imposte sui redditi); the
-``ristorno_capital`` only from a ristorno's approval. A subscribed capital outside the statute's
-``share_value_min``/``share_value_max`` asks a confirmation (``share_value_out_of_statute``: no legal
-value seeded, art. 2525 c.c. not read).
-
-**Commitments** (``MemberCommitment``, one per member and campaign: 409 ``commitment_exists``): the
-hectares, the kg expected, the obligation and the delivery mode of the campaign; ``commitment_shortfall``
-when the contributions fall short of the kg expected (``final`` once the campaign ended).
-
-**Deliveries** (§2.2 point 1): a member's weighing is a ``contribution`` (the olives become the
-cooperative's: account ``own``, an ``OliveIntake`` of kind ``contribution``, its A1 with the member's
-CUAA and later the B3 of WH-P) or a ``service`` (conto terzi at the member's price, as today). The
-office chooses before the validation (``set_weighing_delivery``: 409 ``not_a_member``,
-``member_not_active`` on the delivery day, ``weighing_validated``, ``weighing_in_partita``); without a
-choice the validation applies the member's default of the campaign (``MemberCommitment.delivery_mode``,
-else the policy ``member_delivery_default``: ``contribution``), only for an active member whose weighing
-is in no partita. ``record_contribution`` makes a validated own weighing a contribution (or turns its
-open purchase into one).
-
-**Prevalence** (§2.2 point 7, domain review M-4): per financial year (``social_year_start_month``), the kg
-and the value contributed by the members over the products acquired and produced (the own harvest in the
-kg), the services exchange and, with both, their weighted mean; below ``prevalence_warning_ratio`` the
-info ``prevalence_below_threshold``, for the goods only when the kg and the value are below it (art. 2513
-c.c. not read: informative only).
-
-The fix round also adds: the delivery a member's weighing will get, read only before its validation
-(``delivery_preview``), ``investor_contribution`` for a socio sovventore who contributes, and the
-proposal of the member's ``withholding_eligible`` (``withholding_proposal``, confirmed by the user).
-
-Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the weighing when the path holds one,
-the customer FOR NO KEY UPDATE (``credits.lock_customer``), the member, its rows. The audit
-``cooperative.*`` names ids, the member's number, kg and amounts, never a name, a tax code or the
-notes; the event ``cooperative.updated`` carries ids only, after the commit.
-"""
+"""The cooperative: the members' book and their shares, the commitments per campaign, the members' deliveries
+(a contribution, the olives become the cooperative's with their A1, or a service, conto terzi at the member's price)
+and the mutual prevalence (arts. 2512-2513 c.c., informative only). Every write needs ``cooperative_mode=on``.
+Lock order (§1.4): the weighing when the path holds one, the customer FOR NO KEY UPDATE, the member, its rows. The
+audit and the events carry ids, the member's number, kg and amounts, never a name, a tax code or the notes."""
 
 import logging
 import re
@@ -58,7 +10,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
-from django.db.models import Max, Q, Sum
+from django.db.models import Case, DecimalField, F, Max, Q, Sum, Value, When
 from django.utils import timezone
 
 from ..models import (
@@ -78,7 +30,7 @@ from ..models import (
 )
 from . import credits, numbering, staff_alerts
 from .audit import record as audit
-from .common import local_day, quantize, text, user_or_none
+from .common import local_day, quantize, start_of, text, user_or_none
 from .purchases import (
     GRAM,
     MAX_AMOUNT,
@@ -104,13 +56,14 @@ SERVICE = Weighing.MEMBER_DELIVERY_SERVICE
 DOCUMENT_SLOTS = ("application", "admission", "exit")
 SHARE_VALUE_OUT_OF_STATUTE = "share_value_out_of_statute"
 MAX_SHARES = 1_000_000
+QUALIFIED_CAPITAL_SHARE = Decimal("0.25")
 
 M = Member
 S = MemberShareMovement
 
 
 class CooperativeError(PurchaseError):
-    """A refused operation of the cooperative (``PurchaseError``'s contract: ``{detail, code, ...}``)."""
+    """A refused operation of the cooperative."""
 
     default_detail = "Operazione della cooperativa non consentita."
 
@@ -151,8 +104,7 @@ def campaign_of(value, field="campaign_id"):
 
 
 def social_year(day, current=None):
-    """``(start, end)`` of the cooperative's financial year (esercizio sociale) holding ``day``: from the 1st
-    of ``social_year_start_month`` (July by default, as the campaign) for twelve months."""
+    """``(start, end)`` of the financial year holding ``day``, from the 1st of ``social_year_start_month``."""
     month = (current or policy()).social_year_start_month or 7
     year = day.year if day.month >= month else day.year - 1
     start = date(year, month, 1)
@@ -163,12 +115,12 @@ def social_year(day, current=None):
 def parse_count(value, field, *, required=False, maximum=MAX_SHARES):
     if value in (None, ""):
         if required:
-            raise CooperativeError(400, "invalid_value", f"Valore mancante ({field}).", field=field)
+            raise CooperativeError(400, "invalid_value", "Valore mancante.", field=field)
         return None
     if isinstance(value, str) and value.strip().isdigit():
         value = int(value.strip())
     if not isinstance(value, int) or isinstance(value, bool) or value < 1 or value > maximum:
-        raise CooperativeError(400, "invalid_value", f"Un numero intero positivo ({field}).", field=field)
+        raise CooperativeError(400, "invalid_value", "Serve un numero intero positivo.", field=field)
     return value
 
 
@@ -178,7 +130,7 @@ def parse_amount(value, field="amount", *, required=True):
 
 
 def member_snapshot(member) -> dict:
-    """What the audit and the events say of a member: ids, the number, the category and the status."""
+    """What the audit and the events say of a member: ids, number, category and status, never a name."""
     return {"member_id": member.id, "member_number": member.number, "customer_id": member.customer_id,
             "category": member.category, "status": member.status,
             "admission_date": member.admission_date.isoformat(),
@@ -187,7 +139,7 @@ def member_snapshot(member) -> dict:
 
 
 def _locked_member(member_id):
-    """A member locked after its customer (§1.4: the customer FOR NO KEY UPDATE, then the member)."""
+    """The member locked after its customer FOR NO KEY UPDATE (§1.4)."""
     customer_id = Member.objects.filter(pk=member_id).values_list("customer_id", flat=True).first()
     if customer_id is None:
         raise CooperativeError(404, "not_found", "Socio non trovato.")
@@ -205,14 +157,13 @@ def member_of(customer_id):
 
 def _not_future(day, field):
     if day is not None and day > timezone.localdate():
-        raise CooperativeError(400, "invalid_date", f"La data non può essere futura ({field}).", field=field)
+        raise CooperativeError(400, "invalid_date", "La data non può essere futura.", field=field)
     return day
 
 
 def _confirm(data, warnings, *, field="reason"):
-    """The warnings of ``warnings`` that ask a confirmation, acknowledged in ``data`` (``acknowledge``
-    with their codes and a ``reason``): ``(acknowledged codes, reason)``; 409 ``confirmation_required
-    {warnings}`` for those not acknowledged."""
+    """``(acknowledged codes, reason)`` of the warnings asking a confirmation; 409 ``confirmation_required`` for those
+    not acknowledged."""
     pending = [warning for warning in warnings if warning.get("confirm")]
     if not pending:
         return [], ""
@@ -280,40 +231,52 @@ MEMBER_EDITABLE = ("category", "application_date", "admission_resolution", "admi
 NATURAL_PERSON_CODE = re.compile(r"^[A-Z]{6}[0-9LMNPQRSTUV]{2}[A-EHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$")
 
 
-def withholding_proposal(member) -> dict:
-    """What the data say of the member's ``withholding_eligible`` (domain review A-3; the user confirms it):
-    ``{proposed, reason}``. A natural person (a personal tax code of 16 characters) who is not an
-    entrepreneur of art. 65 c. 1 TUIR (an ordinary or flat-rate VAT regime) is proposed; an agricultural
-    producer with agrarian income seems included (to be verified with the commercialista); a company never;
-    an unknown regime proposes nothing."""
+def subscribed_capital() -> Decimal:
+    """The capital subscribed by every member, as ``share_totals`` counts it."""
+    signed = Case(When(kind=S.KIND_REFUND, then=-F("amount")), When(kind=S.KIND_PAYMENT, then=Value(ZERO)),
+                  default=F("amount"), output_field=DecimalField(max_digits=14, decimal_places=2))
+    total = MemberShareMovement.objects.filter(voided_at__isnull=True).aggregate(total=Sum(signed))["total"]
+    return quantize(total or ZERO)
+
+
+def withholding_proposal(member, *, capital=None) -> dict:
+    """``{proposed, reason}``: what the member's data say of its ``withholding_eligible``, which the user confirms.
+    ``capital``: ``subscribed_capital()`` already read."""
     customer = member.customer
     code = (customer.tax_code or "").strip().upper()
     if code and not NATURAL_PERSON_CODE.match(code):
         return {"proposed": False, "reason": "not_a_natural_person"}
     regime = customer.vat_regime
+    # art. 65 c. 1 TUIR: the entrepreneurs (an ordinary or flat-rate VAT regime) are excluded
     if regime in (Customer.VAT_REGIME_ORDINARY, Customer.VAT_REGIME_FLAT_RATE):
         return {"proposed": False, "reason": "entrepreneur_art_65"}
+    capital = subscribed_capital() if capital is None else capital
+    # art. 67 c. 1 lett. c TUIR: more than 25 % of the capital (the votes are one per member, art. 2538 c.c.);
+    # the threshold for a cooperative is to be verified with the commercialista
+    if capital > 0 and share_totals(member.share_movements.all())["subscribed"] > capital * QUALIFIED_CAPITAL_SHARE:
+        return {"proposed": False, "reason": "qualified_participation"}
     if regime == Customer.VAT_REGIME_PRIVATE:
         return {"proposed": True, "reason": "natural_person"}
     if regime in (Customer.VAT_REGIME_AGRI_EXEMPT, Customer.VAT_REGIME_AGRI_SPECIAL):
+        # the producer with agrarian income seems included: to be verified with the commercialista
         return {"proposed": True, "reason": "agrarian_income_to_verify"}
     return {"proposed": None, "reason": "vat_regime_unknown"}
 
 
 def contribution_warnings(member) -> list:
-    """The warnings of a member's contribution: ``investor_contribution`` for a socio sovventore (domain review
-    B-6, L. 59/1992 not read: it is not blocked)."""
+    """``investor_contribution`` for a socio sovventore who contributes: a warning, never a block."""
     if member is not None and member.category == Member.CATEGORY_INVESTOR:
         return [{"code": "investor_contribution", "severity": "warning", "member_number": member.number}]
     return []
 
 
 def update_member(member_id, data, *, actor):
-    """``PATCH``: the fields of the book that are not the status (the exit has its own action)."""
+    """``PATCH`` of the fields of the book but the status (the exit has its own action)."""
     data = data if isinstance(data, dict) else {}
     unknown = sorted(set(data) - set(MEMBER_EDITABLE))
     if not data or unknown:
-        raise CooperativeError(400, "invalid_value", "Campi modificabili: " + ", ".join(MEMBER_EDITABLE) + ".", fields=unknown)
+        raise CooperativeError(400, "invalid_value", "Indica solo campi modificabili.", fields=unknown,
+                               allowed=list(MEMBER_EDITABLE))
     require_mode()
     with transaction.atomic():
         member = _locked_member(member_id)
@@ -336,7 +299,7 @@ def update_member(member_id, data, *, actor):
         if "withholding_eligible" in data:
             value = data.get("withholding_eligible")
             if value is not None and not isinstance(value, bool):
-                raise CooperativeError(400, "invalid_value", "withholding_eligible: vero, falso o null.",
+                raise CooperativeError(400, "invalid_value", "Indica vero, falso o nessun valore.",
                                        field="withholding_eligible")
             member.withholding_eligible = value
         exit_fields = {"exit_cause", "exit_resolution", "exit_resolution_date"} & set(data)
@@ -357,9 +320,7 @@ def update_member(member_id, data, *, actor):
 
 
 def exit_member(member_id, data, *, actor):
-    """The exit of a member (withdrawal, exclusion, death) with its date, cause and resolution (not
-    required for a death); its contributions after the date refuse it (409
-    ``member_has_later_contributions``). ``Customer.is_member`` turns false."""
+    """The exit of a member, refused while it has contributions after the date; ``Customer.is_member`` turns false."""
     data = data if isinstance(data, dict) else {}
     status = parse_choice(data.get("status"), "status", list(Member.EXIT_STATUSES))
     exit_date = parse_day(data.get("exit_date"), "exit_date", default=timezone.localdate())
@@ -378,7 +339,7 @@ def exit_member(member_id, data, *, actor):
             raise CooperativeError(400, "invalid_date", "L'uscita segue l'ammissione.", field="exit_date")
         later = (OliveIntake.objects.filter(supplier_id=member.customer_id, kind=OliveIntake.KIND_CONTRIBUTION,
                                             voided_at__isnull=True)
-                 .filter(received_at__gte=day_start(exit_date)).order_by("received_at").values_list("id", flat=True).first())
+                 .filter(received_at__gte=start_of(exit_date)).order_by("received_at").values_list("id", flat=True).first())
         if later is not None:
             raise CooperativeError(409, "member_has_later_contributions",
                                    "Il socio ha conferimenti dopo la data di uscita: stornali o scegli un'altra data.",
@@ -397,19 +358,12 @@ def exit_member(member_id, data, *, actor):
     return member
 
 
-def day_start(day):
-    from datetime import datetime, time
-
-    return timezone.make_aware(datetime.combine(day, time.min))
-
-
 def attach_member_document(member_id, slot, upload, *, actor):
-    """A file of the book (``application``, ``admission``, ``exit``) in the protected archive (kind
-    ``member_document``): it replaces the previous one of the slot."""
+    """A file of the book in the protected archive, replacing the slot's previous one."""
     from . import archive
 
     if slot not in DOCUMENT_SLOTS:
-        raise CooperativeError(400, "invalid_value", "Documento: application, admission o exit.", field="slot",
+        raise CooperativeError(400, "invalid_value", "Documento sconosciuto.", field="slot",
                                allowed=list(DOCUMENT_SLOTS))
     if upload is None:
         raise CooperativeError(400, "file_required", "Allega il file.", field="file")
@@ -468,8 +422,9 @@ def totals_text(totals) -> dict:
 
 
 def statute_warnings(subscribed, current) -> list:
-    """``share_value_out_of_statute`` (a confirmation) for a subscribed capital outside the statute's
-    values; nothing while the statute's values are not set."""
+    """``share_value_out_of_statute`` (a confirmation) for a subscribed capital outside the statute's values, once they
+    are set."""
+    # no legal value seeded: the statute's (art. 2525 c.c. not read)
     low, high = current.share_value_min, current.share_value_max
     if (low is not None and subscribed < low) or (high is not None and subscribed > high):
         return [{"code": SHARE_VALUE_OUT_OF_STATUTE, "severity": "warning", "confirm": True, "subscribed": text(subscribed),
@@ -487,7 +442,7 @@ def _movement_snapshot(movement, totals) -> dict:
 
 
 def record_share_movement(member_id, data, *, actor):
-    """A movement of the member's shares (module doc): ``(movement, warnings)``."""
+    """A movement of the member's shares: ``(movement, warnings)``."""
     data = data if isinstance(data, dict) else {}
     kind = data.get("kind")
     if kind == S.KIND_RISTORNO_CAPITAL:
@@ -559,8 +514,7 @@ def record_share_movement(member_id, data, *, actor):
 
 
 def void_share_movement(movement_id, data, *, actor):
-    """Void a movement with a reason: never a ristorno's (its ristorno is approved), never a
-    subscription the payments would then exceed."""
+    """Void a movement with a reason: never a ristorno's, never one the payments would then exceed."""
     data = data if isinstance(data, dict) else {}
     reason = reason_text(data.get("reason"), minimum=3)
     require_mode()
@@ -590,6 +544,9 @@ def void_share_movement(movement_id, data, *, actor):
 
 
 # --- commitments --------------------------------------------------------------------------------------------
+
+
+COMMITMENT_EDITABLE = ("hectares", "expected_kg", "obligation", "delivery_mode", "notes")
 
 
 def _commitment_fields(data, commitment, *, creating):
@@ -634,10 +591,10 @@ def save_commitment(data, *, actor, commitment_id=None):
             _commitment_fields(data, commitment, creating=True)
             before = None
         else:
-            unknown = sorted(set(data) - {"hectares", "expected_kg", "obligation", "delivery_mode", "notes"})
+            unknown = sorted(set(data) - set(COMMITMENT_EDITABLE))
             if not data or unknown:
-                raise CooperativeError(400, "invalid_value", "Campi modificabili: hectares, expected_kg, obligation, "
-                                       "delivery_mode, notes.", fields=unknown)
+                raise CooperativeError(400, "invalid_value", "Indica solo campi modificabili.", fields=unknown,
+                                       allowed=list(COMMITMENT_EDITABLE))
             member_id = MemberCommitment.objects.filter(pk=commitment_id).values_list("member_id", flat=True).first()
             if member_id is None:
                 raise CooperativeError(404, "not_found", "Impegno non trovato.")
@@ -703,8 +660,7 @@ def _active_member(customer_id, day):
 
 
 def check_contributor(supplier, day):
-    """services.purchases.record_intake for a ``contribution`` (the supplier locked): the mode on, the
-    supplier an active member on the delivery day."""
+    """The supplier of a contribution (locked by services.purchases): an active member on the delivery day."""
     require_mode()
     if supplier is None:
         raise CooperativeError(409, "not_a_member", "Un conferimento ha il socio che conferisce.")
@@ -712,8 +668,7 @@ def check_contributor(supplier, day):
 
 
 def set_weighing_delivery(weighing_id, data, *, actor):
-    """``POST /cooperative/weighings/{id}/delivery/`` ``{mode}``: before the validation, a member's
-    delivery becomes a contribution (account ``own``) or a service (``third_party``)."""
+    """Before the validation, a member's delivery becomes a contribution (``own``) or a service (``third_party``)."""
     data = data if isinstance(data, dict) else {}
     mode = parse_choice(data.get("mode"), "mode", [CONTRIBUTION, SERVICE])
     require_mode()
@@ -749,11 +704,31 @@ def set_weighing_delivery(weighing_id, data, *, actor):
     return weighing
 
 
+def on_account_set(weighing, *, actor):
+    """Inside services.purchases.set_weighing_account: for a member third party is the service, own gives the choice
+    back to its default."""
+    member = member_of(weighing.customer_id)
+    if member is None:
+        return
+    if weighing.account == Weighing.ACCOUNT_THIRD_PARTY:
+        mode = SERVICE
+    elif weighing.member_delivery == SERVICE:
+        mode = ""
+    else:
+        return
+    if weighing.member_delivery == mode:
+        return
+    before = {"member_delivery": weighing.member_delivery}
+    weighing.member_delivery = mode
+    weighing.save(update_fields=["member_delivery"])
+    audit("cooperative.weighing_delivery_set", {"weighing_id": weighing.id, "member_id": member.id,
+                                                "member_number": member.number, "mode": mode or None, "source": "account"},
+          actor=actor, target=weighing, before=before, after={"member_delivery": mode})
+
+
 def on_weighing_validating(weighing, *, actor):
-    """services.weighings.validate, the weighing locked and not yet validated: a contribution chosen is
-    checked (409 ``cooperative_mode_off``, ``not_a_member``, ``member_not_active``); without a choice an
-    active member's delivery, in no partita, follows its default of the campaign (it may become
-    ``own``). Nothing while the cooperative is off and nothing was chosen."""
+    """Inside services.weighings.validate: a chosen contribution checked, else an active member's delivery in no partita
+    follows its default of the campaign."""
     current = policy()
     explicit = weighing.member_delivery
     if not is_on(current):
@@ -781,8 +756,7 @@ def on_weighing_validating(weighing, *, actor):
 
 
 def intake_kind(weighing):
-    """The kind of the intake of a validated own weighing: ``contribution`` for an active member's
-    contribution (chosen, or by its default), else None (WH-P's purchase or own harvest)."""
+    """``contribution`` for a validated own weighing an active member contributes (chosen or by default), else None."""
     current = policy()
     if not is_on(current) or weighing.customer_id is None:
         return None
@@ -800,12 +774,8 @@ def intake_kind(weighing):
 
 
 def delivery_preview(weighing) -> dict | None:
-    """What the validation will make of a member's weighing (the domain review's condition on the API-only
-    choice: the office sees it, read only, before validating; the default changes the SIAN code):
-    ``{mode, source, member_number, sian}`` with ``mode`` ``contribution`` (A1), ``service`` (T0A/T0B) or
-    ``purchase`` (an own weighing of a member whose default is the service: WH-P's A1 of a purchase) and
-    ``source`` ``chosen`` (``set_weighing_delivery``), ``commitment`` or ``policy``; None for a weighing that
-    is not a member's, while the cooperative is off, or once validated (what it became is on the weighing)."""
+    """What the validation will make of a member's weighing, read only before it: ``{mode, source, member_number,
+    member_active, sian}``, or None."""
     current = policy()
     if not is_on(current) or weighing.customer_id is None or weighing.is_validated:
         return None
@@ -833,9 +803,8 @@ def delivery_preview(weighing) -> dict | None:
 
 
 def record_contribution(data, *, actor):
-    """``POST /cooperative/contributions/`` ``{weighing_id}``: a validated own weighing of an active
-    member becomes a contribution: its intake recorded, or its open purchase turned into one (409
-    ``intake_not_convertible`` once priced, paid, invoiced or documented)."""
+    """A validated own weighing of an active member becomes a contribution: its intake recorded, or its open purchase
+    converted."""
     from . import purchases
 
     data = data if isinstance(data, dict) else {}
@@ -918,13 +887,12 @@ def _percent(ratio):
 
 
 def _services_exchange(start, end, member_customers):
-    """``(members, total)``: the taxable of the services (the conto terzi partite, their charges closed) of
-    the financial year, the members' and everybody's."""
+    """``(members, total)``: the taxable of the conto terzi partite with their charges closed in the financial year."""
     from . import pricing
 
     vat, catalog, config = pricing.VatContext(eager=True), pricing.PriceCatalog(), AppConfiguration.get_current()
     tickets = (QueueTicket.objects.filter(account=QueueTicket.ACCOUNT_THIRD_PARTY, charges_closed_at__isnull=False,
-                                          created_at__gte=day_start(start), created_at__lt=day_start(end + timedelta(days=1)))
+                                          created_at__gte=start_of(start), created_at__lt=start_of(end + timedelta(days=1)))
                .select_related("campaign", "customer").prefetch_related("weighings", "charges__item"))
     members, total = ZERO, ZERO
     for ticket in tickets:
@@ -938,28 +906,16 @@ def _services_exchange(start, end, member_customers):
 
 
 def prevalence(campaign=None, *, year=None, current=None) -> dict:
-    """The mutual prevalence of a financial year (§2.2 point 7, domain review M-4; arts. 2512-2513 c.c. not
-    read: information only): the year (``social_year_start_month``) that holds ``campaign``'s start, or
-    starts in ``year``.
-
-    - **Goods**: the kg contributed by the members over the olives acquired and produced (contributions,
-      purchases and the own harvest), and their value (the approved plans' lines of the contributions of
-      the year) over the value acquired (the purchases of olives and bulk oil; the own harvest has none);
-    - **services**: the taxable of the members' conto terzi partite over all of them;
-    - with both exchanges, their **weighted mean** on the values: (members' value + members' services) /
-      (value acquired + services).
-
-    ``prevalence_below_threshold`` under ``prevalence_warning_ratio``: on the weighted mean when there is one,
-    else on the goods only when the kg **and** the value are below it (the value missing, the kg alone),
-    else on the services."""
+    """The mutual prevalence of a financial year: the goods by kg and by value, the services and their weighted mean;
+    the year of ``campaign``'s start, or starting in ``year``."""
     current = current or policy()
     if year is not None:
         start, end = social_year(date(int(year), current.social_year_start_month or 7, 1), current)
     else:
         campaign = campaign or Campaign.current()
         start, end = social_year(campaign.start_date, current)
-    after = day_start(end + timedelta(days=1))
-    intakes = OliveIntake.objects.filter(voided_at__isnull=True, received_at__gte=day_start(start), received_at__lt=after)
+    after = start_of(end + timedelta(days=1))
+    intakes = OliveIntake.objects.filter(voided_at__isnull=True, received_at__gte=start_of(start), received_at__lt=after)
 
     def kg_of(kind):
         return intakes.filter(kind=kind).aggregate(kg=Sum("kg"))["kg"] or ZERO
@@ -972,7 +928,7 @@ def prevalence(campaign=None, *, year=None, current=None) -> dict:
     purchases_value = quantize((intakes.filter(kind=OliveIntake.KIND_PURCHASE, amount__isnull=False)
                              .aggregate(total=Sum("amount"))["total"] or ZERO)
                             + (OilPurchase.objects.filter(voided_at__isnull=True, amount__isnull=False,
-                                                          purchased_at__gte=day_start(start), purchased_at__lt=after)
+                                                          purchased_at__gte=start_of(start), purchased_at__lt=after)
                                .aggregate(total=Sum("amount"))["total"] or ZERO))
     member_customers = set(Member.objects.values_list("customer_id", flat=True))
     services_members, services_total = _services_exchange(start, end, member_customers)
@@ -989,6 +945,8 @@ def prevalence(campaign=None, *, year=None, current=None) -> dict:
         warnings.append({"code": "prevalence_below_threshold", "severity": "info", "basis": basis,
                          "ratio_percent": _percent(ratio), "threshold_percent": _percent(threshold), **extra})
 
+    # below the threshold: the weighted mean when both exchanges exist, else the goods when the kg and the value
+    # are below it (the kg alone without a value), else the services
     if weighted is not None:
         if weighted < threshold:
             below("weighted", weighted)
@@ -1012,10 +970,6 @@ def prevalence(campaign=None, *, year=None, current=None) -> dict:
         "services_ratio_percent": _percent(services_ratio), "weighted_ratio_percent": _percent(weighted),
         "threshold_percent": _percent(threshold), "warnings": warnings,
     }
-
-
-def members_queryset():
-    return Member.objects.select_related("customer").prefetch_related("share_movements")
 
 
 def search_members(queryset, term):

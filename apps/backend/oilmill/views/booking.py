@@ -1,54 +1,8 @@
-"""WH-B, the online booking: calendars per line, slots, bookings with the contact's verification, the
-check-in at the arrival (docs/specs/parere-ondata-h.md §3). Logic in services.booking (and
-services.booking_notices); the public payloads are allow-listed in public_payloads.
-
-Included by config/urls.py under /api/v1/ before the router: paths here are relative to it. Errors
-are ``{detail, code, ...}`` with the stable codes of §3.4 (services.booking.BookingError).
-
-**The office** (``capability("booking.manage")``: the STAFF write, the tablet reads; the check-in
-``capability("booking.checkin")``: the STAFF and the tablet, a new customer the STAFF only):
-
-- ``admin-policy/booking/`` GET (STAFF), PATCH (ADMINS, ``booking.policy``): the policy section (H0-7);
-- ``booking/overview/`` GET: on or off, the confirmation in force, the channels, the information
-  published, the lines with their calendar, the bookings waiting for the office;
-- ``booking/calendars/`` GET, POST ``{line_id, is_active, slot_minutes, weekly_hours, min_kg, max_kg,
-  valid_from, valid_to}``; ``booking/calendars/<id>/`` GET, PATCH: 400 ``invalid_calendar``, 409
-  ``calendar_exists``, ``line_capacity_missing``;
-- ``booking/closures/`` GET ``?from=&to=``, POST ``{calendar_id|null, starts_at, ends_at, reason}`` (201
-  with ``warnings`` ``closure_has_bookings``); ``booking/closures/<id>/`` DELETE: 400 ``invalid_closure``;
-- ``booking/privacy-notices/`` GET, POST ``{title, body_it, body_en}`` (a new version): 400
-  ``invalid_privacy_notice``;
-- ``booking/slots/`` GET ``?line=&from=&to=`` (at most 31 days): every slot with capacity, kilos
-  confirmed and pending, closed or not;
-- ``booking/bookings/`` GET ``?status=a,b&line=&date=&from=&to=&source=&search=`` (paginated), POST
-  ``{line_id, starts_at, estimated_kg, is_organic, certification, oil_destination, customer_id,
-  contact_name, contact_phone, contact_email, language, confirm, overbook_reason}`` (201 with
-  ``manage_url`` once and ``warnings``);
-- ``booking/bookings/<id>/`` GET (with its notices: event, channel, state, code; never the recipient);
-- ``booking/bookings/<id>/confirm/`` POST ``{overbook_reason}``; ``.../cancel/`` POST ``{reason}``;
-  ``.../reissue-link/`` POST (a new management link, once);
-- ``booking/bookings/<id>/check-in/`` POST ``{customer_id | new_customer, consent: {consent_sms,
-  consent_email}}``: the booking, its partita (``queue_ticket``) when there is one, ``warnings``;
-- ``booking/stats/`` GET ``?from=&to=``: counts and kg per state (anonymised bookings included).
-
-The contact's phone and e-mail are in the STAFF's payloads only (the tablet sees the name, to
-recognise who arrives).
-
-**The public** (anonymous on purpose: no authentication class runs, the audit actor is anonymous;
-``Cache-Control: no-store``): ``permissions.BookingEnabled`` (404 ``booking_disabled`` while off) and
-``permissions.BookingTokenRequired`` (a booking's own pages, by its management token), throttled per
-client IP (``public_booking``: requests and resends; ``public_booking_read``: reads; the code with
-``public_unlock``):
-
-- ``public/booking/`` GET ``?lang=``: branding, lines, terms, the information to read; POST the request
-  (201 ``{code, token, manage_url, status, contact_masked, awaiting, verification, notices}``);
-- ``public/booking/availability/`` GET ``?line=&from=&to=``: ``available``, ``limited`` or ``full``
-  per bookable slot, nothing else;
-- ``public/booking/<token>/`` GET: the booking's own page (state, slot, line, kg, masked name and
-  contact; the partita once converted); works while the booking exists, also when the booking is
-  switched off;
-- ``public/booking/<token>/verify/`` POST ``{code}``; ``.../resend/`` POST; ``.../cancel/`` POST.
-"""
+"""The booking's API (docs/specs/parere-ondata-h.md §3). The office: calendars, closures, information notices,
+slots, bookings and statistics (``booking.manage``: the STAFF write, the tablet reads; the check-in
+``booking.checkin``, a new customer and the consent STAFF only); the contact's phone and e-mail reach the STAFF only.
+The public pages are anonymous and ``no-store``, behind ``BookingEnabled`` or ``BookingTokenRequired`` and throttled
+per client IP before the token is looked up; their payloads are allow-listed in public_payloads."""
 
 from decimal import Decimal
 
@@ -80,7 +34,7 @@ from ..public_payloads import (
     public_absolute_url,
 )
 from ..services import booking as service
-from ..services.common import iso
+from ..services.common import MILLI, as_id, iso, quantize, text
 from ..throttling import PublicBookingRateThrottle, PublicBookingReadRateThrottle, PublicUnlockRateThrottle
 from .policy_sections import section_view
 
@@ -88,21 +42,10 @@ MANAGE = capability("booking.manage")
 CHECKIN = capability("booking.checkin")
 
 
-def _kg(value):
-    return service.kg_text(value)
-
-
 def _ticket_of(booking):
     try:
         return booking.queue_ticket
     except ObjectDoesNotExist:
-        return None
-
-
-def _int(value):
-    try:
-        return int(value)
-    except (TypeError, ValueError):
         return None
 
 
@@ -138,11 +81,11 @@ def calendar_data(calendar, policy=None) -> dict:
         "is_active": calendar.is_active,
         "slot_minutes": calendar.slot_minutes,
         "weekly_hours": calendar.weekly_hours or {},
-        "min_kg": _kg(calendar.min_kg),
-        "max_kg": _kg(calendar.max_kg),
+        "min_kg": text(calendar.min_kg, MILLI),
+        "max_kg": text(calendar.max_kg, MILLI),
         "valid_from": calendar.valid_from.isoformat() if calendar.valid_from else None,
         "valid_to": calendar.valid_to.isoformat() if calendar.valid_to else None,
-        "slot_capacity_kg": _kg(capacity),
+        "slot_capacity_kg": text(capacity, MILLI),
         "updated_at": iso(calendar.updated_at),
     }
 
@@ -172,7 +115,7 @@ def booking_data(booking, *, staff, history=None) -> dict:
         "confirmation_mode": booking.confirmation_mode,
         "slot": {"id": slot.id, "line_id": slot.line_id, "line_code": slot.line.code, "line_name": slot.line.name,
                  "starts_at": iso(slot.starts_at), "ends_at": iso(slot.ends_at)},
-        "estimated_kg": _kg(booking.estimated_kg),
+        "estimated_kg": text(booking.estimated_kg, MILLI),
         "is_organic": booking.is_organic,
         "certification": booking.certification,
         "oil_destination": booking.oil_destination,
@@ -311,23 +254,23 @@ class SlotListView(APIView):
         calendars = BookingCalendar.objects.select_related("line").filter(is_active=True)
         line = request.query_params.get("line")
         if line:
-            calendars = calendars.filter(line_id=_int(line))
+            calendars = calendars.filter(line_id=as_id(line))
         now = timezone.now()
         results = []
         for calendar in calendars:
             for row in service.slot_rows(calendar, start, end, policy=policy, now=now):
-                limit = service.kg(Decimal(row["capacity_kg"]) * Decimal(policy.booking_overbooking_ratio))
+                limit = quantize(Decimal(row["capacity_kg"]) * Decimal(policy.booking_overbooking_ratio), MILLI)
                 results.append({
                     "line_id": calendar.line_id,
                     "calendar_id": calendar.id,
                     "slot_id": row["slot"].id if row["slot"] else None,
                     "starts_at": iso(row["starts_at"]),
                     "ends_at": iso(row["ends_at"]),
-                    "capacity_kg": _kg(row["capacity_kg"]),
-                    "limit_kg": _kg(limit),
-                    "confirmed_kg": _kg(row["confirmed_kg"]),
-                    "pending_kg": _kg(row["pending_kg"]),
-                    "remaining_kg": _kg(limit - row["confirmed_kg"]),
+                    "capacity_kg": text(row["capacity_kg"], MILLI),
+                    "limit_kg": text(limit, MILLI),
+                    "confirmed_kg": text(row["confirmed_kg"], MILLI),
+                    "pending_kg": text(row["pending_kg"], MILLI),
+                    "remaining_kg": text(limit - row["confirmed_kg"], MILLI),
                     "bookings_count": row["bookings_count"],
                     "closed": row["closed"],
                     "past": row["ends_at"] <= now,
@@ -345,7 +288,7 @@ def _filtered(request):
     if statuses:
         rows = rows.filter(status__in=statuses)
     if params.get("line"):
-        rows = rows.filter(slot__line_id=_int(params.get("line")))
+        rows = rows.filter(slot__line_id=as_id(params.get("line")))
     if params.get("source"):
         rows = rows.filter(source=params.get("source"))
     if params.get("date"):
@@ -454,14 +397,12 @@ class BookingStatsView(APIView):
 
 
 class PublicBookingApiView(APIView):
-    """The public pages: anonymous (no authentication class), ``Cache-Control: no-store``, every refusal
-    with its stable ``code`` (``throttled``, ``booking_disabled``, ``not_found`` included)."""
+    """The public pages: anonymous, ``no-store``, every refusal with its ``code``."""
 
     authentication_classes = []
 
     def initial(self, request, *args, **kwargs):
-        """DRF's ``initial`` with the throttles before the permissions: ``BookingTokenRequired`` looks the
-        token up in the database (and answers 404), so an unknown token is throttled as a known one."""
+        """DRF's ``initial`` with the throttles before the permissions: an unknown token is throttled as a known one."""
         self.format_kwarg = self.get_format_suffix(**kwargs)
         neg = self.perform_content_negotiation(request)
         request.accepted_renderer, request.accepted_media_type = neg
@@ -519,7 +460,7 @@ class PublicAvailabilityView(PublicBookingApiView):
     throttle_classes = [PublicBookingReadRateThrottle]
 
     def get(self, request):
-        line_id = _int(request.query_params.get("line"))
+        line_id = as_id(request.query_params.get("line"))
         if line_id is None:
             raise service.BookingError(400, "invalid_slot", "Indica la linea.")
         calendar, slots = service.public_availability(line_id, request.query_params.get("from"), request.query_params.get("to"))

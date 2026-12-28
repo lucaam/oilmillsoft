@@ -1,45 +1,12 @@
-"""WH-C, the cooperative: the members' book and shares, the commitments, the contributions, the
-settlements with their advances, the ristorni, the mutual prevalence (docs/specs/parere-ondata-h.md §2).
-The logic is in services.cooperative and services.cooperative_settlement.
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES). Permissions are
-declarative (oilmill.permissions): ``cooperative.members`` and ``cooperative.settlement`` (ADMINS, also to
-read: the members' book and the settlements hold personal and economic data, never in the portal, the
-events or the audit); the members' deliveries and contributions ``purchases.write`` (STAFF: they are
-WH-P's olive intakes); the overview STAFF. Tablet, forklift, viewer and anonymous users get 403 (401
-without a session). Errors ``{detail, code, ...}``: 400 validation, 404, 409 rules and confirmations
-(``confirmation_required`` with ``warnings``; ``acknowledge`` with their codes and a ``reason`` confirms).
-Decimals are strings (kg 3 decimals, oil 2, prices 4, amounts 2). The writes accept ``Idempotency-Key``.
-Every write needs ``cooperative_mode=on`` (409 ``cooperative_mode_off``).
-
-- ``admin-policy/cooperative/`` GET (STAFF), PATCH (ADMINS, ``cooperative.policy``);
-- ``cooperative/overview/`` GET (STAFF): the mode and the defaults, the campaigns;
-- ``cooperative/members/`` GET (``status``, ``search``), POST (the admission); ``{id}/`` GET, PATCH;
-  ``{id}/exit/``, ``{id}/shares/`` POST; ``{id}/documents/{application|admission|exit}/`` GET
-  (``no-store``), POST (multipart ``file``); ``cooperative/share-movements/{id}/void/`` POST;
-- ``cooperative/commitments/`` GET (``campaign_id``, ``member_id``), POST; ``{id}/`` PATCH;
-- ``cooperative/weighings/{id}/delivery/`` POST ``{mode}`` and ``cooperative/contributions/`` GET
-  (``campaign_id``, ``member_id``), POST ``{weighing_id}`` (``purchases.write``; ``settled_value`` only for the
-  holders of ``cooperative.settlement``, code review M4);
-- ``cooperative/prevalence/`` GET (``campaign_id``);
-- ``cooperative/plans/`` GET (``campaign_id``), POST; ``{id}/`` GET, PATCH, DELETE; ``{id}/compute/``,
-  ``{id}/approve/``, ``{id}/adjustment/`` POST;
-- ``cooperative/advances/`` POST; ``cooperative/settlements/`` GET (``campaign_id``, ``member_id``,
-  ``kind``, ``include_voided``); ``{id}/`` GET; ``{id}/void/``, ``{id}/pay/``, ``{id}/member-invoice/`` POST;
-- ``cooperative/payments/{id}/member-invoice/`` POST ``{member_vat_rate?}``: the invoice on the member's behalf of a
-  payment recorded without it (domain review M-2);
-- ``cooperative/members/{id}/statement/`` GET (``campaign_id``; ``output=pdf``), ``no-store``;
-- ``cooperative/ristorni/`` GET (``campaign_id``), POST; ``{id}/`` GET, DELETE; ``{id}/allocate/``,
-  ``{id}/approve/`` POST.
-
-The payments are WH-P's ``supplier-payments/`` too, with ``allocations: [{member_settlement_id, amount}]`` (only for the
-holders of ``cooperative.settlement``: the office's payables, payments and automatic allocation leave them out, code
-review M2), and ``purchases/weighings/{id}/checks/`` says what the validation makes of a member's weighing.
-"""
+"""The cooperative's API (docs/specs/parere-ondata-h.md §2). The members' book and the settlements are the ADMINS'
+(``cooperative.members``, ``cooperative.settlement``: personal and economic data, never in the portal, the events or
+the audit), the members' deliveries and contributions ``purchases.write``, the overview STAFF. Every write needs
+``cooperative_mode=on`` and accepts ``Idempotency-Key``; a ``confirmation_required`` is confirmed with ``acknowledge``
+and a ``reason``. The payments to the members are also ``supplier-payments/``, for the ADMINS only."""
 
 import json
 
-from django.db.models import Sum
+from django.db.models import Prefetch, Sum
 from django.http import HttpResponse
 from django.urls import path
 from django.utils import timezone
@@ -58,6 +25,7 @@ from ..models import (
     MemberCommitment,
     MemberSettlement,
     Ristorno,
+    RistornoAllocation,
     SettlementLine,
     SettlementPlan,
 )
@@ -74,10 +42,6 @@ SETTLEMENT = capability("cooperative.settlement")
 DELIVERIES = capability("purchases.write")
 STAFF_READ = roles_required(*STAFF)
 JSON_FIELDS = frozenset({"pools", "allocations", "acknowledge"})
-
-
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
 
 
 def _body(request):
@@ -128,7 +92,7 @@ def movement_payload(movement):
             "voided_at": iso(movement.voided_at), "void_reason": movement.void_reason, "created_at": iso(movement.created_at)}
 
 
-def member_payload(member, *, detail=False, warnings=None):
+def member_payload(member, *, detail=False, warnings=None, capital=None):
     movements = list(member.share_movements.all())
     data = {
         "id": member.id, "number": member.number, "category": member.category, "status": member.status,
@@ -142,7 +106,7 @@ def member_payload(member, *, detail=False, warnings=None):
         "is_active_today": member.active_on(timezone.localdate()), "created_at": iso(member.created_at),
         # the 12.50 % on the ristorni to capital: confirmed by the user (null until then), the data's proposal
         "withholding_eligible": member.withholding_eligible,
-        "withholding_proposal": cooperative.withholding_proposal(member),
+        "withholding_proposal": cooperative.withholding_proposal(member, capital=capital),
     }
     if detail:
         data["share_movements"] = [movement_payload(row) for row in sorted(movements, key=lambda row: (row.occurred_on, row.id))]
@@ -179,7 +143,7 @@ def contribution_payload(intake, *, values=None, show_value=True):
             "is_organic": weighing.is_organic, "certification": weighing.certification, "warnings": intake.warnings,
             "acknowledged": intake.acknowledged, "pending_confirmations": purchases.pending_confirmations(intake),
             "sian_key": intake.sian_key, "voided_at": iso(intake.voided_at), "void_reason": intake.void_reason,
-            # code review M4: what a contribution was settled at is the settlement's (the ADMINS')
+            # what a contribution was settled at is the settlements', the ADMINS'
             **({"settled_value": text((values or {}).get(intake.id))} if show_value else {})}
 
 
@@ -269,29 +233,37 @@ def _settlements():
     return MemberSettlement.objects.select_related("member__customer", "campaign", "ristorno_allocation__ristorno")
 
 
-def ristorno_payload(ristorno, *, warnings=None):
-    allocations = list(ristorno.allocations.select_related("member__customer", "settlement").order_by("member__number"))
+def ristorno_payload(ristorno, *, warnings=None, memo=None):
+    """``memo``: the legal note and the withholding's reference already read, by their day (a list reads each once)."""
+    memo = {} if memo is None else memo
+    allocations = list(ristorno.allocations.all())
+    note_key, reference_key = ("note", ristorno.campaign_id), ("reference", ristorno.resolution_date)
+    if note_key not in memo:
+        # the financial year's, not the resolution's
+        memo[note_key] = cooperative_settlement.ristorno_legal_note(ristorno)
+    if reference_key not in memo:
+        memo[reference_key] = cooperative_settlement.withholding_reference(ristorno.resolution_date)
     return {
         "id": ristorno.id, "campaign": _campaign_payload(ristorno.campaign), "resolution_date": day_iso(ristorno.resolution_date),
         "resolution_ref": ristorno.resolution_ref, "total_amount": text(ristorno.total_amount), "basis": ristorno.basis,
         "capital_percent": text(ristorno.capital_percent), "status": ristorno.status, "withholding": ristorno.withholding,
-        "approved_at": iso(ristorno.approved_at), "notes": ristorno.notes,
-        # domain review B-1: the financial year's, not the resolution's
-        "legal_note": cooperative_settlement.ristorno_legal_note(ristorno),
+        "approved_at": iso(ristorno.approved_at), "notes": ristorno.notes, "legal_note": memo[note_key],
+        "withholding_reference": memo[reference_key], **cooperative_settlement.withholding_debt(ristorno, allocations),
         "allocated": text(sum((row.amount for row in allocations), 0)),
         "allocations": [{"id": row.id, "member": _member_ref(row.member), "basis_amount": kg_text(row.basis_amount),
                          "amount": text(row.amount), "capital_amount": text(row.capital_amount),
                          "cash_amount": text(row.cash_amount), "withholding_amount": text(row.withholding_amount),
+                         "capital_credited": text(cooperative_settlement.capital_credited(row)),
                          "share_movement_id": row.share_movement_id,
                          "settlement_id": getattr(getattr(row, "settlement", None), "id", None)} for row in allocations],
         **({"result_warnings": warnings} if warnings is not None else {}),
     }
 
 
-def _one(queryset, pk, what):
+def _one(queryset, pk, detail):
     row = queryset.filter(pk=pk).first()
     if row is None:
-        raise PurchaseError(404, "not_found", f"{what} non trovato.")
+        raise PurchaseError(404, "not_found", detail)
     return row
 
 
@@ -299,7 +271,7 @@ def _one(queryset, pk, what):
 
 
 class OverviewView(APIView):
-    """GET (STAFF): the cooperative's mode and defaults, the current campaign and the ones with data."""
+    """The cooperative's mode and defaults, the current campaign and the latest ones."""
 
     permission_classes = [STAFF_READ]
 
@@ -314,6 +286,7 @@ class OverviewView(APIView):
             "share_value_max": text(current.share_value_max), "member_price_vat_mode": current.member_price_vat_mode,
             "cooperative_vat_regime": current.cooperative_vat_regime,
             "social_year_start_month": current.social_year_start_month, "campaign": _campaign_payload(campaign),
+            "ristorno_withholding_reference": cooperative_settlement.withholding_reference(timezone.localdate()),
             "campaigns": [_campaign_payload(row) for row in Campaign.objects.order_by("-start_date")[:10]],
         })
 
@@ -322,7 +295,6 @@ class OverviewView(APIView):
 
 
 class MembersView(APIView):
-    """GET (``cooperative.members``) the book; POST the admission of a customer."""
 
     permission_classes = [MEMBERS]
 
@@ -332,7 +304,8 @@ class MembersView(APIView):
         if state:
             queryset = queryset.filter(status=state)
         queryset = cooperative.search_members(queryset, request.query_params.get("search"))
-        return paginate_rows(self, request, queryset.order_by("number"), member_payload)
+        capital = cooperative.subscribed_capital()
+        return paginate_rows(self, request, queryset.order_by("number"), lambda row: member_payload(row, capital=capital))
 
     @idempotent(projection=("id", "number", "status"))
     def post(self, request):
@@ -345,7 +318,7 @@ class MemberDetailView(APIView):
     permission_classes = [MEMBERS]
 
     def get(self, request, pk):
-        return Response(member_payload(_one(_members(), pk, "Socio"), detail=True))
+        return Response(member_payload(_one(_members(), pk, "Socio non trovato."), detail=True))
 
     @idempotent(projection=("id", "number", "status"))
     def patch(self, request, pk):
@@ -354,7 +327,7 @@ class MemberDetailView(APIView):
 
 
 class MemberExitView(APIView):
-    """POST (``cooperative.members``): ``{status, exit_date, exit_cause, exit_resolution?, exit_resolution_date?}``."""
+    """POST ``{status, exit_date, exit_cause, exit_resolution?, exit_resolution_date?}``."""
 
     permission_classes = [MEMBERS]
 
@@ -365,7 +338,7 @@ class MemberExitView(APIView):
 
 
 class MemberSharesView(APIView):
-    """POST (``cooperative.members``): ``{kind, occurred_on?, shares?, amount?, reference?, acknowledge?, reason?}``."""
+    """POST ``{kind, occurred_on?, shares?, amount?, reference?, acknowledge?, reason?}``."""
 
     permission_classes = [MEMBERS]
 
@@ -385,7 +358,7 @@ class ShareMovementVoidView(APIView):
 
 
 class MemberDocumentView(ProtectedFileView):
-    """GET (``cooperative.members``, ``no-store``): a file of the book; POST (multipart ``file``)."""
+    """A file of the book: GET ``no-store``, POST multipart ``file``."""
 
     permission_classes = [MEMBERS]
 
@@ -400,17 +373,16 @@ class MemberDocumentView(ProtectedFileView):
 
 
 class MemberStatementView(APIView):
-    """GET (``cooperative.settlement``, ``no-store``): the member's statement of ``campaign_id`` (JSON, or
-    ``output=pdf``: DRF keeps ``format`` for its renderers)."""
+    """The member's statement of ``campaign_id``, ``no-store``: JSON, or ``output=pdf`` (DRF keeps ``format``)."""
 
     permission_classes = [SETTLEMENT]
 
     def get(self, request, pk):
         try:
-            member = _one(Member.objects.select_related("customer"), pk, "Socio")
+            member = _one(Member.objects.select_related("customer"), pk, "Socio non trovato.")
             campaign = _campaign(request)
         except DomainError as exc:  # PurchaseError, and int_param's 400
-            return no_store(_error(exc))
+            return no_store(Response(exc.as_dict(), status=exc.status))
         if (request.query_params.get("output") or "").lower() == "pdf":
             response = HttpResponse(cooperative_settlement.statement_pdf(member, campaign), content_type="application/pdf")
             response["Content-Disposition"] = (f'attachment; filename="prospetto-socio-{member.number}-'
@@ -453,7 +425,7 @@ class CommitmentDetailView(APIView):
 
 
 class WeighingDeliveryView(APIView):
-    """POST (``purchases.write``): ``{mode: contribution|service}`` of a member's delivery before its validation."""
+    """POST ``{mode: contribution|service}`` before the validation."""
 
     permission_classes = [DELIVERIES]
 
@@ -465,7 +437,7 @@ class WeighingDeliveryView(APIView):
 
 
 class ContributionsView(APIView):
-    """GET (``purchases.write``) the contributions of a campaign; POST ``{weighing_id}``."""
+    """POST ``{weighing_id}``; ``settled_value`` only for the holders of ``cooperative.settlement``."""
 
     permission_classes = [DELIVERIES]
 
@@ -488,8 +460,7 @@ class ContributionsView(APIView):
 
 
 class PrevalenceView(APIView):
-    """GET (``cooperative.settlement``; ``year``: the financial year starting in it, else the one of
-    ``campaign_id``, else of the current campaign)."""
+    """``year``: the financial year starting in it, else the one of ``campaign_id`` or of the current campaign."""
 
     permission_classes = [SETTLEMENT]
 
@@ -523,7 +494,7 @@ class PlanDetailView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request, pk):
-        return Response(plan_payload(_one(_plans(), pk, "Piano")))
+        return Response(plan_payload(_one(_plans(), pk, "Piano non trovato.")))
 
     @idempotent(projection=("id", "status"))
     def patch(self, request, pk):
@@ -602,7 +573,7 @@ class SettlementDetailView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request, pk):
-        return Response(settlement_payload(_one(_settlements(), pk, "Liquidazione")))
+        return Response(settlement_payload(_one(_settlements(), pk, "Liquidazione non trovata.")))
 
 
 def _settlement_action(name, call, doc, *, created=False):
@@ -643,9 +614,7 @@ SettlementInvoiceView = _settlement_action("Invoice", _link, "POST ``{document_i
 
 
 class PaymentInvoiceView(APIView):
-    """POST (``cooperative.settlement``) ``{member_vat_rate?}``: the invoice on the member's behalf of a payment
-    recorded without it (``member_invoice_not_created``): 201 ``{einvoice_id, supplier_payment_id,
-    result_warnings}``; the draft's refusals 409 (domain review M-2)."""
+    """POST ``{member_vat_rate?}``: the invoice on the member's behalf of a payment recorded without it."""
 
     permission_classes = [SETTLEMENT]
 
@@ -662,7 +631,8 @@ class PaymentInvoiceView(APIView):
 
 
 def _ristorni():
-    return Ristorno.objects.select_related("campaign")
+    allocations = RistornoAllocation.objects.select_related("member__customer", "settlement").order_by("member__number")
+    return Ristorno.objects.select_related("campaign").prefetch_related(Prefetch("allocations", queryset=allocations))
 
 
 class RistorniView(APIView):
@@ -671,7 +641,8 @@ class RistorniView(APIView):
     def get(self, request):
         campaign = _campaign(request)
         rows = _ristorni().filter(campaign=campaign).order_by("-resolution_date", "-id")
-        return Response({"campaign": _campaign_payload(campaign), "results": [ristorno_payload(row) for row in rows]})
+        memo = {}
+        return Response({"campaign": _campaign_payload(campaign), "results": [ristorno_payload(row, memo=memo) for row in rows]})
 
     @idempotent(projection=("id", "status"))
     def post(self, request):
@@ -683,7 +654,7 @@ class RistornoDetailView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request, pk):
-        return Response(ristorno_payload(_one(_ristorni(), pk, "Ristorno")))
+        return Response(ristorno_payload(_one(_ristorni(), pk, "Ristorno non trovato.")))
 
     def delete(self, request, pk):
         cooperative_settlement.delete_ristorno(pk, actor=request.user)

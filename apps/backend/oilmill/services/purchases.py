@@ -667,6 +667,8 @@ def set_weighing_account(weighing_id, data, *, actor):
     mill's (``own``) or the customer's again (``third_party``); ``trader_acquired_at`` (or
     ``trader_acquisitions``, the first counts: allegato 1, punto 3) for an olive trader. 409
     ``weighing_validated``, ``weighing_in_partita``."""
+    from . import cooperative
+
     data = data if isinstance(data, dict) else {}
     account = parse_choice(data.get("account"), "account", [Weighing.ACCOUNT_THIRD_PARTY, Weighing.ACCOUNT_OWN])
     with transaction.atomic():
@@ -687,6 +689,7 @@ def set_weighing_account(weighing_id, data, *, actor):
             weighing.trader_acquired_at = acquired
             fields.append("trader_acquired_at")
         weighing.save(update_fields=fields)
+        cooperative.on_account_set(weighing, actor=actor)
         audit("purchase.weighing_account_set", {"weighing_id": weighing.id, "account": account,
                                                 "trader_time": weighing.trader_acquired_at is not None},
               actor=actor, target=weighing, before=before,
