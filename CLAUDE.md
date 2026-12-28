@@ -27,13 +27,13 @@ Documenti di riferimento:
 
 ## Comandi
 - **Stack di sviluppo**: `docker compose up --build`. Su Linux con VPN aggiungi `-f dev/compose.linux.yml`. Backend su :8010, UI su :5176.
-- **Test backend** (Postgres, mai SQLite): `docker compose --profile test run --rm backend-test` (ruff + makemigrations --check + pytest), oppure in locale `cd apps/backend && pytest -q` con `OILMILL_DATABASE_URL` che punta a Postgres.
-- **Test ingestion**: `docker compose --profile test run --rm ingestion-test` (ruff + pytest su una copia dei sorgenti).
-- **Nuove migrazioni** (file di proprietà dell'utente host): `docker compose --profile test run --rm --user "$(id -u):$(id -g)" backend-test python manage.py makemigrations oilmill --name <descrizione>`.
+- **Test backend** (Postgres, mai SQLite): `docker compose -p oilmill-<nome>-test --profile test run --rm backend-test` (ruff + makemigrations --check + pytest), con un nome di progetto tuo. Mai il progetto `oilmillsoft` (cioè `docker compose` senza `-p`): è lo stack di sviluppo del titolare. Oppure la skill `/verifica`, che calcola il nome dal worktree.
+- **Test ingestion**: `docker compose -p oilmill-<nome>-test --profile test run --rm ingestion-test` (ruff + pytest su una copia dei sorgenti).
+- **Nuove migrazioni** (file di proprietà dell'utente host): `docker compose -p oilmill-<nome>-test --profile test run --rm --user "$(id -u):$(id -g)" backend-test python manage.py makemigrations oilmill --name <descrizione>`.
 - **Token dei dispositivi** (bilancia, muletto): `OILMILL_SCALE_DEVICE_TOKEN` e `OILMILL_FORKLIFT_DEVICE_TOKEN`, creati all'avvio da `manage.py ensure_device_tokens`; i dispositivi li inviano con `Authorization: Device <chiave>`.
 - **Lint e migrazioni**: `ruff check apps/backend`; `python manage.py makemigrations --check --dry-run`.
 - **Frontend** (dalla root, workspace npm): `npm ci`, poi `npm run -w apps/web-ui lint`, `npm run -w apps/web-ui test -- --run`, `npm run -w apps/web-ui build`.
-- **E2E**: `dev/e2e/run.sh` (override `dev/e2e/compose.yml`). Usa uno stack isolato con progetto `oilmill-e2e` e volumi propri: non tocca i dati di sviluppo. `E2E_FRESH=1`: database vuoto.
+- **E2E**: `flock /tmp/oilmill-e2e.lock env E2E_PROJECT=oilmill-<nome>-e2e dev/e2e/run.sh` (override `dev/e2e/compose.yml`). Il lock serializza gli stack E2E della macchina, e il progetto finisce sempre in `-e2e`. Lo stack è isolato, con volumi propri: non tocca i dati di sviluppo. `E2E_FRESH=1`: database vuoto.
 - **Simulatori e SSO di sviluppo**: `-f dev/simulators/compose.yml`, `-f dev/sso/compose.yml` (vedi i loro README).
 - **Verifica completa**: skill `/verifica`. **E2E**: skill `/e2e`.
 
@@ -80,10 +80,20 @@ Documenti di riferimento:
 - **Remoto**: push, merge e PR solo su conferma esplicita dell'utente.
 
 ## Agenti (`.claude/agents/`)
+Indice completo di agenti e skill, con i flussi di lavoro: [.claude/README.md](.claude/README.md).
+
 | Agente | Quando usarlo |
 |---|---|
-| `esperto-frantoio` | Prima di implementare funzioni normative o di dominio (SIAN, fisco, sottoprodotti, etichette): produce specifiche e criteri di accettazione con le fonti |
-| `backend-django` | Modelli, migrazioni, API, servizi, Celery, Channels, ingestion, bilancia |
-| `frontend-eui` | Pagine e componenti React/EUI, i18n, client API |
+| `esperto-frantoio` | Prima di implementare funzioni normative o di dominio (SIAN, fisco, sottoprodotti, etichette): produce specifiche e criteri di accettazione con le fonti; rivede il dominio di un'implementazione |
+| `backend-django` | Funzioni nuove nel backend: modelli, migrazioni, API, servizi, Celery, Channels, ingestion, bilancia |
+| `refactor-backend` | Refactoring e pulizie del backend a comportamento invariato (contratto API congelato, test di caratterizzazione) |
+| `cacciatore-slop-backend` | Misurare e trovare slop, duplicati e codice morto nel backend, in sola lettura |
+| `frontend-mantine` | Funzioni nuove nella web-ui: pagine e componenti React con Mantine e il design system di `src/ui/`, i18n, client API |
+| `migrazione-pagina` | Migrare una pagina o un'area della web-ui da EUI a Mantine senza rompere i `data-test-subj` |
+| `cacciatore-slop-frontend` | Misurare e trovare slop, duplicati e codice morto nella web-ui, in sola lettura |
+| `revisore-ux` | Revisione UX e accessibilità delle pagine su desktop, tablet e telefono, con catture dallo stack E2E |
 | `e2e-playwright` | Scrivere e correggere test E2E ed eseguirli sullo stack isolato |
-| `revisore` | Review di ogni diff prima del commit, con la checklist delle invarianti sopra |
+| `revisore` | Review di ogni diff prima del commit, con la checklist delle invarianti sopra (modalità funzione o refactor) |
+| `verificatore-manuale` | Controllare che il manuale in `docs/manuale/` corrisponda al codice e a `STILE.md` |
+| `redattore-manuale` | Scrivere pagine del manuale utente seguendo `docs/manuale/STILE.md` |
+| `pwa-notifiche` | PWA installabile, service worker, notifiche Web Push e HTTPS sulla LAN |
