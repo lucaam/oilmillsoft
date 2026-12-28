@@ -3,10 +3,7 @@ import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
 
 import i18n from '../../../i18n'
 import { ApiError, DATA_CHANGED_EVENT, describeError } from '../../../lib/api'
@@ -18,6 +15,7 @@ import { patchBody } from '../SianOperationFlyout'
 import SianSubjectCodeField from '../SianSubjectCodeField'
 import SianTankClassificationsLink from '../SianTankClassificationsLink'
 import { categoryText, parseDecimalInput, sianErrorText } from '../sianApi'
+import { clearToasts, findToast } from './toasts'
 
 // The fix round of wave F on the SIAN registry's frontend: the confirmation that re-ran its checks
 // on every reload of its line (E2E ADM4-2b), the classification of the oil (T10/O0, T11/O1), the
@@ -129,7 +127,7 @@ const sianUpdated = (ids = [11]) => act(() => {
 const count = (list, pattern) => list.filter((item) => pattern.test(typeof item === 'string' ? item : `${item.method} ${item.path}`)).length
 
 afterEach(async () => {
-  toasts.length = 0
+  clearToasts()
   vi.unstubAllGlobals()
   await i18n.changeLanguage('it')
 })
@@ -269,7 +267,7 @@ describe('the classifications of the oil', () => {
     fireEvent.click(within(flyout).getByTestId('sian-classify-save'))
     await waitFor(() => expect(screen.queryByTestId('sian-classify-flyout')).toBeNull())
     expect(writes.filter((write) => write.path === '/sian/classifications/').at(-1).body.customer_id).toBe(7)
-    expect(toasts.at(-1)).toMatchObject({ color: 'success', title: 'Classificazione registrata: 100 kg, bozza T10 nel registro.' })
+    await findToast('Classificazione registrata: 100 kg, bozza T10 nel registro.', 'green')
     expect(await screen.findByTestId('sian-classification-row-31')).toBeInTheDocument()
   })
 

@@ -65,3 +65,41 @@ describe('SelfUsePage', { timeout: 20_000 }, () => {
     expect(calls.find((call) => call.includes('export.csv'))).toContain('/compliance/self-use/export.csv?fascicolo=absent')
   })
 })
+
+describe('SelfUsePage: what fails', { timeout: 20_000 }, () => {
+  it('tells a failed read from "no customer", and reloads with "Riprova"', async () => {
+    let fail = true
+    vi.stubGlobal('fetch', vi.fn(() => (fail ? respond({ detail: 'Servizio non disponibile' }, 503) : respond(page([])))))
+    render(<EuiProvider colorMode="light"><MemoryRouter><SelfUsePage user={{ role: 'office' }} /></MemoryRouter></EuiProvider>)
+    expect(await screen.findByText('Servizio non disponibile')).toBeInTheDocument()
+    expect(screen.queryByText('Nessun cliente per questi filtri.')).toBeNull()
+    fail = false
+    fireEvent.click(screen.getByRole('button', { name: 'Riprova' }))
+    expect(await screen.findByText('Nessun cliente per questi filtri.')).toBeInTheDocument()
+    expect(screen.queryByText('Servizio non disponibile')).toBeNull()
+  })
+
+  it('says when the export failed', async () => {
+    vi.stubGlobal('fetch', vi.fn((url) => (String(url).includes('export.csv') ? respond({ detail: 'Errore interno' }, 500) : respond(page([row(9, 'F2ADM101', 'red')])))))
+    render(<EuiProvider colorMode="light"><MemoryRouter><SelfUsePage user={{ role: 'office' }} /></MemoryRouter></EuiProvider>)
+    await screen.findByTestId('selfuse-row-9')
+    fireEvent.click(screen.getByTestId('selfuse-export'))
+    expect(await screen.findByTestId('selfuse-export-error')).toHaveTextContent('Errore interno')
+    expect(screen.getByTestId('selfuse-row-9')).toBeInTheDocument()
+  })
+
+  it('changes the campaign on the server and shows the counts of each status', async () => {
+    const calls = []
+    vi.stubGlobal('fetch', vi.fn((url) => {
+      calls.push(String(url))
+      return respond(page([row(9, 'F2ADM101', 'red')]))
+    }))
+    render(<EuiProvider colorMode="light"><MemoryRouter><SelfUsePage user={{ role: 'office' }} /></MemoryRouter></EuiProvider>)
+    await screen.findByTestId('selfuse-row-9')
+    expect(screen.getByTestId('selfuse-stats-red')).toHaveTextContent('1')
+    expect(screen.getByTestId('selfuse-stats-green')).toHaveTextContent('1')
+    expect(screen.getByTestId('selfuse-filter-status-red')).toHaveTextContent('1')
+    fireEvent.change(screen.getByTestId('selfuse-filter-destination'), { target: { value: 'sale_own' } })
+    await waitFor(() => expect(calls.at(-1)).toContain('destination=sale_own'))
+  })
+})

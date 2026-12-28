@@ -3,10 +3,7 @@ import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
 
 import ReconciliationPage from '../../../pages/ReconciliationPage'
 import SianCodesTab from '../SianCodesTab'
@@ -15,6 +12,7 @@ import SianPolicyPanel from '../SianPolicyPanel'
 import SianSubjectCodeField from '../SianSubjectCodeField'
 import SianSubmissionsTab from '../SianSubmissionsTab'
 import { TankCapacityKgCell } from '../TankCapacityKg'
+import { clearToasts, findToast } from './toasts'
 
 // ADM-4 (amministrazione-sian-pacchetti.md §9.5): the deadlines of the dashboard, the `sian`
 // section of the administrative rules, the submissions with the download, the upload and the
@@ -63,7 +61,7 @@ const wrap = (node, path = '/') => render(
 )
 
 afterEach(() => {
-  toasts.length = 0
+  clearToasts()
   vi.unstubAllGlobals()
 })
 
@@ -218,7 +216,7 @@ describe('SianSubmissionsTab', () => {
       { operation_id: 12, outcome: 'rejected', message: 'Botte sconosciuta' },
     ] })
     expect(writes[0].headers['Idempotency-Key']).toBeTruthy()
-    expect(toasts.at(-1)).toMatchObject({ color: 'success', text: 'Nuove revisioni in bozza: 1.' })
+    await findToast('Nuove revisioni in bozza: 1.', 'green')
   })
 
   it('sends the outcome file as multipart and shows a line that is not in the submission', async () => {
@@ -347,7 +345,7 @@ describe('the SIAN in the reconciliation', () => {
     fireEvent.click(within(row).getByTestId('recon-action-create_sian_draft'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/sian/operations/rebuild/', body: { ticket_id: 40 } })
-    await waitFor(() => expect(toasts.at(-1)).toMatchObject({ color: 'success', title: 'Bozze SIAN della partita: create 1, già presenti 0.' }))
+    await findToast('Bozze SIAN della partita: create 1, già presenti 0.', 'green')
   })
 
   it('records by hand on the item\'s source key, and opens the line of a mismatch', async () => {
